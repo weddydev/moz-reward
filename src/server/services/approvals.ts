@@ -1,5 +1,6 @@
 import "server-only";
 import { type Pence, pence, points } from "@/lib/brand";
+import { type CelebrationReceipt, receiptView } from "@/lib/celebration";
 import { newId } from "@/lib/id";
 import { receiptInitials } from "@/lib/initials";
 import {
@@ -98,6 +99,8 @@ export type ApproveResult =
       gold: number;
       bonusGold: number;
       rewardIds: string[];
+      /** The receipt just written, as the dashboard prints it (C-107, DESIGN §8.5). No customer data. */
+      receipt: CelebrationReceipt;
     }
   | { outcome: "awaiting_owner"; requestId: string; gold: number };
 
@@ -421,6 +424,7 @@ async function decide(
     gold,
     bonusGold: award.streakBonus,
     rewardIds,
+    receipt: receiptView({ id: receiptId, number, data }),
   };
 }
 

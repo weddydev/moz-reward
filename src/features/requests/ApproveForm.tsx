@@ -2,12 +2,14 @@
 
 import { Delete, Flame, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Chip, ChipGroup } from "@/components/ui/Chip";
 import { Icon } from "@/components/ui/Icon";
+import { ReceiptCard } from "@/components/ui/ReceiptCard";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import type { CelebrationReceipt } from "@/lib/celebration";
 import { cx } from "@/lib/cx";
 import type { StreakState } from "@/lib/loyalty/engine";
 import type { ProgrammeVersion } from "@/lib/loyalty/programme";
@@ -118,6 +120,7 @@ export function ApproveForm({
   onDone,
   award,
   onOpenRequest,
+  onRecorded,
 }: {
   shopId: string;
   row: QueueRow;
@@ -128,6 +131,8 @@ export function ApproveForm({
   award?: AwardSubmit;
   /** A scan award found the member's waiting request instead (one open request per member). */
   onOpenRequest?: (requestId: string) => void;
+  /** The award is on the server (any outcome), before the receipt shows or the panel closes. */
+  onRecorded?: () => void;
 }): React.JSX.Element {
   const router = useRouter();
   const once = useOnce();
@@ -142,6 +147,8 @@ export function ApproveForm({
   const [itemsError, setItemsError] = useState<string | undefined>();
   const [tries, setTries] = useState(0);
   const [pending, setPending] = useState(false);
+  /** After an approval the panel prints its receipt (C-107, DESIGN §8.5 dashboard: 400 ms, no stamp bounce). */
+  const [printed, setPrinted] = useState<CelebrationReceipt | null>(null);
 
   const setAmount = (amount: string): void => {
     setPick((s) => ({ ...s, amount, typed: amount !== "" }));
@@ -221,13 +228,17 @@ export function ApproveForm({
               : `That award for ${row.name} was already recorded.`,
           "success",
         );
-        onDone();
+        onRecorded?.();
         router.refresh();
+        if (d.outcome === "approved") setPrinted(d.receipt);
+        else onDone();
         return true;
       } finally {
         setPending(false);
       }
     });
+
+  if (printed) return <PrintedReceipt receipt={printed} onDone={onDone} />;
 
   const label =
     gold?.kind === "gold" && !gold.toOwner
@@ -359,12 +370,35 @@ export function ApproveForm({
           ) : null}
         </div>
       ) : null}
-      {/* On a phone the pad is tall: the confirm button stays in reach at the foot of the sheet. */}
-      <div className={pad ? "bg-surface sticky bottom-0 pt-2 pb-1" : undefined}>
+      {/* On a phone the pad is tall: the confirm button stays in reach at the foot of the sheet. It sticks into the
+          sheet body's 20 px bottom padding (-bottom-5, pb-6), so no scrolled content shows below it (FOLLOWUPS). */}
+      <div className={pad ? "bg-surface sticky -bottom-5 pt-2 pb-6" : undefined}>
         <Button type="submit" block loading={pending} data-testid="approve-submit">
           {label}
         </Button>
       </div>
     </form>
+  );
+}
+
+/** The approval's receipt, printed in the panel; Done (focused, so Enter closes it) returns to the list. */
+function PrintedReceipt({
+  receipt,
+  onDone,
+}: {
+  receipt: CelebrationReceipt;
+  onDone: () => void;
+}): React.JSX.Element {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector<HTMLButtonElement>("[data-testid=approve-done]")?.focus();
+  }, []);
+  return (
+    <div ref={box} className="flex flex-col gap-4" data-testid="approve-printed">
+      <ReceiptCard receipt={receipt} print="dashboard" />
+      <Button block onClick={onDone} data-testid="approve-done">
+        Done
+      </Button>
+    </div>
   );
 }

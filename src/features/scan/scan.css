@@ -3,6 +3,10 @@
    when a code is being checked and is never drawn under reduced motion. Tokens only (css-hex lint). */
 .m-scan-view {
   position: relative;
+  /* Capped on wide screens (a 730 px frame at 1440 is more screen than a QR needs; FOLLOWUPS, P2-02 close). */
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
   aspect-ratio: 4 / 3;
   overflow: hidden;
   border-radius: var(--radius-lg);

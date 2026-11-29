@@ -78,7 +78,8 @@ export function PortalHeader({ chrome }: { chrome: ShellProps }): React.JSX.Elem
             <span className="text-small text-ink-2 font-semibold">Admin</span>
           ) : null}
         </div>
-        {chrome.portal === "shop" ? (
+        {/* Not on the scan page itself: the pill would point at the page you're on (FOLLOWUPS, P2-02 close). */}
+        {chrome.portal === "shop" && pathname !== "/dashboard/scan" ? (
           <div className="hidden lg:block">
             <TransitionLink href="/dashboard/scan" className={buttonClasses({ size: 54 })}>
               <Icon icon={ScanLine} />

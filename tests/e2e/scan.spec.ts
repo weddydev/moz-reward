@@ -1,4 +1,5 @@
 import QRCode from "qrcode";
+import { recordAnimations, started } from "./support/animations";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { APIRequestContext, Browser, BrowserContext, Page } from "@playwright/test";
 
@@ -201,11 +202,23 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     await shoot("scan-award-390", { fullPage: false });
     await page.setViewportSize({ width: 320, height: 700 });
     await shoot("scan-award-320", { fullPage: false });
+    await recordAnimations(page);
     await form.getByTestId("approve-submit").click();
     await expect(toasts(page)).toContainText(`Approved: +100 gold for ${NAME}. Receipt 1.`, {
       timeout: DECIDE_MS,
     });
     await expect(form).toHaveCount(0);
+    // The panel prints the receipt (C-107): the dashboard's 400 ms print, no stamp press; Done closes it.
+    const printed = page.getByTestId("approve-printed");
+    const card = printed.getByTestId("receipt-card");
+    await expect(card).toHaveAttribute("data-print", "dashboard");
+    await expect(card.getByTestId("receipt-number")).toHaveText("1");
+    const prints = await started(page, ".m-receipt");
+    expect(prints.map((a) => [a.source, a.timing.duration])).toEqual([["script", 400]]);
+    expect(await started(page, ".m-receipt-stamp")).toEqual([]);
+    await shoot("scan-receipt-printed-320", { fullPage: false });
+    await printed.getByTestId("approve-done").click();
+    await expect(printed).toHaveCount(0);
 
     // Still in front of the camera: it never reopens the panel.
     await expect(page.getByTestId("scanner-message")).toContainText("Gold was just awarded", {
