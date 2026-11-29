@@ -20,8 +20,7 @@ import {
 import { id, timestamps, tz } from "./_columns";
 import { memberships, shops, shopStaff } from "./core";
 
-/** The team's one note per member (reference d16), at most this many characters. */
-export const MEMBER_NOTE_MAX = 300;
+export { MEMBER_NOTE_MAX } from "@/lib/customers";
 
 export const memberNotes = pgTable(
   "member_notes",

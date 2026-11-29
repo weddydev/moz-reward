@@ -17,3 +17,6 @@ export const CUSTOMER_PAGE_MAX = 50;
 
 /** Keyset position after a row: the sort's value (µs since the epoch, or visits) and the membership id. */
 export type CustomerCursor = { num: string; id: string };
+
+/** The team's one note per member (reference d16), at most this many characters (`member_notes_body_length`). */
+export const MEMBER_NOTE_MAX = 300;
