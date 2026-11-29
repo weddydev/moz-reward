@@ -120,6 +120,9 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     points_expiry_warnings: "S", // P1-13: admins read (RLS); only the worker writes
     integrity_issues: "S", // P1-17: admins read (RLS); only the worker writes
     redemption_codes: "IS", // P1-16: member inserts (guard); UPDATE by column grant (member void, team confirm); no DELETE
+    member_notes: "ISUD", // P2-03: the shop's active team writes one note per member (RLS: author = caller)
+    phone_reveals: "", // P2-03: append-only log, written only by the reveal definer (moz_rls_phone)
+    customer_exports: "ISU", // P2-03: owners request (pending only, guard) and stamp a download; the worker runs the job
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {

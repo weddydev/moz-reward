@@ -281,6 +281,13 @@
       "when": 1795860456084,
       "tag": "0039_p2_02_requests_page",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1795967050495,
+      "tag": "0040_p2_03_customers",
+      "breakpoints": true
     }
   ]
 }

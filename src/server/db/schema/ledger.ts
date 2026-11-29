@@ -83,6 +83,10 @@ export const ledgerEntries = pgTable(
     index("ledger_entries_shop_created_idx").on(t.shopId, t.createdAt),
     index("ledger_entries_request_idx").on(t.requestId),
     index("ledger_entries_receipt_idx").on(t.receiptId),
+    // P2-03 Top 10% by spend: the shop's reversals, subtracted from the gross spend (built CONCURRENTLY, 0040).
+    index("ledger_entries_shop_reversal_idx")
+      .on(t.shopId)
+      .where(sql`${t.type} = 'reversal'`),
     // P1-17 integrity check "reward redeemed twice": a reward's redeem rows by one index probe (P1-D close review).
     index("ledger_entries_redeem_reward_idx")
       .on(sql`(${t.ref}->>'rewardId')`)
