@@ -2,10 +2,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { londonMonthStart } from "@/lib/time";
-import { mintShopScope } from "@/server/authz/scope";
+import { mintShopScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
+import { SWEEPS } from "@/server/ops/sweeps";
 import { transaction } from "@/server/repos/_base";
 import { readCustomerDirectory } from "@/server/repos/customers";
+import { refreshShopTopSpenders } from "@/server/repos/top-spenders";
 import { makeProgramme, makeShop, makeStaff, makeUser } from "@/server/testing/factories";
 
 /**
@@ -16,7 +18,8 @@ import { makeProgramme, makeShop, makeStaff, makeUser } from "@/server/testing/f
  * Each call is made 7 times on one connection before the measured EXPLAIN, so PL/pgSQL is past its five custom
  * plans and the number is the cached generic plan production runs. The target shop has 50k members (profiles with
  * names, visits, progress) and 50k approved requests over 180 days (some reversed); four other shops add 40k more
- * members, so the shop filter has real work to do.
+ * members, so the shop filter has real work to do. Top 10% and the counts read the nightly snapshot (0041), taken
+ * first as the worker would; the live fallback and the refresh itself are reported, not held to the page limit.
  */
 const MEMBERS = Number(process.env.SCALE_CUSTOMERS ?? 50_000);
 const OTHER_SHOPS = 4;
@@ -108,6 +111,15 @@ describe("[P2-03] Customers directory on a 50k-member shop", () => {
       const scope = mintShopScope({ userId: owner.id, shopId: target.id, role: "owner" });
       const now = new Date();
       const month = londonMonthStart(now).toISOString();
+      // Production path (DECISIONS 29 Nov): the nightly job has ranked the shop; the pages read its snapshot.
+      const refreshStart = performance.now();
+      const ranked = await refreshShopTopSpenders(
+        systemScope("P2-03 scale test: the nightly top-spenders job"),
+        target.id,
+        now,
+      );
+      const refreshMs = performance.now() - refreshStart;
+      expect(ranked).toBeGreaterThan(0);
       const second = await readCustomerDirectory(scope, {
         now,
         segment: "all",
@@ -142,6 +154,7 @@ describe("[P2-03] Customers directory on a 50k-member shop", () => {
       ];
       const lines = [
         `[P2-03] ${String(MEMBERS)} members in the shop (+${String(OTHER_SHOPS * OTHER_MEMBERS)} in ${String(OTHER_SHOPS)} other shops), ${String(MEMBERS)} approved requests; limit ${String(LIMIT_MS)} ms`,
+        `nightly refresh of the shop (worker, ${String(ranked)} top spenders): ${refreshMs.toFixed(1)} ms (not a page; the sweep's alarm is ${String(SWEEPS["top-spenders"].maxRunSec)} s for all shops)`,
       ];
       const timings: { name: string; ms: number }[] = [];
       for (const [name, query] of cases) {
@@ -155,6 +168,28 @@ describe("[P2-03] Customers directory on a 50k-member shop", () => {
         lines.push(`${name}: ${ms.toFixed(1)} ms`);
         timings.push({ name, ms });
       }
+      // Degraded mode (no snapshot in 26 h, e.g. the worker down): the live ranking, reported, not held to the limit.
+      const live = await transaction(scope, async (tx) => {
+        for (let i = 0; i < 7; i += 1)
+          await tx.execute(
+            sql.raw(
+              `SELECT * FROM public.shop_customer_segment_counts('${now.toISOString()}'::timestamptz + interval '27 hours', '${month}'::timestamptz)`,
+            ),
+          );
+        return rowsOf(
+          await tx.execute(
+            sql.raw(
+              `EXPLAIN (ANALYZE) SELECT * FROM public.shop_customer_segment_counts('${now.toISOString()}'::timestamptz + interval '27 hours', '${month}'::timestamptz)`,
+            ),
+          ),
+        )
+          .map((r) => String(r["QUERY PLAN"]))
+          .join("\n");
+      });
+      const liveMs = Number(/Execution Time: ([\d.]+) ms/.exec(live)?.[1] ?? Number.NaN);
+      lines.push(
+        `segment counts, live fallback (snapshot stale; informational): ${liveMs.toFixed(1)} ms`,
+      );
       const report = lines.join("\n");
       mkdirSync(".artifacts", { recursive: true });
       writeFileSync(".artifacts/p2-03-customers-explain.txt", report);

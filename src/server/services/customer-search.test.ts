@@ -9,6 +9,16 @@ describe("[P2-03] customer search input", () => {
     expect(parseCustomerSearch("   ", hash)).toBeNull();
   });
 
+  it("[P2-03] fewer than 3 characters (not a phone) searches nothing: the trigram index needs 3", () => {
+    expect(parseCustomerSearch("a", hash)).toEqual({ kind: "short" });
+    expect(parseCustomerSearch(" ab ", hash)).toEqual({ kind: "short" });
+    expect(parseCustomerSearch("%_", hash)).toEqual({ kind: "short" });
+    expect(parseCustomerSearch("عا", hash)).toEqual({ kind: "short" });
+    expect(parseCustomerSearch("abc", hash)).toMatchObject({ kind: "text", namePattern: "%abc%" });
+    // Counted in characters, not UTF-16 units: three emoji are three characters.
+    expect(parseCustomerSearch("😀😀😀", hash)).toMatchObject({ kind: "text" });
+  });
+
   it("[P2-03] a UK mobile becomes a blind-index hash of its E.164 form, never a name pattern", () => {
     expect(parseCustomerSearch("07400 123456", hash)).toEqual({
       kind: "phone",

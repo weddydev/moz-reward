@@ -113,6 +113,7 @@ export async function readCustomerDirectory(
   return withScope(
     scope,
     async (q) => {
+      if (search?.kind === "short") return { rows: [], next: null };
       let only: string[] | null = null;
       if (search?.kind === "phone") {
         const hits = await q.execute<{ membership_id: string }>(
@@ -158,7 +159,13 @@ export async function readCustomer(
   );
 }
 
-export type SegmentCounts = Record<CustomerSegment, number>;
+export type SegmentCounts = Record<CustomerSegment, number> & {
+  /**
+   * When the Top 10% set was ranked: the nightly snapshot's time (migration 0041), or `now` when the snapshot is
+   * missing or over 26 hours old and the set was ranked live.
+   */
+  topAsOf: Date;
+};
 
 /** The tab counts: every segment of the scoped shop, by the directory's own rules. */
 export async function readSegmentCounts(scope: ShopScope, now: Date): Promise<SegmentCounts> {
@@ -169,6 +176,7 @@ export async function readSegmentCounts(scope: ShopScope, now: Date): Promise<Se
       close_to_reward: string;
       top_spenders: string;
       new_this_month: string;
+      top_as_of: string | Date;
     }>(
       sql`SELECT * FROM public.shop_customer_segment_counts(
             ${now.toISOString()}::timestamptz, ${londonMonthStart(now).toISOString()}::timestamptz)`,
@@ -180,6 +188,7 @@ export async function readSegmentCounts(scope: ShopScope, now: Date): Promise<Se
     close: Number(row?.close_to_reward ?? 0),
     top: Number(row?.top_spenders ?? 0),
     new: Number(row?.new_this_month ?? 0),
+    topAsOf: row ? new Date(row.top_as_of) : now,
   };
 }
 

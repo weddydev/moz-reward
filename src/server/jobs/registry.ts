@@ -155,6 +155,8 @@ export const JOBS = {
     "points-expiry": defineJob(z.object({}).strict()),
     /** P1-17: nightly data-integrity reconciliation (read-only; issues to integrity_issues, Sentry, alert). */
     "integrity-check": defineJob(z.object({}).strict()),
+    /** P2-03: nightly "Top 10% by spend (90 days)" snapshot per shop for the Customers page (migration 0041). */
+    "top-spenders": defineJob(z.object({}).strict()),
     /**
      * P1-17: an admin owner's on-demand run. Queued with the admin's scope (a request never holds a SystemScope);
      * the worker checks that scope again, then runs the same reconciliation as the nightly job.

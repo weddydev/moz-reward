@@ -126,3 +126,28 @@ export const customerExports = pgTable(
     ),
   ],
 );
+
+/**
+ * "Top 10% by spend (rolling 90 days)" as of the nightly `scheduled:top-spenders` run (DECISIONS 29 Nov: the live
+ * ranking over a busy shop's 90 days of approved requests costs 60–150 ms on the 50k seed, over the page budget).
+ * One row per shop: the ranked members' ids at `as_of`. Readers (the directory definers, 0041) take it while it is
+ * under 26 hours old and drop members who have since left or been erased; a missing or older snapshot falls back to
+ * the live ranking. Written only by the worker; moz_app has no access (0041).
+ */
+export const topSpenderSnapshots = pgTable(
+  "top_spender_snapshots",
+  {
+    shopId: uuid()
+      .primaryKey()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    asOf: tz().notNull(),
+    membershipIds: uuid().array().notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    check(
+      "top_spender_snapshots_ids_flat",
+      sql`array_ndims(${t.membershipIds}) IS NULL OR array_ndims(${t.membershipIds}) = 1`,
+    ),
+  ],
+);
