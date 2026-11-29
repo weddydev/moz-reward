@@ -7,20 +7,18 @@ Baton: held by Syedbadeshah76 since 2026-11-29 13:00 IST (07:30 UTC)
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **Checkpoint 29 Nov 2026 ~13:45 UTC by Syedbadeshah76 (WSL laptop). Baton held.** `main` = this checkpoint (progress only). Nothing uncommitted; `wip/P2-02` pushed.
-- **Done this session:** on **`wip/P2-02`, HEAD `9279e36`** (on `dd73218` ← … ← `wip/P2-01` `871bbe5`): `9279e36` attaches Overlay's keydown/`cancel`/`close` listeners in a layout effect with `showModal()` (KI-99: the scan.spec camera-denied Escape failure, red in the gate on Chromium + desktop1440, fixed at the root; FOLLOWUPS line removed; 6 new overlay unit tests red before the fix), and gives `[P1-16] wrong codes count…` a 45 s limit (KI-98). DECISIONS 29 Nov.
-- **KI-97 is not a gate blocker:** the gate's E2E runs Chromium in the Linux container, which draws frames; only host-side `pnpm e2e`/`e2e:dev` are hit (WSL restart still the fix to try).
-- **This laptop's `.env.local` lacks `S3_PRIVATE_BUCKET`** (KI-98; 7 receipt int tests fail). Asked the human to add `S3_PRIVATE_BUCKET=moz-rewards-private` or let Claude add it; until then run the gate with it exported in the shell.
-- **How to continue:** (1) read CI 46268560845 on `9279e36` (red → fix first). (2) P2-02 close: tick only after P2-01 is on main (waits H-48b), then rebase P2-02 onto main, CI green on the rebased commit, then main with the tick + progress files.
-- **Tested:** `gate:task P2-02` **PASS** on the `9279e36` tree (unit 2422/0, int 1949/0, build, bundle, sast, lint:sh, E2E Linux Chromium 20/0/1 skip = keyboard test on pixel7 by design; no @perf specs). Camera-denied test 5/5 alone on Linux Chromium before the fix.
-- **Not yet tested:** CI on `9279e36` (running at checkpoint); WebKit for the Overlay change (CI only).
-- **First for the next person:** no new migrations or seeds. `.env.local` needs `S3_PRIVATE_BUCKET=moz-rewards-private` if it predates P1-12 (KI-98).
+- **Checkpoint 29 Nov 2026 ~15:20 UTC by Syedbadeshah76 (WSL laptop). Baton held.** `main` = this checkpoint (progress only). Nothing uncommitted. Three stacked wip branches, none on main yet: `wip/P2-01` `871bbe5` ← `wip/P2-02` `9279e36` ← **`wip/P2-03` `337b81b`**.
+- **P2-02:** CI 46268560845 on `9279e36` **green** (every job, no confirmed flakes). Waits only on P2-01's close (H-48b → C-88), then rebase onto main, CI green, tick (C-107 closes with it).
+- **P2-03 started (security-relevant):** `security-reviewer` design check done (2 HIGH, 9 MEDIUM, all folded in). **The agreed design is binding and lives in the P2-03 brief** (`docs/phases/P2.md`, "Design (security-reviewer design check…)"): read it before building. Human 29 Nov: the export follows every rule as written, so **no phone or member ID in the CSV** (DECISIONS 29 Nov). Step 0 `337b81b`: brief + DECISIONS (2 entries) + C-115..C-118 in CARRIED_LATER + C-119 in P2-04's criteria; pure `src/lib/csv.ts` (formula guard, RFC 4180, BOM), `src/server/services/customer-search.ts` (phone → blind-index hash only, escaped name pattern, member ID exact), `londonMonthStart` in `src/lib/time.ts`; unit 37/0.
+- **How to continue P2-03:** step A = migration 0040 (`customer_profiles.erased_at`, `shop_staff.can_reveal_phone`, `member_notes`, `phone_reveals`, `customer_exports` with composite FKs + RLS + guards, `pg_trgm` index on `full_name`, NOLOGIN `moz_rls_phone`, directory/profile/segment/phone-search/reveal definers) + repo `src/server/repos/customers.ts` + integration tests (segments incl. boundaries + DST, scoping, blind-index search, reveal log, grant pins) + EXPLAIN on the 50k seed (< 100 ms). Step B = reveal/notes actions, TOTP step-up (+ library contract test), export job + one-time-token POST download + 24 h sweep, authz matrix. Step C = Customers table page + profile (d16 reference) + E2E search → profile → reveal + screenshots 320/390/1440 + CSV opened.
+- **Tested:** unit 37/0 (csv, customer-search, time). **Not yet tested:** CI on `337b81b` (pushed at checkpoint).
+- **First for the next person:** no new migrations or seeds yet. `.env.local` needs `S3_PRIVATE_BUCKET=moz-rewards-private` if it predates P1-12 (KI-98). Human: H-48b (blocks the P2-01 tick).
 ## Status
 - **Phase:** **P2 next.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-A · Shop operations** (brief review done 28 Nov; P2-A CARRIED rows moved here; P2-B/P2-C rows stay in CARRIED_LATER until their sub-phase starts, DECISIONS 28 Nov). **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-11-29, Syedbadeshah76 (checkpoint: gate:task P2-02 PASS on `9279e36` after the Overlay Esc fix (KI-99) and the P1-16 test limit (KI-98); CI running)
+- **Last updated:** 2026-11-29, Syedbadeshah76 (checkpoint: P2-02 CI green on `9279e36`; P2-03 design check done, step 0 on `wip/P2-03` `337b81b`)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
@@ -31,9 +29,9 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. CI 46268560845 on `wip/P2-02` `9279e36`: green → P2-02 waits only on P2-01's close; red → fix first.
+1. P2-02: CI 46268560845 on `9279e36` green; waits only on P2-01's close.
 2. P2-01 close as soon as H-48b is done (C-88; CI green on `871bbe5`), then P2-02 rebased onto main, CI green, tick (C-107 closes with it).
-3. Then P2-03 (security-relevant: `security-reviewer` design check first). Human any time: H-48b (🟠, now), `.env.local` `S3_PRIVATE_BUCKET` (KI-98), `wsl --shutdown` (KI-97), H-45, H-53, H-38, H-51 (b), H-08b (needed by P2-05).
+3. **P2-03 in progress** on `wip/P2-03` (design check done; step A migration + repo next). Human any time: H-48b (🟠, now), `.env.local` `S3_PRIVATE_BUCKET` (KI-98), `wsl --shutdown` (KI-97), H-45, H-53, H-38, H-51 (b), H-08b (needed by P2-05).
 
 ## CARRIED (a task can't be ticked while a row targets it)
 Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026, human-approved, to keep this file light): read it at every phase close and when a P2–P5 task starts, and move a phase's rows back here when that phase starts. The same rule applies there: a task can't be ticked while a row targets it.
@@ -49,6 +47,7 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-107 | P1-15 (DESIGN §8.5 dashboard variant) | P2-02 (built on wip `d579446`, closes with the P2-02 tick) | After an approval the dashboard shows the receipt with the 400 ms print and no stamp bounce (`ReceiptCard print="dashboard"`, built in P1-15 and previewed on /dev/motion) | E2E: approve → receipt card printed (keyframes, 400 ms) |
 | C-113 | main CI 46126763689 (28 Nov) | P2-16 (phase gate) | `[P1-18] Enter on a Wallet card` quarantined on desktop1440: Enter sometimes doesn't navigate (URL stays /wallet, wipe never starts); root-cause from the spec's failure diagnostics, then un-quarantine (KI-83) | spec-repeat desktop1440 ×20 green after the fix |
 | C-114 | P2-02 (KI-96, T-13) | P2-16 (phase gate) | scan.spec J4 camera-frame tests (jsQR worker, BarcodeDetector, request waiting) quarantined on webkit + iphone14: the Linux WebKit canvas-stream mock camera gives the video no frame; replace or fix the mock source, remove `quarantineCameraFrames`; plus H-13 real-iPhone scan | spec-repeat webkit + iphone14 ×10 green for the three tests |
+| C-119 | P2-03 (DECISIONS 29 Nov) | P2-04 | Owner toggles "Can reveal phone numbers" (`shop_staff.can_reveal_phone`, default off) per staff member; audit-logged; applies on the next reveal (criterion in P2-04) | integration + E2E |
 
 ## Blockers
 - Human: none blocking (H-48 human part done; staging deploys again). Now: H-45 (UptimeRobot staging monitors, after the `e9aa786` deploy), H-42 tail (delete the old `moz-backups` B2 key). Needed later: at the P0 close H-29 (`backup:verify`), H-13 (real devices), H-23 (drafts to the solicitor), H-14 (send demo notes).

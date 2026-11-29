@@ -1283,3 +1283,9 @@ KI-97 check: host Chromium still draws no frames, container Chromium does, and `
 Fix `9279e36`: Overlay close listeners in a layout effect (KI-99; Esc between `showModal()` and passive effects closed the dialog natively, parent never told); 6 overlay unit tests red before; P1-16 test 45 s.
 Tests: `gate:task P2-02` PASS (unit 2422/0, int 1949/0, E2E 20/0/1). CI 46268560845 on `9279e36` running.
 Next: CI result on `9279e36`; P2-01 close after H-48b; rebase P2-02 onto main, CI, tick. Human: `.env.local` `S3_PRIVATE_BUCKET`, `wsl --shutdown`.
+
+## 2026-11-29 15:20 — P2-A — P2-02 CI green; P2-03 design check, step 0
+Done: CI 46268560845 on wip/P2-02 `9279e36` green (all jobs). P2-03 security-reviewer design check (2 HIGH, 9 MEDIUM) folded into the brief; human: export keeps every rule (no phone/member ID); C-115..C-119.
+Commits: 337b81b (wip/P2-03)
+Tests: unit csv + customer-search + time 37/0
+Left off: P2-03 step A (migration 0040 + customers repo + integration tests), per the brief's Design block.
