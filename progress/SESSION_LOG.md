@@ -1289,3 +1289,9 @@ Done: CI 46268560845 on wip/P2-02 `9279e36` green (all jobs). P2-03 security-rev
 Commits: 337b81b (wip/P2-03)
 Tests: unit csv + customer-search + time 37/0
 Left off: P2-03 step A (migration 0040 + customers repo + integration tests), per the brief's Design block.
+
+## 2026-11-29 16:45 — P2 — P2-03 step A: migration 0040, customers repo, integration + scale tests (checkpoint)
+Done: 0040 (erased_at, can_reveal_phone, member_notes, phone_reveals, customer_exports, moz_rls_phone, directory/counts/phone/reveal definers, 7 concurrent indexes); repo + lib; bootstrap/backup checks/boot know moz_rls_phone; DECISIONS (keys, no name sort, custom plans), KI-100/101.
+Commits: e81cf4f (wip/P2-03). Earlier: P2-01 871bbe5 CI 46127051817 green.
+Tests: customers.test.ts 27/0; affected int 99/0; test:int otherwise only KI-98 receipt tests (local env); pnpm check green; 50k scale pages 3–8 ms, top 10% 149 ms / counts 165 ms (limit 100).
+Left off: make Top 10% fast (materialised nightly set recommended), then step B.
