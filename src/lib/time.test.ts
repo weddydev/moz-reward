@@ -5,6 +5,7 @@ import {
   addLondonMonths,
   londonDate,
   londonDayStart,
+  londonMonthStart,
   londonInstant,
   londonWall,
   londonWeekStart,
@@ -112,6 +113,33 @@ describe("[P1-11] London day start (daily request cap)", () => {
     // 25 Oct 2026: clocks go back at 01:00 UTC; the day began at 00:00 BST = 23:00 UTC on the 24th.
     expect(londonDayStart(new Date("2026-10-25T20:00:00Z")).toISOString()).toBe(
       "2026-10-24T23:00:00.000Z",
+    );
+  });
+});
+
+describe("[P2-03] London month start (New this month)", () => {
+  it("[P2-03] is midnight UK time on the 1st, in GMT and in BST", () => {
+    expect(londonMonthStart(new Date("2026-01-17T12:00:00Z")).toISOString()).toBe(
+      "2026-01-01T00:00:00.000Z",
+    );
+    expect(londonMonthStart(new Date("2026-07-17T12:00:00Z")).toISOString()).toBe(
+      "2026-06-30T23:00:00.000Z",
+    );
+  });
+
+  it("[P2-03] the first minutes of a BST month (still the previous month in UTC) belong to the new month", () => {
+    expect(londonMonthStart(new Date("2026-05-31T23:30:00Z")).toISOString()).toBe(
+      "2026-05-31T23:00:00.000Z",
+    );
+  });
+
+  it("[P2-03] the month start itself is in the month; the instant before is not", () => {
+    const start = londonMonthStart(new Date("2026-11-29T10:00:00Z"));
+    expect(londonMonthStart(start).toISOString()).toBe(start.toISOString());
+    expect(start.toISOString()).toBe("2026-11-01T00:00:00.000Z");
+    // 1 Oct 2026 00:00 BST = 30 Sep 23:00 UTC.
+    expect(londonMonthStart(new Date(start.getTime() - 1)).toISOString()).toBe(
+      "2026-09-30T23:00:00.000Z",
     );
   });
 });

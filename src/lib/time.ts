@@ -53,6 +53,10 @@ export const londonDate = (now: Date): string => dateFormat.format(now);
 export const londonDayStart = (now: Date): Date =>
   new Date(londonInstant(Date.parse(`${londonDate(now)}T00:00:00Z`)));
 
+/** The instant the London calendar month containing `now` began (00:00 UK time on the 1st; P2-03 "New this month"). */
+export const londonMonthStart = (now: Date): Date =>
+  new Date(londonInstant(Date.parse(`${londonDate(now).slice(0, 7)}-01T00:00:00Z`)));
+
 /** A calendar date (YYYY-MM-DD) moved by whole days; no time zone involved. */
 export function addDays(isoDate: string, days: number): string {
   const ms = Date.parse(`${isoDate}T00:00:00Z`);
