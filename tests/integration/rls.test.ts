@@ -633,9 +633,13 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "record_backup_metric",
       "record_host_heartbeat",
       "record_host_metric",
+      "reveal_member_phone",
       "revoke_sessions_on_privilege_change",
+      "shop_customer_directory",
+      "shop_customer_segment_counts",
       "shop_member_by_member_id",
       "shop_member_cards",
+      "shop_members_by_phone_hash",
       "shop_reward_preview",
     ]);
     for (const f of fns) {

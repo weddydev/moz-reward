@@ -226,14 +226,24 @@ describe("[P1-14] member QR verify: whose card a token reveals", () => {
     expect(res).toEqual({ ok: true, data: { status: "invalid" } });
   });
 
-  it("[P1-14] moz_rls reads only user_id, shop_id and left_at of memberships (0032)", async () => {
+  it("[P1-14] moz_rls reads only user_id, shop_id and left_at of memberships (0032), plus P2-03's directory columns", async () => {
     const cols = await db().execute<{ column_name: string; privilege_type: string }>(sql`
       SELECT column_name, privilege_type FROM information_schema.column_privileges
       WHERE grantee = 'moz_rls' AND table_name = 'memberships' ORDER BY 1, 2`);
-    expect([...cols]).toEqual([
-      { column_name: "left_at", privilege_type: "SELECT" },
-      { column_name: "shop_id", privilege_type: "SELECT" },
-      { column_name: "user_id", privilege_type: "SELECT" },
+    // P2-03 (0040): the Customers directory's columns; no marketing or personal data beyond the opt-in flag.
+    expect([...cols].map((c) => `${c.column_name}:${c.privilege_type}`)).toEqual([
+      "id:SELECT",
+      "ingot_started_at:SELECT",
+      "ingots_completed:SELECT",
+      "joined_at:SELECT",
+      "last_visit_at:SELECT",
+      "left_at:SELECT",
+      "marketing_opt_in:SELECT",
+      "progress_gold:SELECT",
+      "purchase_count:SELECT",
+      "shop_id:SELECT",
+      "tier:SELECT",
+      "user_id:SELECT",
     ]);
   });
 });

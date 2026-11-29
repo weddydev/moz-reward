@@ -10,3 +10,4 @@ export * from "./notifications";
 export * from "./requests";
 export * from "./ledger";
 export * from "./integrity";
+export * from "./customers";

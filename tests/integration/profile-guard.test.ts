@@ -26,7 +26,13 @@ const CLASSIFIED = {
     "reduce_motion",
   ],
   dbMaintained: ["updated_at"],
-  serverOwned: ["is_adult_confirmed", "adult_confirmed_at", "age_declared_at", "created_at"],
+  serverOwned: [
+    "is_adult_confirmed",
+    "adult_confirmed_at",
+    "age_declared_at",
+    "created_at",
+    "erased_at",
+  ],
 } as const;
 
 async function pgCode(run: () => Promise<unknown>): Promise<string | undefined> {
@@ -85,6 +91,7 @@ describe("[P1-04] customer_profiles guard", () => {
       { adultConfirmedAt: new Date() },
       { ageDeclaredAt: new Date("2020-01-01T00:00:00Z") },
       { createdAt: new Date("2020-01-01T00:00:00Z") },
+      { erasedAt: new Date() },
     ] satisfies Partial<typeof customerProfiles.$inferInsert>[]) {
       expect(await pgCode(() => update(p.scope, set)), JSON.stringify(set)).toMatch(
         /^(42501|23001)$/,
