@@ -7,19 +7,20 @@ Baton: held by Syedbadeshah76 since 2026-11-29 13:00 IST (07:30 UTC)
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **Checkpoint 29 Nov 2026 ~11:55 UTC by Syedbadeshah76 (WSL laptop). Baton held.** `main` = this checkpoint (progress only). Nothing uncommitted; `wip/P2-02` pushed.
-- **Done this session:** on **`wip/P2-02`, HEAD `dd73218`** (on `d579446` ← … ← `wip/P2-01` `871bbe5`): `150cece` quarantines scan.spec's three camera-frame J4 tests (jsQR worker, BarcodeDetector, request waiting) on webkit + iphone14 (`quarantineCameraFrames`, C-114, T-13, DECISIONS 29 Nov): Linux WebKit's canvas-stream mock camera gives the video no frame (KI-96 has the probe results; 4 mock fixes failed, time-box); `startCamera` waits for the first frame by name; real-iPhone scanner check added to H-13. Then docs only: KI-97, C-96 criterion moved to P2-05 in `docs/phases/P2.md`, two FOLLOWUPS lines (camera-denied Escape flake; P1-15 celebration @perf 69 ms).
-- **Blocked locally (KI-97):** headless Chromium on this laptop draws **no frames at all** (rAF never fires, `document.timeline` stays 0, screenshots hang, on a blank page too; WebKit fine; CI Chromium green). Every Chromium E2E fails locally, so `gate:task` can't pass here. First fix to try: **human runs `wsl --shutdown` in Windows PowerShell and reopens** (then KI-46 for Docker Desktop); re-check with KI-97's quick check and update KI-97.
-- **How to continue:** (1) KI-97 quick check; Chromium frames OK → (2) `pnpm gate:task P2-02` (WebKit with few workers, KI-96). (3) P2-02 close: tick only after P2-01 is on main (waits H-48b), then rebase P2-02 onto main, CI green, then main. Camera-denied Escape flake (FOLLOWUPS) is fixed or quarantined before the P2-A close.
-- **Tested:** CI 46258011949 on `150cece` **green** (all jobs; one confirmed flake in the perf job, P1-15 celebration 69 ms > 65, FOLLOWUPS). Locally: WebKit + iPhone scan.spec "camera denied" green, the 6 quarantined tests skip; `pnpm check` (pre-push) green.
-- **Not yet tested:** `gate:task P2-02` (needs local Chromium, KI-97); local Chromium scan.spec with the new first-frame wait (CI Chromium covered it: green).
-- **First for the next person:** no new env vars, migrations or seeds. WSL laptop: KI-97 (Chromium) and KI-46 (Docker Desktop) after a WSL restart.
+- **Checkpoint 29 Nov 2026 ~13:45 UTC by Syedbadeshah76 (WSL laptop). Baton held.** `main` = this checkpoint (progress only). Nothing uncommitted; `wip/P2-02` pushed.
+- **Done this session:** on **`wip/P2-02`, HEAD `9279e36`** (on `dd73218` ← … ← `wip/P2-01` `871bbe5`): `9279e36` attaches Overlay's keydown/`cancel`/`close` listeners in a layout effect with `showModal()` (KI-99: the scan.spec camera-denied Escape failure, red in the gate on Chromium + desktop1440, fixed at the root; FOLLOWUPS line removed; 6 new overlay unit tests red before the fix), and gives `[P1-16] wrong codes count…` a 45 s limit (KI-98). DECISIONS 29 Nov.
+- **KI-97 is not a gate blocker:** the gate's E2E runs Chromium in the Linux container, which draws frames; only host-side `pnpm e2e`/`e2e:dev` are hit (WSL restart still the fix to try).
+- **This laptop's `.env.local` lacks `S3_PRIVATE_BUCKET`** (KI-98; 7 receipt int tests fail). Asked the human to add `S3_PRIVATE_BUCKET=moz-rewards-private` or let Claude add it; until then run the gate with it exported in the shell.
+- **How to continue:** (1) read CI 46268560845 on `9279e36` (red → fix first). (2) P2-02 close: tick only after P2-01 is on main (waits H-48b), then rebase P2-02 onto main, CI green on the rebased commit, then main with the tick + progress files.
+- **Tested:** `gate:task P2-02` **PASS** on the `9279e36` tree (unit 2422/0, int 1949/0, build, bundle, sast, lint:sh, E2E Linux Chromium 20/0/1 skip = keyboard test on pixel7 by design; no @perf specs). Camera-denied test 5/5 alone on Linux Chromium before the fix.
+- **Not yet tested:** CI on `9279e36` (running at checkpoint); WebKit for the Overlay change (CI only).
+- **First for the next person:** no new migrations or seeds. `.env.local` needs `S3_PRIVATE_BUCKET=moz-rewards-private` if it predates P1-12 (KI-98).
 ## Status
 - **Phase:** **P2 next.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-A · Shop operations** (brief review done 28 Nov; P2-A CARRIED rows moved here; P2-B/P2-C rows stay in CARRIED_LATER until their sub-phase starts, DECISIONS 28 Nov). **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-11-29, Syedbadeshah76 (checkpoint: CI green on wip `150cece`, camera-frame tests quarantined (C-114); gate:task waits on KI-97 local Chromium)
+- **Last updated:** 2026-11-29, Syedbadeshah76 (checkpoint: gate:task P2-02 PASS on `9279e36` after the Overlay Esc fix (KI-99) and the P1-16 test limit (KI-98); CI running)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
@@ -30,9 +31,9 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. KI-97: after the human's `wsl --shutdown`, confirm local Chromium draws frames; then `pnpm gate:task P2-02` on `wip/P2-02` `dd73218`.
-2. P2-02 close (C-107 closes with the tick; C-96 already moved to P2-05); camera-denied Escape flake before the P2-A close.
-3. P2-01 close as soon as H-48b is done (C-88; CI green on `871bbe5`), then P2-02 rebased onto main. Human any time: H-48b (🟠, now), H-45, H-53, H-38, H-51 (b), H-08b (needed by P2-05).
+1. CI 46268560845 on `wip/P2-02` `9279e36`: green → P2-02 waits only on P2-01's close; red → fix first.
+2. P2-01 close as soon as H-48b is done (C-88; CI green on `871bbe5`), then P2-02 rebased onto main, CI green, tick (C-107 closes with it).
+3. Then P2-03 (security-relevant: `security-reviewer` design check first). Human any time: H-48b (🟠, now), `.env.local` `S3_PRIVATE_BUCKET` (KI-98), `wsl --shutdown` (KI-97), H-45, H-53, H-38, H-51 (b), H-08b (needed by P2-05).
 
 ## CARRIED (a task can't be ticked while a row targets it)
 Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026, human-approved, to keep this file light): read it at every phase close and when a P2–P5 task starts, and move a phase's rows back here when that phase starts. The same rule applies there: a task can't be ticked while a row targets it.
@@ -58,10 +59,10 @@ In **`progress/MAP.md`** (read when you need to locate code; add new important p
 
 ## Last verified (29 Nov 2026)
 _Latest evidence only (≤ 5 lines); older lines move to SESSION_LOG._
-- `150cece` (scan.spec camera-frame quarantine): CI 46258011949 green (all jobs; confirmed flake P1-15 @perf 69 ms → FOLLOWUPS). Local Chromium E2E impossible (KI-97). NOT VERIFIED: `gate:task P2-02`.
+- `9279e36` (Overlay Esc fix KI-99, P1-16 limit KI-98): `gate:task P2-02` PASS (unit 2422/0, int 1949/0, E2E Linux Chromium 20/0/1); overlay unit tests 333/0. NOT VERIFIED: CI 46268560845 (running).
+- `150cece` (scan.spec camera-frame quarantine): CI 46258011949 green (all jobs; confirmed flake P1-15 @perf 69 ms → FOLLOWUPS). Host Chromium draws no frames (KI-97; the gate uses the container).
 - P2-02 step D `d579446`: `pnpm check` green (unit 2416/0); approvals + scan-awards int 37/0; requests/scan/dashboard E2E green on Chromium; WebKit J2 + keyboard alone green; 4 screenshots inspected. NOT VERIFIED: CI on `d579446`; WebKit scan.spec J4 native tests red locally (KI-96 open).
 - `5e1538e`: CI 46242950914 red (WebKit confirm-flakes: J4 BarcodeDetector, J4 jsQR iPhone; KI-96).
-- P2-02 steps A–C: CI 46129504550, 46136151221 green; `83bfefd` CI 46143740470 red (J4 request waiting, iPhone).
 - P2-01 `871bbe5`: CI 46127051817 green (all jobs).
 
 ## Follow-ups (LOW)

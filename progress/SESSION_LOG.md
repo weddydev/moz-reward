@@ -1277,3 +1277,9 @@ CI 46252622372 on `d579446` red: WebKit scan.spec J4 camera-frame tests (mock ca
 Tests: CI 46258011949 on `150cece` green (confirmed flake P1-15 @perf 69 ms → FOLLOWUPS); local WebKit/iPhone scan.spec: camera denied green, 6 skipped.
 Found: local headless Chromium draws no frames at all (KI-97) → every local Chromium E2E fails; gate:task P2-02 not run.
 Next: human `wsl --shutdown`; KI-97 check; `pnpm gate:task P2-02` on `dd73218`; P2-02 close after P2-01 (H-48b).
+
+## 2026-11-29 ~13:45 UTC — P2 — checkpoint by Syedbadeshah76 (WSL)
+KI-97 check: host Chromium still draws no frames, container Chromium does, and `gate:task` runs E2E there → gate runnable. Gate 1: int 8 red (KI-98: `.env.local` without `S3_PRIVATE_BUCKET` → 7 receipt tests; P1-16 budget-walk test 15.2 s > 15 s). Gate 2: E2E camera-denied Escape red on chromium + desktop1440 (5/5 alone).
+Fix `9279e36`: Overlay close listeners in a layout effect (KI-99; Esc between `showModal()` and passive effects closed the dialog natively, parent never told); 6 overlay unit tests red before; P1-16 test 45 s.
+Tests: `gate:task P2-02` PASS (unit 2422/0, int 1949/0, E2E 20/0/1). CI 46268560845 on `9279e36` running.
+Next: CI result on `9279e36`; P2-01 close after H-48b; rebase P2-02 onto main, CI, tick. Human: `.env.local` `S3_PRIVATE_BUCKET`, `wsl --shutdown`.
