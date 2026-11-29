@@ -94,6 +94,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "30 3 * * *",
     data: {},
   }),
+  // P2-03: customer export files are kept 24 hours; stale pending exports are failed (hourly, at :41).
+  defineSchedule({
+    id: "customer-exports-sweep",
+    queue: "scheduled",
+    name: "customer-exports-sweep",
+    pattern: "41 * * * *",
+    data: {},
+  }),
 ];
 
 /** The schedule's data in the versioned envelope (re-sealed on every start, so a version bump applies). */

@@ -1,0 +1,172 @@
+import "server-only";
+import { symmetricDecrypt } from "better-auth/crypto";
+import { eq } from "drizzle-orm";
+import { authScope } from "@/server/authz/scope";
+import { twoFactors } from "@/server/db/schema";
+import { AppError } from "@/server/errors";
+import { log } from "@/server/log";
+import { poolFor } from "@/server/repos/_base";
+import { limiterKey, limiterRedis } from "@/server/security/rate-limit";
+import { getAuth } from "./auth";
+import { beginSecondFactor, finishSecondFactor } from "./staff-login";
+import { base32Decode, matchTotpStep, TOTP_PERIOD_SEC, TOTP_WINDOW } from "./totp";
+
+/**
+ * Step-up re-authentication for sensitive shop actions (P2-03 customer export; SECURITY §2 "re-auth"; design
+ * check 29 Nov 2026 in the P2-03 brief). The signed-in owner types a current code from their authenticator app;
+ * a correct code buys one single-use grant for one purpose in one shop, bound to this session, for 5 minutes.
+ *
+ * Why our own verifier and not the library's `/two-factor/verify-totp`: with a session the library counts no
+ * failures and, on an unverified enrolment, would finish it. Ours:
+ * - decrypts `two_factors.secret` exactly as the library does (`symmetricDecrypt` with the auth context's
+ *   `secretConfig`, the `base32:` prefix for imported secrets), and checks RFC 6238 with the plugin's defaults
+ *   (HMAC-SHA1, 6 digits, 30 s, one step either side) — a contract test pins that a library code passes here;
+ * - accepts a verified enrolment only, and TOTP only (no backup codes: they are for losing the device);
+ * - counts every attempt in the shared second-factor guard (`beginSecondFactor`: 10 per 15 min per IP, per user
+ *   a backoff after 5 failures), so step-up adds no fresh guesses beside sign-in;
+ * - refuses a code whose time step was already used for a step-up by this user (replay).
+ * Redis unavailable → UNAVAILABLE (fail closed), as at sign-in.
+ */
+
+export const STEP_UP_PURPOSES = ["customer-export"] as const;
+export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
+
+/** How long a grant lasts. */
+export const STEP_UP_GRANT_SEC = 5 * 60;
+
+/** A used step is remembered past the whole window it could be accepted in. */
+const USED_STEP_SEC = (2 * TOTP_WINDOW + 2) * TOTP_PERIOD_SEC;
+const BASE32_PREFIX = "base32:";
+
+const IDENTITY = authScope("step-up: read the caller's own TOTP enrolment to check a code");
+
+export type StepUpTarget = {
+  sessionId: string;
+  userId: string;
+  shopId: string;
+  purpose: StepUpPurpose;
+};
+
+const grantKey = (t: StepUpTarget): string =>
+  limiterKey(`stepup:${t.sessionId}:${t.userId}:${t.shopId}:${t.purpose}`);
+const usedStepKey = (userId: string, step: number): string =>
+  limiterKey(`stepup-step:${userId}:${String(step)}`);
+
+/** The decrypted secret's key bytes, as the library hands them to its OTP helper (UTF-8, or base32-decoded). */
+export async function totpKeyFromStored(stored: string): Promise<Buffer> {
+  const secretConfig = (await getAuth().$context).secretConfig;
+  const secret = await symmetricDecrypt({ key: secretConfig, data: stored });
+  return secret.startsWith(BASE32_PREFIX)
+    ? base32Decode(secret.slice(BASE32_PREFIX.length))
+    : Buffer.from(secret, "utf8");
+}
+
+/** The user's verified TOTP enrolment's stored secret, or null (none, unverified, or passkey-only). */
+async function verifiedTotpSecret(userId: string): Promise<string | null> {
+  const [row] = await poolFor(IDENTITY)
+    .select({ secret: twoFactors.secret, verified: twoFactors.verified })
+    .from(twoFactors)
+    .where(eq(twoFactors.userId, userId))
+    .limit(1);
+  return row?.verified === true ? row.secret : null;
+}
+
+export const NO_AUTHENTICATOR_MESSAGE =
+  "Exporting needs an authenticator app on your account. Add one in Security settings, then try again.";
+export const WRONG_CODE_MESSAGE =
+  "That code didn't work. Please check your authenticator app and try again.";
+
+/** Redis said no: the second-factor guard's 429/503 turned into the app's error model. */
+function guardError(failure: {
+  status: number;
+  message: string;
+  retryAfterSec?: number;
+}): AppError {
+  return failure.status === 503
+    ? new AppError("UNAVAILABLE")
+    : new AppError(
+        "RATE_LIMITED",
+        failure.message,
+        undefined,
+        failure.retryAfterSec === undefined ? {} : { retryAfterSec: failure.retryAfterSec },
+      );
+}
+
+/**
+ * Checks `code` for the signed-in user and, when right, stores a grant for `target`. Throws AppError:
+ * FORBIDDEN (no verified authenticator), VALIDATION (wrong, malformed or replayed code; counted as a failure),
+ * RATE_LIMITED / UNAVAILABLE from the guard.
+ */
+export async function stepUpWithTotp(input: {
+  target: StepUpTarget;
+  code: string;
+  ip: string;
+  now?: number;
+}): Promise<void> {
+  const { target } = input;
+  const guard = await beginSecondFactor({
+    ip: input.ip,
+    userId: target.userId,
+    ...(input.now === undefined ? {} : { now: input.now }),
+  });
+  if (!guard.ok) throw guardError(guard);
+  const reservation = guard.reservation;
+  if (!reservation) throw new Error("step-up: the second-factor guard gave no reservation");
+
+  let outcome: "failed" | "succeeded" | "aborted" = "aborted";
+  try {
+    const stored = await verifiedTotpSecret(target.userId);
+    if (!stored) throw new AppError("FORBIDDEN", NO_AUTHENTICATOR_MESSAGE);
+    const step = matchTotpStep(
+      await totpKeyFromStored(stored),
+      input.code.trim(),
+      input.now ?? Date.now(),
+    );
+    if (step === null) {
+      outcome = "failed";
+      throw new AppError("VALIDATION", WRONG_CODE_MESSAGE, { code: [WRONG_CODE_MESSAGE] });
+    }
+    const redis = limiterRedis();
+    let fresh: boolean;
+    try {
+      fresh =
+        (await redis.set(usedStepKey(target.userId, step), "1", "EX", USED_STEP_SEC, "NX")) ===
+        "OK";
+    } catch (err) {
+      log().warn({ err }, "step-up refused: redis unavailable");
+      throw new AppError("UNAVAILABLE");
+    }
+    if (!fresh) {
+      // The same code twice: someone who saw it, or a double submit. Counted like a wrong code.
+      outcome = "failed";
+      throw new AppError("VALIDATION", WRONG_CODE_MESSAGE, { code: [WRONG_CODE_MESSAGE] });
+    }
+    await storeStepUpGrant(target);
+    outcome = "succeeded";
+  } finally {
+    await finishSecondFactor({ userId: target.userId, ip: input.ip, reservation, outcome });
+  }
+}
+
+/** Stores the grant for `target` (after a verified code; tests call it to stand in for one). */
+export async function storeStepUpGrant(target: StepUpTarget): Promise<void> {
+  try {
+    await limiterRedis().set(grantKey(target), "1", "EX", STEP_UP_GRANT_SEC);
+  } catch (err) {
+    log().warn({ err }, "step-up grant not stored: redis unavailable");
+    throw new AppError("UNAVAILABLE");
+  }
+}
+
+/**
+ * Uses up the grant for `target` (GETDEL: a second use finds none). False = no grant (never given, expired,
+ * used, or another session's). Redis unavailable → UNAVAILABLE (never treated as granted).
+ */
+export async function consumeStepUp(target: StepUpTarget): Promise<boolean> {
+  try {
+    return (await limiterRedis().getdel(grantKey(target))) !== null;
+  } catch (err) {
+    log().warn({ err }, "step-up grant check failed: redis unavailable");
+    throw new AppError("UNAVAILABLE");
+  }
+}

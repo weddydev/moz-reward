@@ -46,6 +46,13 @@ export const SWEEPS = {
     maxRunSec: 15 * 60,
     audit: { entity: "top_spender_snapshots", changes: ["shops"] },
   },
+  /** P2-03: hourly; a handful of export files per run. */
+  "customer-exports-sweep": {
+    everySec: 3_600,
+    graceSec: 3_600,
+    maxRunSec: 120,
+    audit: { entity: "customer_exports", changes: ["swept", "timedOut"] },
+  },
   /** P1-11: every 5 minutes. */
   "requests-expire": {
     everySec: 300,

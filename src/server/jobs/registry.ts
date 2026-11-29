@@ -17,6 +17,8 @@ export const QUEUES = {
   "share-cards": { concurrency: 2 },
   fraud: { concurrency: 4 },
   scheduled: { concurrency: 1 },
+  /** P2-03: owners' customer CSV exports (one at a time per worker: big shops read many batches). */
+  exports: { concurrency: 1 },
 } as const;
 
 export type QueueName = keyof typeof QUEUES;
@@ -157,11 +159,17 @@ export const JOBS = {
     "integrity-check": defineJob(z.object({}).strict()),
     /** P2-03: nightly "Top 10% by spend (90 days)" snapshot per shop for the Customers page (migration 0041). */
     "top-spenders": defineJob(z.object({}).strict()),
+    /** P2-03: hourly, removes customer export files after 24 h and fails exports whose job never finished. */
+    "customer-exports-sweep": defineJob(z.object({}).strict()),
     /**
      * P1-17: an admin owner's on-demand run. Queued with the admin's scope (a request never holds a SystemScope);
      * the worker checks that scope again, then runs the same reconciliation as the nightly job.
      */
     "integrity-check-requested": defineJob(z.object({}).strict(), { runAs: "tenant" }),
+  },
+  exports: {
+    /** P2-03: an owner's customer list CSV (the export id only; shop and requester come from the row). */
+    "customer-list": defineJob(z.object({ exportId: z.uuid() }).strict(), { runAs: "tenant" }),
   },
 } as const satisfies Record<QueueName, Record<string, JobDef>>;
 

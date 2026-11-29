@@ -41,3 +41,4 @@ _Moved word for word from PROGRESS.md's CARRIED table on 23 Nov 2026 (human-appr
 | C-116 | P2-03 design check (M8) | P2-13 | `phone_reveals` rows older than 12 months are swept (COMPLIANCE §2.6 retention), keyset batches, audit-logged | integration |
 | C-117 | P2-03 design check (M8) | P5-12 | Private bucket lifecycle rule deletes `exports/` objects after 2 days, a backstop to the 24 h export sweep (staging + production) | bucket config shown |
 | C-118 | P2-03 (DECISIONS 29 Nov) | same task as C-16 (passkey UI) | Passkey step-up for the customer export, so a passkey-only owner can export | E2E |
+| C-120 | P2-03 (design block, authz) | P2-12 | Under view-as-shop an admin reads the Customers directory only through audited `adminRead`, and the reveal route (`/api/customers/phone`), step-up, export request, export token and download (`/api/customers/export`) all refuse the view-as context (FORBIDDEN) | authz matrix rows under view-as + integration |

@@ -1,0 +1,67 @@
+/**
+ * The owner's customer list CSV (P2-03, PRODUCT §14; COMPLIANCE §2; DECISIONS 29 Nov). Only these columns, in this
+ * order: no phone, member ID, email, marketing opt-in, birth year or 18+ flag. Every cell goes through the formula
+ * guard (`csvRow`); the file starts with a BOM and rows end with CRLF (RFC 4180). Dates are UK style, UK time.
+ */
+import { CSV_BOM, csvRow } from "./csv";
+import { formatDate } from "./format-date";
+import { LONDON_TZ } from "./time";
+
+export const CUSTOMER_EXPORT_HEADER = [
+  "Name",
+  "Joined",
+  "Visits",
+  "Last visit",
+  "Total spend (£)",
+  "Birthday",
+] as const;
+
+export type CustomerExportRow = {
+  name: string | null;
+  joinedAt: Date;
+  visits: number;
+  lastVisitAt: Date | null;
+  totalSpendPence: number;
+  birthdayDay: number | null;
+  birthdayMonth: number | null;
+};
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** `7 Nov` (no year: the year of birth is never stored or exported). */
+export function formatBirthday(day: number | null, month: number | null): string {
+  if (day === null || month === null) return "";
+  const name = MONTHS[month - 1];
+  return name ? `${String(day)} ${name}` : "";
+}
+
+/** Pounds with two decimals and no symbol (the header says £), so spreadsheets read it as a number. */
+export function formatPounds(pence: number): string {
+  const p = Math.max(0, Math.trunc(pence));
+  return `${String(Math.floor(p / 100))}.${String(p % 100).padStart(2, "0")}`;
+}
+
+export function customerExportLine(row: CustomerExportRow): string {
+  return csvRow([
+    row.name ?? "",
+    formatDate(row.joinedAt),
+    String(row.visits),
+    row.lastVisitAt ? formatDate(row.lastVisitAt) : "",
+    formatPounds(row.totalSpendPence),
+    formatBirthday(row.birthdayDay, row.birthdayMonth),
+  ]);
+}
+
+/** The first bytes of the file: the BOM and the header row. */
+export const customerExportHead = (): string => `${CSV_BOM}${csvRow(CUSTOMER_EXPORT_HEADER)}`;
+
+/** `customers-2026-11-29.csv`: the download's file name (the export's request date, UK time). */
+export function customerExportFileName(requestedAt: Date): string {
+  const d = new Intl.DateTimeFormat("en-CA", {
+    timeZone: LONDON_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(requestedAt);
+  return `customers-${d}.csv`;
+}
