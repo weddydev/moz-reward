@@ -123,6 +123,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     member_notes: "ISUD", // P2-03: the shop's active team writes one note per member (RLS: author = caller)
     phone_reveals: "", // P2-03: append-only log, written only by the reveal definer (moz_rls_phone)
     customer_exports: "ISU", // P2-03: owners request (pending only, guard) and stamp a download; the worker runs the job
+    top_spender_snapshots: "", // P2-03: nightly top-spender ids; read only inside the directory definers (moz_rls), written by the worker
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {

@@ -3,9 +3,16 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { CustomerCursor, CustomerSegment, CustomerSort } from "@/lib/customers";
 import { newId } from "@/lib/id";
 import { londonMonthStart } from "@/lib/time";
-import { mintAdminScope, mintCustomerScope, mintShopScope, type Scope } from "@/server/authz/scope";
+import {
+  mintAdminScope,
+  mintCustomerScope,
+  mintShopScope,
+  type Scope,
+  systemScope,
+} from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
+  auditLogs,
   customerExports,
   customerProfiles,
   ledgerEntries,
@@ -26,8 +33,10 @@ import {
   revealPhoneSealed,
   writeMemberNote,
 } from "@/server/repos/customers";
+import { refreshShopTopSpenders } from "@/server/repos/top-spenders";
 import { phoneBlindIndex } from "@/server/security/field-keys";
 import { parseCustomerSearch } from "@/server/services/customer-search";
+import { runTopSpendersRefresh } from "@/server/services/top-spenders-job";
 import {
   makeAdmin,
   makeCustomerProfile,
@@ -44,6 +53,7 @@ import {
  * logged phone reveal, notes, the exports table's walls, and the definer owners' grants (pinned).
  */
 const DAY = 86_400_000;
+const JOB_SCOPE = systemScope("P2-03 tests: the nightly top-spenders job");
 
 async function pgCode(run: () => Promise<unknown>): Promise<string | undefined> {
   try {
@@ -227,9 +237,14 @@ describe("[P2-03] customer directory: scoping", () => {
     expect(await pgCode(() => half)).toBe("22023");
   });
 
-  it("moz_app may not run the internal helpers (the shop is their parameter)", async () => {
+  it("moz_app may not run the internal helpers (the shop is their parameter) or touch the top-spender snapshots", async () => {
     const internal = [
       sql`SELECT * FROM public.shop_top_spenders(${shopA.id}::uuid, now())`,
+      sql`SELECT * FROM public.shop_top_spenders_live(${shopA.id}::uuid, now())`,
+      sql`SELECT * FROM public.shop_top_set(${shopA.id}::uuid, now())`,
+      sql`SELECT public.shop_search_hits(${shopA.id}::uuid, '%Khan%', NULL, 10)`,
+      sql`SELECT * FROM top_spender_snapshots`,
+      sql`INSERT INTO top_spender_snapshots (shop_id, as_of, membership_ids) VALUES (${shopA.id}::uuid, now(), '{}')`,
       sql`SELECT * FROM public.shop_ingot_steps(${shopA.id}::uuid)`,
       sql`SELECT * FROM public.shop_customer_rows(${shopA.id}::uuid, now(), now(), 'all', NULL, NULL, NULL, NULL,
         NULL, NULL)`,
@@ -342,6 +357,108 @@ describe("[P2-03] segments, with their boundaries (hand-computed counts)", () =>
     const rows = await all(owner, now, "all");
     expect(rows.find((r) => r.membershipId === ms[3]!.membershipId)?.totalSpendPence).toBe(103);
     expect(rows.find((r) => r.membershipId === ms[4]!.membershipId)?.totalSpendPence).toBe(50_104);
+  });
+
+  it("Top 10% reads the nightly snapshot while it is under 26 h old, then ranks live (0041)", async () => {
+    const shop = await makeShop({ status: "active" });
+    const owner = await teamMember(shop.id, "owner");
+    const night = new Date(Date.now() - 6 * 3_600_000);
+    const ms: Awaited<ReturnType<typeof member>>[] = [];
+    for (let i = 0; i < 10; i += 1) ms.push(await member(shop.id, `Night ${String(i)}`));
+    for (const [i, m] of ms.entries()) await spend(m, 100 + i, new Date(night.getTime() - DAY));
+    // 10 spenders → ceil(1.0) = 1: Night 9 at the snapshot.
+    expect(await refreshShopTopSpenders(JOB_SCOPE, shop.id, night)).toBe(1);
+    // After the snapshot Night 0 outspends everyone: the snapshot still says Night 9 ("as of last night").
+    await spend(ms[0]!, 90_000, new Date(night.getTime() + 3_600_000));
+    const now = new Date();
+    expect((await all(owner, now, "top")).map((r) => r.membershipId)).toEqual([
+      ms[9]!.membershipId,
+    ]);
+    const counts = await readSegmentCounts(owner, now);
+    expect(counts.top).toBe(1);
+    expect(counts.topAsOf.getTime()).toBe(night.getTime());
+    // 26 h after the snapshot it is stale: the live ranking (as of now) has Night 0 on top.
+    const later = new Date(night.getTime() + 26 * 3_600_000);
+    expect((await all(owner, later, "top")).map((r) => r.membershipId)).toEqual([
+      ms[0]!.membershipId,
+    ]);
+    expect((await readSegmentCounts(owner, later)).topAsOf.getTime()).toBe(later.getTime());
+    // Just under 26 h it is still the snapshot.
+    const almost = new Date(night.getTime() + 26 * 3_600_000 - 1_000);
+    expect((await all(owner, almost, "top")).map((r) => r.membershipId)).toEqual([
+      ms[9]!.membershipId,
+    ]);
+    // A `now` before the snapshot never reads it (a snapshot is never from the future).
+    const before = new Date(night.getTime() - 1_000);
+    expect((await readSegmentCounts(owner, before)).topAsOf.getTime()).toBe(before.getTime());
+  });
+
+  it("Top 10% snapshot: a member who left or was erased since drops out of the segment and its count", async () => {
+    const shop = await makeShop({ status: "active" });
+    const owner = await teamMember(shop.id, "owner");
+    const night = new Date(Date.now() - 3_600_000);
+    const ms: Awaited<ReturnType<typeof member>>[] = [];
+    for (let i = 0; i < 20; i += 1) ms.push(await member(shop.id, `Gone ${String(i)}`));
+    for (const [i, m] of ms.entries()) await spend(m, 100 + i, new Date(night.getTime() - DAY));
+    // 20 spenders → 2 in the set: Gone 19 and Gone 18.
+    expect(await refreshShopTopSpenders(JOB_SCOPE, shop.id, night)).toBe(2);
+    await db().execute(
+      sql`UPDATE memberships SET left_at = now() WHERE id = ${ms[19]!.membershipId}`,
+    );
+    await db()
+      .update(customerProfiles)
+      .set({ erasedAt: new Date() })
+      .where(eq(customerProfiles.userId, ms[18]!.userId));
+    const now = new Date();
+    expect(await all(owner, now, "top")).toEqual([]);
+    expect((await readSegmentCounts(owner, now)).top).toBe(0);
+  });
+
+  it("the refresh ranks each shop on its own data, and an older run never replaces a newer snapshot", async () => {
+    const [a, b] = [await makeShop({ status: "active" }), await makeShop({ status: "active" })];
+    const ownerA = await teamMember(a.id, "owner");
+    const ownerB = await teamMember(b.id, "owner");
+    const now = new Date(Date.now() - 60_000);
+    const inA = await member(a.id, "Shop A Spender");
+    const inB = await member(b.id, "Shop B Spender");
+    await spend(inA, 500, new Date(now.getTime() - DAY));
+    await spend(inB, 900_000, new Date(now.getTime() - DAY));
+    const run = await runTopSpendersRefresh(JOB_SCOPE, now);
+    expect(run.shops).toBeGreaterThanOrEqual(2);
+    const ids = async (shopId: string) => {
+      const [row] = await db().execute<{ ids: string[]; as_of: Date | string }>(
+        sql`SELECT membership_ids AS ids, as_of FROM top_spender_snapshots WHERE shop_id = ${shopId}::uuid`,
+      );
+      return row;
+    };
+    expect((await ids(a.id))?.ids).toEqual([inA.membershipId]);
+    expect((await ids(b.id))?.ids).toEqual([inB.membershipId]);
+    expect((await all(ownerA, new Date(), "top")).map((r) => r.membershipId)).toEqual([
+      inA.membershipId,
+    ]);
+    expect((await all(ownerB, new Date(), "top")).map((r) => r.membershipId)).toEqual([
+      inB.membershipId,
+    ]);
+    // A late run with an older `now` keeps the newer snapshot; a repeat of the same run writes the same set.
+    expect(await refreshShopTopSpenders(JOB_SCOPE, a.id, new Date(now.getTime() - DAY))).toBeNull();
+    expect(new Date((await ids(a.id))!.as_of).getTime()).toBe(now.getTime());
+    expect(await refreshShopTopSpenders(JOB_SCOPE, a.id, now)).toBe(1);
+    // A shop with no spend gets an empty set (read as the snapshot, not ranked live every time).
+    const empty = await makeShop({ status: "active" });
+    expect(await refreshShopTopSpenders(JOB_SCOPE, empty.id, now)).toBe(0);
+    expect((await ids(empty.id))?.ids).toEqual([]);
+  });
+
+  it("the nightly job is a timed sweep with a system.sweep audit row when it wrote snapshots", async () => {
+    const { HANDLERS } = await import("@/server/jobs/handlers");
+    const sweeps = async () =>
+      (await db().select().from(auditLogs).where(eq(auditLogs.action, "system.sweep"))).filter(
+        (a) => (a.meta as { job?: string } | null)?.job === "top-spenders",
+      ).length;
+    const before = await sweeps();
+    await makeShop({ status: "active" });
+    await HANDLERS.scheduled["top-spenders"]({}, {} as never, { scope: null });
+    expect(await sweeps()).toBe(before + 1);
   });
 
   it("New this month: from the London month start (BST), boundary included, left members not counted", async () => {
@@ -465,8 +582,19 @@ describe("[P2-03] directory rows, paging, search", () => {
 
   it("name search escapes % and _ (they match themselves), finds Unicode/RTL and a leading =", async () => {
     const now = new Date();
-    expect(names(await all(owner, now, "all", "recent", "%"))).toEqual(["50% off_deal"]);
-    expect(names(await all(owner, now, "all", "recent", "_"))).toEqual(["50% off_deal"]);
+    expect(names(await all(owner, now, "all", "recent", "0% o"))).toEqual(["50% off_deal"]);
+    expect(names(await all(owner, now, "all", "recent", "f_d"))).toEqual(["50% off_deal"]);
+    // As wildcards, "a%a" and "a_a" would match "Zara Ahmed"; escaped, they match nothing.
+    expect(names(await all(owner, now, "all", "recent", "a%a"))).toEqual([]);
+    expect(names(await all(owner, now, "all", "recent", "a_a"))).toEqual([]);
+    // Under 3 characters nothing is searched (DECISIONS 29 Nov), and the definer refuses such a pattern itself.
+    expect(await all(owner, now, "all", "recent", "%")).toEqual([]);
+    expect(await all(owner, now, "all", "recent", "za")).toEqual([]);
+    const short = withScope(owner, (q) =>
+      q.execute(sql`SELECT * FROM public.shop_customer_directory(now(), now() - interval '1 day', 'all',
+        'recent', '%za%', NULL, NULL, NULL, NULL, 10)`),
+    );
+    expect(await pgCode(() => short)).toBe("22023");
     expect(names(await all(owner, now, "all", "recent", "مريم"))).toEqual(["مريم Ali"]);
     expect(names(await all(owner, now, "all", "recent", "=hyper"))).toEqual(["=HYPERLINK(evil)"]);
     expect(names(await all(owner, now, "all", "recent", "zara"))).toEqual(["Zara Ahmed"]);

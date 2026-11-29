@@ -288,6 +288,13 @@
       "when": 1795967050495,
       "tag": "0040_p2_03_customers",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1795969526452,
+      "tag": "0041_p2_03_top_spenders",
+      "breakpoints": true
     }
   ]
 }
