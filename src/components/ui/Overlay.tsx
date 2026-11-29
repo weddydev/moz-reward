@@ -208,8 +208,10 @@ export function Overlay({
     };
   }, [restoreFocus]);
 
-  // Keyboard and native close paths, on the dialog itself (never the document), so only the top one reacts.
-  useEffect(() => {
+  // Keyboard and native close paths, on the dialog itself (never the document), so only the top one reacts. A layout
+  // effect, like `showModal()` above: opened from an async callback, passive effects run a task later, and an Esc in
+  // that gap closed the dialog natively with nobody listening, so `onClose` never ran (P2-02 gate, KI-99).
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     const panel = panelRef.current;
     if (phase === "closed" || !dialog || !panel) return;

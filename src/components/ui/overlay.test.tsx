@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { BottomSheet } from "./BottomSheet";
 import { tabbables, trapTab } from "./focus-trap";
@@ -562,3 +562,62 @@ describe("[P0-09] BottomSheet drag", () => {
     expect(panel.style.transform).toBe("");
   });
 });
+
+// An overlay opened from an async callback (MemberScanner: `setFound` after the verify) commits its layout effects
+// (`showModal()`) in one task and its passive effects in a later one. An Escape in between (a loaded page) reached a
+// dialog with no listeners: the browser closed it natively and `onClose` never ran (P2-02 gate, KI-99). A sibling
+// rendered after the overlay fires the event from its own layout effect, i.e. after the overlay's layout effects and
+// before its passive effects.
+describe.each(Object.keys(KINDS) as Kind[])(
+  "[P2-02] %s overlay closes from the first commit",
+  (kind) => {
+    function FireOnOpen({ event }: { event: "cancel" | "close" }) {
+      useLayoutEffect(() => {
+        const dialog = document.querySelector("dialog");
+        if (!dialog?.open) return;
+        if (event === "close") dialog.close();
+        else dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+      });
+      return null;
+    }
+    function Opener({ event, onClose }: { event: "cancel" | "close"; onClose: () => void }) {
+      const [open, setOpen] = useState(false);
+      const Overlay = KINDS[kind];
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true);
+            }}
+          >
+            Open
+          </button>
+          <Overlay
+            open={open}
+            onClose={() => {
+              onClose();
+              setOpen(false);
+            }}
+            title="Award gold"
+          >
+            <button type="button">Award</button>
+          </Overlay>
+          {open && <FireOnOpen event={event} />}
+        </>
+      );
+    }
+
+    it.each(["cancel", "close"] as const)(
+      "a native %s right after showModal() still tells the parent",
+      async (event) => {
+        const onClose = vi.fn();
+        render(<Opener event={event} onClose={onClose} />);
+        openWith();
+        await settle();
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(dialogs()).toHaveLength(0);
+      },
+    );
+  },
+);

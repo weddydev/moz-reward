@@ -742,5 +742,7 @@ describe("[P1-16] the guessing guard (SECURITY §6)", () => {
         ),
       );
     expect(ownerNotices).toHaveLength(1);
-  });
+    // Walks the shop's whole daily budget with a fresh staff member per attempt (each one's own share would
+    // lock first): ~13 s alone on the WSL laptop, past 15 s under the full suite's load (KI-98).
+  }, 45_000);
 });
