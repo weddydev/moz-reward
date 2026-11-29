@@ -344,6 +344,10 @@ test("[P2-02] J4: a member with a request waiting is sent to that request's appr
     await expect(phone.locator("html")).toHaveAttribute("data-hydrated", "true");
     await phone.getByTestId("request-points").click();
     await expect(phone.getByTestId("request-pending")).toBeVisible({ timeout: DECIDE_MS });
+    // The request is on the server now. A second, animated page left open takes WebKit's focus and frames: the
+    // staff page's camera then draws nothing (CI iPhone 14, KI-96).
+    await phone.close();
+    await page.bringToFront();
 
     await fakeCamera(page, { decoder: "native" });
     await signInAs("staff", { shopId });
