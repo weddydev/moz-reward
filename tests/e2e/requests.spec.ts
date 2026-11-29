@@ -2,8 +2,10 @@ import {
   type APIRequestContext,
   type Browser,
   type BrowserContext,
+  type Locator,
   type Page,
 } from "@playwright/test";
+import { recordAnimations, started } from "./support/animations";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 
 // P1-12 journey 2 on the production build: a member asks for gold on their phone, the team's Requests queue shows
@@ -87,6 +89,23 @@ async function openTab(page: Page, name: string, tab: string): Promise<void> {
   await expect(page.getByTestId("requests-board")).toHaveAttribute("data-tab", tab);
 }
 
+/** Presses Tab until `target` has focus: at most 60 presses, so a focus trap or an unreachable control fails. */
+async function tabTo(page: Page, target: Locator): Promise<void> {
+  for (let i = 0; i < 60; i += 1) {
+    await page.keyboard.press("Tab");
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+  }
+  throw new Error("Tab never reached the target");
+}
+
+/** C-107: after an approval the panel shows the printed receipt; Done closes it. */
+async function closeReceipt(page: Page): Promise<void> {
+  const printed = page.getByTestId("approve-printed");
+  await expect(printed.getByTestId("receipt-card")).toBeVisible();
+  await printed.getByTestId("approve-done").click();
+  await expect(printed).toHaveCount(0);
+}
+
 async function noHorizontalScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -138,6 +157,7 @@ test("[P1-12] J2: a request reaches the team live; staff approve it with items; 
     await expect(toasts(page)).toContainText(`Approved: +100 gold for ${NAME}. Receipt 1.`, {
       timeout: DECIDE_MS,
     });
+    await closeReceipt(page);
     await expect(page.getByTestId("requests-empty")).toBeVisible();
     await expect(page.getByTestId("request-row")).toHaveCount(0);
 
@@ -252,6 +272,7 @@ test("[P1-12] over the staff limit the owner approves; a reject needs a preset r
           timeout: DECIDE_MS,
         },
       );
+      await closeReceipt(owner.page);
       await expect(owner.page.getByTestId("requests-empty")).toBeVisible();
     } finally {
       await owner.context.close();
@@ -438,6 +459,7 @@ test("[P2-02] Requests tabs: a live arrival slides in, quick-picks and the live 
     await expect(toasts(page)).toContainText(`Approved: +84 gold for ${NAME}. Receipt 1.`, {
       timeout: DECIDE_MS,
     });
+    await closeReceipt(page);
     await expect(page.getByTestId("requests-empty")).toBeVisible();
 
     await openTab(page, "Approved today", "approved");
@@ -496,6 +518,69 @@ test("[P2-02] on a phone Approve opens a number pad; the amount and gold follow 
     await expect(toasts(page)).toContainText(`Approved: +25 gold for ${NAME}. Receipt 1.`, {
       timeout: DECIDE_MS,
     });
+  } finally {
+    await member.context.close();
+  }
+});
+
+test("[P2-02] keyboard only on desktop: Tab to a request, approve it, the receipt prints (400 ms, no stamp), Enter closes", async ({
+  page,
+  browser,
+  baseURL,
+  signInAs,
+  shoot,
+  isMobile,
+}) => {
+  test.skip(isMobile, "keyboard: desktop projects");
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const member = await device(browser, baseURL ?? "", { role: "customer" });
+  try {
+    const { shopId } = await seedShop(page.request, member.userId);
+    await askForGold(member.page, shopId);
+    await signInAs("staff", { shopId });
+    await openQueue(page);
+    await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");
+    await recordAnimations(page);
+
+    // No pointer from here on: Tab reaches the row's Approve button.
+    await tabTo(page, page.getByRole("button", { name: `Approve ${NAME}` }));
+    await page.keyboard.press("Enter");
+    const panel = page.getByRole("dialog", { name: "Process request" });
+    const form = panel.getByTestId("approve-form");
+    await expect(form).toBeVisible();
+    // The dialog takes focus first (its name is read); Tab moves into the form.
+    await tabTo(page, form.getByLabel("Amount spent (£)"));
+    await page.keyboard.type("4.50");
+    await tabTo(page, form.getByLabel("Items (optional)"));
+    await page.keyboard.type("Flat white");
+    await page.keyboard.press("Enter"); // submits the form from a field
+    await expect(toasts(page)).toContainText(`Approved: +100 gold for ${NAME}. Receipt 1.`, {
+      timeout: DECIDE_MS,
+    });
+
+    // C-107 (DESIGN §8.5, dashboard): the receipt prints upward in 400 ms; the stamp simply shows.
+    const printed = panel.getByTestId("approve-printed");
+    const card = printed.getByTestId("receipt-card");
+    await expect(card).toHaveAttribute("data-print", "dashboard");
+    await expect(card).toContainText("Digital receipt — not a VAT invoice");
+    await expect(card.getByTestId("receipt-number")).toHaveText("1");
+    await expect(card).toContainText("Flat white");
+    const prints = await started(page, ".m-receipt");
+    expect(prints.map((a) => [a.source, a.timing.duration])).toEqual([["script", 400]]);
+    const [from, to] = prints[0]?.keyframes ?? [];
+    expect(String(from?.["transform"])).toMatch(/^translateY\(24px\)$/);
+    // Engines shorten `inset(0 0 100% 0)` to `inset(0 0 100%)` (the same shape); compare without units.
+    expect(String(from?.["clipPath"]).replace(/px/g, "")).toMatch(/^inset\(0 0 100%( 0)?\)$/);
+    expect(String(to?.["transform"])).toBe("none");
+    expect(String(to?.["clipPath"]).replace(/px/g, "")).toMatch(/^inset\(0( 0)*\)$/);
+    expect(await started(page, ".m-receipt-stamp")).toEqual([]);
+    await expect(printed.getByTestId("approve-done")).toBeFocused();
+    await shoot("requests-receipt-printed-1440", { fullPage: false });
+
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeHidden();
+    await expect(page.getByTestId("requests-empty")).toBeVisible();
   } finally {
     await member.context.close();
   }

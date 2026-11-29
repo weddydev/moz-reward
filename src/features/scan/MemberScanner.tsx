@@ -182,14 +182,22 @@ export function MemberScanner({
     [shopId],
   );
 
-  // Read frames while the camera is live, nothing is being checked and no award panel is open.
-  const reading = cam === "live" && online && !checking && found === null;
+  // Read frames while the camera is live and no award panel is open. A check in flight only skips ticks: the loop
+  // keeps its own timer, so it can't stall if React batches a check's start and end into one render (KI-96).
+  const reading = cam === "live" && online && found === null;
   useEffect(() => {
     if (!reading) return;
     let timer = 0;
     let stopped = false;
     const startedAt = Date.now();
+    const next = (): void => {
+      timer = window.setTimeout(() => void tick(), READ_EVERY_MS);
+    };
     const tick = async (): Promise<void> => {
+      if (busy.current) {
+        next();
+        return;
+      }
       const v = video.current;
       const text = v && decoder.current ? await decoder.current.read(v) : null;
       if (stopped) return;
@@ -207,7 +215,6 @@ export function MemberScanner({
           } else if (scan.kind === "member") {
             setHint(false);
             void verify({ token: scan.token });
-            return;
           } else {
             setMessage(scan.kind === "shop" ? SCAN_COPY.shopQr : SCAN_COPY.otherQr);
           }
@@ -215,9 +222,9 @@ export function MemberScanner({
       } else if (Date.now() - startedAt > HINT_AFTER_MS) {
         setHint(true);
       }
-      timer = window.setTimeout(() => void tick(), READ_EVERY_MS);
+      next();
     };
-    timer = window.setTimeout(() => void tick(), READ_EVERY_MS);
+    next();
     return () => {
       stopped = true;
       window.clearTimeout(timer);
@@ -229,8 +236,11 @@ export function MemberScanner({
     last.current = null;
   };
   /** The award went through (or can't be made any more): this QR won't open the panel again here. */
-  const done = (): void => {
+  const recorded = (): void => {
     if (found && "token" in found.ref) awarded.current.add(found.ref.token);
+  };
+  const done = (): void => {
+    recorded();
     close();
   };
 
@@ -435,6 +445,7 @@ export function MemberScanner({
             preview={preview}
             pad={!desktop}
             onDone={done}
+            onRecorded={recorded}
             award={(input) =>
               scanAwardAction({ shopId, member: found.ref, idempotencyKey: found.key, ...input })
             }

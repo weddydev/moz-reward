@@ -143,6 +143,11 @@ test("[P2-01] Overview: a request appears live in every tab, an inline approve r
       `Approved: +100 gold for ${NAME}.`,
       { timeout: DECIDE_MS },
     );
+    // The panel prints the receipt (C-107, 400 ms dashboard print); Done returns to the Overview.
+    const printed = page.getByTestId("approve-printed");
+    await expect(printed.getByTestId("receipt-card")).toHaveAttribute("data-print", "dashboard");
+    await printed.getByTestId("approve-done").click();
+    await expect(printed).toHaveCount(0);
     await expect(page.getByTestId("overview-queue").getByTestId("request-row")).toHaveCount(0);
     expect(await relay(page.request, shopId)).toBeGreaterThanOrEqual(1);
     await expect(second.getByTestId("overview-queue").getByTestId("request-row")).toHaveCount(0, {

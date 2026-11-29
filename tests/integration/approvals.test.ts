@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { receiptView } from "@/lib/celebration";
 import { newId } from "@/lib/id";
 import { addDays, londonWeekStart } from "@/lib/time";
 import { mintShopScope, type ShopScope, systemScope } from "@/server/authz/scope";
@@ -219,6 +220,11 @@ describe("[P1-12] approve", () => {
       staffInitials: "SL",
     });
     expect(JSON.stringify(rc?.data)).not.toContain(w.member.userId);
+    // C-107 (P2-02): the dashboard prints the receipt it just wrote, so the result carries the same snapshot.
+    const data = rc?.data;
+    if (!data) throw new Error("no receipt row");
+    expect(res.receipt).toEqual(receiptView({ id: res.receiptId, number: 1, data }));
+    expect(JSON.stringify(res.receipt)).not.toContain(w.member.userId);
 
     const [notice] = await noticesOf(w.member.userId, "request_approved");
     expect(notice?.payload).toEqual({
