@@ -1295,3 +1295,9 @@ Done: 0040 (erased_at, can_reveal_phone, member_notes, phone_reveals, customer_e
 Commits: e81cf4f (wip/P2-03). Earlier: P2-01 871bbe5 CI 46127051817 green.
 Tests: customers.test.ts 27/0; affected int 99/0; test:int otherwise only KI-98 receipt tests (local env); pnpm check green; 50k scale pages 3–8 ms, top 10% 149 ms / counts 165 ms (limit 100).
 Left off: make Top 10% fast (materialised nightly set recommended), then step B.
+
+## 2026-11-29 17:40 — P2-A — P2-03 step A closed: Top 10% snapshot (0041), bounded name search (checkpoint)
+Done: 0041 top_spender_snapshots + `scheduled:top-spenders` (03:30, 26 h freshness, live fallback, sweep alarm, RUNBOOK); counts `top_as_of`; name search ≥ 3 chars + `shop_search_hits` probe (KI-102); DECISIONS, KI-100 extended.
+Commits: b89e5e8 (wip/P2-03). CI 46283159204 on e81cf4f green.
+Tests: 50k scale green (top 10% 149 → 8 ms, counts 165 → 46, 'khan' 27, rare 81 → 2); customers int 31/0; pnpm check (unit 2451/0); test:int 1974/7 (7 = KI-98 local env).
+Left off: step B (reveal/notes actions, TOTP step-up, export job + download, authz). NOT VERIFIED: CI on b89e5e8.
