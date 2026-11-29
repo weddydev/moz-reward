@@ -7,21 +7,19 @@ Baton: held by Syedbadeshah76 since 2026-11-29 13:00 IST (07:30 UTC)
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **Handoff 28 Nov 2026 12:15 UTC (17:45 IST), handed over by talha.syed (Mac). Baton free.** `main` = `f793517` + this handoff; main CI 46136540730 on `e510c00` green (only progress files since). Nothing uncommitted; both wip branches pushed.
-- **Finished this session:** P2-02 step C (member scanner) `aab29a0` + CI fix `83bfefd` (KI-95).
-- **Half-done, two stacked wip branches:**
-  1. **`wip/P2-01`, HEAD `871bbe5`** (on `1795e5e`): CI 46127051817 green. Only C-88 left: **H-48b not done yet**. Then the closing commit on main (merge main in, PHASES tick, PROGRESS, SESSION_LOG).
-  2. **`wip/P2-02`, HEAD `83bfefd`** (on `wip/P2-01` `871bbe5`): A `5f5ee28` scan awards; B `3237a36` Requests page (CI 46136151221 green); **C `aab29a0`** `/dashboard/scan` scanner: explainer, camera on tap, stops when hidden, off offline; `BarcodeDetector` else jsQR in a Web Worker; torch only where supported; poor-light hint; manual member ID; `verifyMemberQrAction` takes `{token}` or `{memberId}` and returns visits/streak/open request (`self` for own card); award panel = `ApproveForm` + `award` → `scanAwardAction`; refused/awarded QRs never resent; waiting request → `/dashboard/requests?approve=<id>`; camera policy on `/dashboard/scan`. CI 46138390685 on `aab29a0` was red (scan.spec on WebKit/iPhone, frame starvation + spec races); **fixed in `83bfefd`** (KI-95).
-- **How to continue:** (1) check CI 46143740470 on `83bfefd` (red → fix first; scan.spec failures: KI-94/95 first). (2) P2-02 step D on `wip/P2-02`: keyboard-only approve recorded in an E2E (Requests page, desktop), C-107 (`ReceiptCard print="dashboard"` after an approval on the Requests page and the scanner; E2E asserts keyframes + 400 ms), then `pnpm gate:task P2-02`. (3) At the P2-02 close: move C-96 row + criterion to P2-05; the three "P2-02 close" FOLLOWUPS lines. P2-02 reaches main only after P2-01 (H-48b), rebased onto main.
-- **Tested:** `pnpm check` green (unit 2416/0); member-qr authz 37/0 (typed IDs, self, open request incl. awaiting owner); scan-awards + test-api int 22/0; scan.spec on the prod build 24/24 (Chromium, WebKit, iPhone 14, ×2) after the fix; scanner screenshots idle/award 320/390/1440 + refused 1440 inspected.
-- **Not yet tested:** CI 46143740470 on `83bfefd` (queued at handoff); `gate:task P2-02` not re-run since step B (runs at the task close); Linux container run of scan.spec only through CI.
-- **First for the next person:** no new env vars, migrations or seeds (`jsqr` moved to dependencies: `pnpm install --frozen-lockfile`). Human: an orphaned E2E server (`next-server` PID 31036 + 31035, port 3100) spins at ~100% CPU on the Mac and makes local parallel E2E flaky; stop it (`kill 31036 31035`) or let Claude (KI-77).
+- **Checkpoint 29 Nov 2026 ~10:45 UTC by Syedbadeshah76 (WSL laptop). Baton held.** `main` = this checkpoint (progress only). Nothing uncommitted; both wip branches pushed.
+- **Done this session:** P2-02 step D on **`wip/P2-02`, HEAD `d579446`** (on `5e1538e` ← `83bfefd` ← `wip/P2-01` `871bbe5`): C-107 (approve result carries `receipt`; ApproveForm prints `ReceiptCard print="dashboard"` + focused Done on Requests, Overview queue, scanner; DECISIONS 29 Nov); keyboard-only approve E2E (`requests.spec` "keyboard only on desktop", desktop projects only); scanner read loop self-schedules (KI-96 product race); the three "P2-02 close" FOLLOWUPS fixed (scan pill hidden on /dashboard/scan, viewfinder max 560 px, phone sticky confirm bar covers the sheet padding). `5e1538e`: J4 "request waiting" closes the member's page.
+- **Half-done / open:** scan.spec WebKit camera mock: the canvas `captureStream` sometimes gives the video no frame (readyState 0). Locally (WSL) J4 "BarcodeDetector" and "request waiting" fail on WebKit even alone (with or without my changes; tried a first-frame wait and a changing pixel, both reverted; KI-96 has the next ideas). CI 46242950914 on `5e1538e` was red: WebKit "confirm flaky tests" on J4 BarcodeDetector (stuck after refusal = the loop race, now fixed) and J4 jsQR iPhone (no frame).
+- **How to continue:** (1) check CI on `d579446` (`gh run list --branch wip/P2-02 --limit 1`). Green → go to (2). Red only on scan.spec J4 camera-frame tests → one more try from KI-96 ideas (draw the QR before `startCamera`, or a non-canvas mock), else quarantine those tests on webkit/iphone14 (PROGRESS note + CARRIED row to P2-16 + TEMPORARY line, TESTING §7) and carry on. Other red → fix first. (2) `pnpm gate:task P2-02` (here run WebKit E2E with few workers: 3 projects × default workers starve each other in WSL, KI-96). (3) P2-02 close: move C-96 row + criterion to P2-05; tick only after P2-01 is on main (waits H-48b), then rebase P2-02 onto main.
+- **Tested:** `pnpm check` green (unit 2416/0); approvals + scan-awards int 37/0 (new receipt assertion red→green); requests/scan/dashboard specs all green on Chromium (3 workers); WebKit J2 + keyboard alone green; iPhone J2 alone green; screenshots inspected: requests-receipt-printed-1440, scan-receipt-printed-320, requests-number-pad-320, scan-idle-1440 (WebKit).
+- **Not yet tested:** CI on `d579446`; WebKit/iPhone parallel runs locally (load-starved, not evidence); `gate:task P2-02`.
+- **First for the next person:** no new env vars, migrations or seeds. WSL laptop: Docker Desktop's engine stopped and WSL integration switched off again today (KI-46 has the fix that worked).
 ## Status
 - **Phase:** **P2 next.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-A · Shop operations** (brief review done 28 Nov; P2-A CARRIED rows moved here; P2-B/P2-C rows stay in CARRIED_LATER until their sub-phase starts, DECISIONS 28 Nov). **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-11-28, talha.syed (handoff: P2-02 step C on wip `83bfefd`, CI queued; P2-01 waits H-48b)
+- **Last updated:** 2026-11-29, Syedbadeshah76 (checkpoint: P2-02 step D on wip `d579446`, CI running; P2-01 waits H-48b)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
@@ -32,9 +30,9 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Check CI 46143740470 on `wip/P2-02` `83bfefd`; red is fixed first.
-2. P2-02 step D on `wip/P2-02`: keyboard-only approve E2E, C-107 receipt print, `pnpm gate:task P2-02`.
-3. P2-01 close as soon as H-48b is done (C-88; CI already green on `871bbe5`), then P2-02 rebased onto main. Human any time: H-48b (🟠, now), H-45, H-53, H-38, H-51 (b), H-08b (needed by P2-05).
+1. Check CI on `wip/P2-02` `d579446`; scan.spec WebKit camera-frame tests: one try from KI-96, else quarantine (CARRIED → P2-16 + TEMPORARY).
+2. `pnpm gate:task P2-02`, then the P2-02 close items (C-96 → P2-05).
+3. P2-01 close as soon as H-48b is done (C-88; CI green on `871bbe5`), then P2-02 rebased onto main. Human any time: H-48b (🟠, now), H-45, H-53, H-38, H-51 (b), H-08b (needed by P2-05).
 
 ## CARRIED (a task can't be ticked while a row targets it)
 Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026, human-approved, to keep this file light): read it at every phase close and when a P2–P5 task starts, and move a phase's rows back here when that phase starts. The same rule applies there: a task can't be ticked while a row targets it.
@@ -47,7 +45,7 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-61 | P1-05 | P2-05 | Loyalty main reward optional image (PRODUCT §6) via the upload pipeline (`main_reward.imageKey`); changing it is a rewards change (14 days' notice) | E2E + integration |
 | C-88 | P1-B close (human 25 Nov: Sentry held until the first demo) | P2-01 | Sentry reviewed for every staging release since 22 Nov (H-48b done): no unexplained new errors, each one fixed or a FOLLOWUPS line; the P1-B close and P1 close recorded Sentry as "deferred, H-48b" | H-48b done + SESSION_LOG |
 | C-96 | P1-12 design check (MEDIUM 10) | P2-02 → P2-05 at the P2-02 close (DECISIONS 28 Nov) | Approve form: optional receipt photo (`receiptPhotoKey`), accepted only as a key the server issued to this shop under `incoming/` through the SECURITY §8 presigned upload, never a free-form key; P1-12 ships without it | integration + E2E |
-| C-107 | P1-15 (DESIGN §8.5 dashboard variant) | P2-02 | After an approval the dashboard shows the receipt with the 400 ms print and no stamp bounce (`ReceiptCard print="dashboard"`, built in P1-15 and previewed on /dev/motion) | E2E: approve → receipt card printed (keyframes, 400 ms) |
+| C-107 | P1-15 (DESIGN §8.5 dashboard variant) | P2-02 (built on wip `d579446`, closes with the P2-02 tick) | After an approval the dashboard shows the receipt with the 400 ms print and no stamp bounce (`ReceiptCard print="dashboard"`, built in P1-15 and previewed on /dev/motion) | E2E: approve → receipt card printed (keyframes, 400 ms) |
 | C-113 | main CI 46126763689 (28 Nov) | P2-16 (phase gate) | `[P1-18] Enter on a Wallet card` quarantined on desktop1440: Enter sometimes doesn't navigate (URL stays /wallet, wipe never starts); root-cause from the spec's failure diagnostics, then un-quarantine (KI-83) | spec-repeat desktop1440 ×20 green after the fix |
 
 ## Blockers
@@ -57,12 +55,12 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 ## Map of the codebase
 In **`progress/MAP.md`** (read when you need to locate code; add new important paths there).
 
-## Last verified (28 Nov 2026)
+## Last verified (29 Nov 2026)
 _Latest evidence only (≤ 5 lines); older lines move to SESSION_LOG._
-- P2-02 step C `aab29a0` + fix `83bfefd`: `pnpm check` green (unit 2416/0); member-qr authz 37/0; scan-awards + test-api int 22/0; scan.spec 24/24 Chromium + WebKit + iPhone 14 ×2 (prod build); screenshots inspected. CI 46138390685 on `aab29a0` red (KI-95, fixed). NOT VERIFIED: CI 46143740470.
-- P2-02 step B `3237a36`: CI 46136151221 green (all jobs); gate:task PASS earlier.
-- P2-02 step A `5f5ee28`: CI 46129504550 green (all jobs).
-- P2-01 `871bbe5`: CI 46127051817 green (all jobs); owner shell baselines regenerated darwin + linux, 4 screenshots inspected.
+- P2-02 step D `d579446`: `pnpm check` green (unit 2416/0); approvals + scan-awards int 37/0; requests/scan/dashboard E2E green on Chromium; WebKit J2 + keyboard alone green; 4 screenshots inspected. NOT VERIFIED: CI on `d579446`; WebKit scan.spec J4 native tests red locally (KI-96 open).
+- `5e1538e`: CI 46242950914 red (WebKit confirm-flakes: J4 BarcodeDetector, J4 jsQR iPhone; KI-96).
+- P2-02 steps A–C: CI 46129504550, 46136151221 green; `83bfefd` CI 46143740470 red (J4 request waiting, iPhone).
+- P2-01 `871bbe5`: CI 46127051817 green (all jobs).
 
 ## Follow-ups (LOW)
 In **`progress/FOLLOWUPS.md`** (read when the owner task starts and at every sub-phase close).

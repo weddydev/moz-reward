@@ -1265,3 +1265,9 @@ Next: CI 46138390685, then step D (keyboard-only approve E2E, C-107 receipt prin
 CI 46138390685 on `aab29a0` red: scan.spec on CI WebKit/iPhone (scanner stuck "starting", award panel late; tap before hydration; refresh cut by a navigation). Root cause frame starvation (KI-10) + spec races → KI-95; fix `83bfefd` (no await on `video.play()`, 15 s frame waits, hydration + networkidle waits).
 Tests: scan.spec 24/24 Chromium + WebKit + iPhone 14 ×2 locally. CI 46143740470 on `83bfefd` queued at handoff.
 Next: CI 46143740470, then P2-02 step D (keyboard-only approve E2E, C-107 receipt print, gate:task P2-02). Baton free.
+
+## 2026-11-29 ~10:45 UTC — P2 — checkpoint by Syedbadeshah76 (WSL)
+Docker Desktop engine stopped + WSL integration off (KI-46, fixed with the human). CI 46143740470 on `83bfefd` red (J4 request waiting, iPhone) → `5e1538e` closes the member page; CI 46242950914 on it red (WebKit J4 BarcodeDetector stuck after refusal = loop race; J4 jsQR iPhone no frame; KI-96).
+Commits: wip/P2-02 `d579446` step D: C-107 receipt print in the approve panel (approve result carries `receipt`), keyboard-only approve E2E, scanner loop self-schedules, P2-02 close follow-ups fixed.
+Tests: pnpm check unit 2416/0; int 37/0; requests/scan/dashboard Chromium green; WebKit J2 + keyboard alone green; WebKit scan.spec J4 native tests red locally (mock camera gives no frame, open).
+Next: CI on `d579446`; scan.spec camera mock (KI-96 ideas) or quarantine; `pnpm gate:task P2-02`.
