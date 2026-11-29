@@ -1271,3 +1271,9 @@ Docker Desktop engine stopped + WSL integration off (KI-46, fixed with the human
 Commits: wip/P2-02 `d579446` step D: C-107 receipt print in the approve panel (approve result carries `receipt`), keyboard-only approve E2E, scanner loop self-schedules, P2-02 close follow-ups fixed.
 Tests: pnpm check unit 2416/0; int 37/0; requests/scan/dashboard Chromium green; WebKit J2 + keyboard alone green; WebKit scan.spec J4 native tests red locally (mock camera gives no frame, open).
 Next: CI on `d579446`; scan.spec camera mock (KI-96 ideas) or quarantine; `pnpm gate:task P2-02`.
+
+## 2026-11-29 ~11:55 UTC — P2 — checkpoint by Syedbadeshah76 (WSL)
+CI 46252622372 on `d579446` red: WebKit scan.spec J4 camera-frame tests (mock camera gives the video no frame, KI-96) + camera-denied Escape flake. Probed: readyState 0 for 8+ s at 1440 alone, frames at 390 alone, misses at 390 with 2 workers; mounted canvas and drawImage-from-start failed → quarantined on webkit + iphone14 (`150cece`, C-114, T-13).
+Tests: CI 46258011949 on `150cece` green (confirmed flake P1-15 @perf 69 ms → FOLLOWUPS); local WebKit/iPhone scan.spec: camera denied green, 6 skipped.
+Found: local headless Chromium draws no frames at all (KI-97) → every local Chromium E2E fails; gate:task P2-02 not run.
+Next: human `wsl --shutdown`; KI-97 check; `pnpm gate:task P2-02` on `dd73218`; P2-02 close after P2-01 (H-48b).

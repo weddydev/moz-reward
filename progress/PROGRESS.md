@@ -7,19 +7,19 @@ Baton: held by Syedbadeshah76 since 2026-11-29 13:00 IST (07:30 UTC)
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **Checkpoint 29 Nov 2026 ~10:45 UTC by Syedbadeshah76 (WSL laptop). Baton held.** `main` = this checkpoint (progress only). Nothing uncommitted; both wip branches pushed.
-- **Done this session:** P2-02 step D on **`wip/P2-02`, HEAD `d579446`** (on `5e1538e` ← `83bfefd` ← `wip/P2-01` `871bbe5`): C-107 (approve result carries `receipt`; ApproveForm prints `ReceiptCard print="dashboard"` + focused Done on Requests, Overview queue, scanner; DECISIONS 29 Nov); keyboard-only approve E2E (`requests.spec` "keyboard only on desktop", desktop projects only); scanner read loop self-schedules (KI-96 product race); the three "P2-02 close" FOLLOWUPS fixed (scan pill hidden on /dashboard/scan, viewfinder max 560 px, phone sticky confirm bar covers the sheet padding). `5e1538e`: J4 "request waiting" closes the member's page.
-- **Half-done / open:** scan.spec WebKit camera mock: the canvas `captureStream` sometimes gives the video no frame (readyState 0). Locally (WSL) J4 "BarcodeDetector" and "request waiting" fail on WebKit even alone (with or without my changes; tried a first-frame wait and a changing pixel, both reverted; KI-96 has the next ideas). CI 46242950914 on `5e1538e` was red: WebKit "confirm flaky tests" on J4 BarcodeDetector (stuck after refusal = the loop race, now fixed) and J4 jsQR iPhone (no frame).
-- **How to continue:** (1) check CI on `d579446` (`gh run list --branch wip/P2-02 --limit 1`). Green → go to (2). Red only on scan.spec J4 camera-frame tests → one more try from KI-96 ideas (draw the QR before `startCamera`, or a non-canvas mock), else quarantine those tests on webkit/iphone14 (PROGRESS note + CARRIED row to P2-16 + TEMPORARY line, TESTING §7) and carry on. Other red → fix first. (2) `pnpm gate:task P2-02` (here run WebKit E2E with few workers: 3 projects × default workers starve each other in WSL, KI-96). (3) P2-02 close: move C-96 row + criterion to P2-05; tick only after P2-01 is on main (waits H-48b), then rebase P2-02 onto main.
-- **Tested:** `pnpm check` green (unit 2416/0); approvals + scan-awards int 37/0 (new receipt assertion red→green); requests/scan/dashboard specs all green on Chromium (3 workers); WebKit J2 + keyboard alone green; iPhone J2 alone green; screenshots inspected: requests-receipt-printed-1440, scan-receipt-printed-320, requests-number-pad-320, scan-idle-1440 (WebKit).
-- **Not yet tested:** CI on `d579446`; WebKit/iPhone parallel runs locally (load-starved, not evidence); `gate:task P2-02`.
-- **First for the next person:** no new env vars, migrations or seeds. WSL laptop: Docker Desktop's engine stopped and WSL integration switched off again today (KI-46 has the fix that worked).
+- **Checkpoint 29 Nov 2026 ~11:55 UTC by Syedbadeshah76 (WSL laptop). Baton held.** `main` = this checkpoint (progress only). Nothing uncommitted; `wip/P2-02` pushed.
+- **Done this session:** on **`wip/P2-02`, HEAD `dd73218`** (on `d579446` ← … ← `wip/P2-01` `871bbe5`): `150cece` quarantines scan.spec's three camera-frame J4 tests (jsQR worker, BarcodeDetector, request waiting) on webkit + iphone14 (`quarantineCameraFrames`, C-114, T-13, DECISIONS 29 Nov): Linux WebKit's canvas-stream mock camera gives the video no frame (KI-96 has the probe results; 4 mock fixes failed, time-box); `startCamera` waits for the first frame by name; real-iPhone scanner check added to H-13. Then docs only: KI-97, C-96 criterion moved to P2-05 in `docs/phases/P2.md`, two FOLLOWUPS lines (camera-denied Escape flake; P1-15 celebration @perf 69 ms).
+- **Blocked locally (KI-97):** headless Chromium on this laptop draws **no frames at all** (rAF never fires, `document.timeline` stays 0, screenshots hang, on a blank page too; WebKit fine; CI Chromium green). Every Chromium E2E fails locally, so `gate:task` can't pass here. First fix to try: **human runs `wsl --shutdown` in Windows PowerShell and reopens** (then KI-46 for Docker Desktop); re-check with KI-97's quick check and update KI-97.
+- **How to continue:** (1) KI-97 quick check; Chromium frames OK → (2) `pnpm gate:task P2-02` (WebKit with few workers, KI-96). (3) P2-02 close: tick only after P2-01 is on main (waits H-48b), then rebase P2-02 onto main, CI green, then main. Camera-denied Escape flake (FOLLOWUPS) is fixed or quarantined before the P2-A close.
+- **Tested:** CI 46258011949 on `150cece` **green** (all jobs; one confirmed flake in the perf job, P1-15 celebration 69 ms > 65, FOLLOWUPS). Locally: WebKit + iPhone scan.spec "camera denied" green, the 6 quarantined tests skip; `pnpm check` (pre-push) green.
+- **Not yet tested:** `gate:task P2-02` (needs local Chromium, KI-97); local Chromium scan.spec with the new first-frame wait (CI Chromium covered it: green).
+- **First for the next person:** no new env vars, migrations or seeds. WSL laptop: KI-97 (Chromium) and KI-46 (Docker Desktop) after a WSL restart.
 ## Status
 - **Phase:** **P2 next.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-A · Shop operations** (brief review done 28 Nov; P2-A CARRIED rows moved here; P2-B/P2-C rows stay in CARRIED_LATER until their sub-phase starts, DECISIONS 28 Nov). **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-11-29, Syedbadeshah76 (checkpoint: P2-02 step D on wip `d579446`, CI running; P2-01 waits H-48b)
+- **Last updated:** 2026-11-29, Syedbadeshah76 (checkpoint: CI green on wip `150cece`, camera-frame tests quarantined (C-114); gate:task waits on KI-97 local Chromium)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
@@ -30,8 +30,8 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Check CI on `wip/P2-02` `d579446`; scan.spec WebKit camera-frame tests: one try from KI-96, else quarantine (CARRIED → P2-16 + TEMPORARY).
-2. `pnpm gate:task P2-02`, then the P2-02 close items (C-96 → P2-05).
+1. KI-97: after the human's `wsl --shutdown`, confirm local Chromium draws frames; then `pnpm gate:task P2-02` on `wip/P2-02` `dd73218`.
+2. P2-02 close (C-107 closes with the tick; C-96 already moved to P2-05); camera-denied Escape flake before the P2-A close.
 3. P2-01 close as soon as H-48b is done (C-88; CI green on `871bbe5`), then P2-02 rebased onto main. Human any time: H-48b (🟠, now), H-45, H-53, H-38, H-51 (b), H-08b (needed by P2-05).
 
 ## CARRIED (a task can't be ticked while a row targets it)
@@ -44,9 +44,10 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-25 | B-SEC-9 (P0-19) | P2-04 | Creating a password credential for an existing user (staff invite) revokes that user's existing sessions, like trigger 0006 does on role changes | integration |
 | C-61 | P1-05 | P2-05 | Loyalty main reward optional image (PRODUCT §6) via the upload pipeline (`main_reward.imageKey`); changing it is a rewards change (14 days' notice) | E2E + integration |
 | C-88 | P1-B close (human 25 Nov: Sentry held until the first demo) | P2-01 | Sentry reviewed for every staging release since 22 Nov (H-48b done): no unexplained new errors, each one fixed or a FOLLOWUPS line; the P1-B close and P1 close recorded Sentry as "deferred, H-48b" | H-48b done + SESSION_LOG |
-| C-96 | P1-12 design check (MEDIUM 10) | P2-02 → P2-05 at the P2-02 close (DECISIONS 28 Nov) | Approve form: optional receipt photo (`receiptPhotoKey`), accepted only as a key the server issued to this shop under `incoming/` through the SECURITY §8 presigned upload, never a free-form key; P1-12 ships without it | integration + E2E |
+| C-96 | P1-12 design check (MEDIUM 10) | P2-05 (moved at the P2-02 close, criterion now in P2-05, DECISIONS 28 Nov) | Approve form: optional receipt photo (`receiptPhotoKey`), accepted only as a key the server issued to this shop under `incoming/` through the SECURITY §8 presigned upload, never a free-form key; P1-12 ships without it | integration + E2E |
 | C-107 | P1-15 (DESIGN §8.5 dashboard variant) | P2-02 (built on wip `d579446`, closes with the P2-02 tick) | After an approval the dashboard shows the receipt with the 400 ms print and no stamp bounce (`ReceiptCard print="dashboard"`, built in P1-15 and previewed on /dev/motion) | E2E: approve → receipt card printed (keyframes, 400 ms) |
 | C-113 | main CI 46126763689 (28 Nov) | P2-16 (phase gate) | `[P1-18] Enter on a Wallet card` quarantined on desktop1440: Enter sometimes doesn't navigate (URL stays /wallet, wipe never starts); root-cause from the spec's failure diagnostics, then un-quarantine (KI-83) | spec-repeat desktop1440 ×20 green after the fix |
+| C-114 | P2-02 (KI-96, T-13) | P2-16 (phase gate) | scan.spec J4 camera-frame tests (jsQR worker, BarcodeDetector, request waiting) quarantined on webkit + iphone14: the Linux WebKit canvas-stream mock camera gives the video no frame; replace or fix the mock source, remove `quarantineCameraFrames`; plus H-13 real-iPhone scan | spec-repeat webkit + iphone14 ×10 green for the three tests |
 
 ## Blockers
 - Human: none blocking (H-48 human part done; staging deploys again). Now: H-45 (UptimeRobot staging monitors, after the `e9aa786` deploy), H-42 tail (delete the old `moz-backups` B2 key). Needed later: at the P0 close H-29 (`backup:verify`), H-13 (real devices), H-23 (drafts to the solicitor), H-14 (send demo notes).
@@ -57,6 +58,7 @@ In **`progress/MAP.md`** (read when you need to locate code; add new important p
 
 ## Last verified (29 Nov 2026)
 _Latest evidence only (≤ 5 lines); older lines move to SESSION_LOG._
+- `150cece` (scan.spec camera-frame quarantine): CI 46258011949 green (all jobs; confirmed flake P1-15 @perf 69 ms → FOLLOWUPS). Local Chromium E2E impossible (KI-97). NOT VERIFIED: `gate:task P2-02`.
 - P2-02 step D `d579446`: `pnpm check` green (unit 2416/0); approvals + scan-awards int 37/0; requests/scan/dashboard E2E green on Chromium; WebKit J2 + keyboard alone green; 4 screenshots inspected. NOT VERIFIED: CI on `d579446`; WebKit scan.spec J4 native tests red locally (KI-96 open).
 - `5e1538e`: CI 46242950914 red (WebKit confirm-flakes: J4 BarcodeDetector, J4 jsQR iPhone; KI-96).
 - P2-02 steps A–C: CI 46129504550, 46136151221 green; `83bfefd` CI 46143740470 red (J4 request waiting, iPhone).
