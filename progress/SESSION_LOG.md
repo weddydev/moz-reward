@@ -1301,3 +1301,9 @@ Done: 0041 top_spender_snapshots + `scheduled:top-spenders` (03:30, 26 h freshne
 Commits: b89e5e8 (wip/P2-03). CI 46283159204 on e81cf4f green.
 Tests: 50k scale green (top 10% 149 → 8 ms, counts 165 → 46, 'khan' 27, rare 81 → 2); customers int 31/0; pnpm check (unit 2451/0); test:int 1974/7 (7 = KI-98 local env).
 Left off: step B (reveal/notes actions, TOTP step-up, export job + download, authz). NOT VERIFIED: CI on b89e5e8.
+
+## 2026-11-29 17:50 UTC — P2-A — P2-03 step B: step-up, reveal, notes, export job + download, authz (handoff)
+Done: step-up TOTP verifier + grant; reveal route (no-store, limits fail closed); audited, limited phone search; notes; export request/job (queue `exports`)/hourly sweep/one-time POST download; 8 endpoints in the authz matrix; DECISIONS "step B"; C-120.
+Commits: b98f082 (wip/P2-03). CI 46287678082 on b89e5e8 green.
+Tests: customer-actions int 41/0; customers authz 104/0; unit 11/0; pre-push `pnpm check` + Semgrep green.
+Left off: CI 46290294416 on b98f082; step C (page, profile, E2E, screenshots, CSV opened); full test:int not run.

@@ -3,22 +3,23 @@
 _Current state only, ≤ 120 lines. History goes to SESSION_LOG.md. AUDIT.md is frozen history (open items live here)._
 
 ## Baton
-Baton: held by Syedbadeshah76 since 2026-11-29 13:00 IST (07:30 UTC)
+Baton: free — last held by Syedbadeshah76, 2026-11-29 17:50 UTC
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **Checkpoint 29 Nov 2026 ~17:40 UTC by Syedbadeshah76 (WSL laptop). Baton held.** `main` = this checkpoint (progress only). Nothing uncommitted. Three stacked wip branches, none on main yet: `wip/P2-01` `871bbe5` ← `wip/P2-02` `9279e36` ← **`wip/P2-03` `b89e5e8`**.
-- **P2-02:** CI 46268560845 on `9279e36` **green** (every job, no confirmed flakes). Waits only on P2-01's close (H-48b → C-88), then rebase onto main, CI green, tick (C-107 closes with it).
-- **P2-03 (security-relevant):** binding design in the P2-03 brief (`docs/phases/P2.md`). Step 0 `337b81b`, step A `e81cf4f` (migration 0040, CI 46283159204 green) + **`b89e5e8`** (migration 0041: Top 10% from the nightly snapshot `top_spender_snapshots`, job `scheduled:top-spenders` 03:30, live fallback after 26 h; name search ≥ 3 characters + bounded probe `shop_search_hits`; DECISIONS 29 Nov, KI-100 extended, KI-102). **Step A is done:** 50k scale test green (pages 2–8 ms, top 10% 8 ms, counts 46 ms, search 'khan' 27 ms, rare 2 ms).
-- **How to continue P2-03:** step B = reveal/notes actions (rate limits, audit), TOTP step-up (+ library contract test), export job + one-time-token POST download + 24 h sweep, authz matrix (brief's Design block). Then step C = Customers page + profile (d16) + E2E search → profile → reveal + screenshots 320/390/1440 + CSV opened; the page shows "as of" for Top 10% (`readSegmentCounts().topAsOf`) and asks for 3+ characters when the search is `{ kind: "short" }`. PRODUCT §14 lists marketing opt-in: the directory returns it.
-- **Tested:** `pnpm check` green (unit 2451/0); `test:int` 1974/7, the 7 = KI-98 receipt PDF/download tests (`S3_PRIVATE_BUCKET` missing in this laptop's `.env.local`), same as before; customers int 31/0, jobs + db-foundation green; `pnpm test:scale` customers green. **Not yet tested:** CI 46287678082 on `b89e5e8` (queued at checkpoint).
-- **First for the next person:** migrations 0040 and 0041 are new: `pnpm db:migrate`. `.env.local` needs `S3_PRIVATE_BUCKET=moz-rewards-private` if it predates P1-12 (KI-98). Human: H-48b (blocks the P2-01 tick).
+- **Handoff 29 Nov 2026 ~17:50 UTC by Syedbadeshah76 (WSL laptop). Baton free.** `main` = this handoff (progress only). Nothing uncommitted. Three stacked wip branches, none on main yet: `wip/P2-01` `871bbe5` ← `wip/P2-02` `9279e36` ← **`wip/P2-03` `b98f082`**.
+- **P2-02:** CI 46268560845 on `9279e36` green. Waits only on P2-01's close (H-48b → C-88), then rebase onto main, CI green, tick (C-107 closes with it).
+- **P2-03 (security-relevant), step B done on `b98f082`, not yet reviewed:** step-up `src/server/auth/step-up.ts` + pure `totp.ts` (our TOTP verifier: library decrypt, ±1 step, replay refused per step, shared second-factor guard, 5-min single-use grant per session/shop/purpose); services `customers.ts` (directory with phone-search limit 30/h + audit, reveal 20/h member + 100/day shop fail closed, notes), `customer-export.ts` (request: grant, 5/day, one open; one-time token; download), `customer-routes.ts` (`POST /api/customers/phone` no-store, `POST /api/customers/export` form → attachment, refusals 303 to `/dashboard/customers?export=…`); job `src/server/jobs/customer-export-job.ts` on the new queue `exports` + hourly `scheduled:customer-exports-sweep`; actions `src/features/customers/actions.ts` (directory, note, step-up, export, state, token); `HandlerTools.ip` + `defineRoute({ headers })` in the action template. DECISIONS 29 Nov "step B"; C-120 → P2-12 (view-as-shop).
+- **How to continue P2-03:** (1) look at CI 46290294416 on `b98f082` first; (2) step C = Customers page + profile (d16) per the brief: table via `customerDirectoryAction` (search in the POST body, never the URL), "as of" for Top 10%, "3+ characters" when `searchTooShort`, Reveal via the phone route, note editor, export flow (code → `stepUpForExportAction` → `requestCustomerExportAction` → poll `customerExportStateAction` → `customerExportTokenAction` → hidden form POST to `/api/customers/export`, show `?export=` reasons); E2E search → profile → reveal; screenshots 320/390/1440; open a downloaded CSV; then `gate:task`, `security-reviewer` on the whole P2-03 diff, the tick.
+- **Tested:** new unit `totp.test.ts` + `customer-export.test.ts` 11/0; `tests/integration/customer-actions.test.ts` 41/0 (incl. library contract test, replay, lockout, parallel export, keyset batches, cross-shop CSV, sweep, download route); `tests/authz/customers.authz.test.ts` 104/0; authz coverage clean; typecheck + eslint on changed files clean; pre-push hook `pnpm check` + Semgrep passed on `b98f082`. CI 46287678082 on `b89e5e8` **green**.
+- **Not yet tested:** CI 46290294416 on `b98f082` (queued at handoff); full `test:int` with step B (jobs/scheduler/sweep enumeration tests may need the new queue and sweep added); the 50k scale run of the export job (> 10k members edge case).
+- **First for the next person:** migrations 0040 + 0041 (`pnpm db:migrate`). `.env.local` needs `S3_PRIVATE_BUCKET=moz-rewards-private` if it predates P1-12 (KI-98; the export tests need it, or pass it in the shell). Human: H-48b (blocks the P2-01 tick).
 ## Status
 - **Phase:** **P2 next.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-A · Shop operations** (brief review done 28 Nov; P2-A CARRIED rows moved here; P2-B/P2-C rows stay in CARRIED_LATER until their sub-phase starts, DECISIONS 28 Nov). **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-11-29, Syedbadeshah76 (checkpoint: P2-03 step A done on `wip/P2-03` `b89e5e8`; step B next)
+- **Last updated:** 2026-11-29, Syedbadeshah76 (handoff: P2-03 step B on `wip/P2-03` `b98f082`; step C next)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
@@ -31,7 +32,7 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 ## Next (top 3)
 1. P2-02: CI 46268560845 on `9279e36` green; waits only on P2-01's close.
 2. P2-01 close as soon as H-48b is done (C-88; CI green on `871bbe5`), then P2-02 rebased onto main, CI green, tick (C-107 closes with it).
-3. **P2-03 in progress** on `wip/P2-03` `b89e5e8` (step A done; step B next). Human any time: H-48b (🟠, now), `.env.local` `S3_PRIVATE_BUCKET` (KI-98), `wsl --shutdown` (KI-97), H-45, H-53, H-38, H-51 (b), H-08b (needed by P2-05).
+3. **P2-03 in progress** on `wip/P2-03` `b98f082` (steps A + B done; CI 46290294416, then step C: page + profile + E2E). Human any time: H-48b (🟠, now), `.env.local` `S3_PRIVATE_BUCKET` (KI-98), `wsl --shutdown` (KI-97), H-45, H-53, H-38, H-51 (b), H-08b (needed by P2-05).
 
 ## CARRIED (a task can't be ticked while a row targets it)
 Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026, human-approved, to keep this file light): read it at every phase close and when a P2–P5 task starts, and move a phase's rows back here when that phase starts. The same rule applies there: a task can't be ticked while a row targets it.
@@ -58,11 +59,11 @@ In **`progress/MAP.md`** (read when you need to locate code; add new important p
 
 ## Last verified (29 Nov 2026)
 _Latest evidence only (≤ 5 lines); older lines move to SESSION_LOG._
+- P2-03 step B `b98f082`: customer-actions int 41/0, customers authz 104/0, unit totp + customer-export 11/0, hook `pnpm check` + Semgrep green. NOT VERIFIED: CI 46290294416; full `test:int`.
 - P2-03 step A `e81cf4f`: customers.test.ts 27/0; affected int files 99/0; `pnpm check` green; 50k scale: pages 3–8 ms, top 10% 149 ms + counts 165 ms (> 100, open). NOT VERIFIED: CI on `e81cf4f`.
 - `9279e36` (Overlay Esc fix KI-99, P1-16 limit KI-98): `gate:task P2-02` PASS (unit 2422/0, int 1949/0, E2E Linux Chromium 20/0/1); overlay unit tests 333/0. NOT VERIFIED: CI 46268560845 (running).
 - `150cece` (scan.spec camera-frame quarantine): CI 46258011949 green (all jobs; confirmed flake P1-15 @perf 69 ms → FOLLOWUPS). Host Chromium draws no frames (KI-97; the gate uses the container).
 - P2-02 step D `d579446`: `pnpm check` green (unit 2416/0); approvals + scan-awards int 37/0; requests/scan/dashboard E2E green on Chromium; WebKit J2 + keyboard alone green; 4 screenshots inspected. NOT VERIFIED: CI on `d579446`; WebKit scan.spec J4 native tests red locally (KI-96 open).
-- `5e1538e`: CI 46242950914 red (WebKit confirm-flakes: J4 BarcodeDetector, J4 jsQR iPhone; KI-96).
 
 ## Follow-ups (LOW)
 In **`progress/FOLLOWUPS.md`** (read when the owner task starts and at every sub-phase close).
