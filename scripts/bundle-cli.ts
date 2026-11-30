@@ -16,6 +16,8 @@ import { isDirectRun } from "../src/lib/is-direct-run";
 
 export const CLI_ENTRIES = {
   worker: "src/worker/index.ts",
+  /** The worker starts it per image job (src/server/images/thread.ts resolves it beside worker.mjs). */
+  "image-thread": "src/server/images/thread-entry.ts",
   relay: "scripts/relay.ts",
   "keys-reencrypt": "scripts/keys-reencrypt.ts",
   "integrity-check": "scripts/integrity-check.ts",
@@ -27,9 +29,10 @@ export const CLI_ENTRIES = {
 
 /**
  * Native packages stay external: they load a per-platform `.node` binary. Each is also used by the web
- * server, so Next's file tracing puts it in the standalone node_modules (checked by running the bundles).
+ * server, so Next's file tracing puts it in the standalone node_modules (checked by running the bundles); sharp
+ * through Next's image optimiser (P2-05; `next.config` keeps it traced).
  */
-export const EXTERNAL = ["@node-rs/argon2"];
+export const EXTERNAL = ["@node-rs/argon2", "sharp"];
 
 const GUARD = "isDirectRun(import.meta.url)";
 const norm = (p: string): string => path.resolve(p).replaceAll("\\", "/").toLowerCase();
