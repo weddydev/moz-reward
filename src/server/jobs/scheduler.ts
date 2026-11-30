@@ -102,6 +102,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "41 * * * *",
     data: {},
   }),
+  // P2-04: passwords left by staff invites that ended unaccepted (hourly, at :47).
+  defineSchedule({
+    id: "staff-invites-sweep",
+    queue: "scheduled",
+    name: "staff-invites-sweep",
+    pattern: "47 * * * *",
+    data: {},
+  }),
 ];
 
 /** The schedule's data in the versioned envelope (re-sealed on every start, so a version bump applies). */

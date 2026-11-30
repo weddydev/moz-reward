@@ -570,7 +570,9 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
           ),
         ),
       );
-      expect(insert, `${role} insert shop_staff`).toBe(writer ? undefined : "42501");
+      // P2-04 (0042, design check HIGH 2): no web role inserts team rows any more, admins included; a row comes
+      // only from the invite accept definer.
+      expect(insert, `${role} insert shop_staff`).toBe("42501");
       const renamed = await withScope(scope, (q) =>
         q.execute<{ id: string }>(
           sql`UPDATE shops SET name = 'renamed' WHERE id = ${shop.id} RETURNING id`,
@@ -637,10 +639,17 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "revoke_sessions_on_privilege_change",
       "shop_customer_directory",
       "shop_customer_segment_counts",
+      "shop_lock_other_owners",
       "shop_member_by_member_id",
       "shop_member_cards",
       "shop_members_by_phone_hash",
       "shop_reward_preview",
+      "shop_staff_cascading",
+      "shop_team",
+      "staff_invite_accept",
+      "staff_invite_mark_credential",
+      "staff_invite_mark_enrolled",
+      "staff_invite_preview",
     ]);
     for (const f of fns) {
       expect(f.canLogin, `${f.name} owner can log in`).toBe(false);

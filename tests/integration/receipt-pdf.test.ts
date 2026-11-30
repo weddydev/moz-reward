@@ -136,7 +136,9 @@ describe("[P1-12] pdf:receipt job", () => {
 
     expect(await renderReceiptJob({ receiptId }, other.owner)).toEqual(notVisible);
     expect(await renderReceiptJob({ receiptId }, other.customer)).toEqual(notVisible);
-    // A team member deactivated after approving: RLS no longer shows them the shop's receipts.
+    // A team member deactivated after approving: RLS no longer shows them the shop's receipts. (P2-04: a shop keeps
+    // an active owner, so another owner takes over first.)
+    await makeStaff(w.shop.id, (await makeUser()).id, "owner");
     await db()
       .update(shopStaff)
       .set({ active: false })

@@ -33,6 +33,8 @@ describe("[P0-06] sessions rotate on privilege change (SECURITY §2)", () => {
     const user = await makeUser();
     const shop = await makeShop();
     const row = await makeStaff(shop.id, user.id, "staff");
+    // P2-04: a shop keeps an active owner (0042), so this user is never its only one.
+    await makeStaff(shop.id, (await makeUser()).id, "owner");
 
     await addSession(user.id);
     await db().update(shopStaff).set({ role: "owner" }).where(eq(shopStaff.id, row.id));

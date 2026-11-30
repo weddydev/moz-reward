@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AuthCard } from "@/features/auth/AuthCard";
-import { EnrolTotp } from "@/features/auth/EnrolTotp";
 import { SignedInDevices } from "@/features/auth/SignedInDevices";
 import { SignOutButton } from "@/features/auth/SignOutButton";
 import { isPrivilegedUser } from "@/server/auth/privileged";
@@ -34,7 +33,14 @@ export default async function StaffSecurityPage(): Promise<React.JSX.Element> {
           </Suspense>
         </>
       ) : (
-        <EnrolTotp />
+        // C-07 (P2-04): two-step verification is turned on only under a staff invite, from the invite page.
+        <div className="flex flex-col gap-3" data-testid="enrol-needs-invite">
+          <p className="text-body">
+            Two-step verification isn&apos;t on for this account yet. Open the invite link from your
+            email to set it up, or ask the shop owner to send you a new one.
+          </p>
+          <SignOutButton to="/staff/sign-in" />
+        </div>
       )}
     </AuthCard>
   );

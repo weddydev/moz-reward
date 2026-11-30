@@ -28,7 +28,7 @@ import { base32Decode, matchTotpStep, TOTP_PERIOD_SEC, TOTP_WINDOW } from "./tot
  * Redis unavailable → UNAVAILABLE (fail closed), as at sign-in.
  */
 
-export const STEP_UP_PURPOSES = ["customer-export"] as const;
+export const STEP_UP_PURPOSES = ["customer-export", "staff-role"] as const;
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
 
 /** How long a grant lasts. */
@@ -168,5 +168,26 @@ export async function consumeStepUp(target: StepUpTarget): Promise<boolean> {
   } catch (err) {
     log().warn({ err }, "step-up grant check failed: redis unavailable");
     throw new AppError("UNAVAILABLE");
+  }
+}
+
+/**
+ * A TOTP code that just signed the user in can't then be replayed once for a step-up (P2-03 security review LOW,
+ * owned by P2-04): the sign-in hook marks its time step as used, exactly as a step-up does. Best effort: Redis
+ * down or no verified secret → nothing marked (the step-up itself still fails closed without Redis).
+ */
+export async function rememberSignInStep(
+  userId: string,
+  code: string,
+  now: number = Date.now(),
+): Promise<void> {
+  try {
+    const stored = await verifiedTotpSecret(userId);
+    if (!stored) return;
+    const step = matchTotpStep(await totpKeyFromStored(stored), code.trim(), now);
+    if (step === null) return;
+    await limiterRedis().set(usedStepKey(userId, step), "1", "EX", USED_STEP_SEC, "NX");
+  } catch (err) {
+    log().warn({ err }, "sign-in TOTP step not remembered");
   }
 }

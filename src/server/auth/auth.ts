@@ -28,6 +28,8 @@ import {
   unmatchablePassword,
 } from "./admin-ip";
 import { authCookieOptions } from "./cookies";
+import { inviteTokenFromCookieHeader } from "./invite-cookie";
+import { inviteAllowsEnrolment, recordInviteEnrolment } from "./invite-enrolment";
 import { betterAuthIpOptions } from "./ip";
 import { betterAuthLogger } from "./logger";
 import { checkMagicLinkRequest, deliverMagicLink } from "./magic-link";
@@ -81,6 +83,13 @@ type PendingAttempt =
     }
   | { kind: "second-factor"; userId: string; ip: string; reservation: Reservation };
 const pendingAttempts = new WeakMap<Request, PendingAttempt>();
+
+/** Enrolment verifies the before hook let through under an invite: the after hook records them (C-07). */
+const pendingEnrolments = new WeakMap<Request, string>();
+
+/** Endpoints that start or finish enrolling a second factor (C-07: only under an open staff invite). */
+const ENROL_PATHS = new Set(["/two-factor/enable", "/two-factor/verify-totp"]);
+const ENROL_REFUSED = "Open the invite link from your email to set up two-step verification.";
 
 /** 401 = wrong credential; any other error = the credential was not judged; no error = correct. */
 function attemptOutcome(returned: unknown): AttemptOutcome {
@@ -343,6 +352,25 @@ function createAuth() {
           }
           return;
         }
+        if (ENROL_PATHS.has(ctx.path) && ctx.request) {
+          // C-07 (design check MEDIUM 6): on a session that hasn't passed a second factor, enabling one, or a verify
+          // that would finish enrolling one, needs an open invite for this account held by this browser. A verify
+          // with no session is a sign-in challenge and is not affected; server-side calls (no request) are trusted.
+          const current = await getSessionFromCtx(ctx);
+          const enrolling =
+            current !== null &&
+            current.session.mfaVerified !== true &&
+            (ctx.path === "/two-factor/enable" || current.user.twoFactorEnabled !== true);
+          if (current && enrolling) {
+            const token = inviteTokenFromCookieHeader(ctx.request.headers.get("cookie"));
+            if (!(await inviteAllowsEnrolment(token, current.user))) {
+              throw new APIError("FORBIDDEN", { message: ENROL_REFUSED });
+            }
+            if (ctx.path === "/two-factor/verify-totp" && token) {
+              pendingEnrolments.set(ctx.request, token);
+            }
+          }
+        }
         if (SECOND_FACTOR_PATHS.has(ctx.path) && ctx.request) {
           const ip = clientIp(ctx.request.headers);
           // The user being verified: the session's (enrolment) or the pending sign-in's (two_factor cookie, the
@@ -403,7 +431,34 @@ function createAuth() {
           // on to the second factor.
           const outcome = attemptOutcome(ctx.context.returned);
           if (pending.kind === "password") await finishStaffLogin({ ...pending, outcome });
-          else await finishSecondFactor({ ...pending, outcome });
+          else {
+            await finishSecondFactor({ ...pending, outcome });
+            // The code that just signed in can't be replayed for a step-up (P2-03 review LOW, P2-04).
+            const code = (ctx.body as { code?: unknown } | undefined)?.code;
+            if (
+              outcome === "succeeded" &&
+              ctx.path === "/two-factor/verify-totp" &&
+              typeof code === "string"
+            ) {
+              const { rememberSignInStep } = await import("./step-up");
+              await rememberSignInStep(pending.userId, code);
+            }
+          }
+        }
+        // C-07: a successful enrolment under an invite is remembered with the session it created (design check Q1),
+        // so the invitee can accept from that session without signing in twice. Only on success.
+        const enrolToken = ctx.request ? pendingEnrolments.get(ctx.request) : undefined;
+        if (enrolToken && ctx.request) {
+          pendingEnrolments.delete(ctx.request);
+          const created = ctx.context.newSession;
+          if (created && !(ctx.context.returned instanceof APIError)) {
+            try {
+              await recordInviteEnrolment(enrolToken, created.user.id, created.session.id);
+            } catch (err) {
+              // Not fatal: the invitee can still accept after signing in with password + code.
+              log().error({ err }, "invite enrolment not recorded");
+            }
+          }
         }
         // SECURITY §2/§5: a staff/admin session cookie lives no longer than the role's absolute limit (12 h /
         // 2 h from sign-in); the library would give every cookie the customer's 30 days. Covers sign-in, the

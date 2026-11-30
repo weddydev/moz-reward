@@ -591,6 +591,8 @@ describe("[P1-10] C-58 programme change notice", () => {
     await makeMembership(member.id, shop.id);
     const now = new Date();
     await saveV2(owner, now);
+    // P2-04: a shop keeps an active owner (0042), so another owner takes over before this one leaves.
+    await makeStaff(shop.id, (await makeUser()).id, "owner");
     await db()
       .update(shopStaff)
       .set({ active: false })
