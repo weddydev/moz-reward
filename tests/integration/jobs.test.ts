@@ -312,6 +312,7 @@ describe("[P0-04] scheduler", () => {
     const keys = async (): Promise<string[]> =>
       (await getQueue("scheduled").getJobSchedulers()).map((s) => s.key).sort();
     expect(await keys()).toEqual([
+      "customer-exports-sweep",
       "heartbeat",
       "integrity-check",
       "outbox-sweep",
@@ -322,6 +323,7 @@ describe("[P0-04] scheduler", () => {
       "top-spenders",
     ]);
     const PATTERNS: Record<string, string> = {
+      "customer-exports-sweep": "41 * * * *", // P2-03: hourly
       heartbeat: "* * * * *",
       "integrity-check": "0 4 * * *", // P1-17: daily
       "outbox-sweep": "* * * * *",
@@ -340,6 +342,7 @@ describe("[P0-04] scheduler", () => {
     const older = await registerSchedules();
     expect(older).toMatchObject({ removed: [], unknown: ["probe"] });
     expect(await keys()).toEqual([
+      "customer-exports-sweep",
       "heartbeat",
       "integrity-check",
       "outbox-sweep",
@@ -354,6 +357,7 @@ describe("[P0-04] scheduler", () => {
     const retired = await registerSchedules(base.SCHEDULES, ["probe"]);
     expect(retired).toMatchObject({ removed: ["probe"], unknown: [] });
     expect(await keys()).toEqual([
+      "customer-exports-sweep",
       "heartbeat",
       "integrity-check",
       "outbox-sweep",
@@ -364,7 +368,7 @@ describe("[P0-04] scheduler", () => {
       "top-spenders",
     ]);
     // One next run per schedule, never two (BullMQ keeps each scheduler's next job delayed).
-    expect(await getQueue("scheduled").getJobCountByTypes("delayed")).toBe(8);
+    expect(await getQueue("scheduled").getJobCountByTypes("delayed")).toBe(base.SCHEDULES.length);
     await expect(registerSchedules(base.SCHEDULES, ["heartbeat"])).rejects.toThrow(
       /both defined and retired/,
     );
