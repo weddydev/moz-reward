@@ -69,7 +69,7 @@ const notReady = (): Response =>
     },
   );
 
-const errorResponse = (err: AppError): Response =>
+export const errorResponse = (err: AppError): Response =>
   Response.json(
     { error: { code: err.code, message: err.message } },
     {

@@ -98,6 +98,9 @@ services:
     environment:
       MINIO_ROOT_USER: moz
       MINIO_ROOT_PASSWORD: moz-minio-local
+      # P2-05: the browser PUTs presigned uploads straight here, from `pnpm dev` (:3000) and the E2E server
+      # (:3100) only. Staging/production set the same on the R2 bucket (RUNBOOK, H-08b).
+      MINIO_API_CORS_ALLOW_ORIGIN: "http://localhost:3000,http://localhost:3100"
     ports:
       - "127.0.0.1:9000:9000"
       - "127.0.0.1:9001:9001"

@@ -45,6 +45,7 @@ import {
   updateMembershipLoyalty,
 } from "@/server/repos/approvals";
 import { listProgrammeVersions } from "@/server/repos/loyalty";
+import { attachReceiptPhoto } from "@/server/repos/uploads";
 import { audit } from "@/server/services/audit";
 import { REQUEST_TTL_MS } from "./point-request-jobs";
 
@@ -72,6 +73,8 @@ export const AMOUNT_REQUIRED = "Enter the amount spent. This shop gives gold per
 export const NO_GOLD = "That amount doesn't earn any gold. Check the amount spent.";
 export const NO_PROGRAMME = "Set up your loyalty programme before awarding gold.";
 export const RECEIPT_NOT_FOUND = "We couldn't find that receipt.";
+export const RECEIPT_PHOTO_UNUSABLE =
+  "We couldn't use that receipt photo. Take it again, or approve without a photo.";
 export const ALREADY_REVERSED = "This award has already been reversed.";
 export const REVERSAL_TOO_LATE =
   "Only the owner can reverse an award after 15 minutes, or one another team member made.";
@@ -87,6 +90,11 @@ export type AwardInput = {
   /** Amount spent; required for a per-pound programme, optional (receipt only) for per-visit. */
   amountPence?: number | null | undefined;
   items?: readonly string[] | null | undefined;
+  /**
+   * C-96: the optional receipt photo, an upload id the shop's team got from `/api/uploads` (purpose `receipt`,
+   * submitted). Attached only when the award is approved here; never a storage key.
+   */
+  receiptPhotoUploadId?: string | null | undefined;
 };
 
 export type ApproveResult =
@@ -222,6 +230,7 @@ export async function ownerApprove(
       requestId: input.requestId,
       amountPence: input.amountPence === undefined ? locked.request.amountPence : input.amountPence,
       items: input.items === undefined ? locked.request.items : input.items,
+      receiptPhotoUploadId: input.receiptPhotoUploadId,
     },
     tx,
   );
@@ -364,9 +373,21 @@ async function decide(
     bonusGold: award.streakBonus,
     staffInitials: receiptInitials(name),
   };
+  // C-96: the photo is claimed by this approval in this transaction (the receipts guard checks it), so a
+  // photo another receipt used, another shop's, a staff member's other upload or one not yet uploaded is refused.
+  const photoUploadId = input.receiptPhotoUploadId ?? null;
+  if (photoUploadId && !(await attachReceiptPhoto(scope, photoUploadId, tx)))
+    throw new AppError("VALIDATION", RECEIPT_PHOTO_UNUSABLE);
   await insertReceipt(
     scope,
-    { id: receiptId, membershipId: membership.id, requestId: request.id, number, data },
+    {
+      id: receiptId,
+      membershipId: membership.id,
+      requestId: request.id,
+      number,
+      data,
+      photoUploadId,
+    },
     tx,
   );
   // The receipt PDF is rendered by the worker after commit (outbox: a rolled-back approval renders nothing).

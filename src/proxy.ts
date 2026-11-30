@@ -1,7 +1,10 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
 import { isPortalPath } from "@/features/portal/routes";
+import { UPLOAD_PAGE_PATHS } from "@/lib/uploads";
 import { env } from "@/server/env";
+import { CDN_HEADERS, isDevCdnPath } from "@/server/images/cdn";
+import { presignOrigin } from "@/server/integrations/storage/origin";
 import { securityHeaders } from "@/server/security/headers";
 import { checkLandingLimit } from "@/server/security/landing-limit";
 import { retryAfterSec } from "@/server/security/rate-limit";
@@ -40,6 +43,10 @@ function decodes(pathname: string): boolean {
   }
 }
 
+/** Pages whose browser code PUTs files straight to storage (presigned upload URLs): CSP connect-src allows it. */
+const uploadsAllowed = (pathname: string): boolean =>
+  UPLOAD_PAGE_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
 /** A shop landing path: `/s/<anything>` (the page decides whether it is a valid code). */
 export const isLandingPath = (pathname: string): boolean => /^\/s\/[^/]+\/?$/.test(pathname);
 
@@ -55,21 +62,35 @@ function tooManyLookups(waitSec: number, nonce: string): NextResponse {
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const e = env();
   const nonce = randomBytes(16).toString("base64");
-  const headers = securityHeaders({
-    nonce,
-    appEnv: e.APP_ENV,
-    isDev: process.env.NODE_ENV === "development",
-    cdnUrl: e.CDN_URL,
-    pathname: request.nextUrl.pathname,
-  });
-  const id = requestId(request, e.TRUSTED_PROXY);
   const { pathname } = request.nextUrl;
+  // The local/test CDN twin answers like the `cdn.` origin (infra/cdn/headers.json), not like a page.
+  const cdnTwin = isDevCdnPath(pathname);
+  const headers = cdnTwin
+    ? { ...CDN_HEADERS }
+    : securityHeaders({
+        nonce,
+        appEnv: e.APP_ENV,
+        isDev: process.env.NODE_ENV === "development",
+        cdnUrl: e.S3_PUBLIC_BASE_URL || e.CDN_URL,
+        uploadUrl: uploadsAllowed(pathname)
+          ? presignOrigin({
+              endpoint: e.S3_ENDPOINT,
+              bucket: e.S3_PRIVATE_BUCKET,
+              pathStyle: e.S3_FORCE_PATH_STYLE,
+            })
+          : undefined,
+        pathname,
+      });
+  const id = requestId(request, e.TRUSTED_PROXY);
 
   const landing = isLandingPath(pathname);
   const lookup = landing ? await checkLandingLimit(request.headers) : null;
 
   let response: NextResponse;
-  if (e.APP_ENV === "production" && (pathname === "/dev" || pathname.startsWith("/dev/"))) {
+  if (
+    (e.APP_ENV === "production" && (pathname === "/dev" || pathname.startsWith("/dev/"))) ||
+    (cdnTwin && e.APP_ENV !== "local" && e.APP_ENV !== "test")
+  ) {
     response = new NextResponse("Not found", { status: 404 });
   } else if (landing && !decodes(pathname)) {
     response = new NextResponse("Bad request", { status: 400 });

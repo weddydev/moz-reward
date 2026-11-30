@@ -23,6 +23,8 @@ const HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "
 export const EXEMPT_ROUTES: Readonly<Record<string, string>> = {
   "src/app/api/auth/[...all]/route.ts":
     "Better Auth's own handler; its endpoints are guarded by the hooks in src/server/auth/auth.ts (P0-06 tests)",
+  "src/app/dev-cdn/[...key]/route.ts":
+    "local/test twin of the public cdn. origin: serves only processed `public/` images (public by design, like the real CDN), read-only, 404 on staging/production (tests/integration/dev-cdn.test.ts)",
   "src/app/api/health/live/route.ts":
     "public liveness probe: no session, no data, constant body (tests/integration/health.test.ts)",
   "src/app/api/health/ready/route.ts":

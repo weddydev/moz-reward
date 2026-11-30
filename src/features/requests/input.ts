@@ -20,6 +20,8 @@ export const approveInput = z
     requestId: uuid,
     amountPence: amountPence.optional(),
     items: items.optional(),
+    /** C-96: an upload this shop's team made for this receipt (purpose `receipt`); never a storage key. */
+    receiptPhotoUploadId: uuid.nullable().optional(),
   })
   .strict();
 
@@ -53,5 +55,6 @@ export const scanAwardInput = z
     idempotencyKey: uuid,
     amountPence: amountPence.optional(),
     items: items.optional(),
+    receiptPhotoUploadId: uuid.nullable().optional(),
   })
   .strict();

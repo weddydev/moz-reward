@@ -1,5 +1,6 @@
 import { GET as myReceiptPdf } from "@/app/api/me/receipts/[receiptId]/pdf/route";
 import { GET as shopReceiptPdf } from "@/app/api/shops/[shopId]/receipts/[receiptId]/pdf/route";
+import { GET as shopReceiptPhoto } from "@/app/api/shops/[shopId]/receipts/[receiptId]/photo/route";
 import { newId } from "@/lib/id";
 import type { ActionResult } from "@/server/actionTemplate";
 import { authzMatrix, type Role } from "./harness";
@@ -57,6 +58,20 @@ authzMatrix("GET /api/shops/[shopId]/receipts/[receiptId]/pdf", {
     const receiptId = newId();
     return asResult(
       await shopReceiptPdf(request(`/api/shops/${w.shopA.id}/receipts/${receiptId}/pdf`), {
+        params: Promise.resolve({ shopId: w.shopA.id, receiptId }),
+      }),
+    );
+  },
+});
+
+// C-96 (P2-05): a receipt's photo, the same team-only wall as its PDF (rows: tests/integration/receipt-photo.test.ts).
+authzMatrix("GET /api/shops/[shopId]/receipts/[receiptId]/photo", {
+  allow: ["staff_own_shop", "owner_own_shop"],
+  allowCodes: ["NOT_FOUND"],
+  run: async (w) => {
+    const receiptId = newId();
+    return asResult(
+      await shopReceiptPhoto(request(`/api/shops/${w.shopA.id}/receipts/${receiptId}/photo`), {
         params: Promise.resolve({ shopId: w.shopA.id, receiptId }),
       }),
     );

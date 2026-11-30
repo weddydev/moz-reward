@@ -38,6 +38,8 @@ export async function runBootChecks(): Promise<void> {
       "DATABASE_URL_WORKER is set: the web process must not hold the BYPASSRLS worker role",
     );
   }
+  const storageKeys = webStorageKeyProblem(kind, e);
+  if (storageKeys) throw new Error(storageKeys);
   const sql = postgres(e.DATABASE_URL, { max: 1, prepare: false, onnotice: () => {} });
   try {
     const [setting] = await sql<{ max_connections: string }[]>`SHOW max_connections`;
@@ -277,4 +279,26 @@ export function connectionBudgetProblem(
   return needed > allowed
     ? `needs ${String(needed)} connections but 80% of max_connections (${String(maxConnections)}) is ${String(allowed)}`
     : null;
+}
+
+/**
+ * P2-05 (security design check): only the worker writes the public bucket (processed images the CDN serves), so
+ * on staging and production the web process must not hold that bucket's key; it uses the private bucket's own
+ * key (presigned `incoming/` uploads, receipt and export downloads). Local and test share one MinIO key.
+ */
+export function webStorageKeyProblem(
+  kind: string,
+  e: {
+    S3_ACCESS_KEY_ID?: string | undefined;
+    S3_SECRET_ACCESS_KEY?: string | undefined;
+    S3_PRIVATE_BUCKET?: string | undefined;
+    S3_PRIVATE_ACCESS_KEY_ID?: string | undefined;
+  },
+): string | null {
+  if (kind !== "web") return null;
+  if (e.S3_ACCESS_KEY_ID || e.S3_SECRET_ACCESS_KEY)
+    return "S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY are set: the web process must not hold the public bucket's write key (worker.env only, P2-05)";
+  if (e.S3_PRIVATE_BUCKET && !e.S3_PRIVATE_ACCESS_KEY_ID)
+    return "S3_PRIVATE_ACCESS_KEY_ID is not set: the web process reaches the private bucket with its own key (P2-05)";
+  return null;
 }
