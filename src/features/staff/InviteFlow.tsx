@@ -51,6 +51,9 @@ export function InviteFlow({
   const [held, setHeld] = useState(tokenInUrl === null);
   const [step, setStep] = useState<"form" | "enrol">(state.kind === "enrol" ? "enrol" : "form");
 
+  // No router.refresh() after the hold: the page already rendered this invite's state from the token, and the page
+  // segment is keyed by its search params, so a refresh of the token-less URL remounts the form and wipes what the
+  // invitee has typed (and, cut short by leaving the page, logs "Failed to fetch RSC payload" on WebKit).
   useEffect(() => {
     if (!tokenInUrl) return;
     let cancelled = false;
@@ -58,12 +61,11 @@ export function InviteFlow({
       if (cancelled) return;
       window.history.replaceState(null, "", INVITE_PATH);
       setHeld(true);
-      router.refresh();
     });
     return () => {
       cancelled = true;
     };
-  }, [tokenInUrl, router]);
+  }, [tokenInUrl]);
 
   if (state.kind === "closed") {
     return (

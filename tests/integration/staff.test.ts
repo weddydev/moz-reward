@@ -615,6 +615,140 @@ describe("[P2-04] owner: team changes", () => {
     expect(await sessionCount(owner.userId)).toBe(0);
     expect(await sessionCount(s.user.id)).toBe(0);
   });
+
+  it("every owner service refuses a staff scope; deactivated members, owners and same-role changes get clear refusals", async () => {
+    const shop = await makeShop();
+    const owner = await ownerOf(shop.id);
+    const s = await staffOf(shop.id);
+    const gone = await staffOf(shop.id, { active: false });
+    const asStaff = mintShopScope({ userId: s.user.id, shopId: shop.id, role: "staff" });
+    const [ownerRow] = await db()
+      .select({ id: shopStaff.id })
+      .from(shopStaff)
+      .where(and(eq(shopStaff.shopId, shop.id), eq(shopStaff.userId, owner.userId)));
+    const ownerStaffId = ownerRow?.id ?? "";
+    const { inviteId } = await invite(owner, fakeEmail("guarded"));
+
+    const refusals = await Promise.all([
+      codeOf(() => readStaffPage(asStaff)),
+      codeOf(() =>
+        inviteStaff(asStaff, {
+          email: fakeEmail("nope"),
+          role: "staff",
+          perAwardLimit: 100,
+          canRevealPhone: false,
+          sessionId: sid(asStaff),
+          ip: IP,
+        }),
+      ),
+      codeOf(() => resendInvite(asStaff, { inviteId, ip: IP })),
+      codeOf(() => revokeInvite(asStaff, { inviteId, ip: IP })),
+      codeOf(() =>
+        updateStaffMember(asStaff, {
+          staffId: s.row.id,
+          perAwardLimit: 100,
+          canRevealPhone: false,
+          ip: IP,
+        }),
+      ),
+      codeOf(() =>
+        changeStaffRole(asStaff, {
+          staffId: s.row.id,
+          role: "owner",
+          perAwardLimit: null,
+          sessionId: sid(asStaff),
+          ip: IP,
+        }),
+      ),
+      codeOf(() =>
+        deactivateStaffMember(asStaff, { staffId: s.row.id, sessionId: sid(asStaff), ip: IP }),
+      ),
+      codeOf(() =>
+        transferOwnership(asStaff, { staffId: s.row.id, sessionId: sid(asStaff), ip: IP }),
+      ),
+    ]);
+    expect(refusals).toEqual(Array(8).fill("FORBIDDEN"));
+
+    // A scope that claims "owner" for someone whose team row says staff can't hand the shop over: RLS hides the
+    // team rows from them, so the target isn't found and nothing changes.
+    const claimed = mintShopScope({ userId: s.user.id, shopId: shop.id, role: "owner" });
+    const other = await staffOf(shop.id);
+    await grant(claimed);
+    expect(
+      await messageOf(() =>
+        transferOwnership(claimed, { staffId: other.row.id, sessionId: sid(claimed), ip: IP }),
+      ),
+    ).toBe(STAFF_MESSAGES.transferTarget);
+    const owners = await db()
+      .select({ userId: shopStaff.userId })
+      .from(shopStaff)
+      .where(and(eq(shopStaff.shopId, shop.id), eq(shopStaff.role, "owner")));
+    expect(owners).toEqual([{ userId: owner.userId }]);
+
+    // Deactivated members: no limit change, no role change, no second deactivation.
+    expect(
+      await messageOf(() =>
+        updateStaffMember(owner, {
+          staffId: gone.row.id,
+          perAwardLimit: 100,
+          canRevealPhone: false,
+          ip: IP,
+        }),
+      ),
+    ).toBe(STAFF_MESSAGES.inactive);
+    expect(
+      await messageOf(() =>
+        changeStaffRole(owner, {
+          staffId: gone.row.id,
+          role: "owner",
+          perAwardLimit: null,
+          sessionId: sid(owner),
+          ip: IP,
+        }),
+      ),
+    ).toBe(STAFF_MESSAGES.inactive);
+    expect(
+      await messageOf(() =>
+        deactivateStaffMember(owner, { staffId: gone.row.id, sessionId: sid(owner), ip: IP }),
+      ),
+    ).toBe(STAFF_MESSAGES.inactive);
+    // Owners carry no award limit; a change to the role they already have is refused.
+    expect(
+      await messageOf(() =>
+        updateStaffMember(owner, {
+          staffId: ownerStaffId,
+          perAwardLimit: 100,
+          canRevealPhone: false,
+          ip: IP,
+        }),
+      ),
+    ).toBe(STAFF_MESSAGES.ownerNoLimit);
+    expect(
+      await messageOf(() =>
+        changeStaffRole(owner, {
+          staffId: s.row.id,
+          role: "staff",
+          perAwardLimit: 100,
+          sessionId: sid(owner),
+          ip: IP,
+        }),
+      ),
+    ).toBe(STAFF_MESSAGES.sameRole);
+    // A role change from a request with no session id asks to sign in again; nothing is kept.
+    expect(
+      await codeOf(() =>
+        changeStaffRole(owner, {
+          staffId: s.row.id,
+          role: "owner",
+          perAwardLimit: null,
+          sessionId: undefined,
+          ip: IP,
+        }),
+      ),
+    ).toBe("REAUTH_REQUIRED");
+    const [still] = await db().select().from(shopStaff).where(eq(shopStaff.id, s.row.id));
+    expect(still).toMatchObject({ role: "staff", active: true });
+  });
 });
 
 describe("[P2-04] invitee: expiry, single use, account cases, accept", () => {
