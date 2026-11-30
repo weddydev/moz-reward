@@ -46,9 +46,35 @@ test.describe("[P0-12] portal pages", () => {
   // Each test opens many pages (KI-10 above; FOLLOWUPS, CI 45728932726).
   test.describe.configure({ timeout: 60_000 });
 
-  test("a shop owner can open every shop route and sees its title", async ({ page, signInAs }) => {
-    await signInAs("owner");
-    await expectPages(page, SHOP_ROUTES);
+  test("a shop owner can open every shop route and sees its title", async ({
+    page,
+    signInAs,
+    request,
+  }) => {
+    // P2-03: the customer profile needs a member of the owner's shop (a customer in its own cookie jar).
+    const customer = await request.post("/api/test/session", {
+      data: { role: "customer" },
+      headers: testApiHeaders(),
+    });
+    expect(customer.status()).toBe(200);
+    const { userId } = (await customer.json()) as { userId: string };
+    const seeded = await request.post("/api/test/shop", {
+      data: { status: "active", name: "Route Table Café", memberUserId: userId },
+      headers: testApiHeaders(),
+    });
+    expect(seeded.ok()).toBe(true);
+    const { shopId, membershipId } = (await seeded.json()) as {
+      shopId: string;
+      membershipId: string;
+    };
+    await signInAs("owner", { shopId });
+    await expectPages(page, SHOP_ROUTES, {
+      // makeCustomerProfile's default name.
+      "/dashboard/customers/[id]": {
+        url: `/dashboard/customers/${membershipId}`,
+        heading: "Aisha Khan",
+      },
+    });
   });
 
   test("the admin owner can open every admin route and sees its title", async ({

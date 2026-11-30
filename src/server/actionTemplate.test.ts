@@ -55,6 +55,9 @@ vi.mock("./services/audit", () => ({
   },
 }));
 vi.mock("./log", () => ({
+  // reportUnexpected → raiseAlert's fire-and-forget `.catch` logs through `log()` when the limiter Redis is slow
+  // or down: without it the catch itself throws, as an unhandled error (KI-105).
+  log: () => ({ error: () => undefined, warn: () => undefined, info: () => undefined }),
   requestLogger: (requestId: string, ctx: Record<string, unknown>) => ({
     error: (fields: unknown, msg: string) =>
       logged.push({ fields, msg, ctx: { requestId, ...ctx } }),

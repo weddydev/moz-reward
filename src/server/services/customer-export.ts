@@ -142,7 +142,9 @@ export async function issueExportDownload(
 ): Promise<{ token: string; expiresInSec: number }> {
   if (scope.role !== "owner") throw new AppError("FORBIDDEN");
   const row = await readExport(scope, exportId);
-  if (!row || row.status !== "ready" || row.fileKey === null) throw new AppError("NOT_FOUND");
+  // Only the owner who requested it (and stepped up for it) gets the file; another owner exports for themselves.
+  if (!row || row.requestedBy !== scope.userId || row.status !== "ready" || row.fileKey === null)
+    throw new AppError("NOT_FOUND");
   const token = randomBytes(32).toString("base64url");
   const binding: TokenBinding = { exportId: row.id, userId: scope.userId, shopId: scope.shopId };
   try {

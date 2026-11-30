@@ -10,9 +10,9 @@ import {
 import { londonMonthStart } from "@/lib/time";
 import type { ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { memberNotes } from "@/server/db/schema";
+import { memberNotes, shopStaff } from "@/server/db/schema";
 import type { CustomerSearch } from "@/server/services/customer-search";
-import { withScope } from "./_base";
+import { inShop, withScope } from "./_base";
 
 /**
  * The Customers page reads (P2-03, PRODUCT §14). Every member row comes from the SECURITY DEFINER functions of
@@ -190,6 +190,22 @@ export async function readSegmentCounts(scope: ShopScope, now: Date): Promise<Se
     new: Number(row?.new_this_month ?? 0),
     topAsOf: row ? new Date(row.top_as_of) : now,
   };
+}
+
+/**
+ * Whether the caller may reveal phone numbers in the scoped shop right now (own live staff row: an active owner, or
+ * active staff with `can_reveal_phone`). A pre-check only, so a refused reveal never spends the shop's budget; the
+ * `reveal_member_phone` definer still decides (42501).
+ */
+export async function canRevealPhones(scope: ShopScope): Promise<boolean> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({ role: shopStaff.role, active: shopStaff.active, can: shopStaff.canRevealPhone })
+      .from(shopStaff)
+      .where(inShop(shopStaff.shopId, scope, eq(shopStaff.userId, scope.userId)))
+      .limit(1),
+  );
+  return row !== undefined && row.active && (row.role === "owner" || row.can);
 }
 
 /** A member's sealed phone number, after the database logged the reveal (same transaction). Null = not found. */

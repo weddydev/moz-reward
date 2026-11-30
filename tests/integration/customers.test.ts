@@ -423,7 +423,8 @@ describe("[P2-03] segments, with their boundaries (hand-computed counts)", () =>
     const inB = await member(b.id, "Shop B Spender");
     await spend(inA, 500, new Date(now.getTime() - DAY));
     await spend(inB, 900_000, new Date(now.getTime() - DAY));
-    const run = await runTopSpendersRefresh(JOB_SCOPE, now);
+    // Pages of one shop: the keyset walk over shops goes past its first page and still ranks every shop.
+    const run = await runTopSpendersRefresh(JOB_SCOPE, now, { pageSize: 1 });
     expect(run.shops).toBeGreaterThanOrEqual(2);
     const ids = async (shopId: string) => {
       const [row] = await db().execute<{ ids: string[]; as_of: Date | string }>(

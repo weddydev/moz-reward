@@ -12,6 +12,7 @@ import { transaction } from "@/server/repos/_base";
 import {
   type DirectoryPage,
   readCustomer,
+  canRevealPhones,
   readCustomerDirectory,
   revealPhoneSealed,
   writeMemberNote,
@@ -38,6 +39,7 @@ export const REVEAL_LIMITS = {
   shop: { max: 100, windowSec: 24 * 60 * 60 },
 } as const;
 const INSUFFICIENT_PRIVILEGE = "42501";
+const REVEAL_FORBIDDEN = "Only the owner, or staff they allow, can see phone numbers.";
 
 function pgCode(err: unknown): string | undefined {
   const e = err as { code?: unknown; cause?: { code?: unknown } };
@@ -80,8 +82,9 @@ export async function listCustomers(
     after: req.after,
     limit: req.limit,
   });
-  if (search?.kind === "phone" && req.after === null) {
-    // First page only: paging through the same search is one search. Never the number or its hash.
+  if (search?.kind === "phone") {
+    // Every call, later pages too (the cursor is client input; a phone search has at most a few hits anyway).
+    // Never the number or its hash.
     await auditAs(scope, {
       action: "customer.phone_search",
       entity: "shop",
@@ -106,6 +109,8 @@ export async function revealMemberPhone(
     ...REVEAL_LIMITS.member,
     onError: "closed",
   });
+  // Permission before the shop's budget: a team member who may not reveal can't use it up for everyone else.
+  if (!(await canRevealPhones(scope))) throw new AppError("FORBIDDEN", REVEAL_FORBIDDEN);
   await limitOrThrow({
     key: `customers:reveal-shop:${scope.shopId}`,
     ...REVEAL_LIMITS.shop,
@@ -116,10 +121,7 @@ export async function revealMemberPhone(
     sealed = await transaction(scope, (tx) => revealPhoneSealed(scope, newId(), membershipId, tx));
   } catch (err) {
     if (pgCode(err) === INSUFFICIENT_PRIVILEGE) {
-      throw new AppError(
-        "FORBIDDEN",
-        "Only the owner, or staff they allow, can see phone numbers.",
-      );
+      throw new AppError("FORBIDDEN", REVEAL_FORBIDDEN);
     }
     throw err;
   }

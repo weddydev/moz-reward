@@ -428,6 +428,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
               : {},
         );
       }
+      let membershipId: string | undefined;
       if (memberUserId) {
         const { lastVisitDaysAgo, streakWeeks, phone, ...counters } = member ?? {};
         if (phone) await setCustomerPhone(memberUserId, phone);
@@ -440,9 +441,10 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
             ? {}
             : { streakWeeks, streakLastWeekStart: londonWeekStart(new Date()) }),
         });
+        membershipId = membership.id;
         for (let i = 0; i < visits; i += 1) await approvedVisit(membership, { seen: !celebrate });
       }
-      return NextResponse.json({ shopId: shop.id, shopCode: shop.shopCode });
+      return NextResponse.json({ shopId: shop.id, shopCode: shop.shopCode, membershipId });
     }
     case "shop-status": {
       const parsed = shopStatusInput.safeParse(body);
