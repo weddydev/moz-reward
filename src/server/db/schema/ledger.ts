@@ -13,6 +13,7 @@ import {
   bigint,
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -24,7 +25,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { id, tz } from "./_columns";
-import { memberships, shops } from "./core";
+import { memberships, shops, uploads } from "./core";
 
 export const LEDGER_TYPES = [
   "earn",
@@ -264,11 +265,22 @@ export const receipts = pgTable(
     data: jsonb().$type<ReceiptData>().notNull(),
     /** Private storage key of the rendered PDF (the worker sets it). */
     pdfKey: text(),
+    /** P2-05 (C-96): the optional receipt photo, an upload this shop's team made for it (purpose `receipt`). */
+    photoUploadId: uuid(),
     createdBy: uuid().notNull(),
     createdAt: tz().notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("receipts_request_uq").on(t.requestId),
+    // One photo, one receipt; also the FK's index (built CONCURRENTLY, drizzle/concurrent/0044_…).
+    uniqueIndex("receipts_photo_upload_uq")
+      .on(t.photoUploadId)
+      .where(sql`${t.photoUploadId} IS NOT NULL`),
+    foreignKey({
+      name: "receipts_photo_upload_fk",
+      columns: [t.photoUploadId, t.shopId],
+      foreignColumns: [uploads.id, uploads.shopId],
+    }),
     uniqueIndex("receipts_shop_number_uq").on(t.shopId, t.number),
     index("receipts_membership_created_idx").on(t.membershipId, t.createdAt),
     check("receipts_number_positive", sql`${t.number} >= 1`),

@@ -132,7 +132,13 @@ export const JOBS = {
         .strict(),
     ),
   },
-  images: {},
+  images: {
+    /**
+     * P2-05: one submitted upload through the pipeline (ids only; the shop, purpose and pinned ETag come from the
+     * row). Produced by the submitting request, so it runs under that team member's scope.
+     */
+    process: defineJob(z.object({ uploadId: z.uuid() }).strict(), { runAs: "tenant" }),
+  },
   pdf: {
     /** P1-12: a receipt's PDF into the private bucket (written by the approval, or by a download that found none). */
     receipt: defineJob(RECEIPT_PDF, { runAs: "tenant" }),
@@ -163,6 +169,11 @@ export const JOBS = {
     "customer-exports-sweep": defineJob(z.object({}).strict()),
     /** P2-04: hourly, takes back the password an unaccepted, ended staff invite gave an account. */
     "staff-invites-sweep": defineJob(z.object({}).strict()),
+    /**
+     * P2-05: hourly, expires abandoned uploads (≤ 24 h, their incoming object deleted), fails stalled ones, and
+     * deletes the files of released, never-used and past-retention images (receipt photos after 12 months).
+     */
+    "uploads-sweep": defineJob(z.object({}).strict()),
     /**
      * P1-17: an admin owner's on-demand run. Queued with the admin's scope (a request never holds a SystemScope);
      * the worker checks that scope again, then runs the same reconciliation as the nightly job.

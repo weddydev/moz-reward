@@ -3,6 +3,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   NoSuchKey,
   NotFound,
   PutObjectCommand,
@@ -18,6 +19,8 @@ export interface StorageProvider {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   get(key: string): Promise<StoredObject | null>;
   delete(key: string): Promise<void>;
+  /** Deletes every object under `prefix` (which must end in `/`); returns how many were deleted. */
+  deletePrefix(prefix: string): Promise<number>;
 }
 
 const TIMEOUT_MS = 15_000;
@@ -96,6 +99,30 @@ function provider(which: "public" | "private"): StorageProvider {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }), {
         abortSignal: signal(),
       });
+    },
+    async deletePrefix(prefix) {
+      assertKey(prefix);
+      if (!prefix.endsWith("/") || prefix.split("/").filter(Boolean).length < 2)
+        throw new Error(`deletePrefix needs a folder at least two levels deep: ${prefix}`);
+      const { client, bucket } = s3(which);
+      let deleted = 0;
+      let token: string | undefined;
+      do {
+        const page = await client.send(
+          new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }),
+          { abortSignal: signal() },
+        );
+        // One by one: DeleteObjects needs a checksum header the WHEN_REQUIRED client setting leaves to us.
+        for (const o of page.Contents ?? []) {
+          if (!o.Key?.startsWith(prefix)) continue;
+          await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: o.Key }), {
+            abortSignal: signal(),
+          });
+          deleted += 1;
+        }
+        token = page.IsTruncated ? page.NextContinuationToken : undefined;
+      } while (token);
+      return deleted;
     },
   };
 }

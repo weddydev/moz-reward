@@ -7,6 +7,7 @@ import {
   type AnyPgColumn,
   check,
   date,
+  foreignKey,
   index,
   pgEnum,
   pgTable,
@@ -17,7 +18,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { id, timestamps } from "./_columns";
-import { shops } from "./core";
+import { shops, uploads } from "./core";
 
 /** One opening window. `closes <= opens` runs past midnight; `24:00` is the end of the day. */
 export const shopHours = pgTable(
@@ -56,6 +57,33 @@ export const shopClosures = pgTable(
   (t) => [
     uniqueIndex("shop_closures_shop_date_uq").on(t.shopId, t.date),
     check("shop_closures_note_length", sql`char_length(${t.note}) <= 120`),
+  ],
+);
+
+/**
+ * P2-05: the shop's gallery (≤ 6 images, ARCHITECTURE §8; positions 0–5 make a seventh impossible). The images job
+ * adds a row when a gallery upload is ready; the owner reorders (position) and removes rows in Settings. The
+ * (shop, position) uniqueness is a DEFERRABLE constraint (migration 0044) so a reorder can swap positions.
+ */
+export const shopGallery = pgTable(
+  "shop_gallery",
+  {
+    id: id(),
+    shopId: uuid()
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    uploadId: uuid().notNull(),
+    position: smallint().notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    foreignKey({
+      name: "shop_gallery_upload_fk",
+      columns: [t.uploadId, t.shopId],
+      foreignColumns: [uploads.id, uploads.shopId],
+    }).onDelete("cascade"),
+    uniqueIndex("shop_gallery_upload_uq").on(t.uploadId),
+    check("shop_gallery_position", sql`${t.position} BETWEEN 0 AND 5`),
   ],
 );
 

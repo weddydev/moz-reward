@@ -322,6 +322,7 @@ describe("[P0-04] scheduler", () => {
       "requests-remind",
       "staff-invites-sweep",
       "top-spenders",
+      "uploads-sweep",
     ]);
     const PATTERNS: Record<string, string> = {
       "customer-exports-sweep": "41 * * * *", // P2-03: hourly
@@ -334,6 +335,7 @@ describe("[P0-04] scheduler", () => {
       "requests-remind": "*/5 * * * *", // P1-11
       "staff-invites-sweep": "47 * * * *", // P2-04: hourly
       "top-spenders": "30 3 * * *", // P2-03: daily
+      "uploads-sweep": "53 * * * *", // P2-05: hourly
     };
     for (const s of await getQueue("scheduled").getJobSchedulers())
       expect(s).toMatchObject({ pattern: PATTERNS[s.key], tz: SCHEDULE_TZ });
@@ -355,6 +357,7 @@ describe("[P0-04] scheduler", () => {
       "requests-remind",
       "staff-invites-sweep",
       "top-spenders",
+      "uploads-sweep",
     ]);
     // Retired in code: removed.
     const retired = await registerSchedules(base.SCHEDULES, ["probe"]);
@@ -370,6 +373,7 @@ describe("[P0-04] scheduler", () => {
       "requests-remind",
       "staff-invites-sweep",
       "top-spenders",
+      "uploads-sweep",
     ]);
     // One next run per schedule, never two (BullMQ keeps each scheduler's next job delayed).
     expect(await getQueue("scheduled").getJobCountByTypes("delayed")).toBe(base.SCHEDULES.length);
