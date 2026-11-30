@@ -4,13 +4,22 @@ import "server-only";
  * approvals service by the shop's owner, so the ledger, membership counters, rewards and receipt are exactly
  * what production writes (never hand-built rows that could drift from the service).
  */
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { customerExportHead, customerExportLine } from "@/lib/customer-export";
 import { newId } from "@/lib/id";
 import { mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { memberships, pointRequests, receipts, shopStaff } from "@/server/db/schema";
+import {
+  customerExports,
+  customerProfiles,
+  memberships,
+  pointRequests,
+  receipts,
+  shopStaff,
+} from "@/server/db/schema";
 import { privateStorage } from "@/server/integrations/storage";
 import { transaction } from "@/server/repos/_base";
+import { customerExportKey } from "@/server/repos/customer-exports";
 import { receiptPdfKey } from "@/server/repos/receipts";
 import { type ApproveResult, approveRequest } from "@/server/services/approvals";
 import { makeStaff, makeUser } from "./factories";
@@ -103,4 +112,54 @@ export async function storeStubReceiptPdfs(shopId: string): Promise<number> {
     await db().update(receipts).set({ pdfKey: key }).where(eq(receipts.id, row.id));
   }
   return rows.length;
+}
+
+/**
+ * P2-03: the worker's `exports:customer-list` result for every pending export of a shop, for E2E (no worker runs
+ * there, and the web process has no `system` pool, P0-20). Like `storeStubReceiptPdfs`: the file the job would
+ * write (same header and line builders, same private-bucket key, the shop's active members in joined order) and
+ * the row marked ready as `finishExport` does. The job itself (columns, scoping, batches, owner re-check) is
+ * covered by tests/integration/customer-actions.test.ts. Returns how many exports were made ready.
+ */
+export async function storeStubCustomerExports(shopId: string): Promise<number> {
+  const pending = await db()
+    .select({ id: customerExports.id, shopId: customerExports.shopId })
+    .from(customerExports)
+    .where(and(eq(customerExports.shopId, shopId), eq(customerExports.status, "pending")));
+  if (pending.length === 0) return 0;
+  const members = await db()
+    .select({
+      name: customerProfiles.fullName,
+      joinedAt: memberships.joinedAt,
+      visits: memberships.purchaseCount,
+      lastVisitAt: memberships.lastVisitAt,
+      birthdayDay: customerProfiles.birthdayDay,
+      birthdayMonth: customerProfiles.birthdayMonth,
+    })
+    .from(memberships)
+    .innerJoin(customerProfiles, eq(customerProfiles.userId, memberships.userId))
+    .where(
+      and(
+        eq(memberships.shopId, shopId),
+        isNull(memberships.leftAt),
+        isNull(customerProfiles.erasedAt),
+      ),
+    )
+    .orderBy(asc(memberships.joinedAt), asc(memberships.id));
+  const body = Buffer.from(
+    [
+      customerExportHead(),
+      ...members.map((m) => customerExportLine({ ...m, totalSpendPence: 0 })),
+    ].join(""),
+    "utf8",
+  );
+  for (const row of pending) {
+    const key = customerExportKey(row);
+    await privateStorage.put(key, body, "text/csv; charset=utf-8");
+    await db()
+      .update(customerExports)
+      .set({ status: "ready", finishedAt: sql`now()`, rowCount: members.length, fileKey: key })
+      .where(and(eq(customerExports.id, row.id), eq(customerExports.status, "pending")));
+  }
+  return pending.length;
 }

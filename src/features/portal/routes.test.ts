@@ -15,7 +15,7 @@ import {
 
 describe("[P0-12] portal route table", () => {
   it("shop: every PRODUCT §14 item, in order, plus Scan (mobile nav)", () => {
-    expect(SHOP_ROUTES.filter((r) => r.nav !== "mobile-only").map((r) => r.label)).toEqual([
+    expect(SHOP_ROUTES.filter((r) => r.nav === undefined).map((r) => r.label)).toEqual([
       "Overview",
       "Requests",
       "Customers",

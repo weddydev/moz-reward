@@ -18,7 +18,7 @@ import { directoryInput, exportInput, noteInput, shopInput, stepUpInput } from "
  * The Customers page's actions (P2-03, PRODUCT §14). The caller's role in the shop comes from the session
  * (requireShopRole); the definers and RLS check it again. Owners and staff read the directory and write notes;
  * only owners step up and export (COMPLIANCE §2). Phone reveal is a route (`no-store` response):
- * /api/shops/[shopId]/customers/[membershipId]/phone. Admin roles have no shop role, so every action here refuses
+ * `POST /api/customers/phone` (customer-routes.ts). Admin roles have no shop role, so every action here refuses
  * them (view-as-shop, P2-12, brings audited directory reads only).
  */
 

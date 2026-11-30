@@ -19,6 +19,7 @@ import { currentPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
 import { twoFactors } from "@/server/db/schema";
 import { env } from "@/server/env";
+import { ipKey, limiterKey, limiterRedis, UNKNOWN_IP } from "@/server/security/rate-limit";
 import { authzMatrix, world } from "./harness";
 
 /**
@@ -122,13 +123,17 @@ authzMatrix("stepUpForExportAction", {
   // The owner's right code succeeds; a re-run inside the same 30 s step is a replay (VALIDATION), still allowed.
   allow: ["owner_own_shop"],
   allowCodes: ["VALIDATION"],
-  run: (w) =>
-    withSession(() =>
+  run: async (w) => {
+    // Outside a request an action's client IP is "unknown": one small shared second-factor bucket (a quarter of
+    // the per-IP limit) that any earlier step-up in this Redis may have used up. Start this case from empty.
+    await limiterRedis().del(limiterKey(ipKey("staff-2fa", UNKNOWN_IP)));
+    return withSession(() =>
       stepUpForExportAction({
         shopId: w.shopA.id,
         code: hotp(Buffer.from(ownerSecret, "utf8"), Math.floor(Date.now() / 30_000)),
       }),
-    ),
+    );
+  },
 });
 
 authzMatrix("requestCustomerExportAction", {

@@ -94,8 +94,14 @@ describe("[P0-12] decideRouteGate: customer routes", () => {
 });
 
 describe("[P0-12] decideRouteGate: shop routes", () => {
+  it("[P2-03] a dynamic route (/dashboard/customers/[id]) returns to the portal root, never to its pattern", () => {
+    expect(decide("/dashboard/customers/[id]", null)).toEqual({
+      kind: "redirect",
+      to: `/staff/sign-in?returnTo=${encodeURIComponent("/dashboard")}`,
+    });
+  });
   it("signed out → /staff/sign-in?returnTo, never 403", () => {
-    for (const r of SHOP_ROUTES) {
+    for (const r of SHOP_ROUTES.filter((x) => !x.path.includes("["))) {
       expect(decide(r.path, null)).toEqual({
         kind: "redirect",
         to: `/staff/sign-in?returnTo=${encodeURIComponent(r.path)}`,

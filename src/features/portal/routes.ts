@@ -159,6 +159,15 @@ export const SHOP_ROUTES: readonly ShopRoute[] = [
     mobile: true,
   },
   {
+    // P2-03: a member's profile, inside the Customers area (Customers stays the current nav item).
+    portal: "shop",
+    path: "/dashboard/customers/[id]",
+    label: "Customer",
+    icon: "Users",
+    roles: SHOP_ALL,
+    nav: "hidden",
+  },
+  {
     portal: "shop",
     path: "/dashboard/suggestions",
     label: "Suggestions",

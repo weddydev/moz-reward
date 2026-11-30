@@ -129,6 +129,8 @@ type SignedIn = {
   role: ActorRole;
   /** Shops the actor was also made staff of (`extraShops`). */
   extraShopIds: string[];
+  /** With `totp: true`: the enrolled authenticator secret (base32). */
+  totpSecret?: string;
 };
 type CreatedUser = { userId: string; email: string; password: string; totpSecret?: string };
 
@@ -193,7 +195,13 @@ type Fixtures = {
   guard: { problems: GuardProblem[] };
   signInAs: (
     role: ActorRole,
-    opts?: { shopId?: string; extraShops?: number; profile?: boolean; perAwardLimit?: number },
+    opts?: {
+      shopId?: string;
+      extraShops?: number;
+      profile?: boolean;
+      perAwardLimit?: number;
+      totp?: boolean;
+    },
   ) => Promise<SignedIn>;
   /** A password user with no session, via `/api/test/user` (for flows that sign in through the UI). */
   createUser: (

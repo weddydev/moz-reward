@@ -30,13 +30,19 @@ import {
   makeUser,
   markSessionMfaVerified,
   expireOpenRequests,
+  setCustomerPhone,
   setShopStatus,
   userPointRequests,
 } from "@/server/testing/factories";
 import { relayShopRealtime } from "@/server/testing/realtime";
 import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
 import { testApiAllowed } from "@/server/testing/test-api";
-import { approvedVisit, currentMembership, storeStubReceiptPdfs } from "@/server/testing/visits";
+import {
+  approvedVisit,
+  currentMembership,
+  storeStubCustomerExports,
+  storeStubReceiptPdfs,
+} from "@/server/testing/visits";
 
 /**
  * Test-only seeding API (APP_ENV=test). Lets E2E specs create exactly the data they need and sign in
@@ -54,6 +60,8 @@ const sessionInput = z
     profile: z.boolean().optional(),
     /** P1-12: a staff actor's per-award limit in gold (default 200); above it an approval goes to the owner. */
     perAwardLimit: z.number().int().min(1).max(100_000).optional(),
+    /** P2-03: enrol TOTP first (through Better Auth's own endpoints) and return the secret (export step-up). */
+    totp: z.boolean().optional(),
   })
   .strict();
 
@@ -170,6 +178,11 @@ const shopInput = z
         streakWeeks: z.number().int().min(1).max(520).optional(),
         /** P1-C close (code review M2): gold owed from a reversal larger than the progress there was. */
         goldShortfall: z.number().int().min(0).max(100_000).optional(),
+        /** P2-03: the member's phone (E.164), sealed and blind-indexed as the join flow stores it. */
+        phone: z
+          .string()
+          .regex(/^\+[1-9]\d{7,14}$/)
+          .optional(),
       })
       .strict()
       .optional(),
@@ -276,6 +289,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = receiptPdfsInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ stored: await storeStubReceiptPdfs(parsed.data.shopId) });
+    }
+    case "customer-exports": {
+      // P2-03: the worker's export result for the shop's pending exports (no worker or system pool in E2E).
+      const parsed = receiptPdfsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ written: await storeStubCustomerExports(parsed.data.shopId) });
     }
     case "relay-realtime": {
       const parsed = relayRealtimeInput.safeParse(body);
@@ -410,7 +429,8 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         );
       }
       if (memberUserId) {
-        const { lastVisitDaysAgo, streakWeeks, ...counters } = member ?? {};
+        const { lastVisitDaysAgo, streakWeeks, phone, ...counters } = member ?? {};
+        if (phone) await setCustomerPhone(memberUserId, phone);
         const membership = await makeMembership(memberUserId, shop.id, {
           ...counters,
           ...(lastVisitDaysAgo === undefined
@@ -510,6 +530,11 @@ async function createSession(body: unknown): Promise<Response> {
     await makeStaff(shop.id, actor.user.id, "staff");
     extraShopIds.push(shop.id);
   }
+  // Before the session: enrolment drops the user's setup sessions.
+  const totpSecret =
+    parsed.data.totp && parsed.data.role !== "customer"
+      ? await enrolTotp(actor.user.id)
+      : undefined;
   const helpers = ((await getAuth().$context) as unknown as { test?: TestHelpers }).test;
   if (!helpers) return NextResponse.json({ error: "test utilities unavailable" }, { status: 500 });
 
@@ -524,6 +549,7 @@ async function createSession(body: unknown): Promise<Response> {
     shopCode: actor.shopCode,
     role: parsed.data.role,
     extraShopIds,
+    ...(totpSecret ? { totpSecret } : {}),
   });
   for (const c of login.cookies) {
     res.cookies.set(c.name, c.value, {
