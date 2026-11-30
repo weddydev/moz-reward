@@ -996,6 +996,26 @@ describe("[P2-04] invitee: expiry, single use, account cases, accept", () => {
       ip: IP,
     });
     expect(await sessionCount(customer.id)).toBe(0); // C-25
+    // Security review MEDIUM 2: both password grants are audited (user, invite, new or existing), no address.
+    const grants = await db()
+      .select()
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.action, "staff.invite_password_set"),
+          sql`${auditLogs.entityId} IN (${created?.id ?? ""}, ${customer.id})`,
+        ),
+      );
+    expect(
+      grants
+        .map((g) => ({ entityId: g.entityId, meta: g.meta, hasIp: g.ipHash !== null }))
+        .sort((a, b) => Number(a.meta["existingAccount"]) - Number(b.meta["existingAccount"])),
+    ).toEqual([
+      { entityId: created?.id, meta: { inviteId, existingAccount: false }, hasIp: true },
+      { entityId: customer.id, meta: { inviteId: c.inviteId, existingAccount: true }, hasIp: true },
+    ]);
+    expect(grants.every((g) => g.entity === "user" && g.actorRole === "auth")).toBe(true);
+    expect(JSON.stringify(grants)).not.toContain(customer.email);
     const notice = await latestEmailTo(customer.email, {
       subject: "A password was added to your Moz Rewards account",
     });
@@ -1122,6 +1142,19 @@ describe("[P2-04] sweep and seed check", () => {
     const [u] = await db().select().from(users).where(eq(users.id, customer.id));
     expect(u?.twoFactorEnabled).toBe(false);
     expect((await inviteRow(c.inviteId)).sweptAt).not.toBeNull();
+    // Security review MEDIUM 2: each removal is audited per user (system actor, the invite, no address).
+    const removals = await db()
+      .select()
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.action, "staff.invite_credential_removed"),
+          eq(auditLogs.entityId, customer.id),
+        ),
+      );
+    expect(removals.map((r) => ({ entity: r.entity, role: r.actorRole, meta: r.meta }))).toEqual([
+      { entity: "user", role: "system", meta: { inviteId: c.inviteId } },
+    ]);
 
     // A second invite that is accepted keeps the password.
     const s2 = await makeShop();
@@ -1141,6 +1174,16 @@ describe("[P2-04] sweep and seed check", () => {
     await acceptStaffInvite({ token: k.token, session: fakeSession(kept), ip: IP });
     await sweepStaffInvites(SWEEP);
     expect(await privilegedKind(kept.id)).toBe("staff");
+    const keptRows = await db()
+      .select({ id: auditLogs.id })
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.action, "staff.invite_credential_removed"),
+          eq(auditLogs.entityId, kept.id),
+        ),
+      );
+    expect(keptRows).toHaveLength(0);
   });
 
   it("the staging seed check flags a password account without TOTP unless its address has an open invite", async () => {

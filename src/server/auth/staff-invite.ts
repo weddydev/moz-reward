@@ -183,6 +183,8 @@ export async function startInviteAccount(input: {
         name,
         passwordHash,
         tokenHash: hash,
+        inviteId: preview.inviteId ?? "",
+        ip: input.ip,
       });
     } else {
       await createInviteAccount(SCOPE, {
@@ -191,6 +193,8 @@ export async function startInviteAccount(input: {
         name,
         passwordHash,
         tokenHash: hash,
+        inviteId: preview.inviteId ?? "",
+        ip: input.ip,
       });
     }
   } catch (err) {

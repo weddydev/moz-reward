@@ -46,6 +46,19 @@ async function device(
   return { context, page: await context.newPage(), userId };
 }
 
+/**
+ * The `shoot` fixture captures the test's own page; the invitee's screens live on a second device, so they are
+ * saved here under the same name scheme (.artifacts/screens/P2-04/<name>--<project>.png).
+ */
+async function shootOn(p: Page, name: string): Promise<void> {
+  await p.screenshot({
+    path: `.artifacts/screens/P2-04/${name}--${test.info().project.name}.png`,
+    fullPage: true,
+    animations: "disabled",
+    caret: "initial",
+  });
+}
+
 async function noHorizontalScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -94,13 +107,14 @@ test("[P2-04] invite → accept → TOTP enrol → first approval", async ({
     await p.getByLabel("Your name").fill("Nia Barista");
     await p.getByLabel("Choose a password").fill(PASSWORD);
     await p.getByLabel("Type it again").fill(PASSWORD);
-    await shoot("staff-invite-account");
+    await shootOn(p, "staff-invite-account");
     await p.getByRole("button", { name: "Continue" }).click();
 
     await expect(p.getByTestId("invite-enrol")).toBeVisible();
     await p.getByLabel("Confirm your password").fill(PASSWORD);
     await p.getByRole("button", { name: "Set up two-step verification" }).click();
     await expect(p.getByAltText("QR code for your authenticator app")).toBeVisible();
+    await shootOn(p, "staff-invite-enrol");
     await p.getByText("Can't scan? Enter this key").click();
     const secret = (await p.locator("details code").innerText()).trim();
     const totp = new TOTP({ secret, digits: 6, period: 30 });
@@ -142,7 +156,7 @@ test("[P2-04] invite → accept → TOTP enrol → first approval", async ({
   }
 });
 
-test("[P2-04] deactivating a member signs them out on their next request; Staff page at 320, 390 and 1440", async ({
+test("[P2-04] C-119 phone permission on and off; deactivating a member signs them out on their next request; Staff page at 320, 390 and 1440", async ({
   page,
   browser,
   baseURL,
@@ -168,6 +182,25 @@ test("[P2-04] deactivating a member signs them out on their next request; Staff 
       await shoot(`staff-page-${String(width)}`);
     }
     const target = members.filter({ hasNot: page.getByText("(you)") });
+
+    // C-119: the owner turns "can see phone numbers" on (with a new limit), it survives a reload, then off again.
+    const limits = target.getByTestId("staff-member-limits");
+    await expect(limits).toContainText("Can't see phone numbers");
+    const reveal = page.getByRole("switch", { name: "Can see customers' phone numbers" });
+    await target.getByTestId("staff-edit").click();
+    await page.getByTestId("staff-edit-limit").fill("250");
+    await reveal.click();
+    await expect(reveal).toHaveAttribute("aria-checked", "true");
+    await page.getByTestId("staff-edit-save").click();
+    await expect(limits).toHaveText("Up to 250 gold per award · Can see phone numbers");
+    await page.reload();
+    await expect(limits).toHaveText("Up to 250 gold per award · Can see phone numbers");
+    await target.getByTestId("staff-edit").click();
+    await expect(reveal).toHaveAttribute("aria-checked", "true");
+    await reveal.click();
+    await page.getByTestId("staff-edit-save").click();
+    await expect(limits).toHaveText("Up to 250 gold per award · Can't see phone numbers");
+
     await target.getByTestId("staff-deactivate").click();
     await page.getByTestId("staff-confirm").click();
     await expect(page.getByTestId("staff-inactive")).toHaveCount(1);

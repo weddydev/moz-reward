@@ -11,6 +11,7 @@ import {
   twoFactors,
   users,
 } from "@/server/db/schema";
+import { audit } from "@/server/services/audit";
 import { poolFor, withScope } from "./_base";
 
 /**
@@ -553,6 +554,14 @@ export async function sweepInviteCredential(
       await tx.execute(sql`DELETE FROM passkeys WHERE user_id = ${c.userId}`);
       await tx.update(users).set({ twoFactorEnabled: false }).where(eq(users.id, c.userId));
       await tx.delete(sessions).where(eq(sessions.userId, c.userId));
+      // Security review MEDIUM 2: which account lost its password, and through which invite (no address).
+      await audit(tx, {
+        actor: scope,
+        action: "staff.invite_credential_removed",
+        entity: "user",
+        entityId: c.userId,
+        meta: { inviteId: c.inviteId },
+      });
     }
     await tx
       .update(staffInvites)
@@ -565,12 +574,40 @@ export async function sweepInviteCredential(
 // ── Invitee accounts (auth scope) ───────────────────────────────────────────────────────────────────────────
 
 /**
+ * The invite gave this user a password (security review MEDIUM 2): the account-takeover-sensitive step, recorded
+ * in the same transaction. No address; the user, the invite and whether the account existed.
+ */
+function auditPasswordSet(
+  tx: Transaction,
+  scope: AuthScope,
+  input: { userId: string; inviteId: string; ip: string },
+  existingAccount: boolean,
+): Promise<void> {
+  return audit(tx, {
+    actor: scope,
+    action: "staff.invite_password_set",
+    entity: "user",
+    entityId: input.userId,
+    meta: { inviteId: input.inviteId, existingAccount },
+    ip: input.ip,
+  });
+}
+
+/**
  * Creates the invitee's account (verified address: the invite token proved it) with its password credential, and
  * records on the invite that it gave this password, in one transaction.
  */
 export async function createInviteAccount(
   scope: AuthScope,
-  input: { userId: string; email: string; name: string; passwordHash: string; tokenHash: string },
+  input: {
+    userId: string;
+    email: string;
+    name: string;
+    passwordHash: string;
+    tokenHash: string;
+    inviteId: string;
+    ip: string;
+  },
 ): Promise<boolean> {
   return poolFor(scope).transaction(async (tx) => {
     await tx.insert(users).values({
@@ -589,6 +626,7 @@ export async function createInviteAccount(
       sql`SELECT staff_invite_mark_credential(${input.tokenHash}, ${input.userId}::uuid) AS ok`,
     );
     if (mark?.ok !== true) throw new Error("createInviteAccount: invite no longer open");
+    await auditPasswordSet(tx, scope, input, false);
     return true;
   });
 }
@@ -599,7 +637,14 @@ export async function createInviteAccount(
  */
 export async function addInvitePassword(
   scope: AuthScope,
-  input: { userId: string; name: string; passwordHash: string; tokenHash: string },
+  input: {
+    userId: string;
+    name: string;
+    passwordHash: string;
+    tokenHash: string;
+    inviteId: string;
+    ip: string;
+  },
 ): Promise<void> {
   await poolFor(scope).transaction(async (tx) => {
     await tx.insert(accounts).values({
@@ -613,5 +658,6 @@ export async function addInvitePassword(
       sql`SELECT staff_invite_mark_credential(${input.tokenHash}, ${input.userId}::uuid) AS ok`,
     );
     if (mark?.ok !== true) throw new Error("addInvitePassword: invite no longer open");
+    await auditPasswordSet(tx, scope, input, true);
   });
 }

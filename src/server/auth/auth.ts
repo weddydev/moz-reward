@@ -53,6 +53,7 @@ import {
   finishStaffLogin,
   type GuardFailure,
 } from "./staff-login";
+import { ENROL_PATHS, TWO_FACTOR_OPTIONS } from "./two-factor-options";
 import type { Reservation } from "./attempt-guard";
 
 /**
@@ -87,8 +88,6 @@ const pendingAttempts = new WeakMap<Request, PendingAttempt>();
 /** Enrolment verifies the before hook let through under an invite: the after hook records them (C-07). */
 const pendingEnrolments = new WeakMap<Request, string>();
 
-/** Endpoints that start or finish enrolling a second factor (C-07: only under an open staff invite). */
-const ENROL_PATHS = new Set(["/two-factor/enable", "/two-factor/verify-totp"]);
 const ENROL_REFUSED = "Open the invite link from your email to set up two-step verification.";
 
 /** 401 = wrong credential; any other error = the credential was not judged; no error = correct. */
@@ -366,7 +365,7 @@ function createAuth() {
             if (!(await inviteAllowsEnrolment(token, current.user))) {
               throw new APIError("FORBIDDEN", { message: ENROL_REFUSED });
             }
-            if (ctx.path === "/two-factor/verify-totp" && token) {
+            if (ctx.path !== "/two-factor/enable" && token) {
               pendingEnrolments.set(ctx.request, token);
             }
           }
@@ -516,9 +515,8 @@ function createAuth() {
         },
       }),
       twoFactor({
-        issuer: "Moz Rewards",
-        // Backstop to our per-user backoff (staff-login.ts, 5 failures): the plugin's own DB-level lock.
-        accountLockout: { enabled: true, maxFailedAttempts: 10, durationSeconds: 15 * 60 },
+        ...TWO_FACTOR_OPTIONS,
+        accountLockout: { ...TWO_FACTOR_OPTIONS.accountLockout },
       }),
       passkey({
         rpID: appUrl.hostname,
