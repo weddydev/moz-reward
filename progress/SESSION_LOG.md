@@ -1359,3 +1359,9 @@ Tests: int uploads 16/0, authz uploads 39/0, shop-guard/jobs/receipts/approvals-
 Left off: fix the three red runs in landing order (handoff), then P2-05 B2.
 Notes: KI-113 (guards a worker reaches: own IF for current_user), KI-114 (libvips block is process-wide). KI-112 reserved for the route.fetch reset.
 
+
+## 2026-11-30 18:30 — P2-A — chain CI fixes, P2-05 step B2
+Done: P2-02 fx ripple test measured mid-transition (KI-115, spec-repeat 46474737277 ×15 green); P2-03 routeFetch retry (KI-112); P2-04 perf red = slow runner (KI-70 gauge); chain rebased onto main and pushed. P2-05 B2: CDN headers file + /dev-cdn twin, connect-src + CORS, web without the public write key, C-96 server side + team photo route; 0044 grants in the reviewed list.
+Commits: cbec5db (P2-02), b001d69 (P2-03), 9d190a7 (P2-04), 6790baf (fix-device-signal), b6b20b3 8a555b6 (P2-05)
+Tests: int receipt-photo 6/0, dev-cdn 3/0, uploads/presign/receipt-download/approvals-db/scan-awards 72/0, db-foundation 17/0; authz receipts+uploads 78/0; unit cdn/origin/headers/boot/receipt-photo green. NOT VERIFIED: CI on the 5 heads.
+Left off: read the 5 CI runs, land P2-02..fix-device-signal in order, then P2-05 step C.
