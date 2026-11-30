@@ -2,6 +2,8 @@ import { randomInt } from "node:crypto";
 
 import type { MemberId, ShopCode } from "./brand";
 
+export { formatCode, formatMemberId } from "./code-format";
+
 /**
  * Public short codes (shop codes, member IDs, claim/redeem codes) — ARCHITECTURE §3, ENGINEERING §7.
  * Crockford base32 without the confusable 0, O, 1, I, L (and U): 30 characters.
@@ -26,15 +28,6 @@ export function generateCode(length: number): string {
   let out = "";
   for (let i = 0; i < length; i++) out += CODE_ALPHABET.charAt(randomInt(CODE_ALPHABET.length));
   return out;
-}
-
-/** Display format: groups of `group` characters joined by `separator` ("K7Q42MXA", 4 → "K7Q4-2MXA"). */
-export function formatCode(code: string, opts: { group: number; separator?: string }): string {
-  if (!Number.isInteger(opts.group) || opts.group < 1)
-    throw new RangeError("group must be a positive integer");
-  const parts: string[] = [];
-  for (let i = 0; i < code.length; i += opts.group) parts.push(code.slice(i, i + opts.group));
-  return parts.join(opts.separator ?? "-");
 }
 
 const MAX_LOOKUP_INPUT = 64;
@@ -65,11 +58,6 @@ export const generateShopCode = (): ShopCode => generateCode(SHOP_CODE_LENGTH) a
 
 /** A fresh member ID (the unique index decides). */
 export const generateMemberId = (): MemberId => generateCode(MEMBER_ID_LENGTH) as MemberId;
-
-/** "K7Q42M" → "K7Q-42M" (display only; stored without the dash). */
-export function formatMemberId(code: MemberId): string {
-  return formatCode(code, { group: 3 });
-}
 
 function isUniqueViolation(err: unknown): boolean {
   const code = (e: unknown): unknown =>
