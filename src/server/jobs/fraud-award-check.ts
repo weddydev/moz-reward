@@ -12,6 +12,11 @@ export const AWARD_SAME_DEVICE = "award_same_device";
 /** moz_worker's insert into fraud_flags, after the approver's own scope has read the award. */
 const FLAG_SCOPE = systemScope("worker: record a fraud rule hit for an award");
 
+/** moz_worker's count of shared-device sessions (the SQL function returns a number only, migration 0043). */
+const DEVICE_SCOPE = systemScope(
+  "worker: did the award's team member and customer share a device lately",
+);
+
 type AwardParty = "approver" | "router";
 
 export type AwardCheckResult =
@@ -48,7 +53,7 @@ export async function checkAwardDevice(
   }
   const hits: { party: AwardParty; matches: number }[] = [];
   for (const { party, userId } of checked) {
-    const matches = await sharedDeviceSessions(userId, parties.customerId);
+    const matches = await sharedDeviceSessions(DEVICE_SCOPE, userId, parties.customerId);
     if (matches > 0) hits.push({ party, matches });
   }
   if (hits.length === 0) return { receiptId, flagged: false };
