@@ -4,9 +4,11 @@
  */
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -19,6 +21,13 @@ import {
 } from "drizzle-orm/pg-core";
 import type { MemberId, ShopCode, ShopId } from "@/lib/brand";
 import type { QuickPick } from "@/lib/requests";
+import {
+  MAX_UPLOAD_BYTES,
+  UPLOAD_CONTENT_TYPES,
+  UPLOAD_PURPOSES,
+  UPLOAD_STATUSES,
+  type UploadVariant,
+} from "@/lib/uploads";
 import { geographyPoint, id, timestamps, tz } from "./_columns";
 import { users } from "./auth";
 
@@ -107,8 +116,12 @@ export const shops = pgTable(
     location: geographyPoint(),
     googlePlaceId: text(),
     phone: text(),
+    /** The live logo/cover's URL (largest WebP on the CDN, or a demo path); the job writes it with the id (P2-05). */
     logoUrl: text(),
     coverUrl: text(),
+    /** P2-05: the upload behind `logoUrl`/`coverUrl` (its variants carry every size and format). */
+    logoUploadId: uuid(),
+    coverUploadId: uuid(),
     vatNumber: text(),
     status: shopStatus().notNull().default("pending"),
     /** When the shop last became `closed` (set by trigger, 0034): rewards still redeem for 30 days (PRODUCT §15). */
@@ -123,6 +136,24 @@ export const shops = pgTable(
   (t) => [
     index("shops_location_gist").using("gist", t.location),
     index("shops_status_idx").on(t.status),
+    // An image of another shop can never become this shop's logo or cover (composite key onto uploads). The FKs'
+    // indexes are built CONCURRENTLY (drizzle/concurrent/0044_…).
+    index("shops_logo_upload_idx")
+      .on(t.logoUploadId)
+      .where(sql`${t.logoUploadId} IS NOT NULL`),
+    index("shops_cover_upload_idx")
+      .on(t.coverUploadId)
+      .where(sql`${t.coverUploadId} IS NOT NULL`),
+    foreignKey({
+      name: "shops_logo_upload_fk",
+      columns: [t.logoUploadId, t.id],
+      foreignColumns: [uploads.id, uploads.shopId],
+    }),
+    foreignKey({
+      name: "shops_cover_upload_fk",
+      columns: [t.coverUploadId, t.id],
+      foreignColumns: [uploads.id, uploads.shopId],
+    }),
     check("shops_shop_code_format", sql`${t.shopCode} ~ '^[2-9A-HJKMNP-TV-Z]{6}$'`),
     // P1-01: the Call button dials this (src/lib/shop-links.ts). Added NOT VALID in 0015 (locking rules).
     check("shops_phone_e164", sql`${t.phone} ~ '^\\+[1-9][0-9]{6,14}$'`),
@@ -130,6 +161,86 @@ export const shops = pgTable(
     check(
       "shops_quick_picks_shape",
       sql`jsonb_typeof(${t.quickPicks}) = 'array' AND jsonb_array_length(${t.quickPicks}) <= 8`,
+    ),
+  ],
+);
+
+export const uploadPurpose = pgEnum("upload_purpose", UPLOAD_PURPOSES);
+export const uploadStatus = pgEnum("upload_status", UPLOAD_STATUSES);
+
+const quoted = (values: readonly string[]): string => values.map((v) => `'${v}'`).join(", ");
+
+/**
+ * P2-05: one image upload through the hardened pipeline (SECURITY §8, ARCHITECTURE §8, DECISIONS 30 Nov). The web
+ * issues the row (`issued`) with a presigned PUT to `incoming/<shop_id>/<id>` in the private bucket (the key is
+ * derived from the row, never stored or taken from a request), marks it `submitted` with the object's ETag, and
+ * the `images` job turns it `ready` (variants written) or `rejected`/`failed`. `attached_at`: the image is in
+ * use (live logo/cover, gallery row, receipt, reward); `released_at`: it stopped being used (replaced, removed).
+ * The hourly sweep deletes the files of unused and released images and marks them `discarded`, expires issued
+ * rows nobody finished, and purges receipt photos after 12 months (COMPLIANCE retention).
+ */
+export const uploads = pgTable(
+  "uploads",
+  {
+    id: id(),
+    shopId: uuid()
+      .notNull()
+      .references((): AnyPgColumn => shops.id, { onDelete: "cascade" }),
+    /** Who asked for the URL; kept null after their account is erased (the shop keeps its image). */
+    requestedBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    purpose: uploadPurpose().notNull(),
+    /** The declared type and exact byte size the presigned PUT was signed for. */
+    contentType: text().notNull(),
+    size: integer().notNull(),
+    status: uploadStatus().notNull().default("issued"),
+    /** When the presigned URL stops working. */
+    expiresAt: tz().notNull(),
+    /** The incoming object's ETag at submit: the job reads exactly that object (If-Match). */
+    etag: text(),
+    submittedAt: tz(),
+    processedAt: tz(),
+    variants: jsonb().$type<UploadVariant[]>(),
+    /** A short code: why it was rejected/failed/discarded (e.g. `animated`, `released`), never free text. */
+    reason: text(),
+    attachedAt: tz(),
+    releasedAt: tz(),
+    discardedAt: tz(),
+    ...timestamps(),
+  },
+  (t) => [
+    // The target of every composite (upload, shop) key: an upload is only ever used by its own shop.
+    uniqueIndex("uploads_id_shop_uq").on(t.id, t.shopId),
+    index("uploads_shop_created_idx").on(t.shopId, t.createdAt),
+    index("uploads_requested_by_idx").on(t.requestedBy),
+    index("uploads_open_idx")
+      .on(t.createdAt)
+      .where(sql`${t.status} IN ('issued', 'submitted')`),
+    index("uploads_ready_idx")
+      .on(t.processedAt)
+      .where(sql`${t.status} = 'ready'`),
+    check("uploads_size", sql`${t.size} BETWEEN 1 AND ${sql.raw(String(MAX_UPLOAD_BYTES))}`),
+    check(
+      "uploads_content_type",
+      sql`${t.contentType} IN (${sql.raw(quoted(UPLOAD_CONTENT_TYPES))})`,
+    ),
+    check("uploads_reason_code", sql`${t.reason} IS NULL OR ${t.reason} ~ '^[a-z_]{1,40}$'`),
+    check(
+      "uploads_variants_array",
+      sql`${t.variants} IS NULL OR jsonb_typeof(${t.variants}) = 'array'`,
+    ),
+    check(
+      "uploads_shape",
+      sql`CASE ${t.status}
+        WHEN 'issued' THEN ${t.etag} IS NULL AND ${t.submittedAt} IS NULL AND ${t.processedAt} IS NULL
+          AND ${t.variants} IS NULL AND ${t.reason} IS NULL AND ${t.attachedAt} IS NULL AND ${t.releasedAt} IS NULL
+          AND ${t.discardedAt} IS NULL
+        WHEN 'submitted' THEN ${t.etag} IS NOT NULL AND ${t.submittedAt} IS NOT NULL AND ${t.processedAt} IS NULL
+          AND ${t.variants} IS NULL AND ${t.reason} IS NULL AND ${t.discardedAt} IS NULL
+        WHEN 'ready' THEN ${t.etag} IS NOT NULL AND ${t.processedAt} IS NOT NULL AND ${t.variants} IS NOT NULL
+          AND ${t.reason} IS NULL AND ${t.discardedAt} IS NULL
+        WHEN 'expired' THEN ${t.submittedAt} IS NULL AND ${t.variants} IS NULL AND ${t.discardedAt} IS NOT NULL
+        WHEN 'discarded' THEN ${t.reason} IS NOT NULL AND ${t.discardedAt} IS NOT NULL
+        ELSE ${t.reason} IS NOT NULL AND ${t.processedAt} IS NOT NULL AND ${t.variants} IS NULL END`,
     ),
   ],
 );

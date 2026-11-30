@@ -1,0 +1,159 @@
+import "server-only";
+import { z } from "zod";
+import { newId } from "@/lib/id";
+import {
+  GALLERY_MAX,
+  incomingKeyOf,
+  MAX_UPLOAD_BYTES,
+  PRIVATE_PURPOSES,
+  STAFF_PURPOSES,
+  UPLOAD_CONTENT_TYPES,
+  UPLOAD_PURPOSES,
+  type UploadStatus,
+} from "@/lib/uploads";
+import type { ShopScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
+import { AppError } from "@/server/errors";
+import { publicImageUrl } from "@/server/images/cdn";
+import { incomingStorage, PRESIGN_EXPIRES_S } from "@/server/integrations/storage";
+import { writeOutbox } from "@/server/jobs/outbox";
+import { transaction } from "@/server/repos/_base";
+import {
+  countGalleryPlaces,
+  countOpenUploads,
+  insertIssuedUpload,
+  markSubmitted,
+  readUpload,
+} from "@/server/repos/uploads";
+
+/**
+ * Uploads from the browser (P2-05, SECURITY §8): issue a presigned PUT, mark it submitted, read its state. The
+ * shop's photos and the reward image are the owner's (Settings); staff upload receipt photos only (the approve
+ * form). RLS and the 0044 guard enforce the same; these checks give the friendly answer first.
+ */
+
+export const ISSUE_INPUT = z
+  .object({
+    shopId: z.uuid().transform((id) => id.toLowerCase()),
+    purpose: z.enum(UPLOAD_PURPOSES),
+    contentType: z.enum(UPLOAD_CONTENT_TYPES),
+    size: z.number().int().min(1).max(MAX_UPLOAD_BYTES),
+  })
+  .strict();
+export type IssueInput = z.output<typeof ISSUE_INPUT>;
+
+export const UPLOAD_REF = z
+  .object({
+    shopId: z.uuid().transform((id) => id.toLowerCase()),
+    uploadId: z.uuid().transform((id) => id.toLowerCase()),
+  })
+  .strict();
+
+/** Uploads one shop may have on their way at once (an hour's worth): a stuck page can't fill the bucket. */
+export const OPEN_UPLOADS_MAX = 20;
+const OPEN_WINDOW_MS = 60 * 60 * 1000;
+
+/** Per-user limits for the three routes (fail closed: each issue signs a write into our storage). */
+export const UPLOAD_LIMITS = {
+  issue: { max: 30, windowSec: 600 },
+  submit: { max: 60, windowSec: 600 },
+  state: { max: 240, windowSec: 60 },
+} as const;
+
+export const OWNER_PHOTOS = "Only the shop's owner can change its photos." as const;
+export const TOO_MANY_OPEN =
+  "Too many uploads are still in progress. Wait for them to finish, then try again." as const;
+export const GALLERY_FULL = `The gallery holds ${String(GALLERY_MAX)} photos. Remove one to add another.`;
+export const UPLOAD_NOT_FOUND = "We couldn't find that upload." as const;
+export const NOT_RECEIVED = "The photo didn't finish uploading. Please try again." as const;
+export const LINK_EXPIRED = "This upload has expired. Please choose the photo again." as const;
+
+export type IssuedUpload = {
+  uploadId: string;
+  url: string;
+  headers: Record<string, string>;
+  expiresAt: string;
+};
+
+export async function issueUpload(
+  scope: ShopScope,
+  input: IssueInput,
+  tx: Transaction,
+): Promise<IssuedUpload> {
+  if (scope.role !== "owner" && !STAFF_PURPOSES.includes(input.purpose))
+    throw new AppError("FORBIDDEN", OWNER_PHOTOS);
+  const since = new Date(Date.now() - OPEN_WINDOW_MS);
+  if ((await countOpenUploads(scope, since, tx)) >= OPEN_UPLOADS_MAX)
+    throw new AppError("LIMIT_REACHED", TOO_MANY_OPEN);
+  if (input.purpose === "gallery" && (await countGalleryPlaces(scope, tx)) >= GALLERY_MAX)
+    throw new AppError("LIMIT_REACHED", GALLERY_FULL);
+
+  const id = newId();
+  const { expiresAt } = await insertIssuedUpload(
+    scope,
+    { id, purpose: input.purpose, contentType: input.contentType, size: input.size },
+    PRESIGN_EXPIRES_S,
+    tx,
+  );
+  // Signing is local (no network); the key comes from the row, never from the request.
+  const signed = await incomingStorage.presignPut(incomingKeyOf({ shopId: scope.shopId, id }), {
+    contentType: input.contentType,
+    size: input.size,
+  });
+  return {
+    uploadId: id,
+    url: signed.url,
+    headers: signed.headers,
+    expiresAt: expiresAt.toISOString(),
+  };
+}
+
+export type UploadState = {
+  uploadId: string;
+  status: UploadStatus;
+  /** Why it was refused (`animated`, `too_many_pixels`, …): the page turns it into words. */
+  reason: string | null;
+  /** A public image's largest WebP once ready (none for a private receipt photo). */
+  previewUrl: string | null;
+};
+
+/**
+ * The browser finished its PUT: the object must be there with the declared size, and its ETag is pinned, so the
+ * job reads exactly this object. The submit and the job's outbox row are one transaction. A repeat of a finished
+ * submit answers with the current state (the browser may retry on a lost response).
+ */
+export async function submitUpload(scope: ShopScope, uploadId: string): Promise<UploadState> {
+  const row = await readUpload(scope, uploadId);
+  if (!row) throw new AppError("NOT_FOUND", UPLOAD_NOT_FOUND);
+  if (row.status !== "issued") return stateOf(row);
+  const head = await incomingStorage.head(incomingKeyOf(row));
+  if (!head?.etag || head.size !== row.size) throw new AppError("VALIDATION", NOT_RECEIVED);
+  const done = await transaction(scope, async (tx) => {
+    if (!(await markSubmitted(scope, row.id, head.etag, tx))) return false;
+    await writeOutbox(scope, tx, "images", "process", { uploadId: row.id });
+    return true;
+  });
+  if (!done) {
+    const now = await readUpload(scope, uploadId);
+    if (now && now.status !== "issued") return stateOf(now);
+    throw new AppError("VALIDATION", LINK_EXPIRED);
+  }
+  return { uploadId: row.id, status: "submitted", reason: null, previewUrl: null };
+}
+
+export async function readUploadState(scope: ShopScope, uploadId: string): Promise<UploadState> {
+  const row = await readUpload(scope, uploadId);
+  if (!row) throw new AppError("NOT_FOUND", UPLOAD_NOT_FOUND);
+  return stateOf(row);
+}
+
+function stateOf(row: NonNullable<Awaited<ReturnType<typeof readUpload>>>): UploadState {
+  let previewUrl: string | null = null;
+  if (row.status === "ready" && row.variants && !PRIVATE_PURPOSES.includes(row.purpose)) {
+    const best = row.variants
+      .filter((v) => v.format === "webp")
+      .sort((a, b) => b.width - a.width)[0];
+    if (best) previewUrl = publicImageUrl(best.key);
+  }
+  return { uploadId: row.id, status: row.status, reason: row.reason, previewUrl };
+}

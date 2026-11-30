@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { ShopId } from "@/lib/brand";
 import { generateShopCode } from "@/lib/codes";
+import { newId } from "@/lib/id";
 import { mintAdminScope, mintShopScope, type Scope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { shops } from "@/server/db/schema";
@@ -30,8 +31,9 @@ const DENIED = "42501";
  *  the shop owner may change it, added to `owner_writable` in the trigger). */
 const CLASSIFIED = {
   // closed_at (P1-16): stamped by the shops_closed_at trigger from status; a value the web role sends is replaced.
-  // quick_picks (P2-02): admin-only until P2-05 ships the owner's editor and adds it to owner_writable (FOLLOWUPS).
-  adminOnly: ["id", "slug", "shop_code", "status", "created_at", "closed_at", "quick_picks"],
+  adminOnly: ["id", "slug", "shop_code", "status", "created_at", "closed_at"],
+  // P2-05: the images job sets a photo's URL and upload together (worker); the owner may only clear a pair.
+  workerPhotos: ["logo_url", "logo_upload_id", "cover_url", "cover_upload_id"],
   ownerWritable: [
     "name",
     "trading_name",
@@ -44,9 +46,9 @@ const CLASSIFIED = {
     "location",
     "google_place_id",
     "phone",
-    "logo_url",
-    "cover_url",
     "vat_number",
+    // P2-02 added it admin-only; P2-05's Settings editor makes it the owner's (0044).
+    "quick_picks",
   ],
   dbMaintained: ["updated_at"],
 } as const;
@@ -101,9 +103,8 @@ describe("[P1-02] shops: who may change which column (P1-A close, security revie
       town: "Leeds",
       postcode: "LS1 4AP",
       phone: "+441132000000",
-      logoUrl: "https://cdn.example/logo.webp",
-      coverUrl: "https://cdn.example/cover.webp",
       vatNumber: "GB123456789",
+      quickPicks: [{ label: "Flat white", pricePence: 340 }],
     } satisfies ShopSet;
     expect(await update(t.owner, t.shop.id, set)).toHaveLength(1);
     const [row] = await db().select().from(shops).where(eq(shops.id, t.shop.id));
@@ -117,6 +118,26 @@ describe("[P1-02] shops: who may change which column (P1-A close, security revie
     }
     const [row] = await db().select().from(shops).where(eq(shops.id, t.shop.id));
     expect(row).toMatchObject({ status: "active", shopCode: t.shop.shopCode, slug: t.shop.slug });
+  });
+
+  it("[P2-05] refuses the owner setting a photo URL or upload; lets them clear a photo pair", async () => {
+    const t = await team();
+    await db()
+      .update(shops)
+      .set({ logoUrl: "https://cdn.example/old-logo.webp", coverUrl: "https://cdn.example/c.webp" })
+      .where(eq(shops.id, t.shop.id));
+    for (const set of [
+      { logoUrl: "https://evil.example/x.png" },
+      { coverUrl: "https://evil.example/y.png" },
+      { logoUploadId: newId() },
+      { logoUrl: null, coverUrl: "https://evil.example/y.png" },
+    ] satisfies ShopSet[]) {
+      expect(await pgCode(() => update(t.owner, t.shop.id, set)), JSON.stringify(set)).toBe(DENIED);
+    }
+    expect(await update(t.owner, t.shop.id, { logoUrl: null, logoUploadId: null })).toHaveLength(1);
+    expect(await pgCode(() => update(t.staff, t.shop.id, { coverUrl: null }))).toBe(DENIED);
+    const [row] = await db().select().from(shops).where(eq(shops.id, t.shop.id));
+    expect(row).toMatchObject({ logoUrl: null, coverUrl: "https://cdn.example/c.webp" });
   });
 
   it("refuses staff changing any column of their shop", async () => {

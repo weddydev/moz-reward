@@ -2,6 +2,12 @@ import "server-only";
 import { createHash } from "node:crypto";
 import decodeHeic from "heic-decode";
 import sharp, { type Metadata, type Sharp, type SharpOptions } from "sharp";
+import {
+  MAX_UPLOAD_BYTES,
+  UPLOAD_CONTENT_TYPES,
+  type UploadContentType,
+  type UploadPurpose,
+} from "@/lib/uploads";
 
 /**
  * The image pipeline's core (P2-05, SECURITY §8, ARCHITECTURE §8): bytes in, freshly encoded variants out, or a
@@ -23,18 +29,8 @@ sharp.unblock({
 sharp.cache(false);
 sharp.concurrency(1);
 
-export type ImagePurpose = "logo" | "cover" | "gallery" | "reward" | "receipt";
-export type UploadContentType =
-  "image/jpeg" | "image/png" | "image/webp" | "image/heic" | "image/heif";
-export const UPLOAD_CONTENT_TYPES: readonly UploadContentType[] = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/heic",
-  "image/heif",
-];
-
-export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+export type ImagePurpose = UploadPurpose;
+export { MAX_UPLOAD_BYTES, UPLOAD_CONTENT_TYPES, type UploadContentType };
 /** 50 MP: an iPhone 15+ default photo is 24.5 MP; a decoded RGBA frame stays ≤ ~200 MB at concurrency 1. */
 export const MAX_INPUT_PIXELS = 50_000_000;
 export const MAX_SIDE = 8192;

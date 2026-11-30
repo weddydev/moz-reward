@@ -110,6 +110,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "47 * * * *",
     data: {},
   }),
+  // P2-05: abandoned, stalled, released and past-retention uploads (hourly, at :53).
+  defineSchedule({
+    id: "uploads-sweep",
+    queue: "scheduled",
+    name: "uploads-sweep",
+    pattern: "53 * * * *",
+    data: {},
+  }),
 ];
 
 /** The schedule's data in the versioned envelope (re-sealed on every start, so a version bump applies). */

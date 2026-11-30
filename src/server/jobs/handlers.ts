@@ -94,7 +94,11 @@ export const HANDLERS: Handlers = {
     "staff-lockout": ({ userId, reason }) => sendStaffLockoutEmail(userId, reason),
     "ops-alert": ({ at, ...alert }) => deliverAlertEmail({ ...alert, at: new Date(at) }),
   },
-  images: {},
+  images: {
+    // Loaded on first use: sharp and the image thread stay in the worker.
+    process: async (payload, _job, { scope }) =>
+      (await import("./images-job")).runImageJob(payload, scope),
+  },
   pdf: {
     // Loaded on first use: pdfkit stays in the worker (nothing the web imports reaches the renderer).
     receipt: async (payload, _job, { scope }) =>
@@ -119,6 +123,10 @@ export const HANDLERS: Handlers = {
       timedSweep("customer-exports-sweep", () => sweepCustomerExports(JOBS_SCOPE)),
     "staff-invites-sweep": () =>
       timedSweep("staff-invites-sweep", () => sweepStaffInvites(JOBS_SCOPE)),
+    "uploads-sweep": () =>
+      timedSweep("uploads-sweep", async () =>
+        (await import("./images-job")).sweepUploads(JOBS_SCOPE),
+      ),
     "integrity-check-requested": async (_payload, _job, { scope }) => {
       // Only an admin owner may start a run (the action checked it; this re-checks the queued scope).
       if (scope.kind !== "admin" || scope.role !== "owner")

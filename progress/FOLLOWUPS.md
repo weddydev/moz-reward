@@ -132,3 +132,6 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P2-A close, P2-04 security review 30 Nov, LOW] `db/demo-seed.ts` `privilegedWithoutTotp`: the open-invite exemption also skips an account that already has an active shop_staff/admin_members row without TOTP; exempt only accounts with no such row.
 - [P2-11, P2-04 security review 30 Nov, LOW] `auth/staff-invite.ts` password-added notice is sent with a bare `void` (may not finish): use `after()`; copy says "You accepted an invite" before they have: reword to "A password was set while you were joining …" (StaffInviteEmail.tsx, moves to the P2-11 template, C-121).
 - [P2-A close, P2-04 security review 30 Nov, nit] `lib/staff-invite.ts` `INVITE_HEADER` is unused and its comment says the token travels in a header (it's the cookie only): delete it.
+- [P2-16, P2-05 30 Nov] 0044 added `shops_logo_upload_fk`, `shops_cover_upload_fk` and `receipts_photo_upload_fk` NOT VALID (locking rules): validate them in a later migration (`VALIDATE CONSTRAINT`, SHARE UPDATE EXCLUSIVE only).
+- [P2-13, P2-05 30 Nov] `uploads` keeps terminal rows (expired/rejected/failed/discarded) forever; the sweep could delete them after 30 days (no PII beyond `requested_by`, which is SET NULL on erasure).
+
