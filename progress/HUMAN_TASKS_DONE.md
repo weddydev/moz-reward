@@ -46,6 +46,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-44 | Obsolete Windows secrets file deleted | 21 Nov 2026 | — |
 | H-47 | Scheduled workflow re-enabled | 18 Nov 2026 | — |
 | H-48 | Real staging Sentry DSN | 21–22 Nov 2026 | H-48b (confirm the probe in Sentry) |
+| H-48b | Staging Sentry probe confirmed + staging releases reviewed | 30 Nov 2026 | — (findings → C-88) |
 | H-49 | Molten parity approved (human sign-off) | 25 Nov 2026 | — |
 | H-50 | Windows Defender exclusions | 21 Nov 2026 | — |
 | H-54 | Side-by-side check of C-92/C-93/C-94 (Button coin, fluid-tabs spark, /dev/ui) against the Molten reference | 28 Nov 2026 | — |
@@ -54,6 +55,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-48b | Staging Sentry: the probe issue MOZREWARDS-B (environment staging, event `bdc54839…`) found and resolved by the human; staging unresolved list over 30 days reviewed with Claude (screenshots): MOZREWARDS-D "Cannot find module '#standard-fonts/Helvetica'" in `/app/cli/worker.mjs` (7, ~27 Nov), MOZREWARDS-E "the worker process has no \"auth\" database pool" `dbAs(worker)` (7, ~27 Nov), MOZREWARDS-C BetterAuthError "State mismatch: verification not found" (1). D and E are worker bugs to fix (C-88); C → FOLLOWUPS. | Syedbadeshah76 (human) + Claude | 30 Nov 2026 |
 | H-55 | Demo 2 walkthrough (P0 + P1) on staging, after the 27 Nov 16:31 UTC `seed-reset` (release `36ac629`): the human confirmed it done at `/resume` on 28 Nov, no findings reported. Closes C-49 (demo half). | talha.syed (human) | 28 Nov 2026 |
 | H-54 | Side-by-side of C-92 (Button coin), C-93 (fluid-tabs spark, every variant and direction) and C-94 (/dev/ui components and states) on staging against `design/reference/molten/index.html`: the human confirmed OK at `/resume` on 28 Nov. Closes C-92, C-93, C-94. | talha.syed (human) | 28 Nov 2026 |
 |---|---|---|---|

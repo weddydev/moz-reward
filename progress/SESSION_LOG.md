@@ -1333,3 +1333,9 @@ Tests: gate:task P2-04 PASS (unit 2487/0, int 2336/0, E2E 9/0); staff.spec conta
 Acceptance: deactivate → sessions end (int + E2E), SSE closes within one heartbeat (realtime.test:192); last owner (int, concurrent RC/RR); token single use, day 7 ± 1 min, hash only, resend kills old link, transfer step-up → one owner (int); no dashboard before TOTP (E2E journey, C-07 int); C-25, C-119 (int + E2E); Mailpit invite mail (E2E subject + link; P2-11 template = C-121).
 Left off: CI on 620d17e; P2-04 tick after P2-01..P2-03 land; next P2-05 (H-08b).
 
+## 2026-11-30 15:40 — P2-A — H-48b done (Sentry review); P2-05 step A1 on wip
+Done: H-48b with the human: probe MOZREWARDS-B (staging, `bdc54839…`) resolved; staging 30-day review → MOZREWARDS-D (bundled worker can't load `#standard-fonts/Helvetica`, 7) and -E (worker `dbAs("auth")`, 7) to fix for C-88, -C → FOLLOWUPS. P2-05 security design check (3 HIGH resolved in design, DECISIONS 30 Nov); image core, image thread, presigned incoming PUT, settings validators.
+Commits: 100d88c (wip/P2-05)
+Tests: unit images 22/0, shop-settings 16/0, bundle-cli 5/0; int uploads-presign 7/0 vs MinIO; typecheck + lint clean; CI on 100d88c not yet read.
+Left off: fix MOZREWARDS-D/-E → P2-01 close → land P2-02..P2-04 → P2-05 step B.
+
