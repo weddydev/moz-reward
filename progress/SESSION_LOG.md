@@ -1345,3 +1345,9 @@ Done: D (KI-110) on main `7708786`; E (KI-111, migration 0043 count-only definer
 Commits: 7708786 (main) · b5fc1b7 432a7fd a2e2a02 6b2a2df c6741e4 c499950 (wip)
 Tests: bundle-cli 8/0 (bundled receipt renders from an empty dir; fails on old code with the staging error); int fraud-award-check + rls 47/0 (`asWorkerProcess` fails on old code with "no auth pool"); CI 46457378885 green on 7708786; 9 bundles build on the P2-05 tip.
 Left off: land P2-01 on green CI 46459145954, then P2-02..P2-04, fix-device-signal, P2-05 step B.
+
+## 2026-11-30 17:20 — P2-A — P2-01 closed on main
+Done: P2-01 Dashboard home landed: `b5fc1b7` (CI 46459145954 green) merged with main's progress commits (progress-only diff, rides on that run) + this closing commit. C-88 closed: H-48b staging Sentry review done; MOZREWARDS-D fixed on main `7708786` (KI-110), -E → C-124 (`wip/fix-device-signal`), -C → FOLLOWUPS.
+Commits: 6723767 91d4252 b5fc1b7 (P2-01), 9adcfc3 (merge)
+Tests: gate:task P2-01 PASS on 480e779 (unit 2390/0, int 1912/0, E2E dashboard 6/0, 28 Nov); CI 46459145954 green on the rebased tip.
+Left off: land P2-02 (C-107) as its CI 46461717635 on `432a7fd` turns green, then P2-03, P2-04, fix-device-signal, P2-05 step B.
