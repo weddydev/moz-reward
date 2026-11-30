@@ -15,12 +15,14 @@ export type TopSpendersRun = { shops: number; members: number };
 export async function runTopSpendersRefresh(
   scope: SystemScope,
   now: Date = new Date(),
+  opts: { pageSize?: number } = {},
 ): Promise<TopSpendersRun> {
+  const pageSize = opts.pageSize ?? TOP_SPENDERS_SHOP_PAGE;
   let after = FIRST_SHOP;
   let shops = 0;
   let members = 0;
   for (;;) {
-    const page = await shopIdPage(scope, after, TOP_SPENDERS_SHOP_PAGE);
+    const page = await shopIdPage(scope, after, pageSize);
     for (const shopId of page) {
       const n = await refreshShopTopSpenders(scope, shopId, now);
       if (n !== null) {
@@ -29,7 +31,7 @@ export async function runTopSpendersRefresh(
       }
     }
     const last = page.at(-1);
-    if (!last || page.length < TOP_SPENDERS_SHOP_PAGE) return { shops, members };
+    if (!last || page.length < pageSize) return { shops, members };
     after = last;
   }
 }

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { symmetricEncrypt } from "better-auth/crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
 import {
@@ -41,6 +41,7 @@ import {
   downloadCustomerExport,
   EXPORTS_PER_DAY,
   issueExportDownload,
+  readExportState,
   requestCustomerExport,
 } from "@/server/services/customer-export";
 import { downloadExportRoute, revealPhoneRoute } from "@/server/services/customer-routes";
@@ -644,6 +645,8 @@ describe("[P2-03] export download", () => {
   it("a token is bound to its owner and shop: another owner of the shop, or another shop, gets nothing", async () => {
     const coOwner = await teamMember(shop.id, "owner");
     const elsewhere = await teamMember((await makeShop()).id, "owner");
+    // Only the owner who requested (and stepped up for) the export gets a token for it.
+    expect(await codeOf(() => issueExportDownload(coOwner, exportId))).toBe("NOT_FOUND");
     const t1 = (await issueExportDownload(owner, exportId)).token;
     expect(await codeOf(() => downloadCustomerExport(coOwner, t1, nextIp()))).toBe("NOT_FOUND");
     // The refused try used the token up too.
@@ -716,6 +719,148 @@ describe("[P2-03] export download", () => {
     expect(foreign.status).toBe(303);
     expect(foreign.headers.get("location")).toMatch(/export=denied$/);
     expect((await downloadCustomerExport(owner, t2, nextIp())).body.length).toBeGreaterThan(0);
+  });
+});
+
+describe("[P2-03] export: refusals and failure paths", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** A ready export in a shop of its own (the per-shop daily limit never couples the cases). */
+  const readyExport = async () => {
+    const shop = await makeShop();
+    const owner = await teamMember(shop.id, "owner");
+    await member(shop.id, "Failure Path Person");
+    const { exportId } = await exportNow(owner);
+    return { shop, owner, exportId };
+  };
+
+  it("export state: the owner sees it (no file key); staff FORBIDDEN; an unknown or another shop's id NOT_FOUND", async () => {
+    const { shop, owner, exportId } = await readyExport();
+    const state = await readExportState(owner, exportId);
+    expect(state).toMatchObject({ exportId, status: "ready", downloadable: true });
+    expect(state).not.toHaveProperty("fileKey");
+    const staff = await teamMember(shop.id, "staff");
+    expect(await codeOf(() => readExportState(staff, exportId))).toBe("FORBIDDEN");
+    expect(await codeOf(() => readExportState(owner, newId()))).toBe("NOT_FOUND");
+    const elsewhere = await teamMember((await makeShop()).id, "owner");
+    expect(await codeOf(() => readExportState(elsewhere, exportId))).toBe("NOT_FOUND");
+  });
+
+  it("no session id: REAUTH_REQUIRED before anything is written", async () => {
+    const s = await makeShop();
+    const o = await teamMember(s.id, "owner");
+    expect(
+      await codeOf(() => requestCustomerExport(o, { sessionId: undefined, ip: nextIp() })),
+    ).toBe("REAUTH_REQUIRED");
+    expect(
+      await db().select().from(customerExports).where(eq(customerExports.shopId, s.id)),
+    ).toEqual([]);
+  });
+
+  it("Redis down: no download token is issued, and a download is refused (UNAVAILABLE, fail closed)", async () => {
+    const { owner, exportId } = await readyExport();
+    vi.spyOn(limiterRedis(), "set").mockRejectedValueOnce(new Error("redis down"));
+    expect(await codeOf(() => issueExportDownload(owner, exportId))).toBe("UNAVAILABLE");
+    const { token } = await issueExportDownload(owner, exportId);
+    vi.spyOn(limiterRedis(), "getdel").mockRejectedValueOnce(new Error("redis down"));
+    expect(await codeOf(() => downloadCustomerExport(owner, token, nextIp()))).toBe("UNAVAILABLE");
+  });
+
+  it("a row whose stored file key isn't this export's own key is never followed (NOT_FOUND)", async () => {
+    const { shop, owner, exportId } = await readyExport();
+    const { exportId: other } = await exportNow(owner);
+    const { token } = await issueExportDownload(owner, exportId);
+    await db()
+      .update(customerExports)
+      .set({ fileKey: customerExportKey({ id: other, shopId: shop.id }) })
+      .where(eq(customerExports.id, exportId));
+    expect(await codeOf(() => downloadCustomerExport(owner, token, nextIp()))).toBe("NOT_FOUND");
+  });
+
+  it("an export that failed after the token was issued, or whose file is gone: NOT_FOUND, no download stamped", async () => {
+    const { shop, owner, exportId: failed } = await readyExport();
+    const t1 = (await issueExportDownload(owner, failed)).token;
+    await db()
+      .update(customerExports)
+      .set({ status: "failed", failure: "scope_mismatch", fileKey: null, sweptAt: null })
+      .where(eq(customerExports.id, failed));
+    expect(await codeOf(() => downloadCustomerExport(owner, t1, nextIp()))).toBe("NOT_FOUND");
+
+    const { exportId: swept } = await exportNow(owner);
+    const t2 = (await issueExportDownload(owner, swept)).token;
+    await privateStorage.delete(customerExportKey({ id: swept, shopId: shop.id }));
+    expect(await codeOf(() => downloadCustomerExport(owner, t2, nextIp()))).toBe("NOT_FOUND");
+    const [row] = await db().select().from(customerExports).where(eq(customerExports.id, swept));
+    expect(row?.downloadedAt).toBeNull();
+  });
+
+  describe("download route refusals", () => {
+    const origin = (): string => new URL(env().APP_URL).origin;
+    const post = (body: string, headers: Record<string, string> = {}) =>
+      new Request(`${origin()}/api/customers/export`, {
+        method: "POST",
+        headers: {
+          origin: origin(),
+          "content-type": "application/x-www-form-urlencoded",
+          ...headers,
+        },
+        body,
+      });
+    const asOwner = async <T>(owner: ShopScope, fn: () => Promise<T>): Promise<T> =>
+      runAsPrincipal(
+        await loadPrincipal({
+          userId: owner.userId,
+          mfaVerified: true,
+          sessionCreatedAt: new Date(),
+        }),
+        fn,
+      );
+
+    it("no session: 401 JSON, no-store (not a redirect)", async () => {
+      const shop = await makeShop();
+      const res = await runAsPrincipal(null, () =>
+        downloadExportRoute(
+          post(new URLSearchParams({ shopId: shop.id, token: "x".repeat(43) }).toString()),
+        ),
+      );
+      expect(res.status).toBe(401);
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+        "UNAUTHENTICATED",
+      );
+    });
+
+    it("a body over 1 KiB, declared or not: refused before it is parsed; a bad shop id: back to the page", async () => {
+      const shop = await makeShop();
+      const owner = await teamMember(shop.id, "owner");
+      const big = `shopId=${shop.id}&token=${"A".repeat(2_000)}`;
+      const declared = await asOwner(owner, () =>
+        downloadExportRoute(post("shopId=x", { "content-length": "5000" })),
+      );
+      expect(declared.status).toBe(303);
+      expect(declared.headers.get("location")).toMatch(/export=denied$/);
+      const undeclared = await asOwner(owner, () => downloadExportRoute(post(big)));
+      expect(undeclared.status).toBe(303);
+      expect(undeclared.headers.get("location")).toMatch(/export=denied$/);
+      const badShop = await asOwner(owner, () =>
+        downloadExportRoute(post(new URLSearchParams({ shopId: "nope", token: "t" }).toString())),
+      );
+      expect(badShop.status).toBe(303);
+      expect(badShop.headers.get("location")).toMatch(/export=expired$/);
+    });
+
+    it("Redis down for the token: back to the page with 'unavailable'", async () => {
+      const { shop, owner, exportId } = await readyExport();
+      const { token } = await issueExportDownload(owner, exportId);
+      vi.spyOn(limiterRedis(), "getdel").mockRejectedValueOnce(new Error("redis down"));
+      const res = await asOwner(owner, () =>
+        downloadExportRoute(post(new URLSearchParams({ shopId: shop.id, token }).toString())),
+      );
+      expect(res.status).toBe(303);
+      expect(res.headers.get("location")).toMatch(/export=unavailable$/);
+    });
   });
 });
 
@@ -795,12 +940,37 @@ describe("[P2-03] phone reveal (service and route)", () => {
     }
   });
 
+  it("a database error that isn't a permission refusal is passed on, not turned into FORBIDDEN", async () => {
+    const owner = await teamMember(shop.id, "owner");
+    const err = await revealMemberPhone(owner, "not-a-uuid").then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).not.toBeNull();
+    expect(isAppError(err)).toBe(false);
+  });
+
   it(`at most ${String(REVEAL_LIMITS.member.max)} reveals per team member per hour, misses included`, async () => {
     const owner = await teamMember(shop.id, "owner");
     for (let i = 0; i < REVEAL_LIMITS.member.max; i++) {
       expect(await codeOf(() => revealMemberPhone(owner, newId()))).toBe("NOT_FOUND");
     }
     expect(await codeOf(() => revealMemberPhone(owner, m.membershipId))).toBe("RATE_LIMITED");
+  });
+
+  it("staff without the permission are refused before the shop's daily budget is touched", async () => {
+    const s = await makeShop();
+    const m2 = await member(s.id, "Budget Person", {}, {}, PHONE);
+    const staff = await teamMember(s.id, "staff");
+    const shopKey = limiterKey(`customers:reveal-shop:${s.id}`);
+    for (let i = 0; i < 3; i++) {
+      expect(await codeOf(() => revealMemberPhone(staff, m2.membershipId))).toBe("FORBIDDEN");
+    }
+    expect(await limiterRedis().exists(shopKey)).toBe(0);
+    // The owner's reveal is what counts (and proves the key above is the shop counter's).
+    const owner = await teamMember(s.id, "owner");
+    expect(await revealMemberPhone(owner, m2.membershipId)).toEqual({ phoneE164: PHONE });
+    expect(await limiterRedis().exists(shopKey)).toBe(1);
   });
 
   it(`at most ${String(REVEAL_LIMITS.shop.max)} reveals per shop per day`, async () => {
@@ -853,6 +1023,31 @@ describe("[P2-03] phone reveal (service and route)", () => {
 });
 
 describe("[P2-03] phone search (service)", () => {
+  it("every phone search is audited, also one sent with a later-page cursor", async () => {
+    const shop = await makeShop();
+    const staff = await teamMember(shop.id, "staff");
+    await member(shop.id, "Cursor Person", {}, {}, "+447400555777");
+    const audited = async () =>
+      (
+        await db()
+          .select()
+          .from(auditLogs)
+          .where(
+            and(eq(auditLogs.actorId, staff.userId), eq(auditLogs.action, "customer.phone_search")),
+          )
+      ).length;
+    await listCustomers(staff, {
+      now: new Date(),
+      segment: "all",
+      sort: "recent",
+      q: "07400 555777",
+      after: { num: "9000000000000000", id: "ffffffff-ffff-4fff-bfff-ffffffffffff" },
+      limit: 25,
+      ip: nextIp(),
+    });
+    expect(await audited()).toBe(1);
+  });
+
   it("finds the member by number, audits the search without the number, and is limited per team member", async () => {
     const shop = await makeShop();
     const staff = await teamMember(shop.id, "staff");

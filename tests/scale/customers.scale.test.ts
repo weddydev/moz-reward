@@ -1,13 +1,19 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { newId } from "@/lib/id";
 import { londonMonthStart } from "@/lib/time";
+import { storeStepUpGrant } from "@/server/auth/step-up";
 import { mintShopScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
+import { privateStorage } from "@/server/integrations/storage";
+import { EXPORT_BATCH, runCustomerExportJob } from "@/server/jobs/customer-export-job";
 import { SWEEPS } from "@/server/ops/sweeps";
 import { transaction } from "@/server/repos/_base";
+import { customerExportKey, type ExportCursor, exportBatch } from "@/server/repos/customer-exports";
 import { readCustomerDirectory } from "@/server/repos/customers";
 import { refreshShopTopSpenders } from "@/server/repos/top-spenders";
+import { requestCustomerExport } from "@/server/services/customer-export";
 import { makeProgramme, makeShop, makeStaff, makeUser } from "@/server/testing/factories";
 
 /**
@@ -20,11 +26,16 @@ import { makeProgramme, makeShop, makeStaff, makeUser } from "@/server/testing/f
  * names, visits, progress) and 50k approved requests over 180 days (some reversed); four other shops add 40k more
  * members, so the shop filter has real work to do. Top 10% and the counts read the nightly snapshot (0041), taken
  * first as the worker would; the live fallback and the refresh itself are reported, not held to the page limit.
+ *
+ * Edge case "export of a shop with > 10k members": the owner's CSV export runs through the real job on the same
+ * shop (keyset batches of EXPORT_BATCH): every active member lands in the file once, and the slowest batch stays
+ * far under the worker's 60 s statement limit (and the 5 s test-pool limit it actually runs under here).
  */
 const MEMBERS = Number(process.env.SCALE_CUSTOMERS ?? 50_000);
 const OTHER_SHOPS = 4;
 const OTHER_MEMBERS = 10_000;
 const LIMIT_MS = 100;
+const EXPORT_BATCH_LIMIT_MS = 1_000;
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 const rowsOf = (res: unknown): Record<string, unknown>[] =>
@@ -190,11 +201,56 @@ describe("[P2-03] Customers directory on a 50k-member shop", () => {
       lines.push(
         `segment counts, live fallback (snapshot stale; informational): ${liveMs.toFixed(1)} ms`,
       );
+      // The whole shop exported through the job (the worker's path), then the batches walked once more on their
+      // own to time the slowest (the deepest keyset page included).
+      const active = rowsOf(
+        await db().execute(sql`
+          SELECT count(*)::int AS n FROM memberships m
+            JOIN customer_profiles p ON p.user_id = m.user_id AND p.erased_at IS NULL
+           WHERE m.shop_id = ${target.id}::uuid AND m.left_at IS NULL`),
+      )[0]?.["n"];
+      const sessionId = newId();
+      await storeStepUpGrant({
+        sessionId,
+        userId: owner.id,
+        shopId: target.id,
+        purpose: "customer-export",
+      });
+      const requested = await requestCustomerExport(scope, { sessionId, ip: "198.51.100.250" });
+      expect(requested.status).toBe("queued");
+      const jobStart = performance.now();
+      const job = await runCustomerExportJob({ exportId: requested.exportId }, scope);
+      const jobMs = performance.now() - jobStart;
+      if (!("rows" in job)) throw new Error(`export job did not finish: ${JSON.stringify(job)}`);
+      const file = await privateStorage.get(
+        customerExportKey({ id: requested.exportId, shopId: target.id }),
+      );
+      const csvLines = (file?.body.toString("utf8") ?? "").split("\r\n").filter((l) => l !== "");
+      const sys = systemScope("P2-03 scale test: export batches timed one by one");
+      let cursor: ExportCursor | null = null;
+      let batches = 0;
+      let slowest = 0;
+      for (;;) {
+        const t0 = performance.now();
+        const batch = await exportBatch(sys, target.id, cursor, EXPORT_BATCH);
+        slowest = Math.max(slowest, performance.now() - t0);
+        batches += 1;
+        const last = batch.at(-1);
+        if (batch.length < EXPORT_BATCH || !last) break;
+        cursor = last.cursor;
+      }
+      lines.push(
+        `export job (${String(job.rows)} active members, ${String(batches)} batches of ${String(EXPORT_BATCH)}, ${(job.bytes / 1024).toFixed(0)} KiB): ${jobMs.toFixed(0)} ms; slowest batch ${slowest.toFixed(1)} ms (limit ${String(EXPORT_BATCH_LIMIT_MS)} ms)`,
+      );
       const report = lines.join("\n");
       mkdirSync(".artifacts", { recursive: true });
       writeFileSync(".artifacts/p2-03-customers-explain.txt", report);
       process.stderr.write(`${report}\n`);
       for (const t of timings) expect(t.ms, `${t.name} execution time`).toBeLessThan(LIMIT_MS);
+      expect(job.rows).toBe(active);
+      expect(csvLines).toHaveLength(job.rows + 1); // header + one line per active member
+      expect(batches).toBeGreaterThan(10);
+      expect(slowest, "slowest export batch").toBeLessThan(EXPORT_BATCH_LIMIT_MS);
     },
   );
 });
