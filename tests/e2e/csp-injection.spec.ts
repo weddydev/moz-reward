@@ -1,3 +1,4 @@
+import { routeFetch } from "./support/route-fetch";
 import { expect, test } from "./support/test";
 
 /**
@@ -29,7 +30,7 @@ test("[P0-05] an inline script without the nonce is blocked (XSS simulation), th
     if (/Content Security Policy|script-src/.test(m.text())) violations.push(m.text());
   });
   await page.route("**/sign-in", async (route) => {
-    const response = await route.fetch();
+    const response = await routeFetch(route);
     const body = (await response.text()).replace(
       "</body>",
       "<script>window.__injected = 'ran'</script></body>",

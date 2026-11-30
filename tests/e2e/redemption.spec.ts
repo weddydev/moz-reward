@@ -7,6 +7,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
+import { routeFetch } from "./support/route-fetch";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 
 // P1-16 journey 3 on the production build: an ingot fills → the reward is ready → the member taps Redeem (Gold
@@ -531,7 +532,7 @@ test.describe("[P1-18] the redeem sheet's chunk on a slow line", () => {
     });
     let sheetFetches = 0;
     await page.route("**/_next/static/chunks/*.js", async (route) => {
-      const res = await route.fetch();
+      const res = await routeFetch(route);
       const body = await res.text();
       if (!body.includes("redeem-sheet")) return route.fulfill({ response: res, body });
       sheetFetches += 1;
