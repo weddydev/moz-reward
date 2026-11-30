@@ -1307,3 +1307,9 @@ Done: step-up TOTP verifier + grant; reveal route (no-store, limits fail closed)
 Commits: b98f082 (wip/P2-03). CI 46287678082 on b89e5e8 green.
 Tests: customer-actions int 41/0; customers authz 104/0; unit 11/0; pre-push `pnpm check` + Semgrep green.
 Left off: CI 46290294416 on b98f082; step C (page, profile, E2E, screenshots, CSV opened); full test:int not run.
+
+## 2026-11-30 07:40 UTC — P2-A — P2-03 step C: Customers page + profile, reveal, notes, export flow (checkpoint)
+Done: CI fix (scheduler test + customer-exports-sweep, 4e81050); /dashboard/customers + /dashboard/customers/[id]; owner TOTP export dialog; test API session.totp, member.phone, customer-exports stub; KI-103 (shared "unknown"-IP 2FA bucket), KI-104.
+Commits: 4e81050, ef3b25e (wip/P2-03). CI 46366068392 on 4e81050: E2E all green, int red only on KI-103 (fixed in ef3b25e).
+Tests: test:int 2101/9 (KI-98 env; 159/0 with bucket); customers.spec Chromium 3/3, WebKit+iPhone 6/6; authz 104/0 + routes 667/0; screens inspected. Moved from PROGRESS: P2-02 step D d579446 check green, approvals+scan-awards int 37/0.
+Next: CI on ef3b25e → 50k export scale → gate:task P2-03 → security-reviewer on the whole P2-03 diff → tick after P2-01/P2-02 land.
