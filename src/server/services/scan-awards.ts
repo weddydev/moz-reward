@@ -40,6 +40,8 @@ export type ScanAwardInput = {
   idempotencyKey: string;
   amountPence?: number | null | undefined;
   items?: readonly string[] | null | undefined;
+  /** C-96: the approve form's optional receipt photo (an upload id). */
+  receiptPhotoUploadId?: string | null | undefined;
 };
 
 export type ScanAwardResult =
@@ -101,7 +103,12 @@ export async function scanAward(
   }
   return approveRequest(
     scope,
-    { requestId, amountPence: input.amountPence, items: input.items },
+    {
+      requestId,
+      amountPence: input.amountPence,
+      items: input.items,
+      receiptPhotoUploadId: input.receiptPhotoUploadId,
+    },
     tx,
   );
 }

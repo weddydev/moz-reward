@@ -69,6 +69,24 @@ describe("[P0-05] security headers (SECURITY §5)", () => {
     expect(without.get("img-src")).toBe("'self' data: blob:");
   });
 
+  it("[P2-05] connect-src adds the upload origin (origin only) when given, and nothing else otherwise", () => {
+    const up = directives(
+      contentSecurityPolicy({
+        nonce: NONCE,
+        appEnv: "production",
+        isDev: false,
+        uploadUrl: "https://moz-rewards-private.acct.r2.cloudflarestorage.com/incoming/x",
+      }),
+    );
+    expect(up.get("connect-src")).toBe(
+      "'self' https://moz-rewards-private.acct.r2.cloudflarestorage.com",
+    );
+    const none = directives(
+      contentSecurityPolicy({ nonce: NONCE, appEnv: "production", isDev: false }),
+    );
+    expect(none.get("connect-src")).toBe("'self'");
+  });
+
   it("camera is allowed only on scanner pages", () => {
     const camera = (pathname: string): string | undefined =>
       securityHeaders({ nonce: NONCE, appEnv: "production", isDev: false, pathname })

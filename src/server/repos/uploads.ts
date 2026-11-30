@@ -4,7 +4,7 @@ import type { ShopId } from "@/lib/brand";
 import type { UploadContentType, UploadPurpose, UploadStatus, UploadVariant } from "@/lib/uploads";
 import type { ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { shopGallery, shops, uploads } from "@/server/db/schema";
+import { receipts, shopGallery, shops, uploads } from "@/server/db/schema";
 import { poolFor, withScope } from "./_base";
 
 /**
@@ -154,6 +154,31 @@ export async function readUpload(
         .where(and(eq(uploads.id, id), eq(uploads.shopId, scope.shopId)))
         .limit(1),
     tx,
+  );
+  return row ?? null;
+}
+
+/** C-96: the photo attached to one of the shop's receipts (the team's receipt view), or null. */
+export async function readTeamReceiptPhoto(
+  scope: ShopScope,
+  receiptId: string,
+): Promise<UploadRecord | null> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select(RECORD)
+      .from(receipts)
+      .innerJoin(
+        uploads,
+        and(eq(uploads.id, receipts.photoUploadId), eq(uploads.shopId, receipts.shopId)),
+      )
+      .where(
+        and(
+          eq(receipts.id, receiptId),
+          eq(receipts.shopId, scope.shopId),
+          eq(uploads.purpose, "receipt"),
+        ),
+      )
+      .limit(1),
   );
   return row ?? null;
 }

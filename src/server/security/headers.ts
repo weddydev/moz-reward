@@ -14,20 +14,29 @@ export type HeaderInput = {
   appEnv: "local" | "test" | "staging" | "production";
   isDev: boolean;
   cdnUrl?: string | undefined;
+  /** The storage origin presigned uploads go to, on the pages that upload (P2-05); omitted elsewhere. */
+  uploadUrl?: string | undefined;
 };
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
-export function contentSecurityPolicy({ nonce, appEnv, isDev, cdnUrl }: HeaderInput): string {
+export function contentSecurityPolicy({
+  nonce,
+  appEnv,
+  isDev,
+  cdnUrl,
+  uploadUrl,
+}: HeaderInput): string {
   if (!BASE64.test(nonce)) throw new Error("CSP nonce must be a non-empty base64 string");
   const cdn = cdnUrl ? ` ${new URL(cdnUrl).origin}` : "";
+  const upload = uploadUrl ? ` ${new URL(uploadUrl).origin}` : "";
   const directives = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob:${cdn}`,
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src 'self'${upload}`,
     "frame-src https://challenges.cloudflare.com",
     "worker-src 'self'",
     "manifest-src 'self'",

@@ -61,3 +61,9 @@ export const variantPrefixOf = (u: {
   PRIVATE_PURPOSES.includes(u.purpose)
     ? `receipt-photos/${u.shopId}/${u.id}/`
     : `public/shops/${u.shopId}/${u.id}/`;
+
+/**
+ * Pages whose browser code PUTs files straight to storage through a presigned URL (Settings photos, the reward
+ * image, the approve form's receipt photo): only these get the storage origin in CSP `connect-src`.
+ */
+export const UPLOAD_PAGE_PATHS: readonly string[] = ["/dashboard"];

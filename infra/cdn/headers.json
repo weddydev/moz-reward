@@ -1,0 +1,12 @@
+{
+  "$comment": "P2-05, SECURITY §8: the response headers the cdn. origin adds to every file (Cloudflare Transform Rule 'Modify response header' on the cdn. hostname, set exactly these). The local/test twin (src/app/dev-cdn) reads this same file, so the header check test covers both. Content-Type is the stored one (the images job writes image/avif or image/webp); the CDN never serves anything else.",
+  "headers": {
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; img-src 'self'; sandbox",
+    "Content-Disposition": "inline",
+    "Cross-Origin-Resource-Policy": "cross-origin",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "public, max-age=31536000, immutable"
+  },
+  "contentTypes": ["image/avif", "image/webp"]
+}

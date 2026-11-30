@@ -534,6 +534,8 @@ export async function insertReceipt(
     requestId: string;
     number: number;
     data: ReceiptData;
+    /** C-96: attached by `attachReceiptPhoto` in the same transaction (the receipts guard checks it). */
+    photoUploadId?: string | null;
   },
   tx: Transaction,
 ): Promise<void> {

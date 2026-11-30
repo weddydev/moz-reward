@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { bootOrExit, redisPairProblem } from "./boot";
+import { bootOrExit, redisPairProblem, webStorageKeyProblem } from "./boot";
 
 describe("[P0-19] boot fails closed (QA-6: invalid env exits instead of serving 500s)", () => {
   it("logs the reason and exits 1 when a check fails", async () => {
@@ -53,5 +53,27 @@ describe("[P0-18] redis-queue / redis-cache pair check (AC3)", () => {
     [{ ...cache, runId: "" }, queue, /identity/],
   ])("refuses %o with queue %o", (c, q, problem) => {
     expect(redisPairProblem(q, c)).toMatch(problem);
+  });
+});
+
+describe("[P2-05] only the worker holds the public bucket's write key", () => {
+  it("the web process refuses the public key and needs the private bucket's own key", () => {
+    expect(webStorageKeyProblem("web", { S3_ACCESS_KEY_ID: "k" })).toMatch(
+      /public bucket's write key/,
+    );
+    expect(webStorageKeyProblem("web", { S3_SECRET_ACCESS_KEY: "s" })).toMatch(/public bucket/);
+    expect(webStorageKeyProblem("web", { S3_PRIVATE_BUCKET: "p" })).toMatch(
+      /S3_PRIVATE_ACCESS_KEY_ID/,
+    );
+    expect(
+      webStorageKeyProblem("web", { S3_PRIVATE_BUCKET: "p", S3_PRIVATE_ACCESS_KEY_ID: "pk" }),
+    ).toBeNull();
+    expect(webStorageKeyProblem("web", {})).toBeNull();
+  });
+
+  it("the worker may hold both", () => {
+    expect(
+      webStorageKeyProblem("worker", { S3_ACCESS_KEY_ID: "k", S3_PRIVATE_BUCKET: "p" }),
+    ).toBeNull();
   });
 });

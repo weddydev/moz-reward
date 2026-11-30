@@ -1,0 +1,12 @@
+{
+  "$comment": "P2-05: CORS on the PRIVATE bucket (moz-rewards-private-staging / moz-rewards-private), so the browser can PUT presigned uploads to incoming/. Only the app's own origin, only PUT, only the headers the presigned URL signs. Applied with S3 PutBucketCors when the bucket exists (H-08b, Claude's part); the uploads bucket needs no CORS (the CDN serves it). The local twin is MINIO_API_CORS_ALLOW_ORIGIN in infra/docker-compose.dev.yml.",
+  "CORSRules": [
+    {
+      "AllowedOrigins": ["https://${APP_HOST}"],
+      "AllowedMethods": ["PUT"],
+      "AllowedHeaders": ["content-type", "if-none-match"],
+      "ExposeHeaders": ["etag"],
+      "MaxAgeSeconds": 600
+    }
+  ]
+}
