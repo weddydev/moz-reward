@@ -1351,3 +1351,11 @@ Done: P2-01 Dashboard home landed: `b5fc1b7` (CI 46459145954 green) merged with 
 Commits: 6723767 91d4252 b5fc1b7 (P2-01), 9adcfc3 (merge)
 Tests: gate:task P2-01 PASS on 480e779 (unit 2390/0, int 1912/0, E2E dashboard 6/0, 28 Nov); CI 46459145954 green on the rebased tip.
 Left off: land P2-02 (C-107) as its CI 46461717635 on `432a7fd` turns green, then P2-03, P2-04, fix-device-signal, P2-05 step B.
+
+## 2026-11-30 17:40 — P2-A — P2-05 step B1 (uploads data/API/job/sweep); chain CI 3 red, triaged
+Done: migration 0044 + walls, upload routes + authz, images job, uploads sweep (wip/P2-05 9acccc8). Chain CI read: P2-02 (fx press kit 2.1 px), P2-03 (route.fetch ECONNRESET; fix on wip/dbg-P2-03-fetch b1d6ee7), P2-04 (@perf 67–80 ms) red.
+Commits: 9acccc8 (wip/P2-05), b1d6ee7 (wip/dbg-P2-03-fetch)
+Tests: int uploads 16/0, authz uploads 39/0, shop-guard/jobs/receipts/approvals-db/rls/storage/presign green; spec-repeat J3 iphone14 ×15 green (fix and baseline).
+Left off: fix the three red runs in landing order (handoff), then P2-05 B2.
+Notes: KI-113 (guards a worker reaches: own IF for current_user), KI-114 (libvips block is process-wide). KI-112 reserved for the route.fetch reset.
+
