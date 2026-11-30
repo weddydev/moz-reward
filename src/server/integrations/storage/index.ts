@@ -2,10 +2,14 @@ import "server-only";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   NoSuchKey,
+  NotFound,
   PutObjectCommand,
   S3Client,
+  S3ServiceException,
 } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { env } from "@/server/env";
 
 export type StoredObject = { body: Buffer; contentType: string | undefined };
@@ -50,6 +54,10 @@ function s3(which: "public" | "private"): Bucket {
       region: e.S3_REGION,
       forcePathStyle: e.S3_FORCE_PATH_STYLE,
       credentials: { accessKeyId: keyId, secretAccessKey: secret },
+      // Set explicitly (SECURITY §14): the SDK's default (WHEN_SUPPORTED) adds x-amz-checksum-* to presigned
+      // PUTs, which R2 and MinIO refuse from a browser; integrity comes from the signed exact length instead.
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
     }),
   };
   cached.set(which, made);
@@ -100,3 +108,128 @@ export const storage: StorageProvider = provider("public");
  * gets a public domain; env refuses it being the same bucket as `storage`.
  */
 export const privateStorage: StorageProvider = provider("private");
+
+// ---------------------------------------------------------------- incoming uploads (P2-05)
+
+export const PRESIGN_EXPIRES_S = 300;
+const INCOMING = /^incoming\//;
+
+export class ObjectTooLarge extends Error {
+  constructor() {
+    super("object larger than allowed");
+    this.name = "ObjectTooLarge";
+  }
+}
+export class ObjectChanged extends Error {
+  constructor() {
+    super("object changed since it was checked");
+    this.name = "ObjectChanged";
+  }
+}
+
+export type PresignedPut = { url: string; headers: Record<string, string>; expiresIn: number };
+export type ObjectHead = { size: number; etag: string; contentType: string | undefined };
+
+/**
+ * Raw uploads (SECURITY §8, ARCHITECTURE §8): the browser PUTs straight into the **private** bucket's
+ * `incoming/` prefix, so no unvalidated byte is ever in a bucket the CDN serves. Only the images job reads them.
+ */
+export interface IncomingStorage {
+  /**
+   * A presigned PUT that storage refuses unless Content-Type and Content-Length are exactly the declared ones,
+   * and (If-None-Match: *) unless the key doesn't exist yet: one URL creates one object, once.
+   */
+  presignPut(
+    key: string,
+    opts: { contentType: string; size: number; expiresIn?: number; now?: Date },
+  ): Promise<PresignedPut>;
+  head(key: string): Promise<ObjectHead | null>;
+  /** Streams the object, aborting past `maxBytes`; with `ifMatch`, refuses an object whose ETag changed. */
+  getCapped(key: string, maxBytes: number, ifMatch?: string): Promise<Buffer>;
+  delete(key: string): Promise<void>;
+}
+
+function assertIncoming(key: string): void {
+  assertKey(key);
+  if (!INCOMING.test(key)) throw new Error("presigned uploads go to incoming/ only");
+}
+
+const statusOf = (err: unknown): number | undefined =>
+  err instanceof S3ServiceException ? err.$metadata.httpStatusCode : undefined;
+
+export const incomingStorage: IncomingStorage = {
+  async presignPut(key, { contentType, size, expiresIn = PRESIGN_EXPIRES_S, now }) {
+    assertIncoming(key);
+    if (!Number.isInteger(size) || size < 1)
+      throw new Error("presign: size must be a positive integer");
+    const { client, bucket } = s3("private");
+    const headers = {
+      "Content-Type": contentType,
+      "Content-Length": String(size),
+      "If-None-Match": "*",
+    };
+    const url = await getSignedUrl(
+      client,
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        ContentType: contentType,
+        ContentLength: size,
+        IfNoneMatch: "*",
+      }),
+      {
+        expiresIn,
+        signableHeaders: new Set(["content-type", "content-length", "if-none-match"]),
+        ...(now ? { signingDate: now } : {}),
+      },
+    );
+    return { url, headers, expiresIn };
+  },
+  async head(key) {
+    assertIncoming(key);
+    const { client, bucket } = s3("private");
+    try {
+      const res = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }), {
+        abortSignal: signal(),
+      });
+      return { size: res.ContentLength ?? 0, etag: res.ETag ?? "", contentType: res.ContentType };
+    } catch (err) {
+      if (err instanceof NotFound || err instanceof NoSuchKey || statusOf(err) === 404) return null;
+      throw err;
+    }
+  },
+  async getCapped(key, maxBytes, ifMatch) {
+    assertIncoming(key);
+    const { client, bucket } = s3("private");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => {
+      controller.abort();
+    }, TIMEOUT_MS);
+    try {
+      const res = await client
+        .send(new GetObjectCommand({ Bucket: bucket, Key: key, IfMatch: ifMatch }), {
+          abortSignal: controller.signal,
+        })
+        .catch((err: unknown) => {
+          if (statusOf(err) === 412) throw new ObjectChanged();
+          throw err;
+        });
+      if ((res.ContentLength ?? 0) > maxBytes) throw new ObjectTooLarge();
+      const chunks: Buffer[] = [];
+      let total = 0;
+      for await (const chunk of res.Body as AsyncIterable<Uint8Array>) {
+        total += chunk.byteLength;
+        if (total > maxBytes) throw new ObjectTooLarge();
+        chunks.push(Buffer.from(chunk));
+      }
+      return Buffer.concat(chunks, total);
+    } finally {
+      clearTimeout(timeout);
+      controller.abort();
+    }
+  },
+  delete: (key) => {
+    assertIncoming(key);
+    return privateStorage.delete(key);
+  },
+};

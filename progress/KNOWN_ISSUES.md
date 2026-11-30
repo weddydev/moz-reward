@@ -92,6 +92,10 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## Tests in general
 
+**KI-109 · A test reading an AVIF/GIF/TIFF/SVG with sharp fails "Input buffer contains unsupported image format"; or a sharp test is very slow** — P2-05, 30 Nov.
+- Cause: `src/server/images/process.ts` calls `sharp.block` on every libvips loader except the JPEG/PNG/WebP buffer loaders (security design check), process-wide, so any test file that imports it can't load other formats. Separately, AVIF-encoding random-noise fixtures at 1920 px takes ~20 s single-threaded.
+- Fix: check AVIF outputs from their bytes (`ftypavif`, no `Exif`/XMP markers; `process.test.ts` `assertClean`); build fixtures from smooth gradients, not noise.
+
 **KI-105 · `pnpm check` / `test:coverage` once in a while: "Vitest caught 1 unhandled error … No \"log\" export is defined on the \"./log\" mock", originating in `src/server/actionTemplate.test.ts`; every test passes** — seen 29 + 30 Nov, only on a loaded laptop. The unexpected-error path calls `reportUnexpected` → `raiseAlert`, a fire-and-forget raise on the real limiter Redis; when Redis is slow that rejects and its `.catch` calls `log()`, which the file's partial `./log` mock lacked. Fix: the mock gives `log()` too. Rule: a partial `vi.mock` of `./log` (or any module a fire-and-forget path uses) mocks every export that path calls.
 
 **KI-103 · An authz/integration case that calls an action through a per-IP guard is RATE_LIMITED ("Too many attempts. Please wait 15 minutes") only in full runs; passes alone** — P2-03, CI 46366068392 + local `test:int`, 30 Nov (`stepUpForExportAction` › `owner_own_shop → allow`). Outside a request an action's `ip` is `"unknown"`, and `ipLimit` gives "unknown" one shared bucket at a quarter of the limit (`staff-2fa`: 10 → 2 per 15 min) in the shared Redis, so whichever file calls first uses it up. Fix: the case deletes `limiterKey(ipKey(<scope>, UNKNOWN_IP))` before it runs (customers.authz); service-level tests pass a fresh IP (`nextIp()`, `freshIp()`). Production requests carry a real IP.
