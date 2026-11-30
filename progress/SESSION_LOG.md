@@ -1319,3 +1319,9 @@ Done: CI 46376297918 on ef3b25e red on services branch coverage 88.72% (KI-73, n
 Commits: 4ccbe4a (wip/P2-03).
 Tests: gate:task P2-03 PASS (unit 2479/0, int 2155/0, E2E Linux Chromium 9/0); test:coverage 4634/0, services branches 90.8%; portal-pages shop owner 2/2 (container); test:scale customers 1/1 (export 49,000 rows, 3.5 s, slowest batch 63 ms). Moved from PROGRESS: `150cece` CI 46258011949 green (scan.spec quarantine).
 Next: CI on 4ccbe4a → after P2-01 (H-48b) and P2-02 land: rebase, green CI, tick P2-03.
+
+## 2026-11-30 11:30 — P2-A — P2-04 step A (staff management) on wip; handoff
+Done: security design check (3 HIGH, 5 MEDIUM folded in); migration 0042, owner services/actions, invitee flow with invite-bound TOTP (C-07), C-25, C-119, sweep, seed check, Staff page + invite page; existing tests updated for the new walls.
+Commits: c03c2f1 (wip/P2-04)
+Tests: staff int 24/0; staff authz 156/0; wall-affected int 110/0; receipt-pdf + customer-actions 59/0; E2E desktop1440 8/9 (staff.spec journey fails after the account step).
+Left off: fix the journey (InviteFlow hold effect's router.refresh hypothesis), WebKit + screenshots + Mailpit, gate:task P2-04, security review.

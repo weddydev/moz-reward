@@ -3,23 +3,23 @@
 _Current state only, ≤ 120 lines. History goes to SESSION_LOG.md. AUDIT.md is frozen history (open items live here)._
 
 ## Baton
-Baton: held by Syedbadeshah76 since 2026-11-30 05:59 UTC
+Baton: free — last held by Syedbadeshah76, 2026-11-30 ~11:30 UTC
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **Checkpoint 30 Nov 2026 ~09:05 UTC by Syedbadeshah76 (WSL laptop). Baton held.** `main` = this checkpoint (progress only). Nothing uncommitted. Stacked wip branches, none on main yet: `wip/P2-01` `871bbe5` ← `wip/P2-02` `9279e36` ← **`wip/P2-03` `4ccbe4a`** (pushed).
-- **P2-02:** CI 46268560845 on `9279e36` green. Waits only on P2-01's close (H-48b → C-88), then rebase onto main, CI green, tick (C-107 closes with it).
-- **P2-03 (security-relevant): built, gate PASS, security-reviewed; waits only on CI for `4ccbe4a` and on P2-01/P2-02 landing.** `4ccbe4a` fixes: CI 46376297918 on `ef3b25e` was red on two things only: `services/**` branch coverage 88.72% (KI-73: new failure-path tests, now 90.8%) and portal-pages.spec without a URL for `/dashboard/customers/[id]` (spec now seeds a member; the test shop seed returns `membershipId`). Security review: no BLOCK/HIGH; the 3 MEDIUMs fixed in the task (every phone search audited; reveal permission before the shop budget; download token only for the requesting owner; DECISIONS 30 Nov), 5 LOWs in FOLLOWUPS (P2-04, P2-13). 50k export scale run added to `test:scale` (pass). KI-105 (actionTemplate.test `./log` mock) fixed; `db-session` statement-timeout test failed once in a full local run, passes alone, now prints what came back (FOLLOWUPS).
-- **How to continue P2-03:** (1) look at CI on `4ccbe4a` (WebKit shards run the changed portal-pages + customers specs); red → fix first; (2) when P2-01 then P2-02 are on main: rebase `wip/P2-03` onto main (`git rebase origin/main`, `git push --force-with-lease`), green CI on the rebased commit, then the closing commit on main (PHASES tick, PROGRESS, SESSION_LOG). No re-review needed (no HIGH); the sub-phase close reviews nothing more of P2-03.
-- **Tested this session:** `gate:task P2-03` PASS on the `4ccbe4a` tree (unit 2479/0, int 2155/0, build, SAST, E2E Linux Chromium 9/0); `pnpm test:coverage` 4634/0, services branches 90.8% (local run needs `--testTimeout=30000 --coverage.reportOnFailure`, KI-73); portal-pages "shop owner…every shop route" in the container desktop1440 + pixel7 2/2; `test:scale` customers 1/1 (pages 2–27 ms, counts 64 ms, export 49,000 rows 3.5 s, slowest batch 63 ms); customers + routes authz 771/0.
-- **Not yet tested:** CI on `4ccbe4a` (running at handoff); WebKit/iPhone run of the changed portal-pages spec (CI).
-- **First for the next person:** migrations 0040 + 0041 (`pnpm db:migrate`). `.env.local` needs `S3_PRIVATE_BUCKET=moz-rewards-private` if it predates P1-12 (KI-98), or pass it in the shell. Human: H-48b (blocks the P2-01 tick, and so P2-02 and P2-03).
+- **Handoff 30 Nov 2026 ~11:30 UTC by Syedbadeshah76 (WSL laptop). Baton free.** `main` = this handoff (progress only). Nothing uncommitted. Stacked wip branches, none on main yet: `wip/P2-01` `871bbe5` ← `wip/P2-02` `9279e36` ← `wip/P2-03` `4ccbe4a` ← **`wip/P2-04` `c03c2f1`** (pushed).
+- **P2-02 / P2-03:** CI green (P2-02 46268560845 on `9279e36`; P2-03 46386866123 on `4ccbe4a`). Both wait only on P2-01's close (H-48b → C-88), then rebase onto main in order, green CI on each rebased commit, closing commit on main. P2-03 needs no re-review.
+- **P2-04 (security-relevant), step A on `wip/P2-04` `c03c2f1`:** security design check done 30 Nov (3 HIGH, 5 MEDIUM, all folded into the design; block in the P2-04 brief, DECISIONS 30 Nov). Built: migration 0042 (staff_invites, moz_invite definers, last-owner trigger, no web INSERT/DELETE on shop_staff, C-25 trigger), owner service + 9 actions, invitee flow (`/staff/invite`, cookie-held token, C-07 enrolment gate in auth.ts hooks), hourly `staff-invites-sweep`, seed check, Staff page UI, step-up FOLLOWUP (sign-in TOTP step remembered). Existing tests updated for the new walls (rls, db-foundation, jobs, boot, demo-seed, realtime, session-rotation, receipt-pdf, customer-actions; bootstrap.sql + backup checks.sql know moz_invite).
+- **Half-done, exactly how to continue:** (1) `tests/e2e/staff.spec.ts` "invite → accept → TOTP enrol → first approval" fails after the account step: the page snapshot shows the name field empty ("Enter your name.") and the password cleared, i.e. the form state was reset after the spec typed. Hypothesis (unconfirmed): `router.refresh()` in `InviteFlow`'s hold effect (src/features/staff/InviteFlow.tsx) re-renders the form while typing; check by removing the refresh (the state is already known) or having the spec wait for the hold, then re-run `pnpm e2e tests/e2e/staff.spec.ts --project=desktop1440`. (2) Then run WebKit/iPhone for staff.spec, `auth.spec`, `sign-in-screens.spec` (container), inspect screenshots 320/390/1440 (.artifacts/screens/P2-04), and verify Mailpit shows the invite mail. (3) `pnpm gate:task P2-04`, then the `security-reviewer` task-level review of the P2-04 diff (against `wip/P2-03`), fix any HIGH test-first. (4) Tick only after P2-01..P2-03 land and P2-04 is rebased onto main with green CI.
+- **Tested this session:** `tests/integration/staff.test.ts` 24/0 (walls incl. concurrent demotions at RC and RR, invite/resend/revoke, day 7 ± 1 min, single use, account cases, C-07 HTTP gate, sweep, seed check); `tests/authz/staff.authz.test.ts` 156/0; full `test:int` run → 27 failures, all fixed and re-run green by file (110/0 on the wall-affected files; 59/0 receipt-pdf + customer-actions with `S3_PRIVATE_BUCKET` set, KI-98); E2E desktop1440: auth.spec + sign-in-screens + 2 of 3 staff.spec tests pass (8/9).
+- **Not yet tested:** staff.spec journey (failing, above); WebKit/iPhone runs; `gate:task P2-04`; CI on `c03c2f1` (pushed at handoff, check its result first); a full `test:int` re-run after the fixes; screenshots not inspected yet.
+- **First for the next person:** `git switch wip/P2-04 && git merge --ff-only origin/wip/P2-04`; `pnpm db:migrate` (0040–0042; 0042 adds role `moz_invite`). `.env.local` needs `S3_PRIVATE_BUCKET=moz-rewards-private` if it predates P1-12 (KI-98), or pass it in the shell. Human: H-48b (blocks the P2-01 tick, and so P2-02..P2-04).
 ## Status
 - **Phase:** **P2 next.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-A · Shop operations** (brief review done 28 Nov; P2-A CARRIED rows moved here; P2-B/P2-C rows stay in CARRIED_LATER until their sub-phase starts, DECISIONS 28 Nov). **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-11-30, Syedbadeshah76 (checkpoint: P2-03 gate PASS + security review fixes on `wip/P2-03` `4ccbe4a`; waits on CI and P2-01/P2-02)
+- **Last updated:** 2026-11-30, Syedbadeshah76 (handoff: P2-04 step A on `wip/P2-04` `c03c2f1`; staff.spec journey failing, see handoff)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
@@ -30,9 +30,9 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. P2-02: CI 46268560845 on `9279e36` green; waits only on P2-01's close.
-2. P2-01 close as soon as H-48b is done (C-88; CI green on `871bbe5`), then P2-02 rebased onto main, CI green, tick (C-107 closes with it).
-3. **P2-03 done on `wip/P2-03` `4ccbe4a`** (gate PASS, security review fixed; CI on `4ccbe4a`, then tick after P2-01/P2-02 land). Human any time: H-48b (🟠, now), `.env.local` `S3_PRIVATE_BUCKET` (KI-98), `wsl --shutdown` (KI-97), H-45, H-53, H-38, H-51 (b), H-08b (needed by P2-05).
+1. P2-04: fix the staff.spec journey (handoff note), WebKit/iPhone + screenshots + Mailpit, `gate:task P2-04`, task-level security review.
+2. P2-01 close as soon as H-48b is done (C-88; CI green on `871bbe5`), then P2-02, P2-03, P2-04 rebased onto main in order, CI green, ticks (C-107 closes with P2-02).
+3. Human any time: H-48b (🟠, now), `.env.local` `S3_PRIVATE_BUCKET` (KI-98), `wsl --shutdown` (KI-97), H-45, H-53, H-38, H-51 (b), H-08b (needed by P2-05).
 
 ## CARRIED (a task can't be ticked while a row targets it)
 Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026, human-approved, to keep this file light): read it at every phase close and when a P2–P5 task starts, and move a phase's rows back here when that phase starts. The same rule applies there: a task can't be ticked while a row targets it.
@@ -49,6 +49,9 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-113 | main CI 46126763689 (28 Nov) | P2-16 (phase gate) | `[P1-18] Enter on a Wallet card` quarantined on desktop1440: Enter sometimes doesn't navigate (URL stays /wallet, wipe never starts); root-cause from the spec's failure diagnostics, then un-quarantine (KI-83) | spec-repeat desktop1440 ×20 green after the fix |
 | C-114 | P2-02 (KI-96, T-13) | P2-16 (phase gate) | scan.spec J4 camera-frame tests (jsQR worker, BarcodeDetector, request waiting) quarantined on webkit + iphone14: the Linux WebKit canvas-stream mock camera gives the video no frame; replace or fix the mock source, remove `quarantineCameraFrames`; plus H-13 real-iPhone scan | spec-repeat webkit + iphone14 ×10 green for the three tests |
 | C-119 | P2-03 (DECISIONS 29 Nov) | P2-04 | Owner toggles "Can reveal phone numbers" (`shop_staff.can_reveal_phone`, default off) per staff member; audit-logged; applies on the next reveal (criterion in P2-04) | integration + E2E |
+| C-121 | P2-04 design check (Verify) | P2-11 | The staff invite mail uses the P2-11 template (P2-04 ships its own StaffInviteEmail); Mailpit shows it | E2E/Mailpit |
+| C-122 | P2-04 design check MEDIUM 5 | P2-13 | Erasing a shop's last active owner: the shop_staff cascade passes the last-owner wall today; decide and test the answer ("transfer or close the shop first") | integration |
+| C-123 | P2-04 design check MEDIUM 6 | P2-15 | Admin invites reuse the C-07 binding: an admin without TOTP can't enrol (the gate needs a staff invite); admin team invites must give the same invite-bound enrolment | integration + E2E |
 
 ## Blockers
 - Human: none blocking (H-48 human part done; staging deploys again). Now: H-45 (UptimeRobot staging monitors, after the `e9aa786` deploy), H-42 tail (delete the old `moz-backups` B2 key). Needed later: at the P0 close H-29 (`backup:verify`), H-13 (real devices), H-23 (drafts to the solicitor), H-14 (send demo notes).
@@ -59,11 +62,9 @@ In **`progress/MAP.md`** (read when you need to locate code; add new important p
 
 ## Last verified (30 Nov 2026)
 _Latest evidence only (≤ 5 lines); older lines move to SESSION_LOG._
-- P2-03 `4ccbe4a`: `gate:task P2-03` PASS (unit 2479/0, int 2155/0, E2E Linux Chromium 9/0); `test:coverage` 4634/0, services branches 90.8%; portal-pages shop-owner test 2/2 (container); export scale 49,000 rows 3.5 s. NOT VERIFIED: CI on `4ccbe4a`.
-- P2-03 step C `ef3b25e`: customers.spec Chromium 3/3, WebKit + iPhone 6/6 (container, `--workers=1`); customer-actions + customers.authz 145/0; routes authz 667/0; portal unit 101/0; hook `pnpm check` + Semgrep green. NOT VERIFIED: CI on `ef3b25e`, `gate:task P2-03`.
-- P2-03 step B `b98f082`: customer-actions int 41/0, customers authz 104/0, unit totp + customer-export 11/0, hook `pnpm check` + Semgrep green. NOT VERIFIED: CI 46290294416; full `test:int`.
-- P2-03 step A `e81cf4f`: customers.test.ts 27/0; affected int files 99/0; `pnpm check` green; 50k scale: pages 3–8 ms, top 10% 149 ms + counts 165 ms (> 100, open). NOT VERIFIED: CI on `e81cf4f`.
-- `9279e36` (Overlay Esc fix KI-99, P1-16 limit KI-98): `gate:task P2-02` PASS (unit 2422/0, int 1949/0, E2E Linux Chromium 20/0/1); overlay unit tests 333/0. NOT VERIFIED: CI 46268560845 (running).
+- P2-04 step A `c03c2f1`: staff integration 24/0, staff authz 156/0, wall-affected int files 110/0, receipt-pdf + customer-actions 59/0 (`S3_PRIVATE_BUCKET` set); E2E desktop1440 8/9 (staff.spec journey fails). NOT VERIFIED: CI on `c03c2f1`, WebKit, gate:task P2-04.
+- P2-03 `4ccbe4a`: `gate:task P2-03` PASS (unit 2479/0, int 2155/0, E2E Linux Chromium 9/0); CI 46386866123 green.
+- P2-02 `9279e36`: `gate:task P2-02` PASS; CI 46268560845 green.
 
 ## Follow-ups (LOW)
 In **`progress/FOLLOWUPS.md`** (read when the owner task starts and at every sub-phase close).
