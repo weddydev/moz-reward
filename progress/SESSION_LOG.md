@@ -1325,3 +1325,11 @@ Done: security design check (3 HIGH, 5 MEDIUM folded in); migration 0042, owner 
 Commits: c03c2f1 (wip/P2-04)
 Tests: staff int 24/0; staff authz 156/0; wall-affected int 110/0; receipt-pdf + customer-actions 59/0; E2E desktop1440 8/9 (staff.spec journey fails after the account step).
 Left off: fix the journey (InviteFlow hold effect's router.refresh hypothesis), WebKit + screenshots + Mailpit, gate:task P2-04, security review.
+
+## 2026-11-30 13:40 — P2-A — P2-04 built, gated and security-reviewed (wip, tick waits on P2-01..P2-03)
+Done: CI red on c03c2f1 fixed: invite form remount by router.refresh (KI-107), services branch coverage (staff.ts 85→108/109, unit + integration); liquid choice in a Modal placed before showModal (KI-108, useLiquidPour); C-119 E2E (permission on/reload/off); invitee screenshots; security review (no HIGH) MEDIUMs fixed: explicit two-factor options + verify-otp gated, audit rows for invite password grants + sweep removals; 6 LOWs to FOLLOWUPS.
+Commits: dcd889c 620d17e (wip/P2-04)
+Tests: gate:task P2-04 PASS (unit 2487/0, int 2336/0, E2E 9/0); staff.spec container webkit/iphone14/desktop1440 9/9 (--workers=1); CI 46419695206 green on dcd889c; screenshots 320/390/1440 inspected.
+Acceptance: deactivate → sessions end (int + E2E), SSE closes within one heartbeat (realtime.test:192); last owner (int, concurrent RC/RR); token single use, day 7 ± 1 min, hash only, resend kills old link, transfer step-up → one owner (int); no dashboard before TOTP (E2E journey, C-07 int); C-25, C-119 (int + E2E); Mailpit invite mail (E2E subject + link; P2-11 template = C-121).
+Left off: CI on 620d17e; P2-04 tick after P2-01..P2-03 land; next P2-05 (H-08b).
+
