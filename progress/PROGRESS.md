@@ -7,19 +7,19 @@ Baton: held by Syedbadeshah76 since 2026-11-30 05:59 UTC
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **Checkpoint 30 Nov 2026 ~07:40 UTC by Syedbadeshah76 (WSL laptop). Baton held.** `main` = this checkpoint (progress only). Nothing uncommitted. Stacked wip branches, none on main yet: `wip/P2-01` `871bbe5` ← `wip/P2-02` `9279e36` ← **`wip/P2-03` `ef3b25e`** (pushed).
+- **Checkpoint 30 Nov 2026 ~09:05 UTC by Syedbadeshah76 (WSL laptop). Baton held.** `main` = this checkpoint (progress only). Nothing uncommitted. Stacked wip branches, none on main yet: `wip/P2-01` `871bbe5` ← `wip/P2-02` `9279e36` ← **`wip/P2-03` `4ccbe4a`** (pushed).
 - **P2-02:** CI 46268560845 on `9279e36` green. Waits only on P2-01's close (H-48b → C-88), then rebase onto main, CI green, tick (C-107 closes with it).
-- **P2-03 (security-relevant), steps A–C built, not yet reviewed:** step C on `ef3b25e`: `/dashboard/customers` (segment tabs + sort in the URL, search and "Show more" via `customerDirectoryAction` in the POST body, table ≥ 1024 px / cards below, Top 10% "as of", Export CSV beside Sort for owners) and the hidden route `/dashboard/customers/[id]` (header, 4 stats, vault progress, latest 20 visits, note editor, phone reveal, "Send private offer" disabled until P3); owner export dialog (TOTP → request → poll → one-time token → form POST). Fixes: scheduler test lists `customer-exports-sweep` (`4e81050`); customers.authz step-up case resets the shared "unknown"-IP 2FA bucket (KI-103). DECISIONS 30 Nov "step C"; KI-103, KI-104.
-- **How to continue P2-03:** (1) look at CI on `ef3b25e` first (CI 46366068392 on `4e81050`: all E2E green, only the KI-103 authz case red, fixed in `ef3b25e`); (2) the 50k scale run of the export job (> 10k members edge case, `pnpm test:scale`); (3) `pnpm gate:task P2-03` (E2E runs in the container, KI-97); (4) `security-reviewer` on the whole P2-03 diff (`git diff origin/wip/P2-02...wip/P2-03`), fix HIGH first; (5) the tick waits for P2-02/P2-01 to land on main, then rebase + green CI.
-- **Tested this session:** full `test:int` 2101/9 (9 = KI-98 local env; those 4 files 159/0 with `S3_PRIVATE_BUCKET` set); `customer-actions` + `customers.authz` 145/0, `customers.authz` 104/0 back-to-back (KI-103 proof); route-table authz 667/0; unit view/params/codes/portal green; `tests/e2e/customers.spec.ts` in the container: Chromium 3/3, WebKit + iPhone 6/6 (`--workers=1`, KI-96); screenshots 320/390/1440 inspected (list, profile, export dialog); downloaded CSV read in the E2E (header = COMPLIANCE §2 columns, no phone/member ID).
-- **Not yet tested:** CI on `ef3b25e`; `gate:task P2-03`; 50k export scale run; the E2E CSV comes from `storeStubCustomerExports` (same builders as the job; the real job's CSV is covered by integration tests).
-- **First for the next person:** migrations 0040 + 0041 (`pnpm db:migrate`). `.env.local` needs `S3_PRIVATE_BUCKET=moz-rewards-private` if it predates P1-12 (KI-98; the export tests need it, or pass it in the shell). Human: H-48b (blocks the P2-01 tick).
+- **P2-03 (security-relevant): built, gate PASS, security-reviewed; waits only on CI for `4ccbe4a` and on P2-01/P2-02 landing.** `4ccbe4a` fixes: CI 46376297918 on `ef3b25e` was red on two things only: `services/**` branch coverage 88.72% (KI-73: new failure-path tests, now 90.8%) and portal-pages.spec without a URL for `/dashboard/customers/[id]` (spec now seeds a member; the test shop seed returns `membershipId`). Security review: no BLOCK/HIGH; the 3 MEDIUMs fixed in the task (every phone search audited; reveal permission before the shop budget; download token only for the requesting owner; DECISIONS 30 Nov), 5 LOWs in FOLLOWUPS (P2-04, P2-13). 50k export scale run added to `test:scale` (pass). KI-105 (actionTemplate.test `./log` mock) fixed; `db-session` statement-timeout test failed once in a full local run, passes alone, now prints what came back (FOLLOWUPS).
+- **How to continue P2-03:** (1) look at CI on `4ccbe4a` (WebKit shards run the changed portal-pages + customers specs); red → fix first; (2) when P2-01 then P2-02 are on main: rebase `wip/P2-03` onto main (`git rebase origin/main`, `git push --force-with-lease`), green CI on the rebased commit, then the closing commit on main (PHASES tick, PROGRESS, SESSION_LOG). No re-review needed (no HIGH); the sub-phase close reviews nothing more of P2-03.
+- **Tested this session:** `gate:task P2-03` PASS on the `4ccbe4a` tree (unit 2479/0, int 2155/0, build, SAST, E2E Linux Chromium 9/0); `pnpm test:coverage` 4634/0, services branches 90.8% (local run needs `--testTimeout=30000 --coverage.reportOnFailure`, KI-73); portal-pages "shop owner…every shop route" in the container desktop1440 + pixel7 2/2; `test:scale` customers 1/1 (pages 2–27 ms, counts 64 ms, export 49,000 rows 3.5 s, slowest batch 63 ms); customers + routes authz 771/0.
+- **Not yet tested:** CI on `4ccbe4a` (running at handoff); WebKit/iPhone run of the changed portal-pages spec (CI).
+- **First for the next person:** migrations 0040 + 0041 (`pnpm db:migrate`). `.env.local` needs `S3_PRIVATE_BUCKET=moz-rewards-private` if it predates P1-12 (KI-98), or pass it in the shell. Human: H-48b (blocks the P2-01 tick, and so P2-02 and P2-03).
 ## Status
 - **Phase:** **P2 next.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-A · Shop operations** (brief review done 28 Nov; P2-A CARRIED rows moved here; P2-B/P2-C rows stay in CARRIED_LATER until their sub-phase starts, DECISIONS 28 Nov). **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-11-30, Syedbadeshah76 (checkpoint: P2-03 step C on `wip/P2-03` `ef3b25e`; scale + gate + security review next)
+- **Last updated:** 2026-11-30, Syedbadeshah76 (checkpoint: P2-03 gate PASS + security review fixes on `wip/P2-03` `4ccbe4a`; waits on CI and P2-01/P2-02)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
@@ -32,7 +32,7 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 ## Next (top 3)
 1. P2-02: CI 46268560845 on `9279e36` green; waits only on P2-01's close.
 2. P2-01 close as soon as H-48b is done (C-88; CI green on `871bbe5`), then P2-02 rebased onto main, CI green, tick (C-107 closes with it).
-3. **P2-03 in progress** on `wip/P2-03` `ef3b25e` (steps A–C done; CI on `ef3b25e`, 50k export scale, `gate:task`, `security-reviewer` on the whole P2-03 diff). Human any time: H-48b (🟠, now), `.env.local` `S3_PRIVATE_BUCKET` (KI-98), `wsl --shutdown` (KI-97), H-45, H-53, H-38, H-51 (b), H-08b (needed by P2-05).
+3. **P2-03 done on `wip/P2-03` `4ccbe4a`** (gate PASS, security review fixed; CI on `4ccbe4a`, then tick after P2-01/P2-02 land). Human any time: H-48b (🟠, now), `.env.local` `S3_PRIVATE_BUCKET` (KI-98), `wsl --shutdown` (KI-97), H-45, H-53, H-38, H-51 (b), H-08b (needed by P2-05).
 
 ## CARRIED (a task can't be ticked while a row targets it)
 Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026, human-approved, to keep this file light): read it at every phase close and when a P2–P5 task starts, and move a phase's rows back here when that phase starts. The same rule applies there: a task can't be ticked while a row targets it.
@@ -59,11 +59,11 @@ In **`progress/MAP.md`** (read when you need to locate code; add new important p
 
 ## Last verified (30 Nov 2026)
 _Latest evidence only (≤ 5 lines); older lines move to SESSION_LOG._
+- P2-03 `4ccbe4a`: `gate:task P2-03` PASS (unit 2479/0, int 2155/0, E2E Linux Chromium 9/0); `test:coverage` 4634/0, services branches 90.8%; portal-pages shop-owner test 2/2 (container); export scale 49,000 rows 3.5 s. NOT VERIFIED: CI on `4ccbe4a`.
 - P2-03 step C `ef3b25e`: customers.spec Chromium 3/3, WebKit + iPhone 6/6 (container, `--workers=1`); customer-actions + customers.authz 145/0; routes authz 667/0; portal unit 101/0; hook `pnpm check` + Semgrep green. NOT VERIFIED: CI on `ef3b25e`, `gate:task P2-03`.
 - P2-03 step B `b98f082`: customer-actions int 41/0, customers authz 104/0, unit totp + customer-export 11/0, hook `pnpm check` + Semgrep green. NOT VERIFIED: CI 46290294416; full `test:int`.
 - P2-03 step A `e81cf4f`: customers.test.ts 27/0; affected int files 99/0; `pnpm check` green; 50k scale: pages 3–8 ms, top 10% 149 ms + counts 165 ms (> 100, open). NOT VERIFIED: CI on `e81cf4f`.
 - `9279e36` (Overlay Esc fix KI-99, P1-16 limit KI-98): `gate:task P2-02` PASS (unit 2422/0, int 1949/0, E2E Linux Chromium 20/0/1); overlay unit tests 333/0. NOT VERIFIED: CI 46268560845 (running).
-- `150cece` (scan.spec camera-frame quarantine): CI 46258011949 green (all jobs; confirmed flake P1-15 @perf 69 ms → FOLLOWUPS). Host Chromium draws no frames (KI-97; the gate uses the container).
 
 ## Follow-ups (LOW)
 In **`progress/FOLLOWUPS.md`** (read when the owner task starts and at every sub-phase close).

@@ -1313,3 +1313,9 @@ Done: CI fix (scheduler test + customer-exports-sweep, 4e81050); /dashboard/cust
 Commits: 4e81050, ef3b25e (wip/P2-03). CI 46366068392 on 4e81050: E2E all green, int red only on KI-103 (fixed in ef3b25e).
 Tests: test:int 2101/9 (KI-98 env; 159/0 with bucket); customers.spec Chromium 3/3, WebKit+iPhone 6/6; authz 104/0 + routes 667/0; screens inspected. Moved from PROGRESS: P2-02 step D d579446 check green, approvals+scan-awards int 37/0.
 Next: CI on ef3b25e → 50k export scale → gate:task P2-03 → security-reviewer on the whole P2-03 diff → tick after P2-01/P2-02 land.
+
+## 2026-11-30 09:05 UTC — P2-A — P2-03: CI fixes, 50k export scale, gate:task PASS, security review (checkpoint)
+Done: CI 46376297918 on ef3b25e red on services branch coverage 88.72% (KI-73, new failure-path tests) and portal-pages without a URL for /dashboard/customers/[id] (fixed); security review: no BLOCK/HIGH, 3 MEDIUM fixed (phone search always audited, reveal permission before shop budget, token only for the requesting owner), 5 LOW → FOLLOWUPS; KI-105 fixed.
+Commits: 4ccbe4a (wip/P2-03).
+Tests: gate:task P2-03 PASS (unit 2479/0, int 2155/0, E2E Linux Chromium 9/0); test:coverage 4634/0, services branches 90.8%; portal-pages shop owner 2/2 (container); test:scale customers 1/1 (export 49,000 rows, 3.5 s, slowest batch 63 ms). Moved from PROGRESS: `150cece` CI 46258011949 green (scan.spec quarantine).
+Next: CI on 4ccbe4a → after P2-01 (H-48b) and P2-02 land: rebase, green CI, tick P2-03.
