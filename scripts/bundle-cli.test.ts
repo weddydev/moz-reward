@@ -1,5 +1,16 @@
+import { spawnSync } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CLI_ENTRIES, guardDirectRun, strayGuardProblem } from "./bundle-cli";
+import {
+  bundleOne,
+  CLI_ENTRIES,
+  guardDirectRun,
+  pdfkitFontRequires,
+  strayGuardProblem,
+  unresolvedSubpathImports,
+} from "./bundle-cli";
 
 describe("[P0-15] bundle-cli: one bundle per entry; only the entry keeps its direct-run guard", () => {
   const guarded = `if (isDirectRun(import.meta.url)) {\n  main();\n}\n`;
@@ -49,4 +60,64 @@ describe("[P0-15] bundle-cli: one bundle per entry; only the entry keeps its dir
       ].sort(),
     );
   });
+});
+
+describe("[P1-12] bundle-cli: a bundled worker renders the receipt PDF outside the source tree (MOZREWARDS-D)", () => {
+  it("finds a package-private #subpath specifier left in a runtime require or import", () => {
+    expect(
+      unresolvedSubpathImports(`const f = () => require$1('#standard-fonts/Helvetica');`),
+    ).toEqual(["#standard-fonts/Helvetica"]);
+    expect(unresolvedSubpathImports(`await import("#zlib"); require("#fs")`)).toEqual([
+      "#zlib",
+      "#fs",
+    ]);
+    expect(
+      unresolvedSubpathImports(`const s = "#ffffff"; el.querySelector('#id'); a('#b')`),
+    ).toEqual([]);
+  });
+
+  it("rewrites pdfkit's font requires and fails loudly once pdfkit stops loading fonts that way", () => {
+    expect(pdfkitFontRequires(`Helvetica: () => require$1('#standard-fonts/Helvetica'),`)).toBe(
+      `Helvetica: () => require('#standard-fonts/Helvetica'),`,
+    );
+    expect(() => pdfkitFontRequires(`import Helvetica from "./Helvetica.mjs";`)).toThrow(
+      /MOZREWARDS-D/,
+    );
+  });
+
+  it("renders a receipt with the standard Helvetica font from a bundle with no package.json beside it", async () => {
+    // Staging (27 Nov, MOZREWARDS-D): /app/cli/worker.mjs threw `Cannot find module '#standard-fonts/Helvetica'`:
+    // pdfkit loads its fonts through createRequire(import.meta.url), which esbuild can't follow, so the
+    // bundle resolved the specifier against /app/package.json. The bundle runs here from an empty temp dir.
+    const dir = await mkdtemp(path.join(tmpdir(), "moz-bundle-"));
+    try {
+      const entry = path.join(dir, "render.ts");
+      await writeFile(
+        entry,
+        [
+          `import { renderReceiptPdf } from ${JSON.stringify(path.resolve("src/server/jobs/receipt-pdf.ts"))};`,
+          "const pdf = await renderReceiptPdf(7, {",
+          `  shopName: "Joe's Café", address: "1 High St, Leeds, LS1 1AA", vatNumber: null,`,
+          `  requestedAt: "2026-11-07T13:58:00.000Z", approvedAt: "2026-11-07T14:05:00.000Z",`,
+          `  items: ["Flat white"], amountPence: 1250, goldEarned: 12, bonusGold: 0, staffInitials: "MS",`,
+          "});",
+          'process.stdout.write(`${pdf.subarray(0, 5).toString("latin1")} ${String(pdf.length)}`);',
+        ].join("\n"),
+      );
+      const outfile = path.join(dir, "out", "render.mjs");
+      await bundleOne(entry, outfile);
+      const run = spawnSync(process.execPath, [outfile], {
+        cwd: dir,
+        encoding: "utf8",
+        timeout: 30_000,
+      });
+      expect(run.stderr).toBe("");
+      expect(run.status).toBe(0);
+      const [magic, size] = run.stdout.split(" ");
+      expect(magic).toBe("%PDF-");
+      expect(Number(size)).toBeGreaterThan(1000);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

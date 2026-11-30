@@ -40,6 +40,14 @@ export function guardDirectRun(source: string, file: string, entry: string): str
     : source.replaceAll(GUARD, "false /* bundled: not the entry */");
 }
 
+/** pdfkit's lazy `require$1('#standard-fonts/…')` calls as plain requires esbuild bundles. */
+export function pdfkitFontRequires(source: string): string {
+  const out = source.replaceAll("require$1('#standard-fonts/", "require('#standard-fonts/");
+  if (out === source)
+    throw new Error("pdfkit no longer loads fonts via require$1: re-check MOZREWARDS-D");
+  return out;
+}
+
 function cliPlugin(entry: string): Plugin {
   const empty = path.join(
     path.dirname(createRequire(import.meta.url).resolve("server-only")),
@@ -49,6 +57,13 @@ function cliPlugin(entry: string): Plugin {
     name: "moz-cli",
     setup(b) {
       b.onResolve({ filter: /^server-only$/ }, () => ({ path: empty }));
+      // pdfkit loads its standard fonts through createRequire(import.meta.url), which esbuild can't follow
+      // (MOZREWARDS-D): a plain require lets esbuild resolve them through pdfkit's own `imports` map and
+      // bundle them, as the receipt PDF's Helvetica needs.
+      b.onLoad({ filter: /[\\/]pdfkit[\\/]js[\\/]pdfkit\.node\.mjs$/ }, async (args) => ({
+        contents: pdfkitFontRequires(await readFile(args.path, "utf8")),
+        loader: "js",
+      }));
       b.onLoad({ filter: /[\\/](src|scripts)[\\/].*\.tsx?$/ }, async (args) => {
         const source = await readFile(args.path, "utf8");
         return {
@@ -86,25 +101,44 @@ export function strayGuardProblem(entrySource: string, bundle: string): string |
     : `${String(found)} isDirectRun( calls in the bundle, expected ${String(expected)} (the entry's own)`;
 }
 
+/**
+ * Package-private `#subpath` specifiers left in a runtime require/import (MOZREWARDS-D). Node resolves them
+ * against the package.json scope of the calling file, and in a bundle that is the bundle's own scope
+ * (/app/package.json in the image), which has none of the dependency's `imports`: each one throws at runtime.
+ */
+export function unresolvedSubpathImports(bundle: string): string[] {
+  const found = bundle.matchAll(/\b(?:require[\w$]*|import)\(\s*["'](#[^"'\s]+)["']\s*\)/g);
+  return [...found].map((m) => m[1] ?? "");
+}
+
+/** Builds one CLI bundle; fails on a stray direct-run guard or a `#subpath` left for runtime. */
+export async function bundleOne(entry: string, outfile: string): Promise<void> {
+  await build({
+    entryPoints: [entry],
+    outfile,
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    target: "node24",
+    tsconfig: "tsconfig.json",
+    external: EXTERNAL,
+    banner: { js: BANNER },
+    plugins: [cliPlugin(path.resolve(entry))],
+    logLevel: "warning",
+    legalComments: "none",
+  });
+  const bundle = await readFile(outfile, "utf8");
+  const stray = strayGuardProblem(await readFile(entry, "utf8"), bundle);
+  if (stray) throw new Error(`${outfile}: ${stray}`);
+  const unresolved = unresolvedSubpathImports(bundle);
+  if (unresolved.length > 0) {
+    throw new Error(`${outfile}: unresolved package #imports at runtime: ${unresolved.join(", ")}`);
+  }
+}
+
 export async function bundleCli(outDir = "dist/cli"): Promise<void> {
   for (const [name, entry] of Object.entries(CLI_ENTRIES)) {
-    const outfile = path.join(outDir, `${name}.mjs`);
-    await build({
-      entryPoints: [entry],
-      outfile,
-      bundle: true,
-      platform: "node",
-      format: "esm",
-      target: "node24",
-      tsconfig: "tsconfig.json",
-      external: EXTERNAL,
-      banner: { js: BANNER },
-      plugins: [cliPlugin(path.resolve(entry))],
-      logLevel: "warning",
-      legalComments: "none",
-    });
-    const stray = strayGuardProblem(await readFile(entry, "utf8"), await readFile(outfile, "utf8"));
-    if (stray) throw new Error(`${name}: ${stray}`);
+    await bundleOne(entry, path.join(outDir, `${name}.mjs`));
   }
   console.warn(`[bundle:cli] ${String(Object.keys(CLI_ENTRIES).length)} bundles in ${outDir}`);
 }
