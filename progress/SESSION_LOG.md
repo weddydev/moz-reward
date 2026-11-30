@@ -1339,3 +1339,9 @@ Commits: 100d88c (wip/P2-05)
 Tests: unit images 22/0, shop-settings 16/0, bundle-cli 5/0; int uploads-presign 7/0 vs MinIO; typecheck + lint clean; CI on 100d88c not yet read.
 Left off: fix MOZREWARDS-D/-E → P2-01 close → land P2-02..P2-04 → P2-05 step B.
 
+
+## 2026-11-30 16:50 — P2-A — staging worker bugs MOZREWARDS-D/-E fixed; P2 chain rebased
+Done: D (KI-110) on main `7708786`; E (KI-111, migration 0043 count-only definer, DECISIONS 30 Nov) on `wip/fix-device-signal`, security-reviewed (no BLOCK/HIGH; MEDIUM pre-existing → C-125; 2 LOW fixed); chain P2-01..P2-05 rebased onto D, P2-05 commit re-created with its own message; nightly red = KI-70 (spec-repeat 15/15).
+Commits: 7708786 (main) · b5fc1b7 432a7fd a2e2a02 6b2a2df c6741e4 c499950 (wip)
+Tests: bundle-cli 8/0 (bundled receipt renders from an empty dir; fails on old code with the staging error); int fraud-award-check + rls 47/0 (`asWorkerProcess` fails on old code with "no auth pool"); CI 46457378885 green on 7708786; 9 bundles build on the P2-05 tip.
+Left off: land P2-01 on green CI 46459145954, then P2-02..P2-04, fix-device-signal, P2-05 step B.
