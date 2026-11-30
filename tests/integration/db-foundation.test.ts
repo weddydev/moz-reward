@@ -125,6 +125,8 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     customer_exports: "ISU", // P2-03: owners request (pending only, guard) and stamp a download; the worker runs the job
     staff_invites: "ISU", // P2-04: the shop's owner invites, re-sends and revokes (guard); nobody deletes one
     top_spender_snapshots: "", // P2-03: nightly top-spender ids; read only inside the directory definers (moz_rls), written by the worker
+    uploads: "ISU", // P2-05: the team issues, submits and attaches (0044 guard); the worker processes and sweeps; nobody deletes
+    shop_gallery: "SD", // P2-05: the owner reads and removes gallery photos; the images job adds them (worker)
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {

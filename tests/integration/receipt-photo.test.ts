@@ -184,14 +184,14 @@ describe("[P2-05] C-96 receipt photo on the approve form", () => {
       expect(meta.format).toBe("webp");
       expect(meta.exif).toBeUndefined();
     }
-    // A browser that takes AVIF gets AVIF.
+    // Receipt photos are WebP only (process.ts): a browser that prefers AVIF still gets the WebP.
     const avif = await getPhoto(
       w.principals.staff,
       w.shop.id,
       result.receiptId,
       "image/avif,image/webp",
     );
-    expect(avif.headers.get("content-type")).toBe("image/avif");
+    expect(avif.headers.get("content-type")).toBe("image/webp");
   });
 
   it("[P2-05] another shop's owner, a customer and a signed-out caller never get the photo", async () => {
