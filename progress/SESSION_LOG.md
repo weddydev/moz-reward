@@ -1365,3 +1365,4 @@ Done: P2-02 fx ripple test measured mid-transition (KI-115, spec-repeat 46474737
 Commits: cbec5db (P2-02), b001d69 (P2-03), 9d190a7 (P2-04), 6790baf (fix-device-signal), b6b20b3 8a555b6 (P2-05)
 Tests: int receipt-photo 6/0, dev-cdn 3/0, uploads/presign/receipt-download/approvals-db/scan-awards 72/0, db-foundation 17/0; authz receipts+uploads 78/0; unit cdn/origin/headers/boot/receipt-photo green. NOT VERIFIED: CI on the 5 heads.
 Left off: read the 5 CI runs, land P2-02..fix-device-signal in order, then P2-05 step C.
+Handoff 18:45: baton freed; `wip/P2-05` 8a555b6 pnpm build PASS (check + sast passed in pre-push); H-08b steps gain the P2-05 env split, R2 CORS and CDN header rule.
