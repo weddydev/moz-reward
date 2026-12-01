@@ -1384,3 +1384,8 @@ Done: P2-02, P2-03, P2-04 and fix-device-signal landed on main on green CI (C-07
 Commits: 3bba62f b59c076 67d1bef e633641 22dddbb 6a7388b 099643e b620d81 (main) · f123b65 19abf5c (wip/P2-05)
 Tests: test:int 107 files 2424/0; bundle-cli 9/0; uploads + shop-landing 31/0; postcodes unit 26/0 + int 3/0; pre-push check + sast on 19abf5c.
 Left off: CI on 19abf5c; then P2-05 step C2 (settings actions + notification prefs migration).
+
+## 2026-12-01 04:50 UTC — P2-A — P2-05 step C2 (checkpoint)
+- `wip/P2-05` `9e7c286`: Settings services + 12 owner-only actions, migration 0046 (notification prefs + weekly email); integration 20/0, authz 156/0, unit 2568/0.
+- CI 46567804707 on `19abf5c`: all green except OSV (cross-spawn critical, fix too new for minimumReleaseAge; KI-118).
+- Local lint OOM at Node's 2.2 GB default heap → lint/fix run with 4 GB (KI-119).
