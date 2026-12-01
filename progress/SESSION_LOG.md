@@ -1406,3 +1406,9 @@ Done: Settings rendered and fixed at 320/390/1440; settings E2E (cards, pin, VAT
 Commits: 815771a, ddd38f8, 48c1f2f (wip/P2-05); 823ad31 (main)
 Tests: E2E Chromium 5/5 new; int 42/0 + 96/0 + 15/0; unit 10/0, 3/0, 33/0, 22/0, 9/0; typecheck, check:bundle, pre-push check + SAST green.
 Left off: read CI on 48c1f2f, then C-61, gate:task P2-05, security review.
+
+## 2026-12-01 ~08:50 UTC — P2-A — P2-05 C4 part 3: C-61 reward picture, gate PASS, security review (checkpoint, talha.syed)
+Done: C-61 (0047 guard + pair CHECK + 20 h attach window, save resolves the picture, 14-day rewards change, form field + preview); WebKit fixes (export guard KI-124, settings reload KI-52); gate container storage forwarding (KI-125); security review: no BLOCK/HIGH, C-126..C-128 + 10 LOW.
+Commits: 4795ec8, 288da6d, 507cc66 (wip/P2-05).
+Tests: gate:task P2-05 PASS on 288da6d (unit 2630, int 2612, E2E 15/15 Linux Chromium); int reward-image 9/0; unit loyalty 130/0; settings webkit+iphone14 ×3 6/6; CI 46605052550 green except OSV + the settings WebKit test (fixed in 507cc66).
+Next: read CI on 507cc66; after ~18:50 UTC KI-118/KI-120 → staging deploy → rebase P2-05 → C-124 Sentry check → close P2-05.
