@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { parseShopId } from "@/lib/brand";
+import { normaliseMemberId } from "@/lib/codes";
 import { addDays, londonDate, londonWeekStart } from "@/lib/time";
 import { getAuth } from "@/server/auth/auth";
 import { beginStaffLogin } from "@/server/auth/staff-login";
@@ -10,6 +11,7 @@ import { fakePushSink } from "@/server/integrations/push";
 import { realtimeHub } from "@/server/realtime/process-hub";
 import { deliverRealtime } from "@/server/realtime/publish";
 import { deleteUserSessions } from "@/server/repos/sessions";
+import { MEMBER_QR_LIFETIME_MS, memberQrKeys, signMemberQr } from "@/server/security/member-qr";
 import {
   ACTOR_ROLES,
   ageUserSessions,
@@ -182,7 +184,19 @@ const shopInput = z
      * P1-07: a loyalty programme (Café classic template, ingot 1,000 gold), version 1, owned by nobody real.
      * P1-08: "sample" = the DESIGN §15 sample rewards (milestones 25/50 and a mystery at 75).
      */
-    programme: z.union([z.boolean(), z.literal("sample")]).default(false),
+    programme: z.union([z.boolean(), z.literal("sample"), z.literal("per_pound")]).default(false),
+    /** P2-02: the approve form's quick-picks (`shops.quick_picks`). */
+    quickPicks: z
+      .array(
+        z
+          .object({
+            label: z.string().min(1).max(40),
+            pricePence: z.number().int().min(1).max(10_000_000).nullable(),
+          })
+          .strict(),
+      )
+      .max(8)
+      .optional(),
   })
   .strict();
 
@@ -196,6 +210,9 @@ const shopStatusInput = z.object({ shopId: z.uuid(), status: shopInput.shape.sta
 const expireRequestInput = z.object({ userId: z.uuid(), shopId: z.uuid() }).strict();
 /** P1-11: a user's points requests (ids and statuses only). */
 const pointRequestsInput = z.object({ userId: z.uuid() }).strict();
+
+/** P2-02: an EXPIRED member-QR token for a member ID (the scanner's "expired" answer; a live one comes from /api/me/member-qr). */
+const expiredMemberQrInput = z.object({ memberId: z.string().min(6).max(7) }).strict();
 
 /** P1-16: a shop's live redeem codes moved past their 15 minutes. */
 const expireRedeemCodesInput = z.object({ shopId: z.uuid() }).strict();
@@ -281,6 +298,17 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         gold: approved.gold,
       });
     }
+    case "expired-member-qr": {
+      const parsed = expiredMemberQrInput.safeParse(body);
+      const memberId = parsed.success ? normaliseMemberId(parsed.data.memberId) : null;
+      if (!memberId) return invalid();
+      const { token } = signMemberQr(
+        memberId,
+        Date.now() - MEMBER_QR_LIFETIME_MS - 60_000,
+        memberQrKeys(),
+      );
+      return NextResponse.json({ token });
+    }
     case "point-requests": {
       const parsed = pointRequestsInput.safeParse(body);
       if (!parsed.success) return invalid();
@@ -337,12 +365,14 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         closureInDays,
         visits,
         celebrate,
+        quickPicks,
       } = parsed.data;
       if (visits > 0 && (!memberUserId || !programme)) return invalid();
       const shop = await makeShop({
         status,
         ...(name ? { name } : {}),
         ...(cover ? { coverUrl: E2E_COVER_PATH } : {}),
+        ...(quickPicks ? { quickPicks } : {}),
         ...(details
           ? {
               description: "Small-batch coffee, fresh bakes and a warm welcome on the high street.",
@@ -368,7 +398,16 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         );
       }
       if (programme) {
-        await makeProgramme(shop.id, 1_000, programme === "sample" ? SAMPLE_PROGRAMME : {});
+        await makeProgramme(
+          shop.id,
+          1_000,
+          programme === "sample"
+            ? SAMPLE_PROGRAMME
+            : // P2-02: 2 gold per £1 spent (the live gold preview follows the amount).
+              programme === "per_pound"
+              ? { earnMode: "per_pound", earnRate: 2 }
+              : {},
+        );
       }
       if (memberUserId) {
         const { lastVisitDaysAgo, streakWeeks, ...counters } = member ?? {};

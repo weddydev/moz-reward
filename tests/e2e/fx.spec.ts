@@ -334,6 +334,16 @@ test("[PD-03] press kit: pressed state, a ripple from the press point, celebrate
   const box = await press.boundingBox();
   if (!box) throw new Error("no press button");
   await page.mouse.move(box.x + 30, box.y + 20);
+  // The move leans the button (useMagnetic, a 0.45 s transform transition) and the press then scales it to .93,
+  // so its screen box keeps moving after the press. The ripple is placed in the button's own frame from the box
+  // at pointerdown: let the lean settle and read that box now, never mid-transition afterwards (KI-115).
+  await press.evaluate((el) =>
+    Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))),
+  );
+  const atPress = await press.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top };
+  });
   await clearAnimations(page);
   await page.mouse.down();
   await expect(press).toHaveClass(/(^|\s)down(\s|$)/);
@@ -346,17 +356,16 @@ test("[PD-03] press kit: pressed state, a ripple from the press point, celebrate
   expect(rip.timing.duration, log).toBe(720);
   expect(scaleOf(fromValue(rip, "transform")), log).toBeCloseTo(0.04, 3);
   expect(scaleOf(toValue(rip, "transform")), log).toBeCloseTo(1, 3);
-  const at = await press.locator(".m-ripple").evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const p = el.parentElement?.getBoundingClientRect();
-    // The ripple's centre (its box is placed, not transformed: the transform is about its centre).
+  const placed = await press.locator(".m-ripple").evaluate((el) => {
+    // The ripple's centre in the button's frame (its box is placed, not transformed: the transform is about
+    // its centre).
     const s = (el as HTMLElement).style;
     return {
-      x: (p?.left ?? 0) + Number.parseFloat(s.left) + Number.parseFloat(s.width) / 2,
-      y: (p?.top ?? 0) + Number.parseFloat(s.top) + Number.parseFloat(s.height) / 2,
-      w: r.width,
+      x: Number.parseFloat(s.left) + Number.parseFloat(s.width) / 2,
+      y: Number.parseFloat(s.top) + Number.parseFloat(s.height) / 2,
     };
   });
+  const at = { x: atPress.left + placed.x, y: atPress.top + placed.y };
   expect(Math.abs(at.x - (box.x + 30)), "centred on the press point (x)").toBeLessThan(1.5);
   expect(Math.abs(at.y - (box.y + 20)), "centred on the press point (y)").toBeLessThan(1.5);
   await page.mouse.up();
