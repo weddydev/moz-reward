@@ -1389,3 +1389,8 @@ Left off: CI on 19abf5c; then P2-05 step C2 (settings actions + notification pre
 - `wip/P2-05` `9e7c286`: Settings services + 12 owner-only actions, migration 0046 (notification prefs + weekly email); integration 20/0, authz 156/0, unit 2568/0.
 - CI 46567804707 on `19abf5c`: all green except OSV (cross-spawn critical, fix too new for minimumReleaseAge; KI-118).
 - Local lint OOM at Node's 2.2 GB default heap → lint/fix run with 4 GB (KI-119).
+
+## 2026-12-01 ~04:50 UTC — P2-A — KI-120 staging migration fix + P2-05 step C3 part 1 (handoff)
+- Deploy 46568705884 on main red: 0042 `OWNER TO moz_invite` refused for non-superuser moz_owner. Fix `wip/fix-0042-owner` `2fbe94f` (GRANT/REVOKE CREATE wrap + check-migrations owner rule, 53/0); local release repro: main fails, fix applies 44/44.
+- `wip/P2-05` `528b9ad`: upload client (16/0), crop (8/0), map tiles (7/0), hours model (6/0); shop-guard catalog fix for 0046 (6/0; CI 46572259094's red).
+- CI on both pushes not yet read. OSV red until cross-spawn 7.1.0 ages (KI-118, ~18:50 UTC).
