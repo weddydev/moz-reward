@@ -160,7 +160,8 @@ describe("[P0-12] portal pages call their portal's gate with their own path", ()
     );
   });
 
-  it("every page in this repository passes", () => {
+  // The same whole-repo AST scan as "no uncovered endpoints" above: the same timeout (KNOWN_ISSUES KI-127).
+  it("every page in this repository passes", { timeout: 30_000 }, () => {
     expect(uncovered(process.cwd()).filter((e) => e.name === "portal page")).toEqual([]);
   });
 });
