@@ -1420,3 +1420,10 @@ Commits: d5d01a5, b61266c, 77ef3e0, 95e9ffe, 0105f14 (wip/P2-06, on wip/P2-05).
 Tests: gate:task P2-06 PASS on 77ef3e0 (unit 2648, int 2662, E2E 9/9); kit.spec 5 projects local; int+authz kit 55/0; CI b61266c red on OSV + services coverage 89.76% (fixed 0105f14, CI not read).
 Next: read CI on 0105f14; after ~18:50 UTC KI-118/KI-120 → land P2-05 → rebase + land P2-06 → P2-07.
 
+
+## 2026-12-01 13:25 — P2-A — checkpoint: P2-07 Analytics built + gate PASS on wip (stacked on P2-06)
+Done: P2-07 analytics page (7/30/90 UK days, KPIs, daily charts, owner-only top customers, aggregates-only CSV route), migration 0049 `shop_repeat_visitors` definer (90-day repeat 150 ms under RLS → 58 ms); KI-126 (shell header covers top-right page actions at lg), KI-127 (whole-repo scan test timeout); check:bundle message points to KI-42. CI on wip/P2-06 0105f14 read: green except OSV.
+Commits: 5af9f72 a1fda1a 37ac0cb 8e695ea (wip/P2-07)
+Tests: gate:task P2-07 PASS on 37ac0cb (unit 2667, int 2702, E2E 9/9 Linux Chromium); scale test all < 100 ms; screenshots 320/390/1440 inspected.
+Left off: read CI on wip/P2-07 8e695ea; after ~18:50 UTC KI-118 override → land P2-05 → P2-06 → P2-07; then the P2-A close.
+Notes: Tailwind translate utilities register --tw-translate-* (check:bundle fails): use an inline transform.
