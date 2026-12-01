@@ -49,6 +49,11 @@ const CLASSIFIED = {
     "vat_number",
     // P2-02 added it admin-only; P2-05's Settings editor makes it the owner's (0044).
     "quick_picks",
+    // P2-05 notification preferences (0046), owner-writable in the guard.
+    "notify_requests",
+    "notify_owner_approvals",
+    "notify_feedback",
+    "weekly_email",
   ],
   dbMaintained: ["updated_at"],
 } as const;
