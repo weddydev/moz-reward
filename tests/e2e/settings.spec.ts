@@ -1,5 +1,6 @@
 import path from "node:path";
-import { expect, test, testApiHeaders } from "./support/test";
+import { expect, test } from "./support/test";
+import { processUploads } from "./support/uploads";
 import type { Page } from "@playwright/test";
 
 /**
@@ -44,25 +45,6 @@ async function shootWidths(
     await shoot(`${name}-${String(width)}`, opts);
   }
   if (before) await page.setViewportSize(before);
-}
-
-async function processUploads(page: Page, shopId: string): Promise<void> {
-  // "Processing…" shows as the PUT finishes, a moment before the submit lands: ask until the job finds it.
-  let results: { status: string; reason?: string }[] = [];
-  await expect
-    .poll(async () => {
-      const res = await page.request.post("/api/test/process-uploads", {
-        data: { shopId },
-        headers: testApiHeaders(),
-      });
-      expect(res.ok(), "process uploads").toBe(true);
-      ({ results } = (await res.json()) as { results: typeof results });
-      return results.length;
-    })
-    .toBeGreaterThan(0);
-  expect(results, "every upload processed").toEqual(
-    results.map(() => expect.objectContaining({ status: "ready" })),
-  );
 }
 
 /** The image a slot shows has loaded from the CDN origin (a broken image has no natural width). */
@@ -173,8 +155,14 @@ test.describe("[P2-05] shop settings", () => {
 
     // Notifications: the weekly email off.
     await page.getByRole("switch", { name: "Weekly email" }).click();
+    // The save refreshes the page after its toast; a reload that cuts that refresh short makes WebKit log "Failed
+    // to fetch RSC payload" (KI-52), so the reload waits for it.
+    const refreshed = page.waitForResponse(
+      (r) => r.url().includes("/dashboard/settings") && r.url().includes("_rsc="),
+    );
     await page.getByTestId("settings-notifications-save").click();
     await expect(toasts(page).getByText("Notifications saved.")).toBeVisible();
+    await refreshed;
 
     // Everything is still there after a reload.
     await page.reload();

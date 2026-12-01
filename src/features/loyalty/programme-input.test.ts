@@ -114,3 +114,37 @@ describe("[P1-05] programme input validation", () => {
     );
   });
 });
+
+describe("[P2-05] C-61 the picture is sent as an upload id, never as a key", () => {
+  const shopId = "0190b6c4-7c2a-7cc0-8d7e-9a3b5f1e2d4c";
+  const uploadId = "0190b6c4-7c2a-7cc0-8d7e-9a3b5f1e2d4d";
+  it("an upload id or null is accepted; it defaults to no picture", () => {
+    const ok = saveProgrammeInput.safeParse({
+      shopId,
+      baseVersion: 0,
+      rules: BASE,
+      rewardImageUploadId: uploadId,
+    });
+    expect(ok.success && ok.data.rewardImageUploadId).toBe(uploadId);
+    const none = saveProgrammeInput.safeParse({ shopId, baseVersion: 0, rules: BASE });
+    expect(none.success && none.data.rewardImageUploadId).toBeNull();
+  });
+
+  it("a storage key in the rules, or a non-uuid upload id, is refused", () => {
+    expect(
+      saveProgrammeInput.safeParse({
+        shopId,
+        baseVersion: 0,
+        rules: { ...BASE, mainReward: { text: "Free coffee", imageKey: "images/x/y.webp" } },
+      }).success,
+    ).toBe(false);
+    expect(
+      saveProgrammeInput.safeParse({
+        shopId,
+        baseVersion: 0,
+        rules: BASE,
+        rewardImageUploadId: "images/x/y.webp",
+      }).success,
+    ).toBe(false);
+  });
+});

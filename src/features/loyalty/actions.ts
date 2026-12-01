@@ -33,12 +33,12 @@ export const saveLoyaltyProgramme = defineAction({
         }
       : null,
   handler: async (
-    { baseVersion, rules },
+    { baseVersion, rules, rewardImageUploadId },
     scope,
     { tx, afterCommit },
   ): Promise<SaveLoyaltyResult> => {
     if (!tx) throw new Error("loyalty.save runs in a transaction");
-    const result = await saveProgramme(scope, { baseVersion, rules }, tx);
+    const result = await saveProgramme(scope, { baseVersion, rules, rewardImageUploadId }, tx);
     if (result.kind === "unchanged") return result;
     const shopCode = await ownShopCode(scope, tx);
     if (shopCode) afterCommit(() => invalidateShopLanding(shopCode));

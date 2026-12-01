@@ -243,6 +243,39 @@ export async function attachReceiptPhoto(
   return rows.length === 1;
 }
 
+/**
+ * C-61: attaches a fresh reward image to the programme save running in `tx` (ready, never attached or released,
+ * processed within the last 20 hours: the sweep removes never-attached images after 24 h). Owner only (RLS); the
+ * new version then names it, and the 0047 guard checks the attach. Never released afterwards.
+ */
+export async function attachRewardImage(
+  scope: ShopScope,
+  id: string,
+  tx: Transaction,
+): Promise<boolean> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q
+        .update(uploads)
+        .set({ attachedAt: sql`now()` })
+        .where(
+          and(
+            eq(uploads.id, id),
+            eq(uploads.shopId, scope.shopId),
+            eq(uploads.purpose, "reward"),
+            eq(uploads.status, "ready"),
+            isNull(uploads.attachedAt),
+            isNull(uploads.releasedAt),
+            sql`${uploads.processedAt} > now() - interval '20 hours'`,
+          ),
+        )
+        .returning({ id: uploads.id }),
+    tx,
+  );
+  return rows.length === 1;
+}
+
 // ── Worker side (moz_worker) ────────────────────────────────────────────────────────────────────────────────
 
 export async function readUploadForJob(

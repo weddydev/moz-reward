@@ -8,6 +8,7 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  foreignKey,
   integer,
   jsonb,
   pgEnum,
@@ -18,7 +19,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { MilestoneRule } from "@/lib/loyalty/programme";
 import { id, timestamps, tz } from "./_columns";
-import { shops } from "./core";
+import { shops, uploads } from "./core";
 
 export const loyaltyEarnMode = pgEnum("loyalty_earn_mode", ["per_visit", "per_pound"]);
 
@@ -33,7 +34,13 @@ export const loyaltyPrograms = pgTable(
     earnMode: loyaltyEarnMode().notNull(),
     earnRate: integer().notNull(),
     ingotSize: integer().notNull(),
-    mainReward: jsonb().$type<{ text: string }>().notNull(),
+    /**
+     * `{ text, imageKey? }`: `imageKey` (C-61, P2-05) is the storage key of the reward picture's WebP, one of the
+     * variants of `main_reward_upload_id` (the 0047 guard checks both on insert; they are set or unset together).
+     */
+    mainReward: jsonb().$type<{ text: string; imageKey?: string }>().notNull(),
+    /** C-61: the shop's `reward` upload the picture came from (attached by the save, never released). */
+    mainRewardUploadId: uuid(),
     milestones: jsonb().$type<MilestoneRule[]>().notNull(),
     streak: jsonb().$type<{ bonusGold: number }>(),
     tiers: jsonb().$type<{ silver: number; gold: number }>().notNull(),
@@ -79,5 +86,15 @@ export const loyaltyPrograms = pgTable(
     ),
     check("loyalty_programs_reward_valid_days_range", sql`${t.rewardValidDays} BETWEEN 90 AND 365`),
     check("loyalty_programs_rewards_after_active", sql`${t.rewardsFrom} >= ${t.activeFrom}`),
+    check(
+      "loyalty_programs_reward_image_pair",
+      // Every term is non-null (a NULL CHECK passes): `?` first, so jsonb_typeof never sees a missing key.
+      sql`(${t.mainRewardUploadId} IS NULL AND NOT (${t.mainReward} ? 'imageKey')) OR (${t.mainRewardUploadId} IS NOT NULL AND (${t.mainReward} ? 'imageKey') AND jsonb_typeof(${t.mainReward}->'imageKey') = 'string')`,
+    ),
+    foreignKey({
+      name: "loyalty_programs_reward_upload_fk",
+      columns: [t.mainRewardUploadId, t.shopId],
+      foreignColumns: [uploads.id, uploads.shopId],
+    }),
   ],
 );

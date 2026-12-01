@@ -30,6 +30,7 @@ import {
 } from "@/lib/loyalty/programme";
 import { useHydrated } from "@/lib/use-hydrated";
 import { saveLoyaltyProgramme } from "./actions";
+import { type RewardPicture, RewardPictureField } from "./RewardPictureField";
 import { HISTORY_SHOWN, type LoyaltyView } from "./view";
 
 type MilestoneDraft = { on: boolean; reward: string; isMystery: boolean };
@@ -38,6 +39,8 @@ type Draft = {
   earnRate: string;
   ingotSize: string;
   mainReward: string;
+  /** C-61: the main reward's picture (an uploaded `reward` image), or none. */
+  rewardPicture: RewardPicture | null;
   milestones: Record<MilestonePercent, MilestoneDraft>;
   streakOn: boolean;
   streakBonus: string;
@@ -51,7 +54,7 @@ type Draft = {
 const DEFAULT_STREAK_BONUS = "50";
 const DEFAULT_EXPIRY = "12";
 
-function toDraft(r: ProgrammeRules): Draft {
+function toDraft(r: ProgrammeRules, rewardPicture: RewardPicture | null): Draft {
   const ms = Object.fromEntries(
     MILESTONE_PERCENTS.map((p) => {
       const m = r.milestones.find((x) => x.percent === p);
@@ -63,6 +66,7 @@ function toDraft(r: ProgrammeRules): Draft {
     earnRate: String(r.earnRate),
     ingotSize: String(r.ingotSize),
     mainReward: r.mainReward.text,
+    rewardPicture,
     milestones: ms,
     streakOn: r.streak !== null,
     streakBonus: r.streak ? String(r.streak.bonusGold) : DEFAULT_STREAK_BONUS,
@@ -82,6 +86,7 @@ function toPayload(d: Draft) {
   const percents = MILESTONE_PERCENTS.filter((p) => d.milestones[p].on);
   return {
     percents,
+    rewardImageUploadId: d.rewardPicture?.uploadId ?? null,
     rules: {
       earnMode: d.earnMode,
       earnRate: num(d.earnRate),
@@ -119,14 +124,23 @@ export function LoyaltySettings({
   pending,
   history,
   totalVersions,
-}: { shopId: string } & LoyaltyView): React.JSX.Element {
+  rewardPicture,
+}: {
+  shopId: string;
+  /** The latest version's picture (C-61), or null. */
+  rewardPicture: RewardPicture | null;
+} & LoyaltyView): React.JSX.Element {
   const router = useRouter();
   const hydrated = useHydrated();
-  const initial = useMemo(() => toDraft(current ?? TEMPLATES.cafe.rules), [current]);
+  const initial = useMemo(
+    () => toDraft(current ?? TEMPLATES.cafe.rules, rewardPicture),
+    [current, rewardPicture],
+  );
   const [draft, setDraft] = useState<Draft>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [picturing, setPicturing] = useState(false);
   const inFlight = useRef(false);
 
   const dirty =
@@ -149,10 +163,15 @@ export function LoyaltySettings({
     setSaving(true);
     setErrors({});
     setFormError(null);
-    const { percents, rules } = toPayload(draft);
+    const { percents, rules, rewardImageUploadId } = toPayload(draft);
     const res = await withNetworkGuard(() =>
       // Numbers left empty are null here; the server's strict schema refuses them with a field message.
-      saveLoyaltyProgramme({ shopId, baseVersion: version, rules: rules as ProgrammeRules }),
+      saveLoyaltyProgramme({
+        shopId,
+        baseVersion: version,
+        rules: rules as ProgrammeRules,
+        rewardImageUploadId,
+      }),
     );
     inFlight.current = false;
     setSaving(false);
@@ -234,7 +253,8 @@ export function LoyaltySettings({
                     key={t}
                     selected={false}
                     onToggle={() => {
-                      setDraft(toDraft(TEMPLATES[t].rules));
+                      // A template sets the rules; the picture the owner chose stays.
+                      setDraft((d) => toDraft(TEMPLATES[t].rules, d.rewardPicture));
                       setErrors({});
                     }}
                   >
@@ -306,6 +326,15 @@ export function LoyaltySettings({
                   set("mainReward", e.target.value);
                 }}
                 error={errors["mainReward.text"]}
+              />
+              <RewardPictureField
+                shopId={shopId}
+                value={draft.rewardPicture}
+                onChange={(next) => {
+                  set("rewardPicture", next);
+                }}
+                onBusy={setPicturing}
+                error={errors["mainReward.image"]}
               />
               <fieldset className="flex flex-col gap-4">
                 <legend className="text-body mb-1 font-semibold">Milestones</legend>
@@ -446,7 +475,7 @@ export function LoyaltySettings({
                 </p>
               ) : null}
               <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" loading={saving} disabled={!dirty || saving}>
+                <Button type="submit" loading={saving} disabled={!dirty || saving || picturing}>
                   {current ? "Save changes" : "Set up programme"}
                 </Button>
                 {current && dirty ? (
@@ -479,6 +508,17 @@ export function LoyaltySettings({
               className="max-w-60"
             />
             <p className="text-small text-ink-2">A member {SAMPLE_PERCENT}% of the way to:</p>
+            {draft.rewardPicture ? (
+              // The reward's own picture (C-61), as members will see it once it applies.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={draft.rewardPicture.url}
+                alt=""
+                decoding="async"
+                className="border-line size-24 rounded-xl border object-cover"
+                data-testid="loyalty-preview-picture"
+              />
+            ) : null}
             <p className="text-body font-semibold [overflow-wrap:anywhere]">
               {draft.mainReward.trim() || "Main reward"}
             </p>

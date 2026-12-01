@@ -147,6 +147,16 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 **KI-89 · CI iPhone14/WebKit: a sheet won't close on Escape, or a confirm button inside a dialog is never "stable" (`redemption.spec` Wallet at 1440, `shop-leave-confirm`)** — main CI 46025672484, 27 Nov. Every Button now throws coins, and the new FX hand-over moved the trigger's coins into the dialog's own canvas, which drew full-viewport through the dialog's entrance and exit; on Linux WebKit's CPU compositor (KI-10) that held the animations up. Fix: a dialog's canvas starts empty and the page's particles stop when it opens (`mountFx`), as before 27 Nov.
 
+**KI-122 · A Postgres CHECK that should refuse a row lets it in (an integration test expecting 23514 gets no error)** — 1 Dec (P2-05 C-61, 0047).
+- Cause: a CHECK passes when its expression is NULL, not only TRUE. `x IS NOT NULL AND jsonb_typeof(j->'k') = 'string'` is NULL when the key is missing, so the row goes in.
+- Fix: make every term non-null (`(j ? 'k') AND jsonb_typeof(j->'k') = 'string'`, or COALESCE), and test the refusal past any BEFORE trigger (as the table owner), since a trigger that fires first hides the CHECK.
+
+**KI-123 · Local E2E: a Settings/Loyalty test times out on `processUploads` ("Timeout 5000ms exceeded while waiting on the predicate"), or saves stay pending, while other specs run; passes alone** — 1 Dec (P2-05 C-61).
+- Cause (part known): the E2E server runs the whole image job (AVIF + WebP encodes) inside one `/api/test/process-uploads` request (production: the worker), so one poll call can outlast the 5 s default. On 1 Dec the Mac also sat at load average 74 from non-project processes (Bitdefender, an MDM `log show`, Teams), which made every spec slow; a larger libuv pool (`UV_THREADPOOL_SIZE=16`) was tried and couldn't be proven under that load, so it was not kept.
+- Fix: the poll in `tests/e2e/support/uploads.ts` waits up to 30 s. Check `uptime` before believing a local timing failure (KI-03); CI is the verdict.
+
+**KI-124 · WebKit guard: "requestfailed: POST …/api/customers/export Provisional navigation canceled." although the CSV downloads** — 1 Dec (P2-05, CI 46599750896). WebKit reports the form POST that becomes a download as a failed request; with the page CSP it said "Frame load interrupted", and since the proxy sends the sandboxed `FILE_CSP` on file routes (KI-121) it says "Provisional navigation canceled". Fix: the export test's `guardAllow` takes both wordings for that one request. (`sandbox allow-downloads` was tried and changed nothing: the download already completed.)
+
 ## CSS / build surprises
 
 **KI-30 · An inline `svg` is taller than expected (e.g. 46 vs 52 px)** — Tailwind preflight makes every `svg` `display:block`; set `display:inline; vertical-align:baseline` explicitly (stars, PD-06).

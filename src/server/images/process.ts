@@ -58,7 +58,7 @@ const SIZES: Record<
   logo: { widths: [128, 256, 512], square: true, formats: ["avif", "webp"] },
   cover: { widths: [640, 1280, 1920], formats: ["avif", "webp"] },
   gallery: { widths: [640, 1280], formats: ["avif", "webp"] },
-  reward: { widths: [512, 1024], formats: ["avif", "webp"] },
+  reward: { widths: [512, 1024], square: true, formats: ["avif", "webp"] },
   receipt: { widths: [1600], formats: ["webp"] },
 };
 

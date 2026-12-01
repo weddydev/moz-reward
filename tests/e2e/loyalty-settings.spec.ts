@@ -1,4 +1,6 @@
+import path from "node:path";
 import { expect, test } from "./support/test";
+import { processUploads } from "./support/uploads";
 import { formatDate } from "../../src/lib/format-date";
 import type { Page } from "@playwright/test";
 
@@ -8,6 +10,16 @@ import type { Page } from "@playwright/test";
  * the 403 page and no nav item.
  */
 const DAY = 24 * 60 * 60 * 1000;
+const PHOTO = path.join(__dirname, "fixtures", "shop-cover.jpg");
+
+/** An image has loaded from the CDN origin (a broken image has no natural width). */
+async function expectLoaded(page: Page, testId: string): Promise<void> {
+  const img = page.getByTestId(testId);
+  await expect(img).toBeVisible();
+  await expect
+    .poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+    .toBe(true);
+}
 
 /** The visible toasts (each is also announced through a screen-reader live region). */
 const toasts = (page: Page) => page.getByRole("region", { name: "Notifications" });
@@ -113,6 +125,63 @@ test.describe("[P1-05] loyalty programme settings", () => {
     );
     await page.reload();
     await expect(page.getByLabel("Gold per approved visit")).toHaveValue("150");
+  });
+
+  test("[P2-05] C-61 owner: the main reward's picture goes through the upload pipeline and waits the notice", async ({
+    page,
+    signInAs,
+    shoot,
+    browserName,
+    isMobile,
+  }) => {
+    test.slow(
+      browserName === "webkit" || isMobile,
+      "image decode + canvas crop; CPU-rendered WebKit",
+    );
+    const owner = await signInAs("owner");
+    if (!owner.shopId) throw new Error("owner without a shop");
+    await page.goto("/dashboard/loyalty");
+    await page.getByRole("button", { name: "Set up programme" }).click();
+    await expect(page.getByText(/^Version 1 · saved /)).toBeVisible();
+
+    // Choose → square crop → presigned upload → image job → the CDN copy shows in the field and the preview.
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByTestId("loyalty-reward-picture-choose").click();
+    await (await chooser).setFiles(PHOTO);
+    const dialog = page.getByRole("dialog", { name: "Crop the reward picture" });
+    await expect(dialog).toBeVisible();
+    await page.getByTestId("cropper-use").click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByTestId("loyalty-reward-picture").getByRole("status")).toHaveText(
+      "Processing…",
+    );
+    // Not saveable while the picture is still processing.
+    await expect(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    await processUploads(page, owner.shopId);
+    await expectLoaded(page, "loyalty-reward-picture-img");
+    await expectLoaded(page, "loyalty-preview-picture");
+    await shootWidths(page, shoot, "loyalty-reward-picture");
+
+    // Saving it is a rewards change: members get 14 days' notice.
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(toasts(page).getByText(/^Saved\. Members get 14 days' notice/)).toBeVisible();
+    await expect(page.getByText(/^Version 2 · saved /)).toBeVisible();
+    await expect(page.getByText("Main reward picture added")).toBeVisible();
+    await expect(
+      page.getByRole("status").filter({ hasText: "New rewards from version 2" }),
+    ).toBeVisible();
+
+    // After a reload the saved picture is still there, and saving it again is no change.
+    await page.reload();
+    await expectLoaded(page, "loyalty-reward-picture-img");
+    await expect(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
+
+    // Removing it is a rewards change too.
+    await page.getByTestId("loyalty-reward-picture-remove").click();
+    await expect(page.getByTestId("loyalty-preview-picture")).toHaveCount(0);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText(/^Version 3 · saved /)).toBeVisible();
+    await expect(page.getByText("Main reward picture removed")).toBeVisible();
   });
 
   test("staff get the 403 page and no Loyalty programme nav item", async ({

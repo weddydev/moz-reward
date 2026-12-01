@@ -25,7 +25,10 @@ describe("[P2-05] image thread", () => {
   it("HEIC decodes inside the thread", async () => {
     const heic = readFileSync("tests/fixtures/images/sample.heic");
     const variants = await processImageInThread(heic, "image/heic", "reward");
-    expect(variants.some((v) => v.format === "webp" && v.width === 96)).toBe(true);
+    // The 96×64 sample, centre-cropped square for a reward picture (C-61), never upscaled.
+    expect(variants.some((v) => v.format === "webp" && v.width === 64 && v.height === 64)).toBe(
+      true,
+    );
   }, 30_000);
 
   it("a job past the hard time limit is terminated, and the main thread was never blocked", async () => {
