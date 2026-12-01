@@ -645,6 +645,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "shop_member_by_member_id",
       "shop_member_cards",
       "shop_members_by_phone_hash",
+      "shop_repeat_visitors",
       "shop_reward_preview",
       "shop_staff_cascading",
       "shop_team",
