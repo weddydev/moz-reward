@@ -1400,3 +1400,9 @@ Left off: CI on 19abf5c; then P2-05 step C2 (settings actions + notification pre
 - `wip/P2-05` `a209334`: Settings page + 10 cards, PinMap (OSM tiles), Cropper, CSP tile origin on `/dashboard/settings` only; settings cards 9/0, headers 8/0, proxy 13/0, cdn 5/0; `pnpm check` 2617/0.
 - NOT VERIFIED: page not yet rendered or screenshotted; CI on `a209334` not read.
 - Next: after ~18:50 UTC cross-spawn override → KI-120 to main → rebase P2-05; then P2-05 C4 (screenshots first, C-96, C-61, E2E, gate, security review).
+
+## 2026-12-01 09:00 — P2-A — P2-05 C4 parts 1–2: settings E2E + layout fixes, C-96 receipt photo, file-route CSP
+Done: Settings rendered and fixed at 320/390/1440; settings E2E (cards, pin, VAT, logo + gallery via presigned upload → job → CDN, staff 403); C-96 approve-form photo; FILE_CSP through the proxy (KI-121); stale dev/E2E servers stopped; CLAUDE.md "Leave the laptop light".
+Commits: 815771a, ddd38f8, 48c1f2f (wip/P2-05); 823ad31 (main)
+Tests: E2E Chromium 5/5 new; int 42/0 + 96/0 + 15/0; unit 10/0, 3/0, 33/0, 22/0, 9/0; typecheck, check:bundle, pre-push check + SAST green.
+Left off: read CI on 48c1f2f, then C-61, gate:task P2-05, security review.
