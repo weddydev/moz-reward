@@ -56,9 +56,28 @@ export function contentSecurityPolicy({
 
 export { permissionsPolicy };
 
+/**
+ * The CSP for responses that are a file (SECURITY §8): no script, no sub-resource, a sandboxed origin, never framed.
+ * The proxy sets it on FILE_ROUTES itself, since its headers replace the ones a route sets (a route's own CSP never
+ * reached the browser before P2-05); the routes send the same value for defence in depth.
+ */
+export const FILE_CSP = "default-src 'none'; sandbox; frame-ancestors 'none'";
+
+/** Routes whose body is a stored file (receipt PDFs and photos, the customer export CSV). */
+const SEG = "[^/]+";
+const FILE_ROUTES: readonly RegExp[] = [
+  new RegExp(`^/api/me/receipts/${SEG}/pdf$`),
+  new RegExp(`^/api/shops/${SEG}/receipts/${SEG}/(pdf|photo)$`),
+  /^\/api\/customers\/export$/,
+];
+
+export const isFileRoute = (pathname: string): boolean => FILE_ROUTES.some((r) => r.test(pathname));
+
 export function securityHeaders(input: HeaderInput & { pathname: string }): Record<string, string> {
   return {
-    "Content-Security-Policy": contentSecurityPolicy(input),
+    "Content-Security-Policy": isFileRoute(input.pathname)
+      ? FILE_CSP
+      : contentSecurityPolicy(input),
     ...staticSecurityHeaders(input.pathname),
   };
 }

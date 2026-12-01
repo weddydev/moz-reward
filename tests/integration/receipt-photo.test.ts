@@ -178,7 +178,7 @@ describe("[P2-05] C-96 receipt photo on the approve form", () => {
         "cache-control": "private, no-store",
         "x-content-type-options": "nosniff",
         "cross-origin-resource-policy": "same-origin",
-        "content-security-policy": "default-src 'none'; sandbox",
+        "content-security-policy": "default-src 'none'; sandbox; frame-ancestors 'none'",
       });
       const meta = await sharp(Buffer.from(await res.arrayBuffer())).metadata();
       expect(meta.format).toBe("webp");

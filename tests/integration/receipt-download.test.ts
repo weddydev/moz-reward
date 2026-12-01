@@ -108,7 +108,7 @@ describe("[P1-12] receipt PDF download", () => {
       "cache-control": "private, no-store",
       "x-content-type-options": "nosniff",
       "cross-origin-resource-policy": "same-origin",
-      "content-security-policy": "default-src 'none'; sandbox",
+      "content-security-policy": "default-src 'none'; sandbox; frame-ancestors 'none'",
     });
     const body = Buffer.from(await res.arrayBuffer());
     expect(res.headers.get("content-length")).toBe(String(body.length));

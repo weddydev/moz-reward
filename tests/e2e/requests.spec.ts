@@ -1,3 +1,4 @@
+import path from "node:path";
 import {
   type APIRequestContext,
   type Browser,
@@ -172,6 +173,74 @@ test("[P1-12] J2: a request reaches the team live; staff approve it with items; 
     await expect(receipts.first()).toContainText("Receipt 1");
     await expect(receipts.first()).toContainText("+100 gold");
     await expect(receipts.first()).toContainText("Flat white, Croissant");
+  } finally {
+    await member.context.close();
+  }
+});
+
+test("[P2-05] C-96: staff approve with a receipt photo; the private photo is served to the team once processed", async ({
+  page,
+  browser,
+  baseURL,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(120_000);
+  const member = await device(browser, baseURL ?? "", { role: "customer" });
+  try {
+    const { shopId } = await seedShop(page.request, member.userId);
+    await signInAs("staff", { shopId });
+    await openQueue(page);
+    await askForGold(member.page, shopId);
+    expect(await relay(page.request, shopId)).toBeGreaterThanOrEqual(1);
+    await page
+      .getByTestId("request-row")
+      .getByRole("button", { name: `Approve ${NAME}` })
+      .click();
+    const form = page.getByTestId("approve-form");
+    // The photo goes from the browser to the private bucket with a presigned PUT; the form sends only its id.
+    const chooser = page.waitForEvent("filechooser");
+    await form.getByTestId("receipt-photo-add").click();
+    await (await chooser).setFiles(path.join(__dirname, "fixtures", "shop-cover.jpg"));
+    await expect(form.getByTestId("receipt-photo").getByRole("status")).toHaveText("Photo added.");
+    await shoot("requests-approve-photo-1440", { fullPage: false });
+    await form.getByTestId("approve-submit").click();
+    await expect(toasts(page)).toContainText(`Approved: +100 gold for ${NAME}. Receipt 1.`, {
+      timeout: DECIDE_MS,
+    });
+    await closeReceipt(page);
+
+    // The receipt's id, from the member's own receipt link.
+    expect(await relay(page.request, shopId)).toBeGreaterThanOrEqual(1);
+    const pdf = member.page.locator('a[href^="/api/me/receipts/"]').first();
+    await expect(pdf).toBeVisible();
+    const receiptId = /\/api\/me\/receipts\/([^/]+)\/pdf/.exec(
+      (await pdf.getAttribute("href")) ?? "",
+    )?.[1];
+    expect(receiptId, "receipt id").toBeTruthy();
+    const photoUrl = `/api/shops/${shopId}/receipts/${String(receiptId)}/photo`;
+
+    // Until the image job has run, the team is told it's still being prepared.
+    const early = await page.request.get(photoUrl);
+    expect(early.status()).toBe(404);
+    expect(((await early.json()) as { error: { code: string } }).error.code).toBe("NOT_READY");
+    const job = await page.request.post("/api/test/process-uploads", {
+      data: { shopId },
+      headers: testApiHeaders(),
+    });
+    expect(((await job.json()) as { results: { status: string }[] }).results).toEqual([
+      expect.objectContaining({ status: "ready" }),
+    ]);
+    const res = await page.request.get(photoUrl, { headers: { Accept: "image/avif,image/webp" } });
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toMatch(/^image\/(avif|webp)$/);
+    expect(res.headers()["x-content-type-options"]).toBe("nosniff");
+    expect(res.headers()["content-security-policy"]).toBe(
+      "default-src 'none'; sandbox; frame-ancestors 'none'",
+    );
+    expect((await res.body()).length).toBeGreaterThan(0);
+    // The member never gets the team's photo route.
+    expect((await member.context.request.get(photoUrl)).status()).toBe(403);
   } finally {
     await member.context.close();
   }

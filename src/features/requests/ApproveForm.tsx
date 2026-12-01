@@ -27,6 +27,7 @@ import {
   type QuickPick,
   togglePick,
 } from "./approve-pad";
+import { ReceiptPhotoField, type ReceiptPhotoState } from "./ReceiptPhotoField";
 import { parseItems, parsePounds, type QueueRow } from "./view";
 
 /** A decision the queue no longer allows (decided by someone else, expired, left): the page refreshes. */
@@ -44,6 +45,7 @@ export type PreviewInputs = {
 export type AwardSubmit = (input: {
   amountPence: number | null;
   items: string[];
+  receiptPhotoUploadId: string | null;
 }) => Promise<ActionResult<ScanAwardResult>>;
 
 /** One decision at a time: a second press while the first is on its way does nothing (the server refuses a repeat). */
@@ -149,6 +151,8 @@ export function ApproveForm({
   const [pending, setPending] = useState(false);
   /** After an approval the panel prints its receipt (C-107, DESIGN §8.5 dashboard: 400 ms, no stamp bounce). */
   const [printed, setPrinted] = useState<CelebrationReceipt | null>(null);
+  /** C-96: the optional receipt photo's upload; Approve waits while one is still uploading. */
+  const [photo, setPhoto] = useState<ReceiptPhotoState>({ uploadId: null, busy: false });
 
   const setAmount = (amount: string): void => {
     setPick((s) => ({ ...s, amount, typed: amount !== "" }));
@@ -193,11 +197,22 @@ export function ApproveForm({
         setTries((n) => n + 1);
         return false;
       }
+      if (photo.busy) {
+        toast("The receipt photo is still uploading. Approve once it's added.", "error");
+        return false;
+      }
       setPending(true);
       try {
-        const input = { shopId, requestId: row.id, amountPence: pounds.pence, items: all };
+        const receiptPhotoUploadId = photo.uploadId;
+        const input = {
+          shopId,
+          requestId: row.id,
+          amountPence: pounds.pence,
+          items: all,
+          receiptPhotoUploadId,
+        };
         const res: ActionResult<ScanAwardResult> = award
-          ? await award({ amountPence: pounds.pence, items: all })
+          ? await award({ amountPence: pounds.pence, items: all, receiptPhotoUploadId })
           : row.status === "awaiting_owner"
             ? await ownerApproveAction(input)
             : await approveRequestAction(input);
@@ -343,6 +358,7 @@ export function ApproveForm({
         error={itemsError}
         errorKey={tries}
       />
+      <ReceiptPhotoField shopId={shopId} onChange={setPhoto} />
       {gold ? (
         <div
           className={cx(
@@ -373,7 +389,13 @@ export function ApproveForm({
       {/* On a phone the pad is tall: the confirm button stays in reach at the foot of the sheet. It sticks into the
           sheet body's 20 px bottom padding (-bottom-5, pb-6), so no scrolled content shows below it (FOLLOWUPS). */}
       <div className={pad ? "bg-surface sticky -bottom-5 pt-2 pb-6" : undefined}>
-        <Button type="submit" block loading={pending} data-testid="approve-submit">
+        <Button
+          type="submit"
+          block
+          loading={pending}
+          disabled={photo.busy}
+          data-testid="approve-submit"
+        >
           {label}
         </Button>
       </div>

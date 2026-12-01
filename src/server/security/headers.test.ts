@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contentSecurityPolicy, securityHeaders } from "./headers";
+import { contentSecurityPolicy, FILE_CSP, securityHeaders } from "./headers";
 
 const NONCE = "bm9uY2UtdGVzdA==";
 const directives = (csp: string): Map<string, string> =>
@@ -106,6 +106,32 @@ describe("[P0-05] security headers (SECURITY §5)", () => {
       contentSecurityPolicy({ nonce: NONCE, appEnv: "production", isDev: false }),
     );
     expect(none.get("connect-src")).toBe("'self'");
+  });
+
+  it("[P2-05] file routes (receipt PDFs and photos, the customer export) get the sandboxed file CSP, not the page CSP", () => {
+    const csp = (pathname: string): string | undefined =>
+      securityHeaders({ nonce: NONCE, appEnv: "production", isDev: false, pathname })[
+        "Content-Security-Policy"
+      ];
+    const shop = "0b5f6c1e-6a4e-4c39-9a51-6f1f2b0e7c11";
+    const receipt = "6f1f2b0e-7c11-4c39-9a51-0b5f6c1e6a4e";
+    expect(FILE_CSP).toBe("default-src 'none'; sandbox; frame-ancestors 'none'");
+    for (const path of [
+      `/api/me/receipts/${receipt}/pdf`,
+      `/api/shops/${shop}/receipts/${receipt}/pdf`,
+      `/api/shops/${shop}/receipts/${receipt}/photo`,
+      "/api/customers/export",
+    ])
+      expect(csp(path), path).toBe(FILE_CSP);
+    // Near misses and pages keep the page CSP.
+    for (const path of [
+      `/api/me/receipts/${receipt}`,
+      `/api/shops/${shop}/receipts/${receipt}/photo/x`,
+      "/api/customers/export/x",
+      "/dashboard/settings",
+      "/api/uploads",
+    ])
+      expect(csp(path), path).toContain("script-src 'self' 'nonce-");
   });
 
   it("camera is allowed only on scanner pages", () => {
