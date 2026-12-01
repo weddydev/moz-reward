@@ -1,0 +1,74 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "@/components/ui/Toast";
+
+/** What every settings action returns (defineAction): data, or the words and the field that failed. */
+export type ActionResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: { message: string; fieldErrors?: Record<string, string[]> } };
+
+/** The first message per field, flattened for the inline errors. */
+export function firstErrors(
+  fieldErrors: Record<string, string[]> | undefined,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [field, messages] of Object.entries(fieldErrors ?? {})) {
+    const first = messages[0];
+    if (first) out[field] = first;
+  }
+  return out;
+}
+
+/**
+ * One card's save (P2-05): calls the action, shows field errors inline (or the message as a toast when no field
+ * is named), confirms with a toast and refreshes the server data. Resolves to `false` on a refusal, so the Button
+ * neither rolls its label nor celebrates.
+ */
+export function useSettingsSave(): {
+  busy: boolean;
+  errors: Record<string, string>;
+  /** Bumps on every failed save, so a field whose error didn't change still shakes again. */
+  attempt: number;
+  clearError: (field: string) => void;
+  save: <T>(call: () => Promise<ActionResult<T>>, done: string) => Promise<T | false>;
+} {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [attempt, setAttempt] = useState(0);
+
+  async function save<T>(call: () => Promise<ActionResult<T>>, done: string): Promise<T | false> {
+    setBusy(true);
+    try {
+      const res = await call();
+      if (!res.ok) {
+        const fields = firstErrors(res.error.fieldErrors);
+        setErrors(fields);
+        setAttempt((n) => n + 1);
+        if (Object.keys(fields).length === 0) toast(res.error.message, "error");
+        return false;
+      }
+      setErrors({});
+      toast(done, "success");
+      router.refresh();
+      return res.data;
+    } catch {
+      toast("That didn't save. Check your connection and try again.", "error");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const clearError = (field: string): void => {
+    setErrors((e) => {
+      if (!(field in e)) return e;
+      const { [field]: _gone, ...rest } = e;
+      return rest;
+    });
+  };
+
+  return { busy, errors, attempt, clearError, save };
+}

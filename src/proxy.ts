@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
 import { isPortalPath } from "@/features/portal/routes";
+import { MAP_PAGE_PATHS, MAP_TILES } from "@/lib/map-tiles";
 import { UPLOAD_PAGE_PATHS } from "@/lib/uploads";
 import { env } from "@/server/env";
 import { CDN_HEADERS, isDevCdnPath } from "@/server/images/cdn";
@@ -47,6 +48,10 @@ function decodes(pathname: string): boolean {
 const uploadsAllowed = (pathname: string): boolean =>
   UPLOAD_PAGE_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
+/** Pages that show a pin map (OSM tiles, DECISIONS 1 Dec): CSP img-src allows the tile origin. */
+const mapTilesAllowed = (pathname: string): boolean =>
+  MAP_PAGE_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
 /** A shop landing path: `/s/<anything>` (the page decides whether it is a valid code). */
 export const isLandingPath = (pathname: string): boolean => /^\/s\/[^/]+\/?$/.test(pathname);
 
@@ -79,6 +84,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
               pathStyle: e.S3_FORCE_PATH_STYLE,
             })
           : undefined,
+        mapTilesUrl: mapTilesAllowed(pathname) ? MAP_TILES.origin : undefined,
         pathname,
       });
   const id = requestId(request, e.TRUSTED_PROXY);

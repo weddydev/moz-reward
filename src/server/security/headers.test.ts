@@ -69,6 +69,27 @@ describe("[P0-05] security headers (SECURITY §5)", () => {
     expect(without.get("img-src")).toBe("'self' data: blob:");
   });
 
+  it("[P2-05] img-src adds the map tile origin (origin only) when given, beside the CDN, and nothing else otherwise", () => {
+    const map = directives(
+      contentSecurityPolicy({
+        nonce: NONCE,
+        appEnv: "production",
+        isDev: false,
+        cdnUrl: "https://cdn.x.test/img/",
+        mapTilesUrl: "https://tile.openstreetmap.org/17/1/2.png",
+      }),
+    );
+    expect(map.get("img-src")).toBe(
+      "'self' data: blob: https://cdn.x.test https://tile.openstreetmap.org",
+    );
+    // Tiles are images only: no other directive learns the origin.
+    expect(map.get("connect-src")).toBe("'self'");
+    const none = directives(
+      contentSecurityPolicy({ nonce: NONCE, appEnv: "production", isDev: false }),
+    );
+    expect(none.get("img-src")).toBe("'self' data: blob:");
+  });
+
   it("[P2-05] connect-src adds the upload origin (origin only) when given, and nothing else otherwise", () => {
     const up = directives(
       contentSecurityPolicy({
