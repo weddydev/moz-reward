@@ -20,8 +20,10 @@ import {
   outbox,
   passkeys,
   sessions,
+  shopGallery,
   shopStaff,
   twoFactors,
+  uploads,
   verifications,
 } from "@/server/db/schema";
 import { timedSweep } from "@/server/jobs/handlers";
@@ -64,6 +66,52 @@ async function pgCode(run: () => Promise<unknown>): Promise<string | undefined> 
 
 type Ids = Awaited<ReturnType<typeof buildWorld>>;
 let w: Ids;
+
+/**
+ * P2-05 (C-126): an upload as the pipeline leaves it: a receipt photo just issued, or a processed shop photo
+ * (in the gallery when `position` is given). Inserted as the table owner, so RLS plays no part in the setup.
+ */
+async function makeUpload(
+  shopId: string,
+  purpose: "receipt" | "logo" | "gallery",
+  position?: number,
+): Promise<{ uploadId: string; galleryId: string | null }> {
+  const uploadId = newId();
+  const now = new Date();
+  const base = {
+    id: uploadId,
+    shopId,
+    purpose,
+    contentType: "image/jpeg",
+    size: 1000,
+    expiresAt: new Date(now.getTime() + 60_000),
+  };
+  await db()
+    .insert(uploads)
+    .values(
+      purpose === "receipt"
+        ? { ...base, status: "issued" }
+        : {
+            ...base,
+            status: "ready",
+            etag: '"etag"',
+            submittedAt: now,
+            processedAt: now,
+            variants: [
+              {
+                format: "webp",
+                width: 800,
+                height: 600,
+                key: `public/shops/${shopId}/${uploadId}/800.webp`,
+              },
+            ],
+          },
+    );
+  if (position === undefined) return { uploadId, galleryId: null };
+  const galleryId = newId();
+  await db().insert(shopGallery).values({ id: galleryId, shopId, uploadId, position });
+  return { uploadId, galleryId };
+}
 
 async function buildWorld() {
   const [shopA, shopB, shopPending] = await Promise.all([
@@ -119,7 +167,14 @@ async function buildWorld() {
   await db()
     .insert(outbox)
     .values({ id: newId(), queue: "email", jobName: "staff-lockout", payload: { v: 1, data: {} } });
-  return { shopA, shopB, shopPending, ownerA, ownerB, custA, custB, admin };
+  const photos = {
+    logoA: await makeUpload(shopA.id, "logo"),
+    galleryA: await makeUpload(shopA.id, "gallery", 0),
+    receiptA: await makeUpload(shopA.id, "receipt"),
+    galleryB: await makeUpload(shopB.id, "gallery", 0),
+    receiptB: await makeUpload(shopB.id, "receipt"),
+  };
+  return { shopA, shopB, shopPending, ownerA, ownerB, custA, custB, admin, photos };
 }
 
 const scopes = () => ({
@@ -196,6 +251,51 @@ describe("[P0-20] catalog: every table has RLS enabled, forced and a policy, unl
       { name: "moz_worker", bypass: true, superuser: false },
     ]);
   });
+
+  it("[P2-05] C-125 moz_worker reaches the identity tables only as the invite sweep and the seed need", async () => {
+    const table = await db().execute<{ name: string; privileges: string[] }>(sql`
+      SELECT t AS name,
+             ARRAY(SELECT p FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES',
+                                              'TRIGGER']) p
+                   WHERE has_table_privilege('moz_worker', t, p)) AS privileges
+      FROM unnest(ARRAY['accounts', 'passkeys', 'sessions', 'two_factors', 'verifications']) t ORDER BY 1`);
+    expect([...table]).toEqual([
+      { name: "accounts", privileges: ["INSERT", "DELETE"] },
+      { name: "passkeys", privileges: ["DELETE"] },
+      { name: "sessions", privileges: ["DELETE"] },
+      { name: "two_factors", privileges: ["INSERT", "DELETE"] },
+      { name: "verifications", privileges: [] },
+    ]);
+    const readable = await db().execute<{ col: string }>(sql`
+      SELECT c.table_name || '.' || c.column_name AS col FROM information_schema.columns c
+      WHERE c.table_schema = 'public'
+        AND c.table_name IN ('accounts', 'passkeys', 'sessions', 'two_factors', 'verifications')
+        AND has_column_privilege('moz_worker', format('public.%I', c.table_name), c.column_name, 'SELECT')
+      ORDER BY 1`);
+    expect([...readable].map((r) => r.col)).toEqual([
+      "accounts.id",
+      "accounts.provider_id",
+      "accounts.user_id",
+      "passkeys.id",
+      "passkeys.user_id",
+      "sessions.id",
+      "sessions.user_id",
+      "two_factors.id",
+      "two_factors.user_id",
+      "two_factors.verified",
+    ]);
+    // Any secret-shaped column in any table (a token, password, secret or backup code; not a hash of one) stays
+    // out of the worker's reach, so a future table can't hand it back through the default privileges.
+    const secrets = await db().execute<{ col: string }>(sql`
+      SELECT c.table_name || '.' || c.column_name AS col FROM information_schema.columns c
+      WHERE c.table_schema = 'public'
+        AND (c.column_name ~ '(^|_)(token|password|secret)$' OR c.column_name = 'backup_codes'
+             OR (c.table_name = 'verifications' AND c.column_name = 'value'))
+        AND (has_column_privilege('moz_worker', format('public.%I', c.table_name), c.column_name, 'SELECT')
+             OR has_column_privilege('moz_worker', format('public.%I', c.table_name), c.column_name, 'UPDATE'))
+      ORDER BY 1`);
+    expect([...secrets].map((r) => r.col)).toEqual([]);
+  });
 });
 
 describe("[P0-20] AC1: with the app filter removed, RLS alone blocks cross-shop reads", () => {
@@ -209,6 +309,17 @@ describe("[P0-20] AC1: with the app filter removed, RLS alone blocks cross-shop 
     expect(await visible(shopA, "admin_members", "user_id")).toEqual([]);
     expect(await visible(shopA, "audit_logs")).toEqual([]);
     expect(await visible(shopA, "passkeys", "user_id")).toEqual([]);
+    // C-126: an owner sees every upload and gallery row of its own shop, none of shop B's.
+    const p = w.photos;
+    expect(await visible(shopA, "uploads")).toEqual(
+      [p.logoA.uploadId, p.galleryA.uploadId, p.receiptA.uploadId].sort(),
+    );
+    expect(await visible(shopA, "uploads", "shop_id")).toEqual([
+      w.shopA.id,
+      w.shopA.id,
+      w.shopA.id,
+    ]);
+    expect(await visible(shopA, "shop_gallery")).toEqual([p.galleryA.galleryId]);
   });
 
   it("customer scope sees only their own rows", async () => {
@@ -221,6 +332,8 @@ describe("[P0-20] AC1: with the app filter removed, RLS alone blocks cross-shop 
     expect(await visible(custA, "shop_staff")).toEqual([]);
     expect(await visible(custA, "admin_members", "user_id")).toEqual([]);
     expect(await visible(custA, "audit_logs")).toEqual([]);
+    expect(await visible(custA, "uploads")).toEqual([]);
+    expect(await visible(custA, "shop_gallery")).toEqual([]);
   });
 
   it("shops: the public directory never shows a pending shop; the team sees its own row", async () => {
@@ -230,6 +343,8 @@ describe("[P0-20] AC1: with the app filter removed, RLS alone blocks cross-shop 
     expect(listed).not.toContain(w.shopPending.id);
     expect(await visible(pub, "users")).toEqual([]);
     expect(await visible(pub, "memberships")).toEqual([]);
+    expect(await visible(pub, "uploads")).toEqual([]);
+    expect(await visible(pub, "shop_gallery")).toEqual([]);
     expect(await visible(shopA, "shops")).toContain(w.shopA.id);
   });
 
@@ -348,6 +463,97 @@ describe("[P0-20] AC1: with the app filter removed, RLS alone blocks cross-shop 
         ),
       ),
     ).toBe("42501");
+  });
+
+  it("[P2-05] C-126 uploads and shop_gallery: another shop's owner or staff touches none of shop A's rows", async () => {
+    const p = w.photos;
+    const staffB = await makeUser();
+    await makeStaff(w.shopB.id, staffB.id, "staff");
+    const others = [
+      {
+        label: "owner B",
+        scope: mintShopScope({ userId: w.ownerB.id, shopId: w.shopB.id, role: "owner" }),
+        own: [p.galleryB.uploadId, p.receiptB.uploadId].sort(),
+      },
+      {
+        label: "staff B",
+        scope: mintShopScope({ userId: staffB.id, shopId: w.shopB.id, role: "staff" }),
+        own: [p.receiptB.uploadId],
+      },
+    ];
+    const ids = (rows: Iterable<unknown>) => [...rows].map((r) => (r as { id: string }).id).sort();
+    for (const { label, scope, own } of others) {
+      // Unfiltered: only its own shop's rows come back, never shop A's.
+      const touched = await withScope(scope, (q) =>
+        q.execute(sql`UPDATE uploads SET updated_at = now() RETURNING id`),
+      );
+      expect(ids(touched), label).toEqual(own);
+      const aimed = await withScope(scope, (q) =>
+        q.execute(
+          sql`UPDATE uploads SET updated_at = now() WHERE shop_id = ${w.shopA.id} RETURNING id`,
+        ),
+      );
+      expect(ids(aimed), label).toEqual([]);
+      const moved = await withScope(scope, (q) =>
+        q.execute(
+          sql`UPDATE shop_gallery SET position = position WHERE shop_id = ${w.shopA.id} RETURNING id`,
+        ),
+      );
+      expect(ids(moved), label).toEqual([]);
+      const removed = await withScope(scope, (q) =>
+        q.execute(sql`DELETE FROM shop_gallery WHERE shop_id = ${w.shopA.id} RETURNING id`),
+      );
+      expect(ids(removed), label).toEqual([]);
+    }
+    const left = await db().select().from(shopGallery).where(eq(shopGallery.shopId, w.shopA.id));
+    expect(left.map((g) => g.id)).toEqual([p.galleryA.galleryId]);
+  });
+
+  it("[P2-05] C-126 same-shop staff: receipt photos only; shop photos and the gallery are the owner's", async () => {
+    const p = w.photos;
+    const staffA = await makeUser();
+    await makeStaff(w.shopA.id, staffA.id, "staff");
+    const scope = mintShopScope({ userId: staffA.id, shopId: w.shopA.id, role: "staff" });
+    const ids = (rows: Iterable<unknown>) => [...rows].map((r) => (r as { id: string }).id).sort();
+
+    expect(await visible(scope, "uploads")).toEqual([p.receiptA.uploadId]);
+    const shopPhotos = await withScope(scope, (q) =>
+      q.execute(sql`UPDATE uploads SET updated_at = now() WHERE purpose <> 'receipt' RETURNING id`),
+    );
+    expect(ids(shopPhotos)).toEqual([]);
+    const unfiltered = await withScope(scope, (q) =>
+      q.execute(sql`UPDATE uploads SET updated_at = now() RETURNING id`),
+    );
+    expect(ids(unfiltered)).toEqual([p.receiptA.uploadId]);
+    // A shop photo can't be issued by staff either (the guard passes: a fresh upload; RLS refuses).
+    expect(
+      await pgCode(() =>
+        withScope(scope, (q) =>
+          q.insert(uploads).values({
+            id: newId(),
+            shopId: w.shopA.id,
+            requestedBy: staffA.id,
+            purpose: "logo",
+            contentType: "image/jpeg",
+            size: 1000,
+            expiresAt: new Date(Date.now() + 5 * 60_000),
+          }),
+        ),
+      ),
+    ).toBe("42501");
+
+    // The team reads the gallery; only the owner reorders or removes it.
+    expect(await visible(scope, "shop_gallery")).toEqual([p.galleryA.galleryId]);
+    const moved = await withScope(scope, (q) =>
+      q.execute(sql`UPDATE shop_gallery SET position = position RETURNING id`),
+    );
+    expect(ids(moved)).toEqual([]);
+    const removed = await withScope(scope, (q) =>
+      q.execute(sql`DELETE FROM shop_gallery RETURNING id`),
+    );
+    expect(ids(removed)).toEqual([]);
+    const left = await db().select().from(shopGallery).where(eq(shopGallery.shopId, w.shopA.id));
+    expect(left.map((g) => g.id)).toEqual([p.galleryA.galleryId]);
   });
 });
 

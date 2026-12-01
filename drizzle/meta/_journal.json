@@ -351,6 +351,13 @@
       "when": 1796126877640,
       "tag": "0049_p2_07_analytics",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796144166496,
+      "tag": "0050_p2_a_worker_identity_grants",
+      "breakpoints": true
     }
   ]
 }
