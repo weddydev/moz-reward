@@ -1,5 +1,6 @@
 import { LoyaltySettings } from "@/features/loyalty/LoyaltySettings";
 import { historyView } from "@/features/loyalty/view";
+import { publicImageUrl } from "@/server/images/cdn";
 import { gateShopRoute } from "@/server/portal/gate";
 import { listProgrammeVersions } from "@/server/repos/loyalty";
 import type { Metadata } from "next";
@@ -10,5 +11,18 @@ export const metadata: Metadata = { title: "Loyalty programme" };
 export default async function ShopLoyaltyPage(): Promise<React.JSX.Element> {
   const { shopId, scope } = await gateShopRoute("/dashboard/loyalty");
   const versions = await listProgrammeVersions(scope);
-  return <LoyaltySettings shopId={shopId} {...historyView(versions, new Date())} />;
+  const latest = versions.at(-1);
+  const key = latest?.mainReward.imageKey;
+  // C-61: the latest version's picture; the form sends its upload back unchanged unless the owner changes it.
+  const rewardPicture =
+    latest?.mainRewardUploadId && key
+      ? { uploadId: latest.mainRewardUploadId, url: publicImageUrl(key) }
+      : null;
+  return (
+    <LoyaltySettings
+      shopId={shopId}
+      rewardPicture={rewardPicture}
+      {...historyView(versions, new Date())}
+    />
+  );
 }

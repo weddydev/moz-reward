@@ -48,6 +48,12 @@ export type UploadVariant = {
   key: string;
 };
 
+/** The variant an image is shown at: the largest WebP (every browser we support decodes it), else the first. */
+export function displayVariant(variants: readonly UploadVariant[]): UploadVariant | null {
+  const webp = variants.filter((v) => v.format === "webp").sort((a, b) => b.width - a.width);
+  return webp[0] ?? variants[0] ?? null;
+}
+
 /** The raw upload's key in the private bucket: derived from the row, never taken from a request. */
 export const incomingKeyOf = (u: { shopId: string; id: string }): string =>
   `incoming/${u.shopId}/${u.id}`;

@@ -18,6 +18,12 @@ export type MilestonePercent = (typeof MILESTONE_PERCENTS)[number];
 
 export type MilestoneRule = { percent: MilestonePercent; reward: string; isMystery: boolean };
 
+export type MainReward = { text: string; imageKey?: string };
+
+/** A main reward in canonical form (no `imageKey` property when there is no picture). */
+export const mainRewardOf = (m: MainReward): MainReward =>
+  m.imageKey === undefined ? { text: m.text } : { text: m.text, imageKey: m.imageKey };
+
 /** Everything an owner sets. Stored as one immutable version row. */
 export type ProgrammeRules = {
   earnMode: EarnMode;
@@ -28,7 +34,11 @@ export type ProgrammeRules = {
   earnRate: number;
   /** Gold needed to fill one ingot. */
   ingotSize: number;
-  mainReward: { text: string };
+  /**
+   * `imageKey` (C-61): the storage key of the optional reward picture (a processed `reward` upload's WebP). Never
+   * from the client: the save resolves it from the owner's upload. Changing it is a rewards change (14 days).
+   */
+  mainReward: MainReward;
   /** Up to 3, one per percent, sorted by percent. Repeat in every ingot (default — client to confirm). */
   milestones: MilestoneRule[];
   /** Bonus gold on the first approved visit of a week that extends a streak of ≥ 2 ISO weeks; null = off. */
@@ -43,6 +53,8 @@ export type ProgrammeRules = {
 
 export type ProgrammeVersion = ProgrammeRules & {
   id: string;
+  /** C-61: the `reward` upload the picture came from (null without one); the form sends it back unchanged. */
+  mainRewardUploadId?: string | null;
   version: number;
   activeFrom: Date;
   rewardsFrom: Date;
@@ -137,7 +149,7 @@ export function rulesOf(v: ProgrammeRules): ProgrammeRules {
     earnMode: v.earnMode,
     earnRate: v.earnRate,
     ingotSize: v.ingotSize,
-    mainReward: { text: v.mainReward.text },
+    mainReward: mainRewardOf(v.mainReward),
     milestones: [...v.milestones]
       .sort((a, b) => a.percent - b.percent)
       .map((m) => ({ percent: m.percent, reward: m.reward, isMystery: m.isMystery })),
@@ -149,9 +161,13 @@ export function rulesOf(v: ProgrammeRules): ProgrammeRules {
 }
 
 const rewardsKey = (r: ProgrammeRules): string =>
-  JSON.stringify({ main: r.mainReward.text, milestones: rulesOf(r).milestones });
+  JSON.stringify({
+    main: r.mainReward.text,
+    image: r.mainReward.imageKey ?? null,
+    milestones: rulesOf(r).milestones,
+  });
 
-/** True when the main reward and milestones are the same (what the 14-day notice is about). */
+/** True when the main reward (text and picture) and milestones are the same (what the 14-day notice is about). */
 export const sameRewards = (a: ProgrammeRules, b: ProgrammeRules): boolean =>
   rewardsKey(a) === rewardsKey(b);
 
@@ -202,7 +218,7 @@ export function ingotTerms(
 ): {
   ingotSize: number;
   sizeVersion: number;
-  mainReward: { text: string };
+  mainReward: MainReward;
   milestones: MilestoneRule[];
   rewardsVersion: number;
 } | null {
@@ -212,7 +228,7 @@ export function ingotTerms(
   return {
     ingotSize: size.ingotSize,
     sizeVersion: size.version,
-    mainReward: { text: rewards.mainReward.text },
+    mainReward: mainRewardOf(rewards.mainReward),
     milestones: rulesOf(rewards).milestones,
     rewardsVersion: rewards.version,
   };
@@ -283,6 +299,16 @@ export function describeChanges(prev: ProgrammeRules | null, next: ProgrammeRule
     out.push(`Ingot size: ${gold(a.ingotSize)} → ${gold(b.ingotSize)}`);
   if (a.mainReward.text !== b.mainReward.text)
     out.push(`Main reward: “${a.mainReward.text}” → “${b.mainReward.text}”`);
+  const pa = a.mainReward.imageKey;
+  const pb = b.mainReward.imageKey;
+  if (pa !== pb)
+    out.push(
+      pa === undefined
+        ? "Main reward picture added"
+        : pb === undefined
+          ? "Main reward picture removed"
+          : "Main reward picture changed",
+    );
   const ma = a.milestones.map(describeMilestone).join("; ") || "none";
   const mb = b.milestones.map(describeMilestone).join("; ") || "none";
   if (ma !== mb) out.push(`Milestones: ${ma} → ${mb}`);

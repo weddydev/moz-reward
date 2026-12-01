@@ -1,6 +1,6 @@
 import "server-only";
 import { asc, sql } from "drizzle-orm";
-import type { ProgrammeRules, ProgrammeVersion } from "@/lib/loyalty/programme";
+import { mainRewardOf, type ProgrammeRules, type ProgrammeVersion } from "@/lib/loyalty/programme";
 import type { ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { loyaltyPrograms, shops } from "@/server/db/schema";
@@ -11,11 +11,12 @@ type Row = typeof loyaltyPrograms.$inferSelect;
 /** One stored row as a `ProgrammeVersion` (also the Wallet read, P1-07). */
 export const toVersion = (r: Row): ProgrammeVersion => ({
   id: r.id,
+  mainRewardUploadId: r.mainRewardUploadId,
   version: r.version,
   earnMode: r.earnMode,
   earnRate: r.earnRate,
   ingotSize: r.ingotSize,
-  mainReward: { text: r.mainReward.text },
+  mainReward: mainRewardOf(r.mainReward),
   milestones: r.milestones.map((m) => ({
     percent: m.percent,
     reward: m.reward,
@@ -66,11 +67,21 @@ export async function lockProgrammeSaves(scope: ShopScope, tx: Transaction): Pro
   );
 }
 
-/** Appends a version for the scope's shop, saved by the scope's user (RLS: owner only, as themself). */
+/**
+ * Appends a version for the scope's shop, saved by the scope's user (RLS: owner only, as themself). With a
+ * picture, `rewardUploadId` is the attached `reward` upload whose variant `rules.mainReward.imageKey` names (the
+ * 0047 guard checks both).
+ */
 export async function insertProgrammeVersion(
   scope: ShopScope,
   tx: Transaction,
-  v: { version: number; rules: ProgrammeRules; activeFrom: Date; rewardsFrom: Date },
+  v: {
+    version: number;
+    rules: ProgrammeRules;
+    rewardUploadId?: string | null;
+    activeFrom: Date;
+    rewardsFrom: Date;
+  },
 ): Promise<ProgrammeVersion> {
   const [row] = await withScope(
     scope,
@@ -83,7 +94,8 @@ export async function insertProgrammeVersion(
           earnMode: v.rules.earnMode,
           earnRate: v.rules.earnRate,
           ingotSize: v.rules.ingotSize,
-          mainReward: v.rules.mainReward,
+          mainReward: mainRewardOf(v.rules.mainReward),
+          mainRewardUploadId: v.rewardUploadId ?? null,
           milestones: v.rules.milestones,
           streak: v.rules.streak,
           tiers: v.rules.tiers,

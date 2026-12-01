@@ -173,9 +173,13 @@ test("[P2-03] staff see members but can't reveal a phone without the owner's per
 
 test.describe("export", () => {
   // WebKit reports the form POST that turns into a download as a failed request ("Frame load interrupted"),
-  // its name for what Chromium calls ERR_ABORTED (which the guard already ignores). Only that request, only here.
+  // its name for what Chromium calls ERR_ABORTED (which the guard already ignores). Since the response carries the
+  // sandboxed file CSP (P2-05, KI-121) WebKit words it "Provisional navigation canceled" (KI-124); the download
+  // still completes (asserted below). Only that request, only here.
   test.use({
-    guardAllow: [/^requestfailed: POST \S+\/api\/customers\/export Frame load interrupted$/],
+    guardAllow: [
+      /^requestfailed: POST \S+\/api\/customers\/export (Frame load interrupted|Provisional navigation canceled\.)$/,
+    ],
   });
 
   test("[P2-03] the owner exports after a TOTP check: a wrong code creates nothing; the CSV has only the COMPLIANCE §2 columns", async ({

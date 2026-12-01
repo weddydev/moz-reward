@@ -153,6 +153,12 @@ describe("[P2-05] image pipeline: accepted inputs are re-encoded and stripped", 
     expect([...new Set(logo.variants.map((v) => v.width))].sort((a, b) => a - b)).toEqual([
       128, 256, 512,
     ]);
+    // C-61: the reward picture is square too, whatever the browser sent.
+    const reward = await processImage(big, "image/jpeg", "reward");
+    for (const v of reward.variants) expect(v.height).toBe(v.width);
+    expect([...new Set(reward.variants.map((v) => v.width))].sort((a, b) => a - b)).toEqual([
+      512, 1024,
+    ]);
   }, 30_000);
 
   it("a receipt photo becomes WebP only", async () => {

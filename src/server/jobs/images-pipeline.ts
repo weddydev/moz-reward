@@ -1,6 +1,7 @@
 import "server-only";
 import { newId } from "@/lib/id";
 import {
+  displayVariant,
   incomingKeyOf,
   MAX_UPLOAD_BYTES,
   PRIVATE_PURPOSES,
@@ -82,10 +83,9 @@ async function readIncoming(row: UploadRecord): Promise<Buffer | string> {
   }
 }
 
-/** The URL a shop photo is shown at: the largest WebP (every browser we support decodes it). */
+/** The URL a shop photo is shown at (`displayVariant`). */
 function liveUrl(variants: UploadVariant[]): string {
-  const webp = variants.filter((v) => v.format === "webp").sort((a, b) => b.width - a.width);
-  const best = webp[0] ?? variants[0];
+  const best = displayVariant(variants);
   if (!best) throw new Error("an image with no variants can't go live");
   return publicImageUrl(best.key);
 }

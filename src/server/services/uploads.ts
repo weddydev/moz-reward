@@ -4,6 +4,7 @@ import { newId } from "@/lib/id";
 import {
   GALLERY_MAX,
   incomingKeyOf,
+  displayVariant,
   MAX_UPLOAD_BYTES,
   PRIVATE_PURPOSES,
   STAFF_PURPOSES,
@@ -150,9 +151,7 @@ export async function readUploadState(scope: ShopScope, uploadId: string): Promi
 function stateOf(row: NonNullable<Awaited<ReturnType<typeof readUpload>>>): UploadState {
   let previewUrl: string | null = null;
   if (row.status === "ready" && row.variants && !PRIVATE_PURPOSES.includes(row.purpose)) {
-    const best = row.variants
-      .filter((v) => v.format === "webp")
-      .sort((a, b) => b.width - a.width)[0];
+    const best = displayVariant(row.variants);
     if (best) previewUrl = publicImageUrl(best.key);
   }
   return { uploadId: row.id, status: row.status, reason: row.reason, previewUrl };

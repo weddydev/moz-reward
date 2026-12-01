@@ -132,5 +132,10 @@ export const saveProgrammeInput = z
     /** The version the owner edited (0 = no programme yet): a stale form gets CONFLICT, never overwrites. */
     baseVersion: z.number().int().min(0).max(1_000_000),
     rules: programmeRulesInput,
+    /**
+     * C-61: the main reward's picture, as the owner's `reward` upload (null = no picture). Never a storage key:
+     * the save resolves the key from the upload row.
+     */
+    rewardImageUploadId: z.uuid().nullable().default(null),
   })
   .strict();

@@ -330,6 +330,13 @@
       "when": 1796095776359,
       "tag": "0046_p2_05_shop_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796110856782,
+      "tag": "0047_reward_image",
+      "breakpoints": true
     }
   ]
 }

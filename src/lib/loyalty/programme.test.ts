@@ -238,3 +238,45 @@ describe("[P1-05] visits per ingot", () => {
     expect(visitsPerIngot({ earnMode: "per_pound", earnRate: 10, ingotSize: 1_000 })).toBeNull();
   });
 });
+
+describe("[P2-05] C-61 the main reward's picture is part of the rewards", () => {
+  const PIC = "images/shop/upload/abc-1024.webp";
+  const withPic = (imageKey: string): Partial<ProgrammeRules> => ({
+    mainReward: { text: BASE.mainReward.text, imageKey },
+  });
+
+  it("rulesOf keeps the picture and drops an absent one (canonical form)", () => {
+    expect(rulesOf({ ...BASE, ...withPic(PIC) }).mainReward).toEqual({
+      text: BASE.mainReward.text,
+      imageKey: PIC,
+    });
+    expect(Object.keys(rulesOf(BASE).mainReward)).toEqual(["text"]);
+  });
+
+  it("a different, added or removed picture is a rewards change; the same picture is not", () => {
+    const a = { ...BASE, ...withPic(PIC) };
+    expect(sameRewards(a, { ...BASE, ...withPic(PIC) })).toBe(true);
+    expect(sameRewards(a, { ...BASE, ...withPic("images/shop/other/x-1024.webp") })).toBe(false);
+    expect(sameRewards(a, BASE)).toBe(false);
+    expect(sameRules(a, BASE)).toBe(false);
+  });
+
+  it("adding a picture waits the 14 days' notice; ingot terms carry it once in force", () => {
+    const h1 = save([], {}, T0);
+    const h2 = save(h1, withPic(PIC), day(1));
+    expect(h2[1]?.rewardsFrom).toEqual(day(1 + REWARD_NOTICE_DAYS));
+    expect(ingotTerms(h2, day(2))?.mainReward).toEqual({ text: BASE.mainReward.text });
+    expect(ingotTerms(h2, day(15))?.mainReward).toEqual({
+      text: BASE.mainReward.text,
+      imageKey: PIC,
+    });
+  });
+
+  it("the history says what happened to the picture", () => {
+    const a = { ...BASE, ...withPic(PIC) };
+    const b = { ...BASE, ...withPic("images/shop/other/x-1024.webp") };
+    expect(describeChanges(BASE, a)).toEqual(["Main reward picture added"]);
+    expect(describeChanges(a, b)).toEqual(["Main reward picture changed"]);
+    expect(describeChanges(a, BASE)).toEqual(["Main reward picture removed"]);
+  });
+});
