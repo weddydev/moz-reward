@@ -66,10 +66,14 @@ test.describe("[P2-05] shop settings", () => {
   }) => {
     test.slow(browserName === "webkit" || isMobile, "full-page phone shots; CPU-rendered WebKit");
     const tiles = await routeTiles(page);
-    // RSC fetches (refreshes, prefetches) still open, until their body has arrived or they failed.
+    // RSC fetches (refreshes, prefetches) still open, until their body has arrived or they failed; and how many
+    // have started, so a wait can tell a refresh that hasn't been sent yet from one that has finished.
     const rscOpen = new Set<Request>();
+    let rscStarted = 0;
     page.on("request", (r) => {
-      if (r.url().includes("_rsc=")) rscOpen.add(r);
+      if (!r.url().includes("_rsc=")) return;
+      rscOpen.add(r);
+      rscStarted += 1;
     });
     page.on("requestfinished", (r) => rscOpen.delete(r));
     page.on("requestfailed", (r) => rscOpen.delete(r));
@@ -162,11 +166,16 @@ test.describe("[P2-05] shop settings", () => {
 
     // Notifications: the weekly email off.
     await page.getByRole("switch", { name: "Weekly email" }).click();
+    const startedBefore = rscStarted;
     await page.getByTestId("settings-notifications-save").click();
     await expect(toasts(page).getByText("Notifications saved.")).toBeVisible();
     // Each save refreshes the page after its toast; a reload that cuts a refresh short (even mid-body) makes
     // WebKit log "Failed to fetch RSC payload" + "Load failed" (KI-52), so the reload waits until none is open.
-    await expect.poll(() => rscOpen.size, { timeout: 15_000 }).toBe(0);
+    // The router queues the refresh behind the server action, so it may not have been sent when the toast shows:
+    // wait for this save's refresh to start, then for every RSC fetch to finish.
+    await expect
+      .poll(() => rscStarted > startedBefore && rscOpen.size === 0, { timeout: 15_000 })
+      .toBe(true);
 
     // Everything is still there after a reload.
     await page.reload();
