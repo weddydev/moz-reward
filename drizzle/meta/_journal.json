@@ -323,6 +323,13 @@
       "when": 1796093321214,
       "tag": "0045_validate_upload_fks",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796095776359,
+      "tag": "0046_p2_05_shop_settings",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,116 @@
+import { z } from "zod";
+import { QUICK_PICKS } from "@/lib/requests";
+import {
+  CLOSURE_NOTE_MAX,
+  MAX_CLOSURES,
+  MAX_WINDOWS_PER_DAY,
+  PROFILE_LIMITS,
+} from "@/lib/shop-settings";
+import { GALLERY_MAX } from "@/lib/uploads";
+
+/**
+ * Inputs of the Settings page (P2-05): strict objects, the shop id lower-cased and checked against the session
+ * (requireShopRole(['owner'])). Zod bounds only the shape and sizes; the rules (overlaps, VAT check digits, pin
+ * distance…) live in src/lib/shop-settings.ts and run in the service, which names the failing field.
+ */
+const uuid = z.uuid().transform((id) => id.toLowerCase());
+/** A little slack over each limit so the service, not zod, gives the friendly message. */
+const text = (max: number) => z.string().max(max + 20);
+
+export const shopOnlyInput = z.object({ shopId: uuid }).strict();
+
+export const profileInput = z
+  .object({
+    shopId: uuid,
+    name: text(PROFILE_LIMITS.name),
+    tradingName: text(PROFILE_LIMITS.tradingName),
+    category: z.string().max(40),
+    description: text(PROFILE_LIMITS.description),
+    phone: z.string().max(40),
+  })
+  .strict();
+
+const point = z.object({ lat: z.number(), lng: z.number() }).strict();
+
+export const postcodeInput = z.object({ shopId: uuid, postcode: z.string().max(16) }).strict();
+
+export const locationInput = z
+  .object({
+    shopId: uuid,
+    addressLine1: text(100),
+    addressLine2: text(100),
+    town: text(100),
+    postcode: z.string().max(16),
+    pin: point.nullable(),
+  })
+  .strict();
+
+export const businessInput = z
+  .object({ shopId: uuid, googlePlaceId: z.string().max(300), vatNumber: z.string().max(40) })
+  .strict();
+
+export const quickPicksInput = z
+  .object({
+    shopId: uuid,
+    picks: z
+      .array(
+        z
+          .object({
+            label: text(QUICK_PICKS.labelMax),
+            pricePence: z.number().nullable(),
+          })
+          .strict(),
+      )
+      .max(QUICK_PICKS.max + 4),
+  })
+  .strict();
+
+const time = z.string().regex(/^\d{2}:\d{2}$/);
+
+export const hoursInput = z
+  .object({
+    shopId: uuid,
+    rows: z
+      .array(z.object({ weekday: z.number().int(), opens: time, closes: time }).strict())
+      .max(7 * MAX_WINDOWS_PER_DAY + 7),
+  })
+  .strict();
+
+export const closuresInput = z
+  .object({
+    shopId: uuid,
+    rows: z
+      .array(
+        z
+          .object({
+            date: z.string().max(10),
+            note: z
+              .string()
+              .max(CLOSURE_NOTE_MAX + 20)
+              .nullable(),
+          })
+          .strict(),
+      )
+      .max(MAX_CLOSURES + 10),
+  })
+  .strict();
+
+export const notificationsInput = z
+  .object({
+    shopId: uuid,
+    notifyRequests: z.boolean(),
+    notifyOwnerApprovals: z.boolean(),
+    notifyFeedback: z.boolean(),
+    weeklyEmail: z.boolean(),
+  })
+  .strict();
+
+export const galleryOrderInput = z
+  .object({ shopId: uuid, ids: z.array(uuid).max(GALLERY_MAX) })
+  .strict();
+
+export const galleryRemoveInput = z.object({ shopId: uuid, galleryId: uuid }).strict();
+
+export const photoRemoveInput = z
+  .object({ shopId: uuid, which: z.enum(["logo", "cover"]) })
+  .strict();

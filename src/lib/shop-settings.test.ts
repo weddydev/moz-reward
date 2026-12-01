@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { QUICK_PICKS } from "./requests";
 import {
+  distanceMetres,
   MAX_CLOSURES,
   MAX_WINDOWS_PER_DAY,
   normaliseVatNumber,
+  PROFILE_LIMITS,
+  SHOP_CATEGORIES,
   validateClosures,
   validateHours,
+  validatePin,
   validatePlaceId,
+  validateProfile,
+  validateQuickPicks,
 } from "./shop-settings";
 
 /** Builds a valid 9-digit UK VAT number from 7 digits with the given scheme (mod 97 or 9755). */
@@ -192,5 +199,151 @@ describe("[P2-05] special closures", () => {
       date: new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10),
     }));
     expect(validateClosures(many, today)).toEqual({ ok: false, error: "closure_too_many" });
+  });
+});
+
+describe("[P2-05] profile", () => {
+  const base = {
+    name: "Bean & Leaf",
+    tradingName: "",
+    category: "cafe",
+    description: "",
+    phone: "",
+  };
+
+  it("accepts a valid profile and stores empty optional fields as null", () => {
+    expect(validateProfile(base)).toEqual({
+      ok: true,
+      value: {
+        name: "Bean & Leaf",
+        tradingName: null,
+        category: "cafe",
+        description: null,
+        phone: null,
+      },
+    });
+  });
+
+  it("trims and collapses whitespace in the name", () => {
+    const r = validateProfile({ ...base, name: "  Bean   &  Leaf " });
+    expect(r.ok && r.value.name).toBe("Bean & Leaf");
+  });
+
+  it.each([
+    ["empty name", { name: "   " }, "name"],
+    ["name too long", { name: "x".repeat(PROFILE_LIMITS.name + 1) }, "name"],
+    [
+      "trading name too long",
+      { tradingName: "x".repeat(PROFILE_LIMITS.tradingName + 1) },
+      "tradingName",
+    ],
+    ["unknown category", { category: "casino" }, "category"],
+    [
+      "description too long",
+      { description: "x".repeat(PROFILE_LIMITS.description + 1) },
+      "description",
+    ],
+    ["not a UK number", { phone: "+1 202 555 0100" }, "phone"],
+    ["not a number", { phone: "call us" }, "phone"],
+  ])("refuses %s", (_label, patch, field) => {
+    const r = validateProfile({ ...base, ...patch });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.field).toBe(field);
+  });
+
+  it("stores a UK landline or mobile in E.164", () => {
+    const land = validateProfile({ ...base, phone: "020 7946 0018" });
+    expect(land.ok && land.value.phone).toBe("+442079460018");
+    const mobile = validateProfile({ ...base, phone: "07400 123456" });
+    expect(mobile.ok && mobile.value.phone).toBe("+447400123456");
+  });
+
+  it("every category has a label and the demo shops' categories are in the list", () => {
+    for (const key of ["cafe", "bakery", "convenience", "beauty", "retail"])
+      expect(SHOP_CATEGORIES).toHaveProperty(key);
+  });
+});
+
+describe("[P2-05] quick picks", () => {
+  it("accepts up to the limit, trims labels and keeps null prices", () => {
+    expect(
+      validateQuickPicks([
+        { label: " Flat white ", pricePence: 320 },
+        { label: "Croissant", pricePence: null },
+      ]),
+    ).toEqual({
+      ok: true,
+      value: [
+        { label: "Flat white", pricePence: 320 },
+        { label: "Croissant", pricePence: null },
+      ],
+    });
+    expect(validateQuickPicks([])).toEqual({ ok: true, value: [] });
+  });
+
+  it.each([
+    [
+      "too many",
+      Array.from({ length: QUICK_PICKS.max + 1 }, (_, i) => ({
+        label: `Item ${String(i)}`,
+        pricePence: null,
+      })),
+      "quick_picks_too_many",
+    ],
+    ["an empty label", [{ label: "  ", pricePence: 100 }], "quick_pick_invalid"],
+    [
+      "a label too long",
+      [{ label: "x".repeat(QUICK_PICKS.labelMax + 1), pricePence: 100 }],
+      "quick_pick_invalid",
+    ],
+    ["a zero price", [{ label: "Tea", pricePence: 0 }], "quick_pick_invalid"],
+    ["a fractional price", [{ label: "Tea", pricePence: 1.5 }], "quick_pick_invalid"],
+    ["a price over £10,000", [{ label: "Tea", pricePence: 1_000_001 }], "quick_pick_invalid"],
+    [
+      "the same label twice (any case)",
+      [
+        { label: "Tea", pricePence: 100 },
+        { label: "tea", pricePence: 200 },
+      ],
+      "quick_pick_duplicate",
+    ],
+  ])("refuses %s", (_label, picks, error) => {
+    const r = validateQuickPicks(picks);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe(error);
+  });
+});
+
+describe("[P2-05] map pin", () => {
+  const centre = { lat: 51.5413, lng: -0.1466 };
+
+  it("accepts a pin near the postcode", () => {
+    expect(validatePin({ lat: 51.542, lng: -0.145 }, centre)).toEqual({ ok: true });
+  });
+
+  it("refuses a pin further than the limit from the postcode", () => {
+    // ~3.3 km north
+    expect(validatePin({ lat: 51.5713, lng: -0.1466 }, centre)).toEqual({
+      ok: false,
+      error: "pin_too_far",
+    });
+  });
+
+  it("without a postcode answer (postcodes.io down) a pin anywhere in the UK is accepted", () => {
+    expect(validatePin({ lat: 57.1497, lng: -2.0943 }, null)).toEqual({ ok: true });
+  });
+
+  it.each([
+    ["Paris", { lat: 48.8566, lng: 2.3522 }],
+    ["not a number", { lat: Number.NaN, lng: 0 }],
+  ])("refuses a pin outside the UK: %s", (_label, pin) => {
+    expect(validatePin(pin, null)).toEqual({ ok: false, error: "pin_outside_uk" });
+  });
+
+  it("distanceMetres is symmetric and about right", () => {
+    const d = distanceMetres(centre, { lat: 51.5713, lng: -0.1466 });
+    expect(d).toBeGreaterThan(3_300);
+    expect(d).toBeLessThan(3_400);
+    expect(distanceMetres({ lat: 51.5713, lng: -0.1466 }, centre)).toBeCloseTo(d, 6);
   });
 });

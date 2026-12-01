@@ -12,7 +12,10 @@ Why: …
 Consequence / revisit when: …
 ```
 
-
+## 2026-12-01 — P2-05 step C2: Settings saves per card, per-shop notification preferences, 2 km pin rule
+Decision: (1) Settings saves one card at a time (profile, location, business details, quick picks, hours, closures, notifications, photos), each an owner-only action that validates first, writes + audits in one transaction and drops the landing cache after commit. (2) Notification preferences are **per shop** (four booleans on `shops`, 0046, all on): push for requests, owner approvals, feedback, and the weekly owner email; the in-app badge/inbox always shows. Per-person device settings come with P3-07 (C-126, C-127). (3) Categories are a fixed list (`src/lib/shop-categories.ts`, incl. the demo shops' `convenience`/`beauty`); the shop phone is any valid UK/Crown Dependency number in E.164. (4) The map pin must be inside the UK and within 2 km of the postcode's centre; with postcodes.io down the owner's pin stands alone and a save without a pin asks for one. (5) Hours are saved as a whole week; saving closures replaces today's and later ones and keeps past ones. (6) "Plan status (read-only)" shows the shop's status until P2-09/P2-10 add plans.
+Why: PRODUCT §14 is the owner's settings and staff can't edit them, so per-person preferences would have no editor yet; a per-card save keeps each failure local (edge case: invalid VAT/Place ID → inline error, nothing saved); the pin limit catches a mistyped postcode without blocking rural shops.
+Consequence / revisit when: P3-07 reads the preference columns (C-126) and P3-12 the weekly toggle (C-127); P2-10 fills the plan card with plan type and renewal date.
 
 ## 2026-12-01 — P2-05: 0044's NOT VALID keys validated in 0045 now; sharp only in the image thread
 Decision: (1) 0045 validates `shops_logo_upload_fk`, `shops_cover_upload_fk`, `receipts_photo_upload_fk` (0044) and `shops_quick_picks_shape` (0039) in P2-05 instead of P2-16. (2) `ImageRejected` lives in sharp-free `src/server/images/rejected.ts`; worker.mjs never imports sharp. (3) The images job drops the shop's landing cache after a logo/cover goes live.

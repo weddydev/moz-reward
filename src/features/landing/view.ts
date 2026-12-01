@@ -1,4 +1,5 @@
 import type { HoursRow, OpenStatus } from "@/lib/open-status";
+import { isShopCategory, SHOP_CATEGORIES } from "@/lib/shop-categories";
 
 /**
  * Pure view helpers for the shop landing page (P1-02, DESIGN §14 copy: UK English, 24h times, `7 Nov 2026`).
@@ -50,25 +51,10 @@ export function weekRows(hours: readonly HoursRow[]): { day: string; times: stri
   });
 }
 
-const CATEGORY_LABELS: Record<string, string> = {
-  cafe: "Café",
-  "coffee-shop": "Coffee shop",
-  restaurant: "Restaurant",
-  takeaway: "Takeaway",
-  bakery: "Bakery",
-  barber: "Barber",
-  salon: "Salon",
-  "beauty-salon": "Beauty salon",
-  pub: "Pub",
-  bar: "Bar",
-  grocer: "Grocer",
-  retail: "Shop",
-};
-
 /** Display label for a stored category key ("cafe" → "Café"); unknown keys are tidied ("nail-bar" → "Nail bar"). */
 export function categoryLabel(key: string): string {
-  const known = CATEGORY_LABELS[key.toLowerCase()];
-  if (known) return known;
+  const lower = key.toLowerCase();
+  if (isShopCategory(lower)) return SHOP_CATEGORIES[lower];
   const words = key.replace(/[-_]+/g, " ").trim();
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : "";
 }

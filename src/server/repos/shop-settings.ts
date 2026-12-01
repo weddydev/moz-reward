@@ -1,0 +1,300 @@
+import "server-only";
+import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
+import type { ShopId } from "@/lib/brand";
+import type { LngLat } from "@/lib/geo";
+import type { QuickPick } from "@/lib/requests";
+import type { ClosureInput, HoursInput } from "@/lib/shop-settings";
+import type { UploadVariant } from "@/lib/uploads";
+import type { ShopScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
+import { shopClosures, shopGallery, shopHours, shops, uploads } from "@/server/db/schema";
+import { inShop } from "./_base";
+
+/**
+ * Shop settings reads and writes (P2-05, PRODUCT §14). Every function runs inside the caller's scoped transaction
+ * (`transaction(scope, …)`): RLS and `shops_team_guard` (0046) limit the owner to their own shop's owner-writable
+ * columns. The landing page caches these rows, so the caller (src/server/services/shop-settings.ts) drops the cache
+ * after its commit (shop-landing.test.ts guard).
+ */
+
+const shopId = (scope: ShopScope): ShopId => scope.shopId as ShopId;
+
+export type SettingsShopRow = {
+  shopCode: string;
+  name: string;
+  tradingName: string | null;
+  category: string;
+  description: string | null;
+  phone: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  town: string | null;
+  postcode: string | null;
+  location: LngLat | null;
+  googlePlaceId: string | null;
+  vatNumber: string | null;
+  quickPicks: QuickPick[];
+  logoUrl: string | null;
+  coverUrl: string | null;
+  status: string;
+  notifyRequests: boolean;
+  notifyOwnerApprovals: boolean;
+  notifyFeedback: boolean;
+  weeklyEmail: boolean;
+};
+
+export async function readSettingsShop(
+  scope: ShopScope,
+  tx: Transaction,
+): Promise<SettingsShopRow | null> {
+  const [row] = await tx
+    .select({
+      shopCode: shops.shopCode,
+      name: shops.name,
+      tradingName: shops.tradingName,
+      category: shops.category,
+      description: shops.description,
+      phone: shops.phone,
+      addressLine1: shops.addressLine1,
+      addressLine2: shops.addressLine2,
+      town: shops.town,
+      postcode: shops.postcode,
+      location: shops.location,
+      googlePlaceId: shops.googlePlaceId,
+      vatNumber: shops.vatNumber,
+      quickPicks: shops.quickPicks,
+      logoUrl: shops.logoUrl,
+      coverUrl: shops.coverUrl,
+      status: shops.status,
+      notifyRequests: shops.notifyRequests,
+      notifyOwnerApprovals: shops.notifyOwnerApprovals,
+      notifyFeedback: shops.notifyFeedback,
+      weeklyEmail: shops.weeklyEmail,
+    })
+    .from(shops)
+    .where(eq(shops.id, shopId(scope)));
+  return row ?? null;
+}
+
+export type HoursRowOut = { weekday: number; opens: string; closes: string };
+
+/** "HH:MM" as the editor sends it (Postgres prints `time` as HH:MM:SS; `24:00:00` stays `24:00`). */
+const hhmm = (t: string): string => t.slice(0, 5);
+
+export async function readHours(scope: ShopScope, tx: Transaction): Promise<HoursRowOut[]> {
+  const rows = await tx
+    .select({ weekday: shopHours.weekday, opens: shopHours.opens, closes: shopHours.closes })
+    .from(shopHours)
+    .where(inShop(shopHours.shopId, scope))
+    .orderBy(asc(shopHours.weekday), asc(shopHours.opens));
+  return rows.map((r) => ({ weekday: r.weekday, opens: hhmm(r.opens), closes: hhmm(r.closes) }));
+}
+
+/** Today's and later closures (past ones are history and stay as they were). */
+export async function readUpcomingClosures(
+  scope: ShopScope,
+  today: string,
+  tx: Transaction,
+): Promise<{ date: string; note: string | null }[]> {
+  return tx
+    .select({ date: shopClosures.date, note: shopClosures.note })
+    .from(shopClosures)
+    .where(inShop(shopClosures.shopId, scope, gte(shopClosures.date, today)))
+    .orderBy(asc(shopClosures.date));
+}
+
+export type GalleryRowOut = {
+  id: string;
+  uploadId: string;
+  position: number;
+  variants: UploadVariant[];
+};
+
+export async function readGallery(scope: ShopScope, tx: Transaction): Promise<GalleryRowOut[]> {
+  const rows = await tx
+    .select({
+      id: shopGallery.id,
+      uploadId: shopGallery.uploadId,
+      position: shopGallery.position,
+      variants: uploads.variants,
+    })
+    .from(shopGallery)
+    .innerJoin(uploads, eq(uploads.id, shopGallery.uploadId))
+    .where(inShop(shopGallery.shopId, scope))
+    .orderBy(asc(shopGallery.position));
+  return rows.map((r) => ({ ...r, variants: r.variants ?? [] }));
+}
+
+/** Locks the shop row (settings writes are serialised per shop) and returns its code. */
+export async function lockSettingsShop(
+  scope: ShopScope,
+  tx: Transaction,
+): Promise<{ shopCode: string } | null> {
+  const [row] = await tx
+    .select({ shopCode: shops.shopCode })
+    .from(shops)
+    .where(eq(shops.id, shopId(scope)))
+    .for("update");
+  return row ?? null;
+}
+
+export type ShopSettingsPatch = Partial<{
+  name: string;
+  tradingName: string | null;
+  category: string;
+  description: string | null;
+  phone: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  town: string | null;
+  postcode: string | null;
+  location: LngLat | null;
+  googlePlaceId: string | null;
+  vatNumber: string | null;
+  quickPicks: QuickPick[];
+  notifyRequests: boolean;
+  notifyOwnerApprovals: boolean;
+  notifyFeedback: boolean;
+  weeklyEmail: boolean;
+}>;
+
+export async function updateShopSettings(
+  scope: ShopScope,
+  patch: ShopSettingsPatch,
+  tx: Transaction,
+): Promise<void> {
+  await tx
+    .update(shops)
+    .set(patch)
+    .where(eq(shops.id, shopId(scope)));
+}
+
+/** The week's hours are saved as a whole: every row replaced in one transaction. */
+export async function replaceHours(
+  scope: ShopScope,
+  rows: readonly HoursInput[],
+  tx: Transaction,
+): Promise<void> {
+  await tx.delete(shopHours).where(inShop(shopHours.shopId, scope));
+  if (rows.length === 0) return;
+  await tx.insert(shopHours).values(
+    rows.map((r) => ({
+      shopId: scope.shopId,
+      weekday: r.weekday,
+      opens: r.opens,
+      closes: r.closes,
+    })),
+  );
+}
+
+/** Replaces today's and later closures; past ones are kept. */
+export async function replaceUpcomingClosures(
+  scope: ShopScope,
+  rows: readonly ClosureInput[],
+  today: string,
+  tx: Transaction,
+): Promise<void> {
+  await tx
+    .delete(shopClosures)
+    .where(inShop(shopClosures.shopId, scope, gte(shopClosures.date, today)));
+  if (rows.length === 0) return;
+  await tx
+    .insert(shopClosures)
+    .values(
+      rows.map((r) => ({ shopId: scope.shopId, date: r.date, note: r.note?.trim() || null })),
+    );
+}
+
+/**
+ * Reorders the gallery to `ids` (every current row, each once). Positions swap inside the transaction: the
+ * (shop, position) uniqueness is DEFERRABLE (0044). Returns false when `ids` isn't exactly the current set.
+ */
+export async function reorderGallery(
+  scope: ShopScope,
+  ids: readonly string[],
+  tx: Transaction,
+): Promise<boolean> {
+  await tx.execute(sql`SET CONSTRAINTS shop_gallery_shop_position_uq DEFERRED`);
+  const current = await tx
+    .select({ id: shopGallery.id })
+    .from(shopGallery)
+    .where(inShop(shopGallery.shopId, scope))
+    .for("update");
+  const have = new Set(current.map((r) => r.id));
+  if (
+    ids.length !== have.size ||
+    new Set(ids).size !== ids.length ||
+    ids.some((id) => !have.has(id))
+  )
+    return false;
+  for (const [position, id] of ids.entries()) {
+    await tx
+      .update(shopGallery)
+      .set({ position })
+      .where(inShop(shopGallery.shopId, scope, eq(shopGallery.id, id)));
+  }
+  return true;
+}
+
+/** Removes one gallery photo; returns its upload id (the caller releases it) or null when there's no such row. */
+export async function deleteGalleryRow(
+  scope: ShopScope,
+  id: string,
+  tx: Transaction,
+): Promise<string | null> {
+  const [row] = await tx
+    .delete(shopGallery)
+    .where(inShop(shopGallery.shopId, scope, eq(shopGallery.id, id)))
+    .returning({ uploadId: shopGallery.uploadId });
+  return row?.uploadId ?? null;
+}
+
+/** Clears the live logo or cover (URL and upload together, the only change the guard allows); returns the old upload. */
+export async function clearShopPhoto(
+  scope: ShopScope,
+  which: "logo" | "cover",
+  tx: Transaction,
+): Promise<string | null> {
+  const column = which === "logo" ? shops.logoUploadId : shops.coverUploadId;
+  const [before] = await tx
+    .select({ uploadId: column })
+    .from(shops)
+    .where(eq(shops.id, shopId(scope)))
+    .for("update");
+  if (!before?.uploadId) {
+    // A demo or admin-set URL with no upload behind it is cleared too.
+    await tx
+      .update(shops)
+      .set(which === "logo" ? { logoUrl: null } : { coverUrl: null })
+      .where(eq(shops.id, shopId(scope)));
+    return null;
+  }
+  await tx
+    .update(shops)
+    .set(
+      which === "logo"
+        ? { logoUrl: null, logoUploadId: null }
+        : { coverUrl: null, coverUploadId: null },
+    )
+    .where(eq(shops.id, shopId(scope)));
+  return before.uploadId;
+}
+
+/** A shop photo no longer in use: the sweep deletes its files (the guard checks nothing still points at it). */
+export async function releaseShopUploads(
+  scope: ShopScope,
+  ids: readonly string[],
+  tx: Transaction,
+): Promise<void> {
+  if (ids.length === 0) return;
+  await tx
+    .update(uploads)
+    .set({ releasedAt: sql`now()` })
+    .where(
+      and(
+        eq(uploads.shopId, scope.shopId),
+        inArray(uploads.id, [...ids]),
+        sql`${uploads.releasedAt} IS NULL`,
+      ),
+    );
+}

@@ -131,6 +131,14 @@ export const shops = pgTable(
      * pricePence }]`, at most QUICK_PICKS.max. The shape is checked by the writing action; the CHECK bounds it.
      */
     quickPicks: jsonb().$type<QuickPick[]>().notNull().default([]),
+    /**
+     * P2-05 notification preferences (PRODUCT §14), per shop: which events push to the shop's team (P3-07 sends;
+     * the in-app badge and inbox always show). `weeklyEmail`: the Monday owner email (P3-12, PRODUCT §10).
+     */
+    notifyRequests: boolean().notNull().default(true),
+    notifyOwnerApprovals: boolean().notNull().default(true),
+    notifyFeedback: boolean().notNull().default(true),
+    weeklyEmail: boolean().notNull().default(true),
     ...timestamps(),
   },
   (t) => [
