@@ -32,10 +32,44 @@ export function playwrightVersion(): string {
   return pkg.version;
 }
 
-/** The forwarder module's source plus the call that starts it (C-76), for `node --input-type=module -e`. */
-export function forwarderScript(appPort: number = E2E_PORT): string {
+/**
+ * The local storage port the browser itself talks to (P2-05: presigned PUTs go straight to MinIO, signed for
+ * `localhost:<port>`), from `S3_ENDPOINT` when it is a localhost URL (the local MinIO of
+ * `infra/docker-compose.dev.yml` when the variable isn't loaded, as in a bare `pnpm e2e:linux`); null otherwise.
+ */
+export function storagePort(
+  endpoint: string = process.env.S3_ENDPOINT ?? "http://localhost:9000",
+): number | null {
+  if (!endpoint) return null;
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return null;
+  }
+  if (!["localhost", "127.0.0.1"].includes(url.hostname)) return null;
+  const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
+  return Number.isInteger(port) && port > 0 && port < 65_536 ? port : null;
+}
+
+/**
+ * The forwarder module's source plus the calls that start it (C-76), for `node --input-type=module -e`: the app
+ * port, and the local storage port so a presigned upload from the browser reaches MinIO on the host (KI-125). The
+ * forwarder keeps the Host header, which the upload's signature covers.
+ */
+export function forwarderScript(
+  appPort: number = E2E_PORT,
+  storage: number | null = storagePort(),
+): string {
   const source = readFileSync(new URL("./lib/e2e-forwarder.mjs", import.meta.url), "utf8");
-  return `${source}\nawait startForwarder({ listenPort: ${String(appPort)}, upstreamHost: "host.docker.internal", upstreamPort: ${String(appPort)} });\n`;
+  const ports = storage === null || storage === appPort ? [appPort] : [appPort, storage];
+  const starts = ports
+    .map(
+      (p) =>
+        `await startForwarder({ listenPort: ${String(p)}, upstreamHost: "host.docker.internal", upstreamPort: ${String(p)} });`,
+    )
+    .join("\n");
+  return `${source}\n${starts}\n`;
 }
 
 /** Pure: the container command (forwarder + run-server). Only constants and the pinned version go in. */

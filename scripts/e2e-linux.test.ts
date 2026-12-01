@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { containerArgs, serverListening } from "./e2e-linux";
+import { containerArgs, forwarderScript, serverListening, storagePort } from "./e2e-linux";
 
 describe("[PD-03] pnpm e2e:linux waits for the Playwright server itself, not Docker's port", () => {
   it("[PD-03] not ready while npx is still installing, though Docker already maps the port", () => {
@@ -23,5 +23,24 @@ describe("[PD-03] pnpm e2e:linux waits for the Playwright server itself, not Doc
   it("[PD-03] the container runs the pinned version only", () => {
     expect(containerArgs("1.65.0")).toContain("mcr.microsoft.com/playwright:v1.65.0-noble");
     expect(() => containerArgs("1.65.0; rm -rf /")).toThrow(/unexpected Playwright version/);
+  });
+});
+
+describe("[P2-05] the Linux browsers reach local storage for presigned uploads (KI-125)", () => {
+  it("[P2-05] a localhost S3 endpoint's port is forwarded; anything else is not", () => {
+    expect(storagePort("http://localhost:9000")).toBe(9000);
+    expect(storagePort("http://127.0.0.1:9100")).toBe(9100);
+    expect(storagePort("https://abc.r2.cloudflarestorage.com")).toBeNull();
+    expect(storagePort("not a url")).toBeNull();
+    expect(storagePort("")).toBeNull();
+  });
+
+  it("[P2-05] the container forwards the app port and the storage port", () => {
+    const both = forwarderScript(3100, 9000);
+    expect(both).toContain("listenPort: 3100");
+    expect(both).toContain(
+      'listenPort: 9000, upstreamHost: "host.docker.internal", upstreamPort: 9000',
+    );
+    expect(forwarderScript(3100, null)).not.toContain("listenPort: 9000");
   });
 });

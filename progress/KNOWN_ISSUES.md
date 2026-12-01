@@ -157,6 +157,8 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 **KI-124 · WebKit guard: "requestfailed: POST …/api/customers/export Provisional navigation canceled." although the CSV downloads** — 1 Dec (P2-05, CI 46599750896). WebKit reports the form POST that becomes a download as a failed request; with the page CSP it said "Frame load interrupted", and since the proxy sends the sandboxed `FILE_CSP` on file routes (KI-121) it says "Provisional navigation canceled". Fix: the export test's `guardAllow` takes both wordings for that one request. (`sandbox allow-downloads` was tried and changed nothing: the download already completed.)
 
+**KI-125 · gate:task / `pnpm e2e:linux`: every upload test fails with `requestfailed: PUT http://localhost:9000/… net::ERR_CONNECTION_REFUSED` (status never reaches "Processing…"); host-browser runs and CI pass** — 1 Dec (P2-05 gate). The browsers run in the Linux container, where `localhost:9000` isn't MinIO; the forwarder only carried the app port. Fix: `forwarderScript` also forwards the local storage port from `S3_ENDPOINT` (Host kept, so the presigned signature still matches). Any new port the browser itself must reach needs the same.
+
 ## CSS / build surprises
 
 **KI-30 · An inline `svg` is taller than expected (e.g. 46 vs 52 px)** — Tailwind preflight makes every `svg` `display:block`; set `display:inline; vertical-align:baseline` explicitly (stars, PD-06).
