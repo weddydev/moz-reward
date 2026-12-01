@@ -1374,3 +1374,7 @@ Tests: gate:task P2-02 PASS (unit 2422/0, int 1949/0, E2E 20/0/1; SESSION_LOG 28
 ## 2026-12-01 03:04 UTC — P2-A — P2-03 closed on main
 Done: P2-03 Customers, segments, profile, export landed: `b001d69` (CI 46476607684 green; routeFetch reset retry, KI-112) merged with main's progress commits.
 Tests: gate:task P2-03 PASS (unit 2479/0, int 2155/0, E2E 9/0; 30 Nov 09:05), security-reviewed; CI 46476607684 green.
+
+## 2026-12-01 03:04 UTC — P2-A — P2-04 closed on main
+Done: P2-04 Staff management landed: `9d190a7` (CI 46476608520 green) merged with main's progress commits. C-07 (invite-bound TOTP enrolment), C-25 (new credential revokes sessions), C-119 (can-reveal-phone toggle) closed.
+Tests: gate:task P2-04 PASS (unit 2487/0, int 2336/0, E2E 9/0; 30 Nov 13:40), security-reviewed; CI 46476608520 green.
