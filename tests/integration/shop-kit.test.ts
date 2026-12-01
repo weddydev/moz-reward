@@ -1,8 +1,9 @@
 import { createCanvas } from "@napi-rs/canvas";
 import { and, eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { londonDate } from "@/lib/time";
+import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { mintAdminScope, mintShopScope, publicScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { adminTasks, auditLogs, nfcTags, outbox, shops } from "@/server/db/schema";
@@ -14,7 +15,9 @@ import { renderKitJob } from "@/server/jobs/kit-pdf-job";
 import { withScope } from "@/server/repos/_base";
 import { readKitShop } from "@/server/repos/shops";
 import { limiterRedis } from "@/server/security/rate-limit";
+import { downloadKitFile } from "@/server/services/kit-download";
 import {
+  kitDisplayName,
   kitDownloadUrl,
   kitFileKey,
   noteNfcArrival,
@@ -25,6 +28,12 @@ import {
 import { makeAdmin, makeShop, makeStaff, makeUser } from "@/server/testing/factories";
 import { decodeQr, pdfPageText, renderPdfPage } from "../support/pdf-render";
 import { ensureBucket } from "../support/storage";
+
+// Outside a request: no headers (the route's principal comes from runAsPrincipal) and an empty cookie store.
+vi.mock("next/headers", () => ({
+  headers: () => Promise.resolve(new Headers()),
+  cookies: () => Promise.resolve({ get: () => undefined, set: () => undefined }),
+}));
 
 /**
  * P2-06 QR & NFC kit (PRODUCT §14) against the real database, roles and storage: the owner's replacement request
@@ -440,5 +449,81 @@ describe("[P2-06] kit files: request, render, download", () => {
     const shopB = await readKitShop(w.ownerB);
     const foreign = await privateStorage.get(kitFileKey(shopB ?? w.shopB, "poster"));
     expect(foreign?.body.toString("latin1")).not.toMatch(/\/Subtype \/Image/);
+  });
+});
+
+describe("[P2-06] kit failure paths: storage or Redis down never breaks the page", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("storage unreachable: the files read as being prepared", async () => {
+    const w = await world();
+    vi.spyOn(privateStorage, "exists").mockRejectedValue(new Error("storage down"));
+    expect((await readKitPage(w.owner)).files).toEqual({ poster: "preparing", tent: "preparing" });
+  });
+
+  it("Redis unreachable: prepare asks the worker for nothing (no outbox rows) and still answers", async () => {
+    const w = await world();
+    vi.spyOn(limiterRedis(), "set").mockRejectedValue(new Error("redis down"));
+    expect(await prepareKitFiles(w.owner)).toEqual({ poster: "preparing", tent: "preparing" });
+    expect(
+      await db().select({ id: outbox.id }).from(outbox).where(eq(outbox.scopeShopId, w.shopA.id)),
+    ).toEqual([]);
+  });
+
+  it("Redis unreachable: an nfc arrival writes nothing and doesn't throw", async () => {
+    const w = await world();
+    const tag = await makeTag(w.shopA.id);
+    vi.spyOn(limiterRedis(), "set").mockRejectedValue(new Error("redis down"));
+    await expect(noteNfcArrival(w.shopA.id)).resolves.toBeUndefined();
+    expect(
+      (
+        await db().select({ on: nfcTags.lastArrivalOn }).from(nfcTags).where(eq(nfcTags.id, tag.id))
+      )[0]?.on,
+    ).toBeNull();
+  });
+});
+
+describe("[P2-06] kit download route", () => {
+  const get = (shopId: string, kind: string) =>
+    downloadKitFile(
+      new Request(`http://localhost:3100/api/shops/${shopId}/kit/${kind}`),
+      shopId,
+      kind,
+    );
+
+  it("a malformed shop id or an unknown kind is a 404; a ready file is a 303 to its signed URL; one being prepared goes back to the page", async () => {
+    const w = await world();
+    const principal = await loadPrincipal({
+      userId: w.owner.userId,
+      mfaVerified: true,
+      sessionCreatedAt: new Date(),
+    });
+    expect((await get("not-a-shop", "poster")).status).toBe(404);
+    await runAsPrincipal(principal, async () => {
+      expect((await get(w.shopA.id, "flyer")).status).toBe(404);
+      const preparing = await get(w.shopA.id, "poster");
+      expect(preparing.status).toBe(303);
+      expect(preparing.headers.get("location")).toBe("/dashboard/kit");
+      await renderKitJob({ kind: "poster" }, w.owner);
+      const ready = await get(w.shopA.id, "poster");
+      expect(ready.status).toBe(303);
+      expect(ready.headers.get("location")).toMatch(
+        new RegExp(`/kits/${w.shopA.id}/poster-[0-9a-f]{20}\\.pdf\\?.*X-Amz-Expires=60`),
+      );
+      expect(ready.headers.get("cache-control")).toBe("private, no-store");
+      // The other shop's id: the caller isn't on its team.
+      expect((await get(w.shopB.id, "poster")).status).toBe(403);
+      // Storage failing mid-download is a server error, not a quiet 404.
+      vi.spyOn(privateStorage, "exists").mockRejectedValueOnce(new Error("storage down"));
+      await expect(get(w.shopA.id, "tent")).rejects.toThrow("storage down");
+    });
+  });
+
+  it("the printed name is the trading name when set, else the shop's name", () => {
+    expect(kitDisplayName({ name: "Legal Ltd", tradingName: "Bean There" })).toBe("Bean There");
+    expect(kitDisplayName({ name: "Legal Ltd", tradingName: "  " })).toBe("Legal Ltd");
+    expect(kitDisplayName({ name: "Legal Ltd", tradingName: null })).toBe("Legal Ltd");
   });
 });
