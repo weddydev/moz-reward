@@ -105,7 +105,7 @@ export function HoursCard({
               {d.windows.map((w, i) => (
                 <div key={i} className="flex flex-wrap items-start gap-3">
                   <TextField
-                    className="w-32"
+                    className="grow basis-44 sm:max-w-52"
                     type="time"
                     label={`${label} opens`}
                     value={w.opens}
@@ -114,7 +114,7 @@ export function HoursCard({
                     }}
                   />
                   <TextField
-                    className="w-32"
+                    className="grow basis-44 sm:max-w-52"
                     type="time"
                     label={`${label} closes`}
                     value={w.closes}
@@ -124,7 +124,7 @@ export function HoursCard({
                     }}
                   />
                   <IconButton
-                    className="mt-7"
+                    className="mt-0.5"
                     icon={Trash2}
                     label={`Remove ${label} opening time ${String(i + 1)}`}
                     onClick={() => {

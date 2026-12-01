@@ -279,11 +279,37 @@ describe("[P2-05] Settings cards: client checks before the server", () => {
     );
     await click(screen.getByTestId("settings-postcode-find"));
     expect(screen.getByTestId("settings-postcode-note")).toHaveTextContent(
-      "We can't look up postcodes right now. Place the pin on the map instead.",
+      "We can't look up postcodes right now. You can still move the pin on the map.",
     );
     fireEvent.keyDown(screen.getByTestId("settings-pin-map"), { key: "ArrowDown" });
     await click(screen.getByTestId("settings-location-save"));
     const pin = (actions.saveLocationAction.mock.calls[0]?.[0] as { pin: typeof CENTRE }).pin;
     expect(pin.lat).toBeLessThan(CENTRE.lat);
+  });
+
+  it("[P2-05] location: postcodes.io down on first set-up (no pin, no map) asks for a retry, never points at a map", async () => {
+    actions.findPostcodeAction.mockResolvedValue({ ok: true, data: { kind: "unavailable" } });
+    render(
+      <LocationCard
+        shopId={SHOP}
+        initial={{
+          addressLine1: "",
+          addressLine2: "",
+          town: "",
+          postcode: "NW1 7JR",
+          location: null,
+        }}
+      />,
+    );
+    await click(screen.getByTestId("settings-postcode-find"));
+    expect(screen.getByTestId("settings-postcode-note")).toHaveTextContent(
+      "We can't look up postcodes right now. Try again in a few minutes.",
+    );
+    expect(screen.queryByTestId("settings-pin-map")).toBeNull();
+    actions.findPostcodeAction.mockResolvedValue({ ok: true, data: { kind: "not_found" } });
+    await click(screen.getByTestId("settings-postcode-find"));
+    expect(screen.getByTestId("settings-postcode-note")).toHaveTextContent(
+      "We couldn't find that postcode. Check it and try again.",
+    );
   });
 });

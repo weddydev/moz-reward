@@ -91,9 +91,9 @@ export function QuickPicksCard({
       ) : (
         <ul className="flex flex-col gap-3" data-testid="settings-quick-pick-list">
           {rows.map((r, i) => (
-            <li key={r.key} className="flex items-start gap-3">
+            <li key={r.key} className="flex flex-wrap items-start gap-3 sm:flex-nowrap">
               <TextField
-                className="min-w-0 flex-1"
+                className="w-full sm:w-auto sm:min-w-0 sm:flex-1"
                 label={`Item ${String(i + 1)}`}
                 value={r.label}
                 maxLength={QUICK_PICKS.labelMax}
@@ -102,7 +102,7 @@ export function QuickPicksCard({
                 }}
               />
               <TextField
-                className="w-28 shrink-0"
+                className="w-32 shrink-0"
                 label="Price (£)"
                 inputMode="decimal"
                 value={r.price}
@@ -114,7 +114,7 @@ export function QuickPicksCard({
                 }}
               />
               <IconButton
-                className="mt-7"
+                className="mt-0.5"
                 label={`Remove item ${String(i + 1)}`}
                 icon={Trash2}
                 onClick={() => {

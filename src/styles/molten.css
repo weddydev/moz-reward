@@ -3351,3 +3351,13 @@ html:root.rm .m-cover > .m-cover-back {
   top: 2px;
   left: calc(50% + 6px);
 }
+
+/* P2-05 Settings pin map: the pin lifts a little while the map moves under it (quiet tier, DESIGN §7.1). */
+.m-pin-lift {
+  transition: transform 150ms var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-pin-lift {
+    transition: none;
+  }
+}

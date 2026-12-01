@@ -149,12 +149,15 @@ export function PinMap({
           ))}
         </div>
         {/* The pin's point sits on the centre; it lifts a little while the map moves under it. */}
+        {/* Inline transform and a molten.css class, not Tailwind's translate/duration utilities: those register
+            --tw-* properties on every element (check:bundle, REGISTERED_PROPERTIES). */}
         <span
-          className="text-gold-deep pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-full drop-shadow-md"
+          className="text-gold-deep pointer-events-none absolute top-1/2 left-1/2 drop-shadow-md"
+          style={{ transform: "translate(-50%, -100%)" }}
           aria-hidden="true"
         >
           <span
-            className="block motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out"
+            className="m-pin-lift block"
             style={{ transform: dragging ? "translateY(-6px)" : undefined }}
           >
             <Icon icon={MapPin} size={32} />

@@ -302,7 +302,7 @@ function Thumb({
     shape === "logo"
       ? "size-24 rounded-full"
       : shape === "cover"
-        ? "aspect-video w-full rounded-xl"
+        ? "aspect-video w-full max-w-md rounded-xl"
         : "aspect-[4/3] w-full rounded-xl";
   return (
     <div className={`bg-surface-2 border-line relative overflow-hidden border ${box}`}>

@@ -1,0 +1,267 @@
+import path from "node:path";
+import { expect, test, testApiHeaders } from "./support/test";
+import type { Page } from "@playwright/test";
+
+/**
+ * P2-05 (production build): the owner's Settings page. Each card saves on its own and the values survive a reload;
+ * the postcode lookup (fixture provider) places the pin, and with postcodes.io down the saved pin stays movable;
+ * the VAT number is checked inline with nothing saved. Photos go through the hardened pipeline from the browser:
+ * crop → presigned PUT to storage → submit → the image job (`/api/test/process-uploads`: the real job, run
+ * in-process since E2E has no worker) → the CDN copy shows. OSM tiles are routed to a local PNG, so the map never
+ * reaches the network. Staff get the 403 page. Screenshots at 320, 390 and 1440 (.artifacts/screens/P2-05).
+ */
+
+const PHOTO = path.join(__dirname, "fixtures", "shop-cover.jpg");
+/** A 1×1 grey PNG stands in for every OSM tile. */
+const TILE = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWN48eQOAAVgAqmDUDTiAAAAAElFTkSuQmCC",
+  "base64",
+);
+const DAY = 24 * 60 * 60 * 1000;
+
+/** The toast stack; the Settings "Notifications" card is a region too, but named by its heading, not a label. */
+const toasts = (page: Page) => page.locator('[aria-label="Notifications"]');
+
+async function routeTiles(page: Page): Promise<string[]> {
+  const asked: string[] = [];
+  await page.route("https://tile.openstreetmap.org/**", async (route) => {
+    asked.push(route.request().url());
+    await route.fulfill({ status: 200, contentType: "image/png", body: TILE });
+  });
+  return asked;
+}
+
+/** Owner screens at 320, 390 and 1440 (CLAUDE.md §4 "Screenshots"). */
+async function shootWidths(
+  page: Page,
+  shoot: (name: string, opts?: { fullPage?: boolean }) => Promise<string>,
+  name: string,
+  opts?: { fullPage?: boolean },
+): Promise<void> {
+  const before = page.viewportSize();
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await shoot(`${name}-${String(width)}`, opts);
+  }
+  if (before) await page.setViewportSize(before);
+}
+
+async function processUploads(page: Page, shopId: string): Promise<void> {
+  // "Processing…" shows as the PUT finishes, a moment before the submit lands: ask until the job finds it.
+  let results: { status: string; reason?: string }[] = [];
+  await expect
+    .poll(async () => {
+      const res = await page.request.post("/api/test/process-uploads", {
+        data: { shopId },
+        headers: testApiHeaders(),
+      });
+      expect(res.ok(), "process uploads").toBe(true);
+      ({ results } = (await res.json()) as { results: typeof results });
+      return results.length;
+    })
+    .toBeGreaterThan(0);
+  expect(results, "every upload processed").toEqual(
+    results.map(() => expect.objectContaining({ status: "ready" })),
+  );
+}
+
+/** The image a slot shows has loaded from the CDN origin (a broken image has no natural width). */
+async function expectLoaded(page: Page, testId: string): Promise<void> {
+  const img = page.getByTestId(testId).locator("img").first();
+  await expect(img).toBeVisible();
+  await expect
+    .poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+    .toBe(true);
+}
+
+test.describe("[P2-05] shop settings", () => {
+  test("owner: every card saves on its own and survives a reload; postcode pin; VAT checked inline", async ({
+    page,
+    signInAs,
+    shoot,
+    browserName,
+    isMobile,
+  }) => {
+    test.slow(browserName === "webkit" || isMobile, "full-page phone shots; CPU-rendered WebKit");
+    const tiles = await routeTiles(page);
+    await signInAs("owner");
+    await page.goto("/dashboard/settings");
+    await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+    for (const title of [
+      "Profile",
+      "Photos",
+      "Location",
+      "Opening hours",
+      "Special closures",
+      "Quick picks",
+      "Business details",
+      "Notifications",
+      "This device",
+      "Plan",
+    ]) {
+      await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
+    }
+    await shootWidths(page, shoot, "settings-empty");
+
+    // Profile.
+    await page.getByLabel("Trading name").fill("Brew and Bloom");
+    await page.getByLabel("Description").fill("Small-batch coffee and fresh flowers.");
+    await page.getByTestId("settings-profile-save").click();
+    await expect(toasts(page).getByText("Profile saved.")).toBeVisible();
+
+    // Location: the postcode places the pin on the (routed) map, with OSM's attribution.
+    await page.getByLabel("Address line 1").fill("12 Camden High Street");
+    await page.getByLabel("Town or city").fill("London");
+    await page.getByTestId("settings-postcode").fill("nw17jr");
+    await page.getByTestId("settings-postcode-find").click();
+    await expect(page.getByTestId("settings-postcode")).toHaveValue("NW1 7JR");
+    await expect(page.getByTestId("settings-pin-map")).toBeVisible();
+    await expect(page.getByTestId("pin-map-attribution")).toHaveText(
+      "© OpenStreetMap contributors",
+    );
+    expect(tiles.length, "tiles asked for").toBeGreaterThan(0);
+    await page.getByTestId("settings-location-save").click();
+    await expect(toasts(page).getByText("Location saved.")).toBeVisible();
+    // postcodes.io down: the saved pin is still there to move.
+    await page.getByTestId("settings-postcode").fill("ZZ1 1ZZ");
+    await page.getByTestId("settings-postcode-find").click();
+    await expect(page.getByTestId("settings-postcode-note")).toHaveText(
+      "We can't look up postcodes right now. You can still move the pin on the map.",
+    );
+    await expect(page.getByTestId("settings-pin-map")).toBeVisible();
+    await page.getByTestId("settings-postcode").fill("NW1 7JR");
+
+    // Hours: Monday 09:00 to 01:00 (past midnight), copied to Tue–Fri; the weekend stays closed.
+    await page.getByRole("button", { name: "Add an opening time on Monday" }).click();
+    await page.getByLabel("Monday opens").fill("09:00");
+    await page.getByLabel("Monday closes").fill("01:00");
+    await expect(
+      page.getByTestId("settings-hours-day-1").getByText("Next day", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Copy Monday to Tue–Fri" }).click();
+    await expect(page.getByLabel("Friday closes")).toHaveValue("01:00");
+    await page.getByTestId("settings-hours-save").click();
+    await expect(toasts(page).getByText("Opening hours saved.")).toBeVisible();
+
+    // A closure a month ahead.
+    const closure = new Date(Date.now() + 30 * DAY).toISOString().slice(0, 10);
+    await page.getByTestId("settings-closure-date").fill(closure);
+    await page.getByTestId("settings-closure-note").fill("Staff training");
+    await page.getByTestId("settings-closure-add").click();
+    await expect(page.getByTestId("settings-closure-list")).toContainText("Staff training");
+    await page.getByTestId("settings-closures-save").click();
+    await expect(toasts(page).getByText("Closures saved.")).toBeVisible();
+
+    // Quick picks.
+    await page.getByTestId("settings-quick-pick-add").click();
+    await page.getByLabel("Item 1", { exact: true }).fill("Flat white");
+    await page.getByLabel("Price (£)").fill("3.20");
+    await page.getByTestId("settings-quick-picks-save").click();
+    await expect(toasts(page).getByText("Quick picks saved.")).toBeVisible();
+
+    // Business details: a bad VAT number is refused inline and nothing saves; a valid one saves.
+    const vat = page.getByLabel("VAT number");
+    await vat.fill("GB123456788");
+    await page.getByTestId("settings-business-save").click();
+    await expect(
+      page.getByText("That isn't a valid UK VAT number. It looks like GB123456789."),
+    ).toBeVisible();
+    await expect(toasts(page).getByText("Business details saved.")).toHaveCount(0);
+    await vat.fill("GB 980 7806 84");
+    await page.getByTestId("settings-business-save").click();
+    await expect(toasts(page).getByText("Business details saved.")).toBeVisible();
+
+    // Notifications: the weekly email off.
+    await page.getByRole("switch", { name: "Weekly email" }).click();
+    await page.getByTestId("settings-notifications-save").click();
+    await expect(toasts(page).getByText("Notifications saved.")).toBeVisible();
+
+    // Everything is still there after a reload.
+    await page.reload();
+    await expect(page.getByLabel("Trading name")).toHaveValue("Brew and Bloom");
+    await expect(page.getByTestId("settings-postcode")).toHaveValue("NW1 7JR");
+    await expect(page.getByTestId("settings-pin-map")).toBeVisible();
+    await expect(page.getByLabel("Thursday closes")).toHaveValue("01:00");
+    await expect(
+      page.getByTestId("settings-hours-day-6").getByTestId("settings-hours-summary"),
+    ).toHaveText("Closed");
+    await expect(page.getByTestId("settings-closure-list")).toContainText("Staff training");
+    await expect(page.getByLabel("Item 1", { exact: true })).toHaveValue("Flat white");
+    await expect(vat).toHaveValue("GB980780684");
+    await expect(page.getByRole("switch", { name: "Weekly email" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    await shootWidths(page, shoot, "settings-filled");
+    // The switches' coins are 3D layers: shot in view as well (a full-page capture can drop them off-screen).
+    await page.getByTestId("settings-notifications").scrollIntoViewIfNeeded();
+    await shoot("settings-notifications-in-view", { fullPage: false });
+  });
+
+  test("owner: logo and a gallery photo go through crop → presigned upload → image job → CDN", async ({
+    page,
+    signInAs,
+    shoot,
+    browserName,
+    isMobile,
+  }) => {
+    test.slow(
+      browserName === "webkit" || isMobile,
+      "image decode + canvas crop; CPU-rendered WebKit",
+    );
+    const owner = await signInAs("owner");
+    if (!owner.shopId) throw new Error("owner without a shop");
+    const shopId = owner.shopId;
+    await page.goto("/dashboard/settings");
+
+    // Logo: the chooser opens the cropper (a circle for the logo).
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByTestId("settings-logo-change").click();
+    await (await chooser).setFiles(PHOTO);
+    const dialog = page.getByRole("dialog", { name: "Crop your logo" });
+    await expect(dialog).toBeVisible();
+    await expect(page.getByTestId("cropper-use")).toBeEnabled();
+    await shootWidths(page, shoot, "settings-cropper-logo", { fullPage: false });
+    // The frame moves with the keyboard (arrow keys pan, + zooms).
+    await page.getByTestId("cropper-frame").focus();
+    await page.keyboard.press("+");
+    await page.keyboard.press("ArrowLeft");
+    await page.getByTestId("cropper-use").click();
+    await expect(dialog).toBeHidden();
+    // Uploaded to storage straight from the browser; the page waits for the image job.
+    await expect(page.getByTestId("settings-logo").getByRole("status")).toHaveText("Processing…");
+    await processUploads(page, shopId);
+    await expect(toasts(page).getByText("Photo updated.")).toBeVisible();
+    await expectLoaded(page, "settings-logo");
+    await expect(page.getByRole("button", { name: "Change logo" })).toBeVisible();
+
+    // A gallery photo.
+    const galleryChooser = page.waitForEvent("filechooser");
+    await page.getByTestId("settings-gallery-add").click();
+    await (await galleryChooser).setFiles(PHOTO);
+    await expect(page.getByRole("dialog", { name: "Crop your photo" })).toBeVisible();
+    await page.getByTestId("cropper-use").click();
+    await expect(page.getByTestId("settings-gallery-count")).toHaveText("0 of 6 photos");
+    await expect(page.getByText("Processing…")).toBeVisible();
+    await processUploads(page, shopId);
+    await expect(toasts(page).getByText("Photo added.")).toBeVisible();
+    await expect(page.getByTestId("settings-gallery-count")).toHaveText("1 of 6 photos");
+    await expectLoaded(page, "settings-gallery-item");
+    await shootWidths(page, shoot, "settings-photos");
+  });
+
+  test("staff get the 403 page and no Settings nav item", async ({ page, signInAs, shoot }) => {
+    const owner = await signInAs("owner");
+    await page.context().clearCookies();
+    if (!owner.shopId) throw new Error("owner without a shop");
+    await signInAs("staff", { shopId: owner.shopId });
+    await page.goto("/dashboard");
+    await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
+    const res = await page.goto("/dashboard/settings");
+    expect(res?.status()).toBe(403);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "You don't have access to this page" }),
+    ).toBeVisible();
+    await shoot("settings-staff-403");
+  });
+});
