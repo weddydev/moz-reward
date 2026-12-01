@@ -6,6 +6,7 @@ import { currentPrincipal } from "@/server/authz/principal";
 import { isAppError } from "@/server/errors";
 import { privateStorage } from "@/server/integrations/storage";
 import { readTeamReceiptPhoto, type UploadRecord } from "@/server/repos/uploads";
+import { FILE_CSP } from "@/server/security/headers";
 import { ipLimit, limit, tooManyRequests, userKey } from "@/server/security/rate-limit";
 import { clientIp } from "@/server/security/request";
 import { DOWNLOAD_LIMITS, errorResponse } from "./receipt-download";
@@ -92,7 +93,7 @@ export async function downloadReceiptPhoto(
         Vary: "Accept",
         "X-Content-Type-Options": "nosniff",
         "Cross-Origin-Resource-Policy": "same-origin",
-        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Content-Security-Policy": FILE_CSP,
       },
     });
   } catch (err) {

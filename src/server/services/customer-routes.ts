@@ -7,6 +7,7 @@ import { currentPrincipal } from "@/server/authz/principal";
 import { env } from "@/server/env";
 import { AppError, isAppError } from "@/server/errors";
 import { log } from "@/server/log";
+import { FILE_CSP } from "@/server/security/headers";
 import { ipLimit, limitOrThrow, userKey } from "@/server/security/rate-limit";
 import { assertSameOrigin, clientIp } from "@/server/security/request";
 import { downloadCustomerExport } from "./customer-export";
@@ -99,7 +100,7 @@ export async function downloadExportRoute(request: Request): Promise<Response> {
         "Content-Length": String(file.body.length),
         "X-Content-Type-Options": "nosniff",
         "Cross-Origin-Resource-Policy": "same-origin",
-        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Content-Security-Policy": FILE_CSP,
         ...NO_STORE,
       },
     });

@@ -16,6 +16,7 @@ import {
   type ReceiptFile,
   receiptPdfKey,
 } from "@/server/repos/receipts";
+import { FILE_CSP } from "@/server/security/headers";
 import {
   ipLimit,
   limit,
@@ -92,7 +93,7 @@ export function pdfResponse(number: number, body: Buffer): Response {
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "Cross-Origin-Resource-Policy": "same-origin",
-      "Content-Security-Policy": "default-src 'none'; sandbox",
+      "Content-Security-Policy": FILE_CSP,
     },
   });
 }
