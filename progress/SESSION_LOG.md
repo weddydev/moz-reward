@@ -1427,3 +1427,9 @@ Commits: 5af9f72 a1fda1a 37ac0cb 8e695ea (wip/P2-07)
 Tests: gate:task P2-07 PASS on 37ac0cb (unit 2667, int 2702, E2E 9/9 Linux Chromium); scale test all < 100 ms; screenshots 320/390/1440 inspected.
 Left off: read CI on wip/P2-07 8e695ea; after ~18:50 UTC KI-118 override → land P2-05 → P2-06 → P2-07; then the P2-A close.
 Notes: Tailwind translate utilities register --tw-translate-* (check:bundle fails): use an inline transform.
+
+## 2026-12-01 16:45 — P2-A — checkpoint: P2-07 CI fixes; MEDIUM batch started on wip/P2-A-close
+Commits: d66d76d (wip/P2-07), 6ea2988 (wip/P2-A-close, on top of P2-07)
+Tests: full test:coverage 5370 passed, thresholds met (services branches were 89.66% on CI 46656087379); analytics int 10/10; uploads int + env unit 42/42; deployed-env specs 48/48.
+Left off: read CI on both branches; after ~18:50 UTC KI-118 → land P2-05 → P2-06 → P2-07; then finish C-125..C-128 on wip/P2-A-close.
+Notes: a GET link that ends in a download trips WebKit's guard too (KI-124 extended): every download route goes into FILE_ROUTES. C: drive was 97% full (Windows Temp 16 GB); freed to 23 GB.
