@@ -25,6 +25,14 @@ export function publicImageUrl(key: string): string {
   return `${publicImageBase()}/${key}`;
 }
 
+/** P2-06: the storage key behind a public image URL of ours (the inverse of publicImageUrl), or null. */
+export function publicImageKey(url: string): string | null {
+  const base = `${publicImageBase()}/`;
+  if (!url.startsWith(base)) return null;
+  const key = url.slice(base.length);
+  return /^public\/[A-Za-z0-9._\-/]+$/.test(key) && !key.includes("..") ? key : null;
+}
+
 /**
  * The variant to show at about `minWidth` CSS-pixel width: the smallest WebP at least that wide (every browser we
  * support decodes WebP), else the largest WebP, else any variant; null with none.

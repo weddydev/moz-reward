@@ -6,9 +6,18 @@
  */
 import "server-only";
 import { parentPort, workerData } from "node:worker_threads";
-import { ImageRejected, processImage, type ImagePurpose, type UploadContentType } from "./process";
+import {
+  ImageRejected,
+  type ImagePurpose,
+  printPng,
+  processImage,
+  type UploadContentType,
+} from "./process";
 
-export type ThreadInput = { bytes: Uint8Array; declared: UploadContentType; purpose: ImagePurpose };
+/** An upload through the pipeline (P2-05), or a stored logo to a print PNG (P2-06, `op: "print-png"`). */
+export type ThreadInput =
+  | { op?: "variants"; bytes: Uint8Array; declared: UploadContentType; purpose: ImagePurpose }
+  | { op: "print-png"; bytes: Uint8Array };
 export type ThreadVariant = {
   format: "avif" | "webp";
   width: number;
@@ -18,6 +27,7 @@ export type ThreadVariant = {
 };
 export type ThreadOutput =
   | { ok: true; variants: ThreadVariant[] }
+  | { ok: true; png: Uint8Array }
   | { ok: false; rejected: ImageRejected["reason"] }
   | { ok: false; error: string };
 
@@ -26,12 +36,17 @@ async function main(): Promise<void> {
   if (!port) return;
   const input = workerData as ThreadInput;
   let out: ThreadOutput;
+  const bytes = Buffer.from(input.bytes.buffer, input.bytes.byteOffset, input.bytes.byteLength);
   try {
-    const { variants } = await processImage(
-      Buffer.from(input.bytes.buffer, input.bytes.byteOffset, input.bytes.byteLength),
-      input.declared,
-      input.purpose,
-    );
+    if (input.op === "print-png") {
+      const png = await printPng(bytes);
+      port.postMessage({
+        ok: true,
+        png: new Uint8Array(png.buffer, png.byteOffset, png.byteLength),
+      } satisfies ThreadOutput);
+      return;
+    }
+    const { variants } = await processImage(bytes, input.declared, input.purpose);
     out = {
       ok: true,
       variants: variants.map((v) => ({

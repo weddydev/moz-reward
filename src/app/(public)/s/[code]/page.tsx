@@ -2,7 +2,7 @@ import { Store } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import {
   GildedGate,
   GildedGateMorph,
@@ -23,6 +23,7 @@ import { env } from "@/server/env";
 import { isOwnMember } from "@/server/repos/memberships";
 import { ownMemberId } from "@/server/repos/profiles";
 import type { ShopLandingData } from "@/server/repos/shops";
+import { noteNfcArrival } from "@/server/services/shop-kit";
 import { loadShopLanding } from "@/server/services/shop-landing";
 import type { Metadata } from "next";
 
@@ -122,6 +123,11 @@ export default async function ShopLandingPage({
   }
 
   const query = await searchParams;
+  // P2-06: a visit from the counter's NFC tag stamps the tag's "last arrival" date, after the response.
+  if (query.src === "nfc") {
+    const shopId = data.shop.id;
+    after(() => noteNfcArrival(shopId));
+  }
   const visitor = await visitorState(data.shop.id);
   const shopPage = `/shops/${data.shop.id}`;
   // Back from sign-in (`returnTo=/s/{code}?join=1`) as an existing member: straight to the shop page.

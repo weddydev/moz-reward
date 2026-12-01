@@ -232,3 +232,28 @@ export async function processImage(
   }
   return { variants };
 }
+
+/** The print kit's logo side in pixels (P2-06): about 600 dpi at the poster's 22 mm mark. */
+export const PRINT_LOGO_PX = 512;
+
+/**
+ * P2-06: the shop's logo as a square PNG for the QR & NFC kit PDFs (pdfkit draws only PNG and JPEG). The input is
+ * a stored logo (a WebP this pipeline encoded, or a demo shop's PNG/JPEG/WebP), still decoded with the same
+ * guards as an upload: size, magic bytes, header dimensions, one frame, a full decode before encoding.
+ */
+export async function printPng(buf: Buffer, side = PRINT_LOGO_PX): Promise<Buffer> {
+  if (buf.length === 0) throw new ImageRejected("empty");
+  if (buf.length > MAX_UPLOAD_BYTES) throw new ImageRejected("too_large");
+  const actual = sniffImageType(buf);
+  if (!actual || actual === "image/heic") throw new ImageRejected("type_mismatch");
+  if (actual === "image/png" && pngIsAnimated(buf)) throw new ImageRejected("animated");
+  const base = await decodeRaster(buf, actual);
+  const { width, height } = await base.metadata();
+  const size = Math.min(side, width, height);
+  return base
+    .timeout({ seconds: SHARP_TIMEOUT_S })
+    .resize({ width: size, height: size, fit: "cover", position: "centre" })
+    .flatten({ background: "#ffffff" })
+    .png({ compressionLevel: 9 })
+    .toBuffer();
+}

@@ -21,6 +21,10 @@ export interface StorageProvider {
   delete(key: string): Promise<void>;
   /** Deletes every object under `prefix` (which must end in `/`); returns how many were deleted. */
   deletePrefix(prefix: string): Promise<number>;
+  /** P2-06: whether an object exists (HEAD; no body read). */
+  exists(key: string): Promise<boolean>;
+  /** P2-06: the keys under `prefix` (which must end in `/`), at most `max`. */
+  list(prefix: string, max?: number): Promise<string[]>;
 }
 
 const TIMEOUT_MS = 15_000;
@@ -124,6 +128,30 @@ function provider(which: "public" | "private"): StorageProvider {
       } while (token);
       return deleted;
     },
+    async exists(key) {
+      assertKey(key);
+      const { client, bucket } = s3(which);
+      try {
+        await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }), {
+          abortSignal: signal(),
+        });
+        return true;
+      } catch (err) {
+        if (err instanceof NotFound || err instanceof NoSuchKey) return false;
+        if (err instanceof S3ServiceException && err.$metadata.httpStatusCode === 404) return false;
+        throw err;
+      }
+    },
+    async list(prefix, max = 100) {
+      assertKey(prefix);
+      if (!prefix.endsWith("/")) throw new Error(`list needs a folder: ${prefix}`);
+      const { client, bucket } = s3(which);
+      const page = await client.send(
+        new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, MaxKeys: max }),
+        { abortSignal: signal() },
+      );
+      return (page.Contents ?? []).flatMap((o) => (o.Key?.startsWith(prefix) ? [o.Key] : []));
+    },
   };
 }
 
@@ -135,6 +163,39 @@ export const storage: StorageProvider = provider("public");
  * gets a public domain; env refuses it being the same bucket as `storage`.
  */
 export const privateStorage: StorageProvider = provider("private");
+
+// ---------------------------------------------------------------- kit downloads (P2-06)
+
+/** The kit files' keys in the private bucket: `kits/<shopId>/<poster|tent>-<hash>.pdf` (shop-kit.ts). */
+export const KIT_KEY = /^kits\/[0-9a-f-]{36}\/(?:poster|tent)-[0-9a-f]{20}\.pdf$/;
+/** How long a kit download link works: long enough for the browser to follow the redirect, no more. */
+export const KIT_DOWNLOAD_EXPIRES_S = 60;
+
+/**
+ * P2-06: a short-lived presigned GET for one kit PDF in the private bucket, served as an attachment that nobody
+ * caches. Only kit keys: receipts and exports are streamed by the app after their own checks, never presigned.
+ * The caller has already authorised the shop the key belongs to.
+ */
+export async function presignKitDownload(
+  key: string,
+  fileName: string,
+  expiresIn = KIT_DOWNLOAD_EXPIRES_S,
+): Promise<string> {
+  if (!KIT_KEY.test(key)) throw new Error(`not a kit key: ${key}`);
+  if (!/^[a-z0-9-]+\.pdf$/.test(fileName)) throw new Error(`bad kit file name: ${fileName}`);
+  const { client, bucket } = s3("private");
+  return getSignedUrl(
+    client,
+    new GetObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      ResponseContentType: "application/pdf",
+      ResponseContentDisposition: `attachment; filename="${fileName}"`,
+      ResponseCacheControl: "private, no-store",
+    }),
+    { expiresIn },
+  );
+}
 
 // ---------------------------------------------------------------- incoming uploads (P2-05)
 

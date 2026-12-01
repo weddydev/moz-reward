@@ -17,7 +17,8 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { id, timestamps } from "./_columns";
+import { id, timestamps, tz } from "./_columns";
+import { users } from "./auth";
 import { shops, uploads } from "./core";
 
 /** One opening window. `closes <= opens` runs past midnight; `24:00` is the end of the day. */
@@ -110,6 +111,12 @@ export const nfcTags = pgTable(
     tagUid: text().notNull(),
     status: nfcTagStatus().notNull().default("active"),
     replacedBy: uuid().references((): AnyPgColumn => nfcTags.id, { onDelete: "restrict" }),
+    /**
+     * P2-06: the UK date of the last landing that arrived with `src=nfc` while this tag was current (every tag
+     * of a shop carries the same URL, so it is the shop's date stamped on its current tags). Written only by
+     * `record_nfc_arrival()` (drizzle/0048), at most once per shop per day.
+     */
+    lastArrivalOn: date({ mode: "string" }),
     ...timestamps(),
   },
   (t) => [
@@ -125,5 +132,48 @@ export const nfcTags = pgTable(
       sql`(${t.status} = 'replaced') = (${t.replacedBy} IS NOT NULL)`,
     ),
     check("nfc_tags_not_self", sql`${t.replacedBy} <> ${t.id}`),
+  ],
+);
+
+/** P2-06: work the platform team picks up. One kind so far; P2-14's QR & NFC page lists and closes them. */
+export const adminTaskKind = pgEnum("admin_task_kind", ["nfc_replacement"]);
+export const adminTaskStatus = pgEnum("admin_task_status", ["open", "done", "cancelled"]);
+
+/**
+ * P2-06 (PRODUCT §14 "request replacement"): an owner's request for a new NFC tag. At most one open task per
+ * tag (`admin_tasks_open_tag_uq`): a second request finds the open one. The guard trigger (drizzle/0048) keeps a
+ * request on one of its own shop's current tags and lets a request only open, and an admin only close, a task.
+ */
+export const adminTasks = pgTable(
+  "admin_tasks",
+  {
+    id: id(),
+    kind: adminTaskKind().notNull(),
+    status: adminTaskStatus().notNull().default("open"),
+    shopId: uuid()
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    nfcTagId: uuid().references(() => nfcTags.id, { onDelete: "cascade" }),
+    requestedBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    closedAt: tz(),
+    closedBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("admin_tasks_open_tag_uq")
+      .on(t.nfcTagId)
+      .where(sql`${t.status} = 'open' AND ${t.kind} = 'nfc_replacement'`),
+    index("admin_tasks_open_idx")
+      .on(t.createdAt)
+      .where(sql`${t.status} = 'open'`),
+    index("admin_tasks_shop_id_idx").on(t.shopId),
+    index("admin_tasks_nfc_tag_id_idx").on(t.nfcTagId),
+    index("admin_tasks_requested_by_idx").on(t.requestedBy),
+    index("admin_tasks_closed_by_idx").on(t.closedBy),
+    check(
+      "admin_tasks_nfc_has_tag",
+      sql`${t.kind} <> 'nfc_replacement' OR ${t.nfcTagId} IS NOT NULL`,
+    ),
+    check("admin_tasks_closed_iff_not_open", sql`(${t.status} = 'open') = (${t.closedAt} IS NULL)`),
   ],
 );

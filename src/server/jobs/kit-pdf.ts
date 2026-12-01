@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
+import type { KitKind } from "@/lib/kit";
 import { QR_ERROR_CORRECTION, QR_QUIET_ZONE } from "@/server/services/shop-qr";
 
 /**
@@ -19,7 +20,7 @@ import { QR_ERROR_CORRECTION, QR_QUIET_ZONE } from "@/server/services/shop-qr";
  * 3 mm bleed leaves no slug for them (the TrimBox tells the printer where to cut).
  */
 
-export type KitKind = "poster" | "tent";
+export type { KitKind };
 
 export type KitInput = {
   kind: KitKind;
@@ -36,10 +37,6 @@ export type KitInput = {
 
 export const KIT_HEADLINE = "Tap or scan to collect gold";
 export const KIT_SUBLINE = "Hold your phone to the tag, or point your camera at the code.";
-export const KIT_FILENAMES: Record<KitKind, string> = {
-  poster: "poster-a5.pdf",
-  tent: "table-tent-a5.pdf",
-};
 
 const MM = 72 / 25.4;
 export const BLEED_MM = 3;

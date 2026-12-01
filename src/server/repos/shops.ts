@@ -298,3 +298,36 @@ export async function findJoinableShopCode(
   );
   return row && JOINABLE.has(row.status) ? row.shopCode : null;
 }
+
+/**
+ * P2-06: what the QR & NFC kit prints, for the scoped shop's active team only. Active shops are publicly
+ * readable, so membership is checked here too (`app_in_shop()`): a job left behind by a removed team member reads
+ * nothing.
+ */
+export type KitShop = {
+  id: string;
+  shopCode: string;
+  name: string;
+  tradingName: string | null;
+  logoUrl: string | null;
+};
+
+export async function readKitShop(scope: ShopScope, tx?: Transaction): Promise<KitShop | null> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({
+          id: shops.id,
+          shopCode: shops.shopCode,
+          name: shops.name,
+          tradingName: shops.tradingName,
+          logoUrl: shops.logoUrl,
+        })
+        .from(shops)
+        .where(and(inShop(shops.id, scope), sql`(SELECT app_in_shop())`))
+        .limit(1),
+    tx,
+  );
+  return row ?? null;
+}
