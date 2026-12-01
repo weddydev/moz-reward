@@ -11,11 +11,15 @@ import { type ChartPoint, dayMonth, fmt, linePoints, longDay, niceMax, tickIndex
  */
 
 /** Where an axis label sits: under its day's centre; the first and last align to the chart's edges. */
-function tickPlace(i: number, n: number): { className: string; left: string } {
-  if (n <= 1) return { className: "-translate-x-1/2", left: "50%" };
-  if (i === 0) return { className: "", left: "0%" };
-  if (i === n - 1) return { className: "-translate-x-full", left: "100%" };
-  return { className: "-translate-x-1/2", left: `${(((i + 0.5) / n) * 100).toFixed(2)}%` };
+/**
+ * An inline transform, not Tailwind's `-translate-x-*`: those register `--tw-translate-*` custom properties that
+ * every element then carries (check:bundle, KNOWN_ISSUES KI-42).
+ */
+function tickPlace(i: number, n: number): { transform: string; left: string } {
+  if (n <= 1) return { transform: "translateX(-50%)", left: "50%" };
+  if (i === 0) return { transform: "none", left: "0%" };
+  if (i === n - 1) return { transform: "translateX(-100%)", left: "100%" };
+  return { transform: "translateX(-50%)", left: `${(((i + 0.5) / n) * 100).toFixed(2)}%` };
 }
 
 /** Axis labels on phones and in half-width charts; wider charts label about six days. */
@@ -40,11 +44,8 @@ function TickRow({
         return (
           <span
             key={p.date}
-            className={cx(
-              "text-caption text-ink-2 absolute top-0 whitespace-nowrap",
-              place.className,
-            )}
-            style={{ left: place.left }}
+            className="text-caption text-ink-2 absolute top-0 whitespace-nowrap"
+            style={{ left: place.left, transform: place.transform }}
           >
             {dayMonth(p.date)}
           </span>

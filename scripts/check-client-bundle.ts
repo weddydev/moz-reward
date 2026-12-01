@@ -7,7 +7,7 @@
  * Second check (PD-07): every custom property the built CSS registers with `@property` is on a reviewed list. Tailwind
  * reads every word of every source file as a possible class, so a word like "backdrop-filter" in a comment or string
  * creates that utility and registers its property family; non-inherited registered properties are carried by every
- * element, and nine of them cost the pixel7 FX stress 4–12 fps at 4× CPU (CI 45148036170, KNOWN_ISSUES KI-21).
+ * element, and nine of them cost the pixel7 FX stress 4–12 fps at 4× CPU (CI 45148036170, KNOWN_ISSUES KI-42).
  *
  * Usage: tsx scripts/check-client-bundle.ts [distDir]   (default `.next`; run `pnpm build` first)
  */
@@ -163,7 +163,7 @@ function main(): void {
   if (extra.length > 0) {
     console.error(
       "[check:bundle] the CSS registers custom properties not on REGISTERED_PROPERTIES (each is carried by every element; " +
-        "a stray class-like word in a source file creates them, KNOWN_ISSUES KI-21):",
+        "a stray class-like word in a source file creates them, KNOWN_ISSUES KI-42):",
     );
     for (const n of extra) console.error(`  - ${n}`);
     process.exit(1);
