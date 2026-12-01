@@ -60,5 +60,7 @@ test("[P0-06] staff sign-in and TOTP enrolment screens", async ({ page, createUs
   await page.getByLabel("Password").fill(user.password);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/staff\/security/);
-  await shoot("staff-totp-enrol");
+  // P2-04 (C-07): the enrolment itself lives on the invite page now (staff.spec.ts shoots it).
+  await expect(page.getByTestId("enrol-needs-invite")).toBeVisible();
+  await shoot("staff-totp-needs-invite");
 });

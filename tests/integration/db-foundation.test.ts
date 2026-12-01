@@ -95,7 +95,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     two_factors: "",
     customer_profiles: "ISUD",
     shops: "ISU", // no DELETE: shops close by status
-    shop_staff: "ISUD",
+    shop_staff: "S", // P2-04: rows only from the invite accept definer; UPDATE by column grant (role, active, limit, phone permission)
     admin_members: "ISUD",
     memberships: "ISU", // no DELETE: a member leaves (left_at)
     audit_logs: "IS", // append-only
@@ -123,6 +123,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     member_notes: "ISUD", // P2-03: the shop's active team writes one note per member (RLS: author = caller)
     phone_reveals: "", // P2-03: append-only log, written only by the reveal definer (moz_rls_phone)
     customer_exports: "ISU", // P2-03: owners request (pending only, guard) and stamp a download; the worker runs the job
+    staff_invites: "ISU", // P2-04: the shop's owner invites, re-sends and revokes (guard); nobody deletes one
     top_spender_snapshots: "", // P2-03: nightly top-spender ids; read only inside the directory definers (moz_rls), written by the worker
   };
 

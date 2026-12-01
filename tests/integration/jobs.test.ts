@@ -320,6 +320,7 @@ describe("[P0-04] scheduler", () => {
       "points-expiry",
       "requests-expire",
       "requests-remind",
+      "staff-invites-sweep",
       "top-spenders",
     ]);
     const PATTERNS: Record<string, string> = {
@@ -331,6 +332,7 @@ describe("[P0-04] scheduler", () => {
       "points-expiry": "0 3 * * *", // P1-13: daily
       "requests-expire": "*/5 * * * *", // P1-11
       "requests-remind": "*/5 * * * *", // P1-11
+      "staff-invites-sweep": "47 * * * *", // P2-04: hourly
       "top-spenders": "30 3 * * *", // P2-03: daily
     };
     for (const s of await getQueue("scheduled").getJobSchedulers())
@@ -351,6 +353,7 @@ describe("[P0-04] scheduler", () => {
       "probe",
       "requests-expire",
       "requests-remind",
+      "staff-invites-sweep",
       "top-spenders",
     ]);
     // Retired in code: removed.
@@ -365,6 +368,7 @@ describe("[P0-04] scheduler", () => {
       "points-expiry",
       "requests-expire",
       "requests-remind",
+      "staff-invites-sweep",
       "top-spenders",
     ]);
     // One next run per schedule, never two (BullMQ keeps each scheduler's next job delayed).

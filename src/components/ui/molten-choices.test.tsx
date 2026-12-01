@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -181,6 +181,11 @@ function Rewards({
     />
   );
 }
+
+const ROLES = [
+  { value: "staff", label: "Staff" },
+  { value: "owner", label: "Owner" },
+] as const;
 
 describe("[PD-05] Liquid choice", () => {
   it("[PD-05] a named radiogroup of radios with the goo layer (blob + two droplets) and a roving tabindex", () => {
@@ -409,6 +414,69 @@ describe("[PD-05] Liquid choice", () => {
       />,
     );
     for (const r of screen.getAllByRole("radio")) expect(r).toBeDisabled();
+  });
+});
+
+describe("[P2-04] liquid choice inside a dialog (KI-108)", () => {
+  it("[P2-04] gold placed while its dialog was still closed moves onto the choice once the dialog opens", () => {
+    // A Modal calls showModal() in its own layout effect, after its children's: the choice places its gold in a
+    // closed dialog (every offset 0), and the resize observer starts only after the dialog opened.
+    let open = false;
+    const box = (el: HTMLElement, side: "w" | "x"): number => {
+      if (!open) return 0;
+      if (el.classList.contains("m-liquid")) return side === "w" ? 400 : 0;
+      const i = Array.from(el.parentElement?.querySelectorAll("button") ?? []).indexOf(
+        el as HTMLButtonElement,
+      );
+      return side === "w" ? 130 : 5 + i * 130;
+    };
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return box(this, "w");
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() =>
+      open ? 52 : 0,
+    );
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return box(this, "x");
+    });
+    const observers: Array<() => void> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          observers.push(cb);
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    function Dialog({ children }: { children: React.ReactNode }): React.JSX.Element {
+      useLayoutEffect(() => {
+        open = true;
+      }, []);
+      return <div>{children}</div>;
+    }
+    try {
+      render(
+        <Dialog>
+          <LiquidChoice label="Role" value="staff" options={ROLES} onChange={() => undefined} />
+        </Dialog>,
+      );
+      const blob = document.querySelector<HTMLElement>(".m-blob");
+      expect(blob?.style.width).toBe("0px");
+      // The observer's first report, with the dialog open: the gold takes the chosen option's box.
+      act(() => {
+        for (const cb of observers) cb();
+      });
+      expect(blob?.style.width).toBe("130px");
+      expect(blob?.style.transform).toBe("translateX(5px)");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

@@ -19,6 +19,7 @@ import {
   memberships,
   shopStaff,
   shops,
+  staffInvites,
   twoFactors,
   users,
 } from "./schema";
@@ -593,19 +594,33 @@ export async function resetDemo(database: Database): Promise<{ users: number; sh
 }
 
 /**
- * Emails of active staff/admin accounts without a verified TOTP (C-07): such an account could enrol an
- * authenticator with the password alone. The seed refuses to finish on staging while any exists.
+ * Emails of staff/admin accounts without a verified TOTP (C-07; P2-04): an active team or admin row, or a password
+ * credential (only staff and admins have one). Such an account could otherwise sign in half-way. An account whose
+ * address has an open, unexpired staff invite is exempt: it is between setting its password and enrolling under
+ * that invite (enrolment needs the invite, auth.ts). The seed refuses to finish on staging while any other exists.
  */
 export async function privilegedWithoutTotp(database: Database): Promise<string[]> {
   const privileged = sql`(
     EXISTS (SELECT 1 FROM ${shopStaff} WHERE ${shopStaff.userId} = ${users.id} AND ${shopStaff.active})
     OR EXISTS (SELECT 1 FROM ${adminMembers} WHERE ${adminMembers.userId} = ${users.id} AND ${adminMembers.active})
+    OR EXISTS (SELECT 1 FROM ${accounts} WHERE ${accounts.userId} = ${users.id} AND ${accounts.providerId} = 'credential')
+  )`;
+  const openInvite = sql`EXISTS (
+    SELECT 1 FROM ${staffInvites}
+     WHERE ${staffInvites.email} = lower(${users.email}) AND ${staffInvites.acceptedAt} IS NULL
+       AND ${staffInvites.revokedAt} IS NULL AND now() < ${staffInvites.expiresAt}
   )`;
   const rows = await database
     .selectDistinct({ email: users.email })
     .from(users)
     .leftJoin(twoFactors, and(eq(twoFactors.userId, users.id), eq(twoFactors.verified, true)))
-    .where(and(privileged, or(eq(users.twoFactorEnabled, false), isNull(twoFactors.id))))
+    .where(
+      and(
+        privileged,
+        or(eq(users.twoFactorEnabled, false), isNull(twoFactors.id)),
+        sql`NOT ${openInvite}`,
+      ),
+    )
     .orderBy(users.email);
   return rows.map((r) => r.email);
 }

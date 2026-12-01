@@ -17,6 +17,7 @@ import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-jo
 import { checkAwardDevice } from "./fraud-award-check";
 import { HEARTBEAT_NAME, type JobDef, type JOBS, type JobRunAs, type QueueName } from "./registry";
 import { sweepOutbox } from "./relay";
+import { sweepStaffInvites } from "./staff-invites-sweep";
 import type { Job } from "bullmq";
 import type { z } from "zod";
 
@@ -116,6 +117,8 @@ export const HANDLERS: Handlers = {
     "top-spenders": () => timedSweep("top-spenders", () => runTopSpendersRefresh(JOBS_SCOPE)),
     "customer-exports-sweep": () =>
       timedSweep("customer-exports-sweep", () => sweepCustomerExports(JOBS_SCOPE)),
+    "staff-invites-sweep": () =>
+      timedSweep("staff-invites-sweep", () => sweepStaffInvites(JOBS_SCOPE)),
     "integrity-check-requested": async (_payload, _job, { scope }) => {
       // Only an admin owner may start a run (the action checked it; this re-checks the queued scope).
       if (scope.kind !== "admin" || scope.role !== "owner")

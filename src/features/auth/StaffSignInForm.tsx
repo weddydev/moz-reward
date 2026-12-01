@@ -216,6 +216,11 @@ export function StaffSignInForm(): React.JSX.Element {
           Two-step verification is on. Please sign in again with your code.
         </p>
       ) : null}
+      {params.get("joined") ? (
+        <p role="status" className={`${noticeClass} text-sm`} data-testid="joined-notice">
+          You&apos;ve joined the team. Sign in with your password and the code from your app.
+        </p>
+      ) : null}
       <TextField
         id={ids.email}
         label="Email"

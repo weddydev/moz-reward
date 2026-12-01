@@ -15,7 +15,13 @@ import { withNetworkGuard } from "./network";
 
 type Enrolment = { qr: string; secret: string; backupCodes: string[] };
 
-export function EnrolTotp(): React.JSX.Element {
+/**
+ * `afterEnrol` (P2-04 invite page): runs once the authenticator is on, instead of signing out and going to the
+ * staff sign-in. Returns an error message to show, or null when it has moved on.
+ */
+export function EnrolTotp({
+  afterEnrol,
+}: { afterEnrol?: () => Promise<string | null> } = {}): React.JSX.Element {
   const router = useRouter();
   const returnTo = safeReturnTo(useSearchParams().get("returnTo"), PORTAL_HOME);
   const ids = { password: useId(), code: useId(), error: useId() };
@@ -76,6 +82,14 @@ export function EnrolTotp(): React.JSX.Element {
     if (call.value.error) {
       setBusy(false);
       setError("That code didn't work. Check the time on your phone and try again.");
+      return;
+    }
+    if (afterEnrol) {
+      const problem = await afterEnrol();
+      if (problem) {
+        setBusy(false);
+        setError(problem);
+      }
       return;
     }
     // Start a fresh, MFA-verified session. A sign-out clears this phone's offline-queued requests (P1-C close).

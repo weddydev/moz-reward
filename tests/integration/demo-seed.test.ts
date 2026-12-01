@@ -180,10 +180,15 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
 describe("[P0-16] demo staff and admins are pre-enrolled with TOTP (C-07, audit SEC-2)", () => {
   it("every seeded staff/admin account has two-step verification on; the check finds an account without it", async () => {
     await seed();
-    expect(await privilegedWithoutTotp(dbAs("system"))).toEqual([]);
+    // P2-04: any password account counts now, and other files' test users share this database: look at the demo
+    // accounts and the one made here only.
+    const demo = new Set(creds().map((c) => c.email));
+    const flagged = async () =>
+      (await privilegedWithoutTotp(dbAs("system"))).filter((e) => demo.has(e) || e === bare.email);
     const bare = await makeUser();
+    expect((await privilegedWithoutTotp(dbAs("system"))).filter((e) => demo.has(e))).toEqual([]);
     await makeStaff(DEMO_SHOPS[0].id, bare.id, "staff");
-    expect(await privilegedWithoutTotp(dbAs("system"))).toEqual([bare.email]);
+    expect(await flagged()).toEqual([bare.email]);
     await db().delete(users).where(eq(users.id, bare.id));
   });
 

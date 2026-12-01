@@ -561,6 +561,8 @@ describe("[P2-03] export job", () => {
     const t = target(o);
     await storeStepUpGrant(t);
     const req = await requestCustomerExport(o, { sessionId: t.sessionId, ip: nextIp() });
+    // P2-04: a shop keeps an active owner (0042), so another owner takes over before this one leaves.
+    await makeStaff(s.id, (await makeUser()).id, "owner");
     await db()
       .update(shopStaff)
       .set({ active: false })

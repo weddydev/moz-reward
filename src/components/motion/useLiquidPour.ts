@@ -54,6 +54,11 @@ export function useLiquidPour({
   axis?: LiquidAxis;
 }): void {
   const placed = useRef<number | null>(null);
+  /**
+   * The group's size when the gold was last placed or poured. The resize observer compares against this, not
+   * against its own first reading: inside a Modal the first placement runs in a layout effect before the parent's
+   * `showModal()` (a closed dialog measures 0 × 0), and the observer only starts after the dialog opened (KI-108).
+   */
   const size = useRef("");
   const itemsRef = useRef(items);
   // Before the placing effect below (effects run in order), so it always measures this render's items.
@@ -64,12 +69,18 @@ export function useLiquidPour({
   const pos0 = axis === "x" ? "left" : "top";
   const translate = axis === "x" ? "translateX" : "translateY";
 
+  const groupSize = useCallback((): string => {
+    const el = rootRef.current;
+    return el ? `${String(el.offsetWidth)}x${String(el.offsetHeight)}` : "";
+  }, [rootRef]);
+
   /** Puts the gold on item `i` with no motion (pixel geometry from here on, like the reference). */
   const place = useCallback(
     (i: number): void => {
       const o = itemsRef.current()[i];
       const b = blobRef.current;
       if (!o || !b) return;
+      size.current = groupSize();
       const s = slotOf(o, axis);
       b.style.setProperty(size1, `${String(s.w)}px`);
       b.style.transform = `${translate}(${String(s.x)}px)`;
@@ -79,7 +90,7 @@ export function useLiquidPour({
         d.style.transform = `${translate}(${String(s.c - LIQUID.dropSize / 2)}px)`;
       });
     },
-    [axis, blobRef, dropsRef, pos0, size1, translate],
+    [axis, blobRef, dropsRef, groupSize, pos0, size1, translate],
   );
 
   /** Pours the gold from item `from` (or from where it is, mid-pour) to item `to`. */
@@ -90,6 +101,7 @@ export function useLiquidPour({
       const target = list[to];
       const origin = list[from];
       if (!b || !target || !origin) return;
+      size.current = groupSize();
       const bSlot = slotOf(target, axis);
       let aSlot = slotOf(origin, axis);
       const running = animationsOf(b);
@@ -131,7 +143,7 @@ export function useLiquidPour({
         });
       });
     },
-    [axis, blobRef, dropsRef, place, pos0, size1, translate],
+    [axis, blobRef, dropsRef, groupSize, place, pos0, size1, translate],
   );
 
   // First paint (and every later change of the choice): place, or pour from the last placed item.
@@ -148,11 +160,9 @@ export function useLiquidPour({
   useEffect(() => {
     const el = rootRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const key = (): string => `${String(el.offsetWidth)}x${String(el.offsetHeight)}`;
-    size.current = key();
     const ro = new ResizeObserver(() => {
-      if (key() === size.current) return;
-      size.current = key();
+      if (groupSize() === size.current) return;
+      size.current = groupSize();
       for (const a of animationsOf(blobRef.current)) a.cancel();
       for (const d of dropsRef.current) for (const a of animationsOf(d)) a.cancel();
       const at = placed.current ?? -1;
@@ -162,5 +172,5 @@ export function useLiquidPour({
     return () => {
       ro.disconnect();
     };
-  }, [blobRef, dropsRef, place, rootRef]);
+  }, [blobRef, dropsRef, groupSize, place, rootRef]);
 }

@@ -53,6 +53,13 @@ export const SWEEPS = {
     maxRunSec: 120,
     audit: { entity: "customer_exports", changes: ["swept", "timedOut"] },
   },
+  /** P2-04: hourly; credentials left by invites that ended unaccepted (a few per run at most). */
+  "staff-invites-sweep": {
+    everySec: 3_600,
+    graceSec: 3_600,
+    maxRunSec: 120,
+    audit: { entity: "staff_invites", changes: ["removed", "kept"] },
+  },
   /** P1-11: every 5 minutes. */
   "requests-expire": {
     everySec: 300,

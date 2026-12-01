@@ -1,0 +1,139 @@
+"use server";
+
+import { defineAction } from "@/server/actionTemplate";
+import { stepUpWithTotp } from "@/server/auth/step-up";
+import { requireShopRole } from "@/server/authz";
+import { AppError } from "@/server/errors";
+import {
+  changeStaffRole,
+  deactivateStaffMember,
+  inviteStaff,
+  readStaffPage,
+  resendInvite,
+  revokeInvite,
+  transferOwnership,
+  updateStaffMember,
+} from "@/server/services/staff";
+import {
+  inviteIdInput,
+  inviteInput,
+  memberIdInput,
+  roleInput,
+  shopOnlyInput,
+  stepUpInput,
+  updateMemberInput,
+} from "./input";
+
+/**
+ * The Staff page's actions (P2-04, PRODUCT §2 + §14). Owner only: requireShopRole(['owner']) from the session, then
+ * RLS (owner write) and the 0042 walls in the database. Granting or removing the owner role, deactivating an owner
+ * and transferring ownership need a "staff-role" step-up first (the owner's authenticator code, SECURITY §2).
+ */
+
+const OWNER = ["owner"] as const;
+const owner = async ({ shopId }: { shopId: string }, p: Parameters<typeof requireShopRole>[2]) => ({
+  scope: await requireShopRole(shopId, [...OWNER], p),
+  sessionId: p?.sessionId,
+});
+
+export const staffPageAction = defineAction({
+  name: "staff.page",
+  input: shopOnlyInput,
+  authorize: ({ shopId }, p) => requireShopRole(shopId, [...OWNER], p),
+  rateLimit: { max: 120, windowSec: 60, failMode: "open" },
+  handler: (_input, scope) => readStaffPage(scope),
+});
+
+export const stepUpForTeamAction = defineAction({
+  name: "staff.step-up",
+  input: stepUpInput,
+  authorize: owner,
+  handler: async (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> => {
+    if (!sessionId) throw new AppError("REAUTH_REQUIRED");
+    await stepUpWithTotp({
+      target: { sessionId, userId: scope.userId, shopId: scope.shopId, purpose: "staff-role" },
+      code: input.code,
+      ip,
+    });
+    return { confirmed: true };
+  },
+});
+
+export const inviteStaffAction = defineAction({
+  name: "staff.invite",
+  input: inviteInput,
+  authorize: owner,
+  rateLimit: { max: 20, windowSec: 60 * 60, failMode: "closed" },
+  handler: (input, { scope, sessionId }, { ip }) =>
+    inviteStaff(scope, {
+      email: input.email,
+      role: input.role,
+      perAwardLimit: input.perAwardLimit,
+      canRevealPhone: input.canRevealPhone,
+      sessionId,
+      ip,
+    }),
+});
+
+export const resendInviteAction = defineAction({
+  name: "staff.invite-resend",
+  input: inviteIdInput,
+  authorize: owner,
+  rateLimit: { max: 20, windowSec: 60 * 60, failMode: "closed" },
+  handler: (input, { scope }, { ip }) => resendInvite(scope, { inviteId: input.inviteId, ip }),
+});
+
+export const revokeInviteAction = defineAction({
+  name: "staff.invite-revoke",
+  input: inviteIdInput,
+  authorize: owner,
+  rateLimit: { max: 60, windowSec: 60, failMode: "closed" },
+  handler: (input, { scope }, { ip }) => revokeInvite(scope, { inviteId: input.inviteId, ip }),
+});
+
+export const updateStaffMemberAction = defineAction({
+  name: "staff.update",
+  input: updateMemberInput,
+  authorize: owner,
+  rateLimit: { max: 60, windowSec: 60, failMode: "closed" },
+  handler: (input, { scope }, { ip }) =>
+    updateStaffMember(scope, {
+      staffId: input.staffId,
+      perAwardLimit: input.perAwardLimit,
+      canRevealPhone: input.canRevealPhone,
+      ip,
+    }),
+});
+
+export const changeStaffRoleAction = defineAction({
+  name: "staff.role",
+  input: roleInput,
+  authorize: owner,
+  rateLimit: { max: 20, windowSec: 60, failMode: "closed" },
+  handler: (input, { scope, sessionId }, { ip }) =>
+    changeStaffRole(scope, {
+      staffId: input.staffId,
+      role: input.role,
+      perAwardLimit: input.perAwardLimit,
+      sessionId,
+      ip,
+    }),
+});
+
+export const deactivateStaffAction = defineAction({
+  name: "staff.deactivate",
+  input: memberIdInput,
+  authorize: owner,
+  rateLimit: { max: 20, windowSec: 60, failMode: "closed" },
+  handler: (input, { scope, sessionId }, { ip }) =>
+    deactivateStaffMember(scope, { staffId: input.staffId, sessionId, ip }),
+});
+
+export const transferOwnershipAction = defineAction({
+  name: "staff.transfer",
+  input: memberIdInput,
+  authorize: owner,
+  rateLimit: { max: 10, windowSec: 60, failMode: "closed" },
+  handler: (input, { scope, sessionId }, { ip }) =>
+    transferOwnership(scope, { staffId: input.staffId, sessionId, ip }),
+});

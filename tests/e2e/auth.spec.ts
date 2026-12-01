@@ -25,7 +25,8 @@ test("[P0-06] customer signs in with an email link (Mailpit)", async ({ page, ma
 
 // Two focused tests rather than one long flow: under parallel WebKit load the combined enrolment + second
 // sign-in ran past its 30 s budget (about 20 UI steps, each 1–3 s). Each half now has its own budget.
-test("[P0-06] staff with a password-only sign-in is sent to enrol TOTP and can turn it on", async ({
+// P2-04 (C-07): an authenticator is turned on only under a staff invite (tests/e2e/staff.spec.ts walks that path).
+test("[P0-06] staff with a password-only sign-in are sent to set up TOTP, which needs their invite link", async ({
   page,
   createUser,
 }) => {
@@ -36,19 +37,8 @@ test("[P0-06] staff with a password-only sign-in is sent to enrol TOTP and can t
   await page.getByLabel("Password").fill(user.password);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/staff\/security/);
-
-  await page.getByLabel("Confirm your password").fill(user.password);
-  await page.getByRole("button", { name: "Set up two-step verification" }).click();
-  await expect(page.getByAltText("QR code for your authenticator app")).toBeVisible();
-  await expect(page.getByTestId("backup-codes").locator("li")).toHaveCount(10);
-  await page.getByText("Can't scan? Enter this key").click();
-  const secret = (await page.locator("details code").innerText()).trim();
-  const totp = new TOTP({ secret, digits: 6, period: 30 });
-
-  await page.getByLabel("6-digit code").fill(totp.generate());
-  await page.getByRole("button", { name: "Turn on two-step verification" }).click();
-  await expect(page).toHaveURL(/\/staff\/sign-in\?enrolled=1/);
-  await expect(page.getByText("Two-step verification is on")).toBeVisible();
+  await expect(page.getByTestId("enrol-needs-invite")).toContainText("Open the invite link");
+  await expect(page.getByRole("button", { name: "Set up two-step verification" })).toHaveCount(0);
 });
 
 test("[P0-06] enrolled staff must enter a TOTP code, which creates an MFA-verified session", async ({

@@ -161,6 +161,8 @@ export const JOBS = {
     "top-spenders": defineJob(z.object({}).strict()),
     /** P2-03: hourly, removes customer export files after 24 h and fails exports whose job never finished. */
     "customer-exports-sweep": defineJob(z.object({}).strict()),
+    /** P2-04: hourly, takes back the password an unaccepted, ended staff invite gave an account. */
+    "staff-invites-sweep": defineJob(z.object({}).strict()),
     /**
      * P1-17: an admin owner's on-demand run. Queued with the admin's scope (a request never holds a SystemScope);
      * the worker checks that scope again, then runs the same reconciliation as the nightly job.
