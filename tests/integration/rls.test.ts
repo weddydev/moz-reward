@@ -635,6 +635,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "record_backup_metric",
       "record_host_heartbeat",
       "record_host_metric",
+      "record_nfc_arrival",
       "reveal_member_phone",
       "revoke_sessions_on_privilege_change",
       "shared_device_sessions",

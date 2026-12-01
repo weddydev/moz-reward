@@ -32,18 +32,13 @@ function entry(): { url: URL; execArgv: string[] } {
   return { url: new URL("./image-thread.mjs", import.meta.url), execArgv: [] };
 }
 
-/**
- * Runs one image through the pipeline in a fresh thread. Resolves with the variants, throws `ImageRejected`
- * for a file the pipeline refuses (never retried) or `ImageThreadFailed` (timeout, crash: retried by the job).
- */
-export function processImageInThread(
-  bytes: Buffer,
-  declared: UploadContentType,
-  purpose: ImagePurpose,
-  timeoutMs = IMAGE_THREAD_TIMEOUT_MS,
-): Promise<ThreadVariant[]> {
+/** Starts the thread on `input` and settles with `pick(out)`; typed rejections and failures as below. */
+function runInThread<T>(
+  input: ThreadInput,
+  pick: (out: Extract<ThreadOutput, { ok: true }>) => T | undefined,
+  timeoutMs: number,
+): Promise<T> {
   const { url, execArgv } = entry();
-  const input: ThreadInput = { bytes: new Uint8Array(bytes), declared, purpose };
   return new Promise((resolve, reject) => {
     const worker = new Worker(url, {
       workerData: input,
@@ -67,8 +62,11 @@ export function processImageInThread(
     }, timeoutMs);
     worker.once("message", (out: ThreadOutput) => {
       finish(() => {
-        if (out.ok) resolve(out.variants);
-        else if ("rejected" in out) reject(new ImageRejected(out.rejected));
+        if (out.ok) {
+          const value = pick(out);
+          if (value === undefined) reject(new ImageThreadFailed("error"));
+          else resolve(value);
+        } else if ("rejected" in out) reject(new ImageRejected(out.rejected));
         else reject(new ImageThreadFailed("error"));
       });
     });
@@ -83,4 +81,27 @@ export function processImageInThread(
       });
     });
   });
+}
+
+/**
+ * Runs one image through the pipeline in a fresh thread. Resolves with the variants, throws `ImageRejected`
+ * for a file the pipeline refuses (never retried) or `ImageThreadFailed` (timeout, crash: retried by the job).
+ */
+export function processImageInThread(
+  bytes: Buffer,
+  declared: UploadContentType,
+  purpose: ImagePurpose,
+  timeoutMs = IMAGE_THREAD_TIMEOUT_MS,
+): Promise<ThreadVariant[]> {
+  const input: ThreadInput = { bytes: new Uint8Array(bytes), declared, purpose };
+  return runInThread(input, (out) => ("variants" in out ? out.variants : undefined), timeoutMs);
+}
+
+/** P2-06: a stored logo to the print kit's square PNG, in a fresh thread (same limits and failures). */
+export function printPngInThread(
+  bytes: Buffer,
+  timeoutMs = IMAGE_THREAD_TIMEOUT_MS,
+): Promise<Buffer> {
+  const input: ThreadInput = { op: "print-png", bytes: new Uint8Array(bytes) };
+  return runInThread(input, (out) => ("png" in out ? Buffer.from(out.png) : undefined), timeoutMs);
 }

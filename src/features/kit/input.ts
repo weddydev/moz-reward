@@ -1,0 +1,7 @@
+import { z } from "zod";
+
+/** P2-06 QR & NFC kit action inputs (the shop comes from the URL; the session and RLS decide access). */
+const uuid = z.uuid();
+
+export const kitShopInput = z.object({ shopId: uuid }).strict();
+export const tagReplacementInput = z.object({ shopId: uuid, tagId: uuid }).strict();

@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { KIT_KINDS } from "@/lib/kit";
 import { REALTIME_EVENTS } from "@/lib/realtime/events";
 import type { LockoutReason } from "@/server/emails/StaffLockoutEmail";
 import { ALERT_KINDS } from "@/server/ops/alert-kinds";
@@ -90,6 +91,7 @@ const NOTIFICATION_EMAIL = z
 
 /** P1-12: render one receipt's PDF (ids only; the row is read under the producing scope). */
 const RECEIPT_PDF = z.object({ receiptId: z.uuid() }).strict();
+const KIT_PDF = z.object({ kind: z.enum(KIT_KINDS) }).strict();
 
 /** P1-12: the same-device rule for one approved award (ids only; the parties are read under the approver's scope). */
 const AWARD_CHECK = z.object({ receiptId: z.uuid(), requestId: z.uuid() }).strict();
@@ -142,6 +144,8 @@ export const JOBS = {
   pdf: {
     /** P1-12: a receipt's PDF into the private bucket (written by the approval, or by a download that found none). */
     receipt: defineJob(RECEIPT_PDF, { runAs: "tenant" }),
+    /** P2-06: one QR & NFC kit file (the kind only; the shop and its content come from the producer's scope). */
+    kit: defineJob(KIT_PDF, { runAs: "tenant" }),
   },
   "share-cards": {},
   fraud: {

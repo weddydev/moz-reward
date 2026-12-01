@@ -1,8 +1,8 @@
 import "server-only";
-import { eq } from "drizzle-orm";
-import type { AdminScope } from "@/server/authz/scope";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
+import type { AdminScope, PublicScope, ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { nfcTags } from "@/server/db/schema";
+import { adminTasks, nfcTags } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { withScope } from "./_base";
 
@@ -84,4 +84,104 @@ export async function replaceNfcTag(
       }),
     tx,
   );
+}
+
+// ---------------------------------------------------------------- the shop's own view (P2-06)
+
+export type ShopTagStatus = "active" | "replacement_requested" | "replacement_sent";
+export type ShopTag = {
+  id: string;
+  tagUid: string;
+  status: ShopTagStatus;
+  /** UK date (YYYY-MM-DD) of the last landing that arrived with `src=nfc`, or null. */
+  lastArrivalOn: string | null;
+  createdAt: Date;
+};
+
+/** The shop's current tags (replaced ones are history), oldest first. RLS: the shop's active team. */
+export async function readShopTags(scope: ShopScope, tx?: Transaction): Promise<ShopTag[]> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({
+          id: nfcTags.id,
+          tagUid: nfcTags.tagUid,
+          status: nfcTags.status,
+          lastArrivalOn: nfcTags.lastArrivalOn,
+          createdAt: nfcTags.createdAt,
+        })
+        .from(nfcTags)
+        .where(and(eq(nfcTags.shopId, scope.shopId), ne(nfcTags.status, "replaced")))
+        .orderBy(asc(nfcTags.createdAt), asc(nfcTags.id)),
+    tx,
+  );
+  return rows.flatMap((r) => (r.status === "replaced" ? [] : [{ ...r, status: r.status }]));
+}
+
+/**
+ * Moves one of the shop's active tags to `replacement_requested`; true if this call did it. Owner only (RLS
+ * nfc_tags_owner_request + nfc_tags_shop_guard). Concurrent requests serialise on the row: the second finds it
+ * no longer active.
+ */
+export async function markReplacementRequested(
+  scope: ShopScope,
+  tagId: string,
+  tx: Transaction,
+): Promise<boolean> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q
+        .update(nfcTags)
+        .set({ status: "replacement_requested" })
+        .where(
+          and(
+            eq(nfcTags.id, tagId),
+            eq(nfcTags.shopId, scope.shopId),
+            eq(nfcTags.status, "active"),
+          ),
+        )
+        .returning({ id: nfcTags.id }),
+    tx,
+  );
+  return rows.length === 1;
+}
+
+/** Opens the tag's replacement task; false if one is already open (`admin_tasks_open_tag_uq`). */
+export async function openReplacementTask(
+  scope: ShopScope,
+  tagId: string,
+  tx: Transaction,
+): Promise<string | null> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .insert(adminTasks)
+        .values({
+          kind: "nfc_replacement",
+          shopId: scope.shopId,
+          nfcTagId: tagId,
+          requestedBy: scope.userId,
+        })
+        .onConflictDoNothing({
+          target: adminTasks.nfcTagId,
+          where: sql`${adminTasks.status} = 'open' AND ${adminTasks.kind} = 'nfc_replacement'`,
+        })
+        .returning({ id: adminTasks.id }),
+    tx,
+  );
+  return row?.id ?? null;
+}
+
+/**
+ * Stamps today's UK date on the shop's current tags (drizzle/0048 `record_nfc_arrival`, the one write a visitor's
+ * request makes); returns how many tags changed (0 when already stamped today or the shop has no tag).
+ */
+export async function recordNfcArrival(scope: PublicScope, shopId: string): Promise<number> {
+  const rows = await withScope(scope, (q) =>
+    q.execute<{ n: number }>(sql`SELECT public.record_nfc_arrival(${shopId}::uuid) AS n`),
+  );
+  return rows[0]?.n ?? 0;
 }

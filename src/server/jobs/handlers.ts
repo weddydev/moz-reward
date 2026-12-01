@@ -103,6 +103,8 @@ export const HANDLERS: Handlers = {
     // Loaded on first use: pdfkit stays in the worker (nothing the web imports reaches the renderer).
     receipt: async (payload, _job, { scope }) =>
       (await import("./receipt-pdf-job")).renderReceiptJob(payload, scope),
+    kit: async (payload, _job, { scope }) =>
+      (await import("./kit-pdf-job")).renderKitJob(payload, scope),
   },
   "share-cards": {},
   fraud: {
