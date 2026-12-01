@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import sharp, { type Sharp } from "sharp";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { GALLERY_MAX, incomingKeyOf, type UploadPurpose, variantPrefixOf } from "@/lib/uploads";
 import { mintShopScope, type ShopScope, systemScope } from "@/server/authz/scope";
@@ -291,11 +291,42 @@ describe("[P2-05] upload pipeline: issue → PUT → submit → images job", () 
       skipped: "scope-mismatch",
     });
     expect(await row(id)).toMatchObject({ status: "failed", reason: "scope_mismatch" });
+    // C-127: the refused original never outlives its row.
+    expect(await incomingStorage.head(incomingKeyOf({ shopId: t.shopId, id }))).toBeNull();
     expect(await runImageJob({ uploadId: id }, t.owner)).toEqual({
       uploadId: id,
       skipped: "not-submitted",
     });
   }, 30_000);
+
+  it("C-127: a raw original is deleted before its row is finished, so a failed delete leaves it to the stalled sweep", async () => {
+    const t = await team();
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    const bad = await uploaded(t.owner, "cover", svg, "image/png");
+    const mismatched = await uploaded(
+      t.owner,
+      "reward",
+      await gradient(300, 300).jpeg().toBuffer(),
+    );
+    const del = vi
+      .spyOn(incomingStorage, "delete")
+      .mockRejectedValue(new Error("storage unavailable"));
+    try {
+      await expect(runImageJob({ uploadId: bad }, t.owner)).rejects.toThrow(/storage unavailable/);
+      await expect(runImageJob({ uploadId: mismatched }, t.staff)).rejects.toThrow(
+        /storage unavailable/,
+      );
+    } finally {
+      del.mockRestore();
+    }
+    // Neither row is finished, so neither original is orphaned: both are still the job's (retry) or the sweep's.
+    for (const id of [bad, mismatched]) {
+      expect(await row(id)).toMatchObject({ status: "submitted", reason: null });
+      expect(await incomingStorage.head(incomingKeyOf({ shopId: t.shopId, id }))).not.toBeNull();
+    }
+    expect(await runImageJob({ uploadId: bad }, t.owner)).toMatchObject({ status: "rejected" });
+    expect(await incomingStorage.head(incomingKeyOf({ shopId: t.shopId, id: bad }))).toBeNull();
+  }, 60_000);
 });
 
 describe("[P2-05] uploads: who may do what (service)", () => {

@@ -61,9 +61,14 @@ export type ImageJobResult =
 const bucketFor = (row: Pick<UploadRecord, "purpose">): StorageProvider =>
   PRIVATE_PURPOSES.includes(row.purpose) ? privateStorage : storage;
 
+/**
+ * C-127: the raw original goes before the row is finished. A finished row is never swept again, so marking first
+ * and failing the delete would leave the unchecked original in storage for good; a failed delete here leaves the
+ * row `submitted`, for the job's retry or the stalled sweep (which deletes the original too).
+ */
 async function reject(row: UploadRecord, reason: string): Promise<ImageJobResult> {
-  await markFinishedWithout(JOB_SCOPE, row.id, "rejected", reason);
   await incomingStorage.delete(incomingKeyOf(row));
+  await markFinishedWithout(JOB_SCOPE, row.id, "rejected", reason);
   log().info({ uploadId: row.id, shopId: row.shopId, reason }, "image upload rejected");
   return { uploadId: row.id, status: "rejected", reason };
 }
@@ -177,6 +182,7 @@ export async function runImageJobWith(
   if (scope.kind !== "shop" || scope.shopId !== row.shopId || scope.userId !== row.requestedBy) {
     // Never reachable through the app (the submitting request wrote both); refuse rather than publish.
     log().error({ uploadId, scope: scope.kind }, "image job: scope does not match the upload row");
+    await incomingStorage.delete(incomingKeyOf(row)); // C-127: original first, as in reject()
     await markFinishedWithout(JOB_SCOPE, row.id, "failed", "scope_mismatch");
     return { uploadId, skipped: "scope-mismatch" };
   }

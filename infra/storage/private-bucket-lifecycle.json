@@ -1,0 +1,10 @@
+{
+  "Rules": [
+    {
+      "ID": "incoming-expiry",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "incoming/" },
+      "Expiration": { "Days": 2 }
+    }
+  ]
+}

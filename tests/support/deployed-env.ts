@@ -21,6 +21,12 @@ export function stubDeployedEnv(appEnv: "staging" | "production"): void {
   vi.stubEnv("REDIS_URL", "rediss://:test-only@redis.invalid:6380");
   vi.stubEnv("REDIS_CACHE_URL", "rediss://:test-only@redis-cache.invalid:6380");
   vi.stubEnv("REDIS_KEY_PREFIX", `${appEnv}:`);
+  // Storage as deployed (R2 over https, uploads served from their own cdn. origin; C-128), never the laptop's
+  // MinIO on http://localhost from .env.local.
+  const domain = appEnv === "production" ? "mozrewards.co.uk" : "staging.mozrewards.co.uk";
+  vi.stubEnv("S3_ENDPOINT", "https://test-account.r2.cloudflarestorage.com");
+  vi.stubEnv("S3_FORCE_PATH_STYLE", "false");
+  vi.stubEnv("S3_PUBLIC_BASE_URL", `https://cdn.${domain}`);
   // A deployment without an admin IP allowlist (a developer's .env.local may carry a blank one, which a
   // deployed environment refuses).
   vi.stubEnv("ADMIN_IP_ALLOWLIST", undefined);

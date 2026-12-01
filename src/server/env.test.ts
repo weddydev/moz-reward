@@ -330,4 +330,51 @@ describe("[P0-02] server env", () => {
     // Local keeps the plain dev Redis.
     expect(parseServerEnv(base).REDIS_URL).toBe("redis://:p@localhost:6379");
   });
+  it("[P2-05] C-128: storage URLs must parse; staging/production need https and a public CDN origin apart from the app", () => {
+    for (const [name, value] of [
+      ["S3_ENDPOINT", "not a url"],
+      ["S3_ENDPOINT", "ftp://u:secretpw@storage.example"],
+      ["S3_PUBLIC_BASE_URL", "cdn.mozrewards.co.uk"],
+      ["S3_PUBLIC_BASE_URL", "javascript://secretpw"],
+    ] as const) {
+      const run = () => parseServerEnv({ ...base, [name]: value });
+      expect(run, `${name}=${value}`).toThrow(new RegExp(`- ${name}: `));
+      expect(run).not.toThrow(/secretpw/);
+    }
+    // Local MinIO over http stays allowed.
+    expect(
+      parseServerEnv({
+        ...base,
+        S3_ENDPOINT: "http://localhost:9000",
+        S3_BUCKET: "moz-rewards",
+        S3_PUBLIC_BASE_URL: "http://localhost:3000/dev-cdn",
+      }).S3_PUBLIC_BASE_URL,
+    ).toBe("http://localhost:3000/dev-cdn");
+
+    const storage = {
+      S3_ENDPOINT: "https://acct.r2.cloudflarestorage.com",
+      S3_BUCKET: "moz-rewards",
+      S3_PUBLIC_BASE_URL: "https://cdn.mozrewards.co.uk",
+    };
+    for (const APP_ENV of ["production", "staging"]) {
+      const env = { ...prod, APP_ENV, ...storage };
+      expect(parseServerEnv(env).S3_PUBLIC_BASE_URL).toBe("https://cdn.mozrewards.co.uk");
+      expect(() => parseServerEnv({ ...env, S3_ENDPOINT: "http://acct.r2.example" })).toThrow(
+        /- S3_ENDPOINT: must use https outside local\/test/,
+      );
+      expect(() =>
+        parseServerEnv({ ...env, S3_PUBLIC_BASE_URL: "http://cdn.mozrewards.co.uk" }),
+      ).toThrow(/- S3_PUBLIC_BASE_URL: must use https outside local\/test/);
+      // SECURITY §8: uploads are served from their own origin, never the app's (a stored file can't act as the app).
+      expect(() =>
+        parseServerEnv({ ...env, S3_PUBLIC_BASE_URL: "https://mozrewards.co.uk/cdn" }),
+      ).toThrow(/- S3_PUBLIC_BASE_URL: must be its own origin/);
+      const { S3_PUBLIC_BASE_URL: _cdn, ...noCdn } = env;
+      expect(() => parseServerEnv(noCdn)).toThrow(
+        /- S3_PUBLIC_BASE_URL: required outside local\/test when S3_BUCKET is set/,
+      );
+    }
+    // No uploads bucket yet (staging before H-08b): nothing to serve, so no CDN origin is needed.
+    expect(parseServerEnv(prod).S3_PUBLIC_BASE_URL).toBeUndefined();
+  });
 });
