@@ -34,6 +34,7 @@ import {
   setShopStatus,
   userPointRequests,
 } from "@/server/testing/factories";
+import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
 import { relayShopRealtime } from "@/server/testing/realtime";
 import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
 import { testApiAllowed } from "@/server/testing/test-api";
@@ -290,6 +291,18 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = receiptPdfsInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ stored: await storeStubReceiptPdfs(parsed.data.shopId) });
+    }
+    case "kit-pdfs": {
+      // P2-06: the worker's `pdf:kit` files for the shop (stub files at the real keys; no worker in E2E).
+      const parsed = receiptPdfsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ stored: await storeStubKitPdfs(parsed.data.shopId) });
+    }
+    case "nfc-tag": {
+      // P2-06: a tag for the shop, as admin support issues one (P2-14 builds that page).
+      const parsed = receiptPdfsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json(await makeNfcTag(parsed.data.shopId));
     }
     case "process-uploads": {
       // P2-05: the worker's `images:process` for the shop's submitted uploads (no worker in E2E).
