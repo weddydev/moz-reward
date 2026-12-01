@@ -344,6 +344,13 @@
       "when": 1796120411305,
       "tag": "0048_p2_06_kit",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796126877640,
+      "tag": "0049_p2_07_analytics",
+      "breakpoints": true
     }
   ]
 }
