@@ -3,11 +3,11 @@
 _Current state only, ≤ 120 lines. History goes to SESSION_LOG.md. AUDIT.md is frozen history (open items live here)._
 
 ## Baton
-Baton: held by talha.syed since 2026-12-01 06:31 UTC
+Baton: free — last held by talha.syed, 2026-12-01 08:55 UTC
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **Checkpoint 1 Dec 2026 ~08:50 UTC by talha.syed (Mac). Baton held by talha.syed.** `main` = this checkpoint (progress only). Nothing uncommitted.
+- **Handoff 1 Dec 2026 ~08:55 UTC by talha.syed (Mac). Baton free.** `main` = this handoff (progress only). Nothing uncommitted or unpushed. Last CI: run 46609810584 on `wip/P2-05` `507cc66` **still running** at handoff (previous 46605052550 on `4795ec8`: red only on OSV (KI-118, expected) and the WebKit settings test fixed in `507cc66`). No new env vars, migrations to run (`pnpm db:migrate` applies 0047 on the branch) or seeds.
 - **🔴 First, after ~18:50 UTC: KI-118 then KI-120** (unchanged): cross-spawn override on `wip/fix-0042-owner` (`2fbe94f`), CI green → main → staging Deploy succeeds → rebase `wip/P2-05` onto main (`--force-with-lease`). Until then OSV stays red on every wip run (only that step; read the other jobs).
 - **`wip/P2-05` HEAD `507cc66`** (on main `c970faf`; CI pushed ~08:45 UTC, not read). This session: `4795ec8` C4 part 3 = **C-61 done** (migration 0047 `main_reward_upload_id` + `main_reward.imageKey`, guard + pair CHECK + 20 h attach window; save resolves `rewardImageUploadId`, a rewards change with 14 days' notice; `RewardPictureField` + preview; reward images square; DECISIONS 1 Dec; KI-122 NULL CHECK) + WebKit fixes (export guardAllow KI-124); `288da6d` gate fix (Linux-container forwarder also forwards the storage port, KI-125) + security review findings in FOLLOWUPS; `507cc66` settings.spec reloads only once no `_rsc=` fetch is open (KI-52 update; CI 46605052550 was red only on it + OSV).
 - **Gate + review done:** `pnpm gate:task P2-05` **PASS** on `288da6d` (unit 2630, int 2612, task E2E 15/15 Linux Chromium); security-reviewer on the whole P2-05 diff: **no BLOCK/HIGH**, M1–M3 → CARRIED C-126..C-128 (P2-A MEDIUM batch), 10 LOW in FOLLOWUPS.

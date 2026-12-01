@@ -1412,3 +1412,4 @@ Done: C-61 (0047 guard + pair CHECK + 20 h attach window, save resolves the pict
 Commits: 4795ec8, 288da6d, 507cc66 (wip/P2-05).
 Tests: gate:task P2-05 PASS on 288da6d (unit 2630, int 2612, E2E 15/15 Linux Chromium); int reward-image 9/0; unit loyalty 130/0; settings webkit+iphone14 ×3 6/6; CI 46605052550 green except OSV + the settings WebKit test (fixed in 507cc66).
 Next: read CI on 507cc66; after ~18:50 UTC KI-118/KI-120 → staging deploy → rebase P2-05 → C-124 Sentry check → close P2-05.
+- 08:55 UTC handoff by talha.syed: baton free; CI 46609810584 on `507cc66` running at handoff; next step unchanged (read it, then KI-118/KI-120 after ~18:50 UTC, C-124, close P2-05).
