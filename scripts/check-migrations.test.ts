@@ -307,3 +307,50 @@ describe("[P1-10] partitions: RLS enabled and forced, reached only through the p
     );
   });
 });
+
+describe("[P2-04] owner changes need CREATE on the schema (KI-120)", () => {
+  const wrapped = [
+    "GRANT CREATE ON SCHEMA public TO moz_invite;",
+    "ALTER FUNCTION public.f(uuid) OWNER TO moz_invite;",
+    "REVOKE CREATE ON SCHEMA public FROM moz_invite;",
+  ].join("\n");
+
+  it("passes an owner change inside a GRANT CREATE … REVOKE wrap (and GRANT USAGE, CREATE)", () => {
+    expect(checkMigration("0050_x.sql", wrapped)).toEqual([]);
+    expect(
+      checkMigration(
+        "0050_x.sql",
+        "GRANT USAGE, CREATE ON SCHEMA public TO moz_partitions;\nALTER FUNCTION public.p() OWNER TO moz_partitions;",
+      ),
+    ).toEqual([]);
+  });
+
+  it("flags an owner change with no grant, after the revoke, or granted to another role", () => {
+    expect(
+      checkMigration("0050_x.sql", "ALTER FUNCTION public.f(uuid) OWNER TO moz_invite;"),
+    ).toEqual([expect.stringContaining("OWNER TO moz_invite without")]);
+    expect(
+      checkMigration("0050_x.sql", `${wrapped}\nALTER FUNCTION public.g() OWNER TO moz_invite;`),
+    ).toEqual([expect.stringContaining("OWNER TO moz_invite without")]);
+    expect(
+      checkMigration(
+        "0050_x.sql",
+        "GRANT CREATE ON SCHEMA public TO moz_rls;\nALTER FUNCTION public.h() OWNER TO moz_invite;",
+      ),
+    ).toEqual([expect.stringContaining("OWNER TO moz_invite without")]);
+  });
+
+  it("leaves migrations applied before the rule (0001–0009) alone", () => {
+    expect(checkMigration("0009_x.sql", "ALTER FUNCTION public.f() OWNER TO moz_auth;")).toEqual(
+      [],
+    );
+  });
+
+  it("flags 0042 as first committed (the staging release that failed, 1 Dec)", () => {
+    const original = readFileSync("drizzle/0042_p2_04_staff.sql", "utf8").replace(
+      /^(GRANT|REVOKE) CREATE ON SCHEMA public (TO|FROM) moz_invite;--> statement-breakpoint\n/gm,
+      "",
+    );
+    expect(checkMigration("0042_p2_04_staff.sql", original)).toHaveLength(7);
+  });
+});

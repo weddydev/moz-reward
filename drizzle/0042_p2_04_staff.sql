@@ -191,8 +191,12 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_
   SELECT NOT EXISTS (SELECT 1 FROM public.shops s WHERE s.id = p_shop)
       OR NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = p_user);
 $$;--> statement-breakpoint
+-- A non-superuser migrator (moz_owner on staging/production) may hand a function to a role only while that role can
+-- CREATE in its schema (KI-120): granted for the owner change, revoked straight after, as 0031/0040/0043 do.
+GRANT CREATE ON SCHEMA public TO moz_invite;--> statement-breakpoint
 ALTER FUNCTION public.shop_lock_other_owners(uuid, uuid) OWNER TO moz_invite;--> statement-breakpoint
 ALTER FUNCTION public.shop_staff_cascading(uuid, uuid) OWNER TO moz_invite;--> statement-breakpoint
+REVOKE CREATE ON SCHEMA public FROM moz_invite;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.shop_lock_other_owners(uuid, uuid) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.shop_staff_cascading(uuid, uuid) FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.shop_lock_other_owners(uuid, uuid) TO moz_app, moz_worker, moz_auth;--> statement-breakpoint
@@ -377,10 +381,12 @@ BEGIN
   RETURN QUERY SELECT 'accepted'::text, i.shop_id, i.id, i.role::text;
 END;
 $$;--> statement-breakpoint
+GRANT CREATE ON SCHEMA public TO moz_invite;--> statement-breakpoint
 ALTER FUNCTION public.staff_invite_preview(text) OWNER TO moz_invite;--> statement-breakpoint
 ALTER FUNCTION public.staff_invite_mark_credential(text, uuid) OWNER TO moz_invite;--> statement-breakpoint
 ALTER FUNCTION public.staff_invite_mark_enrolled(text, uuid, uuid) OWNER TO moz_invite;--> statement-breakpoint
 ALTER FUNCTION public.staff_invite_accept(text, uuid, uuid, boolean, uuid) OWNER TO moz_invite;--> statement-breakpoint
+REVOKE CREATE ON SCHEMA public FROM moz_invite;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.staff_invite_preview(text) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.staff_invite_mark_credential(text, uuid) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.staff_invite_mark_enrolled(text, uuid, uuid) FROM PUBLIC;--> statement-breakpoint
@@ -413,6 +419,8 @@ BEGIN
      LIMIT 500;
 END;
 $$;--> statement-breakpoint
+GRANT CREATE ON SCHEMA public TO moz_invite;--> statement-breakpoint
 ALTER FUNCTION public.shop_team() OWNER TO moz_invite;--> statement-breakpoint
+REVOKE CREATE ON SCHEMA public FROM moz_invite;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.shop_team() FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.shop_team() TO moz_app;

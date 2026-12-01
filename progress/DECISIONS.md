@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-01 — 0042 edited in place to add the schema CREATE wrap (KI-120)
+Decision: `drizzle/0042_p2_04_staff.sql` gets `GRANT CREATE ON SCHEMA public TO moz_invite` … `REVOKE` around its three owner-change groups, edited in the applied file rather than fixed by a new migration; `check-migrations` gains the owner-change rule (from 0010).
+Why: a later migration can't help while 0042 itself fails; staging rolled the whole release back (one transaction) and production was never deployed, so no non-superuser database has 0042. Drizzle's migrator compares `created_at` only (not the hash), so local and CI databases that applied 0042 as superuser (where the owners are already right) don't run it again.
+Consequence / revisit when: the 9 Nov "applied migrations can't be edited" rule still holds once a migration has reached staging; a CI job that migrates as a non-superuser after `bootstrap.sql` would catch the whole class (FOLLOWUPS).
+
 
 
 ## 2026-11-25 — PD-11 step E: the tabs pill glides as Web Animations with a safety net; self-pause only on buttons

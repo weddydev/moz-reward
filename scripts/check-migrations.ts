@@ -40,6 +40,39 @@ export function checkMigration(name: string, sql: string): string[] {
     );
   }
   if (migrationNumber(name) > LOCK_RULES_FROM - 1) problems.push(...checkLocking(name, body));
+  if (migrationNumber(name) >= OWNER_RULES_FROM) problems.push(...checkOwnerChanges(name, body));
+  return problems;
+}
+
+/**
+ * Owner changes (KI-120, 1 Dec 2026): staging and production migrate as the non-superuser `moz_owner`, and Postgres
+ * lets it hand an object to a role only while that role may CREATE in the schema. CI and local migrate as the
+ * superuser, which skips the check, so a missing grant only shows at the release (0042, 1 Dec). Each
+ * `OWNER TO <role>` must follow a `GRANT [USAGE,] CREATE ON SCHEMA public TO <role>` with no REVOKE in between.
+ * 0001–0009 were applied before the rule; 0009's moz_auth gets CREATE from infra/postgres/bootstrap.sql.
+ */
+export const OWNER_RULES_FROM = 10;
+
+const GRANT_CREATE = /^GRANT\s+(?:USAGE\s*,\s*)?CREATE\s+ON\s+SCHEMA\s+public\s+TO\s+(\w+)$/i;
+const REVOKE_CREATE = /^REVOKE\s+(?:USAGE\s*,\s*)?CREATE\s+ON\s+SCHEMA\s+public\s+FROM\s+(\w+)$/i;
+const OWNER_TO = /\bOWNER\s+TO\s+"?(\w+)"?$/i;
+
+export function checkOwnerChanges(name: string, body: string): string[] {
+  const canCreate = new Set<string>();
+  const problems: string[] = [];
+  for (const stmt of statements(body)) {
+    const one = stmt.replace(/\s+/g, " ");
+    const granted = GRANT_CREATE.exec(one)?.[1];
+    if (granted) canCreate.add(granted.toLowerCase());
+    const revoked = REVOKE_CREATE.exec(one)?.[1];
+    if (revoked) canCreate.delete(revoked.toLowerCase());
+    const owner = /^ALTER\s/i.test(one) ? OWNER_TO.exec(one)?.[1]?.toLowerCase() : undefined;
+    if (owner && owner !== "current_user" && !canCreate.has(owner)) {
+      problems.push(
+        `${name}: OWNER TO ${owner} without "GRANT CREATE ON SCHEMA public TO ${owner};" before it (and REVOKE after): a non-superuser migrator is refused (KI-120).`,
+      );
+    }
+  }
   return problems;
 }
 
