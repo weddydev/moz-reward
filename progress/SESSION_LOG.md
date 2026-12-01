@@ -1394,3 +1394,9 @@ Left off: CI on 19abf5c; then P2-05 step C2 (settings actions + notification pre
 - Deploy 46568705884 on main red: 0042 `OWNER TO moz_invite` refused for non-superuser moz_owner. Fix `wip/fix-0042-owner` `2fbe94f` (GRANT/REVOKE CREATE wrap + check-migrations owner rule, 53/0); local release repro: main fails, fix applies 44/44.
 - `wip/P2-05` `528b9ad`: upload client (16/0), crop (8/0), map tiles (7/0), hours model (6/0); shop-guard catalog fix for 0046 (6/0; CI 46572259094's red).
 - CI on both pushes not yet read. OSV red until cross-spawn 7.1.0 ages (KI-118, ~18:50 UTC).
+
+## 2026-12-01 ~07:40 UTC — P2-A — P2-05 step C3 part 2 (checkpoint, talha.syed)
+- CI 46587088821 (`2fbe94f`, KI-120 fix) and 46588016989 (`528b9ad`): all jobs green except OSV (KI-118; cross-spawn 7.1.0 ages in at ~18:50 UTC).
+- `wip/P2-05` `a209334`: Settings page + 10 cards, PinMap (OSM tiles), Cropper, CSP tile origin on `/dashboard/settings` only; settings cards 9/0, headers 8/0, proxy 13/0, cdn 5/0; `pnpm check` 2617/0.
+- NOT VERIFIED: page not yet rendered or screenshotted; CI on `a209334` not read.
+- Next: after ~18:50 UTC cross-spawn override → KI-120 to main → rebase P2-05; then P2-05 C4 (screenshots first, C-96, C-61, E2E, gate, security review).
