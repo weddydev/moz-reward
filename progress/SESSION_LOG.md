@@ -1413,3 +1413,10 @@ Commits: 4795ec8, 288da6d, 507cc66 (wip/P2-05).
 Tests: gate:task P2-05 PASS on 288da6d (unit 2630, int 2612, E2E 15/15 Linux Chromium); int reward-image 9/0; unit loyalty 130/0; settings webkit+iphone14 ×3 6/6; CI 46605052550 green except OSV + the settings WebKit test (fixed in 507cc66).
 Next: read CI on 507cc66; after ~18:50 UTC KI-118/KI-120 → staging deploy → rebase P2-05 → C-124 Sentry check → close P2-05.
 - 08:55 UTC handoff by talha.syed: baton free; CI 46609810584 on `507cc66` running at handoff; next step unchanged (read it, then KI-118/KI-120 after ~18:50 UTC, C-124, close P2-05).
+
+## 2026-12-01 ~11:35 UTC — P2-A — P2-06 QR & NFC kit built, gate PASS, stacked on P2-05 (checkpoint, Syedbadeshah76)
+Done: kit PDFs (A5 poster + table tent, 3 mm bleed, embedded fonts, vector QR, logo/monogram), `pdf:kit` job, 60 s presigned downloads, 0048 (admin_tasks, nfc last arrival definer), owner replacement request, kit page + E2E; C-129 → P2-14; DECISIONS ×2.
+Commits: d5d01a5, b61266c, 77ef3e0, 95e9ffe, 0105f14 (wip/P2-06, on wip/P2-05).
+Tests: gate:task P2-06 PASS on 77ef3e0 (unit 2648, int 2662, E2E 9/9); kit.spec 5 projects local; int+authz kit 55/0; CI b61266c red on OSV + services coverage 89.76% (fixed 0105f14, CI not read).
+Next: read CI on 0105f14; after ~18:50 UTC KI-118/KI-120 → land P2-05 → rebase + land P2-06 → P2-07.
+
