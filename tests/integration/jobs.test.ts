@@ -312,6 +312,7 @@ describe("[P0-04] scheduler", () => {
     const keys = async (): Promise<string[]> =>
       (await getQueue("scheduled").getJobSchedulers()).map((s) => s.key).sort();
     expect(await keys()).toEqual([
+      "customer-exports-sweep",
       "heartbeat",
       "integrity-check",
       "outbox-sweep",
@@ -319,8 +320,10 @@ describe("[P0-04] scheduler", () => {
       "points-expiry",
       "requests-expire",
       "requests-remind",
+      "top-spenders",
     ]);
     const PATTERNS: Record<string, string> = {
+      "customer-exports-sweep": "41 * * * *", // P2-03: hourly
       heartbeat: "* * * * *",
       "integrity-check": "0 4 * * *", // P1-17: daily
       "outbox-sweep": "* * * * *",
@@ -328,6 +331,7 @@ describe("[P0-04] scheduler", () => {
       "points-expiry": "0 3 * * *", // P1-13: daily
       "requests-expire": "*/5 * * * *", // P1-11
       "requests-remind": "*/5 * * * *", // P1-11
+      "top-spenders": "30 3 * * *", // P2-03: daily
     };
     for (const s of await getQueue("scheduled").getJobSchedulers())
       expect(s).toMatchObject({ pattern: PATTERNS[s.key], tz: SCHEDULE_TZ });
@@ -338,6 +342,7 @@ describe("[P0-04] scheduler", () => {
     const older = await registerSchedules();
     expect(older).toMatchObject({ removed: [], unknown: ["probe"] });
     expect(await keys()).toEqual([
+      "customer-exports-sweep",
       "heartbeat",
       "integrity-check",
       "outbox-sweep",
@@ -346,11 +351,13 @@ describe("[P0-04] scheduler", () => {
       "probe",
       "requests-expire",
       "requests-remind",
+      "top-spenders",
     ]);
     // Retired in code: removed.
     const retired = await registerSchedules(base.SCHEDULES, ["probe"]);
     expect(retired).toMatchObject({ removed: ["probe"], unknown: [] });
     expect(await keys()).toEqual([
+      "customer-exports-sweep",
       "heartbeat",
       "integrity-check",
       "outbox-sweep",
@@ -358,9 +365,10 @@ describe("[P0-04] scheduler", () => {
       "points-expiry",
       "requests-expire",
       "requests-remind",
+      "top-spenders",
     ]);
     // One next run per schedule, never two (BullMQ keeps each scheduler's next job delayed).
-    expect(await getQueue("scheduled").getJobCountByTypes("delayed")).toBe(7);
+    expect(await getQueue("scheduled").getJobCountByTypes("delayed")).toBe(base.SCHEDULES.length);
     await expect(registerSchedules(base.SCHEDULES, ["heartbeat"])).rejects.toThrow(
       /both defined and retired/,
     );

@@ -122,12 +122,17 @@ describe("[P1-12] shop_member_cards (0030)", () => {
     expect(await pgCode(() => cards(staffA(), [...ids, w.ana.userId]))).toBe("22023");
   });
 
-  it("moz_rls reads exactly user_id, full_name, member_id of customer_profiles; only the migrator is in it", async () => {
+  it("moz_rls reads exactly user_id, full_name, member_id (+ erased_at, P2-03) of customer_profiles; only the migrator is in it", async () => {
     const cols = await db().execute<{ column_name: string }>(sql`
       SELECT column_name FROM information_schema.column_privileges
       WHERE grantee = 'moz_rls' AND table_name = 'customer_profiles' AND privilege_type = 'SELECT'
       ORDER BY 1`);
-    expect([...cols].map((c) => c.column_name)).toEqual(["full_name", "member_id", "user_id"]);
+    expect([...cols].map((c) => c.column_name)).toEqual([
+      "erased_at",
+      "full_name",
+      "member_id",
+      "user_id",
+    ]);
     const other = await db().execute<{ privilege_type: string }>(sql`
       SELECT privilege_type FROM information_schema.column_privileges
       WHERE grantee = 'moz_rls' AND table_name = 'customer_profiles' AND privilege_type <> 'SELECT'`);

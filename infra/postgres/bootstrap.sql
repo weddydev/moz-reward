@@ -45,6 +45,12 @@ SELECT 'CREATE ROLE moz_forfeit' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE ro
 ALTER ROLE moz_forfeit WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_forfeit TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the P2-03 phone search and reveal (drizzle/0040): the only definer owner that reads phone columns.
+-- NOLOGIN; column grants and RLS from the migration (pinned in tests/integration/customers.test.ts).
+SELECT 'CREATE ROLE moz_rls_phone' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_rls_phone') \gexec
+ALTER ROLE moz_rls_phone WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_rls_phone TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)

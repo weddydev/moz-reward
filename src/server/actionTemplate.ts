@@ -77,6 +77,8 @@ export type HandlerTools = {
    */
   afterCommit: (fn: () => unknown) => void;
   requestId: string;
+  /** The client address (`clientIp`: an IP, or "local" / "unknown"), for audit rows and per-IP guards. */
+  ip: string;
 };
 
 type Spec<Schema extends z.ZodType, Ctx extends ScopeContext, Out> = {
@@ -201,6 +203,7 @@ async function execute<Schema extends z.ZodType, Ctx extends ScopeContext, Out>(
           outbox: (queue, name, payload) => writeOutbox(scope, tx, queue, name, payload),
           afterCommit,
           requestId: facts.requestId,
+          ip: facts.ip,
         });
         const entry = spec.audit?.(input, ctx, result);
         if (entry) await writeAudit(tx, { actor: scope, ...entry, ip: facts.ip });
@@ -211,6 +214,7 @@ async function execute<Schema extends z.ZodType, Ctx extends ScopeContext, Out>(
         outbox: noOutbox,
         afterCommit,
         requestId: facts.requestId,
+        ip: facts.ip,
       });
 
   // The change is committed: a failing or slow follow-up is logged, never turned into a failed action, and all
@@ -303,6 +307,8 @@ export function defineRoute<Schema extends z.ZodType, Ctx extends ScopeContext, 
     status?: number;
     /** JSON body limit in bytes (default 64 KB): route inputs are small forms, never uploads. */
     maxBodyBytes?: number;
+    /** Extra headers on every response, success or error (e.g. `Cache-Control: no-store` for personal data). */
+    headers?: Record<string, string>;
   },
 ): (request: Request) => Promise<Response> {
   return async (request) => {
@@ -315,7 +321,7 @@ export function defineRoute<Schema extends z.ZodType, Ctx extends ScopeContext, 
           ? Object.fromEntries(new URL(request.url).searchParams)
           : await readJsonBody(request, spec.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES);
       const data = await execute(spec, raw, facts);
-      return Response.json({ data }, { status: spec.status ?? 200 });
+      return Response.json({ data }, { status: spec.status ?? 200, headers: { ...spec.headers } });
     } catch (err) {
       const appError = isAppError(err) ? err : unexpected(err, facts, spec.name);
       const retryAfter =
@@ -324,7 +330,7 @@ export function defineRoute<Schema extends z.ZodType, Ctx extends ScopeContext, 
           : undefined;
       return Response.json(errorResult(appError), {
         status: appError.status,
-        ...(retryAfter ? { headers: retryAfter } : {}),
+        headers: { ...spec.headers, ...retryAfter },
       });
     }
   };

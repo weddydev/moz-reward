@@ -115,10 +115,26 @@ describe("[P0-19] boot refuses the database owner role, its members and BYPASSRL
       await owner.unsafe(`ALTER ROLE moz_rls LOGIN`);
       try {
         expect(databaseRoleProblem(await databaseRoleFacts(client), false, "moz_app")).toMatch(
-          /moz_rls, moz_partitions or moz_forfeit can log in/,
+          /moz_rls, moz_partitions, moz_forfeit or moz_rls_phone can log in/,
         );
       } finally {
         await owner.unsafe(`ALTER ROLE moz_rls NOLOGIN`);
+      }
+    } finally {
+      await client.end();
+    }
+  });
+
+  it("[P2-03] refuses to start while moz_rls_phone (owner of the phone search and reveal) can log in", async () => {
+    const client = postgres(process.env.DATABASE_URL ?? "", { max: 1, onnotice: () => {} });
+    try {
+      await owner.unsafe(`ALTER ROLE moz_rls_phone LOGIN`);
+      try {
+        expect(databaseRoleProblem(await databaseRoleFacts(client), false, "moz_app")).toMatch(
+          /moz_rls, moz_partitions, moz_forfeit or moz_rls_phone can log in/,
+        );
+      } finally {
+        await owner.unsafe(`ALTER ROLE moz_rls_phone NOLOGIN`);
       }
     } finally {
       await client.end();
@@ -131,7 +147,7 @@ describe("[P0-19] boot refuses the database owner role, its members and BYPASSRL
       await owner.unsafe(`ALTER ROLE moz_partitions LOGIN`);
       try {
         expect(databaseRoleProblem(await databaseRoleFacts(client), false, "moz_app")).toMatch(
-          /moz_rls, moz_partitions or moz_forfeit can log in/,
+          /moz_rls, moz_partitions, moz_forfeit or moz_rls_phone can log in/,
         );
       } finally {
         await owner.unsafe(`ALTER ROLE moz_partitions NOLOGIN`);

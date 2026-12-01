@@ -62,10 +62,21 @@ export const customerProfiles = pgTable(
     adultConfirmedAt: tz(),
     /** When the "I am 13 or over" box was ticked (COMPLIANCE §7); set once, on profile creation (P1-04). */
     ageDeclaredAt: tz(),
+    /**
+     * P2-03: when the customer's data was erased (set by P2-13's erasure, which anonymises the row and keeps it).
+     * Set = "Former member" everywhere a shop sees them: no name, member ID or phone (definers 0040).
+     */
+    erasedAt: tz(),
     ...timestamps(),
   },
   (t) => [
     index("customer_profiles_phone_hash_idx").on(t.phoneHash),
+    // P2-03: the Customers name search (escaped ILIKE '%…%') and the erased members the segments leave out; both
+    // built CONCURRENTLY (drizzle/concurrent/0040_…).
+    index("customer_profiles_full_name_trgm_idx").using("gin", t.fullName.op("gin_trgm_ops")),
+    index("customer_profiles_erased_idx")
+      .on(t.userId)
+      .where(sql`${t.erasedAt} IS NOT NULL`),
     check(
       "customer_profiles_phone_sealed",
       sql`(${t.phoneEnc} IS NULL) = (${t.phoneKeyId} IS NULL) AND (${t.phoneEnc} IS NULL) = (${t.phoneHash} IS NULL)`,
@@ -136,6 +147,8 @@ export const shopStaff = pgTable(
     role: shopStaffRole().notNull().default("staff"),
     /** Max gold one award may carry without owner approval; null = no limit (owners). */
     perAwardLimit: integer(),
+    /** P2-03: a staff member may reveal a member's phone (logged); owners always may. The owner sets it (P2-04). */
+    canRevealPhone: boolean().notNull().default(false),
     active: boolean().notNull().default(true),
     invitedBy: uuid().references(() => users.id, { onDelete: "set null" }),
     ...timestamps(),
@@ -211,6 +224,18 @@ export const memberships = pgTable(
   (t) => [
     uniqueIndex("memberships_user_shop_uq").on(t.userId, t.shopId),
     index("memberships_shop_id_idx").on(t.shopId),
+    // P2-03 Customers table: one keyset index per sort (built CONCURRENTLY, drizzle/concurrent/0040_…).
+    index("memberships_shop_recent_idx").on(
+      t.shopId,
+      sql`(coalesce(${t.lastVisitAt}, ${t.joinedAt})) DESC`,
+      t.id.desc(),
+    ),
+    index("memberships_shop_joined_idx").on(t.shopId, t.joinedAt.desc(), t.id.desc()),
+    index("memberships_shop_visits_idx").on(t.shopId, t.purchaseCount.desc(), t.id.desc()),
+    // P2-03 Top 10%: the shop's left members, left out of the ranking as a small set.
+    index("memberships_shop_left_idx")
+      .on(t.shopId)
+      .where(sql`${t.leftAt} IS NOT NULL`),
     check("memberships_purchase_count_non_negative", sql`${t.purchaseCount} >= 0`),
     check("memberships_progress_gold_non_negative", sql`${t.progressGold} >= 0`),
     check("memberships_ingots_completed_non_negative", sql`${t.ingotsCompleted} >= 0`),

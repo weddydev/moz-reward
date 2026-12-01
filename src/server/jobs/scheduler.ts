@@ -85,6 +85,23 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "0 4 * * *",
     data: {},
   }),
+  // P2-03 (DECISIONS 29 Nov): the Customers page's "Top 10% by spend" snapshot, daily at 03:30 UK time (after the
+  // expiry sweep, before the integrity check). Readers use it for 26 hours, then rank live.
+  defineSchedule({
+    id: "top-spenders",
+    queue: "scheduled",
+    name: "top-spenders",
+    pattern: "30 3 * * *",
+    data: {},
+  }),
+  // P2-03: customer export files are kept 24 hours; stale pending exports are failed (hourly, at :41).
+  defineSchedule({
+    id: "customer-exports-sweep",
+    queue: "scheduled",
+    name: "customer-exports-sweep",
+    pattern: "41 * * * *",
+    data: {},
+  }),
 ];
 
 /** The schedule's data in the versioned envelope (re-sealed on every start, so a version bump applies). */

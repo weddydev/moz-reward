@@ -12,6 +12,8 @@ import { auditAs } from "@/server/services/audit";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
 import { expirePointRequests, remindPointRequests } from "@/server/services/point-request-jobs";
 import { runPointsExpiry } from "@/server/services/points-expiry-job";
+import { runTopSpendersRefresh } from "@/server/services/top-spenders-job";
+import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
 import { checkAwardDevice } from "./fraud-award-check";
 import { HEARTBEAT_NAME, type JobDef, type JOBS, type JobRunAs, type QueueName } from "./registry";
 import { sweepOutbox } from "./relay";
@@ -111,6 +113,9 @@ export const HANDLERS: Handlers = {
     "requests-remind": () => timedSweep("requests-remind", () => remindPointRequests(JOBS_SCOPE)),
     "points-expiry": () => timedSweep("points-expiry", () => runPointsExpiry(JOBS_SCOPE)),
     "integrity-check": () => timedSweep("integrity-check", () => runIntegrityCheck(JOBS_SCOPE)),
+    "top-spenders": () => timedSweep("top-spenders", () => runTopSpendersRefresh(JOBS_SCOPE)),
+    "customer-exports-sweep": () =>
+      timedSweep("customer-exports-sweep", () => sweepCustomerExports(JOBS_SCOPE)),
     "integrity-check-requested": async (_payload, _job, { scope }) => {
       // Only an admin owner may start a run (the action checked it; this re-checks the queued scope).
       if (scope.kind !== "admin" || scope.role !== "owner")
@@ -118,5 +123,8 @@ export const HANDLERS: Handlers = {
       // The same timed sweep as the nightly run: its heartbeat, its runtime alarm and its system.sweep audit row.
       await timedSweep("integrity-check", () => runIntegrityCheck(JOBS_SCOPE));
     },
+  },
+  exports: {
+    "customer-list": (payload, _job, { scope }) => runCustomerExportJob(payload, scope),
   },
 };

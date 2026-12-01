@@ -36,6 +36,23 @@ export const SWEEPS = {
     // A run that only resolves issues changed rows too (P1-D close review).
     audit: { entity: "integrity_issues", changes: ["newIssues", "resolved"] },
   },
+  /**
+   * P2-03: daily at 03:30 UK time; one ranking per shop (~60 ms for a 50k-member shop on the scale seed). Readers
+   * fall back to the live ranking after 26 h, so a late run is slower pages, never wrong ones.
+   */
+  "top-spenders": {
+    everySec: 86_400,
+    graceSec: 2 * 3_600,
+    maxRunSec: 15 * 60,
+    audit: { entity: "top_spender_snapshots", changes: ["shops"] },
+  },
+  /** P2-03: hourly; a handful of export files per run. */
+  "customer-exports-sweep": {
+    everySec: 3_600,
+    graceSec: 3_600,
+    maxRunSec: 120,
+    audit: { entity: "customer_exports", changes: ["swept", "timedOut"] },
+  },
   /** P1-11: every 5 minutes. */
   "requests-expire": {
     everySec: 300,

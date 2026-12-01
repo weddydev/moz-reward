@@ -19,6 +19,10 @@ describe("[P0-18] web database sessions carry the statement limits (ENGINEERING 
         (e: unknown) => e,
       );
     // Drizzle wraps the driver error ("Failed query: …"); Postgres's reason is the cause.
-    expect(String((err as { cause?: unknown } | null)?.cause)).toMatch(/statement timeout/);
+    // The message names what came back instead (seen once in a full local run, 30 Nov: cause undefined; FOLLOWUPS).
+    expect(
+      String((err as { cause?: unknown } | null)?.cause),
+      `the query ${err === null ? "finished without an error" : `failed with: ${err instanceof Error ? `${err.name}: ${err.message}` : typeof err}`}`,
+    ).toMatch(/statement timeout/);
   }, 15_000);
 });

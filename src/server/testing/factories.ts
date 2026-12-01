@@ -29,6 +29,8 @@ import {
 } from "@/server/db/schema";
 import { QUEUE_NAMES } from "@/server/jobs/registry";
 import type { HealthSnapshot } from "@/server/ops/health-rules";
+import { sealField } from "@/server/security/field-crypto";
+import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
 
 export type UserRow = typeof users.$inferSelect;
 export type ShopRow = typeof shops.$inferSelect;
@@ -78,6 +80,22 @@ export async function makeCustomerProfile(
     if (!row) throw new Error("makeCustomerProfile: no row");
     return row;
   }, generateMemberId);
+}
+
+/**
+ * P2-03: give a customer a phone number the way the join flow stores it: sealed with the field keys (bound to the
+ * user) and its blind index, so the Customers page can find it by phone search and reveal it.
+ */
+export async function setCustomerPhone(userId: string, phoneE164: string): Promise<void> {
+  const sealed = sealField(fieldKeyring(), phoneE164, profilePhoneContext(userId));
+  await db()
+    .update(customerProfiles)
+    .set({
+      phoneEnc: sealed.ciphertext,
+      phoneKeyId: sealed.keyId,
+      phoneHash: phoneBlindIndex(phoneE164),
+    })
+    .where(eq(customerProfiles.userId, userId));
 }
 
 export async function makeShop(over: Partial<typeof shops.$inferInsert> = {}): Promise<ShopRow> {
