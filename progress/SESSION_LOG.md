@@ -1366,3 +1366,7 @@ Commits: cbec5db (P2-02), b001d69 (P2-03), 9d190a7 (P2-04), 6790baf (fix-device-
 Tests: int receipt-photo 6/0, dev-cdn 3/0, uploads/presign/receipt-download/approvals-db/scan-awards 72/0, db-foundation 17/0; authz receipts+uploads 78/0; unit cdn/origin/headers/boot/receipt-photo green. NOT VERIFIED: CI on the 5 heads.
 Left off: read the 5 CI runs, land P2-02..fix-device-signal in order, then P2-05 step C.
 Handoff 18:45: baton freed; `wip/P2-05` 8a555b6 pnpm build PASS (check + sast passed in pre-push); H-08b steps gain the P2-05 env split, R2 CORS and CDN header rule.
+
+## 2026-12-01 03:04 UTC — P2-A — P2-02 closed on main
+Done: P2-02 Requests page and member QR scanning landed: `cbec5db` (CI 46476608138 green) merged with main's progress commits (progress-only diff). C-107 closed (dashboard receipt print, E2E keyframes + 400 ms).
+Tests: gate:task P2-02 PASS (unit 2422/0, int 1949/0, E2E 20/0/1; SESSION_LOG 28 Nov); CI 46476608138 green on the rebased tip.

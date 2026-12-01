@@ -134,7 +134,7 @@ Details: [`docs/phases/P2.md`](phases/P2.md)
 **P2-A · Shop operations**
 
 - [x] P2-01 · Dashboard home
-- [ ] P2-02 · Requests page and member QR scanning
+- [x] P2-02 · Requests page and member QR scanning
 - [ ] P2-03 · Customers, segments, customer profile, export
 - [ ] P2-04 · Staff management
 - [ ] P2-05 · Shop settings and upload pipeline v1
