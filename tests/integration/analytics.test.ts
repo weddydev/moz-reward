@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import {
   ANALYTICS_CSV_COLUMNS,
@@ -6,10 +7,11 @@ import {
 } from "@/lib/dashboard/analytics";
 import { newId } from "@/lib/id";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
-import { mintShopScope } from "@/server/authz/scope";
+import { mintCustomerScope, mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { ledgerEntries } from "@/server/db/schema/ledger";
 import { isAppError } from "@/server/errors";
+import { withScope } from "@/server/repos/_base";
 import { ISSUED_TYPES } from "@/server/repos/dashboard";
 import { downloadAnalyticsCsv, loadAnalytics, loadTopCustomers } from "@/server/services/analytics";
 import {
@@ -299,6 +301,50 @@ describe("[P2-07] analytics reconcile with the ledger", () => {
       gold: 0,
       growthPercent: null,
     });
+  });
+});
+
+describe("[P2-07] shop_repeat_visitors definer (0049) walls", () => {
+  const call = (scope: Parameters<typeof withScope>[0], from: string, to: string) =>
+    withScope(scope, (q) =>
+      q.execute(
+        sql`SELECT * FROM public.shop_repeat_visitors(${from}::timestamptz, ${to}::timestamptz)`,
+      ),
+    ).then(
+      (rows) => [...rows],
+      (e: unknown) => {
+        const err = e as { code?: string; cause?: { code?: string } };
+        return err.cause?.code ?? err.code ?? "error";
+      },
+    );
+
+  it("[P2-07] the team (owner, staff) gets counts only; outsiders, customers and bad ranges are refused", async () => {
+    const a = await shopWithOwner();
+    const [staff, outsider] = await Promise.all([makeUser(), makeUser()]);
+    await makeStaff(a.shop.id, staff.id, "staff");
+    const m = await member(a.shop.id, new Date("2026-11-01T10:00:00Z"));
+    await ledgerAt(a.shop.id, [
+      { type: "earn", points: 10, membershipId: m.id, at: new Date("2026-11-20T10:00:00Z") },
+    ]);
+    const from = "2026-11-19T00:00:00Z";
+    const to = "2026-11-26T00:00:00Z";
+    const staffScope = mintShopScope({ userId: staff.id, shopId: a.shop.id, role: "staff" });
+    for (const scope of [a.scope, staffScope]) {
+      expect(await call(scope, from, to)).toEqual(
+        expect.arrayContaining([
+          { day: "2026-11-20", visitors: 1, returning_visitors: 0 },
+          { day: null, visitors: 1, returning_visitors: 0 },
+        ]),
+      );
+    }
+    // Not on the team (a scope minted for a shop they don't work at): 42501.
+    const fake = mintShopScope({ userId: outsider.id, shopId: a.shop.id, role: "owner" });
+    expect(await call(fake, from, to)).toBe("42501");
+    expect(await call(mintCustomerScope({ userId: outsider.id }), from, to)).toBe("42501");
+    // Bad ranges: reversed, empty, over 92 days.
+    expect(await call(a.scope, to, from)).toBe("22023");
+    expect(await call(a.scope, from, from)).toBe("22023");
+    expect(await call(a.scope, "2026-08-01T00:00:00Z", to)).toBe("22023");
   });
 });
 
