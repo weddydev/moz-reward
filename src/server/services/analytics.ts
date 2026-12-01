@@ -15,6 +15,7 @@ import { currentPrincipal } from "@/server/authz/principal";
 import type { ShopScope } from "@/server/authz/scope";
 import { AppError, isAppError } from "@/server/errors";
 import { readAnalytics, readTopCustomers, type TopCustomer } from "@/server/repos/analytics";
+import { FILE_CSP } from "@/server/security/headers";
 import { ipLimit, limit, tooManyRequests, userKey } from "@/server/security/rate-limit";
 import { clientIp } from "@/server/security/request";
 import { errorResponse } from "./receipt-download";
@@ -91,6 +92,7 @@ export async function downloadAnalyticsCsv(request: Request, rawShopId: string):
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="${name}"`,
+        "Content-Security-Policy": FILE_CSP, // the proxy sets the same (isFileRoute, KI-121)
         "X-Content-Type-Options": "nosniff",
         ...NO_STORE,
       },

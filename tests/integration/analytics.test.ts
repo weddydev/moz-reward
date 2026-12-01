@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ANALYTICS_CSV_COLUMNS,
   ANALYTICS_RANGES,
@@ -12,8 +12,16 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { ledgerEntries } from "@/server/db/schema/ledger";
 import { isAppError } from "@/server/errors";
 import { withScope } from "@/server/repos/_base";
+import type * as AnalyticsRepo from "@/server/repos/analytics";
 import { ISSUED_TYPES } from "@/server/repos/dashboard";
-import { downloadAnalyticsCsv, loadAnalytics, loadTopCustomers } from "@/server/services/analytics";
+import { ipLimit, limit, userKey } from "@/server/security/rate-limit";
+import type * as RequestModule from "@/server/security/request";
+import {
+  ANALYTICS_CSV_LIMITS,
+  downloadAnalyticsCsv,
+  loadAnalytics,
+  loadTopCustomers,
+} from "@/server/services/analytics";
 import {
   makeCustomerProfile,
   makeMembership,
@@ -21,6 +29,32 @@ import {
   makeStaff,
   makeUser,
 } from "@/server/testing/factories";
+
+// A request that names a client address is read as behind Caddy, so the CSV route's per-IP limit is live; one
+// without (every other test) stays "local", as before.
+vi.mock("@/server/security/request", async (importOriginal) => {
+  const actual = await importOriginal<typeof RequestModule>();
+  return {
+    ...actual,
+    clientIp: (headers: Headers) =>
+      headers.has("x-forwarded-for") ? actual.clientIp(headers, "caddy") : actual.clientIp(headers),
+  };
+});
+// A fault the CSV route's read can be made to throw (its rethrow of anything that isn't an AppError).
+const fault = vi.hoisted(() => ({ error: undefined as Error | undefined }));
+vi.mock("@/server/repos/analytics", async (importOriginal) => {
+  const actual = await importOriginal<typeof AnalyticsRepo>();
+  return {
+    ...actual,
+    readAnalytics: (...args: Parameters<typeof actual.readAnalytics>) => {
+      if (fault.error) return Promise.reject(fault.error);
+      return actual.readAnalytics(...args);
+    },
+  };
+});
+afterEach(() => {
+  fault.error = undefined;
+});
 
 // Outside a request: no headers (the route's principal comes from runAsPrincipal) and an empty cookie store.
 vi.mock("next/headers", () => ({
@@ -450,6 +484,54 @@ describe("[P2-07] analytics CSV route", () => {
       ).toHaveLength(31);
       expect((await get(b.shop.id)).status).toBe(403);
       expect((await get("not-a-shop")).status).toBe(404);
+    });
+  });
+
+  it("[P2-07] the CSV limits answer 429 with Retry-After (per IP, then per user); no range is 30 days; a fault is rethrown", async () => {
+    const a = await shopWithOwner();
+    const asOwner = await loadPrincipal({
+      userId: a.owner.id,
+      mfaVerified: true,
+      sessionCreatedAt: new Date(),
+    });
+    const spend = async (spec: { key: string; max: number; windowSec: number }) => {
+      for (let i = 0; i < spec.max; i++) await limit({ ...spec, onError: "closed" });
+    };
+    await runAsPrincipal(asOwner, async () => {
+      // No range: the default 30 days.
+      expect((await (await get(a.shop.id)).text()).trimEnd().split("\r\n")).toHaveLength(31);
+
+      // Per IP (before the role check): an address that has spent its minute is refused.
+      const ip = `203.0.113.${String(Math.floor(Math.random() * 250) + 1)}`;
+      const spec = ipLimit("analytics-csv", ip, ANALYTICS_CSV_LIMITS.ip);
+      expect(spec).not.toBeNull();
+      if (spec) await spend(spec);
+      const byIp = await downloadAnalyticsCsv(
+        new Request(`http://localhost:3100/api/shops/${a.shop.id}/analytics`, {
+          headers: { "x-forwarded-for": ip },
+        }),
+        a.shop.id,
+      );
+      expect(byIp.status).toBe(429);
+      expect(Number(byIp.headers.get("retry-after"))).toBeGreaterThan(0);
+
+      // Per user: the owner's own minute spent.
+      await spend({ key: userKey("analytics-csv", a.owner.id), ...ANALYTICS_CSV_LIMITS.user });
+      const byUser = await get(a.shop.id, "?range=7");
+      expect(byUser.status).toBe(429);
+      expect(Number(byUser.headers.get("retry-after"))).toBeGreaterThan(0);
+    });
+
+    // Anything that isn't an AppError is not turned into an answer: it is rethrown (Next's 500 + Sentry).
+    const b = await shopWithOwner();
+    const asB = await loadPrincipal({
+      userId: b.owner.id,
+      mfaVerified: true,
+      sessionCreatedAt: new Date(),
+    });
+    fault.error = new Error("db down");
+    await runAsPrincipal(asB, async () => {
+      await expect(get(b.shop.id)).rejects.toThrow("db down");
     });
   });
 });

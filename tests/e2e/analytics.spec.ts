@@ -53,6 +53,14 @@ async function noHorizontalScroll(page: Page): Promise<void> {
 }
 
 test.describe("[P2-07] Analytics", () => {
+  // WebKit reports the CSV link that turns into a download as a failed request (KI-124); the download still
+  // completes (asserted below). Only that request, only here.
+  test.use({
+    guardAllow: [
+      /^requestfailed: GET \S+\/api\/shops\/[^/]+\/analytics\?range=\d+ (Frame load interrupted|Provisional navigation canceled\.)$/,
+    ],
+  });
+
   test("owner: KPIs and charts for 30/7/90 days, top customers, aggregates-only CSV", async ({
     page,
     browser,
