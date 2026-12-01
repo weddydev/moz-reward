@@ -1370,3 +1370,7 @@ Handoff 18:45: baton freed; `wip/P2-05` 8a555b6 pnpm build PASS (check + sast pa
 ## 2026-12-01 03:04 UTC — P2-A — P2-02 closed on main
 Done: P2-02 Requests page and member QR scanning landed: `cbec5db` (CI 46476608138 green) merged with main's progress commits (progress-only diff). C-107 closed (dashboard receipt print, E2E keyframes + 400 ms).
 Tests: gate:task P2-02 PASS (unit 2422/0, int 1949/0, E2E 20/0/1; SESSION_LOG 28 Nov); CI 46476608138 green on the rebased tip.
+
+## 2026-12-01 03:04 UTC — P2-A — P2-03 closed on main
+Done: P2-03 Customers, segments, profile, export landed: `b001d69` (CI 46476607684 green; routeFetch reset retry, KI-112) merged with main's progress commits.
+Tests: gate:task P2-03 PASS (unit 2479/0, int 2155/0, E2E 9/0; 30 Nov 09:05), security-reviewed; CI 46476607684 green.
