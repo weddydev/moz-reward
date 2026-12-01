@@ -1,0 +1,36 @@
+import { useId } from "react";
+import { Card } from "@/components/ui/Card";
+
+/**
+ * One Settings section (P2-05): a placed card with its heading, a line on what it changes, the fields, and its own
+ * save. Each card saves on its own (DECISIONS 1 Dec), so a refusal in one never loses edits in another.
+ */
+export function SettingsCard({
+  title,
+  description,
+  children,
+  footer,
+  testId,
+}: {
+  title: string;
+  description?: React.ReactNode;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+  testId: string;
+}): React.JSX.Element {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} data-testid={testId}>
+      <Card className="flex flex-col gap-4 p-5 sm:p-6">
+        <div className="flex flex-col gap-1">
+          <h2 id={id} className="text-h3">
+            {title}
+          </h2>
+          {description ? <p className="text-body text-ink-2">{description}</p> : null}
+        </div>
+        {children}
+        {footer ? <div className="flex flex-wrap items-center gap-3">{footer}</div> : null}
+      </Card>
+    </section>
+  );
+}

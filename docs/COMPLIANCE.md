@@ -69,7 +69,7 @@ Processors to register:
 | Google | OAuth sign-in; Gemini API (review help); Business Profile API only if that optional feature is enabled | Gemini on **paid** services only: UK users may only use paid services, and paid terms do not use prompts or responses to improve Google's products. Minimal input (stars, chips, note) |
 | GitHub | Code and CI only | No production personal data; staging and test data are synthetic |
 
-Umami analytics is self-hosted on our VPS, so it adds no processor. postcodes.io receives postcodes only and is noted as a third party, not a processor.
+Umami analytics is self-hosted on our VPS, so it adds no processor. postcodes.io receives postcodes only and OpenStreetMap's tile servers receive map tile requests from the owner's Settings page; both are noted as third parties, not processors.
 
 ### 2.4 DPIA
 

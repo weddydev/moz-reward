@@ -1,4 +1,5 @@
 import "server-only";
+import type { UploadVariant } from "@/lib/uploads";
 import { env } from "@/server/env";
 import cdnRules from "../../../infra/cdn/headers.json";
 
@@ -22,6 +23,18 @@ export function publicImageBase(): string {
 export function publicImageUrl(key: string): string {
   if (!key.startsWith("public/")) throw new Error(`not a public image key: ${key}`);
   return `${publicImageBase()}/${key}`;
+}
+
+/**
+ * The variant to show at about `minWidth` CSS-pixel width: the smallest WebP at least that wide (every browser we
+ * support decodes WebP), else the largest WebP, else any variant; null with none.
+ */
+export function pickVariant(
+  variants: readonly UploadVariant[],
+  minWidth: number,
+): UploadVariant | null {
+  const webp = variants.filter((v) => v.format === "webp").sort((a, b) => a.width - b.width);
+  return webp.find((v) => v.width >= minWidth) ?? webp.at(-1) ?? variants[0] ?? null;
 }
 
 /**

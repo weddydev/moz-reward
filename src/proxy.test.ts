@@ -87,6 +87,30 @@ describe("[P0-05] proxy: CSP nonce, security headers, request id, /dev gate", ()
     expect((await run("/dev/ui")).res.status).toBe(200);
   });
 
+  it("[P2-05] the map tile origin is in img-src only on the pin-map pages", async () => {
+    const { MAP_TILES } = await import("@/lib/map-tiles");
+    const imgSrc = async (path: string): Promise<string> => {
+      const csp = (await run(path)).res.headers.get("content-security-policy") ?? "";
+      return csp.split("; ").find((d) => d.startsWith("img-src ")) ?? "";
+    };
+    for (const path of [
+      "/dashboard/settings",
+      "/dashboard/settings/",
+      "/dashboard/settings?tab=x",
+    ]) {
+      expect(await imgSrc(path), path).toContain(MAP_TILES.origin);
+    }
+    for (const path of [
+      "/",
+      "/dashboard",
+      "/dashboard/settingsx",
+      "/dashboard/staff",
+      "/s/ABC123",
+    ]) {
+      expect(await imgSrc(path), path).not.toContain(MAP_TILES.origin);
+    }
+  });
+
   it("matcher skips static assets and router prefetches", async () => {
     const { config } = await import("./proxy");
     const [matcher, landing] = config.matcher;

@@ -1,15 +1,86 @@
-import { PlaceholderPage } from "@/features/portal/PlaceholderPage";
+import { BusinessCard } from "@/features/settings/BusinessCard";
+import { ClosuresCard } from "@/features/settings/ClosuresCard";
+import { HoursCard } from "@/features/settings/HoursCard";
+import { LocationCard } from "@/features/settings/LocationCard";
+import { DeviceCard, NotificationsCard, PlanCard } from "@/features/settings/NotificationsCard";
+import { PhotosCard } from "@/features/settings/PhotosCard";
+import { ProfileCard } from "@/features/settings/ProfileCard";
+import { QuickPicksCard } from "@/features/settings/QuickPicksCard";
+import type { UploadVariant } from "@/lib/uploads";
+import { pickVariant, publicImageUrl } from "@/server/images/cdn";
 import { gateShopRoute } from "@/server/portal/gate";
+import { readSettingsPage } from "@/server/services/shop-settings";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Settings" };
 
+/** A gallery thumbnail: about 480 px wide covers the 2-up grid on a phone at 2× and the 3-up grid on desktop. */
+function thumbnailUrl(variants: readonly UploadVariant[]): string | null {
+  const pick = pickVariant(variants, 480);
+  return pick ? publicImageUrl(pick.key) : null;
+}
+
+/**
+ * The shop's Settings page (P2-05, PRODUCT §14): owners only (the route's roles; the read and every save check
+ * again). One card per area, each saving on its own.
+ */
 export default async function ShopSettingsPage(): Promise<React.JSX.Element> {
-  await gateShopRoute("/dashboard/settings");
+  const { shopId, scope } = await gateShopRoute("/dashboard/settings");
+  const { shop, hours, closures, gallery, today } = await readSettingsPage(scope);
   return (
-    <PlaceholderPage
-      title="Settings"
-      message="Your shop profile, opening hours and plan will show here."
-    />
+    <div
+      className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-8"
+      data-testid="settings-page"
+    >
+      <div className="flex flex-col gap-1">
+        <h1 className="text-h1">Settings</h1>
+        <p className="text-body text-ink-2">Your shop’s details, opening hours and photos.</p>
+      </div>
+      <ProfileCard
+        shopId={shopId}
+        initial={{
+          name: shop.name,
+          tradingName: shop.tradingName ?? "",
+          category: shop.category,
+          description: shop.description ?? "",
+          phone: shop.phone ?? "",
+        }}
+      />
+      <PhotosCard
+        shopId={shopId}
+        shopName={shop.name}
+        logoUrl={shop.logoUrl}
+        coverUrl={shop.coverUrl}
+        gallery={gallery.map((g) => ({ id: g.id, url: thumbnailUrl(g.variants) }))}
+      />
+      <LocationCard
+        shopId={shopId}
+        initial={{
+          addressLine1: shop.addressLine1 ?? "",
+          addressLine2: shop.addressLine2 ?? "",
+          town: shop.town ?? "",
+          postcode: shop.postcode ?? "",
+          location: shop.location,
+        }}
+      />
+      <HoursCard shopId={shopId} initial={hours} />
+      <ClosuresCard shopId={shopId} initial={closures} today={today} />
+      <QuickPicksCard shopId={shopId} initial={shop.quickPicks} />
+      <BusinessCard
+        shopId={shopId}
+        initial={{ googlePlaceId: shop.googlePlaceId ?? "", vatNumber: shop.vatNumber ?? "" }}
+      />
+      <NotificationsCard
+        shopId={shopId}
+        initial={{
+          notifyRequests: shop.notifyRequests,
+          notifyOwnerApprovals: shop.notifyOwnerApprovals,
+          notifyFeedback: shop.notifyFeedback,
+          weeklyEmail: shop.weeklyEmail,
+        }}
+      />
+      <DeviceCard />
+      <PlanCard status={shop.status} />
+    </div>
   );
 }
