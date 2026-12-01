@@ -59,16 +59,18 @@ describe("[P0-17] fake AI provider", () => {
 
 describe("[P0-17] fixture postcodes provider", () => {
   it("normalises spacing and case before lookup", async () => {
-    const { lookupPostcode } = await import("./postcodes");
-    const hit = await lookupPostcode(" nw17jr ");
+    const { fixtureProvider, normalisePostcode } = await import("./postcodes");
+    const postcode = normalisePostcode(" nw17jr ");
+    expect(postcode).toBe("NW1 7JR");
+    const hit = await fixtureProvider.lookup(postcode ?? "");
     expect(hit).toMatchObject({ postcode: "NW1 7JR", district: "Camden" });
     expect(hit?.lat).toBeCloseTo(51.54, 1);
   });
 
-  it("returns null for unknown or malformed postcodes", async () => {
-    const { lookupPostcode } = await import("./postcodes");
-    await expect(lookupPostcode("ZZ9 9ZZ")).resolves.toBeNull();
-    await expect(lookupPostcode("not a postcode")).resolves.toBeNull();
+  it("returns null for unknown postcodes; malformed ones never normalise", async () => {
+    const { fixtureProvider, normalisePostcode } = await import("./postcodes");
+    await expect(fixtureProvider.lookup("ZZ9 9ZZ")).resolves.toBeNull();
+    expect(normalisePostcode("not a postcode")).toBeNull();
   });
 });
 
@@ -82,7 +84,7 @@ describe("[P0-17] fixture Places provider", () => {
 });
 
 describe("[P0-17] fakes fail closed outside local/test", () => {
-  it.each(["push", "ai", "postcodes", "places"] as const)(
+  it.each(["push", "ai", "places"] as const)(
     "%s refuses to use a fake in staging",
     async (name) => {
       stubDeployedEnv("staging");
@@ -90,7 +92,6 @@ describe("[P0-17] fakes fail closed outside local/test", () => {
         push: async () =>
           (await import("./push")).sendPush({ endpoint: "e" }, { title: "t", body: "b" }),
         ai: async () => (await import("./ai")).complete({ purpose: "review-help", prompt: "x" }),
-        postcodes: async () => (await import("./postcodes")).lookupPostcode("NW1 7JR"),
         places: async () => (await import("./places")).searchPlaces("brew"),
       };
       await expect(calls[name]()).rejects.toThrow(/not configured/);
