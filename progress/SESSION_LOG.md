@@ -1378,3 +1378,9 @@ Tests: gate:task P2-03 PASS (unit 2479/0, int 2155/0, E2E 9/0; 30 Nov 09:05), se
 ## 2026-12-01 03:04 UTC — P2-A — P2-04 closed on main
 Done: P2-04 Staff management landed: `9d190a7` (CI 46476608520 green) merged with main's progress commits. C-07 (invite-bound TOTP enrolment), C-25 (new credential revokes sessions), C-119 (can-reveal-phone toggle) closed.
 Tests: gate:task P2-04 PASS (unit 2487/0, int 2336/0, E2E 9/0; 30 Nov 13:40), security-reviewed; CI 46476608520 green.
+
+## 2026-12-01 03:30 UTC — P2-A — chain landed; P2-05 CI fixes + step C1 (checkpoint, review stop)
+Done: P2-02, P2-03, P2-04 and fix-device-signal landed on main on green CI (C-07, C-25, C-107, C-119 closed). P2-05 CI 46478697701 red fixed: 0045 validates 0044's FKs (KI-117), sharp out of worker.mjs (KI-116), logo/cover job drops landing cache. Step C1: postcodes.io provider.
+Commits: 3bba62f b59c076 67d1bef e633641 22dddbb 6a7388b 099643e b620d81 (main) · f123b65 19abf5c (wip/P2-05)
+Tests: test:int 107 files 2424/0; bundle-cli 9/0; uploads + shop-landing 31/0; postcodes unit 26/0 + int 3/0; pre-push check + sast on 19abf5c.
+Left off: CI on 19abf5c; then P2-05 step C2 (settings actions + notification prefs migration).

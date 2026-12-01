@@ -7,19 +7,18 @@ Baton: held by Syedbadeshah76 since 2026-12-01 02:45 UTC
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **Handoff 30 Nov 2026 ~18:45 UTC by Syedbadeshah76 (WSL laptop). Baton free.** `main` = this handoff (progress only; last code CI on main 46463995723 green). Nothing uncommitted anywhere. The three red chain runs are fixed and the chain is rebased onto main and pushed (CI running, runs of ~17:47): `wip/P2-02` **`cbec5db`** (run 46476608138) ← `wip/P2-03` **`b001d69`** (46476607684) ← `wip/P2-04` **`9d190a7`** (46476608520) ← `wip/fix-device-signal` **`6790baf`** (46476609450) ← `wip/P2-05` **`8a555b6`** (pushed ~18:25, run not yet read).
-- **Fixes:** (1) P2-02 fx press-kit ripple: the test read the button's rect mid-transition (magnetic lean 0.45 s + .93 press scale); now measures the box before the press (KI-115); spec-repeat 46474737277 pixel7 ×15 green. (2) P2-03: `routeFetch` retry on a reset keep-alive socket cherry-picked from `wip/dbg-P2-03-fetch` + KI-112. (3) P2-04 perf red was a slow runner (fx-trace gauge 47.8 fps vs 58–60 on every other run; P2-05's run with all of P2-04 passed 12/12): no limit change, KI-70 gains the gauge. (4) P2-05 `9acccc8` red: db-foundation reviewed-grants list lacked 0044's `uploads` ISU / `shop_gallery` SD: added.
-- **Exact next step:** read the 5 runs. Each green → land in order on main (P2-02 with C-107 → P2-03 → P2-04 with C-07, C-25, C-119 → fix-device-signal with C-124): `git switch main`-side closing commit per task (progress files only, PHASES tick), pushed through the hook. A red one → KNOWN_ISSUES first, fix on its branch, rebase the ones above. Then P2-05 **step C**: Settings page (profile, photos + cropper, hours, closures, postcodes.io + map pin, Place ID, VAT, quick-picks + 0039 VALIDATE / owner_writable FOLLOWUPS line, prefs, plan status), approve-form photo field (client side of C-96), C-61 reward image, E2E (presigned PUT from the browser), screenshots, `gate:task P2-05`, security review of the whole P2-05 diff.
-- **P2-05 step B2 done** (`b6b20b3` + `8a555b6`, DECISIONS 30 Nov "P2-05 step B2"): `infra/cdn/headers.json` (one source for the CDN rule and the `/dev-cdn` twin, 404 off local/test), CSP `connect-src` presign origin on `/dashboard*` only, MinIO CORS env (recreate the container: `pnpm services:up` did it), `infra/storage/private-bucket-cors.json` for R2, web boot refuses the public write key on staging/prod, C-96 server side (`receiptPhotoUploadId` on approve/owner approve/scan, `attachReceiptPhoto` in the transaction) + `GET /api/shops/<id>/receipts/<id>/photo` (authz matrix entry). H-08b note for Claude's part: web.env gets only the private bucket's key.
-- **Tested at handoff:** `wip/P2-05` `8a555b6`: pre-push `pnpm check` + `pnpm sast` passed, `pnpm build` passed (30 Nov 18:45). CI at handoff: P2-02/P2-03/P2-04 runs in progress, fix-device-signal 46476609450 and P2-05 46478697701 queued.
-- **Not yet tested:** CI on all 5 heads; full `test:int` on P2-05 (ran: receipt-photo 6/0, dev-cdn 3/0, uploads, uploads-presign, receipt-download, approvals-db, scan-awards 72/0; authz receipts + uploads 78/0; db-foundation 17/0; unit cdn/origin/headers/boot/receipt-photo green). Local runs need `S3_PRIVATE_BUCKET=moz-rewards-private` until H-56.
-- **Worktrees:** `../moz-dbg-fetch` (now on `wip/fix-device-signal`; remove once it lands: `git worktree remove ../moz-dbg-fetch`), `../moz-main` (handoff commits). Scratch remote `wip/dbg-P2-02-ripple` can be deleted (deleting it here was not allowed).
+- **Checkpoint 1 Dec 2026 ~03:30 UTC by Syedbadeshah76 (WSL laptop). Baton held.** Review stop (Cadence: P2-02, P2-03, P2-04 closed). `main` `b620d81`+ = chain landed (P2-02 `cbec5db`, P2-03 `b001d69`, P2-04 `9d190a7`, fix-device-signal `6790baf`, each merged on its green CI, progress-only merges). Worktree `../moz-dbg-fetch` removed. Nothing uncommitted.
+- **`wip/P2-05` HEAD `19abf5c`** (rebased onto main, pushed with --force-with-lease ~03:20; CI run not yet read). On it since the handoff: `f123b65` fixes CI 46478697701 (0045 validates 0044's three FKs + `shops_quick_picks_shape`, KI-117; `ImageRejected` moved to sharp-free `src/server/images/rejected.ts` so worker.mjs never loads sharp, KI-116, pinned in bundle-cli.test.ts; images job drops the landing cache after a logo/cover goes live) and `19abf5c` step C1: real postcodes.io provider (`lookupPostcode` → found/not_found/invalid/unavailable, 3 s timeout, 24 h redis-cache, failure never cached; APP_ENV=test keeps fixtures, `ZZ1 1ZZ` = unavailable).
+- **Exact next step:** read CI on `19abf5c` (red → KNOWN_ISSUES first). Then P2-05 step C2: Settings server actions (owner-only; profile/category/description, address + location pin via `lookupPostcode`, Place ID, VAT, quick picks with `QUICK_PICKS` shape check, hours, closures; each `invalidateShopLanding` after commit) + authz entries + integration. **Schema still needed** (no table yet): notification preferences + weekly email toggle for the shop account (new migration 0046; decide per-owner vs per-shop, DECISIONS). Then C3 page UI (photos + cropper, map pin, plan status read-only), C4 approve-form photo field (C-96 client) + C-61 reward image, E2E (presigned PUT from the browser), screenshots 320/390/1440, `gate:task P2-05`, security review of the whole P2-05 diff.
+- **Tested this session:** full `test:int` on P2-05 + fixes 107 files 2424/0; bundle-cli 9/0 (new test fails on the old import); uploads + shop-landing 31/0 (landing-cache assert fails without the fix); postcodes unit 26/0 + int 3/0; pre-push check + sast on `19abf5c`.
+- **Not yet tested:** CI on `19abf5c`; staging Sentry after main's deploy shows no new MOZREWARDS-E (C-124 closes then). Local runs need `S3_PRIVATE_BUCKET=moz-rewards-private` until H-56.
+- **Worktrees:** `../moz-main` (handoff commits). Scratch remote `wip/dbg-P2-02-ripple` can be deleted.
 ## Status
 - **Phase:** **P2 next.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-A · Shop operations** (brief review done 28 Nov; P2-A CARRIED rows moved here; P2-B/P2-C rows stay in CARRIED_LATER until their sub-phase starts, DECISIONS 28 Nov). **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-12-01, Syedbadeshah76 (P2-02, P2-03, P2-04 + fix-device-signal landed on main; P2-05 CI fixes on wip)
+- **Last updated:** 2026-12-01, Syedbadeshah76 (chain landed; P2-05 CI fixes + step C1 on wip `19abf5c`; review stop)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
@@ -31,8 +30,8 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. P2-05: rebase `wip/P2-05` onto main, push the CI fixes (0045 validates 0044's FKs, KI-117; sharp only in the image thread, KI-116; logo/cover job drops the landing cache), read that CI run.
-2. P2-05 step C (Settings page + cropper, approve-form photo field, C-61, E2E, gate, security review).
+1. Read CI on `wip/P2-05` `19abf5c` (CI fixes + step C1, rebased onto main).
+2. P2-05 step C2 (settings actions + notification-prefs migration), C3 (page, cropper, map pin), C4 (approve-form photo, C-61, E2E, gate, security review).
 3. After main's deploy: staging Sentry shows no new MOZREWARDS-E (C-124). Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
 ## CARRIED (a task can't be ticked while a row targets it)
@@ -58,12 +57,11 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 ## Map of the codebase
 In **`progress/MAP.md`** (read when you need to locate code; add new important paths there).
 
-## Last verified (30 Nov 2026)
+## Last verified (1 Dec 2026)
 _Latest evidence only (≤ 5 lines); older lines move to SESSION_LOG._
-- P2-05 step B1 `9acccc8`: int uploads 16/0 (logo live with no EXIF/GPS/ICC/XMP in any output, newer-wins, rejected SVG, private receipt photo, scope mismatch, roles, cross-shop, submit/expiry, open cap, gallery 6 + job refuses a 7th, web-role walls, composite key, sweep), authz uploads 39/0, shop-guard 6/0, jobs/receipts/approvals-db/rls/storage/presign green; typecheck + lint clean. NOT VERIFIED: CI on `9acccc8`.
-- Chain CI 30 Nov 16:25: `wip/fix-device-signal` `c6741e4` 46461716152 green; `wip/P2-05` `c499950` 46461717600 green; P2-02 46461717635, P2-03 46461715789, P2-04 46461718071 red (handoff).
-- `wip/dbg-P2-03-fetch` `b1d6ee7`: spec-repeat iphone14 ×15 J3 green (46470581007); baseline 46467983547 also 15/15.
-- MOZREWARDS-D `7708786` (main): CI 46457378885 green. MOZREWARDS-E `c6741e4`: int fraud-award-check + rls 47/0.
+- Chain CI green: P2-02 `cbec5db` 46476608138, P2-03 `b001d69` 46476607684, P2-04 `9d190a7` 46476608520, fix-device-signal `6790baf` 46476609450; main push accepted by the hook on that verdict.
+- `wip/P2-05` + fixes (pre-rebase `33ec1bc`): `test:int` 107 files 2424/0 (incl. backup-pipeline/verify/pitr, worker-process bundle, shop-landing guard that failed on CI 46478697701).
+- Postcodes: unit 26/0, int postcode-lookup 3/0; bundle-cli 9/0. NOT VERIFIED: CI on `19abf5c`.
 
 ## Follow-ups (LOW)
 In **`progress/FOLLOWUPS.md`** (read when the owner task starts and at every sub-phase close).
