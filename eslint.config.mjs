@@ -88,13 +88,13 @@ const uiBarrelRule = {
     'Import the primitive\'s own file (e.g. "@/components/ui/Button"): the barrel pulls every client primitive into the bundle (P1-02).',
 };
 /**
- * P1-12: pdfkit renders receipts in the worker only (src/server/jobs/receipt-pdf.ts, loaded lazily by the job
+ * P1-12: pdfkit renders receipts (and, P2-06, the QR & NFC kit: kit-pdf.ts) in the worker only (src/server/jobs/receipt-pdf.ts, loaded lazily by the job
  * handler). Restricted in every block below, so no web code can pull the renderer into a bundle.
  */
 const pdfkitRule = {
   name: "pdfkit",
   message:
-    "pdfkit is worker-only: render PDFs in src/server/jobs/receipt-pdf.ts (a job), never in web code (P1-12).",
+    "pdfkit is worker-only: render PDFs in src/server/jobs/receipt-pdf.ts or kit-pdf.ts (a job), never in web code (P1-12, P2-06).",
 };
 /**
  * P1-12 (COMPLIANCE §2.8, DPIA risk F2): device signals serve fraud and security only. The identity layer's
@@ -239,9 +239,9 @@ const eslintConfig = defineConfig([
       authScopeRule,
     ),
   },
-  // The receipt renderer is the one module that imports pdfkit (worker only).
+  // The receipt and kit renderers are the only modules that import pdfkit (worker only).
   {
-    files: ["src/server/jobs/receipt-pdf.ts"],
+    files: ["src/server/jobs/receipt-pdf.ts", "src/server/jobs/kit-pdf.ts"],
     rules: restrictImportsAllowPdf(dbClientRule, testOwnerRule, mintRule, authScopeRule),
   },
   // Test-only seeding API (404 unless APP_ENV=test): ends a test user's setup sessions.

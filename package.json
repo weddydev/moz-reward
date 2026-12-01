@@ -95,6 +95,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
+    "@napi-rs/canvas": "1.2.1",
     "@playwright/test": "^1.65.0",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
@@ -124,6 +125,7 @@
     "lefthook": "^2.2.2",
     "lighthouse": "13.6.0",
     "otpauth": "^9.6.0",
+    "pdfjs-dist": "6.5.438",
     "pngjs": "7.0.0",
     "prettier": "3.9.10",
     "prettier-plugin-tailwindcss": "^0.8.1",

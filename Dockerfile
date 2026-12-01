@@ -63,6 +63,8 @@ COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 # The bundles resolve their externals (native @node-rs/argon2) from the standalone node_modules beside them.
 COPY --from=build /app/dist/cli ./cli
+# The worker's print fonts (P2-06 QR & NFC kit PDFs: kit-pdf.ts reads ./assets/fonts from /app).
+COPY --from=build /app/assets/fonts ./assets/fonts
 # Migrations for the release step (`node cli/migrate.mjs`, run from /app: it reads ./drizzle).
 COPY --from=build /app/drizzle ./drizzle
 # The stack configs for this release (Compose, Caddy, Postgres, Redis): `moz-deploy` copies them out of the image,
