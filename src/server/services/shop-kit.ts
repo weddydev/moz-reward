@@ -86,8 +86,11 @@ async function fileState(key: string): Promise<KitFileState> {
 export type KitFiles = Record<KitKind, KitFileState>;
 
 async function filesOf(shop: KitShop): Promise<KitFiles> {
-  const [poster, tent] = await Promise.all(KIT_KINDS.map((k) => fileState(kitFileKey(shop, k))));
-  return { poster: poster ?? "preparing", tent: tent ?? "preparing" };
+  const [poster, tent] = await Promise.all([
+    fileState(kitFileKey(shop, "poster")),
+    fileState(kitFileKey(shop, "tent")),
+  ]);
+  return { poster, tent };
 }
 
 export type KitPage = {
