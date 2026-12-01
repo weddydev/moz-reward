@@ -37,6 +37,7 @@ import {
 import { relayShopRealtime } from "@/server/testing/realtime";
 import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
 import { testApiAllowed } from "@/server/testing/test-api";
+import { processSubmittedUploads } from "@/server/testing/uploads";
 import {
   approvedVisit,
   currentMembership,
@@ -289,6 +290,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = receiptPdfsInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ stored: await storeStubReceiptPdfs(parsed.data.shopId) });
+    }
+    case "process-uploads": {
+      // P2-05: the worker's `images:process` for the shop's submitted uploads (no worker in E2E).
+      const parsed = receiptPdfsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ results: await processSubmittedUploads(parsed.data.shopId) });
     }
     case "customer-exports": {
       // P2-03: the worker's export result for the shop's pending exports (no worker or system pool in E2E).

@@ -54,8 +54,9 @@ export const SETTINGS_MESSAGES = {
   description: "Keep the description to 500 characters.",
   phone: "Enter a UK phone number, for example 020 7946 0018.",
   postcode: "Enter a full UK postcode, for example NW1 7JR.",
-  postcodeNotFound: "We couldn't find that postcode. Check it, or place the pin on the map.",
-  postcodeDown: "We can't look up postcodes right now. Place the pin on the map instead.",
+  postcodeNotFound: "We couldn't find that postcode. Check it and try again.",
+  /** Only when there is no pin to keep: with a pin, a save goes ahead without the lookup. */
+  postcodeDown: "We can't look up postcodes right now. Try again in a few minutes.",
   pinOutsideUk: "The pin must be in the UK.",
   pinTooFar: "The pin is more than 2 km from the postcode. Check the postcode or move the pin.",
   addressLine1: "Enter the first line of the address (up to 100 characters).",

@@ -85,7 +85,7 @@ export function ClosuresCard({
     >
       <div className="flex flex-wrap items-start gap-3">
         <TextField
-          className="w-44"
+          className="w-full sm:w-52"
           type="date"
           label="Date"
           min={today}
@@ -99,7 +99,7 @@ export function ClosuresCard({
           data-testid="settings-closure-date"
         />
         <TextField
-          className="min-w-0 flex-1"
+          className="grow basis-48"
           label="Note"
           hint="Optional, for example Bank holiday."
           maxLength={CLOSURE_NOTE_MAX}
@@ -110,7 +110,7 @@ export function ClosuresCard({
           data-testid="settings-closure-note"
         />
         <Button
-          className="mt-7"
+          className="mt-1.5"
           variant="orbit"
           size={46}
           celebrate={false}

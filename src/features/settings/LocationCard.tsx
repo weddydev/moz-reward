@@ -19,11 +19,14 @@ export type LocationView = {
   location: LngLat | null;
 };
 
+/** A save is refused for a postcode that doesn't exist, so "not found" never points at the map. */
 const FIND_MESSAGES = {
   invalid: "Enter a full UK postcode, for example NW1 7JR.",
-  not_found: "We couldn't find that postcode. Check it, or place the pin on the map.",
-  unavailable: "We can't look up postcodes right now. Place the pin on the map instead.",
+  not_found: "We couldn't find that postcode. Check it and try again.",
+  unavailable: "We can't look up postcodes right now. You can still move the pin on the map.",
 } as const;
+/** Postcodes down and no pin yet: there is no map to place one on (first set-up), so ask for a retry. */
+const UNAVAILABLE_NO_PIN = "We can't look up postcodes right now. Try again in a few minutes.";
 
 /**
  * Address and map pin (PRODUCT §14). "Find" looks the postcode up (postcodes.io through the server: 3 s timeout,
@@ -50,6 +53,7 @@ export function LocationCard({
   const [note, setNote] = useState<string | null>(null);
   const { busy, errors, attempt, clearError, save } = useSettingsSave();
   const centre = pin ?? found;
+  const unavailable = (): string => (centre ? FIND_MESSAGES.unavailable : UNAVAILABLE_NO_PIN);
 
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -74,10 +78,10 @@ export function LocationCard({
         setPin(null);
         return true;
       }
-      setNote(FIND_MESSAGES[answer.kind]);
+      setNote(answer.kind === "unavailable" ? unavailable() : FIND_MESSAGES[answer.kind]);
       return false;
     } catch {
-      setNote(FIND_MESSAGES.unavailable);
+      setNote(unavailable());
       return false;
     } finally {
       setFinding(false);
@@ -154,7 +158,7 @@ export function LocationCard({
             data-testid="settings-postcode"
           />
           <Button
-            className="mt-7"
+            className="mt-1.5"
             variant="orbit"
             size={46}
             celebrate={false}
