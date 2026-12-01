@@ -67,8 +67,10 @@ describe("[P2-05] C-127 private bucket lifecycle (MinIO twin of R2, infra/storag
     expect(rule?.Expiration?.Days).toBeLessThanOrEqual(2);
 
     // The running MinIO (applied by its healthcheck on `services:up`, locally and on CI) has exactly that rule.
+    const endpoint = process.env.S3_ENDPOINT;
+    if (!endpoint) throw new Error("S3_ENDPOINT is not set: run `pnpm services:up` (MinIO)");
     const client = new S3Client({
-      endpoint: process.env.S3_ENDPOINT,
+      endpoint,
       region: process.env.S3_REGION ?? "auto",
       forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
       credentials: {
