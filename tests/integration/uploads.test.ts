@@ -4,12 +4,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { GALLERY_MAX, incomingKeyOf, type UploadPurpose, variantPrefixOf } from "@/lib/uploads";
 import { mintShopScope, type ShopScope, systemScope } from "@/server/authz/scope";
+import { cacheKey, cacheRedis } from "@/server/cache";
 import { testOwnerDb as db } from "@/server/db/client";
 import { outbox, shopGallery, shops, uploads } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
 import { incomingStorage, privateStorage, storage } from "@/server/integrations/storage";
 import { runImageJob, sweepUploads } from "@/server/jobs/images-job";
 import { transaction, withScope } from "@/server/repos/_base";
+import { landingCacheKey } from "@/server/services/shop-landing";
 import {
   GALLERY_FULL,
   issueUpload,
@@ -180,8 +182,12 @@ describe("[P2-05] upload pipeline: issue → PUT → submit → images job", () 
       );
     expect(jobs.map((j) => j.payload)).toEqual([{ v: 1, data: { uploadId: issued.uploadId } }]);
 
+    // The landing page shows the logo: a cached copy from before is dropped once the new logo is committed.
+    const landingKey = cacheKey(landingCacheKey((await shopRow(t.shopId)).shopCode));
+    await cacheRedis().set(landingKey, "{}", "EX", 60);
     const result = await runImageJob({ uploadId: issued.uploadId }, t.owner);
     expect(result).toMatchObject({ status: "ready", live: true });
+    expect(await cacheRedis().get(landingKey)).toBeNull();
     const done = await row(issued.uploadId);
     expect(done).toMatchObject({ status: "ready" });
     expect(done.attachedAt).not.toBeNull();

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -121,4 +121,24 @@ describe("[P1-12] bundle-cli: a bundled worker renders the receipt PDF outside t
       await rm(dir, { recursive: true, force: true });
     }
   }, 60_000);
+});
+
+describe("[P2-05] bundle-cli: only the image thread loads sharp", () => {
+  it("keeps sharp out of worker.mjs (main thread) and in image-thread.mjs", async () => {
+    // CI 46478697701: images-job.ts imported ImageRejected from process.ts, so worker.mjs imported sharp
+    // (libvips) on the main thread for nothing, and failed to start where sharp can't be resolved (KI-116).
+    const dir = await mkdtemp(path.join(tmpdir(), "moz-bundle-"));
+    const importsSharp =
+      /\bfrom\s*["']sharp["']|\bimport\(\s*["']sharp["']\s*\)|\brequire\(\s*["']sharp["']\s*\)/;
+    try {
+      const worker = path.join(dir, "worker.mjs");
+      const thread = path.join(dir, "image-thread.mjs");
+      await bundleOne(CLI_ENTRIES.worker, worker);
+      await bundleOne(CLI_ENTRIES["image-thread"], thread);
+      expect(importsSharp.test(await readFile(worker, "utf8"))).toBe(false);
+      expect(importsSharp.test(await readFile(thread, "utf8"))).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

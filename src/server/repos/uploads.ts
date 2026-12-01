@@ -326,21 +326,27 @@ export async function lockShopPhoto(
   return { uploadId: shop.uploadId, submittedAt: live?.submittedAt ?? null };
 }
 
+/**
+ * Puts a processed logo or cover live and returns the shop's code. The shop landing page shows these URLs: the
+ * caller (images-job.ts) drops the landing cache after its commit (shop-landing.test.ts guard).
+ */
 export async function setShopPhoto(
   tx: Transaction,
   shopId: string,
   which: "logo" | "cover",
   uploadId: string,
   url: string,
-): Promise<void> {
-  await tx
+): Promise<string | null> {
+  const [row] = await tx
     .update(shops)
     .set(
       which === "logo"
         ? { logoUploadId: uploadId, logoUrl: url }
         : { coverUploadId: uploadId, coverUrl: url },
     )
-    .where(eq(shops.id, shopId as ShopId));
+    .where(eq(shops.id, shopId as ShopId))
+    .returning({ shopCode: shops.shopCode });
+  return row?.shopCode ?? null;
 }
 
 /** The lowest free gallery place (0–5), or null when the gallery is full. The shop row is locked first. */

@@ -157,7 +157,7 @@ export const shops = pgTable(
     check("shops_shop_code_format", sql`${t.shopCode} ~ '^[2-9A-HJKMNP-TV-Z]{6}$'`),
     // P1-01: the Call button dials this (src/lib/shop-links.ts). Added NOT VALID in 0015 (locking rules).
     check("shops_phone_e164", sql`${t.phone} ~ '^\\+[1-9][0-9]{6,14}$'`),
-    // P2-02: added NOT VALID in 0039 (locking rules); every existing row holds the default `[]`.
+    // P2-02: added NOT VALID in 0039 (locking rules); validated in 0045 (P2-05).
     check(
       "shops_quick_picks_shape",
       sql`jsonb_typeof(${t.quickPicks}) = 'array' AND jsonb_array_length(${t.quickPicks}) <= 8`,
