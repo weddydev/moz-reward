@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test } from "./support/test";
 import { processUploads } from "./support/uploads";
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 
 /**
  * P2-05 (production build): the owner's Settings page. Each card saves on its own and the values survive a reload;
@@ -66,6 +66,13 @@ test.describe("[P2-05] shop settings", () => {
   }) => {
     test.slow(browserName === "webkit" || isMobile, "full-page phone shots; CPU-rendered WebKit");
     const tiles = await routeTiles(page);
+    // RSC fetches (refreshes, prefetches) still open, until their body has arrived or they failed.
+    const rscOpen = new Set<Request>();
+    page.on("request", (r) => {
+      if (r.url().includes("_rsc=")) rscOpen.add(r);
+    });
+    page.on("requestfinished", (r) => rscOpen.delete(r));
+    page.on("requestfailed", (r) => rscOpen.delete(r));
     await signInAs("owner");
     await page.goto("/dashboard/settings");
     await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
@@ -155,14 +162,11 @@ test.describe("[P2-05] shop settings", () => {
 
     // Notifications: the weekly email off.
     await page.getByRole("switch", { name: "Weekly email" }).click();
-    // The save refreshes the page after its toast; a reload that cuts that refresh short makes WebKit log "Failed
-    // to fetch RSC payload" (KI-52), so the reload waits for it.
-    const refreshed = page.waitForResponse(
-      (r) => r.url().includes("/dashboard/settings") && r.url().includes("_rsc="),
-    );
     await page.getByTestId("settings-notifications-save").click();
     await expect(toasts(page).getByText("Notifications saved.")).toBeVisible();
-    await refreshed;
+    // Each save refreshes the page after its toast; a reload that cuts a refresh short (even mid-body) makes
+    // WebKit log "Failed to fetch RSC payload" + "Load failed" (KI-52), so the reload waits until none is open.
+    await expect.poll(() => rscOpen.size, { timeout: 15_000 }).toBe(0);
 
     // Everything is still there after a reload.
     await page.reload();
