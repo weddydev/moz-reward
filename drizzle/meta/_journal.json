@@ -302,6 +302,13 @@
       "when": 1796030114493,
       "tag": "0042_p2_04_staff",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796054465928,
+      "tag": "0043_worker_device_signal",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,9 @@
 import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
-import { mintCustomerScope, mintShopScope } from "@/server/authz/scope";
-import { testOwnerDb as db } from "@/server/db/client";
+import { DEVICE_LOOKBACK_DAYS } from "@/server/auth/device-signal";
+import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
+import { closeDbPools, setDbProcess, testOwnerDb as db } from "@/server/db/client";
 import {
   auditLogs,
   fraudFlags,
@@ -12,7 +13,7 @@ import {
   shopStaff,
 } from "@/server/db/schema";
 import { AWARD_SAME_DEVICE, checkAwardDevice } from "@/server/jobs/fraud-award-check";
-import { transaction } from "@/server/repos/_base";
+import { poolFor, transaction } from "@/server/repos/_base";
 import { approveRequest, ownerApprove } from "@/server/services/approvals";
 import {
   makeMembership,
@@ -96,6 +97,33 @@ const checkRows = (requestId: string) =>
       ),
     );
 
+/**
+ * Runs `fn` with the pools a real worker process opens (app + system, no auth pool, DB_POOL_MAX.worker), then
+ * closes them and puts the test process's pools back. The test process holds every pool, which hid MOZREWARDS-E.
+ */
+async function asWorkerProcess<T>(fn: () => Promise<T>): Promise<T> {
+  const g = globalThis as unknown as { __mozDbs?: unknown; __mozDbProcess?: unknown };
+  const saved = { dbs: g.__mozDbs, kind: g.__mozDbProcess };
+  g.__mozDbs = undefined;
+  g.__mozDbProcess = undefined;
+  setDbProcess("worker");
+  try {
+    return await fn();
+  } finally {
+    await closeDbPools();
+    g.__mozDbs = saved.dbs;
+    g.__mozDbProcess = saved.kind;
+  }
+}
+
+/** moz_worker / moz_app / moz_auth: may this role call the count function? */
+const canExecute = async (role: string): Promise<boolean> => {
+  const rows = await db().execute<{ ok: boolean }>(
+    sql`SELECT has_function_privilege(${role}, 'public.shared_device_sessions(uuid, uuid)', 'EXECUTE') AS ok`,
+  );
+  return rows[0]?.ok === true;
+};
+
 async function pendingRequest(member: { id: string; userId: string; shopId: string }) {
   const [request] = await db()
     .insert(pointRequests)
@@ -150,6 +178,58 @@ describe("[P1-12] fraud:award-check outbox", () => {
 });
 
 describe("[P1-12] fraud:award-check job", () => {
+  it("[P1-12] runs in a worker process, which has no auth pool (staging MOZREWARDS-E)", async () => {
+    const w = await world();
+    await Promise.all([addSession(w.ownerUser.id), addSession(w.customerUser.id)]);
+    const { receiptId, requestId } = await approvedVisit(w.member);
+    expect(
+      await asWorkerProcess(() => checkAwardDevice({ receiptId, requestId }, w.owner)),
+    ).toEqual({
+      receiptId,
+      flagged: true,
+    });
+    expect(await flagsFor(receiptId)).toHaveLength(1);
+  });
+
+  it("[P1-12] the count function returns 0 for the same user twice and for a missing id (called as moz_worker)", async () => {
+    const w = await world();
+    await Promise.all([addSession(w.ownerUser.id), addSession(w.customerUser.id)]);
+    const worker = poolFor(systemScope("test: call the device count as moz_worker"));
+    const count = async (a: string | null, b: string | null): Promise<number | undefined> => {
+      const rows = await worker.execute<{ n: number }>(
+        sql`SELECT public.shared_device_sessions(${a}::uuid, ${b}::uuid) AS n`,
+      );
+      return rows[0]?.n;
+    };
+    expect(await count(w.ownerUser.id, w.customerUser.id)).toBe(1);
+    expect(await count(w.ownerUser.id, w.ownerUser.id)).toBe(0);
+    expect(await count(null, w.customerUser.id)).toBe(0);
+    expect(await count(w.ownerUser.id, null)).toBe(0);
+  });
+
+  it("[P1-12] only moz_worker may call the count function; it returns a number and no session data", async () => {
+    expect(await canExecute("moz_worker")).toBe(true);
+    expect(await canExecute("moz_app")).toBe(false);
+    expect(await canExecute("moz_auth")).toBe(false);
+    expect(await canExecute("public")).toBe(false);
+    const [fn] = await db().execute<{
+      result: string;
+      definer: boolean;
+      owner: string;
+      src: string;
+    }>(sql`
+      SELECT pg_get_function_result(p.oid) AS result, p.prosecdef AS definer, r.rolname AS owner, p.prosrc AS src
+        FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
+       WHERE p.oid = 'public.shared_device_sessions(uuid, uuid)'::regprocedure`);
+    expect(fn).toMatchObject({ result: "integer", definer: true, owner: "moz_rls" });
+    // The lookback is fixed in the function (a caller can't widen it) and matches the documented constant.
+    expect(DEVICE_LOOKBACK_DAYS).toBe(30);
+    expect(fn?.src.match(/make_interval\(days => (\d+)\)/g)).toEqual([
+      "make_interval(days => 30)",
+      "make_interval(days => 30)",
+    ]);
+  });
+
   it("[P1-12] flags an award when approver and customer share a live session's IP and user agent", async () => {
     const w = await world();
     await Promise.all([

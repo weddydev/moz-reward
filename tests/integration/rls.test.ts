@@ -637,6 +637,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "record_host_metric",
       "reveal_member_phone",
       "revoke_sessions_on_privilege_change",
+      "shared_device_sessions",
       "shop_customer_directory",
       "shop_customer_segment_counts",
       "shop_lock_other_owners",
