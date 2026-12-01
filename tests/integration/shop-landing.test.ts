@@ -256,6 +256,7 @@ describe("[P1-02] every writer of shop landing data invalidates the cache", () =
     // A repo that writes inside a caller's transaction can't invalidate after commit: its caller does (P1-08).
     const invalidatedBy: Record<string, string> = {
       "server/repos/loyalty.ts": "features/loyalty/actions.ts",
+      "server/repos/uploads.ts": "server/jobs/images-job.ts",
     };
     const offenders: string[] = [];
     for (const file of walk(root)) {

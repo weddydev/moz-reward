@@ -8,6 +8,7 @@ import {
   type UploadContentType,
   type UploadPurpose,
 } from "@/lib/uploads";
+import { ImageRejected, type RejectReason } from "./rejected";
 
 /**
  * The image pipeline's core (P2-05, SECURITY §8, ARCHITECTURE §8): bytes in, freshly encoded variants out, or a
@@ -38,21 +39,7 @@ export const MIN_SIDE = 32;
 /** libvips stops a single pipeline after this; the thread's own hard limit is the backstop. */
 const SHARP_TIMEOUT_S = 30;
 
-export type RejectReason =
-  | "empty"
-  | "too_large"
-  | "type_mismatch"
-  | "animated"
-  | "too_many_pixels"
-  | "too_small"
-  | "undecodable";
-
-export class ImageRejected extends Error {
-  constructor(readonly reason: RejectReason) {
-    super(`image rejected: ${reason}`);
-    this.name = "ImageRejected";
-  }
-}
+export { ImageRejected, type RejectReason };
 
 export type ProcessedVariant = {
   format: "avif" | "webp";

@@ -9,7 +9,7 @@ import {
 } from "@/lib/uploads";
 import { systemScope, type SystemScope, type TenantScope } from "@/server/authz/scope";
 import { publicImageUrl } from "@/server/images/cdn";
-import { ImageRejected } from "@/server/images/process";
+import { ImageRejected } from "@/server/images/rejected";
 import { processImageInThread } from "@/server/images/thread";
 import {
   incomingStorage,
@@ -37,6 +37,7 @@ import {
   stalledUploads,
   type UploadRecord,
 } from "@/server/repos/uploads";
+import { invalidateShopLanding } from "@/server/services/shop-landing";
 
 /**
  * `images:process` (P2-05, SECURITY §8, ARCHITECTURE §8): one submitted upload. The payload is the upload id only;
@@ -87,7 +88,7 @@ function liveUrl(variants: UploadVariant[]): string {
   return publicImageUrl(best.key);
 }
 
-type Published = { live: boolean } | { full: true } | { lost: true };
+type Published = { live: boolean; shopCode?: string } | { full: true } | { lost: true };
 
 /** Makes the processed image the row's result, and (logo, cover, gallery) the shop's, in one transaction. */
 function publish(row: UploadRecord, variants: UploadVariant[]): Promise<Published> {
@@ -107,9 +108,9 @@ function publish(row: UploadRecord, variants: UploadVariant[]): Promise<Publishe
         await markReleased(tx, row.id);
         return { live: false };
       }
-      await setShopPhoto(tx, row.shopId, row.purpose, row.id, liveUrl(variants));
+      const shopCode = await setShopPhoto(tx, row.shopId, row.purpose, row.id, liveUrl(variants));
       if (current?.uploadId) await markReleased(tx, current.uploadId);
-      return { live: true };
+      return shopCode === null ? { live: true } : { live: true, shopCode };
     }
     if (row.purpose === "gallery") {
       const place = await freeGalleryPlace(tx, row.shopId);
@@ -173,6 +174,8 @@ export async function runImageJob(
     await bucket.deletePrefix(prefix);
     return reject(row, "gallery_full");
   }
+  // The landing page shows the shop's logo and cover: drop its cached copy now the new one is committed.
+  if ("shopCode" in outcome && outcome.shopCode) await invalidateShopLanding(outcome.shopCode);
   await incomingStorage.delete(incomingKeyOf(row));
   log().info(
     { uploadId, shopId: row.shopId, purpose: row.purpose, live: outcome.live },

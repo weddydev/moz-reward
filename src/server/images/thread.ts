@@ -1,7 +1,7 @@
 import "server-only";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import { ImageRejected } from "./process";
+import { ImageRejected } from "./rejected";
 import type { ImagePurpose, UploadContentType } from "./process";
 import type { ThreadInput, ThreadOutput, ThreadVariant } from "./thread-entry";
 
