@@ -3,6 +3,13 @@
  * server actions (the real check). Nothing is saved when any rule fails.
  */
 
+import { parsePhoneNumberFromString } from "libphonenumber-js/min";
+import { QUICK_PICKS, type QuickPick } from "./requests";
+import { isShopCategory, type ShopCategory } from "./shop-categories";
+import type { LngLat } from "./geo";
+
+export { isShopCategory, SHOP_CATEGORIES, type ShopCategory } from "./shop-categories";
+
 type Result<E extends string, X = object> = { ok: true } | ({ ok: false; error: E } & X);
 type ValueResult<T, E extends string> = { ok: true; value: T } | { ok: false; error: E };
 
@@ -144,5 +151,139 @@ export function validateClosures(
     if (seen.has(r.date)) return { ok: false, error: "closure_duplicate", date: r.date };
     seen.add(r.date);
   }
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------- Profile
+
+export const PROFILE_LIMITS = { name: 80, tradingName: 80, description: 500 } as const;
+
+export type ProfileInput = {
+  name: string;
+  tradingName: string;
+  category: string;
+  description: string;
+  phone: string;
+};
+export type Profile = {
+  name: string;
+  tradingName: string | null;
+  category: ShopCategory;
+  description: string | null;
+  phone: string | null;
+};
+type ProfileField = keyof ProfileInput;
+
+const oneLine = (s: string): string => s.trim().replace(/\s+/g, " ");
+
+/** A UK (or Crown Dependency) phone number, landline or mobile, as E.164; null when it isn't one. */
+export function ukPhoneE164(input: string): string | null {
+  const parsed = parsePhoneNumberFromString(input.trim(), "GB");
+  if (!parsed?.isValid() || !["GB", "GG", "JE", "IM"].includes(parsed.country ?? "")) return null;
+  return parsed.number;
+}
+
+/** The profile card. Empty optional fields are stored as null; the field that failed is named for the form. */
+export function validateProfile(
+  input: ProfileInput,
+): { ok: true; value: Profile } | { ok: false; error: "profile_invalid"; field: ProfileField } {
+  const bad = (field: ProfileField) => ({
+    ok: false as const,
+    error: "profile_invalid" as const,
+    field,
+  });
+  const name = oneLine(input.name);
+  if (name === "" || name.length > PROFILE_LIMITS.name) return bad("name");
+  const tradingName = oneLine(input.tradingName);
+  if (tradingName.length > PROFILE_LIMITS.tradingName) return bad("tradingName");
+  if (!isShopCategory(input.category)) return bad("category");
+  const description = input.description.trim();
+  if (description.length > PROFILE_LIMITS.description) return bad("description");
+  let phone: string | null = null;
+  if (input.phone.trim() !== "") {
+    phone = ukPhoneE164(input.phone);
+    if (!phone) return bad("phone");
+  }
+  return {
+    ok: true,
+    value: {
+      name,
+      tradingName: tradingName || null,
+      category: input.category,
+      description: description || null,
+      phone,
+    },
+  };
+}
+
+// ---------------------------------------------------------------- Quick picks
+
+/** Over £10,000 is a typo, not a usual price. */
+export const QUICK_PICK_PRICE_MAX_PENCE = 1_000_000;
+
+/** The approve form's quick picks (P2-02): ≤ QUICK_PICKS.max, labels unique ignoring case, prices whole pence. */
+export function validateQuickPicks(
+  picks: readonly QuickPick[],
+): ValueResult<
+  QuickPick[],
+  "quick_picks_too_many" | "quick_pick_invalid" | "quick_pick_duplicate"
+> {
+  if (picks.length > QUICK_PICKS.max) return { ok: false, error: "quick_picks_too_many" };
+  const seen = new Set<string>();
+  const value: QuickPick[] = [];
+  for (const p of picks) {
+    const label = oneLine(p.label);
+    const price = p.pricePence;
+    if (label === "" || label.length > QUICK_PICKS.labelMax)
+      return { ok: false, error: "quick_pick_invalid" };
+    if (
+      price !== null &&
+      (!Number.isInteger(price) || price < 1 || price > QUICK_PICK_PRICE_MAX_PENCE)
+    )
+      return { ok: false, error: "quick_pick_invalid" };
+    const key = label.toLowerCase();
+    if (seen.has(key)) return { ok: false, error: "quick_pick_duplicate" };
+    seen.add(key);
+    value.push({ label, pricePence: price });
+  }
+  return { ok: true, value };
+}
+
+// ---------------------------------------------------------------- Location pin
+
+/** A generous box around the UK, the Channel Islands and the Isle of Man. */
+const UK_BOUNDS = { south: 49.0, north: 61.0, west: -8.8, east: 1.9 } as const;
+/** How far the owner may drag the pin from the postcode's centre (a rural postcode can span a couple of km). */
+export const PIN_MAX_METRES = 2_000;
+
+/** Great-circle distance (haversine, mean Earth radius). */
+export function distanceMetres(a: LngLat, b: LngLat): number {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLng = (b.lng - a.lng) * rad;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6_371_008.8 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/**
+ * The shop's map pin: inside the UK, and within PIN_MAX_METRES of the postcode's centre when postcodes.io gave
+ * one. When it couldn't (down or slow), the owner's pin stands on its own (edge case: manual pin still works).
+ */
+export function validatePin(
+  pin: LngLat,
+  postcodeCentre: LngLat | null,
+): Result<"pin_outside_uk" | "pin_too_far"> {
+  const inUk =
+    Number.isFinite(pin.lat) &&
+    Number.isFinite(pin.lng) &&
+    pin.lat >= UK_BOUNDS.south &&
+    pin.lat <= UK_BOUNDS.north &&
+    pin.lng >= UK_BOUNDS.west &&
+    pin.lng <= UK_BOUNDS.east;
+  if (!inUk) return { ok: false, error: "pin_outside_uk" };
+  if (postcodeCentre && distanceMetres(pin, postcodeCentre) > PIN_MAX_METRES)
+    return { ok: false, error: "pin_too_far" };
   return { ok: true };
 }
