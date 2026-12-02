@@ -9,9 +9,9 @@ The Moz Rewards plan for The Copper Kettle ends on 16 Dec 2026. To renew, reply 
 
 If it isn't renewed, your dashboard goes into a 7-day grace period, then becomes read-only: you can still approve visits and confirm rewards, but not post offers or announcements. Your customers keep their gold.
 
-Open your dashboard http://localhost:3000/dashboard
+Open your dashboard https://app.moz-rewards.example/dashboard
 
 Or copy this link into your browser:
-http://localhost:3000/dashboard
+https://app.moz-rewards.example/dashboard
 
-This is a reminder about your shop's Moz Rewards plan. Moz Rewards, United Kingdom · localhost:3000 http://localhost:3000
+This is a reminder about your shop's Moz Rewards plan. Moz Rewards, United Kingdom · app.moz-rewards.example https://app.moz-rewards.example

@@ -9,9 +9,9 @@ Someone asked our support team to move your Moz Rewards account to a new email a
 
 If that was you, you don't need to do anything.
 
-It wasn't me: cancel the change http://localhost:3000/account/recovery/cancel#t=sample-token
+It wasn't me: cancel the change https://app.moz-rewards.example/account/recovery/cancel#t=sample-token
 
 If it wasn't you, cancel it before then. Or copy this link into your browser:
-http://localhost:3000/account/recovery/cancel#t=sample-token
+https://app.moz-rewards.example/account/recovery/cancel#t=sample-token
 
-This is a security notice about your Moz Rewards account. Moz Rewards, United Kingdom · localhost:3000 http://localhost:3000
+This is a security notice about your Moz Rewards account. Moz Rewards, United Kingdom · app.moz-rewards.example https://app.moz-rewards.example

@@ -7,11 +7,11 @@ Your data is ready
 
 The copy of your data you asked for is ready. Sign in to download it before 9 Dec 2026; after that it's deleted and you can ask again.
 
-Download your data http://localhost:3000/account/data/export/sample
+Download your data https://app.moz-rewards.example/account/data/export/sample
 
 Or copy this link into your browser:
-http://localhost:3000/account/data/export/sample
+https://app.moz-rewards.example/account/data/export/sample
 
 If you didn't ask for this, reply to this email straight away.
 
-You asked for a copy of your Moz Rewards data. Moz Rewards, United Kingdom · localhost:3000 http://localhost:3000
+You asked for a copy of your Moz Rewards data. Moz Rewards, United Kingdom · app.moz-rewards.example https://app.moz-rewards.example

@@ -11,9 +11,11 @@ const LOCAL = "http://localhost:3000";
 const STAGING = "https://staging.moz-rewards.example";
 
 describe("[P2-11] every email template renders (HTML + plain-text snapshots)", () => {
-  const samples = emailSamples(LOCAL);
+  // https in the committed snapshots: SAST flags plain-http links in HTML files.
+  const SNAP = "https://app.moz-rewards.example";
+  const samples = emailSamples(SNAP);
   it.each(EMAIL_TEMPLATE_IDS)("%s", async (id) => {
-    const r = await renderEmail(id, samples[id] as never, { appUrl: LOCAL });
+    const r = await renderEmail(id, samples[id] as never, { appUrl: SNAP });
     await expect(`Subject: ${r.subject}\n\n${r.text}\n`).toMatchFileSnapshot(
       `./__snapshots__/${id}.txt`,
     );

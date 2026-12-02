@@ -11,4 +11,4 @@ Thanks for applying to bring The Copper Kettle to Moz Rewards on the Monthly pla
 
 You don't need to do anything else for now. If something in your application was wrong, just reply to this email.
 
-You applied to join Moz Rewards. Moz Rewards, United Kingdom · localhost:3000 http://localhost:3000
+You applied to join Moz Rewards. Moz Rewards, United Kingdom · app.moz-rewards.example https://app.moz-rewards.example

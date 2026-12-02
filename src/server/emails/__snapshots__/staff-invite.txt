@@ -7,13 +7,13 @@ Join The Copper Kettle
 
 Sam Owner invited you to join The Copper Kettle as a member of the team. You'll set a password and turn on two-step verification with an authenticator app.
 
-Accept the invite http://localhost:3000/staff/invite?token=sample-token
+Accept the invite https://app.moz-rewards.example/staff/invite?token=sample-token
 
 Or copy this link into your browser. It works once and expires in 7 days:
-http://localhost:3000/staff/invite?token=sample-token
+https://app.moz-rewards.example/staff/invite?token=sample-token
 
 ----------------------------------------
 
 Not expecting this? You can ignore this email. Nobody joins without the link.
 
-Someone at a shop on Moz Rewards invited this address to their team. Moz Rewards, United Kingdom · localhost:3000 http://localhost:3000
+Someone at a shop on Moz Rewards invited this address to their team. Moz Rewards, United Kingdom · app.moz-rewards.example https://app.moz-rewards.example
