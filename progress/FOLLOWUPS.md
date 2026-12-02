@@ -165,3 +165,4 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P2-16, P2-A close code review 2 Dec, LOW] `DayCharts.tsx:135`: an all-zero chart still reads out a hidden table of 30/90 zero rows after "None in these N days."; drop the table there.
 - [P2-16, P2-A close code review 2 Dec, LOW] `PhotosCard.tsx:318`: the 96 px coin in a bordered `size-24` box with `overflow-hidden` (94 px inside) clips its rim/shadow; size 94 or no border while empty.
 - [P2-16, C-124 close 2 Dec] C-124 was closed on "no new MOZREWARDS-E since the 2 Dec deploy", but no award had run on staging since (human). After the next staging award (demo or smoke), glance at Sentry for MOZREWARDS-E; a new event reopens it.
+- [P2-09, P2-08 2 Dec] Migration 0052 re-added `outbox_scope_kind` (now with `public`) NOT VALID (locking rules): `ALTER TABLE outbox VALIDATE CONSTRAINT outbox_scope_kind` in the next migration.

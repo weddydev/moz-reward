@@ -12,3 +12,4 @@ export * from "./ledger";
 export * from "./integrity";
 export * from "./customers";
 export * from "./staff";
+export * from "./applications";

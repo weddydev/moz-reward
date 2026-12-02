@@ -63,7 +63,7 @@ export const outbox = pgTable(
     check("outbox_payload_small", sql`octet_length(${t.payload}::text) <= 16384`),
     check(
       "outbox_scope_kind",
-      sql`${t.scopeKind} IN ('customer', 'shop', 'admin', 'auth', 'system')`,
+      sql`${t.scopeKind} IN ('customer', 'shop', 'admin', 'auth', 'system', 'public')`,
     ),
     check(
       "outbox_completed_after_dispatch",

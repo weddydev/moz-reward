@@ -12,6 +12,7 @@ import { realtimeHub } from "@/server/realtime/process-hub";
 import { deliverRealtime } from "@/server/realtime/publish";
 import { deleteUserSessions } from "@/server/repos/sessions";
 import { MEMBER_QR_LIFETIME_MS, memberQrKeys, signMemberQr } from "@/server/security/member-qr";
+import { sendPendingApplicationMail } from "@/server/testing/applications";
 import {
   ACTOR_ROLES,
   ageUserSessions,
@@ -255,6 +256,8 @@ const approveVisitInput = z
   })
   .strict();
 
+const applicationMailInput = z.object({ email: z.email() }).strict();
+
 type Ctx = { params: Promise<{ action: string }> };
 const invalid = (): Response => NextResponse.json({ error: "invalid input" }, { status: 400 });
 
@@ -309,6 +312,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = receiptPdfsInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json(await makeNfcTag(parsed.data.shopId));
+    }
+    case "application-mail": {
+      // P2-08: the worker's `email:application-received` for the email's newest application (no worker in E2E).
+      const parsed = applicationMailInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ sent: await sendPendingApplicationMail(parsed.data.email) });
     }
     case "process-uploads": {
       // P2-05: the worker's `images:process` for the shop's submitted uploads (no worker in E2E).

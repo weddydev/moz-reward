@@ -87,7 +87,7 @@ describe("[P0-05] proxy: CSP nonce, security headers, request id, /dev gate", ()
     expect((await run("/dev/ui")).res.status).toBe(200);
   });
 
-  it("[P2-05] the map tile origin is in img-src only on the pin-map pages", async () => {
+  it("[P2-05] [P2-08] the map tile origin is in img-src only on the pin-map pages", async () => {
     const { MAP_TILES } = await import("@/lib/map-tiles");
     const imgSrc = async (path: string): Promise<string> => {
       const csp = (await run(path)).res.headers.get("content-security-policy") ?? "";
@@ -97,6 +97,7 @@ describe("[P0-05] proxy: CSP nonce, security headers, request id, /dev gate", ()
       "/dashboard/settings",
       "/dashboard/settings/",
       "/dashboard/settings?tab=x",
+      "/join",
     ]) {
       expect(await imgSrc(path), path).toContain(MAP_TILES.origin);
     }
@@ -105,6 +106,7 @@ describe("[P0-05] proxy: CSP nonce, security headers, request id, /dev gate", ()
       "/dashboard",
       "/dashboard/settingsx",
       "/dashboard/staff",
+      "/joinx",
       "/s/ABC123",
     ]) {
       expect(await imgSrc(path), path).not.toContain(MAP_TILES.origin);

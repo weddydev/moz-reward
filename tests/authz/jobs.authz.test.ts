@@ -7,6 +7,7 @@ import {
   mintAdminScope,
   mintCustomerScope,
   mintShopScope,
+  publicScope,
   type Scope,
   systemScope,
   type TenantScope,
@@ -18,6 +19,7 @@ import { jobDef } from "@/server/jobs/registry";
 import { relayEnvelope } from "@/server/jobs/relay";
 import { jobProcessor } from "@/server/jobs/worker";
 import { transaction, withScope } from "@/server/repos/_base";
+import { insertOutbox } from "@/server/repos/outbox";
 import { makeMembership, makeUser } from "@/server/testing/factories";
 import { ROLES, type Role, world, type World } from "./harness";
 import { TENANT_JOB, TENANT_QUEUE, tenantProbe } from "../support/tenant-job";
@@ -238,5 +240,113 @@ describe("[P0-20] C-30 producers and the worker refuse mismatched origins", () =
       timestamp: Date.now(),
     } as unknown as Job;
     await expect(processor(job)).rejects.toThrow(/tenant job without its outbox row/);
+  });
+});
+
+/** The database's message behind a refused query (Drizzle wraps the driver error in `cause`). */
+async function causeOf(p: Promise<unknown>): Promise<string> {
+  try {
+    await p;
+    return "succeeded";
+  } catch (err) {
+    return (err as { cause?: { message?: string } }).cause?.message ?? String(err);
+  }
+}
+
+/** Runs outbox row `id` through the real processor with a stub handler; true when the handler ran. */
+async function runSystemJob(
+  id: string,
+  name: "application-received" | "staff-lockout",
+): Promise<boolean> {
+  const [row] = await db().select().from(outbox).where(eq(outbox.id, id));
+  const def = jobDef("email", name);
+  if (!def) throw new Error(`email:${name} not registered`);
+  let ran = false;
+  const processor = jobProcessor("email", () => ({
+    def,
+    handler: async () => {
+      ran = true;
+    },
+  }));
+  const job = {
+    name,
+    id,
+    data: relayEnvelope({ id, payload: row?.payload }),
+    timestamp: Date.now(),
+  } as unknown as Job;
+  await processor(job);
+  return ran;
+}
+
+describe("[P2-08] the public scope produces one job: the application's confirmation mail", () => {
+  const visitor = publicScope("test: /join application");
+
+  it("writes email:application-received, and the worker runs it as the system", async () => {
+    const id = await transaction(visitor, (tx) =>
+      writeOutbox(visitor, tx, "email", "application-received", { applicationId: newId() }),
+    );
+    const [row] = await db().select().from(outbox).where(eq(outbox.id, id));
+    expect(row?.scopeKind).toBe("public");
+    expect(row?.scopeUserId).toBeNull();
+    expect(await runSystemJob(id, "application-received")).toBe(true);
+  });
+
+  it("can't write any other system job or a tenant job (producer check)", async () => {
+    await expect(
+      transaction(visitor, (tx) =>
+        writeOutbox(visitor, tx, "email", "staff-lockout", { userId: newId(), reason: "password" }),
+      ),
+    ).rejects.toThrow(/a public scope may not write it/);
+    await expect(produce(visitor, { note: "x" })).rejects.toThrow(
+      /a public scope may not write it/,
+    );
+  });
+
+  it("can't append another job even past the producer check: RLS pins the job name", async () => {
+    expect(
+      await causeOf(
+        transaction(visitor, (tx) =>
+          insertOutbox(visitor, tx, {
+            queue: "email",
+            jobName: "staff-lockout",
+            payload: { v: 1, data: { userId: newId(), reason: "password" } },
+          }),
+        ),
+      ),
+    ).toMatch(/row-level security/);
+  });
+
+  it("a tenant or identity scope can't pass itself off as public (RLS ties scope_kind to the writer)", async () => {
+    const owner = requestScope(w.principals.owner_own_shop);
+    if (!owner) throw new Error("owner has no scope");
+    expect(
+      await causeOf(
+        withScope(owner, (q) =>
+          q.insert(outbox).values({
+            id: newId(),
+            queue: "email",
+            jobName: "application-received",
+            scopeKind: "public",
+            payload: { v: 1, data: { applicationId: newId() } },
+          }),
+        ),
+      ),
+    ).toMatch(/row-level security/);
+  });
+
+  it("the worker refuses a system job a public scope wrote unless the job allows public producers", async () => {
+    const id = newId();
+    await db()
+      .insert(outbox)
+      .values({
+        id,
+        queue: "email",
+        jobName: "staff-lockout",
+        scopeKind: "public",
+        payload: { v: 1, data: { userId: newId(), reason: "password" } },
+      });
+    await expect(runSystemJob(id, "staff-lockout")).rejects.toThrow(
+      /system job written by a public scope/,
+    );
   });
 });

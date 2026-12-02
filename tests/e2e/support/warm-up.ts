@@ -12,6 +12,7 @@ export const ROUTES = [
   "/sign-in/link-expired",
   "/sign-in/confirm",
   "/staff/sign-in",
+  "/join",
   "/staff/security",
   "/me/security",
   "/wallet",

@@ -4,6 +4,7 @@ import { inviteUrl } from "@/lib/staff-invite";
 import { consumeStepUp } from "@/server/auth/step-up";
 import type { ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
+import { PG, pgError } from "@/server/db/pg-error";
 import { sendTemplate } from "@/server/emails/send";
 import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
@@ -67,22 +68,8 @@ export const STAFF_MESSAGES = {
   inactive: "This member is deactivated. Send them a new invite to bring them back.",
 } as const;
 
-const CHECK_VIOLATION = "23514";
-const UNIQUE_VIOLATION = "23505";
+const { CHECK_VIOLATION, UNIQUE_VIOLATION } = PG;
 const SERIALIZATION = new Set(["40001", "40P01"]);
-
-function pgError(err: unknown): { code?: string; constraint?: string } {
-  const e = err as {
-    code?: unknown;
-    constraint?: unknown;
-    constraint_name?: unknown;
-    cause?: { code?: unknown; constraint?: unknown; constraint_name?: unknown };
-  };
-  const src = e.cause ?? e;
-  const code = typeof src.code === "string" ? src.code : undefined;
-  const c = src.constraint_name ?? src.constraint;
-  return { ...(code ? { code } : {}), ...(typeof c === "string" ? { constraint: c } : {}) };
-}
 
 /** Maps the team walls the database enforces to the owner's words; anything else is re-thrown. */
 function teamWriteError(err: unknown): never {

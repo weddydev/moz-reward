@@ -210,11 +210,13 @@ export function jobProcessor(
     if (entry.def.runAs === "system" && outboxId && !facts) {
       throw new UnrecoverableError(`${queue}:${job.name} is a system job without its outbox row`);
     }
+    // P2-08: a public scope's row only for a job that allows public producers (the producer and RLS check it too).
     if (
       entry.def.runAs === "system" &&
       facts &&
       facts.scopeKind !== "auth" &&
-      facts.scopeKind !== "system"
+      facts.scopeKind !== "system" &&
+      !(facts.scopeKind === "public" && entry.def.publicProducer === true)
     ) {
       throw new UnrecoverableError(
         `${queue}:${job.name} is a system job written by a ${facts.scopeKind} scope`,

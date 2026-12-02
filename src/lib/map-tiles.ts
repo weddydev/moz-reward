@@ -16,7 +16,7 @@ export const MAP_TILES = {
 } as const;
 
 /** Pages that show a pin map: only these get the tile origin in CSP `img-src`. */
-export const MAP_PAGE_PATHS: readonly string[] = ["/dashboard/settings"];
+export const MAP_PAGE_PATHS: readonly string[] = ["/dashboard/settings", "/join"];
 
 export const tileUrl = (z: number, x: number, y: number): string =>
   `${MAP_TILES.origin}/${String(z)}/${String(x)}/${String(y)}.png`;

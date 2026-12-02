@@ -1,0 +1,158 @@
+import "server-only";
+import { newId } from "@/lib/id";
+import {
+  APPLICATION_MESSAGES,
+  type ApplicationField,
+  type ApplicationInput,
+  validateApplication,
+} from "@/lib/registration";
+import { validatePin } from "@/lib/shop-settings";
+import { publicScope } from "@/server/authz/scope";
+import { PG, pgError } from "@/server/db/pg-error";
+import { AppError } from "@/server/errors";
+import { lookupPostcode } from "@/server/integrations/postcodes";
+import { writeOutbox } from "@/server/jobs/outbox";
+import { log } from "@/server/log";
+import { transaction } from "@/server/repos/_base";
+import {
+  insertApplication,
+  ONE_PER_EMAIL_PER_DAY,
+  ONE_PER_FORM,
+} from "@/server/repos/applications";
+import { emailKey } from "@/server/security/email-key";
+import {
+  humanWait,
+  ipLimit,
+  type Limiter,
+  limit,
+  retryAfterSec,
+  UNAVAILABLE_RETRY_SEC,
+  userKey,
+} from "@/server/security/rate-limit";
+import { isTurnstileOutage, verifyTurnstile } from "@/server/security/turnstile";
+
+/**
+ * The public `/join` application (P2-08, PRODUCT §15, SECURITY §6). In order, so nothing is written for a
+ * refused request: every field checked (all errors at once) → Turnstile (server-side, before any write) → the
+ * limits, set explicitly: 5 / hour / IP and 3 / 24 h / email (DECISIONS 2 Dec; fail closed: a write that bots
+ * target) → the postcode exists (and the pin sits within 2 km of it) → one transaction: the application + its
+ * confirmation mail in the outbox (an email outage never loses it). No user account is made here: the owner's
+ * account comes with activation (P2-09).
+ *
+ * Answers that reveal nothing about accounts: an email that already owns a shop gets the same "received" as
+ * anyone (the application goes to the admins like any other); a second application from the same email inside 24
+ * hours gets "we already have your application" (the 24-hour rule is the database's exclusion constraint).
+ */
+export const REGISTRATION_LIMITS = {
+  perIp: { max: 5, windowSec: 60 * 60 },
+  perEmail: { max: 3, windowSec: 24 * 60 * 60 },
+} as const;
+
+export const REGISTRATION_MESSAGES = {
+  turnstile: "Please complete the security check and try again.",
+  turnstileDown:
+    "We couldn't run the security check just now. Please try again in a minute. Your answers are still here.",
+  tooMany: (wait: string) =>
+    `You've sent a few applications in a short time. Please try again in ${wait}.`,
+  busy: "Applications are briefly unavailable. Please try again in a minute.",
+  postcodeNotFound: "We couldn't find that postcode. Check it and try again.",
+  pinTooFar: "The pin is more than 2 km from your postcode. Move it onto your shop.",
+} as const;
+
+export type SubmitOutcome = { status: "received" | "already_received" };
+
+const fieldError = (errors: Partial<Record<ApplicationField, string>>): AppError =>
+  new AppError(
+    "VALIDATION",
+    undefined,
+    Object.fromEntries(Object.entries(errors).map(([k, v]) => [k, [v]])),
+  );
+
+export async function submitApplication(
+  input: ApplicationInput & { submissionId: string },
+  ctx: {
+    ip: string;
+    turnstileToken: string | null;
+    /** Test seams (integration tests drive a Redis outage and a Cloudflare outage). */
+    limiter?: Limiter;
+    verify?: typeof verifyTurnstile;
+    now?: Date;
+  },
+): Promise<SubmitOutcome> {
+  const checked = validateApplication(input);
+  if (!checked.ok) throw fieldError(checked.errors);
+  const app = checked.value;
+
+  const human = await (ctx.verify ?? verifyTurnstile)(ctx.turnstileToken, ctx.ip);
+  if (!human.ok) {
+    if (isTurnstileOutage(human.reason)) {
+      throw new AppError("UNAVAILABLE", REGISTRATION_MESSAGES.turnstileDown, undefined, {
+        retryAfterSec: UNAVAILABLE_RETRY_SEC,
+      });
+    }
+    throw new AppError("VALIDATION", REGISTRATION_MESSAGES.turnstile);
+  }
+
+  const limiter = ctx.limiter ?? limit;
+  for (const check of [
+    ipLimit("registration", ctx.ip, REGISTRATION_LIMITS.perIp),
+    { key: userKey("registration", emailKey(app.email)), ...REGISTRATION_LIMITS.perEmail },
+  ]) {
+    if (!check) continue; // "local" (local/test, no proxy): no per-IP bucket
+    const result = await limiter({ ...check, onError: "closed" });
+    if (result.ok) continue;
+    if (result.degraded) {
+      throw new AppError("UNAVAILABLE", REGISTRATION_MESSAGES.busy, undefined, {
+        retryAfterSec: UNAVAILABLE_RETRY_SEC,
+      });
+    }
+    const wait = retryAfterSec(result);
+    throw new AppError("RATE_LIMITED", REGISTRATION_MESSAGES.tooMany(humanWait(wait)), undefined, {
+      retryAfterSec: wait,
+    });
+  }
+
+  // The postcode must exist; postcodes.io down → the application goes ahead on the typed address (manual entry).
+  const lookup = await lookupPostcode(app.postcode);
+  if (lookup.kind === "not_found" || lookup.kind === "invalid") {
+    throw fieldError({ postcode: REGISTRATION_MESSAGES.postcodeNotFound });
+  }
+  if (lookup.kind === "found") {
+    app.postcode = lookup.result.postcode;
+    if (app.pin) {
+      const pin = validatePin(app.pin, { lat: lookup.result.lat, lng: lookup.result.lng });
+      if (!pin.ok) {
+        throw fieldError({
+          pin:
+            pin.error === "pin_too_far"
+              ? REGISTRATION_MESSAGES.pinTooFar
+              : APPLICATION_MESSAGES.pin,
+        });
+      }
+    }
+  }
+
+  const scope = publicScope("P2-08: a /join application from an anonymous visitor");
+  const applicationId = newId();
+  try {
+    await transaction(scope, async (tx) => {
+      await insertApplication(scope, tx, {
+        id: applicationId,
+        submissionId: input.submissionId,
+        payload: app,
+        termsAcceptedAt: ctx.now ?? new Date(),
+      });
+      await writeOutbox(scope, tx, "email", "application-received", { applicationId });
+    });
+    log().info({ applicationId, plan: app.plan }, "shop application received");
+    return { status: "received" };
+  } catch (err) {
+    const { code, constraint } = pgError(err);
+    // The same form again (a double click, a retried request): it is already in, so the same answer.
+    if (code === PG.UNIQUE_VIOLATION && constraint === ONE_PER_FORM) return { status: "received" };
+    if (code === PG.EXCLUSION_VIOLATION && constraint === ONE_PER_EMAIL_PER_DAY) {
+      return { status: "already_received" };
+    }
+    throw err;
+  }
+}

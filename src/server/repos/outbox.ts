@@ -23,7 +23,7 @@ export const CLAIM_LEASE_SEC = 30;
 
 /** The originating scope stored with a row (C-30). RLS checks it against the writer's own settings. */
 export type OutboxScope = {
-  scopeKind: "customer" | "shop" | "admin" | "auth" | "system";
+  scopeKind: "customer" | "shop" | "admin" | "auth" | "system" | "public";
   scopeUserId: string | null;
   scopeShopId: string | null;
   scopeRole: string | null;
@@ -54,9 +54,9 @@ export function outboxScope(scope: Scope): OutboxScope {
       };
     case "auth":
     case "system":
-      return { scopeKind: scope.kind, scopeUserId: null, scopeShopId: null, scopeRole: null };
+    // P2-08: only the jobs marked publicProducer (writeOutbox) and named by RLS (0052, outbox_public_append).
     case "public":
-      throw new Error("a public scope cannot write to the outbox");
+      return { scopeKind: scope.kind, scopeUserId: null, scopeShopId: null, scopeRole: null };
   }
 }
 

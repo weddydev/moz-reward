@@ -1,4 +1,5 @@
 import "server-only";
+import { normalisePostcode } from "@/lib/postcode";
 import { cached } from "@/server/cache";
 import { env } from "@/server/env";
 import { log } from "@/server/log";
@@ -17,14 +18,7 @@ export interface PostcodeProvider {
   lookup(normalised: string): Promise<PostcodeResult | null>;
 }
 
-const UK_POSTCODE = /^([A-Z]{1,2}\d[A-Z\d]?)(\d[A-Z]{2})$/;
-
-/** "nw17jr " → "NW1 7JR"; null when it is not shaped like a UK postcode. */
-export function normalisePostcode(input: string): string | null {
-  const compact = input.replace(/\s+/g, "").toUpperCase();
-  const m = UK_POSTCODE.exec(compact);
-  return m ? `${m[1]} ${m[2]}` : null;
-}
+export { normalisePostcode };
 
 /** Fixture data for the demo shops' areas (TESTING §6 demo seed). */
 const FIXTURES: Record<string, Omit<PostcodeResult, "postcode">> = {

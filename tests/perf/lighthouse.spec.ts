@@ -45,6 +45,13 @@ const C91 = "DECISIONS 2026-11-27 C-91 initial JS accepted (human)";
 
 const ROUTES: Route[] = [
   {
+    // P2-08: the public registration page (DESIGN §15 screen 14) on the customer-route budget; no data to set up.
+    name: "join",
+    task: "P2-08",
+    budget: CUSTOMER_BUDGET,
+    setup: () => Promise.resolve({ path: "/join" }),
+  },
+  {
     name: "landing",
     task: "P1-02",
     budget: LANDING_BUDGET,
@@ -150,8 +157,8 @@ function freePort(): Promise<number> {
 }
 
 for (const route of ROUTES) {
-  // Tags are literal for the title check: landing is P1-02, wallet-50 is P1-07 (`route.task`).
-  test(`[P1-02][P1-07][P1-18] Lighthouse mobile: ${route.task} ${route.name} within DESIGN §12 budget`, async ({
+  // Tags are literal for the title check: landing is P1-02, wallet-50 is P1-07, join is P2-08 (`route.task`).
+  test(`[P1-02][P1-07][P1-18][P2-08] Lighthouse mobile: ${route.task} ${route.name} within DESIGN §12 budget`, async ({
     request,
     baseURL,
   }) => {

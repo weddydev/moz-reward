@@ -1,0 +1,33 @@
+import { z } from "zod";
+import { APPLICATION_LIMITS, PLAN_CHOICES } from "@/lib/registration-fields";
+
+/**
+ * The `/join` actions' inputs (P2-08). Shape and length only: the service checks every rule and answers with all
+ * the bad fields at once (src/lib/registration.ts). A bit of headroom over each limit so "too long" gets the
+ * field's own message rather than a schema error.
+ */
+const text = (max: number) => z.string().max(max + 20);
+
+export const applicationInput = z
+  .object({
+    submissionId: z.uuid(),
+    businessName: text(APPLICATION_LIMITS.businessName),
+    tradingName: text(APPLICATION_LIMITS.tradingName),
+    category: z.string().max(40),
+    ownerName: text(APPLICATION_LIMITS.ownerName),
+    email: text(APPLICATION_LIMITS.email),
+    phone: text(APPLICATION_LIMITS.phone),
+    addressLine1: text(APPLICATION_LIMITS.addressLine),
+    addressLine2: text(APPLICATION_LIMITS.addressLine),
+    town: text(APPLICATION_LIMITS.town),
+    postcode: text(APPLICATION_LIMITS.postcode),
+    pin: z.object({ lat: z.number(), lng: z.number() }).strict().nullable(),
+    googleBusinessLink: text(APPLICATION_LIMITS.googleBusinessLink),
+    companiesHouseNumber: text(APPLICATION_LIMITS.companiesHouseNumber),
+    plan: z.enum(PLAN_CHOICES),
+    termsAccepted: z.boolean(),
+    turnstileToken: z.string().max(4096),
+  })
+  .strict();
+
+export const joinPostcodeInput = z.object({ postcode: z.string().max(16) }).strict();

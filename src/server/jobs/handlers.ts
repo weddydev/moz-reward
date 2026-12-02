@@ -14,6 +14,7 @@ import { expirePointRequests, remindPointRequests } from "@/server/services/poin
 import { runPointsExpiry } from "@/server/services/points-expiry-job";
 import { sendQueuedInvite } from "@/server/services/staff-invite-mail";
 import { runTopSpendersRefresh } from "@/server/services/top-spenders-job";
+import { sendApplicationReceived } from "./application-received";
 import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
 import { checkAwardDevice } from "./fraud-award-check";
 import { deliverNotificationEmail } from "./notification-email";
@@ -92,6 +93,7 @@ export const HANDLERS: Handlers = {
       }
       return sendQueuedInvite(scope, inviteId);
     },
+    "application-received": ({ applicationId }) => sendApplicationReceived(applicationId),
     "staff-lockout": ({ userId, reason }) => sendStaffLockoutEmail(userId, reason),
     "ops-alert": ({ at, ...alert }) => deliverAlertEmail({ ...alert, at: new Date(at) }),
   },

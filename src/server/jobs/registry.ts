@@ -42,6 +42,9 @@ export const QUEUE_NAMES = Object.keys(QUEUES) as QueueName[];
  *    its choosing run with BYPASSRLS.
  *  - `tenant`: produced by a customer/shop/admin request; the worker rebuilds that request's scope from the
  *    outbox row and passes it to the handler, whose queries then run under RLS like the request's did.
+ * `publicProducer` (system jobs only, P2-08): an anonymous request (public scope) may produce it too. Kept to jobs
+ * whose handler only acts on the row the same transaction wrote and is safe to repeat; the outbox RLS policy
+ * `outbox_public_append` (0052) names each such job, so the database refuses any other.
  */
 export type JobRunAs = "system" | "tenant";
 
@@ -49,6 +52,7 @@ export type JobDef<S extends z.ZodType = z.ZodType, R extends JobRunAs = JobRunA
   v: number;
   schema: S;
   runAs: R;
+  publicProducer?: true;
   upgrades?: Readonly<Record<number, (data: unknown) => unknown>>;
 };
 
@@ -57,6 +61,7 @@ export function defineJob<S extends z.ZodType, R extends JobRunAs = "system">(
   opts: {
     v?: number;
     runAs?: R;
+    publicProducer?: true;
     upgrades?: Readonly<Record<number, (data: unknown) => unknown>>;
   } = {},
 ): JobDef<S, R> {
@@ -67,7 +72,16 @@ export function defineJob<S extends z.ZodType, R extends JobRunAs = "system">(
       throw new Error(`Job version ${String(v)} lacks upgrade ${String(from)}`);
   }
   const runAs = (opts.runAs ?? "system") as R;
-  return { v, schema, runAs, ...(opts.upgrades ? { upgrades: opts.upgrades } : {}) };
+  if (opts.publicProducer && runAs !== "system") {
+    throw new Error("Only a system job may allow public producers");
+  }
+  return {
+    v,
+    schema,
+    runAs,
+    ...(opts.publicProducer ? { publicProducer: true as const } : {}),
+    ...(opts.upgrades ? { upgrades: opts.upgrades } : {}),
+  };
 }
 
 /** P1-10: a realtime hint for up to 100 channels (ids only; re-validated against the event schema). */
@@ -118,6 +132,14 @@ export const JOBS = {
      * it sends). Produced by the inviting owner's request, so it runs under that owner's scope.
      */
     "staff-invite": defineJob(z.object({ inviteId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P2-08: the "application received" mail for a `/join` application, written by the anonymous request in the
+     * application's own transaction (so an email outage never loses it). The handler reads the row as the system
+     * and sends at most once (`confirmation_sent_at`).
+     */
+    "application-received": defineJob(z.object({ applicationId: z.uuid() }).strict(), {
+      publicProducer: true,
+    }),
     /** P0-19/P0-18: tell a staff/admin owner their account was locked (written to the outbox with the audit row). */
     "staff-lockout": defineJob(
       z.object({ userId: z.uuid(), reason: z.enum(LOCKOUT_REASONS) }).strict(),
