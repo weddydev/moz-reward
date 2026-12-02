@@ -1439,3 +1439,10 @@ Commits: 44885f6 7b7689c 0780411 2d63ca7 (wip/P2-A-close: C-125 migration 0050, 
 Tests: test:int 115 files / 2707 passed with 0050; rls 33/33; db:seed + --reset as moz_worker OK; spec-repeat settings.spec webkit 10/10, iphone14 10/10 (was failing in 3 shards of CI 46690412336 + 46694841847).
 Left off: after ~18:50 UTC KI-118 override → main → staging (KI-120) → land P2-05 → P2-06 → P2-07 → rebase wip/P2-A-close → /subphase-complete P2-A.
 Notes: the router queues router.refresh() behind the server action, so a toast can show before the refresh is sent (KI-52). A worktree needs node_modules + .env.local symlinked (KI-128).
+
+## 2026-12-02 03:20 — P2-A — P2-06 + P2-07 closed; KI-118/KI-120 landed; db:release-check (checkpoint)
+Commits: 08f5a41 (main: overrides + 0042 wrap), 83cb1e4 P2-05, d8c966c P2-06, aaccf84 P2-07 (0049 wrap) on main; 8607aef (wip/P2-A-close: db:release-check, CI + gate:task).
+Tests: CI green on every job for each landed commit (46792724131, 46793886766, 46794662588, 46796103215, main 46795028277); staging Deploy 46797692250 OK; local OSV gate pass; db:release-check PASS (failed on 0049 first).
+Left off: CI on 8607aef; human C-124 Sentry check → tick P2-05; P1-14 confirmed flake; /subphase-complete P2-A.
+Notes: a new high advisory (minimatch 11, GHSA-cf2h-pxjq-68xw) appeared overnight; scoped overrides (KI-118). The superuser migrate in CI hid 0049's owner bug too; the release check now catches it.
+

@@ -138,8 +138,8 @@ Details: [`docs/phases/P2.md`](phases/P2.md)
 - [x] P2-03 · Customers, segments, customer profile, export
 - [x] P2-04 · Staff management
 - [ ] P2-05 · Shop settings and upload pipeline v1
-- [ ] P2-06 · QR & NFC kit
-- [ ] P2-07 · Analytics page
+- [x] P2-06 · QR & NFC kit
+- [x] P2-07 · Analytics page
 - [ ] P2-A closed with `/subphase-complete`
 
 **P2-B · Onboarding and billing**

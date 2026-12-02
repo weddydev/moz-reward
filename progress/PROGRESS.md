@@ -7,26 +7,25 @@ Baton: held by Syedbadeshah76 since 2026-12-01 09:38 UTC
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **Checkpoint 1 Dec 2026 ~17:50 UTC by Syedbadeshah76 (WSL). Baton held.** `main` = this checkpoint (progress only). Nothing uncommitted; every branch below pushed.
-- **Four stacked branches:** `wip/P2-05` HEAD **`4148136`** (on main `c970faf`; new: settings.spec KI-52 fix, below; pushed ~17:50, CI on the old base, not needed) → `wip/P2-06` HEAD `0105f14` (CI green except OSV) → `wip/P2-07` HEAD `d66d76d` (CI 46690412336 read: green except OSV + the settings.spec flake, fixed on P2-05) → **`wip/P2-A-close` HEAD `2d63ca7`** (MEDIUM batch done: C-125, C-126, C-127, C-128; CI pushed ~17:40, **not read**). `6ea2988`'s CI 46694841847: green except OSV + the same settings.spec flake.
-- **settings.spec flake root-caused (KI-52 extended):** `[P2-05] owner: every card saves … survives a reload` failed on webkit + iphone14 in 3 shards of both runs ("Failed to fetch RSC payload … Load failed"): the router queues `router.refresh()` behind the server action, so the wait saw 0 open RSC fetches before the refresh was sent. Fix `4148136` on `wip/P2-05`: count started `_rsc=` requests, wait for a new one, then none open. spec-repeat on `wip/dbg-settings-rsc` (scratch, delete after landing): webkit 10/10 (46704162562), iphone14 10/10 (46704168853). The chain above P2-05 gets it through the rebases.
-- **MEDIUM batch on `wip/P2-A-close`:** `44885f6` C-125 migration **0050** (moz_worker on sessions/accounts/two_factors/verifications/passkeys narrowed to the invite sweep's and seed's needs; no secret column readable; DECISIONS 1 Dec "C-125") + C-126 RLS-alone tests for uploads/shop_gallery; `7b7689c` + `2d63ca7` C-127 test: live MinIO lifecycle = `infra/storage/private-bucket-lifecycle.json` (only `incoming/`, 2 days); `0780411` `.gitignore` `node_modules` (symlink in worktrees, KI-128). C-127 R2 side waits for H-08b; C-128 in `6ea2988`.
-- **🔴 First, after ~18:50 UTC: KI-118 then KI-120** (unchanged): cross-spawn override on `wip/fix-0042-owner` (`2fbe94f`), CI green → main → staging Deploy succeeds → rebase `wip/P2-05` onto main (`--force-with-lease`), green CI → C-124 Sentry check → close P2-05 (tick, close C-61/C-96/C-124, drop FOLLOWUPS line 122). Until then OSV stays red on every wip run (read the other jobs).
-- **Exact next step:** (1) after ~18:50 UTC: KI-118 + KI-120 (above). (2) Land the chain: `wip/P2-05` (rebase, green CI, C-124, land, tick) → `wip/P2-06` (rebase, green CI, gate stamp, land, tick) → `wip/P2-07` (rebase, `gate:task P2-07`, land, tick). (3) Rebase `wip/P2-A-close` onto main (migration 0050 stays last), green CI, then `/subphase-complete` P2-A: reviews of unreviewed commits incl. `security-reviewer` on 0048/0049/0050; close C-125..C-128 (C-127 R2 lifecycle with H-08b).
-- **Tested this session:** `test:int` 115 files / 2707 passed with 0050; rls.test 33/33 (C-125 test failed without 0050, passes with it); storage C-127 test; dev DB `db:migrate` + `db:seed` + `db:seed --reset` as moz_worker under 0050 OK; MinIO lifecycle seen on a fresh `services:up` (private bucket rule, public none; healthcheck re-applies a removed rule within seconds); spec-repeat above.
-- **Not yet tested / NOT VERIFIED:** CI on `wip/P2-A-close` `2d63ca7`; P2-06 items as before (worker image kit render, printing, real-phone cropper); staging deploy (KI-120); staging Sentry (C-124).
-- **This laptop:** `.env.local` still lacks `S3_PRIVATE_BUCKET` (H-56): prefix local test/gate commands with `S3_PRIVATE_BUCKET=moz-rewards-private` (KI-98). Worktrees: `../moz-main` on `main` (progress commits); `../moz-dbg` on `wip/dbg-settings-rsc` (scratch; `git worktree remove ../moz-dbg` after landing). A worktree needs `node_modules` and `.env.local` symlinked (KI-128).
+- **Checkpoint 2 Dec 2026 ~03:20 UTC by Syedbadeshah76 (WSL). Baton held.** Nothing uncommitted; every branch below pushed.
+- **Landed on main 2 Dec (each commit CI-green on every job first):** `08f5a41` KI-118 (scoped overrides: cross-spawn 7.1.1, minimatch 11.0.9; OSV green) + KI-120 (0042 owner wrap) → **staging Deploy 46797692250 succeeded** (first since 30 Nov); then `83cb1e4` P2-05, `d8c966c` P2-06, `aaccf84` P2-07 (incl. 0049 owner wrap, below). **P2-06 and P2-07 ticked.**
+- **P2-05 code is on main but NOT ticked: C-124 waits for the human** (staging Sentry: no new MOZREWARDS-E after the deploy of `08f5a41`/`aaccf84`; Claude has no Sentry API access). Then tick P2-05 and close C-124. C-61 and C-96 closed (landed with P2-05).
+- **New `pnpm db:release-check`** (`scripts/release-db-check.ts`, on `wip/P2-A-close` `8607aef`): a release's DB steps on a throwaway Postgres (bootstrap, migrations as moz_owner, seed + `--reset` as moz_worker); in CI's tests job and `gate:task`. It caught **0049** (P2-07) with the KI-120 bug before staging did; fixed `aaccf84`. Passes on the full stack incl. 0050.
+- **`wip/P2-A-close` HEAD `8607aef`** sits on `aaccf84` (= main now): MEDIUM batch C-125..C-128 + the release check. CI 46796103986 **running at checkpoint, not read**.
+- **Exact next step:** (1) read CI 46796103986; green → push `8607aef` to main (hook takes a CI-green commit). (2) Ask the human for the C-124 Sentry check → tick P2-05. (3) Fix the P1-14 confirmed flake (FOLLOWUPS, CI 46796103215). (4) `/subphase-complete P2-A`: reviews of unreviewed commits incl. `security-reviewer` on 0048/0049/0050 and the release check; QA on P2-05..P2-07 screens; close C-125..C-128 (C-127 R2 lifecycle with H-08b); logo fallback FOLLOWUPS line.
+- **Not yet tested / NOT VERIFIED:** CI on `8607aef`; staging deploy of `aaccf84` (main CI then Deploy, not read); staging Sentry (C-124); P2-06 kit rendered by the real worker image, printing, real-phone cropper.
+- **This laptop:** `.env.local` still lacks `S3_PRIVATE_BUCKET` (H-56): prefix local test/gate/push commands with `S3_PRIVATE_BUCKET=moz-rewards-private` (KI-98). Worktrees: `../moz-main` on `main` (progress commits); `../moz-dbg` on `wip/dbg-settings-rsc` (scratch, can go now: `git worktree remove ../moz-dbg`). A worktree needs `node_modules` and `.env.local` symlinked (KI-128).
 
 ## Status
 - **Phase:** **P2 next.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-A · Shop operations** (brief review done 28 Nov; P2-A CARRIED rows moved here; P2-B/P2-C rows stay in CARRIED_LATER until their sub-phase starts, DECISIONS 28 Nov). **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-12-01, Syedbadeshah76 (checkpoint: MEDIUM batch C-125..C-128 done on `wip/P2-A-close` `2d63ca7`; settings.spec KI-52 fix `4148136` on `wip/P2-05`; chain lands after KI-118)
+- **Last updated:** 2026-12-02, Syedbadeshah76 (KI-118/KI-120 landed, staging deploys again; P2-05/06/07 on main, P2-06 + P2-07 ticked, P2-05 waits on C-124 Sentry; db:release-check on `wip/P2-A-close` `8607aef`)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
-- **P2-A:** **P2-01 closed 30 Nov** (Dashboard home: KPIs, Overview, live queue, visits chart, plan banner; C-88 closed with H-48b). **P2-02, P2-03, P2-04 closed 1 Dec** (landed on main on green CI). `wip/fix-device-signal` landed too (C-124 waits for the staging deploy + Sentry). P2-05 on `wip/P2-05` (C-61, C-96, gate, security review done; close waits on C-124 after the KI-118/KI-120 staging deploy). **P2-06 built on `wip/P2-06`** (stacked on P2-05; gate PASS, CI green except OSV; lands after P2-05). **P2-07 built on `wip/P2-07`** (stacked on P2-06; gate PASS; lands after P2-06). **P2-A close MEDIUM batch done on `wip/P2-A-close`** (C-125..C-128; migration 0050).
+- **P2-A:** P2-01..P2-04 closed (30 Nov–1 Dec). **P2-06 and P2-07 closed 2 Dec** (landed on main on green CI). **P2-05 on main, tick waits for C-124** (human Sentry check). **P2-A close:** MEDIUM batch C-125..C-128 + `db:release-check` on `wip/P2-A-close` `8607aef` (CI running); then `/subphase-complete P2-A`.
 - **P1-D:** P1-14 closed 26 Nov (member QR, offline card); P1-15 closed 27 Nov (celebrations; C-86 fixed); P1-16 closed 27 Nov (rewards ready lists, redeem codes as HMAC, staff confirm on Requests, guessing budget, reward validity); P1-17 closed 27 Nov (nightly integrity reconciliation, admin trigger). **P1-D closed 27 Nov.** **P1-18 closed fast 27 Nov** (human).
 - **P1-C:** closed 26 Nov (P1-10..P1-13, P1-19, the close; C-95 SSE through Cloudflare + Caddy verified on staging).
 - **Staging live** (release `4a1a912` since 26 Nov, `c12dfc8` next once main's CI is green, P1-C close; real Sentry DSN verified 22 Nov; backups on: nightly dump, WAL, weekly base, drill): every release runs the demo sign-in check; weekly demo reset timer; auth-gated curls in deploy.yml. Demo guide `docs/DEMO_GUIDE.md`. Deploys succeed again (H-48 DSN real).
@@ -34,9 +33,9 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. After ~18:50 UTC: cross-spawn override (KI-118) on `wip/fix-0042-owner`, CI green → main → staging Deploy succeeds (KI-120).
-2. Land the chain: rebase `wip/P2-05` (`4148136`) onto main, green CI, C-124 Sentry check, close P2-05; then `wip/P2-06`, then `wip/P2-07` (rebase, green CI, gate, land, tick each).
-3. Rebase `wip/P2-A-close` onto main, green CI; `/subphase-complete` P2-A (reviews of unreviewed commits incl. security on 0048/0049/0050; close C-125..C-128). Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
+1. Read CI on `wip/P2-A-close` `8607aef`; green → main. Human: C-124 staging Sentry check → tick P2-05.
+2. Fix the P1-14 offline-card confirmed flake (FOLLOWUPS, CI 46796103215).
+3. `/subphase-complete P2-A` (reviews incl. security on 0048/0049/0050 + release check; QA on P2-05..P2-07 screens; close C-125..C-128). Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
 ## CARRIED (a task can't be ticked while a row targets it)
 Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026, human-approved, to keep this file light): read it at every phase close and when a P2–P5 task starts, and move a phase's rows back here when that phase starts. The same rule applies there: a task can't be ticked while a row targets it.
@@ -44,8 +43,6 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 |---|---|---|---|---|
 | C-16 | B-CR-12 | passkey UI task | Passkey re-sign-in over a stale session | E2E |
 | C-39 | P0-10 review | first P1 task that puts a menu, select or popover inside a Modal/SidePanel/BottomSheet | `Popover` portals to `<body>`, so inside a `showModal()` dialog it renders under the top layer and is inert: portal into the open dialog (or the top layer) and re-check placement | E2E: popover opened inside a modal is visible and clickable |
-| C-61 | P1-05 | P2-05 | Loyalty main reward optional image (PRODUCT §6) via the upload pipeline (`main_reward.imageKey`); changing it is a rewards change (14 days' notice) | E2E + integration |
-| C-96 | P1-12 design check (MEDIUM 10) | P2-05 (moved at the P2-02 close, criterion now in P2-05, DECISIONS 28 Nov) | Approve form: optional receipt photo (`receiptPhotoKey`), accepted only as a key the server issued to this shop under `incoming/` through the SECURITY §8 presigned upload, never a free-form key; P1-12 ships without it | integration + E2E |
 | C-113 | main CI 46126763689 (28 Nov) | P2-16 (phase gate) | `[P1-18] Enter on a Wallet card` quarantined on desktop1440: Enter sometimes doesn't navigate (URL stays /wallet, wipe never starts); root-cause from the spec's failure diagnostics, then un-quarantine (KI-83) | spec-repeat desktop1440 ×20 green after the fix |
 | C-114 | P2-02 (KI-96, T-13) | P2-16 (phase gate) | scan.spec J4 camera-frame tests (jsQR worker, BarcodeDetector, request waiting) quarantined on webkit + iphone14: the Linux WebKit canvas-stream mock camera gives the video no frame; replace or fix the mock source, remove `quarantineCameraFrames`; plus H-13 real-iPhone scan | spec-repeat webkit + iphone14 ×10 green for the three tests |
 | C-121 | P2-04 design check (Verify) | P2-11 | The staff invite mail uses the P2-11 template (P2-04 ships its own StaffInviteEmail); Mailpit shows it | E2E/Mailpit |
@@ -65,13 +62,12 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 ## Map of the codebase
 In **`progress/MAP.md`** (read when you need to locate code; add new important paths there).
 
-## Last verified (1 Dec 2026)
+## Last verified (2 Dec 2026)
 _Latest evidence only (≤ 5 lines); older lines move to SESSION_LOG._
-- `test:int` 115 files / 2707 passed on `wip/P2-A-close` with migration 0050; rls.test 33/33; C-127 storage lifecycle test vs live MinIO.
-- spec-repeat settings.spec "survives a reload" with the KI-52 fix: webkit 10/10 (46704162562), iphone14 10/10 (46704168853).
-- CI 46690412336 (`wip/P2-07` `d66d76d`) and 46694841847 (`wip/P2-A-close` `6ea2988`): all green except OSV (KI-118) and that settings.spec flake (now fixed).
-- `pnpm gate:task P2-07` PASS on `37ac0cb`; `gate:task P2-06` PASS on `77ef3e0`.
-- NOT VERIFIED: CI on `wip/P2-A-close` `2d63ca7`; staging deploy and Sentry (C-124); a kit rendered by the real worker image.
+- CI all jobs green: 46792724131 (`08f5a41`, OSV pass), 46793886766 (P2-05 `83cb1e4`), 46794662588 (P2-06 `d8c966c`), 46796103215 (P2-07 `aaccf84`; one confirmed flake, P1-14), 46795028277 (main `08f5a41`).
+- Staging Deploy 46797692250 (`08f5a41`) succeeded: KI-120 fixed.
+- `pnpm db:release-check` PASS on `8607aef` (all migrations to 0050 as moz_owner, seed + reset as moz_worker); it failed on 0049 before `aaccf84`. Local OSV scan + `osv:gate` pass.
+- NOT VERIFIED: CI on `8607aef`; staging deploy of `aaccf84`; staging Sentry (C-124); a kit rendered by the real worker image.
 
 ## Follow-ups (LOW)
 In **`progress/FOLLOWUPS.md`** (read when the owner task starts and at every sub-phase close).
