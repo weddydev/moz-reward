@@ -1483,3 +1483,8 @@ Left off: P2-08 ticked; next P2-09 (security-relevant: security-reviewer design 
 ## 2026-12-02 ~15:55 UTC — P2-B — handoff by talha.syed (Mac)
 Done: P2-08 on main (`980f68f`); local `pnpm check` PASS; main CI 46920844367 running at handoff (code = `6cd7355`, green on every job in 46908721022).
 Left off: baton free; next P2-09 (security design check first). New human task H-57 (plan prices).
+
+## 2026-12-02 ~17:05 UTC — P2-B — checkpoint by Syedbadeshah76 (WSL)
+Done: baton; Deploy 46925278146 refused P2-08 (`status=success` API index hid the green run, KI-138) → `deploy.yml` counts conclusions (`84c2f91`, CI 46930217351) + pre-push hook reads the plain run list (`027ee13`); P2-09 design + security design check (2 HIGH, 7 MEDIUM, 4 LOW folded into DECISIONS 2 Dec "P2-09 design"; C-133, C-134) on `wip/P2-09` `5e7ab94`.
+Moved from Last verified: P2-11: gate:task P2-11 P2-04 P0-06 PASS; staging release `a508c00` smoke (P2-A close): health 200, routes 307.
+Left off: next = check main's Deploy after the fix, then rebase `wip/P2-09` onto main and build migration 0053 + its tests first.
