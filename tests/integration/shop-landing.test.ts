@@ -258,6 +258,7 @@ describe("[P1-02] every writer of shop landing data invalidates the cache", () =
       "server/repos/loyalty.ts": "features/loyalty/actions.ts",
       "server/repos/uploads.ts": "server/jobs/images-pipeline.ts",
       "server/repos/shop-settings.ts": "server/services/shop-settings.ts",
+      "server/repos/billing.ts": "server/services/applications.ts", // P2-09: the activation's shop + programme v1
     };
     const offenders: string[] = [];
     for (const file of walk(root)) {

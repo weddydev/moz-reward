@@ -44,6 +44,7 @@ import { createShop } from "@/server/repos/shops";
 import { newInviteToken } from "@/server/security/invite-token";
 import { audit } from "./audit";
 import { issueInvoice, readSettingsOrThrow } from "./billing";
+import { invalidateShopLanding } from "./shop-landing";
 
 /**
  * Shop applications decided by the platform team (P2-09, PRODUCT §15–16). Design: docs/phases/P2-09-design.md as
@@ -248,8 +249,9 @@ export async function activateApplication(
 
   const shopId = newId() as ShopId;
   const { hash } = newInviteToken();
+  let result: ActivationResult;
   try {
-    return await transaction(scope, async (tx) => {
+    result = await transaction(scope, async (tx) => {
       const settings = await readSettingsOrThrow(scope, tx);
 
       // 1. Approve and name the shop (row lock; a second or concurrent activation finds nothing pending).
@@ -405,4 +407,7 @@ export async function activateApplication(
     }
     throw err;
   }
+  // The new shop's landing page: a lookup of its code before now may be cached as "not found" (60 s TTL).
+  await invalidateShopLanding(result.shopCode);
+  return result;
 }

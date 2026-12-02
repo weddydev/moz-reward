@@ -128,7 +128,13 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     uploads: "ISU", // P2-05: the team issues, submits and attaches (0044 guard); the worker processes and sweeps; nobody deletes
     shop_gallery: "SD", // P2-05: the owner reads and removes gallery photos; the images job adds them (worker)
     admin_tasks: "IS", // P2-06: owners open NFC replacement tasks (guard); admins close them by column grant; nobody deletes
-    applications: "", // P2-08: the public /join page INSERTs the form's columns only (column grant); never reads; admin reads come with P2-09
+    applications: "S", // P2-08: the public /join page INSERTs the form's columns only (column grant); P2-09: admin owner/support/finance read (RLS), decide by column grant
+    application_notes: "S", // P2-09: admin owner/support/finance read; INSERT by column grant; append-only
+    plans: "S", // P2-09: admin owner/finance + the shop's team read; INSERT and UPDATE (expires_on) by column grant
+    payments: "S", // P2-09: admin owner/finance read; INSERT by column grant; append-only
+    invoices: "S", // P2-09: admin owner/finance + the shop's owner read; INSERT by column grant; legal columns immutable
+    invoice_counter: "S", // P2-09: gap-free number, INSERT/UPDATE (last) by column grant inside the issuing transaction
+    invoice_settings: "S", // P2-09 (H2): admin owner/finance read; the owner writes by column grant
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {
