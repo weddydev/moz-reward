@@ -1446,3 +1446,9 @@ Tests: CI green on every job for each landed commit (46792724131, 46793886766, 4
 Left off: CI on 8607aef; human C-124 Sentry check → tick P2-05; P1-14 confirmed flake; /subphase-complete P2-A.
 Notes: a new high advisory (minimatch 11, GHSA-cf2h-pxjq-68xw) appeared overnight; scoped overrides (KI-118). The superuser migrate in CI hid 0049's owner bug too; the release check now catches it.
 - 03:40 UTC: P1-14 confirmed flake root-caused (KI-129) and fixed on wip/P2-A-close 47b9279 (rebased on main 49786dd); CI 46800243861 running at checkpoint.
+
+## 2026-12-02 05:30 UTC — P2-A — KI-130 image fix, P2-A close reviews + fixes landed (handoff), Syedbadeshah76 (WSL)
+Commits: wip/P2-A-close 634b899 (KI-130 .dockerignore + docker-context test), 10aba6c (KI-84 member-card guardAllow + guard-allow test, L1 nested secrets, KI-131), f408f08 (review HIGH scan-award photo, M2 CDN URL, M3 stalled sweep lock); main merge 9c9fca6.
+Tests: CI 46808115546 (f408f08) + 46805275626 (10aba6c) green all jobs; docker build + image-check pass; member-card.spec 16/16 Chromium; receipt-photo int 7/7, uploads int 18/18 (red before fixes); pnpm check unit 2682/0.
+Reviews: security PASS (L1 fixed, 2 LOW → FOLLOWUPS); code APPROVE WITH FIXES → HIGH + M2 + M3 fixed, re-review APPROVE; LOWs → FOLLOWUPS. code-review done f408f08 (design review + QA still open).
+Left off: main CI + Deploy of the handoff commit; staging smoke, QA, design review; human C-124 → tick P2-05.
