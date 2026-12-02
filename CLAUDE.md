@@ -24,6 +24,8 @@ This file is loaded every session, so it stays short and points to the single so
 
 **Autopilot mode (human's standing rule, 14 Nov 2026) — off by default.** The default protocol above is the normal way of working. Autopilot switches on only when the human says "switch to autopilot" or runs `/autopilot` (or `/resume autopilot`), and off when they say "autopilot off" or the session ends. Rules: `.claude/commands/autopilot.md`. In short: the main session only orchestrates and every task step runs in a fresh subagent that returns a short summary, so the main context stays small and the 5-hour limit isn't burned on re-reading; same gates, reviews, progress files and commits as the default protocol; it keeps going through the Cadence review stops but stops for a 🔴 blocker with nothing else to do, a decision only the human can make, an open HIGH/BLOCK finding it can't fix, or main context ≥ ~150k (then `/checkpoint` and "Run `/clear`, then `/resume autopilot`").
 
+**Night mode (human's standing rule, 3 Dec 2026).** `pnpm night` (`scripts/night.ts`, plan `docs/plans/night-mode.md`) runs the night unattended: it starts one fresh headless `claude -p "/night"` session per task (a fresh session = `/clear` + `/resume`), restarts it after each checkpoint, sleeps through a usage limit until its reset and resumes, and ends with `/night handoff`. Rules in `.claude/commands/night.md`. In short: the same process, gates and commits as by day, but no stop for `/clear`, review stops, sub-phase or **phase** closes (phase gate + demo notes run; sign-off waits for the morning); soft stop **07:30**, nearly-done work may finish up to **07:50**, then handoff; Claude takes every decision it can and lists them, with non-blocking questions and the default taken, in `progress/NIGHT_REPORT.md`; only a real blocker parks a task, and the night moves on to the next independent one. The human stops it early with Ctrl+C (once = after this session, twice = now). The morning `/resume` shows NIGHT_REPORT first.
+
 **Standing rules from the human apply on both laptops.** When the human gives a rule meant to last ("from now on", "always", "never", "every time"), write it into this file (or the doc it belongs to) in the same session, commit and push it — never only into Claude's local memory or local settings, which exist on one laptop only. On `/resume`, rules in this file are the full set; if the human mentions a rule that isn't here, add it.
 
 **CLAUDE.md is backed up before every change (human, 23 Nov 2026):** before the first edit of a day, copy the current version to `docs/backup/CLAUDE.md.<YYYY-MM-DD>.bak` and commit the backup with the edit (one backup per day; git history keeps every version in between; human, 23 Nov 2026). A tidy-up only merges duplicated wording, never drops or weakens a rule; its diff is shown to the human before it is committed. When something starts going wrong after a CLAUDE.md change, diff against the latest backup first to see whether the change caused it.
@@ -149,6 +151,7 @@ pnpm e2e:visual        # only the @visual snapshot tests (per-OS baselines; --up
 pnpm test:lighthouse   # Lighthouse CI (tests/perf, mobile throttled, DESIGN §12 budgets) on the production build; also part of gate:phase
 pnpm test:titles       # warn on tests without [Pn-nn]/[Jn]; --strict exits 1
 pnpm clear:check       # safe to /clear? clean tree, branch + main pushed, handoff on origin/main current (§1)
+pnpm night             # unattended night run until 07:30 (+20 min grace), then handoff (§1 "Night mode"); --dry-run with a fake CLI
 pnpm test:mutation     # stryker on rules modules (phase gate, changed modules)
 pnpm test:parity       # Molten parity: reference vs /dev/molten (static, frames, curves, spec table)  [built in PD-01]
 pnpm test:load:smoke   # k6 smoke (BASE_URL/VUS/DURATION)
@@ -170,7 +173,7 @@ Until P0-14 lands `gate:task`/`gate:phase` and the production-build `pnpm e2e`, 
 
 ## 8. Slash commands
 
-`/resume` (pull, baton, verify, continue) · `/checkpoint` (save + push) · `/handoff` (verify, handoff note, free baton, push) · `/subphase-complete` (light close) · `/phase-complete` (heavy gate, demo, client notes) · `/security-review` · `/demo`
+`/resume` (pull, baton, verify, continue) · `/night` (one unattended night session; started by `pnpm night`, never by hand) · `/checkpoint` (save + push) · `/handoff` (verify, handoff note, free baton, push) · `/subphase-complete` (light close) · `/phase-complete` (heavy gate, demo, client notes) · `/security-review` · `/demo`
 
 ## 9. Doc index
 

@@ -41,7 +41,7 @@ How the human stops it early: `Ctrl+C` once (or `touch .night/STOP`) = finish th
 | Phase close | stop for demo | heavy gate + demo notes, continue (§2.1) |
 | 🔴 human task, human-only decision, BLOCK/HIGH or red CI not cleared in two attempts | stop and ask | park (§4), go to the next independent task |
 | Only CI can move the work | never wait idle | exit with `WAIT_CI` (the driver sleeps; no usage spent) |
-| Sounds | play | silent (`NOTIFY_QUIET=1`) |
+| Sounds | play | silent (`CLAUDE_SOUNDS=off`) |
 | Every stop's "what to do with the context" line | to the human | not needed in a session; the morning handoff ends with it |
 
 Never at night (as by day): no secret reads, no paid service, no production deploy, no force push except the hook-allowed `--force-with-lease` rebase of a `wip/*` branch, no check removed or weakened to get past it, no `--dangerously-skip-permissions`.
@@ -60,7 +60,7 @@ Never at night (as by day): no secret reads, no paid service, no production depl
 | `package.json` | `"night": "tsx scripts/night.ts"` |
 | `.claude/commands/night.md` | The in-session rules: one night cycle (light resume, clock check, autopilot-style work, checkpoint, status file, exit) and `handoff` mode. |
 | `.claude/night-settings.json` | Permissions for the headless session, passed with `--settings` (committed, so both laptops have it). The project deny list stays in force. |
-| `.claude/hooks/notify.mjs` | `NOTIFY_QUIET=1` → no sound. |
+| `.claude/hooks/notify.mjs` | unchanged: the driver sets `CLAUDE_SOUNDS=off`, which the hook already honours. |
 | `progress/NIGHT_REPORT.md` | Started fresh each night (the last night's stays in git history): Summary · Tasks finished (SHA, CI) · Parked · Decisions to review · Questions for the morning · Sub-phase/phase closes awaiting sign-off · Limit pauses · CI and staging state · Exact next step. |
 | `.night/` (git-ignored) | `status`, `STOP`, one log per session, `driver.log`. |
 | `.claude/commands/resume.md` step 5 | If the handoff came from a night run: show NIGHT_REPORT's Parked, Decisions and Questions to the human first. |
@@ -73,7 +73,7 @@ Never at night (as by day): no secret reads, no paid service, no production depl
 - **Each session:** `claude -p "/night" --settings .claude/night-settings.json --output-format stream-json` with `NIGHT_MODE=1`, `NIGHT_SOFT_STOP` / `NIGHT_HARD_STOP` (epoch), `NOTIFY_QUIET=1`; output logged to `.night/<time>-<n>.log`.
 - **Usage limit:** the CLI's limit message is matched (exact wording read from the installed CLI during the build, plus a broad fallback pattern); the reset time is parsed when present (epoch or "resets 3am"), then sleep until reset + 2 min, else retry every 15 min. A retry while still limited spends nothing. A weekly cap simply waits until reset or 07:30.
 - **Guards:** 3 sessions in a row with no new pushed commit and no status change → stop, final handoff, reason in NIGHT_REPORT (no usage burnt in a loop). A crash without a status file → retry after 2 min, counts toward the 3. `--max-sessions` cap. At `NIGHT_HARD_STOP` + 10 min a still-running session is interrupted (SIGINT), then the final handoff session saves what is on the tree to the wip branch.
-- **Permissions:** the build checks which mode works headless (`--permission-mode auto` as in the day sessions, else `acceptEdits` + the allowlist in `night-settings.json`), and that a denied tool call is reported, not hung.
+- **Permissions:** `--permission-mode auto --permission-prompts none` (verified 3 Dec: auto mode works headless; anything that would prompt is denied, never hung). The project's allow list only applies once the folder is trusted (KI-139), so preflight requires it. `night-settings.json` adds night-only denies (production deploy, `gh secret`).
 
 ## 7. Build steps (one commit each, one task branch `wip/night-mode`)
 
@@ -86,7 +86,7 @@ Never at night (as by day): no secret reads, no paid service, no production depl
 
 ## 8. Human part (H-58)
 
-- Once per laptop: **log in to the Claude CLI** in a terminal (`claude`, browser login). Claude installs the CLI itself.
+- Once per laptop: in the repo folder run `claude` in a terminal and accept the trust dialog (KI-139); log in there if asked (the Mac already is). The driver finds the CLI on PATH or bundled with the VS Code extension, so nothing to install on the Mac.
 - Windows laptop only: power plan "never sleep when plugged in" (WSL2 has no caffeinate).
 - Each night: charger in, lid open, `pnpm night` in a terminal (VS Code can be closed; don't use Claude on this repo in VS Code while it runs). Morning: `/resume` as usual.
 
