@@ -1466,3 +1466,9 @@ Commits: d985b00 (wip/P2-A-close-m → main ff): `freshArrivals` + Overview pass
 Tests: arrivals unit 7/7 (red first); Overview 6-request E2E green desktop1440 + pixel7, red with the old diff; gate:task P2-01 P2-02 PASS (unit 2689/0, int 2710/0, e2e 32/0); CI 46845272935 green on every job.
 Decisions: C-127's R2 `incoming/` lifecycle → P2-16 with H-08b (human); duplicate C-127 (weekly email) → C-131; KI-135 gate task IDs.
 Left off: P2-A ticked; next P2-B (move its CARRIED rows, brief check, P2-08).
+
+## 2026-12-02 ~10:45 UTC — P2-B — P2-11 email templates closed, talha.syed (Mac)
+Commits: 984f364 P2-B brief check (thresholds, C-121 + suspension notice, registration per-email limit, gap-free invoices); b2c6242 main CI fix (KI-136 parity noise, C-130 desktop1440); 3dd0e5c..5f543be P2-11 (registry, budget, JobDeferral + outbox deferred_until 0051, invite queue, C-89 job, eslint check, email:preview).
+Tests: emails unit 66/0 (28 snapshots), staff unit, outbox deferral int 2/2, email-templates int 7/7, eslint static 2/2; gate:task P2-11 P2-04 P0-06 PASS (unit 2761/0, int 2719/0, e2e 57/0); Mailpit 14 templates at 390 px inspected.
+Gate fixes on the way: 0051 lock_timeout, snapshots prettier-ignored + https base (SAST), invite job module split (worker bundle loaded argon2).
+Left off: P2-11 ticked; next P2-08.
