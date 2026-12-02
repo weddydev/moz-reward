@@ -74,6 +74,11 @@ export async function timedSweep<T extends Record<string, number | boolean>>(
   return result;
 }
 
+/** P2-09 step C: the jobs are registered and written to the outbox; their handlers come in step D. */
+function notBuiltYet(job: string): Promise<never> {
+  return Promise.reject(new Error(`${job}: not built yet (P2-09 step D)`));
+}
+
 /** Months of notifications partitions kept ahead (the health monitor alerts below 2). */
 export const PARTITION_MONTHS_AHEAD = 3;
 
@@ -94,6 +99,9 @@ export const HANDLERS: Handlers = {
       return sendQueuedInvite(scope, inviteId);
     },
     "application-received": ({ applicationId }) => sendApplicationReceived(applicationId),
+    "shop-activated": () => notBuiltYet("email:shop-activated"),
+    "application-rejected": () => notBuiltYet("email:application-rejected"),
+    "invoice-issued": () => notBuiltYet("email:invoice-issued"),
     "staff-lockout": ({ userId, reason }) => sendStaffLockoutEmail(userId, reason),
     "ops-alert": ({ at, ...alert }) => deliverAlertEmail({ ...alert, at: new Date(at) }),
   },
@@ -108,6 +116,7 @@ export const HANDLERS: Handlers = {
       (await import("./receipt-pdf-job")).renderReceiptJob(payload, scope),
     kit: async (payload, _job, { scope }) =>
       (await import("./kit-pdf-job")).renderKitJob(payload, scope),
+    invoice: () => notBuiltYet("pdf:invoice"),
   },
   "share-cards": {},
   fraud: {

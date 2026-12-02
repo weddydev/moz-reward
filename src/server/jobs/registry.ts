@@ -141,6 +141,20 @@ export const JOBS = {
       publicProducer: true,
     }),
     /** P0-19/P0-18: tell a staff/admin owner their account was locked (written to the outbox with the audit row). */
+    /**
+     * P2-09: the activation mail with the owner invite link (ids only; the job mints the token it sends, as
+     * `staff-invite`). Produced by the activating admin, so it runs under that admin's scope.
+     */
+    "shop-activated": defineJob(z.object({ inviteId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /** P2-09: tell an applicant their application was declined (the reason is read from the row). */
+    "application-rejected": defineJob(z.object({ applicationId: z.uuid() }).strict(), {
+      runAs: "tenant",
+    }),
+    /**
+     * P2-09: the invoice mail, queued by the `pdf:invoice` job once its PDF is stored (`emailed_at` claimed in the
+     * same transaction), so it is a system job.
+     */
+    "invoice-issued": defineJob(z.object({ invoiceId: z.uuid() }).strict()),
     "staff-lockout": defineJob(
       z.object({ userId: z.uuid(), reason: z.enum(LOCKOUT_REASONS) }).strict(),
     ),
@@ -170,6 +184,8 @@ export const JOBS = {
     receipt: defineJob(RECEIPT_PDF, { runAs: "tenant" }),
     /** P2-06: one QR & NFC kit file (the kind only; the shop and its content come from the producer's scope). */
     kit: defineJob(KIT_PDF, { runAs: "tenant" }),
+    /** P2-09: an invoice's PDF into the private bucket (written by the activation or renewal that issued it). */
+    invoice: defineJob(z.object({ invoiceId: z.uuid() }).strict(), { runAs: "tenant" }),
   },
   "share-cards": {},
   fraud: {

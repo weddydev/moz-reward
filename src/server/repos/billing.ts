@@ -17,7 +17,6 @@ import {
   loyaltyPrograms,
   type PaymentKind,
   type PaymentMethod,
-  payments,
   type PlanType,
   plans,
   shops,
@@ -31,6 +30,7 @@ import { withScope } from "./_base";
  * Shop applications decided by admins, plans, payments and invoices (P2-09). Migration 0053 holds the walls
  * (RLS: who reads and writes what; H1 activation-bound inserts; append-only money records; the gap-free counter).
  * Every function runs in the caller's transaction (`tx`); the services decide, audit and write the outbox there.
+ * Inserts into the 0053 tables are raw SQL naming only the granted columns (KI-78: Drizzle names every column).
  */
 
 const LONDON_TODAY = sql`(now() AT TIME ZONE ${LONDON_TZ})::date`;
@@ -196,7 +196,10 @@ export async function insertApplicationNote(
 ): Promise<void> {
   await withScope(
     scope,
-    (db) => db.insert(applicationNotes).values({ ...v, authorId: scope.userId }),
+    (db) =>
+      db.execute(sql`
+        INSERT INTO application_notes (id, application_id, author_id, body)
+        VALUES (${v.id}, ${v.applicationId}, ${scope.userId}, ${v.body})`),
     tx,
   );
 }
@@ -337,7 +340,14 @@ export async function insertPlan(
   tx: Transaction,
   v: { shopId: string; type: PlanType; startsOn: string; expiresOn: string | null },
 ): Promise<void> {
-  await withScope(scope, (db) => db.insert(plans).values(v), tx);
+  await withScope(
+    scope,
+    (db) =>
+      db.execute(sql`
+        INSERT INTO plans (shop_id, type, starts_on, expires_on)
+        VALUES (${v.shopId}, ${v.type}, ${v.startsOn}::date, ${v.expiresOn}::date)`),
+    tx,
+  );
 }
 
 /** admin-scope: an audited payment record, as the caller (RLS recorded_by = app_user_id()). */
@@ -358,7 +368,12 @@ export async function insertPayment(
 ): Promise<void> {
   await withScope(
     scope,
-    (db) => db.insert(payments).values({ ...v, recordedBy: scope.userId }),
+    (db) =>
+      db.execute(sql`
+        INSERT INTO payments (id, shop_id, kind, amount_pence, method, reference, paid_on, period_start,
+                              period_end, recorded_by)
+        VALUES (${v.id}, ${v.shopId}, ${v.kind}, ${v.amountPence}, ${v.method}, ${v.reference},
+                ${v.paidOn}::date, ${v.periodStart}::date, ${v.periodEnd}::date, ${scope.userId})`),
     tx,
   );
 }
@@ -407,7 +422,18 @@ export async function insertInvoice(
   tx: Transaction,
   v: NewInvoice,
 ): Promise<void> {
-  await withScope(scope, (db) => db.insert(invoices).values({ ...v, issuedOn: LONDON_TODAY }), tx);
+  await withScope(
+    scope,
+    (db) =>
+      db.execute(sql`
+        INSERT INTO invoices (id, number, seq, shop_id, payment_id, issued_on, supply_date, description,
+                              total_pence, net_pence, vat_pence, vat_rate_bps, supplier, customer, billing_email)
+        VALUES (${v.id}, ${v.number}, ${v.seq}, ${v.shopId}, ${v.paymentId}, ${LONDON_TODAY},
+                ${v.supplyDate}::date, ${v.description}, ${v.totalPence}, ${v.netPence}, ${v.vatPence},
+                ${v.vatRateBps}, ${JSON.stringify(v.supplier)}::jsonb, ${JSON.stringify(v.customer)}::jsonb,
+                ${v.billingEmail})`),
+    tx,
+  );
 }
 
 export type InvoiceSettings = {
@@ -445,7 +471,10 @@ export async function readInvoiceSettings(
   return row ?? null;
 }
 
-/** admin-scope: an audited write of the global invoice settings row (admin owner only, H2). */
+/**
+ * admin-scope: an audited write of the global invoice settings row (admin owner only, H2). Raw SQL: the INSERT
+ * names only the granted columns (Drizzle would list `updated_at` too, which moz_app may not insert).
+ */
 export async function saveInvoiceSettings(
   scope: AdminScope,
   tx: Transaction,
@@ -454,13 +483,16 @@ export async function saveInvoiceSettings(
   await withScope(
     scope,
     (db) =>
-      db
-        .insert(invoiceSettings)
-        .values({ id: 1, ...v, updatedBy: scope.userId })
-        .onConflictDoUpdate({
-          target: invoiceSettings.id,
-          set: { ...v, updatedBy: scope.userId, updatedAt: sql`now()` },
-        }),
+      db.execute(sql`
+        INSERT INTO invoice_settings (id, supplier_name, supplier_address, company_number, vat_registered,
+                                      vat_number, vat_rate_bps, updated_by)
+        VALUES (1, ${v.supplierName}, ${v.supplierAddress}, ${v.companyNumber}, ${v.vatRegistered},
+                ${v.vatNumber}, ${v.vatRateBps}, ${scope.userId})
+        ON CONFLICT (id) DO UPDATE SET
+          supplier_name = EXCLUDED.supplier_name, supplier_address = EXCLUDED.supplier_address,
+          company_number = EXCLUDED.company_number, vat_registered = EXCLUDED.vat_registered,
+          vat_number = EXCLUDED.vat_number, vat_rate_bps = EXCLUDED.vat_rate_bps,
+          updated_by = EXCLUDED.updated_by, updated_at = now()`),
     tx,
   );
 }

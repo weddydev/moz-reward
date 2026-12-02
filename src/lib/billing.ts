@@ -6,7 +6,9 @@
  *
  * Dates are UK calendar days as `YYYY-MM-DD` strings (the `date` columns), never instants.
  */
+import { z } from "zod";
 import { formatDate } from "./format-date";
+import { TEMPLATE_IDS } from "./loyalty/programme";
 
 export type PlanType = "monthly" | "lifetime";
 
@@ -107,3 +109,101 @@ export function planDescription(
     ? `Moz Rewards lifetime plan, from ${show(periodStart)}`
     : `Moz Rewards monthly plan, ${show(periodStart)} to ${show(periodEnd)}`;
 }
+
+/** A new shop's slug (DECISIONS 3 Dec "P2-09 build" (4)): the name in kebab case, then the unique shop code. */
+export function shopSlug(name: string, shopCode: string): string {
+  const base = name
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48)
+    .replace(/-+$/g, "");
+  return `${base || "shop"}-${shopCode.toLowerCase()}`;
+}
+
+// ── Inputs (the admin actions parse these; the services parse them again) ─────────────────────────────────────
+
+const day = z.iso.date();
+const reference = z
+  .string()
+  .trim()
+  .max(80, "Use 80 characters or fewer.")
+  .transform((v) => (v === "" ? null : v))
+  .nullable();
+
+export const PAYMENT_INPUT = z
+  .object({
+    amountPence: z.number().int().min(AMOUNT_PENCE.min).max(AMOUNT_PENCE.max),
+    method: z.enum(["bank_transfer", "card", "cash", "other"]),
+    reference,
+    paidOn: day,
+  })
+  .strict();
+
+export const ACTIVATION_INPUT = z
+  .object({
+    applicationId: z.uuid(),
+    plan: z.enum(["monthly", "lifetime"]),
+    startsOn: day,
+    expiresOn: day.nullable(),
+    payment: PAYMENT_INPUT,
+    template: z.enum(TEMPLATE_IDS),
+    tagUid: z.string().trim().min(1, "Enter the NFC tag ID.").max(64),
+  })
+  .strict();
+export type ActivationInput = z.infer<typeof ACTIVATION_INPUT>;
+
+export const RENEWAL_INPUT = z
+  .object({
+    shopId: z.uuid(),
+    months: z.number().int().min(RENEWAL_MONTHS.min).max(RENEWAL_MONTHS.max),
+    payment: PAYMENT_INPUT,
+  })
+  .strict();
+export type RenewalInput = z.infer<typeof RENEWAL_INPUT>;
+
+export const REJECTION_REASON = { min: 10, max: 500 } as const;
+export const NOTE_MAX = 2000;
+
+/** The supplier's invoice details (H2), as the invoice_settings CHECKs. */
+export const INVOICE_SETTINGS_INPUT = z
+  .object({
+    supplierName: z.string().trim().min(1, "Enter the company name.").max(120),
+    supplierAddress: z.string().trim().min(1, "Enter the registered address.").max(400),
+    companyNumber: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9]{8}$/, "A company number is 8 letters or digits."),
+    vatRegistered: z.boolean(),
+    vatNumber: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .transform((v) => v.replace(/\s+/g, ""))
+      .nullable(),
+    vatRateBps: z.number().int().min(1).max(10_000).nullable(),
+  })
+  .strict()
+  .transform((v) =>
+    v.vatRegistered
+      ? v
+      : { ...v, vatNumber: null as string | null, vatRateBps: null as number | null },
+  )
+  .superRefine((v, ctx) => {
+    if (!v.vatRegistered) return;
+    if (!v.vatNumber || !/^GB[0-9]{9}([0-9]{3})?$/.test(v.vatNumber)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["vatNumber"],
+        message: "Enter a UK VAT number, like GB123456789.",
+      });
+    }
+    if (v.vatRateBps === null) {
+      ctx.addIssue({ code: "custom", path: ["vatRateBps"], message: "Enter the VAT rate." });
+    }
+  });
+export type InvoiceSettingsInput = z.output<typeof INVOICE_SETTINGS_INPUT>;

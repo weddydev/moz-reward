@@ -32,7 +32,7 @@ import type { Principal } from "@/server/authz/policies";
 import { currentPrincipal } from "@/server/authz/principal";
 import type { Scope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { AppError, errorResult, isAppError, type Result } from "@/server/errors";
+import { AppError, errorResult, isAppError, type Result, validationError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
 import type { JobName, JobPayload, QueueName } from "@/server/jobs/registry";
 import { requestLogger } from "@/server/log";
@@ -114,15 +114,6 @@ async function requestFacts(): Promise<RequestFacts> {
     // Outside a request (tests, scripts): no headers to read.
     return { requestId: randomUUID(), ip: "unknown" };
   }
-}
-
-function validationError(error: z.ZodError): AppError {
-  const fieldErrors: Record<string, string[]> = {};
-  for (const issue of error.issues) {
-    const key = issue.path.join(".") || "_";
-    (fieldErrors[key] ??= []).push(issue.message);
-  }
-  return new AppError("VALIDATION", undefined, fieldErrors);
 }
 
 /** Longest the response waits for all after-commit follow-ups together (they keep running; it moves on). */

@@ -6,6 +6,7 @@ import {
   paidOnProblem,
   planDescription,
   renewedExpiry,
+  shopSlug,
   vatSplit,
 } from "./billing";
 
@@ -72,5 +73,16 @@ describe("[P2-09] billing rules", () => {
     expect(planDescription("lifetime", "2026-12-03", null)).toBe(
       "Moz Rewards lifetime plan, from 3 Dec 2026",
     );
+  });
+});
+
+describe("[P2-09] new shop slug", () => {
+  it("[P2-09] kebab-cases the name (accents, ampersands, symbols) and ends with the lower-case shop code", () => {
+    expect(shopSlug("Brew & Bloom Café", "K7P2QX")).toBe("brew-and-bloom-cafe-k7p2qx");
+    expect(shopSlug("  Ömer's   Kebabs!! ", "AB12CD")).toBe("omer-s-kebabs-ab12cd");
+    expect(shopSlug("★★★", "AB12CD")).toBe("shop-ab12cd");
+    const long = shopSlug("a".repeat(30) + " " + "b".repeat(30), "AB12CD");
+    expect(long.length).toBeLessThanOrEqual(48 + 7);
+    expect(long).not.toMatch(/--|^-/);
   });
 });
