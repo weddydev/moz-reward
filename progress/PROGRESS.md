@@ -3,7 +3,7 @@
 _Current state only, ≤ 120 lines. History goes to SESSION_LOG.md. AUDIT.md is frozen history (open items live here)._
 
 ## Baton
-Baton: held by talha.syed since 2026-12-03 00:38 local (19:08 UTC)
+Baton: held by talha.syed (night run) since 2026-12-03 02:43 IST (21:13 UTC 2 Dec)
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
