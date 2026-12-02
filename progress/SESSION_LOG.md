@@ -1445,4 +1445,4 @@ Commits: 08f5a41 (main: overrides + 0042 wrap), 83cb1e4 P2-05, d8c966c P2-06, aa
 Tests: CI green on every job for each landed commit (46792724131, 46793886766, 46794662588, 46796103215, main 46795028277); staging Deploy 46797692250 OK; local OSV gate pass; db:release-check PASS (failed on 0049 first).
 Left off: CI on 8607aef; human C-124 Sentry check → tick P2-05; P1-14 confirmed flake; /subphase-complete P2-A.
 Notes: a new high advisory (minimatch 11, GHSA-cf2h-pxjq-68xw) appeared overnight; scoped overrides (KI-118). The superuser migrate in CI hid 0049's owner bug too; the release check now catches it.
-
+- 03:40 UTC: P1-14 confirmed flake root-caused (KI-129) and fixed on wip/P2-A-close 47b9279 (rebased on main 49786dd); CI 46800243861 running at checkpoint.
