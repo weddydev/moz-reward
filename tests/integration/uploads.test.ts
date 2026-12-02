@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import sharp, { type Sharp } from "sharp";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { GALLERY_MAX, incomingKeyOf, type UploadPurpose, variantPrefixOf } from "@/lib/uploads";
 import { mintShopScope, type ShopScope, systemScope } from "@/server/authz/scope";
@@ -10,7 +10,9 @@ import { outbox, shopGallery, shops, uploads } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
 import { incomingStorage, privateStorage, storage } from "@/server/integrations/storage";
 import { runImageJob, sweepUploads } from "@/server/jobs/images-job";
+import { publishIn, writeVariants } from "@/server/jobs/images-pipeline";
 import { transaction, withScope } from "@/server/repos/_base";
+import { lockUploadForJob } from "@/server/repos/uploads";
 import { landingCacheKey } from "@/server/services/shop-landing";
 import {
   GALLERY_FULL,
@@ -291,11 +293,42 @@ describe("[P2-05] upload pipeline: issue → PUT → submit → images job", () 
       skipped: "scope-mismatch",
     });
     expect(await row(id)).toMatchObject({ status: "failed", reason: "scope_mismatch" });
+    // C-127: the refused original never outlives its row.
+    expect(await incomingStorage.head(incomingKeyOf({ shopId: t.shopId, id }))).toBeNull();
     expect(await runImageJob({ uploadId: id }, t.owner)).toEqual({
       uploadId: id,
       skipped: "not-submitted",
     });
   }, 30_000);
+
+  it("C-127: a raw original is deleted before its row is finished, so a failed delete leaves it to the stalled sweep", async () => {
+    const t = await team();
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    const bad = await uploaded(t.owner, "cover", svg, "image/png");
+    const mismatched = await uploaded(
+      t.owner,
+      "reward",
+      await gradient(300, 300).jpeg().toBuffer(),
+    );
+    const del = vi
+      .spyOn(incomingStorage, "delete")
+      .mockRejectedValue(new Error("storage unavailable"));
+    try {
+      await expect(runImageJob({ uploadId: bad }, t.owner)).rejects.toThrow(/storage unavailable/);
+      await expect(runImageJob({ uploadId: mismatched }, t.staff)).rejects.toThrow(
+        /storage unavailable/,
+      );
+    } finally {
+      del.mockRestore();
+    }
+    // Neither row is finished, so neither original is orphaned: both are still the job's (retry) or the sweep's.
+    for (const id of [bad, mismatched]) {
+      expect(await row(id)).toMatchObject({ status: "submitted", reason: null });
+      expect(await incomingStorage.head(incomingKeyOf({ shopId: t.shopId, id }))).not.toBeNull();
+    }
+    expect(await runImageJob({ uploadId: bad }, t.owner)).toMatchObject({ status: "rejected" });
+    expect(await incomingStorage.head(incomingKeyOf({ shopId: t.shopId, id: bad }))).toBeNull();
+  }, 60_000);
 });
 
 describe("[P2-05] uploads: who may do what (service)", () => {
@@ -627,4 +660,42 @@ describe("[P2-05] uploads sweep (hourly)", () => {
     expect(await row(receiptNew)).toMatchObject({ status: "ready" });
     expect((await shopRow(t.shopId)).logoUploadId).toBe(live);
   }, 120_000);
+
+  it("a late job publishing while the sweep runs keeps its files: the stalled step waits for the row lock (P2-A close review M3)", async () => {
+    const t = await team();
+    const img = await gradient(80, 80).jpeg().toBuffer();
+    const id = await uploaded(t.owner, "logo", img);
+    // Submitted two hours ago: the stalled sweep picks it up while its (late) job is publishing.
+    await db()
+      .update(uploads)
+      .set({ submittedAt: ago(2 * H) })
+      .where(eq(uploads.id, id));
+    const rec = await db().transaction((tx) => lockUploadForJob(tx, id));
+    if (!rec) throw new Error("no upload row");
+    const body = new Uint8Array(await gradient(80, 80).webp().toBuffer());
+    const variants = await writeVariants(rec, [
+      { format: "webp", width: 80, height: 80, hash: "late", body },
+    ]);
+
+    // The job's publish holds the row; the sweep starts and must block before it touches any file.
+    let sweep: ReturnType<typeof sweepUploads> | undefined;
+    await db().transaction(async (tx) => {
+      expect(await publishIn(tx, rec, variants)).toMatchObject({ live: true });
+      sweep = sweepUploads(SYS);
+      const deadline = Date.now() + 10_000;
+      for (;;) {
+        const [w] = await db().execute<{ n: number }>(
+          sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        if ((w?.n ?? 0) > 0) break;
+        if (Date.now() > deadline) throw new Error("the sweep never waited for the row");
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    });
+    await sweep;
+
+    expect(await row(id)).toMatchObject({ status: "ready" });
+    expect((await shopRow(t.shopId)).logoUploadId).toBe(id);
+    for (const v of variants) expect(await storage.get(v.key)).not.toBeNull();
+  }, 60_000);
 });

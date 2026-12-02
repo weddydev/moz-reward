@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as photoRoute from "@/app/api/shops/[shopId]/receipts/[receiptId]/photo/route";
+import { scanAwardAction } from "@/features/requests/actions";
 import { newId } from "@/lib/id";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { mintShopScope, type ShopScope } from "@/server/authz/scope";
@@ -10,10 +11,12 @@ import { pointRequests, receipts, shopStaff, uploads } from "@/server/db/schema"
 import { isAppError } from "@/server/errors";
 import { runImageJob } from "@/server/jobs/images-job";
 import { transaction } from "@/server/repos/_base";
+import { memberQrKeys, signMemberQr } from "@/server/security/member-qr";
 import { approveRequest, RECEIPT_PHOTO_UNUSABLE } from "@/server/services/approvals";
 import { PHOTO_NOT_READY_RETRY_SEC } from "@/server/services/receipt-photo";
 import { issueUpload, submitUpload } from "@/server/services/uploads";
 import {
+  makeCustomerProfile,
   makeMembership,
   makeProgramme,
   makeShop,
@@ -192,6 +195,25 @@ describe("[P2-05] C-96 receipt photo on the approve form", () => {
       "image/avif,image/webp",
     );
     expect(avif.headers.get("content-type")).toBe("image/webp");
+  });
+
+  it("[P2-02] a scan award through the action keeps the staff's receipt photo (C-96 on the scan path)", async () => {
+    const w = await world();
+    const card = await makeCustomerProfile(w.member.userId);
+    const token = signMemberQr(card.memberId, Date.now(), memberQrKeys()).token;
+    const photo = await receiptUpload(w.staff);
+    const res = await runAsPrincipal(w.principals.staff, () =>
+      scanAwardAction({
+        shopId: w.shop.id,
+        member: { token },
+        idempotencyKey: newId(),
+        amountPence: 450,
+        receiptPhotoUploadId: photo,
+      }),
+    );
+    if (!res.ok || res.data.outcome !== "approved") throw new Error(JSON.stringify(res));
+    expect((await receiptRow(res.data.receiptId))?.photoUploadId).toBe(photo);
+    expect((await uploadRow(photo))?.attachedAt).toBeInstanceOf(Date);
   });
 
   it("[P2-05] another shop's owner, a customer and a signed-out caller never get the photo", async () => {

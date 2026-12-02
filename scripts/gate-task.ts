@@ -193,6 +193,11 @@ function main(): void {
       name: "test-int",
       run: () => vitestStep("test-int", ["--project", "integration"], STEP_LIMITS.integration),
     },
+    // A release migrates as moz_owner and seeds as moz_worker on a throwaway Postgres, as in CI (KI-120).
+    {
+      name: "db:release-check",
+      run: () => commandStep("db:release-check", "pnpm", ["db:release-check"]),
+    },
     {
       name: "production build",
       run: () => {

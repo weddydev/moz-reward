@@ -106,14 +106,18 @@ services:
       - "127.0.0.1:9001:9001"
     volumes:
       - miniodata:/data
+      # C-127: the private bucket's lifecycle (incoming/ originals expire after 2 days), the same file R2 gets (H-08b).
+      - ./storage:/moz-storage:ro
     healthcheck:
-      # Healthy only once the app buckets (public + private) exist: creates it on first start (idempotent), so `up --wait` leaves
-      # MinIO ready for `pnpm dev` and the tests. Uses the mc binary shipped in the image.
+      # Healthy only once the app buckets (public + private) exist and the private one carries the lifecycle file:
+      # both applied on every check (idempotent), so `up --wait` leaves MinIO ready for `pnpm dev` and the tests and
+      # a changed lifecycle file takes effect without recreating the container. Uses the mc binary in the image.
       test:
         - CMD-SHELL
         - >-
-          MC_CONFIG_DIR=/tmp/.mc MC_HOST_local=http://moz:moz-minio-local@127.0.0.1:9000
-          mc mb --ignore-existing local/moz-rewards local/moz-rewards-private >/dev/null
+          export MC_CONFIG_DIR=/tmp/.mc MC_HOST_local=http://moz:moz-minio-local@127.0.0.1:9000 &&
+          mc mb --ignore-existing local/moz-rewards local/moz-rewards-private >/dev/null &&
+          mc ilm import local/moz-rewards-private < /moz-storage/private-bucket-lifecycle.json >/dev/null
       interval: 2s
       timeout: 5s
       retries: 30

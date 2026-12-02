@@ -108,6 +108,9 @@ jobs:
         run: pnpm services:up
       - name: migration test (all migrations on an empty database)
         run: pnpm db:migrate
+      # The step above migrates as the superuser; a release migrates as moz_owner and seeds as moz_worker (KI-120).
+      - name: release database steps (throwaway Postgres; bootstrap, migrate as moz_owner, seed as moz_worker)
+        run: pnpm db:release-check
       - name: unit + integration + authz with coverage thresholds
         run: pnpm test:coverage
 

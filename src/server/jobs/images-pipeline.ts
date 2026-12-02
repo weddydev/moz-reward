@@ -38,6 +38,7 @@ import {
   readUploadForJob,
   setShopPhoto,
   stalledUploads,
+  type SweepRow,
   type UploadRecord,
 } from "@/server/repos/uploads";
 import { invalidateShopLanding } from "@/server/services/shop-landing";
@@ -61,9 +62,14 @@ export type ImageJobResult =
 const bucketFor = (row: Pick<UploadRecord, "purpose">): StorageProvider =>
   PRIVATE_PURPOSES.includes(row.purpose) ? privateStorage : storage;
 
+/**
+ * C-127: the raw original goes before the row is finished. A finished row is never swept again, so marking first
+ * and failing the delete would leave the unchecked original in storage for good; a failed delete here leaves the
+ * row `submitted`, for the job's retry or the stalled sweep (which deletes the original too).
+ */
 async function reject(row: UploadRecord, reason: string): Promise<ImageJobResult> {
-  await markFinishedWithout(JOB_SCOPE, row.id, "rejected", reason);
   await incomingStorage.delete(incomingKeyOf(row));
+  await markFinishedWithout(JOB_SCOPE, row.id, "rejected", reason);
   log().info({ uploadId: row.id, shopId: row.shopId, reason }, "image upload rejected");
   return { uploadId: row.id, status: "rejected", reason };
 }
@@ -177,6 +183,7 @@ export async function runImageJobWith(
   if (scope.kind !== "shop" || scope.shopId !== row.shopId || scope.userId !== row.requestedBy) {
     // Never reachable through the app (the submitting request wrote both); refuse rather than publish.
     log().error({ uploadId, scope: scope.kind }, "image job: scope does not match the upload row");
+    await incomingStorage.delete(incomingKeyOf(row)); // C-127: original first, as in reject()
     await markFinishedWithout(JOB_SCOPE, row.id, "failed", "scope_mismatch");
     return { uploadId, skipped: "scope-mismatch" };
   }
@@ -237,6 +244,23 @@ function monthsBefore(now: Date, months: number): Date {
 }
 
 /**
+ * A stalled upload is failed under its row lock, the same lock a job's publish takes, so a late job either
+ * published first (the row is no longer `submitted` and its files stay) or finds the row failed and removes its
+ * own files ("lost"). Without the lock the sweep could delete a prefix a job then published (P2-A close review
+ * M3). Files still go before the mark is committed (C-127): a failed delete rolls the mark back for the next hour.
+ */
+async function failStalled(scope: SystemScope, r: SweepRow): Promise<boolean> {
+  return transaction(scope, async (tx) => {
+    const locked = await lockUploadForJob(tx, r.id);
+    if (locked?.status !== "submitted") return false;
+    const marked = await markFinishedWithout(scope, r.id, "failed", "stalled", tx);
+    await incomingStorage.delete(incomingKeyOf(r));
+    await bucketFor(r).deletePrefix(variantPrefixOf(r));
+    return marked;
+  });
+}
+
+/**
  * `scheduled:uploads-sweep` (hourly). Every step deletes files first, then marks the row, so a crash between the
  * two repeats the (idempotent) delete next hour rather than leaving a file no row points at.
  */
@@ -263,11 +287,7 @@ export async function sweepUploads(
 
   for (;;) {
     const due = await stalledUploads(scope, new Date(now.getTime() - STALLED_MS), SWEEP_BATCH);
-    for (const r of due) {
-      await incomingStorage.delete(incomingKeyOf(r));
-      await bucketFor(r).deletePrefix(variantPrefixOf(r));
-      if (await markFinishedWithout(scope, r.id, "failed", "stalled")) stalled += 1;
-    }
+    for (const r of due) if (await failStalled(scope, r)) stalled += 1;
     if (due.length < SWEEP_BATCH) break;
   }
 

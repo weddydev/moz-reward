@@ -136,9 +136,10 @@ export const scanAwardAction = defineAction({
       ...VERIFY_LIMITS.shop,
       onError: "closed",
     });
-    const { member, idempotencyKey, amountPence, items } = input;
+    // C-96: the scanner's approve form can carry the staff's receipt photo, claimed by this award's transaction.
+    const { member, idempotencyKey, amountPence, items, receiptPhotoUploadId } = input;
     return contentionAsConflict(() =>
-      scanAward(scope, { member, idempotencyKey, amountPence, items }, tx),
+      scanAward(scope, { member, idempotencyKey, amountPence, items, receiptPhotoUploadId }, tx),
     );
   },
 });

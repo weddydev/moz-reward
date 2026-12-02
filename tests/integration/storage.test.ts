@@ -45,3 +45,60 @@ describe("[P0-17] object storage (S3 provider against MinIO)", () => {
     await expect(storage.get("anything")).rejects.toThrow(/Storage is not configured/);
   });
 });
+
+describe("[P2-05] C-127 private bucket lifecycle (MinIO twin of R2, infra/storage)", () => {
+  it("expires raw incoming/ originals within 2 days and nothing else; MinIO carries the committed file", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { GetBucketLifecycleConfigurationCommand, S3Client } = await import("@aws-sdk/client-s3");
+    type Rule = {
+      ID?: string;
+      Status?: string;
+      Filter?: { Prefix?: string };
+      Expiration?: { Days?: number };
+    };
+    const committed = JSON.parse(
+      readFileSync("infra/storage/private-bucket-lifecycle.json", "utf8"),
+    ) as { Rules: Rule[] };
+    // The file: one enabled rule, scoped to incoming/ (receipts and processed variants must never expire).
+    expect(committed.Rules).toHaveLength(1);
+    const [rule] = committed.Rules;
+    expect(rule).toMatchObject({ Status: "Enabled", Filter: { Prefix: "incoming/" } });
+    expect(rule?.Expiration?.Days).toBeGreaterThan(0);
+    expect(rule?.Expiration?.Days).toBeLessThanOrEqual(2);
+
+    // The running MinIO (applied by its healthcheck on `services:up`, locally and on CI) has exactly that rule.
+    const endpoint = process.env.S3_ENDPOINT;
+    if (!endpoint) throw new Error("S3_ENDPOINT is not set: run `pnpm services:up` (MinIO)");
+    const client = new S3Client({
+      endpoint,
+      region: process.env.S3_REGION ?? "auto",
+      forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
+      credentials: {
+        accessKeyId: process.env.S3_ACCESS_KEY_ID ?? "",
+        secretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? "",
+      },
+    });
+    try {
+      const live = await client.send(
+        new GetBucketLifecycleConfigurationCommand({ Bucket: process.env.S3_PRIVATE_BUCKET }),
+      );
+      expect(
+        (live.Rules ?? []).map((r) => ({
+          ID: r.ID,
+          Status: r.Status,
+          Prefix: r.Filter?.Prefix,
+          Days: r.Expiration?.Days,
+        })),
+      ).toEqual([
+        {
+          ID: rule?.ID,
+          Status: "Enabled",
+          Prefix: "incoming/",
+          Days: rule?.Expiration?.Days,
+        },
+      ]);
+    } finally {
+      client.destroy();
+    }
+  });
+});

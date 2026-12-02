@@ -122,7 +122,7 @@ export const serverEnvSchema = z
     SMTP_PORT: z.coerce.number().int().positive().optional(),
     MAILPIT_API_URL: optional,
 
-    S3_ENDPOINT: optional,
+    S3_ENDPOINT: optionalConnectionUrl(["https:", "http:"]),
     S3_REGION: z.string().default("auto"),
     S3_ACCESS_KEY_ID: optional,
     S3_SECRET_ACCESS_KEY: optional,
@@ -131,7 +131,8 @@ export const serverEnvSchema = z
       .enum(["true", "false"])
       .default("false")
       .transform((v) => v === "true"),
-    S3_PUBLIC_BASE_URL: optional,
+    /** The uploads' public origin (`cdn.<domain>`, SECURITY §8); `/dev-cdn` on the app locally. Never the app's origin. */
+    S3_PUBLIC_BASE_URL: optionalConnectionUrl(["https:", "http:"]),
     /**
      * P1-12: the private bucket (receipt PDFs; later every file that must never be public). Its own bucket, never
      * given a public domain: an R2 custom domain serves a whole bucket, so a prefix can't keep files private
@@ -236,6 +237,43 @@ export const serverEnvSchema = z
         code: "custom",
         path: ["S3_PRIVATE_BUCKET"],
         message: "must differ from S3_BUCKET (the public bucket's files can be served by the CDN)",
+      });
+    }
+    // C-128 (SECURITY §8): storage is reached over TLS, and public uploads are served from their own origin, so a
+    // stored file can never run as the app. No uploads bucket (staging before H-08b) means nothing to serve.
+    for (const [name, value] of [
+      ["S3_ENDPOINT", e.S3_ENDPOINT],
+      ["S3_PUBLIC_BASE_URL", e.S3_PUBLIC_BASE_URL],
+    ] as const) {
+      if (!isLocalEnv && value && URL.canParse(value) && new URL(value).protocol !== "https:") {
+        ctx.addIssue({
+          code: "custom",
+          path: [name],
+          message: "must use https outside local/test",
+        });
+      }
+    }
+    // The web process may hold only the private bucket (no S3_BUCKET) yet still renders public image URLs
+    // (publicImageUrl, Settings and Loyalty), so either bucket needs the CDN origin (P2-A close review M2).
+    if (!isLocalEnv && (e.S3_BUCKET || e.S3_PRIVATE_BUCKET) && !e.S3_PUBLIC_BASE_URL) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["S3_PUBLIC_BASE_URL"],
+        message:
+          "required outside local/test when S3_BUCKET or S3_PRIVATE_BUCKET is set (the cdn. origin)",
+      });
+    }
+    if (
+      !isLocalEnv &&
+      appUrl &&
+      e.S3_PUBLIC_BASE_URL &&
+      URL.canParse(e.S3_PUBLIC_BASE_URL) &&
+      new URL(e.S3_PUBLIC_BASE_URL).origin === appUrl.origin
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["S3_PUBLIC_BASE_URL"],
+        message: "must be its own origin (cdn.), never APP_URL's",
       });
     }
     try {

@@ -155,6 +155,7 @@ pnpm test:load:smoke   # k6 smoke (BASE_URL/VUS/DURATION)
 pnpm test:live         # real-provider smoke; --require-all at phase gate (missing keys = NOT VERIFIED)
 pnpm db:migrate | db:generate | db:seed | db:reset   # drizzle migrations / generate / idempotent seed (baseline + demo data) / LOCAL reset
 pnpm db:seed --reset   # delete and re-create the demo shops and accounts (staging: weekly and before a demo)
+pnpm db:release-check  # a release's DB steps on a throwaway Postgres: bootstrap, migrate as moz_owner, seed as moz_worker (CI + gate:task; KI-120)
 pnpm demo:credentials  # print this environment's demo sign-in details (derived, never stored); --codes = current TOTP codes
 pnpm format | format:check
 pnpm fix:changed       # eslint --fix + prettier --write on changed files only (run before typecheck / gate:task)
