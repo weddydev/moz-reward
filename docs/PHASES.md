@@ -140,7 +140,7 @@ Details: [`docs/phases/P2.md`](phases/P2.md)
 - [x] P2-05 · Shop settings and upload pipeline v1
 - [x] P2-06 · QR & NFC kit
 - [x] P2-07 · Analytics page
-- [ ] P2-A closed with `/subphase-complete`
+- [x] P2-A closed with `/subphase-complete` — closed 2 Dec (code review M1 + M2 fixed; C-127 R2 lifecycle → P2-16 with H-08b, human)
 
 **P2-B · Onboarding and billing**
 

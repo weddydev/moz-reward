@@ -1460,3 +1460,9 @@ QA: 2 MAJOR fixed (offline queue + approve/reject catch, P2-02 "offline counter"
 Docker tidy: 11 anonymous volumes (~124 MB). Code review of 1f5991b + e3896c6: APPROVE WITH FIXES (no BLOCK/HIGH; M1 false arrivals, M2 catch too wide: open, PROGRESS handoff; 4 LOW → FOLLOWUPS). code-review done e3896c6 (fixes pending).
 Left off: M1 + M2 fix; human C-124 → tick P2-05 + P2-A closed; then P2-B.
 - ~08:25 UTC: human confirmed C-124 (MOZREWARDS-E last seen ~27 Nov, none since the 2 Dec deploy; no award ran after it, FOLLOWUPS line to re-check after the next staging award). C-124 row closed; **P2-05 ticked**. "P2-A closed" waits for the code review's M1 + M2.
+
+## 2026-12-02 ~09:15 UTC — P2-A — closed (code review M1 + M2), talha.syed (Mac)
+Commits: d985b00 (wip/P2-A-close-m → main ff): `freshArrivals` + Overview passes all open ids/times (M1); approve/reject guard only the action (M2); test API `shop.openRequests`.
+Tests: arrivals unit 7/7 (red first); Overview 6-request E2E green desktop1440 + pixel7, red with the old diff; gate:task P2-01 P2-02 PASS (unit 2689/0, int 2710/0, e2e 32/0); CI 46845272935 green on every job.
+Decisions: C-127's R2 `incoming/` lifecycle → P2-16 with H-08b (human); duplicate C-127 (weekly email) → C-131; KI-135 gate task IDs.
+Left off: P2-A ticked; next P2-B (move its CARRIED rows, brief check, P2-08).

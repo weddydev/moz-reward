@@ -4,6 +4,10 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## Local gate and containers
 
+**KI-135 · `gate:task` runs the wrong task's E2E (e.g. "task P2-08 — from next unticked task") on a sub-phase-close fix** — 2 Dec.
+- Cause: with no task ID in the arguments or in an unpushed commit message (`fix(P2-A): …` names a sub-phase, not a task), it falls back to the next unticked task, whose specs don't cover the change.
+- Fix: name the tasks whose specs the change touches: `pnpm gate:task P2-01 P2-02`.
+
 **KI-48 · `[PD-09] adds no long task while it plays` red on CI: a script on `/s/<code>?src=qr` 65–81 ms (`Expected: <= 65`)** — root-caused 25 Nov (main CI 45633357321, red twice on the perf runner; spec-repeat 10/10 green on another runner).
 - Cause: an inline script calling `getAnimations()` (or any layout/style read) during parse forces the whole document's first style + layout inside the parser's task. LoAF showed it: `forcedStyleAndLayoutDuration` 71.5 of a 73 ms `classic-script` entry. `startGate` already waited for the first frame (C-82); `runGateMorph` still read synchronously.
 - Fix: inline gate scripts read animations, styles or layout only from `requestAnimationFrame` (first paint has done the work by then); unit test "reads the gate's animations in the first frame" guards the morph. To diagnose a long inline script, log LoAF `scripts[].forcedStyleAndLayoutDuration`, `invokerType` and `invoker`. A spec on a paused `page.clock` must `runFor` a frame before expecting `data-morph`.
