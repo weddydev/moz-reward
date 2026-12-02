@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { ReceiptCard } from "@/components/ui/ReceiptCard";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { networkErrorMessage } from "@/features/auth/network";
 import type { CelebrationReceipt } from "@/lib/celebration";
 import { cx } from "@/lib/cx";
 import type { StreakState } from "@/lib/loyalty/engine";
@@ -248,6 +249,10 @@ export function ApproveForm({
         if (d.outcome === "approved") setPrinted(d.receipt);
         else onDone();
         return true;
+      } catch {
+        // The call never reached the server (offline, connection dropped): nothing was recorded; say so.
+        toast(networkErrorMessage(), "error");
+        return false;
       } finally {
         setPending(false);
       }

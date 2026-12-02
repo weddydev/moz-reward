@@ -29,58 +29,61 @@ export default async function ShopSettingsPage(): Promise<React.JSX.Element> {
   const { shop, hours, closures, gallery, today } = await readSettingsPage(scope);
   return (
     <div
-      className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-8"
+      className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8"
       data-testid="settings-page"
     >
       <div className="flex flex-col gap-1">
         <h1 className="text-h1">Settings</h1>
         <p className="text-body text-ink-2">Your shop’s details, opening hours and photos.</p>
       </div>
-      <ProfileCard
-        shopId={shopId}
-        initial={{
-          name: shop.name,
-          tradingName: shop.tradingName ?? "",
-          category: shop.category,
-          description: shop.description ?? "",
-          phone: shop.phone ?? "",
-        }}
-      />
-      <PhotosCard
-        shopId={shopId}
-        shopName={shop.name}
-        logoUrl={shop.logoUrl}
-        coverUrl={shop.coverUrl}
-        gallery={gallery.map((g) => ({ id: g.id, url: thumbnailUrl(g.variants) }))}
-      />
-      <LocationCard
-        shopId={shopId}
-        initial={{
-          addressLine1: shop.addressLine1 ?? "",
-          addressLine2: shop.addressLine2 ?? "",
-          town: shop.town ?? "",
-          postcode: shop.postcode ?? "",
-          location: shop.location,
-        }}
-      />
-      <HoursCard shopId={shopId} initial={hours} />
-      <ClosuresCard shopId={shopId} initial={closures} today={today} />
-      <QuickPicksCard shopId={shopId} initial={shop.quickPicks} />
-      <BusinessCard
-        shopId={shopId}
-        initial={{ googlePlaceId: shop.googlePlaceId ?? "", vatNumber: shop.vatNumber ?? "" }}
-      />
-      <NotificationsCard
-        shopId={shopId}
-        initial={{
-          notifyRequests: shop.notifyRequests,
-          notifyOwnerApprovals: shop.notifyOwnerApprovals,
-          notifyFeedback: shop.notifyFeedback,
-          weeklyEmail: shop.weeklyEmail,
-        }}
-      />
-      <DeviceCard />
-      <PlanCard status={shop.status} />
+      {/* The dashboard's one content width (DESIGN §5); two columns of cards from 1024 px, in reading order. */}
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+        <ProfileCard
+          shopId={shopId}
+          initial={{
+            name: shop.name,
+            tradingName: shop.tradingName ?? "",
+            category: shop.category,
+            description: shop.description ?? "",
+            phone: shop.phone ?? "",
+          }}
+        />
+        <PhotosCard
+          shopId={shopId}
+          shopName={shop.name}
+          logoUrl={shop.logoUrl}
+          coverUrl={shop.coverUrl}
+          gallery={gallery.map((g) => ({ id: g.id, url: thumbnailUrl(g.variants) }))}
+        />
+        <LocationCard
+          shopId={shopId}
+          initial={{
+            addressLine1: shop.addressLine1 ?? "",
+            addressLine2: shop.addressLine2 ?? "",
+            town: shop.town ?? "",
+            postcode: shop.postcode ?? "",
+            location: shop.location,
+          }}
+        />
+        <HoursCard shopId={shopId} initial={hours} />
+        <ClosuresCard shopId={shopId} initial={closures} today={today} />
+        <QuickPicksCard shopId={shopId} initial={shop.quickPicks} />
+        <BusinessCard
+          shopId={shopId}
+          initial={{ googlePlaceId: shop.googlePlaceId ?? "", vatNumber: shop.vatNumber ?? "" }}
+        />
+        <NotificationsCard
+          shopId={shopId}
+          initial={{
+            notifyRequests: shop.notifyRequests,
+            notifyOwnerApprovals: shop.notifyOwnerApprovals,
+            notifyFeedback: shop.notifyFeedback,
+            weeklyEmail: shop.weeklyEmail,
+          }}
+        />
+        <DeviceCard />
+        <PlanCard status={shop.status} />
+      </div>
     </div>
   );
 }

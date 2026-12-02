@@ -3,7 +3,7 @@
 import { Check, Clock, ScanLine, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
@@ -14,11 +14,12 @@ import { Icon } from "@/components/ui/Icon";
 import { SidePanel } from "@/components/ui/SidePanel";
 import { type Column, Table } from "@/components/ui/Table";
 import { Tabs } from "@/components/ui/Tabs";
-import { play } from "@/lib/sound";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
+import { useOnline } from "@/lib/use-online";
 import { ApproveForm, type PreviewInputs } from "./ApproveForm";
-import { RejectForm, who } from "./RequestsQueue";
+import { QueueOfflineNotice, RejectForm, who } from "./RequestsQueue";
 import { REQUEST_TABS, type RequestTab, TAB_LABELS } from "./tabs";
+import { useArrivals } from "./use-arrivals";
 import type { BoardRow } from "./view";
 import "./requests.css";
 
@@ -42,29 +43,6 @@ const EMPTY: Readonly<Record<RequestTab, { title: string; message: string }>> = 
 };
 
 type Panel = { kind: "approve" | "reject"; row: BoardRow } | null;
-
-/**
- * Request ids that arrived while the page was open (DESIGN §8.7): a row that wasn't on the first page of this
- * tab before a realtime refresh. Never on the first render, a tab switch or an older page, so only live
- * arrivals slide in (with the soft `tick` when the dashboard tab has focus and sounds are on).
- */
-function useArrivals(rows: readonly BoardRow[], key: string, live: boolean): ReadonlySet<string> {
-  const seen = useRef<{ key: string; ids: Set<string> } | null>(null);
-  const [arrived, setArrived] = useState<ReadonlySet<string>>(new Set());
-  useEffect(() => {
-    const ids = new Set(rows.map((r) => r.id));
-    const before = seen.current;
-    seen.current = { key, ids };
-    if (!before || before.key !== key || !live) {
-      setArrived(new Set());
-      return;
-    }
-    const fresh = rows.filter((r) => !before.ids.has(r.id)).map((r) => r.id);
-    setArrived(new Set(fresh));
-    if (fresh.length > 0 && document.hasFocus()) play("tick");
-  }, [rows, key, live]);
-  return arrived;
-}
 
 function StatusBadge({ row }: { row: BoardRow }): React.JSX.Element {
   if (row.outcome === "Expired" || row.status === "expired") return <Badge>Expired</Badge>;
@@ -91,10 +69,13 @@ function StatusBadge({ row }: { row: BoardRow }): React.JSX.Element {
 
 function Actions({
   row,
+  offline,
   onApprove,
   onReject,
 }: {
   row: BoardRow;
+  /** Held while offline (the notice above the board says why). */
+  offline: boolean;
   onApprove: () => void;
   onReject: () => void;
 }): React.JSX.Element {
@@ -105,6 +86,7 @@ function Actions({
           size={46}
           icon={<Icon icon={Check} size={18} />}
           aria-label={`Approve ${row.name}`}
+          disabled={offline}
           onClick={onApprove}
         >
           Approve
@@ -114,6 +96,7 @@ function Actions({
           variant="ghost"
           icon={<Icon icon={X} size={18} />}
           aria-label={`Reject ${row.name}`}
+          disabled={offline}
           onClick={onReject}
         >
           Reject
@@ -175,6 +158,7 @@ export function RequestsBoard({
     return row ? { kind: "approve", row } : null;
   });
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const online = useOnline();
   const Overlay = desktop ? SidePanel : BottomSheet;
   const arrived = useArrivals(rows, tab, !paged && (tab === "pending" || tab === "awaiting"));
   const close = (): void => {
@@ -249,7 +233,9 @@ export function RequestsBoard({
       key: "action",
       header: "Action",
       width: "15rem",
-      cell: (r) => <Actions row={r} onApprove={approve(r)} onReject={reject(r)} />,
+      cell: (r) => (
+        <Actions row={r} offline={!online} onApprove={approve(r)} onReject={reject(r)} />
+      ),
     },
   ];
 
@@ -279,6 +265,7 @@ export function RequestsBoard({
           });
         }}
       >
+        {!online ? <QueueOfflineNotice /> : null}
         <div
           className="flex flex-col gap-3 transition-opacity"
           style={{ opacity: switching ? 0.6 : 1 }}
@@ -345,7 +332,12 @@ export function RequestsBoard({
                         </p>
                       ) : null}
                     </div>
-                    <Actions row={r} onApprove={approve(r)} onReject={reject(r)} />
+                    <Actions
+                      row={r}
+                      offline={!online}
+                      onApprove={approve(r)}
+                      onReject={reject(r)}
+                    />
                   </Card>
                 </li>
               ))}

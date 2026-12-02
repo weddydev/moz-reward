@@ -85,7 +85,8 @@ test("[P2-04] invite → accept → TOTP enrol → first approval", async ({
     await page.goto("/dashboard/staff");
     await expect(page.getByRole("heading", { level: 1, name: "Staff" })).toBeVisible();
     await expect(page.getByTestId("staff-member")).toHaveCount(1);
-    const email = uniqueEmail("e2e-invitee");
+    // A long address (~76 characters): the invite page must wrap it at 320 (P2-A close QA MAJOR 2).
+    const email = uniqueEmail("e2einviteewithaverylongaddressfromthetill");
     await page.getByTestId("staff-invite-open").click();
     const dialog = page.getByTestId("staff-invite-dialog");
     await dialog.getByTestId("staff-invite-email").fill(email);
@@ -104,6 +105,11 @@ test("[P2-04] invite → accept → TOTP enrol → first approval", async ({
     // The token leaves the address bar once the page holds it in its cookie.
     await expect(p).toHaveURL(/\/staff\/invite$/);
     await expect(p.getByTestId("invite-intro")).toContainText("Brew & Bloom Café");
+    const size = p.viewportSize();
+    await p.setViewportSize({ width: 320, height: 720 });
+    await expect(p.getByTestId("invite-intro")).toContainText(email);
+    await noHorizontalScroll(p);
+    if (size) await p.setViewportSize(size);
     await p.getByLabel("Your name").fill("Nia Barista");
     await p.getByLabel("Choose a password").fill(PASSWORD);
     await p.getByLabel("Type it again").fill(PASSWORD);

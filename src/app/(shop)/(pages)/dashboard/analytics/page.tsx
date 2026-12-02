@@ -254,8 +254,10 @@ function ChartCard({
         >
           {empty}
         </p>
-      ) : null}
-      {children}
+      ) : (
+        // An empty card says so once; its all-zero chart would only repeat it (P2-A close design review M6).
+        children
+      )}
     </Card>
   );
 }

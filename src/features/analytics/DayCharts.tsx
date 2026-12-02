@@ -121,6 +121,20 @@ export function DayBars({
   compact?: boolean;
   testId: string;
 }): React.JSX.Element {
+  // Nothing happened in the period (e.g. no rewards redeemed yet): one line, not a tall empty plot (DESIGN §6
+  // "Empty state"). The reader table still carries every day.
+  if (points.every((p) => p.value === 0))
+    return (
+      <figure
+        className="m-0 flex min-w-0 flex-col"
+        data-testid={testId}
+        data-days={points.length}
+        data-empty=""
+      >
+        <p className="text-body text-ink-2 py-3">{`None in these ${String(points.length)} days.`}</p>
+        <ReaderTable caption={caption} column={column} points={points} />
+      </figure>
+    );
   const top = niceMax(points.map((p) => p.value));
   const heights = barHeights(points.map((p) => (top > 0 ? (p.value / top) * 100 : 0)));
   const dense = points.length > 31;

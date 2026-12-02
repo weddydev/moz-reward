@@ -23,7 +23,7 @@
 [data-arrived] {
   animation:
     m-req-arrive var(--dur-expressive) var(--ease-out) both,
-    m-req-glow 1200ms ease-out both;
+    m-req-glow 1200ms var(--ease-out) both;
 }
 /* Phone cards paint their own surface, so a card glows with a soft gold ring instead of a background. */
 @keyframes m-req-ring {
@@ -37,5 +37,5 @@
 li[data-arrived] {
   animation:
     m-req-arrive var(--dur-expressive) var(--ease-out) both,
-    m-req-ring 1200ms ease-out both;
+    m-req-ring 1200ms var(--ease-out) both;
 }

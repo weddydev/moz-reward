@@ -84,7 +84,7 @@ export function InviteFlow({
     <p className="text-body text-ink-2" data-testid="invite-intro">
       You&apos;re invited to join <span className="text-ink font-semibold">{state.shopName}</span>{" "}
       as {state.role === "owner" ? "an owner" : "a member of the team"}, with{" "}
-      <span className="text-ink font-semibold">{state.email}</span>.
+      <span className="text-ink font-semibold [overflow-wrap:anywhere]">{state.email}</span>.
     </p>
   );
 

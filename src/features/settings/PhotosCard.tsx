@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
+import { ShopCoin } from "@/components/ui/ShopImage";
 import { toast } from "@/components/ui/Toast";
 import {
   contentTypeOf,
@@ -177,7 +178,7 @@ export function PhotosCard({
           shape="logo"
           status={status("logo")}
           busy={working !== null}
-          empty={shopName.slice(0, 1).toUpperCase()}
+          monogram={shopName}
           onChange={() => {
             choose("logo");
           }}
@@ -292,11 +293,12 @@ export function PhotosCard({
 function Thumb({
   url,
   shape,
-  empty,
+  monogram,
 }: {
   url: string | null;
   shape: CropPurpose;
-  empty?: string;
+  /** The shop's name: an empty logo slot shows its monogram coin. */
+  monogram?: string;
 }): React.JSX.Element {
   const box =
     shape === "logo"
@@ -310,9 +312,10 @@ function Thumb({
         // Uploaded photos are already sized variants on the CDN (ARCHITECTURE §8).
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
-      ) : empty ? (
-        <span className="text-h2 text-ink-3 grid size-full place-items-center" aria-hidden="true">
-          {empty}
+      ) : monogram ? (
+        // DESIGN §6.4: no bare initials; the shop's metal monogram coin until a logo is uploaded.
+        <span className="grid size-full place-items-center">
+          <ShopCoin name={monogram} size={96} />
         </span>
       ) : null}
     </div>
@@ -325,7 +328,7 @@ function Slot({
   shape,
   status,
   busy,
-  empty,
+  monogram,
   onChange,
   onRemove,
   testId,
@@ -335,7 +338,8 @@ function Slot({
   shape: "logo" | "cover";
   status: string | null;
   busy: boolean;
-  empty?: string;
+  /** The shop's name: an empty logo slot shows its monogram coin. */
+  monogram?: string;
   onChange: () => void;
   onRemove: () => Promise<boolean>;
   testId: string;
@@ -343,7 +347,7 @@ function Slot({
   return (
     <div className="flex flex-col gap-2" data-testid={testId}>
       <h3 className="text-body font-semibold">{label}</h3>
-      <Thumb url={url} shape={shape} {...(empty ? { empty } : {})} />
+      <Thumb url={url} shape={shape} {...(monogram ? { monogram } : {})} />
       <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="ghost"

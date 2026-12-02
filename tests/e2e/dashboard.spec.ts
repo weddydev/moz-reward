@@ -100,6 +100,8 @@ test("[P2-01] Overview: a request appears live in every tab, an inline approve r
       await expect(kpi(page, key)).toHaveAttribute("data-series", /^\d+(,\d+){6}$/);
     }
     await expect(kpi(page, "visits")).toContainText("Visits today0");
+    // Hero-level tiles carry the gilded edge (DESIGN §6.2; P2-A close design review M3).
+    await expect(page.locator("[data-kpi] .m-seam")).toHaveCount(4);
     await expect(kpi(page, "gold")).toContainText("Gold issued today0");
     await expect(page.getByTestId("visits-chart").locator("[data-bar]")).toHaveCount(7);
     await expect(page.getByTestId("plan-banner")).toHaveCount(0);
@@ -120,6 +122,8 @@ test("[P2-01] Overview: a request appears live in every tab, an inline approve r
       await expect(row).toHaveCount(1, { timeout: LIVE_MS });
       await expect(row.getByTestId("request-name")).toHaveText(NAME);
       await expect(tab.getByTestId("overview-queue-count")).toHaveText(" (1)");
+      // It arrived live: the DESIGN §8.7 slide-in and glow, as on Requests (P2-A close design review M4).
+      await expect(tab.getByTestId("overview-queue").locator("li[data-arrived]")).toHaveCount(1);
     }
 
     for (const width of [390, 320, 1440]) {

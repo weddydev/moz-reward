@@ -17,7 +17,7 @@ export default async function ShopKitPage(): Promise<React.JSX.Element> {
   const { shopId, scope } = await gateShopRoute("/dashboard/kit");
   const page = await readKitPage(scope);
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-8" data-testid="kit-page">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8" data-testid="kit-page">
       <div className="flex flex-col gap-1">
         <h1 className="text-h1">QR &amp; NFC kit</h1>
         <p className="text-body text-ink-2">

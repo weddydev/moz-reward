@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Clock, X } from "lucide-react";
+import { Check, Clock, WifiOff, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge } from "@/components/ui/Badge";
@@ -13,15 +13,37 @@ import { RadioGroup } from "@/components/ui/Radio";
 import { SidePanel } from "@/components/ui/SidePanel";
 import { TextArea } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { networkErrorMessage } from "@/features/auth/network";
 import { REJECT_NOTE_MAX, REJECT_REASONS, type RejectReason } from "@/lib/requests";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
+import { useOnline } from "@/lib/use-online";
 import { rejectRequestAction } from "./actions";
 import { ApproveForm, STALE_CODES, useOnce } from "./ApproveForm";
+import { useArrivals } from "./use-arrivals";
 import { type QueueRow, REJECT_REASON_LABELS } from "./view";
+import "./requests.css";
 
 export const QUEUE_EMPTY_TITLE = "No open requests";
 export const QUEUE_EMPTY_TEXT =
   "When a customer asks for gold, their request shows here straight away.";
+
+/** P2-02 "offline counter": decisions need the server, so the queue holds them and says why. */
+export const QUEUE_OFFLINE_TEXT =
+  "You're offline. Approving and rejecting need a connection, so they wait until you're back online.";
+
+/** Shown above the Overview queue and the Requests board while the browser is offline. */
+export function QueueOfflineNotice(): React.JSX.Element {
+  return (
+    <p
+      className="text-small text-ink-2 mb-3 flex items-center gap-2"
+      role="status"
+      data-testid="requests-offline"
+    >
+      <Icon icon={WifiOff} size={16} />
+      {QUEUE_OFFLINE_TEXT}
+    </p>
+  );
+}
 
 export const REASON_OPTIONS = REJECT_REASONS.map((value) => ({
   value,
@@ -46,6 +68,9 @@ export function RequestsQueue({
 }): React.JSX.Element {
   const [panel, setPanel] = useState<Panel>(null);
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const online = useOnline();
+  // DESIGN §8.7: a request that arrives while the Overview is open slides in with the soft glow, as on Requests.
+  const arrived = useArrivals(rows, "queue", true);
   const Overlay = desktop ? SidePanel : BottomSheet;
   const close = (): void => {
     setPanel(null);
@@ -53,6 +78,7 @@ export function RequestsQueue({
 
   return (
     <>
+      {!online ? <QueueOfflineNotice /> : null}
       {rows.length === 0 ? (
         <Card data-testid="requests-empty">
           <EmptyState title={QUEUE_EMPTY_TITLE} message={QUEUE_EMPTY_TEXT} />
@@ -63,6 +89,8 @@ export function RequestsQueue({
             <RequestRow
               key={row.id}
               row={row}
+              arrived={arrived.has(row.id)}
+              offline={!online}
               onApprove={() => {
                 setPanel({ kind: "approve", row });
               }}
@@ -110,15 +138,21 @@ export const who = (row: QueueRow): string =>
 
 function RequestRow({
   row,
+  arrived,
+  offline,
   onApprove,
   onReject,
 }: {
   row: QueueRow;
+  /** Arrived live while the page was open (the §8.7 slide-in and glow). */
+  arrived: boolean;
+  /** Held while offline (the queue says why above the list). */
+  offline: boolean;
   onApprove: () => void;
   onReject: () => void;
 }): React.JSX.Element {
   return (
-    <li>
+    <li data-arrived={arrived ? "" : undefined}>
       <Card
         className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6"
         data-testid="request-row"
@@ -157,6 +191,7 @@ function RequestRow({
               size={46}
               icon={<Icon icon={Check} size={18} />}
               aria-label={`Approve ${row.name}`}
+              disabled={offline}
               onClick={onApprove}
             >
               Approve
@@ -166,6 +201,7 @@ function RequestRow({
               variant="ghost"
               icon={<Icon icon={X} size={18} />}
               aria-label={`Reject ${row.name}`}
+              disabled={offline}
               onClick={onReject}
             >
               Reject
@@ -224,6 +260,10 @@ export function RejectForm({
         onDone();
         router.refresh();
         return true;
+      } catch {
+        // Never reached the server: the request is still open; say so.
+        toast(networkErrorMessage(), "error");
+        return false;
       } finally {
         setPending(false);
       }

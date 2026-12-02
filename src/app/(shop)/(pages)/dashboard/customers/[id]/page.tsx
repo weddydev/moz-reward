@@ -97,7 +97,7 @@ export default async function CustomerProfilePage({
                   This member deleted their account. Their visits stay in your totals.
                 </p>
               ) : (
-                <dl className="text-body flex flex-wrap gap-x-5 gap-y-2">
+                <dl className="text-body flex flex-wrap items-center gap-x-5 gap-y-2">
                   <div className="flex gap-1">
                     <dt className="text-ink-2">Member ID</dt>
                     <dd className="font-mono" data-testid="customer-profile-member-id">

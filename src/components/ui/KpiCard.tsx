@@ -12,6 +12,7 @@ export function KpiCard({
   change,
   trend,
   icon,
+  gilded = false,
 }: {
   label: string;
   value: string;
@@ -20,9 +21,11 @@ export function KpiCard({
   trend?: ReadonlyArray<number>;
   /** A line icon in a champagne tile beside the label (the dashboard's KPIs, screen 15). Decorative. */
   icon?: LucideIcon;
+  /** A hero-level tile (DESIGN §6.2): the Overview's key numbers carry the gilded edge. */
+  gilded?: boolean;
 }): React.JSX.Element {
   return (
-    <Card className="flex min-w-0 flex-col gap-2 p-4">
+    <Card gilded={gilded} className="flex min-w-0 flex-col gap-2 p-4">
       <div className="flex min-w-0 items-center gap-3">
         {icon ? (
           // Phones put two KPIs side by side: the tile would squeeze the label to three lines, so it shows from sm.

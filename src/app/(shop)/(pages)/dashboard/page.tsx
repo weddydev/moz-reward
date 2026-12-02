@@ -107,6 +107,7 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
             data-series={kpi.series.join(",")}
           >
             <KpiCard
+              gilded
               icon={KPI_ICONS[kpi.key]}
               label={kpi.label}
               value={kpi.value}

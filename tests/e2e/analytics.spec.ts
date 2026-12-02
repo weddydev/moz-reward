@@ -88,6 +88,12 @@ test.describe("[P2-07] Analytics", () => {
       "data-value",
       "2",
     );
+    // Empty charts say so in one line, never a tall empty plot (P2-A close design review M6): an empty card
+    // shows only its message; an all-zero half beside a chart with data says "None in these 30 days."
+    await expect(page.getByTestId("claims-card").getByTestId("chart-empty")).toBeVisible();
+    await expect(page.getByTestId("chart-claims")).toHaveCount(0);
+    await expect(page.getByTestId("chart-redeemed")).toHaveAttribute("data-empty", "");
+    await expect(page.getByTestId("chart-redeemed")).toContainText("None in these 30 days.");
     await expect(page.getByTestId("analytics-empty")).toHaveCount(0);
     const top = page.getByTestId("top-customer");
     await expect(top).toHaveCount(1);

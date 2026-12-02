@@ -214,6 +214,8 @@ test.describe("[P2-05] shop settings", () => {
     if (!owner.shopId) throw new Error("owner without a shop");
     const shopId = owner.shopId;
     await page.goto("/dashboard/settings");
+    // No logo yet: the metal monogram coin, never a bare initial (DESIGN §6.4; P2-A close design review M1).
+    await expect(page.getByTestId("settings-logo").getByTestId("shop-coin")).toBeVisible();
 
     // Logo: the chooser opens the cropper (a circle for the logo).
     const chooser = page.waitForEvent("filechooser");

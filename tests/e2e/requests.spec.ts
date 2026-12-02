@@ -290,6 +290,69 @@ test("[P1-12] two tabs approve the same request: one receipt; the stale tab is t
   }
 });
 
+test.describe("offline counter", () => {
+  // Going offline is this test's own doing: the decisions it sends (server action POSTs to the page), the error
+  // reporter's tunnel and Next's `?_rsc=` fetches cut by the switch fail, and the browser logs each. Only those are
+  // allowed (one regex, KI-84); an uncaught "Failed to fetch" (the bug) still fails the guard.
+  test.use({
+    guardAllow: [
+      /^(?:requestfailed: (?:POST|GET) http:\/\/localhost:\d+\/(?:dashboard\/requests|api\/monitoring|[^\s]*[?&]_rsc=)\S* |console: Failed to load resource: )/,
+    ],
+  });
+
+  test("[P2-02] offline counter: the queue says so and holds Approve and Reject; a decision sent as the connection drops says so", async ({
+    page,
+    browser,
+    baseURL,
+    signInAs,
+  }) => {
+    // P2-02 edge case "offline counter (queue disabled with clear message)"; P2-A close QA MAJOR 1: an approve sent
+    // offline failed silently (an uncaught "Failed to fetch", nothing on screen).
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const member = await device(browser, baseURL ?? "", { role: "customer" });
+    try {
+      const { shopId } = await seedShop(page.request, member.userId);
+      await askForGold(member.page, shopId);
+      await signInAs("staff", { shopId });
+      await openQueue(page);
+      const approve = page.getByRole("button", { name: `Approve ${NAME}` });
+      const reject = page.getByRole("button", { name: `Reject ${NAME}` });
+      const offline = "You're offline. Check your connection and try again.";
+
+      await approve.click();
+      await expect(page.getByTestId("approve-form")).toBeVisible();
+      await page.context().setOffline(true);
+      await page.getByTestId("approve-submit").click();
+      await expect(toasts(page)).toContainText(offline);
+      await expect(page.getByTestId("approve-submit")).not.toHaveAttribute("aria-busy", "true");
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("approve-form")).toHaveCount(0);
+
+      await expect(page.getByTestId("requests-offline")).toContainText("You're offline");
+      await expect(approve).toBeDisabled();
+      await expect(reject).toBeDisabled();
+      await page.context().setOffline(false);
+      await expect(page.getByTestId("requests-offline")).toHaveCount(0);
+      await expect(approve).toBeEnabled();
+
+      await reject.click();
+      const form = page.getByTestId("reject-form");
+      await form.getByRole("radio", { name: "No purchase made" }).check();
+      await page.context().setOffline(true);
+      await form.getByTestId("reject-submit").click();
+      await expect(toasts(page)).toContainText(offline);
+      await expect(form.getByTestId("reject-submit")).not.toHaveAttribute("aria-busy", "true");
+      await page.context().setOffline(false);
+      // Nothing was decided: the request is still open.
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("request-row")).toHaveCount(1);
+    } finally {
+      await member.context.close();
+    }
+  });
+});
+
 test("[P1-12] over the staff limit the owner approves; a reject needs a preset reason", async ({
   page,
   browser,

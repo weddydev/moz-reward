@@ -13,7 +13,7 @@ export default async function ShopStaffPage(): Promise<React.JSX.Element> {
   const { shopId, scope } = await gateShopRoute("/dashboard/staff");
   const page = await readStaffPage(scope);
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-8">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
       <div className="flex flex-col gap-1">
         <h1 className="text-h1">Staff</h1>
         <p className="text-body text-ink-2">Who can use your dashboard, and what they can do.</p>
