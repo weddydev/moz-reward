@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
 import { mainRewardOf, type ProgrammeRules } from "@/lib/loyalty/programme";
 import type { ApplicationPayload } from "@/lib/registration-fields";
@@ -45,9 +45,12 @@ export type ApplicationListItem = {
   status: ApplicationStatus;
   town: string | null;
   createdAt: Date;
+  /** `created_at::text`, microseconds kept: the keyset cursor (a JS Date would drop them and skip rows). */
+  cursorAt: string;
 };
 
-export type ApplicationCursor = { createdAt: Date; id: string };
+/** The last row's `created_at` exactly as Postgres printed it, and its id. */
+export type ApplicationCursor = { at: string; id: string };
 
 /**
  * One page of applications, newest first (keyset on created_at, id).
@@ -70,19 +73,14 @@ export async function listApplications(
           status: applications.status,
           town: sql<string | null>`${applications.payload}->>'town'`,
           createdAt: applications.createdAt,
+          cursorAt: sql<string>`${applications.createdAt}::text`,
         })
         .from(applications)
         .where(
           and(
             eq(applications.status, q.status),
             q.after
-              ? or(
-                  lt(applications.createdAt, q.after.createdAt),
-                  and(
-                    eq(applications.createdAt, q.after.createdAt),
-                    lt(applications.id, q.after.id),
-                  ),
-                )
+              ? sql`(${applications.createdAt}, ${applications.id}) < (${q.after.at}::timestamptz, ${q.after.id}::uuid)`
               : undefined,
           ),
         )
@@ -530,6 +528,48 @@ export async function renewMonthlyPlan(
         expiresOn: row.expires_on,
       }
     : null;
+}
+
+export type ActivatedShop = {
+  id: string;
+  shopCode: string;
+  name: string;
+  status: string;
+  /** Null when the reader can't see plans (support: RLS `plans_admin_read` is owner/finance). */
+  planType: PlanType | null;
+  startsOn: string | null;
+  expiresOn: string | null;
+};
+
+/**
+ * The shop an approved application became, for the decided application's outcome card.
+ * admin-scope: the one shop named by the application being viewed, inside the caller's audited adminRead (M6).
+ */
+export async function readActivatedShop(
+  scope: AdminScope,
+  tx: Transaction,
+  shopId: string,
+): Promise<ActivatedShop | null> {
+  const [row] = await withScope(
+    scope,
+    (db) =>
+      db
+        .select({
+          id: shops.id,
+          shopCode: shops.shopCode,
+          name: sql<string>`coalesce(${shops.tradingName}, ${shops.name})`,
+          status: shops.status,
+          planType: plans.type,
+          startsOn: plans.startsOn,
+          expiresOn: plans.expiresOn,
+        })
+        .from(shops)
+        .leftJoin(plans, eq(plans.shopId, shops.id))
+        .where(eq(shops.id, shopId as ShopId))
+        .limit(1),
+    tx,
+  );
+  return row ?? null;
 }
 
 export type ShopForBilling = {

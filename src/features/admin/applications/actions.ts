@@ -3,10 +3,10 @@
 import { z } from "zod";
 import { ACTIVATION_INPUT, NOTE_MAX, REJECTION_REASON } from "@/lib/billing";
 import { defineAction } from "@/server/actionTemplate";
-import { stepUpWithTotp } from "@/server/auth/step-up";
+import { NO_AUTHENTICATOR_MESSAGE, stepUpWithTotp } from "@/server/auth/step-up";
 import { requireAdminRole } from "@/server/authz";
 import type { AdminRole, Principal } from "@/server/authz/policies";
-import { AppError } from "@/server/errors";
+import { AppError, isAppError } from "@/server/errors";
 import {
   activateApplication,
   addApplicationNote,
@@ -21,6 +21,10 @@ import {
  */
 
 const ACTIVATORS: AdminRole[] = ["owner", "finance"];
+
+/** A passkey-only admin (no authenticator app) can't confirm an activation (Q1): say what to do instead. */
+const ACTIVATION_NO_AUTHENTICATOR =
+  "Activating a shop needs an authenticator app on your account. Add one in Security settings, then try again.";
 const uuid = z.uuid().transform((id) => id.toLowerCase());
 const code = z.string().trim().min(6).max(12);
 
@@ -35,16 +39,23 @@ export const stepUpForActivationAction = defineAction({
   authorize: withSession(ACTIVATORS),
   handler: async (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
-    await stepUpWithTotp({
-      target: {
-        sessionId,
-        userId: scope.userId,
-        applicationId: input.applicationId,
-        purpose: "shop-activate",
-      },
-      code: input.code,
-      ip,
-    });
+    try {
+      await stepUpWithTotp({
+        target: {
+          sessionId,
+          userId: scope.userId,
+          applicationId: input.applicationId,
+          purpose: "shop-activate",
+        },
+        code: input.code,
+        ip,
+      });
+    } catch (err) {
+      if (isAppError(err) && err.message === NO_AUTHENTICATOR_MESSAGE) {
+        throw new AppError("FORBIDDEN", ACTIVATION_NO_AUTHENTICATOR);
+      }
+      throw err;
+    }
     return { confirmed: true };
   },
 });

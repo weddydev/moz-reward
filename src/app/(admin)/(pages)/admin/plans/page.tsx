@@ -1,12 +1,92 @@
-import { PlaceholderPage } from "@/features/portal/PlaceholderPage";
+import { planStanding } from "@/features/admin/billing-view";
+import { parsePlanFilter, parsePlansPage } from "@/features/admin/params";
+import { InvoiceSettingsCard } from "@/features/admin/plans/InvoiceSettingsCard";
+import {
+  InvoicesList,
+  type InvoiceRowView,
+  PlansBoard,
+  type PlanRowView,
+} from "@/features/admin/plans/PlansBoard";
+import { formatDay } from "@/lib/billing";
+import { formatDateTime } from "@/lib/format-date";
+import { formatPence } from "@/lib/money";
+import { londonDate } from "@/lib/time";
 import { gateAdminRoute } from "@/server/portal/gate";
+import { readPlansPage } from "@/server/services/billing";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Plans & payments" };
+export const dynamic = "force-dynamic";
 
-export default async function AdminPlansPage(): Promise<React.JSX.Element> {
-  await gateAdminRoute("/admin/plans");
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/**
+ * Plans & payments (P2-09, PRODUCT §15–16): admin owner and finance. Every shop's plan with its standing and the
+ * renewal panel, the latest invoices with their PDFs, and the supplier's invoice details (admin owner edits,
+ * finance reads; H2). One audited read (M6). The filter and page come from the URL as untrusted text.
+ */
+export default async function AdminPlansPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}): Promise<React.JSX.Element> {
+  const { scope, role } = await gateAdminRoute("/admin/plans");
+  const query = await searchParams;
+  const type = parsePlanFilter(query["type"]);
+  const pageNo = parsePlansPage(query["page"]);
+  const today = londonDate(new Date());
+  const page = await readPlansPage(scope, { type, page: pageNo });
+
+  const plans: PlanRowView[] = page.plans.map((p) => ({
+    shopId: p.shopId,
+    shop: p.shopName,
+    code: p.shopCode,
+    type: p.type,
+    starts: formatDay(p.startsOn),
+    expires: p.expiresOn ? formatDay(p.expiresOn) : null,
+    expiresOn: p.expiresOn,
+    standing: planStanding(p.type, p.expiresOn, p.shopStatus, today),
+    renewable: p.type === "monthly" && p.shopStatus !== "closed",
+  }));
+  const invoices: InvoiceRowView[] = page.invoices.map((i) => ({
+    id: i.id,
+    number: i.number,
+    shop: i.shopName,
+    issued: formatDay(i.issuedOn),
+    amount: formatPence(i.totalPence),
+    pdfReady: i.pdfReady,
+  }));
+  const settings = page.settings
+    ? {
+        supplierName: page.settings.supplierName,
+        supplierAddress: page.settings.supplierAddress,
+        companyNumber: page.settings.companyNumber,
+        vatRegistered: page.settings.vatRegistered,
+        vatNumber: page.settings.vatNumber,
+        vatRateBps: page.settings.vatRateBps,
+        updated: formatDateTime(page.settings.updatedAt),
+      }
+    : null;
+
   return (
-    <PlaceholderPage title="Plans & payments" message="Shop plans and payments will show here." />
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-h1">Plans &amp; payments</h1>
+        <p className="text-body text-ink-2">
+          Shop plans, renewal payments and invoices. Payments are recorded by hand once received.
+        </p>
+      </div>
+      <PlansBoard
+        filter={type ?? "all"}
+        plans={plans}
+        page={pageNo}
+        hasMore={page.hasMore}
+        today={today}
+      />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <InvoicesList invoices={invoices} />
+        <InvoiceSettingsCard settings={settings} canEdit={role === "owner"} />
+      </div>
+    </div>
   );
 }

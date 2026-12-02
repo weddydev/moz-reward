@@ -91,6 +91,12 @@ export async function readInvoiceSettingsFor(
   return readInvoiceSettings(scope);
 }
 
+/** Whether invoices can be issued now (activation's checklist; owner/finance). */
+export async function invoiceSettingsReady(scope: AdminScope): Promise<boolean> {
+  requireRole(scope, FINANCE);
+  return usableSettings(await readInvoiceSettings(scope)) !== null;
+}
+
 // admin-scope: an audited write of the global invoice settings row (admin owner), not a shop read.
 export async function saveInvoiceSettings(
   scope: AdminScope,

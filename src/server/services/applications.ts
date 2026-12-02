@@ -21,6 +21,7 @@ import { AppError, validationError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { adminRead, transaction } from "@/server/repos/_base";
 import {
+  type ActivatedShop,
   type ApplicationCursor,
   type ApplicationDetail,
   type ApplicationListItem,
@@ -36,6 +37,7 @@ import {
   insertPlan,
   listApplicationNotes,
   listApplications,
+  readActivatedShop,
   readApplication,
   rejectPendingApplication,
 } from "@/server/repos/billing";
@@ -116,9 +118,7 @@ export async function listApplicationsPage(
         items,
         counts,
         next:
-          rows.length > APPLICATIONS_PAGE_SIZE && last
-            ? { createdAt: last.createdAt, id: last.id }
-            : null,
+          rows.length > APPLICATIONS_PAGE_SIZE && last ? { at: last.cursorAt, id: last.id } : null,
       };
     },
   );
@@ -127,6 +127,8 @@ export async function listApplicationsPage(
 export type ApplicationDetailPage = {
   application: ApplicationDetail;
   notes: ApplicationNote[];
+  /** The shop an approved application became (its plan only for owner/finance), else null. */
+  shop: ActivatedShop | null;
 };
 
 /** One application with its notes; each view writes an `admin.read` row (M6). */
@@ -141,7 +143,12 @@ export async function readApplicationDetail(
     async (tx) => {
       const application = await readApplication(scope, tx, applicationId);
       if (!application) return null;
-      return { application, notes: await listApplicationNotes(scope, tx, applicationId) };
+      const notes = await listApplicationNotes(scope, tx, applicationId);
+      const shop =
+        application.status === "approved" && application.shopId
+          ? await readActivatedShop(scope, tx, application.shopId)
+          : null;
+      return { application, notes, shop };
     },
   );
   if (!page) throw new AppError("NOT_FOUND");

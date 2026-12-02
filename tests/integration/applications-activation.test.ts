@@ -550,6 +550,58 @@ describe("[P2-09] activation, rejection, notes and reads", () => {
   });
 });
 
+describe("[P2-09] the admin pages' reads", () => {
+  let owner: AdminScope;
+  let support: AdminScope;
+
+  beforeEach(async () => {
+    owner = await admin("owner");
+    support = await admin("support");
+    await setSettings();
+  });
+
+  it("[P2-09] keyset paging keeps microseconds: applications a few µs apart are each listed exactly once", async () => {
+    const made: string[] = [];
+    for (let i = 0; i < 30; i++) made.push((await makeApplication()).id);
+    // The same millisecond, microseconds apart (a JS Date cursor would skip rows here).
+    await db().execute(sql`
+      UPDATE applications SET created_at = '2026-12-01 10:00:00.123000+00'::timestamptz + (random_us || ' microseconds')::interval
+      FROM (SELECT id AS aid, (row_number() OVER ())::int * 7 AS random_us FROM applications WHERE id = ANY(string_to_array(${made.join(",")}, ',')::uuid[])) t
+      WHERE applications.id = t.aid`);
+    const seen: string[] = [];
+    let after: { at: string; id: string } | null = null;
+    for (let guard = 0; guard < 20; guard++) {
+      const page = await listApplicationsPage(support, { status: "pending", after });
+      seen.push(...page.items.map((i) => i.id));
+      if (!page.next) break;
+      after = page.next;
+    }
+    const ours = seen.filter((id) => made.includes(id));
+    expect(ours).toHaveLength(made.length);
+    expect(new Set(ours).size).toBe(made.length);
+  });
+
+  it("[P2-09] an approved application's detail names its shop; the plan only for owner/finance (RLS)", async () => {
+    const app = await makeApplication();
+    const done = await activate(owner, activation(app.id));
+    const asOwner = await readApplicationDetail(owner, app.id);
+    expect(asOwner.shop).toMatchObject({
+      id: done.shopId,
+      shopCode: done.shopCode,
+      planType: "monthly",
+    });
+    expect(asOwner.shop?.expiresOn).toBeTruthy();
+    const asSupport = await readApplicationDetail(support, app.id);
+    expect(asSupport.shop).toMatchObject({
+      id: done.shopId,
+      shopCode: done.shopCode,
+      planType: null,
+    });
+    const pending = await makeApplication();
+    expect((await readApplicationDetail(owner, pending.id)).shop).toBeNull();
+  });
+});
+
 describe("[P2-09] renewals, invoice numbering and invoice settings", () => {
   let owner: AdminScope;
   let finance: AdminScope;

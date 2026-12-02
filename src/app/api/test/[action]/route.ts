@@ -12,7 +12,7 @@ import { realtimeHub } from "@/server/realtime/process-hub";
 import { deliverRealtime } from "@/server/realtime/publish";
 import { deleteUserSessions } from "@/server/repos/sessions";
 import { MEMBER_QR_LIFETIME_MS, memberQrKeys, signMemberQr } from "@/server/security/member-qr";
-import { sendPendingApplicationMail } from "@/server/testing/applications";
+import { runApplicationJobs, sendPendingApplicationMail } from "@/server/testing/applications";
 import {
   ACTOR_ROLES,
   ageUserSessions,
@@ -257,6 +257,7 @@ const approveVisitInput = z
   .strict();
 
 const applicationMailInput = z.object({ email: z.email() }).strict();
+const applicationJobsInput = z.object({ applicationId: z.uuid() }).strict();
 
 type Ctx = { params: Promise<{ action: string }> };
 const invalid = (): Response => NextResponse.json({ error: "invalid input" }, { status: 400 });
@@ -318,6 +319,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = applicationMailInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ sent: await sendPendingApplicationMail(parsed.data.email) });
+    }
+    case "application-jobs": {
+      // P2-09: the worker's activation/rejection jobs (mails, invoice PDF stub) for one application (no worker).
+      const parsed = applicationJobsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ ran: await runApplicationJobs(parsed.data.applicationId) });
     }
     case "process-uploads": {
       // P2-05: the worker's `images:process` for the shop's submitted uploads (no worker in E2E).

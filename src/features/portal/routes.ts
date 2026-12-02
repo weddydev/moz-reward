@@ -237,8 +237,18 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
     label: "Applications",
     mobileLabel: "Apps",
     icon: "FileCheck",
-    roles: ["owner", "support"],
+    // P2-09 design "Roles": finance reads applications too (it activates them; it records the payment).
+    roles: ["owner", "support", "finance"],
     mobile: true,
+  },
+  {
+    // P2-09: one application (screen 20), inside the Applications area (Applications stays the current nav item).
+    portal: "admin",
+    path: "/admin/applications/[id]",
+    label: "Application",
+    icon: "FileCheck",
+    roles: ["owner", "support", "finance"],
+    nav: "hidden",
   },
   {
     portal: "admin",
