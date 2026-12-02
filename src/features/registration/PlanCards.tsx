@@ -11,7 +11,7 @@ const PLAN_ICON = { monthly: CalendarDays, lifetime: InfinityIcon } as const;
 /**
  * The plan choice on `/join` (DESIGN §15 screen 14 "plan cards"): two cards over native radios, so keyboard, screen
  * readers and form semantics come from the platform. The chosen card takes the ivory fill and gold edge (quiet
- * tier: colour only, 200 ms); focus shows on the card. Prices are display only (src/lib/registration-fields.ts).
+ * tier: colour only, the default 150 ms); focus shows on the card. Prices are display only (src/lib/registration-fields.ts).
  */
 export function PlanCards({
   value,
@@ -44,7 +44,7 @@ export function PlanCards({
               key={plan}
               className={cx(
                 "border-line bg-surface relative flex cursor-pointer items-start gap-3 rounded-2xl border p-4",
-                "transition-[background-color,border-color,box-shadow] duration-200",
+                "transition-[background-color,border-color,box-shadow]",
                 "has-[:checked]:border-gold has-[:checked]:bg-ivory has-[:checked]:shadow-[0_0_0_1px_var(--color-gold)]",
                 "has-[:focus-visible]:outline-gold-deep has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2",
               )}
@@ -62,11 +62,11 @@ export function PlanCards({
               />
               <span
                 aria-hidden="true"
-                className="border-ink-3 peer-checked:border-gold-deep mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 transition-colors duration-200"
+                className="border-ink-3 peer-checked:border-gold-deep mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 transition-colors"
               >
                 <span
                   className={cx(
-                    "bg-gold-deep size-2.5 rounded-full transition-transform duration-200 motion-reduce:transition-none",
+                    "bg-gold-deep size-2.5 rounded-full transition-transform motion-reduce:transition-none",
                     value === plan ? "scale-100" : "scale-0",
                   )}
                 />
