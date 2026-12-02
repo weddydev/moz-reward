@@ -160,3 +160,7 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P2-16, P2-A close design review 2 Dec, LOW] `features/staff/InviteFlow.tsx:202,311` use `text-sm`; the type token is `text-small`.
 - [P2-16, P2-A close design review 2 Dec, LOW] Analytics KPI tiles: a two-line label ("Rewards redeemed") drops its value below its neighbours' at 320 and 1440; fix the label height or nowrap + ellipsis. At 1440 the half-width "Offer claims" card leaves the right column empty.
 - [P2-16, P2-A close design review 2 Dec, LOW] WebKit/iPhone Playwright projects render time inputs as "06:00 PM" (browser locale): set `locale: "en-GB"` on those projects so evidence matches UK copy rules.
+- [P2-16, P2-A close code review 2 Dec, LOW] `RequestsQueue.tsx:38` offline notice: `role="status"` mounts with its text, so screen readers often skip it; keep the live region mounted and swap only the text.
+- [P2-16, P2-A close code review 2 Dec, LOW] `use-arrivals.ts:22-27`: any `rows` change resets `arrived`, cutting a running 1.2 s glow; reset only on `key` change and keep earlier arrivals still present.
+- [P2-16, P2-A close code review 2 Dec, LOW] `DayCharts.tsx:135`: an all-zero chart still reads out a hidden table of 30/90 zero rows after "None in these N days."; drop the table there.
+- [P2-16, P2-A close code review 2 Dec, LOW] `PhotosCard.tsx:318`: the 96 px coin in a bordered `size-24` box with `overflow-hidden` (94 px inside) clips its rim/shadow; size 94 or no border while empty.

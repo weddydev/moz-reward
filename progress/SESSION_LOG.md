@@ -1452,3 +1452,10 @@ Commits: wip/P2-A-close 634b899 (KI-130 .dockerignore + docker-context test), 10
 Tests: CI 46808115546 (f408f08) + 46805275626 (10aba6c) green all jobs; docker build + image-check pass; member-card.spec 16/16 Chromium; receipt-photo int 7/7, uploads int 18/18 (red before fixes); pnpm check unit 2682/0.
 Reviews: security PASS (L1 fixed, 2 LOW → FOLLOWUPS); code APPROVE WITH FIXES → HIGH + M2 + M3 fixed, re-review APPROVE; LOWs → FOLLOWUPS. code-review done f408f08 (design review + QA still open).
 Left off: main CI + Deploy of the handoff commit; staging smoke, QA, design review; human C-124 → tick P2-05.
+
+## 2026-12-02 ~08:10 UTC — P2-A — sub-phase close (all but the tick), talha.syed (Mac)
+CI: main 46815850842 + Deploy 46817648960 green (`a508c00`); wip CI 46834922174 green on every job (`e3896c6`) → main ff; gate:task PASS (unit 2682/0, int 2710/0, sast, e2e 15/0); `pnpm ci:usage` 180% est. (public repo, unbilled).
+Staging smoke (release `a508c00`, inside web-1-1): health 200, P2-A routes 307 → staff sign-in, `/s/` 200/404, test API 404, no level ≥ 50 logs in 2 h. Sentry: C-124 (human).
+QA: 2 MAJOR fixed (offline queue + approve/reject catch, P2-02 "offline counter"; invite email wrap at 320), 8 MINOR → FOLLOWUPS. Design review PASS WITH FIXES: 6 MEDIUM fixed, LOWs → FOLLOWUPS. Flakes: reduced motion iphone14 20/20 (spec-repeat 46825869524); celebration @perf quarantined pixel7 (C-130, T-14; KI-133). KI-132 (fail2ban), KI-134 (pnpm registry blip).
+Docker tidy: 11 anonymous volumes (~124 MB). Code review of 1f5991b + e3896c6: APPROVE WITH FIXES (no BLOCK/HIGH; M1 false arrivals, M2 catch too wide: open, PROGRESS handoff; 4 LOW → FOLLOWUPS). code-review done e3896c6 (fixes pending).
+Left off: M1 + M2 fix; human C-124 → tick P2-05 + P2-A closed; then P2-B.
