@@ -13,7 +13,7 @@ import { RadioGroup } from "@/components/ui/Radio";
 import { SidePanel } from "@/components/ui/SidePanel";
 import { TextArea } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
-import { networkErrorMessage } from "@/features/auth/network";
+import { withNetworkGuard } from "@/features/auth/network";
 import { REJECT_NOTE_MAX, REJECT_REASONS, type RejectReason } from "@/lib/requests";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { useOnline } from "@/lib/use-online";
@@ -21,6 +21,7 @@ import { rejectRequestAction } from "./actions";
 import { ApproveForm, STALE_CODES, useOnce } from "./ApproveForm";
 import { useArrivals } from "./use-arrivals";
 import { type QueueRow, REJECT_REASON_LABELS } from "./view";
+import type { ArrivalRow } from "./arrivals";
 import "./requests.css";
 
 export const QUEUE_EMPTY_TITLE = "No open requests";
@@ -62,15 +63,20 @@ type Panel = { kind: "approve" | "reject"; row: QueueRow } | null;
 export function RequestsQueue({
   shopId,
   rows,
+  all,
 }: {
   shopId: string;
+  /** The rows drawn: the first of `all` (the Overview shows five). */
   rows: readonly QueueRow[];
+  /** Every open request loaded, oldest first, ids and times only: arrivals are diffed on it, so a row that moves
+   * up into view isn't one (P2-A close code review M1). Defaults to `rows`. */
+  all?: readonly ArrivalRow[];
 }): React.JSX.Element {
   const [panel, setPanel] = useState<Panel>(null);
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const online = useOnline();
   // DESIGN §8.7: a request that arrives while the Overview is open slides in with the soft glow, as on Requests.
-  const arrived = useArrivals(rows, "queue", true);
+  const arrived = useArrivals(all ?? rows, "queue", true, rows.length);
   const Overlay = desktop ? SidePanel : BottomSheet;
   const close = (): void => {
     setPanel(null);
@@ -242,12 +248,20 @@ export function RejectForm({
       setPending(true);
       try {
         const trimmed = note.trim();
-        const res = await rejectRequestAction({
-          shopId,
-          requestId: row.id,
-          reason,
-          note: trimmed === "" ? null : trimmed,
-        });
+        // Only the call is guarded (code review M2): a throw never reached the server, so the request is still open.
+        const sent = await withNetworkGuard(() =>
+          rejectRequestAction({
+            shopId,
+            requestId: row.id,
+            reason,
+            note: trimmed === "" ? null : trimmed,
+          }),
+        );
+        if (!sent.ok) {
+          toast(sent.message, "error");
+          return false;
+        }
+        const res = sent.value;
         if (!res.ok) {
           toast(res.error.message, "error");
           if (STALE_CODES.has(res.error.code)) {
@@ -260,10 +274,6 @@ export function RejectForm({
         onDone();
         router.refresh();
         return true;
-      } catch {
-        // Never reached the server: the request is still open; say so.
-        toast(networkErrorMessage(), "error");
-        return false;
       } finally {
         setPending(false);
       }

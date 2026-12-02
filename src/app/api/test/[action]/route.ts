@@ -41,6 +41,7 @@ import { testApiAllowed } from "@/server/testing/test-api";
 import { processSubmittedUploads } from "@/server/testing/uploads";
 import {
   approvedVisit,
+  openRequestFrom,
   currentMembership,
   storeStubCustomerExports,
   storeStubReceiptPdfs,
@@ -193,6 +194,11 @@ const shopInput = z
      * owner through the approvals service (ledger, counters, rewards, receipt). Needs a member and a programme.
      */
     visits: z.number().int().min(0).max(12).default(0),
+    /**
+     * P2-A close (code review M1): this many other members ("Member 1"…), each with one open request, Member 1
+     * the oldest (asked n minutes ago, the last 1 minute ago).
+     */
+    openRequests: z.number().int().min(0).max(12).default(0),
     /** P1-15: leave the seeded visits unseen, so the customer's app celebrates the newest (default: seen). */
     celebrate: z.boolean().default(false),
     /**
@@ -405,8 +411,10 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         visits,
         celebrate,
         quickPicks,
+        openRequests,
       } = parsed.data;
       if (visits > 0 && (!memberUserId || !programme)) return invalid();
+      if (openRequests > 0 && !programme) return invalid();
       const shop = await makeShop({
         status,
         ...(name ? { name } : {}),
@@ -464,6 +472,8 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         membershipId = membership.id;
         for (let i = 0; i < visits; i += 1) await approvedVisit(membership, { seen: !celebrate });
       }
+      for (let i = 1; i <= openRequests; i += 1)
+        await openRequestFrom(shop.id, `Member ${String(i)}`, (openRequests - i + 1) * 60_000);
       return NextResponse.json({ shopId: shop.id, shopCode: shop.shopCode, membershipId });
     }
     case "shop-status": {

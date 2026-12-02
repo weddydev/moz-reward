@@ -132,7 +132,11 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
             text="Member visits waiting for you."
             link={{ href: "/dashboard/requests", label: "View all requests" }}
           />
-          <RequestsQueue shopId={shopId} rows={rows.slice(0, OVERVIEW_QUEUE_ROWS)} />
+          <RequestsQueue
+            shopId={shopId}
+            rows={rows.slice(0, OVERVIEW_QUEUE_ROWS)}
+            all={rows.map(({ id, requestedIso }) => ({ id, requestedIso }))}
+          />
           {rows.length > OVERVIEW_QUEUE_ROWS ? (
             <p className="text-small text-ink-2" data-testid="overview-queue-more">
               {rows.length - OVERVIEW_QUEUE_ROWS} more on{" "}

@@ -174,6 +174,67 @@ test("[P2-01] Overview: a request appears live in every tab, an inline approve r
   }
 });
 
+test.describe("Overview with a full queue", () => {
+  // The offline switch is this test's own doing: Next's `?_rsc=` prefetches cut by it fail and the browser logs
+  // each. Only those are allowed (one regex, KI-84); no decision is sent while offline here.
+  test.use({
+    guardAllow: [
+      /^(?:requestfailed: GET http:\/\/localhost:\d+\/[^\s]*[?&]_rsc=\S* |console: Failed to load resource: )/,
+    ],
+  });
+
+  test("[P2-01] Overview with 6 open requests: offline notice, and approving one brings the 6th into view with no arrival (code review M1, M2)", async ({
+    page,
+    signInAs,
+  }) => {
+    test.setTimeout(90_000);
+    const { shopId } = await seedShop(page.request, { status: "active", openRequests: 6 });
+    await signInAs("owner", { shopId });
+    await openOverview(page);
+    const queue = page.getByTestId("overview-queue");
+    const rows = queue.getByTestId("request-row");
+    // Oldest first, five drawn, the sixth counted under the list; nothing arrived on the first render.
+    await expect(rows).toHaveCount(5);
+    await expect(rows.first().getByTestId("request-name")).toHaveText("Member 1");
+    await expect(page.getByTestId("overview-queue-more")).toContainText("1 more on Requests");
+    await expect(queue.locator("li[data-arrived]")).toHaveCount(0);
+
+    // Offline: the Overview says so and its decide buttons wait (code review M2).
+    const approve = queue.getByRole("button", { name: "Approve Member 1" });
+    await page.context().setOffline(true);
+    await expect(queue.getByTestId("requests-offline")).toContainText("You're offline");
+    await expect(approve).toBeDisabled();
+    await page.context().setOffline(false);
+    await expect(queue.getByTestId("requests-offline")).toHaveCount(0);
+
+    // Approve the oldest: Member 6 moves up into view. It was open all along, so it neither slides in nor ticks.
+    await approve.click();
+    const form = page.getByTestId("approve-form");
+    await expect(form).toBeVisible();
+    await form.getByTestId("approve-submit").click();
+    await expect(page.getByRole("region", { name: "Notifications" })).toContainText(
+      /Approved: \+\d+ gold for Member 1\./,
+      { timeout: DECIDE_MS },
+    );
+    await page.getByTestId("approve-printed").getByTestId("approve-done").click();
+    await expect(rows.last().getByTestId("request-name")).toHaveText("Member 6");
+    await expect(rows).toHaveCount(5);
+    await expect(page.getByTestId("overview-queue-more")).toHaveCount(0);
+    // Arrivals are set in an effect after the commit: let two frames pass so a false one would be on the page.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        }),
+    );
+    await expect(queue.locator("li[data-arrived]")).toHaveCount(0);
+  });
+});
+
 test("[P2-01] the plan banner is the owner's: grace and restricted show it, a staff render carries none of it", async ({
   page,
   browser,

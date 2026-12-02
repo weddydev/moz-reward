@@ -22,7 +22,7 @@ import { transaction } from "@/server/repos/_base";
 import { customerExportKey } from "@/server/repos/customer-exports";
 import { receiptPdfKey } from "@/server/repos/receipts";
 import { type ApproveResult, approveRequest } from "@/server/services/approvals";
-import { makeStaff, makeUser } from "./factories";
+import { makeCustomerProfile, makeMembership, makeStaff, makeUser } from "./factories";
 
 /** P1-15 (test API `approve-visit`): the user's current membership of the shop, or null. */
 export async function currentMembership(
@@ -89,6 +89,32 @@ export async function approvedVisit(
       .set({ seenAt: new Date() })
       .where(eq(pointRequests.id, request.id));
   return result;
+}
+
+/**
+ * P2-A close (code review M1, test API `shop.openRequests`): a new member of the shop, named `name`, with one open
+ * request asked `agoMs` ago, so a spec can fill the Overview's queue past its five rows without n member devices.
+ */
+export async function openRequestFrom(
+  shopId: string,
+  name: string,
+  agoMs: number,
+): Promise<{ requestId: string }> {
+  const user = await makeUser({ name, password: null });
+  await makeCustomerProfile(user.id, { fullName: name });
+  const membership = await makeMembership(user.id, shopId);
+  const [request] = await db()
+    .insert(pointRequests)
+    .values({
+      membershipId: membership.id,
+      userId: user.id,
+      shopId,
+      idempotencyKey: newId(),
+      requestedAt: new Date(Date.now() - agoMs),
+    })
+    .returning({ id: pointRequests.id });
+  if (!request) throw new Error("openRequestFrom: no request");
+  return { requestId: request.id };
 }
 
 /** What the E2E download stores per receipt (the E2E server runs no worker; real rendering is integration-tested). */

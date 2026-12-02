@@ -9,7 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { ReceiptCard } from "@/components/ui/ReceiptCard";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
-import { networkErrorMessage } from "@/features/auth/network";
+import { withNetworkGuard } from "@/features/auth/network";
 import type { CelebrationReceipt } from "@/lib/celebration";
 import { cx } from "@/lib/cx";
 import type { StreakState } from "@/lib/loyalty/engine";
@@ -212,11 +212,20 @@ export function ApproveForm({
           items: all,
           receiptPhotoUploadId,
         };
-        const res: ActionResult<ScanAwardResult> = award
-          ? await award({ amountPence: pounds.pence, items: all, receiptPhotoUploadId })
-          : row.status === "awaiting_owner"
-            ? await ownerApproveAction(input)
-            : await approveRequestAction(input);
+        // Only the call is guarded (P2-A close code review M2): a throw here never reached the server (offline,
+        // connection dropped), so nothing was recorded; a throw after it is a real bug and must surface.
+        const sent = await withNetworkGuard<ActionResult<ScanAwardResult>>(() =>
+          award
+            ? award({ amountPence: pounds.pence, items: all, receiptPhotoUploadId })
+            : row.status === "awaiting_owner"
+              ? ownerApproveAction(input)
+              : approveRequestAction(input),
+        );
+        if (!sent.ok) {
+          toast(sent.message, "error");
+          return false;
+        }
+        const res = sent.value;
         if (!res.ok) {
           const field = res.error.fieldErrors?.["amountPence"]?.[0];
           if (field) {
@@ -249,10 +258,6 @@ export function ApproveForm({
         if (d.outcome === "approved") setPrinted(d.receipt);
         else onDone();
         return true;
-      } catch {
-        // The call never reached the server (offline, connection dropped): nothing was recorded; say so.
-        toast(networkErrorMessage(), "error");
-        return false;
       } finally {
         setPending(false);
       }
