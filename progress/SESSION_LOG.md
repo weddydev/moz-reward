@@ -1492,3 +1492,9 @@ Left off: next = check main's Deploy after the fix, then rebase `wip/P2-09` onto
 ## 2026-12-02 18:01 UTC — P2-B — handoff by Syedbadeshah76 (WSL)
 Done: KI-138 fixes on main (`84c2f91` deploy.yml, `027ee13` pre-push, CI green on both); staging Deploy 46935039882 of `980f68f` (P2-08) success; P2-09 design security-checked on `wip/P2-09` `5e7ab94`.
 Left off: baton free; main CI 46935030552 on `ad3b7c6` running (auto-deploys when green). Next: rebase `wip/P2-09` onto main, migration 0053 + tests first.
+
+## 2026-12-03 — P2-B — night mode planned (process)
+Done: night-mode design agreed with the human (outside driver restarts fresh headless sessions; usage-limit wait; soft stop 07:30 + 20 min grace, then handoff; phase close doesn't stop the night; decisions listed for morning review). Plan written.
+Commits: (this commit)
+Tests: none (docs only)
+Left off: build night mode per `docs/plans/night-mode.md` §7 on `wip/night-mode`, then P2-09.
