@@ -13,3 +13,4 @@ export * from "./integrity";
 export * from "./customers";
 export * from "./staff";
 export * from "./applications";
+export * from "./billing";

@@ -1,0 +1,233 @@
+/**
+ * Shop billing (P2-09, PRODUCT §15–16, ARCHITECTURE §4): plans, manual payments, invoices, the gap-free invoice
+ * counter and the supplier's invoice details; plus the admins' notes on an application.
+ *
+ * Migration 0053 holds the walls (design: docs/phases/P2-09-design.md as amended by DECISIONS 2 Dec "P2-09
+ * design"):
+ *  - payments and invoices are legal records kept 6 years (COMPLIANCE §2.6): append-only, the invoice's legal
+ *    columns immutable, for every role (no role early-return); shop FKs ON DELETE RESTRICT; a mistake is corrected
+ *    by a credit note (C-133), never an edit;
+ *  - invoice numbers come from one counter row moved by +1 inside the issuing transaction: a rollback rolls the
+ *    number back (gap-free), the row lock orders concurrent issuers, and a deferred trigger proves the counter's
+ *    number has an invoice by commit;
+ *  - only the PDF columns of an invoice change after issue, and only by the worker (moz_worker column grant).
+ * `recorded_by` / `author_id` / `updated_by` carry no FK (like audit_logs): an erased admin can't be nulled out of
+ * an immutable row, and the bare id is pseudonymous.
+ */
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  check,
+  date,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  smallint,
+  text,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { id, timestamps, tz } from "./_columns";
+import { applications } from "./applications";
+import { shops } from "./core";
+
+export const PLAN_TYPES = ["monthly", "lifetime"] as const;
+export type PlanType = (typeof PLAN_TYPES)[number];
+export const PAYMENT_METHODS = ["bank_transfer", "card", "cash", "other"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export const PAYMENT_KINDS = ["activation", "renewal"] as const;
+export type PaymentKind = (typeof PAYMENT_KINDS)[number];
+
+/** The supplier block printed on an invoice, as snapshotted at issue (never changes afterwards). */
+export type InvoiceSupplier = {
+  name: string;
+  address: string;
+  companyNumber: string;
+  /** Present only when the platform was VAT-registered at issue. */
+  vatNumber?: string;
+};
+/** The customer block: the shop's legal name and address at issue. */
+export type InvoiceCustomer = { legalName: string; address: string };
+
+/** An admin's note on an application (owner/support/finance; append-only). */
+export const applicationNotes = pgTable(
+  "application_notes",
+  {
+    id: id(),
+    applicationId: uuid()
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    authorId: uuid().notNull(),
+    body: text().notNull(),
+    createdAt: tz().defaultNow().notNull(),
+  },
+  (t) => [
+    index("application_notes_application_idx").on(t.applicationId, t.createdAt),
+    check("application_notes_body_length", sql`char_length(${t.body}) BETWEEN 1 AND 2000`),
+  ],
+);
+
+/** One plan per shop. Lifetime ⇔ no expiry; renewals move `expires_on` later (monthly only). */
+export const plans = pgTable(
+  "plans",
+  {
+    shopId: uuid()
+      .primaryKey()
+      .references(() => shops.id, { onDelete: "restrict" }),
+    type: text().$type<PlanType>().notNull(),
+    startsOn: date({ mode: "string" }).notNull(),
+    expiresOn: date({ mode: "string" }),
+    ...timestamps(),
+  },
+  (t) => [
+    index("plans_expires_idx").on(t.expiresOn),
+    check("plans_type", sql`${t.type} IN ('monthly', 'lifetime')`),
+    check("plans_lifetime_no_expiry", sql`(${t.type} = 'lifetime') = (${t.expiresOn} IS NULL)`),
+    check(
+      "plans_expiry_after_start",
+      sql`${t.expiresOn} IS NULL OR ${t.expiresOn} > ${t.startsOn}`,
+    ),
+  ],
+);
+
+/** A payment recorded by an admin owner/finance (activation or renewal). Append-only. */
+export const payments = pgTable(
+  "payments",
+  {
+    id: id(),
+    shopId: uuid()
+      .notNull()
+      .references(() => shops.id, { onDelete: "restrict" }),
+    kind: text().$type<PaymentKind>().notNull(),
+    amountPence: integer().notNull(),
+    method: text().$type<PaymentMethod>().notNull(),
+    reference: text(),
+    paidOn: date({ mode: "string" }).notNull(),
+    periodStart: date({ mode: "string" }).notNull(),
+    /** NULL for a lifetime plan. */
+    periodEnd: date({ mode: "string" }),
+    recordedBy: uuid().notNull(),
+    createdAt: tz().defaultNow().notNull(),
+  },
+  (t) => [
+    index("payments_shop_paid_idx").on(t.shopId, t.paidOn),
+    index("payments_created_idx").on(t.createdAt),
+    check("payments_kind", sql`${t.kind} IN ('activation', 'renewal')`),
+    check("payments_amount", sql`${t.amountPence} BETWEEN 1 AND 10000000`),
+    check("payments_method", sql`${t.method} IN ('bank_transfer', 'card', 'cash', 'other')`),
+    check(
+      "payments_reference_length",
+      sql`${t.reference} IS NULL OR char_length(${t.reference}) BETWEEN 1 AND 80`,
+    ),
+    check("payments_period", sql`${t.periodEnd} IS NULL OR ${t.periodEnd} > ${t.periodStart}`),
+  ],
+);
+
+/** A sequential invoice for one payment. Legal columns immutable; the worker fills the PDF columns. */
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: id(),
+    number: text().notNull().unique(),
+    seq: bigint({ mode: "number" }).notNull().unique(),
+    shopId: uuid()
+      .notNull()
+      .references(() => shops.id, { onDelete: "restrict" }),
+    paymentId: uuid().notNull().unique(),
+    issuedOn: date({ mode: "string" }).notNull(),
+    supplyDate: date({ mode: "string" }).notNull(),
+    description: text().notNull(),
+    totalPence: integer().notNull(),
+    netPence: integer().notNull(),
+    vatPence: integer(),
+    vatRateBps: integer(),
+    supplier: jsonb().$type<InvoiceSupplier>().notNull(),
+    customer: jsonb().$type<InvoiceCustomer>().notNull(),
+    /** Where the invoice mail goes (the application's email at activation, the shop owner's at renewal; M4). */
+    billingEmail: text().notNull(),
+    pdfKey: text(),
+    pdfReadyAt: tz(),
+    emailedAt: tz(),
+    createdAt: tz().defaultNow().notNull(),
+  },
+  (t) => [
+    index("invoices_shop_issued_idx").on(t.shopId, t.issuedOn),
+    foreignKey({
+      name: "invoices_payment_fk",
+      columns: [t.paymentId],
+      foreignColumns: [payments.id],
+    }).onDelete("restrict"),
+    check("invoices_seq_positive", sql`${t.seq} >= 1`),
+    check(
+      "invoices_number_shape",
+      sql`${t.number} = 'MOZ-' || lpad(${t.seq}::text, greatest(6, length(${t.seq}::text)), '0')`,
+    ),
+    check("invoices_total_positive", sql`${t.totalPence} >= 1`),
+    check(
+      "invoices_vat_shape",
+      sql`(${t.vatPence} IS NULL) = (${t.vatRateBps} IS NULL) AND (${t.vatRateBps} IS NULL OR ${t.vatRateBps} BETWEEN 1 AND 10000)`,
+    ),
+    check("invoices_sum", sql`${t.netPence} + coalesce(${t.vatPence}, 0) = ${t.totalPence}`),
+    check("invoices_description_length", sql`char_length(${t.description}) BETWEEN 1 AND 200`),
+    check(
+      "invoices_billing_email",
+      sql`${t.billingEmail} = lower(${t.billingEmail}) AND char_length(${t.billingEmail}) BETWEEN 3 AND 254`,
+    ),
+    check("invoices_supplier_shape", sql`jsonb_typeof(${t.supplier}) = 'object'`),
+    check("invoices_customer_shape", sql`jsonb_typeof(${t.customer}) = 'object'`),
+    check(
+      "invoices_pdf_shape",
+      sql`(${t.pdfKey} IS NULL) = (${t.pdfReadyAt} IS NULL) AND (${t.emailedAt} IS NULL OR ${t.pdfKey} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/** The single gap-free invoice counter (id = 1). */
+export const invoiceCounter = pgTable(
+  "invoice_counter",
+  {
+    id: smallint().primaryKey(),
+    last: bigint({ mode: "number" }).notNull(),
+  },
+  (t) => [
+    check("invoice_counter_single", sql`${t.id} = 1`),
+    check("invoice_counter_last", sql`${t.last} >= 0`),
+  ],
+);
+
+/** The supplier's legal invoice details (id = 1): admin owner writes, finance reads, every change audited (H2). */
+export const invoiceSettings = pgTable(
+  "invoice_settings",
+  {
+    id: smallint().primaryKey(),
+    supplierName: text().notNull(),
+    supplierAddress: text().notNull(),
+    companyNumber: text().notNull(),
+    vatRegistered: boolean().notNull().default(false),
+    vatNumber: text(),
+    vatRateBps: integer(),
+    updatedBy: uuid().notNull(),
+    updatedAt: tz().defaultNow().notNull(),
+  },
+  (t) => [
+    check("invoice_settings_single", sql`${t.id} = 1`),
+    check("invoice_settings_name", sql`char_length(${t.supplierName}) BETWEEN 1 AND 120`),
+    check("invoice_settings_address", sql`char_length(${t.supplierAddress}) BETWEEN 1 AND 400`),
+    check("invoice_settings_company", sql`${t.companyNumber} ~ '^[A-Z0-9]{8}$'`),
+    check(
+      "invoice_settings_vat",
+      sql`(${t.vatRegistered} AND ${t.vatNumber} IS NOT NULL AND ${t.vatRateBps} BETWEEN 1 AND 10000) OR (NOT ${t.vatRegistered} AND ${t.vatNumber} IS NULL AND ${t.vatRateBps} IS NULL)`,
+    ),
+    check(
+      "invoice_settings_vat_number",
+      sql`${t.vatNumber} IS NULL OR ${t.vatNumber} ~ '^GB[0-9]{9}([0-9]{3})?$'`,
+    ),
+  ],
+);
+
+export type PlanRow = typeof plans.$inferSelect;
+export type PaymentRow = typeof payments.$inferSelect;
+export type InvoiceRow = typeof invoices.$inferSelect;
+export type InvoiceSettingsRow = typeof invoiceSettings.$inferSelect;
