@@ -11,3 +11,10 @@ allowBuilds:
 # 3 days is the project standard (ENGINEERING §14); Semgrep's rule suggests 7. DECISIONS 2026-11-09.
 # nosemgrep: package_managers.pnpm.pnpm-missing-minimum-release-age.pnpm-minimum-release-age
 minimumReleaseAge: 4320
+
+# Security floors for transitive dependencies (OSV gate). Remove a line once every dependent requires the fixed version.
+overrides:
+  # GHSA-ghv9-86vm-4v8m (critical, Windows batch-file command injection), fixed in 7.1.0 (KI-118, DECISIONS 2 Dec).
+  "cross-spawn@<7.1.0": ^7.1.0
+  # GHSA-cf2h-pxjq-68xw (high, quadratic compile time for long wildcard patterns), fixed in 11.0.7; via glob@14 (@sentry/node) (DECISIONS 2 Dec).
+  "minimatch@>=11.0.0 <11.0.7": ^11.0.7
