@@ -13,7 +13,14 @@ test.use({
   serviceWorkers: "allow",
   // Offline with no card cached, the worker answers the card fetch with its own 503 ("You're offline"): that is
   // the behaviour under test, not a server error.
-  guardAllow: [/^http5xx: 503 GET http:\/\/localhost:\d+\/api\/me\/member-qr$/],
+  guardAllow: [
+    /^http5xx: 503 GET http:\/\/localhost:\d+\/api\/me\/member-qr$/,
+    // Offline, a clock jump expires the router's prefetches and it re-prefetches the visible nav links, which
+    // fail with no network (harmless: navigation then uses the offline shell). WebKit words it "internal error"
+    // and echoes it to the console without a URL; any other failed request still fails the guard (KI-129).
+    /^requestfailed: GET http:\/\/localhost:\d+\/[^\s?]*\?_rsc=\S+ (?:WebKit encountered an internal error|net::ERR_INTERNET_DISCONNECTED)$/,
+    /^console: Failed to load resource: WebKit encountered an internal error$/,
+  ],
 });
 
 type Card = {
