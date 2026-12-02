@@ -1511,3 +1511,9 @@ Done: Actions outage ended ~19:20 UTC; rebased `wip/deploy-resolve` → `63defe7
 Commits: `e1e7d22`, `01869da`, `47ffdb8` (wip/P2-09); `d2340cc` baton.
 Tests: billing-walls 10/10 + customer-actions (step-up) = 62/62 integration; billing unit 6/6; pre-push `pnpm check` PASS ×3; deploy-resolve's pre-rebase CI 46946843342 green.
 Left off: P2-09 step C (services + integration tests); land the two branches when CI is green.
+
+## 2026-12-03 02:45 IST — P2-B — checkpoint (human: stop): P2-09 A–D done, E half-done, security HIGH-1 open
+Done: landed `wip/deploy-resolve` (`405a83d`) and `wip/night-mode` (`6c41197`) as merge commits; staging Deploy 46959439877 success (KI-138 fix verified). P2-09 under autopilot: C `09446f8`, D `b8b30a7` + `6c1e911`, E partial `117f92e`.
+Tests: activation integration 15/15; billing jobs 10/10; invoice PDF unit 7/7; billing authz 143/143; all authz 1880/1880 (subagent runs); main CI 46955920820 green.
+Left off: finish P2-09 step E, then fix security HIGH-1 (H1 wall: approval may name an existing shop), re-review, close.
+Notes: step E subagent stopped at the 5-hour usage limit (resets 03:50 IST); CI on `117f92e` not checked.
