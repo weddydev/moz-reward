@@ -9,8 +9,8 @@ Baton: held by Syedbadeshah76 since 2026-12-02 16:24 local (~16:24 UTC)
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 - **Checkpoint by Syedbadeshah76 (WSL laptop), 2 Dec 2026 ~17:05 UTC. Baton held by Syedbadeshah76.** P2-09 not started in code; its design is done and security-checked.
 - **Branch `wip/P2-09`, HEAD `5e7ab94`** (on main `f9fe94d` + one docs commit): `docs/phases/P2-09-design.md` + DECISIONS 2 Dec "P2-09 design" (the security design check's 2 HIGH, 7 MEDIUM, 4 LOW folded in; **the DECISIONS amendments win over the design file**), P2.md brief points to both, CARRIED_LATER C-133 (credit notes → P2-12), C-134 (rejected-application retention → P2-13). Rebase it onto main before building (main has moved by the Deploy fix + this checkpoint; docs only, no conflict expected).
-- **Deploy + pre-push fix (KI-138):** Deploy 46925278146 refused the P2-08 release: GitHub's runs API with `status=success` hid `980f68f`'s green CI run for 30+ min. `deploy.yml` now counts `conclusion == "success"` itself (`84c2f91`, CI 46930217351 green; lines run locally against 3 SHAs). The same lag (`--commit`/`--status` filters) made the pre-push hook refuse main, so `scripts/pre-push.ts` now reads the plain latest-100 run list (`027ee13`, hook tests 24/24). Both land on main with this checkpoint once `027ee13`'s CI is green; main's next green CI deploys staging (P2-08 + migration 0052). **Not yet verified:** that Deploy run (check `gh run list --workflow deploy.yml --limit 2` first). Remote `wip/ci-deploy-status` can then go (H-38).
-- **First thing next session:** `/resume`; check the Deploy above (red → fix first). Then build **P2-09** from the design: migration 0053 first (policies per H1/M1/M2, `invoice_settings` per H2, `invoice_counter`, VALIDATE `outbox_scope_kind`), tests first (atomicity, 20-parallel numbering, authz finance/support can't touch existing shops), then services, jobs, pages. Security-relevant: full `security-reviewer` on the final diff.
+- **Deploy + pre-push fix (KI-138):** Deploy 46925278146 refused the P2-08 release: GitHub's runs API with `status=success` hid `980f68f`'s green CI run for 30+ min. `deploy.yml` now counts `conclusion == "success"` itself (`84c2f91`, CI 46930217351 green; lines run locally against 3 SHAs). The same lag (`--commit`/`--status` filters) made the pre-push hook refuse main, so `scripts/pre-push.ts` now reads the plain latest-100 run list (`027ee13`, hook tests 24/24). Both land on main with this checkpoint once `027ee13`'s CI is green; **Staging now runs P2-08:** Deploy 46935039882 (dispatched, sha `980f68f`, the last commit with a green main CI) succeeded, migration 0052 applied, `/api/health/live` 200. Remote `wip/ci-deploy-status` can then go (H-38).
+- **First thing next session:** `/resume`. Then build **P2-09** from the design: migration 0053 first (policies per H1/M1/M2, `invoice_settings` per H2, `invoice_counter`, VALIDATE `outbox_scope_kind`), tests first (atomicity, 20-parallel numbering, authz finance/support can't touch existing shops), then services, jobs, pages. Security-relevant: full `security-reviewer` on the final diff.
 - **This laptop:** worktree `../moz-dbg` (`wip/dbg-settings-rsc`, scratch, clean) can go; `../moz-main` removed this session (main is checked out in `~/moz-reward`).
 
 ## Status
@@ -31,8 +31,7 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Check the Deploy of main after the KI-138 fix (P2-08 + migration 0052 to staging); red → fix first.
-2. P2-09: rebase `wip/P2-09` onto main, build from `docs/phases/P2-09-design.md` + DECISIONS 2 Dec "P2-09 design" (migration 0053 + tests first).
+1. P2-09: rebase `wip/P2-09` onto main, build from `docs/phases/P2-09-design.md` + DECISIONS 2 Dec "P2-09 design" (migration 0053 + tests first).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
 ## CARRIED (a task can't be ticked while a row targets it)
@@ -57,7 +56,7 @@ In **`progress/MAP.md`** (read when you need to locate code; add new important p
 
 ## Last verified (2 Dec 2026)
 _Latest evidence only (≤ 5 lines); older lines move to SESSION_LOG._
-- Checkpoint 2 Dec (WSL): main CI 46920844367 on `980f68f` green; local `pnpm check` PASS on main `f9fe94d`; Deploy fix query run locally: `980f68f` → 1, `26a091e` → 1, baton commit `f9fe94d` → 0 (correctly refused).
+- Checkpoint 2 Dec (WSL): main CI 46920844367 on `980f68f` green; local `pnpm check` PASS on main `f9fe94d`; Deploy fix query run locally: `980f68f` → 1, `26a091e` → 1, baton commit `f9fe94d` → 0 (correctly refused); staging Deploy 46935039882 of `980f68f` success, health/live 200.
 - P2-08: CI 46908721022 on `6cd7355` green on every job (perf job re-run on a fresh runner: C-106/KI-48); registration E2E 6/6 webkit + desktop1440 (host), unit 11/11, int 17/17, authz 29/29 + jobs 23/23.
 - `/join` Lighthouse mobile: LCP 1.21 s, CLS 0, JS 164.4 KB gzip (≤ 170), score 100. Screenshots 320/390/1440 (empty, filled, errors, received, already) inspected.
 - join.spec J1 iphone14 flake: spec-repeat ×10 green on branch (46908720964) and main (46908727877).
