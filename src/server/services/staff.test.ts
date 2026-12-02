@@ -39,14 +39,9 @@ vi.mock("@/server/env", () => ({ env: () => ({ APP_URL: "https://moz.test" }) })
 vi.mock("@/server/log", () => ({ log: () => ({ error: logError, info: vi.fn() }) }));
 vi.mock("./audit", () => ({ audit: () => Promise.resolve() }));
 
-const {
-  changeStaffRole,
-  deactivateStaffMember,
-  inviteStaff,
-  resendInvite,
-  sendQueuedInvite,
-  STAFF_MESSAGES,
-} = await import("./staff");
+const { changeStaffRole, deactivateStaffMember, inviteStaff, resendInvite, STAFF_MESSAGES } =
+  await import("./staff");
+const { sendQueuedInvite } = await import("./staff-invite-mail");
 
 const owner = mintShopScope({ userId: "u-owner", shopId: "shop-1", role: "owner" });
 const member = { id: "st-1", userId: "u-staff", role: "staff", active: true, perAwardLimit: 100 };

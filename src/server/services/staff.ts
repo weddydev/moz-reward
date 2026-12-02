@@ -4,7 +4,7 @@ import { inviteUrl } from "@/lib/staff-invite";
 import { consumeStepUp } from "@/server/auth/step-up";
 import type { ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { sendTemplate, sendTemplateFromJob } from "@/server/emails/send";
+import { sendTemplate } from "@/server/emails/send";
 import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
@@ -208,43 +208,6 @@ async function deliverInvite(
     );
     return { emailSent: false, emailQueued: false };
   }
-}
-
-/**
- * Job `email:staff-invite` (P2-11): an invite whose mail was over the day's budget. Runs as the owner who invited
- * (the outbox row's scope, RLS). Still open → a fresh token (the old one was never mailed), then the mail; over
- * the budget again → parked to the next UK day. Accepted, revoked or gone → nothing to send.
- */
-export async function sendQueuedInvite(scope: ShopScope, inviteId: string): Promise<void> {
-  const existing = await readInvite(scope, inviteId);
-  if (!existing || existing.acceptedAt || existing.revokedAt) {
-    log().info({ shopId: scope.shopId, inviteId }, "queued staff invite skipped: no longer open");
-    return;
-  }
-  await sendTemplateFromJob("staff-invite", existing.email, async () => {
-    const { token, hash } = newInviteToken();
-    const row = await transaction(scope, async (tx) => {
-      const rotated = await rotateInviteToken(scope, inviteId, hash, tx);
-      if (rotated) {
-        await audit(tx, {
-          actor: scope,
-          action: "staff.invite_sent_later",
-          entity: "staff_invite",
-          entityId: rotated.id,
-          meta: { sendCount: rotated.sendCount },
-        });
-      }
-      return rotated;
-    });
-    if (!row) throw new AppError("NOT_FOUND"); // closed in between: the job's retry finds it closed and stops
-    const sender = await readInviteSender(scope);
-    return {
-      url: inviteUrl(env().APP_URL, token),
-      shopName: sender.shopName,
-      inviterName: sender.inviterName,
-      role: row.role,
-    };
-  });
 }
 
 export async function inviteStaff(

@@ -12,7 +12,7 @@ import { auditAs } from "@/server/services/audit";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
 import { expirePointRequests, remindPointRequests } from "@/server/services/point-request-jobs";
 import { runPointsExpiry } from "@/server/services/points-expiry-job";
-import { sendQueuedInvite } from "@/server/services/staff";
+import { sendQueuedInvite } from "@/server/services/staff-invite-mail";
 import { runTopSpendersRefresh } from "@/server/services/top-spenders-job";
 import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
 import { checkAwardDevice } from "./fraud-award-check";
