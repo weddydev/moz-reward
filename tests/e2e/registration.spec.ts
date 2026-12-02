@@ -55,6 +55,7 @@ test.describe("[P2-08] [J10] public shop registration", () => {
     mail,
     shoot,
   }) => {
+    test.slow(true, "nine full-page shots at 320/390/1440");
     await routeTiles(page);
     await page.goto("/join");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Bring your regulars back");
@@ -95,6 +96,7 @@ test.describe("[P2-08] [J10] public shop registration", () => {
     page,
     shoot,
   }) => {
+    test.slow(true, "six full-page shots at 320/390/1440");
     await page.goto("/join");
     const email = uniqueEmail("join-dup");
     await fillApplication(page, { email, phone: "+1 202 555 0143" });
