@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckCircle2, Search, Send, ShieldCheck } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Turnstile } from "@/components/security/Turnstile";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -105,6 +105,7 @@ export function JoinForm(): React.JSX.Element {
   const token = useRef("");
   const sendOnToken = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const focusFirst = useRef<ApplicationField | null>(null);
   const centre = pin ?? found;
 
   /** Typing in a field clears its message (the value itself lives in the input). */
@@ -172,16 +173,18 @@ export function JoinForm(): React.JSX.Element {
   function showErrors(next: Partial<Record<ApplicationField, string>>) {
     setErrors(next);
     setAttempt((a) => a + 1);
-    const first = FIELD_ORDER.find((f) => next[f]);
-    if (!first) return;
-    // After the render that shows the messages: focus the first field to fix (scrolls it into view).
-    requestAnimationFrame(() => {
-      const el = formRef.current?.querySelector<HTMLElement>(
-        `[data-field="${first}"] input, [data-field="${first}"] select`,
-      );
-      el?.focus();
-    });
+    focusFirst.current = FIELD_ORDER.find((f) => next[f]) ?? null;
   }
+
+  // After the render that shows the messages: focus the first field to fix (scrolls it into view).
+  useEffect(() => {
+    const first = focusFirst.current;
+    if (!first) return;
+    focusFirst.current = null;
+    formRef.current
+      ?.querySelector<HTMLElement>(`[data-field="${first}"] input, [data-field="${first}"] select`)
+      ?.focus();
+  }, [attempt]);
 
   async function submit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -217,9 +220,6 @@ export function JoinForm(): React.JSX.Element {
     setBusy(false);
     if (res.ok) {
       setResult({ status: res.data.status, email: fields.email.trim() });
-      requestAnimationFrame(() => {
-        document.getElementById("join-result")?.focus();
-      });
       return;
     }
     setRound((r) => r + 1); // the token was spent: re-arm the check
@@ -239,6 +239,10 @@ export function JoinForm(): React.JSX.Element {
     return (
       <div
         id="join-result"
+        // Focused as it mounts (after the commit), so screen readers and keyboards land on the answer.
+        ref={(el) => {
+          el?.focus();
+        }}
         tabIndex={-1}
         role="status"
         className="flex flex-col items-start gap-3 outline-none"
