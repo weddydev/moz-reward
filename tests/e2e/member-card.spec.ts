@@ -11,15 +11,14 @@ import type { BrowserContext, Page } from "@playwright/test";
 
 test.use({
   serviceWorkers: "allow",
-  // Offline with no card cached, the worker answers the card fetch with its own 503 ("You're offline"): that is
-  // the behaviour under test, not a server error.
+  // One pattern, three alternatives: a multi-item array reads as Playwright's [value, options] (KI-84).
+  // 1. Offline with no card cached, the worker answers the card fetch with its own 503 ("You're offline"): that is
+  //    the behaviour under test, not a server error.
+  // 2-3. Offline, a clock jump expires the router's prefetches and it re-prefetches the visible nav links, which
+  //    fail with no network (harmless: navigation then uses the offline shell). WebKit words it "internal error"
+  //    and echoes it to the console without a URL; any other failed request still fails the guard (KI-129).
   guardAllow: [
-    /^http5xx: 503 GET http:\/\/localhost:\d+\/api\/me\/member-qr$/,
-    // Offline, a clock jump expires the router's prefetches and it re-prefetches the visible nav links, which
-    // fail with no network (harmless: navigation then uses the offline shell). WebKit words it "internal error"
-    // and echoes it to the console without a URL; any other failed request still fails the guard (KI-129).
-    /^requestfailed: GET http:\/\/localhost:\d+\/[^\s?]*\?_rsc=\S+ (?:WebKit encountered an internal error|net::ERR_INTERNET_DISCONNECTED)$/,
-    /^console: Failed to load resource: WebKit encountered an internal error$/,
+    /^(?:http5xx: 503 GET http:\/\/localhost:\d+\/api\/me\/member-qr|requestfailed: GET http:\/\/localhost:\d+\/[^\s?]*\?_rsc=\S+ (?:WebKit encountered an internal error|net::ERR_INTERNET_DISCONNECTED)|console: Failed to load resource: WebKit encountered an internal error)$/,
   ],
 });
 

@@ -97,4 +97,24 @@ describe("[KI-130] production image build context", () => {
       true,
     );
   });
+
+  it("[KI-130] local secrets stay out of the context at any depth; the public Caddy CA and .env.example stay in", () => {
+    for (const secret of [
+      ".env.local",
+      "scripts/.env.local",
+      "src/x.key",
+      "infra/caddy/origin.pem",
+      "a/.npmrc",
+      "b/c.jks",
+    ]) {
+      expect(inBuildContext(secret, dockerignore), secret).toBe(false);
+    }
+    for (const kept of [
+      ".env.example",
+      "infra/caddy/cloudflare-origin-pull-ca.pem",
+      "infra/cdn/headers.json",
+    ]) {
+      expect(inBuildContext(kept, dockerignore), kept).toBe(true);
+    }
+  });
 });

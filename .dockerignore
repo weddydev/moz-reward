@@ -24,14 +24,17 @@ infra
 # App code imports these at build time (src/server/images/cdn.ts); scripts/docker-context.test.ts fails on a missing one (KI-130).
 !infra/cdn/headers.json
 *.md
-.env*
-!.env.example
 *.log
-# Local-only secrets and signing material (git-ignored, but present in working trees) never enter the build context.
-*.pem
-*.key
-*.keystore
-*.jks
+# Local-only secrets and signing material (git-ignored, but present in working trees) never enter the build context,
+# at any depth: a bare `*.pem` matches only the root (Docker's rule; P2-A close security review L1).
+**/.env*
+!.env.example
+**/*.pem
+# Cloudflare's public origin-pull CA (not a secret): the staging Caddy config ships inside the image.
+!infra/caddy/cloudflare-origin-pull-ca.pem
+**/*.key
+**/*.keystore
+**/*.jks
 twa/
-.npmrc
+**/.npmrc
 dist
