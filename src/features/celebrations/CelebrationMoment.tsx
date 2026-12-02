@@ -60,6 +60,25 @@ function finishAll(root: Element | null): void {
  * - Everything the animation shows is also in text, and a polite live region says it once.
  * Loaded on demand (its own chunk) by `CelebrationHost` only when there is a moment to play.
  */
+
+/**
+ * The element's box from the next frame's own layout. Reading `getBoundingClientRect()` inside the pour's timer
+ * forced a style + layout of the whole moment there (36–62 ms of a 47–78 ms task under 4× CPU, LoAF on CI), and
+ * React's commit of the same state laid it out again a task later.
+ */
+function boxOf(el: Element, then: (r: DOMRectReadOnly) => void): void {
+  if (typeof IntersectionObserver === "undefined") {
+    then(el.getBoundingClientRect());
+    return;
+  }
+  const io = new IntersectionObserver((entries) => {
+    io.disconnect();
+    const e = entries[0];
+    if (e) then(e.boundingClientRect);
+  });
+  io.observe(el);
+}
+
 export default function CelebrationMoment({
   moment,
   onDone,
@@ -123,18 +142,20 @@ export default function CelebrationMoment({
     setGold(target);
     play("credit");
     haptic("credit");
-    const r = goldLine.current?.getBoundingClientRect();
+    const line = goldLine.current;
     const p = CELEBRATION.particles;
-    if (sparks && r)
-      burst(r.left + r.width / 2, r.top + r.height / 2, {
-        type: "spark",
-        count: p.count,
-        speed: p.speed,
-        angle: -Math.PI / 2,
-        spread: p.spread,
-        life: p.life,
-        gravity: -30,
-        jx: r.width / 3,
+    if (sparks && line)
+      boxOf(line, (r) => {
+        burst(r.left + r.width / 2, r.top + r.height / 2, {
+          type: "spark",
+          count: p.count,
+          speed: p.speed,
+          angle: -Math.PI / 2,
+          spread: p.spread,
+          life: p.life,
+          gravity: -30,
+          jx: r.width / 3,
+        });
       });
     // No pour to watch (the gold paid off an owed balance, or nothing moved): a reward still arrives.
     if (target <= Math.min(ingot.size, ingot.from)) unlock();
