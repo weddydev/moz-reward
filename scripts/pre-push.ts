@@ -160,7 +160,7 @@ export function ciVerdict(
   };
 }
 
-/** CI runs for `sha` plus the latest 100 (the candidates for a green ancestor); null when gh can't answer. */
+/** CI runs for `sha` plus the latest 100 of any outcome (own runs and green-ancestor candidates); null when gh can't answer. */
 function ciRuns(sha: string): CiRun[] | null {
   const list = (extra: string[]): CiRun[] | null => {
     const r = spawnSync(
@@ -184,7 +184,9 @@ function ciRuns(sha: string): CiRun[] | null {
     }
   };
   const own = list(["--commit", sha, "--limit", "20"]);
-  const recent = list(["--status", "success", "--limit", "100"]);
+  // No server-side `--status`/`--branch` filter: GitHub's filtered run index can miss a finished run for 30+ min
+  // (KI-138); ciVerdict checks status and conclusion itself on the plain, current list.
+  const recent = list(["--limit", "100"]);
   return own && recent ? [...own, ...recent] : null;
 }
 
