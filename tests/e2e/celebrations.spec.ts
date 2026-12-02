@@ -567,6 +567,33 @@ async function celebrationRun(page: Page, info: TestInfo) {
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) w.__long.push(e.duration);
     }).observe({ type: "longtask", buffered: false });
+    const l = window as unknown as { __loaf: unknown[] };
+    l.__loaf = [];
+    try {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as unknown as {
+          duration: number;
+          blockingDuration: number;
+          scripts: {
+            invoker: string;
+            sourceURL: string;
+            sourceFunctionName: string;
+            duration: number;
+            forcedStyleAndLayoutDuration: number;
+          }[];
+        }[])
+          l.__loaf.push({
+            d: Math.round(e.duration),
+            b: Math.round(e.blockingDuration),
+            s: e.scripts.map(
+              (x) =>
+                `${x.invoker}|${x.sourceFunctionName}|${x.sourceURL.split("/").pop() ?? ""}|${String(Math.round(x.duration))}|fl${String(Math.round(x.forcedStyleAndLayoutDuration))}`,
+            ),
+          });
+      }).observe({ type: "long-animation-frame", buffered: false });
+    } catch {
+      // not supported
+    }
   });
   await page.setViewportSize({ width: 390, height: 844 });
   const { cdp } = await throttleCpu(page, info);
@@ -578,6 +605,7 @@ async function celebrationRun(page: Page, info: TestInfo) {
   const measuring = page.evaluate(async () => {
     const w = window as unknown as { __long: number[] };
     w.__long = [];
+    (window as unknown as { __loaf: unknown[] }).__loaf = [];
     const times: number[] = [];
     const start = performance.now();
     let card: Element | null = null;
@@ -599,7 +627,13 @@ async function celebrationRun(page: Page, info: TestInfo) {
       )
         break;
     }
-    return { times, rewarded: card !== null, long: [...w.__long] };
+    const loaf = (window as unknown as { __loaf: { b: number }[] }).__loaf;
+    return {
+      times,
+      rewarded: card !== null,
+      long: [...w.__long],
+      loaf: [...loaf].sort((a, b) => b.b - a.b).slice(0, 3),
+    };
   });
   await page.getByTestId("demo-celebrate-reward").click();
   const run = await measuring;
@@ -611,6 +645,7 @@ async function celebrationRun(page: Page, info: TestInfo) {
   const p95 = sorted[Math.floor(sorted.length * 0.95)] ?? 0;
   const fps = (1000 * gaps.length) / gaps.reduce((sum, g) => sum + g, 0);
   const longest = Math.max(0, ...run.long);
+  console.warn(`[dbg] longest ${longest.toFixed(0)} ms; loaf ${JSON.stringify(run.loaf)}`);
   info.annotations.push({
     type: "celebration frames",
     description: `${String(frames.length)} frames, ${fps.toFixed(1)} fps, p95 ${p95.toFixed(1)} ms, long tasks ${String(run.long.length)} (max ${longest.toFixed(0)} ms)`,
