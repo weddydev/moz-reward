@@ -21,3 +21,5 @@ tsconfig.json
 # Molten parity: generated copy of the frozen reference, compared byte for byte (pnpm parity:reference)
 tests/parity/reference
 .next-*
+# P2-11: email snapshots are exact renderer output (formatting them would break the snapshot match)
+src/server/emails/__snapshots__/
