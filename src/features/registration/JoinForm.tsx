@@ -29,20 +29,20 @@ const CATEGORY_OPTIONS = Object.entries(SHOP_CATEGORIES).map(([value, label]) =>
 }));
 
 type TextFieldName = Exclude<ApplicationField, "pin" | "plan" | "termsAccepted">;
-const EMPTY: Record<TextFieldName, string> = {
-  businessName: "",
-  tradingName: "",
-  category: "",
-  ownerName: "",
-  email: "",
-  phone: "",
-  addressLine1: "",
-  addressLine2: "",
-  town: "",
-  postcode: "",
-  googleBusinessLink: "",
-  companiesHouseNumber: "",
-};
+const TEXT_FIELDS: readonly TextFieldName[] = [
+  "businessName",
+  "tradingName",
+  "category",
+  "ownerName",
+  "email",
+  "phone",
+  "addressLine1",
+  "addressLine2",
+  "town",
+  "postcode",
+  "googleBusinessLink",
+  "companiesHouseNumber",
+];
 /** The order fields appear in, so focus goes to the first one that needs fixing. */
 const FIELD_ORDER: readonly ApplicationField[] = [
   "businessName",
@@ -71,7 +71,9 @@ const FIND_MESSAGES = {
 
 /**
  * The `/join` application form (P2-08, PRODUCT §15, DESIGN §15 screen 14). Every rule is checked on the server,
- * which answers with all the bad fields at once; the form keeps every value through any refusal. Turnstile runs in
+ * which answers with all the bad fields at once; the form keeps every value through any refusal. The text fields,
+ * the category and the plan are uncontrolled (read from the form on submit), so anything typed or chosen before the
+ * page hydrates is kept (a controlled field would be reset by hydration; CI 46891063976). Turnstile runs in
  * the background (interaction-only): a submit made before its token arrives waits and sends itself when it
  * does. A token is single-use, so every attempt re-arms the widget. One submission id per page load: a double
  * submit (or a retried request) can only ever add one application.
@@ -85,8 +87,6 @@ export function JoinForm(): React.JSX.Element {
   };
   const hydrated = useHydrated();
   const [submissionId] = useState(() => crypto.randomUUID());
-  const [fields, setFields] = useState(EMPTY);
-  const [plan, setPlan] = useState<PlanChoice>("monthly");
   const [terms, setTerms] = useState(false);
   const [pin, setPin] = useState<LngLat | null>(null);
   const [found, setFound] = useState<LngLat | null>(null);
@@ -107,12 +107,28 @@ export function JoinForm(): React.JSX.Element {
   const formRef = useRef<HTMLFormElement>(null);
   const centre = pin ?? found;
 
-  const set =
-    (key: TextFieldName) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-      const value = e.target.value;
-      setFields((f) => ({ ...f, [key]: value }));
-      if (errors[key]) setErrors(({ [key]: _gone, ...rest }) => rest);
+  /** Typing in a field clears its message (the value itself lives in the input). */
+  const clear = (key: TextFieldName) => () => {
+    if (errors[key]) setErrors(({ [key]: _gone, ...rest }) => rest);
+  };
+
+  const input = (name: TextFieldName): HTMLInputElement | HTMLSelectElement | null =>
+    formRef.current?.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${name}"]`) ??
+    null;
+
+  /** The form's current values (uncontrolled fields). */
+  function readFields(): Record<TextFieldName, string> & { plan: PlanChoice } {
+    const data = new FormData(formRef.current ?? undefined);
+    const text = (k: string): string => {
+      const v = data.get(k);
+      return typeof v === "string" ? v : "";
     };
+    const out = Object.fromEntries(TEXT_FIELDS.map((k) => [k, text(k)])) as Record<
+      TextFieldName,
+      string
+    >;
+    return { ...out, plan: text("plan") === "lifetime" ? "lifetime" : "monthly" };
+  }
 
   function onToken(value: string) {
     token.current = value;
@@ -130,14 +146,15 @@ export function JoinForm(): React.JSX.Element {
     }
     setFinding(true);
     try {
-      const res = await findJoinPostcodeAction({ postcode: fields.postcode });
+      const res = await findJoinPostcodeAction({ postcode: input("postcode")?.value ?? "" });
       if (!res.ok) {
         setPostcodeNote(res.error.message);
         return false;
       }
       const answer = res.data;
       if (answer.kind === "found") {
-        setFields((f) => ({ ...f, postcode: answer.postcode }));
+        const box = input("postcode");
+        if (box) box.value = answer.postcode;
         setFound(answer.centre);
         setPin(null);
         return true;
@@ -180,13 +197,13 @@ export function JoinForm(): React.JSX.Element {
     token.current = "";
     setBusy(true);
     setFormError(null);
+    const fields = readFields();
     let res: Awaited<ReturnType<typeof submitApplicationAction>>;
     try {
       res = await submitApplicationAction({
         ...fields,
         submissionId,
         pin,
-        plan,
         termsAccepted: terms,
         turnstileToken: spent,
       });
@@ -254,8 +271,7 @@ export function JoinForm(): React.JSX.Element {
 
   const field = (name: TextFieldName) => ({
     name,
-    value: fields[name],
-    onChange: set(name),
+    onChange: clear(name),
     error: errors[name],
     errorKey: attempt,
   });
@@ -295,8 +311,8 @@ export function JoinForm(): React.JSX.Element {
             placeholder="Choose a category"
             options={CATEGORY_OPTIONS}
             name="category"
-            value={fields.category}
-            onChange={set("category")}
+            defaultValue=""
+            onChange={clear("category")}
             error={errors.category}
             errorKey={attempt}
             data-testid="join-category"
@@ -460,7 +476,7 @@ export function JoinForm(): React.JSX.Element {
       </div>
 
       <div data-field="plan">
-        <PlanCards value={plan} onChange={setPlan} error={errors.plan} errorId={ids.plan} />
+        <PlanCards error={errors.plan} errorId={ids.plan} />
       </div>
 
       <div className="flex flex-col gap-2" data-field="termsAccepted">

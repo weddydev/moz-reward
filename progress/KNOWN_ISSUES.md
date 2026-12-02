@@ -169,6 +169,8 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 **KI-125 · gate:task / `pnpm e2e:linux`: every upload test fails with `requestfailed: PUT http://localhost:9000/… net::ERR_CONNECTION_REFUSED` (status never reaches "Processing…"); host-browser runs and CI pass** — 1 Dec (P2-05 gate). The browsers run in the Linux container, where `localhost:9000` isn't MinIO; the forwarder only carried the app port. Fix: `forwarderScript` also forwards the local storage port from `S3_ENDPOINT` (Host kept, so the presigned signature still matches). Any new port the browser itself must reach needs the same.
 
+**KI-137 · A form field filled right after `page.goto` comes back empty ("Enter your business name.") on CI WebKit; the other fields keep their text** — P2-08, 2 Dec (CI 46891063976, webkit). A controlled input (`value` from React state) is server-rendered empty; text typed before hydration is overwritten when React hydrates it with its state. A real visitor on a slow phone loses it too. Fix: text fields and selects on public forms are uncontrolled (`name` + `defaultValue`, values read with `FormData` on submit; set `input.value` to rewrite one), as the sign-in forms are; controlled toggles stay disabled until hydrated (C-20). In a spec, wait for the submit button to be enabled before filling when the form must be hydrated.
+
 ## CSS / build surprises
 
 **KI-30 · An inline `svg` is taller than expected (e.g. 46 vs 52 px)** — Tailwind preflight makes every `svg` `display:block`; set `display:inline; vertical-align:baseline` explicitly (stars, PD-06).

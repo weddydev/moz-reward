@@ -4,7 +4,7 @@ import { CalendarDays, Infinity as InfinityIcon } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/lib/cx";
 import { formatPence } from "@/lib/money";
-import { PLAN_CHOICES, PLANS, type PlanChoice } from "@/lib/registration-fields";
+import { PLAN_CHOICES, PLANS } from "@/lib/registration-fields";
 
 const PLAN_ICON = { monthly: CalendarDays, lifetime: InfinityIcon } as const;
 
@@ -14,13 +14,9 @@ const PLAN_ICON = { monthly: CalendarDays, lifetime: InfinityIcon } as const;
  * tier: colour only, the default 150 ms); focus shows on the card. Prices are display only (src/lib/registration-fields.ts).
  */
 export function PlanCards({
-  value,
-  onChange,
   error,
   errorId,
 }: {
-  value: PlanChoice;
-  onChange: (plan: PlanChoice) => void;
   error?: string | undefined;
   errorId: string;
 }): React.JSX.Element {
@@ -43,7 +39,7 @@ export function PlanCards({
             <label
               key={plan}
               className={cx(
-                "border-line bg-surface relative flex cursor-pointer items-start gap-3 rounded-2xl border p-4",
+                "group border-line bg-surface relative flex cursor-pointer items-start gap-3 rounded-2xl border p-4",
                 "transition-[background-color,border-color,box-shadow]",
                 "has-[:checked]:border-gold has-[:checked]:bg-ivory has-[:checked]:shadow-[0_0_0_1px_var(--color-gold)]",
                 "has-[:focus-visible]:outline-gold-deep has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2",
@@ -54,10 +50,7 @@ export function PlanCards({
                 type="radio"
                 name="plan"
                 value={plan}
-                checked={value === plan}
-                onChange={() => {
-                  onChange(plan);
-                }}
+                defaultChecked={plan === "monthly"}
                 className="peer sr-only"
               />
               <span
@@ -66,8 +59,7 @@ export function PlanCards({
               >
                 <span
                   className={cx(
-                    "bg-gold-deep size-2.5 rounded-full transition-transform motion-reduce:transition-none",
-                    value === plan ? "scale-100" : "scale-0",
+                    "bg-gold-deep size-2.5 scale-0 rounded-full transition-transform group-has-[:checked]:scale-100 motion-reduce:transition-none",
                   )}
                 />
               </span>
