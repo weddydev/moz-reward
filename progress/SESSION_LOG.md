@@ -1517,3 +1517,9 @@ Done: landed `wip/deploy-resolve` (`405a83d`) and `wip/night-mode` (`6c41197`) a
 Tests: activation integration 15/15; billing jobs 10/10; invoice PDF unit 7/7; billing authz 143/143; all authz 1880/1880 (subagent runs); main CI 46955920820 green.
 Left off: finish P2-09 step E, then fix security HIGH-1 (H1 wall: approval may name an existing shop), re-review, close.
 Notes: step E subagent stopped at the 5-hour usage limit (resets 03:50 IST); CI on `117f92e` not checked.
+
+## 2026-12-03 04:20 IST — P2-B — night checkpoint: P2-09 all steps done, waiting for CI
+- Step E `cae2d83`/`1ef1b01` (pages, J10, Overlay focus KI-142); security fixes `39d3fe7` (0055 HIGH-1, L2, L3, M5 re-send); hydration fix `e6c3a91` (KI-137, KI-143); rebased onto main `a52edfe`.
+- `gate:task` PASS on `e6c3a91` (unit 2822, int 2983, e2e 15/0); spec-repeat J10 webkit 3/3 (46983220276), iphone14 3/3 (46983226249).
+- Security re-review `6c1e911..85920ac`: HIGH-1/L2/L3 closed; 1 MEDIUM (support re-send mail plan) → P2-B close batch; 2 LOW → FOLLOWUPS at landing.
+- CI 46977090234 (`a231a72`) red: J10 hydration (KI-137), fixed; CI 46986488209 (`e6c3a91`) running.
