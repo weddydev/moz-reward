@@ -21,6 +21,8 @@ infra
 !infra/postgres
 !infra/redis
 !infra/backup/checks.sql
+# App code imports these at build time (src/server/images/cdn.ts); scripts/docker-context.test.ts fails on a missing one (KI-130).
+!infra/cdn/headers.json
 *.md
 .env*
 !.env.example
