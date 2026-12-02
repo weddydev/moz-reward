@@ -1472,3 +1472,10 @@ Commits: 984f364 P2-B brief check (thresholds, C-121 + suspension notice, regist
 Tests: emails unit 66/0 (28 snapshots), staff unit, outbox deferral int 2/2, email-templates int 7/7, eslint static 2/2; gate:task P2-11 P2-04 P0-06 PASS (unit 2761/0, int 2719/0, e2e 57/0); Mailpit 14 templates at 390 px inspected.
 Gate fixes on the way: 0051 lock_timeout, snapshots prettier-ignored + https base (SAST), invite job module split (worker bundle loaded argon2).
 Left off: P2-11 ticked; next P2-08.
+
+## 2026-12-02 ~15:30 UTC — P2-B — P2-08 public registration page closed, talha.syed (Mac)
+Commits: b64fe22 feature; ea227d1 grants list + KI-42; 4760741 backup test timeout (KI-127); 8f8bb51 uncontrolled fields (KI-137); bfea273 slow screenshot specs; 6cd7355 focus after render.
+Tests: unit registration 11/11; int registration 17/17, authz registration 29/29 + jobs 23/23 (public producer); E2E registration 6/6 host (webkit + desktop1440); Lighthouse join LCP 1.21 s, CLS 0, JS 164.4 KB, score 100; CI 46908721022 green on every job (perf job re-run: C-106/KI-48 slow runner, 69.5/73 ms vs 68).
+Flakes: join.spec J1 international-number on iphone14 (CI 46898330239) → spec-repeat ×10 green on the branch (46908720964) and main (46908727877).
+Local gate: Linux E2E under Mac load 13–41 (non-project apps) timed out in settings/requests P2-05 specs (KI-123); main takes CI's verdict.
+Left off: P2-08 ticked; next P2-09 (security-relevant: security-reviewer design check first).

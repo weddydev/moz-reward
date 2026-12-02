@@ -7,23 +7,23 @@ Baton: held by talha.syed since 2026-12-02 06:22 UTC
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **P2-11 closed by talha.syed (Mac), 2 Dec 2026 ~10:45 UTC. Baton held by talha.syed.** On `main`; nothing uncommitted.
-- **P2-11 (email templates):** registry `src/server/emails/` (14 templates, one layout, strict props, APP_URL link check), budget 70/80/90 % of 400/day (`budget.ts`, DECISIONS 2 Dec), `sendTemplate` / `sendTemplateFromJob` (deferred → `JobDeferral` parks the job; outbox `deferred_until`, migration 0051), staff invites over budget queued (`email:staff-invite`, fresh token at send; `services/staff-invite-mail.ts`), C-89 notification emails re-check the shop audience (`jobs/notification-email.ts`, type `plan_reminder` for P2-10), eslint static check, `pnpm email:preview` → Mailpit.
-- **Also on main:** `b2c6242` CI fix: parity self-test bound 0.1 % (KI-136), celebration @perf quarantine also desktop1440 (C-130, T-14).
-- **Tested:** gate:task P2-11 P2-04 P0-06 PASS (unit 2761/0, int 2719/0, sast, e2e 57/0); every template opened in Mailpit at 390 px; CI 46863338208 on `5f543be` (see Last verified).
-- **First thing next session:** `/resume`; `gh run list --branch main --limit 3`. Then **P2-08 · Public registration page** (consumes `application-received`; limits 5/h/IP + 3/24 h/email, DECISIONS 2 Dec). P2-09 is security-relevant: design check first.
-- **This Mac:** worktrees `../moz-main` (stale) and `../moz-cifix` (CI fix, landed) can go (`git worktree remove --force`, human: the force delete is blocked for Claude). Remote `wip/ci-fix-2dec`, `wip/P2-11` landed on main.
+- **P2-08 closed by talha.syed (Mac), 2 Dec 2026 ~15:30 UTC. Baton held by talha.syed.** On `main`; nothing uncommitted. Remote `wip/P2-08` landed on main (can be deleted).
+- **P2-08 (`/join`):** public form (`src/features/registration/`, uncontrolled fields KI-137), rules `src/lib/registration.ts`, service `services/registration.ts` (Turnstile → 5/h/IP + 3/24 h/email, fail closed → postcode → one transaction), table `applications` (migration 0052: public scope INSERT-only on the form's columns, exclusion constraint one per email per 24 h, unique submission id), confirmation mail via outbox: system job `email:application-received` with `publicProducer` (writeOutbox check + RLS `outbox_public_append` + worker check). DECISIONS 2 Dec "P2-08".
+- **Tested:** see Last verified. Not reviewed yet: P2-08 is not on the security-relevant list, so its diff (incl. the new public outbox path) goes to the P2-B close review: ask `security-reviewer` to look at 0052 and the publicProducer path.
+- **Open from P2-08:** H-57 (client confirms plan prices £19 / £299); C-132 → P5-05 (legal pages + terms version); FOLLOWUPS: validate `outbox_scope_kind` in the next migration (P2-09).
+- **First thing next session:** `/resume`; `gh run list --branch main --limit 3` (Deploy of the P2-08 commit). Then **P2-09 · Applications, activation, payments, invoices** (security-relevant: `security-reviewer` design check first; admin read policy on `applications`; existing owner email → attach the shop to the account).
+- **This Mac:** worktrees `../moz-main` (stale) and `../moz-cifix` (landed) can go (`git worktree remove --force`, human: the force delete is blocked for Claude).
 
 ## Status
 - **Phase:** **P2 next.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-B · Onboarding and billing** next (P2-B rows still in CARRIED_LATER: move them at its start). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-12-02, talha.syed (P2-11 closed: email templates, budget, C-89 + C-121)
+- **Last updated:** 2026-12-02, talha.syed (P2-08 closed: public registration page)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
-- **P2-B:** P2-11 closed 2 Dec (email registry + budget). Next: P2-08, P2-09, P2-10, then the P2-B close.
+- **P2-B:** P2-11 closed 2 Dec (email registry + budget); P2-08 closed 2 Dec (`/join`, applications, public outbox job). Next: P2-09, P2-10, then the P2-B close.
 - **P2-A closed 2 Dec** (P2-01..P2-07; close: reviews, staging smoke, QA, design review, code review M1 + M2 fixed).
 - **P1-D:** P1-14 closed 26 Nov (member QR, offline card); P1-15 closed 27 Nov (celebrations; C-86 fixed); P1-16 closed 27 Nov (rewards ready lists, redeem codes as HMAC, staff confirm on Requests, guessing budget, reward validity); P1-17 closed 27 Nov (nightly integrity reconciliation, admin trigger). **P1-D closed 27 Nov.** **P1-18 closed fast 27 Nov** (human).
 - **P1-C:** closed 26 Nov (P1-10..P1-13, P1-19, the close; C-95 SSE through Cloudflare + Caddy verified on staging).
@@ -32,8 +32,8 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Read main CI + Deploy of the P2-11 commits (red → fix first).
-2. P2-08 · Public registration page (then P2-09, security design check first; P2-10).
+1. Read main CI + Deploy of the P2-08 commits (red → fix first).
+2. P2-09 · Applications, activation, payments, invoices (security design check first), then P2-10.
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
 ## CARRIED (a task can't be ticked while a row targets it)
@@ -50,7 +50,7 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-130 | P2-A close (CI 46258011949, scheduled 46414736770, spec-repeat 46824617872) | P2-16 (phase gate) | `[P1-15] the celebration plays under 4× CPU throttling with no long task over 65 ms @perf` quarantined on pixel7 and (main CI 46847944830) desktop1440 (T-14): LoAF on CI shows one 47–88 ms task, React's throttled Suspense reveal committing the moment, 31–62 ms forced style + layout from the Overlay's layout-effect `showModal()` on /dev/motion (KI-133). Make the mount commit ≤ 50 ms (or measure where moments play), remove the fixme | spec-repeat pixel7 + desktop1440 perf ×15 green, LoAF max ≤ 50 ms |
 
 ## Blockers
-- Human: none blocking (H-48 human part done; staging deploys again). Now: H-45 (UptimeRobot staging monitors, after the `e9aa786` deploy), H-42 tail (delete the old `moz-backups` B2 key). Needed later: at the P0 close H-29 (`backup:verify`), H-13 (real devices), H-23 (drafts to the solicitor), H-14 (send demo notes).
+- Human: none blocking; new 🟢 H-57 (plan prices). (H-48 human part done; staging deploys again). Now: H-45 (UptimeRobot staging monitors, after the `e9aa786` deploy), H-42 tail (delete the old `moz-backups` B2 key). Needed later: at the P0 close H-29 (`backup:verify`), H-13 (real devices), H-23 (drafts to the solicitor), H-14 (send demo notes).
 - Technical: C-40, C-79 / T-7, C-83 / T-9, C-105 / T-12, C-106 and C-111 now block P2-16 (P1-18 fast close, human 27 Nov). Known risk: wal-g `wal-push` hangs without `ca-certificates` in the Postgres image (wal-g #2550).
 
 ## Map of the codebase
@@ -58,10 +58,10 @@ In **`progress/MAP.md`** (read when you need to locate code; add new important p
 
 ## Last verified (2 Dec 2026)
 _Latest evidence only (≤ 5 lines); older lines move to SESSION_LOG._
-- P2-11: gate:task P2-11 P2-04 P0-06 PASS (unit 2761/0, int 2719/0, sast, e2e 57/0); wip CI 46863338208 on `5f543be` green before main.
-- Email: 14 templates rendered + snapshot; budget thresholds 279/280, 319/320, 359/360, 400+ (unit + real counter); C-89 owner sent / ex-owner, staff, wrong user skipped (integration); every template in Mailpit at 390 px.
-- Main CI fix `b2c6242`: wip CI 46853765299 green on every job → main.
-- Staging release `a508c00` smoke (P2-A close): health 200, routes 307, no level ≥ 50 logs.
+- P2-08: CI 46908721022 on `6cd7355` green on every job (perf job re-run on a fresh runner: C-106/KI-48); registration E2E 6/6 webkit + desktop1440 (host), unit 11/11, int 17/17, authz 29/29 + jobs 23/23.
+- `/join` Lighthouse mobile: LCP 1.21 s, CLS 0, JS 164.4 KB gzip (≤ 170), score 100. Screenshots 320/390/1440 (empty, filled, errors, received, already) inspected.
+- join.spec J1 iphone14 flake: spec-repeat ×10 green on branch (46908720964) and main (46908727877).
+- P2-11: gate:task P2-11 P2-04 P0-06 PASS; staging release `a508c00` smoke (P2-A close): health 200, routes 307.
 
 ## Follow-ups (LOW)
 In **`progress/FOLLOWUPS.md`** (read when the owner task starts and at every sub-phase close).
