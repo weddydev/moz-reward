@@ -171,6 +171,8 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 **KI-137 · A form field filled right after `page.goto` comes back empty ("Enter your business name.") on CI WebKit; the other fields keep their text** — P2-08, 2 Dec (CI 46891063976, webkit). A controlled input (`value` from React state) is server-rendered empty; text typed before hydration is overwritten when React hydrates it with its state. A real visitor on a slow phone loses it too. Fix: text fields and selects on public forms are uncontrolled (`name` + `defaultValue`, values read with `FormData` on submit; set `input.value` to rewrite one), as the sign-in forms are; controlled toggles stay disabled until hydrated (C-20). In a spec, wait for the submit button to be enabled before filling when the form must be hydrated.
 
+**KI-138 · Deploy's "resolve target" fails with `<sha> has no successful CI run for its push to main`, but that commit's CI run is green** — 2 Dec 2026 (Deploy 46925278146, `980f68f`, P2-08). The check asked the runs API with `status=success`; GitHub's status-filtered index still left out the finished green run 30+ min later (the same query without `status` found it, `conclusion: success`). Fix: query by `head_sha` + `event=push` + `branch=main` only and count `conclusion == "success"` in jq (`deploy.yml`). Never filter workflow runs by `status=` in a gate; read `conclusion`. To deploy the missed commit: any later green main CI deploys main, or run Deploy by hand with the SHA.
+
 ## CSS / build surprises
 
 **KI-30 · An inline `svg` is taller than expected (e.g. 46 vs 52 px)** — Tailwind preflight makes every `svg` `display:block`; set `display:inline; vertical-align:baseline` explicitly (stars, PD-06).
