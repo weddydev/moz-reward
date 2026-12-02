@@ -371,8 +371,22 @@ describe("[P0-02] server env", () => {
       ).toThrow(/- S3_PUBLIC_BASE_URL: must be its own origin/);
       const { S3_PUBLIC_BASE_URL: _cdn, ...noCdn } = env;
       expect(() => parseServerEnv(noCdn)).toThrow(
-        /- S3_PUBLIC_BASE_URL: required outside local\/test when S3_BUCKET is set/,
+        /- S3_PUBLIC_BASE_URL: required outside local\/test when S3_BUCKET or S3_PRIVATE_BUCKET is set/,
       );
+      // The web process's shape: only the private bucket, but it still renders public image URLs.
+      const { S3_BUCKET: _pub, ...webOnly } = noCdn;
+      expect(() =>
+        parseServerEnv({ ...webOnly, S3_PRIVATE_BUCKET: "moz-rewards-private" }),
+      ).toThrow(
+        /- S3_PUBLIC_BASE_URL: required outside local\/test when S3_BUCKET or S3_PRIVATE_BUCKET is set/,
+      );
+      expect(
+        parseServerEnv({
+          ...webOnly,
+          S3_PRIVATE_BUCKET: "moz-rewards-private",
+          S3_PUBLIC_BASE_URL: "https://cdn.mozrewards.co.uk",
+        }).S3_PUBLIC_BASE_URL,
+      ).toBe("https://cdn.mozrewards.co.uk");
     }
     // No uploads bucket yet (staging before H-08b): nothing to serve, so no CDN origin is needed.
     expect(parseServerEnv(prod).S3_PUBLIC_BASE_URL).toBeUndefined();

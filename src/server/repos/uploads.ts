@@ -329,8 +329,9 @@ export async function markFinishedWithout(
   id: string,
   status: "rejected" | "failed",
   reason: string,
+  tx?: Transaction,
 ): Promise<boolean> {
-  const rows = await poolFor(scope)
+  const rows = await (tx ?? poolFor(scope))
     .update(uploads)
     .set({ status, reason, processedAt: sql`now()` })
     .where(and(eq(uploads.id, id), eq(uploads.status, "submitted")))

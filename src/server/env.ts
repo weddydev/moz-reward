@@ -253,11 +253,14 @@ export const serverEnvSchema = z
         });
       }
     }
-    if (!isLocalEnv && e.S3_BUCKET && !e.S3_PUBLIC_BASE_URL) {
+    // The web process may hold only the private bucket (no S3_BUCKET) yet still renders public image URLs
+    // (publicImageUrl, Settings and Loyalty), so either bucket needs the CDN origin (P2-A close review M2).
+    if (!isLocalEnv && (e.S3_BUCKET || e.S3_PRIVATE_BUCKET) && !e.S3_PUBLIC_BASE_URL) {
       ctx.addIssue({
         code: "custom",
         path: ["S3_PUBLIC_BASE_URL"],
-        message: "required outside local/test when S3_BUCKET is set (the cdn. origin)",
+        message:
+          "required outside local/test when S3_BUCKET or S3_PRIVATE_BUCKET is set (the cdn. origin)",
       });
     }
     if (
