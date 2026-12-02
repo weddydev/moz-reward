@@ -85,7 +85,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Reveal seller number | 20 / day / user |
 | Create listing | 3 active, 10 / day |
 | Offer claim | 20 / day / user |
-| Registration form | 5 / hour / IP + Turnstile |
+| Registration form | 5 / hour / IP + 3 / 24 h / email + Turnstile |
 | All `/api/auth/*` (blanket) | Per-IP Redis limit on every auth route, in addition to the per-route limits above |
 | Second factor (TOTP / recovery code) | Counted per user; backoff after 5 failures |
 | SSE connections | Per-user and per-shop open-stream caps (ARCHITECTURE §7) |
