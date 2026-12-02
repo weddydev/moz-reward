@@ -1505,3 +1505,9 @@ Commits: 4841562 (wip/deploy-resolve), 8159206 (wip/night-mode)
 Tests: night unit 20/20; dry run with fake CLI (restart, limit wait + resume, handoff); Ctrl+C path; headless slash-command expansion; dispatch lookup on real SHAs. No CI yet: GitHub Actions major outage.
 Left off: land both branches when Actions recovers (deploy-resolve first, then rebase night-mode); H-58; one real `pnpm night --max-sessions 1`.
 
+
+## 2026-12-03 01:10 IST — P2-B — checkpoint: Actions back, branches rebased; P2-09 migration + repo
+Done: Actions outage ended ~19:20 UTC; rebased `wip/deploy-resolve` → `63defe7`, `wip/night-mode` → `1d9b756` (stacked), pushed, CI running. P2-09 on `wip/P2-09`: migration 0053 walls, billing rules + repo, step-up `shop-activate`, createShop id/slug.
+Commits: `e1e7d22`, `01869da`, `47ffdb8` (wip/P2-09); `d2340cc` baton.
+Tests: billing-walls 10/10 + customer-actions (step-up) = 62/62 integration; billing unit 6/6; pre-push `pnpm check` PASS ×3; deploy-resolve's pre-rebase CI 46946843342 green.
+Left off: P2-09 step C (services + integration tests); land the two branches when CI is green.
