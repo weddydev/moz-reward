@@ -27,6 +27,7 @@ const {
   activateApplicationAction,
   addApplicationNoteAction,
   rejectApplicationAction,
+  resendOwnerInviteAction,
   stepUpForActivationAction,
 } = await import("@/features/admin/applications/actions");
 const { recordRenewalAction, saveInvoiceSettingsAction } =
@@ -36,9 +37,9 @@ const { GET: shopInvoice } = await import("@/app/api/shops/[shopId]/invoices/[id
 
 /**
  * P2-09 (design docs/phases/P2-09-design.md "Roles", as amended by DECISIONS 2 Dec "P2-09 design"): applications are
- * read and noted by admin owner/support/finance (never moderators: they hold PII); rejected by owner/support;
- * activated (with a TOTP step-up) and renewed by owner/finance, who also read Plans & payments and download any
- * invoice; the supplier's invoice details are the admin owner's alone (H2). A shop's owner downloads only their own
+ * read and noted by admin owner/support/finance (never moderators: they hold PII); rejected, and an activated shop's
+ * owner invite re-sent (M5), by owner/support; activated (with a TOTP step-up) and renewed by owner/finance, who also
+ * read Plans & payments and download any invoice; the supplier's invoice details are the admin owner's alone (H2). A shop's owner downloads only their own
  * shop's invoices. Shop teams, customers and anonymous callers never reach any of it; an admin without an MFA
  * session is refused. A random application, shop or invoice id takes an allowed admin to the scoped lookup
  * (NOT_FOUND). What allowed calls do: tests/integration/applications-activation.test.ts, billing-jobs.test.ts.
@@ -127,6 +128,12 @@ authzMatrix("rejectApplicationAction", {
   allowCodes: ["NOT_FOUND"],
   run: () =>
     rejectApplicationAction({ applicationId: newId(), reason: "We couldn't verify the address." }),
+});
+
+authzMatrix("resendOwnerInviteAction", {
+  allow: ["admin_owner", "admin_support"],
+  allowCodes: ["NOT_FOUND"],
+  run: () => resendOwnerInviteAction({ applicationId: newId() }),
 });
 
 authzMatrix("addApplicationNoteAction", {

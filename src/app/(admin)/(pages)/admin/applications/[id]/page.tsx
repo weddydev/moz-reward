@@ -10,6 +10,7 @@ import {
 } from "@/features/admin/applications/ApplicationDetails";
 import { ApplicationNotes } from "@/features/admin/applications/ApplicationNotes";
 import { ApplicationReview } from "@/features/admin/applications/ApplicationReview";
+import { ResendOwnerInvite } from "@/features/admin/applications/ResendOwnerInvite";
 import { templateFor } from "@/features/admin/billing-view";
 import { formatDay } from "@/lib/billing";
 import { formatDate, formatDateTime } from "@/lib/format-date";
@@ -41,9 +42,12 @@ async function load(
 function Outcome({
   page,
   shop,
+  canResend,
 }: {
   page: ApplicationDetailPage;
   shop: ActivatedShop | null;
+  /** M5: admin owner/support re-send the owner invite while the shop has no active owner. */
+  canResend: boolean;
 }): React.JSX.Element {
   const a = page.application;
   const decided = a.reviewedAt ? formatDate(a.reviewedAt) : null;
@@ -70,6 +74,19 @@ function Outcome({
                   <span className="text-ink-2 font-mono">({shop.shopCode})</span>
                 </dd>
               </div>
+              {page.ownerInvite ? (
+                <div className="flex flex-col gap-2" data-testid="outcome-owner-invite">
+                  <dt className="text-small text-ink-2">Owner invite</dt>
+                  <dd className="text-body [overflow-wrap:anywhere]">
+                    Waiting for {page.ownerInvite.email} to join
+                  </dd>
+                  {canResend ? (
+                    <dd>
+                      <ResendOwnerInvite applicationId={a.id} />
+                    </dd>
+                  ) : null}
+                </div>
+              ) : null}
               {shop.planType ? (
                 <div>
                   <dt className="text-small text-ink-2">Plan</dt>
@@ -193,7 +210,11 @@ export default async function AdminApplicationPage({
             {notes}
           </div>
           <div className="min-w-0 lg:self-start">
-            <Outcome page={page} shop={page.shop} />
+            <Outcome
+              page={page}
+              shop={page.shop}
+              canResend={role === "owner" || role === "support"}
+            />
           </div>
         </div>
       )}

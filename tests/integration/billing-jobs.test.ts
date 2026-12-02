@@ -182,14 +182,22 @@ describe("[P2-09] invoice PDF job, mails and downloads", () => {
     expect(await auditActions(a.inviteId)).toContain("shop.owner_invite_sent");
   });
 
-  it("[P2-09] finance re-sends only an owner invite it issued; support never produces the mail (DECISIONS 3 Dec (1))", async () => {
+  it("[P2-09] finance re-sends only an owner invite it issued; support's re-send (M5) mails it, until an owner joins", async () => {
     const a = await activated(owner);
     const otherFinance = await admin("finance");
     expect(await sendShopActivated(otherFinance, a.inviteId)).toBe("skipped");
-    expect(await sendShopActivated(support, a.inviteId)).toBe("skipped");
     expect(await countEmailsTo(a.email)).toBe(0);
     const [row] = await db().select().from(staffInvites).where(eq(staffInvites.id, a.inviteId));
     expect(row?.sendCount).toBe(1);
+    // M5: the admin owner/support re-send from the application page; the job runs as that admin.
+    expect(await sendShopActivated(support, a.inviteId)).toBe("sent");
+    expect(await countEmailsTo(a.email)).toBe(1);
+    // Once the shop has an active owner, nobody re-sends (RLS `staff_invites_admin_reissue`).
+    const ownerUser = await makeUser();
+    await makeStaff(a.shopId, ownerUser.id, "owner");
+    expect(await sendShopActivated(support, a.inviteId)).toBe("skipped");
+    expect(await sendShopActivated(owner, a.inviteId)).toBe("skipped");
+    expect(await countEmailsTo(a.email)).toBe(1);
   });
 
   it("[P2-09] an accepted or revoked owner invite sends no activation mail", async () => {

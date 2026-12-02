@@ -26,6 +26,7 @@ import {
   listApplicationsPage,
   readApplicationDetail,
   rejectApplication,
+  resendOwnerInvite,
 } from "@/server/services/applications";
 import {
   BILLING_MESSAGES,
@@ -553,10 +554,14 @@ describe("[P2-09] activation, rejection, notes and reads", () => {
 describe("[P2-09] the admin pages' reads", () => {
   let owner: AdminScope;
   let support: AdminScope;
+  let finance: AdminScope;
+  let moderator: AdminScope;
 
   beforeEach(async () => {
     owner = await admin("owner");
     support = await admin("support");
+    finance = await admin("finance");
+    moderator = await admin("moderator");
     await setSettings();
   });
 
@@ -599,6 +604,62 @@ describe("[P2-09] the admin pages' reads", () => {
     });
     const pending = await makeApplication();
     expect((await readApplicationDetail(owner, pending.id)).shop).toBeNull();
+  });
+
+  it("[P2-09] M5: admin owner/support re-send the owner invite while the shop has no active owner; finance and moderators can't", async () => {
+    const app = await makeApplication();
+    const done = await activate(finance, activation(app.id));
+    const detail = await readApplicationDetail(support, app.id);
+    expect(detail.ownerInvite).toMatchObject({ id: done.inviteId, email: app.email, sendCount: 1 });
+    const queued = async () =>
+      (
+        await db()
+          .select({ scopeUserId: outbox.scopeUserId })
+          .from(outbox)
+          .where(
+            sql`${outbox.jobName} = 'shop-activated' AND ${outbox.payload} -> 'data' ->> 'inviteId' = ${done.inviteId}`,
+          )
+      ).map((r) => r.scopeUserId);
+    expect(await queued()).toEqual([finance.userId]);
+
+    for (const who of [support, owner]) {
+      expect(await resendOwnerInvite(who, { applicationId: app.id, ip: IP })).toEqual({
+        queued: true,
+      });
+    }
+    // Each re-send queues the activation mail as that admin (the job mints the new token) and is audited.
+    expect((await queued()).sort()).toEqual([finance.userId, support.userId, owner.userId].sort());
+    const audited = await db()
+      .select({ actorId: auditLogs.actorId })
+      .from(auditLogs)
+      .where(
+        sql`${auditLogs.action} = 'shop.owner_invite_resend' AND ${auditLogs.entityId} = ${done.inviteId}`,
+      );
+    expect(audited.map((r) => r.actorId).sort()).toEqual([support.userId, owner.userId].sort());
+
+    // Finance and moderators never re-send from the page; nothing is queued for them.
+    expect(await codeOf(() => resendOwnerInvite(finance, { applicationId: app.id, ip: IP }))).toBe(
+      "FORBIDDEN",
+    );
+    expect(
+      await codeOf(() => resendOwnerInvite(moderator, { applicationId: app.id, ip: IP })),
+    ).toBe("FORBIDDEN");
+    // An unknown application, a pending one and a rejected one: nothing to re-send.
+    expect(await codeOf(() => resendOwnerInvite(owner, { applicationId: newId(), ip: IP }))).toBe(
+      "NOT_FOUND",
+    );
+    const pending = await makeApplication();
+    expect(
+      await errorOf(() => resendOwnerInvite(owner, { applicationId: pending.id, ip: IP })),
+    ).toEqual({ code: "CONFLICT", message: APPLICATION_MESSAGES.noOpenInvite });
+    // Once the owner has joined, the invite is no longer re-sendable, and the page offers nothing.
+    const ownerUser = await makeUser();
+    await makeStaff(done.shopId, ownerUser.id, "owner");
+    expect((await readApplicationDetail(owner, app.id)).ownerInvite).toBeNull();
+    expect(
+      await errorOf(() => resendOwnerInvite(support, { applicationId: app.id, ip: IP })),
+    ).toEqual({ code: "CONFLICT", message: APPLICATION_MESSAGES.noOpenInvite });
+    expect(await queued()).toHaveLength(3);
   });
 });
 

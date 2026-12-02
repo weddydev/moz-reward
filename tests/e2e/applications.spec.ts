@@ -178,6 +178,10 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
     const shopHref = await outcome.getByTestId("outcome-shop-link").getAttribute("href");
     expect(shopHref).toMatch(/^\/s\/[A-Z0-9-]+$/);
     await shootWidths(page, shoot, "application-activated");
+    // M5: while the owner hasn't joined, the admin owner can send the invite again (the job below mails it).
+    await expect(outcome.getByTestId("outcome-owner-invite")).toContainText(email);
+    await outcome.getByTestId("owner-invite-resend").click();
+    await expect(toasts(page)).toContainText("A new owner invite is on its way.");
 
     // The shop exists and is public.
     const landing = await page.request.get(shopHref ?? "");

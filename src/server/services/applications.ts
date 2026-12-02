@@ -38,7 +38,9 @@ import {
   listApplicationNotes,
   listApplications,
   readActivatedShop,
+  type OpenOwnerInvite,
   readApplication,
+  readOpenOwnerInvite,
   rejectPendingApplication,
 } from "@/server/repos/billing";
 import { normaliseTagUid, registerNfcTag } from "@/server/repos/nfc-tags";
@@ -73,11 +75,15 @@ export const APPLICATION_MESSAGES = {
   reasonLength: `Give a reason of ${String(REJECTION_REASON.min)} to ${String(REJECTION_REASON.max)} characters.`,
   noteEmpty: "Write a note first.",
   noteLength: `Notes can be up to ${String(NOTE_MAX)} characters.`,
+  noOpenInvite:
+    "There's no open owner invite to re-send: the owner has already joined, or the invite was closed.",
 } as const;
 
 const READERS: readonly AdminRole[] = ["owner", "support", "finance"];
 const ACTIVATORS: readonly AdminRole[] = ["owner", "finance"];
 const REJECTORS: readonly AdminRole[] = ["owner", "support"];
+/** M5: the admin owner/support re-send an activated shop's owner invite while it has no active owner. */
+const INVITE_RESENDERS: readonly AdminRole[] = ["owner", "support"];
 
 function requireRole(scope: AdminScope, roles: readonly AdminRole[]): void {
   if (!roles.includes(scope.role)) throw new AppError("FORBIDDEN");
@@ -129,6 +135,8 @@ export type ApplicationDetailPage = {
   notes: ApplicationNote[];
   /** The shop an approved application became (its plan only for owner/finance), else null. */
   shop: ActivatedShop | null;
+  /** That shop's open owner invite while it has no active owner (M5: owner/support may re-send it), else null. */
+  ownerInvite: OpenOwnerInvite | null;
 };
 
 /** One application with its notes; each view writes an `admin.read` row (M6). */
@@ -144,11 +152,10 @@ export async function readApplicationDetail(
       const application = await readApplication(scope, tx, applicationId);
       if (!application) return null;
       const notes = await listApplicationNotes(scope, tx, applicationId);
-      const shop =
-        application.status === "approved" && application.shopId
-          ? await readActivatedShop(scope, tx, application.shopId)
-          : null;
-      return { application, notes, shop };
+      const activated = application.status === "approved" && application.shopId;
+      const shop = activated ? await readActivatedShop(scope, tx, activated) : null;
+      const ownerInvite = activated ? await readOpenOwnerInvite(scope, tx, activated) : null;
+      return { application, notes, shop, ownerInvite };
     },
   );
   if (!page) throw new AppError("NOT_FOUND");
@@ -218,6 +225,39 @@ export async function rejectApplication(
     });
   });
   return { rejected: true };
+}
+
+// ── Re-send the owner invite (M5) ──────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Queues the activation mail again for an activated shop whose owner hasn't joined yet (M5): the
+ * `email:shop-activated` job runs as this admin and mints a fresh token under `staff_invites_admin_reissue` (the
+ * old link stops working, the 7 days start again). Nothing to re-send (accepted, revoked, or the shop already has
+ * an active owner) is a CONFLICT with a plain message.
+ */
+// admin-scope: an audited re-send of the one owner invite of the shop this application became.
+export async function resendOwnerInvite(
+  scope: AdminScope,
+  input: { applicationId: string; ip: string },
+): Promise<{ queued: true }> {
+  requireRole(scope, INVITE_RESENDERS);
+  await transaction(scope, async (tx) => {
+    const application = await readApplication(scope, tx, input.applicationId);
+    if (!application) throw new AppError("NOT_FOUND");
+    const shopId = application.status === "approved" ? application.shopId : null;
+    const invite = shopId ? await readOpenOwnerInvite(scope, tx, shopId) : null;
+    if (!shopId || !invite) throw new AppError("CONFLICT", APPLICATION_MESSAGES.noOpenInvite);
+    await writeOutbox(scope, tx, "email", "shop-activated", { inviteId: invite.id });
+    await audit(tx, {
+      actor: scope,
+      action: "shop.owner_invite_resend",
+      entity: "staff_invite",
+      entityId: invite.id,
+      meta: { applicationId: input.applicationId, shopId },
+      ip: input.ip,
+    });
+  });
+  return { queued: true };
 }
 
 // ── Activate ───────────────────────────────────────────────────────────────────────────────────────────────────

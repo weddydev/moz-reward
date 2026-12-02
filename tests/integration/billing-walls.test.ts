@@ -173,6 +173,43 @@ describe("[P2-09] migration 0053 walls", () => {
     ).toBe("42501");
   });
 
+  it("[P2-09] HIGH-1: an approval names a new shop; naming an existing one is refused, so it can't unlock writes to it", async () => {
+    const existing = await makeShop();
+    for (const who of [finance, owner]) {
+      const appId = await makeApplication();
+      // Approving with an existing shop's id would make app_activating(existing) true for the transaction.
+      expect(await pgCode(() => as(who, (q) => approve(q, appId, existing.id, who.userId)))).toBe(
+        "42501",
+      );
+      // Nothing was decided: the application is still pending.
+      const [row] = rows<{ status: string }>(
+        await db().execute(sql`SELECT status FROM applications WHERE id = ${appId}`),
+      );
+      expect(row?.status).toBe("pending");
+    }
+    // So the chain that would follow is refused too: no owner invite, tag or plan for the existing shop.
+    const appId = await makeApplication();
+    expect(
+      await pgCode(() =>
+        as(finance, async (q) => {
+          await approve(q, appId, existing.id, finance.userId);
+          await q.execute(sql`INSERT INTO staff_invites (id, shop_id, email, role, token_hash, expires_at, invited_by)
+            VALUES (${newId()}, ${existing.id}, 'x@example.com', 'owner', ${"h".repeat(43)}, now() + interval '7 days', ${finance.userId})`);
+        }),
+      ),
+    ).toBe("42501");
+    // The legitimate order still passes: approve naming a fresh id, then create that shop.
+    const shopId = newId();
+    await as(finance, async (q) => {
+      expect(rows(await approve(q, appId, shopId, finance.userId))).toHaveLength(1);
+      await insertShop(q, shopId);
+    });
+    const [done] = rows<{ status: string; shop_id: string }>(
+      await db().execute(sql`SELECT status, shop_id FROM applications WHERE id = ${appId}`),
+    );
+    expect(done).toEqual({ status: "approved", shop_id: shopId });
+  });
+
   it("[P2-09] M2: payments and invoices are append-only for every role; only the worker fills the PDF columns, emailed_at once", async () => {
     const shop = await makeShop();
     const inv = await as(finance, (q) => issueInvoice(q, shop.id, finance.userId));
@@ -327,6 +364,30 @@ describe("[P2-09] migration 0053 walls", () => {
     expect(await read(finance)).toBe(1);
     expect(await read(moderator)).toBe(0);
     expect(await read(support)).toBe(0);
+    // L2: the worker reads the details for the invoice PDF but never writes them (it bypasses RLS, so the grant is
+    // the wall).
+    const worker = systemScope("test: invoice settings");
+    expect(
+      await pgCode(() =>
+        withScope(worker, (q) =>
+          q.execute(sql`INSERT INTO invoice_settings (id, supplier_name, supplier_address, company_number)
+            VALUES (2, 'Rogue Ltd', '1 Rogue St', '87654321')`),
+        ),
+      ),
+    ).toBe("42501");
+    expect(
+      await pgCode(() =>
+        withScope(worker, (q) =>
+          q.execute(sql`UPDATE invoice_settings SET supplier_name = 'Rogue Ltd' WHERE id = 1`),
+        ),
+      ),
+    ).toBe("42501");
+    expect(
+      await withScope(
+        worker,
+        async (q) => rows(await q.execute(sql`SELECT id FROM invoice_settings`)).length,
+      ),
+    ).toBe(1);
   });
 
   it("[P2-09] M5: admin owner/support re-issue an owner invite only while the shop has no active owner", async () => {
@@ -361,6 +422,19 @@ describe("[P2-09] migration 0053 walls", () => {
         ),
       ),
     ).toBe("42501");
+    // L3: the re-issue policy is for re-sends only; an admin can't revoke the owner invite through it.
+    const revoke = (who: typeof owner) =>
+      as(who, (q) =>
+        q.execute(sql`UPDATE staff_invites SET revoked_at = now(), revoked_by = ${who.userId}
+          WHERE id = ${inviteId} RETURNING id`),
+      );
+    for (const who of [owner, support, finance]) {
+      expect(await pgCode(() => revoke(who))).toBe("42501");
+    }
+    const [open] = rows<{ revoked_at: string | null }>(
+      await db().execute(sql`SELECT revoked_at FROM staff_invites WHERE id = ${inviteId}`),
+    );
+    expect(open?.revoked_at).toBeNull();
     const ownerUser = await makeUser();
     await makeStaff(shop.id, ownerUser.id, "owner");
     expect(await reissue(owner, "f".repeat(43))).toBe(0);

@@ -11,6 +11,7 @@ import {
   activateApplication,
   addApplicationNote,
   rejectApplication,
+  resendOwnerInvite,
 } from "@/server/services/applications";
 
 /**
@@ -89,4 +90,13 @@ export const addApplicationNoteAction = defineAction({
   authorize: (_input, p) => requireAdminRole(["owner", "support", "finance"], p),
   rateLimit: { max: 30, windowSec: 60, failMode: "closed" },
   handler: (input, scope, { ip }) => addApplicationNote(scope, { ...input, ip }),
+});
+
+/** M5: re-send an activated shop's owner invite while it has no active owner (admin owner/support). */
+export const resendOwnerInviteAction = defineAction({
+  name: "applications.owner-invite-resend",
+  input: z.object({ applicationId: uuid }).strict(),
+  authorize: (_input, p) => requireAdminRole(["owner", "support"], p),
+  rateLimit: { max: 20, windowSec: 60 * 60, failMode: "closed" },
+  handler: (input, scope, { ip }) => resendOwnerInvite(scope, { ...input, ip }),
 });

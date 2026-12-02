@@ -38,10 +38,10 @@ class InviteNotReissued extends Error {
 }
 
 /**
- * Job `email:shop-activated` (tenant, the activating admin owner/finance): the owner invite link. The activation
- * stored only a token hash, so the job mints a fresh token when it sends (as the queued staff invite, P2-11), under
- * `staff_invites_admin_reissue` (finance may re-send only an invite it issued; DECISIONS 3 Dec "P2-09 build"), and
- * audits it. The mail says the owner account is set up from this link (M4). An accepted or revoked invite, or one
+ * Job `email:shop-activated` (tenant: the activating admin owner/finance, or the admin owner/support who re-sent the
+ * invite from the application page, M5): the owner invite link. The activation stored only a token hash, so the job
+ * mints a fresh token when it sends (as the queued staff invite, P2-11), under `staff_invites_admin_reissue` (finance
+ * may re-send only an invite it issued; DECISIONS 3 Dec "P2-09 build"), and audits it. The mail says the owner account is set up from this link (M4). An accepted or revoked invite, or one
  * this admin may no longer re-send, sends nothing; over the day's budget, the job parks to the next UK day.
  */
 export async function sendShopActivated(
@@ -49,10 +49,10 @@ export async function sendShopActivated(
   inviteId: string,
   deps: SendDeps = {},
 ): Promise<"sent" | "skipped"> {
-  if (scope.kind !== "admin" || !adminWith(scope, ["owner", "finance"])) {
+  if (scope.kind !== "admin" || !adminWith(scope, ["owner", "finance", "support"])) {
     log().warn(
       { inviteId, scope: scope.kind },
-      "activation mail skipped: producer is not an activator",
+      "activation mail skipped: producer is not an activator or re-sender",
     );
     return "skipped";
   }

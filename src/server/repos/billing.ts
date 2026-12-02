@@ -572,6 +572,46 @@ export async function readActivatedShop(
   return row ?? null;
 }
 
+export type OpenOwnerInvite = { id: string; email: string; expiresAt: Date; sendCount: number };
+
+/**
+ * The shop's open owner invite while the shop has no active owner: the one an admin owner/support may re-send (M5),
+ * else null. The re-send itself still goes through `staff_invites_admin_reissue` in the `email:shop-activated` job.
+ * admin-scope: the one shop named by the application being viewed or re-sent, inside the caller's audited read/write.
+ */
+export async function readOpenOwnerInvite(
+  scope: AdminScope,
+  tx: Transaction,
+  shopId: string,
+): Promise<OpenOwnerInvite | null> {
+  const [row] = await withScope(
+    scope,
+    (db) =>
+      db
+        .select({
+          id: staffInvites.id,
+          email: staffInvites.email,
+          expiresAt: staffInvites.expiresAt,
+          sendCount: staffInvites.sendCount,
+        })
+        .from(staffInvites)
+        .where(
+          and(
+            eq(staffInvites.shopId, shopId as ShopId),
+            eq(staffInvites.role, "owner"),
+            sql`${staffInvites.acceptedAt} IS NULL`,
+            sql`${staffInvites.revokedAt} IS NULL`,
+            sql`NOT EXISTS (SELECT 1 FROM ${shopStaff} s WHERE s.shop_id = ${staffInvites.shopId}
+                              AND s.role = 'owner' AND s.active)`,
+          ),
+        )
+        .orderBy(desc(staffInvites.createdAt))
+        .limit(1),
+    tx,
+  );
+  return row ?? null;
+}
+
 export type ShopForBilling = {
   id: string;
   name: string;
