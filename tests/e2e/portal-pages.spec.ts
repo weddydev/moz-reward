@@ -1,4 +1,5 @@
-import { expect, test, testApiHeaders } from "./support/test";
+import { apply } from "./support/applications";
+import { expect, test, testApiHeaders, uniqueEmail } from "./support/test";
 import {
   ADMIN_ROUTES,
   CUSTOMER_ROUTES,
@@ -81,8 +82,19 @@ test.describe("[P0-12] portal pages", () => {
     page,
     signInAs,
   }) => {
+    // P2-09: the application page needs an application (the heading is its business name).
+    const business = `Route Table Bakery ${String(Date.now())}`;
+    await apply(page, business, uniqueEmail("portal-apply"));
     await signInAs("admin_owner");
-    await expectPages(page, ADMIN_ROUTES);
+    await page.goto("/admin/applications");
+    const row = page.getByTestId("application-row").filter({ hasText: business });
+    const applicationId = await row.getAttribute("data-application-id", SETTLE);
+    await expectPages(page, ADMIN_ROUTES, {
+      "/admin/applications/[id]": {
+        url: `/admin/applications/${applicationId ?? ""}`,
+        heading: business,
+      },
+    });
   });
 
   test("a customer can open every customer route; a visitor only the public ones", async ({

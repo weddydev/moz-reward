@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { TOTP } from "otpauth";
+import { apply } from "./support/applications";
 import {
   expect,
   newClientContext,
@@ -21,26 +22,6 @@ import type { APIRequestContext, Page, Request } from "@playwright/test";
  */
 
 const PASSWORD = "a-strong-owner-password-2026";
-
-async function apply(page: Page, business: string, email: string): Promise<void> {
-  await page.route("https://tile.openstreetmap.org/**", (route) =>
-    route.fulfill({ status: 404, body: "" }),
-  );
-  await page.goto("/join");
-  await page.getByTestId("join-business-name").fill(business);
-  await page.getByTestId("join-category").selectOption("cafe");
-  await page.getByTestId("join-owner-name").fill("Aisha Khan");
-  await page.getByTestId("join-email").fill(email);
-  await page.getByTestId("join-phone").fill("07911 123456");
-  await page.getByTestId("join-address-1").fill("123 Camden High St");
-  await page.getByTestId("join-town").fill("London");
-  await page.getByTestId("join-postcode").fill("NW1 7JR");
-  await page.getByTestId("join-companies-house").fill("SC123456");
-  await page.getByTestId("join-terms").check();
-  await page.getByTestId("join-submit").click();
-  await expect(page.getByTestId("join-received")).toBeVisible();
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-}
 
 /** Opens the named application from the Pending tab; returns its id. */
 async function openApplication(page: Page, business: string): Promise<string> {
@@ -90,8 +71,8 @@ async function shootWidths(
 
 /**
  * KI-52: a `goto` while the router's refresh after a server action is still streaming cancels it, and WebKit logs
- * "Failed to fetch RSC payload". `refreshed()` waits for a new `_rsc=` request to start (the router queues the
- * refresh behind the action) and for none to be left open.
+ * "Failed to fetch RSC payload". `refreshed()` waits for a new refresh (an `_rsc=` request that isn't a prefetch)
+ * to start (the router queues it behind the action) and for no `_rsc=` request to be left open.
  */
 function trackRsc(page: Page): { mark: () => number; refreshed: (mark: number) => Promise<void> } {
   const open = new Set<Request>();
@@ -99,7 +80,9 @@ function trackRsc(page: Page): { mark: () => number; refreshed: (mark: number) =
   page.on("request", (r) => {
     if (!r.url().includes("_rsc=")) return;
     open.add(r);
-    started += 1;
+    // Only the refresh counts: the nav links' prefetches (`next-router-prefetch`) restart around it too, and
+    // under load they can start and finish before the refresh is sent.
+    if (!r.headers()["next-router-prefetch"]) started += 1;
   });
   page.on("requestfinished", (r) => open.delete(r));
   page.on("requestfailed", (r) => open.delete(r));
@@ -262,7 +245,8 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
       const ownerTotp = new TOTP({ secret, digits: 6, period: 30 });
       await p.getByLabel("6-digit code").fill(ownerTotp.generate());
       await p.getByRole("button", { name: "Turn on two-step verification" }).click();
-      await expect(p).toHaveURL(/\/staff\/sign-in\?joined=1/);
+      // Accepting hashes the password and joins the shop in one action: slower than 5 s when every project runs.
+      await expect(p).toHaveURL(/\/staff\/sign-in\?joined=1/, { timeout: 15_000 });
       await p.getByLabel("Email").fill(email);
       await p.getByLabel("Password").fill(PASSWORD);
       await p.getByRole("button", { name: "Continue" }).click();
@@ -270,7 +254,7 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
         .getByLabel("6-digit code from your authenticator app")
         .fill(ownerTotp.generate({ timestamp: Date.now() + 30_000 }));
       await p.getByRole("button", { name: "Verify" }).click();
-      await expect(p).toHaveURL(/\/dashboard$/);
+      await expect(p).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
       // The invoice mail's link works for the signed-in owner.
       const ownerPdf = await p.request.get(new URL(invoiceLink ?? "").pathname, {
         maxRedirects: 0,
