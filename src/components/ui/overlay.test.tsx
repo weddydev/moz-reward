@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { BottomSheet } from "./BottomSheet";
 import { tabbables, trapTab } from "./focus-trap";
@@ -222,6 +222,53 @@ describe("[P0-09] stacked overlays", () => {
     expect(dialogs()).toHaveLength(0);
     expect(__scrollLockCount()).toBe(0);
     expect(document.documentElement.style.overflow).toBe("");
+  });
+});
+
+describe.each(Object.keys(KINDS) as Kind[])("[P2-09] %s overlay initial focus", (kind) => {
+  it("[P2-09] `initialFocus` wins over the element the browser's showModal() focused (the panel, tabindex -1)", () => {
+    // Chromium's dialog focusing steps focus the first focusable area, the panel (tabindex -1), so the
+    // "focus already inside" check skipped `initialFocus` and the step-up code field never got focus.
+    const showModal = vi
+      .spyOn(HTMLDialogElement.prototype, "showModal")
+      .mockImplementation(function focusingShowModal(this: HTMLDialogElement) {
+        this.setAttribute("open", "");
+        this.querySelector<HTMLElement>("[tabindex]")?.focus();
+      });
+    try {
+      const Overlay = KINDS[kind];
+      function WithField() {
+        const [open, setOpen] = useState(false);
+        const field = useRef<HTMLInputElement>(null);
+        return (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(true);
+              }}
+            >
+              Open
+            </button>
+            <Overlay
+              open={open}
+              onClose={() => {
+                setOpen(false);
+              }}
+              title="Confirm it's you"
+              initialFocus={field}
+            >
+              <input ref={field} aria-label="Code" />
+            </Overlay>
+          </>
+        );
+      }
+      render(<WithField />);
+      openWith();
+      expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Code" }));
+    } finally {
+      showModal.mockRestore();
+    }
   });
 });
 

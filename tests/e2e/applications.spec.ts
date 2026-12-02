@@ -1,7 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { TOTP } from "otpauth";
-import { expect, newClientContext, test, testApiHeaders, uniqueEmail } from "./support/test";
-import type { APIRequestContext, Page } from "@playwright/test";
+import {
+  expect,
+  newClientContext,
+  storeConsent,
+  test,
+  testApiHeaders,
+  uniqueEmail,
+} from "./support/test";
+import type { APIRequestContext, Page, Request } from "@playwright/test";
 
 /**
  * P2-09 on the production build, journey 10 (TESTING §3): a shop applies on /join; the admin owner sets the invoice
@@ -66,14 +73,45 @@ async function shootWidths(
   shoot: (name: string, opts?: { fullPage?: boolean }) => Promise<string>,
   name: string,
 ): Promise<void> {
+  // The page itself, not its loading skeleton.
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   const before = page.viewportSize();
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+    // From the top, so the sticky sidebar and header sit where they do on arrival.
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
     await noHorizontalScroll(page);
     await shoot(`${name}-${String(width)}`);
   }
   if (before) await page.setViewportSize(before);
 }
+
+/**
+ * KI-52: a `goto` while the router's refresh after a server action is still streaming cancels it, and WebKit logs
+ * "Failed to fetch RSC payload". `refreshed()` waits for a new `_rsc=` request to start (the router queues the
+ * refresh behind the action) and for none to be left open.
+ */
+function trackRsc(page: Page): { mark: () => number; refreshed: (mark: number) => Promise<void> } {
+  const open = new Set<Request>();
+  let started = 0;
+  page.on("request", (r) => {
+    if (!r.url().includes("_rsc=")) return;
+    open.add(r);
+    started += 1;
+  });
+  page.on("requestfinished", (r) => open.delete(r));
+  page.on("requestfailed", (r) => open.delete(r));
+  return {
+    mark: () => started,
+    refreshed: async (mark) => {
+      await expect.poll(() => started > mark && open.size === 0, { timeout: 15_000 }).toBe(true);
+    },
+  };
+}
+
+const toasts = (page: Page) => page.getByRole("region", { name: "Notifications" });
 
 const tagUid = (): string => `04${randomBytes(6).toString("hex").toUpperCase()}`;
 
@@ -93,6 +131,7 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
     const email = uniqueEmail("j10-owner");
     await apply(page, business, email);
 
+    const rsc = trackRsc(page);
     const admin = await signInAs("admin_owner", { totp: true });
     const totp = new TOTP({ secret: admin.totpSecret ?? "", digits: 6, period: 30 });
 
@@ -102,8 +141,10 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
     await card.getByTestId("invoice-supplier-name").fill("Moz Rewards Ltd");
     await card.getByTestId("invoice-company-number").fill("12345678");
     await card.getByTestId("invoice-supplier-address").fill("2 Market Street, London, E1 6AN");
+    let mark = rsc.mark();
     await card.getByTestId("invoice-details-save").click();
-    await expect(page.getByText("Invoice details saved.")).toBeVisible();
+    await expect(toasts(page)).toContainText("Invoice details saved.");
+    await rsc.refreshed(mark);
 
     const applicationId = await openApplication(page, business);
     await expect(page.getByTestId("application-status")).toHaveText("Pending");
@@ -143,12 +184,14 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
     await expect(page.getByText("That code didn't work.")).toBeVisible();
     await shoot("application-step-up", { fullPage: false });
     await code.fill(totp.generate());
+    mark = rsc.mark();
     await page.getByTestId("step-up-confirm").click();
     await expect(page.getByTestId("application-status")).toHaveText("Activated", {
       timeout: 15_000,
     });
     const outcome = page.getByTestId("application-outcome");
     await expect(outcome.getByTestId("outcome-plan")).toContainText("Monthly, until");
+    await rsc.refreshed(mark);
     const shopHref = await outcome.getByTestId("outcome-shop-link").getAttribute("href");
     expect(shopHref).toMatch(/^\/s\/[A-Z0-9-]+$/);
     await shootWidths(page, shoot, "application-activated");
@@ -186,6 +229,19 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
     const adminPdf = await page.request.get(download ?? "", { maxRedirects: 0 });
     expect(adminPdf.status()).toBe(303);
     await shootWidths(page, shoot, "plans");
+
+    // A renewal payment for two months extends the expiry and issues a second invoice.
+    const expiresBefore = (await planRow.getByTestId("plan-expires").innerText()).trim();
+    await planRow.getByTestId("plan-renew").click();
+    const renewal = page.getByTestId("renewal-dialog");
+    await renewal.getByTestId("renewal-months").selectOption("2");
+    await expect(renewal.getByTestId("renewal-amount")).toHaveValue("38.00");
+    await expect(renewal).toContainText("New expiry:");
+    await renewal.getByTestId("renewal-reference").fill(`BT-R-${suffix}`);
+    await page.getByTestId("renewal-save").click();
+    await expect(toasts(page)).toContainText(`Renewal recorded for ${business}: now until`);
+    await expect(planRow.getByTestId("plan-expires")).not.toHaveText(expiresBefore);
+    await expect(invoiceRow).toHaveCount(2);
 
     // The owner accepts the invite: password, two-step verification, then signs in with a code.
     const owner = await newClientContext(browser, baseURL ?? "");
@@ -227,6 +283,7 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
 
   test("support rejects with a reason (mail sent); a passkey-only finance admin is told to add an authenticator; moderators can't open Applications", async ({
     page,
+    baseURL,
     signInAs,
     mail,
     shoot,
@@ -239,6 +296,7 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
     await apply(page, rejected, rejectedEmail);
     await apply(page, other, uniqueEmail("j10-other"));
 
+    const rsc = trackRsc(page);
     await signInAs("admin_support");
     const applicationId = await openApplication(page, rejected);
     // Support reads and rejects; activation is owner/finance only.
@@ -249,8 +307,10 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
     await expect(page.getByTestId("reject-confirm")).toBeDisabled();
     const reason = "We can only take shops with a UK street address for now.";
     await page.getByTestId("reject-reason").fill(reason);
+    const mark = rsc.mark();
     await page.getByTestId("reject-confirm").click();
     await expect(page.getByTestId("application-status")).toHaveText("Rejected");
+    await rsc.refreshed(mark);
     await expect(page.getByTestId("outcome-reason")).toHaveText(reason);
     expect(await runJobs(page.request, applicationId)).toEqual(["email:application-rejected"]);
     const sent = await mail.latestTo(rejectedEmail, { subject: "Your Moz Rewards application" });
@@ -263,6 +323,7 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
 
     // Finance without an authenticator app (passkey-only) can't activate: the dialog says what to do.
     await page.context().clearCookies();
+    await storeConsent(page.context(), baseURL ?? "");
     await signInAs("admin_finance");
     await openApplication(page, other);
     await expect(page.getByTestId("reject-open")).toHaveCount(0);
@@ -280,6 +341,7 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
 
     // Moderators: the not-allowed page, list and detail alike.
     await page.context().clearCookies();
+    await storeConsent(page.context(), baseURL ?? "");
     await signInAs("admin_moderator");
     expect((await page.goto("/admin/applications"))?.status()).toBe(403);
     expect((await page.goto(`/admin/applications/${applicationId}`))?.status()).toBe(403);

@@ -138,17 +138,25 @@ export function Overlay({
     const dialog = dialogRef.current;
     const panel = panelRef.current;
     if (!dialog || !panel) return;
+    let opened = false;
     if (!dialog.open) {
       // Remember the trigger before showModal() moves focus.
       returnFocus.current = currentTrigger();
       dialog.showModal();
       openedAt.current = performance.now();
+      opened = true;
     }
     releaseScroll.current ??= lockScroll();
     panel.style.transform = "";
     delete panel.dataset.keepTransform;
     const target = initialFocus?.current ?? panel;
-    if (!dialog.contains(document.activeElement) || document.activeElement === dialog) {
+    // showModal() itself focuses the first focusable area (Chromium: the panel, tabindex -1), so an explicit
+    // `initialFocus` takes over right after opening (KI-142); later runs leave focus the user moved alone.
+    if (
+      (opened && initialFocus?.current) ||
+      !dialog.contains(document.activeElement) ||
+      document.activeElement === dialog
+    ) {
       target.focus({ preventScroll: true });
     }
   }, [phase, hydrated, initialFocus]);

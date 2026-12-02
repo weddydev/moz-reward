@@ -161,7 +161,6 @@ function SettingsForm({ initial }: { initial: InvoiceSettingsView }): React.JSX.
           label="Company number"
           autoComplete="off"
           maxLength={8}
-          className="font-mono"
           value={company}
           onChange={(e) => {
             setCompany(e.target.value);
@@ -195,7 +194,6 @@ function SettingsForm({ initial }: { initial: InvoiceSettingsView }): React.JSX.
             label="VAT number"
             autoComplete="off"
             maxLength={20}
-            className="font-mono"
             value={vatNumber}
             onChange={(e) => {
               setVatNumber(e.target.value);

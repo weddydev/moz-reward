@@ -138,7 +138,12 @@ export function PlansBoard({
     },
     { key: "plan", header: "Plan", width: "8rem", cell: (r) => PLANS[r.type].label },
     { key: "starts", header: "Started", width: "8rem", cell: (r) => r.starts },
-    { key: "expires", header: "Expires", width: "8rem", cell: (r) => r.expires ?? "—" },
+    {
+      key: "expires",
+      header: "Expires",
+      width: "8rem",
+      cell: (r) => <span data-testid="plan-expires">{r.expires ?? "—"}</span>,
+    },
     {
       key: "standing",
       header: "State",
@@ -217,7 +222,12 @@ export function PlansBoard({
                   </div>
                   <p className="text-small text-ink-2">
                     {PLANS[r.type].label} · from {r.starts}
-                    {r.expires ? ` · expires ${r.expires}` : ""}
+                    {r.expires ? (
+                      <>
+                        {" "}
+                        · expires <span data-testid="plan-expires">{r.expires}</span>
+                      </>
+                    ) : null}
                   </p>
                   {r.renewable ? <div>{renew(r)}</div> : null}
                 </Card>
@@ -394,6 +404,7 @@ function RenewalDialog({
           }}
           error={errors["reference"]}
           errorKey={tries}
+          data-testid="renewal-reference"
         />
         <TextField
           label="Paid on"
@@ -443,7 +454,7 @@ export function InvoicesList({ invoices }: { invoices: InvoiceRowView[] }): Reac
       key: "shop",
       header: "Shop",
       width: "35%",
-      cell: (r) => <span className="truncate">{r.shop}</span>,
+      cell: (r) => <span className="block truncate">{r.shop}</span>,
     },
     { key: "issued", header: "Issued", width: "8rem", cell: (r) => r.issued },
     {

@@ -58,7 +58,8 @@ const FIELD_OF: Readonly<Record<string, string>> = {
  * code from the admin's authenticator app first (TOTP step-up bound to this application, DECISIONS 2 Dec Q1), then
  * records the payment, plan, shop, NFC tag, programme, owner invite and invoice in one go. Every refusal the service
  * gives lands on its field, or above the actions when it belongs to no field. The details and notes cards come in
- * as slots, so the grid places all of it: one column on phones with the actions stuck to the bottom, two from lg.
+ * as slots, so the grid places all of it: one column on phones (details, activation, checklist, notes) with the
+ * actions stuck to the bottom, two from lg.
  */
 export function ApplicationReview({
   applicationId,
@@ -216,7 +217,7 @@ export function ApplicationReview({
           {canReject ? (
             <Button
               variant="ghost"
-              className="min-w-0 flex-1 lg:w-full"
+              className={canActivate ? "shrink-0 lg:w-full" : "min-w-0 flex-1 lg:w-full"}
               onClick={() => {
                 setDialog("reject");
               }}
@@ -370,7 +371,6 @@ export function ApplicationReview({
                   autoCapitalize="characters"
                   spellCheck={false}
                   maxLength={64}
-                  className="font-mono"
                   value={tagUid}
                   onChange={(e) => {
                     setTagUid(e.target.value);
@@ -385,7 +385,6 @@ export function ApplicationReview({
           </SettingsCard>
         </div>
       ) : null}
-      <div className="min-w-0 lg:col-start-1 lg:row-start-3">{notes}</div>
       <section
         aria-labelledby={`${formId}-checklist`}
         className="min-w-0 lg:col-start-2 lg:row-start-1 lg:self-start"
@@ -420,6 +419,7 @@ export function ApplicationReview({
           ) : null}
         </Card>
       </section>
+      <div className="min-w-0 lg:col-start-1 lg:row-start-3">{notes}</div>
       {actions}
       <StepUpDialog
         open={dialog === "step-up"}

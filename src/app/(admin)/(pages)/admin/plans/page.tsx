@@ -83,10 +83,9 @@ export default async function AdminPlansPage({
         hasMore={page.hasMore}
         today={today}
       />
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <InvoicesList invoices={invoices} />
-        <InvoiceSettingsCard settings={settings} canEdit={role === "owner"} />
-      </div>
+      {/* Full width: five invoice columns don't fit half of a 1440 content area. */}
+      <InvoicesList invoices={invoices} />
+      <InvoiceSettingsCard settings={settings} canEdit={role === "owner"} />
     </div>
   );
 }
