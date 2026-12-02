@@ -24,3 +24,6 @@ twa/*.jks
 next-env.d.ts
 .vercel
 pnpm-debug.log*
+
+# night mode driver state and session logs (scripts/night.ts)
+.night/
