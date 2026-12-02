@@ -778,3 +778,91 @@ export async function readInvoiceForMail(
   );
   return row ?? null;
 }
+
+/** An invoice PDF's one key in the private bucket (the job writes it; downloads follow no other key). */
+export const invoicePdfKey = (row: { id: string; shopId: string }): string =>
+  `invoices/${row.shopId}/${row.id}.pdf`;
+
+export type OwnerInviteForMail = {
+  id: string;
+  shopId: string;
+  email: string;
+  open: boolean;
+  shopName: string;
+  shopCode: string;
+  plan: PlanType | null;
+  expiresOn: string | null;
+  ownerName: string | null;
+};
+
+/**
+ * The activation mail's facts for one owner invite: the invite, its shop, the plan, and the applicant's name from
+ * the application that created the shop. Read under the activating admin's scope (RLS: owner/finance read plans
+ * and applications; every admin reads invites and shops).
+ */
+// admin-scope: the `email:shop-activated` job reads the one invite its producer created, not a listing.
+export async function readOwnerInviteForMail(
+  scope: AdminScope,
+  inviteId: string,
+): Promise<OwnerInviteForMail | null> {
+  const [row] = await withScope(scope, (db) =>
+    db
+      .select({
+        id: staffInvites.id,
+        shopId: staffInvites.shopId,
+        email: staffInvites.email,
+        open: sql<boolean>`(${staffInvites.acceptedAt} IS NULL AND ${staffInvites.revokedAt} IS NULL)`,
+        shopName: sql<string>`coalesce(${shops.tradingName}, ${shops.name})`,
+        shopCode: shops.shopCode,
+        plan: plans.type,
+        expiresOn: plans.expiresOn,
+        ownerName: sql<string | null>`${applications.payload} ->> 'ownerName'`,
+      })
+      .from(staffInvites)
+      .innerJoin(shops, eq(shops.id, staffInvites.shopId))
+      .leftJoin(plans, eq(plans.shopId, staffInvites.shopId))
+      .leftJoin(applications, eq(applications.shopId, staffInvites.shopId))
+      .where(and(eq(staffInvites.id, inviteId), eq(staffInvites.role, "owner")))
+      .limit(1),
+  );
+  return row ?? null;
+}
+
+/**
+ * Re-issues an open owner invite with a fresh token hash (the 0042 guard allows exactly this: new token, 7 days
+ * again, one more send, enrolment forgotten). RLS `staff_invites_admin_reissue`: admin owner/support, or finance
+ * for an invite it issued, while the shop has no active owner. Null = closed, gone or not this admin's to re-send.
+ */
+// admin-scope: an audited re-send of one owner invite (the activation mail job), not a cross-shop read.
+export async function reissueOwnerInvite(
+  scope: AdminScope,
+  tx: Transaction,
+  inviteId: string,
+  tokenHash: string,
+): Promise<{ id: string; sendCount: number } | null> {
+  const [row] = await withScope(
+    scope,
+    (db) =>
+      db
+        .update(staffInvites)
+        .set({
+          tokenHash,
+          expiresAt: sql`now() + interval '7 days'`,
+          sendCount: sql`${staffInvites.sendCount} + 1`,
+          enrolledUserId: null,
+          enrolledSessionId: null,
+          enrolledAt: null,
+        })
+        .where(
+          and(
+            eq(staffInvites.id, inviteId),
+            eq(staffInvites.role, "owner"),
+            sql`${staffInvites.acceptedAt} IS NULL`,
+            sql`${staffInvites.revokedAt} IS NULL`,
+          ),
+        )
+        .returning({ id: staffInvites.id, sendCount: staffInvites.sendCount }),
+    tx,
+  );
+  return row ?? null;
+}

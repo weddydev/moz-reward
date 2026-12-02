@@ -15,6 +15,7 @@ import { runPointsExpiry } from "@/server/services/points-expiry-job";
 import { sendQueuedInvite } from "@/server/services/staff-invite-mail";
 import { runTopSpendersRefresh } from "@/server/services/top-spenders-job";
 import { sendApplicationReceived } from "./application-received";
+import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
 import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
 import { checkAwardDevice } from "./fraud-award-check";
 import { deliverNotificationEmail } from "./notification-email";
@@ -74,11 +75,6 @@ export async function timedSweep<T extends Record<string, number | boolean>>(
   return result;
 }
 
-/** P2-09 step C: the jobs are registered and written to the outbox; their handlers come in step D. */
-function notBuiltYet(job: string): Promise<never> {
-  return Promise.reject(new Error(`${job}: not built yet (P2-09 step D)`));
-}
-
 /** Months of notifications partitions kept ahead (the health monitor alerts below 2). */
 export const PARTITION_MONTHS_AHEAD = 3;
 
@@ -99,9 +95,11 @@ export const HANDLERS: Handlers = {
       return sendQueuedInvite(scope, inviteId);
     },
     "application-received": ({ applicationId }) => sendApplicationReceived(applicationId),
-    "shop-activated": () => notBuiltYet("email:shop-activated"),
-    "application-rejected": () => notBuiltYet("email:application-rejected"),
-    "invoice-issued": () => notBuiltYet("email:invoice-issued"),
+    // P2-09: the activation mail (fresh invite token) and the rejection mail run as the deciding admin.
+    "shop-activated": ({ inviteId }, _job, { scope }) => sendShopActivated(scope, inviteId),
+    "application-rejected": ({ applicationId }, _job, { scope }) =>
+      sendApplicationRejected(scope, applicationId),
+    "invoice-issued": ({ invoiceId }) => sendInvoiceIssued(invoiceId),
     "staff-lockout": ({ userId, reason }) => sendStaffLockoutEmail(userId, reason),
     "ops-alert": ({ at, ...alert }) => deliverAlertEmail({ ...alert, at: new Date(at) }),
   },
@@ -116,7 +114,8 @@ export const HANDLERS: Handlers = {
       (await import("./receipt-pdf-job")).renderReceiptJob(payload, scope),
     kit: async (payload, _job, { scope }) =>
       (await import("./kit-pdf-job")).renderKitJob(payload, scope),
-    invoice: () => notBuiltYet("pdf:invoice"),
+    invoice: async (payload, _job, { scope }) =>
+      (await import("./invoice-pdf-job")).renderInvoiceJob(payload, scope),
   },
   "share-cards": {},
   fraud: {

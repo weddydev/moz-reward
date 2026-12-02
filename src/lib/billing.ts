@@ -94,7 +94,8 @@ export function paidOnProblem(paidOn: string, today: string): string | null {
   return null;
 }
 
-const show = (day: string): string => {
+/** A `YYYY-MM-DD` day as the UK shows it (`7 Dec 2026`), whatever the server's zone. */
+export const formatDay = (day: string): string => {
   const { y, m, d } = parse(day);
   return formatDate(new Date(Date.UTC(y, m - 1, d, 12)));
 };
@@ -106,8 +107,8 @@ export function planDescription(
   periodEnd: string | null,
 ): string {
   return type === "lifetime" || periodEnd === null
-    ? `Moz Rewards lifetime plan, from ${show(periodStart)}`
-    : `Moz Rewards monthly plan, ${show(periodStart)} to ${show(periodEnd)}`;
+    ? `Moz Rewards lifetime plan, from ${formatDay(periodStart)}`
+    : `Moz Rewards monthly plan, ${formatDay(periodStart)} to ${formatDay(periodEnd)}`;
 }
 
 /** A new shop's slug (DECISIONS 3 Dec "P2-09 build" (4)): the name in kebab case, then the unique shop code. */

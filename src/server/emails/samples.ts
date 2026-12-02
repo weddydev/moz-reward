@@ -44,7 +44,7 @@ export function emailSamples(appUrl: string): { [T in EmailTemplateId]: EmailPro
       invoiceNumber: "MOZ-000042",
       amountPence: 2999,
       issuedOn: "2026-12-02",
-      url: `${appUrl}/dashboard/settings/invoices/sample`,
+      url: `${appUrl}/api/shops/0b5e4c1e-5a7d-4f2b-9a51-6c3d2e1f0a9b/invoices/6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c`,
     },
     "shop-status-changed": {
       shopName: "The Copper Kettle",

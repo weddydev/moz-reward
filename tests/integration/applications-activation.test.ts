@@ -2,10 +2,9 @@ import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addMonthsClamped, invoiceNumber, type ActivationInput } from "@/lib/billing";
 import { newId } from "@/lib/id";
-import { addDays, londonDate } from "@/lib/time";
+import { addDays } from "@/lib/time";
 import { consumeStepUp, storeStepUpGrant } from "@/server/auth/step-up";
-import type { AdminRole } from "@/server/authz/policies";
-import { type AdminScope, mintAdminScope } from "@/server/authz/scope";
+import type { AdminScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
   applications,
@@ -35,7 +34,18 @@ import {
   recordRenewal,
   saveInvoiceSettings,
 } from "@/server/services/billing";
-import { makeAdmin, makeStaff, makeUser, setShopStatus } from "../fixtures/factories";
+import { makeStaff, makeUser, setShopStatus } from "../fixtures/factories";
+import {
+  activate,
+  activation,
+  admin,
+  IP,
+  makeApplication,
+  SETTINGS,
+  setSettings,
+  tagUid,
+  today,
+} from "../support/billing";
 
 /**
  * P2-09 services (design: docs/phases/P2-09-design.md as amended by DECISIONS 2 Dec "P2-09 design" and 3 Dec
@@ -43,9 +53,6 @@ import { makeAdmin, makeStaff, makeUser, setShopStatus } from "../fixtures/facto
  * numbers under concurrency, decide-once applications, renewals under the plan lock, invoice settings (H2), and
  * the audited admin reads (M6). The job handlers (PDF, mails) are step D; here only their outbox rows are checked.
  */
-const IP = "local";
-const today = (): string => londonDate(new Date());
-
 async function codeOf(run: () => Promise<unknown>): Promise<string | undefined> {
   try {
     await run();
@@ -64,94 +71,6 @@ async function errorOf(run: () => Promise<unknown>): Promise<{ code?: string; me
     return isAppError(err) ? { code: err.code, message: err.message } : { code: "THROWN" };
   }
   return {};
-}
-
-async function admin(role: AdminRole, email?: string): Promise<AdminScope> {
-  const user = await makeUser({ password: null, ...(email ? { email } : {}) });
-  await makeAdmin(user.id, role);
-  return mintAdminScope({ userId: user.id, role });
-}
-
-let appSeq = 0;
-async function makeApplication(
-  over: { email?: string; businessName?: string } = {},
-): Promise<{ id: string; email: string }> {
-  const id = newId();
-  appSeq += 1;
-  const email = over.email ?? `applicant-${id.slice(-10)}@example.com`;
-  const businessName = over.businessName ?? `Corner Café ${String(appSeq)}`;
-  const payload = {
-    businessName,
-    tradingName: null,
-    category: "cafe",
-    ownerName: "Ada Lovelace",
-    email,
-    phone: "+447700900123",
-    addressLine1: "1 High Street",
-    addressLine2: null,
-    town: "Camden",
-    postcode: "NW1 7JR",
-    pin: { lng: -0.1426, lat: 51.539 },
-    googleBusinessLink: null,
-    companiesHouseNumber: null,
-    plan: "monthly",
-  };
-  await db().execute(sql`
-    INSERT INTO applications (id, email, business_name, plan, payload, submission_id, terms_accepted_at)
-    VALUES (${id}, ${email}, ${businessName}, 'monthly', ${JSON.stringify(payload)}::jsonb, ${newId()}, now())`);
-  return { id, email };
-}
-
-let tagSeq = 0;
-/** A fresh 7-byte tag UID per call. */
-function tagUid(): string {
-  tagSeq += 1;
-  return `04${tagSeq.toString(16).toUpperCase().padStart(12, "0")}`;
-}
-
-function activation(applicationId: string, over: Partial<ActivationInput> = {}): ActivationInput {
-  return {
-    applicationId,
-    plan: "monthly",
-    startsOn: today(),
-    expiresOn: addMonthsClamped(today(), 1),
-    payment: { amountPence: 1900, method: "bank_transfer", reference: "MOZ JOIN", paidOn: today() },
-    template: "cafe",
-    tagUid: tagUid(),
-    ...over,
-  };
-}
-
-/** Stands in for the admin typing a TOTP code (the step-up grant the code would have stored). */
-async function activate(
-  scope: AdminScope,
-  input: ActivationInput,
-  opts: { grant?: boolean; sessionId?: string } = {},
-) {
-  const sessionId = opts.sessionId ?? `sess-${newId()}`;
-  if (opts.grant !== false) {
-    await storeStepUpGrant({
-      sessionId,
-      userId: scope.userId,
-      applicationId: input.applicationId,
-      purpose: "shop-activate",
-    });
-  }
-  return activateApplication(scope, { ...input, sessionId, ip: IP });
-}
-
-const SETTINGS = {
-  supplierName: "Moz Rewards Ltd",
-  supplierAddress: "2 Market Street, London, E1 6AN",
-  companyNumber: "12345678",
-  vatRegistered: false,
-  vatNumber: null,
-  vatRateBps: null,
-} as const;
-
-async function setSettings(over: Partial<typeof SETTINGS> | Record<string, unknown> = {}) {
-  const owner = await admin("owner");
-  await saveInvoiceSettings(owner, { ...SETTINGS, ...over }, IP);
 }
 
 const TABLES = [
