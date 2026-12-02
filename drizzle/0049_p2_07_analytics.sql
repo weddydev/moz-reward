@@ -49,6 +49,8 @@ BEGIN
   SELECT NULL::text, count(*)::integer, (count(*) FILTER (WHERE m.prior OR m.n_range > 1))::integer FROM m;
 END;
 $$;--> statement-breakpoint
+GRANT CREATE ON SCHEMA public TO moz_rls;--> statement-breakpoint
 ALTER FUNCTION public.shop_repeat_visitors(timestamptz, timestamptz) OWNER TO moz_rls;--> statement-breakpoint
+REVOKE CREATE ON SCHEMA public FROM moz_rls;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.shop_repeat_visitors(timestamptz, timestamptz) FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.shop_repeat_visitors(timestamptz, timestamptz) TO moz_app;
