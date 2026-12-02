@@ -241,7 +241,9 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
       await p.getByLabel("Choose a password").fill(PASSWORD);
       await p.getByLabel("Type it again").fill(PASSWORD);
       await p.getByRole("button", { name: "Continue" }).click();
-      await expect(p.getByTestId("invite-enrol")).toBeVisible();
+      // Continue hashes the new password (Argon2id) and then signs in with it (a second hash check): past 5 s
+      // under a loaded gate (local Linux Chromium, 3 Dec), like accepting below.
+      await expect(p.getByTestId("invite-enrol")).toBeVisible({ timeout: 15_000 });
       await p.getByLabel("Confirm your password").fill(PASSWORD);
       await p.getByRole("button", { name: "Set up two-step verification" }).click();
       await p.getByText("Can't scan? Enter this key").click();

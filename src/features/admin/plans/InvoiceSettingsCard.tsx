@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/Switch";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { SettingsCard } from "@/features/settings/SettingsCard";
+import { useHydrated } from "@/lib/use-hydrated";
 import { parseVatPercent, vatPercentText } from "../billing-view";
 import { saveInvoiceSettingsAction } from "./actions";
 
@@ -89,6 +90,7 @@ function SettingsRead({ settings }: { settings: InvoiceSettingsView | null }): R
 function SettingsForm({ initial }: { initial: InvoiceSettingsView }): React.JSX.Element {
   const router = useRouter();
   const formId = useId();
+  const hydrated = useHydrated();
   const [name, setName] = useState(initial.supplierName);
   const [address, setAddress] = useState(initial.supplierAddress);
   const [company, setCompany] = useState(initial.companyNumber);
@@ -144,88 +146,95 @@ function SettingsForm({ initial }: { initial: InvoiceSettingsView }): React.JSX.
         if (!busy) void save();
       }}
     >
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <TextField
-          label="Company name"
-          autoComplete="organization"
-          maxLength={120}
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-          }}
-          error={errors["supplierName"]}
-          errorKey={tries}
-          data-testid="invoice-supplier-name"
-        />
-        <TextField
-          label="Company number"
-          autoComplete="off"
-          maxLength={8}
-          value={company}
-          onChange={(e) => {
-            setCompany(e.target.value);
-          }}
-          error={errors["companyNumber"]}
-          errorKey={tries}
-          data-testid="invoice-company-number"
-        />
-      </div>
-      <TextArea
-        label="Registered address"
-        rows={3}
-        maxLength={400}
-        value={address}
-        onChange={(e) => {
-          setAddress(e.target.value);
-        }}
-        error={errors["supplierAddress"]}
-        errorKey={tries}
-        data-testid="invoice-supplier-address"
-      />
-      <Switch
-        checked={vat}
-        onCheckedChange={setVat}
-        label="VAT registered"
-        description="Invoices show the VAT number, rate and VAT amount only when this is on."
-      />
-      {vat ? (
+      {/* Disabled until hydrated (KI-137): text typed into the server HTML would be wiped by hydration. */}
+      <fieldset
+        disabled={!hydrated}
+        data-hydrating={hydrated ? undefined : ""}
+        className="contents"
+      >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <TextField
-            label="VAT number"
-            autoComplete="off"
-            maxLength={20}
-            value={vatNumber}
+            label="Company name"
+            autoComplete="organization"
+            maxLength={120}
+            value={name}
             onChange={(e) => {
-              setVatNumber(e.target.value);
+              setName(e.target.value);
             }}
-            error={errors["vatNumber"]}
+            error={errors["supplierName"]}
             errorKey={tries}
-            data-testid="invoice-vat-number"
+            data-testid="invoice-supplier-name"
           />
           <TextField
-            label="VAT rate (%)"
-            inputMode="decimal"
+            label="Company number"
             autoComplete="off"
-            value={rate}
+            maxLength={8}
+            value={company}
             onChange={(e) => {
-              setRate(e.target.value);
+              setCompany(e.target.value);
             }}
-            error={errors["vatRateBps"]}
+            error={errors["companyNumber"]}
             errorKey={tries}
-            data-testid="invoice-vat-rate"
+            data-testid="invoice-company-number"
           />
         </div>
-      ) : null}
-      {formError ? (
-        <p role="alert" className="text-small text-danger">
-          {formError}
-        </p>
-      ) : null}
-      <div>
-        <Button type="submit" size={46} loading={busy} data-testid="invoice-details-save">
-          Save invoice details
-        </Button>
-      </div>
+        <TextArea
+          label="Registered address"
+          rows={3}
+          maxLength={400}
+          value={address}
+          onChange={(e) => {
+            setAddress(e.target.value);
+          }}
+          error={errors["supplierAddress"]}
+          errorKey={tries}
+          data-testid="invoice-supplier-address"
+        />
+        <Switch
+          checked={vat}
+          onCheckedChange={setVat}
+          label="VAT registered"
+          description="Invoices show the VAT number, rate and VAT amount only when this is on."
+        />
+        {vat ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <TextField
+              label="VAT number"
+              autoComplete="off"
+              maxLength={20}
+              value={vatNumber}
+              onChange={(e) => {
+                setVatNumber(e.target.value);
+              }}
+              error={errors["vatNumber"]}
+              errorKey={tries}
+              data-testid="invoice-vat-number"
+            />
+            <TextField
+              label="VAT rate (%)"
+              inputMode="decimal"
+              autoComplete="off"
+              value={rate}
+              onChange={(e) => {
+                setRate(e.target.value);
+              }}
+              error={errors["vatRateBps"]}
+              errorKey={tries}
+              data-testid="invoice-vat-rate"
+            />
+          </div>
+        ) : null}
+        {formError ? (
+          <p role="alert" className="text-small text-danger">
+            {formError}
+          </p>
+        ) : null}
+        <div>
+          <Button type="submit" size={46} loading={busy} data-testid="invoice-details-save">
+            Save invoice details
+          </Button>
+        </div>
+      </fieldset>
     </form>
   );
 }

@@ -16,6 +16,7 @@ import { toast } from "@/components/ui/Toast";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { type ActivationInput, type PlanType, REJECTION_REASON } from "@/lib/billing";
 import { TEMPLATE_IDS, TEMPLATES, type TemplateId } from "@/lib/loyalty/programme";
+import { useHydrated } from "@/lib/use-hydrated";
 import { activationDefaults, checklist, parsePounds } from "../billing-view";
 import {
   activateApplicationAction,
@@ -88,6 +89,7 @@ export function ApplicationReview({
 }): React.JSX.Element {
   const router = useRouter();
   const formId = useId();
+  const hydrated = useHydrated();
   const defaults = activationDefaults(appliedPlan, today);
   const [plan, setPlan] = useState<PlanType>(defaults.plan);
   const [startsOn, setStartsOn] = useState(defaults.startsOn);
@@ -185,6 +187,7 @@ export function ApplicationReview({
     <div
       className="sticky bottom-[var(--fixed-bottom)] z-10 lg:top-4 lg:bottom-auto lg:col-start-2 lg:row-start-2 lg:self-start"
       data-testid="application-actions"
+      data-hydrating={hydrated ? undefined : ""}
     >
       <Card className="flex flex-col gap-3 p-4">
         {formError ? (
@@ -207,6 +210,7 @@ export function ApplicationReview({
               type="submit"
               form={formId}
               loading={busy}
+              disabled={!hydrated}
               className="min-w-0 flex-1 lg:w-full"
               icon={<Icon icon={ShieldCheck} size={18} />}
               data-testid="activation-submit"
@@ -251,136 +255,143 @@ export function ApplicationReview({
                 if (!busy) void submit();
               }}
             >
-              <SegmentedControl
-                label="Plan"
-                options={[
-                  { value: "monthly", label: "Monthly" },
-                  { value: "lifetime", label: "Lifetime" },
-                ]}
-                value={plan}
-                onChange={(v) => {
-                  const d = activationDefaults(v, today);
-                  setPlan(v);
-                  setExpiresOn(v === "monthly" ? expiresOn || d.expiresOn : "");
-                  setAmount(d.amount);
-                  clearErrors("plan");
-                }}
-              />
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <TextField
-                  label="Start date"
-                  type="date"
-                  value={startsOn}
-                  onChange={(e) => {
-                    setStartsOn(e.target.value);
-                    clearErrors("startsOn");
+              {/* Disabled until hydrated (KI-137): text typed into the server HTML would be wiped by hydration. */}
+              <fieldset
+                disabled={!hydrated}
+                data-hydrating={hydrated ? undefined : ""}
+                className="contents"
+              >
+                <SegmentedControl
+                  label="Plan"
+                  options={[
+                    { value: "monthly", label: "Monthly" },
+                    { value: "lifetime", label: "Lifetime" },
+                  ]}
+                  value={plan}
+                  onChange={(v) => {
+                    const d = activationDefaults(v, today);
+                    setPlan(v);
+                    setExpiresOn(v === "monthly" ? expiresOn || d.expiresOn : "");
+                    setAmount(d.amount);
+                    clearErrors("plan");
                   }}
-                  error={errors["startsOn"]}
-                  errorKey={tries}
-                  data-testid="activation-starts"
                 />
-                {plan === "monthly" ? (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <TextField
-                    label="Expiry date"
+                    label="Start date"
                     type="date"
-                    value={expiresOn}
+                    value={startsOn}
                     onChange={(e) => {
-                      setExpiresOn(e.target.value);
-                      clearErrors("expiresOn");
+                      setStartsOn(e.target.value);
+                      clearErrors("startsOn");
                     }}
-                    error={errors["expiresOn"]}
+                    error={errors["startsOn"]}
                     errorKey={tries}
-                    data-testid="activation-expires"
+                    data-testid="activation-starts"
                   />
-                ) : (
-                  <p className="text-small text-ink-2 self-end pb-3">
-                    A lifetime plan has no expiry.
-                  </p>
-                )}
-              </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <TextField
-                  label="Amount paid (£)"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={amount}
-                  onChange={(e) => {
-                    setAmount(e.target.value);
-                    clearErrors("amount");
-                  }}
-                  error={errors["amount"]}
-                  errorKey={tries}
-                  data-testid="activation-amount"
-                />
-                <Select
-                  label="Payment method"
-                  options={METHODS}
-                  value={method}
-                  onChange={(e) => {
-                    setMethod(e.target.value as Method);
-                    clearErrors("method");
-                  }}
-                  error={errors["method"]}
-                  errorKey={tries}
-                  data-testid="activation-method"
-                />
-                <TextField
-                  label="Payment reference (optional)"
-                  autoComplete="off"
-                  maxLength={80}
-                  value={reference}
-                  onChange={(e) => {
-                    setReference(e.target.value);
-                    clearErrors("reference");
-                  }}
-                  error={errors["reference"]}
-                  errorKey={tries}
-                  data-testid="activation-reference"
-                />
-                <TextField
-                  label="Paid on"
-                  type="date"
-                  max={today}
-                  value={paidOn}
-                  onChange={(e) => {
-                    setPaidOn(e.target.value);
-                    clearErrors("paidOn");
-                  }}
-                  error={errors["paidOn"]}
-                  errorKey={tries}
-                  data-testid="activation-paid-on"
-                />
-              </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Select
-                  label="Loyalty template"
-                  options={TEMPLATE_IDS.map((id) => ({ value: id, label: TEMPLATES[id].name }))}
-                  value={template}
-                  onChange={(e) => {
-                    setTemplate(e.target.value as TemplateId);
-                    clearErrors("template");
-                  }}
-                  error={errors["template"]}
-                  errorKey={tries}
-                  data-testid="activation-template"
-                />
-                <TextField
-                  label="NFC tag ID"
-                  hint="The ID printed on the tag, like 04A1B2C3D4E5F6."
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  maxLength={64}
-                  value={tagUid}
-                  onChange={(e) => {
-                    setTagUid(e.target.value);
-                    clearErrors("tagUid");
-                  }}
-                  error={errors["tagUid"]}
-                  errorKey={tries}
-                  data-testid="activation-tag"
-                />
-              </div>
+                  {plan === "monthly" ? (
+                    <TextField
+                      label="Expiry date"
+                      type="date"
+                      value={expiresOn}
+                      onChange={(e) => {
+                        setExpiresOn(e.target.value);
+                        clearErrors("expiresOn");
+                      }}
+                      error={errors["expiresOn"]}
+                      errorKey={tries}
+                      data-testid="activation-expires"
+                    />
+                  ) : (
+                    <p className="text-small text-ink-2 self-end pb-3">
+                      A lifetime plan has no expiry.
+                    </p>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <TextField
+                    label="Amount paid (£)"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={amount}
+                    onChange={(e) => {
+                      setAmount(e.target.value);
+                      clearErrors("amount");
+                    }}
+                    error={errors["amount"]}
+                    errorKey={tries}
+                    data-testid="activation-amount"
+                  />
+                  <Select
+                    label="Payment method"
+                    options={METHODS}
+                    value={method}
+                    onChange={(e) => {
+                      setMethod(e.target.value as Method);
+                      clearErrors("method");
+                    }}
+                    error={errors["method"]}
+                    errorKey={tries}
+                    data-testid="activation-method"
+                  />
+                  <TextField
+                    label="Payment reference (optional)"
+                    autoComplete="off"
+                    maxLength={80}
+                    value={reference}
+                    onChange={(e) => {
+                      setReference(e.target.value);
+                      clearErrors("reference");
+                    }}
+                    error={errors["reference"]}
+                    errorKey={tries}
+                    data-testid="activation-reference"
+                  />
+                  <TextField
+                    label="Paid on"
+                    type="date"
+                    max={today}
+                    value={paidOn}
+                    onChange={(e) => {
+                      setPaidOn(e.target.value);
+                      clearErrors("paidOn");
+                    }}
+                    error={errors["paidOn"]}
+                    errorKey={tries}
+                    data-testid="activation-paid-on"
+                  />
+                </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Select
+                    label="Loyalty template"
+                    options={TEMPLATE_IDS.map((id) => ({ value: id, label: TEMPLATES[id].name }))}
+                    value={template}
+                    onChange={(e) => {
+                      setTemplate(e.target.value as TemplateId);
+                      clearErrors("template");
+                    }}
+                    error={errors["template"]}
+                    errorKey={tries}
+                    data-testid="activation-template"
+                  />
+                  <TextField
+                    label="NFC tag ID"
+                    hint="The ID printed on the tag, like 04A1B2C3D4E5F6."
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    maxLength={64}
+                    value={tagUid}
+                    onChange={(e) => {
+                      setTagUid(e.target.value);
+                      clearErrors("tagUid");
+                    }}
+                    error={errors["tagUid"]}
+                    errorKey={tries}
+                    data-testid="activation-tag"
+                  />
+                </div>
+              </fieldset>
             </form>
           </SettingsCard>
         </div>

@@ -7,6 +7,7 @@ import { TextArea } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { NOTE_MAX } from "@/lib/billing";
+import { useHydrated } from "@/lib/use-hydrated";
 import { addApplicationNoteAction } from "./actions";
 
 export type ApplicationNoteView = {
@@ -31,6 +32,7 @@ export function ApplicationNotes({
   notes: ApplicationNoteView[];
 }): React.JSX.Element {
   const router = useRouter();
+  const hydrated = useHydrated();
   const [text, setText] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [tries, setTries] = useState(0);
@@ -88,36 +90,43 @@ export function ApplicationNotes({
           if (!over && length > 0 && !busy) void add();
         }}
       >
-        <TextArea
-          label="Add a note"
-          rows={3}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setError(undefined);
-          }}
-          error={over ? `Notes can be up to ${String(NOTE_MAX)} characters.` : error}
-          errorKey={tries}
-          data-testid="application-note-input"
-        />
-        <div className="flex items-center justify-between gap-2">
-          <span
-            className={
-              over ? "text-small text-danger tabular-nums" : "text-small text-ink-2 tabular-nums"
-            }
-          >
-            {length} / {NOTE_MAX}
-          </span>
-          <Button
-            type="submit"
-            size={46}
-            loading={busy}
-            disabled={over || length === 0}
-            data-testid="application-note-add"
-          >
-            Add note
-          </Button>
-        </div>
+        {/* Disabled until hydrated (KI-137): text typed into the server HTML would be wiped by hydration. */}
+        <fieldset
+          disabled={!hydrated}
+          data-hydrating={hydrated ? undefined : ""}
+          className="contents"
+        >
+          <TextArea
+            label="Add a note"
+            rows={3}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setError(undefined);
+            }}
+            error={over ? `Notes can be up to ${String(NOTE_MAX)} characters.` : error}
+            errorKey={tries}
+            data-testid="application-note-input"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={
+                over ? "text-small text-danger tabular-nums" : "text-small text-ink-2 tabular-nums"
+              }
+            >
+              {length} / {NOTE_MAX}
+            </span>
+            <Button
+              type="submit"
+              size={46}
+              loading={busy}
+              disabled={over || length === 0}
+              data-testid="application-note-add"
+            >
+              Add note
+            </Button>
+          </div>
+        </fieldset>
       </form>
     </SettingsCard>
   );
