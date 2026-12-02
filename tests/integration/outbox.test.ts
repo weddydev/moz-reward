@@ -8,6 +8,7 @@ import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { failedJobs, outbox } from "@/server/db/schema";
+import { JobDeferral } from "@/server/jobs/defer";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { closeQueues, dispatchJob, getQueue } from "@/server/jobs/queues";
 import { defineJob, jobDef } from "@/server/jobs/registry";
@@ -48,6 +49,8 @@ if (!lockoutDef) throw new Error("email:staff-lockout is not registered");
 let delivered: string[] = [];
 /** Outbox ids whose handler fails for good (UnrecoverableError → dead letter at once). */
 let poisoned = new Set<string>();
+/** Outbox ids whose handler parks itself once (P2-11 JobDeferral), until this time. */
+let deferOnce = new Map<string, Date>();
 const open: { close: () => Promise<void> }[] = [];
 
 /** A worker on the email queue whose handler records the delivery instead of sending mail. */
@@ -58,6 +61,11 @@ function countingWorker(): void {
           def: lockoutDef as NonNullable<typeof lockoutDef>,
           handler: async (_payload, job) => {
             if (poisoned.has(job.id ?? "")) throw new UnrecoverableError("poison payload");
+            const until = deferOnce.get(job.id ?? "");
+            if (until) {
+              deferOnce.delete(job.id ?? "");
+              throw new JobDeferral(until, "test: over budget");
+            }
             delivered.push(job.id ?? "?");
           },
         }
@@ -94,6 +102,7 @@ const drained = async (): Promise<boolean> => {
 beforeEach(async () => {
   delivered = [];
   poisoned = new Set();
+  deferOnce = new Map();
   await db().delete(outbox);
   await getQueue(QUEUE).obliterate({ force: true });
   vi.mocked(opsAlert).mockClear();
@@ -512,5 +521,51 @@ describe("[P0-18] review fixes: lost jobs, dead letters, unknown job names", () 
       .from(failedJobs)
       .where(eq(failedJobs.jobId, stale.id ?? ""));
     expect(dead?.error).toMatch(/No handler/);
+  });
+});
+
+describe("[P2-11] a job that defers itself (email over the day's budget)", () => {
+  const ageDispatch = (id: string, sec: number) =>
+    db()
+      .update(outbox)
+      .set({ dispatchedAt: sql`now() - make_interval(secs => ${sec})` })
+      .where(eq(outbox.id, id));
+
+  it("is parked (same job, no attempt used), left alone by the lost-job sweep, and runs at its time", async () => {
+    const id = await write("0190a0b0-0000-7000-8000-0000000000a1");
+    const until = new Date(Date.now() + 60 * 60_000);
+    deferOnce.set(id, until);
+    countingWorker();
+    await relayOnce();
+    await waitFor(async () => (await row(id))?.deferredUntil != null);
+    const parked = await getQueue(QUEUE).getJob(id);
+    await waitFor(async () => (await parked?.getState()) === "delayed");
+    expect((await getQueue(QUEUE).getJob(id))?.attemptsMade).toBe(0);
+    expect((await row(id))?.deferredUntil?.getTime()).toBe(until.getTime());
+    expect(delivered).toEqual([]);
+    // Dispatched long ago but parked until later: not lost, no alert, no failed_jobs row.
+    await ageDispatch(id, LOST_AFTER_SEC + 3_600);
+    expect((await sweepOutbox()).redispatched).toBe(0);
+    expect(vi.mocked(opsAlert)).not.toHaveBeenCalledWith("outbox.lost", expect.anything());
+    expect(await db().select().from(failedJobs).where(eq(failedJobs.jobId, id))).toEqual([]);
+    // Its time comes (promoted here instead of waiting an hour): it runs once and completes the row.
+    await (await getQueue(QUEUE).getJob(id))?.promote();
+    await waitFor(async () => (await row(id))?.completedAt != null);
+    expect(delivered).toEqual([id]);
+  });
+
+  it("a parked job whose time (plus the window) has passed and that vanished is re-dispatched", async () => {
+    const id = await write("0190a0b0-0000-7000-8000-0000000000a2");
+    await relayOnce();
+    await getQueue(QUEUE).remove(id); // lost from redis-queue while parked
+    await ageDispatch(id, LOST_AFTER_SEC + 7_200);
+    await db()
+      .update(outbox)
+      .set({ deferredUntil: sql`now() - make_interval(secs => ${LOST_AFTER_SEC + 60})` })
+      .where(eq(outbox.id, id));
+    expect((await sweepOutbox()).redispatched).toBe(1);
+    countingWorker();
+    await waitFor(async () => (await row(id))?.completedAt != null);
+    expect(delivered).toEqual([id]);
   });
 });

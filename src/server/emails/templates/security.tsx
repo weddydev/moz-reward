@@ -1,0 +1,138 @@
+import "server-only";
+import { z } from "zod";
+import { formatDate, formatTime } from "@/lib/format-date";
+import { defineEmailTemplate, link, name } from "../define";
+import { Cta, Para, Rule } from "../layout";
+import { LOCKOUT_REASONS, type LockoutReason } from "../lockout-reasons";
+
+/** Sign-in and account-security mail: the `critical` budget class, never dropped or delayed. */
+
+const MAGIC_LINK_EXPIRY = "15 minutes";
+
+/** Customer sign-in link (P0-06). The link carries a sign-in token: never log the rendered output. */
+export const magicLink = defineEmailTemplate({
+  kind: "transactional",
+  budget: "sign_in_link",
+  personal: [],
+  props: z.object({ url: link }).strict(),
+  subject: () => "Your Moz Rewards sign-in link",
+  preview: () =>
+    `Your sign-in link for Moz Rewards. It works once and expires in ${MAGIC_LINK_EXPIRY}.`,
+  heading: () => "Sign in to Moz Rewards",
+  reason: "You asked to sign in to Moz Rewards.",
+  Content: (p) => (
+    <>
+      <Para>
+        Tap the button to sign in. The link works once and expires in {MAGIC_LINK_EXPIRY}.
+      </Para>
+      <Cta href={p.url} label="Sign in" />
+      <Rule />
+      <Para small>
+        If you didn&apos;t ask for this, you can ignore this email. Nobody can sign in without the
+        link.
+      </Para>
+    </>
+  ),
+});
+
+/** Staff/admin lockout notice (P0-06, P0-19; SECURITY §2): reasons in lockout-reasons.ts. */
+
+const LOCKOUT: Record<
+  LockoutReason,
+  { subject: string; preview: string; heading: string; lines: readonly string[] }
+> = {
+  password: {
+    subject: "Several wrong passwords were tried on your Moz Rewards staff account",
+    preview: "Your next sign-in will ask for a quick security check.",
+    heading: "Several wrong passwords were tried",
+    lines: [
+      "Someone entered the wrong password for your staff account several times. Your next sign-in will ask for a quick security check, and the device that kept trying is paused for a while.",
+      "If that was you, complete the check when you next sign in.",
+      "If it wasn't you, your account is still protected by two-step verification. Change your password when you next sign in, and let your shop owner know.",
+    ],
+  },
+  "second-factor": {
+    subject: "Several wrong codes were tried on your Moz Rewards staff account",
+    preview: "Code entry is paused for a few minutes.",
+    heading: "Several wrong codes were tried",
+    lines: [
+      "Someone entered your password correctly, then the wrong two-step verification code several times, so we've paused code entry for a few minutes.",
+      "If that was you, check that your phone sets its time automatically, wait a few minutes and try again.",
+      "If it wasn't you, someone may know your password. Change it as soon as you can and let your shop owner know.",
+    ],
+  },
+};
+
+export const staffLockout = defineEmailTemplate({
+  kind: "transactional",
+  budget: "security_notice",
+  personal: [],
+  props: z.object({ reason: z.enum(LOCKOUT_REASONS) }).strict(),
+  subject: (p) => LOCKOUT[p.reason].subject,
+  preview: (p) => LOCKOUT[p.reason].preview,
+  heading: (p) => LOCKOUT[p.reason].heading,
+  reason: "This is a security notice about your Moz Rewards staff account.",
+  Content: (p) => (
+    <>
+      {LOCKOUT[p.reason].lines.map((line) => (
+        <Para key={line}>{line}</Para>
+      ))}
+    </>
+  ),
+});
+
+/**
+ * Sent when a staff invite gave an existing customer account a password (P2-04 design check HIGH 3): if it wasn't
+ * them, they know at once. No link and no token.
+ */
+export const staffPasswordAdded = defineEmailTemplate({
+  kind: "transactional",
+  budget: "security_notice",
+  personal: ["shopName"],
+  props: z.object({ shopName: name }).strict(),
+  subject: () => "A password was added to your Moz Rewards account",
+  preview: () => "Your account now signs in with a password and an authenticator app.",
+  heading: () => "A password was added to your Moz Rewards account",
+  reason: "This is a security notice about your Moz Rewards account.",
+  Content: (p) => (
+    <>
+      <Para>
+        You accepted an invite to join {p.shopName}, so your account now signs in with a password
+        and an authenticator app.
+      </Para>
+      <Para small>
+        If this wasn&apos;t you, reply to this email straight away so we can lock the account.
+      </Para>
+    </>
+  ),
+});
+
+/**
+ * Account recovery (PRODUCT §16, P2-13): sent to the OLD address when two admins approved moving the account to
+ * a new one. The change waits 72 h; the link cancels it. The new address is never shown.
+ */
+export const accountRecoveryNotice = defineEmailTemplate({
+  kind: "transactional",
+  budget: "security_notice",
+  personal: [],
+  props: z.object({ cancelUrl: link, changesAt: z.coerce.date() }).strict(),
+  subject: () => "Your Moz Rewards account is moving to a new email address",
+  preview: (p) => `This happens on ${formatDate(p.changesAt)} unless you cancel it.`,
+  heading: () => "Your account is moving to a new email address",
+  reason: "This is a security notice about your Moz Rewards account.",
+  Content: (p) => (
+    <>
+      <Para>
+        Someone asked our support team to move your Moz Rewards account to a new email address, and
+        proved who they are. The change happens on {formatDate(p.changesAt)} at{" "}
+        {formatTime(p.changesAt)} UK time.
+      </Para>
+      <Para>If that was you, you don&apos;t need to do anything.</Para>
+      <Cta
+        href={p.cancelUrl}
+        label="It wasn't me: cancel the change"
+        note="If it wasn't you, cancel it before then. Or copy this link into your browser:"
+      />
+    </>
+  ),
+});

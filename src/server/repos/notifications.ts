@@ -1,10 +1,10 @@
 import "server-only";
-import { asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { memberships, notifications, shopStaff } from "@/server/db/schema";
+import { memberships, notifications, shops, shopStaff } from "@/server/db/schema";
 import type { NotificationCategory } from "@/server/db/schema/notifications";
-import { inShop, ownedBy, withScope } from "./_base";
+import { inShop, ownedBy, poolFor, withScope } from "./_base";
 
 /**
  * Notifications and the membership lookups realtime publishing checks targets with (P1-10). Inserts happen in
@@ -194,4 +194,63 @@ export async function notificationMonthsAhead(scope: SystemScope): Promise<numbe
     ahead = i;
   }
   return ahead;
+}
+
+/**
+ * P2-11 (C-89): the notification an `email:notification` job names, read by the email job (system scope): the
+ * row must be the job's own recipient's (id, created_at and user all match), else null.
+ */
+export async function notificationForEmail(
+  scope: SystemScope,
+  key: { id: string; userId: string; createdAt: Date },
+): Promise<Pick<NotificationRow, "type" | "shopId" | "payload"> | null> {
+  const [row] = await poolFor(scope)
+    .select({
+      type: notifications.type,
+      shopId: notifications.shopId,
+      payload: notifications.payload,
+    })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.id, key.id),
+        eq(notifications.createdAt, key.createdAt),
+        eq(notifications.userId, key.userId),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * P2-11 (C-89): is the user, right now, in this shop's audience: an active owner (`shop_owners`) or any active
+ * staff member (`shop_team`)? The email job asks before it reads any address.
+ */
+export async function inShopEmailAudience(
+  scope: SystemScope,
+  input: { userId: string; shopId: string; audience: "shop_owners" | "shop_team" },
+): Promise<boolean> {
+  const [row] = await poolFor(scope)
+    .select({ userId: shopStaff.userId })
+    .from(shopStaff)
+    .where(
+      and(
+        eq(shopStaff.shopId, input.shopId),
+        eq(shopStaff.userId, input.userId),
+        eq(shopStaff.active, true),
+        ...(input.audience === "shop_owners" ? [eq(shopStaff.role, "owner")] : []),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+/** P2-11: a shop's display name for an email the system sends about it (system scope). */
+export async function shopNameForEmail(scope: SystemScope, shopId: string): Promise<string | null> {
+  const [row] = await poolFor(scope)
+    .select({ name: shops.name })
+    .from(shops)
+    .where(eq(shops.id, shopId as typeof shops.$inferSelect.id))
+    .limit(1);
+  return row?.name ?? null;
 }

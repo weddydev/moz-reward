@@ -1,0 +1,19 @@
+Subject: Your Moz Rewards sign-in link
+
+MOZ REWARDS
+
+
+Sign in to Moz Rewards
+
+Tap the button to sign in. The link works once and expires in 15 minutes.
+
+Sign in http://localhost:3000/api/auth/magic-link/verify?token=sample-token
+
+Or copy this link into your browser:
+http://localhost:3000/api/auth/magic-link/verify?token=sample-token
+
+----------------------------------------
+
+If you didn't ask for this, you can ignore this email. Nobody can sign in without the link.
+
+You asked to sign in to Moz Rewards. Moz Rewards, United Kingdom · localhost:3000 http://localhost:3000

@@ -31,6 +31,11 @@ export const outbox = pgTable(
     /** Set when the job exhausted its retries (dead-lettered): out of replay and the stale checks, pruned. */
     failedAt: tz(),
     /**
+     * P2-11: the job parked itself until then on purpose (an email over the day's budget waits for the next UK
+     * day): the lost-job sweep leaves the row alone until this time plus its usual window.
+     */
+    deferredUntil: tz(),
+    /**
      * The scope that wrote the row (P0-20, C-30): RLS checks on INSERT that it matches the writer's settings,
      * and the worker rebuilds it for tenant jobs, so a handler runs under the same tenant walls as the request.
      */

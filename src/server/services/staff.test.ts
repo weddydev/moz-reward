@@ -20,7 +20,9 @@ const repos = vi.hoisted(() => ({
   teamMemberByEmail: vi.fn(),
   updateTeamMember: vi.fn(),
 }));
-const sendEmail = vi.hoisted(() => vi.fn());
+const sendTemplate = vi.hoisted(() => vi.fn());
+const sendTemplateFromJob = vi.hoisted(() => vi.fn());
+const writeOutbox = vi.hoisted(() => vi.fn());
 const logError = vi.hoisted(() => vi.fn());
 
 vi.mock("@/server/repos/staff", () => repos);
@@ -31,16 +33,20 @@ vi.mock("@/server/repos/approvals", () => ({ readAwardCap: () => Promise.resolve
 vi.mock("@/server/security/email-key", () => ({ emailKey: (email: string) => email }));
 vi.mock("@/server/security/rate-limit", () => ({ limitOrThrow: () => Promise.resolve() }));
 vi.mock("@/server/auth/step-up", () => ({ consumeStepUp: () => Promise.resolve(true) }));
-vi.mock("@/server/integrations/email", () => ({ sendEmail }));
-vi.mock("@/server/emails/StaffInviteEmail", () => ({
-  renderStaffInviteEmail: () => Promise.resolve({ subject: "s", html: "h", text: "t" }),
-}));
+vi.mock("@/server/emails/send", () => ({ sendTemplate, sendTemplateFromJob }));
+vi.mock("@/server/jobs/outbox", () => ({ writeOutbox }));
 vi.mock("@/server/env", () => ({ env: () => ({ APP_URL: "https://moz.test" }) }));
-vi.mock("@/server/log", () => ({ log: () => ({ error: logError }) }));
+vi.mock("@/server/log", () => ({ log: () => ({ error: logError, info: vi.fn() }) }));
 vi.mock("./audit", () => ({ audit: () => Promise.resolve() }));
 
-const { changeStaffRole, deactivateStaffMember, inviteStaff, resendInvite, STAFF_MESSAGES } =
-  await import("./staff");
+const {
+  changeStaffRole,
+  deactivateStaffMember,
+  inviteStaff,
+  resendInvite,
+  sendQueuedInvite,
+  STAFF_MESSAGES,
+} = await import("./staff");
 
 const owner = mintShopScope({ userId: "u-owner", shopId: "shop-1", role: "owner" });
 const member = { id: "st-1", userId: "u-staff", role: "staff", active: true, perAwardLimit: 100 };
@@ -86,7 +92,9 @@ const newInvite = () =>
 
 beforeEach(() => {
   for (const fn of Object.values(repos)) fn.mockReset();
-  sendEmail.mockReset();
+  sendTemplate.mockReset().mockResolvedValue({ status: "sent", via: "smtp" });
+  sendTemplateFromJob.mockReset().mockResolvedValue({ status: "sent", via: "smtp" });
+  writeOutbox.mockReset().mockResolvedValue("outbox-1");
   logError.mockReset();
   repos.lockTeamMember.mockResolvedValue(member);
   repos.readInviteSender.mockResolvedValue({
@@ -147,7 +155,7 @@ describe("[P2-04] staff services: database walls in the owner's words", () => {
     const other = new Error("disk full");
     repos.insertInvite.mockRejectedValueOnce(other);
     await expect(newInvite()).rejects.toBe(other);
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendTemplate).not.toHaveBeenCalled();
   });
 
   it("a re-send that loses the race to a revoke or an accept is NOT_FOUND, and no email goes out", async () => {
@@ -156,7 +164,7 @@ describe("[P2-04] staff services: database walls in the owner's words", () => {
     expect(
       (await failure(() => resendInvite(owner, { inviteId: "inv-1", ip: "local" }))).code,
     ).toBe("NOT_FOUND");
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendTemplate).not.toHaveBeenCalled();
   });
 });
 
@@ -165,22 +173,80 @@ describe("[P2-04] staff services: a failed invite email", () => {
     repos.teamMemberByEmail.mockResolvedValue(null);
     repos.lockOpenInviteFor.mockResolvedValue(null);
     repos.insertInvite.mockResolvedValue(inviteRow);
-    sendEmail.mockRejectedValueOnce(
+    sendTemplate.mockRejectedValueOnce(
       Object.assign(new TypeError("provider said no"), { status: 503 }),
     );
-    expect(await newInvite()).toEqual({ inviteId: "inv-1", emailSent: false });
+    expect(await newInvite()).toEqual({ inviteId: "inv-1", emailSent: false, emailQueued: false });
     expect(repos.insertInvite.mock.calls[0]?.[1]).toMatchObject({ email: "nia@example.test" });
     expect(logError).toHaveBeenLastCalledWith(
       { shopId: "shop-1", errName: "TypeError", status: 503 },
       "staff invite email not sent",
     );
     // A thrown non-Error with no status: still logged, by kind only.
-    sendEmail.mockRejectedValueOnce("timeout");
-    expect(await newInvite()).toEqual({ inviteId: "inv-1", emailSent: false });
+    sendTemplate.mockRejectedValueOnce("timeout");
+    expect(await newInvite()).toEqual({ inviteId: "inv-1", emailSent: false, emailQueued: false });
     expect(logError).toHaveBeenLastCalledWith(
       { shopId: "shop-1", errName: "unknown" },
       "staff invite email not sent",
     );
     expect(JSON.stringify(logError.mock.calls)).not.toContain("token");
+  });
+});
+
+describe("[P2-11] staff invites over today's email budget (C-121)", () => {
+  it("the invite mail uses the staff-invite template with the invite link, shop and inviter", async () => {
+    repos.teamMemberByEmail.mockResolvedValue(null);
+    repos.lockOpenInviteFor.mockResolvedValue(null);
+    repos.insertInvite.mockResolvedValue(inviteRow);
+    let props: unknown;
+    sendTemplate.mockImplementationOnce(
+      async (_id: string, _to: string, build: () => Promise<unknown>) => {
+        props = await build();
+        return { status: "sent", via: "smtp" };
+      },
+    );
+    expect(await newInvite()).toEqual({ inviteId: "inv-1", emailSent: true, emailQueued: false });
+    expect(sendTemplate.mock.calls[0]?.slice(0, 2)).toEqual(["staff-invite", "nia@example.test"]);
+    expect(props).toMatchObject({ role: "staff" });
+    expect((props as { url: string }).url).toMatch(/^https:\/\/moz\.test\/staff\/invite\?token=/);
+  });
+
+  it("deferred → the invite is saved and an email:staff-invite job (invite id only) is queued", async () => {
+    repos.teamMemberByEmail.mockResolvedValue(null);
+    repos.lockOpenInviteFor.mockResolvedValue(null);
+    repos.insertInvite.mockResolvedValue(inviteRow);
+    sendTemplate.mockResolvedValueOnce({
+      status: "deferred",
+      until: new Date("2026-12-03T00:00:00Z"),
+    });
+    expect(await newInvite()).toEqual({ inviteId: "inv-1", emailSent: false, emailQueued: true });
+    expect(writeOutbox).toHaveBeenCalledWith(owner, {}, "email", "staff-invite", {
+      inviteId: "inv-1",
+    });
+    expect(JSON.stringify(writeOutbox.mock.calls)).not.toContain("token");
+  });
+
+  it("the queued job makes a fresh token, rotates the hash and sends; a closed invite sends nothing", async () => {
+    repos.readInvite.mockResolvedValue(inviteRow);
+    repos.rotateInviteToken.mockResolvedValue({ ...inviteRow, sendCount: 2 });
+    sendTemplateFromJob.mockImplementationOnce(
+      async (_id: string, _to: string, build: () => Promise<unknown>) => {
+        await build();
+        return { status: "sent", via: "smtp" };
+      },
+    );
+    await sendQueuedInvite(owner, "inv-1");
+    expect(sendTemplateFromJob.mock.calls[0]?.slice(0, 2)).toEqual([
+      "staff-invite",
+      "nia@example.test",
+    ]);
+    expect(repos.rotateInviteToken).toHaveBeenCalledOnce();
+
+    sendTemplateFromJob.mockClear();
+    repos.rotateInviteToken.mockClear();
+    repos.readInvite.mockResolvedValue({ ...inviteRow, revokedAt: new Date() });
+    await sendQueuedInvite(owner, "inv-1");
+    expect(sendTemplateFromJob).not.toHaveBeenCalled();
+    expect(repos.rotateInviteToken).not.toHaveBeenCalled();
   });
 });

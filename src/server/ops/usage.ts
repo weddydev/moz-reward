@@ -16,6 +16,9 @@ const DAY_TTL_SEC = 3 * 24 * 60 * 60;
 const MONTH_TTL_SEC = 40 * 24 * 60 * 60;
 
 const emailKey = (day: string): string => `${env().REDIS_KEY_PREFIX}usage:email:${day}`;
+/** P2-11: the weekly owner email's own count today (its ≤ 150/day pace, ARCHITECTURE §10). */
+const weeklyEmailKey = (day: string): string =>
+  `${env().REDIS_KEY_PREFIX}usage:email-weekly:${day}`;
 const sentryKey = (month: string): string => `${env().REDIS_KEY_PREFIX}usage:sentry:${month}`;
 const monthOf = (date: Date): string => londonDay(date).slice(0, 7);
 
@@ -32,6 +35,24 @@ function bump(key: string, ttlSec: number, redis: Redis): void {
 
 export function countEmailSent(now = new Date(), redis: Redis = limiterRedis()): void {
   bump(emailKey(londonDay(now)), DAY_TTL_SEC, redis);
+}
+
+/** P2-11: one weekly owner email sent today (on top of `countEmailSent`). */
+export function countWeeklyEmailSent(now = new Date(), redis: Redis = limiterRedis()): void {
+  bump(weeklyEmailKey(londonDay(now)), DAY_TTL_SEC, redis);
+}
+
+/**
+ * P2-11: today's counts (UK day) for the budget decision. Throws when Redis can't answer; the sender then
+ * fails open (a counter outage never blocks mail: the providers' own caps are the backstop).
+ */
+export async function readEmailCounts(
+  now = new Date(),
+  redis: Redis = limiterRedis(),
+): Promise<{ sentToday: number; weeklyToday: number }> {
+  const day = londonDay(now);
+  const [sent, weekly] = await redis.mget(emailKey(day), weeklyEmailKey(day));
+  return { sentToday: Number(sent ?? 0), weeklyToday: Number(weekly ?? 0) };
 }
 
 export function countSentryEvent(now = new Date(), redis: Redis = limiterRedis()): void {

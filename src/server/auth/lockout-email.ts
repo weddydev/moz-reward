@@ -1,8 +1,8 @@
 import "server-only";
 import { londonDay } from "@/lib/format-date";
 import { systemScope } from "@/server/authz/scope";
-import { type LockoutReason, renderStaffLockoutEmail } from "@/server/emails/StaffLockoutEmail";
-import { sendEmail } from "@/server/integrations/email";
+import type { LockoutReason } from "@/server/emails/lockout-reasons";
+import { sendTemplateFromJob } from "@/server/emails/send";
 import { log } from "@/server/log";
 import { lockoutEmailAllowed } from "@/server/ops/alerts";
 import { userEmailById } from "@/server/repos/users";
@@ -34,5 +34,5 @@ export async function sendStaffLockoutEmail(userId: string, reason: LockoutReaso
     log().warn({ job: "email:staff-lockout", userId }, "lockout email skipped: daily cap reached");
     return;
   }
-  await sendEmail({ kind: "staff-lockout", to: email, ...(await renderStaffLockoutEmail(reason)) });
+  await sendTemplateFromJob("staff-lockout", email, { reason });
 }

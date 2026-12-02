@@ -4,10 +4,10 @@ import { inviteUrl } from "@/lib/staff-invite";
 import { consumeStepUp } from "@/server/auth/step-up";
 import type { ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { renderStaffInviteEmail } from "@/server/emails/StaffInviteEmail";
+import { sendTemplate, sendTemplateFromJob } from "@/server/emails/send";
 import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
-import { sendEmail } from "@/server/integrations/email";
+import { writeOutbox } from "@/server/jobs/outbox";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
 import { readAwardCap } from "@/server/repos/approvals";
@@ -149,7 +149,11 @@ export async function readStaffPage(scope: ShopScope, now = new Date()): Promise
 
 // ── Invites ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type InviteResult = { inviteId: string; emailSent: boolean };
+/**
+ * `emailSent`: the invite mail went now. `emailQueued`: today's email budget is used up (P2-11), so it goes out
+ * after midnight UK by itself (a fresh link is made then); the owner doesn't need to resend.
+ */
+export type InviteResult = { inviteId: string; emailSent: boolean; emailQueued: boolean };
 
 async function inviteLimits(scope: ShopScope, email: string): Promise<void> {
   await limitOrThrow({
@@ -166,24 +170,32 @@ async function inviteLimits(scope: ShopScope, email: string): Promise<void> {
 
 /**
  * Sends the invite email with the raw token, which exists only here and in the email (design check Q3). A failed
- * send is logged without the body or the link; the owner sees it and can re-send.
+ * send is logged without the body or the link; the owner sees it and can re-send. Over today's email budget
+ * (P2-11) the mail is queued instead: an `email:staff-invite` job with the invite id only, which makes a fresh
+ * token when it sends (so no token waits in Redis or the outbox).
  */
 async function deliverInvite(
   scope: ShopScope,
-  to: string,
-  role: ShopRole,
+  invite: { id: string; email: string; role: ShopRole },
   token: string,
-): Promise<boolean> {
+): Promise<Pick<InviteResult, "emailSent" | "emailQueued">> {
   try {
-    const sender = await readInviteSender(scope);
-    const message = await renderStaffInviteEmail({
-      url: inviteUrl(env().APP_URL, token),
-      shopName: sender.shopName,
-      inviterName: sender.inviterName,
-      role,
+    const outcome = await sendTemplate("staff-invite", invite.email, async () => {
+      const sender = await readInviteSender(scope);
+      return {
+        url: inviteUrl(env().APP_URL, token),
+        shopName: sender.shopName,
+        inviterName: sender.inviterName,
+        role: invite.role,
+      };
     });
-    await sendEmail({ kind: "staff-invite", to, ...message });
-    return true;
+    if (outcome.status === "deferred") {
+      await transaction(scope, (tx) =>
+        writeOutbox(scope, tx, "email", "staff-invite", { inviteId: invite.id }),
+      );
+      return { emailSent: false, emailQueued: true };
+    }
+    return { emailSent: outcome.status === "sent", emailQueued: false };
   } catch (err) {
     const status = (err as { status?: unknown }).status;
     log().error(
@@ -194,8 +206,45 @@ async function deliverInvite(
       },
       "staff invite email not sent",
     );
-    return false;
+    return { emailSent: false, emailQueued: false };
   }
+}
+
+/**
+ * Job `email:staff-invite` (P2-11): an invite whose mail was over the day's budget. Runs as the owner who invited
+ * (the outbox row's scope, RLS). Still open → a fresh token (the old one was never mailed), then the mail; over
+ * the budget again → parked to the next UK day. Accepted, revoked or gone → nothing to send.
+ */
+export async function sendQueuedInvite(scope: ShopScope, inviteId: string): Promise<void> {
+  const existing = await readInvite(scope, inviteId);
+  if (!existing || existing.acceptedAt || existing.revokedAt) {
+    log().info({ shopId: scope.shopId, inviteId }, "queued staff invite skipped: no longer open");
+    return;
+  }
+  await sendTemplateFromJob("staff-invite", existing.email, async () => {
+    const { token, hash } = newInviteToken();
+    const row = await transaction(scope, async (tx) => {
+      const rotated = await rotateInviteToken(scope, inviteId, hash, tx);
+      if (rotated) {
+        await audit(tx, {
+          actor: scope,
+          action: "staff.invite_sent_later",
+          entity: "staff_invite",
+          entityId: rotated.id,
+          meta: { sendCount: rotated.sendCount },
+        });
+      }
+      return rotated;
+    });
+    if (!row) throw new AppError("NOT_FOUND"); // closed in between: the job's retry finds it closed and stops
+    const sender = await readInviteSender(scope);
+    return {
+      url: inviteUrl(env().APP_URL, token),
+      shopName: sender.shopName,
+      inviterName: sender.inviterName,
+      role: row.role,
+    };
+  });
 }
 
 export async function inviteStaff(
@@ -268,8 +317,7 @@ export async function inviteStaff(
     }
     throw err;
   }
-  const emailSent = await deliverInvite(scope, email, invite.role, token);
-  return { inviteId: invite.id, emailSent };
+  return { inviteId: invite.id, ...(await deliverInvite(scope, invite, token)) };
 }
 
 export async function resendInvite(
@@ -294,8 +342,7 @@ export async function resendInvite(
     });
     return row;
   });
-  const emailSent = await deliverInvite(scope, invite.email, invite.role, token);
-  return { inviteId: invite.id, emailSent };
+  return { inviteId: invite.id, ...(await deliverInvite(scope, invite, token)) };
 }
 
 export async function revokeInvite(

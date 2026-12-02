@@ -156,7 +156,7 @@ const reasonOf = (err: unknown): string =>
  * Primary, then the secondary when the primary fails for any reason (error status incl. its quota's 429,
  * timeout, network): ARCHITECTURE §2/§10, P0-19. Both failing throws an EmailProviderError naming each
  * provider's reason only. Logs carry the kind and reasons, never the address or body. The daily budget and
- * drop order are P2-11's.
+ * drop order are applied before this, by src/server/emails/send.ts (P2-11).
  */
 export function createEmailSender(primary: Named, fallback?: Named): EmailSender {
   return async (message) => {
@@ -206,10 +206,15 @@ function sender(): EmailSender {
   return shared;
 }
 
-export async function sendEmail(message: EmailMessage): Promise<void> {
-  await sender()(message);
-  // P0-13: today's sends vs the providers' combined cap (70% alert, System page).
+/**
+ * Hands one message to the providers (primary, then fallback) and counts it. Only the email sender
+ * (src/server/emails/send.ts) and `pnpm test:live` call this (eslint): every app email is a registry template.
+ */
+export async function sendEmail(message: EmailMessage): Promise<{ via: EmailProviderName }> {
+  const sent = await sender()(message);
+  // P0-13: today's sends vs the providers' combined cap (70% alert, System page; P2-11 budget).
   countEmailSent();
+  return sent;
 }
 
 /** One named provider with the configured key, for `pnpm test:live` (each provider proved on its own). */

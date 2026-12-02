@@ -1,0 +1,169 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createEmailSender,
+  type EmailMessage,
+  EmailProviderError,
+} from "@/server/integrations/email";
+import { JobDeferral } from "@/server/jobs/defer";
+import { emailSamples } from "./samples";
+import { sendTemplate, sendTemplateFromJob } from "./send";
+
+const APP = "http://localhost:3000";
+const NOW = new Date("2026-12-02T10:00:00Z");
+const samples = emailSamples(APP);
+
+function harness(sentToday: number, weeklyToday = 0) {
+  const sent: EmailMessage[] = [];
+  const deps = {
+    now: NOW,
+    cap: 400,
+    appUrl: APP,
+    counts: () => Promise.resolve({ sentToday, weeklyToday }),
+    deliver: (m: EmailMessage) => {
+      sent.push(m);
+      return Promise.resolve({ via: "resend" as const });
+    },
+  };
+  return { sent, deps };
+}
+
+describe("[P2-11] sendTemplate applies the budget before anything is rendered or sent", () => {
+  it.each([
+    // [template, sent today, expected]: each threshold from both sides (DECISIONS 2 Dec)
+    ["plan-reminder", 319, "sent"],
+    ["plan-reminder", 320, "dropped"],
+    ["application-received", 359, "sent"],
+    ["application-received", 360, "deferred"],
+    ["staff-invite", 360, "deferred"],
+    ["data-export-ready", 360, "deferred"],
+    ["invoice-issued", 401, "deferred"],
+    ["magic-link", 400, "sent"],
+    ["staff-lockout", 10_000, "sent"],
+    ["account-recovery-notice", 10_000, "sent"],
+    ["ops-alert", 10_000, "sent"],
+  ] as const)("%s at %i sent today → %s", async (id, count, expected) => {
+    const { sent, deps } = harness(count);
+    const out = await sendTemplate(id, "someone@example.test", samples[id] as never, deps);
+    expect(out.status).toBe(expected);
+    expect(sent).toHaveLength(expected === "sent" ? 1 : 0);
+  });
+
+  it("a deferred mail waits for 00:00 UK the next day", async () => {
+    const { deps } = harness(360);
+    const out = await sendTemplate(
+      "deletion-confirmed",
+      "x@example.test",
+      samples["deletion-confirmed"],
+      deps,
+    );
+    expect(out).toEqual({ status: "deferred", until: new Date("2026-12-03T00:00:00Z") });
+  });
+
+  it("props given as a function are not built when the mail won't go (no token minted)", async () => {
+    const build = vi.fn(() => Promise.resolve(samples["staff-invite"]));
+    const { deps } = harness(360);
+    expect((await sendTemplate("staff-invite", "x@example.test", build, deps)).status).toBe(
+      "deferred",
+    );
+    expect(build).not.toHaveBeenCalled();
+    const ok = harness(0);
+    expect((await sendTemplate("staff-invite", "x@example.test", build, ok.deps)).status).toBe(
+      "sent",
+    );
+    expect(build).toHaveBeenCalledOnce();
+  });
+
+  it("an unreadable counter fails open: the mail is sent", async () => {
+    const { sent, deps } = harness(0);
+    deps.counts = () => Promise.reject(new Error("redis down"));
+    const out = await sendTemplate(
+      "plan-reminder",
+      "x@example.test",
+      samples["plan-reminder"],
+      deps,
+    );
+    expect(out.status).toBe("sent");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("the message carries the template id as its kind, the rendered parts and the recipient", async () => {
+    const { sent, deps } = harness(0);
+    await sendTemplate("staff-invite", "new.staff@example.test", samples["staff-invite"], deps);
+    expect(sent[0]).toMatchObject({
+      kind: "staff-invite",
+      to: "new.staff@example.test",
+      subject: "You're invited to join The Copper Kettle on Moz Rewards",
+    });
+    expect(sent[0]?.html).toContain("Accept the invite");
+    expect(sent[0]?.text).toContain(`${APP}/staff/invite?token=sample-token`);
+  });
+});
+
+describe("[P2-11] from a job: a deferred mail parks the job (never dropped)", () => {
+  it("throws JobDeferral for the next UK day (+ up to 5 min spread)", async () => {
+    const { deps } = harness(360);
+    const err = await sendTemplateFromJob(
+      "application-received",
+      "x@example.test",
+      samples["application-received"],
+      deps,
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(JobDeferral);
+    const until = (err as JobDeferral).until.getTime();
+    expect(until).toBeGreaterThanOrEqual(Date.parse("2026-12-03T00:00:00Z"));
+    expect(until).toBeLessThan(Date.parse("2026-12-03T00:05:00Z"));
+  });
+
+  it("a dropped reminder is reported, not thrown (nothing to retry)", async () => {
+    const { deps } = harness(320);
+    await expect(
+      sendTemplateFromJob("plan-reminder", "x@example.test", samples["plan-reminder"], deps),
+    ).resolves.toEqual({ status: "dropped" });
+  });
+});
+
+describe("[P2-11] provider failover with both providers mocked", () => {
+  const provider = (fail?: string) => {
+    const got: EmailMessage[] = [];
+    return {
+      got,
+      provider: {
+        send: (m: EmailMessage) => {
+          got.push(m);
+          return fail ? Promise.reject(new EmailProviderError("resend", fail)) : Promise.resolve();
+        },
+      },
+    };
+  };
+
+  it("the primary answering 429 → the same rendered mail goes via the secondary", async () => {
+    const primary = provider("http-429");
+    const fallback = provider();
+    const deliver = createEmailSender(
+      { name: "resend", provider: primary.provider },
+      { name: "brevo", provider: fallback.provider },
+    );
+    const { deps } = harness(0);
+    const out = await sendTemplate("magic-link", "x@example.test", samples["magic-link"], {
+      ...deps,
+      deliver,
+    });
+    expect(out).toEqual({ status: "sent", via: "brevo" });
+    expect(fallback.got).toEqual(primary.got);
+    expect(fallback.got[0]?.subject).toBe("Your Moz Rewards sign-in link");
+  });
+
+  it("both failing throws (a job then retries with backoff and dead-letters with an alert)", async () => {
+    const deliver = createEmailSender(
+      { name: "resend", provider: provider("http-500").provider },
+      { name: "brevo", provider: provider("timeout").provider },
+    );
+    const { deps } = harness(0);
+    await expect(
+      sendTemplateFromJob("invoice-issued", "x@example.test", samples["invoice-issued"], {
+        ...deps,
+        deliver,
+      }),
+    ).rejects.toBeInstanceOf(EmailProviderError);
+  });
+});

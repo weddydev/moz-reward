@@ -40,6 +40,7 @@
     "db:reset": "tsx src/server/db/reset.ts && pnpm db:seed",
     "backup:verify": "tsx scripts/backup-verify.ts",
     "demo:credentials": "tsx --conditions=react-server scripts/demo-credentials.ts",
+    "email:preview": "tsx --import ./scripts/server-only-hook.mjs scripts/email-preview.ts",
     "demo:signin-check": "tsx --conditions=react-server scripts/demo-signin-check.ts",
     "db:studio": "drizzle-kit studio",
     "setup:env": "tsx scripts/setup-env.ts",

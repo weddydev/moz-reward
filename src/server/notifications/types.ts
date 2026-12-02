@@ -3,44 +3,45 @@ import { z } from "zod";
 import { REVERSAL_REASONS } from "@/server/db/schema/ledger";
 import type { NotificationCategory } from "@/server/db/schema/notifications";
 import { REJECT_REASONS } from "@/server/db/schema/requests";
+import { EMAIL_TEMPLATE_IDS, type EmailTemplateId } from "@/server/emails/ids";
 
 /**
  * Notification types (P1-10). Each type fixes its category, its channels and its payload schema (ids, dates and
  * enums only: a strict object, so personal data can't ride along). Later tasks add their types here; P3-07 adds
  * push, preferences and the inbox behind the same `notify()` interface.
  *
- * Email is only for the events on the email budget list (ARCHITECTURE §10): a type can name email only with one
- * of these budget kinds, and `defineNotificationType` refuses anything else at start-up. Every P1 customer event
- * (request expired, reversal, expiry warnings, programme change) is in-app only. Marketing notifications are
- * refused until the consent gate exists (P3-07, COMPLIANCE §3).
+ * Email (P2-11): a type may name one registry template (src/server/emails; every template is on the email budget
+ * list, ARCHITECTURE §10) and the audience its recipient must still belong to when the mail goes: the email job
+ * re-checks that link to the payload's shop before it reads any address (C-89: the recipient id may come from a
+ * tenant producer). Every P1 customer event (request expired, reversal, expiry warnings, programme change) is
+ * in-app only. Marketing notifications are refused until the consent gate exists (P3-07, COMPLIANCE §3).
  */
-export const EMAIL_BUDGET = [
-  "sign_in_link",
-  "staff_invite",
-  "plan_reminder",
-  "data_request",
-  "weekly_owner_email",
-  "security_notice",
-] as const;
-export type EmailBudgetKind = (typeof EMAIL_BUDGET)[number];
+export const EMAIL_AUDIENCES = ["shop_owners", "shop_team"] as const;
+export type EmailAudience = (typeof EMAIL_AUDIENCES)[number];
+export type NotificationEmail = { template: EmailTemplateId; audience: EmailAudience };
 
 export type NotificationTypeDef<S extends z.ZodType = z.ZodType> = {
   category: NotificationCategory;
-  /** The budget-list entry this type's email counts against, or null for in-app only. */
-  email: EmailBudgetKind | null;
+  /** The email template and its audience, or null for in-app only. */
+  email: NotificationEmail | null;
   payload: S;
 };
 
 export function defineNotificationType<S extends z.ZodType>(def: {
   category: NotificationCategory;
-  email?: EmailBudgetKind | null;
+  email?: NotificationEmail | null;
   payload: S;
 }): NotificationTypeDef<S> {
   const email = def.email ?? null;
-  if (email !== null && !(EMAIL_BUDGET as readonly string[]).includes(email)) {
-    throw new Error(
-      `Notification email "${email}" is not on the email budget list (ARCHITECTURE §10)`,
-    );
+  if (email !== null) {
+    if (!(EMAIL_TEMPLATE_IDS as readonly string[]).includes(email.template)) {
+      throw new Error(
+        `Notification email "${email.template}" is not a template on the email budget list (ARCHITECTURE §10)`,
+      );
+    }
+    if (!(EMAIL_AUDIENCES as readonly string[]).includes(email.audience)) {
+      throw new Error(`Notification email audience "${email.audience}" is unknown`);
+    }
   }
   if (def.category === "marketing") {
     throw new Error(
@@ -137,6 +138,21 @@ export const NOTIFICATION_TYPES = {
   redeem_codes_paused: defineNotificationType({
     category: "transactional",
     payload: z.object({ shopId: id, until: z.iso.datetime() }).strict(),
+  }),
+  /**
+   * PRODUCT §15 / P2-10: to the shop's owners, the plan ends on `expiresOn` (14, 7 and 1 day before, each once):
+   * in-app + the "plan-reminder" email (shed first near the email cap; the dashboard banner still shows).
+   */
+  plan_reminder: defineNotificationType({
+    category: "transactional",
+    email: { template: "plan-reminder", audience: "shop_owners" },
+    payload: z
+      .object({
+        shopId: id,
+        expiresOn: z.iso.date(),
+        daysBefore: z.union([z.literal(14), z.literal(7), z.literal(1)]),
+      })
+      .strict(),
   }),
 } as const satisfies Record<string, NotificationTypeDef>;
 

@@ -1,7 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import { renderMagicLinkEmail } from "@/server/emails/MagicLinkEmail";
-import { sendEmail } from "@/server/integrations/email";
+import { sendTemplate } from "@/server/emails/send";
 import { log } from "@/server/log";
 import { emailKey } from "@/server/security/email-key";
 import { ipLimit, limit, userKey } from "@/server/security/rate-limit";
@@ -86,7 +85,7 @@ async function deliver(email: string, url: string): Promise<void> {
   try {
     // Staff/admins never get email links (audit security #1); they sign in with password + 2FA.
     if (await isPrivilegedEmail(email)) return;
-    await sendEmail({ kind: "magic-link", to: email, ...(await renderMagicLinkEmail(url)) });
+    await sendTemplate("magic-link", email, { url });
   } catch (err) {
     log().error({ err }, "magic-link delivery failed");
   }

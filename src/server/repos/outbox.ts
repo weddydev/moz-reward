@@ -188,6 +188,18 @@ export async function markOutboxFailed(scope: SystemScope, id: string): Promise<
     .where(and(eq(outbox.id, id), isNull(outbox.completedAt)));
 }
 
+/** P2-11: the row's job parked itself until `until` (e.g. an email over the day's budget); see `lostOutbox`. */
+export async function markOutboxDeferred(
+  scope: SystemScope,
+  id: string,
+  until: Date,
+): Promise<void> {
+  await poolFor(scope)
+    .update(outbox)
+    .set({ deferredUntil: until })
+    .where(and(eq(outbox.id, id), isNull(outbox.completedAt)));
+}
+
 /**
  * Rows dispatched more than `olderThanSec` ago that never completed nor failed: their job is gone from
  * redis-queue (AOF loss, flush, lost host) or no worker knows its queue. Oldest first, at most `limit`.
@@ -212,6 +224,8 @@ export async function lostOutbox(
         isNull(outbox.completedAt),
         isNull(outbox.failedAt),
         lt(outbox.dispatchedAt, sql`now() - make_interval(secs => ${olderThanSec})`),
+        // A parked job is only lost once its own time plus the same window has passed (P2-11).
+        sql`(${outbox.deferredUntil} IS NULL OR ${outbox.deferredUntil} < now() - make_interval(secs => ${olderThanSec}))`,
       ),
     )
     .orderBy(asc(outbox.dispatchedAt), asc(outbox.id))

@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { TURNSTILE_REQUIRED_CODE } from "@/lib/turnstile";
 import { authScope } from "@/server/authz/scope";
 import { dbAs } from "@/server/db/client";
-import type { LockoutReason } from "@/server/emails/StaffLockoutEmail";
+import type { LockoutReason } from "@/server/emails/lockout-reasons";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";

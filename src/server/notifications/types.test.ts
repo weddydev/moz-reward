@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineNotificationType, EMAIL_BUDGET, NOTIFICATION_TYPES } from "./types";
+import { defineNotificationType, NOTIFICATION_TYPES } from "./types";
 
 describe("[P1-10] notification types", () => {
   it("every P1 type is transactional and in-app only (no email outside the budget list)", () => {
     for (const [name, def] of Object.entries(NOTIFICATION_TYPES)) {
+      if (name === "plan_reminder") continue; // P2-11: the one type with email, below
       expect({ name, category: def.category, email: def.email }).toEqual({
         name,
         category: "transactional",
@@ -13,23 +14,39 @@ describe("[P1-10] notification types", () => {
     }
   });
 
-  it("refuses an email channel that is not on the email budget list", () => {
+  it("[P2-11] refuses an email that is not a registry template, or an unknown audience", () => {
     expect(() =>
       defineNotificationType({
         category: "transactional",
-        // @ts-expect-error -- not a budget kind: refused by the type and at runtime
-        email: "points_credited",
+        // @ts-expect-error -- not a registry template: refused by the type and at runtime
+        email: { template: "points-credited", audience: "shop_owners" },
         payload: z.object({}),
       }),
     ).toThrow(/email budget/);
-    expect(
+    expect(() =>
       defineNotificationType({
         category: "transactional",
-        email: "security_notice",
+        // @ts-expect-error -- not an audience the email job can check
+        email: { template: "plan-reminder", audience: "anyone" },
         payload: z.object({}),
-      }).email,
-    ).toBe("security_notice");
-    expect(EMAIL_BUDGET).toContain("staff_invite");
+      }),
+    ).toThrow(/audience/);
+  });
+
+  it("[P2-11] plan reminders email the shop's owners with the plan-reminder template", () => {
+    expect(NOTIFICATION_TYPES.plan_reminder.email).toEqual({
+      template: "plan-reminder",
+      audience: "shop_owners",
+    });
+    const ok = {
+      shopId: "0190a8f0-0000-7000-8000-000000000001",
+      expiresOn: "2026-12-16",
+      daysBefore: 7,
+    };
+    expect(NOTIFICATION_TYPES.plan_reminder.payload.safeParse(ok).success).toBe(true);
+    expect(
+      NOTIFICATION_TYPES.plan_reminder.payload.safeParse({ ...ok, daysBefore: 3 }).success,
+    ).toBe(false);
   });
 
   it("refuses marketing until the consent gate exists (P3-07)", () => {

@@ -4,8 +4,14 @@ import { systemScope, type TenantScope, tenantScopeFromOutbox } from "@/server/a
 import { log as appLog } from "@/server/log";
 import { captureJobFailure } from "@/server/observability/sentry";
 import { recordFailedJob } from "@/server/repos/jobs";
-import { markOutboxCompleted, markOutboxFailed, outboxJobFacts } from "@/server/repos/outbox";
+import {
+  markOutboxCompleted,
+  markOutboxDeferred,
+  markOutboxFailed,
+  outboxJobFacts,
+} from "@/server/repos/outbox";
 import { bullPrefix, createRedis } from "./connection";
+import { JobDeferral } from "./defer";
 import { isEnvelope, openEnvelope } from "./envelope";
 import { HANDLERS } from "./handlers";
 import { createLogThrottle } from "./log-throttle";
@@ -143,11 +149,14 @@ export type OutboxBookkeeping = {
   /** Completion and originating scope of the row, or null when the row no longer exists. */
   facts: (id: string) => ReturnType<typeof outboxJobFacts>;
   markCompleted: (id: string) => Promise<void>;
+  /** P2-11: the job parked itself until then (JobDeferral). */
+  markDeferred: (id: string, until: Date) => Promise<void>;
 };
 
 const outboxBookkeeping: OutboxBookkeeping = {
   facts: (id) => outboxJobFacts(OUTBOX_SCOPE, id),
   markCompleted: (id) => markOutboxCompleted(OUTBOX_SCOPE, id),
+  markDeferred: (id, until) => markOutboxDeferred(OUTBOX_SCOPE, id, until),
 };
 
 type Entry = {
@@ -221,7 +230,23 @@ export function jobProcessor(
         );
       }
     }
-    const result = await entry.handler(opened.data, job, { scope });
+    let result: unknown;
+    try {
+      result = await entry.handler(opened.data, job, { scope });
+    } catch (err) {
+      if (!(err instanceof JobDeferral)) throw err;
+      // Waiting on purpose (P2-11): park the same job (no attempt used) and keep the sweep off its row.
+      if (outboxId) await outboxRows.markDeferred(outboxId, err.until);
+      log("job.deferred", {
+        queue,
+        job: job.name,
+        id: job.id,
+        until: err.until.toISOString(),
+        reason: err.reason,
+      });
+      await job.moveToDelayed(err.until.getTime(), token);
+      throw new DelayedError();
+    }
     if (outboxId) {
       try {
         await outboxRows.markCompleted(outboxId);

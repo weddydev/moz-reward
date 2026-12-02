@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { KIT_KINDS } from "@/lib/kit";
 import { REALTIME_EVENTS } from "@/lib/realtime/events";
-import type { LockoutReason } from "@/server/emails/StaffLockoutEmail";
+import { LOCKOUT_REASONS } from "@/server/emails/lockout-reasons";
 import { ALERT_KINDS } from "@/server/ops/alert-kinds";
 import { parseRealtimeEvent, REALTIME_TARGET } from "@/server/realtime/events";
 
@@ -70,9 +70,6 @@ export function defineJob<S extends z.ZodType, R extends JobRunAs = "system">(
   return { v, schema, runAs, ...(opts.upgrades ? { upgrades: opts.upgrades } : {}) };
 }
 
-/** Kept in step with StaffLockoutEmail's LockoutReason (type-checked below). */
-const LOCKOUT_REASONS = ["password", "second-factor"] as const satisfies readonly LockoutReason[];
-
 /** P1-10: a realtime hint for up to 100 channels (ids only; re-validated against the event schema). */
 const PUBLISH = z
   .object({
@@ -116,6 +113,11 @@ export const JOBS = {
     /** P1-10: email channel of `notify()` (budget-list types only); placeholder until P2-11's templates. */
     notification: defineJob(NOTIFICATION_EMAIL, { runAs: "tenant" }),
     "notification-system": defineJob(NOTIFICATION_EMAIL),
+    /**
+     * P2-11: a staff invite whose mail was over the day's email budget (ids only; the job makes a fresh token when
+     * it sends). Produced by the inviting owner's request, so it runs under that owner's scope.
+     */
+    "staff-invite": defineJob(z.object({ inviteId: z.uuid() }).strict(), { runAs: "tenant" }),
     /** P0-19/P0-18: tell a staff/admin owner their account was locked (written to the outbox with the audit row). */
     "staff-lockout": defineJob(
       z.object({ userId: z.uuid(), reason: z.enum(LOCKOUT_REASONS) }).strict(),

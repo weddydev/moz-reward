@@ -1,0 +1,27 @@
+Subject: The Copper Kettle is approved: welcome to Moz Rewards
+
+MOZ REWARDS
+
+
+Welcome, The Copper Kettle
+
+Hi Priya,
+
+Good news: The Copper Kettle is approved and active on Moz Rewards. Set up your owner account to add your rewards, print your QR code and invite your team.
+
+Plan: Monthly
+
+Renews: 2 Jan 2027
+
+Shop code: COPPER-K
+
+Set up your account http://localhost:3000/staff/invite?token=sample-token
+
+Or copy this link into your browser. It works once and expires in 7 days:
+http://localhost:3000/staff/invite?token=sample-token
+
+----------------------------------------
+
+You'll set a password and turn on two-step verification with an authenticator app.
+
+You applied to join Moz Rewards and your shop is now active. Moz Rewards, United Kingdom · localhost:3000 http://localhost:3000

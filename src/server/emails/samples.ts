@@ -1,0 +1,72 @@
+import "server-only";
+import type { EmailProps, EmailTemplateId } from "./registry";
+
+/**
+ * One sample per template (P2-11): the render/snapshot tests and `pnpm email:preview` (every template to
+ * Mailpit, the task's Verify) use the same props. Fixed dates; links on the given app URL; obviously fake names.
+ */
+export function emailSamples(appUrl: string): { [T in EmailTemplateId]: EmailProps<T> } {
+  return {
+    "magic-link": { url: `${appUrl}/api/auth/magic-link/verify?token=sample-token` },
+    "staff-lockout": { reason: "password" },
+    "staff-password-added": { shopName: "The Copper Kettle" },
+    "account-recovery-notice": {
+      cancelUrl: `${appUrl}/account/recovery/cancel#t=sample-token`,
+      changesAt: "2026-12-05T14:30:00Z",
+    },
+    "staff-invite": {
+      url: `${appUrl}/staff/invite?token=sample-token`,
+      shopName: "The Copper Kettle",
+      role: "staff",
+      inviterName: "Sam Owner",
+    },
+    "application-received": {
+      firstName: "Priya",
+      businessName: "The Copper Kettle",
+      plan: "monthly",
+    },
+    "application-rejected": {
+      firstName: "Priya",
+      businessName: "The Copper Kettle",
+      reason:
+        "We couldn't confirm the business address you gave. Please apply again with the address on your Google Business profile.",
+    },
+    "shop-activated": {
+      firstName: "Priya",
+      shopName: "The Copper Kettle",
+      url: `${appUrl}/staff/invite?token=sample-token`,
+      plan: "monthly",
+      expiresOn: "2027-01-02",
+      shopCode: "COPPER-K",
+    },
+    "invoice-issued": {
+      shopName: "The Copper Kettle Ltd",
+      invoiceNumber: "MOZ-000042",
+      amountPence: 2999,
+      issuedOn: "2026-12-02",
+      url: `${appUrl}/dashboard/settings/invoices/sample`,
+    },
+    "shop-status-changed": {
+      shopName: "The Copper Kettle",
+      status: "closed",
+      effectiveOn: "2026-12-02",
+      redeemUntil: "2027-01-01",
+    },
+    "plan-reminder": { shopName: "The Copper Kettle", expiresOn: "2026-12-16", daysBefore: 14 },
+    "data-export-ready": {
+      url: `${appUrl}/account/data/export/sample`,
+      expiresAt: "2026-12-09T10:00:00Z",
+    },
+    "deletion-confirmed": { completedOn: "2026-12-02" },
+    "ops-alert": {
+      subject: "[Moz staging] Alert: outbox-stuck (ops)",
+      lines: [
+        "Alert: outbox-stuck (ops)",
+        "Time: 2 Dec 2026, 10:00 UK time",
+        "",
+        "Detail (ids, hashes and counts only):",
+        JSON.stringify({ waiting: 3, oldestSec: 180 }, null, 2),
+      ],
+    },
+  };
+}

@@ -2,10 +2,9 @@ import "server-only";
 import { newId } from "@/lib/id";
 import { isInviteTokenShaped } from "@/lib/staff-invite";
 import { authScope } from "@/server/authz/scope";
-import { renderPasswordAddedEmail } from "@/server/emails/StaffInviteEmail";
+import { sendTemplate } from "@/server/emails/send";
 import { AppError } from "@/server/errors";
 import { checkBreachedPassword } from "@/server/integrations/breach";
-import { sendEmail } from "@/server/integrations/email";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
 import {
@@ -212,11 +211,7 @@ export async function startInviteAccount(input: {
 
 async function notifyPasswordAdded(email: string, shopName: string): Promise<void> {
   try {
-    await sendEmail({
-      kind: "password-added",
-      to: email,
-      ...(await renderPasswordAddedEmail(shopName)),
-    });
+    await sendTemplate("staff-password-added", email, { shopName });
   } catch (err) {
     log().error(
       { errName: err instanceof Error ? err.name : "unknown" },

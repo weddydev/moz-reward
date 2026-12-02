@@ -105,14 +105,32 @@ const deviceSignalRule = {
   message:
     "Device signals are for fraud rules only (COMPLIANCE §2.8): use them from src/server/jobs/fraud-*.ts (P1-12).",
 };
+/**
+ * P2-11 (static check): email HTML is built only by the template registry in src/server/emails, and only its
+ * sender (send.ts: email budget, then the providers) reaches the provider module. Everything else sends with
+ * `sendTemplate(id, to, props)`. Tests and `pnpm test:live` (tests/) may use the providers directly.
+ */
+const reactEmailRules = ["@react-email/components", "@react-email/render"].map((name) => ({
+  name,
+  message:
+    "Email HTML lives only in the template registry (src/server/emails, P2-11): add a template there and send it with sendTemplate().",
+}));
+const emailProviderRule = {
+  name: "@/server/integrations/email",
+  message:
+    "Send email with sendTemplate() from src/server/emails/send.ts: the registry and the email budget apply (P2-11).",
+};
 /** Restricted in every block below; each is lifted only for the files named in its own block. */
-const OPT_IN_RULES = [pdfkitRule, deviceSignalRule];
-const restrictImportsExcept = (allowed, ...paths) => ({
-  "no-restricted-imports": [
-    "error",
-    { paths: [...paths, ...OPT_IN_RULES.filter((rule) => rule !== allowed)] },
-  ],
-});
+const OPT_IN_RULES = [pdfkitRule, deviceSignalRule, ...reactEmailRules, emailProviderRule];
+const restrictImportsExcept = (allowed, ...paths) => {
+  const lifted = [allowed].flat().filter(Boolean);
+  return {
+    "no-restricted-imports": [
+      "error",
+      { paths: [...paths, ...OPT_IN_RULES.filter((rule) => !lifted.includes(rule))] },
+    ],
+  };
+};
 const restrictImports = (...paths) => restrictImportsExcept(null, ...paths);
 /** The same restrictions without pdfkit, for the one renderer module. */
 const restrictImportsAllowPdf = (...paths) => restrictImportsExcept(pdfkitRule, ...paths);
@@ -243,6 +261,32 @@ const eslintConfig = defineConfig([
   {
     files: ["src/server/jobs/receipt-pdf.ts", "src/server/jobs/kit-pdf.ts"],
     rules: restrictImportsAllowPdf(dbClientRule, testOwnerRule, mintRule, authScopeRule),
+  },
+  // P2-11: the email templates may build email HTML; only the sender reaches the providers.
+  {
+    files: ["src/server/emails/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: restrictImportsExcept(
+      reactEmailRules,
+      dbClientRule,
+      testOwnerRule,
+      mintRule,
+      systemScopeRule,
+      authScopeRule,
+      uiBarrelRule,
+    ),
+  },
+  {
+    files: ["src/server/emails/send.ts"],
+    rules: restrictImportsExcept(
+      [...reactEmailRules, emailProviderRule],
+      dbClientRule,
+      testOwnerRule,
+      mintRule,
+      systemScopeRule,
+      authScopeRule,
+      uiBarrelRule,
+    ),
   },
   // Test-only seeding API (404 unless APP_ENV=test): ends a test user's setup sessions.
   {

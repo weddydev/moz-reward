@@ -1,0 +1,14 @@
+Subject: Several wrong passwords were tried on your Moz Rewards staff account
+
+MOZ REWARDS
+
+
+Several wrong passwords were tried
+
+Someone entered the wrong password for your staff account several times. Your next sign-in will ask for a quick security check, and the device that kept trying is paused for a while.
+
+If that was you, complete the check when you next sign in.
+
+If it wasn't you, your account is still protected by two-step verification. Change your password when you next sign in, and let your shop owner know.
+
+This is a security notice about your Moz Rewards staff account. Moz Rewards, United Kingdom · localhost:3000 http://localhost:3000

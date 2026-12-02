@@ -52,6 +52,36 @@ describe("[P0-20] scope import allowlists (C-12)", { timeout: 60_000 }, () => {
   });
 });
 
+const REACT_EMAIL = `import { render } from "@react-email/render";\nexport const r = render;\n`;
+const PROVIDER = `import { sendEmail } from "@/server/integrations/email";\nexport const s = sendEmail;\n`;
+
+describe(
+  "[P2-11] no email HTML outside the registry; providers only through the sender",
+  { timeout: 60_000 },
+  () => {
+    it("refuses @react-email anywhere but src/server/emails", async () => {
+      expect(await restricted("src/server/services/staff.ts", REACT_EMAIL)).toEqual([
+        expect.stringMatching(/template registry/),
+      ]);
+      expect(await restricted("src/server/ops/alerts.ts", REACT_EMAIL)).toHaveLength(1);
+      expect(await restricted("src/app/layout.tsx", REACT_EMAIL)).toHaveLength(1);
+      expect(await restricted("src/server/jobs/relay.ts", REACT_EMAIL)).toHaveLength(1);
+      expect(await restricted("src/server/emails/render.tsx", REACT_EMAIL)).toEqual([]);
+      expect(await restricted("src/server/emails/layout.tsx", REACT_EMAIL)).toEqual([]);
+    });
+
+    it("refuses the provider module everywhere but the email sender", async () => {
+      expect(await restricted("src/server/services/staff.ts", PROVIDER)).toEqual([
+        expect.stringMatching(/sendTemplate/),
+      ]);
+      expect(await restricted("src/server/auth/magic-link.ts", PROVIDER)).toHaveLength(1);
+      expect(await restricted("src/server/jobs/relay.ts", PROVIDER)).toHaveLength(1);
+      expect(await restricted("src/server/emails/render.tsx", PROVIDER)).toHaveLength(1);
+      expect(await restricted("src/server/emails/send.ts", PROVIDER)).toEqual([]);
+    });
+  },
+);
+
 /** Messages of moz/admin-read for `code` linted as if it were `filePath` (type-aware). */
 async function adminReadErrors(filePath: string, code: string): Promise<string[]> {
   const [result] = await eslint.lintText(code, { filePath });

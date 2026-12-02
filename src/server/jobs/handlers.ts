@@ -12,9 +12,11 @@ import { auditAs } from "@/server/services/audit";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
 import { expirePointRequests, remindPointRequests } from "@/server/services/point-request-jobs";
 import { runPointsExpiry } from "@/server/services/points-expiry-job";
+import { sendQueuedInvite } from "@/server/services/staff";
 import { runTopSpendersRefresh } from "@/server/services/top-spenders-job";
 import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
 import { checkAwardDevice } from "./fraud-award-check";
+import { deliverNotificationEmail } from "./notification-email";
 import { HEARTBEAT_NAME, type JobDef, type JOBS, type JobRunAs, type QueueName } from "./registry";
 import { sweepOutbox } from "./relay";
 import { sweepStaffInvites } from "./staff-invites-sweep";
@@ -81,15 +83,14 @@ export const HANDLERS: Handlers = {
     "loyalty-change-notice": (payload, _job, { scope }) => sendLoyaltyChangeNotices(payload, scope),
   },
   email: {
-    // P1-10: no P1 notification type has email (all in-app). The template and the recipient re-check (its link
-    // to the shop, before any address is resolved) arrive with P2-11 (CARRIED_LATER).
-    notification: ({ notificationId }) => {
-      log().info({ notificationId }, "notification email skipped: templates arrive with P2-11");
-      return Promise.resolve();
-    },
-    "notification-system": ({ notificationId }) => {
-      log().info({ notificationId }, "notification email skipped: templates arrive with P2-11");
-      return Promise.resolve();
+    // P2-11 (C-89): the template, and the recipient's link to the shop re-checked before any address is read.
+    notification: (payload) => deliverNotificationEmail(payload),
+    "notification-system": (payload) => deliverNotificationEmail(payload),
+    "staff-invite": ({ inviteId }, _job, { scope }) => {
+      if (scope.kind !== "shop" || scope.role !== "owner") {
+        throw new Error("email:staff-invite: the job's scope is not a shop owner");
+      }
+      return sendQueuedInvite(scope, inviteId);
     },
     "staff-lockout": ({ userId, reason }) => sendStaffLockoutEmail(userId, reason),
     "ops-alert": ({ at, ...alert }) => deliverAlertEmail({ ...alert, at: new Date(at) }),

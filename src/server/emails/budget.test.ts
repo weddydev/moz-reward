@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import {
+  BUDGET_CLASS,
+  budgetDecision,
+  EMAIL_BUDGET_KINDS,
+  nextLondonDayStart,
+  shedThresholds,
+  WEEKLY_DAILY_PACE,
+} from "./budget";
+
+const CAP = 400;
+const NOW = new Date("2026-12-02T10:00:00Z");
+const decide = (kind: (typeof EMAIL_BUDGET_KINDS)[number], sentToday: number, weeklyToday = 0) =>
+  budgetDecision(kind, { sentToday, weeklyToday, cap: CAP, now: NOW }).action;
+
+describe("[P2-11] email budget: shed order and thresholds (ARCHITECTURE §10, DECISIONS 2 Dec)", () => {
+  it("thresholds are 70 / 80 / 90 % of the combined cap (280 / 320 / 360 at 400)", () => {
+    expect(shedThresholds(CAP)).toEqual({ weekly: 280, reminder: 320, deferrable: 360 });
+  });
+
+  it("weekly owner email: sent at 279, dropped from 280", () => {
+    expect(decide("weekly_owner_email", 279)).toBe("send");
+    expect(decide("weekly_owner_email", 280)).toBe("drop");
+  });
+
+  it("weekly owner email is paced: past 150 of its own today it waits for the next day", () => {
+    expect(decide("weekly_owner_email", 200, WEEKLY_DAILY_PACE - 1)).toBe("send");
+    expect(decide("weekly_owner_email", 200, WEEKLY_DAILY_PACE)).toBe("defer");
+    // Over the total threshold it is dropped, whatever its own count.
+    expect(decide("weekly_owner_email", 280, WEEKLY_DAILY_PACE)).toBe("drop");
+  });
+
+  it("plan reminders: sent at 319, dropped from 320", () => {
+    expect(decide("plan_reminder", 280)).toBe("send");
+    expect(decide("plan_reminder", 319)).toBe("send");
+    expect(decide("plan_reminder", 320)).toBe("drop");
+  });
+
+  it.each(["staff_invite", "shop_account", "data_request"] as const)(
+    "%s: sent at 359, deferred (never dropped) from 360 and past the cap",
+    (kind) => {
+      expect(decide(kind, 320)).toBe("send");
+      expect(decide(kind, 359)).toBe("send");
+      expect(decide(kind, 360)).toBe("defer");
+      expect(decide(kind, 5_000)).toBe("defer");
+    },
+  );
+
+  it.each(["sign_in_link", "security_notice", "ops_alert"] as const)(
+    "%s is never dropped or delayed: sent past 70 % and past the cap",
+    (kind) => {
+      for (const n of [0, 280, 360, 399, 400, 10_000]) expect(decide(kind, n)).toBe("send");
+    },
+  );
+
+  it("a deferral waits until 00:00 UK the next day", () => {
+    const d = budgetDecision("data_request", {
+      sentToday: 360,
+      weeklyToday: 0,
+      cap: CAP,
+      now: NOW,
+    });
+    expect(d).toEqual({ action: "defer", until: new Date("2026-12-03T00:00:00Z") });
+  });
+
+  it("every budget kind has a class; the class order is the shed order", () => {
+    for (const kind of EMAIL_BUDGET_KINDS) expect(BUDGET_CLASS[kind]).toBeDefined();
+    const t = shedThresholds(CAP);
+    expect(t.weekly).toBeLessThan(t.reminder);
+    expect(t.reminder).toBeLessThan(t.deferrable);
+    expect(t.deferrable).toBeLessThan(CAP);
+  });
+});
+
+describe("[P2-11] the UK day boundary the counter and deferrals use", () => {
+  it("winter: next 00:00 UK is 00:00 UTC", () => {
+    expect(nextLondonDayStart(new Date("2026-12-02T23:59:59Z"))).toEqual(
+      new Date("2026-12-03T00:00:00Z"),
+    );
+  });
+  it("summer: next 00:00 UK is 23:00 UTC the day before", () => {
+    expect(nextLondonDayStart(new Date("2026-07-01T12:00:00Z"))).toEqual(
+      new Date("2026-07-01T23:00:00Z"),
+    );
+  });
+  it("across the clock changes (29 Mar 2026: 23 h day; 25 Oct 2026: 25 h day)", () => {
+    expect(nextLondonDayStart(new Date("2026-03-29T12:00:00Z"))).toEqual(
+      new Date("2026-03-29T23:00:00Z"),
+    );
+    expect(nextLondonDayStart(new Date("2026-10-25T12:00:00Z"))).toEqual(
+      new Date("2026-10-26T00:00:00Z"),
+    );
+  });
+});

@@ -50,6 +50,9 @@ type Result<T> =
 
 const DEFAULT_LIMIT = 200;
 const ROLE_LABEL = { owner: "Owner", staff: "Staff" } as const;
+/** P2-11: today's email limit is reached; the invite email goes out by itself after midnight (UK). */
+const QUEUED_MESSAGE =
+  "Invite saved. We've hit today's email limit, so the email goes out first thing tomorrow.";
 
 /** Six digits from an authenticator app, as typed (spaces and anything else dropped). */
 const digits = (v: string): string => v.replace(/\D/g, "").slice(0, 6);
@@ -104,7 +107,9 @@ export function StaffBoard({
       toast(res.error.message, "error");
       return;
     }
-    if (kind === "resend" && "emailSent" in res.data && !res.data.emailSent) {
+    if (kind === "resend" && "emailQueued" in res.data && res.data.emailQueued) {
+      toast(QUEUED_MESSAGE, "success");
+    } else if (kind === "resend" && "emailSent" in res.data && !res.data.emailSent) {
       toast("The invite is saved, but the email didn't send. Try Resend again shortly.", "error");
     } else {
       toast(kind === "resend" ? "New invite link sent." : "Invite cancelled.", "success");
@@ -231,8 +236,9 @@ export function StaffBoard({
         shopId={shopId}
         cap={awardCapGold}
         onClose={close}
-        onDone={(sent) => {
-          if (sent) done("Invite sent.");
+        onDone={({ emailSent, emailQueued }) => {
+          if (emailSent) done("Invite sent.");
+          else if (emailQueued) done(QUEUED_MESSAGE);
           else {
             setDialog(null);
             toast(
@@ -409,7 +415,7 @@ function InviteDialog({
   shopId: string;
   cap: number;
   onClose: () => void;
-  onDone: (emailSent: boolean) => void;
+  onDone: (result: { emailSent: boolean; emailQueued: boolean }) => void;
 }): React.JSX.Element {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"staff" | "owner">("staff");
@@ -460,7 +466,7 @@ function InviteDialog({
         return;
       }
       reset();
-      onDone(res.data.emailSent);
+      onDone(res.data);
     } finally {
       setBusy(false);
     }

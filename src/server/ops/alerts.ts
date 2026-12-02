@@ -1,7 +1,7 @@
 import "server-only";
 import { formatDateTime, londonDay } from "@/lib/format-date";
+import { sendTemplate } from "@/server/emails/send";
 import { env } from "@/server/env";
-import { sendEmail } from "@/server/integrations/email";
 import { sealEnvelope } from "@/server/jobs/envelope";
 import { getQueue } from "@/server/jobs/queues";
 import { redactText } from "@/server/jobs/redact";
@@ -281,7 +281,7 @@ function scrubDetail(value: unknown, depth = 0): unknown {
   return out;
 }
 
-function renderAlert(alert: DeliveredAlert): { subject: string; text: string } {
+function renderAlert(alert: DeliveredAlert): { subject: string; lines: string[] } {
   const e = env();
   const more = alert.suppressed > 0 ? ` (+${String(alert.suppressed)} more)` : "";
   const subject = `[Moz ${e.APP_ENV}] ${alert.category} alert: ${alert.kind}${more}`;
@@ -303,14 +303,14 @@ function renderAlert(alert: DeliveredAlert): { subject: string; text: string } {
       ];
   return {
     subject,
-    text: [
+    lines: [
       ...lines,
       "",
       `System page: ${e.APP_URL}/admin/system`,
       `What to do: docs/RUNBOOK.md (search for "${alert.kind}")`,
       "",
       "One email per alert kind per 5 minutes; later events are counted and reported in one follow-up.",
-    ].join("\n"),
+    ],
   };
 }
 
@@ -324,9 +324,10 @@ export async function deliverAlertEmail(
     log().error({ alert: alert.kind }, "no ALERT_EMAILS configured: alert only in the log");
     return;
   }
-  const { subject, text } = renderAlert(alert);
+  const props = renderAlert(alert);
+  // The "ops-alert" template is critical: never shed by the email budget (ARCHITECTURE §10).
   const results = await Promise.allSettled(
-    to.map((address) => sendEmail({ kind: "ops-alert", to: address, subject, text })),
+    to.map((address) => sendTemplate("ops-alert", address, props)),
   );
   // One developer reached is a delivered alert; none reached is a failure (the next event retries).
   if (results.every((r) => r.status === "rejected")) {
