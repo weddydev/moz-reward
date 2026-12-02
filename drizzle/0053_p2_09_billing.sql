@@ -367,8 +367,11 @@ CREATE POLICY loyalty_programs_admin_activate ON loyalty_programs AS PERMISSIVE 
 CREATE POLICY staff_invites_admin_activate ON staff_invites AS PERMISSIVE FOR INSERT TO moz_app
   WITH CHECK ((SELECT app_admin_role()) IN ('owner', 'finance') AND role = 'owner' AND app_activating(shop_id));--> statement-breakpoint
 -- M5: admin owner/support re-issue the owner invite while the shop has no active owner (the guard allows only a
--- re-send: new token, 7 days, one more send). Nothing else about any shop's invites.
+-- re-send: new token, 7 days, one more send). Finance may re-send only an owner invite it issued itself: the
+-- `email:shop-activated` job runs as the activating admin and mints the token it mails (no raw token is stored).
 CREATE POLICY staff_invites_admin_reissue ON staff_invites AS PERMISSIVE FOR UPDATE TO moz_app
-  USING ((SELECT app_admin_role()) IN ('owner', 'support') AND role = 'owner'
+  USING (role = 'owner'
+         AND ((SELECT app_admin_role()) IN ('owner', 'support')
+              OR ((SELECT app_admin_role()) = 'finance' AND invited_by = (SELECT app_user_id())))
          AND NOT EXISTS (SELECT 1 FROM shop_staff s WHERE s.shop_id = staff_invites.shop_id AND s.role = 'owner' AND s.active))
-  WITH CHECK ((SELECT app_admin_role()) IN ('owner', 'support') AND role = 'owner');
+  WITH CHECK (role = 'owner' AND (SELECT app_admin_role()) IN ('owner', 'support', 'finance'));

@@ -1,0 +1,748 @@
+import "server-only";
+import { and, asc, desc, eq, lt, or, sql } from "drizzle-orm";
+import type { ShopId } from "@/lib/brand";
+import { mainRewardOf, type ProgrammeRules } from "@/lib/loyalty/programme";
+import type { ApplicationPayload } from "@/lib/registration-fields";
+import { LONDON_TZ } from "@/lib/time";
+import type { AdminScope, ShopScope, SystemScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
+import {
+  adminMembers,
+  applicationNotes,
+  applications,
+  type InvoiceCustomer,
+  invoices,
+  type InvoiceSupplier,
+  invoiceSettings,
+  loyaltyPrograms,
+  type PaymentKind,
+  type PaymentMethod,
+  payments,
+  type PlanType,
+  plans,
+  shops,
+  shopStaff,
+  staffInvites,
+  users,
+} from "@/server/db/schema";
+import { withScope } from "./_base";
+
+/**
+ * Shop applications decided by admins, plans, payments and invoices (P2-09). Migration 0053 holds the walls
+ * (RLS: who reads and writes what; H1 activation-bound inserts; append-only money records; the gap-free counter).
+ * Every function runs in the caller's transaction (`tx`); the services decide, audit and write the outbox there.
+ */
+
+const LONDON_TODAY = sql`(now() AT TIME ZONE ${LONDON_TZ})::date`;
+
+export type ApplicationStatus = "pending" | "approved" | "rejected";
+
+export type ApplicationListItem = {
+  id: string;
+  businessName: string;
+  email: string;
+  plan: PlanType;
+  status: ApplicationStatus;
+  town: string | null;
+  createdAt: Date;
+};
+
+export type ApplicationCursor = { createdAt: Date; id: string };
+
+/**
+ * One page of applications, newest first (keyset on created_at, id).
+ * admin-scope: the admin applications inbox, read inside the caller's audited adminRead transaction.
+ */
+export async function listApplications(
+  scope: AdminScope,
+  tx: Transaction,
+  q: { status: ApplicationStatus; after: ApplicationCursor | null; limit: number },
+): Promise<ApplicationListItem[]> {
+  const rows = await withScope(
+    scope,
+    (db) =>
+      db
+        .select({
+          id: applications.id,
+          businessName: applications.businessName,
+          email: applications.email,
+          plan: applications.plan,
+          status: applications.status,
+          town: sql<string | null>`${applications.payload}->>'town'`,
+          createdAt: applications.createdAt,
+        })
+        .from(applications)
+        .where(
+          and(
+            eq(applications.status, q.status),
+            q.after
+              ? or(
+                  lt(applications.createdAt, q.after.createdAt),
+                  and(
+                    eq(applications.createdAt, q.after.createdAt),
+                    lt(applications.id, q.after.id),
+                  ),
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(desc(applications.createdAt), desc(applications.id))
+        .limit(q.limit),
+    tx,
+  );
+  return rows.map((r) => ({ ...r, status: r.status as ApplicationStatus }));
+}
+
+/** Counts per status for the inbox tabs. admin-scope: the inbox's own tab counts, in the audited read. */
+export async function countApplications(
+  scope: AdminScope,
+  tx: Transaction,
+): Promise<Record<ApplicationStatus, number>> {
+  const rows = await withScope(
+    scope,
+    (db) =>
+      db
+        .select({ status: applications.status, n: sql<number>`count(*)::int` })
+        .from(applications)
+        .groupBy(applications.status),
+    tx,
+  );
+  const out: Record<ApplicationStatus, number> = { pending: 0, approved: 0, rejected: 0 };
+  for (const r of rows) out[r.status as ApplicationStatus] = r.n;
+  return out;
+}
+
+export type ApplicationDetail = {
+  id: string;
+  email: string;
+  businessName: string;
+  plan: PlanType;
+  payload: ApplicationPayload;
+  status: ApplicationStatus;
+  reviewedBy: string | null;
+  reviewedAt: Date | null;
+  rejectionReason: string | null;
+  shopId: string | null;
+  createdAt: Date;
+};
+
+/** One application. admin-scope: the detail view, inside the caller's audited adminRead (M6). */
+export async function readApplication(
+  scope: AdminScope,
+  tx: Transaction,
+  id: string,
+): Promise<ApplicationDetail | null> {
+  const [row] = await withScope(
+    scope,
+    (db) =>
+      db
+        .select({
+          id: applications.id,
+          email: applications.email,
+          businessName: applications.businessName,
+          plan: applications.plan,
+          payload: applications.payload,
+          status: applications.status,
+          reviewedBy: applications.reviewedBy,
+          reviewedAt: applications.reviewedAt,
+          rejectionReason: applications.rejectionReason,
+          shopId: applications.shopId,
+          createdAt: applications.createdAt,
+        })
+        .from(applications)
+        .where(eq(applications.id, id))
+        .limit(1),
+    tx,
+  );
+  return row ? { ...row, status: row.status as ApplicationStatus } : null;
+}
+
+export type ApplicationNote = {
+  id: string;
+  authorName: string | null;
+  body: string;
+  createdAt: Date;
+};
+
+/** An application's notes, oldest first. admin-scope: notes of the application being viewed (audited read). */
+export async function listApplicationNotes(
+  scope: AdminScope,
+  tx: Transaction,
+  applicationId: string,
+): Promise<ApplicationNote[]> {
+  return withScope(
+    scope,
+    (db) =>
+      db
+        .select({
+          id: applicationNotes.id,
+          authorName: users.name,
+          body: applicationNotes.body,
+          createdAt: applicationNotes.createdAt,
+        })
+        .from(applicationNotes)
+        .leftJoin(users, eq(users.id, applicationNotes.authorId))
+        .where(eq(applicationNotes.applicationId, applicationId))
+        .orderBy(asc(applicationNotes.createdAt), asc(applicationNotes.id)),
+    tx,
+  );
+}
+
+/** admin-scope: an audited admin write of one note, as the caller (RLS author_id = app_user_id()). */
+export async function insertApplicationNote(
+  scope: AdminScope,
+  tx: Transaction,
+  v: { id: string; applicationId: string; body: string },
+): Promise<void> {
+  await withScope(
+    scope,
+    (db) => db.insert(applicationNotes).values({ ...v, authorId: scope.userId }),
+    tx,
+  );
+}
+
+/**
+ * Rejects a pending application (one statement; RLS: owner/support, as the caller, now()). Null = not pending
+ * (already decided) or not allowed. admin-scope: an audited decision on one application.
+ */
+export async function rejectPendingApplication(
+  scope: AdminScope,
+  tx: Transaction,
+  v: { id: string; reason: string },
+): Promise<{ id: string } | null> {
+  const [row] = await withScope(
+    scope,
+    (db) =>
+      db
+        .update(applications)
+        .set({
+          status: "rejected",
+          rejectionReason: v.reason,
+          reviewedBy: scope.userId,
+          reviewedAt: sql`now()`,
+        })
+        .where(and(eq(applications.id, v.id), eq(applications.status, "pending")))
+        .returning({ id: applications.id }),
+    tx,
+  );
+  return row ?? null;
+}
+
+/**
+ * Step 1 of an activation: approves a pending application and names its new shop, in one statement under the
+ * row lock (M1). Null = already handled (a second or concurrent activation, or a rejected one).
+ * admin-scope: an audited decision on one application.
+ */
+export async function approvePendingApplication(
+  scope: AdminScope,
+  tx: Transaction,
+  v: { id: string; shopId: string },
+): Promise<{ email: string; payload: ApplicationPayload } | null> {
+  const [row] = await withScope(
+    scope,
+    (db) =>
+      db
+        .update(applications)
+        .set({
+          status: "approved",
+          shopId: v.shopId,
+          reviewedBy: scope.userId,
+          reviewedAt: sql`now()`,
+        })
+        .where(and(eq(applications.id, v.id), eq(applications.status, "pending")))
+        .returning({ email: applications.email, payload: applications.payload }),
+    tx,
+  );
+  return row ?? null;
+}
+
+/** Whether an email belongs to an admin member (M5: such an applicant is refused). admin-scope: one email check. */
+export async function emailIsAdmin(
+  scope: AdminScope,
+  tx: Transaction,
+  email: string,
+): Promise<boolean> {
+  const [row] = await withScope(
+    scope,
+    (db) =>
+      db
+        .select({ id: adminMembers.userId })
+        .from(adminMembers)
+        .innerJoin(users, eq(users.id, adminMembers.userId))
+        .where(eq(users.email, email))
+        .limit(1),
+    tx,
+  );
+  return Boolean(row);
+}
+
+/**
+ * The new shop's first loyalty programme (version 1, a template's rules), by the activating admin (H1 policy
+ * loyalty_programs_admin_activate). admin-scope: an audited activation write of the new shop's own row.
+ */
+export async function insertFirstProgramme(
+  scope: AdminScope,
+  tx: Transaction,
+  v: { shopId: string; rules: ProgrammeRules },
+): Promise<void> {
+  await withScope(
+    scope,
+    (db) =>
+      db.insert(loyaltyPrograms).values({
+        shopId: v.shopId,
+        version: 1,
+        earnMode: v.rules.earnMode,
+        earnRate: v.rules.earnRate,
+        ingotSize: v.rules.ingotSize,
+        mainReward: mainRewardOf(v.rules.mainReward),
+        milestones: v.rules.milestones,
+        streak: v.rules.streak,
+        tiers: v.rules.tiers,
+        expiryMonths: v.rules.expiryMonths,
+        rewardValidDays: v.rules.rewardValidDays,
+        activeFrom: sql`now()`,
+        rewardsFrom: sql`now()`,
+        createdBy: scope.userId,
+      }),
+    tx,
+  );
+}
+
+/** The owner invite (token hash only; the mail job mints the token it sends). admin-scope: activation write. */
+export async function insertOwnerInvite(
+  scope: AdminScope,
+  tx: Transaction,
+  v: { id: string; shopId: string; email: string; tokenHash: string },
+): Promise<void> {
+  await withScope(
+    scope,
+    (db) =>
+      db.insert(staffInvites).values({
+        id: v.id,
+        shopId: v.shopId,
+        email: v.email,
+        role: "owner",
+        perAwardLimit: null,
+        tokenHash: v.tokenHash,
+        expiresAt: sql`now() + interval '7 days'`,
+        invitedBy: scope.userId,
+      }),
+    tx,
+  );
+}
+
+/** admin-scope: the activation's plan row for the new shop (H1 policy). */
+export async function insertPlan(
+  scope: AdminScope,
+  tx: Transaction,
+  v: { shopId: string; type: PlanType; startsOn: string; expiresOn: string | null },
+): Promise<void> {
+  await withScope(scope, (db) => db.insert(plans).values(v), tx);
+}
+
+/** admin-scope: an audited payment record, as the caller (RLS recorded_by = app_user_id()). */
+export async function insertPayment(
+  scope: AdminScope,
+  tx: Transaction,
+  v: {
+    id: string;
+    shopId: string;
+    kind: PaymentKind;
+    amountPence: number;
+    method: PaymentMethod;
+    reference: string | null;
+    paidOn: string;
+    periodStart: string;
+    periodEnd: string | null;
+  },
+): Promise<void> {
+  await withScope(
+    scope,
+    (db) => db.insert(payments).values({ ...v, recordedBy: scope.userId }),
+    tx,
+  );
+}
+
+/**
+ * The next invoice number: +1 on the single counter row (insert 1 the first time). The row lock orders
+ * concurrent issuers; a rollback gives the number back (gap-free). Call it last, right before the invoice insert.
+ * admin-scope: the counter is a global row, not another shop's data.
+ */
+export async function takeInvoiceSeq(scope: AdminScope, tx: Transaction): Promise<number> {
+  const rows = await withScope(
+    scope,
+    (db) =>
+      db.execute<{ last: string | number }>(sql`
+        INSERT INTO invoice_counter (id, last) VALUES (1, 1)
+        ON CONFLICT (id) DO UPDATE SET last = invoice_counter.last + 1
+        RETURNING last`),
+    tx,
+  );
+  const last = Number(rows[0]?.last);
+  if (!Number.isSafeInteger(last) || last < 1)
+    throw new Error("invoice counter returned no number");
+  return last;
+}
+
+export type NewInvoice = {
+  id: string;
+  number: string;
+  seq: number;
+  shopId: string;
+  paymentId: string;
+  supplyDate: string;
+  description: string;
+  totalPence: number;
+  netPence: number;
+  vatPence: number | null;
+  vatRateBps: number | null;
+  supplier: InvoiceSupplier;
+  customer: InvoiceCustomer;
+  billingEmail: string;
+};
+
+/** admin-scope: an audited invoice issue (owner/finance); issued_on is the UK day of the transaction. */
+export async function insertInvoice(
+  scope: AdminScope,
+  tx: Transaction,
+  v: NewInvoice,
+): Promise<void> {
+  await withScope(scope, (db) => db.insert(invoices).values({ ...v, issuedOn: LONDON_TODAY }), tx);
+}
+
+export type InvoiceSettings = {
+  supplierName: string;
+  supplierAddress: string;
+  companyNumber: string;
+  vatRegistered: boolean;
+  vatNumber: string | null;
+  vatRateBps: number | null;
+};
+
+/** The supplier's invoice details, or null when never set. admin-scope: a global settings row (owner/finance). */
+export async function readInvoiceSettings(
+  scope: AdminScope,
+  tx?: Transaction,
+): Promise<(InvoiceSettings & { updatedAt: Date }) | null> {
+  const [row] = await withScope(
+    scope,
+    (db) =>
+      db
+        .select({
+          supplierName: invoiceSettings.supplierName,
+          supplierAddress: invoiceSettings.supplierAddress,
+          companyNumber: invoiceSettings.companyNumber,
+          vatRegistered: invoiceSettings.vatRegistered,
+          vatNumber: invoiceSettings.vatNumber,
+          vatRateBps: invoiceSettings.vatRateBps,
+          updatedAt: invoiceSettings.updatedAt,
+        })
+        .from(invoiceSettings)
+        .where(eq(invoiceSettings.id, 1))
+        .limit(1),
+    tx,
+  );
+  return row ?? null;
+}
+
+/** admin-scope: an audited write of the global invoice settings row (admin owner only, H2). */
+export async function saveInvoiceSettings(
+  scope: AdminScope,
+  tx: Transaction,
+  v: InvoiceSettings,
+): Promise<void> {
+  await withScope(
+    scope,
+    (db) =>
+      db
+        .insert(invoiceSettings)
+        .values({ id: 1, ...v, updatedBy: scope.userId })
+        .onConflictDoUpdate({
+          target: invoiceSettings.id,
+          set: { ...v, updatedBy: scope.userId, updatedAt: sql`now()` },
+        }),
+    tx,
+  );
+}
+
+export type RenewedPlan = { periodStart: string; previousExpiry: string; expiresOn: string };
+
+/**
+ * Renewal under the plan's row lock (M3): `months` from the later of today (UK) and the old expiry, computed in
+ * SQL. Null = no monthly plan for that shop (none, or lifetime: the caller tells them apart).
+ * admin-scope: an audited renewal of one shop's plan (owner/finance).
+ */
+export async function renewMonthlyPlan(
+  scope: AdminScope,
+  tx: Transaction,
+  v: { shopId: string; months: number },
+): Promise<RenewedPlan | null> {
+  const rows = await withScope(
+    scope,
+    (db) =>
+      db.execute<{ period_start: string; previous_expiry: string; expires_on: string }>(sql`
+        WITH old AS (
+          SELECT p.shop_id, p.expires_on, greatest(${LONDON_TODAY}, p.expires_on) AS period_start
+            FROM plans p WHERE p.shop_id = ${v.shopId} AND p.type = 'monthly' FOR UPDATE)
+        UPDATE plans SET expires_on = (old.period_start + make_interval(months => ${v.months}))::date
+          FROM old WHERE plans.shop_id = old.shop_id
+        RETURNING old.period_start::text AS period_start, old.expires_on::text AS previous_expiry,
+                  plans.expires_on::text AS expires_on`),
+    tx,
+  );
+  const row = rows[0];
+  return row
+    ? {
+        periodStart: row.period_start,
+        previousExpiry: row.previous_expiry,
+        expiresOn: row.expires_on,
+      }
+    : null;
+}
+
+export type ShopForBilling = {
+  id: string;
+  name: string;
+  status: string;
+  legalName: string;
+  address: string;
+  planType: PlanType | null;
+  /** The oldest active owner's email; null while the owner invite isn't accepted yet. */
+  ownerEmail: string | null;
+  /** The approved application's email (the activation's billing email). */
+  applicationEmail: string | null;
+};
+
+const joinAddress = (parts: (string | null)[]): string =>
+  parts.filter((p): p is string => Boolean(p && p.trim())).join(", ");
+
+/** admin-scope: the one shop a renewal is recorded for (owner/finance), not a cross-shop listing. */
+export async function readShopForBilling(
+  scope: AdminScope,
+  tx: Transaction,
+  shopId: string,
+): Promise<ShopForBilling | null> {
+  return withScope(
+    scope,
+    async (db) => {
+      const [shop] = await db
+        .select({
+          id: shops.id,
+          name: shops.name,
+          tradingName: shops.tradingName,
+          status: shops.status,
+          addressLine1: shops.addressLine1,
+          addressLine2: shops.addressLine2,
+          town: shops.town,
+          postcode: shops.postcode,
+          planType: plans.type,
+        })
+        .from(shops)
+        .leftJoin(plans, eq(plans.shopId, shops.id))
+        .where(eq(shops.id, shopId as ShopId))
+        .limit(1);
+      if (!shop) return null;
+      const [owner] = await db
+        .select({ email: users.email })
+        .from(shopStaff)
+        .innerJoin(users, eq(users.id, shopStaff.userId))
+        .where(
+          and(
+            eq(shopStaff.shopId, shopId),
+            eq(shopStaff.role, "owner"),
+            eq(shopStaff.active, true),
+          ),
+        )
+        .orderBy(asc(shopStaff.createdAt))
+        .limit(1);
+      const [application] = await db
+        .select({ email: applications.email })
+        .from(applications)
+        .where(eq(applications.shopId, shopId))
+        .limit(1);
+      return {
+        id: shop.id,
+        name: shop.tradingName ?? shop.name,
+        status: shop.status,
+        legalName: shop.name,
+        address: joinAddress([shop.addressLine1, shop.addressLine2, shop.town, shop.postcode]),
+        planType: shop.planType,
+        ownerEmail: owner?.email ?? null,
+        applicationEmail: application?.email ?? null,
+      };
+    },
+    tx,
+  );
+}
+
+export type PlanListItem = {
+  shopId: string;
+  shopName: string;
+  shopCode: string;
+  shopStatus: string;
+  type: PlanType;
+  startsOn: string;
+  expiresOn: string | null;
+};
+
+/**
+ * Plans for the Plans & payments page: soonest expiry first (lifetime last), keyset on (expires_on, shop_id).
+ * admin-scope: the finance list of every shop's plan, inside the caller's audited adminRead.
+ */
+export async function listPlans(
+  scope: AdminScope,
+  tx: Transaction,
+  q: { type: PlanType | null; limit: number; offset: number },
+): Promise<PlanListItem[]> {
+  return withScope(
+    scope,
+    (db) =>
+      db
+        .select({
+          shopId: plans.shopId,
+          shopName: sql<string>`coalesce(${shops.tradingName}, ${shops.name})`,
+          shopCode: shops.shopCode,
+          shopStatus: shops.status,
+          type: plans.type,
+          startsOn: plans.startsOn,
+          expiresOn: plans.expiresOn,
+        })
+        .from(plans)
+        .innerJoin(shops, eq(shops.id, plans.shopId))
+        .where(q.type ? eq(plans.type, q.type) : undefined)
+        .orderBy(sql`${plans.expiresOn} ASC NULLS LAST`, asc(plans.shopId))
+        .limit(q.limit)
+        .offset(q.offset),
+    tx,
+  );
+}
+
+export type InvoiceListItem = {
+  id: string;
+  number: string;
+  shopId: string;
+  shopName: string;
+  issuedOn: string;
+  totalPence: number;
+  pdfReady: boolean;
+};
+
+/** Newest invoices, optionally one shop's. admin-scope: finance list inside the caller's audited adminRead. */
+export async function listInvoices(
+  scope: AdminScope,
+  tx: Transaction,
+  q: { shopId: string | null; limit: number; offset: number },
+): Promise<InvoiceListItem[]> {
+  return withScope(
+    scope,
+    (db) =>
+      db
+        .select({
+          id: invoices.id,
+          number: invoices.number,
+          shopId: invoices.shopId,
+          shopName: sql<string>`coalesce(${shops.tradingName}, ${shops.name})`,
+          issuedOn: invoices.issuedOn,
+          totalPence: invoices.totalPence,
+          pdfReady: sql<boolean>`${invoices.pdfKey} IS NOT NULL`,
+        })
+        .from(invoices)
+        .innerJoin(shops, eq(shops.id, invoices.shopId))
+        .where(q.shopId ? eq(invoices.shopId, q.shopId) : undefined)
+        .orderBy(desc(invoices.seq))
+        .limit(q.limit)
+        .offset(q.offset),
+    tx,
+  );
+}
+
+export type InvoiceRecord = typeof invoices.$inferSelect;
+
+/**
+ * One invoice as the scope may see it (RLS: admin owner/finance any; a shop's owner its own shop's only).
+ * admin-scope: one invoice by id for a download or its PDF job (owner/finance), never a listing.
+ */
+export async function readInvoice(
+  scope: AdminScope | ShopScope,
+  invoiceId: string,
+  tx?: Transaction,
+): Promise<InvoiceRecord | null> {
+  const [row] = await withScope(
+    scope,
+    (db) => db.select().from(invoices).where(eq(invoices.id, invoiceId)).limit(1),
+    tx,
+  );
+  return row ?? null;
+}
+
+/** The worker's PDF columns (moz_worker: UPDATE(pdf_key, pdf_ready_at, emailed_at) only). */
+export async function recordInvoicePdf(
+  scope: SystemScope,
+  invoiceId: string,
+  key: string,
+): Promise<void> {
+  await withScope(scope, (db) =>
+    db
+      .update(invoices)
+      .set({ pdfKey: key, pdfReadyAt: sql`coalesce(${invoices.pdfReadyAt}, now())` })
+      .where(eq(invoices.id, invoiceId)),
+  );
+}
+
+/**
+ * Claims the invoice's one mail: stamps emailed_at only while it is still empty (the guard lives in the UPDATE),
+ * in the caller's transaction with the outbox row. False = already claimed (a retried job sends nothing).
+ */
+export async function claimInvoiceMail(
+  scope: SystemScope,
+  tx: Transaction,
+  invoiceId: string,
+): Promise<boolean> {
+  const rows = await withScope(
+    scope,
+    (db) =>
+      db
+        .update(invoices)
+        .set({ emailedAt: sql`now()` })
+        .where(
+          and(
+            eq(invoices.id, invoiceId),
+            sql`${invoices.emailedAt} IS NULL`,
+            sql`${invoices.pdfKey} IS NOT NULL`,
+          ),
+        )
+        .returning({ id: invoices.id }),
+    tx,
+  );
+  return rows.length === 1;
+}
+
+/** The invoice mail's facts, read by the worker (system scope). */
+export async function readInvoiceForMail(
+  scope: SystemScope,
+  invoiceId: string,
+): Promise<{
+  number: string;
+  shopId: string;
+  shopName: string;
+  totalPence: number;
+  issuedOn: string;
+  billingEmail: string;
+} | null> {
+  const [row] = await withScope(scope, (db) =>
+    db
+      .select({
+        number: invoices.number,
+        shopId: invoices.shopId,
+        shopName: sql<string>`coalesce(${shops.tradingName}, ${shops.name})`,
+        totalPence: invoices.totalPence,
+        issuedOn: invoices.issuedOn,
+        billingEmail: invoices.billingEmail,
+      })
+      .from(invoices)
+      .innerJoin(shops, eq(shops.id, invoices.shopId))
+      .where(eq(invoices.id, invoiceId))
+      .limit(1),
+  );
+  return row ?? null;
+}

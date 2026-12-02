@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import {
+  activationDatesProblem,
+  addMonthsClamped,
+  invoiceNumber,
+  paidOnProblem,
+  planDescription,
+  renewedExpiry,
+  vatSplit,
+} from "./billing";
+
+describe("[P2-09] billing rules", () => {
+  it("[P2-09] VAT split: the recorded amount is the total; net rounds, VAT is the rest", () => {
+    expect(vatSplit(1900, 2000)).toEqual({ netPence: 1583, vatPence: 317 });
+    expect(vatSplit(29900, 2000)).toEqual({ netPence: 24917, vatPence: 4983 });
+    expect(vatSplit(1, 2000)).toEqual({ netPence: 1, vatPence: 0 });
+    expect(vatSplit(1200, 500)).toEqual({ netPence: 1143, vatPence: 57 });
+    for (const total of [1, 7, 99, 1900, 10_000_000]) {
+      const { netPence, vatPence } = vatSplit(total, 2000);
+      expect(netPence + vatPence).toBe(total);
+      expect(vatPence).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("[P2-09] invoice numbers: MOZ- and at least 6 digits, never truncated past 999999", () => {
+    expect(invoiceNumber(1)).toBe("MOZ-000001");
+    expect(invoiceNumber(999_999)).toBe("MOZ-999999");
+    expect(invoiceNumber(1_000_000)).toBe("MOZ-1000000");
+    expect(() => invoiceNumber(0)).toThrow();
+  });
+
+  it("[P2-09] renewal: calendar months from the later of today and the old expiry, day clamped", () => {
+    // Still running: extends from the old expiry.
+    expect(renewedExpiry("2027-01-31", 1, "2027-01-10")).toBe("2027-02-28");
+    expect(renewedExpiry("2028-01-31", 1, "2028-01-10")).toBe("2028-02-29");
+    // Expired (grace/restricted): from today.
+    expect(renewedExpiry("2026-11-01", 1, "2026-12-03")).toBe("2027-01-03");
+    expect(renewedExpiry("2026-12-03", 12, "2026-12-03")).toBe("2027-12-03");
+    expect(addMonthsClamped("2026-08-31", 6)).toBe("2027-02-28");
+  });
+
+  it("[P2-09] activation dates: start within 30 days either side; monthly expiry after start, at most 13 months; lifetime none", () => {
+    const today = "2026-12-03";
+    expect(activationDatesProblem("monthly", "2026-12-03", "2027-01-03", today)).toBeNull();
+    expect(activationDatesProblem("lifetime", "2026-12-03", null, today)).toBeNull();
+    expect(activationDatesProblem("monthly", "2027-01-02", "2027-02-02", today)).toBeNull();
+    expect(activationDatesProblem("monthly", "2027-01-04", "2027-02-04", today)).toMatch(/30 days/);
+    expect(activationDatesProblem("monthly", "2026-11-02", "2026-12-02", today)).toMatch(/30 days/);
+    expect(activationDatesProblem("monthly", "2026-12-03", "2026-12-03", today)).toMatch(/after/);
+    expect(activationDatesProblem("monthly", "2026-12-03", "2028-01-04", today)).toMatch(
+      /13 months/,
+    );
+    expect(activationDatesProblem("monthly", "2026-12-03", "2028-01-03", today)).toBeNull();
+    expect(activationDatesProblem("monthly", "2026-12-03", null, today)).toMatch(/expiry/);
+    expect(activationDatesProblem("lifetime", "2026-12-03", "2027-12-03", today)).toMatch(
+      /lifetime/i,
+    );
+  });
+
+  it("[P2-09] a paid date is today or within the last year, never in the future", () => {
+    const today = "2026-12-03";
+    expect(paidOnProblem("2026-12-03", today)).toBeNull();
+    expect(paidOnProblem("2025-12-03", today)).toBeNull();
+    expect(paidOnProblem("2025-12-02", today)).toMatch(/year/);
+    expect(paidOnProblem("2026-12-04", today)).toMatch(/future/);
+  });
+
+  it("[P2-09] invoice description names the plan and its period", () => {
+    expect(planDescription("monthly", "2026-12-03", "2027-01-03")).toBe(
+      "Moz Rewards monthly plan, 3 Dec 2026 to 3 Jan 2027",
+    );
+    expect(planDescription("lifetime", "2026-12-03", null)).toBe(
+      "Moz Rewards lifetime plan, from 3 Dec 2026",
+    );
+  });
+});

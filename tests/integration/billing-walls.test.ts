@@ -344,7 +344,12 @@ describe("[P2-09] migration 0053 walls", () => {
             send_count = send_count + 1 WHERE id = ${inviteId} RETURNING id`),
           ).length,
       );
+    // Finance only for an owner invite it issued itself (the activation mail job).
     expect(await reissue(finance, "d".repeat(43))).toBe(0);
+    await db().execute(
+      sql`UPDATE staff_invites SET invited_by = ${finance.userId} WHERE id = ${inviteId}`,
+    );
+    expect(await reissue(finance, "g".repeat(43))).toBe(1);
     expect(await reissue(support, "e".repeat(43))).toBe(1);
     // Anything beyond a re-send is refused by the guard.
     expect(
