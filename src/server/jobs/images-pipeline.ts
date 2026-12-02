@@ -261,8 +261,10 @@ async function failStalled(scope: SystemScope, r: SweepRow): Promise<boolean> {
 }
 
 /**
- * `scheduled:uploads-sweep` (hourly). Every step deletes files first, then marks the row, so a crash between the
- * two repeats the (idempotent) delete next hour rather than leaving a file no row points at.
+ * `scheduled:uploads-sweep` (hourly). The abandoned and discard steps delete files first, then mark the row, so a
+ * crash between the two repeats the (idempotent) delete next hour rather than leaving a file no row points at. The
+ * stalled step (`failStalled`) marks first and deletes inside the same transaction, under the row lock, so a rollback
+ * keeps the row `submitted` and the next sweep retries it.
  */
 export async function sweepUploads(
   scope: SystemScope,
