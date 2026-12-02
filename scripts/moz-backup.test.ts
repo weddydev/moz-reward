@@ -312,8 +312,11 @@ describe("[P0-15] systemd units", () => {
 });
 
 // Skipped on Windows: Git for Windows' `install -d -m 0700` fails (NTFS). Runs in CI (Linux) and on macOS.
+// Each test spawns the real bash script (twice for wal-off/wal-on): ~1–2 s alone, over 5 s in the parallel unit run
+// on a busy laptop, so the block has its own timeout (KI-127; never the global testTimeout).
 describe.skipIf(process.platform === "win32")(
   "[P0-15] D2: base backups, the archive-off lever and the nightly measurements",
+  { timeout: 30_000 },
   () => {
     /** Runs `dispatch` with the container calls stubbed: heartbeats/metrics/wal-g are logged to stdout. */
     const dispatch = (
