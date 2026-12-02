@@ -4,6 +4,8 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## Local gate and containers
 
+**KI-136 · `[PD-01] self-test: the reference against itself is 0` red on CI with a tiny ratio (e.g. `tabs at 1: 0.0000742`)** — 2 Dec (main CI 46847944830). Two loads of the frozen reference rasterise a few anti-aliased pixels differently; nothing app-side changed. Fix: the self-test bound is `SELF_NOISE` (0.1 %), far under the 2 % frame limit; a ratio above it is real harness nondeterminism. The parity artifact holds no frame pairs: to see one, add the attachments to the uploaded paths first.
+
 **KI-135 · `gate:task` runs the wrong task's E2E (e.g. "task P2-08 — from next unticked task") on a sub-phase-close fix** — 2 Dec.
 - Cause: with no task ID in the arguments or in an unpushed commit message (`fix(P2-A): …` names a sub-phase, not a task), it falls back to the next unticked task, whose specs don't cover the change.
 - Fix: name the tasks whose specs the change touches: `pnpm gate:task P2-01 P2-02`.

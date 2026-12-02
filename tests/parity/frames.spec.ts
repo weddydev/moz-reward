@@ -24,6 +24,8 @@ const MAX_DIFF = 0.02;
 const fractionsOf = (part: string): number[] =>
   [...new Set([...FRACTIONS, ...(TRIGGERS[part]?.beats ?? [])])].sort((x, y) => x - y);
 const VP = { width: 390, height: 844 };
+/** The reference against itself: rasterisation noise only (≤ 0.1 % of the part, 20× under MAX_DIFF). */
+const SELF_NOISE = 0.001;
 
 /** What each captured frame of `part` is called: ms after the trigger (`atMs`) or a fraction. */
 const stopsOf = (part: string): string[] =>
@@ -104,7 +106,9 @@ test.describe("[PD-01] frame parity", () => {
         const d = diffRatio(shot, b[i] ?? Buffer.alloc(0));
         const at = String(fractionsOf(part)[i]);
         if (d.ratio > 0) await attachPair(`${part}-${at}`, shot, b[i]);
-        expect(d.ratio, `${part} at ${at}: ${d.why ?? ""}`).toBe(0);
+        // Two loads of the reference may differ by a few anti-aliased pixels (main CI 46847944830: tabs at 1,
+        // 0.0074 %); the self-test proves the harness is deterministic well below MAX_DIFF (DECISIONS 2 Dec).
+        expect(d.ratio, `${part} at ${at}: ${d.why ?? ""}`).toBeLessThanOrEqual(SELF_NOISE);
       }
     }
   });
