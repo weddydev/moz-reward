@@ -1479,3 +1479,7 @@ Tests: unit registration 11/11; int registration 17/17, authz registration 29/29
 Flakes: join.spec J1 international-number on iphone14 (CI 46898330239) → spec-repeat ×10 green on the branch (46908720964) and main (46908727877).
 Local gate: Linux E2E under Mac load 13–41 (non-project apps) timed out in settings/requests P2-05 specs (KI-123); main takes CI's verdict.
 Left off: P2-08 ticked; next P2-09 (security-relevant: security-reviewer design check first).
+
+## 2026-12-02 ~15:55 UTC — P2-B — handoff by talha.syed (Mac)
+Done: P2-08 on main (`980f68f`); local `pnpm check` PASS; main CI 46920844367 running at handoff (code = `6cd7355`, green on every job in 46908721022).
+Left off: baton free; next P2-09 (security design check first). New human task H-57 (plan prices).

@@ -3,12 +3,13 @@
 _Current state only, ≤ 120 lines. History goes to SESSION_LOG.md. AUDIT.md is frozen history (open items live here)._
 
 ## Baton
-Baton: held by talha.syed since 2026-12-02 06:22 UTC
+Baton: free — last held by talha.syed, 2026-12-02 21:35 local (~15:55 UTC)
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **P2-08 closed by talha.syed (Mac), 2 Dec 2026 ~15:30 UTC. Baton held by talha.syed.** On `main`; nothing uncommitted. Remote `wip/P2-08` landed on main (can be deleted).
+- **Handed over by talha.syed (Mac), 2 Dec 2026 ~15:55 UTC. Baton free.** P2-08 closed and on `main` (`980f68f`); nothing uncommitted, nothing half-done. Remote `wip/P2-08` landed (can be deleted). No new env vars; migration **0052** (run `pnpm db:migrate`); no seed change.
 - **P2-08 (`/join`):** public form (`src/features/registration/`, uncontrolled fields KI-137), rules `src/lib/registration.ts`, service `services/registration.ts` (Turnstile → 5/h/IP + 3/24 h/email, fail closed → postcode → one transaction), table `applications` (migration 0052: public scope INSERT-only on the form's columns, exclusion constraint one per email per 24 h, unique submission id), confirmation mail via outbox: system job `email:application-received` with `publicProducer` (writeOutbox check + RLS `outbox_public_append` + worker check). DECISIONS 2 Dec "P2-08".
+- **CI:** `6cd7355` (all P2-08 code) green on every job, CI 46908721022 (perf job re-run, C-106). **Not yet verified:** main CI 46920844367 on `980f68f` (progress files only on top) was still running at handoff; Deploy of it not checked. Local `pnpm check` on main PASS (unit 2772/0). Local gate Linux E2E is unreliable on the Mac at load 13–41 (KI-123); CI is the evidence.
 - **Tested:** see Last verified. Not reviewed yet: P2-08 is not on the security-relevant list, so its diff (incl. the new public outbox path) goes to the P2-B close review: ask `security-reviewer` to look at 0052 and the publicProducer path.
 - **Open from P2-08:** H-57 (client confirms plan prices £19 / £299); C-132 → P5-05 (legal pages + terms version); FOLLOWUPS: validate `outbox_scope_kind` in the next migration (P2-09).
 - **First thing next session:** `/resume`; `gh run list --branch main --limit 3` (Deploy of the P2-08 commit). Then **P2-09 · Applications, activation, payments, invoices** (security-relevant: `security-reviewer` design check first; admin read policy on `applications`; existing owner email → attach the shop to the account).
