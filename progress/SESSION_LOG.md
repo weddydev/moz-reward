@@ -1498,3 +1498,10 @@ Done: night-mode design agreed with the human (outside driver restarts fresh hea
 Commits: (this commit)
 Tests: none (docs only)
 Left off: build night mode per `docs/plans/night-mode.md` §7 on `wip/night-mode`, then P2-09.
+
+## 2026-12-03 00:35 — P2-B — night mode built; Deploy resolve fix (both wait for CI)
+Done: `pnpm night` driver + `/night` command + NIGHT_REPORT + CLAUDE.md §1/§7/§8; KI-138 again fixed in deploy.yml (workflow_run trusts its triggering run).
+Commits: 4841562 (wip/deploy-resolve), 8159206 (wip/night-mode)
+Tests: night unit 20/20; dry run with fake CLI (restart, limit wait + resume, handoff); Ctrl+C path; headless slash-command expansion; dispatch lookup on real SHAs. No CI yet: GitHub Actions major outage.
+Left off: land both branches when Actions recovers (deploy-resolve first, then rebase night-mode); H-58; one real `pnpm night --max-sessions 1`.
+

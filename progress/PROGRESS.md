@@ -7,7 +7,10 @@ Baton: free — last held by Syedbadeshah76, 2026-12-02 18:01 local (18:01 UTC)
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **3 Dec 2026, talha.syed (Mac): night mode planned, human-approved; build it first.** Plan `docs/plans/night-mode.md` (build steps §7, on branch `wip/night-mode` from main) + DECISIONS 3 Dec "Night mode"; human part H-58. Then P2-09 as below. Baton free.
+- **3 Dec 2026 ~00:30 IST, talha.syed (Mac): night mode built, waiting for CI (GitHub Actions major outage since ~18:30 UTC 2 Dec: no run starts).** Baton free. Two branches, both on main `61400c9`, neither on main yet:
+  - **`wip/deploy-resolve`, HEAD `4841562`:** KI-138 again (Deploy 46938969081 refused `ad3b7c6`): a `workflow_run` deploy trusts its triggering CI run; a dispatched SHA is looked up in the plain newest-100 list (tested on real SHAs: `980f68f`→1, `ad3b7c6`→1, docs-only `4a897ca`→0). Staging already runs the same app code (`980f68f`).
+  - **`wip/night-mode`, HEAD `8159206`:** `pnpm night` (`scripts/night.ts`, 20 unit tests), `/night` command, NIGHT_REPORT, CLAUDE.md §1/§7/§8 (backup `docs/backup/CLAUDE.md.2026-12-03.bak`), KI-139, H-58, DECISIONS "Night mode build details". Tested: unit 20/20, `pnpm night --dry-run` (restart, limit wait + `--resume`, DONE, handoff), first Ctrl+C (session finishes, then handoff), headless `-p "/cmd args"` expansion with a scratch command, auto mode headless.
+  - **How to continue:** once Actions runs again (`gh run list --limit 5`; githubstatus.com), CI green on `wip/deploy-resolve` → push it to main; then `git switch wip/night-mode && git rebase origin/main && git push --force-with-lease`, CI green → main. **Not yet tested:** a real night session (`pnpm night --max-sessions 1`, needs H-58's trust step and night mode on main); CI on both branches.
 - **Handed over by Syedbadeshah76 (WSL laptop), 2 Dec 2026 18:01 UTC. Baton free.** Nothing uncommitted; main `52be0ee` pushed. No new env vars, no new migration on main, no seed change (P2-08's migration 0052: run `pnpm db:migrate` if your laptop hasn't).
 - **Finished:** (1) **KI-138 fix:** GitHub's filtered runs index (`status=success`, `--commit`, `--branch`) missed finished green CI runs for 30+ min, so Deploy 46925278146 refused the P2-08 release and the pre-push hook refused main. `deploy.yml` now counts `conclusion == "success"` itself (`84c2f91`); `scripts/pre-push.ts` reads the plain latest-100 run list (`027ee13`). (2) **Staging runs P2-08:** Deploy 46935039882 (dispatched, sha `980f68f`) success, `/api/health/live` 200. (3) **P2-09 design, security-checked** (2 HIGH, 7 MEDIUM, 4 LOW folded in).
 - **Half-done: P2-09, no code yet.** Branch **`wip/P2-09`, HEAD `5e7ab94`** (main `f9fe94d` + one docs commit): `docs/phases/P2-09-design.md` + DECISIONS 2 Dec "P2-09 design" (**the DECISIONS amendments win over the design file**); P2.md brief points to both; CARRIED_LATER C-133 (credit notes → P2-12), C-134 (rejected-application retention → P2-13). **How to continue:** `git switch wip/P2-09 && git rebase origin/main` (docs only, no conflict expected), then migration 0053 + its tests first (bound admin INSERT policies H1, `invoice_settings` H2, `invoice_counter`, append-only triggers without role early-return M2, VALIDATE `outbox_scope_kind`), then services, `pdf:invoice` job, step-up purpose `shop-activate`, pages. Security-relevant: full `security-reviewer` on the final diff.
@@ -20,7 +23,7 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 - **Current sub-phase:** **P2-B · Onboarding and billing** next (P2-B rows still in CARRIED_LATER: move them at its start). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-12-03, talha.syed (night mode planned and approved: `docs/plans/night-mode.md`; build it next, before P2-09)
+- **Last updated:** 2026-12-03, talha.syed (night mode built on `wip/night-mode`; Deploy fix on `wip/deploy-resolve`; both wait for CI, Actions outage)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
@@ -33,7 +36,7 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. **Night mode:** build per `docs/plans/night-mode.md` §7 (driver `scripts/night.ts` + tests, `/night` command, CLAUDE.md §1/§7/§8 with backup, dry run + one real short run).
+1. **Land `wip/deploy-resolve` then `wip/night-mode`** when Actions is back (Handoff note); then H-58 (trust step) and one real short run `pnpm night --max-sessions 1`.
 2. P2-09: rebase `wip/P2-09` onto main, build from `docs/phases/P2-09-design.md` + DECISIONS 2 Dec "P2-09 design" (migration 0053 + tests first).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 

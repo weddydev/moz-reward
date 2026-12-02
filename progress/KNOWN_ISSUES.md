@@ -295,3 +295,5 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 
 **KI-128 · A `git worktree` push is refused: unit tests fail (env-dependent ones, then gate.test "build fingerprint" with EISDIR)** — 1 Dec. A new worktree has no `node_modules` and no `.env.local`; the pre-push `pnpm check` runs there. Fix: `ln -s <main checkout>/node_modules node_modules` and `ln -s <main checkout>/.env.local .env.local` in the worktree. The EISDIR came from `.gitignore`'s `node_modules/` (a trailing slash matches directories only), so the symlink was an untracked file the gate fingerprint tried to read; `.gitignore` now says `node_modules`.
+
+**KI-140 · A push starts no CI run at all (not even queued)** — 3 Dec 2026 ~18:45 UTC: `wip/deploy-resolve` and `wip/night-mode` got no run; githubstatus.com showed Actions "major outage". Check `curl -s https://www.githubstatus.com/api/v2/summary.json` (component Actions) before debugging paths filters or the hook. Nothing to fix on our side; push nothing to main until the branch's CI has run green (the hook enforces it). A night run in an outage ends in `WAIT_CI` cycles, then hands off after 80 min.
