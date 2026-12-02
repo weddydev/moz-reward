@@ -3,22 +3,23 @@
 _Current state only, ≤ 120 lines. History goes to SESSION_LOG.md. AUDIT.md is frozen history (open items live here)._
 
 ## Baton
-Baton: held by Syedbadeshah76 since 2026-12-02 16:24 local (~16:24 UTC)
+Baton: free — last held by Syedbadeshah76, 2026-12-02 18:01 local (18:01 UTC)
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **Checkpoint by Syedbadeshah76 (WSL laptop), 2 Dec 2026 ~17:05 UTC. Baton held by Syedbadeshah76.** P2-09 not started in code; its design is done and security-checked.
-- **Branch `wip/P2-09`, HEAD `5e7ab94`** (on main `f9fe94d` + one docs commit): `docs/phases/P2-09-design.md` + DECISIONS 2 Dec "P2-09 design" (the security design check's 2 HIGH, 7 MEDIUM, 4 LOW folded in; **the DECISIONS amendments win over the design file**), P2.md brief points to both, CARRIED_LATER C-133 (credit notes → P2-12), C-134 (rejected-application retention → P2-13). Rebase it onto main before building (main has moved by the Deploy fix + this checkpoint; docs only, no conflict expected).
-- **Deploy + pre-push fix (KI-138):** Deploy 46925278146 refused the P2-08 release: GitHub's runs API with `status=success` hid `980f68f`'s green CI run for 30+ min. `deploy.yml` now counts `conclusion == "success"` itself (`84c2f91`, CI 46930217351 green; lines run locally against 3 SHAs). The same lag (`--commit`/`--status` filters) made the pre-push hook refuse main, so `scripts/pre-push.ts` now reads the plain latest-100 run list (`027ee13`, hook tests 24/24). Both land on main with this checkpoint once `027ee13`'s CI is green; **Staging now runs P2-08:** Deploy 46935039882 (dispatched, sha `980f68f`, the last commit with a green main CI) succeeded, migration 0052 applied, `/api/health/live` 200. Remote `wip/ci-deploy-status` can then go (H-38).
-- **First thing next session:** `/resume`. Then build **P2-09** from the design: migration 0053 first (policies per H1/M1/M2, `invoice_settings` per H2, `invoice_counter`, VALIDATE `outbox_scope_kind`), tests first (atomicity, 20-parallel numbering, authz finance/support can't touch existing shops), then services, jobs, pages. Security-relevant: full `security-reviewer` on the final diff.
-- **This laptop:** worktree `../moz-dbg` (`wip/dbg-settings-rsc`, scratch, clean) can go; `../moz-main` removed this session (main is checked out in `~/moz-reward`).
+- **Handed over by Syedbadeshah76 (WSL laptop), 2 Dec 2026 18:01 UTC. Baton free.** Nothing uncommitted; main `52be0ee` pushed. No new env vars, no new migration on main, no seed change (P2-08's migration 0052: run `pnpm db:migrate` if your laptop hasn't).
+- **Finished:** (1) **KI-138 fix:** GitHub's filtered runs index (`status=success`, `--commit`, `--branch`) missed finished green CI runs for 30+ min, so Deploy 46925278146 refused the P2-08 release and the pre-push hook refused main. `deploy.yml` now counts `conclusion == "success"` itself (`84c2f91`); `scripts/pre-push.ts` reads the plain latest-100 run list (`027ee13`). (2) **Staging runs P2-08:** Deploy 46935039882 (dispatched, sha `980f68f`) success, `/api/health/live` 200. (3) **P2-09 design, security-checked** (2 HIGH, 7 MEDIUM, 4 LOW folded in).
+- **Half-done: P2-09, no code yet.** Branch **`wip/P2-09`, HEAD `5e7ab94`** (main `f9fe94d` + one docs commit): `docs/phases/P2-09-design.md` + DECISIONS 2 Dec "P2-09 design" (**the DECISIONS amendments win over the design file**); P2.md brief points to both; CARRIED_LATER C-133 (credit notes → P2-12), C-134 (rejected-application retention → P2-13). **How to continue:** `git switch wip/P2-09 && git rebase origin/main` (docs only, no conflict expected), then migration 0053 + its tests first (bound admin INSERT policies H1, `invoice_settings` H2, `invoice_counter`, append-only triggers without role early-return M2, VALIDATE `outbox_scope_kind`), then services, `pdf:invoice` job, step-up purpose `shop-activate`, pages. Security-relevant: full `security-reviewer` on the final diff.
+- **Tested:** Deploy check query run locally (`980f68f` → 1, `26a091e` → 1, baton commit → 0); hook unit tests 24/24; CI 46930217351 (`84c2f91`) and 46933860086 (`027ee13`) green on every job; local `pnpm check` PASS (session start + both wip pushes); staging Deploy 46935039882 success.
+- **Not yet tested:** main CI 46935030552 on `ad3b7c6` (code = `027ee13`, already green on its branch) was running at handoff; when green it auto-deploys `ad3b7c6` to staging: check `gh run list --limit 3` first, red → fix first.
+- **This laptop:** worktree `../moz-dbg` (scratch, clean) can go. Remote `wip/ci-deploy-status` landed (added to H-38).
 
 ## Status
 - **Phase:** **P2 next.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-B · Onboarding and billing** next (P2-B rows still in CARRIED_LATER: move them at its start). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-12-02, Syedbadeshah76 (checkpoint: P2-09 design security-checked; Deploy fix KI-138)
+- **Last updated:** 2026-12-02, Syedbadeshah76 (handoff: P2-09 design security-checked; KI-138 Deploy + pre-push fix; staging on P2-08)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
