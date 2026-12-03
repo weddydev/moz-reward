@@ -179,3 +179,31 @@ describe("[P1-02] proxy: shop landing /s/[code]", () => {
     expect(check).not.toHaveBeenCalled();
   });
 });
+
+describe("[P2-14] proxy: NFC tag URL /t/[id]", () => {
+  it("counts as a shop lookup: /t/<one segment> only", async () => {
+    const { isLandingPath } = await import("./proxy");
+    expect(isLandingPath("/t/0123456789abcdef0123")).toBe(true);
+    expect(isLandingPath("/t/anything/")).toBe(true);
+    expect(isLandingPath("/t/")).toBe(false);
+    expect(isLandingPath("/t/0123456789abcdef0123/x")).toBe(false);
+    expect(isLandingPath("/terms")).toBe(false);
+  });
+
+  it("over the lookup limit: the 429 page, never rendered; never stored by a shared cache", async () => {
+    vi.doMock("@/server/security/landing-limit", () => ({
+      checkLandingLimit: () =>
+        Promise.resolve({ ok: false, remaining: 0, resetAt: new Date(Date.now() + 30_000) }),
+    }));
+    const { res } = await run("/t/0123456789abcdef0123");
+    vi.doUnmock("@/server/security/landing-limit");
+    expect(res.status).toBe(429);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("x-middleware-next")).toBeNull();
+  });
+
+  it("a malformed percent-escape is a 400", async () => {
+    const { res } = await run("/t/%E0%A4%A");
+    expect(res.status).toBe(400);
+  });
+});

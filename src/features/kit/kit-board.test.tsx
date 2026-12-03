@@ -9,7 +9,7 @@ const actions = vi.hoisted(() => ({
 vi.mock("./actions", () => actions);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 
-const { KIT_MAX_POLLS, KIT_POLL_MS, KitBoard, tagIdLabel } = await import("./KitBoard");
+const { KIT_MAX_POLLS, KIT_POLL_MS, KitBoard } = await import("./KitBoard");
 
 const SHOP = "0b5f6c1e-6a4e-4c39-9a51-6f1f2b0e7c11";
 const PREPARING = { poster: "preparing", tent: "preparing" } as const;
@@ -90,9 +90,8 @@ describe("[P2-06] KitBoard: files being prepared", () => {
     expect(actions.prepareKitAction).not.toHaveBeenCalled();
   });
 
-  it("no tag yet: the empty state; tag ids read the way a phone shows them", () => {
+  it("no tag yet: the empty state", () => {
     board(READY);
     expect(screen.getByText("No tag yet")).toBeTruthy();
-    expect(tagIdLabel("045D217C0AE754")).toBe("04:5D:21:7C:0A:E7:54");
   });
 });

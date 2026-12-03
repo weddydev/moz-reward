@@ -32,14 +32,16 @@ export async function storeStubKitPdfs(shopId: string): Promise<number> {
   return KIT_KINDS.length;
 }
 
-export async function makeNfcTag(shopId: string): Promise<{ id: string; tagUid: string }> {
+export async function makeNfcTag(
+  shopId: string,
+): Promise<{ id: string; tagUid: string; publicId: string }> {
   const bytes = crypto.getRandomValues(new Uint8Array(7));
   bytes[0] = 0x04;
   const tagUid = Buffer.from(bytes).toString("hex").toUpperCase();
   const [row] = await db()
     .insert(nfcTags)
     .values({ shopId, tagUid })
-    .returning({ id: nfcTags.id, tagUid: nfcTags.tagUid });
+    .returning({ id: nfcTags.id, publicId: nfcTags.publicId });
   if (!row) throw new Error("makeNfcTag: no row");
-  return row;
+  return { ...row, tagUid };
 }

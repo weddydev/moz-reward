@@ -1,0 +1,387 @@
+import "server-only";
+import { BATCH_LIMITS, parseShopCodes, tagLabel } from "@/lib/nfc-tag";
+import { requireAdminRole } from "@/server/authz";
+import { currentPrincipal } from "@/server/authz/principal";
+import type { AdminScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
+import { AppError, isAppError } from "@/server/errors";
+import {
+  presignTagSheetDownload,
+  privateStorage,
+  tagSheetKey,
+} from "@/server/integrations/storage";
+import { writeOutbox } from "@/server/jobs/outbox";
+import { adminRead, transaction } from "@/server/repos/_base";
+import {
+  closeTask,
+  linkReplacementTag,
+  listOpenReplacementTasks,
+  listSpareTags,
+  lockTask,
+  moveTag,
+  retireTag,
+  type TaskRow,
+} from "@/server/repos/nfc-tags";
+import {
+  type BatchSummary,
+  insertBatch,
+  listBatches,
+  lockBatch,
+  markBatchTags,
+  type MarkTarget,
+  readTagLabels,
+  shopsByCodes,
+} from "@/server/repos/tag-batches";
+import { ipLimit, limitOrThrow, userKey } from "@/server/security/rate-limit";
+import { clientIp } from "@/server/security/request";
+import { audit } from "@/server/services/audit";
+import { errorResponse } from "@/server/services/receipt-download";
+
+/**
+ * Admin QR & NFC (P2-14, PRODUCT §16, docs/phases/P2-14-plan.md): batches of tag IDs with printable sheets, marking
+ * tags shipped/active, and the shops' replacement requests (C-129). Admin owner/support only (the actions'
+ * `requireAdminRole` and RLS). Every write is one transaction with its audit row.
+ */
+
+const list = (xs: readonly string[]): string => xs.join(", ");
+
+export type QrNfcTask = {
+  id: string;
+  shopName: string;
+  shopCode: string;
+  tagLabel: string;
+  tagStatus: string;
+  requestedByName: string | null;
+  requestedAt: Date;
+  /** The linked new tag's label once "mark sent" has run, else null. */
+  sentTagLabel: string | null;
+  /** Spare tags of the shop "mark sent" can pick (id + label). */
+  spares: { id: string; label: string; status: "generated" | "shipped" }[];
+};
+
+export type QrNfcPage = { tasks: QrNfcTask[]; batches: BatchSummary[] };
+
+/** The page's data: open replacement requests (with each shop's spares) and the latest 50 batches. */
+export async function readQrNfcPage(scope: AdminScope): Promise<QrNfcPage> {
+  return adminRead(scope, { entity: "nfc_tag", reason: "qr-nfc.page" }, async (tx) => {
+    const tasks = await listOpenReplacementTasks(scope, tx);
+    const shopIds = [...new Set(tasks.map((t) => t.shopId))];
+    const [spares, batches] = await Promise.all([
+      listSpareTags(scope, tx, shopIds),
+      listBatches(scope, tx, 50),
+    ]);
+    const linked = new Map(
+      (await listLinkedLabels(scope, tx, tasks)).map((l) => [l.taskId, l.label] as const),
+    );
+    return {
+      batches,
+      tasks: tasks.map((t) => ({
+        id: t.id,
+        shopName: t.shopName,
+        shopCode: t.shopCode,
+        tagLabel: tagLabel({ tagUid: t.tagUid, publicId: t.tagPublicId }),
+        tagStatus: t.tagStatus,
+        requestedByName: t.requestedByName,
+        requestedAt: t.requestedAt,
+        sentTagLabel: linked.get(t.id) ?? null,
+        spares: spares
+          .filter((s) => s.shopId === t.shopId)
+          .map((s) => ({ id: s.id, label: tagLabel(s), status: s.status })),
+      })),
+    };
+  });
+}
+
+/** Labels of the tags already linked to the open tasks (a linked tag is shipped, so not a spare any more). */
+async function listLinkedLabels(
+  scope: AdminScope,
+  tx: Transaction,
+  tasks: { id: string; shopId: string; replacementTagId: string | null }[],
+): Promise<{ taskId: string; label: string }[]> {
+  const wanted = tasks.flatMap((t) =>
+    t.replacementTagId ? [{ taskId: t.id, tagId: t.replacementTagId }] : [],
+  );
+  if (wanted.length === 0) return [];
+  const labels = await readTagLabels(
+    scope,
+    tx,
+    wanted.map((w) => w.tagId),
+  );
+  return wanted.flatMap((w) => {
+    const label = labels.get(w.tagId);
+    return label ? [{ taskId: w.taskId, label }] : [];
+  });
+}
+
+// ---------------------------------------------------------------- batches
+
+/**
+ * A new batch: the typed shop codes must all be shops that exist and are activated and not closed, each once;
+ * 1–100 shops × 1–50 tags, at most 500 tags. Writes the batch row, the `pdf:tag-batch` job and the audit row in
+ * one transaction; the job writes the tags and the sheet.
+ * admin-scope: an audited admin write; the shop lookup reads only the shops the admin typed.
+ */
+export async function createTagBatch(
+  scope: AdminScope,
+  input: { shops: string; tagsPerShop: number },
+  ip: string,
+): Promise<{ batchId: string; tags: number }> {
+  const parsed = parseShopCodes(input.shops);
+  if (parsed.invalid.length)
+    throw new AppError("VALIDATION", `These aren't shop codes: ${list(parsed.invalid)}.`);
+  if (parsed.duplicates.length)
+    throw new AppError(
+      "VALIDATION",
+      `List each shop once: ${list(parsed.duplicates)} ${parsed.duplicates.length === 1 ? "is" : "are"} there more than once.`,
+    );
+  if (parsed.codes.length === 0) throw new AppError("VALIDATION", "Enter at least one shop code.");
+  if (parsed.codes.length > BATCH_LIMITS.maxShops)
+    throw new AppError(
+      "VALIDATION",
+      `Up to ${String(BATCH_LIMITS.maxShops)} shops in one batch (this list has ${String(parsed.codes.length)}).`,
+    );
+  const total = parsed.codes.length * input.tagsPerShop;
+  if (total > BATCH_LIMITS.maxTotal)
+    throw new AppError(
+      "VALIDATION",
+      `Up to ${String(BATCH_LIMITS.maxTotal)} tags in one batch (this would be ${String(total)}).`,
+    );
+  return transaction(scope, async (tx) => {
+    const found = await shopsByCodes(scope, tx, parsed.codes);
+    const byCode = new Map<string, (typeof found)[number]>(found.map((s) => [s.shopCode, s]));
+    const unknown = parsed.codes.filter((c) => !byCode.has(c));
+    if (unknown.length) throw new AppError("VALIDATION", `No shop has the code ${list(unknown)}.`);
+    const closed = found.filter((s) => s.status === "closed").map((s) => s.shopCode);
+    if (closed.length)
+      throw new AppError("VALIDATION", `No tags for a closed shop: ${list(closed)}.`);
+    const pending = found.filter((s) => s.status === "pending").map((s) => s.shopCode);
+    if (pending.length)
+      throw new AppError("VALIDATION", `These shops aren't activated yet: ${list(pending)}.`);
+    const shopIds = parsed.codes.flatMap((c) => {
+      const s = byCode.get(c);
+      return s ? [s.id] : [];
+    });
+    const batchId = await insertBatch(scope, tx, { shopIds, tagsPerShop: input.tagsPerShop });
+    await writeOutbox(scope, tx, "pdf", "tag-batch", { batchId });
+    await audit(tx, {
+      actor: scope,
+      action: "nfc_tag_batch.created",
+      entity: "nfc_tag_batch",
+      entityId: batchId,
+      meta: { shops: shopIds.length, tagsPerShop: input.tagsPerShop, tags: total },
+      ip,
+    });
+    return { batchId, tags: total };
+  });
+}
+
+/**
+ * Marks a batch's tags (or one shop's tags of it) shipped or active; tags already further on are left alone.
+ * Returns how many moved (0 is not an error: the page says nothing needed marking).
+ * admin-scope: an audited admin write of one batch's tags.
+ */
+export async function markTagBatch(
+  scope: AdminScope,
+  input: { batchId: string; shopId: string | null; to: MarkTarget },
+  ip: string,
+): Promise<{ moved: number }> {
+  return transaction(scope, async (tx) => {
+    const batch = await lockBatch(scope, tx, input.batchId);
+    if (!batch) throw new AppError("NOT_FOUND");
+    if (batch.status !== "ready")
+      throw new AppError("CONFLICT", "This batch is still being generated.");
+    if (input.shopId && !batch.shopIds.includes(input.shopId)) throw new AppError("NOT_FOUND");
+    const moved = await markBatchTags(scope, tx, input);
+    await audit(tx, {
+      actor: scope,
+      action: `nfc_tag_batch.marked_${input.to}`,
+      entity: "nfc_tag_batch",
+      entityId: input.batchId,
+      meta: { shopId: input.shopId, moved },
+      ip,
+    });
+    return { moved };
+  });
+}
+
+/** Per-IP and per-admin limits on sheet downloads (fail closed: the sheet lists shops' names and codes). */
+export const TAG_SHEET_LIMITS = {
+  ip: { max: 120, windowSec: 60 },
+  user: { max: 30, windowSec: 60 },
+} as const;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NO_STORE = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
+
+/**
+ * `GET /api/admin/tag-batches/[id]/sheet`: admin owner/support; 303 to a 60 s presigned GET of the batch's sheet
+ * (audited), 409 while the batch is being generated, 404 for an unknown batch.
+ * admin-scope: an audited admin download of one batch's sheet.
+ */
+export async function downloadTagSheet(request: Request, batchId: string): Promise<Response> {
+  try {
+    const ip = clientIp(request.headers);
+    const perIp = ipLimit("tag-sheet", ip, TAG_SHEET_LIMITS.ip);
+    if (perIp) await limitOrThrow({ ...perIp, onError: "closed" });
+    const scope = await requireAdminRole(["owner", "support"], await currentPrincipal());
+    await limitOrThrow({
+      key: userKey("tag-sheet", scope.userId),
+      ...TAG_SHEET_LIMITS.user,
+      onError: "closed",
+    });
+    if (!UUID.test(batchId)) throw new AppError("NOT_FOUND");
+    const id = batchId.toLowerCase();
+    const key = await transaction(scope, async (tx) => {
+      const batch = await lockBatch(scope, tx, id);
+      if (!batch) throw new AppError("NOT_FOUND");
+      const ready = batch.status === "ready" && batch.sheetKey === tagSheetKey(id);
+      await audit(tx, {
+        actor: scope,
+        action: ready ? "nfc_tag_batch.sheet_downloaded" : "nfc_tag_batch.sheet_not_ready",
+        entity: "nfc_tag_batch",
+        entityId: id,
+        ip,
+      });
+      return ready ? tagSheetKey(id) : null;
+    });
+    if (!key || !(await privateStorage.exists(key)))
+      return Response.json(
+        {
+          error: {
+            code: "NOT_READY",
+            message: "This sheet is being prepared. Please try again in a minute.",
+          },
+        },
+        { status: 409, headers: { ...NO_STORE, "Retry-After": "30" } },
+      );
+    const url = await presignTagSheetDownload(key, `nfc-tags-${id.slice(0, 8)}.pdf`);
+    return new Response(null, { status: 303, headers: { Location: url, ...NO_STORE } });
+  } catch (err) {
+    if (isAppError(err)) return errorResponse(err);
+    throw err;
+  }
+}
+
+// ---------------------------------------------------------------- replacement requests (C-129)
+
+async function openTask(
+  scope: AdminScope,
+  tx: Transaction,
+  taskId: string,
+): Promise<TaskRow & { nfcTagId: string }> {
+  const task = await lockTask(scope, tx, taskId);
+  if (!task?.nfcTagId) throw new AppError("NOT_FOUND");
+  if (task.status !== "open") throw new AppError("CONFLICT", "This request is already closed.");
+  return { ...task, nfcTagId: task.nfcTagId };
+}
+
+/**
+ * "Mark sent": the spare tag being posted (one of the same shop's generated/shipped tags) becomes `shipped` and is
+ * linked to the task, and the old tag becomes `replacement_sent`. Once per task.
+ * admin-scope: an audited admin write of one shop's tags and one task.
+ */
+export async function sendReplacement(
+  scope: AdminScope,
+  input: { taskId: string; tagId: string },
+  ip: string,
+): Promise<void> {
+  await transaction(scope, async (tx) => {
+    const task = await openTask(scope, tx, input.taskId);
+    if (task.replacementTagId)
+      throw new AppError("CONFLICT", "A new tag is already on its way for this request.");
+    const spare = await moveTag(scope, tx, {
+      tagId: input.tagId,
+      shopId: task.shopId,
+      from: ["generated", "shipped"],
+      to: "shipped",
+    });
+    if (!spare) throw new AppError("VALIDATION", "Pick a spare tag of this shop.");
+    await linkReplacementTag(scope, tx, task.id, input.tagId);
+    const old = await moveTag(scope, tx, {
+      tagId: task.nfcTagId,
+      shopId: task.shopId,
+      from: ["replacement_requested"],
+      to: "replacement_sent",
+    });
+    if (!old) throw new AppError("CONFLICT", "The old tag is no longer waiting for a replacement.");
+    await audit(tx, {
+      actor: scope,
+      action: "nfc_tag.replacement_sent",
+      entity: "nfc_tag",
+      entityId: task.nfcTagId,
+      meta: { taskId: task.id, newTagId: input.tagId },
+      ip,
+    });
+  });
+}
+
+/**
+ * "Mark replaced": the new tag is at the counter. It becomes `active`, the old tag `replaced` (pointing at it, one
+ * hop), and the task `done` (closed by this admin).
+ * admin-scope: an audited admin write of one shop's tags and one task.
+ */
+export async function completeReplacement(
+  scope: AdminScope,
+  input: { taskId: string },
+  ip: string,
+): Promise<void> {
+  await transaction(scope, async (tx) => {
+    const task = await openTask(scope, tx, input.taskId);
+    if (!task.replacementTagId) throw new AppError("VALIDATION", "Mark the new tag sent first.");
+    const live = await moveTag(scope, tx, {
+      tagId: task.replacementTagId,
+      shopId: task.shopId,
+      from: ["shipped", "generated"],
+      to: "active",
+    });
+    if (!live) throw new AppError("CONFLICT", "The new tag has moved on since it was sent.");
+    const retired = await retireTag(scope, tx, {
+      oldId: task.nfcTagId,
+      newId: task.replacementTagId,
+      shopId: task.shopId,
+    });
+    if (!retired)
+      throw new AppError("CONFLICT", "The old tag is no longer waiting for its replacement.");
+    if (!(await closeTask(scope, tx, task.id, "done"))) throw new AppError("CONFLICT");
+    await audit(tx, {
+      actor: scope,
+      action: "nfc_tag.replaced",
+      entity: "nfc_tag",
+      entityId: task.nfcTagId,
+      meta: { taskId: task.id, newTagId: task.replacementTagId },
+      ip,
+    });
+  });
+}
+
+/**
+ * "Cancel": the old tag goes back to `active` and the task is `cancelled`. A linked new tag stays the shop's spare
+ * (shipped).
+ * admin-scope: an audited admin write of one shop's tag and one task.
+ */
+export async function cancelReplacement(
+  scope: AdminScope,
+  input: { taskId: string },
+  ip: string,
+): Promise<void> {
+  await transaction(scope, async (tx) => {
+    const task = await openTask(scope, tx, input.taskId);
+    const back = await moveTag(scope, tx, {
+      tagId: task.nfcTagId,
+      shopId: task.shopId,
+      from: ["replacement_requested", "replacement_sent"],
+      to: "active",
+    });
+    if (!back)
+      throw new AppError("CONFLICT", "The old tag is no longer waiting for a replacement.");
+    if (!(await closeTask(scope, tx, task.id, "cancelled"))) throw new AppError("CONFLICT");
+    await audit(tx, {
+      actor: scope,
+      action: "nfc_tag.replacement_cancelled",
+      entity: "nfc_tag",
+      entityId: task.nfcTagId,
+      meta: { taskId: task.id },
+      ip,
+    });
+  });
+}

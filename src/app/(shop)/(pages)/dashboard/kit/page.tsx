@@ -1,5 +1,6 @@
 import { KitBoard } from "@/features/kit/KitBoard";
 import { formatDate } from "@/lib/format-date";
+import { tagLabel } from "@/lib/nfc-tag";
 import { gateShopRoute } from "@/server/portal/gate";
 import { readPlanView } from "@/server/services/plan-guard";
 import { readKitPage } from "@/server/services/shop-kit";
@@ -34,7 +35,7 @@ export default async function ShopKitPage(): Promise<React.JSX.Element> {
         planLock={planView?.locks.edit ?? null}
         tags={page.tags.map((t) => ({
           id: t.id,
-          tagUid: t.tagUid,
+          label: tagLabel(t),
           status: t.status,
           lastArrival: t.lastArrivalOn ? dayLabel(t.lastArrivalOn) : null,
         }))}

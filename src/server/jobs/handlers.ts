@@ -121,6 +121,8 @@ export const HANDLERS: Handlers = {
       (await import("./invoice-pdf-job")).renderInvoiceJob(payload, scope),
     "credit-note": async (payload, _job, { scope }) =>
       (await import("./credit-note-pdf-job")).renderCreditNoteJob(payload, scope),
+    "tag-batch": async (payload, _job, { scope }) =>
+      (await import("./tag-batch-job")).renderTagBatchJob(payload, scope),
   },
   "share-cards": {},
   fraud: {
