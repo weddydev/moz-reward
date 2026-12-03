@@ -188,8 +188,8 @@ function presignPdfDownload(key: string, fileName: string, expiresIn: number): P
 }
 
 /**
- * P2-06: a short-lived presigned GET for one kit PDF in the private bucket. Only kit and invoice keys are ever
- * presigned: receipts and exports are streamed by the app after their own checks. The caller has already
+ * P2-06: a short-lived presigned GET for one kit PDF in the private bucket. Only kit, invoice and (P2-14) tag
+ * sheet keys are ever presigned: receipts and exports are streamed by the app after their own checks. The caller has already
  * authorised the shop the key belongs to.
  */
 export async function presignKitDownload(
@@ -228,6 +228,20 @@ export async function presignCreditNoteDownload(key: string, fileName: string): 
   if (!/^credit-note-CN-[0-9]{4}-[0-9]{5,}\.pdf$/.test(fileName))
     throw new Error(`bad credit note file name: ${fileName}`);
   return presignPdfDownload(key, fileName, INVOICE_DOWNLOAD_EXPIRES_S);
+}
+
+// ---------------------------------------------------------------- NFC tag batch sheets (P2-14)
+
+/** A tag batch sheet's key in the private bucket: `tag-sheets/<batchId>.pdf` (tag-batch-job.ts). */
+export const TAG_SHEET_KEY = /^tag-sheets\/[0-9a-f-]{36}\.pdf$/;
+export const tagSheetKey = (batchId: string): string => `tag-sheets/${batchId}.pdf`;
+
+/** P2-14: a 60 s presigned GET for one batch sheet (the caller has authorised an admin owner/support). */
+export async function presignTagSheetDownload(key: string, fileName: string): Promise<string> {
+  if (!TAG_SHEET_KEY.test(key)) throw new Error(`not a tag sheet key: ${key}`);
+  if (!/^nfc-tags-[0-9a-f]{8}\.pdf$/.test(fileName))
+    throw new Error(`bad tag sheet file name: ${fileName}`);
+  return presignPdfDownload(key, fileName, KIT_DOWNLOAD_EXPIRES_S);
 }
 
 // ---------------------------------------------------------------- incoming uploads (P2-05)

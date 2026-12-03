@@ -4,6 +4,7 @@
  * Shared by the server (batches, the `/t/` page, the sheet) and the admin UI (display).
  */
 
+import { z } from "zod";
 import { normaliseShopCode } from "./codes";
 import type { ShopCode } from "./brand";
 
@@ -12,6 +13,12 @@ const TAG_ID = /^[0-9a-f]{20}$/;
 
 /** True for a well-formed tag ID (never touches the database: anything else is a 404 straight away). */
 export const isTagPublicId = (value: string): boolean => TAG_ID.test(value);
+
+/** A fresh tag ID: 80 bits from the platform's CSPRNG (Web Crypto, also in Node), as lower-case hex. */
+export function newTagPublicId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(TAG_ID_LENGTH / 2));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 /** A tag ID as people read it on a sheet or a screen: five groups of four (`1a2b-3c4d-…`). */
 export function formatTagId(id: string): string {
@@ -62,3 +69,24 @@ export function parseShopCodes(text: string): ShopCodeList {
   }
   return { codes, invalid, duplicates };
 }
+
+/** The admin's new batch (P2-14): shop codes as typed (parsed by `parseShopCodes`) and tags per shop. */
+export const TAG_BATCH_INPUT = z
+  .object({
+    shops: z.string().max(2000),
+    tagsPerShop: z.coerce.number().int().min(1).max(BATCH_LIMITS.maxTagsPerShop),
+  })
+  .strict();
+
+/** Mark a batch's tags (or one shop's tags of it) shipped or active. */
+export const MARK_TAGS_INPUT = z
+  .object({
+    batchId: z.uuid(),
+    shopId: z.uuid().nullable(),
+    to: z.enum(["shipped", "active"]),
+  })
+  .strict();
+
+/** One open replacement task; "mark sent" also names the spare tag being posted. */
+export const TASK_INPUT = z.object({ taskId: z.uuid() }).strict();
+export const SEND_REPLACEMENT_INPUT = z.object({ taskId: z.uuid(), tagId: z.uuid() }).strict();

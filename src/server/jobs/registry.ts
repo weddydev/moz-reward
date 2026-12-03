@@ -194,6 +194,8 @@ export const JOBS = {
     invoice: defineJob(z.object({ invoiceId: z.uuid() }).strict(), { runAs: "tenant" }),
     /** P2-12 (C-133): a credit note's PDF into the private bucket (written by the issue, or a download that found none). */
     "credit-note": defineJob(z.object({ creditNoteId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /** P2-14: an NFC tag batch's tags and printable sheet (written by the admin owner/support who created it). */
+    "tag-batch": defineJob(z.object({ batchId: z.uuid() }).strict(), { runAs: "tenant" }),
   },
   "share-cards": {},
   fraud: {

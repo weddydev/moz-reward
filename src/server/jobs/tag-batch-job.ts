@@ -1,0 +1,90 @@
+import "server-only";
+import { newTagPublicId, tagUrl } from "@/lib/nfc-tag";
+import type { AdminScope, TenantScope } from "@/server/authz/scope";
+import { env } from "@/server/env";
+import { privateStorage, tagSheetKey } from "@/server/integrations/storage";
+import { log } from "@/server/log";
+import { transaction } from "@/server/repos/_base";
+import {
+  batchSheetRows,
+  countBatchTags,
+  insertBatchTags,
+  lockBatch,
+  markBatchReady,
+} from "@/server/repos/tag-batches";
+import { audit } from "@/server/services/audit";
+import { renderTagSheetPdf } from "./tag-sheet-pdf";
+
+export type TagBatchResult =
+  | { batchId: string; written: number; tags: number; bytes: number }
+  | { batchId: string; skipped: "not-visible" | "ready" };
+
+/**
+ * `pdf:tag-batch` (P2-14, docs/phases/P2-14-plan.md §3): makes a batch's tags and its printable sheet. Runs under
+ * the admin owner/support who created the batch; a scope that no longer sees it (removed, or lost the role) ends
+ * the job without a retry.
+ *
+ * 1. One transaction locks the batch and writes **all** its tags (`tags_per_shop` for each shop, fresh 80-bit IDs),
+ *    audited, unless they already exist (a retry). Any failure rolls the whole set back: never a half-written
+ *    batch. A second run of the same job waits on the lock, then finds the tags.
+ * 2. Renders the sheet from the stored rows to `tag-sheets/<batchId>.pdf` (same key on a retry, so a crash after
+ *    the upload only renders it again), then marks the batch ready (guard: generating → ready, with that key).
+ * `newId` is injectable so a test can make the insert fail half-way.
+ * admin-scope: the producing admin's job writes and reads the one batch it was asked for, audited.
+ */
+export async function renderTagBatchJob(
+  { batchId }: { batchId: string },
+  scope: TenantScope,
+  newId: () => string = newTagPublicId,
+): Promise<TagBatchResult> {
+  if (scope.kind !== "admin" || (scope.role !== "owner" && scope.role !== "support")) {
+    log().info({ batchId, scope: scope.kind }, "tag batch skipped: not an admin owner/support");
+    return { batchId, skipped: "not-visible" };
+  }
+  const admin: AdminScope = scope;
+  const step1 = await transaction(admin, async (tx) => {
+    const batch = await lockBatch(admin, tx, batchId);
+    if (!batch) return null;
+    if (batch.status === "ready") return { batch, written: -1 };
+    if ((await countBatchTags(admin, tx, batchId)) > 0) return { batch, written: 0 };
+    const tags = batch.shopIds.flatMap((shopId) =>
+      Array.from({ length: batch.tagsPerShop }, () => ({ shopId, publicId: newId() })),
+    );
+    await insertBatchTags(admin, tx, batchId, tags);
+    await audit(tx, {
+      actor: admin,
+      action: "nfc_tag_batch.tags_written",
+      entity: "nfc_tag_batch",
+      entityId: batchId,
+      meta: { shops: batch.shopIds.length, tagsPerShop: batch.tagsPerShop, tags: tags.length },
+    });
+    return { batch, written: tags.length };
+  });
+  if (!step1) {
+    log().info({ batchId }, "tag batch skipped: not visible to its producer");
+    return { batchId, skipped: "not-visible" };
+  }
+  if (step1.written < 0) return { batchId, skipped: "ready" };
+  const { batch } = step1;
+
+  const rows = await transaction(admin, (tx) => batchSheetRows(admin, tx, batch));
+  const appUrl = env().APP_URL;
+  const pdf = await renderTagSheetPdf({
+    batchId,
+    createdAt: batch.createdAt,
+    tags: rows.map((r) => ({
+      publicId: r.publicId,
+      url: tagUrl(r.publicId, appUrl),
+      shopName: r.shopName,
+      shopCode: r.shopCode,
+    })),
+  });
+  const key = tagSheetKey(batchId);
+  await privateStorage.put(key, pdf, "application/pdf");
+  await transaction(admin, (tx) => markBatchReady(admin, tx, batchId, key));
+  log().info(
+    { batchId, written: step1.written, tags: rows.length, bytes: pdf.length },
+    "tag batch ready",
+  );
+  return { batchId, written: step1.written, tags: rows.length, bytes: pdf.length };
+}

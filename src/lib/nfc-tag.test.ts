@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatTagId,
   isTagPublicId,
+  newTagPublicId,
   parseShopCodes,
   tagIdLabel,
   tagLabel,
@@ -16,6 +17,12 @@ describe("[P2-14] NFC tag IDs", () => {
     expect(isTagPublicId("0123456789abcdef01234")).toBe(false);
     expect(isTagPublicId("0123456789abcdef012g")).toBe(false);
     expect(isTagPublicId("../../0123456789abcd")).toBe(false);
+  });
+
+  it("draws fresh 80-bit IDs that are always well formed and never repeat in a large sample", () => {
+    const ids = new Set(Array.from({ length: 5000 }, () => newTagPublicId()));
+    expect(ids.size).toBe(5000);
+    for (const id of ids) expect(isTagPublicId(id)).toBe(true);
   });
 
   it("groups an ID in fours for reading", () => {

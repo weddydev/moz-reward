@@ -70,7 +70,7 @@ const FONT_FILES = {
   body: "Manrope-Medium.ttf",
   bold: "Manrope-ExtraBold.ttf",
 } as const;
-type FontName = keyof typeof FONT_FILES;
+export type FontName = keyof typeof FONT_FILES;
 
 let fontCache: Record<FontName, Buffer> | null = null;
 
@@ -93,7 +93,7 @@ export function kitFonts(): Record<FontName, Buffer> {
   return fontCache;
 }
 
-type Doc = InstanceType<typeof PDFDocument>;
+export type Doc = InstanceType<typeof PDFDocument>;
 /** pdfkit's current fontkit font (not in its types); used only to ask which characters it can draw. */
 type WithFont = { _font: { font: { hasGlyphForCodePoint(cp: number): boolean } } };
 
@@ -136,7 +136,8 @@ function setFont(doc: Doc, font: FontName, size: number): Doc {
   return doc.font(font).fontSize(size);
 }
 
-const glyphCheck =
+/** P2-14: also used by the tag batch sheet (tag-sheet-pdf.ts). */
+export const glyphCheck =
   (doc: Doc, font: FontName) =>
   (cp: number): boolean => {
     doc.font(font);
@@ -190,8 +191,11 @@ function metal(doc: Doc, x: number, y: number, w: number, h: number) {
   return grad;
 }
 
-/** The QR as one filled path of dark modules (vector: sharp at any print size), quiet zone included in `size`. */
-function drawQr(doc: Doc, url: string, x: number, y: number, size: number): void {
+/**
+ * The QR as one filled path of dark modules (vector: sharp at any print size), quiet zone included in `size`.
+ * P2-14: also draws the tag batch sheet's QRs.
+ */
+export function drawQr(doc: Doc, url: string, x: number, y: number, size: number): void {
   const qr = QRCode.create(url, { errorCorrectionLevel: QR_ERROR_CORRECTION });
   const n = qr.modules.size;
   const total = n + 2 * QR_QUIET_ZONE;
@@ -354,6 +358,41 @@ function drawTent(doc: Doc, input: KitInput, name: string): void {
   doc.rotate(180, { origin: [BLEED + TRIM_W / 2, BLEED + TRIM_H / 4] });
   drawTentFace(doc, input, name, BLEED, BLEED);
   doc.restore();
+}
+
+/**
+ * P2-14: a blank document with the kit's fonts registered and every option set explicitly, for the tag batch
+ * sheet (tag-sheet-pdf.ts), so pdfkit is imported here only (ESLint keeps it to the PDF renderers).
+ */
+export function newPrintDoc(input: {
+  size: [number, number];
+  title: string;
+  createdAt: Date;
+}): Doc {
+  const doc = new PDFDocument({
+    size: input.size,
+    margin: 0,
+    pdfVersion: "1.7",
+    compress: true,
+    autoFirstPage: true,
+    bufferPages: false,
+    displayTitle: true,
+    lang: "en-GB",
+    tagged: false,
+    font: null as unknown as string,
+    info: {
+      Title: input.title,
+      Producer: "Moz Rewards",
+      Creator: "Moz Rewards",
+      CreationDate: input.createdAt,
+      ModDate: input.createdAt,
+    },
+  });
+  const fonts = kitFonts();
+  doc.registerFont("display", fonts.display);
+  doc.registerFont("body", fonts.body);
+  doc.registerFont("bold", fonts.bold);
+  return doc;
 }
 
 function newDoc(input: Pick<KitInput, "kind" | "createdAt">): Doc {
