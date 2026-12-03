@@ -1,5 +1,5 @@
 import "server-only";
-import type { CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
+import type { AdminScope, CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import { cacheRedis } from "@/server/cache";
 import type { Transaction } from "@/server/db/client";
 import { env } from "@/server/env";
@@ -14,6 +14,8 @@ import type { Redis } from "ioredis";
  * are checked inside that transaction (security design check M7), so a request can only hint its own channels:
  *  - customer → its own `user:` channel, or `shop:X` where it has a current membership;
  *  - shop team → its own `shop:` channel, or `user:U` for its own members/staff;
+ *  - admin (P2-12's shop notices only) → `user:` channels with a `notification` hint, written by `notify()` right
+ *    after RLS let it insert those users' notices (a hint only makes the client refetch);
  *  - system (jobs) → anything; the event schema still applies.
  * An event that names a shop must name the target shop (and, for a team, its own).
  */
@@ -30,7 +32,7 @@ const eventShop = (event: RealtimeEvent): string | null =>
   "shopId" in event.data ? event.data.shopId : null;
 
 async function checkTargets(
-  scope: CustomerScope | ShopScope | SystemScope,
+  scope: CustomerScope | ShopScope | AdminScope | SystemScope,
   tx: Transaction,
   targets: readonly RealtimeTarget[],
   event: RealtimeEvent,
@@ -42,6 +44,12 @@ async function checkTargets(
     }
   }
   if (scope.kind === "system") return;
+  if (scope.kind === "admin") {
+    if (event.type !== "notification" || targets.some((t) => t.kind !== "user")) {
+      throw new RealtimeTargetError("an admin may only hint the users it just notified");
+    }
+    return;
+  }
   const users = targets.filter((t) => t.kind === "user").map((t) => t.id);
   const shops = targets.filter((t) => t.kind === "shop").map((t) => t.id);
   if (scope.kind === "customer") {
@@ -65,7 +73,7 @@ async function checkTargets(
 
 /** Queues `event` for `targets` (≤ 100) in the caller's transaction. */
 export async function publishRealtime(
-  scope: CustomerScope | ShopScope | SystemScope,
+  scope: CustomerScope | ShopScope | AdminScope | SystemScope,
   tx: Transaction,
   targets: readonly RealtimeTarget[],
   event: RealtimeEvent,

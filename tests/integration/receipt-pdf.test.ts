@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { outbox, pointRequests, receipts, shopStaff } from "@/server/db/schema";
+import { outbox, pointRequests, receipts, shops, shopStaff } from "@/server/db/schema";
 import { privateStorage, storage } from "@/server/integrations/storage";
 import { renderReceiptJob } from "@/server/jobs/receipt-pdf-job";
 import { transaction } from "@/server/repos/_base";
@@ -149,6 +149,23 @@ describe("[P1-12] pdf:receipt job", () => {
     expect(
       await privateStorage.get(receiptPdfKey({ id: receiptId, shopId: w.shop.id })),
     ).toBeNull();
+  });
+
+  it("[P2-12] renders while a closed shop's rewards redeem, and nothing once its 30 days are over (C-99)", async () => {
+    const w = await world();
+    const { receiptId } = await approvedVisit(w.member);
+    await db().update(shops).set({ status: "closed" }).where(eq(shops.id, w.shop.id));
+    expect(await renderReceiptJob({ receiptId }, w.customer)).toMatchObject({ receiptId });
+    await db()
+      .update(shops)
+      .set({ closedAt: sql`now() - interval '31 days'` })
+      .where(eq(shops.id, w.shop.id));
+    await db().update(receipts).set({ pdfKey: null }).where(eq(receipts.id, receiptId));
+    expect(await renderReceiptJob({ receiptId }, w.customer)).toEqual({
+      receiptId,
+      skipped: "shop-closed",
+    });
+    expect((await receiptRow(receiptId)).pdfKey).toBeNull();
   });
 
   it("[P1-12] a malformed snapshot ends the job without a file or a retry", async () => {

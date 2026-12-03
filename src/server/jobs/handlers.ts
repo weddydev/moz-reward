@@ -84,6 +84,8 @@ export const HANDLERS: Handlers = {
     publish: (payload) => deliverRealtime(payload),
     "publish-system": (payload) => deliverRealtime(payload),
     "loyalty-change-notice": (payload, _job, { scope }) => sendLoyaltyChangeNotices(payload, scope),
+    "shop-closing": async (payload, _job, { scope }) =>
+      (await import("@/server/notifications/shop-closing")).sendShopClosingNotices(payload, scope),
   },
   email: {
     // P2-11 (C-89): the template, and the recipient's link to the shop re-checked before any address is read.
@@ -132,6 +134,10 @@ export const HANDLERS: Handlers = {
     "requests-remind": () => timedSweep("requests-remind", () => remindPointRequests(JOBS_SCOPE)),
     "points-expiry": () => timedSweep("points-expiry", () => runPointsExpiry(JOBS_SCOPE)),
     "integrity-check": () => timedSweep("integrity-check", () => runIntegrityCheck(JOBS_SCOPE)),
+    "shops-archive": async () => {
+      const { runShopsArchive } = await import("@/server/services/shop-archive");
+      return timedSweep("shops-archive", () => runShopsArchive(JOBS_SCOPE));
+    },
     "top-spenders": () => timedSweep("top-spenders", () => runTopSpendersRefresh(JOBS_SCOPE)),
     "customer-exports-sweep": () =>
       timedSweep("customer-exports-sweep", () => sweepCustomerExports(JOBS_SCOPE)),

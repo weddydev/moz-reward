@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
-import type { CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
+import type { AdminScope, CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { memberships, notifications, shops, shopStaff } from "@/server/db/schema";
 import type { NotificationCategory } from "@/server/db/schema/notifications";
@@ -25,8 +25,11 @@ export type NotificationRow = {
  * Inserts rows; a row whose (id, created_at) already exists is skipped (idempotent notices). No RETURNING: a
  * shop scope may insert but not read the rows it wrote (security design check M3).
  */
+// admin-scope: an admin writes only P2-12's notices about the one shop it acted on (RLS names the types and
+// checks each recipient belongs to that shop); no rows are read.
 export async function insertNotifications(
-  scope: ShopScope | SystemScope,
+  // An admin scope only for P2-12's shop notices (RLS `notifications_admin_shop_notice` names the types).
+  scope: ShopScope | AdminScope | SystemScope,
   tx: Transaction,
   rows: readonly NotificationRow[],
 ): Promise<void> {

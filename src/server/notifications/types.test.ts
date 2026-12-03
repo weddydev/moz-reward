@@ -5,13 +5,22 @@ import { defineNotificationType, NOTIFICATION_TYPES } from "./types";
 describe("[P1-10] notification types", () => {
   it("every P1 type is transactional and in-app only (no email outside the budget list)", () => {
     for (const [name, def] of Object.entries(NOTIFICATION_TYPES)) {
-      if (name === "plan_reminder") continue; // P2-11: the one type with email, below
+      // The types with email (P2-11 plan_reminder, P2-12 shop_status_changed) are checked below.
+      if (name === "plan_reminder" || name === "shop_status_changed") continue;
       expect({ name, category: def.category, email: def.email }).toEqual({
         name,
         category: "transactional",
         email: null,
       });
     }
+  });
+
+  it("[P2-12] the shop status notice emails the owners; the closure notice to members is in-app only", () => {
+    expect(NOTIFICATION_TYPES.shop_status_changed.email).toEqual({
+      template: "shop-status-changed",
+      audience: "shop_owners",
+    });
+    expect(NOTIFICATION_TYPES.shop_closing.email).toBeNull();
   });
 
   it("[P2-11] refuses an email that is not a registry template, or an unknown audience", () => {

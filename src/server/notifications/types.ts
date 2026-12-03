@@ -154,7 +154,39 @@ export const NOTIFICATION_TYPES = {
       })
       .strict(),
   }),
+  /**
+   * P2-12 (PRODUCT §15–16): to the shop's active owners, an admin suspended, restored or closed the shop: in-app +
+   * the "shop-status-changed" email. Written by the admin's action (admin scope, RLS
+   * `notifications_admin_shop_notice`). The admin's reason stays in the audit log and the suspension history.
+   */
+  shop_status_changed: defineNotificationType({
+    category: "transactional",
+    email: { template: "shop-status-changed", audience: "shop_owners" },
+    payload: z
+      .object({
+        shopId: id,
+        status: z.enum(["suspended", "restored", "closed"]),
+        effectiveOn: z.iso.date(),
+        /** Closed: the last UK day customers can still redeem there (PRODUCT §15: 30 days). */
+        redeemUntil: z.iso.date().nullable(),
+      })
+      .strict(),
+  }),
+  /**
+   * P2-12 (PRODUCT §15, §19 "shop closes"): to each current member, the shop has closed; rewards there still
+   * redeem until `redeemUntil` (in-app; push joins in P3-07). Once per member (dedupe `shop-closing:<shop>`).
+   */
+  shop_closing: defineNotificationType({
+    category: "transactional",
+    payload: z.object({ shopId: id, redeemUntil: z.iso.date() }).strict(),
+  }),
 } as const satisfies Record<string, NotificationTypeDef>;
+
+/** The types an admin's shop action may write (admin scope; RLS `notifications_admin_shop_notice`, 0056). */
+export const ADMIN_NOTICE_TYPES = [
+  "shop_status_changed",
+  "shop_closing",
+] as const satisfies readonly NotificationType[];
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;
 export type NotificationPayload<T extends NotificationType> = z.input<

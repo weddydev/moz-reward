@@ -50,7 +50,7 @@ Moderator, finance (except credit notes), customers, shop staff, anonymous: FORB
 - **Landing:** closed → "This shop has closed" + reward deadline; archived → not found. Day 30 redeems, day 31
   refused (`shop_redeemable`, both sides of the boundary).
 - **State matrix:** one integration test per PRODUCT §15 cell of `suspended` and `closed` for features that exist;
-  the others land with their tasks (P2-10's C-137..C-143).
+  the others land with their tasks (P2-10's CARRIED rows for offers, claims and push).
 - **Suspended dashboard:** notice + support contact only; closed: redeem-only for 30 days, then the notice.
 
 ## 3. View as shop (step C)

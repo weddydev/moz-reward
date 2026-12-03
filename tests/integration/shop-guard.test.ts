@@ -31,7 +31,8 @@ const DENIED = "42501";
  *  the shop owner may change it, added to `owner_writable` in the trigger). */
 const CLASSIFIED = {
   // closed_at (P1-16): stamped by the shops_closed_at trigger from status; a value the web role sends is replaced.
-  adminOnly: ["id", "slug", "shop_code", "status", "created_at", "closed_at"],
+  // archived_at (P2-12): the worker's archive stamp only (shops_status_guard, 0056).
+  adminOnly: ["id", "slug", "shop_code", "status", "created_at", "closed_at", "archived_at"],
   // P2-05: the images job sets a photo's URL and upload together (worker); the owner may only clear a pair.
   workerPhotos: ["logo_url", "logo_upload_id", "cover_url", "cover_upload_id"],
   ownerWritable: [
@@ -166,8 +167,9 @@ describe("[P1-02] shops: who may change which column (P1-A close, security revie
       const user = await makeUser();
       await makeAdmin(user.id, role);
       const admin = mintAdminScope({ userId: user.id, role });
+      // P2-12: a move to `suspended` now needs an open suspension (admin-shops.test.ts); a plan-state move is free.
       expect(
-        await update(admin, t.shop.id, { status: "suspended", name: `By ${role}` }),
+        await update(admin, t.shop.id, { status: "restricted", name: `By ${role}` }),
       ).toHaveLength(1);
       expect(await update(admin, t.shop.id, { status: "active" })).toHaveLength(1);
     }

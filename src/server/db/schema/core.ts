@@ -127,6 +127,12 @@ export const shops = pgTable(
     /** When the shop last became `closed` (set by trigger, 0034): rewards still redeem for 30 days (PRODUCT §15). */
     closedAt: tz(),
     /**
+     * P2-12: when the daily archive job finished with a closed shop (its 30 redeem days over, its receipt PDFs,
+     * receipt rows and uploads removed). Written only by the worker (`shops_status_guard`, 0056); the landing page
+     * then says not found.
+     */
+    archivedAt: tz(),
+    /**
      * Item quick-picks on the approve form (P2-02; the owner edits them in Settings, P2-05): `[{ label,
      * pricePence }]`, at most QUICK_PICKS.max. The shape is checked by the writing action; the CHECK bounds it.
      */

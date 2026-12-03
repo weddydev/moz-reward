@@ -28,7 +28,12 @@ import { base32Decode, matchTotpStep, TOTP_PERIOD_SEC, TOTP_WINDOW } from "./tot
  * Redis unavailable → UNAVAILABLE (fail closed), as at sign-in.
  */
 
-export const STEP_UP_PURPOSES = ["customer-export", "staff-role", "shop-activate"] as const;
+export const STEP_UP_PURPOSES = [
+  "customer-export",
+  "staff-role",
+  "shop-activate",
+  "shop-close",
+] as const;
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
 
 /** How long a grant lasts. */
@@ -56,7 +61,14 @@ export type ActivationStepUpTarget = {
   applicationId: string;
   purpose: "shop-activate";
 };
-export type StepUpTarget = ShopStepUpTarget | ActivationStepUpTarget;
+/** P2-12 [19]: an admin owner's closure of one shop (terminal), bound to that shop's id. */
+export type ShopCloseStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  shopId: string;
+  purpose: "shop-close";
+};
+export type StepUpTarget = ShopStepUpTarget | ActivationStepUpTarget | ShopCloseStepUpTarget;
 
 const grantKey = (t: StepUpTarget): string =>
   limiterKey(

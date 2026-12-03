@@ -24,6 +24,7 @@ import {
 } from "@/server/integrations/storage";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
+import { shopFilesRefused } from "@/server/repos/shop-archive";
 import {
   abandonedUploads,
   discardableUploads,
@@ -57,7 +58,10 @@ const JOB_SCOPE = systemScope("worker: image upload (one shop, from the upload r
 export type ImageJobResult =
   | { uploadId: string; status: "ready"; live: boolean; variants: number }
   | { uploadId: string; status: "rejected"; reason: string }
-  | { uploadId: string; skipped: "not-found" | "not-submitted" | "scope-mismatch" | "lost-race" };
+  | {
+      uploadId: string;
+      skipped: "not-found" | "not-submitted" | "scope-mismatch" | "shop-closed" | "lost-race";
+    };
 
 const bucketFor = (row: Pick<UploadRecord, "purpose">): StorageProvider =>
   PRIVATE_PURPOSES.includes(row.purpose) ? privateStorage : storage;
@@ -186,6 +190,16 @@ export async function runImageJobWith(
     await incomingStorage.delete(incomingKeyOf(row)); // C-127: original first, as in reject()
     await markFinishedWithout(JOB_SCOPE, row.id, "failed", "scope_mismatch");
     return { uploadId, skipped: "scope-mismatch" };
+  }
+  // P2-12 (C-99): a closed shop takes no new file (the archive job removes them all 30 days after closing).
+  if (
+    await transaction(JOB_SCOPE, (tx) =>
+      shopFilesRefused(JOB_SCOPE, tx, { shopId: row.shopId, kind: "closed" }),
+    )
+  ) {
+    await incomingStorage.delete(incomingKeyOf(row));
+    await markFinishedWithout(JOB_SCOPE, row.id, "failed", "shop_closed");
+    return { uploadId, skipped: "shop-closed" };
   }
 
   const bytes = await readIncoming(row);

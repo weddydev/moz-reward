@@ -10,6 +10,7 @@ import type { QuickPick } from "@/lib/requests";
 import { hashPassword } from "@/server/auth/password";
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
+import { removeShopFiles } from "@/server/services/shop-archive";
 import {
   accounts,
   adminMembers,
@@ -568,8 +569,16 @@ export async function runDemoSeed(
   });
 }
 
-/** `--reset`: deletes the demo accounts and shops (and, by cascade, everything that hangs off them). */
-export async function resetDemo(database: Database): Promise<{ users: number; shops: number }> {
+/**
+ * `--reset`: deletes the demo accounts and shops (and, by cascade, everything that hangs off them). C-99: each demo
+ * shop's files go first (receipt PDFs, photos, kits, uploads), then the rows; a storage failure stops the reset
+ * with every row still in place, so a re-run finishes it.
+ */
+export async function resetDemo(
+  database: Database,
+  removeFiles: (shopId: string) => Promise<number> = removeShopFiles,
+): Promise<{ users: number; shops: number }> {
+  for (const shop of DEMO_SHOPS) await removeFiles(shop.id);
   return database.transaction(async (tx) => {
     const removedUsers = await tx
       .delete(users)
