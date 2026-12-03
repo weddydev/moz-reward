@@ -16,10 +16,10 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Not yet tested:** nothing open from P2-B.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-03 16:20 UTC, Syedbadeshah76 (P2-12 step E: C-133 credit notes, `wip/P2-12` `e59eef2`)
-- **Now:** P2-12 claimed, on **`wip/P2-12`**, pushed HEAD **`e59eef2`** (base main `89ded00`, now **behind main**: lane A's P2-B close landed as `27720f6`). Steps A–F done. E (`e59eef2`, C-133): migration **0060** (`credit_notes`, `credit_note_counter` CN-<UK year>-NNNNN, guard with per-invoice advisory lock + READ COMMITTED only + cap), `issueCreditNote` (step-up `credit-note` bound to `invoiceId`), `pdf:credit-note` (`renderMoneyDocPdf` shared with invoices), `/api/admin/credit-notes/[id]`, UI `src/features/admin/plans/CreditNotes.tsx` (button wired into **PlansBoard's** InvoicesList, Credit notes card on /admin/plans). C-133 + C-144 rows removed from CARRIED_LATER. DECISIONS "P2-12 step E"; KI-303.
-- **Next:** (1) **Rebase (steward BLOCK):** `git rebase origin/main` on `wip/P2-12`: take main's `drizzle/meta/*`; `progress/MAP.md` keep both; `src/server/emails/emails.test.tsx` keep both describe blocks; `src/server/repos/loyalty.ts` import = `AdminScope, ShopReadScope, ShopScope`; `PlansBoard.tsx` take main's, then put our "Correct" column (`CreditNoteButton`) and the mobile button next to the download link into main's new `src/features/admin/plans/InvoicesList.tsx`; credit-notes imports from `repos/billing` → wherever main moved them (`repos/invoices.ts`). Then `pnpm parallel:migrations` (ours 0057–0060 → 0059–0062), fix comments naming 0057–0060 (~10 src files: credit-notes, admin-shops, plan-guard, schemas), commit `chore(P2-12): renumber migrations after main`, `pnpm db:reset`, `pnpm fix:changed`, `pnpm check`, re-run `tests/integration/{credit-notes,db-foundation,admin-shops,admin-shops-plan,view-as}.test.ts` + `tests/authz/{credit-notes,admin-shops}.authz.test.ts`, push `--force-with-lease`. (2) gate:task, `security-reviewer` on the whole P2-12 diff (steps B–F), fix HIGHs, then land per parallel.md D.
-- **Not yet tested:** CI on `e59eef2` (pushed at this checkpoint; it is pre-rebase, so only a signal). Locally on `e59eef2`: `pnpm check` PASS (unit 2993); credit-notes integration 12/12, db-foundation + credit-notes 29/29, authz credit-notes 60/60, credit-note PDF unit 4/4, invoice PDF unit 7/7 (layout refactor); E2E `credit-notes.spec.ts` production build chromium + desktop1440 + pixel7 3/3 (×2 after a strict-mode dialog fix); screenshots 320/390/1440 inspected. Full `test:int` not run after step E. Security review of B–F not yet run. `S3_PRIVATE_BUCKET=moz-rewards-private` inline for storage suites (KI-98, H-56).
+- **Last updated:** 2026-12-03 17:28 UTC, Syedbadeshah76 (**P2-12 landed** as `fb559b3`)
+- **Now:** **P2-12 done** (3 Dec): merged `wip/P2-12` `e738a2c` (CI 47156443501 green) into main as `fb559b3`. Admin shops list/detail, suspend/restore/close (C-109 pause, archive + C-99), view-as-shop (30 min, read-only, banner, one `view_as.page` row per page view), C-144 state matrix + restore plan state, C-133 credit notes. Migrations 0059–0062. Security review: no BLOCK/HIGH; MEDIUM SR-M1 + LOWs L2–L4 fixed in `e738a2c`, L5–L8 in FOLLOWUPS.
+- **Next:** **P2-13** (Admin customers: lookup, recovery, data requests, retention, blocking): `pnpm parallel next` → claim, `wip/P2-13` from main; read its section in `docs/phases/P2.md` + CARRIED_LATER rows for P2-13 (C-90, C-122) + FOLLOWUPS `[P2-13]`. After main's CI for `fb559b3` is green: delete `wip/P2-12` (local + origin).
+- **Not yet tested:** main's CI for the merge `fb559b3` (runs on push); staging deploy of P2-12 (migrations 0059–0062) follows it.
 
 ## Status
 - **Phase:** **P2 in progress.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
@@ -41,7 +41,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Next (top 3)
 1. Lane A: P2-B close (C-136, dashboard flake, full E2E, reviews), then P2-14, P3 brief.
-2. Lane B: P2-12 Admin shops (first `/resume` on Badshah's laptop claims it).
+2. Lane B: P2-13 Admin customers (P2-12 landed 3 Dec).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
 ## CARRIED (a task can't be ticked while a row targets it)

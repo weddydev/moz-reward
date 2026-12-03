@@ -1630,3 +1630,11 @@ Left off: step D UI (plan §4).
 - Next: rebase onto main (lane A landed `27720f6`), renumber migrations 0059–0062, then gate:task, security review, land.
 - 21:40 IST: main CI 47136445981 green (attempt 2, gitleaks had no runner); Deploy 47144756809 green → staging `056d5df`; staging smoke (frozen): health 200, /join 200 + new markup, admin/owner routes 307 → sign-in, /s/ + test API 404, 0 level ≥ 50 logs. Left: human Sentry glance, then P2-B tick + `parallel done`.
 - 21:50 IST: human: Sentry clean for `056d5df` → **P2-B closed** (PHASES ticked), `parallel done "P2-B close"`; next lane A: P2-14.
+
+## 2026-12-03 (17:28 UTC) — lane B — P2-12 landed
+- Rebased `wip/P2-12` onto main (lane A's P2-B close): MAP/emails test kept both, `InvoicesList.tsx` takes the credit-note column, migrations → 0059–0062 (`058b2bf`); CI 47149390551 green.
+- Security review (whole diff): 0 BLOCK/HIGH; SR-M1 (admin dated → dated move) + L2 (two view_as.page rows per hard load) + L3/L4 fixed in `e738a2c` with tests (audit-count test API, E2E); L5–L8 → FOLLOWUPS.
+- gate:task PASS on `e738a2c`: unit 3026, int 3664, E2E P2-12 9/9 (Linux Chromium), sast, release-check; CI 47156443501 green.
+- Criteria walked: view-as FORBIDDEN (authz viewing columns on every matrix), 30 min + sign-out end, one audit row per page view, closure day 30/31 + archive, reasons + audit + owner email, state matrix; C-99/C-109/C-120 rows removed (C-133/C-144 earlier).
+- Merged as `fb559b3`; next P2-13.
+
