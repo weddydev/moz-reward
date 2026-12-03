@@ -4,7 +4,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 
 Mode: parallel
 Landing: free
-Main: RED by talha.syed — parallel.test pins lane A queue items; PX-02 queued (1c05c27); lane A fixing
+Main: green
 Staging: open
 Done: PX-01
 
