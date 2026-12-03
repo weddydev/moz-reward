@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { networkErrorMessage } from "@/features/auth/network";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { useHydrated } from "@/lib/use-hydrated";
 import { parseVatPercent, vatPercentText } from "../billing-view";
@@ -130,6 +131,10 @@ function SettingsForm({ initial }: { initial: InvoiceSettingsView }): React.JSX.
       setFormError(null);
       toast("Invoice details saved.", "success");
       router.refresh();
+    } catch {
+      // Offline or a server error (CR-M1): the form keeps its values for a retry.
+      setFormError(networkErrorMessage());
+      setTries((n) => n + 1);
     } finally {
       setBusy(false);
     }

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { TextArea } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { networkErrorMessage } from "@/features/auth/network";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { NOTE_MAX } from "@/lib/billing";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -54,6 +55,10 @@ export function ApplicationNotes({
       setError(undefined);
       toast("Note added.", "success");
       router.refresh();
+    } catch {
+      // Offline or a server error (CR-M1): the note text stays for a retry.
+      setError(networkErrorMessage());
+      setTries((n) => n + 1);
     } finally {
       setBusy(false);
     }

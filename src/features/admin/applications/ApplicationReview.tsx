@@ -13,6 +13,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { networkErrorMessage } from "@/features/auth/network";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { type ActivationInput, type PlanType, REJECTION_REASON } from "@/lib/billing";
 import { TEMPLATE_IDS, TEMPLATES, type TemplateId } from "@/lib/loyalty/programme";
@@ -132,7 +133,15 @@ export function ApplicationReview({
   };
 
   async function send(next: ActivationInput): Promise<void> {
-    const res = await activateApplicationAction(next);
+    let res: Awaited<ReturnType<typeof activateApplicationAction>>;
+    try {
+      res = await activateApplicationAction(next);
+    } catch {
+      // Offline or a server error (CR-M1). A retry is safe: an activation that did go through answers CONFLICT.
+      setFormError(networkErrorMessage());
+      setTries((n) => n + 1);
+      return;
+    }
     if (res.ok) {
       toast(`${businessName} is live. Invoice ${res.data.invoiceNumber} is on its way.`, "success");
       router.refresh();
@@ -491,6 +500,10 @@ function StepUpDialog({
       setCode("");
       setError(undefined);
       onConfirmed();
+    } catch {
+      // Offline or a server error (CR-M1).
+      setError(networkErrorMessage());
+      setTries((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -591,6 +604,10 @@ function RejectDialog({
       }
       setReason("");
       onDone();
+    } catch {
+      // Offline or a server error (CR-M1): the reason stays for a retry.
+      setError(networkErrorMessage());
+      setTries((n) => n + 1);
     } finally {
       setBusy(false);
     }
