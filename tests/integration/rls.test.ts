@@ -830,6 +830,8 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_roles r ON r.oid = p.proowner
       WHERE n.nspname = 'public' AND p.prosecdef ORDER BY 1`);
     expect([...fns].map((f) => f.name)).toEqual([
+      "admin_block_user", // P2-13: block + session revoke (moz_account_block)
+      "admin_unblock_user", // P2-13 (moz_account_block)
       "admin_view_sessions_end_on_signout", // P2-12 [9]: a deleted auth session ends its view (moz_viewas_end)
       "admin_view_start_allowed", // P2-12 [10]: own live session, no shop membership (guard helper)
       "app_admin_role",

@@ -97,8 +97,9 @@ export function redisPairProblem(queue: RedisFacts, cache: RedisFacts): string |
 /**
  * The NOLOGIN owners of the SECURITY DEFINER functions: moz_rls (definer helpers), moz_partitions (notifications
  * partitions, P1-10), moz_forfeit (the rejoin forfeit, P1-13), moz_rls_phone (phone search and reveal, P2-03),
- * moz_invite (team definers, P2-04), moz_reward_pause (the C-109 reward restore, P2-12) and moz_viewas_end (the
- * view-as sign-out cleanup, P2-12). They must stay NOLOGIN (C-32), and no login may be a member of one.
+ * moz_invite (team definers, P2-04), moz_reward_pause (the C-109 reward restore, P2-12), moz_viewas_end (the
+ * view-as sign-out cleanup, P2-12) and moz_account_block (the admin block / unblock, P2-13). They must stay NOLOGIN
+ * (C-32), and no login may be a member of one.
  * `infra/backup/checks.sql` "definer-functions" pins which function each may own.
  */
 export const DEFINER_OWNERS = [
@@ -109,6 +110,7 @@ export const DEFINER_OWNERS = [
   "moz_invite",
   "moz_reward_pause",
   "moz_viewas_end",
+  "moz_account_block",
 ] as const;
 export type DefinerOwner = (typeof DEFINER_OWNERS)[number];
 
