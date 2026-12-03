@@ -1553,3 +1553,9 @@ Done: lane B joined (Match `badeshah`), claimed P2-12; plan written and security
 Tests: `pnpm check` PASS on main (unit 2863); `shop-admin.test.ts` 10/10; typecheck + eslint clean; pre-push `pnpm check` passed.
 CI: main 47041442035 green, Deploy 47043710170 success; wip/P2-12 `6968ec2` CI running.
 Left off: step B (plan §2).
+
+## 2026-12-03 (07:05 UTC) — lane B — checkpoint: P2-12 step B on `wip/P2-12`
+Done: step B (plan §2) at `1051d0c`: migration 0056 (status guard, suspensions, C-109 definer + rewards guard branch, admin notice RLS, archive delete guard), suspend/restore/close services, owner + member notices, archive job + C-99 (demo reset too), PDF/image job refusals; DECISIONS "P2-12 step B".
+Tests: `pnpm check` PASS (unit 2875); integration admin-shops 20/20 + 9 touched suites green (storage suites with `S3_PRIVATE_BUCKET` set, KI-98); pre-push check + SAST passed.
+CI: wip/P2-12 `6968ec2` 47048144100 green; `1051d0c` running.
+Left off: step C (view-as, plan §3).
