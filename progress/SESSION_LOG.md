@@ -1599,3 +1599,8 @@ Tests: unit 2981/2981; integration+authz 227/227; new red→green: network-error
 Left off: CI on a233754; dashboard flake root cause (offline chunk fetch, KI-49) known, fix not written; perf-budget red on 94295cd unread.
 Notes: stopped early (human's usage limit); locks .github/workflows/ + molten.css held by lane A.
 
+## 2026-12-03 (11:35 UTC) — lane B — checkpoint: P2-12 step C part 2 (view-as tests) on `wip/P2-12`
+Done: `0df82d1`: `tests/integration/view-as.test.ts` (23); authz harness viewing columns (C-120 across every action/route matrix); route matrix view-as columns + page audit + expired-view redirect; `decideRouteGate` view-as unit tests; 0058 checks the admin 2 h cap (DECISIONS "P2-12 step C tests"); KI-300.
+Tests: `pnpm check` PASS (unit 2979); view-as 23/23; authz 2313/2314 → billing fix → billing/routes/jobs/self 1086/1086; pre-push check + SAST passed.
+CI: 47075737883 on `526ec35` red only in setup-node (KI-300, runner hiccup); 47096074162 on `0df82d1` running.
+Left off: step D UI (plan §4).
