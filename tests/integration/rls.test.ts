@@ -848,6 +848,8 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "app_shop_role",
       "app_staff_award_limit",
       "app_viewas_shop_id", // P2-12 [1]: the open view's shop, re-checked per statement
+      "customer_erase", // P2-13: the erasure, worker only (moz_erasure)
+      "customer_erasure_blocker", // P2-13: who can be erased, the admin's pre-check (moz_erasure)
       "customer_segment_offers", // P3-05: the calling customer's own segment offers (moz_rls, 0067)
       "dsar_devices", // P2-13: a DSAR export's sessions, safe columns, worker only (moz_data_request)
       "dsar_sign_in_methods", // P2-13: a DSAR export's sign-in methods, safe columns, worker only

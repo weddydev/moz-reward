@@ -22,6 +22,7 @@ import {
   setDsarLink,
 } from "@/server/repos/data-requests";
 import { DSAR_SOURCES, readDsarData, readDsarFiles } from "@/server/repos/dsar";
+import { forgetStaleErasureNotices } from "@/server/repos/erasure";
 import { opsAlert } from "@/server/security/alert";
 import { openField } from "@/server/security/field-crypto";
 import { fieldKeyring, profilePhoneContext } from "@/server/security/field-keys";
@@ -257,12 +258,13 @@ const SWEEP_BATCH = 200;
 
 /**
  * `scheduled:dsar-exports-sweep` (hourly): deletes export files 7 days after they were ready (with their links),
- * and fails pending exports whose job never finished (alerted: support answers them by hand in time).
+ * fails pending exports whose job never finished (alerted: support answers them by hand in time), and forgets an
+ * erased account's old address kept past 7 days because its confirmation never went (P2-13 step E).
  */
 export async function sweepDsarExports(
   scope: SystemScope,
   now: Date = new Date(),
-): Promise<{ swept: number; timedOut: number }> {
+): Promise<{ swept: number; timedOut: number; forgotten: number }> {
   let swept = 0;
   const before = new Date(now.getTime() - DSAR_FILE_TTL_MS);
   for (;;) {
@@ -283,5 +285,6 @@ export async function sweepDsarExports(
     });
     opsAlert("dsar.failed", { requestId, failure: "timed_out" });
   }
-  return { swept, timedOut: stale.length };
+  const forgotten = await forgetStaleErasureNotices(scope, before);
+  return { swept, timedOut: stale.length, forgotten };
 }
