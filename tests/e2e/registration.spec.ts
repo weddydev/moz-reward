@@ -87,7 +87,7 @@ test.describe("[P2-08] [J10] public shop registration", () => {
     });
     expect(await sent.json()).toEqual({ sent: true });
     const confirmation = await mail.latestTo(email);
-    expect(confirmation.subject).toBe("We've received your application for Brew & Bloom Café");
+    expect(confirmation.subject).toBe("We've received your Moz Rewards application");
     expect(confirmation.text).toContain("Hi Aisha,");
     expect(confirmation.text).toContain("Lifetime plan");
   });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normalisePostcode } from "./postcode";
 import {
   APPLICATION_LIMITS,
+  NAME_NO_LINK,
   type ApplicationInput,
   normaliseApplicationEmail,
   normaliseCompaniesHouseNumber,
@@ -195,4 +196,25 @@ describe("[P2-08] email, Companies House number and Google link", () => {
     expect(normalisePostcode(" sw1a1aa")).toBe("SW1A 1AA");
     expect(normalisePostcode("12345")).toBeNull();
   });
+});
+
+describe("[P2-08] names carry no web address (SR-M2: the confirmation mail repeats them)", () => {
+  it.each([
+    ["businessName", "Cheap pills at evil.com"],
+    ["businessName", "www.example.org café"],
+    ["tradingName", "Visit https://phish.example"],
+    ["ownerName", "Click bit.ly/abc"],
+    ["ownerName", "Ada shop.co.uk"],
+  ] as const)("%s %j is refused with its own message", (field, text) => {
+    const r = validateApplication(valid({ [field]: text }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors[field]).toBe(NAME_NO_LINK);
+  });
+
+  it.each(["St. Albans Bakery", "J.Smith & Sons", "No.1 Coffee", "Café 2.0", "A.N. Other Ltd"])(
+    "%j is a fine name",
+    (businessName) => {
+      expect(validateApplication(valid({ businessName })).ok).toBe(true);
+    },
+  );
 });

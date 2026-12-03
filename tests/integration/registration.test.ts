@@ -107,7 +107,7 @@ describe("[P2-08] a valid application", () => {
     await sendApplicationReceived(row?.id ?? "");
     expect(await countEmailsTo(input.email)).toBe(1);
     const mail = await latestEmailTo(input.email);
-    expect(mail.subject).toBe("We've received your application for Brew & Bloom Café");
+    expect(mail.subject).toBe("We've received your Moz Rewards application");
     expect(mail.text).toContain("Hi Aisha,");
     expect(mail.text).toContain("Lifetime plan");
     const [after] = await rowsFor(input.email);

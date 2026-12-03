@@ -13,7 +13,7 @@ commit. Duplicates are merged (security M1 = code L6).
 
 ## MEDIUM batch
 - [x] **SR-M1 / CR-L6** `/join` per-IP pre-filter before validation and Turnstile (`rateLimit` on the action, fail closed); test: over the limit with a bad token → 429, no siteverify call
-- [ ] **SR-M2** email subjects: `application-received` / `application-rejected` static subjects; refuse URL-like text in the `/join` name fields; DECISIONS exception for owner/admin-set shop names in other subjects; test that those two subjects carry no props
+- [x] **SR-M2** email subjects: `application-received` / `application-rejected` static subjects; refuse URL-like text in the `/join` name fields; DECISIONS exception for owner/admin-set shop names in other subjects; test that those two subjects carry no props
 - [ ] **CR-M1** admin client actions catch offline/5xx and show `networkErrorMessage()` (PlansBoard, ApplicationReview ×3, InvoiceSettingsCard, ApplicationNotes, ResendOwnerInvite)
 - [x] **CR-M2** postcode + pin checks before the per-email limiter; test: 3 postcode refusals then a valid submit → received
 - [ ] **CR-M3** `insertFirstProgramme` → loyalty repo, owner-invite insert/reissue → staff repo (caller's `tx`)

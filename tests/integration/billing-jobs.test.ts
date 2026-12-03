@@ -278,7 +278,7 @@ describe("[P2-09] invoice PDF job, mails and downloads", () => {
     expect(await sendApplicationRejected(finance, app.id)).toBe("skipped"); // finance never rejects
     expect(await sendApplicationRejected(support, app.id)).toBe("sent");
     const mail = await latestEmailTo(app.email);
-    expect(mail.subject).toBe("Your Moz Rewards application for Bean Counter");
+    expect(mail.subject).toBe("About your Moz Rewards application");
     expect(mail.text).toContain("Hi Ada,");
     expect(mail.text).toContain(reason);
   });
