@@ -81,6 +81,12 @@ SELECT 'CREATE ROLE moz_data_request' WHERE NOT EXISTS (SELECT FROM pg_roles WHE
 ALTER ROLE moz_data_request WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_data_request TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the account recovery definers (drizzle/0065, P2-13): open, confirm, approve, cancel and complete a
+-- recovery. NOLOGIN; reads the proofs and account state, changes only the login email and its sign-in rows.
+SELECT 'CREATE ROLE moz_account_recovery' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_account_recovery') \gexec
+ALTER ROLE moz_account_recovery WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_account_recovery TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)

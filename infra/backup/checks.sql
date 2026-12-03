@@ -69,7 +69,8 @@ SELECT pg_temp.backup_check('definer-functions',
          -- moz_forfeit only the rejoin forfeit (P1-13); moz_rls_phone only the phone search and reveal (P2-03);
          -- moz_invite only the staff team definers (P2-04); moz_reward_pause only the C-109 reward restore and
          -- moz_viewas_end only the view-as sign-out cleanup (P2-12); moz_account_block only the admin block and
-         -- unblock and moz_data_request only the DSAR download and identity reads (P2-13).
+         -- unblock, moz_data_request only the DSAR download and identity reads and moz_account_recovery only the
+         -- account recovery definers (P2-13).
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
            OR (pg_get_userbyid(proowner) = 'moz_partitions' AND proname = 'ensure_notifications_partitions')
            OR (pg_get_userbyid(proowner) = 'moz_forfeit' AND proname = 'forfeit_own_left_progress')
@@ -85,7 +86,11 @@ SELECT pg_temp.backup_check('definer-functions',
            OR (pg_get_userbyid(proowner) = 'moz_account_block'
                AND proname IN ('admin_block_user', 'admin_unblock_user'))
            OR (pg_get_userbyid(proowner) = 'moz_data_request'
-               AND proname IN ('dsar_take_download', 'dsar_sign_in_methods', 'dsar_devices')))) = 0,
+               AND proname IN ('dsar_take_download', 'dsar_sign_in_methods', 'dsar_devices'))
+           OR (pg_get_userbyid(proowner) = 'moz_account_recovery'
+               AND proname IN ('account_recovery_ineligible', 'account_recovery_open', 'account_recovery_confirm',
+                               'account_recovery_approve', 'account_recovery_cancel',
+                               'account_recovery_complete')))) = 0,
          count(*) || ' SECURITY DEFINER functions, owners: ' || string_agg(DISTINCT pg_get_userbyid(proowner), ', '))
   FROM pg_proc
  WHERE pronamespace = 'public'::regnamespace AND prosecdef;

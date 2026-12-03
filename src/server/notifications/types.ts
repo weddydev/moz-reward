@@ -207,6 +207,25 @@ export const NOTIFICATION_TYPES = {
     category: "transactional",
     payload: z.object({ requestId: id, availableUntil: z.iso.datetime() }).strict(),
   }),
+  /**
+   * P2-13 (PRODUCT §16, plan §4 [8]): to the customer, two admins approved moving their account to a new login
+   * email on `changesAt`; Me shows a Cancel button (the old address got the cancel link by email). Once per request
+   * (dedupe `recovery-approved:<request>`). Written by the approval's worker job.
+   */
+  account_recovery_pending: defineNotificationType({
+    category: "transactional",
+    payload: z.object({ recoveryId: id, changesAt: z.iso.datetime() }).strict(),
+  }),
+  /**
+   * P2-13 (plan §4 [7]): to every active admin owner, an account recovery was approved, completed or failed (the
+   * page names the request; no address rides along). Once per request and event.
+   */
+  account_recovery_alert: defineNotificationType({
+    category: "transactional",
+    payload: z
+      .object({ recoveryId: id, event: z.enum(["approved", "completed", "failed"]) })
+      .strict(),
+  }),
 } as const satisfies Record<string, NotificationTypeDef>;
 
 /** The marketing types: `notifyMarketing()` only (a unit test keeps this equal to the categories above). */

@@ -92,3 +92,17 @@ export function recoveryProblem(
       return null;
   }
 }
+
+/** The public recovery pages (P2-13 step G); their links carry `<id>.<token>` in the fragment. */
+export const RECOVERY_CONFIRM_PATH = "/account/recovery/confirm";
+export const RECOVERY_CANCEL_PATH = "/account/recovery/cancel";
+
+/** The new address's confirm link works this long after the request was opened (plan §4). */
+export const RECOVERY_CONFIRM_MS = 72 * 3_600_000;
+
+/** What an admin, a notice or a finished row shows of an address: its first character and its domain. */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf("@");
+  if (at < 1) return "***";
+  return `${email.slice(0, 1)}***${email.slice(at)}`;
+}
