@@ -87,6 +87,12 @@ SELECT 'CREATE ROLE moz_account_recovery' WHERE NOT EXISTS (SELECT FROM pg_roles
 ALTER ROLE moz_account_recovery WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_account_recovery TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the erasure definers (drizzle/0066, P2-13): anonymise an account whose deletion request is pending, and
+-- the admin's pre-check. NOLOGIN; column grants on the tables erasure changes, EXECUTE for the worker only.
+SELECT 'CREATE ROLE moz_erasure' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_erasure') \gexec
+ALTER ROLE moz_erasure WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_erasure TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)

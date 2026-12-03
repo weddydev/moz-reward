@@ -360,6 +360,23 @@ async function failStalled(scope: SystemScope, r: SweepRow): Promise<boolean> {
 }
 
 /**
+ * P2-13 erasure: deletes these ready images' files now and marks them discarded with `reason` (files first, then
+ * the row, like the sweep: a crash repeats the idempotent delete). Returns how many rows were marked.
+ */
+export async function discardUploadsNow(
+  scope: SystemScope,
+  rows: readonly SweepRow[],
+  reason: string,
+): Promise<number> {
+  let discarded = 0;
+  for (const r of rows) {
+    await bucketFor(r).deletePrefix(variantPrefixOf(r));
+    if (await markSwept(scope, r.id, "ready", reason)) discarded += 1;
+  }
+  return discarded;
+}
+
+/**
  * `scheduled:uploads-sweep` (hourly). The abandoned and discard steps delete files first, then mark the row, so a
  * crash between the two repeats the (idempotent) delete next hour rather than leaving a file no row points at. The
  * stalled step (`failStalled`) marks first and deletes inside the same transaction, under the row lock, so a rollback

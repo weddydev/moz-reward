@@ -28,7 +28,8 @@ export type OpsAlertEvent =
   | "health.partitions"
   | "integrity.issue"
   | "dsar.failed"
-  | "recovery.failed";
+  | "recovery.failed"
+  | "erasure.refused";
 
 export function opsAlert(event: OpsAlertEvent, detail: Record<string, unknown>): void {
   log().warn({ alert: event, category: "ops", ...detail }, `ops alert: ${event}`);

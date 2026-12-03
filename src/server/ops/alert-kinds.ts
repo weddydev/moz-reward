@@ -33,6 +33,8 @@ export const ALERT_KINDS = [
   "dsar.failed",
   /** P2-13: an approved account recovery failed its last check (e.g. the new address was taken during the hold). */
   "recovery.failed",
+  /** P2-13: an erasure the admin queued was refused by its job (e.g. the account became a shop's only owner). */
+  "erasure.refused",
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",
 ] as const;

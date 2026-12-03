@@ -399,6 +399,8 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   credit_notes: "shop billing documents",
   customer_exports:
     "a shop owner's export job record (who asked, when); the CSV itself is deleted within 24 h",
+  erasure_notices:
+    "an erased account's old address, kept only until the deletion confirmation is sent (no account left to export)",
   failed_jobs: "transient job failures (ids only), kept for operations",
   feature_flags: "platform settings",
   integrity_issues: "ledger consistency findings (ids only), internal",

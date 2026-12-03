@@ -165,8 +165,15 @@ export async function readDataRequestForJob(
   return row ?? null;
 }
 
-/** Whether the user is still an active admin owner or support (the requester of an admin request). */
-export async function isActiveCustomerAdmin(scope: SystemScope, userId: string): Promise<boolean> {
+/**
+ * Whether the user is still an active admin in one of `roles` (default owner or support: the requester of an admin
+ * request; the erasure job asks for owner only).
+ */
+export async function isActiveCustomerAdmin(
+  scope: SystemScope,
+  userId: string,
+  roles: readonly ("owner" | "support")[] = ["owner", "support"],
+): Promise<boolean> {
   const [row] = await withScope(scope, (db) =>
     db
       .select({ userId: adminMembers.userId })
@@ -175,7 +182,7 @@ export async function isActiveCustomerAdmin(scope: SystemScope, userId: string):
         and(
           eq(adminMembers.userId, userId),
           eq(adminMembers.active, true),
-          inArray(adminMembers.role, ["owner", "support"]),
+          inArray(adminMembers.role, [...roles]),
         ),
       )
       .limit(1),

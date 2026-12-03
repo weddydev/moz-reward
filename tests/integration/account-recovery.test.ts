@@ -40,6 +40,7 @@ import {
   cancelOwnAccountRecovery,
   openAccountRecovery,
   RECOVERY_MESSAGES,
+  RECOVERY_OPEN_LIMIT,
 } from "@/server/services/account-recovery";
 import { blockCustomer } from "@/server/services/admin-customers";
 import { openCustomerDataRequest } from "@/server/services/data-requests";
@@ -692,5 +693,83 @@ describe("[P2-13] account recovery: two admins, the new address confirmed, a 72 
     const [seen] = await listUserRecoveries(support, m.userId);
     expect(seen).toMatchObject({ id: recoveryId, status: "open" });
     expect(Object.keys(seen ?? {})).not.toContain("newEmail");
+  });
+});
+
+describe("[P2-13] account recovery: input, limits and the link routes' edges", () => {
+  it("refuses an address that can't be one, and after 10 opens in an hour refuses (audited) before any proof is read", async () => {
+    const m = await member();
+    const opener = await admin("support");
+    const bad = await appError(() =>
+      openAccountRecovery(opener, proofs(m, { newEmail: "not an address" })),
+    );
+    expect(bad.code).toBe("VALIDATION");
+    expect(bad.fieldErrors?.newEmail).toEqual([RECOVERY_MESSAGES.email]);
+
+    for (let i = 0; i < RECOVERY_OPEN_LIMIT.max; i += 1) {
+      await appError(() => openAccountRecovery(opener, proofs(m, { phone: "07400 999999" })));
+    }
+    const limited = await appError(() => openAccountRecovery(opener, proofs(m)));
+    expect(limited.code).toBe("RATE_LIMITED");
+    const refusals = await db()
+      .select()
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.actorId, opener.userId),
+          eq(auditLogs.action, "customer.recovery_refused"),
+        ),
+      );
+    expect(refusals.some((a) => (a.meta as { reason?: string }).reason === "rate_limited")).toBe(
+      true,
+    );
+  });
+
+  it("a link route answers another origin with 403, and an oversized or empty form with 'invalid'", async () => {
+    const send = (headers: Record<string, string>, body: string) =>
+      cancelLink(
+        new Request(`${origin()}/api/account/recovery/cancel`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+          body,
+        }),
+      );
+    const form = new URLSearchParams({ recoveryId: newId(), token: "A".repeat(43) }).toString();
+    expect((await send({ origin: "https://evil.example" }, form)).status).toBe(403);
+    expect(result(await send({ origin: origin(), "content-length": "5000" }, form))).toBe(
+      "invalid",
+    );
+    expect(result(await send({ origin: origin() }, `token=${"x".repeat(2_000)}`))).toBe("invalid");
+    expect(result(await send({ origin: origin() }, ""))).toBe("invalid");
+    expect(
+      result(await postLink(confirmLink, "/api/account/recovery/confirm", "not-a-uuid", "short")),
+    ).toBe("invalid");
+  });
+});
+
+describe("[P2-13] account recovery: unknown and malformed requests, other roles", () => {
+  it("approve and cancel answer not found for an unknown or malformed id; a finished request can't be cancelled; other admin roles are refused", async () => {
+    const approver = await admin("owner");
+    for (const id of [newId(), "not-a-uuid"]) {
+      expect((await appError(() => approve(approver, id))).code).toBe("NOT_FOUND");
+      expect(
+        (await appError(() => cancelAccountRecovery(approver, { recoveryId: id, ip: IP }))).code,
+      ).toBe("NOT_FOUND");
+    }
+    const m = await member();
+    const opener = await admin("support");
+    const { recoveryId } = await openAccountRecovery(opener, proofs(m));
+    await cancelAccountRecovery(opener, { recoveryId, ip: IP });
+    expect(
+      await appError(() => cancelAccountRecovery(opener, { recoveryId, ip: IP })),
+    ).toMatchObject({ code: "CONFLICT", message: RECOVERY_MESSAGES.finished });
+    for (const role of ["moderator", "finance"] as const) {
+      const other = await admin(role);
+      expect((await appError(() => openAccountRecovery(other, proofs(m)))).code).toBe("FORBIDDEN");
+      expect((await appError(() => approve(other, recoveryId))).code).toBe("FORBIDDEN");
+      expect(
+        (await appError(() => cancelAccountRecovery(other, { recoveryId, ip: IP }))).code,
+      ).toBe("FORBIDDEN");
+    }
   });
 });

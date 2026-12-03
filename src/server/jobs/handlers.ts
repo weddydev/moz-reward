@@ -26,6 +26,7 @@ import { sendApplicationReceived } from "./application-received";
 import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
 import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
 import { runDsarExportJob, sendDsarReadyMail, sweepDsarExports } from "./dsar-export-job";
+import { runCustomerEraseJob, sendDeletionConfirmedMail } from "./erasure-job";
 import { checkAwardDevice } from "./fraud-award-check";
 import { deliverNotificationEmail } from "./notification-email";
 import { HEARTBEAT_NAME, type JobDef, type JOBS, type JobRunAs, type QueueName } from "./registry";
@@ -120,6 +121,7 @@ export const HANDLERS: Handlers = {
     "account-recovery-notice": ({ recoveryId }, _job, { scope }) =>
       sendRecoveryNoticeMail(scope, recoveryId),
     "account-email-changed": ({ recoveryId, to }) => sendEmailChangedMail(recoveryId, to),
+    "deletion-confirmed": ({ requestId }) => sendDeletionConfirmedMail(requestId),
     "staff-lockout": ({ userId, reason }) => sendStaffLockoutEmail(userId, reason),
     "ops-alert": ({ at, ...alert }) => deliverAlertEmail({ ...alert, at: new Date(at) }),
   },
@@ -192,5 +194,6 @@ export const HANDLERS: Handlers = {
   exports: {
     "customer-list": (payload, _job, { scope }) => runCustomerExportJob(payload, scope),
     "dsar-export": (payload, _job, { scope }) => runDsarExportJob(payload, scope),
+    "customer-erase": (payload, _job, { scope }) => runCustomerEraseJob(payload, scope),
   },
 };

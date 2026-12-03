@@ -166,6 +166,11 @@ export const JOBS = {
       z.object({ recoveryId: z.uuid(), to: z.enum(["old", "new"]) }).strict(),
     ),
     /**
+     * P2-13 (plan §6): "your account has been deleted" to the erased account's old address, which waits in
+     * `erasure_notices` (never in a payload) until this mail goes.
+     */
+    "deletion-confirmed": defineJob(z.object({ requestId: z.uuid() }).strict()),
+    /**
      * P2-08: the "application received" mail for a `/join` application, written by the anonymous request in the
      * application's own transaction (so an email outage never loses it). The handler reads the row as the system
      * and sends at most once (`confirmation_sent_at`).
@@ -293,6 +298,11 @@ export const JOBS = {
      * customer who asked, re-checked against the row; the data is read by the worker role.
      */
     "dsar-export": defineJob(z.object({ requestId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P2-13 (plan §6): the erasure of the account a pending deletion request names (the request id only). Queued by
+     * an admin owner's "Erase now" (P5-01: the customer's own deletion), and runs as them, re-checked.
+     */
+    "customer-erase": defineJob(z.object({ requestId: z.uuid() }).strict(), { runAs: "tenant" }),
   },
 } as const satisfies Record<QueueName, Record<string, JobDef>>;
 
