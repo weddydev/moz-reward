@@ -12,8 +12,8 @@ _Written 3 Dec 2026 (step A). Decision record: DECISIONS 3 Dec "P2-10 plan". Bri
   checks that treat `active | expiring | grace | restricted` alike (join, requests, redeem, landing) keep
   reading the stored status: no transition between those four changes their answer.
 - **Reminders.** 14, 7 and 1 days before the expiry, each at most once per expiry date. Owed when its day has
-  come, the expiry hasn't passed, and its day wasn't already past when this expiry was set (`expirySetOn` =
-  the UK day of the latest payment, activation or renewal: the only writes that set `expires_on`). Of the owed
+  come, the expiry hasn't passed, and its day wasn't already past when this expiry was set
+  (`plans.expiry_set_on`: defaults to the activation day, and a renewal sets it with the new expiry; 0056). Of the owed
   ones only the nearest is sent, so a missed day catches up with one correct mail, never "14 days left" with 5
   left. A renewal sets a new expiry, so its reminders start afresh.
 - **The matrix.** `PLAN_MATRIX` mirrors PRODUCT §15 row by row (plus "Dashboard access" as `dashboard-edit`);
@@ -35,8 +35,9 @@ _Written 3 Dec 2026 (step A). Decision record: DECISIONS 3 Dec "P2-10 plan". Bri
   with `plan_reminder` (dedupe key `plan-reminder:<shop>:<expires_on>:<days>`, `createdAt` = that UK day's
   00:00), which queues the "plan-reminder" email (P2-11, budget-shed first) and the in-app notice. A job run
   twice or retried sends nothing twice.
-- **Renewal (P2-09's transaction):** also stores `planStatusOn(newPlan, today)` when the shop is in a dated
-  status, so the stored state is right at once (the effective status already was).
+- **Renewal (P2-09's transaction):** queues `scheduled:plan-state-shop { shopId }` (tenant job; the worker
+  re-checks an admin owner/finance scope) which runs the same sweep for that shop, so the stored state is right
+  within seconds (the effective status already was). Finance can't write `shops`, hence the job, not an UPDATE.
 - **Restore from suspension (P2-12):** lands in `planStatusOn(plan, today)` (unit-tested here), wired by
   P2-12 (CARRIED_LATER C-144).
 
