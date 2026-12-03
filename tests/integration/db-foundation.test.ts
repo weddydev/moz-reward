@@ -135,6 +135,8 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     payments: "S", // P2-09: admin owner/finance read; INSERT by column grant; append-only
     invoices: "S", // P2-09: admin owner/finance + the shop's owner read; INSERT by column grant; legal columns immutable
     invoice_counter: "S", // P2-09: gap-free number, INSERT/UPDATE (last) by column grant inside the issuing transaction
+    credit_notes: "S", // P2-12 (C-133): admin owner/finance read; INSERT by column grant; append-only, the worker sets the PDF once
+    credit_note_counter: "S", // P2-12: gap-free per UK year, INSERT (year, last) / UPDATE (last) by column grant inside the issue
     invoice_settings: "S", // P2-09 (H2): admin owner/finance read; the owner writes by column grant
     admin_view_sessions: "IS", // P2-12 view as shop: an admin owner/support opens their own (RLS + guard); end columns only
     shop_suspensions: "IS", // P2-12: admin owner/support open one (RLS + guard); restore columns by the definer only

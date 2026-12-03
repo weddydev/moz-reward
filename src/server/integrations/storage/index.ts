@@ -217,6 +217,19 @@ export async function presignInvoiceDownload(key: string, fileName: string): Pro
   return presignPdfDownload(key, fileName, INVOICE_DOWNLOAD_EXPIRES_S);
 }
 
+// ---------------------------------------------------------------- credit note downloads (P2-12, C-133)
+
+/** A credit note PDF's key in the private bucket: `credit-notes/<shopId>/<creditNoteId>.pdf` (credit-note-pdf-job.ts). */
+export const CREDIT_NOTE_KEY = /^credit-notes\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf$/;
+
+/** P2-12: a presigned GET for one credit note PDF (the caller has authorised it and audited the download; 60 s). */
+export async function presignCreditNoteDownload(key: string, fileName: string): Promise<string> {
+  if (!CREDIT_NOTE_KEY.test(key)) throw new Error(`not a credit note key: ${key}`);
+  if (!/^credit-note-CN-[0-9]{4}-[0-9]{5,}\.pdf$/.test(fileName))
+    throw new Error(`bad credit note file name: ${fileName}`);
+  return presignPdfDownload(key, fileName, INVOICE_DOWNLOAD_EXPIRES_S);
+}
+
 // ---------------------------------------------------------------- incoming uploads (P2-05)
 
 export const PRESIGN_EXPIRES_S = 300;

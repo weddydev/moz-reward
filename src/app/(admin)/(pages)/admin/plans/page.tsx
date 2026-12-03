@@ -1,5 +1,6 @@
 import { planStanding } from "@/features/admin/billing-view";
 import { parsePlanFilter, parsePlansPage } from "@/features/admin/params";
+import { type CreditNoteRowView, CreditNotesList } from "@/features/admin/plans/CreditNotes";
 import { InvoiceSettingsCard } from "@/features/admin/plans/InvoiceSettingsCard";
 import { InvoicesList } from "@/features/admin/plans/InvoicesList";
 import { PlansBoard } from "@/features/admin/plans/PlansBoard";
@@ -10,6 +11,7 @@ import { formatPence } from "@/lib/money";
 import { londonDate } from "@/lib/time";
 import { gateAdminRoute } from "@/server/portal/gate";
 import { readPlansPage } from "@/server/services/billing";
+import { readCreditNotesPage } from "@/server/services/credit-notes";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Plans & payments" };
@@ -19,7 +21,8 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /**
  * Plans & payments (P2-09, PRODUCT §15–16): admin owner and finance. Every shop's plan with its standing and the
- * renewal panel, the latest invoices with their PDFs, and the supplier's invoice details (admin owner edits,
+ * renewal panel, the latest invoices with their PDFs (each can be corrected by a credit note, P2-12), the latest
+ * credit notes, and the supplier's invoice details (admin owner edits,
  * finance reads; H2). One audited read (M6). The filter and page come from the URL as untrusted text.
  */
 export default async function AdminPlansPage({
@@ -33,6 +36,16 @@ export default async function AdminPlansPage({
   const pageNo = parsePlansPage(query["page"]);
   const today = londonDate(new Date());
   const page = await readPlansPage(scope, { type, page: pageNo });
+  // P2-12 (C-133): its own audited read (entity credit_note).
+  const notes: CreditNoteRowView[] = (await readCreditNotesPage(scope)).map((n) => ({
+    id: n.id,
+    number: n.number,
+    invoiceNumber: n.invoiceNumber,
+    shop: n.shopName,
+    issued: formatDay(n.issuedOn),
+    amount: formatPence(n.totalPence),
+    pdfReady: n.pdfReady,
+  }));
 
   const plans: PlanRowView[] = page.plans.map((p) => ({
     shopId: p.shopId,
@@ -82,6 +95,7 @@ export default async function AdminPlansPage({
       />
       {/* Full width: five invoice columns don't fit half of a 1440 content area. */}
       <InvoicesList invoices={invoices} />
+      <CreditNotesList notes={notes} />
       <InvoiceSettingsCard settings={settings} canEdit={role === "owner"} />
     </div>
   );

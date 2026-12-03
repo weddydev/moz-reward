@@ -15,3 +15,4 @@ export * from "./staff";
 export * from "./applications";
 export * from "./billing";
 export * from "./shop-admin";
+export * from "./credit-notes";

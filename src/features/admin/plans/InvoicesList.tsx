@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { type Column, Table } from "@/components/ui/Table";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
+import { CreditNoteButton } from "./CreditNotes";
 import type { InvoiceRowView } from "./rows";
 
 /** The latest invoices with their PDFs (admin owner/finance); a PDF still being made says so, and the link asks again. */
@@ -45,6 +46,13 @@ export function InvoicesList({ invoices }: { invoices: InvoiceRowView[] }): Reac
       cell: (r) => r.amount,
     },
     { key: "pdf", header: "Download", width: "10rem", cell: link },
+    // P2-12 (C-133): owner/finance correct an invoice with a credit note.
+    {
+      key: "credit",
+      header: "Correct",
+      width: "9rem",
+      cell: (r) => <CreditNoteButton invoice={r} />,
+    },
   ];
   const empty = <EmptyState title="No invoices yet" message="Each recorded payment issues one." />;
   return (
@@ -76,7 +84,10 @@ export function InvoicesList({ invoices }: { invoices: InvoiceRowView[] }): Reac
               <span className="text-small text-ink-2 [overflow-wrap:anywhere]">
                 {r.shop} · {r.issued}
               </span>
-              <div>{link(r)}</div>
+              <div className="flex flex-wrap items-center gap-4">
+                {link(r)}
+                <CreditNoteButton invoice={r} />
+              </div>
             </li>
           ))}
         </ul>

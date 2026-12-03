@@ -421,6 +421,13 @@
       "when": 1796302672147,
       "tag": "0059_p2_12_restore_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796310598844,
+      "tag": "0060_p2_12_credit_notes",
+      "breakpoints": true
     }
   ]
 }

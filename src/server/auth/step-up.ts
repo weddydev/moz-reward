@@ -33,6 +33,7 @@ export const STEP_UP_PURPOSES = [
   "staff-role",
   "shop-activate",
   "shop-close",
+  "credit-note",
 ] as const;
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
 
@@ -68,12 +69,22 @@ export type ShopCloseStepUpTarget = {
   shopId: string;
   purpose: "shop-close";
 };
-export type StepUpTarget = ShopStepUpTarget | ActivationStepUpTarget | ShopCloseStepUpTarget;
+/** P2-12 [15] (C-133): an admin owner/finance's credit note against one invoice, bound to that invoice's id. */
+export type CreditNoteStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  invoiceId: string;
+  purpose: "credit-note";
+};
+export type StepUpTarget =
+  ShopStepUpTarget | ActivationStepUpTarget | ShopCloseStepUpTarget | CreditNoteStepUpTarget;
+
+/** The one id a grant is bound to (each purpose names its own kind of id, so two kinds never share a key). */
+const targetId = (t: StepUpTarget): string =>
+  "shopId" in t ? t.shopId : "applicationId" in t ? t.applicationId : t.invoiceId;
 
 const grantKey = (t: StepUpTarget): string =>
-  limiterKey(
-    `stepup:${t.sessionId}:${t.userId}:${"shopId" in t ? t.shopId : t.applicationId}:${t.purpose}`,
-  );
+  limiterKey(`stepup:${t.sessionId}:${t.userId}:${targetId(t)}:${t.purpose}`);
 const usedStepKey = (userId: string, step: number): string =>
   limiterKey(`stepup-step:${userId}:${String(step)}`);
 

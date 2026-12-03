@@ -20,7 +20,7 @@ import { pdfText } from "./receipt-pdf";
 export const INVOICE_TITLE = "Invoice";
 
 /** Longest text drawn per field (the snapshots are bounded at issue; this is the renderer's own cap). */
-const MAX = { name: 160, address: 400, line: 300, number: 24, ids: 20 } as const;
+export const MAX = { name: 160, address: 400, line: 300, number: 24, ids: 20 } as const;
 
 const DAY = z.iso.date();
 
@@ -76,7 +76,7 @@ export function parseInvoiceDoc(row: unknown): InvoiceDoc | null {
 }
 
 const gbp = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
-const money = (pence: number): string => gbp.format(pence / 100);
+export const money = (pence: number): string => gbp.format(pence / 100);
 /** 2000 → "20%", 1250 → "12.5%". */
 export const vatRateLabel = (bps: number): string =>
   `${(bps / 100).toLocaleString("en-GB", { maximumFractionDigits: 2 })}%`;
@@ -132,8 +132,31 @@ const INK_2 = "#5b4f3c";
 const GOLD_DEEP = "#7c5510";
 const LINE = "#e9dcbe";
 
-/** Renders one invoice to PDF bytes (A4 portrait, one page). */
-export async function renderInvoicePdf(doc: InvoiceDoc): Promise<Buffer> {
+/**
+ * A one-page money document (invoice, credit note): the same layout for both. Every text is already capped and
+ * cleaned by the caller (`pdfText`); dates are ISO days.
+ */
+export type MoneyDocSpec = {
+  /** "Invoice", "Credit note". */
+  title: string;
+  /** The document number, for the info dictionary's title. */
+  number: string;
+  /** The issue day: dates the info dictionary, so a retried job writes identical bytes. */
+  issuedOn: string;
+  supplier: string[];
+  customer: string[];
+  /** Heading of the customer block ("BILL TO"). */
+  customerHeading: string;
+  details: [string, string][];
+  /** Heading of the free-text block ("DESCRIPTION", "REASON"). */
+  textHeading: string;
+  text: string;
+  amounts: [string, string][];
+  footer: string;
+};
+
+/** Renders one money document to PDF bytes (A4 portrait, one page). */
+export async function renderMoneyDocPdf(doc: MoneyDocSpec): Promise<Buffer> {
   const issued = new Date(`${doc.issuedOn}T12:00:00Z`);
   // Every option set explicitly (SECURITY §14). Left out on purpose: userPassword, ownerPassword and
   // permissions (no encryption: the route authorises the download) and subset (no PDF/A claim).
@@ -149,7 +172,7 @@ export async function renderInvoicePdf(doc: InvoiceDoc): Promise<Buffer> {
     lang: "en-GB",
     tagged: false,
     info: {
-      Title: `${INVOICE_TITLE} ${doc.number}`,
+      Title: `${doc.title} ${doc.number}`,
       Producer: "Moz Rewards",
       Creator: "Moz Rewards",
       CreationDate: issued,
@@ -171,7 +194,7 @@ export async function renderInvoicePdf(doc: InvoiceDoc): Promise<Buffer> {
 
   pdf.font("Helvetica-Bold").fontSize(9).fillColor(GOLD_DEEP).text("MOZ REWARDS", { width });
   pdf.moveDown(0.4);
-  pdf.font("Helvetica-Bold").fontSize(20).fillColor(INK).text(INVOICE_TITLE, { width });
+  pdf.font("Helvetica-Bold").fontSize(20).fillColor(INK).text(doc.title, { width });
   pdf.moveDown(0.5);
   pdf
     .moveTo(left, pdf.y)
@@ -197,8 +220,8 @@ export async function renderInvoicePdf(doc: InvoiceDoc): Promise<Buffer> {
     }
     return pdf.y;
   };
-  const fromBottom = block(left, "FROM", supplierLines(doc));
-  const toBottom = block(left + half + 24, "BILL TO", customerLines(doc));
+  const fromBottom = block(left, "FROM", doc.supplier);
+  const toBottom = block(left + half + 24, doc.customerHeading, doc.customer);
   pdf.y = Math.max(fromBottom, toBottom) + 24;
 
   const rows = (lines: [string, string][], strongLast: boolean): void => {
@@ -227,29 +250,38 @@ export async function renderInvoicePdf(doc: InvoiceDoc): Promise<Buffer> {
     });
   };
 
-  rows(detailLines(doc), false);
+  rows(doc.details, false);
   pdf.moveDown(1);
   pdf
     .font("Helvetica-Bold")
     .fontSize(8)
     .fillColor(INK_2)
-    .text("DESCRIPTION", left, pdf.y, { width });
+    .text(doc.textHeading, left, pdf.y, { width });
   pdf.moveDown(0.3);
-  pdf
-    .font("Helvetica")
-    .fontSize(10)
-    .fillColor(INK)
-    .text(pdfText(doc.description, MAX.line), left, pdf.y, { width });
+  pdf.font("Helvetica").fontSize(10).fillColor(INK).text(doc.text, left, pdf.y, { width });
   pdf.moveDown(1.2);
-  rows(amountLines(doc), true);
+  rows(doc.amounts, true);
 
   pdf.moveDown(1.5);
-  pdf
-    .font("Helvetica")
-    .fontSize(8)
-    .fillColor(INK_2)
-    .text("Paid in full. Thank you for your payment.", left, pdf.y, { width });
+  pdf.font("Helvetica").fontSize(8).fillColor(INK_2).text(doc.footer, left, pdf.y, { width });
 
   pdf.end();
   return done;
+}
+
+/** Renders one invoice to PDF bytes (A4 portrait, one page). */
+export function renderInvoicePdf(doc: InvoiceDoc): Promise<Buffer> {
+  return renderMoneyDocPdf({
+    title: INVOICE_TITLE,
+    number: doc.number,
+    issuedOn: doc.issuedOn,
+    supplier: supplierLines(doc),
+    customer: customerLines(doc),
+    customerHeading: "BILL TO",
+    details: detailLines(doc),
+    textHeading: "DESCRIPTION",
+    text: pdfText(doc.description, MAX.line),
+    amounts: amountLines(doc),
+    footer: "Paid in full. Thank you for your payment.",
+  });
 }
