@@ -274,6 +274,11 @@ export const shopStaff = pgTable(
     perAwardLimit: integer(),
     /** P2-03: a staff member may reveal a member's phone (logged); owners always may. The owner sets it (P2-04). */
     canRevealPhone: boolean().notNull().default(false),
+    /**
+     * P3-04: a staff member may create, edit and end the shop's offers (PRODUCT §2 "offers (if allowed by owner)");
+     * owners always may. Off by default and after any role change or re-activation (0065 trigger); the owner sets it.
+     */
+    canManageOffers: boolean().notNull().default(false),
     active: boolean().notNull().default(true),
     invitedBy: uuid().references(() => users.id, { onDelete: "set null" }),
     ...timestamps(),

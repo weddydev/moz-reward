@@ -321,10 +321,19 @@ export async function revokeInvite(
 
 // ── Team ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Per-award limit and the phone permission (C-119). Neither touches sessions; both apply on the next use. */
+/**
+ * Per-award limit, the phone permission (C-119) and the offers permission (P3-04; unchanged when not sent). None
+ * touches sessions; each applies on the next use (the offers one is read live by every offer action and by RLS).
+ */
 export async function updateStaffMember(
   scope: ShopScope,
-  input: { staffId: string; perAwardLimit: number; canRevealPhone: boolean; ip: string },
+  input: {
+    staffId: string;
+    perAwardLimit: number;
+    canRevealPhone: boolean;
+    canManageOffers?: boolean;
+    ip: string;
+  },
 ): Promise<{ saved: true }> {
   if (scope.role !== "owner") throw new AppError("FORBIDDEN");
   await transaction(scope, async (tx) => {
@@ -334,10 +343,11 @@ export async function updateStaffMember(
     if (!member.active) throw new AppError("VALIDATION", STAFF_MESSAGES.inactive);
     if (member.role === "owner") throw new AppError("VALIDATION", STAFF_MESSAGES.ownerNoLimit);
     const limit = await checkStaffLimit(scope, input.perAwardLimit, tx);
+    const offers = input.canManageOffers ?? member.canManageOffers;
     await updateTeamMember(
       scope,
       input.staffId,
-      { perAwardLimit: limit, canRevealPhone: input.canRevealPhone },
+      { perAwardLimit: limit, canRevealPhone: input.canRevealPhone, canManageOffers: offers },
       tx,
     );
     await audit(tx, {
@@ -349,6 +359,7 @@ export async function updateStaffMember(
         perAwardLimit: { from: member.perAwardLimit, to: limit },
         // Named without "phone": the audit scrubber blanks any key that mentions one.
         revealPermission: { from: member.canRevealPhone, to: input.canRevealPhone },
+        offersPermission: { from: member.canManageOffers, to: offers },
       },
       ip: input.ip,
     });

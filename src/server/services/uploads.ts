@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { newId } from "@/lib/id";
+import { OFFER_MESSAGES } from "@/lib/offers/rules";
 import {
   GALLERY_MAX,
   incomingKeyOf,
@@ -19,6 +20,7 @@ import { publicImageUrl } from "@/server/images/cdn";
 import { incomingStorage, PRESIGN_EXPIRES_S } from "@/server/integrations/storage";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { transaction } from "@/server/repos/_base";
+import { canManageOffers } from "@/server/repos/offers";
 import {
   countGalleryPlaces,
   countOpenUploads,
@@ -30,8 +32,9 @@ import { assertPlanAllows } from "./plan-guard";
 
 /**
  * Uploads from the browser (P2-05, SECURITY §8): issue a presigned PUT, mark it submitted, read its state. The
- * shop's photos and the reward image are the owner's (Settings); staff upload receipt photos only (the approve
- * form). RLS and the 0044 guard enforce the same; these checks give the friendly answer first.
+ * shop's photos and the reward image are the owner's (Settings); staff upload receipt photos (the approve form)
+ * and, when the owner lets them manage offers, offer banners (P3-04). RLS and the 0044/0065 guards enforce the
+ * same; these checks give the friendly answer first.
  */
 
 export const ISSUE_INPUT = z
@@ -82,10 +85,17 @@ export async function issueUpload(
   input: IssueInput,
   tx: Transaction,
 ): Promise<IssuedUpload> {
-  if (scope.role !== "owner" && !STAFF_PURPOSES.includes(input.purpose))
-    throw new AppError("FORBIDDEN", OWNER_PHOTOS);
-  // P2-10: shop photos are dashboard edits (read-only while restricted); a receipt photo goes with an award.
-  if (input.purpose !== "receipt") await assertPlanAllows(scope, tx, "dashboard-edit");
+  if (input.purpose === "offer_banner") {
+    // P3-04: the owner, or staff the owner lets manage offers (read live); an offer write under the plan (C-137).
+    if (!(await canManageOffers(scope, tx)))
+      throw new AppError("FORBIDDEN", OFFER_MESSAGES.noPermission);
+    await assertPlanAllows(scope, tx, "offer-create");
+  } else {
+    if (scope.role !== "owner" && !STAFF_PURPOSES.includes(input.purpose))
+      throw new AppError("FORBIDDEN", OWNER_PHOTOS);
+    // P2-10: shop photos are dashboard edits (read-only while restricted); a receipt photo goes with an award.
+    if (input.purpose !== "receipt") await assertPlanAllows(scope, tx, "dashboard-edit");
+  }
   const since = new Date(Date.now() - OPEN_WINDOW_MS);
   if ((await countOpenUploads(scope, since, tx)) >= OPEN_UPLOADS_MAX)
     throw new AppError("LIMIT_REACHED", TOO_MANY_OPEN);

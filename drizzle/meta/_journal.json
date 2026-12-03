@@ -456,6 +456,13 @@
       "when": 1796319507338,
       "tag": "0064_p2_14_validate_tag_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796327880320,
+      "tag": "0065_p3_04_offers",
+      "breakpoints": true
     }
   ]
 }
