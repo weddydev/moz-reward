@@ -25,6 +25,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P3-01, P3-02, P3
 |---|---|---|---|---|
 | P2-14 | A | wip/P2-14 | 2026-12-03 22:27 | src/features/admin/qr-nfc/ src/app/(admin)/(pages)/admin/qr-nfc/ src/server/services/admin-tags.ts src/server/repos/nfc-tags.ts src/server/jobs/tag-batch* nfc_tags tag batches sheets |
 | P3-04 | A | wip/P3-04 | 2026-12-04 00:15 | src/features/offers/ src/server/services/offers.ts src/server/repos/offers.ts src/app/(shop)/(pages)/dashboard/offers/ offers table banner builder daily drop |
+| P2-13 | B | wip/P2-13 | 2026-12-03 18:50 | src/features/admin/customers/ src/app/(admin)/(pages)/admin/customers/ src/server/services/erasure* src/server/services/dsar* src/server/services/account-recovery* src/server/jobs/retention* src/server/jobs/dsar* users customer_profiles erasure recovery retention purge |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
