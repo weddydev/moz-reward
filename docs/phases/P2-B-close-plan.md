@@ -24,7 +24,7 @@ commit. Duplicates are merged (security M1 = code L6).
 - [ ] **DR-M3** plan cards: focus token on the label, radio dot from `scale-95` + opacity with `--dur-tap`, placed surfaces (or DECISIONS)
 - [ ] **DR-M4** `/join` answer panel without the form's heading and intro
 - [ ] **DR-M5** Settings plan card copy: "ends on", restricted = read-only dashboard (approvals/redeem still work, gold kept), how to renew
-- [ ] **DR-M6** PlanLock "View plan" link `hit-44`
+- [x] **DR-M6** PlanLock "View plan" link `hit-44`
 
 ## Also before the close
 - [ ] dashboard flake `[P2-01] Overview with 6 open requests…` (dashboard.spec.ts:186; FOLLOWUPS): fix or quarantine

@@ -31,7 +31,7 @@ export function PlanLockNotice({
       {link ? (
         <Link
           href="/dashboard/settings"
-          className="text-small text-ink font-semibold underline underline-offset-2 sm:shrink-0"
+          className="hit-44 text-small text-ink font-semibold underline underline-offset-2 sm:shrink-0"
         >
           View plan
         </Link>
