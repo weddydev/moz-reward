@@ -1652,3 +1652,10 @@ Left off: step D UI (plan §4).
 - `wip/fix-parallel-slot` `6f02e44` (CI 47164553182 green) merged into main `--no-ff`; main had moved only by lane A's docs/progress (P3 brief), so no re-run needed (parallel.md D4).
 - P2-12 merge: main CI 47162830666 green, staging deploy 47166551393 green (migrations 0059–0062).
 - Next: P2-13.
+
+## 2026-12-03 (19:27 UTC) — lane B — checkpoint: P2-13 steps A–B on `wip/P2-13` `60a6db1`
+- Plan + security design check (0 BLOCK, 5 HIGH, 10 MEDIUM, 9 LOW → plan revised; C-300 to P5-07; DECISIONS 3 Dec).
+- Migration 0063 + block/unblock definers (`moz_account_block`), sign-in refusal, lookup + detail service; admin-customers 17/17, related suites 150/150.
+- First push failed in the hook's format check (`tail` hid the exit code); fixed and pushed `60a6db1`, CI 47185116474 running.
+- Steward (check): 0 behind main, no conflicts; migration 0063–0064 overlap with lane A's P2-14 (KI-144, second to land renumbers).
+

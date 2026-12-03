@@ -16,10 +16,10 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Not yet tested:** CI 47175137341 on `f8c0abe` (P2-14) still running.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-03 18:49 UTC, Syedbadeshah76 (KI-305 fix landed; P2-13 next)
-- **Now:** **P2-12 done** (3 Dec, merge `fb559b3`, main CI 47162830666 green, staging deploy 47166551393 green). **KI-305 fix landed**: `wip/fix-parallel-slot` `6f02e44` (CI 47164553182 green) merged into main with `--no-ff`; `heldBy()` lets `pnpm parallel done` / `slot take` find lane B's slot by developer name. `wip/P2-12` not yet deleted (local + origin; the delete was declined this session, the human decides).
-- **Next:** **P2-13**: `pnpm parallel next` → claim, `wip/P2-13` from main; its section in `docs/phases/P2.md` + CARRIED_LATER rows for P2-13 (C-90, C-122) + FOLLOWUPS `[P2-13]`. Once main's CI on the fix merge is green, delete `wip/fix-parallel-slot`.
-- **Not yet tested:** main CI on the fix merge (scripts only; branch CI 47164553182 was green on the same tree plus docs).
+- **Last updated:** 2026-12-03 19:27 UTC, Syedbadeshah76 (checkpoint: P2-13 steps A–B on `wip/P2-13`)
+- **Now:** **P2-13 in progress** on `wip/P2-13`, pushed HEAD **`60a6db1`** (base main `2a04cdb`). Done: step A plan `docs/phases/P2-13-plan.md` + security design check (0 BLOCK, 5 HIGH, 10 MEDIUM, 9 LOW, all folded into the plan; C-300 → P5-07; DECISIONS 3 Dec); rules `src/lib/customer-admin.ts` (12 unit); step B server side: migration 0063 (users.blocked_at/erased_at, `account_blocks`, definers `admin_block_user`/`admin_unblock_user` owned by new NOLOGIN `moz_account_block`, KI-66 five places; member-ID/QR lookup skips blocked + erased; C-104 `shop_member_cards`), sign-in refusal in `session.create.before`, repo/service `admin-customers.ts` (block, unblock, search, detail), `tests/integration/admin-customers.test.ts` 17/17. KI-305 fix landed earlier today (merge `7321c89`).
+- **Next:** step **C** DSAR export (plan §5: `data_requests`, `DSAR_SOURCES` all-table coverage test + column ban, `fflate` zip, token download, redaction), then D recovery, E erasure (+ C-135 in `staff_invite_accept`), F retention + audit partitions, G UI (+ authz matrix rows for every action), H FOLLOWUPS. **Half-done:** no UI or server actions yet for step B (step G). **Migrations:** lane A's `wip/P2-14` also uses 0063–0064; whichever lands second renumbers (`pnpm parallel:migrations`, KI-144) and needs fresh CI.
+- **Not yet tested:** CI 47185116474 on `60a6db1` (running); main CI 47178263424 on `7321c89` (running). Locally: unit 12/12, admin-customers 17/17, lookup/approvals/scan/requests/RLS/view-as suites 150/150, typecheck + lint PASS. `pnpm db:release-check` not run yet (gate).
 
 ## Status
 - **Phase:** **P2 in progress.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
