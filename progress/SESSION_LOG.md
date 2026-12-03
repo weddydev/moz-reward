@@ -1566,3 +1566,9 @@ Tests: unit 47/47 in dashboard+settings; J11 2/2 (chromium, desktop1440); `gate:
 CI: wip/P2-10 47048267817 green on `1cb7913`, 47052792456 green on `41e16ae` (perf job re-run, KI-48 slow runner); merged `5aed8b7`.
 Left off: PX-02 next, then P2-B close (lane A). PX-02 plan approved and queued (`1c05c27`).
 
+## 2026-12-03 (07:55 UTC) — lane B — P2-12 step C part 1 (view as shop) + step B CI fix
+- `80eb1ce` on `wip/P2-12`: migration 0057 (view sessions, `app_viewas_shop_id`, `_viewas` policies, widened read definers), `ViewAsScope` + READ ONLY view transactions, shop gate view-as branch + page audit, banner, start/exit actions.
+- CI 47055659604 (step B) red: `permission denied to create role` as `moz_owner`; fix: new roles in `infra/postgres/bootstrap.sql`; `pnpm db:release-check` PASS (KI-120).
+- `pnpm check` green (unit 2875); 18 affected integration/authz files 1406/1406; authz matrix admin-shops 26/26; SAST passed on push.
+- Not yet: view-as integration tests, enumerated FORBIDDEN test, decide unit tests (step C part 2).
+
