@@ -75,6 +75,12 @@ SELECT 'CREATE ROLE moz_account_block' WHERE NOT EXISTS (SELECT FROM pg_roles WH
 ALTER ROLE moz_account_block WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_account_block TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the DSAR download definer (drizzle/0064, P2-13): counts one download of a ready export for its link
+-- token or its signed-in customer. NOLOGIN; only data_requests' download columns.
+SELECT 'CREATE ROLE moz_data_request' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_data_request') \gexec
+ALTER ROLE moz_data_request WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_data_request TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)

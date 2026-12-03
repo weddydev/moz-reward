@@ -842,6 +842,9 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "app_shop_role",
       "app_staff_award_limit",
       "app_viewas_shop_id", // P2-12 [1]: the open view's shop, re-checked per statement
+      "dsar_devices", // P2-13: a DSAR export's sessions, safe columns, worker only (moz_data_request)
+      "dsar_sign_in_methods", // P2-13: a DSAR export's sign-in methods, safe columns, worker only
+      "dsar_take_download", // P2-13: one download of a ready DSAR export (moz_data_request)
       "ensure_notifications_partitions",
       "forfeit_own_left_progress",
       "owner_invite_plan",

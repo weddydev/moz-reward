@@ -138,6 +138,8 @@ export const JOBS = {
      * it sends). Produced by the inviting owner's request, so it runs under that owner's scope.
      */
     "staff-invite": defineJob(z.object({ inviteId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /** P2-13: a ready DSAR export's mail (the request id only; the job mints the link token when it sends). */
+    "data-export-ready": defineJob(z.object({ requestId: z.uuid() }).strict()),
     /**
      * P2-08: the "application received" mail for a `/join` application, written by the anonymous request in the
      * application's own transaction (so an email outage never loses it). The handler reads the row as the system
@@ -226,6 +228,8 @@ export const JOBS = {
     "top-spenders": defineJob(z.object({}).strict()),
     /** P2-03: hourly, removes customer export files after 24 h and fails exports whose job never finished. */
     "customer-exports-sweep": defineJob(z.object({}).strict()),
+    /** P2-13: hourly, deletes DSAR export files 7 days after ready and fails exports whose job never finished. */
+    "dsar-exports-sweep": defineJob(z.object({}).strict()),
     /** P2-04: hourly, takes back the password an unaccepted, ended staff invite gave an account. */
     "staff-invites-sweep": defineJob(z.object({}).strict()),
     /**
@@ -254,6 +258,11 @@ export const JOBS = {
   exports: {
     /** P2-03: an owner's customer list CSV (the export id only; shop and requester come from the row). */
     "customer-list": defineJob(z.object({ exportId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P2-13: a customer's DSAR export (the request id only; the user comes from the row). Runs as the admin or the
+     * customer who asked, re-checked against the row; the data is read by the worker role.
+     */
+    "dsar-export": defineJob(z.object({ requestId: z.uuid() }).strict(), { runAs: "tenant" }),
   },
 } as const satisfies Record<QueueName, Record<string, JobDef>>;
 

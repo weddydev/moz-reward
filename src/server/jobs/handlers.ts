@@ -18,6 +18,7 @@ import { runTopSpendersRefresh } from "@/server/services/top-spenders-job";
 import { sendApplicationReceived } from "./application-received";
 import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
 import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
+import { runDsarExportJob, sendDsarReadyMail, sweepDsarExports } from "./dsar-export-job";
 import { checkAwardDevice } from "./fraud-award-check";
 import { deliverNotificationEmail } from "./notification-email";
 import { HEARTBEAT_NAME, type JobDef, type JOBS, type JobRunAs, type QueueName } from "./registry";
@@ -103,6 +104,7 @@ export const HANDLERS: Handlers = {
     "application-rejected": ({ applicationId }, _job, { scope }) =>
       sendApplicationRejected(scope, applicationId),
     "invoice-issued": ({ invoiceId }) => sendInvoiceIssued(invoiceId),
+    "data-export-ready": ({ requestId }) => sendDsarReadyMail(requestId),
     "staff-lockout": ({ userId, reason }) => sendStaffLockoutEmail(userId, reason),
     "ops-alert": ({ at, ...alert }) => deliverAlertEmail({ ...alert, at: new Date(at) }),
   },
@@ -147,6 +149,8 @@ export const HANDLERS: Handlers = {
     "top-spenders": () => timedSweep("top-spenders", () => runTopSpendersRefresh(JOBS_SCOPE)),
     "customer-exports-sweep": () =>
       timedSweep("customer-exports-sweep", () => sweepCustomerExports(JOBS_SCOPE)),
+    "dsar-exports-sweep": () =>
+      timedSweep("dsar-exports-sweep", () => sweepDsarExports(JOBS_SCOPE)),
     "staff-invites-sweep": () =>
       timedSweep("staff-invites-sweep", () => sweepStaffInvites(JOBS_SCOPE)),
     "uploads-sweep": () =>
@@ -170,5 +174,6 @@ export const HANDLERS: Handlers = {
   },
   exports: {
     "customer-list": (payload, _job, { scope }) => runCustomerExportJob(payload, scope),
+    "dsar-export": (payload, _job, { scope }) => runDsarExportJob(payload, scope),
   },
 };

@@ -180,6 +180,15 @@ export const NOTIFICATION_TYPES = {
     category: "transactional",
     payload: z.object({ shopId: id, redeemUntil: z.iso.date() }).strict(),
   }),
+  /**
+   * P2-13 (PRODUCT §17, plan §5 [10]): to the customer, the copy of their data is ready to download from Me until
+   * `availableUntil` (in-app; the emailed link is its own mail, `email:data-export-ready`, which mints the token).
+   * Once per request (dedupe `dsar-ready:<request>`).
+   */
+  data_export_ready: defineNotificationType({
+    category: "transactional",
+    payload: z.object({ requestId: id, availableUntil: z.iso.datetime() }).strict(),
+  }),
 } as const satisfies Record<string, NotificationTypeDef>;
 
 /** The types an admin's shop action may write (admin scope; RLS `notifications_admin_shop_notice`, 0059). */
