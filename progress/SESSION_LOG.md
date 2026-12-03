@@ -1610,3 +1610,9 @@ Left off: step D UI (plan §4).
 - Evidence: pnpm check PASS; authz admin-shops+routes 1020/1020; integration step D 5/5, view-as+shop-kit 40/40; E2E admin-shops chromium 2/2 (prod build); screenshots 320/1440 inspected.
 - E2E sweep found the Kit page failing in a view (`readKitShop` needed membership) → fixed with `app_viewas_shop_id()`; KI-301 (React #441 only sometimes in the console).
 - Next: CI 47105089163 on b84afa3, then step E credit notes (plan §5, C-133).
+
+## 2026-12-03 (13:35 UTC) — lane B — checkpoint: P2-12 step D CI fix + step F (C-144) on `wip/P2-12` `692baa7`
+- `bba684a`: portal-pages spec seeds a shop for `/admin/shops/[id]` (CI 47105089163 red) → CI 47110386531 green; MAP step C–D paths.
+- `692baa7`: C-144: approve/scan refuse suspended/closed (PLAN_RESTRICTED); restore stores `planStatusOn` via `restore_shop_plan` (0059); redeem ≡ matrix (unit); KI-302.
+- Evidence: pnpm check PASS (unit 2988); test:int 3583/3584, both fails fixed, re-run 42/42; new C-144 tests 22/22 with scan-awards.
+- Next: CI on 692baa7, then step E credit notes per plan §5 "Build notes".
