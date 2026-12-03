@@ -3,10 +3,10 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: PX-02 by talha.syed since 2026-12-03 14:11
+Landing: free
 Main: green
 Staging: open
-Done: PX-01
+Done: PX-01, PX-02
 
 ## Lanes
 | Lane | Developer | Match | IDs |
@@ -24,12 +24,10 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P3-01, P3-02, P3
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
 | P2-12 | B | wip/P2-12 | 2026-12-03 05:46 | src/features/admin/shops/ src/app/(admin)/(pages)/admin/shops/ src/server/services/admin-shops.ts src/server/repos/admin-shops.ts view-as-shop shop suspend/close/restore credit notes |
-| PX-02 | A | wip/PX-02 | 2026-12-03 13:28 | CLAUDE.md package.json .claude/commands/ scripts/night.ts docs/plans/night-mode.md progress/AUTOPILOT_REPORT.md progress/NIGHT_REPORT.md |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
 
 | Path | Lane | Item | Since |
 |---|---|---|---|
-| CLAUDE.md | A | PX-02 | 2026-12-03 13:28 |
-| package.json | A | PX-02 | 2026-12-03 13:28 |
+| — | — | — | — |
