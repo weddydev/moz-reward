@@ -24,6 +24,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P3-01, P3-02, P3
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
 | P2-10 | A | wip/P2-10 | 2026-12-03 10:47 | src/lib/plan-state.ts src/server/jobs/ plan banners (dashboard) |
+| P2-12 | B | wip/P2-12 | 2026-12-03 05:46 | src/features/admin/shops/ src/app/(admin)/(pages)/admin/shops/ src/server/services/admin-shops.ts src/server/repos/admin-shops.ts view-as-shop shop suspend/close/restore credit notes |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
