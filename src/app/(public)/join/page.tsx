@@ -91,13 +91,8 @@ export default function JoinPage(): React.JSX.Element {
         </section>
 
         <Card gilded className="rounded-[var(--r-lg)] p-5 sm:p-8" data-testid="join-card">
-          <h2 className="text-h1">Apply to join Moz Rewards</h2>
-          <p className="text-ink-2 mt-2">
-            Tell us about your business. We&apos;ll review your application and set up your shop.
-          </p>
-          <div className="mt-6">
-            <JoinForm />
-          </div>
+          {/* The form brings its own heading and intro, so the answer replaces them (DR-M4). */}
+          <JoinForm />
         </Card>
       </main>
     </div>

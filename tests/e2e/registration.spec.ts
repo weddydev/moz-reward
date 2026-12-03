@@ -79,6 +79,9 @@ test.describe("[P2-08] [J10] public shop registration", () => {
     await expect(received).toBeVisible();
     await expect(received).toContainText(email);
     await expect(received).toBeFocused();
+    // DR-M4: the answer stands alone in the card; the form's heading and intro left with the form.
+    await expect(page.getByRole("heading", { name: "Apply to join Moz Rewards" })).toHaveCount(0);
+    await expect(page.getByText("Tell us about your business.")).toHaveCount(0);
     await shootWidths(page, shoot, "join-received");
 
     const sent = await page.request.post("/api/test/application-mail", {

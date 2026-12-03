@@ -229,6 +229,7 @@ export function JoinForm(): React.JSX.Element {
     setAttempt((a) => a + 1);
   }
 
+  // The answer stands alone in the card: the form's heading and intro go with the form (DR-M4).
   if (result) return <JoinResult status={result.status} email={result.email} />;
 
   const field: FieldBinding = (name) => ({
@@ -239,70 +240,81 @@ export function JoinForm(): React.JSX.Element {
   });
 
   return (
-    <form
-      ref={formRef}
-      id={ids.form}
-      noValidate
-      onSubmit={(e) => void submit(e)}
-      aria-describedby={formError ? ids.error : undefined}
-      className="flex flex-col gap-5"
-      data-testid="join-form"
-    >
-      <BusinessFields field={field} />
-      <AddressFields
-        field={field}
-        hydrated={hydrated}
-        finding={finding}
-        onFind={() => void find()}
-        postcodeNote={postcodeNote}
-        centre={centre}
-        onPinMove={(c) => {
-          setPin(c);
-          if (errors.pin) setErrors(({ pin: _p, ...rest }) => rest);
-        }}
-        pinError={errors.pin}
-      />
-      <LinkFields field={field} />
+    <>
+      <h2 className="text-h1">Apply to join Moz Rewards</h2>
+      <p className="text-ink-2 mt-2">
+        Tell us about your business. We&apos;ll review your application and set up your shop.
+      </p>
+      <form
+        ref={formRef}
+        id={ids.form}
+        noValidate
+        onSubmit={(e) => void submit(e)}
+        aria-describedby={formError ? ids.error : undefined}
+        className="mt-6 flex flex-col gap-5"
+        data-testid="join-form"
+      >
+        <BusinessFields field={field} />
+        <AddressFields
+          field={field}
+          hydrated={hydrated}
+          finding={finding}
+          onFind={() => void find()}
+          postcodeNote={postcodeNote}
+          centre={centre}
+          onPinMove={(c) => {
+            setPin(c);
+            if (errors.pin) setErrors(({ pin: _p, ...rest }) => rest);
+          }}
+          pinError={errors.pin}
+        />
+        <LinkFields field={field} />
 
-      <div data-field="plan">
-        <PlanCards error={errors.plan} errorId={ids.plan} />
-      </div>
+        <div data-field="plan">
+          <PlanCards error={errors.plan} errorId={ids.plan} />
+        </div>
 
-      <TermsField
-        checked={terms}
-        onCheckedChange={(v) => {
-          setTerms(v);
-          if (errors.termsAccepted) setErrors(({ termsAccepted: _t, ...rest }) => rest);
-        }}
-        error={errors.termsAccepted}
-      />
+        <TermsField
+          checked={terms}
+          onCheckedChange={(v) => {
+            setTerms(v);
+            if (errors.termsAccepted) setErrors(({ termsAccepted: _t, ...rest }) => rest);
+          }}
+          error={errors.termsAccepted}
+        />
 
-      <Turnstile key={round} action="shop-application" onToken={onToken} />
+        <Turnstile key={round} action="shop-application" onToken={onToken} />
 
-      {formError ? (
-        <p id={ids.error} role="alert" className="text-danger text-small" data-testid="join-error">
-          {formError}
-        </p>
-      ) : null}
+        {formError ? (
+          <p
+            id={ids.error}
+            role="alert"
+            className="text-danger text-small"
+            data-testid="join-error"
+          >
+            {formError}
+          </p>
+        ) : null}
 
-      <div className="flex flex-col gap-3">
-        <Button
-          type="submit"
-          block
-          loading={busy || waiting}
-          disabled={!hydrated}
-          aria-describedby={hydrated ? undefined : ids.preparing}
-          icon={<Icon icon={Send} size={18} />}
-          data-testid="join-submit"
-        >
-          {waiting ? "Checking…" : "Submit application"}
-        </Button>
-        <PreparingHint id={ids.preparing} hydrated={hydrated} />
-        <p className={`${noticeClass} text-small flex items-center gap-2`}>
-          <Icon icon={ShieldCheck} size={20} className="text-gold-deep" />
-          We review every application and email you with the outcome.
-        </p>
-      </div>
-    </form>
+        <div className="flex flex-col gap-3">
+          <Button
+            type="submit"
+            block
+            loading={busy || waiting}
+            disabled={!hydrated}
+            aria-describedby={hydrated ? undefined : ids.preparing}
+            icon={<Icon icon={Send} size={18} />}
+            data-testid="join-submit"
+          >
+            {waiting ? "Checking…" : "Submit application"}
+          </Button>
+          <PreparingHint id={ids.preparing} hydrated={hydrated} />
+          <p className={`${noticeClass} text-small flex items-center gap-2`}>
+            <Icon icon={ShieldCheck} size={20} className="text-gold-deep" />
+            We review every application and email you with the outcome.
+          </p>
+        </div>
+      </form>
+    </>
   );
 }
