@@ -30,5 +30,5 @@ commit. Duplicates are merged (security M1 = code L6).
 - [x] dashboard flake `[P2-01] Overview with 6 open requests…` (dashboard.spec.ts:186; FOLLOWUPS): fixed `b6b9e32` (KI-49 monitoring wait before offline); spec-repeat desktop1440 ×20: 20/20 (run 47105088779)
 - [x] full 5-project E2E (CI on the branch push) green: CI 47105080562 on `b6b9e32`; CI 47109982370 on `bfe367b` (perf job re-run after the KI-48 A/B: main 9/10, branch 10/10)
 - [x] QA on changed screens (/join, admin applications + plans, owner banners, Settings plan card, lock) after the batch: qa-engineer, Chromium + WebKit, prod build: 0 major, 6 minor; fixed /join Submit dim before hydration (data-hydrating) + answer email mid-word break (wrap-anywhere), PlanCards reduced-motion comment; 4 minors → FOLLOWUPS
-- [ ] staging smoke inside `pnpm parallel staging freeze`, Sentry: smoke PASS on `056d5df` (3 Dec 21:40 IST); Sentry: human
-- [ ] progress commit on main (SESSION_LOG "code-review done", PHASES tick, lane block), Docker tidy
+- [x] staging smoke inside `pnpm parallel staging freeze`, Sentry: smoke PASS on `056d5df` (3 Dec 21:40 IST); Sentry clean for `056d5df` (human)
+- [x] progress commit on main (SESSION_LOG "code-review done", PHASES tick, lane block), Docker tidy

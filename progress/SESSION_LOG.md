@@ -1629,4 +1629,4 @@ Left off: step D UI (plan §4).
 - KI-303 (Drizzle bare column in a correlated subquery). C-133, C-144 closed in CARRIED_LATER.
 - Next: rebase onto main (lane A landed `27720f6`), renumber migrations 0059–0062, then gate:task, security review, land.
 - 21:40 IST: main CI 47136445981 green (attempt 2, gitleaks had no runner); Deploy 47144756809 green → staging `056d5df`; staging smoke (frozen): health 200, /join 200 + new markup, admin/owner routes 307 → sign-in, /s/ + test API 404, 0 level ≥ 50 logs. Left: human Sentry glance, then P2-B tick + `parallel done`.
-
+- 21:50 IST: human: Sentry clean for `056d5df` → **P2-B closed** (PHASES ticked), `parallel done "P2-B close"`; next lane A: P2-14.

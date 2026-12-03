@@ -10,10 +10,10 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-03 21:40 IST, talha.syed (P2-B close: everything done but the human's Sentry glance)
-- **Now:** **P2-B close** claimed; fix batch on main (`056d5df`, merge of `wip/P2-B-close` `bfe367b`). Main CI 47136445981 green (attempt 2: gitleaks never got a runner, GitHub 502s); Deploy 47144756809 green, staging runs `056d5df`. Staging smoke (inside web-1-1): health live/ready 200, `/join` 200 with the new markup (Submit `data-hydrating`, 2 `m-choice` cards, `duration-tap` dot), `/admin/applications`, `/admin/plans`, `/dashboard`, `/dashboard/settings` 307 → staff sign-in, `/s/NOPE00` 404, test API 404; level ≥ 50 logs in 30 min: 0 on web-1, web-2, worker. Staging open again.
-- **Next:** (1) human: Sentry shows no new issues for release `056d5df` (dashboard). (2) Then tick "P2-B closed" in PHASES + close plan, `pnpm parallel done "P2-B close"` (releases claim + locks `.github/workflows/`, `src/styles/molten.css`), review stop. (3) Next lane A item: P2-14.
-- **Not yet tested:** Sentry for `056d5df` (human).
+- **Last updated:** 2026-12-03 21:50 IST, talha.syed (**P2-B closed**)
+- **Now:** **P2-B closed** (3 Dec): fix batch on main `056d5df`; main CI 47136445981 + Deploy 47144756809 green; staging smoke PASS; Sentry clean for `056d5df` (human). Claim, locks (`.github/workflows/`, `src/styles/molten.css`) released.
+- **Next:** **P2-14** (Admin QR & NFC batches): `pnpm parallel next` → claim, `wip/P2-14` from main; read its section in `docs/phases/P2.md` + CARRIED_LATER rows for P2-14. Open FOLLOWUPS from this close: P2-08/P2-09 QA minors (sidebar plan label, WebKit focus ring, step-up focus, stale-tab reject). KI-48 perf flake now red on main too: C-91 (P2-16, lane B) is due.
+- **Not yet tested:** nothing open from P2-B.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-03 16:20 UTC, Syedbadeshah76 (P2-12 step E: C-133 credit notes, `wip/P2-12` `e59eef2`)
@@ -23,7 +23,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Status
 - **Phase:** **P2 in progress.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
-- **Current sub-phase:** **P2-B · Onboarding and billing** in progress (P2-B rows still in CARRIED_LATER: move them at its start). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
+- **Current sub-phase:** **P2-B · Onboarding and billing closed 3 Dec** (lane A); P2-C in progress (lane B) (P2-B rows still in CARRIED_LATER: move them at its start). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
 - **Last updated:** 2026-12-03 20:45 IST, talha.syed (P2-B close fix batch landed)

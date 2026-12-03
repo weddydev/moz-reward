@@ -148,7 +148,7 @@ Details: [`docs/phases/P2.md`](phases/P2.md)
 - [x] P2-09 · Applications, activation, payments, invoices
 - [x] P2-10 · Plan state machine and restricted mode
 - [x] P2-11 · Email templates (2 Dec; C-89, C-121 closed)
-- [ ] P2-B closed with `/subphase-complete`
+- [x] P2-B closed with `/subphase-complete` (3 Dec 2026, lane A)
 
 **P2-C · Admin core**
 
