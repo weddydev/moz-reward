@@ -21,6 +21,8 @@ export const FIRST_SHOP_KEY = "00000000-0000-0000-0000-000000000000";
 
 export type PlanCandidate = {
   shopId: string;
+  /** For the landing cache drop after a transition commits (P1-02). */
+  shopCode: string;
   status: DatedStatus;
   expiresOn: string;
   /** The UK day this expiry was set (activation or the last renewal; `plans.expiry_set_on`). */
@@ -44,6 +46,7 @@ export async function lockPlanCandidates(
       q
         .select({
           shopId: shops.id,
+          shopCode: shops.shopCode,
           status: shops.status,
           expiresOn: plans.expiresOn,
           expirySetOn: plans.expirySetOn,
@@ -70,6 +73,7 @@ export async function lockPlanCandidates(
       : [
           {
             shopId: r.shopId,
+            shopCode: r.shopCode,
             status: r.status as DatedStatus,
             expiresOn: r.expiresOn,
             expirySetOn: r.expirySetOn,

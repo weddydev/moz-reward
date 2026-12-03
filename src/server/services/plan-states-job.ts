@@ -13,6 +13,7 @@ import {
   setPlanStatus,
 } from "@/server/repos/plan-states";
 import { audit } from "./audit";
+import { invalidateShopLanding } from "./shop-landing";
 
 /** Shops per transaction, and the most pages one run works through (25,000 near-expiry shops a day). */
 export const PLAN_BATCH = 500;
@@ -68,6 +69,7 @@ export async function runPlanStates(
       run.capped = true;
       break;
     }
+    const moved: string[] = [];
     const page = await transaction(scope, async (tx) => {
       const rows = await lockPlanCandidates(scope, tx, {
         afterId: after,
@@ -85,6 +87,7 @@ export async function runPlanStates(
           (await setPlanStatus(scope, tx, { shopId: shop.shopId, from: shop.status, to: next }))
         ) {
           run.transitioned += 1;
+          moved.push(shop.shopCode);
           await audit(tx, {
             actor: scope,
             action: "plan.transition",
@@ -118,6 +121,8 @@ export async function runPlanStates(
       }
       return rows;
     });
+    // The landing page carries the shop's state: drop each moved shop's cached copy after the commit (P1-02).
+    for (const code of moved) await invalidateShopLanding(code);
     const last = page.at(-1);
     if (!last || page.length < batch) break;
     after = last.shopId;
