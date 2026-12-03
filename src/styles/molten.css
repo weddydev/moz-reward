@@ -85,23 +85,6 @@
     translate 0.5s var(--spring),
     box-shadow 0.4s var(--ease-out);
 }
-/*
- * A placed choice card over a native radio (the /join plan cards, DR-M3): chosen = ivory fill and a gold ring over
- * the lift; keyboard focus on the radio draws the app's focus ring on the card (`:focus-visible` tokens).
- */
-.m-placed.m-choice:has(:checked) {
-  background:
-    var(--ivory) padding-box,
-    var(--edge) border-box;
-  box-shadow:
-    0 0 0 1px var(--gold),
-    var(--inner),
-    var(--lift);
-}
-.m-placed.m-choice:has(:focus-visible) {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
-}
 .m-dark {
   position: relative;
   background: var(--obsidian);
@@ -379,8 +362,7 @@ html:root.rm *::after {
 .m-btn[aria-disabled="true"] {
   cursor: not-allowed;
 }
-/* Not while a page hydrates (`data-hydrating`, KI-137/C-20): that lock never flashes dim (DR-M2, P2-B close). */
-.m-btn:disabled:not([data-hydrating], [data-hydrating] *) {
+.m-btn:disabled {
   opacity: 0.55;
   box-shadow: none;
 }
@@ -1041,15 +1023,6 @@ html:root.rm .m-tile {
   cursor: not-allowed;
   opacity: 0.55;
 }
-/*
- * DR-M1 (P2-B close): a plan-locked area (`PlanLock`: `<fieldset disabled data-plan-locked>`) disables its controls
- * natively, so they look it too: the buttons that dim only from their own prop (IconButton, Chip) and the seal
- * checkbox row. The hydration lock carries no such marker, so it still never flashes dim.
- */
-fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
 /* The invisible native input covers the whole row, so a press anywhere lands on the control itself. */
 .m-chk-input {
   position: absolute;
@@ -1306,7 +1279,7 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
   color: var(--ink-3);
   font-weight: 500;
 }
-.m-field :is(input, textarea, select):disabled:not([data-hydrating] *) {
+.m-field :is(input, textarea, select):disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -3387,13 +3360,4 @@ html:root.rm .m-cover > .m-cover-back {
   .m-pin-lift {
     transition: none;
   }
-}
-
-/*
- * DR-M2 (P2-B close): while a page hydrates (`data-hydrating`, KI-137/C-20) its locked controls keep full strength
- * (see `.m-btn:disabled`, `.m-field … :disabled`); only the cursor says wait. Last, so it beats the not-allowed rules
- * of the same weight.
- */
-:is([data-hydrating], [data-hydrating] *):is(button, input, textarea, select):disabled {
-  cursor: progress;
 }
