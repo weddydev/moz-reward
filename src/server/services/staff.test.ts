@@ -38,6 +38,8 @@ vi.mock("@/server/jobs/outbox", () => ({ writeOutbox }));
 vi.mock("@/server/env", () => ({ env: () => ({ APP_URL: "https://moz.test" }) }));
 vi.mock("@/server/log", () => ({ log: () => ({ error: logError, info: vi.fn() }) }));
 vi.mock("./audit", () => ({ audit: () => Promise.resolve() }));
+// P2-10: the plan check has its own integration tests (plan-guard.test.ts); here the plan allows everything.
+vi.mock("./plan-guard", () => ({ assertPlanAllows: () => Promise.resolve() }));
 
 const { changeStaffRole, deactivateStaffMember, inviteStaff, resendInvite, STAFF_MESSAGES } =
   await import("./staff");

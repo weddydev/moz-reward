@@ -69,6 +69,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "*/5 * * * *",
     data: {},
   }),
+  // P2-10 (PRODUCT §15): daily at 07:00 UK time: plan states and renewal reminders (the mail lands in the morning).
+  defineSchedule({
+    id: "plan-states",
+    queue: "scheduled",
+    name: "plan-states",
+    pattern: "0 7 * * *",
+    data: {},
+  }),
   // P1-13 (PRODUCT §6): daily at 03:00 UK time (a quiet hour; across the clock change too, Europe/London).
   defineSchedule({
     id: "points-expiry",

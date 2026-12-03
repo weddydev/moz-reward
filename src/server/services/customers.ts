@@ -22,6 +22,7 @@ import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/sec
 import { limitOrThrow } from "@/server/security/rate-limit";
 import { audit, auditAs } from "@/server/services/audit";
 import { parseCustomerSearch } from "@/server/services/customer-search";
+import { assertPlanAllows } from "@/server/services/plan-guard";
 
 /**
  * The Customers page's server side (P2-03, PRODUCT §14; design check 29 Nov in the P2-03 brief). Reads go through
@@ -151,6 +152,7 @@ export async function saveMemberNote(
   const member = await readCustomer(scope, input.membershipId, input.now ?? new Date());
   if (!member || member.erased) throw new AppError("NOT_FOUND");
   await transaction(scope, async (tx) => {
+    await assertPlanAllows(scope, tx, "dashboard-edit"); // P2-10: read-only while restricted
     await writeMemberNote(scope, member.memberUserId, body, tx);
     // The length only: the note itself is the team's words about a person, kept out of the audit log.
     await audit(tx, {

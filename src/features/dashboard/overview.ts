@@ -11,6 +11,9 @@ import {
   sumSince,
   weekStartDate,
 } from "@/lib/dashboard/kpis";
+import { formatIsoDay } from "@/lib/format-date";
+import { PLAN_WINDOWS } from "@/lib/plan-state";
+import { addDays, daysBetween } from "@/lib/time";
 
 export type KpiKey = "visits" | "gold" | "joins" | "claims";
 export type KpiChange = { text: string; direction: "up" | "down" | "flat" };
@@ -127,8 +130,50 @@ export const PLAN_BANNERS = {
   },
 } as const satisfies Record<string, PlanBanner>;
 
-/** The banner for this plan state, or null. Owner only: the plan is the owner's (PRODUCT §2 "plan view"). */
-export function planBanner(status: string, role: "owner" | "staff"): PlanBanner | null {
-  if (role !== "owner") return null;
-  return status in PLAN_BANNERS ? PLAN_BANNERS[status as keyof typeof PLAN_BANNERS] : null;
+/** The plan's type and expiry, as the banner and the Settings plan card read them (P2-10). */
+export type PlanDatesView = { type: "monthly" | "lifetime"; expiresOn: string | null };
+
+const plural = (n: number, one: string): string => `${String(n)} ${one}${n === 1 ? "" : "s"}`;
+
+/**
+ * The owner's banner for this plan state, or null (P2-10 adds the dates). Pass the **effective** status
+ * (`effectiveShopStatus`), the plan and the UK day; without a dated plan the state's general words show. Owner
+ * only: the plan is the owner's (PRODUCT §2 "plan view"), decided on the server so staff never receive it.
+ */
+export function planBanner(
+  status: string,
+  role: "owner" | "staff",
+  dated?: { plan: PlanDatesView | null; today: string },
+): PlanBanner | null {
+  if (role !== "owner" || !(status in PLAN_BANNERS)) return null;
+  const base = PLAN_BANNERS[status as keyof typeof PLAN_BANNERS];
+  const expiresOn = dated?.plan?.type === "monthly" ? dated.plan.expiresOn : null;
+  if (!dated || expiresOn === null) return base;
+  const ends = formatIsoDay(expiresOn);
+  const left = daysBetween(dated.today, expiresOn);
+  if (status === "expiring" && left >= 0) {
+    return {
+      ...base,
+      title: left === 0 ? "Your plan ends today" : `Your plan ends on ${ends}`,
+      text:
+        left === 0
+          ? "Renew today to keep offers, announcements and your listing running."
+          : `${plural(left, "day")} left. Renew before then to keep offers, announcements and your listing running.`,
+    };
+  }
+  if (status === "grace" && left < 0) {
+    const readOnlyFrom = formatIsoDay(addDays(expiresOn, PLAN_WINDOWS.graceDays + 1));
+    return {
+      ...base,
+      title: `Your plan ended on ${ends}`,
+      text: `You're in the grace period: everything still works. Renew now, or the dashboard becomes read-only from ${readOnlyFrom}.`,
+    };
+  }
+  if (status === "restricted" && left < 0) {
+    return {
+      ...base,
+      text: `Your plan ended on ${ends}, so new offers and announcements are paused. You can still approve visits and redeem rewards. Renew to switch everything back on.`,
+    };
+  }
+  return base;
 }

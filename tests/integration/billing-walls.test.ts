@@ -464,4 +464,60 @@ describe("[P2-09] migration 0053 walls", () => {
     );
     expect(rows(supportMoved)).toHaveLength(0);
   });
+
+  it("[P2-10] 0056: plan_reminders are written by the worker only and read by admins; the shop team sees none", async () => {
+    const ownerUser = await makeUser();
+    const shop = await makeShop();
+    await makeStaff(shop.id, ownerUser.id, "owner");
+    const worker = systemScope("test: plan reminders");
+    const insert = (q: Executor) =>
+      q.execute(
+        sql`INSERT INTO plan_reminders (shop_id, expires_on, days_before) VALUES (${shop.id}, ${today} + 14, 14)`,
+      );
+    expect(await pgCode(() => as(owner, insert))).toBe("42501");
+    expect(await pgCode(() => withScope(worker, insert))).toBeUndefined();
+    const visible = async (scope: Parameters<typeof withScope>[0]) =>
+      rows(
+        await withScope(scope, (q) =>
+          q.execute(sql`SELECT days_before FROM plan_reminders WHERE shop_id = ${shop.id}`),
+        ),
+      ).length;
+    expect(
+      await visible(mintShopScope({ userId: ownerUser.id, shopId: shop.id, role: "owner" })),
+    ).toBe(0);
+    expect(await visible(mintAdminScope(support))).toBe(1);
+    expect(
+      await pgCode(() =>
+        as(owner, (q) => q.execute(sql`DELETE FROM plan_reminders WHERE shop_id = ${shop.id}`)),
+      ),
+    ).toBe("42501");
+  });
+
+  it("[P2-10] 0056: expiry_set_on defaults to today at activation and moves with a renewal's expiry", async () => {
+    const appId = await makeApplication();
+    const shopId = newId();
+    await as(finance, async (q) => {
+      await approve(q, appId, shopId, finance.userId);
+      await insertShop(q, shopId);
+      await q.execute(
+        sql`INSERT INTO plans (shop_id, type, starts_on, expires_on) VALUES (${shopId}, 'monthly', ${today} - 5, ${today} + 30)`,
+      );
+    });
+    const setOn = async () =>
+      rows<{ d: string }>(
+        await db().execute(
+          sql`SELECT (expiry_set_on = ${today}) AS d FROM plans WHERE shop_id = ${shopId}`,
+        ),
+      )[0]?.d;
+    expect(await setOn()).toBe(true);
+    expect(
+      await pgCode(() =>
+        as(finance, (q) =>
+          q.execute(
+            sql`UPDATE plans SET expires_on = ${today} + 60, expiry_set_on = ${today} WHERE shop_id = ${shopId}`,
+          ),
+        ),
+      ),
+    ).toBeUndefined();
+  });
 });

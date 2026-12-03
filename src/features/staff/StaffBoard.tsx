@@ -13,6 +13,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { PlanLockNotice } from "@/features/dashboard/PlanLock";
 import { formatDate } from "@/lib/format-date";
 import {
   changeStaffRoleAction,
@@ -68,11 +69,17 @@ export function StaffBoard({
   team,
   invites,
   awardCapGold,
+  planLocks = { edit: null, invite: null },
 }: {
   shopId: string;
   team: StaffMemberView[];
   invites: StaffInviteView[];
   awardCapGold: number;
+  /**
+   * P2-10: why the plan pauses invites and team changes, or null. Cancelling an invite, deactivating and
+   * transferring ownership stay available: removing access never waits on a payment (plan §3).
+   */
+  planLocks?: { edit: string | null; invite: string | null };
 }): React.JSX.Element {
   const router = useRouter();
   const [dialog, setDialog] = useState<
@@ -119,6 +126,7 @@ export function StaffBoard({
 
   return (
     <div className="flex flex-col gap-6" data-testid="staff-board">
+      <PlanLockNotice reason={planLocks.invite ?? planLocks.edit} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-body text-ink-2">
           {active.length} {active.length === 1 ? "person" : "people"} on your team
@@ -126,6 +134,7 @@ export function StaffBoard({
         <Button
           size={46}
           icon={<Icon icon={MailPlus} size={18} />}
+          disabled={planLocks.invite !== null}
           onClick={() => {
             setDialog({ kind: "invite" });
           }}
@@ -144,6 +153,7 @@ export function StaffBoard({
             <li key={m.staffId}>
               <MemberRow
                 member={m}
+                editLocked={planLocks.edit !== null}
                 onEdit={() => {
                   setDialog({ kind: "edit", member: m });
                 }}
@@ -193,6 +203,7 @@ export function StaffBoard({
                       variant="ghost"
                       size={46}
                       icon={<Icon icon={RotateCw} size={16} />}
+                      disabled={planLocks.invite !== null}
                       onClick={() => inviteAction("resend", i.id)}
                       data-testid="staff-invite-resend"
                     >
@@ -329,12 +340,15 @@ export function StaffBoard({
 
 function MemberRow({
   member: m,
+  editLocked,
   onEdit,
   onRole,
   onTransfer,
   onDeactivate,
 }: {
   member: StaffMemberView;
+  /** P2-10: limits and roles are paused by the plan (transfer and deactivate stay). */
+  editLocked: boolean;
   onEdit: () => void;
   onRole: () => void;
   onTransfer: () => void;
@@ -368,6 +382,7 @@ function MemberRow({
             variant="ghost"
             size={46}
             icon={<Icon icon={UserCog} size={16} />}
+            disabled={editLocked}
             onClick={onEdit}
             data-testid="staff-edit"
           >
@@ -378,6 +393,7 @@ function MemberRow({
           variant="ghost"
           size={46}
           icon={<Icon icon={ShieldCheck} size={16} />}
+          disabled={editLocked}
           onClick={onRole}
           data-testid="staff-role"
         >

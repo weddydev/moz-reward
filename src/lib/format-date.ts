@@ -29,6 +29,11 @@ export function formatDate(date: Date): string {
   return `${Number(p.day)} ${MONTHS[Number(p.month) - 1] ?? ""} ${p.year}`;
 }
 
+/** A UK calendar day `YYYY-MM-DD` as `7 Nov 2026` (a plan's expiry, P2-10). Noon UTC is the same day in London. */
+export function formatIsoDay(isoDate: string): string {
+  return formatDate(new Date(`${isoDate}T12:00:00Z`));
+}
+
 /** `Nov 2026` (UK time): the member card's "since" line (P1-14). */
 export function formatMonthYear(date: Date): string {
   const p = londonParts(date);

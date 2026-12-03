@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { ShopCode, ShopId } from "@/lib/brand";
 import {
   CodeCollisionError,
@@ -27,7 +27,8 @@ const PUBLIC_SHOP_READ = publicScope(
 );
 
 /**
- * Name of an active shop by its public code, or null (unknown, pending or suspended shops look the same).
+ * Name of a live shop by its public code (active, expiring, grace or restricted: a lapsing plan is still the
+ * shop, P2-10), or null (unknown, pending, suspended and closed shops look the same).
  * The code is normalised first (case, spaces, a dash); anything that can't be a code returns null without a query.
  */
 export async function findActiveShopName(input: string): Promise<string | null> {
@@ -37,7 +38,7 @@ export async function findActiveShopName(input: string): Promise<string | null> 
     q
       .select({ name: shops.name, tradingName: shops.tradingName })
       .from(shops)
-      .where(and(eq(shops.shopCode, shopCode), eq(shops.status, "active")))
+      .where(and(eq(shops.shopCode, shopCode), inArray(shops.status, [...LANDING_LIVE_STATUSES])))
       .limit(1),
   );
   return row ? (row.tradingName ?? row.name) : null;

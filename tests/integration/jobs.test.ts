@@ -317,6 +317,7 @@ describe("[P0-04] scheduler", () => {
       "integrity-check",
       "outbox-sweep",
       "partitions-ensure",
+      "plan-states",
       "points-expiry",
       "requests-expire",
       "requests-remind",
@@ -330,6 +331,7 @@ describe("[P0-04] scheduler", () => {
       "integrity-check": "0 4 * * *", // P1-17: daily
       "outbox-sweep": "* * * * *",
       "partitions-ensure": "17 3 * * *", // P1-10: daily
+      "plan-states": "0 7 * * *", // P2-10: daily
       "points-expiry": "0 3 * * *", // P1-13: daily
       "requests-expire": "*/5 * * * *", // P1-11
       "requests-remind": "*/5 * * * *", // P1-11
@@ -351,6 +353,7 @@ describe("[P0-04] scheduler", () => {
       "integrity-check",
       "outbox-sweep",
       "partitions-ensure",
+      "plan-states",
       "points-expiry",
       "probe",
       "requests-expire",
@@ -368,6 +371,7 @@ describe("[P0-04] scheduler", () => {
       "integrity-check",
       "outbox-sweep",
       "partitions-ensure",
+      "plan-states",
       "points-expiry",
       "requests-expire",
       "requests-remind",

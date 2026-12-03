@@ -48,3 +48,11 @@ _Moved word for word from PROGRESS.md's CARRIED table on 23 Nov 2026 (human-appr
 | C-133 | P2-09 design check M2 | P2-12 | Invoices and payments are immutable: an admin owner/finance issues a credit note (own gap-free number, references the invoice, legal fields, PDF) to correct a wrong amount or customer; never an edit | integration + PDF field test |
 | C-134 | P2-09 design check M6 | P2-13 | Rejected applications and their notes hold applicant PII: add their retention period to COMPLIANCE §2.6 and a removal job (or anonymisation) that runs it | integration |
 | C-135 | P2-09 design check Q2 (build, 3 Dec) | P2-13 | `staff_invite_accept` (0042) must refuse an account that is erasure-pending or blocked; no such account state exists before P2-13, so the check lands with it (an owner invite from an activation is accepted by whatever account holds the applicant email) | integration: accept refused for an erasure-pending account |
+| C-137 | P2-10 (DECISIONS 3 Dec "P2-10 plan") | P3-04 | Creating an offer and a Daily Drop call `assertPlanAllows` (`offer-create`, `daily-drop`): refused when restricted, suspended or closed | integration per action |
+| C-138 | P2-10 | P3-05 | Offers feed and search keep a restricted shop's existing offers until they end and never show it as Featured; a suspended or closed shop's offers are hidden (`offer-listing`, `featured`) | integration |
+| C-139 | P2-10 | P3-06 | Offer claims allowed while restricted, refused when suspended or closed (`offer-claim`) | integration |
+| C-140 | P2-10 | P3-07 | Marketing push refused when restricted, suspended or closed (`push-marketing`); transactional push always allowed | integration |
+| C-141 | P2-10 | P3-08 | Announcements refused when restricted, suspended or closed (`announcement`); a closed shop gets only the system's closure notice | integration |
+| C-142 | P2-10 | P3-13 | Admin Featured slots refuse a restricted, suspended or closed shop (`featured`) | integration |
+| C-143 | P2-10 | P4-07 | Game rewards allowed while restricted, refused when suspended or closed (`game-reward`) | integration |
+| C-144 | P2-10 | P2-12 | Suspend/close wire `assertPlanAllows` into approvals, redeem codes and claims for the suspended and closed columns; restore stores `planStatusOn(plan, today)` (a plan that expired meanwhile lands in grace or restricted) | integration |

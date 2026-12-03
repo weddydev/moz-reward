@@ -17,6 +17,7 @@ import {
   lockProgrammeSaves,
 } from "@/server/repos/loyalty";
 import { attachRewardImage, readUpload } from "@/server/repos/uploads";
+import { assertPlanAllows } from "./plan-guard";
 
 export const STALE_PROGRAMME =
   "The programme was changed in another tab or by another owner. Reload the page to see the latest version.";
@@ -83,6 +84,7 @@ export async function saveProgramme(
 ): Promise<SaveProgrammeResult> {
   // Defence in depth: the action's policy already requires the owner role, and RLS refuses staff inserts.
   if (scope.role !== "owner") throw new AppError("FORBIDDEN");
+  await assertPlanAllows(scope, tx, "dashboard-edit", now); // P2-10: read-only while restricted
   await lockProgrammeSaves(scope, tx);
   const versions = await listProgrammeVersions(scope, tx);
   const latest = versions.at(-1) ?? null;

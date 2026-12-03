@@ -4,11 +4,12 @@ import "server-only";
  * (`/api/test/*`, APP_ENV=test only). Every factory builds exactly what it is asked for, with
  * unique, obviously fake data (never real personal data).
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
 import { generateMemberId, generateShopCode, withUniqueCode } from "@/lib/codes";
 import { newId } from "@/lib/id";
 import { type ProgrammeRules, TEMPLATES } from "@/lib/loyalty/programme";
+import { addDays, londonDate } from "@/lib/time";
 import { hashPassword } from "@/server/auth/password";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
@@ -19,6 +20,7 @@ import {
   loyaltyPrograms,
   memberships,
   opsSnapshot,
+  plans,
   pointRequests,
   sessions,
   shopClosures,
@@ -114,6 +116,33 @@ export async function makeShop(over: Partial<typeof shops.$inferInsert> = {}): P
     if (!row) throw new Error("makeShop: no row");
     return row;
   }, generateShopCode);
+}
+
+/**
+ * P2-10 (journey 11's test clock): gives a shop a plan, or sets its expiry to any day, earlier included (an upsert
+ * on the one plan per shop). `expiresOn` is a UK day; the expiry counts as set (and the plan as started) `setOn`,
+ * default 30 days before it, so all three reminders lie ahead. Lifetime has no expiry (the plans CHECK).
+ * `plans_guard` lets a real expiry move only later, so this turns it off **inside its own transaction** (Postgres
+ * DDL is transactional: no other session ever sees the guard off; the table lock lasts this one statement).
+ */
+export async function setShopPlan(
+  shopId: ShopId,
+  plan: { type: "monthly"; expiresOn: string; setOn?: string } | { type: "lifetime" },
+): Promise<void> {
+  const expiresOn = plan.type === "monthly" ? plan.expiresOn : null;
+  const setOn =
+    plan.type === "monthly" ? (plan.setOn ?? addDays(plan.expiresOn, -30)) : londonDate(new Date());
+  await db().transaction(async (tx) => {
+    await tx.execute(sql`ALTER TABLE plans DISABLE TRIGGER plans_guard`);
+    await tx
+      .insert(plans)
+      .values({ shopId, type: plan.type, startsOn: setOn, expiresOn, expirySetOn: setOn })
+      .onConflictDoUpdate({
+        target: plans.shopId,
+        set: { type: plan.type, startsOn: setOn, expiresOn, expirySetOn: setOn },
+      });
+    await tx.execute(sql`ALTER TABLE plans ENABLE TRIGGER plans_guard`);
+  });
 }
 
 /** Moves an existing shop to another state (P1-04: a shop suspended while a customer has the join sheet open). */

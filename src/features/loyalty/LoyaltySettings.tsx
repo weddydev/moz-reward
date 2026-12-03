@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { withNetworkGuard } from "@/features/auth/network";
+import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
 import { formatDate } from "@/lib/format-date";
 import {
   describeEarn,
@@ -125,10 +126,13 @@ export function LoyaltySettings({
   history,
   totalVersions,
   rewardPicture,
+  planLock = null,
 }: {
   shopId: string;
   /** The latest version's picture (C-61), or null. */
   rewardPicture: RewardPicture | null;
+  /** P2-10: why the plan pauses changes (the form is disabled), or null. */
+  planLock?: string | null;
 } & LoyaltyView): React.JSX.Element {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -238,262 +242,266 @@ export function LoyaltySettings({
         </div>
       ))}
 
+      <PlanLockNotice reason={planLock} />
+
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <form onSubmit={(e) => void save(e)} noValidate className="flex min-w-0 flex-col gap-6">
-          {/* Disabled until hydrated (C-20): typing into the server HTML would be wiped by hydration. */}
-          <fieldset disabled={!hydrated} className="contents">
-            <Card className="flex flex-col gap-3 p-4 md:p-6">
-              <h2 className="text-h3">Start from a template</h2>
-              <p className="text-small text-ink-2">
-                Fills the form with sensible defaults. Nothing changes until you save.
-              </p>
-              <ChipGroup label="Templates">
-                {TEMPLATE_IDS.map((t) => (
-                  <Chip
-                    key={t}
-                    selected={false}
-                    onToggle={() => {
-                      // A template sets the rules; the picture the owner chose stays.
-                      setDraft((d) => toDraft(TEMPLATES[t].rules, d.rewardPicture));
-                      setErrors({});
-                    }}
-                  >
-                    {TEMPLATES[t].name}
-                  </Chip>
-                ))}
-              </ChipGroup>
-            </Card>
-
-            <Card className="flex flex-col gap-4 p-4 md:p-6">
-              <h2 className="text-h3">Earning</h2>
-              <SegmentedControl
-                label="How members earn gold"
-                options={[
-                  { value: "per_visit", label: "Per visit" },
-                  { value: "per_pound", label: "Per £1 spent" },
-                ]}
-                value={draft.earnMode}
-                onChange={(v) => {
-                  set("earnMode", v);
-                }}
-              />
-              <TextField
-                label={
-                  draft.earnMode === "per_visit" ? "Gold per approved visit" : "Gold per £1 spent"
-                }
-                hint={
-                  draft.earnMode === "per_pound"
-                    ? `Whole pounds only, rounded down. ${String(rateLimits.min)}–${String(rateLimits.max)}.`
-                    : `${String(rateLimits.min)}–${String(rateLimits.max)}.`
-                }
-                inputMode="numeric"
-                value={draft.earnRate}
-                onChange={(e) => {
-                  set("earnRate", e.target.value);
-                }}
-                error={errors["earnRate"]}
-              />
-              <TextField
-                label="Gold to fill one ingot"
-                hint={
-                  visits
-                    ? `About ${String(visits)} visits. A change applies from each member's next ingot.`
-                    : "A change applies from each member's next ingot."
-                }
-                inputMode="numeric"
-                value={draft.ingotSize}
-                onChange={(e) => {
-                  set("ingotSize", e.target.value);
-                }}
-                error={errors["ingotSize"]}
-              />
-            </Card>
-
-            <Card className="flex flex-col gap-4 p-4 md:p-6">
-              <div className="flex flex-col gap-1">
-                <h2 className="text-h3">Rewards</h2>
+          <PlanLock reason={planLock}>
+            {/* Disabled until hydrated (C-20): typing into the server HTML would be wiped by hydration. */}
+            <fieldset disabled={!hydrated} className="contents">
+              <Card className="flex flex-col gap-3 p-4 md:p-6">
+                <h2 className="text-h3">Start from a template</h2>
                 <p className="text-small text-ink-2">
-                  Members get {REWARD_NOTICE_DAYS} days&apos; notice before a change to rewards or
-                  milestones applies. A member&apos;s current ingot keeps the rewards it started
-                  with.
+                  Fills the form with sensible defaults. Nothing changes until you save.
                 </p>
-              </div>
-              <TextField
-                label="Main reward (when the ingot is full)"
-                maxLength={LIMITS.rewardText.max}
-                value={draft.mainReward}
-                onChange={(e) => {
-                  set("mainReward", e.target.value);
-                }}
-                error={errors["mainReward.text"]}
-              />
-              <RewardPictureField
-                shopId={shopId}
-                value={draft.rewardPicture}
-                onChange={(next) => {
-                  set("rewardPicture", next);
-                }}
-                onBusy={setPicturing}
-                error={errors["mainReward.image"]}
-              />
-              <fieldset className="flex flex-col gap-4">
-                <legend className="text-body mb-1 font-semibold">Milestones</legend>
-                <p className="text-small text-ink-2 -mt-2">
-                  Up to three, repeated in every ingot (default — client to confirm). A mystery
-                  reward shows “?” until the member reaches it.
-                </p>
-                {MILESTONE_PERCENTS.map((p) => {
-                  const m = draft.milestones[p];
-                  return (
-                    <div key={p} className="border-line flex flex-col gap-3 border-t pt-3">
-                      <Switch
-                        label={`Milestone at ${String(p)}%`}
-                        checked={m.on}
-                        onCheckedChange={(on) => {
-                          setMilestone(p, { on });
-                        }}
-                      />
-                      {m.on ? (
-                        <>
-                          <TextField
-                            label={`Reward at ${String(p)}%`}
-                            maxLength={LIMITS.rewardText.max}
-                            value={m.reward}
-                            onChange={(e) => {
-                              setMilestone(p, { reward: e.target.value });
-                            }}
-                            error={errors[`milestones.${String(p)}.reward`]}
-                          />
-                          <Checkbox
-                            label="Mystery reward"
-                            description="Shown as “?” until reached."
-                            checked={m.isMystery}
-                            onCheckedChange={(isMystery) => {
-                              setMilestone(p, { isMystery });
-                            }}
-                          />
-                        </>
-                      ) : null}
-                    </div>
-                  );
-                })}
-                {errors["milestones"] ? (
-                  <p className="text-small text-danger">{errors["milestones"]}</p>
-                ) : null}
-              </fieldset>
-            </Card>
+                <ChipGroup label="Templates">
+                  {TEMPLATE_IDS.map((t) => (
+                    <Chip
+                      key={t}
+                      selected={false}
+                      onToggle={() => {
+                        // A template sets the rules; the picture the owner chose stays.
+                        setDraft((d) => toDraft(TEMPLATES[t].rules, d.rewardPicture));
+                        setErrors({});
+                      }}
+                    >
+                      {TEMPLATES[t].name}
+                    </Chip>
+                  ))}
+                </ChipGroup>
+              </Card>
 
-            <Card className="flex flex-col gap-4 p-4 md:p-6">
-              <h2 className="text-h3">Streak, tiers and expiry</h2>
-              <Switch
-                label="Weekly streak bonus"
-                description="Bonus gold on the first visit of each week that extends a streak of 2 or more weeks in a row (Mon–Sun, UK time). Default — client to confirm."
-                checked={draft.streakOn}
-                onCheckedChange={(on) => {
-                  set("streakOn", on);
-                }}
-              />
-              {draft.streakOn ? (
-                <TextField
-                  label="Streak bonus (gold)"
-                  hint={`${String(LIMITS.streakBonus.min)}–${String(LIMITS.streakBonus.max)}.`}
-                  inputMode="numeric"
-                  value={draft.streakBonus}
-                  onChange={(e) => {
-                    set("streakBonus", e.target.value);
+              <Card className="flex flex-col gap-4 p-4 md:p-6">
+                <h2 className="text-h3">Earning</h2>
+                <SegmentedControl
+                  label="How members earn gold"
+                  options={[
+                    { value: "per_visit", label: "Per visit" },
+                    { value: "per_pound", label: "Per £1 spent" },
+                  ]}
+                  value={draft.earnMode}
+                  onChange={(v) => {
+                    set("earnMode", v);
                   }}
-                  error={errors["streak.bonusGold"]}
-                />
-              ) : null}
-              <div className="border-line flex flex-col gap-1 border-t pt-4">
-                <p className="text-body font-semibold">Tiers</p>
-                <p className="text-small text-ink-2">
-                  Bronze from the start. A status label only, based on ingots filled; it never goes
-                  down. Default — client to confirm.
-                </p>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextField
-                  label="Silver after (ingots)"
-                  inputMode="numeric"
-                  value={draft.silver}
-                  onChange={(e) => {
-                    set("silver", e.target.value);
-                  }}
-                  error={errors["tiers.silver"]}
                 />
                 <TextField
-                  label="Gold after (ingots)"
+                  label={
+                    draft.earnMode === "per_visit" ? "Gold per approved visit" : "Gold per £1 spent"
+                  }
+                  hint={
+                    draft.earnMode === "per_pound"
+                      ? `Whole pounds only, rounded down. ${String(rateLimits.min)}–${String(rateLimits.max)}.`
+                      : `${String(rateLimits.min)}–${String(rateLimits.max)}.`
+                  }
                   inputMode="numeric"
-                  value={draft.gold}
+                  value={draft.earnRate}
                   onChange={(e) => {
-                    set("gold", e.target.value);
+                    set("earnRate", e.target.value);
                   }}
-                  error={errors["tiers.gold"]}
+                  error={errors["earnRate"]}
                 />
-              </div>
-              <div className="border-line border-t pt-4">
+                <TextField
+                  label="Gold to fill one ingot"
+                  hint={
+                    visits
+                      ? `About ${String(visits)} visits. A change applies from each member's next ingot.`
+                      : "A change applies from each member's next ingot."
+                  }
+                  inputMode="numeric"
+                  value={draft.ingotSize}
+                  onChange={(e) => {
+                    set("ingotSize", e.target.value);
+                  }}
+                  error={errors["ingotSize"]}
+                />
+              </Card>
+
+              <Card className="flex flex-col gap-4 p-4 md:p-6">
+                <div className="flex flex-col gap-1">
+                  <h2 className="text-h3">Rewards</h2>
+                  <p className="text-small text-ink-2">
+                    Members get {REWARD_NOTICE_DAYS} days&apos; notice before a change to rewards or
+                    milestones applies. A member&apos;s current ingot keeps the rewards it started
+                    with.
+                  </p>
+                </div>
+                <TextField
+                  label="Main reward (when the ingot is full)"
+                  maxLength={LIMITS.rewardText.max}
+                  value={draft.mainReward}
+                  onChange={(e) => {
+                    set("mainReward", e.target.value);
+                  }}
+                  error={errors["mainReward.text"]}
+                />
+                <RewardPictureField
+                  shopId={shopId}
+                  value={draft.rewardPicture}
+                  onChange={(next) => {
+                    set("rewardPicture", next);
+                  }}
+                  onBusy={setPicturing}
+                  error={errors["mainReward.image"]}
+                />
+                <fieldset className="flex flex-col gap-4">
+                  <legend className="text-body mb-1 font-semibold">Milestones</legend>
+                  <p className="text-small text-ink-2 -mt-2">
+                    Up to three, repeated in every ingot (default — client to confirm). A mystery
+                    reward shows “?” until the member reaches it.
+                  </p>
+                  {MILESTONE_PERCENTS.map((p) => {
+                    const m = draft.milestones[p];
+                    return (
+                      <div key={p} className="border-line flex flex-col gap-3 border-t pt-3">
+                        <Switch
+                          label={`Milestone at ${String(p)}%`}
+                          checked={m.on}
+                          onCheckedChange={(on) => {
+                            setMilestone(p, { on });
+                          }}
+                        />
+                        {m.on ? (
+                          <>
+                            <TextField
+                              label={`Reward at ${String(p)}%`}
+                              maxLength={LIMITS.rewardText.max}
+                              value={m.reward}
+                              onChange={(e) => {
+                                setMilestone(p, { reward: e.target.value });
+                              }}
+                              error={errors[`milestones.${String(p)}.reward`]}
+                            />
+                            <Checkbox
+                              label="Mystery reward"
+                              description="Shown as “?” until reached."
+                              checked={m.isMystery}
+                              onCheckedChange={(isMystery) => {
+                                setMilestone(p, { isMystery });
+                              }}
+                            />
+                          </>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                  {errors["milestones"] ? (
+                    <p className="text-small text-danger">{errors["milestones"]}</p>
+                  ) : null}
+                </fieldset>
+              </Card>
+
+              <Card className="flex flex-col gap-4 p-4 md:p-6">
+                <h2 className="text-h3">Streak, tiers and expiry</h2>
                 <Switch
-                  label="Gold expires"
-                  description="Counted from the member's last approved visit. Removes only the current ingot's gold, with warnings 30 and 7 days before."
-                  checked={draft.expiryOn}
+                  label="Weekly streak bonus"
+                  description="Bonus gold on the first visit of each week that extends a streak of 2 or more weeks in a row (Mon–Sun, UK time). Default — client to confirm."
+                  checked={draft.streakOn}
                   onCheckedChange={(on) => {
-                    set("expiryOn", on);
+                    set("streakOn", on);
                   }}
                 />
-              </div>
-              {draft.expiryOn ? (
-                <TextField
-                  label="Expires after (months)"
-                  hint={`At least ${String(LIMITS.expiryMonths.min)} months.`}
-                  inputMode="numeric"
-                  value={draft.expiryMonths}
-                  onChange={(e) => {
-                    set("expiryMonths", e.target.value);
-                  }}
-                  error={errors["expiryMonths"]}
-                />
-              ) : null}
-              <div className="border-line border-t pt-4">
-                <TextField
-                  label="Rewards valid for (days)"
-                  hint={`From the day a reward unlocks: ${String(LIMITS.rewardValidDays.min)} to ${String(LIMITS.rewardValidDays.max)} days. A change applies to rewards unlocked after it.`}
-                  inputMode="numeric"
-                  value={draft.rewardValidDays}
-                  onChange={(e) => {
-                    set("rewardValidDays", e.target.value);
-                  }}
-                  error={errors["rewardValidDays"]}
-                />
-              </div>
-            </Card>
-
-            <div className="flex flex-col gap-3">
-              {formError ? (
-                <p role="alert" className="text-small text-danger">
-                  {formError}
-                </p>
-              ) : null}
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" loading={saving} disabled={!dirty || saving || picturing}>
-                  {current ? "Save changes" : "Set up programme"}
-                </Button>
-                {current && dirty ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => {
-                      setDraft(initial);
-                      setErrors({});
-                      setFormError(null);
+                {draft.streakOn ? (
+                  <TextField
+                    label="Streak bonus (gold)"
+                    hint={`${String(LIMITS.streakBonus.min)}–${String(LIMITS.streakBonus.max)}.`}
+                    inputMode="numeric"
+                    value={draft.streakBonus}
+                    onChange={(e) => {
+                      set("streakBonus", e.target.value);
                     }}
-                  >
-                    Discard changes
-                  </Button>
+                    error={errors["streak.bonusGold"]}
+                  />
                 ) : null}
+                <div className="border-line flex flex-col gap-1 border-t pt-4">
+                  <p className="text-body font-semibold">Tiers</p>
+                  <p className="text-small text-ink-2">
+                    Bronze from the start. A status label only, based on ingots filled; it never
+                    goes down. Default — client to confirm.
+                  </p>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextField
+                    label="Silver after (ingots)"
+                    inputMode="numeric"
+                    value={draft.silver}
+                    onChange={(e) => {
+                      set("silver", e.target.value);
+                    }}
+                    error={errors["tiers.silver"]}
+                  />
+                  <TextField
+                    label="Gold after (ingots)"
+                    inputMode="numeric"
+                    value={draft.gold}
+                    onChange={(e) => {
+                      set("gold", e.target.value);
+                    }}
+                    error={errors["tiers.gold"]}
+                  />
+                </div>
+                <div className="border-line border-t pt-4">
+                  <Switch
+                    label="Gold expires"
+                    description="Counted from the member's last approved visit. Removes only the current ingot's gold, with warnings 30 and 7 days before."
+                    checked={draft.expiryOn}
+                    onCheckedChange={(on) => {
+                      set("expiryOn", on);
+                    }}
+                  />
+                </div>
+                {draft.expiryOn ? (
+                  <TextField
+                    label="Expires after (months)"
+                    hint={`At least ${String(LIMITS.expiryMonths.min)} months.`}
+                    inputMode="numeric"
+                    value={draft.expiryMonths}
+                    onChange={(e) => {
+                      set("expiryMonths", e.target.value);
+                    }}
+                    error={errors["expiryMonths"]}
+                  />
+                ) : null}
+                <div className="border-line border-t pt-4">
+                  <TextField
+                    label="Rewards valid for (days)"
+                    hint={`From the day a reward unlocks: ${String(LIMITS.rewardValidDays.min)} to ${String(LIMITS.rewardValidDays.max)} days. A change applies to rewards unlocked after it.`}
+                    inputMode="numeric"
+                    value={draft.rewardValidDays}
+                    onChange={(e) => {
+                      set("rewardValidDays", e.target.value);
+                    }}
+                    error={errors["rewardValidDays"]}
+                  />
+                </div>
+              </Card>
+
+              <div className="flex flex-col gap-3">
+                {formError ? (
+                  <p role="alert" className="text-small text-danger">
+                    {formError}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button type="submit" loading={saving} disabled={!dirty || saving || picturing}>
+                    {current ? "Save changes" : "Set up programme"}
+                  </Button>
+                  {current && dirty ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        setDraft(initial);
+                        setErrors({});
+                        setFormError(null);
+                      }}
+                    >
+                      Discard changes
+                    </Button>
+                  ) : null}
+                </div>
               </div>
-            </div>
-          </fieldset>
+            </fieldset>
+          </PlanLock>
         </form>
 
         <aside className="flex flex-col gap-6 lg:sticky lg:top-6">

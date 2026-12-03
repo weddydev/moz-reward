@@ -33,6 +33,7 @@ import { readDailyTotals } from "@/server/repos/dashboard";
 import { listProgrammeVersions } from "@/server/repos/loyalty";
 import { listTeamOpenRequests } from "@/server/repos/point-requests";
 import { shopSummary } from "@/server/repos/shops";
+import { readPlanView } from "@/server/services/plan-guard";
 import { REQUEST_TTL_MS } from "@/server/services/point-request-jobs";
 import type { LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
@@ -61,15 +62,19 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
   const now = new Date();
   const days = londonDays(now);
   const range = { from: days[0]?.start ?? now, to: days.at(-1)?.end ?? now };
-  const [shop, totals, requests, versions] = await Promise.all([
+  const [shop, totals, requests, versions, planView] = await Promise.all([
     shopSummary(scope),
     readDailyTotals(scope, range),
     listTeamOpenRequests(scope, { requestedAfter: new Date(now.getTime() - REQUEST_TTL_MS) }),
     listProgrammeVersions(scope),
+    // P2-10: the owner's banner reads the effective status (dates at `now`) and the plan; staff never get it.
+    role === "owner" ? readPlanView(scope, now) : null,
   ]);
   const view = overviewView({ days, totals, now });
   const rows = queueRows(requests, { versions, role, now });
-  const banner = shop ? planBanner(shop.status, role) : null;
+  const banner = planView
+    ? planBanner(planView.status, role, { plan: planView.plan, today: planView.today })
+    : null;
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 lg:py-8">

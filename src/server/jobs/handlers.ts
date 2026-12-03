@@ -10,6 +10,7 @@ import { recordHeartbeat, touchHeartbeat } from "@/server/repos/jobs";
 import { ensureNotificationPartitions } from "@/server/repos/notifications";
 import { auditAs } from "@/server/services/audit";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
+import { runPlanStates } from "@/server/services/plan-states-job";
 import { expirePointRequests, remindPointRequests } from "@/server/services/point-request-jobs";
 import { runPointsExpiry } from "@/server/services/points-expiry-job";
 import { sendQueuedInvite } from "@/server/services/staff-invite-mail";
@@ -140,6 +141,13 @@ export const HANDLERS: Handlers = {
       timedSweep("uploads-sweep", async () =>
         (await import("./images-job")).sweepUploads(JOBS_SCOPE),
       ),
+    "plan-states": () => timedSweep("plan-states", () => runPlanStates(JOBS_SCOPE)),
+    "plan-state-shop": async ({ shopId }, _job, { scope }) => {
+      // Only a renewal queues it (admin owner/finance, recordRenewal); this re-checks the queued scope.
+      if (scope.kind !== "admin" || (scope.role !== "owner" && scope.role !== "finance"))
+        throw new Error("plan-state-shop: not an admin owner's or finance's renewal");
+      await runPlanStates(JOBS_SCOPE, new Date(), { shopId });
+    },
     "integrity-check-requested": async (_payload, _job, { scope }) => {
       // Only an admin owner may start a run (the action checked it; this re-checks the queued scope).
       if (scope.kind !== "admin" || scope.role !== "owner")

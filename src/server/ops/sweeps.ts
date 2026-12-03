@@ -28,6 +28,13 @@ export const SWEEPS = {
     maxRunSec: 15 * 60,
     audit: { entity: "memberships", changes: ["warned30", "warned7", "expired", "forfeited"] },
   },
+  /** P2-10: daily at 07:00 UK time; only shops within 14 days of expiry or past it (a few hundred at most). */
+  "plan-states": {
+    everySec: 86_400,
+    graceSec: 2 * 3_600,
+    maxRunSec: 5 * 60,
+    audit: { entity: "shops", changes: ["transitioned", "reminded14", "reminded7", "reminded1"] },
+  },
   /** P1-17: daily at 04:00 UK time; read-only (it records issues, never changes business rows). */
   "integrity-check": {
     everySec: 86_400,

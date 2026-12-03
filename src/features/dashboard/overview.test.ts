@@ -106,3 +106,51 @@ describe("[P2-01] planBanner", () => {
     expect(planBanner("restricted", "owner")?.text).toMatch(/approve visits and redeem rewards/i);
   });
 });
+
+describe("[P2-10] planBanner with the plan's dates", () => {
+  const monthly = (expiresOn: string) => ({ type: "monthly" as const, expiresOn });
+
+  it("[P2-10] expiring: the end date and the days left (plural, one day, the last day)", () => {
+    const b = planBanner("expiring", "owner", { plan: monthly("2026-12-17"), today: "2026-12-07" });
+    expect(b).toMatchObject({ tone: "warning", title: "Your plan ends on 17 Dec 2026" });
+    expect(b?.text).toMatch(/^10 days left\. Renew before then/);
+    expect(
+      planBanner("expiring", "owner", { plan: monthly("2026-12-17"), today: "2026-12-16" })?.text,
+    ).toMatch(/^1 day left\./);
+    expect(
+      planBanner("expiring", "owner", { plan: monthly("2026-12-17"), today: "2026-12-17" })?.title,
+    ).toBe("Your plan ends today");
+  });
+
+  it("[P2-10] grace: when it ended and the first read-only day (expiry + 8 UK days)", () => {
+    const b = planBanner("grace", "owner", { plan: monthly("2026-12-17"), today: "2026-12-20" });
+    expect(b).toMatchObject({ tone: "warning", title: "Your plan ended on 17 Dec 2026" });
+    expect(b?.text).toContain("read-only from 25 Dec 2026");
+  });
+
+  it("[P2-10] grace across the clock change: read-only from the right UK day", () => {
+    // Expiry 22 Oct 2026; the clocks go back on 25 Oct. Grace runs 23–29 Oct, read-only from 30 Oct.
+    const b = planBanner("grace", "owner", { plan: monthly("2026-10-22"), today: "2026-10-26" });
+    expect(b?.text).toContain("read-only from 30 Oct 2026");
+  });
+
+  it("[P2-10] restricted: the read-only title, the end date and what still works", () => {
+    const b = planBanner("restricted", "owner", {
+      plan: monthly("2026-12-17"),
+      today: "2026-12-30",
+    });
+    expect(b).toMatchObject({ tone: "danger", title: "Your dashboard is read-only" });
+    expect(b?.text).toMatch(/^Your plan ended on 17 Dec 2026,/);
+    expect(b?.text).toMatch(/approve visits and redeem rewards/);
+  });
+
+  it("[P2-10] lifetime, no plan, or staff: the general words or nothing", () => {
+    const today = "2026-12-07";
+    expect(planBanner("expiring", "owner", { plan: null, today })).toEqual(PLAN_BANNERS.expiring);
+    expect(
+      planBanner("restricted", "owner", { plan: { type: "lifetime", expiresOn: null }, today }),
+    ).toEqual(PLAN_BANNERS.restricted);
+    expect(planBanner("active", "owner", { plan: monthly("2027-02-01"), today })).toBeNull();
+    expect(planBanner("grace", "staff", { plan: monthly("2026-12-01"), today })).toBeNull();
+  });
+});

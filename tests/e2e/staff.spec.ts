@@ -93,7 +93,8 @@ test("[P2-04] invite → accept → TOTP enrol → first approval", async ({
     await dialog.getByTestId("staff-invite-limit").fill("300");
     await shoot("staff-invite-dialog", { fullPage: false });
     await page.getByTestId("staff-invite-send").click();
-    await expect(page.getByTestId("staff-invite-row")).toContainText(email);
+    // The invite's round trip (token, row, mail) under parallel workers, like the approval below: 15 s.
+    await expect(page.getByTestId("staff-invite-row")).toContainText(email, { timeout: 15_000 });
 
     const message = await mail.latestTo(email);
     expect(message.subject).toBe("You're invited to join Brew & Bloom Café on Moz Rewards");
@@ -116,7 +117,8 @@ test("[P2-04] invite → accept → TOTP enrol → first approval", async ({
     await shootOn(p, "staff-invite-account");
     await p.getByRole("button", { name: "Continue" }).click();
 
-    await expect(p.getByTestId("invite-enrol")).toBeVisible();
+    // Continue hashes the password, then signs in (KI-143: 15 s under a loaded run).
+    await expect(p.getByTestId("invite-enrol")).toBeVisible({ timeout: 15_000 });
     await p.getByLabel("Confirm your password").fill(PASSWORD);
     await p.getByRole("button", { name: "Set up two-step verification" }).click();
     await expect(p.getByAltText("QR code for your authenticator app")).toBeVisible();

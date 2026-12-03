@@ -33,6 +33,7 @@ import { emailKey } from "@/server/security/email-key";
 import { newInviteToken } from "@/server/security/invite-token";
 import { limitOrThrow } from "@/server/security/rate-limit";
 import { audit } from "./audit";
+import { assertPlanAllows } from "./plan-guard";
 
 /**
  * Staff page (P2-04, PRODUCT §2 + §14 Staff; design check 30 Nov in the P2-04 brief). Owners only (the actions'
@@ -215,6 +216,7 @@ export async function inviteStaff(
   let invite: InviteRecord;
   try {
     invite = await transaction(scope, async (tx) => {
+      await assertPlanAllows(scope, tx, "staff-invite"); // P2-10: no staff invites while restricted
       const limit =
         input.role === "staff" ? await checkStaffLimit(scope, input.perAwardLimit, tx) : null;
       const member = await teamMemberByEmail(scope, email, tx);
@@ -280,6 +282,7 @@ export async function resendInvite(
   await inviteLimits(scope, existing.email);
   const { token, hash } = newInviteToken();
   const invite = await transaction(scope, async (tx) => {
+    await assertPlanAllows(scope, tx, "staff-invite"); // P2-10: a re-send is an invite too
     const row = await rotateInviteToken(scope, input.inviteId, hash, tx);
     if (!row) throw new AppError("NOT_FOUND");
     await audit(tx, {
@@ -322,6 +325,7 @@ export async function updateStaffMember(
 ): Promise<{ saved: true }> {
   if (scope.role !== "owner") throw new AppError("FORBIDDEN");
   await transaction(scope, async (tx) => {
+    await assertPlanAllows(scope, tx, "dashboard-edit"); // P2-10: read-only while restricted
     const member = await lockTeamMember(scope, input.staffId, tx);
     if (!member) throw new AppError("NOT_FOUND");
     if (!member.active) throw new AppError("VALIDATION", STAFF_MESSAGES.inactive);
@@ -363,6 +367,7 @@ export async function changeStaffRole(
   let self = false;
   try {
     await transaction(scope, async (tx) => {
+      await assertPlanAllows(scope, tx, "dashboard-edit"); // P2-10: read-only while restricted
       const member = await lockTeamMember(scope, input.staffId, tx);
       if (!member) throw new AppError("NOT_FOUND");
       if (!member.active) throw new AppError("VALIDATION", STAFF_MESSAGES.inactive);
