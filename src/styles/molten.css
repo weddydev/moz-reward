@@ -85,6 +85,23 @@
     translate 0.5s var(--spring),
     box-shadow 0.4s var(--ease-out);
 }
+/*
+ * A placed choice card over a native radio (the /join plan cards, DR-M3): chosen = ivory fill and a gold ring over
+ * the lift; keyboard focus on the radio draws the app's focus ring on the card (`:focus-visible` tokens).
+ */
+.m-placed.m-choice:has(:checked) {
+  background:
+    var(--ivory) padding-box,
+    var(--edge) border-box;
+  box-shadow:
+    0 0 0 1px var(--gold),
+    var(--inner),
+    var(--lift);
+}
+.m-placed.m-choice:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
 .m-dark {
   position: relative;
   background: var(--obsidian);

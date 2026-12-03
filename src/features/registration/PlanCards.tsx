@@ -2,7 +2,6 @@
 
 import { CalendarDays, Infinity as InfinityIcon } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
-import { cx } from "@/lib/cx";
 import { formatPence } from "@/lib/money";
 import { PLAN_CHOICES, PLANS } from "@/lib/registration-fields";
 
@@ -10,8 +9,10 @@ const PLAN_ICON = { monthly: CalendarDays, lifetime: InfinityIcon } as const;
 
 /**
  * The plan choice on `/join` (DESIGN §15 screen 14 "plan cards"): two cards over native radios, so keyboard, screen
- * readers and form semantics come from the platform. The chosen card takes the ivory fill and gold edge (quiet
- * tier: colour only, the default 150 ms); focus shows on the card. Prices are display only (src/lib/registration-fields.ts).
+ * readers and form semantics come from the platform. Placed Molten cards (`.m-placed.m-choice`, molten.css): the
+ * chosen one takes the ivory fill and gold ring, keyboard focus draws the app's focus ring on the card (DR-M3); the
+ * radio dot fades and settles from 95% on `--dur-tap` (quiet tier; 0 under reduced motion). Prices are display only
+ * (src/lib/registration-fields.ts).
  */
 export function PlanCards({
   error,
@@ -38,12 +39,7 @@ export function PlanCards({
           return (
             <label
               key={plan}
-              className={cx(
-                "group border-line bg-surface relative flex cursor-pointer items-start gap-3 rounded-2xl border p-4",
-                "transition-[background-color,border-color,box-shadow]",
-                "has-[:checked]:border-gold has-[:checked]:bg-ivory has-[:checked]:shadow-[0_0_0_1px_var(--color-gold)]",
-                "has-[:focus-visible]:outline-gold-deep has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2",
-              )}
+              className="group m-placed m-choice flex cursor-pointer items-start gap-3 rounded-2xl p-4"
               data-testid={`join-plan-${plan}`}
             >
               <input
@@ -57,11 +53,7 @@ export function PlanCards({
                 aria-hidden="true"
                 className="border-ink-3 peer-checked:border-gold-deep mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 transition-colors"
               >
-                <span
-                  className={cx(
-                    "bg-gold-deep size-2.5 scale-0 rounded-full transition-transform group-has-[:checked]:scale-100 motion-reduce:transition-none",
-                  )}
-                />
+                <span className="bg-gold-deep size-2.5 scale-95 rounded-full opacity-0 transition-[scale,opacity] duration-(--dur-tap) group-has-[:checked]:scale-100 group-has-[:checked]:opacity-100" />
               </span>
               <Icon icon={PLAN_ICON[plan]} size={24} className="text-gold-deep mt-0.5 shrink-0" />
               <span className="flex min-w-0 flex-col">
