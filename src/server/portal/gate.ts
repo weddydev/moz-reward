@@ -79,13 +79,24 @@ async function requestPathname(): Promise<string | null> {
  * the page reads anything (both await this one cached promise; a failed write fails the page). The path is the
  * request's own (the proxy sets `x-pathname`, overwriting any client value); link prefetch is off in view-as [17].
  */
-const recordViewAsPage = cache(
-  async (p: Principal, view: ViewAsScope, routePath: string): Promise<void> => {
+const viewAsPagesOfRequest = cache((): Map<string, Promise<void>> => new Map());
+
+/**
+ * Keyed on the view session's id, not the call's arguments: the layout and the page each mint their own scope
+ * object, so a `cache()` keyed on it never hit and a hard load wrote two rows (security review SR-L2).
+ */
+function recordViewAsPage(p: Principal, view: ViewAsScope, routePath: string): Promise<void> {
+  const once = viewAsPagesOfRequest();
+  const seen = once.get(view.viewSessionId);
+  if (seen) return seen;
+  const write = (async () => {
     const path = (await requestPathname()) ?? routePath;
     const admin = await requireAdminRole(VIEW_AS_ROLES, p);
     await recordViewAsPageView(admin, view, { path, entity: viewAsEntity(path) });
-  },
-);
+  })();
+  once.set(view.viewSessionId, write);
+  return write;
+}
 
 async function readShopCookie(): Promise<string | undefined> {
   try {

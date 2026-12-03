@@ -13,6 +13,7 @@ import { deliverRealtime } from "@/server/realtime/publish";
 import { deleteUserSessions } from "@/server/repos/sessions";
 import { MEMBER_QR_LIFETIME_MS, memberQrKeys, signMemberQr } from "@/server/security/member-qr";
 import { runApplicationJobs, sendPendingApplicationMail } from "@/server/testing/applications";
+import { countAuditRows } from "@/server/testing/audit";
 import {
   ACTOR_ROLES,
   ageUserSessions,
@@ -270,6 +271,16 @@ const approveVisitInput = z
   .strict();
 
 const applicationMailInput = z.object({ email: z.email() }).strict();
+/** P2-12: how many audit rows of one action an actor wrote (one `view_as.page` per page view). */
+const auditCountInput = z
+  .object({
+    action: z
+      .string()
+      .regex(/^[a-z_]+(\.[a-z_]+)*$/)
+      .max(64),
+    actorId: z.uuid(),
+  })
+  .strict();
 const applicationJobsInput = z.object({ applicationId: z.uuid() }).strict();
 
 type Ctx = { params: Promise<{ action: string }> };
@@ -511,6 +522,13 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       if (!parsed.success || !shopId) return invalid();
       await setShopStatus(shopId, parsed.data.status);
       return NextResponse.json({ ok: true });
+    }
+    case "audit-count": {
+      const parsed = auditCountInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({
+        count: await countAuditRows(parsed.data.action, parsed.data.actorId),
+      });
     }
     case "shop-plan": {
       const parsed = shopPlanInput.safeParse(body);

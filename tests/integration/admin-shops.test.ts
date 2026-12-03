@@ -420,6 +420,36 @@ describe("[P2-12] the database's status walls (shops_status_guard)", () => {
     }
   });
 
+  it("an admin can't move a shop between plan states: that is the worker's (review SR-M1)", async () => {
+    await db()
+      .update(shops)
+      .set({ status: "restricted" })
+      .where(eq(shops.id, w.shop.id as never));
+    for (const scope of [w.owner, w.support]) {
+      expect(await pgCode(() => setStatus(scope, "active"))).toBe(DENIED);
+    }
+    expect((await shopRow()).status).toBe("restricted");
+  });
+
+  it("the shop's owner reads its suspensions with the admin's reason; its other staff don't (review SR-L3)", async () => {
+    await suspendShop(w.support, { shopId: w.shop.id, reason: REASON, ip: IP });
+    await restoreShop(w.support, { shopId: w.shop.id, reason: REASON, ip: IP });
+    const staffUser = await makeUser();
+    await makeStaff(w.shop.id, staffUser.id, "staff");
+    const read = (scope: ReturnType<typeof mintShopScope>) =>
+      transaction(scope, (tx) =>
+        withScope(
+          scope,
+          (q) => q.select().from(shopSuspensions).where(eq(shopSuspensions.shopId, w.shop.id)),
+          tx,
+        ),
+      );
+    const owner = mintShopScope({ userId: w.ownerUserId, shopId: w.shop.id, role: "owner" });
+    const staff = mintShopScope({ userId: staffUser.id, shopId: w.shop.id, role: "staff" });
+    expect(await read(owner)).toHaveLength(1);
+    expect(await read(staff)).toHaveLength(0);
+  });
+
   it("an open suspension needs its shop suspended by commit", async () => {
     const code = await pgCode(() =>
       transaction(w.owner, (tx) =>
@@ -540,6 +570,29 @@ describe("[P2-12] close", () => {
         ),
       );
     expect(await pgCode(forged)).toBe(DENIED);
+  });
+
+  it("only an admin owner writes the members' closing notice, as only an owner closes (review SR-L4)", async () => {
+    await closeAs(w.owner);
+    const notice = (scope: AdminScope) =>
+      transaction(scope, (tx) =>
+        withScope(
+          scope,
+          (q) =>
+            q.insert(notifications).values({
+              id: crypto.randomUUID(),
+              userId: w.customer.id,
+              shopId: w.shop.id,
+              type: "shop_closing",
+              category: "transactional",
+              payload: {},
+              createdAt: new Date(),
+            }),
+          tx,
+        ),
+      );
+    expect(await pgCode(() => notice(w.support))).toBe(DENIED);
+    expect(await pgCode(() => notice(w.owner))).toBeUndefined();
   });
 });
 

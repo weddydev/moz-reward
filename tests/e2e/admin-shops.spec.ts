@@ -1,4 +1,4 @@
-import { expect, test } from "./support/test";
+import { expect, test, testApiHeaders } from "./support/test";
 import type { Page } from "@playwright/test";
 
 /**
@@ -127,13 +127,26 @@ test.describe("[P2-12] admin shops", () => {
   }) => {
     test.setTimeout(120_000);
     const owner = await signInAs("owner");
-    await signInAs("admin_support");
+    const support = await signInAs("admin_support");
     const path = await openShop(page, owner.shopCode ?? "");
+    const pageViews = async (): Promise<number> => {
+      const res = await page.request.post("/api/test/audit-count", {
+        data: { action: "view_as.page", actorId: support.userId },
+        headers: testApiHeaders(),
+      });
+      expect(res.status(), "audit-count").toBe(200);
+      return ((await res.json()) as { count: number }).count;
+    };
 
     await page.getByTestId("view-as-start").click();
     await expect(page).toHaveURL(/\/dashboard$/);
     const banner = page.getByTestId("view-as-banner");
     await expect(banner).toBeVisible();
+    // One page view, one audit row: the layout and the page share it (review SR-L2).
+    const before = await pageViews();
+    await page.goto("/dashboard/customers");
+    await expect(banner).toBeVisible();
+    expect(await pageViews()).toBe(before + 1);
     await expect(banner).toHaveAttribute("role", "status");
     await expect(banner).toContainText("as admin · read-only · ends");
     await expect(banner).toContainText("Changes are turned off while you view this shop.");

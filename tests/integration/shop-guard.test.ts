@@ -167,11 +167,9 @@ describe("[P1-02] shops: who may change which column (P1-A close, security revie
       const user = await makeUser();
       await makeAdmin(user.id, role);
       const admin = mintAdminScope({ userId: user.id, role });
-      // P2-12: a move to `suspended` now needs an open suspension (admin-shops.test.ts); a plan-state move is free.
-      expect(
-        await update(admin, t.shop.id, { status: "restricted", name: `By ${role}` }),
-      ).toHaveLength(1);
-      expect(await update(admin, t.shop.id, { status: "active" })).toHaveLength(1);
+      // P2-12: a move to `suspended` needs an open suspension, and plan-state moves are the worker's
+      // (admin-shops.test.ts, security review SR-M1); the shop's other columns stay the admin's.
+      expect(await update(admin, t.shop.id, { name: `By ${role}` })).toHaveLength(1);
     }
   });
 });

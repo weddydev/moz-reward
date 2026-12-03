@@ -49,8 +49,9 @@ ALTER TABLE shop_suspensions ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE shop_suspensions FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY shop_suspensions_admin_read ON shop_suspensions AS PERMISSIVE FOR SELECT TO moz_app
   USING ((SELECT app_is_admin()));--> statement-breakpoint
+-- The shop's owner only: the reason is an admin's own words (security review SR-L3).
 CREATE POLICY shop_suspensions_shop_read ON shop_suspensions AS PERMISSIVE FOR SELECT TO moz_app
-  USING ((SELECT app_in_shop()) AND shop_id = (SELECT app_shop_id()));--> statement-breakpoint
+  USING ((SELECT app_in_shop()) AND shop_id = (SELECT app_shop_id()) AND (SELECT app_shop_role()) = 'owner');--> statement-breakpoint
 CREATE POLICY shop_suspensions_admin_open ON shop_suspensions AS PERMISSIVE FOR INSERT TO moz_app
   WITH CHECK ((SELECT app_admin_role()) IN ('owner', 'support') AND suspended_by = (SELECT app_user_id())
               AND restored_at IS NULL AND restored_by IS NULL AND restore_reason IS NULL);--> statement-breakpoint
@@ -149,9 +150,9 @@ BEGIN
   END IF;
   open_suspension := EXISTS (SELECT 1 FROM public.shop_suspensions s
                              WHERE s.shop_id = OLD.id AND s.restored_at IS NULL);
+  -- No dated → dated move for the web role: plan states are the worker's (security review SR-M1).
   IF (to_s = 'suspended' AND from_s = ANY (dated) AND open_suspension)
      OR (from_s = 'suspended' AND to_s = ANY (dated) AND NOT open_suspension)
-     OR (from_s = ANY (dated) AND to_s = ANY (dated))
      OR (to_s = 'closed' AND public.app_admin_role() = 'owner' AND NOT open_suspension) THEN
     RETURN NEW;
   END IF;
@@ -292,7 +293,7 @@ CREATE POLICY notifications_admin_shop_notice ON notifications AS PERMISSIVE FOR
       (type = 'shop_status_changed'
        AND EXISTS (SELECT 1 FROM shop_staff s WHERE s.shop_id = notifications.shop_id
                      AND s.user_id = notifications.user_id AND s.active AND s.role = 'owner'))
-      OR (type = 'shop_closing'
+      OR (type = 'shop_closing' AND (SELECT app_admin_role()) = 'owner'
        AND EXISTS (SELECT 1 FROM shops sh WHERE sh.id = notifications.shop_id AND sh.status = 'closed')
        AND EXISTS (SELECT 1 FROM memberships m WHERE m.shop_id = notifications.shop_id
                      AND m.user_id = notifications.user_id AND m.left_at IS NULL))
