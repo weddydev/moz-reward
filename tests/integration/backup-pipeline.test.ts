@@ -193,7 +193,8 @@ afterAll(async () => {
   await admin.unsafe(`DROP DATABASE IF EXISTS ${SRC_DB} WITH (FORCE)`);
   await admin.end();
   rmSync(T, { recursive: true, force: true });
-});
+  // `docker rm -f` + a forced DROP DATABASE pass 10 s under the full integration suite's load (KI-302).
+}, 60_000);
 
 describe.skipIf(ON_WINDOWS)("[P0-15] moz-backup end to end (dev Postgres + MinIO)", () => {
   let key = "";

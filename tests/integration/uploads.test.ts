@@ -301,6 +301,21 @@ describe("[P2-05] upload pipeline: issue → PUT → submit → images job", () 
     });
   }, 30_000);
 
+  it("[P2-12] a closed shop's upload is refused before processing: no file is written, the raw object goes", async () => {
+    const t = await team();
+    const id = await uploaded(t.owner, "reward", await gradient(300, 300).jpeg().toBuffer());
+    await db()
+      .update(shops)
+      .set({ status: "closed" })
+      .where(eq(shops.id, t.shopId as never));
+    expect(await runImageJob({ uploadId: id }, t.owner)).toEqual({
+      uploadId: id,
+      skipped: "shop-closed",
+    });
+    expect(await row(id)).toMatchObject({ status: "failed", reason: "shop_closed" });
+    expect(await incomingStorage.head(incomingKeyOf({ shopId: t.shopId, id }))).toBeNull();
+  }, 30_000);
+
   it("C-127: a raw original is deleted before its row is finished, so a failed delete leaves it to the stalled sweep", async () => {
     const t = await team();
     const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');

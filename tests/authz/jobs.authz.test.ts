@@ -101,6 +101,9 @@ const SEES_SHOP_A = new Set<Role>([
   "admin_moderator",
   "admin_finance",
   "admin_owner_no_mfa",
+  // An open view changes nothing here: the request scope is the admin's own (P2-12).
+  "admin_owner_viewing",
+  "admin_support_viewing",
 ]);
 
 describe("[P0-20] C-30 jobs matrix: a tenant job naming shop A's id, produced by each role", () => {

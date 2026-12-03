@@ -166,6 +166,46 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
     await seed();
   });
 
+  it("[P2-12] C-99: --reset removes each demo shop's files before its rows; a storage failure keeps every row", async () => {
+    await seed();
+    const seen: string[] = [];
+    const shopsLeft = async () =>
+      (
+        await db()
+          .select({ id: shops.id })
+          .from(shops)
+          .where(
+            inArray(
+              shops.id,
+              DEMO_SHOPS.map((s) => s.id),
+            ),
+          )
+      ).length;
+    await expect(
+      resetDemo(dbAs("system"), async (shopId) => {
+        seen.push(shopId);
+        if (seen.length === 2) throw new Error("storage down");
+        return 0;
+      }),
+    ).rejects.toThrow("storage down");
+    expect(await shopsLeft()).toBe(DEMO_SHOPS.length);
+    seen.length = 0;
+    await resetDemo(dbAs("system"), async (shopId) => {
+      // Files go first: the shop's rows are all still there when its files are removed.
+      expect(
+        await db()
+          .select()
+          .from(shops)
+          .where(eq(shops.id, shopId as never)),
+      ).toHaveLength(1);
+      seen.push(shopId);
+      return 0;
+    });
+    expect(seen.sort()).toEqual(DEMO_SHOPS.map((s) => s.id).sort());
+    expect(await shopsLeft()).toBe(0);
+    await seed();
+  });
+
   it("a demo email already used by a different account stops the seed loudly, changing nothing", async () => {
     await resetDemo(dbAs("system"));
     const clash = await makeUser({ email: cred("owner").email });

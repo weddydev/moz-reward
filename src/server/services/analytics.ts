@@ -10,9 +10,8 @@ import {
   parseRange,
 } from "@/lib/dashboard/analytics";
 import { londonDate } from "@/lib/time";
-import { requireShopRole } from "@/server/authz";
+import { requireShopRole, type ShopReadScope, type ViewAsScope } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
-import type { ShopScope } from "@/server/authz/scope";
 import { AppError, isAppError } from "@/server/errors";
 import { readAnalytics, readTopCustomers, type TopCustomer } from "@/server/repos/analytics";
 import { FILE_CSP } from "@/server/security/headers";
@@ -27,7 +26,7 @@ import { errorResponse } from "./receipt-download";
  */
 
 export async function loadAnalytics(
-  scope: ShopScope,
+  scope: ShopReadScope,
   range: AnalyticsRange,
   now: Date,
 ): Promise<AnalyticsReport> {
@@ -49,6 +48,16 @@ export async function loadTopCustomers(
 ): Promise<TopCustomer[]> {
   const scope = await requireShopRole(shopId, ["owner"]);
   if (scope.role !== "owner") throw new AppError("FORBIDDEN");
+  const { from, to } = analyticsWindow(now, range);
+  return readTopCustomers(scope, { from, to });
+}
+
+/** The same list for an admin viewing the shop read-only (P2-12): the view stands for the owner's page. */
+export function loadTopCustomersInView(
+  scope: ViewAsScope,
+  range: AnalyticsRange,
+  now: Date,
+): Promise<TopCustomer[]> {
   const { from, to } = analyticsWindow(now, range);
   return readTopCustomers(scope, { from, to });
 }

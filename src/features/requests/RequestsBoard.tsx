@@ -1,9 +1,9 @@
 "use client";
 
 import { Check, Clock, ScanLine, X } from "lucide-react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { TransitionLink } from "@/components/motion";
 import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
@@ -245,14 +245,14 @@ export function RequestsBoard({
     <>
       {/* Phones and tablets: from lg the shell's header carries Scan. The wrapper hides it (KI-91). */}
       <div className="lg:hidden">
-        <Link
+        <TransitionLink
           href="/dashboard/scan"
           className={buttonClasses({ block: true, className: "sm:w-auto" })}
           data-testid="requests-scan"
         >
           <Icon icon={ScanLine} />
           Scan member QR
-        </Link>
+        </TransitionLink>
       </div>
       <Tabs
         label="Requests"
@@ -346,20 +346,20 @@ export function RequestsBoard({
           {older || paged ? (
             <nav aria-label="Pages" className="flex flex-wrap justify-between gap-2">
               {paged ? (
-                <Link href={href(tab)} className="text-small font-semibold underline">
+                <TransitionLink href={href(tab)} className="text-small font-semibold underline">
                   Back to the newest
-                </Link>
+                </TransitionLink>
               ) : (
                 <span />
               )}
               {older ? (
-                <Link
+                <TransitionLink
                   href={href(tab, older)}
                   className="text-small font-semibold underline"
                   data-testid="requests-older"
                 >
                   Show older requests
-                </Link>
+                </TransitionLink>
               ) : null}
             </nav>
           ) : null}

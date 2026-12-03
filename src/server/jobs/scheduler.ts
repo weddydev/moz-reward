@@ -85,6 +85,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "0 3 * * *",
     data: {},
   }),
+  // P2-12 (PRODUCT §15, C-99): archive closed shops whose 30 redeem days are over, daily at 03:45 UK time.
+  defineSchedule({
+    id: "shops-archive",
+    queue: "scheduled",
+    name: "shops-archive",
+    pattern: "45 3 * * *",
+    data: {},
+  }),
   // P1-17 (TESTING §10): data-integrity reconciliation, daily at 04:00 UK time (after the expiry sweep).
   defineSchedule({
     id: "integrity-check",

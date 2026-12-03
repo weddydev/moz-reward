@@ -35,6 +35,13 @@ export const SWEEPS = {
     maxRunSec: 5 * 60,
     audit: { entity: "shops", changes: ["transitioned", "reminded14", "reminded7", "reminded1"] },
   },
+  /** P2-12: daily at 03:45 UK time; at most 50 shops per run (their files, receipt rows, archive stamp). */
+  "shops-archive": {
+    everySec: 86_400,
+    graceSec: 2 * 3_600,
+    maxRunSec: 15 * 60,
+    audit: { entity: "shops", changes: ["archived", "failed"] },
+  },
   /** P1-17: daily at 04:00 UK time; read-only (it records issues, never changes business rows). */
   "integrity-check": {
     everySec: 86_400,

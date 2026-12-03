@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import type { MemberId } from "@/lib/brand";
 import { type DailyCounts, EMPTY_DAY } from "@/lib/dashboard/analytics";
 import { LONDON_TZ, londonMonthStart } from "@/lib/time";
-import type { ShopScope } from "@/server/authz/scope";
+import type { ShopReadScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { type Executor, transaction, withScope } from "./_base";
 import { ISSUED_TYPES } from "./dashboard";
@@ -39,7 +39,7 @@ const rowsOf = <T>(res: Iterable<T>): T[] => [...res];
 /** Visits, gold issued (earn + bonus − reversals) and rewards redeemed per UK day, from the ledger. */
 async function ledgerDaily(
   q: Executor,
-  scope: ShopScope,
+  scope: ShopReadScope,
   r: Range,
 ): Promise<{ day: string; visits: number; gold: number; redeemed: number }[]> {
   return rowsOf(
@@ -77,7 +77,7 @@ async function repeatVisitors(
 /** Members at `from`, and joins and leaves per UK day in the period (members who left since still joined). */
 async function memberCounts(
   q: Executor,
-  scope: ShopScope,
+  scope: ShopReadScope,
   r: Range,
 ): Promise<{ kind: "start" | "join" | "leave"; day: string | null; n: number }[]> {
   const from = sql`${r.from.toISOString()}::timestamptz`;
@@ -101,7 +101,7 @@ async function memberCounts(
 }
 
 /** Everything the page's charts and the CSV need for `[from, to)`, read in one scoped transaction. */
-export async function readAnalytics(scope: ShopScope, range: Range): Promise<AnalyticsRead> {
+export async function readAnalytics(scope: ShopReadScope, range: Range): Promise<AnalyticsRead> {
   return transaction(scope, async (tx) => {
     const ledger = await ledgerDaily(tx, scope, range);
     const repeat = await repeatVisitors(tx, range);
@@ -153,7 +153,7 @@ export const TOP_CUSTOMERS = 10;
  * the service only calls this for the shop's owner (P2-07, server check).
  */
 export async function readTopCustomers(
-  scope: ShopScope,
+  scope: ShopReadScope,
   range: Range,
   tx?: Transaction,
 ): Promise<TopCustomer[]> {

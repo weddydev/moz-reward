@@ -12,7 +12,7 @@ import {
   UserPlus,
   Zap,
 } from "lucide-react";
-import Link from "next/link";
+import { TransitionLink } from "@/components/motion";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
@@ -90,14 +90,14 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
         {/* Phones and tablets: the big Scan button of screen 15. From lg the shell's header carries it. The
             wrapper hides it: `.m-btn` (unlayered molten.css) sets `display` and beats `lg:hidden` (KI-91). */}
         <div className="sm:shrink-0 lg:hidden">
-          <Link
+          <TransitionLink
             href="/dashboard/scan"
             className={buttonClasses({ block: true, className: "sm:w-auto" })}
             data-testid="scan-member-qr"
           >
             <Icon icon={ScanLine} />
             Scan member QR
-          </Link>
+          </TransitionLink>
         </div>
       </header>
 
@@ -145,9 +145,12 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
           {rows.length > OVERVIEW_QUEUE_ROWS ? (
             <p className="text-small text-ink-2" data-testid="overview-queue-more">
               {rows.length - OVERVIEW_QUEUE_ROWS} more on{" "}
-              <Link href="/dashboard/requests" className="text-gold-deep font-semibold underline">
+              <TransitionLink
+                href="/dashboard/requests"
+                className="text-gold-deep font-semibold underline"
+              >
                 Requests
-              </Link>
+              </TransitionLink>
               .
             </p>
           ) : null}
@@ -255,13 +258,13 @@ function SectionHeader({
         </div>
       </div>
       {link ? (
-        <Link
+        <TransitionLink
           href={link.href}
           className="text-small text-gold-deep inline-flex min-h-11 items-center gap-1 font-semibold underline-offset-4 hover:underline"
         >
           {link.label}
           <Icon icon={ArrowRight} size={16} />
-        </Link>
+        </TransitionLink>
       ) : null}
     </div>
   );
@@ -291,12 +294,12 @@ function PlanNotice({ banner }: { banner: PlanBanner }): React.JSX.Element {
           <p className="text-small text-ink-2">{banner.text}</p>
         </div>
       </div>
-      <Link
+      <TransitionLink
         href="/dashboard/settings"
         className={buttonClasses({ variant: "orbit", size: 46, className: "sm:shrink-0" })}
       >
         View plan
-      </Link>
+      </TransitionLink>
     </div>
   );
 }

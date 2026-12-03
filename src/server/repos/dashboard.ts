@@ -2,7 +2,7 @@ import "server-only";
 import { and, gte, inArray, lt, sql } from "drizzle-orm";
 import type { DayTotals } from "@/lib/dashboard/kpis";
 import { LONDON_TZ } from "@/lib/time";
-import type { ShopScope } from "@/server/authz/scope";
+import type { ShopReadScope } from "@/server/authz/scope";
 import { memberships } from "@/server/db/schema/core";
 import { type LedgerType, ledgerEntries } from "@/server/db/schema/ledger";
 import { inShop, transaction, withScope } from "./_base";
@@ -29,7 +29,7 @@ export type { DayTotals };
  * twice: `shop_id = scope.shopId` in the query and RLS on both tables.
  */
 export async function readDailyTotals(
-  scope: ShopScope,
+  scope: ShopReadScope,
   range: { from: Date; to: Date },
 ): Promise<Map<string, DayTotals>> {
   return transaction(scope, async (tx) => {

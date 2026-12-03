@@ -1,14 +1,21 @@
+import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { PORTAL_ROUTES, type PortalRoute } from "@/features/portal/routes";
 import { defaultPortalPath, PORTAL_ROOT } from "@/features/portal/routes";
+import { newId } from "@/lib/id";
 import {
   ADMIN_SESSION_MAX_MS,
   type Principal,
   STAFF_SESSION_MAX_MS,
 } from "@/server/authz/policies";
 import { loadPrincipal } from "@/server/authz/principal";
+import { mintAdminScope } from "@/server/authz/scope";
+import { testOwnerDb as db } from "@/server/db/client";
+import { adminViewSessions, auditLogs, sessions } from "@/server/db/schema";
 import type * as EnvModule from "@/server/env";
+import { viewAsEntity } from "@/server/portal/decide";
 import { gateAdminRoute, gateCustomerRoute, gateShopRoute } from "@/server/portal/gate";
+import { openViewSession } from "@/server/repos/view-as";
 import { parseAdminAllowlist } from "@/server/security/admin-allowlist";
 import { type World, world } from "./harness";
 import { makeAdmin, makeUser } from "../fixtures/factories";
@@ -138,7 +145,36 @@ const COLUMNS: Column[] = [
     principal: (w) => ({ ...p(w, "admin_owner"), clientIp: "::ffff:203.0.113.9" }),
     list: "203.0.113.0/24",
   },
+  // P2-12: an admin owner/support with an open view of shop A (from this session). Shop pages open read-only on
+  // the view's shop, after the same admin checks (MFA, 2 h, allowlist); admin pages behave as without a view.
+  { name: "admin owner, viewing A", principal: (w) => p(w, "admin_owner_viewing") },
+  { name: "admin support, viewing A", principal: (w) => p(w, "admin_support_viewing") },
+  {
+    name: "admin owner, viewing A, no MFA",
+    principal: (w) => ({ ...p(w, "admin_owner_viewing"), mfaVerified: false }),
+  },
+  {
+    name: "admin owner, viewing A, stale (2 h)",
+    principal: (w) => ({
+      ...p(w, "admin_owner_viewing"),
+      sessionCreatedAt: hoursAgo(ADMIN_SESSION_MAX_MS),
+    }),
+  },
+  {
+    name: "admin owner, viewing A, off-list",
+    principal: (w) => ({ ...p(w, "admin_owner_viewing"), clientIp: "198.51.100.7" }),
+    list: "203.0.113.0/24",
+  },
 ];
+
+/** A viewing column behaves as its admin column everywhere but on shop pages (P2-12). */
+const VIEWING_BASE: Partial<Record<string, string>> = {
+  "admin owner, viewing A": "admin owner",
+  "admin support, viewing A": "admin support",
+  "admin owner, viewing A, no MFA": "admin owner, no MFA",
+  "admin owner, viewing A, stale (2 h)": "admin owner, stale (2 h)",
+  "admin owner, viewing A, off-list": "admin owner, off-list",
+};
 
 const SHOP_ROLE: Partial<Record<string, "staff" | "owner">> = {
   staff: "staff",
@@ -163,6 +199,15 @@ function expected(route: PortalRoute, col: string): Outcome["kind"] | `redirect 
     return col === "signed out" ? `redirect /sign-in?returnTo=${back}` : "allow";
   }
   if (col === "signed out") return `redirect /staff/sign-in?returnTo=${back}`;
+  const viewing = VIEWING_BASE[col];
+  if (viewing) {
+    if (route.portal !== "shop") return expected(route, viewing);
+    // Every shop page, owner-only ones too, once the admin checks pass; the view adds no role of its own.
+    if (viewing === "admin owner, no MFA") return "redirect /staff/security";
+    if (viewing === "admin owner, stale (2 h)") return `redirect /staff/sign-in?returnTo=${back}`;
+    if (viewing === "admin owner, off-list") return "forbidden";
+    return "allow";
+  }
   if (route.portal === "shop") {
     if (col === "owner, no MFA") return "redirect /staff/security";
     if (col === "staff, stale (12 h)") {
@@ -216,7 +261,7 @@ describe("[P0-12] authz: portal route matrix (C-01, C-24)", () => {
               expect(got.shopId).toBe(w.shopB.id);
             }
             if (
-              (col.name === "staff" || col.name === "owner") &&
+              (col.name === "staff" || col.name === "owner" || VIEWING_BASE[col.name]) &&
               got.kind === "allow" &&
               route.portal === "shop"
             ) {
@@ -234,5 +279,78 @@ describe("[P0-12] authz: portal route matrix (C-01, C-24)", () => {
     const p = await deactivatedAdmin();
     expect(p?.adminRole).toBeNull();
     expect(defaultPortalPath(p ?? { adminRole: null, shopRoles: [] })).toBe("/wallet");
+  });
+});
+
+describe("[P2-12] authz: shop pages under a view (C-120 page audit, expiry)", () => {
+  const shopRoutes = PORTAL_ROUTES.filter((r) => r.portal === "shop");
+  const pageRows = (userId: string) =>
+    db()
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "view_as.page"), eq(auditLogs.actorId, userId)));
+
+  it("every shop page gives a read-only view scope of shop A and writes one view_as.page row naming it", async () => {
+    const w = await world();
+    const viewer = p(w, "admin_support_viewing");
+    const before = (await pageRows(viewer.userId)).length;
+    for (const route of shopRoutes) {
+      const gate = await gateShopRoute(route.path, { principal: viewer });
+      expect(gate.scope).toMatchObject({
+        kind: "viewas",
+        shopId: w.shopA.id,
+        userId: viewer.userId,
+      });
+      expect(gate.viewAs?.shopId).toBe(w.shopA.id);
+    }
+    const rows = (await pageRows(viewer.userId)).slice(before);
+    expect(rows).toHaveLength(shopRoutes.length);
+    expect(rows.map((r) => r.entity).sort()).toEqual(
+      shopRoutes.map((r) => viewAsEntity(r.path)).sort(),
+    );
+    expect(rows.every((r) => r.entityId === w.shopA.id && r.actorRole === "admin:support")).toBe(
+      true,
+    );
+  });
+
+  it("an expired view is ended (expired, audited) and the admin goes back to the shop's admin page", async () => {
+    const w = await world();
+    const user = await makeUser();
+    await makeAdmin(user.id, "owner");
+    const [session] = await db()
+      .insert(sessions)
+      .values({
+        userId: user.id,
+        token: `t_${newId()}`,
+        expiresAt: new Date(Date.now() + 3_600_000),
+      })
+      .returning({ id: sessions.id, createdAt: sessions.createdAt });
+    if (!session) throw new Error("no session");
+    const view = await openViewSession(mintAdminScope({ userId: user.id, role: "owner" }), {
+      shopId: w.shopA.id,
+      authSessionId: session.id,
+    });
+    if (!view) throw new Error("no view");
+    await db()
+      .update(adminViewSessions)
+      .set({
+        startedAt: sql`now() - interval '31 minutes'`,
+        expiresAt: sql`now() - interval '1 minute'`,
+      })
+      .where(eq(adminViewSessions.id, view.id));
+    const principal = await loadPrincipal({
+      userId: user.id,
+      mfaVerified: true,
+      sessionCreatedAt: session.createdAt,
+      sessionId: session.id,
+    });
+    const got = await outcome(() => gateShopRoute("/dashboard", { principal }));
+    expect(got).toEqual({ kind: "redirect", to: `/admin/shops/${w.shopA.id}?view=ended` });
+    const [row] = await db()
+      .select()
+      .from(adminViewSessions)
+      .where(eq(adminViewSessions.id, view.id));
+    expect(row?.endReason).toBe("expired");
+    expect(await pageRows(user.id)).toHaveLength(0);
   });
 });

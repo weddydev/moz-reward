@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useNoPrefetch } from "@/components/ui/read-only";
 import { type Hero, setHero } from "@/lib/motion/hero-handoff";
 import { setNavIntent } from "@/lib/motion/nav-intent";
 import { NAV, type NavType, tabTransitionTypes } from "@/lib/motion/route-transitions";
@@ -16,6 +17,7 @@ type LinkProps = React.ComponentProps<typeof Link>;
  * what the card already shows) to the destination's loading state, so a card → page morph still forms when the
  * page commits its loading fallback first (`hero-handoff`). `wipe` plays the gold wipe (PD-08, `wipe-stage.ts`):
  * "open" on a Wallet card (the shop opens in a metal circle from the tap), "back" on the shop's back link.
+ * Inside a `NoPrefetchScope` (an admin's view as shop) it never prefetches.
  */
 export function TransitionLink({
   direction,
@@ -30,6 +32,8 @@ export function TransitionLink({
   hero?: Hero;
   wipe?: "open" | "back";
 }): React.JSX.Element {
+  // An admin's view as shop prefetches nothing: each page view is audited [17].
+  const noPrefetch = useNoPrefetch();
   const type: NavType | undefined = tab
     ? tabTransitionTypes(tab.from, tab.to)[0]
     : direction
@@ -40,6 +44,7 @@ export function TransitionLink({
   return (
     <Link
       {...props}
+      {...(noPrefetch ? { prefetch: false } : {})}
       onClick={(e) => {
         onClick?.(e);
         const plain = e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;

@@ -28,7 +28,13 @@ import { base32Decode, matchTotpStep, TOTP_PERIOD_SEC, TOTP_WINDOW } from "./tot
  * Redis unavailable → UNAVAILABLE (fail closed), as at sign-in.
  */
 
-export const STEP_UP_PURPOSES = ["customer-export", "staff-role", "shop-activate"] as const;
+export const STEP_UP_PURPOSES = [
+  "customer-export",
+  "staff-role",
+  "shop-activate",
+  "shop-close",
+  "credit-note",
+] as const;
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
 
 /** How long a grant lasts. */
@@ -56,12 +62,29 @@ export type ActivationStepUpTarget = {
   applicationId: string;
   purpose: "shop-activate";
 };
-export type StepUpTarget = ShopStepUpTarget | ActivationStepUpTarget;
+/** P2-12 [19]: an admin owner's closure of one shop (terminal), bound to that shop's id. */
+export type ShopCloseStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  shopId: string;
+  purpose: "shop-close";
+};
+/** P2-12 [15] (C-133): an admin owner/finance's credit note against one invoice, bound to that invoice's id. */
+export type CreditNoteStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  invoiceId: string;
+  purpose: "credit-note";
+};
+export type StepUpTarget =
+  ShopStepUpTarget | ActivationStepUpTarget | ShopCloseStepUpTarget | CreditNoteStepUpTarget;
+
+/** The one id a grant is bound to (each purpose names its own kind of id, so two kinds never share a key). */
+const targetId = (t: StepUpTarget): string =>
+  "shopId" in t ? t.shopId : "applicationId" in t ? t.applicationId : t.invoiceId;
 
 const grantKey = (t: StepUpTarget): string =>
-  limiterKey(
-    `stepup:${t.sessionId}:${t.userId}:${"shopId" in t ? t.shopId : t.applicationId}:${t.purpose}`,
-  );
+  limiterKey(`stepup:${t.sessionId}:${t.userId}:${targetId(t)}:${t.purpose}`);
 const usedStepKey = (userId: string, step: number): string =>
   limiterKey(`stepup-step:${userId}:${String(step)}`);
 

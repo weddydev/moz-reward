@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { MilestonePercent } from "@/lib/loyalty/programme";
-import type { ShopScope } from "@/server/authz/scope";
+import type { ShopScope, ShopReadScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import {
   ledgerEntries,
@@ -162,7 +162,7 @@ export type OwnStaffRow = {
 
 /** The caller's own staff row in the scoped shop, read live (deactivated or limit changed mid-session). */
 export async function readOwnStaffRow(
-  scope: ShopScope,
+  scope: ShopReadScope,
   tx: Transaction,
 ): Promise<OwnStaffRow | null> {
   const [row] = await withScope(
@@ -194,7 +194,7 @@ export async function readOwnName(scope: ShopScope, tx: Transaction): Promise<st
 
 /** The platform cap per award, by the database's own rule (`award_cap()`: invalid or missing = default). */
 export async function readAwardCap(
-  scope: ShopScope,
+  scope: ShopReadScope,
   tx: Transaction,
 ): Promise<{ pence: number; gold: number }> {
   const rows = await withScope(
@@ -587,7 +587,7 @@ export async function findTeamReceipt(
  * locks and decides.
  */
 export async function readApproveLimits(
-  scope: ShopScope,
+  scope: ShopReadScope,
 ): Promise<{ cap: { pence: number; gold: number }; limit: number | null }> {
   return transaction(scope, async (tx) => {
     const cap = await readAwardCap(scope, tx);

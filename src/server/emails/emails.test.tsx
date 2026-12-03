@@ -169,6 +169,28 @@ describe("[P2-11] mails an anonymous visitor can trigger carry none of their tex
   });
 });
 
+describe("[P2-12] shop status email", () => {
+  it("has a suspended, a restored and a closed variant; none carries an admin's reason", async () => {
+    const base = emailSamples(LOCAL)["shop-status-changed"];
+    const out = await Promise.all(
+      (["suspended", "restored", "closed"] as const).map((status) =>
+        renderEmail(
+          "shop-status-changed",
+          { ...base, status, redeemUntil: status === "closed" ? base.redeemUntil : null },
+          { appUrl: LOCAL },
+        ),
+      ),
+    );
+    expect(out.map((r) => r.subject)).toEqual([
+      "The Copper Kettle has been suspended on Moz Rewards",
+      "The Copper Kettle has been restored on Moz Rewards",
+      "The Copper Kettle has been closed on Moz Rewards",
+    ]);
+    expect(out[1]?.text).toContain("suspended time added back");
+    expect(out[2]?.text).toContain("1 Jan 2027");
+  });
+});
+
 describe("[P2-11] readable in dark-mode clients", () => {
   it("declares a light colour scheme and sets text colour with its own background", async () => {
     const r = await renderEmail("plan-reminder", emailSamples(LOCAL)["plan-reminder"], {

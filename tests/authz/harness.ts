@@ -5,15 +5,18 @@
  * The harness runs the action as each role with real DB-backed principals and asserts allow/deny.
  * `coverage.test.ts` fails if an exported action has no matrix entry.
  */
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { ShopId } from "@/lib/brand";
+import { newId } from "@/lib/id";
 import type { ActionResult } from "@/server/actionTemplate";
 import type { AdminRole, Principal } from "@/server/authz/policies";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
+import { mintAdminScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { shops } from "@/server/db/schema";
+import { adminViewSessions, sessions, shops } from "@/server/db/schema";
 import type { AppErrorCode } from "@/server/errors";
+import { openViewSession } from "@/server/repos/view-as";
 import { makeAdmin, makeShop, makeStaff, makeUser } from "../fixtures/factories";
 
 export const ROLES = [
@@ -30,8 +33,18 @@ export const ROLES = [
   "admin_moderator",
   "admin_finance",
   "admin_owner_no_mfa",
+  // P2-12 (C-120): an admin owner/support with an open read-only view of shop A, from a real session. A view
+  // changes nothing an action or route allows: each expects exactly what its admin role expects without one.
+  "admin_owner_viewing",
+  "admin_support_viewing",
 ] as const;
 export type Role = (typeof ROLES)[number];
+
+/** The role a viewing column must behave as (P2-12: actions and routes read memberships, never the view). */
+export const VIEWING_AS: Partial<Record<Role, Role>> = {
+  admin_owner_viewing: "admin_owner",
+  admin_support_viewing: "admin_support",
+};
 
 export type World = {
   /** The shop the action targets ("own shop"). */
@@ -78,6 +91,44 @@ async function principalFor(userId: string, mfaVerified = true) {
   return loadPrincipal({ userId, mfaVerified, sessionCreatedAt: new Date() });
 }
 
+/**
+ * A viewing admin's principal: a fresh session row and an open view of `shopId` from it (P2-12). Called again when
+ * an earlier case (a sign-out or revoke action) ended the view, so every viewing case really runs under a view.
+ */
+async function viewingPrincipal(userId: string, role: "owner" | "support", shopId: string) {
+  const [session] = await db()
+    .insert(sessions)
+    .values({ userId, token: `authz_${newId()}`, expiresAt: new Date(Date.now() + 3_600_000) })
+    .returning({ id: sessions.id, createdAt: sessions.createdAt });
+  if (!session) throw new Error("harness: no session");
+  const view = await openViewSession(mintAdminScope({ userId, role }), {
+    shopId,
+    authSessionId: session.id,
+  });
+  if (!view) throw new Error("harness: no view");
+  return loadPrincipal({
+    userId,
+    mfaVerified: true,
+    sessionCreatedAt: session.createdAt,
+    sessionId: session.id,
+  });
+}
+
+/** Re-opens a viewing column's view when an earlier case ended it (its session deleted, or replaced). */
+async function ensureViewing(w: World, role: Role): Promise<void> {
+  const p = w.principals[role];
+  if (!VIEWING_AS[role] || !p?.sessionId || !p.adminRole) return;
+  const [open] = await db()
+    .select({ id: adminViewSessions.id })
+    .from(adminViewSessions)
+    .where(
+      and(eq(adminViewSessions.authSessionId, p.sessionId), isNull(adminViewSessions.endedAt)),
+    );
+  if (open) return;
+  const viewRole = p.adminRole === "owner" ? "owner" : "support";
+  w.principals[role] = await viewingPrincipal(p.userId, viewRole, w.shopA.id);
+}
+
 async function buildWorld(): Promise<World> {
   const [shopA, shopB] = await Promise.all([
     makeShop({ name: "Authz A" }),
@@ -104,6 +155,9 @@ async function buildWorld(): Promise<World> {
     admins[role] = await user();
     await makeAdmin(admins[role], role);
   }
+  const viewers = { owner: await user(), support: await user() };
+  await makeAdmin(viewers.owner, "owner");
+  await makeAdmin(viewers.support, "support");
 
   return {
     shopA,
@@ -122,6 +176,8 @@ async function buildWorld(): Promise<World> {
       admin_moderator: await principalFor(admins.moderator!),
       admin_finance: await principalFor(admins.finance!),
       admin_owner_no_mfa: await principalFor(admins.owner!, false),
+      admin_owner_viewing: await viewingPrincipal(viewers.owner, "owner", shopA.id),
+      admin_support_viewing: await viewingPrincipal(viewers.support, "support", shopA.id),
     },
   };
 }
@@ -151,9 +207,10 @@ export function authzMatrix(
 ) {
   describe(`[P0-07] authz: ${actionName}`, () => {
     for (const role of ROLES) {
-      const expected = spec.allow.includes(role) ? "allow" : "deny";
+      const expected = spec.allow.includes(VIEWING_AS[role] ?? role) ? "allow" : "deny";
       it(`${role} → ${expected}`, async () => {
         const w = await world();
+        await ensureViewing(w, role);
         const result = await runAsPrincipal(w.principals[role], () => spec.run(w));
         expect(matrixVerdict(expected, result, spec.allowCodes), JSON.stringify(result)).toBeNull();
       });

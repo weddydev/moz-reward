@@ -1,6 +1,6 @@
 import "server-only";
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
-import type { AuthScope, ShopScope, SystemScope } from "@/server/authz/scope";
+import type { AuthScope, ShopScope, SystemScope, ShopReadScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import {
   accounts,
@@ -65,7 +65,7 @@ const SEVEN_DAYS = sql`now() + interval '7 days'`;
 
 // ── Owner side (shop scope) ─────────────────────────────────────────────────────────────────────────────────
 
-export async function readTeam(scope: ShopScope, tx?: Transaction): Promise<TeamMember[]> {
+export async function readTeam(scope: ShopReadScope, tx?: Transaction): Promise<TeamMember[]> {
   const rows = await withScope(
     scope,
     (q) =>
@@ -96,7 +96,10 @@ export async function readTeam(scope: ShopScope, tx?: Transaction): Promise<Team
 }
 
 /** The shop's invites still open (not accepted or revoked), newest first, expired ones included. */
-export async function readOpenInvites(scope: ShopScope, tx?: Transaction): Promise<InviteRecord[]> {
+export async function readOpenInvites(
+  scope: ShopReadScope,
+  tx?: Transaction,
+): Promise<InviteRecord[]> {
   return withScope(
     scope,
     (q) =>

@@ -29,10 +29,28 @@ import type { AdminAllowlist } from "@/server/security/admin-allowlist";
  */
 export type RouteGateDecision =
   | { kind: "allow"; principal: Principal | null }
-  | { kind: "allow"; principal: Principal; shopId: string; role: ShopRouteRole }
+  | {
+      kind: "allow";
+      principal: Principal;
+      shopId: string;
+      role: ShopRouteRole;
+      /** An admin owner/support viewing this shop read-only (P2-12): the shop came from their view row. */
+      viewAs?: true;
+    }
   | { kind: "allow"; principal: Principal; role: AdminRouteRole }
   | { kind: "redirect"; to: string }
+  /** The admin's view of `shopId` ran out (30 minutes): the gate ends it, audited, and goes back to the shop. */
+  | { kind: "view-ended"; shopId: string }
   | { kind: "forbidden" };
+
+/** Admin roles that may view a shop as admin (P2-12 plan §1). */
+export const VIEW_AS_ROLES = ["owner", "support"] as const;
+
+/** What a view-as page shows, for its audit row (P2-12 plan §3 [12]): `/dashboard/customers/…` → `customers`. */
+export function viewAsEntity(path: string): string {
+  const [, , section] = path.split("/");
+  return section && /^[a-z-]{1,40}$/.test(section) ? section : "dashboard";
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -80,6 +98,11 @@ export function decideRouteGate(input: {
   shopCookie: string | undefined;
   now: Date;
   allowlist: AdminAllowlist | null;
+  /**
+   * The admin's open view of a shop, from this auth session (P2-12 step C), or null. Looked up only for an admin
+   * with no shop membership; the shop id comes from that row alone, never the active-shop cookie [3].
+   */
+  viewAs?: { shopId: string; expired: boolean } | null;
 }): RouteGateDecision {
   const { route, principal: p, now } = input;
   switch (route.portal) {
@@ -89,6 +112,20 @@ export function decideRouteGate(input: {
       return { kind: "allow", principal: p };
     case "shop": {
       if (!p) return { kind: "redirect", to: signIn("/staff/sign-in", returnPathOf(route)) };
+      if (input.viewAs && p.shopRoles.length === 0) {
+        // Every request re-checks the admin (allowlist, MFA, 2 h cap, role) before the view counts [3].
+        const a = decideAdminRole(p, VIEW_AS_ROLES, now, input.allowlist);
+        if (!a.ok) return fromDenied(a, returnPathOf(route));
+        if (input.viewAs.expired) return { kind: "view-ended", shopId: input.viewAs.shopId };
+        // Read-only owner view: every dashboard page, no action (actions check memberships only).
+        return {
+          kind: "allow",
+          principal: p,
+          shopId: input.viewAs.shopId,
+          role: "owner",
+          viewAs: true,
+        };
+      }
       const shopId = pickActiveShop(p.shopRoles, input.shopCookie);
       if (shopId === null) return { kind: "forbidden" };
       const d = decideShopRole(p, shopId, route.roles, now);

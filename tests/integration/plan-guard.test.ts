@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ShopId } from "@/lib/brand";
 import { newId } from "@/lib/id";
 import { addDays, londonDate } from "@/lib/time";
-import { mintShopScope, type ShopScope } from "@/server/authz/scope";
+import { mintShopScope, mintViewAsScope, type ShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import type { shops } from "@/server/db/schema";
 import { plans } from "@/server/db/schema";
@@ -12,6 +12,7 @@ import { transaction } from "@/server/repos/_base";
 import { findActiveShopName } from "@/server/repos/shops";
 import { saveMemberNote } from "@/server/services/customers";
 import { saveProgramme } from "@/server/services/loyalty-programme";
+import { readPlanView } from "@/server/services/plan-guard";
 import { requestTagReplacement } from "@/server/services/shop-kit";
 import {
   removeGalleryPhoto,
@@ -264,5 +265,20 @@ describe("[P2-10] restricted mode is enforced server-side (PRODUCT §15)", () =>
       const shop = await makeShop({ status });
       expect(await findActiveShopName(shop.shopCode), status).toBeNull();
     }
+  });
+});
+
+describe("[P2-12] an admin viewing as the shop gets no plan view (support may not read plans; DECISIONS P2-12 rebase)", () => {
+  it("[P2-12] readPlanView returns null for a view-as scope and the shop's plan for its owner", async () => {
+    const t = await shopWith({ expiresIn: -10, status: "restricted" });
+    expect((await readPlanView(t.owner))?.status).toBe("restricted");
+    const admin = await makeUser({ name: "Sam Support" });
+    const view = mintViewAsScope({
+      userId: admin.id,
+      adminRole: "support",
+      shopId: t.shopId,
+      viewSessionId: newId(),
+    });
+    expect(await readPlanView(view)).toBeNull();
   });
 });

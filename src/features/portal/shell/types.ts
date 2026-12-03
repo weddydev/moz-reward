@@ -20,4 +20,6 @@ export type ShellProps = {
   counts: Readonly<Record<string, number>>;
   /** Where a nav item leads instead of its path while it shows a count (P2-02: Requests → the Awaiting owner tab). */
   targets?: Readonly<Record<string, string>>;
+  /** An admin viewing this shop read-only (P2-12): the shell shows the view banner and nothing that writes. */
+  viewAs?: { shopName: string; endsAt: string };
 };

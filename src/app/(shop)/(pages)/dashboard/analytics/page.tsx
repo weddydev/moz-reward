@@ -10,7 +10,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import Link from "next/link";
+import { TransitionLink } from "@/components/motion";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Card } from "@/components/ui/Card";
@@ -24,7 +24,11 @@ import { formatMemberId } from "@/lib/code-format";
 import { parseRange } from "@/lib/dashboard/analytics";
 import { gateShopRoute } from "@/server/portal/gate";
 import type { TopCustomer } from "@/server/repos/analytics";
-import { loadAnalytics, loadTopCustomers } from "@/server/services/analytics";
+import {
+  loadAnalytics,
+  loadTopCustomers,
+  loadTopCustomersInView,
+} from "@/server/services/analytics";
 import type { LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -57,7 +61,11 @@ export default async function ShopAnalyticsPage({
   const now = new Date();
   const [report, top] = await Promise.all([
     loadAnalytics(scope, range, now),
-    role === "owner" ? loadTopCustomers(shopId, range, now) : Promise.resolve(null),
+    role !== "owner"
+      ? Promise.resolve(null)
+      : scope.kind === "viewas"
+        ? loadTopCustomersInView(scope, range, now)
+        : loadTopCustomers(shopId, range, now),
   ]);
   const view = analyticsView(report, range);
 
@@ -319,12 +327,12 @@ function TopCustomers({ rows, range }: { rows: TopCustomer[]; range: number }): 
                       {r.erased ? (
                         <span className="text-body text-ink-2">Former member</span>
                       ) : (
-                        <Link
+                        <TransitionLink
                           href={`/dashboard/customers/${r.membershipId}`}
                           className="text-body font-semibold [overflow-wrap:anywhere] underline-offset-4 hover:underline"
                         >
                           {r.name ?? "Member"}
-                        </Link>
+                        </TransitionLink>
                       )}
                       <span className="text-caption text-ink-2 flex flex-wrap items-center gap-2">
                         {r.memberId ? (

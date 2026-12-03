@@ -4,6 +4,8 @@ import {
   bootPools,
   DANGEROUS_BUILTIN_ROLES,
   type DataRole,
+  DEFINER_OWNER_LOGIN_PROBLEM,
+  DEFINER_OWNERS,
   databaseRoleFacts,
   databaseRoleProblem,
 } from "@/server/boot";
@@ -115,7 +117,7 @@ describe("[P0-19] boot refuses the database owner role, its members and BYPASSRL
       await owner.unsafe(`ALTER ROLE moz_rls LOGIN`);
       try {
         expect(databaseRoleProblem(await databaseRoleFacts(client), false, "moz_app")).toMatch(
-          /moz_rls, moz_partitions, moz_forfeit, moz_rls_phone or moz_invite can log in/,
+          DEFINER_OWNER_LOGIN_PROBLEM,
         );
       } finally {
         await owner.unsafe(`ALTER ROLE moz_rls NOLOGIN`);
@@ -131,7 +133,7 @@ describe("[P0-19] boot refuses the database owner role, its members and BYPASSRL
       await owner.unsafe(`ALTER ROLE moz_rls_phone LOGIN`);
       try {
         expect(databaseRoleProblem(await databaseRoleFacts(client), false, "moz_app")).toMatch(
-          /moz_rls, moz_partitions, moz_forfeit, moz_rls_phone or moz_invite can log in/,
+          DEFINER_OWNER_LOGIN_PROBLEM,
         );
       } finally {
         await owner.unsafe(`ALTER ROLE moz_rls_phone NOLOGIN`);
@@ -147,11 +149,32 @@ describe("[P0-19] boot refuses the database owner role, its members and BYPASSRL
       await owner.unsafe(`ALTER ROLE moz_partitions LOGIN`);
       try {
         expect(databaseRoleProblem(await databaseRoleFacts(client), false, "moz_app")).toMatch(
-          /moz_rls, moz_partitions, moz_forfeit, moz_rls_phone or moz_invite can log in/,
+          DEFINER_OWNER_LOGIN_PROBLEM,
         );
       } finally {
         await owner.unsafe(`ALTER ROLE moz_partitions NOLOGIN`);
       }
+    } finally {
+      await client.end();
+    }
+  });
+
+  it("[P2-12] C-32: refuses to start while any definer owner can log in (incl. moz_reward_pause, moz_viewas_end)", async () => {
+    expect(DEFINER_OWNERS).toEqual(expect.arrayContaining(["moz_reward_pause", "moz_viewas_end"]));
+    const client = postgres(process.env.DATABASE_URL ?? "", { max: 1, onnotice: () => {} });
+    try {
+      for (const role of DEFINER_OWNERS) {
+        await owner.unsafe(`ALTER ROLE ${role} LOGIN`);
+        try {
+          expect(
+            databaseRoleProblem(await databaseRoleFacts(client), false, "moz_app"),
+            role,
+          ).toContain(DEFINER_OWNER_LOGIN_PROBLEM);
+        } finally {
+          await owner.unsafe(`ALTER ROLE ${role} NOLOGIN`);
+        }
+      }
+      expect(databaseRoleProblem(await databaseRoleFacts(client), false, "moz_app")).toBeNull();
     } finally {
       await client.end();
     }

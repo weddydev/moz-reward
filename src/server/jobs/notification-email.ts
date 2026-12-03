@@ -25,6 +25,16 @@ const BUILD = {
     if (!shopName) return null;
     return { shopName, expiresOn: p.expiresOn, daysBefore: p.daysBefore };
   },
+  shop_status_changed: async (p: NotificationPayload<"shop_status_changed">) => {
+    const shopName = await shopNameForEmail(SCOPE, p.shopId);
+    if (!shopName) return null;
+    return {
+      shopName,
+      status: p.status,
+      effectiveOn: p.effectiveOn,
+      redeemUntil: p.redeemUntil,
+    };
+  },
 } satisfies Partial<Record<NotificationType, (payload: never) => Promise<unknown>>>;
 
 export type NotificationEmailResult =

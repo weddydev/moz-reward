@@ -14,6 +14,7 @@ import {
 } from "@/server/repos/scan-awards";
 import { type MemberQrKeys, memberQrKeys, verifyMemberQr } from "@/server/security/member-qr";
 import { type ApproveResult, approveRequest, NOT_ON_TEAM, SELF_AWARD } from "./approvals";
+import { assertPlanAllows } from "./plan-guard";
 
 /**
  * Member-QR scan awards (P2-02, PRODUCT §5 "Member QR scan"): staff scan a customer's member QR, or type the member
@@ -73,6 +74,8 @@ export async function scanAward(
   // Live team row first: a deactivated team member should hear why, not "not a member".
   const team = await readOwnStaffRow(scope, tx);
   if (!team?.active) throw new AppError("FORBIDDEN", NOT_ON_TEAM);
+  // C-144: a suspended or closed shop awards nothing; say so before a request is written (RLS refuses it too).
+  await assertPlanAllows(scope, tx, "approve");
 
   const recorded = await scanByKey(scope, input.idempotencyKey, tx);
   if (recorded) return { outcome: "already_recorded", requestId: recorded };

@@ -414,6 +414,34 @@
       "when": 1796289302064,
       "tag": "0058_p2_b_renewal_request_id",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796313422075,
+      "tag": "0059_p2_12_shop_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796313430450,
+      "tag": "0060_p2_12_view_as",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796313435811,
+      "tag": "0061_p2_12_restore_plan",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796313440857,
+      "tag": "0062_p2_12_credit_notes",
+      "breakpoints": true
     }
   ]
 }

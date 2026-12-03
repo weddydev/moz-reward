@@ -116,6 +116,12 @@ export const JOBS = {
     publish: defineJob(PUBLISH, { runAs: "tenant" }),
     "publish-system": defineJob(PUBLISH),
     /** C-58: one in-app notice per current member after a programme save that changes rewards/milestones. */
+    /**
+     * P2-12: the closure notice to each current member of a shop an admin owner closed, in bounded pages (deduped
+     * `shop-closing:<shop>`, so a retry sends nothing twice). Runs as the closing admin (RLS
+     * `notifications_admin_shop_notice`).
+     */
+    "shop-closing": defineJob(z.object({ shopId: z.uuid() }).strict(), { runAs: "tenant" }),
     "loyalty-change-notice": defineJob(
       z
         .object({ shopId: z.uuid(), version: z.number().int().min(1), savedAt: z.iso.datetime() })
@@ -186,6 +192,8 @@ export const JOBS = {
     kit: defineJob(KIT_PDF, { runAs: "tenant" }),
     /** P2-09: an invoice's PDF into the private bucket (written by the activation or renewal that issued it). */
     invoice: defineJob(z.object({ invoiceId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /** P2-12 (C-133): a credit note's PDF into the private bucket (written by the issue, or a download that found none). */
+    "credit-note": defineJob(z.object({ creditNoteId: z.uuid() }).strict(), { runAs: "tenant" }),
   },
   "share-cards": {},
   fraud: {
@@ -218,6 +226,11 @@ export const JOBS = {
      * deletes the files of released, never-used and past-retention images (receipt photos after 12 months).
      */
     "uploads-sweep": defineJob(z.object({}).strict()),
+    /**
+     * P2-12 (PRODUCT §15, C-99): daily, archives closed shops 30 days after closing (files, then receipt rows,
+     * then the `archived_at` stamp).
+     */
+    "shops-archive": defineJob(z.object({}).strict()),
     /**
      * P1-17: an admin owner's on-demand run. Queued with the admin's scope (a request never holds a SystemScope);
      * the worker checks that scope again, then runs the same reconciliation as the nightly job.

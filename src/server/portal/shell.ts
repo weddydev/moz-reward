@@ -37,10 +37,11 @@ async function memberShops(principal: Principal): Promise<ShopSummary[]> {
  */
 async function navCounts(
   portal: Portal,
-  gate: { principal: Principal | null; shopId?: string; role?: string },
+  gate: { principal: Principal | null; shopId?: string; role?: string; viewAs?: unknown },
 ): Promise<Record<string, number>> {
   const { principal, shopId } = gate;
-  if (portal !== "shop" || gate.role !== "owner" || !principal || !shopId) return {};
+  // An admin's read-only view shows no counts (the shell reads no shop data under a view, P2-12 [17]).
+  if (portal !== "shop" || gate.role !== "owner" || !principal || !shopId || gate.viewAs) return {};
   try {
     const scope = await requireShopRole(shopId, ["owner"], principal);
     const n = await countAwaitingOwner(scope, {
@@ -58,7 +59,12 @@ async function navCounts(
 
 export async function shellChrome(
   portal: Portal,
-  gate: { principal: Principal | null; shopId?: string; role?: string },
+  gate: {
+    principal: Principal | null;
+    shopId?: string;
+    role?: string;
+    viewAs?: { shopName: string; expiresAt: Date };
+  },
 ): Promise<ShellProps> {
   const { principal } = gate;
   const [shops, counts] = await Promise.all([
@@ -77,5 +83,8 @@ export async function shellChrome(
       : {},
     activeShopId: gate.shopId ?? null,
     role: portal === "customer" ? null : (gate.role ?? null),
+    ...(gate.viewAs
+      ? { viewAs: { shopName: gate.viewAs.shopName, endsAt: gate.viewAs.expiresAt.toISOString() } }
+      : {}),
   };
 }

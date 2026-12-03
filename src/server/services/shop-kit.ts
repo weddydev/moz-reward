@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { KIT_FILENAMES, KIT_KINDS, type KitFileState, type KitKind } from "@/lib/kit";
 import { londonDate } from "@/lib/time";
-import { publicScope, type ShopScope } from "@/server/authz/scope";
+import { publicScope, type ShopScope, type ShopReadScope } from "@/server/authz/scope";
 import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
 import { presignKitDownload, privateStorage } from "@/server/integrations/storage";
@@ -69,7 +69,7 @@ export function kitFileKey(shop: KitShop, kind: KitKind, appUrl = env().APP_URL)
   return `kits/${shop.id}/${kind}-${hash}.pdf`;
 }
 
-async function requireShop(scope: ShopScope): Promise<KitShop> {
+async function requireShop(scope: ShopReadScope): Promise<KitShop> {
   const shop = await readKitShop(scope);
   if (!shop) throw new AppError("NOT_FOUND");
   return shop;
@@ -104,7 +104,7 @@ export type KitPage = {
   canRequestReplacement: boolean;
 };
 
-export async function readKitPage(scope: ShopScope): Promise<KitPage> {
+export async function readKitPage(scope: ShopReadScope): Promise<KitPage> {
   const shop = await requireShop(scope);
   const [files, tags] = await Promise.all([filesOf(shop), readShopTags(scope)]);
   return {
@@ -113,7 +113,7 @@ export async function readKitPage(scope: ShopScope): Promise<KitPage> {
     nfcUrl: shopEntryUrl(shop.shopCode, "nfc"),
     files,
     tags,
-    canRequestReplacement: scope.role === "owner",
+    canRequestReplacement: scope.kind === "shop" && scope.role === "owner",
   };
 }
 

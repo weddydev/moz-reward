@@ -190,7 +190,9 @@ export const invoiceIssued = defineEmailTemplate({
   ),
 });
 
-/** PRODUCT §15 state matrix / P2-12: an admin suspended or closed the shop. */
+/** PRODUCT §15 state matrix / P2-12: an admin suspended, restored or closed the shop. */
+const STATUS_WORD = { suspended: "suspended", restored: "restored", closed: "closed" } as const;
+
 export const shopStatusChanged = defineEmailTemplate({
   kind: "transactional",
   budget: "shop_account",
@@ -198,22 +200,26 @@ export const shopStatusChanged = defineEmailTemplate({
   props: z
     .object({
       shopName: name,
-      status: z.enum(["suspended", "closed"]),
+      status: z.enum(["suspended", "restored", "closed"]),
       effectiveOn: z.coerce.date(),
       /** Closed: customers can still redeem until this date (PRODUCT §15: 30 days). */
       redeemUntil: z.coerce.date().nullable(),
     })
     .strict(),
   subject: (p) =>
-    fitSubject(
-      (n) => `${n} has been ${p.status === "suspended" ? "suspended" : "closed"} on Moz Rewards`,
-      p.shopName,
-    ),
+    fitSubject((n) => `${n} has been ${STATUS_WORD[p.status]} on Moz Rewards`, p.shopName),
   preview: (p) =>
     p.status === "suspended"
       ? "Customers can't collect or redeem gold until it's restored."
-      : "Your customers have been told.",
-  heading: (p) => (p.status === "suspended" ? "Your shop is suspended" : "Your shop is closed"),
+      : p.status === "restored"
+        ? "Customers can collect and redeem gold again."
+        : "Your customers have been told.",
+  heading: (p) =>
+    p.status === "suspended"
+      ? "Your shop is suspended"
+      : p.status === "restored"
+        ? "Your shop is back on Moz Rewards"
+        : "Your shop is closed",
   reason: "This is a notice about your shop's Moz Rewards account.",
   Content: (p) =>
     p.status === "suspended" ? (
@@ -224,6 +230,15 @@ export const shopStatusChanged = defineEmailTemplate({
           this notice only. Your customers keep their gold.
         </Para>
         <Para small>To talk to us about it, reply to this email.</Para>
+      </>
+    ) : p.status === "restored" ? (
+      <>
+        <Para>
+          {p.shopName} was restored on Moz Rewards on {formatDate(p.effectiveOn)}. Your dashboard is
+          open again, and customers can collect and redeem gold as before. Rewards that were still
+          valid when the shop was suspended have had the suspended time added back.
+        </Para>
+        <Para small>If you have any questions, reply to this email.</Para>
       </>
     ) : (
       <>

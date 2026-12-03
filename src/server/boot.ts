@@ -95,29 +95,34 @@ export function redisPairProblem(queue: RedisFacts, cache: RedisFacts): string |
 }
 
 /**
- * The data roles of drizzle/0009–0010 and 0027. A login is a member of exactly one of the first three, never of
- * the NOLOGIN owners moz_rls (definer helpers), moz_partitions (notifications partitions, P1-10),
- * moz_forfeit (the rejoin forfeit, P1-13), moz_rls_phone (phone search and reveal, P2-03) or moz_invite (team definers, P2-04).
+ * The NOLOGIN owners of the SECURITY DEFINER functions: moz_rls (definer helpers), moz_partitions (notifications
+ * partitions, P1-10), moz_forfeit (the rejoin forfeit, P1-13), moz_rls_phone (phone search and reveal, P2-03),
+ * moz_invite (team definers, P2-04), moz_reward_pause (the C-109 reward restore, P2-12) and moz_viewas_end (the
+ * view-as sign-out cleanup, P2-12). They must stay NOLOGIN (C-32), and no login may be a member of one.
+ * `infra/backup/checks.sql` "definer-functions" pins which function each may own.
  */
-export const DATA_ROLES = [
-  "moz_app",
-  "moz_auth",
-  "moz_worker",
+export const DEFINER_OWNERS = [
   "moz_rls",
   "moz_partitions",
   "moz_forfeit",
   "moz_rls_phone",
   "moz_invite",
+  "moz_reward_pause",
+  "moz_viewas_end",
 ] as const;
+export type DefinerOwner = (typeof DEFINER_OWNERS)[number];
+
+/** The data roles of drizzle/0009–0010 and 0027: a login is a member of exactly one of the first three. */
+export const DATA_ROLES = ["moz_app", "moz_auth", "moz_worker", ...DEFINER_OWNERS] as const;
 export type DataRole = (typeof DATA_ROLES)[number];
+
+/** The boot refusal when a definer owner can log in (C-32). */
+export const DEFINER_OWNER_LOGIN_PROBLEM = `is in a cluster where ${DEFINER_OWNERS.slice(0, -1).join(", ")} or ${DEFINER_OWNERS.at(-1)} can log in (must be NOLOGIN, C-32)`;
 
 /** Each pool a process opens, the variable it comes from, its role, and whether that role must bypass RLS. */
 export function bootPools(kind: DbProcess): {
   env: "DATABASE_URL" | "DATABASE_URL_AUTH" | "DATABASE_URL_WORKER";
-  role: Exclude<
-    DataRole,
-    "moz_rls" | "moz_partitions" | "moz_forfeit" | "moz_rls_phone" | "moz_invite"
-  >;
+  role: Exclude<DataRole, DefinerOwner>;
   bypassRls: boolean;
 }[] {
   if (kind === "test") return bootPools("web").concat(bootPools("worker").slice(1));
@@ -146,8 +151,7 @@ export type RoleFacts = {
   /** DANGEROUS_BUILTIN_ROLES this login is a member of. */
   builtinMemberOf: string[];
   /**
-   * moz_rls / moz_partitions / moz_forfeit / moz_rls_phone / moz_invite own the SECURITY DEFINER functions (0010, 0027, 0031,
-   * 0040) and must stay NOLOGIN (C-32).
+   * A DEFINER_OWNERS role (the SECURITY DEFINER functions' owners) can log in; they must stay NOLOGIN (C-32).
    */
   rlsHelperCanLogin: boolean;
 };
@@ -187,7 +191,7 @@ export async function databaseRoleFacts(sql: postgres.Sql): Promise<RoleFacts | 
                    AND pg_has_role(current_user, b.oid, 'MEMBER')
                  ORDER BY b.rolname) AS "builtinMemberOf",
            EXISTS (SELECT 1 FROM pg_roles h
-                   WHERE h.rolname IN ('moz_rls', 'moz_partitions', 'moz_forfeit', 'moz_rls_phone', 'moz_invite') AND h.rolcanlogin)
+                   WHERE h.rolname = ANY(${DEFINER_OWNERS}) AND h.rolcanlogin)
              AS "rlsHelperCanLogin"
     FROM pg_roles r WHERE r.rolname = current_user`;
   return row ?? null;
@@ -227,9 +231,7 @@ export function databaseRoleProblem(
     row.createDb ? "can create databases" : null,
     row.replication ? "can replicate" : null,
     ...row.builtinMemberOf.map((b) => `is a member of ${b}`),
-    row.rlsHelperCanLogin
-      ? "is in a cluster where moz_rls, moz_partitions, moz_forfeit, moz_rls_phone or moz_invite can log in (must be NOLOGIN, C-32)"
-      : null,
+    row.rlsHelperCanLogin ? DEFINER_OWNER_LOGIN_PROBLEM : null,
   ].filter((r): r is string => r !== null);
   return reasons.length > 0 ? `the role ${row.name} ${reasons.join(", ")}` : null;
 }

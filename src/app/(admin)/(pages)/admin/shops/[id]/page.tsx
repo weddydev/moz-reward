@@ -1,0 +1,303 @@
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Badge } from "@/components/ui/Badge";
+import { Card } from "@/components/ui/Card";
+import { Icon } from "@/components/ui/Icon";
+import { KpiCard } from "@/components/ui/KpiCard";
+import { poundsText } from "@/features/admin/billing-view";
+import { ShopActions } from "@/features/admin/shops/ShopActions";
+import { SHOP_STATUS } from "@/features/admin/shops/view";
+import { formatDay } from "@/lib/billing";
+import { formatDate } from "@/lib/format-date";
+import { adminShopActionProblem, closureRedeemUntil } from "@/lib/shop-admin";
+import { isAppError } from "@/server/errors";
+import { gateAdminRoute } from "@/server/portal/gate";
+import {
+  type AdminShopDetail,
+  readAdminShopDetail,
+  SHOP_CLOSERS,
+  SHOP_KPI_DAYS,
+} from "@/server/services/admin-shops";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Shop" };
+export const dynamic = "force-dynamic";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NUMBER = new Intl.NumberFormat("en-GB");
+const METHOD: Readonly<Record<string, string>> = {
+  bank_transfer: "Bank transfer",
+  card: "Card",
+  cash: "Cash",
+  other: "Other",
+};
+
+async function load(
+  scope: Parameters<typeof readAdminShopDetail>[0],
+  id: string,
+): Promise<AdminShopDetail> {
+  try {
+    return await readAdminShopDetail(scope, id.toLowerCase());
+  } catch (err) {
+    if (isAppError(err) && err.code === "NOT_FOUND") notFound();
+    throw err;
+  }
+}
+
+function Section({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <section aria-labelledby={id} data-testid={id}>
+      <Card className="flex flex-col gap-3 p-5">
+        <h2 id={id} className="text-h3">
+          {title}
+        </h2>
+        {children}
+      </Card>
+    </section>
+  );
+}
+
+/**
+ * One shop's admin page (P2-12, PRODUCT §16; plan §4): profile, KPIs over 30 days, team (names, roles, 2FA),
+ * suspension history, and for the admin owner the plan, payments and invoices. The actions panel offers only what
+ * the shop's status and the admin's role allow. Readers: admin owner and support; each view is audited. An unknown
+ * or malformed id is the 404 page.
+ */
+export default async function AdminShopPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<React.JSX.Element> {
+  const { scope, role, principal } = await gateAdminRoute("/admin/shops/[id]");
+  const { id } = await params;
+  if (!UUID.test(id)) notFound();
+  const page = await load(scope, id);
+  const p = page.profile;
+  const name = p.tradingName ?? p.name;
+  const status = SHOP_STATUS[p.status];
+  const archived = p.archivedAt !== null;
+  const allowed = (action: "suspend" | "restore" | "close"): boolean =>
+    !archived && adminShopActionProblem(action, p.status) === null;
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
+      <Link
+        href="/admin/shops"
+        className="text-small inline-flex items-center gap-1 self-start font-semibold underline-offset-2 hover:underline"
+      >
+        <Icon icon={ArrowLeft} size={16} />
+        Shops
+      </Link>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h1 className="text-h1 min-w-0 [overflow-wrap:anywhere]">{name}</h1>
+        <Badge tone={status.tone} className="shrink-0">
+          <span data-testid="shop-status">{archived ? "Archived" : status.label}</span>
+        </Badge>
+        <span className="text-ink-2 font-mono">{p.shopCode}</span>
+      </div>
+      {p.status === "closed" && p.closedAt ? (
+        <p className="text-body text-ink-2" data-testid="shop-closed-note">
+          Closed on {formatDate(p.closedAt)}.{" "}
+          {archived
+            ? "Its records were archived."
+            : `Members can redeem rewards until ${formatDate(closureRedeemUntil(p.closedAt))}, then it is archived.`}
+        </p>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <section aria-label={`Last ${String(SHOP_KPI_DAYS)} days`} data-testid="shop-kpis">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <KpiCard label="Members" value={NUMBER.format(page.kpis.members)} />
+              <KpiCard
+                label={`Visits, ${String(SHOP_KPI_DAYS)} days`}
+                value={NUMBER.format(page.kpis.visits)}
+              />
+              <KpiCard
+                label={`Gold, ${String(SHOP_KPI_DAYS)} days`}
+                value={NUMBER.format(page.kpis.gold)}
+              />
+              <KpiCard
+                label={`Redeemed, ${String(SHOP_KPI_DAYS)} days`}
+                value={NUMBER.format(page.kpis.redeemed)}
+              />
+            </div>
+          </section>
+
+          <Section id="shop-profile" title="Profile">
+            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {p.tradingName && p.tradingName !== p.name ? (
+                <div>
+                  <dt className="text-small text-ink-2">Registered name</dt>
+                  <dd className="text-body [overflow-wrap:anywhere]">{p.name}</dd>
+                </div>
+              ) : null}
+              <div>
+                <dt className="text-small text-ink-2">Category</dt>
+                <dd className="text-body">{p.category}</dd>
+              </div>
+              <div>
+                <dt className="text-small text-ink-2">Address</dt>
+                <dd className="text-body [overflow-wrap:anywhere]">
+                  {p.address.length > 0
+                    ? p.address.map((line) => (
+                        <span key={line} className="block">
+                          {line}
+                        </span>
+                      ))
+                    : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-small text-ink-2">Phone</dt>
+                <dd className="text-body">{p.phone ?? "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-small text-ink-2">Joined</dt>
+                <dd className="text-body">{formatDate(p.createdAt)}</dd>
+              </div>
+            </dl>
+          </Section>
+
+          <Section id="shop-staff" title="Team">
+            {page.staff.length === 0 ? (
+              <p className="text-body text-ink-2">Nobody has joined the team yet.</p>
+            ) : (
+              <ul className="divide-line flex flex-col divide-y">
+                {page.staff.map((m, i) => (
+                  <li
+                    key={`${m.name}-${String(i)}`}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2"
+                    data-testid="shop-staff-row"
+                  >
+                    <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{m.name}</span>
+                    <span className="flex flex-wrap gap-2">
+                      <Badge tone={m.role === "owner" ? "business" : "neutral"}>
+                        {m.role === "owner" ? "Owner" : "Staff"}
+                      </Badge>
+                      <Badge tone={m.twoFactor ? "open" : "warning"}>
+                        {m.twoFactor ? "2FA on" : "2FA off"}
+                      </Badge>
+                      {m.active ? null : <Badge tone="closed">Removed</Badge>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
+          {page.billing ? (
+            <Section id="shop-billing" title="Plan and payments">
+              <p className="text-body" data-testid="shop-plan">
+                {page.billing.plan
+                  ? page.billing.plan.type === "lifetime"
+                    ? `Lifetime, since ${formatDay(page.billing.plan.startsOn)}`
+                    : `Monthly, ${formatDay(page.billing.plan.startsOn)} to ${
+                        page.billing.plan.expiresOn ? formatDay(page.billing.plan.expiresOn) : "—"
+                      }`
+                  : "No plan yet."}
+              </p>
+              {page.billing.payments.length > 0 ? (
+                <div className="flex flex-col gap-1">
+                  <h3 className="text-small text-ink-2 font-semibold">Payments</h3>
+                  <ul className="divide-line flex flex-col divide-y">
+                    {page.billing.payments.map((pay) => (
+                      <li
+                        key={pay.id}
+                        className="flex flex-wrap justify-between gap-2 py-2"
+                        data-testid="shop-payment-row"
+                      >
+                        <span>
+                          {formatDay(pay.paidOn)} ·{" "}
+                          {pay.kind === "activation" ? "Activation" : "Renewal"} ·{" "}
+                          {METHOD[pay.method] ?? pay.method}
+                        </span>
+                        <span className="font-semibold tabular-nums">
+                          £{poundsText(pay.amountPence)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {page.billing.invoices.length > 0 ? (
+                <div className="flex flex-col gap-1">
+                  <h3 className="text-small text-ink-2 font-semibold">Invoices</h3>
+                  <ul className="divide-line flex flex-col divide-y">
+                    {page.billing.invoices.map((inv) => (
+                      <li key={inv.id} className="flex flex-wrap justify-between gap-2 py-2">
+                        {inv.pdfReady ? (
+                          <a
+                            href={`/api/admin/invoices/${inv.id}`}
+                            className="font-mono font-semibold underline underline-offset-2"
+                          >
+                            {inv.number}
+                          </a>
+                        ) : (
+                          <span className="font-mono">{inv.number}</span>
+                        )}
+                        <span className="tabular-nums">
+                          {formatDay(inv.issuedOn)} · £{poundsText(inv.totalPence)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </Section>
+          ) : null}
+
+          <Section id="shop-suspensions" title="Suspensions">
+            {page.suspensions.length === 0 ? (
+              <p className="text-body text-ink-2">Never suspended.</p>
+            ) : (
+              <ul className="divide-line flex flex-col divide-y">
+                {page.suspensions.map((s) => (
+                  <li
+                    key={s.id}
+                    className="flex flex-col gap-1 py-2"
+                    data-testid="shop-suspension-row"
+                  >
+                    <span className="font-semibold">
+                      {formatDate(s.suspendedAt)} to{" "}
+                      {s.restoredAt ? formatDate(s.restoredAt) : "now"}
+                    </span>
+                    <span className="text-small [overflow-wrap:anywhere] whitespace-pre-line">
+                      {s.reason}
+                    </span>
+                    {s.restoreReason ? (
+                      <span className="text-small text-ink-2 [overflow-wrap:anywhere] whitespace-pre-line">
+                        Restored: {s.restoreReason}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        </div>
+
+        <div className="min-w-0 lg:self-start">
+          <ShopActions
+            shopId={p.id}
+            shopName={name}
+            shopCode={p.shopCode}
+            canViewAs={!archived && p.status !== "pending" && principal.shopRoles.length === 0}
+            canSuspend={allowed("suspend")}
+            canRestore={allowed("restore")}
+            canClose={SHOP_CLOSERS.includes(role) && allowed("close")}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

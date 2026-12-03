@@ -1,12 +1,17 @@
 import "server-only";
 import { v5 } from "uuid";
 import { newId } from "@/lib/id";
-import type { ShopScope, SystemScope } from "@/server/authz/scope";
+import type { AdminScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { MAX_TARGETS, publishRealtime } from "@/server/realtime/publish";
 import { insertNotifications } from "@/server/repos/notifications";
-import { NOTIFICATION_TYPES, type NotificationPayload, type NotificationType } from "./types";
+import {
+  ADMIN_NOTICE_TYPES,
+  NOTIFICATION_TYPES,
+  type NotificationPayload,
+  type NotificationType,
+} from "./types";
 
 /**
  * The notification dispatch interface (P1-10, ARCHITECTURE §7). Two channels in P1: **in-app** (a row plus a
@@ -35,8 +40,9 @@ export const notificationIdFor = (dedupeKey: string, userId: string): string =>
 
 /** Notifies each recipient (≤ 100 per call) of one event; returns the notification ids. */
 export async function notify<T extends NotificationType>(
-  // A team (its current members/staff, RLS) or a job; customers never notify (no INSERT policy for them).
-  scope: ShopScope | SystemScope,
+  // A team (its current members/staff, RLS), an admin's shop action (ADMIN_NOTICE_TYPES only, RLS) or a job;
+  // customers never notify (no INSERT policy for them).
+  scope: ShopScope | AdminScope | SystemScope,
   tx: Transaction,
   recipients: readonly string[],
   input: NotifyInput<T>,
@@ -49,6 +55,12 @@ export async function notify<T extends NotificationType>(
     throw new Error("notify: marketing needs the consent gate (P3-07)");
   if (scope.kind === "shop" && input.shopId !== scope.shopId) {
     throw new Error("notify: a shop team notifies about its own shop only");
+  }
+  if (
+    scope.kind === "admin" &&
+    (!(ADMIN_NOTICE_TYPES as readonly string[]).includes(input.type) || !input.shopId)
+  ) {
+    throw new Error("notify: an admin writes only a shop's status notices, naming the shop");
   }
   const payload = def.payload.parse(input.payload) as Record<string, unknown>;
   const now = new Date();

@@ -7,7 +7,7 @@ import {
   type ShopStatus,
 } from "@/lib/plan-state";
 import { londonDate } from "@/lib/time";
-import type { ShopScope } from "@/server/authz/scope";
+import { isViewAs, type ShopReadScope, type ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
 import { readShopPlanGate, type ShopPlanGate } from "@/server/repos/plan-states";
@@ -54,12 +54,14 @@ export type PlanView = {
 /**
  * The caller's shop's plan as a page shows it: the same read and rule as `assertPlanAllows`, so a control is
  * disabled exactly when its server action would refuse (the action's own check stays the wall). Null when the
- * shop isn't visible to the scope.
+ * shop isn't visible to the scope, and always null for an admin viewing as the shop (P2-12): support may not read
+ * `plans` (0060 gives it no view-as policy), and every write is refused in a view anyway, so no plan lock is needed.
  */
 export async function readPlanView(
-  scope: ShopScope,
+  scope: ShopReadScope,
   now: Date = new Date(),
 ): Promise<PlanView | null> {
+  if (isViewAs(scope)) return null;
   const gate = await readShopPlanGate(scope);
   if (!gate) return null;
   const status = effectiveStatusOf(gate, now);

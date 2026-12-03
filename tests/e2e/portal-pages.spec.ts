@@ -81,10 +81,19 @@ test.describe("[P0-12] portal pages", () => {
   test("the admin owner can open every admin route and sees its title", async ({
     page,
     signInAs,
+    request,
   }) => {
     // P2-09: the application page needs an application (the heading is its business name).
     const business = `Route Table Bakery ${String(Date.now())}`;
     await apply(page, business, uniqueEmail("portal-apply"));
+    // P2-12: the shop page needs a shop (the heading is its name).
+    const shopName = `Route Table Deli ${String(Date.now())}`;
+    const seeded = await request.post("/api/test/shop", {
+      data: { status: "active", name: shopName },
+      headers: testApiHeaders(),
+    });
+    expect(seeded.ok()).toBe(true);
+    const { shopId } = (await seeded.json()) as { shopId: string };
     await signInAs("admin_owner");
     await page.goto("/admin/applications");
     const row = page.getByTestId("application-row").filter({ hasText: business });
@@ -94,6 +103,7 @@ test.describe("[P0-12] portal pages", () => {
         url: `/admin/applications/${applicationId ?? ""}`,
         heading: business,
       },
+      "/admin/shops/[id]": { url: `/admin/shops/${shopId}`, heading: shopName },
     });
   });
 

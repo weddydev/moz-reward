@@ -2,7 +2,7 @@ import "server-only";
 import { newId } from "@/lib/id";
 import { inviteUrl } from "@/lib/staff-invite";
 import { consumeStepUp } from "@/server/auth/step-up";
-import type { ShopScope } from "@/server/authz/scope";
+import { readsAsOwner, type ShopReadScope, type ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { PG, pgError } from "@/server/db/pg-error";
 import { sendTemplate } from "@/server/emails/send";
@@ -119,8 +119,11 @@ export type StaffPageData = {
   awardCapGold: number;
 };
 
-export async function readStaffPage(scope: ShopScope, now = new Date()): Promise<StaffPageData> {
-  if (scope.role !== "owner") throw new AppError("FORBIDDEN");
+export async function readStaffPage(
+  scope: ShopReadScope,
+  now = new Date(),
+): Promise<StaffPageData> {
+  if (!readsAsOwner(scope)) throw new AppError("FORBIDDEN");
   return transaction(scope, async (tx) => {
     const [team, invites, cap] = await Promise.all([
       readTeam(scope, tx),

@@ -830,11 +830,15 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_roles r ON r.oid = p.proowner
       WHERE n.nspname = 'public' AND p.prosecdef ORDER BY 1`);
     expect([...fns].map((f) => f.name)).toEqual([
+      "admin_view_sessions_end_on_signout", // P2-12 [9]: a deleted auth session ends its view (moz_viewas_end)
+      "admin_view_start_allowed", // P2-12 [10]: own live session, no shop membership (guard helper)
       "app_admin_role",
       "app_in_shop",
       "app_is_admin",
+      "app_read_shop_id", // P2-12: the team's shop or the view-as shop, for read definers only
       "app_shop_role",
       "app_staff_award_limit",
+      "app_viewas_shop_id", // P2-12 [1]: the open view's shop, re-checked per statement
       "ensure_notifications_partitions",
       "forfeit_own_left_progress",
       "owner_invite_plan",
@@ -843,6 +847,8 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "record_host_heartbeat",
       "record_host_metric",
       "record_nfc_arrival",
+      "restore_shop_plan", // P2-12 C-144: a suspended shop's plan dates for its restore (0061)
+      "restore_shop_rewards", // P2-12 C-109 (moz_reward_pause)
       "reveal_member_phone",
       "revoke_sessions_on_privilege_change",
       "shared_device_sessions",
