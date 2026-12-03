@@ -114,6 +114,9 @@ test("[J1][P1-04] international number refused with the UK-only message; abandon
   signInAs,
   shoot,
 }) => {
+  // Four loads, two joins, a resize and three screenshots: on Linux WebKit each load and resize can starve frames
+  // for seconds, and the actionability "stable" check waits for drawn frames (KI-10), so 30 s isn't enough.
+  test.setTimeout(60_000);
   // Viewports are set before a page loads: WebKit keeps an open dialog's `100dvh` from before a programmatic
   // resize (Playwright emulation only; a real Safari recomputes it when its toolbar moves, checked on H-13).
   await page.setViewportSize({ width: 390, height: 844 });
