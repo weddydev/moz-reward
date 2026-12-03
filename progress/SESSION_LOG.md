@@ -1541,3 +1541,9 @@ Tests: `pnpm check` PASS (unit 2928); int plan-states 12, plan-guard 7, billing-
 CI: main 47016990769 green, staging Deploy 47020485366 success; wip 47016917749 red on J1 iphone14 (KI-10 flake, spec-repeat 15/15 ×2, fixed with 60 s); wip 47022755703 WebKit green.
 CI 47022755703 int red (3 registry tests), fixed `ab31274`; local int 3004, unit 2928 green.
 Left off: step D (banners, plan card, journey 11, screenshots), then gate:task.
+
+## 2026-12-03 (10:47 IST) — lane A — PX-01 parallel mode landed
+Done: PX-01 (human-approved): PARALLEL.md lanes/queues/claims/locks, `pnpm parallel` (status/next/claim/done/slot/main/staging/lock/mode), `parallel:migrations`, journal-order lint, lane-aware clear:check, gate task from branch, merge-steward agent, /parallel, CLAUDE.md rule; KI-144, KI-145.
+Tests: parallel.test 41; `pnpm check` PASS (unit 2863); `gate:task` PASS (unit 2863, int 2983, build, SAST); SAST clean after literal regexes.
+Verified by hand: renumber rehearsal in a worktree (0056 → 0057, SQL byte-identical, lint red → green, idempotent); claim race on a local bare repo (second push rejected, re-checked, landed); refusals for wrong lane, taken item, held lock/slot; `done` frees slot and locks.
+CI: wip/PX-01 47039235396 green on `60e7527`; merged `845acee`. Parallel mode switched on; lane A claims P2-10.
