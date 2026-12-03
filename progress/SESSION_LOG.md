@@ -1547,3 +1547,9 @@ Done: PX-01 (human-approved): PARALLEL.md lanes/queues/claims/locks, `pnpm paral
 Tests: parallel.test 41; `pnpm check` PASS (unit 2863); `gate:task` PASS (unit 2863, int 2983, build, SAST); SAST clean after literal regexes.
 Verified by hand: renumber rehearsal in a worktree (0056 → 0057, SQL byte-identical, lint red → green, idempotent); claim race on a local bare repo (second push rejected, re-checked, landed); refusals for wrong lane, taken item, held lock/slot; `done` frees slot and locks.
 CI: wip/PX-01 47039235396 green on `60e7527`; merged `845acee`. Parallel mode switched on; lane A claims P2-10.
+
+## 2026-12-03 (06:12 UTC) — lane B — checkpoint: P2-12 step A on `wip/P2-12`
+Done: lane B joined (Match `badeshah`), claimed P2-12; plan written and security design-checked (6 HIGH, 9 MEDIUM, 5 LOW folded into the plan); DECISIONS "P2-12 plan"; `src/lib/shop-admin.ts` rules; admin shops list repo.
+Tests: `pnpm check` PASS on main (unit 2863); `shop-admin.test.ts` 10/10; typecheck + eslint clean; pre-push `pnpm check` passed.
+CI: main 47041442035 green, Deploy 47043710170 success; wip/P2-12 `6968ec2` CI running.
+Left off: step B (plan §2).

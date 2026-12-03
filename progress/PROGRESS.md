@@ -16,10 +16,10 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Not yet tested:** P2-10 has no E2E yet; main CI for the PX-01 merge (on the next `/resume`).
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-03 10:47 IST, talha.syed (lane opened by PX-01)
-- **Now:** nothing claimed yet.
-- **Next:** P2-12 Admin shops (requirements met: P2-09 on main), then P2-13, P2-15, P2-C close, P2-16, P2 close, P3-01..03, P3-A close, P3-11, P3-12, P3-14, P3-D close, P3 close.
-- **First session:** `git pull`, then `/resume`: it finds lane B from a git name containing "badshah" (else it asks), runs install, services, `pnpm db:migrate` (main has migrations up to 0055; P2-10's 0056 lands later), claims P2-12 and creates `wip/P2-12`. Your IDs: C-300–399, KI-300–399, H-80–99, T-30–39. The why, in 5 minutes: `docs/plans/parallel-mode.md`.
+- **Last updated:** 2026-12-03 06:12 UTC, Syedbadeshah76 (P2-12 step A on `wip/P2-12` `6968ec2`)
+- **Now:** P2-12 claimed, on **`wip/P2-12`**, pushed HEAD **`6968ec2`** (step A done: plan `docs/phases/P2-12-plan.md` revised after the security design check (6 HIGH + 9 MEDIUM folded in), DECISIONS "P2-12 plan", pure rules `src/lib/shop-admin.ts` + 10 unit tests, list repo `src/server/repos/admin-shops.ts` (no service/UI yet)). Lane match fixed to `badeshah` (git name Syedbadeshah76).
+- **Next:** `/resume` → P2-12 step B (plan §2: migration with `shop_suspensions`, `shops_status_guard`, `moz_reward_pause` + `restore_shop_rewards`, `archived_at`; services suspend/restore/close + owner emails (`restored` variant), `shop_closing` notice, archive job + C-99 in demo reset/shop delete), then C view-as, D UI, E credit notes (C-133), F C-144 after P2-10 lands (rebase, migration renumber). P2-C rows (C-99, C-109, C-120, C-133, C-144) still in CARRIED_LATER: move them at the P2-12 close.
+- **Not yet tested:** CI for `6968ec2` (first wip push; check `gh run list --branch wip/P2-12 --limit 1`); the list repo has no test yet (integration in step D).
 
 ## Status
 - **Phase:** **P2 in progress.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
