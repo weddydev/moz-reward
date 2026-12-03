@@ -64,6 +64,14 @@ export function addDays(isoDate: string, days: number): string {
   return new Date(ms + days * DAY).toISOString().slice(0, 10);
 }
 
+/** Whole calendar days from `from` to `to` (YYYY-MM-DD; negative when `to` is earlier); no time zone involved. */
+export function daysBetween(from: string, to: string): number {
+  const a = Date.parse(`${from}T00:00:00Z`);
+  const b = Date.parse(`${to}T00:00:00Z`);
+  if (Number.isNaN(a) || Number.isNaN(b)) throw new RangeError(`not a date: ${from} / ${to}`);
+  return Math.round((b - a) / DAY);
+}
+
 /** The Monday (YYYY-MM-DD) of the ISO week that contains `now` in London (streaks, PRODUCT §6). */
 export function londonWeekStart(now: Date): string {
   const date = londonDate(now);
