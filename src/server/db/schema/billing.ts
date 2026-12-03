@@ -25,10 +25,12 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   smallint,
   text,
   uuid,
 } from "drizzle-orm/pg-core";
+import { LONDON_TZ } from "@/lib/time";
 import { id, timestamps, tz } from "./_columns";
 import { applications } from "./applications";
 import { shops } from "./core";
@@ -79,6 +81,13 @@ export const plans = pgTable(
     type: text().$type<PlanType>().notNull(),
     startsOn: date({ mode: "string" }).notNull(),
     expiresOn: date({ mode: "string" }),
+    /**
+     * P2-10: the UK day the current expiry was set (activation or the last renewal). Reminders whose day had
+     * already passed by then are never sent (a short first period gets only the ones still ahead).
+     */
+    expirySetOn: date({ mode: "string" })
+      .notNull()
+      .default(sql.raw(`(now() AT TIME ZONE '${LONDON_TZ}')::date`)),
     ...timestamps(),
   },
   (t) => [
@@ -89,6 +98,26 @@ export const plans = pgTable(
       "plans_expiry_after_start",
       sql`${t.expiresOn} IS NULL OR ${t.expiresOn} > ${t.startsOn}`,
     ),
+  ],
+);
+
+/**
+ * P2-10 (PRODUCT §15): each renewal reminder the daily plan job sent, once per shop, expiry date and notice
+ * (14, 7 or 1 days before). A renewal sets a new expiry, so its reminders start afresh. Worker-only (0056).
+ */
+export const planReminders = pgTable(
+  "plan_reminders",
+  {
+    shopId: uuid()
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    expiresOn: date({ mode: "string" }).notNull(),
+    daysBefore: smallint().notNull(),
+    sentAt: tz().notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.shopId, t.expiresOn, t.daysBefore] }),
+    check("plan_reminders_days", sql`${t.daysBefore} IN (14, 7, 1)`),
   ],
 );
 

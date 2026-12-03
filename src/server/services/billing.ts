@@ -260,6 +260,9 @@ export async function recordRenewal(
       billingEmail,
     });
     await writeOutbox(scope, tx, "pdf", "invoice", { invoiceId: invoice.id });
+    // P2-10: store the state the new expiry gives (grace/restricted → active) now, not at tomorrow's 07:00 run;
+    // every check already reads the effective state, so this keeps the stored one (admin lists) in step.
+    await writeOutbox(scope, tx, "scheduled", "plan-state-shop", { shopId: input.shopId });
 
     await audit(tx, {
       actor: scope,

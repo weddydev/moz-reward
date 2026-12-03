@@ -223,6 +223,13 @@ export const JOBS = {
      * the worker checks that scope again, then runs the same reconciliation as the nightly job.
      */
     "integrity-check-requested": defineJob(z.object({}).strict(), { runAs: "tenant" }),
+    /** P2-10: daily plan states (expiring → grace → restricted, renewals back to active) and reminders 14/7/1. */
+    "plan-states": defineJob(z.object({}).strict()),
+    /**
+     * P2-10: the same run for one shop, queued by a renewal (admin owner/finance scope, re-checked by the worker)
+     * so a shop renewed in grace or restricted is stored as active at once, not the next morning.
+     */
+    "plan-state-shop": defineJob(z.object({ shopId: z.uuid() }).strict(), { runAs: "tenant" }),
   },
   exports: {
     /** P2-03: an owner's customer list CSV (the export id only; shop and requester come from the row). */

@@ -514,7 +514,8 @@ export async function renewMonthlyPlan(
         WITH old AS (
           SELECT p.shop_id, p.expires_on, greatest(${LONDON_TODAY}, p.expires_on) AS period_start
             FROM plans p WHERE p.shop_id = ${v.shopId} AND p.type = 'monthly' FOR UPDATE)
-        UPDATE plans SET expires_on = (old.period_start + make_interval(months => ${v.months}))::date
+        UPDATE plans SET expires_on = (old.period_start + make_interval(months => ${v.months}))::date,
+                         expiry_set_on = ${LONDON_TODAY}
           FROM old WHERE plans.shop_id = old.shop_id
         RETURNING old.period_start::text AS period_start, old.expires_on::text AS previous_expiry,
                   plans.expires_on::text AS expires_on`),
