@@ -1539,4 +1539,5 @@ Moved from PROGRESS "Last verified":
 Done: night report reviewed (decisions kept); step A plan + DECISIONS + C-137..C-144; step B plan job + 0056 + renewal job; step C `assertPlanAllows` on every restricted action wired so far.
 Tests: `pnpm check` PASS (unit 2928); int plan-states 12, plan-guard 7, billing-walls 13, billing 51, touched suites 163, all green.
 CI: main 47016990769 green, staging Deploy 47020485366 success; wip 47016917749 red on J1 iphone14 (KI-10 flake, spec-repeat 15/15 ×2, fixed with 60 s); wip 47022755703 WebKit green.
+CI 47022755703 int red (3 registry tests), fixed `ab31274`; local int 3004, unit 2928 green.
 Left off: step D (banners, plan card, journey 11, screenshots), then gate:task.
