@@ -20,8 +20,8 @@ import {
   staffInvites,
 } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
+import { activateApplication } from "@/server/services/application-activation";
 import {
-  activateApplication,
   addApplicationNote,
   APPLICATION_MESSAGES,
   listApplicationsPage,

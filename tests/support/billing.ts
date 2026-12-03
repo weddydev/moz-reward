@@ -10,7 +10,7 @@ import { storeStepUpGrant } from "@/server/auth/step-up";
 import type { AdminRole } from "@/server/authz/policies";
 import { type AdminScope, mintAdminScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { activateApplication } from "@/server/services/applications";
+import { activateApplication } from "@/server/services/application-activation";
 import { saveInvoiceSettings } from "@/server/services/billing";
 import { makeAdmin, makeUser } from "../fixtures/factories";
 
