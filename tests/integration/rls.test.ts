@@ -877,6 +877,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "shop_customer_directory",
       "shop_customer_segment_counts",
       "shop_lock_other_owners",
+      "shop_member_account_open",
       "shop_member_by_member_id",
       "shop_member_cards",
       "shop_members_by_phone_hash",

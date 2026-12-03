@@ -16,10 +16,12 @@ import {
   accountRecoveries,
   accounts,
   auditLogs,
+  dataRequests,
   ledgerEntries,
   notifications,
   outbox,
   sessions,
+  twoFactors,
   users,
   verifications,
 } from "@/server/db/schema";
@@ -32,8 +34,8 @@ import {
   sendRecoveryConfirmMail,
   sendRecoveryNoticeMail,
 } from "@/server/jobs/account-recovery-job";
-import { withScope } from "@/server/repos/_base";
-import { listUserRecoveries } from "@/server/repos/account-recoveries";
+import { transaction, withScope } from "@/server/repos/_base";
+import { completeRecovery, listUserRecoveries } from "@/server/repos/account-recoveries";
 import {
   approveAccountRecovery,
   cancelAccountRecovery,
@@ -194,15 +196,22 @@ async function approve(approver: AdminScope, recoveryId: string) {
   return approveAccountRecovery(approver, { recoveryId, sessionId, ip: IP });
 }
 
-/** Moves the hold into the past (fixed once approved, so as the owner without the guard, in one transaction). */
-async function endHold(recoveryId: string): Promise<void> {
+/**
+ * Moves the hold into the past (fixed once approved, so as the owner without the guards, in one transaction). The
+ * old-address notice counts as sent more than 72 h ago unless `noticeSent` is false (then it never went).
+ */
+async function endHold(recoveryId: string, { noticeSent = true } = {}): Promise<void> {
   await db().transaction(async (tx) => {
-    await tx.execute(sql`ALTER TABLE account_recoveries DISABLE TRIGGER account_recoveries_guard`);
+    await tx.execute(sql`ALTER TABLE account_recoveries DISABLE TRIGGER USER`);
     await tx
       .update(accountRecoveries)
-      .set({ holdUntil: new Date(Date.now() - 60_000), approvedAt: new Date(Date.now() - 3 * DAY) })
+      .set({
+        holdUntil: new Date(Date.now() - 60_000),
+        approvedAt: new Date(Date.now() - 3 * DAY),
+        noticeSentAt: noticeSent ? new Date(Date.now() - 3 * DAY) : null,
+      })
       .where(eq(accountRecoveries.id, recoveryId));
-    await tx.execute(sql`ALTER TABLE account_recoveries ENABLE TRIGGER account_recoveries_guard`);
+    await tx.execute(sql`ALTER TABLE account_recoveries ENABLE TRIGGER USER`);
   });
 }
 
@@ -248,7 +257,9 @@ describe("[P2-13] account recovery: two admins, the new address confirmed, a 72 
     );
 
     // The old address gets the notice with its cancel link; Me and the admin owners get their notices.
+    expect((await row(recoveryId))?.noticeSentAt).toBeNull();
     expect(await sendRecoveryNoticeMail(approver, recoveryId)).toEqual({ sent: true });
+    expect((await row(recoveryId))?.noticeSentAt).toBeInstanceOf(Date);
     const cancel = await linkTokenIn(m.email, "moving to a new email");
     expect(cancel.id).toBe(recoveryId);
     expect((await row(recoveryId))?.cancelTokenHash).toBe(sha256(cancel.token));
@@ -266,7 +277,8 @@ describe("[P2-13] account recovery: two admins, the new address confirmed, a 72 
     await runAccountRecoveries(JOB);
     expect(await row(recoveryId)).toMatchObject({ status: "approved" });
 
-    // What the completion removes: a session, a Google link, a pending magic link for the old address.
+    // What the completion removes: a session, a Google link, a pending magic link for the old address, every passkey
+    // and second factor (a synced passkey on the lost device), and a ready export's emailed link (to the old address).
     await db()
       .insert(sessions)
       .values({
@@ -287,6 +299,29 @@ describe("[P2-13] account recovery: two admins, the new address confirmed, a 72 
         value: JSON.stringify({ email: m.email, attempt: 0 }),
         expiresAt: new Date(Date.now() + 900_000),
       });
+    await db()
+      .insert(twoFactors)
+      .values({ id: newId(), userId: m.userId, secret: "s", backupCodes: "b", verified: true });
+    await db().update(users).set({ twoFactorEnabled: true }).where(eq(users.id, m.userId));
+    await db().execute(sql`
+      INSERT INTO passkeys (id, name, public_key, user_id, credential_id, counter, device_type, backed_up)
+      VALUES (${newId()}::uuid, 'phone', 'pk', ${m.userId}::uuid, ${newId()}, 0, 'multiDevice', true)`);
+    const exportId = newId();
+    await db()
+      .insert(dataRequests)
+      .values({
+        id: exportId,
+        userId: m.userId,
+        kind: "export",
+        source: "self",
+        requestedBy: m.userId,
+        dueAt: new Date(Date.now() + 30 * DAY),
+        status: "ready",
+        finishedAt: new Date(),
+        fileKey: `dsar/${exportId}.zip`,
+        linkTokenHash: sha256("export-link"),
+        linkExpiresAt: new Date(Date.now() + DAY),
+      });
 
     await endHold(recoveryId);
     const run = await runAccountRecoveries(JOB);
@@ -302,6 +337,15 @@ describe("[P2-13] account recovery: two admins, the new address confirmed, a 72 
         .where(and(eq(accounts.userId, m.userId), eq(accounts.providerId, "google"))),
     ).toEqual([]);
     expect(await db().select().from(verifications).where(eq(verifications.id, magic))).toEqual([]);
+    expect(u?.twoFactorEnabled).toBe(false);
+    expect(await db().select().from(twoFactors).where(eq(twoFactors.userId, m.userId))).toEqual([]);
+    expect([
+      ...(await db().execute(sql`SELECT 1 FROM passkeys WHERE user_id = ${m.userId}::uuid`)),
+    ]).toEqual([]);
+    const [dsar] = await db().select().from(dataRequests).where(eq(dataRequests.id, exportId));
+    // The link is gone; the signed-in download (the file) stays the customer's.
+    expect(dsar).toMatchObject({ linkTokenHash: null, linkExpiresAt: null, status: "ready" });
+    expect(dsar?.fileKey).toBe(`dsar/${exportId}.zip`);
 
     // The finished row keeps the old address only until its notice went; never the new one.
     const done = await row(recoveryId);
@@ -693,6 +737,83 @@ describe("[P2-13] account recovery: two admins, the new address confirmed, a 72 
     const [seen] = await listUserRecoveries(support, m.userId);
     expect(seen).toMatchObject({ id: recoveryId, status: "open" });
     expect(Object.keys(seen ?? {})).not.toContain("newEmail");
+  });
+});
+
+describe("[P2-13] account recovery: the old address must have been told", () => {
+  it("a notice that never went (failed or dead-lettered) fails the request at the hold's end: alerted, audited, nothing moves", async () => {
+    const m = await member();
+    const opener = await admin("support");
+    const approver = await admin("owner");
+    const { recoveryId } = await openConfirmed(m, opener);
+    await approve(approver, recoveryId);
+    // The notice job failed every attempt: no notice_sent_at.
+    await endHold(recoveryId, { noticeSent: false });
+    const run = await runAccountRecoveries(JOB);
+    expect(run.failed).toBeGreaterThanOrEqual(1);
+    expect(await row(recoveryId)).toMatchObject({
+      status: "failed",
+      failure: "notice_unsent",
+      newEmail: null,
+      cancelTokenHash: null,
+    });
+    const [u] = await db().select().from(users).where(eq(users.id, m.userId));
+    expect(u?.email).toBe(m.email);
+    expect((await auditsFor(recoveryId)).map((x) => x.action)).toContain(
+      "customer.recovery_failed",
+    );
+    const alerts = await db()
+      .select()
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.type, "account_recovery_alert"),
+          sql`${notifications.payload}::text LIKE ${`%${recoveryId}%`}`,
+        ),
+      );
+    expect(alerts.map((a) => (a.payload as { event: string }).event)).toContain("failed");
+  });
+
+  it("the 72 h hold counts from the notice when it went after the approval", async () => {
+    const m = await member();
+    const opener = await admin("support");
+    const approver = await admin("owner");
+    const { recoveryId } = await openConfirmed(m, opener);
+    await approve(approver, recoveryId);
+    await endHold(recoveryId);
+    // The notice went (again) just now, e.g. a retried mail: the hold restarts from it.
+    expect(await sendRecoveryNoticeMail(approver, recoveryId)).toEqual({ sent: true });
+    const run = await runAccountRecoveries(JOB);
+    expect(run).toMatchObject({ completed: 0, failed: 0 });
+    expect(await row(recoveryId)).toMatchObject({ status: "approved" });
+    // Even when called directly, the definer holds it.
+    const skipped = await transaction(JOB, (tx) => completeRecovery(JOB, tx, recoveryId));
+    expect(skipped).toEqual({ outcome: "skipped" });
+    const [u] = await db().select().from(users).where(eq(users.id, m.userId));
+    expect(u?.email).toBe(m.email);
+  });
+
+  it("only the worker marks the notice sent, at its own time, and only on an approved request", async () => {
+    const opener = await admin("support");
+    const approver = await admin("owner");
+    const mark = (scope: AdminScope | typeof JOB, id: string, at: ReturnType<typeof sql>) =>
+      pgCode(() =>
+        withScope(scope, (q) =>
+          q.execute(
+            sql`UPDATE account_recoveries SET notice_sent_at = ${at} WHERE id = ${id}::uuid`,
+          ),
+        ),
+      );
+    // Open (not approved): refused even at now(); the web role has no grant at all.
+    const open = await openAccountRecovery(opener, proofs(await member()));
+    expect(await mark(JOB, open.recoveryId, sql`now()`)).toBe(DENIED);
+    expect(await mark(opener, open.recoveryId, sql`now()`)).toBe(DENIED);
+    // Approved: a back-dated time or a clear is refused; now() is taken.
+    const { recoveryId } = await openConfirmed(await member(), opener);
+    await approve(approver, recoveryId);
+    expect(await mark(JOB, recoveryId, sql`now() - interval '4 days'`)).toBe(DENIED);
+    expect(await mark(JOB, recoveryId, sql`now()`)).toBeUndefined();
+    expect(await mark(JOB, recoveryId, sql`NULL`)).toBe(DENIED);
   });
 });
 

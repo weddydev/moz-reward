@@ -362,8 +362,35 @@ describe("[P2-13] opening data requests", () => {
     const b = await customer();
     const mine = await requestOwnDataExport(a, { ip: IP });
     await requestOwnDataExport(b, { ip: IP });
-    const seen = await withScope(a, (q) => q.select().from(dataRequests));
+    const seen = await withScope(a, (q) =>
+      q.select({ userId: dataRequests.userId }).from(dataRequests),
+    );
     expect(seen.map((r) => r.userId)).toEqual([a.userId]);
+    // The file's key, the link's hash and who asked are the worker's, never the web role's (column grants).
+    for (const column of ["file_key", "link_token_hash", "requested_by"]) {
+      expect(
+        await pgCode(() =>
+          withScope(a, (q) =>
+            q.execute(sql`SELECT ${sql.identifier(column)} FROM data_requests LIMIT 1`),
+          ),
+        ),
+        column,
+      ).toBe(DENIED);
+    }
+    // A customer asks only for an export here; a deletion request is P5-01's (and the admin's) to open.
+    expect(
+      await pgCode(() =>
+        transaction(a, (tx) =>
+          tx.insert(dataRequests).values({
+            userId: a.userId,
+            kind: "deletion",
+            source: "self",
+            requestedBy: a.userId,
+            dueAt: new Date(),
+          }),
+        ),
+      ),
+    ).toBe(DENIED);
     expect(
       await pgCode(() =>
         transaction(a, (tx) =>

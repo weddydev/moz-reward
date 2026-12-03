@@ -7,6 +7,7 @@
 --    or an erased one; compare-and-set on users.blocked_at; a block deletes every session of the user in the same
 --    transaction (the 0006 / 0060 session triggers run as usual).
 -- 4. The member-ID / QR lookup skips blocked and erased members [L22]; shop_member_cards skips erased ones (C-104).
+--    A request made before the block is refused at approval by `shop_member_account_open` (0067, security review M3).
 -- contract: none needed (new table, role and functions; two nullable columns; the replaced lookups only return fewer
 -- rows, for accounts that no longer sign in).
 SET lock_timeout = '5s';--> statement-breakpoint

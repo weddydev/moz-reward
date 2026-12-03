@@ -19,6 +19,7 @@ import {
   completeRecovery,
   dueRecoveries,
   expireUnconfirmedRecoveries,
+  markRecoveryNoticeSent,
   readLoginEmail,
   readRecoveryForJob,
   setCancelTokenHash,
@@ -93,7 +94,8 @@ export async function sendRecoveryConfirmMail(
 
 /**
  * `email:account-recovery-notice`: the notice with the cancel link to the account's CURRENT (old) address, while
- * the request is approved and the account not erased.
+ * the request is approved and the account not erased. A sent notice is stamped on the row (`notice_sent_at`); one
+ * that never goes (failed, dead-lettered) fails the request at the hold's end as `notice_unsent` (0067).
  */
 export async function sendRecoveryNoticeMail(
   scope: TenantScope,
@@ -114,7 +116,10 @@ export async function sendRecoveryNoticeMail(
     cancelUrl: await cancelUrl(),
     changesAt,
   }));
-  return { sent: outcome.status === "sent" };
+  if (outcome.status !== "sent") return { sent: false };
+  // Completion waits for this stamp (and 72 h after it): an address never moves without the old one told.
+  await markRecoveryNoticeSent(JOB_SCOPE, recoveryId);
+  return { sent: true };
 }
 
 /**
