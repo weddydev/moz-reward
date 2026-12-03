@@ -1591,3 +1591,11 @@ Done: main red (CI 47069013889) was a Docker image-pull TLS timeout in the parit
 Commits: `61ed3ee` C-136 (0057 `owner_invite_plan`), `9b3b0f4` CR-H1 (0058 `payments.request_id`), `aa9b16d` SR-M1/CR-M2, `f25ff4c` SR-M2, `c037258` DR-M6.
 Tests: C-136 red (mail said Monthly) → green; CR-H1 red on old service → green; integration billing/registration/authz suites green; unit emails + registration green.
 Left off: open plan lines (CR-M1 rest, CR-M3–M5, DR-M1–M5, dashboard flake), then QA, staging, land.
+
+## 2026-12-03 (16:25 IST) — lane A — P2-B close: whole MEDIUM fix batch done on wip/P2-B-close
+Done: CR-M1 (admin forms catch offline), CR-M3 (repo moves), CR-M4 (5 files split ≤ ~300 lines), CR-M5 (deploy CI lookup by head_sha), DR-M1..M5 (plan-lock look, hydration no-dim, placed plan cards, /join answer alone, plan card copy).
+Commits: dd2967a 18f6230 2241c20 3244b7e 8957bc1 8be7c96 94295cd f6e49bb 05f7408 70595d3 66d8380 a233754
+Tests: unit 2981/2981; integration+authz 227/227; new red→green: network-errors 6, plan-lock-look 4, plan-cards 2.
+Left off: CI on a233754; dashboard flake root cause (offline chunk fetch, KI-49) known, fix not written; perf-budget red on 94295cd unread.
+Notes: stopped early (human's usage limit); locks .github/workflows/ + molten.css held by lane A.
+
