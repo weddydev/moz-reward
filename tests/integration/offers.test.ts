@@ -15,6 +15,8 @@ import {
   createOffer,
   deleteDraft,
   endOfferEarly,
+  loadOfferEditor,
+  loadOffersPage,
   type OfferInput,
   publishOffer,
   updateOffer,
@@ -809,5 +811,50 @@ describe("[P3-04] the DB date helpers match src/lib/time", () => {
       expect(r?.d, iso).toBe(londonDate(at));
       expect(new Date(r?.e ?? 0).toISOString(), iso).toBe(dropEndsAt(at).toISOString());
     }
+  });
+});
+
+describe("[P3-04] the Offers pages' reads (step D)", () => {
+  it("[P3-04] the list: phases, banner pictures, Re-post of yesterday's Drop and today's Drop taken", async () => {
+    const t = await team();
+    const yesterday = await drop(t.owner, new Date("2027-02-09T18:00:00Z"));
+    const draft = await create(t.owner, { publish: false });
+    const before = await loadOffersPage(t.owner, T);
+    expect(before.canManage).toBe(true);
+    expect(before.dropTakenToday).toBe(false);
+    expect(before.repost?.id).toBe(yesterday.offerId);
+    const byId = new Map(before.offers.map((o) => [o.id, o]));
+    expect(byId.get(draft.offerId)?.phase).toBe("draft");
+    expect(byId.get(yesterday.offerId)?.phase).toBe("ended");
+    expect(byId.get(yesterday.offerId)?.banner?.url).toMatch(/b\.webp$/);
+    expect(byId.get(yesterday.offerId)?.endsAt).toBe(
+      dropEndsAt(new Date("2027-02-09T18:00:00Z")).toISOString(),
+    );
+
+    await drop(t.owner, T);
+    const after = await loadOffersPage(t.owner, T);
+    expect(after.dropTakenToday).toBe(true);
+    expect(after.repost).toBeNull();
+  });
+
+  it("[P3-04] staff read the list; they may change offers only with the owner's permission", async () => {
+    const without = await team();
+    expect((await loadOffersPage(without.staff, T)).canManage).toBe(false);
+    expect((await loadOfferEditor(without.staff, null, T)).canManage).toBe(false);
+    const allowed = await team({ staffCanManage: true });
+    expect((await loadOffersPage(allowed.staff, T)).canManage).toBe(true);
+  });
+
+  it("[P3-04] one offer: a rendered banner reopens with its spec; another shop's id is not found", async () => {
+    const t = await team();
+    const bannerId = await banner(t.owner);
+    await db().update(uploads).set({ renderSpec: RENDER_SPEC }).where(eq(uploads.id, bannerId));
+    const made = await create(t.owner, { bannerUploadId: bannerId });
+    const editor = await loadOfferEditor(t.owner, made.offerId, T);
+    expect(editor.offer?.phase).toBe("running");
+    expect(editor.offer?.banner?.spec).toEqual(BANNER_SPEC.parse(RENDER_SPEC));
+    expect(editor.shopName.length).toBeGreaterThan(0);
+    const other = await team();
+    expect((await loadOfferEditor(other.owner, made.offerId, T)).offer).toBeNull();
   });
 });

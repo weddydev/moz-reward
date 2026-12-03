@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const actions = vi.hoisted(() => ({
+  endOfferEarlyAction: vi.fn(),
+  createOfferAction: vi.fn(),
+  updateOfferAction: vi.fn(),
+  publishOfferAction: vi.fn(),
+  deleteDraftOfferAction: vi.fn(),
+  renderBannerAction: vi.fn(),
+}));
+vi.mock("./actions", () => actions);
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh, push: () => undefined, prefetch: () => undefined }),
+  usePathname: () => "/dashboard/offers",
+}));
+
+const { OffersBoard } = await import("./OffersBoard");
+
+const SHOP = "0b5f6c1e-6a4e-4c39-9a51-6f1f2b0e7c11";
+const row = (id: string, phase: "running" | "scheduled" | "draft" | "ended" | "removed") => ({
+  id,
+  kind: "shop" as const,
+  title: `Offer ${id}`,
+  phase,
+  startsAt: "2026-12-04T09:00:00Z",
+  endsAt: "2026-12-12T00:00:00Z",
+  endedAt: null,
+  claimedCount: 3,
+  stockLimit: 50,
+  bannerUrl: null,
+});
+const OFFERS = [row("a", "running"), row("b", "scheduled"), row("c", "draft"), row("d", "removed")];
+const OPEN = { offer: null, drop: null };
+
+beforeAll(() => {
+  // jsdom: the tabs and the liquid controls only need these to exist.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  vi.stubGlobal(
+    "matchMedia",
+    (q: string) =>
+      ({
+        matches: false,
+        media: q,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }) as unknown as MediaQueryList,
+  );
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    if (!this.hasAttribute("open")) return;
+    this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
+  };
+});
+beforeEach(() => {
+  for (const fn of Object.values(actions)) fn.mockReset();
+  refresh.mockReset();
+});
+
+describe("[P3-04] Offers page", () => {
+  it("[P3-04] lists the tab's offers with claims, and counts every tab (removed sits under Ended)", () => {
+    render(
+      <OffersBoard shopId={SHOP} tab="live" offers={OFFERS} canManage repost={null} locks={OPEN} />,
+    );
+    const list = screen.getByTestId("offers-list");
+    expect(
+      within(list)
+        .getAllByTestId("offer-row")
+        .map((r) => r.dataset["offerId"]),
+    ).toEqual(["a"]);
+    expect(within(list).getByText("3 claimed of 50")).toBeTruthy();
+    expect(screen.getByTestId("offers-new").getAttribute("href")).toBe("/dashboard/offers/new");
+  });
+
+  it("[P3-04] the Ended tab from the URL shows ended and removed offers, without End early", () => {
+    render(
+      <OffersBoard
+        shopId={SHOP}
+        tab="ended"
+        offers={OFFERS}
+        canManage
+        repost={null}
+        locks={OPEN}
+      />,
+    );
+    const rows = screen.getAllByTestId("offer-row");
+    expect(rows.map((r) => r.dataset["offerId"])).toEqual(["d"]);
+    expect(screen.queryByTestId("offer-end-early")).toBeNull();
+  });
+
+  it("[P3-04] a reader without the permission gets no New offer, no Re-post and no End early", () => {
+    render(
+      <OffersBoard
+        shopId={SHOP}
+        tab="live"
+        offers={OFFERS}
+        canManage={false}
+        repost={{ id: "y", title: "Yesterday" }}
+        locks={OPEN}
+      />,
+    );
+    expect(screen.queryByTestId("offers-new")).toBeNull();
+    expect(screen.queryByTestId("offers-repost")).toBeNull();
+    expect(screen.queryByTestId("offer-end-early")).toBeNull();
+    expect(screen.getByTestId("offers-read-only")).toBeTruthy();
+  });
+
+  it("[P3-04] Re-post opens a prefilled form; a paused plan hides it and says why", () => {
+    const { unmount } = render(
+      <OffersBoard
+        shopId={SHOP}
+        tab="live"
+        offers={[]}
+        canManage
+        repost={{ id: "y1", title: "Yesterday's Drop" }}
+        locks={OPEN}
+      />,
+    );
+    expect(screen.getByTestId("offers-repost-open").getAttribute("href")).toBe(
+      "/dashboard/offers/new?from=y1",
+    );
+    unmount();
+    const reason = "Your plan has lapsed, so changes are paused.";
+    render(
+      <OffersBoard
+        shopId={SHOP}
+        tab="live"
+        offers={[]}
+        canManage
+        repost={{ id: "y1", title: "Yesterday's Drop" }}
+        locks={{ offer: reason, drop: reason }}
+      />,
+    );
+    expect(screen.queryByTestId("offers-repost")).toBeNull();
+    expect(screen.queryByTestId("offers-new")).toBeNull();
+    expect(screen.getByTestId("plan-lock").textContent).toContain(reason);
+  });
+
+  it("[P3-04] End early asks first, then ends the offer and refreshes the list", async () => {
+    actions.endOfferEarlyAction.mockResolvedValue({
+      ok: true,
+      data: { offerId: "a", status: "ended" },
+    });
+    render(
+      <OffersBoard shopId={SHOP} tab="live" offers={OFFERS} canManage repost={null} locks={OPEN} />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("offer-end-early"));
+      await Promise.resolve();
+    });
+    expect(actions.endOfferEarlyAction).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("offer-end-confirm"));
+      await Promise.resolve();
+    });
+    expect(actions.endOfferEarlyAction).toHaveBeenCalledWith({ shopId: SHOP, offerId: "a" });
+    expect(refresh).toHaveBeenCalled();
+  });
+});

@@ -176,6 +176,25 @@ export const SHOP_ROUTES: readonly ShopRoute[] = [
   },
   { portal: "shop", path: "/dashboard/offers", label: "Offers", icon: "Tag", roles: SHOP_ALL },
   {
+    // P3-04: create an offer or a Daily Drop. The team opens it; only the owner, or staff the owner allowed
+    // ("Can manage offers"), get the form (the others see why), and every action checks again.
+    portal: "shop",
+    path: "/dashboard/offers/new",
+    label: "New offer",
+    icon: "Tag",
+    roles: SHOP_ALL,
+    nav: "hidden",
+  },
+  {
+    // P3-04: one offer (edit, End early); read-only for staff without the permission and in an admin's view.
+    portal: "shop",
+    path: "/dashboard/offers/[id]",
+    label: "Offer",
+    icon: "Tag",
+    roles: SHOP_ALL,
+    nav: "hidden",
+  },
+  {
     portal: "shop",
     path: "/dashboard/announcements",
     label: "Announcements",

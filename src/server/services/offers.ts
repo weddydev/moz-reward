@@ -1,30 +1,41 @@
 import "server-only";
 import { newId } from "@/lib/id";
+import { BANNER_SPEC, type BannerSpec } from "@/lib/offers/banner-spec";
 import {
   checkLiveEnd,
   checkOfferLength,
   checkShopOfferWindow,
   dropEndsAt,
+  type OfferPhase,
   OFFER_MESSAGES,
   type OfferAudience,
   type OfferKind,
   offerPhase,
   type OfferSegment,
+  repostSource,
 } from "@/lib/offers/rules";
 import type { PlanAction } from "@/lib/plan-state";
-import type { ShopScope } from "@/server/authz/scope";
+import { addDays, londonDate } from "@/lib/time";
+import { displayVariant, type UploadVariant } from "@/lib/uploads";
+import { isViewAs, type ShopReadScope, type ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { PG, pgError } from "@/server/db/pg-error";
 import { AppError } from "@/server/errors";
+import { publicImageUrl } from "@/server/images/cdn";
 import {
   attachOfferBanner,
   canManageOffers,
   deleteDraftRow,
+  dropsSince,
   insertOffer,
+  listOffers,
   lockOffer,
   type OfferFields,
   type OfferRecord,
+  readBanners,
+  readOffer,
   readOfferBanner,
+  readOfferShopName,
   updateOfferRow,
 } from "@/server/repos/offers";
 import { audit } from "./audit";
@@ -344,4 +355,128 @@ export async function deleteDraft(
     ip: input.ip,
   });
   return { deleted: true };
+}
+
+/* ------------------------------------------------------------------------------------------------------------ */
+/* Reads for the Offers pages (P3-04 step D). The team reads (an admin viewing the shop too); writes stay above.  */
+
+/** How many offers the Offers page lists (newest first; the tabs filter these). */
+export const OFFERS_PAGE_LIMIT = 200;
+
+export type BannerView = { uploadId: string; url: string | null; spec: BannerSpec | null };
+
+export type OfferView = Omit<
+  OfferRecord,
+  "startsAt" | "endsAt" | "endedAt" | "createdAt" | "updatedAt"
+> & {
+  startsAt: string | null;
+  endsAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+  phase: OfferPhase;
+  banner: BannerView | null;
+};
+
+const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
+
+function bannerViewOf(row: {
+  id: string;
+  status: string;
+  variants: UploadVariant[] | null;
+  renderSpec: unknown;
+}): BannerView {
+  const best = row.status === "ready" && row.variants ? displayVariant(row.variants) : null;
+  // A rendered banner reopens in the builder; a spec that no longer parses (a template retired) opens as an image.
+  const parsed = row.renderSpec == null ? null : BANNER_SPEC.safeParse(row.renderSpec);
+  return {
+    uploadId: row.id,
+    url: best ? publicImageUrl(best.key) : null,
+    spec: parsed?.success ? parsed.data : null,
+  };
+}
+
+async function viewsOf(scope: ShopReadScope, rows: OfferRecord[], now: Date): Promise<OfferView[]> {
+  const ids = [
+    ...new Set(rows.map((r) => r.bannerUploadId).filter((x): x is string => x !== null)),
+  ];
+  const banners = new Map((await readBanners(scope, ids)).map((b) => [b.id, bannerViewOf(b)]));
+  return rows.map(({ updatedAt: _updated, ...r }) => ({
+    ...r,
+    startsAt: iso(r.startsAt),
+    endsAt: iso(r.endsAt),
+    endedAt: iso(r.endedAt),
+    createdAt: r.createdAt.toISOString(),
+    phase: offerPhase(r, now),
+    banner: r.bannerUploadId ? (banners.get(r.bannerUploadId) ?? null) : null,
+  }));
+}
+
+/** May this reader change offers? Never in an admin's view; else the owner, or staff with the permission. */
+async function readerCanManage(scope: ShopReadScope): Promise<boolean> {
+  if (isViewAs(scope)) return false;
+  return canManageOffers(scope);
+}
+
+export type OffersPage = {
+  offers: OfferView[];
+  canManage: boolean;
+  /** Yesterday's Drop when today has none (the Re-post card), else null. */
+  repost: OfferView | null;
+  /** Today's (UK) Drop is already published: the Daily Drop type is off until midnight. */
+  dropTakenToday: boolean;
+};
+
+export async function loadOffersPage(
+  scope: ShopReadScope,
+  now: Date = new Date(),
+): Promise<OffersPage> {
+  const today = londonDate(now);
+  const [rows, drops, canManage] = await Promise.all([
+    listOffers(scope, OFFERS_PAGE_LIMIT),
+    dropsSince(scope, addDays(today, -1)),
+    readerCanManage(scope),
+  ]);
+  const offers = await viewsOf(scope, rows, now);
+  const source = repostSource(drops, now);
+  const repost = source
+    ? (offers.find((o) => o.id === source.id) ?? (await viewsOf(scope, [source], now))[0] ?? null)
+    : null;
+  return {
+    offers,
+    canManage,
+    repost,
+    dropTakenToday: drops.some((d) => d.status !== "draft" && d.localDate === today),
+  };
+}
+
+export type OfferEditor = {
+  offer: OfferView | null;
+  canManage: boolean;
+  dropTakenToday: boolean;
+  shopName: string;
+};
+
+/**
+ * One offer for its page (edit, or the source of a copy: `?from=` / Re-post). Null offer when the id isn't one of
+ * the shop's (the page 404s); a removed offer is never a copy's source.
+ */
+export async function loadOfferEditor(
+  scope: ShopReadScope,
+  offerId: string | null,
+  now: Date = new Date(),
+): Promise<OfferEditor> {
+  const today = londonDate(now);
+  const [row, drops, canManage, shopName] = await Promise.all([
+    offerId ? readOffer(scope, offerId) : Promise.resolve(null),
+    dropsSince(scope, today),
+    readerCanManage(scope),
+    readOfferShopName(scope),
+  ]);
+  const offer = row ? ((await viewsOf(scope, [row], now))[0] ?? null) : null;
+  return {
+    offer,
+    canManage,
+    dropTakenToday: drops.some((d) => d.status !== "draft" && d.localDate === today),
+    shopName,
+  };
 }

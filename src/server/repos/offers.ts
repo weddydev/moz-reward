@@ -1,10 +1,10 @@
 import "server-only";
-import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { OfferAudience, OfferKind, OfferSegment, OfferStatus } from "@/lib/offers/rules";
-import type { UploadStatus } from "@/lib/uploads";
+import type { UploadStatus, UploadVariant } from "@/lib/uploads";
 import type { ShopReadScope, ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { offers, uploads } from "@/server/db/schema";
+import { offers, shops, uploads } from "@/server/db/schema";
 import { inShop, withScope } from "./_base";
 
 /**
@@ -80,7 +80,7 @@ export type OfferFields = {
 };
 
 /** May the caller create, edit and end this shop's offers? Read live (`app_can_manage_offers`, 0065). */
-export async function canManageOffers(scope: ShopScope, tx: Transaction): Promise<boolean> {
+export async function canManageOffers(scope: ShopScope, tx?: Transaction): Promise<boolean> {
   const rows = await withScope(
     scope,
     (q) => q.execute<{ ok: boolean }>(sql`SELECT app_can_manage_offers() AS ok`),
@@ -293,4 +293,51 @@ export async function attachOfferBanner(
     tx,
   );
   return rows.length === 1;
+}
+
+export type BannerRow = {
+  id: string;
+  status: UploadStatus;
+  variants: UploadVariant[] | null;
+  /** A rendered banner's spec (unparsed; the builder re-validates it), null for an own upload. */
+  renderSpec: unknown;
+};
+
+/** The shop's `offer_banner` uploads among `ids` (the Offers pages' banner pictures and the builder's reopen). */
+export async function readBanners(
+  scope: ShopReadScope,
+  ids: readonly string[],
+  tx?: Transaction,
+): Promise<BannerRow[]> {
+  if (ids.length === 0) return [];
+  return withScope(
+    scope,
+    (q) =>
+      q
+        .select({
+          id: uploads.id,
+          status: uploads.status,
+          variants: uploads.variants,
+          renderSpec: uploads.renderSpec,
+        })
+        .from(uploads)
+        .where(
+          and(
+            inArray(uploads.id, [...ids]),
+            eq(uploads.shopId, scope.shopId),
+            eq(uploads.purpose, "offer_banner"),
+          ),
+        ),
+    tx,
+  );
+}
+
+/** The shop's name as customers see it on an offer (the builder's phone preview). */
+export async function readOfferShopName(scope: ShopReadScope, tx?: Transaction): Promise<string> {
+  const [row] = await withScope(
+    scope,
+    (q) => q.select({ name: shops.name }).from(shops).where(inShop(shops.id, scope)).limit(1),
+    tx,
+  );
+  return row?.name ?? "";
 }

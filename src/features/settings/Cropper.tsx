@@ -23,6 +23,7 @@ const TITLES: Readonly<Record<CropPurpose, string>> = {
   cover: "Crop your cover photo",
   gallery: "Crop your photo",
   reward: "Crop the reward picture",
+  offer_banner: "Crop your banner",
 };
 const KEY_STEP = 10;
 const START: CropView = { zoom: 1, x: 0, y: 0 };
