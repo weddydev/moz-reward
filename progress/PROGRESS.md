@@ -3,34 +3,27 @@
 _Current state only, ≤ 120 lines. History goes to SESSION_LOG.md. AUDIT.md is frozen history (open items live here)._
 
 ## Baton
-Baton: held by talha.syed (night run) since 2026-12-03 02:43 IST (21:13 UTC 2 Dec)
+Baton: free — last held by talha.syed, 2026-12-03 07:40 IST (02:10 UTC)
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **Night checkpoint 3 Dec 2026 ~04:20 IST (22:50 UTC 2 Dec), talha.syed (Mac, night run). Baton held by talha.syed (night run).** Night report: `progress/NIGHT_REPORT.md`.
-  - **P2-09: all steps done; waiting for CI to land.** `wip/P2-09` is **rebased onto main `a52edfe`**, HEAD **`e6c3a91`** (pushed with force-with-lease). Commits on top of A–D: step E (admin Applications, application page, Plans & payments, J10 + renewal, shared Overlay `initialFocus` fix KI-142), the security fixes (migration 0055: HIGH-1 approve only a NEW shop, L2 worker loses INSERT on `invoice_settings`, L3 re-issue can't revoke; M5 owner/support "Re-send owner invite" + authz row; DECISIONS 3 Dec "P2-09 security fixes"), the hydration fix (P2-09 admin forms wait for hydration, KI-137; J10 invite Continue waits 15 s, KI-143).
-  - **Evidence:** `gate:task` PASS on `e6c3a91` (unit 2822, int 2983, e2e 15/0); security re-review of `6c1e911..85920ac`: HIGH-1, L2, L3 closed, no BLOCK/HIGH, 1 MEDIUM + 2 LOW; spec-repeat J10 3/3 webkit (46983220276) + 3/3 iphone14 (46983226249).
-  - **Exact next step:** read CI **46986488209** on `e6c3a91`. Green → land `e6c3a91` on main as a merge commit (main moved only in progress since `a52edfe`; DECISIONS 3 Dec "Landing after main moved"; hook), then the closing progress commit: tick P2-09, SESSION_LOG, Now/Next, add the MEDIUM below as a CARRIED row to the P2-B close, add the LOW (re-send ignores `sendCount < 50`: CHECK 23514 dead-letters the job while the admin sees "on its way"; services/applications.ts:247, billing-mail.ts) to FOLLOWUPS. Red → fix first (KNOWN_ISSUES first).
-  - **Security MEDIUM (fix in the P2-B close batch):** a support re-send runs the `email:shop-activated` job as support, which can't read `plans` (`plans_admin_read` owner/finance), so the mail says `monthly` with no expiry for a lifetime shop (repos/billing.ts:897, jobs/billing-mail.ts `invite.plan ?? "monthly"`). Fix: narrow definer read of the plan type (or fail, not default) + integration test "support re-sends for a lifetime shop".
-  - **Also open:** confirmed flake desktop1440 `dashboard.spec.ts:186` [P2-01] (FOLLOWUPS, before the P2-B close); scratch branch `wip/dbg-p209` (created tonight) still on origin, delete it (the night's permission check refused the delete). The Overlay change touches every modal: the full 5-project E2E at the P2-B close covers it.
-  - **Not yet tested:** CI 46986488209 (running at checkpoint).
-- **Handed over by Syedbadeshah76 (WSL laptop), 2 Dec 2026 18:01 UTC. Baton free.** Nothing uncommitted; main `52be0ee` pushed. No new env vars, no new migration on main, no seed change (P2-08's migration 0052: run `pnpm db:migrate` if your laptop hasn't).
-- **Finished:** (1) **KI-138 fix:** GitHub's filtered runs index (`status=success`, `--commit`, `--branch`) missed finished green CI runs for 30+ min, so Deploy 46925278146 refused the P2-08 release and the pre-push hook refused main. `deploy.yml` now counts `conclusion == "success"` itself (`84c2f91`); `scripts/pre-push.ts` reads the plain latest-100 run list (`027ee13`). (2) **Staging runs P2-08:** Deploy 46935039882 (dispatched, sha `980f68f`) success, `/api/health/live` 200. (3) **P2-09 design, security-checked** (2 HIGH, 7 MEDIUM, 4 LOW folded in).
-- **Half-done: P2-09, no code yet.** Branch **`wip/P2-09`, HEAD `5e7ab94`** (main `f9fe94d` + one docs commit): `docs/phases/P2-09-design.md` + DECISIONS 2 Dec "P2-09 design" (**the DECISIONS amendments win over the design file**); P2.md brief points to both; CARRIED_LATER C-133 (credit notes → P2-12), C-134 (rejected-application retention → P2-13). **How to continue:** `git switch wip/P2-09 && git rebase origin/main` (docs only, no conflict expected), then migration 0053 + its tests first (bound admin INSERT policies H1, `invoice_settings` H2, `invoice_counter`, append-only triggers without role early-return M2, VALIDATE `outbox_scope_kind`), then services, `pdf:invoice` job, step-up purpose `shop-activate`, pages. Security-relevant: full `security-reviewer` on the final diff.
-- **Tested:** Deploy check query run locally (`980f68f` → 1, `26a091e` → 1, baton commit → 0); hook unit tests 24/24; CI 46930217351 (`84c2f91`) and 46933860086 (`027ee13`) green on every job; local `pnpm check` PASS (session start + both wip pushes); staging Deploy 46935039882 success.
-- **Not yet tested:** main CI 46935030552 on `ad3b7c6` (code = `027ee13`, already green on its branch) was running at handoff; when green it auto-deploys `ad3b7c6` to staging: check `gh run list --limit 3` first, red → fix first.
-- **This laptop:** worktree `../moz-dbg` (scratch, clean) can go. Remote `wip/ci-deploy-status` landed (added to H-38).
+- **Handed over by talha.syed (Mac, night run), 3 Dec 2026 ~07:40 IST (02:10 UTC). Baton free.** The night's results, decisions and questions: **`progress/NIGHT_REPORT.md`, read it first**.
+- **Finished: P2-09** (applications, activation, payments, invoices) landed on main as merge `4e424f7` (CI 46986488209 green on `e6c3a91`). New migrations 0053–0055: run `pnpm db:migrate`. No new env vars, no seed to run.
+- **Half-done: P2-10 step A** on **`wip/P2-10`** (its HEAD is the single commit on top of `e6c3a91`; pushed): `src/lib/plan-state.ts` (pure state machine, reminders, PRODUCT §15 matrix, `planAllows`), `plan-state.test.ts`, `daysBetween` in `src/lib/time.ts`. **Left in A:** write `docs/phases/P2-10-plan.md` and the DECISIONS entry "P2-10 plan" (the module header cites it, it does not exist yet), including CARRIED_LATER rows for restricted actions that don't exist until P3. Then B (daily 07:00 UK job, reminders 14/7/1, dedupe migration), C (`assertPlanAllows` on the server actions, one test per restricted action), D (dashboard banners, E2E journey 11, screenshots).
+- **Exact next step:** read main CI 47016990769 and wip CI 47016917749 (red → fix first); `git switch wip/P2-10 && git rebase origin/main`, push with `--force-with-lease`; finish step A.
+- **Tested:** P2-09: `gate:task` PASS on `e6c3a91` (unit 2822, int 2983, e2e 15/0), CI green on every job that ran, security re-review clean, invoice PDF rendered and read, activation and invoice mails read in Mailpit. `gate:task` was not run again at handoff: main's code is `e6c3a91`'s, only progress files differ. P2-10: unit tests 118/118, `pnpm check` + `sast` passed on the push.
+- **Not yet tested:** main CI 47016990769 and the staging deploy it triggers (first one with migrations 0053–0055); wip/P2-10 CI 47016917749; P2-10 has no integration or E2E tests yet.
 
 ## Status
-- **Phase:** **P2 next.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
-- **Current sub-phase:** **P2-B · Onboarding and billing** next (P2-B rows still in CARRIED_LATER: move them at its start). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
+- **Phase:** **P2 in progress.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
+- **Current sub-phase:** **P2-B · Onboarding and billing** in progress (P2-B rows still in CARRIED_LATER: move them at its start). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-12-03, talha.syed (night run: P2-09 all steps done at `e6c3a91`, gate:task PASS, security re-review clean; CI 46986488209 running)
+- **Last updated:** 2026-12-03, talha.syed (night handoff: P2-09 on main `4e424f7`; P2-10 step A half-done on `wip/P2-10`)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
-- **P2-B:** P2-11 closed 2 Dec (email registry + budget); P2-08 closed 2 Dec (`/join`, applications, public outbox job). **P2-09 waiting for CI to land** (`wip/P2-09` `e6c3a91`, Handoff note). Then P2-10, then the P2-B close.
+- **P2-B:** P2-11 closed 2 Dec (email registry + budget); P2-08 closed 2 Dec (`/join`, applications, public outbox job). P2-09 closed 3 Dec (applications, activation, payments, invoices). **P2-10 in progress** on `wip/P2-10` (step A half-done, Handoff note), then the P2-B close.
 - **P2-A closed 2 Dec** (P2-01..P2-07; close: reviews, staging smoke, QA, design review, code review M1 + M2 fixed).
 - **P1-D:** P1-14 closed 26 Nov (member QR, offline card); P1-15 closed 27 Nov (celebrations; C-86 fixed); P1-16 closed 27 Nov (rewards ready lists, redeem codes as HMAC, staff confirm on Requests, guessing budget, reward validity); P1-17 closed 27 Nov (nightly integrity reconciliation, admin trigger). **P1-D closed 27 Nov.** **P1-18 closed fast 27 Nov** (human).
 - **P1-C:** closed 26 Nov (P1-10..P1-13, P1-19, the close; C-95 SSE through Cloudflare + Caddy verified on staging).
@@ -39,8 +32,8 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. P2-09: CI 46986488209 green → land `e6c3a91` on main, closing progress commit (Handoff note).
-2. P2-10, then the P2-B close (batch: security MEDIUM, dashboard flake). H-58 (WSL trust step) on the WSL laptop.
+1. Read main CI 47016990769 and its staging deploy; rebase `wip/P2-10` onto main; finish P2-10 step A (Handoff note), then B–D.
+2. P2-B close (batch: C-136, the dashboard flake in FOLLOWUPS, full 5-project E2E for the Overlay change). H-58 (WSL trust step) on the WSL laptop.
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
 ## CARRIED (a task can't be ticked while a row targets it)
@@ -55,6 +48,7 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-123 | P2-04 design check MEDIUM 6 | P2-15 | Admin invites reuse the C-07 binding: an admin without TOTP can't enrol (the gate needs a staff invite); admin team invites must give the same invite-bound enrolment | integration + E2E |
 | C-129 | P2-06 (DECISIONS 1 Dec "P2-06 step B") | P2-14 | Admin QR & NFC lists open `nfc_replacement` admin tasks and closes them: sent → old tag `replacement_sent`; replaced → task `done` (closed_by, audited); cancelled → tag back to `active` | integration + E2E |
 | C-130 | P2-A close (CI 46258011949, scheduled 46414736770, spec-repeat 46824617872) | P2-16 (phase gate) | `[P1-15] the celebration plays under 4× CPU throttling with no long task over 65 ms @perf` quarantined on pixel7 and (main CI 46847944830) desktop1440 (T-14): LoAF on CI shows one 47–88 ms task, React's throttled Suspense reveal committing the moment, 31–62 ms forced style + layout from the Overlay's layout-effect `showModal()` on /dev/motion (KI-133). Make the mount commit ≤ 50 ms (or measure where moments play), remove the fixme | spec-repeat pixel7 + desktop1440 perf ×15 green, LoAF max ≤ 50 ms |
+| C-136 | P2-09 security re-review MEDIUM (3 Dec) | P2-B close | A support re-send of the owner invite mails the shop's real plan: support can't read `plans`, so a lifetime shop's mail says "monthly" (repos/billing.ts:897, jobs/billing-mail.ts `invite.plan ?? "monthly"`). Narrow definer read of the plan type, or fail, never a default | integration: support re-sends for a lifetime shop |
 
 ## Blockers
 - Human: none blocking; new 🟢 H-57 (plan prices). (H-48 human part done; staging deploys again). Now: H-45 (UptimeRobot staging monitors, after the `e9aa786` deploy), H-42 tail (delete the old `moz-backups` B2 key). Needed later: at the P0 close H-29 (`backup:verify`), H-13 (real devices), H-23 (drafts to the solicitor), H-14 (send demo notes).
@@ -63,13 +57,10 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 ## Map of the codebase
 In **`progress/MAP.md`** (read when you need to locate code; add new important paths there).
 
-## Last verified (2 Dec 2026)
+## Last verified (3 Dec 2026)
 _Latest evidence only (≤ 5 lines); older lines move to SESSION_LOG._
+- 3 Dec: P2-09 CI 46986488209 green on `e6c3a91` (every job that ran; image build skipped on wip); `gate:task` PASS (unit 2822, int 2983, e2e 15/0); landed as `4e424f7`.
 - 3 Dec: main CI 46955920820 green on `6c41197` (deploy-resolve + night-mode landed); staging Deploy 46959439877 success via the workflow_run fix (KI-138 verified), health/live 200.
-- Checkpoint 2 Dec (WSL): main CI 46920844367 on `980f68f` green; local `pnpm check` PASS on main `f9fe94d`; Deploy fix query run locally: `980f68f` → 1, `26a091e` → 1, baton commit `f9fe94d` → 0 (correctly refused); staging Deploy 46935039882 of `980f68f` success, health/live 200.
-- P2-08: CI 46908721022 on `6cd7355` green on every job (perf job re-run on a fresh runner: C-106/KI-48); registration E2E 6/6 webkit + desktop1440 (host), unit 11/11, int 17/17, authz 29/29 + jobs 23/23.
-- `/join` Lighthouse mobile: LCP 1.21 s, CLS 0, JS 164.4 KB gzip (≤ 170), score 100. Screenshots 320/390/1440 (empty, filled, errors, received, already) inspected.
-- join.spec J1 iphone14 flake: spec-repeat ×10 green on branch (46908720964) and main (46908727877).
 
 ## Follow-ups (LOW)
 In **`progress/FOLLOWUPS.md`** (read when the owner task starts and at every sub-phase close).

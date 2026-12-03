@@ -1523,3 +1523,14 @@ Notes: step E subagent stopped at the 5-hour usage limit (resets 03:50 IST); CI 
 - `gate:task` PASS on `e6c3a91` (unit 2822, int 2983, e2e 15/0); spec-repeat J10 webkit 3/3 (46983220276), iphone14 3/3 (46983226249).
 - Security re-review `6c1e911..85920ac`: HIGH-1/L2/L3 closed; 1 MEDIUM (support re-send mail plan) → P2-B close batch; 2 LOW → FOLLOWUPS at landing.
 - CI 46977090234 (`a231a72`) red: J10 hydration (KI-137), fixed; CI 46986488209 (`e6c3a91`) running.
+
+## 2026-12-03 07:40 IST — P2-B — night handoff: P2-09 closed, P2-10 step A half-done
+Done: P2-09 landed (merge `4e424f7`, CI 46986488209 green); criteria walked: integration tests (atomic activation, 20 parallel invoice numbers, roles, renewals), J10, screenshots, invoice PDF rendered and read, activation + invoice mails read in Mailpit.
+P2-10: plan state machine + unit tests saved on `wip/P2-10` after the 5-hour usage limit (04:22–07:32 IST) cut step A off.
+Tests: P2-09 `gate:task` PASS on `e6c3a91`; P2-10 unit 118/118, `pnpm check` + `sast` on the push. Running: main CI 47016990769, wip CI 47016917749.
+Left off: read both CI runs; rebase `wip/P2-10` onto main; write `docs/phases/P2-10-plan.md` + DECISIONS "P2-10 plan".
+Moved from PROGRESS "Last verified":
+- Checkpoint 2 Dec (WSL): main CI 46920844367 on `980f68f` green; local `pnpm check` PASS on main `f9fe94d`; Deploy fix query run locally: `980f68f` → 1, `26a091e` → 1, baton commit `f9fe94d` → 0 (correctly refused); staging Deploy 46935039882 of `980f68f` success, health/live 200.
+- P2-08: CI 46908721022 on `6cd7355` green on every job (perf job re-run on a fresh runner: C-106/KI-48); registration E2E 6/6 webkit + desktop1440 (host), unit 11/11, int 17/17, authz 29/29 + jobs 23/23.
+- `/join` Lighthouse mobile: LCP 1.21 s, CLS 0, JS 164.4 KB gzip (≤ 170), score 100. Screenshots 320/390/1440 (empty, filled, errors, received, already) inspected.
+- join.spec J1 iphone14 flake: spec-repeat ×10 green on branch (46908720964) and main (46908727877).
