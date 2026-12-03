@@ -48,6 +48,9 @@ function TaskRow({ task }: { task: TaskView }): React.JSX.Element {
   const [spare, setSpare] = useState(task.spares[0]?.id ?? "");
   const [busy, setBusy] = useState<"send" | "done" | "cancel" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The row keeps its state across refreshes: a spare that arrives after the first render (a batch made while the
+  // request is open) or one that is gone must not leave the choice empty. Fall back to the first spare.
+  const chosen = task.spares.some((s) => s.id === spare) ? spare : (task.spares[0]?.id ?? "");
 
   async function run(
     which: "send" | "done" | "cancel",
@@ -121,7 +124,7 @@ function TaskRow({ task }: { task: TaskView }): React.JSX.Element {
             <Select
               label="Spare tag to send"
               className="sm:min-w-64"
-              value={spare}
+              value={chosen}
               onChange={(e) => {
                 setSpare(e.target.value);
               }}
@@ -135,7 +138,7 @@ function TaskRow({ task }: { task: TaskView }): React.JSX.Element {
               onClick={() =>
                 void run(
                   "send",
-                  () => sendReplacementAction({ taskId: task.id, tagId: spare }),
+                  () => sendReplacementAction({ taskId: task.id, tagId: chosen }),
                   "Marked sent. The shop sees a new tag on its way.",
                 )
               }

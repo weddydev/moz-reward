@@ -40,6 +40,7 @@ import {
 import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
 import { relayShopRealtime } from "@/server/testing/realtime";
 import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
+import { runTagBatchJobs } from "@/server/testing/tag-batches";
 import { testApiAllowed } from "@/server/testing/test-api";
 import { processSubmittedUploads } from "@/server/testing/uploads";
 import {
@@ -282,6 +283,8 @@ const auditCountInput = z
   })
   .strict();
 const applicationJobsInput = z.object({ applicationId: z.uuid() }).strict();
+/** P2-14: the worker's `pdf:tag-batch` for one batch (tags written, stub sheet; no worker in E2E). */
+const tagBatchJobsInput = z.object({ batchId: z.uuid() }).strict();
 
 type Ctx = { params: Promise<{ action: string }> };
 const invalid = (): Response => NextResponse.json({ error: "invalid input" }, { status: 400 });
@@ -349,6 +352,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = applicationJobsInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ ran: await runApplicationJobs(parsed.data.applicationId) });
+    }
+    case "tag-batch-jobs": {
+      // P2-14: the worker's `pdf:tag-batch` for one batch (the job's own code, a stub sheet; no worker in E2E).
+      const parsed = tagBatchJobsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ written: await runTagBatchJobs(parsed.data.batchId) });
     }
     case "process-uploads": {
       // P2-05: the worker's `images:process` for the shop's submitted uploads (no worker in E2E).
