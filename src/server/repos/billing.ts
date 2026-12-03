@@ -871,15 +871,13 @@ export type OwnerInviteForMail = {
   open: boolean;
   shopName: string;
   shopCode: string;
-  plan: PlanType | null;
-  expiresOn: string | null;
   ownerName: string | null;
 };
 
 /**
- * The activation mail's facts for one owner invite: the invite, its shop, the plan, and the applicant's name from
- * the application that created the shop. Read under the activating admin's scope (RLS: owner/finance read plans
- * and applications; every admin reads invites and shops).
+ * The activation mail's facts for one owner invite: the invite, its shop, and the applicant's name from the
+ * application that created the shop. Read under the sending admin's scope (RLS: every admin reads invites, shops
+ * and applications). The plan comes from `readOwnerInvitePlan` (C-136: support can't read `plans`).
  */
 // admin-scope: the `email:shop-activated` job reads the one invite its producer created, not a listing.
 export async function readOwnerInviteForMail(
@@ -895,18 +893,34 @@ export async function readOwnerInviteForMail(
         open: sql<boolean>`(${staffInvites.acceptedAt} IS NULL AND ${staffInvites.revokedAt} IS NULL)`,
         shopName: sql<string>`coalesce(${shops.tradingName}, ${shops.name})`,
         shopCode: shops.shopCode,
-        plan: plans.type,
-        expiresOn: plans.expiresOn,
         ownerName: sql<string | null>`${applications.payload} ->> 'ownerName'`,
       })
       .from(staffInvites)
       .innerJoin(shops, eq(shops.id, staffInvites.shopId))
-      .leftJoin(plans, eq(plans.shopId, staffInvites.shopId))
       .leftJoin(applications, eq(applications.shopId, staffInvites.shopId))
       .where(and(eq(staffInvites.id, inviteId), eq(staffInvites.role, "owner")))
       .limit(1),
   );
   return row ?? null;
+}
+
+/**
+ * The plan of the shop an open owner invite belongs to, through the `owner_invite_plan` definer (0057, C-136):
+ * admin support re-sends the activation mail but can't read `plans`, and the mail must never guess the plan.
+ * Null = not an open owner invite, or the shop has no plan row.
+ */
+// admin-scope: the activation mail job's one invite, two columns, behind the definer's admin-role wall.
+export async function readOwnerInvitePlan(
+  scope: AdminScope,
+  inviteId: string,
+): Promise<{ plan: PlanType; expiresOn: string | null } | null> {
+  const rows = await withScope(scope, (db) =>
+    db.execute<{ plan_type: PlanType; expires_on: string | null }>(
+      sql`SELECT plan_type, expires_on::text AS expires_on FROM public.owner_invite_plan(${inviteId}::uuid)`,
+    ),
+  );
+  const [row] = [...rows];
+  return row ? { plan: row.plan_type, expiresOn: row.expires_on } : null;
 }
 
 /**

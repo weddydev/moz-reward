@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Principal } from "@/server/authz/policies";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
-import type { AdminScope } from "@/server/authz/scope";
+import { type AdminScope, mintCustomerScope, mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, invoices, outbox, staffInvites } from "@/server/db/schema";
 import { privateStorage } from "@/server/integrations/storage";
@@ -12,6 +12,8 @@ import {
   sendShopActivated,
 } from "@/server/jobs/billing-mail";
 import { renderInvoiceJob } from "@/server/jobs/invoice-pdf-job";
+import { withScope } from "@/server/repos/_base";
+import { readOwnerInvitePlan } from "@/server/repos/billing";
 import { inviteTokenHash } from "@/server/security/invite-token";
 import { rejectApplication } from "@/server/services/applications";
 import { makeShop, makeStaff, makeUser } from "../fixtures/factories";
@@ -198,6 +200,61 @@ describe("[P2-09] invoice PDF job, mails and downloads", () => {
     expect(await sendShopActivated(support, a.inviteId)).toBe("skipped");
     expect(await sendShopActivated(owner, a.inviteId)).toBe("skipped");
     expect(await countEmailsTo(a.email)).toBe(1);
+  });
+
+  it("[P2-09] support's re-send mails the shop's real plan (C-136): lifetime says lifetime, monthly its renewal date", async () => {
+    // Support can't read `plans` (RLS: owner/finance); the plan comes from the narrow definer, never a default.
+    const life = await makeApplication();
+    const lifetime = await activate(
+      owner,
+      activation(life.id, { plan: "lifetime", expiresOn: null }),
+    );
+    expect(await sendShopActivated(support, lifetime.inviteId)).toBe("sent");
+    const lifeMail = await latestEmailTo(life.email);
+    expect(lifeMail.text).toContain("Plan: Lifetime");
+    expect(lifeMail.text).toContain("Never (lifetime)");
+    expect(lifeMail.text).not.toContain("Monthly");
+
+    const month = await activated(owner);
+    expect(await sendShopActivated(support, month.inviteId)).toBe("sent");
+    const monthMail = await latestEmailTo(month.email);
+    expect(monthMail.text).toContain("Plan: Monthly");
+    expect(monthMail.text).toMatch(/Renews: \d{1,2} [A-Z][a-z]{2} \d{4}/);
+    expect(monthMail.text).not.toContain("Never (lifetime)");
+  });
+
+  it("[P2-09] the plan definer answers only an admin re-sender, for an open owner invite (C-136)", async () => {
+    const a = await activated(owner);
+    const planOf = (scope: AdminScope, inviteId: string) => readOwnerInvitePlan(scope, inviteId);
+    expect(await planOf(support, a.inviteId)).toMatchObject({ plan: "monthly" });
+    expect((await planOf(support, a.inviteId))?.expiresOn).toBeTruthy();
+    // Not an owner invite's id → nothing.
+    expect(await planOf(support, a.shopId)).toBeNull();
+    // Closed invite → nothing.
+    await db()
+      .update(staffInvites)
+      .set({ revokedAt: new Date(), revokedBy: owner.userId })
+      .where(eq(staffInvites.id, a.inviteId));
+    expect(await planOf(support, a.inviteId)).toBeNull();
+    // Outside an admin owner/finance/support scope the definer refuses (42501): a shop owner, a customer.
+    const b = await activated(owner);
+    const call = (scope: Parameters<typeof withScope>[0]) =>
+      withScope(scope, (q) =>
+        q.execute(sql`SELECT * FROM public.owner_invite_plan(${b.inviteId}::uuid)`),
+      ).then(
+        (rows) => [...rows],
+        (e: unknown) => {
+          const err = e as { code?: string; cause?: { code?: string } };
+          return err.cause?.code ?? err.code ?? "error";
+        },
+      );
+    const staffUser = await makeUser();
+    await makeStaff(b.shopId, staffUser.id, "owner");
+    expect(
+      await call(mintShopScope({ userId: staffUser.id, shopId: b.shopId, role: "owner" })),
+    ).toBe("42501");
+    expect(await call(mintCustomerScope({ userId: staffUser.id }))).toBe("42501");
+    expect(await call(support)).toHaveLength(1);
   });
 
   it("[P2-09] an accepted or revoked owner invite sends no activation mail", async () => {
