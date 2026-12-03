@@ -8,7 +8,7 @@ This file is loaded every session, so it stays short and points to the single so
 
 ## 1. Session protocol (always)
 
-**Two developers, one at a time.** They take turns from different machines (never simultaneously). The Git repo is the only shared memory. The **Baton** line in PROGRESS.md shows who is working.
+**Two developers, one at a time** (except in parallel mode, below). They take turns from different machines (never simultaneously). The Git repo is the only shared memory. The **Baton** line in PROGRESS.md shows who is working.
 
 **Start of every session (including after `/clear`):** use `/resume`. If not used: `git pull --rebase origin main`, read `progress/PROGRESS.md` (stop and ask if the other developer holds the baton), find the next unticked task in `docs/PHASES.md`, open **that task's section** in `docs/phases/<phase>.md` plus the phase header, and read exactly the doc sections its **Read** list names. Don't scan the repo to "get oriented".
 
@@ -23,6 +23,8 @@ This file is loaded every session, so it stays short and points to the single so
 6. Start the next task. Check the previous push's CI result before the next push; red CI is fixed first. **Never wait idle for CI** (human, 14 Nov): no `sleep`/`until`/`gh run watch` loops; push, carry on, and look at the result before the next push (or let a background command notify you). **The same for local background jobs (human, 20 Nov 2026):** while a gate, E2E run or CI run is going, keep working on whatever does not depend on its result (the next task on its own `wip/` branch, docs, reading the next brief); never end a turn just to wait. Wait only when nothing left can move without that result.
 
 **Autopilot mode (human's standing rule, 14 Nov 2026) — off by default.** The default protocol above is the normal way of working. Autopilot switches on only when the human says "switch to autopilot" or runs `/autopilot` (or `/resume autopilot`), and off when they say "autopilot off" or the session ends. Rules: `.claude/commands/autopilot.md`. In short: the main session only orchestrates and every task step runs in a fresh subagent that returns a short summary, so the main context stays small and the 5-hour limit isn't burned on re-reading; same gates, reviews, progress files and commits as the default protocol; it keeps going through the Cadence review stops but stops for a 🔴 blocker with nothing else to do, a decision only the human can make, an open HIGH/BLOCK finding it can't fix, or main context ≥ ~150k (then `/checkpoint` and "Run `/clear`, then `/resume autopilot`").
+
+**Parallel mode (human's standing rule, 3 Dec 2026; through the P3 phase close).** When origin/main's `progress/PARALLEL.md` says `Mode: parallel`, both developers (talha.syed lane A, Badshah lane B) work at the same time, each on their lane's queue (plan `docs/plans/parallel-mode.md`, procedures `.claude/commands/parallel.md`). No baton: `/resume` picks the next item with `pnpm parallel next` and claims it (`pnpm parallel claim`, the push to main is the lock); each lane edits only its own PROGRESS block; IDs come from the lane's ranges; lock-required files need `pnpm parallel lock`; the `merge-steward` agent checks and fixes mergeability at every `/resume`, `/checkpoint` and landing; a task lands through the landing slot with green CI on the rebased commit; staging steps run inside `pnpm parallel staging freeze`; `/handoff` isn't used (every stop is a `/checkpoint`). A P3 task may start before P2 closes when its requirements are on main. Every gate, review, test and criterion is unchanged. The last line of every reply is one of: "Now run `/clear`, then `/resume`." · "Don't clear yet: …" · "Nothing left for you until <event>. Run `/resume` after <event>." · "Decision needed: …". Switched off by `/parallel off` (human's word) or after the P3 close. Night mode is out of scope while it's on (`pnpm night` refuses: the Baton line isn't free).
 
 **Night mode (human's standing rule, 3 Dec 2026).** `pnpm night` (`scripts/night.ts`, plan `docs/plans/night-mode.md`) runs the night unattended: it starts one fresh headless `claude -p "/night"` session per task (a fresh session = `/clear` + `/resume`), restarts it after each checkpoint, sleeps through a usage limit until its reset and resumes, and ends with `/night handoff`. Rules in `.claude/commands/night.md`. In short: the same process, gates and commits as by day, but no stop for `/clear`, review stops, sub-phase or **phase** closes (phase gate + demo notes run; sign-off waits for the morning); soft stop **07:30**, nearly-done work may finish up to **07:50**, then handoff; Claude takes every decision it can and lists them, with non-blocking questions and the default taken, in `progress/NIGHT_REPORT.md`; only a real blocker parks a task, and the night moves on to the next independent one. The human stops it early with Ctrl+C (once = after this session, twice = now). The morning `/resume` shows NIGHT_REPORT first.
 
@@ -150,7 +152,9 @@ pnpm e2e:linux         # same production-build E2E, browsers in the Linux Playwr
 pnpm e2e:visual        # only the @visual snapshot tests (per-OS baselines; --update-snapshots accepts a new look); also part of gate:phase
 pnpm test:lighthouse   # Lighthouse CI (tests/perf, mobile throttled, DESIGN §12 budgets) on the production build; also part of gate:phase
 pnpm test:titles       # warn on tests without [Pn-nn]/[Jn]; --strict exits 1
-pnpm clear:check       # safe to /clear? clean tree, branch + main pushed, handoff on origin/main current (§1)
+pnpm clear:check       # safe to /clear? clean tree, branch + main pushed, handoff on origin/main current (§1; lane block in parallel mode)
+pnpm parallel [status|next|claim|done|release|slot|main|staging|lock|unlock|mode]   # parallel mode: Merge Steward check, next item, claims and marks on main (§1)
+pnpm parallel:migrations   # parallel mode: renumber this branch's migrations after origin/main (after a rebase; KI-144)
 pnpm night             # unattended night run until 07:30 (+20 min grace), then handoff (§1 "Night mode"); --dry-run with a fake CLI
 pnpm test:mutation     # stryker on rules modules (phase gate, changed modules)
 pnpm test:parity       # Molten parity: reference vs /dev/molten (static, frames, curves, spec table)  [built in PD-01]
@@ -173,7 +177,7 @@ Until P0-14 lands `gate:task`/`gate:phase` and the production-build `pnpm e2e`, 
 
 ## 8. Slash commands
 
-`/resume` (pull, baton, verify, continue) · `/night` (one unattended night session; started by `pnpm night`, never by hand) · `/checkpoint` (save + push) · `/handoff` (verify, handoff note, free baton, push) · `/subphase-complete` (light close) · `/phase-complete` (heavy gate, demo, client notes) · `/security-review` · `/demo`
+`/resume` (pull, baton, verify, continue) · `/parallel` (parallel mode procedures; `/parallel off`) · `/night` (one unattended night session; started by `pnpm night`, never by hand) · `/checkpoint` (save + push) · `/handoff` (verify, handoff note, free baton, push) · `/subphase-complete` (light close) · `/phase-complete` (heavy gate, demo, client notes) · `/security-review` · `/demo`
 
 ## 9. Doc index
 
@@ -187,6 +191,7 @@ Until P0-14 lands `gate:task`/`gate:phase` and the production-build `pnpm e2e`, 
 | `progress/FOLLOWUPS.md` | When a follow-up's owner task starts; every sub-phase close |
 | `progress/HUMAN_TASKS.md` | Start of session (🔴 items), every close, whenever a new human dependency appears |
 | `progress/HUMAN_TASKS_DONE.md` | Looking up how a finished human task was done (index by ID) |
+| `progress/PARALLEL.md` | Parallel mode on? lanes, queues, claims, locks, landing slot (read via `pnpm parallel status`) |
 | `docs/PHASES.md` | Finding the next task; ticking finished ones |
 | `docs/phases/<phase>.md` | The current task's section + phase header |
 | `docs/ENGINEERING.md` | §1 every session; other sections per the task's Read list |

@@ -8,8 +8,11 @@
  *   2. the current branch and main are on GitHub (upstream set, nothing ahead);
  *   3. the handoff on origin/main is current: PROGRESS "Last updated" and a SESSION_LOG entry are dated
  *      today, and when work sits on a wip branch, PROGRESS names that branch and its pushed HEAD.
+ * In parallel mode (PX-01, progress/PARALLEL.md on origin/main says `Mode: parallel`) the "Last updated" and
+ * branch/HEAD checks read this developer's lane block in PROGRESS (`### Lane A · …`) instead of the whole file.
  */
 import { spawnSync } from "node:child_process";
+import { laneBlock, laneFor, parseParallel } from "./lib/parallel";
 import { isDirectRun } from "../src/lib/is-direct-run";
 
 export type ClearFacts = {
@@ -23,12 +26,27 @@ export type ClearFacts = {
   head: string; // short sha of HEAD
   progress: string; // origin/main:progress/PROGRESS.md
   sessionLog: string; // origin/main:progress/SESSION_LOG.md
+  parallel?: string; // origin/main:progress/PARALLEL.md ("" when absent)
+  user?: string; // git user.name
 };
 
 export type Check = { name: string; ok: boolean; detail: string };
 
 export function clearChecks(f: ClearFacts): Check[] {
-  const lastUpdated = /^- \*\*Last updated:\*\*(.*)$/m.exec(f.progress)?.[1] ?? "";
+  const state = parseParallel(f.parallel ?? "");
+  const lane = state.mode === "parallel" ? laneFor(state, f.user ?? "") : null;
+  if (state.mode === "parallel" && !lane) {
+    return [
+      {
+        name: "parallel mode: your lane",
+        ok: false,
+        detail: `git user.name "${f.user ?? ""}" matches no lane in PARALLEL.md`,
+      },
+    ];
+  }
+  const handoff = lane ? laneBlock(f.progress, lane.id) : f.progress;
+  const where = lane ? `lane ${lane.id} block of PROGRESS` : "PROGRESS";
+  const lastUpdated = /^- \*\*Last updated:\*\*(.*)$/m.exec(handoff)?.[1] ?? "";
   const onWip = f.branch !== "main";
   const checks: Check[] = [
     {
@@ -62,7 +80,7 @@ export function clearChecks(f: ClearFacts): Check[] {
         : "",
     },
     {
-      name: "PROGRESS on origin/main updated today",
+      name: `${where} on origin/main updated today`,
       ok: lastUpdated.includes(f.today),
       detail: lastUpdated.includes(f.today) ? "" : `Last updated:${lastUpdated || " (missing)"}`,
     },
@@ -75,12 +93,12 @@ export function clearChecks(f: ClearFacts): Check[] {
   if (onWip) {
     checks.push({
       name: `handoff names ${f.branch} and its HEAD ${f.head}`,
-      ok: f.progress.includes(f.branch) && f.progress.includes(f.head),
-      detail: f.progress.includes(f.branch)
-        ? f.progress.includes(f.head)
+      ok: handoff.includes(f.branch) && handoff.includes(f.head),
+      detail: handoff.includes(f.branch)
+        ? handoff.includes(f.head)
           ? ""
-          : `PROGRESS does not mention ${f.head} (the pushed HEAD)`
-        : `PROGRESS does not mention ${f.branch}`,
+          : `${where} does not mention ${f.head} (the pushed HEAD)`
+        : `${where} does not mention ${f.branch}`,
     });
   }
   return checks;
@@ -110,6 +128,8 @@ function gatherFacts(): ClearFacts {
     head: git(["rev-parse", "--short=7", "HEAD"]).out,
     progress: git(["show", "origin/main:progress/PROGRESS.md"]).out,
     sessionLog: git(["show", "origin/main:progress/SESSION_LOG.md"]).out,
+    parallel: git(["show", "origin/main:progress/PARALLEL.md"]).out,
+    user: git(["config", "user.name"]).out,
   };
 }
 

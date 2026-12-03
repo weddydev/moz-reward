@@ -1,0 +1,531 @@
+/**
+ * `pnpm parallel …` — parallel mode (PX-01, docs/plans/parallel-mode.md; human, 3 Dec 2026).
+ *
+ *   status [--quick] [--land] [--json]   Merge Steward check (default). --quick: no fetch, no gh, never fails
+ *                                        (pre-push). --land: also judge whether this branch may land now.
+ *   next                                 What this lane does next (continue / start / fallback / idle).
+ *   claim <item> [areas…]                Claim a queue item (the push to main is the lock).
+ *   release <item>                       Drop a claim without finishing it.
+ *   done <item>                          Finished and on main: claim removed, landing slot freed.
+ *   slot take <item> | slot free         The landing slot (one main push at a time).
+ *   main red <why…> | main green         Mark main red (nobody else lands) or green again.
+ *   staging freeze <why…> | staging open Freeze staging for a smoke, demo, load test or seed reset.
+ *   lock <path> [item] | unlock <path>   Files only one lane may change at a time (LOCK_REQUIRED).
+ *   mode on | mode off                   Switch parallel mode (only on the human's word).
+ *
+ * Every edit is one commit of progress/PARALLEL.md made on top of origin/main with git plumbing (the working tree
+ * and the current branch are never touched) and pushed straight to main; a rejected push (the other lane moved
+ * main) refetches, re-validates and retries. The pre-push hook sees a progress-only push and skips the gate.
+ */
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import {
+  addRow,
+  type Finding,
+  idsIn,
+  isDone,
+  laneFor,
+  type Lane,
+  nextFor,
+  type Next,
+  parseItem,
+  parseParallel,
+  type ParallelState,
+  removeRows,
+  setKey,
+  stewardFindings,
+  unmet,
+  verdict,
+} from "./lib/parallel";
+import { DOCS_ONLY_GLOBS } from "./pre-push";
+import { isDirectRun } from "../src/lib/is-direct-run";
+
+const FILE = "progress/PARALLEL.md";
+const CO_AUTHOR = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>";
+
+function git(args: string[], opts: { input?: string; env?: Record<string, string> } = {}) {
+  const r = spawnSync("git", args, {
+    encoding: "utf8",
+    input: opts.input,
+    env: opts.env ? { ...process.env, ...opts.env } : process.env,
+  });
+  return { out: r.stdout.trim(), err: r.stderr.trim(), code: r.status ?? 1 };
+}
+
+const show = (ref: string, file: string): string | null => {
+  const r = git(["show", `${ref}:${file}`]);
+  return r.code === 0 ? r.out : null;
+};
+
+const now = (): string => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+export const branchFor = (item: string): string => `wip/${item.trim().replace(/\s+/g, "-")}`;
+
+type Ctx = {
+  user: string;
+  text: string;
+  state: ParallelState;
+  me: Lane;
+  phasesMd: string;
+  phaseFiles: Map<string, string>;
+};
+
+function load(ref = "origin/main"): Ctx {
+  const user = git(["config", "user.name"]).out;
+  const text = show(ref, FILE) ?? readFileSync(FILE, "utf8");
+  const state = parseParallel(text);
+  // Off: no lane needed (the pre-push hook calls `status --quick` on every push, parallel or not).
+  const me =
+    laneFor(state, user) ??
+    (state.mode === "off" ? { id: "-", developer: user, match: "\u0000", ranges: [] } : null);
+  if (!me) {
+    throw new Error(
+      `git user.name "${user}" matches no lane in ${FILE} (Lanes table, Match column): fix the table or your git name`,
+    );
+  }
+  const phasesMd = show(ref, "docs/PHASES.md") ?? "";
+  const phases = new Set(
+    [...state.queues.values()]
+      .flat()
+      .map((raw) => parseItem(raw).phase)
+      .filter(Boolean),
+  );
+  const phaseFiles = new Map<string, string>();
+  for (const p of phases) phaseFiles.set(p, show(ref, `docs/phases/${p}.md`) ?? "");
+  return { user, text, state, me, phasesMd, phaseFiles };
+}
+
+export function describeNext(n: Next): string {
+  switch (n.kind) {
+    case "continue":
+      return `continue ${n.item} on ${n.branch}`;
+    case "start":
+      return n.skipped
+        ? `start ${n.item} (skipping ahead: ${n.skipped} waits for ${(n.waitingFor ?? []).join(", ")})`
+        : `start ${n.item}`;
+    case "fallback":
+      return n.blockedOn
+        ? `fallback: take ${n.item} from lane ${n.from} (${n.blockedOn} waits for ${n.waitingFor.join(", ")})`
+        : `fallback: own queue finished; take ${n.item} from lane ${n.from}`;
+    case "idle":
+      return `nothing startable: ${n.blockedOn} waits for ${n.waitingFor.join(", ")} (do FOLLOWUPS / MEDIUM batches in your area meanwhile)`;
+    case "finished":
+      return "lane finished: nothing left in either queue for you";
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// status
+// ---------------------------------------------------------------------------------------------------------------
+
+function changedFiles(base: string, head: string | null): string[] {
+  const mb = git(["merge-base", base, head ?? "HEAD"]).out;
+  if (!mb) return [];
+  const args = head ? ["diff", "--name-only", mb, head] : ["diff", "--name-only", mb];
+  return git(args).out.split("\n").filter(Boolean);
+}
+
+/** Conflicted files of a three-way merge of a and b (git ≥ 2.38), [] when clean, null when unknown. */
+function conflicts(a: string, b: string): string[] | null {
+  const r = git(["merge-tree", "--write-tree", "--name-only", "--no-messages", a, b]);
+  if (r.code === 0) return [];
+  if (r.code === 1) return r.out.split("\n").slice(1).filter(Boolean);
+  return null;
+}
+
+function mainCi(): "green" | "red" | "running" | "unknown" {
+  const r = spawnSync(
+    "gh",
+    [
+      "run",
+      "list",
+      "--branch",
+      "main",
+      "--workflow",
+      "CI",
+      "--limit",
+      "1",
+      "--json",
+      "status,conclusion",
+    ],
+    { encoding: "utf8" },
+  );
+  if (r.status !== 0) return "unknown";
+  try {
+    const [run] = JSON.parse(r.stdout) as { status: string; conclusion: string }[];
+    if (!run) return "unknown";
+    if (run.status !== "completed") return "running";
+    return run.conclusion === "success"
+      ? "green"
+      : run.conclusion === "cancelled"
+        ? "unknown"
+        : "red";
+  } catch {
+    return "unknown";
+  }
+}
+
+function idsOn(ref: string | null): Set<string> {
+  const pattern = String.raw`\b(C|KI|H|T)-[0-9]+\b`;
+  const args = ref
+    ? ["grep", "-h", "-o", "-E", pattern, ref, "--", "progress", "docs"]
+    : ["grep", "-h", "-o", "-E", pattern, "--", "progress", "docs"];
+  return idsIn(git(args).out);
+}
+
+function status(flags: Set<string>): number {
+  const quick = flags.has("--quick");
+  if (!quick) git(["fetch", "--quiet", "origin", "--prune"]);
+  const ctx = load();
+  if (ctx.state.mode !== "parallel") {
+    process.stdout.write("[parallel] mode off: serial protocol (Baton line in PROGRESS.md)\n");
+    return 0;
+  }
+  const { state, me } = ctx;
+  const branch = git(["branch", "--show-current"]).out;
+  const myBranch = branch && branch !== "main" ? branch : null;
+  const others = state.claims
+    .filter((c) => c.lane !== me.id && !isDone(parseItem(c.item), ctx.phasesMd, state.done))
+    .map((c) => {
+      const ref = `origin/${c.branch}`;
+      const exists = git(["rev-parse", "--verify", "--quiet", ref]).code === 0;
+      const ct = exists ? Number(git(["log", "-1", "--format=%ct", ref]).out) : NaN;
+      return {
+        lane: c.lane,
+        item: c.item,
+        branch: c.branch,
+        exists,
+        files: exists ? changedFiles("origin/main", ref) : [],
+        conflictsWithMine: exists && myBranch ? conflicts("HEAD", ref) : null,
+        lastCommitHoursAgo: Number.isFinite(ct) ? (Date.now() / 1000 - ct) / 3600 : null,
+      };
+    });
+  const mainIds = idsOn("origin/main");
+  const findings: Finding[] = stewardFindings({
+    me,
+    state,
+    myBranch,
+    myFiles: myBranch ? changedFiles("origin/main", null) : [],
+    // Code commits only: docs/progress commits (claims, checkpoints) land by a merge the hook accepts (ciVerdict).
+    behindMain: myBranch
+      ? Number(
+          git([
+            "rev-list",
+            "--count",
+            "HEAD..origin/main",
+            "--",
+            ".",
+            ...DOCS_ONLY_GLOBS.map((g) => `:(glob,exclude)${g}`),
+          ]).out || "0",
+        )
+      : 0,
+    conflictsWithMain: myBranch ? conflicts("origin/main", "HEAD") : [],
+    others,
+    mainMigrations: git(["ls-tree", "--name-only", "origin/main", "drizzle/"])
+      .out.split("\n")
+      .filter((f) => /^drizzle\/\d{4}_[\w-]+\.sql$/.test(f)),
+    newIds: [...idsOn(null)].filter((id) => !mainIds.has(id)),
+    mainCi: quick ? "unknown" : mainCi(),
+    landing: flags.has("--land"),
+  });
+  const next = nextFor(state, me.id, ctx);
+  const v = verdict(findings);
+  if (flags.has("--json")) {
+    process.stdout.write(
+      `${JSON.stringify({ lane: me.id, next, findings, verdict: v }, null, 2)}\n`,
+    );
+  } else {
+    const say = (s: string) => process.stdout.write(`${s}\n`);
+    say(`[parallel] lane ${me.id} (${me.developer})${myBranch ? ` on ${myBranch}` : " on main"}`);
+    say(`[parallel] main: ${state.main} · staging: ${state.staging} · landing: ${state.landing}`);
+    for (const f of findings) say(`${f.level.toUpperCase().padEnd(5)} ${f.what} → ${f.action}`);
+    say(`[parallel] next for you: ${describeNext(next)}`);
+    say(`[parallel] ${v}${flags.has("--land") ? " (landing check)" : ""}`);
+  }
+  return quick || v !== "BLOCKED" ? 0 : 1;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// edits: one plumbing commit on origin/main, pushed, retried on a race
+// ---------------------------------------------------------------------------------------------------------------
+
+type Edit = (ctx: Ctx) => { text: string; message: string };
+
+function commitToMain(edit: Edit): void {
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    const f = git(["fetch", "--quiet", "origin", "main"]);
+    if (f.code !== 0) throw new Error(`git fetch failed: ${f.err}`);
+    const ctx = load();
+    const { text, message } = edit(ctx);
+    if (text === ctx.text) {
+      process.stdout.write(`[parallel] nothing to change (${message})\n`);
+      return;
+    }
+    const parent = git(["rev-parse", "origin/main"]).out;
+    const blob = git(["hash-object", "-w", "--stdin"], {
+      input: text.endsWith("\n") ? text : `${text}\n`,
+    }).out;
+    const dir = mkdtempSync(path.join(tmpdir(), "moz-parallel-"));
+    const env = { GIT_INDEX_FILE: path.join(dir, "index") };
+    try {
+      git(["read-tree", parent], { env });
+      git(["update-index", "--cacheinfo", `100644,${blob},${FILE}`], { env });
+      const tree = git(["write-tree"], { env }).out;
+      const commit = git([
+        "commit-tree",
+        tree,
+        "-p",
+        parent,
+        "-m",
+        `${message}\n\n${CO_AUTHOR}`,
+      ]).out;
+      const push = git(["push", "--quiet", "origin", `${commit}:refs/heads/main`]);
+      if (push.code === 0) {
+        git(["fetch", "--quiet", "origin", "main"]);
+        syncLocalMain();
+        process.stdout.write(`[parallel] ${message} — on main as ${commit.slice(0, 7)}\n`);
+        return;
+      }
+      process.stderr.write(
+        `[parallel] push rejected (attempt ${String(attempt)}), re-checking: ${push.err.split("\n")[0] ?? ""}\n`,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  throw new Error("main kept moving: four attempts rejected; run the command again");
+}
+
+/** Keep the local main in step with origin/main when that's a fast-forward (never touches other branches). */
+function syncLocalMain(): void {
+  const onMain = git(["branch", "--show-current"]).out === "main";
+  const ff = git(["merge-base", "--is-ancestor", "main", "origin/main"]).code === 0;
+  if (!ff) return;
+  if (onMain) git(["merge", "--ff-only", "--quiet", "origin/main"]);
+  else git(["update-ref", "refs/heads/main", "origin/main"]);
+}
+
+const fail = (why: string): never => {
+  throw new Error(why);
+};
+
+export function claimEdit(item: string, areas: string): Edit {
+  return (ctx) => {
+    const { state, me } = ctx;
+    if (state.mode !== "parallel") fail("parallel mode is off");
+    const all = [...state.queues.entries()];
+    const owner = all.find(([, q]) => q.includes(item))?.[0];
+    if (!owner) fail(`${item} is in no lane queue (PARALLEL.md "## Queues")`);
+    if (isDone(parseItem(item), ctx.phasesMd, state.done)) fail(`${item} is already done`);
+    const taken = state.claims.find((c) => c.item === item);
+    if (taken) {
+      if (taken.lane === me.id)
+        return { text: ctx.text, message: `${item} already claimed by lane ${me.id}` };
+      fail(`${item} is claimed by lane ${taken.lane} since ${taken.since}`);
+    }
+    const queuedBriefs = [...state.queues.values()].flat().filter((s) => / brief$/.test(s));
+    const missing = unmet(parseItem(item), { ...ctx, queuedBriefs, done: state.done });
+    if (missing.length > 0) fail(`${item} waits for ${missing.join(", ")} (not on main yet)`);
+    if (owner !== me.id) {
+      const n = nextFor(state, me.id, ctx);
+      if (n.kind !== "fallback" || n.item !== item) {
+        fail(
+          `${item} belongs to lane ${owner ?? "?"}; the fallback rule allows only: ${describeNext(n)}`,
+        );
+      }
+    }
+    return {
+      text: addRow(ctx.text, "Claims", [
+        item,
+        me.id,
+        branchFor(item),
+        now(),
+        areas || "see the task's brief",
+      ]),
+      message: `chore(parallel): lane ${me.id} claims ${item}`,
+    };
+  };
+}
+
+function run(argv: string[]): number {
+  const [cmd = "status", ...rest] = argv;
+  const flags = new Set(rest.filter((a) => a.startsWith("--")));
+  const args = rest.filter((a) => !a.startsWith("--"));
+  const who = (ctx: Ctx) => `${ctx.me.developer} (lane ${ctx.me.id})`;
+  switch (cmd) {
+    case "status":
+      return status(flags);
+    case "next": {
+      git(["fetch", "--quiet", "origin"]);
+      const ctx = load();
+      if (ctx.state.mode !== "parallel") {
+        process.stdout.write("mode off\n");
+        return 0;
+      }
+      process.stdout.write(`${describeNext(nextFor(ctx.state, ctx.me.id, ctx))}\n`);
+      return 0;
+    }
+    case "claim": {
+      const [item, ...areas] = args;
+      if (!item) fail("usage: pnpm parallel claim <item> [areas…]");
+      commitToMain(claimEdit(item ?? "", areas.join(" ")));
+      return 0;
+    }
+    case "release":
+    case "done": {
+      const item = args.join(" ");
+      if (!item) fail(`usage: pnpm parallel ${cmd} <item>`);
+      commitToMain((ctx) => {
+        let text = removeRows(ctx.text, "Claims", item);
+        // A finished or released item gives back its file locks.
+        for (const l of ctx.state.locks.filter((x) => x.lane === ctx.me.id && x.item === item)) {
+          text = removeRows(text, "Shared-file locks", l.path);
+        }
+        const kind = parseItem(item).kind;
+        if (
+          cmd === "done" &&
+          (kind === "brief" || kind === "process") &&
+          !ctx.state.done.includes(item)
+        ) {
+          text = setKey(text, "Done", [...ctx.state.done, item].join(", "));
+        }
+        if (cmd === "done" && ctx.state.landing.toLowerCase().includes(ctx.me.match)) {
+          text = setKey(text, "Landing", "free");
+        }
+        return {
+          text,
+          message: `chore(parallel): lane ${ctx.me.id} ${cmd === "done" ? "finished" : "released"} ${item}`,
+        };
+      });
+      return 0;
+    }
+    case "slot": {
+      const [sub, ...item] = args;
+      commitToMain((ctx) => {
+        if (sub === "free")
+          return {
+            text: setKey(ctx.text, "Landing", "free"),
+            message: `chore(parallel): landing slot free (${who(ctx)})`,
+          };
+        if (sub !== "take" || item.length === 0)
+          fail("usage: pnpm parallel slot take <item> | slot free");
+        const cur = ctx.state.landing;
+        if (cur.toLowerCase() !== "free" && !cur.toLowerCase().includes(ctx.me.match))
+          fail(`landing slot held: ${cur}`);
+        return {
+          text: setKey(
+            ctx.text,
+            "Landing",
+            `${item.join(" ")} by ${ctx.me.developer} since ${now()}`,
+          ),
+          message: `chore(parallel): ${who(ctx)} takes the landing slot for ${item.join(" ")}`,
+        };
+      });
+      return 0;
+    }
+    case "main": {
+      const [sub, ...why] = args;
+      commitToMain((ctx) => {
+        if (sub === "green")
+          return {
+            text: setKey(ctx.text, "Main", "green"),
+            message: `chore(parallel): main green (${who(ctx)})`,
+          };
+        if (sub !== "red" || why.length === 0)
+          fail("usage: pnpm parallel main red <why…> | main green");
+        return {
+          text: setKey(ctx.text, "Main", `RED by ${ctx.me.developer} — ${why.join(" ")}`),
+          message: `chore(parallel): main RED (${who(ctx)})`,
+        };
+      });
+      return 0;
+    }
+    case "staging": {
+      const [sub, ...why] = args;
+      commitToMain((ctx) => {
+        if (sub === "open")
+          return {
+            text: setKey(ctx.text, "Staging", "open"),
+            message: `chore(parallel): staging open (${who(ctx)})`,
+          };
+        if (sub !== "freeze" || why.length === 0)
+          fail("usage: pnpm parallel staging freeze <why…> | staging open");
+        const cur = ctx.state.staging;
+        if (/^frozen/i.test(cur) && !cur.toLowerCase().includes(ctx.me.match))
+          fail(`staging already ${cur}`);
+        return {
+          text: setKey(
+            ctx.text,
+            "Staging",
+            `frozen by ${ctx.me.developer} since ${now()} — ${why.join(" ")}`,
+          ),
+          message: `chore(parallel): staging frozen (${who(ctx)})`,
+        };
+      });
+      return 0;
+    }
+    case "lock":
+    case "unlock": {
+      const [file, ...item] = args;
+      if (!file) fail(`usage: pnpm parallel ${cmd} <path>${cmd === "lock" ? " [item]" : ""}`);
+      commitToMain((ctx) => {
+        const held = ctx.state.locks.find((l) => l.path === file);
+        if (cmd === "unlock") {
+          if (held && held.lane !== ctx.me.id)
+            fail(`${file ?? ""} is locked by lane ${held.lane}, not yours`);
+          return {
+            text: removeRows(ctx.text, "Shared-file locks", file ?? ""),
+            message: `chore(parallel): lane ${ctx.me.id} unlocks ${file ?? ""}`,
+          };
+        }
+        if (held) {
+          if (held.lane === ctx.me.id)
+            return { text: ctx.text, message: `${file ?? ""} already locked by you` };
+          fail(`${file ?? ""} is locked by lane ${held.lane} (${held.item}) since ${held.since}`);
+        }
+        const mine = ctx.state.claims.find((c) => c.lane === ctx.me.id)?.item ?? "—";
+        return {
+          text: addRow(ctx.text, "Shared-file locks", [
+            file ?? "",
+            ctx.me.id,
+            item.join(" ") || mine,
+            now(),
+          ]),
+          message: `chore(parallel): lane ${ctx.me.id} locks ${file ?? ""}`,
+        };
+      });
+      return 0;
+    }
+    case "mode": {
+      const [sub] = args;
+      if (sub !== "on" && sub !== "off") fail("usage: pnpm parallel mode on | mode off");
+      commitToMain((ctx) => {
+        if (!laneFor(ctx.state, ctx.user))
+          fail(`git user.name "${ctx.user}" matches no lane in ${FILE}`);
+        return {
+          text: setKey(ctx.text, "Mode", sub === "on" ? "parallel" : "off"),
+          message: `chore(parallel): parallel mode ${sub ?? ""} (${who(ctx)})`,
+        };
+      });
+      return 0;
+    }
+    default:
+      fail(`unknown command "${cmd}" (see the header of scripts/parallel.ts)`);
+  }
+  return 1;
+}
+
+if (isDirectRun(import.meta.url)) {
+  try {
+    process.exitCode = run(process.argv.slice(2));
+  } catch (e) {
+    process.stderr.write(`[parallel] ${e instanceof Error ? e.message : String(e)}\n`);
+    process.exitCode = 1;
+  }
+}

@@ -2,6 +2,8 @@
 description: Close a sub-phase (light): CI green, staging smoke, scoped reviews and QA, progress
 ---
 
+**Parallel mode:** the close is a queue item of its lane (claimed, `wip/<id>-close`); reviews pick commits by task ID, staging steps run inside `pnpm parallel staging freeze`, the fix batch lands via `.claude/commands/parallel.md` section D (see section E).
+
 Close the current sub-phase ($ARGUMENTS, e.g. "P1-B"). This gate is **light by design** (TESTING §4): CI already ran the full suite on every push, so do **not** re-run the suites locally. Never mark a check passed that you did not see.
 
 1. **Completeness:** every task in the sub-phase is ticked in `docs/PHASES.md` with evidence lines in SESSION_LOG.md, and no CARRIED row targets this sub-phase (PROGRESS.md and `progress/CARRIED_LATER.md`). Finish anything missing first.

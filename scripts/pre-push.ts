@@ -17,8 +17,9 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { resolveTaskIds, unpushedCommitMessages } from "./gate-task";
+import { currentBranch, resolveTaskIds, unpushedCommitMessages } from "./gate-task";
 import { commitTreeHash, covers, readStamp, type Stamp } from "./lib/gate-stamp";
+import { parseParallel } from "./lib/parallel";
 import { isDirectRun } from "../src/lib/is-direct-run";
 
 export type PushLine = { localRef: string; localSha: string; remoteRef: string; remoteSha: string };
@@ -213,6 +214,21 @@ export function changedFiles(line: PushLine, run: Git = git): string[] {
   return r.ok ? r.out.split("\n").filter(Boolean) : ["(unknown)"];
 }
 
+/**
+ * Parallel mode (PX-01): the Merge Steward's quick check on every push, warn-only (no fetch, no gh, never blocks):
+ * conflicts with main or the other lane, locks, migration clashes. Silent when parallel mode is off.
+ */
+function stewardHeadsUp(): void {
+  // origin/main's copy: PARALLEL.md lives on main; a wip branch's copy may predate the switch.
+  const r = spawnSync("git", ["show", "origin/main:progress/PARALLEL.md"], { encoding: "utf8" });
+  if (r.status !== 0 || parseParallel(r.stdout).mode !== "parallel") return;
+  // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
+  spawnSync("pnpm", ["-s", "parallel", "status", "--quick"], {
+    stdio: ["ignore", "inherit", "inherit"],
+    shell: process.platform === "win32",
+  });
+}
+
 function main(): void {
   const lines = parsePushLines(readFileSync(0, "utf8"));
   for (const line of lines) {
@@ -222,6 +238,7 @@ function main(): void {
       process.exit(1);
     }
   }
+  stewardHeadsUp();
   const files = lines.filter((l) => !ZERO.test(l.localSha)).flatMap((l) => changedFiles(l));
   if (!needsGate(files)) {
     console.warn(
@@ -276,6 +293,7 @@ function main(): void {
     [],
     unpushedCommitMessages(),
     readFileSync(path.join("docs", "PHASES.md"), "utf8"),
+    currentBranch(),
   );
   const pushes = lines.filter((l) => !ZERO.test(l.localSha)).map((l) => ({ sha: l.localSha, ids }));
   if (canSkipGate(pushes, { treeOf: commitTreeHash, stampOf: readStamp, now: Date.now() })) {

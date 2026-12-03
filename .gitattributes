@@ -22,3 +22,8 @@
 *.wav binary
 *.pdf binary
 *.zip binary
+
+# Parallel mode (PX-01, docs/plans/parallel-mode.md): append-only logs both lanes write at once keep both sides'
+# lines on a merge or rebase instead of conflicting. Never for tables or files edited in place (PROGRESS, PARALLEL).
+progress/SESSION_LOG.md merge=union
+progress/DECISIONS.md merge=union

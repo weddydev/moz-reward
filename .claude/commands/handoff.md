@@ -4,6 +4,8 @@ description: End your session cleanly so the other developer can pull and contin
 
 Two developers work on Moz Rewards one after the other (never at the same time). Hand the project over:
 
+**Parallel mode** (origin/main `progress/PARALLEL.md` says `Mode: parallel`): `/handoff` is not used; every stop is a `/checkpoint` (`.claude/commands/parallel.md` section C) and the lane stays yours. To end parallel mode: `/parallel off` (section G).
+
 1. Run `pnpm gate:task` (or `pnpm check` + `pnpm build` until P0-14 lands it). Never hand over a broken `main`: if something is mid-way and breaks the build, finish it, or commit the unfinished part to a branch `wip/<task-id>` and **push that branch** (a local stash is invisible to the other developer), and say so in the handoff note.
 2. Commit all work with Conventional Commit messages. Nothing may stay uncommitted or unpushed. Check the last CI run (`gh run list --limit 1`) and record its result in the handoff note.
 3. Update `progress/PROGRESS.md`:

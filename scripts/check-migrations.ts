@@ -341,6 +341,88 @@ export function checkRls(files: readonly { name: string; sql: string }[]): strin
   return problems;
 }
 
+/**
+ * Journal order (PX-01, KI-144): Drizzle's migrator applies a journal entry only when its `when` is newer than the
+ * last migration applied (`created_at`), so an entry that lands behind a newer one is skipped on staging and
+ * production with no error. Two lanes writing migrations at once (parallel mode) make that easy: the lane landing
+ * second must renumber after main (`pnpm parallel:migrations`). The journal must therefore have `idx` = position,
+ * a tag `NNNN_…` whose number is the idx, strictly increasing `when`, one `.sql` per entry and no stray `.sql`,
+ * and one snapshot per entry whose `prevId` is the previous snapshot's `id`.
+ */
+export type JournalEntry = { idx: number; when: number; tag: string };
+export type Snapshot = { id: string; prevId: string };
+
+export function checkJournal(
+  entries: readonly JournalEntry[],
+  sqlNames: readonly string[],
+  snapshots: ReadonlyMap<number, Snapshot>,
+): string[] {
+  const problems: string[] = [];
+  const tags = new Set(entries.map((e) => e.tag));
+  let prev: JournalEntry | undefined;
+  let prevSnap: Snapshot | undefined;
+  entries.forEach((e, i) => {
+    if (e.idx !== i)
+      problems.push(`journal: entry ${String(i)} (${e.tag}) has idx ${String(e.idx)}`);
+    if (migrationNumber(`${e.tag}.sql`) !== i || !/^\d{4}_/.test(e.tag)) {
+      problems.push(
+        `journal: ${e.tag} is entry ${String(i)}, so its name must start with ${String(i).padStart(4, "0")}_`,
+      );
+    }
+    if (prev && e.when <= prev.when) {
+      problems.push(
+        `journal: ${e.tag} is older (when ${String(e.when)}) than ${prev.tag} before it: Drizzle would skip it where ${prev.tag} is applied; run \`pnpm parallel:migrations\` (KI-144)`,
+      );
+    }
+    if (!sqlNames.includes(`${e.tag}.sql`)) problems.push(`journal: ${e.tag}.sql is missing`);
+    const snap = snapshots.get(e.idx);
+    if (!snap)
+      problems.push(`journal: meta/${String(e.idx).padStart(4, "0")}_snapshot.json is missing`);
+    else if (prevSnap && snap.prevId !== prevSnap.id) {
+      problems.push(
+        `journal: snapshot ${String(e.idx).padStart(4, "0")} does not follow the previous one (prevId)`,
+      );
+    }
+    prev = e;
+    prevSnap = snap ?? prevSnap;
+  });
+  for (const name of sqlNames) {
+    if (!tags.has(name.replace(/\.sql$/, "")))
+      problems.push(`journal: ${name} has no journal entry`);
+  }
+  return problems;
+}
+
+function journalProblems(dir: string, sqlNames: readonly string[]): string[] {
+  let entries: JournalEntry[];
+  try {
+    entries = (
+      JSON.parse(readFileSync(path.join(dir, "meta", "_journal.json"), "utf8")) as {
+        entries: JournalEntry[];
+      }
+    ).entries;
+  } catch {
+    return sqlNames.length > 0
+      ? ["journal: drizzle/meta/_journal.json is missing or unreadable"]
+      : [];
+  }
+  const snapshots = new Map<number, Snapshot>();
+  for (const e of entries) {
+    try {
+      const s = JSON.parse(
+        readFileSync(
+          path.join(dir, "meta", `${String(e.idx).padStart(4, "0")}_snapshot.json`),
+          "utf8",
+        ),
+      ) as Snapshot;
+      snapshots.set(e.idx, s);
+    } catch {
+      /* reported as missing */
+    }
+  }
+  return checkJournal(entries, sqlNames, snapshots);
+}
+
 /** Every committed migration, both kinds. Empty when all pass. */
 export function checkAllMigrations(dir = "drizzle"): string[] {
   const sqlFiles = (d: string): string[] => {
@@ -360,6 +442,10 @@ export function checkAllMigrations(dir = "drizzle"): string[] {
   return [
     ...migrations.flatMap((m) => checkMigration(m.name, m.sql)),
     ...checkRls(migrations),
+    ...journalProblems(
+      dir,
+      migrations.map((m) => m.name),
+    ),
     ...sqlFiles(concurrentDir).flatMap((f) =>
       checkConcurrentMigration(
         `concurrent/${f}`,
@@ -371,7 +457,9 @@ export function checkAllMigrations(dir = "drizzle"): string[] {
 function main(): void {
   const problems = checkAllMigrations();
   if (problems.length > 0) {
-    console.error(`[migrations] not expand-only:\n${problems.map((p) => `  - ${p}`).join("\n")}`);
+    console.error(
+      `[migrations] problems (expand-only, locking, RLS, journal order):\n${problems.map((p) => `  - ${p}`).join("\n")}`,
+    );
     process.exit(1);
   }
 }

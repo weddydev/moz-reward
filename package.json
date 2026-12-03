@@ -58,6 +58,8 @@
     "test:titles": "tsx scripts/check-test-titles.ts",
     "test:titles:strict": "tsx scripts/check-test-titles.ts --strict",
     "clear:check": "tsx scripts/check-clear.ts",
+    "parallel": "tsx scripts/parallel.ts",
+    "parallel:migrations": "tsx scripts/parallel-migrations.ts",
     "night": "tsx scripts/night.ts",
     "check:full": "pnpm typecheck && pnpm lint && pnpm test",
     "check:bundle": "tsx scripts/check-client-bundle.ts",
