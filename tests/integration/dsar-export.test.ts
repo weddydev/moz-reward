@@ -1,0 +1,587 @@
+import { createHash } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { strFromU8, unzipSync } from "fflate";
+import { describe, expect, it, vi } from "vitest";
+import { dataRequestDueAt } from "@/lib/customer-admin";
+import { bannedColumn, DSAR_FILE_DAYS } from "@/lib/dsar";
+import { newId } from "@/lib/id";
+import {
+  type AdminScope,
+  type CustomerScope,
+  mintAdminScope,
+  mintCustomerScope,
+  publicScope,
+  systemScope,
+} from "@/server/authz/scope";
+import { testOwnerDb as db } from "@/server/db/client";
+import {
+  auditLogs,
+  dataRequests,
+  fraudFlags,
+  memberNotes,
+  notifications,
+  outbox,
+  phoneReveals,
+  users,
+} from "@/server/db/schema";
+import { env } from "@/server/env";
+import { AppError } from "@/server/errors";
+import { privateStorage } from "@/server/integrations/storage";
+import {
+  dsarFileKey,
+  runDsarExportJob,
+  sendDsarReadyMail,
+  sweepDsarExports,
+} from "@/server/jobs/dsar-export-job";
+import { transaction, withScope } from "@/server/repos/_base";
+import { takeDsarDownload } from "@/server/repos/data-requests";
+import { DSAR_EXCLUDED, DSAR_SOURCES } from "@/server/repos/dsar";
+import {
+  openCustomerDataRequest,
+  requestOwnDataExport,
+  SELF_EXPORTS_PER_30_DAYS,
+} from "@/server/services/data-requests";
+import {
+  makeAdmin,
+  makeCustomerProfile,
+  makeMembership,
+  makeProgramme,
+  makeShop,
+  makeStaff,
+  makeUser,
+  setCustomerPhone,
+} from "@/server/testing/factories";
+import { approvedVisit, storeStubReceiptPdfs } from "@/server/testing/visits";
+import { latestEmailTo } from "../support/mailpit";
+
+/**
+ * P2-13 step C (PRODUCT §17, COMPLIANCE §2.7; plan docs/phases/P2-13-plan.md §5; drizzle/0064): a customer's data
+ * export covers every table (or names why not), never carries a secret column or another person's identity, is
+ * downloadable only by its owner or the emailed link (5 times, 7 days), and an erasure wins any race with it.
+ */
+const IP = "203.0.113.9";
+const DENIED = "42501";
+
+async function pgCode(run: () => Promise<unknown>): Promise<string | undefined> {
+  try {
+    await run();
+  } catch (err) {
+    const e = err as { code?: string; cause?: { code?: string } };
+    return e.cause?.code ?? e.code;
+  }
+  return undefined;
+}
+
+async function appError(run: () => Promise<unknown>): Promise<AppError> {
+  try {
+    await run();
+  } catch (err) {
+    if (err instanceof AppError) return err;
+    throw err;
+  }
+  throw new Error("expected an AppError");
+}
+
+async function admin(role: AdminScope["role"]): Promise<AdminScope> {
+  const user = await makeUser();
+  await makeAdmin(user.id, role);
+  return mintAdminScope({ userId: user.id, role });
+}
+
+const emails = new Map<string, string>();
+const emailOf = (c: CustomerScope): string => emails.get(c.userId) ?? "";
+
+async function customer(): Promise<CustomerScope> {
+  const user = await makeUser({ password: null });
+  await makeCustomerProfile(user.id, { fullName: "Priya Patel" });
+  emails.set(user.id, user.email);
+  return mintCustomerScope({ userId: user.id });
+}
+
+/**
+ * A customer with something in most categories: a visit (request, ledger, receipt with its PDF), a shop note and
+ * a phone reveal by staff, an open and a closed fraud flag, a notice; plus the staff member's identity to look for.
+ */
+async function richCustomer() {
+  const c = await customer();
+  await setCustomerPhone(c.userId, "+447400123456");
+  const shop = await makeShop({ name: "Brew & Bloom Café" });
+  const owner = await makeUser({ name: "Olive Owner" });
+  const staffer = await makeUser({ name: "Sid Staffer" });
+  await Promise.all([
+    makeStaff(shop.id, owner.id, "owner"),
+    makeStaff(shop.id, staffer.id, "staff"),
+    makeProgramme(shop.id, 1_000),
+  ]);
+  const member = await makeMembership(c.userId, shop.id);
+  const visit = await approvedVisit(member, { amountPence: 450, items: ["Latte"] });
+  await storeStubReceiptPdfs(shop.id);
+  await db().insert(memberNotes).values({
+    shopId: shop.id,
+    memberUserId: c.userId,
+    body: "Likes oat milk",
+    updatedBy: staffer.id,
+  });
+  await db()
+    .insert(phoneReveals)
+    .values({ id: newId(), shopId: shop.id, memberUserId: c.userId, revealedBy: staffer.id });
+  const flagDetails = {
+    shopId: shop.id,
+    requestId: newId(),
+    membershipId: member.id,
+    staffUserId: staffer.id,
+    signal: "ip+ua",
+    matches: 2,
+  };
+  await db()
+    .insert(fraudFlags)
+    .values([
+      {
+        rule: "award.same_device",
+        entity: "receipt",
+        entityId: visit.receiptId,
+        details: flagDetails,
+        status: "dismissed",
+      },
+      {
+        rule: "award.open_rule",
+        entity: "receipt",
+        entityId: visit.receiptId,
+        details: flagDetails,
+        status: "open",
+      },
+    ]);
+  await db()
+    .insert(notifications)
+    .values({
+      id: newId(),
+      userId: c.userId,
+      shopId: shop.id,
+      type: "request_expired",
+      category: "transactional",
+      payload: { shopId: shop.id },
+    });
+  return { c, shop, owner, staffer, member, visit };
+}
+
+async function exportFor(scope: AdminScope | CustomerScope, userId: string) {
+  const opened =
+    scope.kind === "admin"
+      ? await openCustomerDataRequest(scope, { userId, kind: "export", ip: IP })
+      : await requestOwnDataExport(scope, { ip: IP });
+  const requestId = opened.request.id;
+  const result = await runDsarExportJob({ requestId }, scope);
+  return { requestId, result };
+}
+
+async function zipOf(userId: string, requestId: string): Promise<Record<string, Uint8Array>> {
+  const got = await privateStorage.get(dsarFileKey({ userId, id: requestId }));
+  if (!got) throw new Error("no export file");
+  return unzipSync(new Uint8Array(got.body));
+}
+
+const requestRow = async (id: string) =>
+  (await db().select().from(dataRequests).where(eq(dataRequests.id, id)))[0];
+
+describe("[P2-13] DSAR export coverage (schema-driven)", () => {
+  it("every base table is in a source or excluded with a reason, never both, and no entry names a missing table", async () => {
+    const rows = await db().execute<{ name: string }>(sql`
+      SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition`);
+    const tables = new Set([...rows].map((r) => r.name));
+    const covered = new Set(DSAR_SOURCES.flatMap((s) => s.tables));
+    const excluded = new Set(Object.keys(DSAR_EXCLUDED));
+    const missing = [...tables].filter((t) => !covered.has(t) && !excluded.has(t));
+    expect(missing, "tables neither exported nor excluded").toEqual([]);
+    expect(
+      [...covered].filter((t) => excluded.has(t)),
+      "both exported and excluded",
+    ).toEqual([]);
+    expect(
+      [...covered, ...excluded].filter((t) => !tables.has(t)),
+      "entries for tables that don't exist",
+    ).toEqual([]);
+    for (const [table, reason] of Object.entries(DSAR_EXCLUDED))
+      expect(reason.length, table).toBeGreaterThan(10);
+  });
+
+  it("no source's columns are on the ban list, and category names are unique file names", () => {
+    for (const s of DSAR_SOURCES) {
+      expect(s.columns.filter(bannedColumn), s.category).toEqual([]);
+      expect(s.category).toMatch(/^[a-z_]{3,40}$/);
+    }
+    const names = DSAR_SOURCES.map((s) => s.category);
+    expect(new Set(names).size).toBe(names.length);
+  });
+});
+
+describe("[P2-13] opening data requests", () => {
+  it("admin owner and support open one per kind; asking again returns it with the same due date; others are refused", async () => {
+    const c = await customer();
+    const support = await admin("support");
+    const owner = await admin("owner");
+    const first = await openCustomerDataRequest(support, {
+      userId: c.userId,
+      kind: "deletion",
+      ip: IP,
+    });
+    expect(first.status).toBe("opened");
+    expect(first.request.dueAt).toEqual(dataRequestDueAt(first.request.requestedAt));
+    const again = await openCustomerDataRequest(owner, {
+      userId: c.userId,
+      kind: "deletion",
+      ip: IP,
+    });
+    expect(again).toEqual({ status: "already-open", request: first.request });
+    for (const role of ["moderator", "finance"] as const) {
+      expect(
+        (
+          await appError(() =>
+            openCustomerDataRequest(mintAdminScope({ userId: support.userId, role }), {
+              userId: c.userId,
+              kind: "export",
+              ip: IP,
+            }),
+          )
+        ).code,
+      ).toBe("FORBIDDEN");
+    }
+    const [opened] = await db()
+      .select()
+      .from(auditLogs)
+      .where(eq(auditLogs.entityId, first.request.id));
+    expect(opened?.action).toBe("data_request.opened");
+    expect(JSON.stringify(opened?.meta)).not.toContain(emailOf(c));
+  });
+
+  it("two admins at once get one request", async () => {
+    const c = await customer();
+    const [a, b] = await Promise.all([
+      openCustomerDataRequest(await admin("support"), { userId: c.userId, kind: "export", ip: IP }),
+      openCustomerDataRequest(await admin("owner"), { userId: c.userId, kind: "export", ip: IP }),
+    ]);
+    expect(a.request.id).toBe(b.request.id);
+    expect(
+      (await db().select().from(dataRequests).where(eq(dataRequests.userId, c.userId))).length,
+    ).toBe(1);
+  });
+
+  it("refuses an unknown, erased or admin account", async () => {
+    const support = await admin("support");
+    expect(
+      (
+        await appError(() =>
+          openCustomerDataRequest(support, { userId: newId(), kind: "export", ip: IP }),
+        )
+      ).code,
+    ).toBe("NOT_FOUND");
+    const erased = await customer();
+    await db().update(users).set({ erasedAt: new Date() }).where(eq(users.id, erased.userId));
+    expect(
+      (
+        await appError(() =>
+          openCustomerDataRequest(support, { userId: erased.userId, kind: "export", ip: IP }),
+        )
+      ).code,
+    ).toBe("CONFLICT");
+    const other = await admin("finance");
+    expect(
+      (
+        await appError(() =>
+          openCustomerDataRequest(support, { userId: other.userId, kind: "export", ip: IP }),
+        )
+      ).code,
+    ).toBe("CONFLICT");
+  });
+
+  it("a customer asks for their own export, at most 3 times in 30 days", async () => {
+    const c = await customer();
+    for (let i = 0; i < SELF_EXPORTS_PER_30_DAYS; i += 1) {
+      const r = await requestOwnDataExport(c, { ip: IP });
+      expect(r.status).toBe("opened");
+      expect(r.request.source).toBe("self");
+      // Finish it so the next one can open (one open per kind).
+      await db()
+        .update(dataRequests)
+        .set({ status: "failed", finishedAt: new Date(), failure: "test" })
+        .where(eq(dataRequests.id, r.request.id));
+    }
+    expect((await appError(() => requestOwnDataExport(c, { ip: IP }))).code).toBe("RATE_LIMITED");
+  });
+
+  it("RLS: a customer opens only their own, reads only their own, and can't change a request", async () => {
+    const a = await customer();
+    const b = await customer();
+    const mine = await requestOwnDataExport(a, { ip: IP });
+    await requestOwnDataExport(b, { ip: IP });
+    const seen = await withScope(a, (q) => q.select().from(dataRequests));
+    expect(seen.map((r) => r.userId)).toEqual([a.userId]);
+    expect(
+      await pgCode(() =>
+        transaction(a, (tx) =>
+          tx.insert(dataRequests).values({
+            userId: b.userId,
+            kind: "export",
+            source: "self",
+            requestedBy: a.userId,
+            dueAt: new Date(),
+          }),
+        ),
+      ),
+    ).toBe(DENIED);
+    expect(
+      await pgCode(() =>
+        withScope(a, (q) =>
+          q
+            .update(dataRequests)
+            .set({ status: "cancelled" })
+            .where(eq(dataRequests.id, mine.request.id)),
+        ),
+      ),
+    ).toBe(DENIED);
+    // The guard sets the due date whatever the insert says.
+    const [row] = await db()
+      .insert(dataRequests)
+      .values({
+        userId: b.userId,
+        kind: "deletion",
+        source: "self",
+        requestedBy: b.userId,
+        requestedAt: new Date("2027-01-31T12:00:00Z"),
+        dueAt: new Date("2030-01-01T00:00:00Z"),
+      })
+      .returning();
+    expect(row?.dueAt).toEqual(new Date("2027-02-28T12:00:00Z"));
+    expect(row?.dueAt).toEqual(dataRequestDueAt(new Date("2027-01-31T12:00:00Z")));
+  });
+});
+
+describe("[P2-13] the export job", () => {
+  it("writes every category, the files, and no other person's identity; open fraud checks are withheld", async () => {
+    const w = await richCustomer();
+    const { requestId, result } = await exportFor(await admin("support"), w.c.userId);
+    expect(result).toMatchObject({ requestId, files: 1 });
+    const zip = await zipOf(w.c.userId, requestId);
+    const names = Object.keys(zip);
+    for (const s of DSAR_SOURCES) expect(names, s.category).toContain(`${s.category}.csv`);
+    expect(names).toEqual(expect.arrayContaining(["data.json", "about.txt"]));
+    expect(names.filter((n) => n.startsWith("files/receipts/"))).toHaveLength(1);
+
+    const json = strFromU8(zip["data.json"] as Uint8Array);
+    const data = (JSON.parse(json) as { data: Record<string, Array<Record<string, unknown>>> })
+      .data;
+    for (const s of DSAR_SOURCES) {
+      for (const row of data[s.category] ?? [])
+        expect(Object.keys(row), s.category).toEqual([...s.columns]);
+    }
+    expect(data.profile?.[0]).toMatchObject({
+      full_name: "Priya Patel",
+      phone: "+447400123456",
+      email: emailOf(w.c),
+    });
+    expect(data.memberships).toHaveLength(1);
+    expect(data.requests?.[0]).toMatchObject({ amount_pence: 450, decided_by: "owner" });
+    expect(data.receipts?.[0]?.pdf_file).toMatch(/^files\/receipts\//);
+    expect(data.shop_notes?.[0]).toMatchObject({ note: "Likes oat milk", written_by: "staff" });
+    expect(data.phone_number_views?.[0]).toMatchObject({ viewed_by: "staff" });
+    expect(data.notifications).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "request_expired", shop: "Brew & Bloom Café" }),
+      ]),
+    );
+    expect(data.fraud_checks).toEqual([
+      expect.objectContaining({
+        rule: "award.same_device",
+        outcome: "dismissed",
+        details: { signal: "ip+ua", matches: 2 },
+      }),
+    ]);
+
+    // No other person's id, name or email anywhere in the zip's text.
+    const text = names
+      .filter((n) => !n.startsWith("files/"))
+      .map((n) => strFromU8(zip[n] as Uint8Array))
+      .join("\n");
+    for (const needle of [
+      w.owner.id,
+      w.staffer.id,
+      w.owner.email,
+      w.staffer.email,
+      "Olive Owner",
+      "Sid Staffer",
+    ])
+      expect(text, needle).not.toContain(needle);
+
+    const row = await requestRow(requestId);
+    expect(row).toMatchObject({
+      status: "ready",
+      fileKey: dsarFileKey({ userId: w.c.userId, id: requestId }),
+    });
+    const [notice] = await db()
+      .select()
+      .from(notifications)
+      .where(eq(notifications.type, "data_export_ready"));
+    expect(notice?.userId).toBe(w.c.userId);
+    const mails = await db()
+      .select()
+      .from(outbox)
+      .where(sql`${outbox.payload}::text LIKE ${`%${requestId}%`}`);
+    expect(mails.map((m) => `${m.queue}:${m.jobName}`)).toEqual(
+      expect.arrayContaining(["exports:dsar-export", "email:data-export-ready"]),
+    );
+  });
+
+  it("a user with no memberships gets a valid, mostly empty export", async () => {
+    const c = await customer();
+    const { requestId, result } = await exportFor(c, c.userId);
+    expect(result).toMatchObject({ requestId, files: 0 });
+    const zip = await zipOf(c.userId, requestId);
+    const data = (
+      JSON.parse(strFromU8(zip["data.json"] as Uint8Array)) as { data: Record<string, unknown[]> }
+    ).data;
+    expect(data.profile).toHaveLength(1);
+    expect(data.memberships).toEqual([]);
+    // Buffer keeps the BOM (TextDecoder would drop it).
+    expect(Buffer.from(zip["ledger.csv"] as Uint8Array).toString("utf8")).toMatch(
+      /^\uFEFFshop,membership_id,type,[^\r\n]*\r\n$/,
+    );
+  });
+
+  it("runs only as the requester, fails over the size cap, and cancels for an erased account", async () => {
+    const c = await customer();
+    const support = await admin("support");
+    const opened = await openCustomerDataRequest(support, {
+      userId: c.userId,
+      kind: "export",
+      ip: IP,
+    });
+    expect(await runDsarExportJob({ requestId: opened.request.id }, c)).toEqual({
+      requestId: opened.request.id,
+      failed: "scope_mismatch",
+    });
+
+    const c2 = await customer();
+    const o2 = await openCustomerDataRequest(support, {
+      userId: c2.userId,
+      kind: "export",
+      ip: IP,
+    });
+    expect(
+      await runDsarExportJob({ requestId: o2.request.id }, support, { maxBytes: 100 }),
+    ).toEqual({
+      requestId: o2.request.id,
+      failed: "too_large",
+    });
+    expect(await requestRow(o2.request.id)).toMatchObject({
+      status: "failed",
+      failure: "too_large",
+      fileKey: null,
+    });
+
+    const c3 = await customer();
+    const o3 = await requestOwnDataExport(c3, { ip: IP });
+    await db().update(users).set({ erasedAt: new Date() }).where(eq(users.id, c3.userId));
+    expect(await runDsarExportJob({ requestId: o3.request.id }, c3)).toEqual({
+      requestId: o3.request.id,
+      cancelled: "erased",
+    });
+
+    const c4 = await customer();
+    const owner = await admin("owner");
+    const o4 = await openCustomerDataRequest(owner, { userId: c4.userId, kind: "export", ip: IP });
+    await db().execute(
+      sql`UPDATE admin_members SET active = false WHERE user_id = ${owner.userId}::uuid`,
+    );
+    expect(await runDsarExportJob({ requestId: o4.request.id }, owner)).toEqual({
+      requestId: o4.request.id,
+      failed: "requester_not_admin",
+    });
+  });
+
+  it("[11] an erasure during the upload: the job deletes its own file", async () => {
+    const c = await customer();
+    const opened = await requestOwnDataExport(c, { ip: IP });
+    const put = privateStorage.put.bind(privateStorage);
+    const spy = vi.spyOn(privateStorage, "put").mockImplementation(async (key, body, type) => {
+      await put(key, body, type);
+      await db().update(users).set({ erasedAt: new Date() }).where(eq(users.id, c.userId));
+    });
+    try {
+      expect(await runDsarExportJob({ requestId: opened.request.id }, c)).toEqual({
+        requestId: opened.request.id,
+        skipped: "erased-after",
+      });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(
+      await privateStorage.get(dsarFileKey({ userId: c.userId, id: opened.request.id })),
+    ).toBeNull();
+    expect(await requestRow(opened.request.id)).toMatchObject({ fileKey: null });
+  });
+});
+
+describe("[P2-13] delivery and download", () => {
+  async function readyExport() {
+    const c = await customer();
+    const { requestId } = await exportFor(c, c.userId);
+    return { c, requestId };
+  }
+
+  it("the mail carries a link whose token (in the fragment) downloads the file; the database keeps only its hash", async () => {
+    const { c, requestId } = await readyExport();
+    expect(await sendDsarReadyMail(requestId)).toEqual({ sent: true });
+    const mail = await latestEmailTo(emailOf(c), { subject: "data is ready" });
+    const url = new URL(mail.text.match(/https?:\/\/\S+/)?.[0] ?? "");
+    expect(url.origin).toBe(new URL(env().APP_URL).origin);
+    expect(url.search).toBe("");
+    const [id, token] = url.hash.slice(1).split(".");
+    expect(id).toBe(requestId);
+    const row = await requestRow(requestId);
+    expect(row?.linkTokenHash).toBe(
+      createHash("sha256")
+        .update(token ?? "")
+        .digest("hex"),
+    );
+    expect(JSON.stringify(row)).not.toContain(token);
+    const anon = publicScope("test: the emailed link");
+    expect(await takeDsarDownload(anon, requestId, row?.linkTokenHash ?? "")).toMatchObject({
+      userId: c.userId,
+      downloads: 1,
+    });
+    expect(await takeDsarDownload(anon, requestId, "0".repeat(64))).toBeNull();
+  });
+
+  it("the owner downloads from their account; another customer and an admin get nothing; at most 5 in all", async () => {
+    const { c, requestId } = await readyExport();
+    const other = await customer();
+    expect(await takeDsarDownload(other, requestId, null)).toBeNull();
+    const asAdmin = await withScope(await admin("owner"), (q) =>
+      q.execute(sql`SELECT * FROM public.dsar_take_download(${requestId}::uuid, NULL)`),
+    );
+    expect([...asAdmin]).toEqual([]);
+    for (let i = 1; i <= 5; i += 1)
+      expect((await takeDsarDownload(c, requestId, null))?.downloads).toBe(i);
+    expect(await takeDsarDownload(c, requestId, null)).toBeNull();
+  });
+
+  it("refuses a download after 7 days, and the sweep deletes the file then", async () => {
+    const { c, requestId } = await readyExport();
+    const key = dsarFileKey({ userId: c.userId, id: requestId });
+    // finished_at is fixed once finished (guard): age it as the owner without the guard's view.
+    await db().execute(sql`ALTER TABLE data_requests DISABLE TRIGGER data_requests_guard`);
+    try {
+      await db()
+        .update(dataRequests)
+        .set({ finishedAt: new Date(Date.now() - DSAR_FILE_DAYS * 86_400_000 - 60_000) })
+        .where(eq(dataRequests.id, requestId));
+    } finally {
+      await db().execute(sql`ALTER TABLE data_requests ENABLE TRIGGER data_requests_guard`);
+    }
+    expect(await takeDsarDownload(c, requestId, null)).toBeNull();
+    const swept = await sweepDsarExports(systemScope("test: DSAR sweep"));
+    expect(swept.swept).toBeGreaterThanOrEqual(1);
+    expect(await privateStorage.get(key)).toBeNull();
+    expect(await requestRow(requestId)).toMatchObject({ fileKey: null, linkTokenHash: null });
+  });
+});

@@ -198,6 +198,15 @@ export const NOTIFICATION_TYPES = {
     category: "marketing",
     payload: z.object({ shopId: id, offerId: id, endsAt: z.iso.datetime() }).strict(),
   }),
+  /**
+   * P2-13 (PRODUCT §17, plan §5 [10]): to the customer, the copy of their data is ready to download from Me until
+   * `availableUntil` (in-app; the emailed link is its own mail, `email:data-export-ready`, which mints the token).
+   * Once per request (dedupe `dsar-ready:<request>`).
+   */
+  data_export_ready: defineNotificationType({
+    category: "transactional",
+    payload: z.object({ requestId: id, availableUntil: z.iso.datetime() }).strict(),
+  }),
 } as const satisfies Record<string, NotificationTypeDef>;
 
 /** The marketing types: `notifyMarketing()` only (a unit test keeps this equal to the categories above). */

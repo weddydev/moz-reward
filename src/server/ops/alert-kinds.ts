@@ -29,6 +29,8 @@ export const ALERT_KINDS = [
   "health.sweep",
   /** P1-17: the nightly reconciliation found new mismatches (counts per check; details on the System page). */
   "integrity.issue",
+  /** P2-13: a customer's data export failed (too large, or its job died); support answers it by hand in time. */
+  "dsar.failed",
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",
 ] as const;
