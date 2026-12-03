@@ -1647,3 +1647,8 @@ Left off: step D UI (plan §4).
 - `wip/P3-brief` `815cddd` (docs/phases/P3.md brief review: measurable criteria, edge cases, tests, verify per task; DECISIONS 4 Dec "P3 brief review") merged into main with `--no-ff`; docs only, CI paths-ignore, so no CI run.
 - P3's CARRIED rows C-71, C-72, C-74, C-87, C-126, C-131, C-137..C-142 moved from CARRIED_LATER to PROGRESS (DECISIONS 3 Dec).
 - Next: land P2-14 once CI 47175137341 on `f8c0abe` is green, then P3-04.
+
+## 2026-12-03 (18:49 UTC) — lane B — KI-305 fix landed
+- `wip/fix-parallel-slot` `6f02e44` (CI 47164553182 green) merged into main `--no-ff`; main had moved only by lane A's docs/progress (P3 brief), so no re-run needed (parallel.md D4).
+- P2-12 merge: main CI 47162830666 green, staging deploy 47166551393 green (migrations 0059–0062).
+- Next: P2-13.

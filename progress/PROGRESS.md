@@ -16,10 +16,10 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Not yet tested:** CI 47175137341 on `f8c0abe` (P2-14) still running.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-03 17:38 UTC, Syedbadeshah76 (P2-12 landed; KI-305 fix on `wip/fix-parallel-slot`)
-- **Now:** **P2-12 done** (3 Dec): merged `wip/P2-12` `e738a2c` (CI 47156443501 green) into main as `fb559b3` (closing commit `1e34758`; claim released `f2b0a68`; slot freed by hand `ba4db87`, KI-305). Admin shops, view-as, C-144, C-133 credit notes; migrations 0059–0062; security review 0 BLOCK/HIGH, SR-M1 + L2–L4 fixed, L5–L8 in FOLLOWUPS. **Half-done:** `wip/fix-parallel-slot`, pushed HEAD **`6f02e44`** (base main `ba4db87`): `heldBy()` so `pnpm parallel done` / `slot take` know lane B's slot by its developer name (KI-305), unit test; CI running.
-- **Next:** (1) Main's CI **47162830666** on `1e34758` (the P2-12 merge): green → delete `wip/P2-12` (`git branch -D wip/P2-12 && git push origin --delete wip/P2-12`); red → `pnpm parallel main red <why>` and fix first. (2) CI on `6f02e44` green → land `wip/fix-parallel-slot` per parallel.md D (slot take, `merge --no-ff`, closing progress line, `pnpm parallel slot free` if `done` doesn't free it). (3) **P2-13**: `pnpm parallel next` → claim, `wip/P2-13` from main; its section in `docs/phases/P2.md` + CARRIED_LATER rows for P2-13 (C-90, C-122) + FOLLOWUPS `[P2-13]`.
-- **Not yet tested:** main CI 47162830666 (P2-12 merge) and the staging deploy that follows (migrations 0059–0062); CI on `6f02e44`. Locally: `scripts/parallel.test.ts` 42/42, typecheck PASS, pre-push `pnpm check` PASS.
+- **Last updated:** 2026-12-03 18:49 UTC, Syedbadeshah76 (KI-305 fix landed; P2-13 next)
+- **Now:** **P2-12 done** (3 Dec, merge `fb559b3`, main CI 47162830666 green, staging deploy 47166551393 green). **KI-305 fix landed**: `wip/fix-parallel-slot` `6f02e44` (CI 47164553182 green) merged into main with `--no-ff`; `heldBy()` lets `pnpm parallel done` / `slot take` find lane B's slot by developer name. `wip/P2-12` not yet deleted (local + origin; the delete was declined this session, the human decides).
+- **Next:** **P2-13**: `pnpm parallel next` → claim, `wip/P2-13` from main; its section in `docs/phases/P2.md` + CARRIED_LATER rows for P2-13 (C-90, C-122) + FOLLOWUPS `[P2-13]`. Once main's CI on the fix merge is green, delete `wip/fix-parallel-slot`.
+- **Not yet tested:** main CI on the fix merge (scripts only; branch CI 47164553182 was green on the same tree plus docs).
 
 ## Status
 - **Phase:** **P2 in progress.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
