@@ -6,7 +6,9 @@
 --    need: the block columns, account_blocks, sessions DELETE). An admin owner/support only; never an admin account
 --    or an erased one; compare-and-set on users.blocked_at; a block deletes every session of the user in the same
 --    transaction (the 0006 / 0060 session triggers run as usual).
--- contract: none needed (new table, role and functions; two nullable columns).
+-- 4. The member-ID / QR lookup skips blocked and erased members [L22]; shop_member_cards skips erased ones (C-104).
+-- contract: none needed (new table, role and functions; two nullable columns; the replaced lookups only return fewer
+-- rows, for accounts that no longer sign in).
 SET lock_timeout = '5s';--> statement-breakpoint
 CREATE TABLE "account_blocks" (
 	"id" uuid PRIMARY KEY NOT NULL,
@@ -152,3 +154,51 @@ REVOKE ALL ON FUNCTION public.admin_block_user(uuid, uuid, text) FROM PUBLIC;-->
 REVOKE ALL ON FUNCTION public.admin_unblock_user(uuid, text) FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.admin_block_user(uuid, uuid, text) TO moz_app;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.admin_unblock_user(uuid, text) TO moz_app;
+--> statement-breakpoint
+
+-- ── 4. the shop lookups that start an award or a redeem skip blocked and erased members [L22] ─────
+-- moz_rls (owner of the lookup definers) may read whether an account is blocked or erased, nothing else of users.
+GRANT SELECT (id, blocked_at, erased_at) ON users TO moz_rls;--> statement-breakpoint
+CREATE POLICY users_rls_state ON users AS PERMISSIVE FOR SELECT TO moz_rls USING (true);--> statement-breakpoint
+-- 0032's body plus the account-state check: the member-ID / member-QR lookup (scan awards, redeem) finds no
+-- blocked or erased member, so nothing new starts for them; their history keeps showing (shop_member_cards).
+CREATE OR REPLACE FUNCTION public.shop_member_by_member_id(p_member_id text)
+RETURNS TABLE (user_id uuid, full_name text, member_id text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+  RETURN QUERY
+    SELECT p.user_id, p.full_name, p.member_id
+    FROM public.customer_profiles p
+    WHERE public.app_scope() = 'shop'
+      AND (SELECT public.app_shop_role()) IS NOT NULL
+      AND p.member_id = p_member_id
+      AND p.erased_at IS NULL
+      AND EXISTS (SELECT 1 FROM public.memberships m
+                  WHERE m.user_id = p.user_id
+                    AND m.shop_id = (SELECT public.app_shop_id())
+                    AND m.left_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM public.users u
+                      WHERE u.id = p.user_id AND (u.blocked_at IS NOT NULL OR u.erased_at IS NOT NULL));
+END;
+$$;--> statement-breakpoint
+-- 0060's body plus C-104: no card for an erased member (the queue shows "Former member" for a missing card).
+CREATE OR REPLACE FUNCTION public.shop_member_cards(p_user_ids uuid[])
+ RETURNS TABLE(user_id uuid, full_name text, member_id text)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+  IF cardinality(p_user_ids) > 100 THEN
+    RAISE EXCEPTION 'shop_member_cards: at most 100 ids per call' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY
+    SELECT p.user_id, p.full_name, p.member_id
+    FROM public.customer_profiles p
+    WHERE (SELECT public.app_read_shop_id()) IS NOT NULL
+      AND p.user_id = ANY (p_user_ids)
+      AND p.erased_at IS NULL
+      AND EXISTS (SELECT 1 FROM public.memberships m
+                  WHERE m.user_id = p.user_id AND m.shop_id = (SELECT public.app_read_shop_id()));
+END;
+$function$;
