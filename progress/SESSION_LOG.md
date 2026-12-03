@@ -1642,3 +1642,8 @@ Left off: step D UI (plan §4).
 - `parallel done P2-12` left `Landing:` held (it matched `badeshah`, the slot says `Badshah`) → freed by hand (`ba4db87`); fix `heldBy()` + unit test on `wip/fix-parallel-slot`, CI running. KI-304 (a `main` worktree goes stale under `pnpm parallel`).
 - Steward (check): CLEAR for this branch; its WARN is lane A's `wip/P2-14` behind main reusing 0059 (lane A renumbers at its rebase).
 
+
+## 2026-12-04 (00:15 IST) — lane A — P3 brief landed
+- `wip/P3-brief` `815cddd` (docs/phases/P3.md brief review: measurable criteria, edge cases, tests, verify per task; DECISIONS 4 Dec "P3 brief review") merged into main with `--no-ff`; docs only, CI paths-ignore, so no CI run.
+- P3's CARRIED rows C-71, C-72, C-74, C-87, C-126, C-131, C-137..C-142 moved from CARRIED_LATER to PROGRESS (DECISIONS 3 Dec).
+- Next: land P2-14 once CI 47175137341 on `f8c0abe` is green, then P3-04.

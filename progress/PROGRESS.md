@@ -10,10 +10,10 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-03 21:50 IST, talha.syed (**P2-B closed**)
-- **Now:** **P2-B closed** (3 Dec): fix batch on main `056d5df`; main CI 47136445981 + Deploy 47144756809 green; staging smoke PASS; Sentry clean for `056d5df` (human). Claim, locks (`.github/workflows/`, `src/styles/molten.css`) released.
-- **Next:** **P2-14** (Admin QR & NFC batches): `pnpm parallel next` → claim, `wip/P2-14` from main; read its section in `docs/phases/P2.md` + CARRIED_LATER rows for P2-14. Open FOLLOWUPS from this close: P2-08/P2-09 QA minors (sidebar plan label, WebKit focus ring, step-up focus, stale-tab reject). KI-48 perf flake now red on main too: C-91 (P2-16, lane B) is due.
-- **Not yet tested:** nothing open from P2-B.
+- **Last updated:** 2026-12-04 00:15 IST, talha.syed (**P3 brief landed**, autopilot)
+- **Now:** **P3 brief landed** (4 Dec, docs only, CI paths-ignore): `docs/phases/P3.md` brief review + DECISIONS 4 Dec "P3 brief review"; P3's CARRIED rows (C-71, C-72, C-74, C-87, C-126, C-131, C-137..C-142) moved here from CARRIED_LATER (DECISIONS 3 Dec). **P2-14** on `wip/P2-14`, pushed HEAD **`f8c0abe`** (rebased on main, migrations renumbered, 0064): waiting on CI run **47175137341**, then landing.
+- **Next:** (1) CI 47175137341 green on `f8c0abe` → land P2-14 per parallel.md D (slot take, `merge --no-ff`, closing progress commit with PHASES tick + C-129 row removed); red → fix on `wip/P2-14` first. (2) **P3-04**: `pnpm parallel next` → claim, `wip/P3-04` from main; its section in `docs/phases/P3.md` + CARRIED row C-137.
+- **Not yet tested:** CI 47175137341 on `f8c0abe` (P2-14) still running.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-03 17:38 UTC, Syedbadeshah76 (P2-12 landed; KI-305 fix on `wip/fix-parallel-slot`)
@@ -40,7 +40,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Lane A: P2-B close (C-136, dashboard flake, full E2E, reviews), then P2-14, P3 brief.
+1. Lane A: land P2-14 (CI 47175137341 on `f8c0abe`), then P3-04 (P3 brief landed 4 Dec).
 2. Lane B: P2-13 Admin customers (P2-12 landed 3 Dec).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
@@ -57,6 +57,18 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-129 | P2-06 (DECISIONS 1 Dec "P2-06 step B") | P2-14 | Admin QR & NFC lists open `nfc_replacement` admin tasks and closes them: sent → old tag `replacement_sent`; replaced → task `done` (closed_by, audited); cancelled → tag back to `active` | integration + E2E |
 | C-130 | P2-A close (CI 46258011949, scheduled 46414736770, spec-repeat 46824617872) | P2-16 (phase gate) | `[P1-15] the celebration plays under 4× CPU throttling with no long task over 65 ms @perf` quarantined on pixel7 and (main CI 46847944830) desktop1440 (T-14): LoAF on CI shows one 47–88 ms task, React's throttled Suspense reveal committing the moment, 31–62 ms forced style + layout from the Overlay's layout-effect `showModal()` on /dev/motion (KI-133). Make the mount commit ≤ 50 ms (or measure where moments play), remove the fixme | spec-repeat pixel7 + desktop1440 perf ×15 green, LoAF max ≤ 50 ms |
 | C-136 | P2-09 security re-review MEDIUM (3 Dec) | P2-B close | A support re-send of the owner invite mails the shop's real plan: support can't read `plans`, so a lifetime shop's mail says "monthly" (repos/billing.ts:897, jobs/billing-mail.ts `invite.plan ?? "monthly"`). Narrow definer read of the plan type, or fail, never a default | integration: support re-sends for a lifetime shop |
+| C-71 | P1-09 | P3-06 | Leaving voids the member's live offer claim codes for that shop in `leaveShop`'s transaction | integration |
+| C-72 | P1-09 | P3-11 | Referral bonuses are never re-earned after leaving and rejoining | integration |
+| C-74 | P1-09 | P3-05 | Shop page offers carousel (screen 4 slot; hidden until offers exist) | E2E 390 + 1440 |
+| C-87 | P1-B close design HIGH (Wallet header) | P3-07 | The Wallet bell (`WalletHeader` `unread`) shows the unread notification count: ember badge with its ping (reference `.bell i`), label "Notifications, N new", "99+" above 99; none at 0 | E2E 390 |
+| C-126 | P2-05 C2 | P3-07 | Shop-team push honours the shop's Settings preferences (`shops.notify_requests`: new request + 30-min reminder; `notify_owner_approvals`: awaiting-owner push to owners; `notify_feedback`: private feedback and the ≤ 2-star alert); a preference off still leaves the in-app badge/inbox | integration: pref off → no push row, inbox row kept |
+| C-131 | P2-05 C2 (was C-127, duplicate ID, renumbered 2 Dec) | P3-12 | The Monday weekly owner email goes only to shops with `shops.weekly_email = true` (Settings toggle, PRODUCT §10 opt-out) | integration: toggle off → no email queued |
+| C-137 | P2-10 (DECISIONS 3 Dec "P2-10 plan") | P3-04 | Creating an offer and a Daily Drop call `assertPlanAllows` (`offer-create`, `daily-drop`): refused when restricted, suspended or closed | integration per action |
+| C-138 | P2-10 | P3-05 | Offers feed and search keep a restricted shop's existing offers until they end and never show it as Featured; a suspended or closed shop's offers are hidden (`offer-listing`, `featured`) | integration |
+| C-139 | P2-10 | P3-06 | Offer claims allowed while restricted, refused when suspended or closed (`offer-claim`) | integration |
+| C-140 | P2-10 | P3-07 | Marketing push refused when restricted, suspended or closed (`push-marketing`); transactional push always allowed | integration |
+| C-141 | P2-10 | P3-08 | Announcements refused when restricted, suspended or closed (`announcement`); a closed shop gets only the system's closure notice | integration |
+| C-142 | P2-10 | P3-13 | Admin Featured slots refuse a restricted, suspended or closed shop (`featured`) | integration |
 
 ## Blockers
 - Human: none blocking; new 🟢 H-57 (plan prices). (H-48 human part done; staging deploys again). Now: H-45 (UptimeRobot staging monitors, after the `e9aa786` deploy), H-42 tail (delete the old `moz-backups` B2 key). Needed later: at the P0 close H-29 (`backup:verify`), H-13 (real devices), H-23 (drafts to the solicitor), H-14 (send demo notes).
