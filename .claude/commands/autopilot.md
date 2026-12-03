@@ -1,40 +1,56 @@
 ---
-description: Switch to autopilot — work through tasks with a thin orchestrator and one fresh subagent per step
+description: Switch to autopilot — work through tasks unattended (e.g. overnight) with a thin orchestrator and one fresh subagent per step
 ---
 
-Autopilot is **off by default** (CLAUDE.md §1 "Autopilot mode"). It is on from this command (or the human saying "switch to autopilot", or `/resume autopilot`) until the human says "autopilot off" or the session ends. Everything in CLAUDE.md still applies — the same gates, reviews, findings policy, progress files, commits, sounds and evidence rules. Only *who holds the context* changes.
+Autopilot is **off by default** (CLAUDE.md §1 "Autopilot mode"). It is on from this command (or the human saying "switch to autopilot", or `/resume autopilot`) until one of the **Off** events below. Plan: `docs/plans/autopilot-overnight.md` (PX-02, human-approved 3 Dec 2026).
 
-**Parallel mode:** autopilot works inside your lane only: the next item comes from `pnpm parallel next` (not PHASES.md), claims and landings follow `.claude/commands/parallel.md`, and the `merge-steward` agent runs at each task start and before each landing.
+**These rules apply only while autopilot is on.** Everything in CLAUDE.md still applies: the same gates, reviews, findings policy, tests, acceptance criteria, progress files, commits, sounds and evidence rules. What changes: who holds the context (one fresh subagent per step), no stops for `/clear`, and how decisions and blockers are handled while nobody is watching. The normal (manual) process is unchanged.
 
-**Why:** each step re-reads the whole conversation, so one long session costs ~10× the tokens of the same work in fresh contexts and hits the 5-hour limit (audit 14 Nov: sessions averaged up to 340k context per step and stalled 3.8 h and 5.3 h on the limit). A fresh subagent per step starts small and returns only a summary.
+**Why subagents:** each step re-reads the whole conversation, so one long session costs ~10× the tokens of the same work in fresh contexts and hits the 5-hour limit (audit 14 Nov). A fresh subagent per step starts small and returns only a summary.
 
-## The orchestrator (this session)
+## Start-up (once)
 
-1. If not just resumed, do `/resume`'s light checks (baton is yours, tree clean, main and the wip branch named in the handoff up to date).
-2. Read only PROGRESS "Handoff note" + "Next", and the PHASES line of the next task. Don't open phase files, diffs, logs or source yourself.
+1. If not just resumed, do `/resume`'s light checks (tree clean; main and the wip branch named in your handoff up to date). **Parallel mode** (origin/main's `progress/PARALLEL.md` says `Mode: parallel`): `.claude/commands/parallel.md` section A instead (your lane block, `pnpm parallel status`, `merge-steward` "check").
+2. **Auto-compaction check:** `node -e 'const c=require(require("os").homedir()+"/.claude.json");process.stdout.write(String(c.autoCompactEnabled))'`. Prints `false` → warn the human in one line ("Auto-compact is off: the run will stop when the context fills; `/config` → Auto-compact on") and go on.
+3. **Keep the machine awake:** on macOS start `caffeinate -dims` in the background (Bash `run_in_background`) and note its shell; stop it at every Off event. Windows/WSL: the laptop's own sleep setting (a human task), nothing to start.
+4. **Soft stop:** lane A (talha.syed) **09:30**, lane B (Badshah) **07:15**, the laptop's local clock, the next one after start-up. Outside parallel mode: 09:30 for talha.syed, 07:15 for Badshah.
+5. **Report:** open `progress/AUTOPILOT_REPORT.md`; if your section's "Run" line isn't today's or yesterday's run, reset your section from the template at its top (keep the other lane's section as it is). Report edits ride on your progress commits on main.
+
+## The loop (the orchestrator, this session)
+
+1. **Next item:** parallel mode → `pnpm parallel next` (continue / start + `pnpm parallel claim` / fallback / idle), as parallel.md A step 4; otherwise the next unticked task in `docs/PHASES.md`. Read only your lane block (or PROGRESS "Handoff note") and the item's PHASES line. Don't open phase files, diffs, logs or source yourself.
+2. **Clock:** before starting a task or a lettered step, if it can't reach a clean point (a pushed commit that builds) before the soft stop, don't start it: go to **Soft stop**.
 3. For a **security-relevant task** (CLAUDE.md §4 list): before building, spawn `security-reviewer` for the design check of the plan, passing the task ID and the plan file/section.
-4. Spawn **one** `general-purpose` subagent for the next step (a lettered step, or the whole task if it has ≤ 3 steps) with the prompt below. One writing subagent at a time: they share the working tree.
-5. When it returns: check cheaply that it did what it says — `git status --short` (clean), `git log -1 --format='%h %s'`, and `git rev-parse HEAD @{u}` (pushed). Don't re-run suites (CLAUDE.md "never re-run a green suite").
-6. After a security-relevant task's last step: spawn `security-reviewer` on the task diff (give it the commit range). BLOCK/HIGH → spawn a fix subagent (test first), then a re-review of the fix diff only. Reviewers may run in the background while the next step builds, because they read the pushed commit range, not the working tree.
-7. After each finished task: play the `task` sound (CLAUDE.md §1 step 5), then go on. At the Cadence review stop (every 3–5 tasks) and at a sub-phase close, run `/subphase-complete`, delegating its heavy steps (QA, reviews) to their agents; play the `review` sound, then continue. A phase close (`/phase-complete`) is a stop: the human looks at the demo.
-8. Keep your own replies to one or two lines per step. The human reads PROGRESS and the sounds, not a running commentary.
+4. In parallel mode, spawn `merge-steward` ("check") at each task start.
+5. Spawn **one** `general-purpose` subagent for the next step (a lettered step, or the whole task if it has ≤ 3 steps) with the prompt below. One writing subagent at a time: they share the working tree.
+6. When it returns: check cheaply that it did what it says: `git status --short` (clean), `git log -1 --format='%h %s'`, `git rev-parse HEAD @{u}` (pushed). Don't re-run suites.
+7. After a security-relevant task's last step: spawn `security-reviewer` on the task diff (give it the commit range). BLOCK/HIGH → a fix subagent (test first), then a re-review of the fix diff only. Reviewers may run in the background while the next step builds, because they read the pushed commit range.
+8. **Task end:** land it (parallel.md section D, with `merge-steward` "land" first; otherwise CLAUDE.md §1 step 4), then the full `/checkpoint` in a subagent (parallel mode: parallel.md section C; commit, push, lane block or Handoff note naming the exact next step, SESSION_LOG, a "Done" line in your report section). Play the `task` sound. **No stop for `/clear`:** go straight to the next item.
+9. **Closes:** a Cadence review stop or a sub-phase close runs in full (`/subphase-complete`, heavy steps in their agents); a summary line in the report; then continue. A **phase close** runs the gate and the demo notes; the human's sign-off waits for the morning ("Awaiting sign-off" in the report); continue with work that doesn't depend on it.
+10. **Context:** at a context-heavy point (~150k) do the full `/checkpoint` and carry on; Claude Code's automatic compaction shrinks the chat when it fills (Claude can't type `/compact`). After a compaction, re-read your lane block (or Handoff note) and `pnpm parallel status` before going on.
+11. Keep your own replies to one or two lines per step. The human reads the report, PROGRESS and the sounds, not a running commentary.
+
+## Decisions and blockers (nobody is watching)
+
+- **A decision normally the human's**, with no security, compliance, money/paid-service or real blocker at stake: take the simplest sensible option (CLAUDE.md "Don't invent scope"), record it in DECISIONS, and add a "Decisions to review" line to your report section. A question you'd have asked goes under "Questions", with the default you took.
+- **Security, compliance, a paid service, or a real blocker** (a 🔴 human task, a missing account or secret): **park** the task: save what you have to its wip branch, a note in your lane block (or a CARRIED row), a "Parked" line in the report (why, what the human must do or decide, your suggested answer; a human action also goes to `progress/HUMAN_TASKS.md` with an ID from your lane's H- range), release a parallel claim you can't continue (`pnpm parallel release <item>`), and move to the next independent item.
+- **A BLOCK/HIGH finding or a red CI that two fix attempts didn't clear** (CLAUDE.md "Debugging"): park the same way. Red main CI caused by your landing: `pnpm parallel main red <why>` and fix it before anything else.
 
 ## Prompt for each step's subagent
 
-> You are doing one step of Moz Rewards in `<repo path>`. Step: **<task ID> step <X>: <name>**, on branch `<wip/… or main>`.
-> Read `CLAUDE.md` §1, §3 and §5, `progress/PROGRESS.md` "Handoff note" and the CARRIED rows that target this task, the task's section in `docs/phases/<phase>.md` (plus the phase header) or its plan file, and exactly the doc sections its **Read** list names. Don't scan the repo.
-> Do the step as CLAUDE.md §1 "Each task" says: test first for logic, build, `pnpm fix:changed`, then the gate it names (a `wip/*` push runs `pnpm check` in the hook; a task-closing push runs `gate:task`). Walk the step's acceptance criteria with evidence. Never wait idle for CI. Gate steps have time limits (CLAUDE.md "Gate speed rules"): a TIMED OUT step is a hung process to fix at the root, never a limit to raise.
-> Finish exactly as `/checkpoint` steps 1–7 do: commit (Conventional Commit), update PROGRESS (Handoff note naming the exact next step and the wip HEAD, Now/Next, CARRIED, Last verified), tick PHASES if the task is done, ≤ 5 SESSION_LOG lines, DECISIONS/HUMAN_TASKS if needed, push. Don't run `clear:check` and don't stop for the human.
-> If you hit something only the human can decide or do, or a failure you can't root-cause in two attempts (CLAUDE.md "Debugging"), save what you have to the wip branch and return early saying so.
-> Return at most 15 lines: done or not; evidence (command → result); commit SHA(s) and pushed yes/no; findings with severity; anything NOT VERIFIED; the exact next step; blockers.
+> You are doing one step of Moz Rewards in `<repo path>`, under autopilot. Step: **<task ID> step <X>: <name>**, on branch `<wip/…>`.
+> Read `CLAUDE.md` §1, §3 and §5, your handoff (parallel mode: your lane block in `progress/PROGRESS.md`; otherwise its "Handoff note"), the CARRIED rows that target this task, the task's section in `docs/phases/<phase>.md` (plus the phase header) or its plan file, and exactly the doc sections its **Read** list names. Don't scan the repo. Parallel mode: follow `.claude/commands/parallel.md` section B (locks, ID ranges, staging freeze).
+> Do the step as CLAUDE.md §1 "Each task" says: test first for logic, build, `pnpm fix:changed`, then the gate it names (a `wip/*` push runs `pnpm check` in the hook; a task-closing push runs `gate:task`). Walk the step's acceptance criteria with evidence. Never wait idle for CI: push the wip branch after the step (wait for the previous push's CI verdict first where the early-checkpoint rule asks it, KI-14).
+> Commit (Conventional Commit) and push the wip branch. PROGRESS, SESSION_LOG and the PHASES tick are written **on main only** (the progress commit; parallel mode: your lane block only), never on the wip branch. DECISIONS/KNOWN_ISSUES/FOLLOWUPS may change on the branch. Don't run `clear:check` and don't stop for the human.
+> If you hit something only the human can decide or do, or a failure you can't root-cause in two attempts, save what you have to the wip branch and return early saying so.
+> Return at most 15 lines: done or not; evidence (command → result); commit SHA(s) and pushed yes/no; findings with severity; anything NOT VERIFIED; decisions you took; the exact next step; blockers.
 
-## Stop (and tell the human why) when
+## Off (stop, and tell the human why)
 
-- a 🔴 human task blocks the next step and nothing else can be done;
-- a decision only the human can make (scope, money, legal, a DESIGN/PRODUCT conflict);
-- a BLOCK/HIGH finding or a red CI that two fix attempts didn't clear;
-- a phase close is reached;
-- **this session's context reaches ~150k tokens**: `/checkpoint`, then reply "Checkpoint saved. Run `/clear`, then `/resume autopilot`." (with the `clear:check` verdict line, CLAUDE.md §1).
+- The human says "autopilot off" or presses Esc.
+- **Soft stop** reached: finish to a clean point, full `/checkpoint`, `pnpm clear:check` passing (quote its verdict), report section finished (Summary written), `caffeinate` stopped, then stop with the usual last line (CLAUDE.md §1; parallel mode: parallel.md section F). The human opens a new chat and runs `/resume`.
+- **Usage limit** (5-hour or weekly): the run just ends, no automatic restart. That's cheap because every step's work is already pushed; the human resumes in a new chat with `/resume`.
+- **Nothing ready** in your lane (`pnpm parallel next` says idle, or every remaining item is parked): checkpoint, finish the report, stop.
 
 Every stop ends with the CLAUDE.md §1 "what to do with the context" line.
 

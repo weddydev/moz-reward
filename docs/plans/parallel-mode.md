@@ -58,7 +58,7 @@ Only two items wait on the other lane by design: P2-16 (needs lane A's P2-10 and
 | Main red | Both lanes land onto a broken main | The lane whose landing caused it: `pnpm parallel main red <why>`, fixes first; nobody else lands until `main green` |
 | Two landings at once | Endless rebase-and-rerun races | Landing slot: `pnpm parallel slot take <item>` before the main push; the other lane holds its main push (keeps working) |
 | `gate:task` picking the task | "Next unticked task" may be the other lane's | The gate now reads the task from the branch name (`wip/P2-12`) after commit messages |
-| Night mode | Unattended runs racing on main | Out of scope (human, 3 Dec): `pnpm night` already refuses while the Baton line isn't free or yours, which holds in parallel mode |
+| Unattended runs | Runs racing on main | Night mode removed (PX-02, 3 Dec); autopilot runs inside the lane, with the same claims, locks and landing slot (`docs/plans/autopilot-overnight.md`) |
 
 ## 4. The Merge Steward
 
