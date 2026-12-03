@@ -17,6 +17,7 @@ import {
   loyaltyPrograms,
   type PaymentKind,
   type PaymentMethod,
+  payments,
   type PlanType,
   plans,
   shops,
@@ -362,6 +363,8 @@ export async function insertPayment(
     paidOn: string;
     periodStart: string;
     periodEnd: string | null;
+    /** A renewal's request id (UNIQUE, 0058); null for an activation. */
+    requestId?: string | null;
   },
 ): Promise<void> {
   await withScope(
@@ -369,11 +372,46 @@ export async function insertPayment(
     (db) =>
       db.execute(sql`
         INSERT INTO payments (id, shop_id, kind, amount_pence, method, reference, paid_on, period_start,
-                              period_end, recorded_by)
+                              period_end, recorded_by, request_id)
         VALUES (${v.id}, ${v.shopId}, ${v.kind}, ${v.amountPence}, ${v.method}, ${v.reference},
-                ${v.paidOn}::date, ${v.periodStart}::date, ${v.periodEnd}::date, ${scope.userId})`),
+                ${v.paidOn}::date, ${v.periodStart}::date, ${v.periodEnd}::date, ${scope.userId},
+                ${v.requestId ?? null}::uuid)`),
     tx,
   );
+}
+
+export type RecordedRenewal = {
+  shopId: string;
+  paymentId: string;
+  periodStart: string;
+  periodEnd: string;
+  invoiceId: string;
+  invoiceNumber: string;
+};
+
+/** The renewal already recorded under a request id (CR-H1), with its invoice; null if none. Owner/finance (RLS). */
+// admin-scope: one payment by its unique request id, for the admin who is re-sending that same renewal.
+export async function readRenewalByRequest(
+  scope: AdminScope,
+  requestId: string,
+): Promise<RecordedRenewal | null> {
+  const [row] = await withScope(scope, (db) =>
+    db
+      .select({
+        shopId: payments.shopId,
+        paymentId: payments.id,
+        periodStart: payments.periodStart,
+        periodEnd: payments.periodEnd,
+        invoiceId: invoices.id,
+        invoiceNumber: invoices.number,
+      })
+      .from(payments)
+      .innerJoin(invoices, eq(invoices.paymentId, payments.id))
+      .where(and(eq(payments.requestId, requestId), eq(payments.kind, "renewal")))
+      .limit(1),
+  );
+  if (!row?.periodEnd) return null;
+  return { ...row, periodEnd: row.periodEnd };
 }
 
 /**

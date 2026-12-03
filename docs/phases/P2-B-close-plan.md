@@ -9,7 +9,7 @@ commit. Duplicates are merged (security M1 = code L6).
 - [x] C-136 support re-send mails the real plan: definer `owner_invite_plan` (0057), job reads it for every sender (`61ed3ee`)
 
 ## HIGH (test first)
-- [ ] **CR-H1** renewal idempotency: client `requestId` (uuid per dialog open) in RENEWAL_INPUT, `payments.idempotency_key` UNIQUE; 23505 → the existing renewal's result. Integration: same key twice → one payment, one invoice, one extension (`src/lib/billing.ts:160`, `services/billing.ts:212`, `PlansBoard.tsx:298-328`)
+- [x] **CR-H1** renewal idempotency: client `requestId` (uuid per dialog open) in RENEWAL_INPUT, `payments.idempotency_key` UNIQUE; 23505 → the existing renewal's result. Integration: same key twice → one payment, one invoice, one extension (`src/lib/billing.ts:160`, `services/billing.ts:212`, `PlansBoard.tsx:298-328`)
 
 ## MEDIUM batch
 - [ ] **SR-M1 / CR-L6** `/join` per-IP pre-filter before validation and Turnstile (`rateLimit` on the action, fail closed); test: over the limit with a bad token → 429, no siteverify call

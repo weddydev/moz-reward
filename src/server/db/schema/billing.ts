@@ -138,6 +138,8 @@ export const payments = pgTable(
     /** NULL for a lifetime plan. */
     periodEnd: date({ mode: "string" }),
     recordedBy: uuid().notNull(),
+    /** A renewal's request id (one per admin dialog): a retry or double submit records it once (CR-H1, 0058). */
+    requestId: uuid().unique("payments_request_id_key"),
     createdAt: tz().defaultNow().notNull(),
   },
   (t) => [

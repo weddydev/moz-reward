@@ -15,6 +15,7 @@ import { Select } from "@/components/ui/Select";
 import { type Column, Table } from "@/components/ui/Table";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { networkErrorMessage } from "@/features/auth/network";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import {
   formatDay,
@@ -283,6 +284,8 @@ function RenewalDialog({
   onDone: (message: string) => void;
 }): React.JSX.Element {
   const formId = useId();
+  // One per dialog: a retry after a lost answer, or a double submit, records the renewal once (CR-H1).
+  const [requestId] = useState(() => crypto.randomUUID());
   const [months, setMonths] = useState("1");
   const [amount, setAmount] = useState(poundsText(PLANS.monthly.pricePence));
   const [method, setMethod] = useState<Method>("bank_transfer");
@@ -306,6 +309,7 @@ function RenewalDialog({
     try {
       const res = await recordRenewalAction({
         shopId: plan.shopId,
+        requestId,
         months: n,
         payment: { amountPence, method, reference: reference.trim() || null, paidOn },
       });
@@ -322,6 +326,10 @@ function RenewalDialog({
       }
       setErrors(fields);
       setFormError(Object.keys(fields).length > 0 ? null : res.error.message);
+      setTries((t) => t + 1);
+    } catch {
+      // Offline or a server error (CR-M1): say so; the same request id makes a retry safe.
+      setFormError(networkErrorMessage());
       setTries((t) => t + 1);
     } finally {
       setBusy(false);
