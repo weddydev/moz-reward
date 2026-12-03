@@ -272,3 +272,27 @@ export const accountRecoveries = pgTable(
 );
 
 export type AccountRecovery = typeof accountRecoveries.$inferSelect;
+
+/**
+ * `erasure_notices` (step E, plan §6; migration 0066): the erased account's old address, kept only until the
+ * `deletion-confirmed` mail has gone to it (the job deletes the row; the DSAR sweep removes any left after 7 days).
+ * Written by the erasure definer in the erasure's transaction, read and deleted by the worker; no web access. The
+ * outbox payload carries the request id only (registry rule: ids, never addresses).
+ */
+export const erasureNotices = pgTable(
+  "erasure_notices",
+  {
+    requestId: uuid()
+      .primaryKey()
+      .references(() => dataRequests.id, { onDelete: "cascade" }),
+    email: text().notNull(),
+    createdAt: tz().notNull().defaultNow(),
+  },
+  (t) => [
+    index("erasure_notices_created_idx").on(t.createdAt),
+    check(
+      "erasure_notices_email_shape",
+      sql`${t.email} = lower(${t.email}) AND char_length(${t.email}) BETWEEN 3 AND 254`,
+    ),
+  ],
+);

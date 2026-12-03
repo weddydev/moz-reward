@@ -2,9 +2,12 @@ import { createHash } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it, vi } from "vitest";
+import { POST as linkDownload } from "@/app/api/data-export/route";
+import { POST as ownDownload } from "@/app/api/me/data-export/route";
 import { dataRequestDueAt } from "@/lib/customer-admin";
 import { bannedColumn, DSAR_FILE_DAYS } from "@/lib/dsar";
 import { newId } from "@/lib/id";
+import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import {
   type AdminScope,
   type CustomerScope,
@@ -252,6 +255,51 @@ describe("[P2-13] opening data requests", () => {
       .where(eq(auditLogs.entityId, first.request.id));
     expect(opened?.action).toBe("data_request.opened");
     expect(JSON.stringify(opened?.meta)).not.toContain(emailOf(c));
+  });
+
+  it("a request committed while ours waits on the one-open index is the one returned (same due date)", async () => {
+    const c = await customer();
+    const first = await admin("owner");
+    const firstId = newId();
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let inserted = (): void => undefined;
+    const ready = new Promise<void>((resolve) => {
+      inserted = resolve;
+    });
+    const holder = db().transaction(async (tx) => {
+      await tx.insert(dataRequests).values({
+        id: firstId,
+        userId: c.userId,
+        kind: "deletion",
+        source: "admin",
+        requestedBy: first.userId,
+        dueAt: new Date(), // the guard sets the real one
+      });
+      inserted();
+      await gate;
+    });
+    await ready;
+    const ours = openCustomerDataRequest(await admin("support"), {
+      userId: c.userId,
+      kind: "deletion",
+      ip: IP,
+    });
+    // Ours passed its pre-check (nothing committed yet) and now waits on the unique index.
+    for (let i = 0; i < 200; i += 1) {
+      const waiting = await db().execute<{ n: number }>(
+        sql`SELECT count(*)::int AS n FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+      );
+      if (([...waiting][0]?.n ?? 0) > 0) break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    release();
+    await holder;
+    const got = await ours;
+    expect(got).toMatchObject({ status: "already-open", request: { id: firstId } });
   });
 
   it("two admins at once get one request", async () => {
@@ -583,5 +631,137 @@ describe("[P2-13] delivery and download", () => {
     expect(swept.swept).toBeGreaterThanOrEqual(1);
     expect(await privateStorage.get(key)).toBeNull();
     expect(await requestRow(requestId)).toMatchObject({ fileKey: null, linkTokenHash: null });
+  });
+});
+
+describe("[P2-13] the download routes (POST, same origin, form body)", () => {
+  const origin = (): string => new URL(env().APP_URL).origin;
+  const post = (
+    path: string,
+    form: Record<string, string>,
+    headers: Record<string, string> = { origin: origin() },
+  ) =>
+    new Request(`${origin()}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+      body: new URLSearchParams(form).toString(),
+    });
+  const reason = (res: Response): string | null =>
+    new URL(res.headers.get("location") ?? "http://x/").searchParams.get("data");
+  const as = async (userId: string) =>
+    loadPrincipal({ userId, mfaVerified: false, sessionCreatedAt: new Date() });
+
+  async function linked() {
+    const c = await customer();
+    const { requestId } = await exportFor(c, c.userId);
+    expect(await sendDsarReadyMail(requestId)).toEqual({ sent: true });
+    const mail = await latestEmailTo(emailOf(c), { subject: "data is ready" });
+    const url = new URL(mail.text.match(/https?:\/\/\S+/)?.[0] ?? "");
+    const [, token] = url.hash.slice(1).split(".");
+    return { c, requestId, token: token ?? "" };
+  }
+
+  it("the emailed link downloads the zip once per POST; a wrong, malformed or missing token, another origin or an oversized form go back to the page", async () => {
+    const { requestId, token } = await linked();
+    const ok = await linkDownload(post("/api/data-export", { requestId, token }));
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toBe("application/zip");
+    expect(ok.headers.get("cache-control")).toContain("no-store");
+    expect(ok.headers.get("content-disposition")).toMatch(/^attachment; filename=".+\.zip"$/);
+    expect(Object.keys(unzipSync(new Uint8Array(await ok.arrayBuffer())))).toContain("data.json");
+    const audits = await db().select().from(auditLogs).where(eq(auditLogs.entityId, requestId));
+    expect(audits.map((a) => a.action)).toContain("data_request.downloaded");
+
+    const wrong = await linkDownload(
+      post("/api/data-export", { requestId, token: "A".repeat(43) }),
+    );
+    expect([wrong.status, reason(wrong)]).toEqual([303, "expired"]);
+    expect(
+      reason(await linkDownload(post("/api/data-export", { requestId, token: "short" }))),
+    ).toBe("expired");
+    expect(reason(await linkDownload(post("/api/data-export", {})))).toBe("expired");
+    expect(
+      reason(
+        await linkDownload(
+          post("/api/data-export", { requestId, token }, { origin: "https://evil.example" }),
+        ),
+      ),
+    ).toBe("denied");
+    expect(
+      reason(
+        await linkDownload(
+          post(
+            "/api/data-export",
+            { requestId, token },
+            { origin: origin(), "content-length": "5000" },
+          ),
+        ),
+      ),
+    ).toBe("expired");
+    expect(
+      reason(await linkDownload(post("/api/data-export", { requestId, token: "x".repeat(2_000) }))),
+    ).toBe("expired");
+  });
+
+  it("a stored file that is gone (or a key it can't have) is refused like an expired link", async () => {
+    const { c, requestId, token } = await linked();
+    await privateStorage.delete(dsarFileKey({ userId: c.userId, id: requestId }));
+    expect(reason(await linkDownload(post("/api/data-export", { requestId, token })))).toBe(
+      "expired",
+    );
+    const other = await linked();
+    await db().transaction(async (tx) => {
+      await tx.execute(sql`ALTER TABLE data_requests DISABLE TRIGGER data_requests_guard`);
+      await tx
+        .update(dataRequests)
+        .set({ fileKey: `dsar/${newId()}/${other.requestId}.zip` })
+        .where(eq(dataRequests.id, other.requestId));
+      await tx.execute(sql`ALTER TABLE data_requests ENABLE TRIGGER data_requests_guard`);
+    });
+    expect(
+      reason(
+        await linkDownload(
+          post("/api/data-export", { requestId: other.requestId, token: other.token }),
+        ),
+      ),
+    ).toBe("expired");
+  });
+
+  it("the signed-in customer downloads their own; nobody signed in gets 401; another customer, an admin and a malformed id are sent back", async () => {
+    const c = await customer();
+    const { requestId } = await exportFor(c, c.userId);
+    const me = await as(c.userId);
+    const ok = await runAsPrincipal(me, () =>
+      ownDownload(post("/api/me/data-export", { requestId })),
+    );
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toBe("application/zip");
+
+    const anon = await runAsPrincipal(null, () =>
+      ownDownload(post("/api/me/data-export", { requestId })),
+    );
+    expect(anon.status).toBe(401);
+    const other = await customer();
+    const theirs = await runAsPrincipal(await as(other.userId), () =>
+      ownDownload(post("/api/me/data-export", { requestId })),
+    );
+    expect(reason(theirs)).toBe("expired");
+    const owner = await admin("owner");
+    const asAdmin = await runAsPrincipal(await as(owner.userId), () =>
+      ownDownload(post("/api/me/data-export", { requestId })),
+    );
+    expect(reason(asAdmin)).toBe("expired");
+    expect(
+      reason(await runAsPrincipal(me, () => ownDownload(post("/api/me/data-export", {})))),
+    ).toBe("expired");
+    expect(
+      reason(
+        await runAsPrincipal(me, () =>
+          ownDownload(
+            post("/api/me/data-export", { requestId }, { origin: "https://evil.example" }),
+          ),
+        ),
+      ),
+    ).toBe("denied");
   });
 });

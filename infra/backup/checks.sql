@@ -69,8 +69,8 @@ SELECT pg_temp.backup_check('definer-functions',
          -- moz_forfeit only the rejoin forfeit (P1-13); moz_rls_phone only the phone search and reveal (P2-03);
          -- moz_invite only the staff team definers (P2-04); moz_reward_pause only the C-109 reward restore and
          -- moz_viewas_end only the view-as sign-out cleanup (P2-12); moz_account_block only the admin block and
-         -- unblock, moz_data_request only the DSAR download and identity reads and moz_account_recovery only the
-         -- account recovery definers (P2-13).
+         -- unblock, moz_data_request only the DSAR download and identity reads, moz_account_recovery only the
+         -- account recovery definers and moz_erasure only the erasure and its pre-check (P2-13).
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
            OR (pg_get_userbyid(proowner) = 'moz_partitions' AND proname = 'ensure_notifications_partitions')
            OR (pg_get_userbyid(proowner) = 'moz_forfeit' AND proname = 'forfeit_own_left_progress')
@@ -90,7 +90,9 @@ SELECT pg_temp.backup_check('definer-functions',
            OR (pg_get_userbyid(proowner) = 'moz_account_recovery'
                AND proname IN ('account_recovery_ineligible', 'account_recovery_open', 'account_recovery_confirm',
                                'account_recovery_approve', 'account_recovery_cancel',
-                               'account_recovery_complete')))) = 0,
+                               'account_recovery_complete'))
+           OR (pg_get_userbyid(proowner) = 'moz_erasure'
+               AND proname IN ('customer_erase', 'customer_erasure_blocker')))) = 0,
          count(*) || ' SECURITY DEFINER functions, owners: ' || string_agg(DISTINCT pg_get_userbyid(proowner), ', '))
   FROM pg_proc
  WHERE pronamespace = 'public'::regnamespace AND prosecdef;
