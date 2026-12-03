@@ -1572,3 +1572,9 @@ Left off: PX-02 next, then P2-B close (lane A). PX-02 plan approved and queued (
 - `pnpm check` green (unit 2875); 18 affected integration/authz files 1406/1406; authz matrix admin-shops 26/26; SAST passed on push.
 - Not yet: view-as integration tests, enumerated FORBIDDEN test, decide unit tests (step C part 2).
 
+
+## 2026-12-03 (14:11 IST) — lane A — main red fixed (KI-200); PX-02 closed: autopilot overnight, night mode removed
+- Main CI 47057799791 red after P2-10: `scripts/parallel.test.ts` pinned lane A's first queue items; PX-02 queued (`1c05c27`). Fix: shape-only checks (KI-200), landed `f32b5d5`; main CI 47064888797 green (perf job re-run once, KI-48).
+- PX-02 `bdcba96` merged as `a3d85c5`: `.claude/commands/autopilot.md` rewritten (plan §2), night driver/command/settings/report/script removed, CLAUDE.md autopilot paragraph, `/resume` step 5 → AUTOPILOT_REPORT, H-58 → DONE (no longer needed).
+- CI 47064957408 green on `bdcba96`; `pnpm check` green (pre-push); grep for night refs: only history (DONE archive, KI-139/140, DECISIONS, SESSION_LOG, backups).
+- Old `.night/` session logs (local, ignored, one held a dev invite token) moved to the macOS Trash; gitleaks pre-commit caught them when the ignore line went.

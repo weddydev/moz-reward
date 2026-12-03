@@ -10,10 +10,10 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-03 12:55 IST, talha.syed (P2-10 landed as `5aed8b7`)
-- **Now:** nothing claimed. P2-10 closed 3 Dec (steps A–D; CI 47052792456 green on `41e16ae` (perf job re-run once, KI-48); `gate:task` PASS).
-- **Next:** `/resume` → `pnpm parallel next` → **PX-02** (autopilot overnight, night mode removed; plan `docs/plans/autopilot-overnight.md`, human-approved; needs `pnpm parallel lock` for CLAUDE.md and package.json), then **P2-B close** (`wip/P2-B-close`): C-136 (support re-send mails the real plan), the dashboard flake (`[P2-01] Overview: a request appears live…`, `request-pending` not visible under load, seen 3 Dec locally), full 5-project E2E (Overlay change + P2-10's Switch/fieldset styling), reviews of unreviewed P2-B commits (P2-10 steps A–D: code + design review of the banners and lock), staging smoke, H-57 done. Then P2-14, P3 brief.
-- **Not yet tested:** main CI for the P2-10 merge; the J11 spec on WebKit/iPhone/Pixel (CI covers it on the merge).
+- **Last updated:** 2026-12-03 14:11 IST, talha.syed (PX-02 landed as `a3d85c5`)
+- **Now:** nothing claimed. PX-02 closed 3 Dec: autopilot runs overnight, night mode removed (CI 47064957408 green on `bdcba96`; `pnpm check` green in the hook). Main's red from the P2-10 landing (queue test pinned live PARALLEL.md, KI-200) fixed and landed as `f32b5d5`; its CI 47064888797 green after one perf-job re-run (KI-48).
+- **Next:** `/resume` → `pnpm parallel next` → **P2-B close** (`wip/P2-B-close`): C-136 (support re-send mails the real plan), the dashboard flake (`[P2-01] Overview: a request appears live…`, `request-pending` not visible under load, seen 3 Dec locally), full 5-project E2E (Overlay change + P2-10's Switch/fieldset styling), reviews of unreviewed P2-B commits (P2-10 steps A–D and PX-02: code + design review of the banners and lock), staging smoke, H-57 done. Then P2-14, P3 brief.
+- **Not yet tested:** main CI for the PX-02 merge (docs/process only; expected green). A dry autopilot run hasn't happened yet: the first real one is its test. Lane B still to add the H- task for keeping the WSL laptop awake (plan §3).
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-03 07:55 UTC, Syedbadeshah76 (P2-12 step C part 1 on `wip/P2-12` `80eb1ce`)
@@ -26,7 +26,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Current sub-phase:** **P2-B · Onboarding and billing** in progress (P2-B rows still in CARRIED_LATER: move them at its start). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-12-03 12:55 IST, talha.syed (P2-10 landed `5aed8b7`)
+- **Last updated:** 2026-12-03 14:11 IST, talha.syed (PX-02 landed `a3d85c5`)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
@@ -40,9 +40,9 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Lane A: PX-02 (autopilot overnight, plan approved), then P2-B close (C-136, dashboard flake, full E2E, reviews), P2-14.
+1. Lane A: P2-B close (C-136, dashboard flake, full E2E, reviews), then P2-14, P3 brief.
 2. Lane B: P2-12 Admin shops (first `/resume` on Badshah's laptop claims it).
-3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b), H-58 (WSL trust step).
+3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
 ## CARRIED (a task can't be ticked while a row targets it)
 Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026, human-approved, to keep this file light): read it at every phase close and when a P2–P5 task starts, and move a phase's rows back here when that phase starts. The same rule applies there: a task can't be ticked while a row targets it.
