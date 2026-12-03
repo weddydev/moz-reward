@@ -1666,3 +1666,10 @@ Left off: step D UI (plan §4).
 - Local: `pnpm check` PASS (unit 3068); dsar-export 14/14 + related integration/authz suites 122/122 (`S3_PRIVATE_BUCKET` set, H-56 open). gate:task / db:release-check at task close.
 - CI 47193888625 on `9b7ba4e` running.
 - Steward (check): no blockers; after lane A lands P2-14, rebase + `pnpm parallel:migrations` (0063–0064 clash), db:reset, fresh CI.
+
+## 2026-12-04 (01:49 IST) — lane A — P2-14 landed
+- gate:task PASS on `72c5a3e`: unit 3045, integration 3774, E2E qr-nfc 9/9 (Linux Chromium); CI 47189275379 green; merged into main `--no-ff` as `b180423`.
+- Coverage fix `ae7ddcc` (KI-73): tag-batch service's sheet download and moved-on paths covered.
+- Migrations 0063 (tags, batches, C-129 replacement) + 0064 (validates 0063's NOT VALID keys, KI-117).
+- The E2E caught a HIGH bug: a replacement row kept an empty spare choice when its first spare arrived after the first render, so "mark sent" failed validation; it now falls back to the first spare (`34468b5`).
+- C-129 closed (tests/integration/tag-batches.test.ts, tests/e2e/qr-nfc.spec.ts); next P3-04 step C after the rebase.

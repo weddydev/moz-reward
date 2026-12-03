@@ -22,19 +22,27 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ## Lane A · talha.syed
 Run: 2026-12-04 · started 23:06 (3 Dec) · running
 ### Summary
-P3 brief landed on main (docs only). P2-14 waits on CI 47175137341 for `f8c0abe`, then lands; P3-04 next.
+P3 brief and P2-14 landed on main (P2-14 merge `b180423`, main CI on it running). P3-04 on `wip/P3-04`: steps A–B done (CI 47194367950 running); rebase onto main, then step C (banner builder).
 ### Done
 - P3 brief — merge on main (docs only, CI paths-ignore: no CI run); P3's CARRIED rows moved to PROGRESS
+- P2-14 — `b180423`, CI 47189275379
 ### Parked (needs you)
 - none
 ### Decisions to review
 - Defaults taken in the P3 brief where PRODUCT is silent (the five questions below) — instead of asking first — undo: change the P3.md criteria before the task starts (DECISIONS 2026-12-04 "P3 brief review")
+- Defaults taken in the P3-04 design where PRODUCT is silent (the six P3-04 questions below) — instead of asking first — undo: change the rules in `src/lib/offers/rules.ts` and the plan before step D (DECISIONS 2026-12-04 "P3-04 design: offers schema, Drop day, banner builder")
 ### Questions
 - Who sees the Feedback page and replies, and who can Send/Skip Suggestions? — went with: Feedback and replies open to owner and staff; Suggestions Send/Skip owner only
 - What is the AI daily spend cap? — went with: £2 a day
 - Which notifications fall in each category? — went with: offers = offer notifications, private offers, announcements; rewards = birthday, win-back, happy hour, recap; reminders = saved-offer and Daily Drop reminders
 - How do the referral cap and a reversed award behave? — went with: the cap (10 a month) limits the referrer only; reversing the qualifying award keeps both bonuses and raises a fraud flag
 - Who gets the monthly recap push? — went with: only customers opted in at an unmuted shop they visited that month
+- P3-04: can End early be used in every plan state? — went with: yes, End early is allowed in every plan state
+- P3-04: what can change once an offer is live? — went with: the age-restricted flag can only be switched on; audience and kind are locked
+- P3-04: what may banner text contain? — went with: only the fonts' characters; emoji is refused
+- P3-04: limits on claims per customer and stock? — went with: claims per customer 1–10, only raised on a live offer; stock 1–10 000 and never below the claims made
+- P3-04: can permitted staff publish Drops and set notify? — went with: yes
+- P3-04: what does Re-post do? — went with: opens a prefilled form
 ### Awaiting sign-off
 - none
 

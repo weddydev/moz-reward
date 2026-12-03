@@ -10,10 +10,10 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-04 00:15 IST, talha.syed (**P3 brief landed**, autopilot)
-- **Now:** **P3 brief landed** (4 Dec, docs only, CI paths-ignore): `docs/phases/P3.md` brief review + DECISIONS 4 Dec "P3 brief review"; P3's CARRIED rows (C-71, C-72, C-74, C-87, C-126, C-131, C-137..C-142) moved here from CARRIED_LATER (DECISIONS 3 Dec). **P2-14** on `wip/P2-14`, pushed HEAD **`f8c0abe`** (rebased on main, migrations renumbered, 0064): waiting on CI run **47175137341**, then landing.
-- **Next:** (1) CI 47175137341 green on `f8c0abe` → land P2-14 per parallel.md D (slot take, `merge --no-ff`, closing progress commit with PHASES tick + C-129 row removed); red → fix on `wip/P2-14` first. (2) **P3-04**: `pnpm parallel next` → claim, `wip/P3-04` from main; its section in `docs/phases/P3.md` + CARRIED row C-137.
-- **Not yet tested:** CI 47175137341 on `f8c0abe` (P2-14) still running.
+- **Last updated:** 2026-12-04 01:49 IST, talha.syed (**P2-14 landed**, autopilot)
+- **Now:** **P2-14 landed** (4 Dec): `wip/P2-14` `72c5a3e` (CI 47189275379 green) merged into main as `b180423`; claim, slot and the `src/proxy.ts` lock released. Admin QR & NFC batches, per-tag `/t/<id>`, C-129 replacement flow; migrations 0063–0064.
+- **Next:** **P3-04** in progress on `wip/P3-04`, stacked on P2-14: step A plan done (`docs/phases/P3-04-plan.md`), step B done (`7f6075a`, pushed, CI 47194367950 running). Rebase `wip/P3-04` onto main now that P2-14 has landed (`git rebase origin/main`, `pnpm parallel:migrations` if needed, `--force-with-lease`, fresh CI), then step C (banner builder). Delete `wip/P2-14` once main's CI for `b180423` is green.
+- **Not yet tested:** main CI on the merge `b180423` (and the staging deploy that follows, migrations 0063–0064).
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-03 20:16 UTC, Syedbadeshah76 (autopilot checkpoint: P2-13 step C on `wip/P2-13`)
@@ -54,7 +54,6 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-114 | P2-02 (KI-96, T-13) | P2-16 (phase gate) | scan.spec J4 camera-frame tests (jsQR worker, BarcodeDetector, request waiting) quarantined on webkit + iphone14: the Linux WebKit canvas-stream mock camera gives the video no frame; replace or fix the mock source, remove `quarantineCameraFrames`; plus H-13 real-iPhone scan | spec-repeat webkit + iphone14 ×10 green for the three tests |
 | C-122 | P2-04 design check MEDIUM 5 | P2-13 | Erasing a shop's last active owner: the shop_staff cascade passes the last-owner wall today; decide and test the answer ("transfer or close the shop first") | integration |
 | C-123 | P2-04 design check MEDIUM 6 | P2-15 | Admin invites reuse the C-07 binding: an admin without TOTP can't enrol (the gate needs a staff invite); admin team invites must give the same invite-bound enrolment | integration + E2E |
-| C-129 | P2-06 (DECISIONS 1 Dec "P2-06 step B") | P2-14 | Admin QR & NFC lists open `nfc_replacement` admin tasks and closes them: sent → old tag `replacement_sent`; replaced → task `done` (closed_by, audited); cancelled → tag back to `active` | integration + E2E |
 | C-130 | P2-A close (CI 46258011949, scheduled 46414736770, spec-repeat 46824617872) | P2-16 (phase gate) | `[P1-15] the celebration plays under 4× CPU throttling with no long task over 65 ms @perf` quarantined on pixel7 and (main CI 46847944830) desktop1440 (T-14): LoAF on CI shows one 47–88 ms task, React's throttled Suspense reveal committing the moment, 31–62 ms forced style + layout from the Overlay's layout-effect `showModal()` on /dev/motion (KI-133). Make the mount commit ≤ 50 ms (or measure where moments play), remove the fixme | spec-repeat pixel7 + desktop1440 perf ×15 green, LoAF max ≤ 50 ms |
 | C-136 | P2-09 security re-review MEDIUM (3 Dec) | P2-B close | A support re-send of the owner invite mails the shop's real plan: support can't read `plans`, so a lifetime shop's mail says "monthly" (repos/billing.ts:897, jobs/billing-mail.ts `invite.plan ?? "monthly"`). Narrow definer read of the plan type, or fail, never a default | integration: support re-sends for a lifetime shop |
 | C-71 | P1-09 | P3-06 | Leaving voids the member's live offer claim codes for that shop in `leaveShop`'s transaction | integration |
