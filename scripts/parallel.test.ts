@@ -6,6 +6,7 @@ import { resolveTaskIds } from "./gate-task";
 import {
   addRow,
   dependsLine,
+  heldBy,
   inRanges,
   laneBlock,
   laneFor,
@@ -145,6 +146,18 @@ describe("[PX-01] PARALLEL.md parsing and edits", () => {
     expect(laneFor(s, "talha.syed")?.id).toBe("A");
     expect(laneFor(s, "BADSHAH Khan")?.id).toBe("B");
     expect(laneFor(s, "someone")).toBeNull();
+  });
+
+  it("knows its own landing slot by the developer name the slot records, whatever the match is (KI-305)", () => {
+    const s = parseParallel(PARALLEL);
+    const [a, fixtureB] = s.lanes;
+    if (!a || !fixtureB) throw new Error("two lanes expected");
+    const b = { ...fixtureB, match: "badeshah" }; // the committed file's match for lane B
+    // `slot take` writes "<item> by <developer> since …"; lane B's match ("badeshah") isn't in "Badshah".
+    expect(heldBy(`P2-12 by ${b.developer} since 2026-12-03 17:11`, b)).toBe(true);
+    expect(heldBy(`P2-12 by ${b.developer} since 2026-12-03 17:11`, a)).toBe(false);
+    expect(heldBy(`P2-14 by ${a.developer} since 2026-12-03 18:00`, a)).toBe(true);
+    expect(heldBy(`RED by ${a.developer} — e2e`, b)).toBe(false);
   });
 
   it("adds a claim over the placeholder, removes it and puts the placeholder back", () => {

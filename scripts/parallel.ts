@@ -24,6 +24,7 @@ import path from "node:path";
 import {
   addRow,
   type Finding,
+  heldBy,
   idsIn,
   isDone,
   laneFor,
@@ -395,7 +396,7 @@ function run(argv: string[]): number {
         ) {
           text = setKey(text, "Done", [...ctx.state.done, item].join(", "));
         }
-        if (cmd === "done" && ctx.state.landing.toLowerCase().includes(ctx.me.match)) {
+        if (cmd === "done" && heldBy(ctx.state.landing, ctx.me)) {
           text = setKey(text, "Landing", "free");
         }
         return {
@@ -416,8 +417,7 @@ function run(argv: string[]): number {
         if (sub !== "take" || item.length === 0)
           fail("usage: pnpm parallel slot take <item> | slot free");
         const cur = ctx.state.landing;
-        if (cur.toLowerCase() !== "free" && !cur.toLowerCase().includes(ctx.me.match))
-          fail(`landing slot held: ${cur}`);
+        if (cur.toLowerCase() !== "free" && !heldBy(cur, ctx.me)) fail(`landing slot held: ${cur}`);
         return {
           text: setKey(
             ctx.text,
