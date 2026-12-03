@@ -11,7 +11,7 @@
  * ones queried (email for the 24-hour rule, plan and business name for the admin inbox).
  */
 import { sql } from "drizzle-orm";
-import { check, index, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { check, index, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { ApplicationPayload, PlanChoice } from "@/lib/registration-fields";
 import { id, timestamps, tz } from "./_columns";
 
@@ -35,6 +35,13 @@ export const applications = pgTable(
       .default(sql`now() + interval '24 hours'`),
     /** Set by the `email:application-received` job once the confirmation went out (it sends at most once). */
     confirmationSentAt: tz(),
+    /** P2-09: the admin who approved (activated) or rejected it, and when (both set in the deciding UPDATE). */
+    reviewedBy: uuid(),
+    reviewedAt: tz(),
+    /** Set ⇔ rejected (10–500 characters; it goes into the rejection mail). */
+    rejectionReason: text(),
+    /** Set ⇔ approved: the shop the activation made (FK deferred: step 1 names it before the shop row exists). */
+    shopId: uuid(),
     ...timestamps(),
   },
   (t) => [
@@ -49,6 +56,16 @@ export const applications = pgTable(
       sql`jsonb_typeof(${t.payload}) = 'object' AND octet_length(${t.payload}::text) <= 8192`,
     ),
     check("applications_dedupe_window", sql`${t.dedupeUntil} > ${t.createdAt}`),
+    check(
+      "applications_rejected_reason",
+      sql`(${t.status} = 'rejected') = (${t.rejectionReason} IS NOT NULL) AND (${t.rejectionReason} IS NULL OR char_length(${t.rejectionReason}) BETWEEN 10 AND 500)`,
+    ),
+    check(
+      "applications_approved_shop",
+      sql`(${t.status} = 'approved') = (${t.shopId} IS NOT NULL)`,
+    ),
+    check("applications_reviewed", sql`(${t.status} = 'pending') = (${t.reviewedAt} IS NULL)`),
+    uniqueIndex("applications_shop_uq").on(t.shopId),
   ],
 );
 

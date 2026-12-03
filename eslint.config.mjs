@@ -94,7 +94,7 @@ const uiBarrelRule = {
 const pdfkitRule = {
   name: "pdfkit",
   message:
-    "pdfkit is worker-only: render PDFs in src/server/jobs/receipt-pdf.ts or kit-pdf.ts (a job), never in web code (P1-12, P2-06).",
+    "pdfkit is worker-only: render PDFs in src/server/jobs/receipt-pdf.ts, kit-pdf.ts or invoice-pdf.ts (a job), never in web code (P1-12, P2-06, P2-09).",
 };
 /**
  * P1-12 (COMPLIANCE §2.8, DPIA risk F2): device signals serve fraud and security only. The identity layer's
@@ -257,9 +257,13 @@ const eslintConfig = defineConfig([
       authScopeRule,
     ),
   },
-  // The receipt and kit renderers are the only modules that import pdfkit (worker only).
+  // The receipt, kit and invoice renderers are the only modules that import pdfkit (worker only).
   {
-    files: ["src/server/jobs/receipt-pdf.ts", "src/server/jobs/kit-pdf.ts"],
+    files: [
+      "src/server/jobs/receipt-pdf.ts",
+      "src/server/jobs/kit-pdf.ts",
+      "src/server/jobs/invoice-pdf.ts",
+    ],
     rules: restrictImportsAllowPdf(dbClientRule, testOwnerRule, mintRule, authScopeRule),
   },
   // P2-11: the email templates may build email HTML; only the sender reaches the providers.

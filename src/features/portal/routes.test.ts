@@ -33,7 +33,7 @@ describe("[P0-12] portal route table", () => {
   });
 
   it("admin: every PRODUCT §16 item, in order, plus System (P0-13)", () => {
-    expect(ADMIN_ROUTES.map((r) => r.label)).toEqual([
+    expect(ADMIN_ROUTES.filter((r) => r.nav === undefined).map((r) => r.label)).toEqual([
       "Overview",
       "Applications",
       "Shops",
@@ -58,6 +58,10 @@ describe("[P0-12] portal route table", () => {
     // A shop and its vault open from the Wallet: Wallet stays current there (P1-B close design review).
     expect(activeRoute("/shops/3f2a")?.path).toBe("/wallet");
     expect(activeRoute("/vault/3f2a")?.path).toBe("/wallet");
+    // P2-09: an application (screen 20) keeps Applications current; it has Applications' readers.
+    expect(activeRoute("/admin/applications/3f2a")?.path).toBe("/admin/applications");
+    const rolesOf = (path: string) => ADMIN_ROUTES.find((r) => r.path === path)?.roles;
+    expect(rolesOf("/admin/applications/[id]")).toEqual(rolesOf("/admin/applications"));
     expect(activeRoute("/shops")).toBeNull();
     expect(activeRoute("/vault/")).toBeNull();
     expect(CUSTOMER_ROUTES.map((r) => r.path)).toEqual([
@@ -104,7 +108,7 @@ describe("[P0-12] portal route table", () => {
 
   it("role matrix (brief): admin roles", () => {
     const open = (role: "support" | "moderator" | "finance") =>
-      ADMIN_ROUTES.filter((r) => r.roles.includes(role)).map((r) => r.label);
+      ADMIN_ROUTES.filter((r) => r.nav === undefined && r.roles.includes(role)).map((r) => r.label);
     expect(open("support")).toEqual([
       "Overview",
       "Applications",
@@ -119,7 +123,13 @@ describe("[P0-12] portal route table", () => {
       "Fraud monitor",
       "Content settings",
     ]);
-    expect(open("finance")).toEqual(["Overview", "Plans & payments", "Featured slots"]);
+    // P2-09: finance reads applications (it activates them; design "Roles").
+    expect(open("finance")).toEqual([
+      "Overview",
+      "Applications",
+      "Plans & payments",
+      "Featured slots",
+    ]);
   });
 
   it("navFor hides what the role can't open (the page gate is still the control)", () => {
@@ -127,6 +137,7 @@ describe("[P0-12] portal route table", () => {
     expect(navFor("shop", "owner").map((r) => r.label)).toContain("Settings");
     expect(navFor("admin", "finance").map((r) => r.label)).toEqual([
       "Overview",
+      "Applications",
       "Plans & payments",
       "Featured slots",
     ]);

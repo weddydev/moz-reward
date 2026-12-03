@@ -7,7 +7,7 @@ import { getAuth } from "@/server/auth/auth";
 import {
   consumeStepUp,
   stepUpWithTotp,
-  type StepUpTarget,
+  type ShopStepUpTarget,
   storeStepUpGrant,
   totpKeyFromStored,
 } from "@/server/auth/step-up";
@@ -180,7 +180,7 @@ async function enrolTotp(userId: string, verified = true): Promise<string> {
 const codeFor = (secret: string, at = Date.now()): string =>
   hotp(Buffer.from(secret, "utf8"), Math.floor(at / 30_000));
 
-const target = (scope: ShopScope, sessionId = newId()): StepUpTarget => ({
+const target = (scope: ShopScope, sessionId = newId()): ShopStepUpTarget => ({
   sessionId,
   userId: scope.userId,
   shopId: scope.shopId,

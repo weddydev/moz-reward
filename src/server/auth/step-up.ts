@@ -28,7 +28,7 @@ import { base32Decode, matchTotpStep, TOTP_PERIOD_SEC, TOTP_WINDOW } from "./tot
  * Redis unavailable → UNAVAILABLE (fail closed), as at sign-in.
  */
 
-export const STEP_UP_PURPOSES = ["customer-export", "staff-role"] as const;
+export const STEP_UP_PURPOSES = ["customer-export", "staff-role", "shop-activate"] as const;
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
 
 /** How long a grant lasts. */
@@ -40,15 +40,28 @@ const BASE32_PREFIX = "base32:";
 
 const IDENTITY = authScope("step-up: read the caller's own TOTP enrolment to check a code");
 
-export type StepUpTarget = {
+/**
+ * What a grant is for: a shop purpose in one shop, or (P2-09, DECISIONS 2 Dec "P2-09 design" Q1) an admin's
+ * activation of one application, which grants a shop owner role as a P2-04 owner invite does.
+ */
+export type ShopStepUpTarget = {
   sessionId: string;
   userId: string;
   shopId: string;
-  purpose: StepUpPurpose;
+  purpose: "customer-export" | "staff-role";
 };
+export type ActivationStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  applicationId: string;
+  purpose: "shop-activate";
+};
+export type StepUpTarget = ShopStepUpTarget | ActivationStepUpTarget;
 
 const grantKey = (t: StepUpTarget): string =>
-  limiterKey(`stepup:${t.sessionId}:${t.userId}:${t.shopId}:${t.purpose}`);
+  limiterKey(
+    `stepup:${t.sessionId}:${t.userId}:${"shopId" in t ? t.shopId : t.applicationId}:${t.purpose}`,
+  );
 const usedStepKey = (userId: string, step: number): string =>
   limiterKey(`stepup-step:${userId}:${String(step)}`);
 

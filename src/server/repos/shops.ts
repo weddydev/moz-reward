@@ -46,7 +46,10 @@ export async function findActiveShopName(input: string): Promise<string | null> 
 export type NewShop = Omit<
   typeof shops.$inferInsert,
   "id" | "shopCode" | "createdAt" | "updatedAt"
->;
+> & {
+  /** P2-09: the activation names the shop before inserting it (applications.shop_id, deferred FK). */
+  id?: ShopId;
+};
 
 /**
  * Creates a shop with a fresh 6-character code (P1-01, PRODUCT §3). The unique index decides: a clash retries
@@ -57,7 +60,13 @@ export type NewShop = Omit<
 export async function createShop(
   scope: AdminScope,
   input: NewShop,
-  opts: { tx?: Transaction; /** Tests only: force collisions. */ generate?: () => ShopCode } = {},
+  opts: {
+    tx?: Transaction;
+    /** Tests only: force collisions. */
+    generate?: () => ShopCode;
+    /** P2-09: the slug from the drawn code (unique with it), replacing `input.slug`. */
+    slugFor?: (shopCode: ShopCode) => string;
+  } = {},
 ): Promise<{ id: ShopId; shopCode: ShopCode }> {
   return withScope(
     scope,
@@ -68,7 +77,11 @@ export async function createShop(
             q.transaction(async (sp) => {
               const [row] = await sp
                 .insert(shops)
-                .values({ ...input, shopCode })
+                .values({
+                  ...input,
+                  ...(opts.slugFor ? { slug: opts.slugFor(shopCode) } : {}),
+                  shopCode,
+                })
                 .returning({ id: shops.id, shopCode: shops.shopCode });
               if (!row) throw new Error("createShop: no row returned");
               return row;

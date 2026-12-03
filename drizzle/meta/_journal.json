@@ -372,6 +372,27 @@
       "when": 1796215183043,
       "tag": "0052_p2_08_applications",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796238848571,
+      "tag": "0053_p2_09_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796242341490,
+      "tag": "0054_p2_09_billing_followups",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796247925025,
+      "tag": "0055_p2_09_security_fixes",
+      "breakpoints": true
     }
   ]
 }

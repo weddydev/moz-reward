@@ -149,7 +149,10 @@ export const shopActivated = defineEmailTemplate({
   ),
 });
 
-/** P2-09: an invoice for a recorded payment; the link downloads the PDF (P2-09 decides where it points). */
+/**
+ * P2-09: an invoice for a recorded payment; the link is the shop owner's download route (sign-in first), so the
+ * mail says so (M4: the owner account may not be set up yet).
+ */
 export const invoiceIssued = defineEmailTemplate({
   kind: "transactional",
   budget: "shop_account",
@@ -178,6 +181,10 @@ export const invoiceIssued = defineEmailTemplate({
         ]}
       />
       <Cta href={p.url} label="Download the invoice (PDF)" />
+      <Para small>
+        The link works once you&apos;re signed in to your shop&apos;s owner account. If you
+        haven&apos;t set it up yet, use the link in your welcome email first.
+      </Para>
     </>
   ),
 });

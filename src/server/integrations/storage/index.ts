@@ -171,18 +171,8 @@ export const KIT_KEY = /^kits\/[0-9a-f-]{36}\/(?:poster|tent)-[0-9a-f]{20}\.pdf$
 /** How long a kit download link works: long enough for the browser to follow the redirect, no more. */
 export const KIT_DOWNLOAD_EXPIRES_S = 60;
 
-/**
- * P2-06: a short-lived presigned GET for one kit PDF in the private bucket, served as an attachment that nobody
- * caches. Only kit keys: receipts and exports are streamed by the app after their own checks, never presigned.
- * The caller has already authorised the shop the key belongs to.
- */
-export async function presignKitDownload(
-  key: string,
-  fileName: string,
-  expiresIn = KIT_DOWNLOAD_EXPIRES_S,
-): Promise<string> {
-  if (!KIT_KEY.test(key)) throw new Error(`not a kit key: ${key}`);
-  if (!/^[a-z0-9-]+\.pdf$/.test(fileName)) throw new Error(`bad kit file name: ${fileName}`);
+/** A short-lived presigned GET for one PDF in the private bucket, served as an attachment that nobody caches. */
+function presignPdfDownload(key: string, fileName: string, expiresIn: number): Promise<string> {
   const { client, bucket } = s3("private");
   return getSignedUrl(
     client,
@@ -195,6 +185,36 @@ export async function presignKitDownload(
     }),
     { expiresIn },
   );
+}
+
+/**
+ * P2-06: a short-lived presigned GET for one kit PDF in the private bucket. Only kit and invoice keys are ever
+ * presigned: receipts and exports are streamed by the app after their own checks. The caller has already
+ * authorised the shop the key belongs to.
+ */
+export async function presignKitDownload(
+  key: string,
+  fileName: string,
+  expiresIn = KIT_DOWNLOAD_EXPIRES_S,
+): Promise<string> {
+  if (!KIT_KEY.test(key)) throw new Error(`not a kit key: ${key}`);
+  if (!/^[a-z0-9-]+\.pdf$/.test(fileName)) throw new Error(`bad kit file name: ${fileName}`);
+  return presignPdfDownload(key, fileName, expiresIn);
+}
+
+// ---------------------------------------------------------------- invoice downloads (P2-09)
+
+/** An invoice PDF's key in the private bucket: `invoices/<shopId>/<invoiceId>.pdf` (invoice-pdf-job.ts). */
+export const INVOICE_KEY = /^invoices\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf$/;
+/** How long an invoice download link works (P2-09 design "Downloads": 60 s). */
+export const INVOICE_DOWNLOAD_EXPIRES_S = 60;
+
+/** P2-09: a presigned GET for one invoice PDF (the caller has authorised the invoice and audited the download). */
+export async function presignInvoiceDownload(key: string, fileName: string): Promise<string> {
+  if (!INVOICE_KEY.test(key)) throw new Error(`not an invoice key: ${key}`);
+  if (!/^invoice-MOZ-[0-9]{6,}\.pdf$/.test(fileName))
+    throw new Error(`bad invoice file name: ${fileName}`);
+  return presignPdfDownload(key, fileName, INVOICE_DOWNLOAD_EXPIRES_S);
 }
 
 // ---------------------------------------------------------------- incoming uploads (P2-05)

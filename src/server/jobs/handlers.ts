@@ -15,6 +15,7 @@ import { runPointsExpiry } from "@/server/services/points-expiry-job";
 import { sendQueuedInvite } from "@/server/services/staff-invite-mail";
 import { runTopSpendersRefresh } from "@/server/services/top-spenders-job";
 import { sendApplicationReceived } from "./application-received";
+import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
 import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
 import { checkAwardDevice } from "./fraud-award-check";
 import { deliverNotificationEmail } from "./notification-email";
@@ -94,6 +95,11 @@ export const HANDLERS: Handlers = {
       return sendQueuedInvite(scope, inviteId);
     },
     "application-received": ({ applicationId }) => sendApplicationReceived(applicationId),
+    // P2-09: the activation mail (fresh invite token) and the rejection mail run as the deciding admin.
+    "shop-activated": ({ inviteId }, _job, { scope }) => sendShopActivated(scope, inviteId),
+    "application-rejected": ({ applicationId }, _job, { scope }) =>
+      sendApplicationRejected(scope, applicationId),
+    "invoice-issued": ({ invoiceId }) => sendInvoiceIssued(invoiceId),
     "staff-lockout": ({ userId, reason }) => sendStaffLockoutEmail(userId, reason),
     "ops-alert": ({ at, ...alert }) => deliverAlertEmail({ ...alert, at: new Date(at) }),
   },
@@ -108,6 +114,8 @@ export const HANDLERS: Handlers = {
       (await import("./receipt-pdf-job")).renderReceiptJob(payload, scope),
     kit: async (payload, _job, { scope }) =>
       (await import("./kit-pdf-job")).renderKitJob(payload, scope),
+    invoice: async (payload, _job, { scope }) =>
+      (await import("./invoice-pdf-job")).renderInvoiceJob(payload, scope),
   },
   "share-cards": {},
   fraud: {

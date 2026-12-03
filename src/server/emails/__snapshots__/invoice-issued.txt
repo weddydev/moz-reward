@@ -13,9 +13,11 @@ Amount: £29.99
 
 Issued: 2 Dec 2026
 
-Download the invoice (PDF) https://app.moz-rewards.example/dashboard/settings/invoices/sample
+Download the invoice (PDF) https://app.moz-rewards.example/api/shops/0b5e4c1e-5a7d-4f2b-9a51-6c3d2e1f0a9b/invoices/6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c
 
 Or copy this link into your browser:
-https://app.moz-rewards.example/dashboard/settings/invoices/sample
+https://app.moz-rewards.example/api/shops/0b5e4c1e-5a7d-4f2b-9a51-6c3d2e1f0a9b/invoices/6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c
+
+The link works once you're signed in to your shop's owner account. If you haven't set it up yet, use the link in your welcome email first.
 
 This is a receipt for a payment your shop made to Moz Rewards. Moz Rewards, United Kingdom · app.moz-rewards.example https://app.moz-rewards.example

@@ -163,8 +163,14 @@ describe("[P0-12] decideRouteGate: shop routes", () => {
 });
 
 describe("[P0-12] decideRouteGate: admin routes", () => {
+  it("[P2-09] a dynamic route (/admin/applications/[id]) returns to the portal root, never to its pattern", () => {
+    expect(decide("/admin/applications/[id]", null)).toEqual({
+      kind: "redirect",
+      to: `/staff/sign-in?returnTo=${encodeURIComponent("/admin")}`,
+    });
+  });
   it("signed out → /staff/sign-in?returnTo", () => {
-    for (const r of ADMIN_ROUTES) {
+    for (const r of ADMIN_ROUTES.filter((x) => !x.path.includes("["))) {
       expect(decide(r.path, null)).toEqual({
         kind: "redirect",
         to: `/staff/sign-in?returnTo=${encodeURIComponent(r.path)}`,

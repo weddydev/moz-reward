@@ -72,6 +72,18 @@ export class AppError extends Error {
 
 export const isAppError = (e: unknown): e is AppError => e instanceof AppError;
 
+/** A schema's issues as one VALIDATION error with per-field messages (structurally typed: no zod import here). */
+export function validationError(error: {
+  issues: readonly { path: readonly PropertyKey[]; message: string }[];
+}): AppError {
+  const fieldErrors: Record<string, string[]> = {};
+  for (const issue of error.issues) {
+    const key = issue.path.map(String).join(".") || "_";
+    (fieldErrors[key] ??= []).push(issue.message);
+  }
+  return new AppError("VALIDATION", undefined, fieldErrors);
+}
+
 export type ResultError<E extends AppErrorCode = AppErrorCode> = {
   code: E;
   message: string;

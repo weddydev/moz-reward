@@ -99,7 +99,8 @@ describe("[P2-08] the database walls around applications", () => {
         termsAcceptedAt: new Date(),
       }),
     );
-    expect(await sqlState(withScope(visitor, (q) => q.select().from(applications)))).toBe("42501");
+    // P2-09 granted moz_app SELECT for the admin readers (owner/support/finance); RLS shows the public scope nothing.
+    expect(await withScope(visitor, (q) => q.select().from(applications))).toEqual([]);
     expect(await db().select().from(applications)).toEqual(
       expect.arrayContaining([expect.objectContaining({ id, status: "pending" })]),
     );
