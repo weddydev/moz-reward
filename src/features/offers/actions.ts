@@ -9,7 +9,8 @@ import {
   publishOffer,
   updateOffer,
 } from "@/server/services/offers";
-import { createOfferInput, offerIdInput, updateOfferInput } from "./input";
+import { renderBannerUpload } from "@/server/services/uploads";
+import { createOfferInput, offerIdInput, renderBannerInput, updateOfferInput } from "./input";
 
 /**
  * The offer actions (P3-04, PRODUCT §2, §8). The shop's team passes `requireShopRole`; the service then lets
@@ -73,4 +74,17 @@ export const deleteDraftOfferAction = defineAction({
   rateLimit: LIMIT,
   transaction: true,
   handler: ({ offerId }, scope, { tx, ip }) => deleteDraft(scope, { offerId, ip }, need(tx)),
+});
+
+/**
+ * P3-04 step C: renders the builder's banner (an `offer_banner` upload made by the worker). Same people and plan
+ * rule as an offer write; renders cost CPU, so the limit is the upload issue's (30 per 10 min per user).
+ */
+export const renderBannerAction = defineAction({
+  name: "offers.render-banner",
+  input: renderBannerInput,
+  authorize: team,
+  rateLimit: { max: 30, windowSec: 600, failMode: "closed" },
+  transaction: true,
+  handler: ({ spec }, scope, { tx }) => renderBannerUpload(scope, spec, need(tx)),
 });

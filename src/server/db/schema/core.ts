@@ -214,6 +214,11 @@ export const uploads = pgTable(
     submittedAt: tz(),
     processedAt: tz(),
     variants: jsonb().$type<UploadVariant[]>(),
+    /**
+     * P3-04: a banner the builder rendered keeps its spec (template, overlay text, style) here, so the job's
+     * payload carries the upload id only (ARCHITECTURE §6) and the builder can reopen it. Null for uploads.
+     */
+    renderSpec: jsonb(),
     /** A short code: why it was rejected/failed/discarded (e.g. `animated`, `released`), never free text. */
     reason: text(),
     attachedAt: tz(),
@@ -238,6 +243,11 @@ export const uploads = pgTable(
       sql`${t.contentType} IN (${sql.raw(quoted(UPLOAD_CONTENT_TYPES))})`,
     ),
     check("uploads_reason_code", sql`${t.reason} IS NULL OR ${t.reason} ~ '^[a-z_]{1,40}$'`),
+    // KI-201: `offer_banner` is new in 0065, so the CHECK compares text, never the enum literal.
+    check(
+      "uploads_render_spec",
+      sql`${t.renderSpec} IS NULL OR (${t.purpose}::text = 'offer_banner' AND jsonb_typeof(${t.renderSpec}) = 'object' AND pg_column_size(${t.renderSpec}) <= 4096)`,
+    ),
     check(
       "uploads_variants_array",
       sql`${t.variants} IS NULL OR jsonb_typeof(${t.variants}) = 'array'`,

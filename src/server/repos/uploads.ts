@@ -29,6 +29,8 @@ export type UploadRecord = {
   reason: string | null;
   attachedAt: Date | null;
   releasedAt: Date | null;
+  /** P3-04: a rendered banner's spec (unparsed: the job validates it again). */
+  renderSpec: unknown;
 };
 
 const RECORD = {
@@ -47,6 +49,7 @@ const RECORD = {
   reason: uploads.reason,
   attachedAt: uploads.attachedAt,
   releasedAt: uploads.releasedAt,
+  renderSpec: uploads.renderSpec,
 };
 
 const OPEN: UploadStatus[] = ["issued", "submitted"];
@@ -117,7 +120,14 @@ export async function countGalleryPlaces(scope: ShopScope, tx: Transaction): Pro
 /** A fresh upload in the caller's name; its URL lives `ttlSec` from the database's clock (guard: ≤ 10 min). */
 export async function insertIssuedUpload(
   scope: ShopScope,
-  row: { id: string; purpose: UploadPurpose; contentType: UploadContentType; size: number },
+  row: {
+    id: string;
+    purpose: UploadPurpose;
+    contentType: UploadContentType;
+    size: number;
+    /** P3-04: a banner render's spec (set once, here). */
+    renderSpec?: Record<string, unknown>;
+  },
   ttlSec: number,
   tx: Transaction,
 ): Promise<{ expiresAt: Date }> {
@@ -291,6 +301,25 @@ export async function readUploadForJob(
   return row ?? null;
 }
 
+/**
+ * P3-04: a rendered banner's issued row → submitted, with the PNG's size and content hash standing in for the
+ * browser's PUT and ETag (the 0044 shape needs both). Conditional, so a retry or the sweep can't double it.
+ */
+export async function markRenderSubmitted(
+  scope: SystemScope,
+  id: string,
+  png: { size: number; etag: string },
+): Promise<boolean> {
+  const rows = await poolFor(scope)
+    .update(uploads)
+    .set({ status: "submitted", size: png.size, etag: png.etag, submittedAt: sql`now()` })
+    .where(
+      and(eq(uploads.id, id), eq(uploads.status, "issued"), eq(uploads.purpose, "offer_banner")),
+    )
+    .returning({ id: uploads.id });
+  return rows.length === 1;
+}
+
 /** Locks the row for the publish step (the sweep and a retry can't both finish it). */
 export async function lockUploadForJob(tx: Transaction, id: string): Promise<UploadRecord | null> {
   const [row] = await tx.select(RECORD).from(uploads).where(eq(uploads.id, id)).for("update");
@@ -323,18 +352,22 @@ export async function markReleased(tx: Transaction, id: string): Promise<void> {
     .where(eq(uploads.id, id));
 }
 
-/** submitted → rejected (the pipeline refused the file) or failed (retries spent); variants never kept. */
+/**
+ * submitted → rejected (the pipeline refused the file) or failed (retries spent); variants never kept. A banner
+ * render (P3-04) may also finish from `issued` (it never had a browser PUT).
+ */
 export async function markFinishedWithout(
   scope: SystemScope,
   id: string,
   status: "rejected" | "failed",
   reason: string,
   tx?: Transaction,
+  from: readonly ("issued" | "submitted")[] = ["submitted"],
 ): Promise<boolean> {
   const rows = await (tx ?? poolFor(scope))
     .update(uploads)
     .set({ status, reason, processedAt: sql`now()` })
-    .where(and(eq(uploads.id, id), eq(uploads.status, "submitted")))
+    .where(and(eq(uploads.id, id), inArray(uploads.status, [...from])))
     .returning({ id: uploads.id });
   return rows.length === 1;
 }

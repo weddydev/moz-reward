@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { ShopId } from "@/lib/brand";
 import { newId } from "@/lib/id";
+import { BANNER_SPEC } from "@/lib/offers/banner-spec";
 import { dropDay, dropEndsAt, OFFER_MESSAGES, repostSource } from "@/lib/offers/rules";
 import { addLondonDays, londonDate } from "@/lib/time";
 import { mintShopScope, type ShopScope } from "@/server/authz/scope";
@@ -19,7 +20,7 @@ import {
   updateOffer,
 } from "@/server/services/offers";
 import { updateStaffMember } from "@/server/services/staff";
-import { issueUpload } from "@/server/services/uploads";
+import { issueUpload, renderBannerUpload } from "@/server/services/uploads";
 import { makeShop, makeStaff, makeUser, setShopStatus } from "@/server/testing/factories";
 
 /**
@@ -28,6 +29,14 @@ import { makeShop, makeStaff, makeUser, setShopStatus } from "@/server/testing/f
  */
 
 const IP = "local";
+const RENDER_SPEC = {
+  template: "crown",
+  headline: "Free cookie",
+  subtext: "",
+  style: "display",
+  align: "center",
+  colour: "ink",
+};
 const T = new Date("2027-02-10T09:00:00Z");
 const MIN = 60_000;
 
@@ -593,6 +602,8 @@ describe("[P3-04] staff need the owner's permission (can_manage_offers)", () => 
             tx,
           ),
         ),
+      "render a banner (step C)": () =>
+        transaction(s, (tx) => renderBannerUpload(s, BANNER_SPEC.parse(RENDER_SPEC), tx)),
     };
     for (const [name, run] of Object.entries(calls))
       expect(await codeOf(run), name).toBe("FORBIDDEN");
@@ -752,6 +763,8 @@ describe("[P3-04] C-137: the plan wall (PRODUCT §15)", () => {
             tx,
           ),
         ),
+      "render a banner (step C)": () =>
+        transaction(o, (tx) => renderBannerUpload(o, BANNER_SPEC.parse(RENDER_SPEC), tx)),
     };
   }
 

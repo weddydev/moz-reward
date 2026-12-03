@@ -184,6 +184,11 @@ export const JOBS = {
      * row). Produced by the submitting request, so it runs under that team member's scope.
      */
     process: defineJob(z.object({ uploadId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P3-04: a banner from the builder (the upload id only; its spec is the row's `render_spec`), written by
+     * `renderBannerAction` under the requesting team member's scope.
+     */
+    "offer-banner": defineJob(z.object({ uploadId: z.uuid() }).strict(), { runAs: "tenant" }),
   },
   pdf: {
     /** P1-12: a receipt's PDF into the private bucket (written by the approval, or by a download that found none). */

@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { newId } from "@/lib/id";
+import type { BannerSpec } from "@/lib/offers/banner-spec";
 import { OFFER_MESSAGES } from "@/lib/offers/rules";
 import {
   GALLERY_MAX,
@@ -11,6 +12,7 @@ import {
   STAFF_PURPOSES,
   UPLOAD_CONTENT_TYPES,
   UPLOAD_PURPOSES,
+  type UploadPurpose,
   type UploadStatus,
 } from "@/lib/uploads";
 import type { ShopScope } from "@/server/authz/scope";
@@ -80,28 +82,39 @@ export type IssuedUpload = {
   expiresAt: string;
 };
 
-export async function issueUpload(
+/**
+ * Who may start an upload of `purpose` for the scoped shop, under its plan, with room among its open uploads
+ * (shared by the browser's issue and the banner builder's render, P3-04).
+ */
+export async function admitUpload(
   scope: ShopScope,
-  input: IssueInput,
+  purpose: UploadPurpose,
   tx: Transaction,
-): Promise<IssuedUpload> {
-  if (input.purpose === "offer_banner") {
+): Promise<void> {
+  if (purpose === "offer_banner") {
     // P3-04: the owner, or staff the owner lets manage offers (read live); an offer write under the plan (C-137).
     if (!(await canManageOffers(scope, tx)))
       throw new AppError("FORBIDDEN", OFFER_MESSAGES.noPermission);
     await assertPlanAllows(scope, tx, "offer-create");
   } else {
-    if (scope.role !== "owner" && !STAFF_PURPOSES.includes(input.purpose))
+    if (scope.role !== "owner" && !STAFF_PURPOSES.includes(purpose))
       throw new AppError("FORBIDDEN", OWNER_PHOTOS);
     // P2-10: shop photos are dashboard edits (read-only while restricted); a receipt photo goes with an award.
-    if (input.purpose !== "receipt") await assertPlanAllows(scope, tx, "dashboard-edit");
+    if (purpose !== "receipt") await assertPlanAllows(scope, tx, "dashboard-edit");
   }
   const since = new Date(Date.now() - OPEN_WINDOW_MS);
   if ((await countOpenUploads(scope, since, tx)) >= OPEN_UPLOADS_MAX)
     throw new AppError("LIMIT_REACHED", TOO_MANY_OPEN);
-  if (input.purpose === "gallery" && (await countGalleryPlaces(scope, tx)) >= GALLERY_MAX)
+  if (purpose === "gallery" && (await countGalleryPlaces(scope, tx)) >= GALLERY_MAX)
     throw new AppError("LIMIT_REACHED", GALLERY_FULL);
+}
 
+export async function issueUpload(
+  scope: ShopScope,
+  input: IssueInput,
+  tx: Transaction,
+): Promise<IssuedUpload> {
+  await admitUpload(scope, input.purpose, tx);
   const id = newId();
   const { expiresAt } = await insertIssuedUpload(
     scope,
@@ -168,4 +181,28 @@ function stateOf(row: NonNullable<Awaited<ReturnType<typeof readUpload>>>): Uplo
     if (best) previewUrl = publicImageUrl(best.key);
   }
   return { uploadId: row.id, status: row.status, reason: row.reason, previewUrl };
+}
+
+/**
+ * P3-04 step C: the banner builder's "use this banner". Same gate as an upload of an offer banner (`admitUpload`),
+ * then an `issued` PNG upload row and its `images:offer-banner` job in the caller's transaction; the worker
+ * renders, processes and publishes it, and the builder polls its state like any upload. The spec lives on the
+ * row (`render_spec`, migration 0066), the job carries the id only. The declared size is a placeholder until the
+ * render replaces it with the PNG's.
+ */
+export async function renderBannerUpload(
+  scope: ShopScope,
+  spec: BannerSpec,
+  tx: Transaction,
+): Promise<{ uploadId: string }> {
+  await admitUpload(scope, "offer_banner", tx);
+  const id = newId();
+  await insertIssuedUpload(
+    scope,
+    { id, purpose: "offer_banner", contentType: "image/png", size: 1, renderSpec: spec },
+    PRESIGN_EXPIRES_S,
+    tx,
+  );
+  await writeOutbox(scope, tx, "images", "offer-banner", { uploadId: id });
+  return { uploadId: id };
 }

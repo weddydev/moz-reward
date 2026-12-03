@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BANNER_SPEC } from "@/lib/offers/banner-spec";
 import {
   codePoints,
   OFFER_AUDIENCES,
@@ -66,3 +67,6 @@ export const updateOfferInput = z
   .refine(audienceShape, { message: SEGMENT_NEEDED, path: ["audienceSegment"] });
 
 export const offerIdInput = z.object({ shopId: uuid, offerId: uuid }).strict();
+
+/** The banner builder's render (P3-04 step C): the shop and the banner spec (template, overlay, style). */
+export const renderBannerInput = z.object({ shopId: uuid, spec: BANNER_SPEC }).strict();

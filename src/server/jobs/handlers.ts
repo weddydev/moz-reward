@@ -110,6 +110,8 @@ export const HANDLERS: Handlers = {
     // Loaded on first use: sharp and the image thread stay in the worker.
     process: async (payload, _job, { scope }) =>
       (await import("./images-job")).runImageJob(payload, scope),
+    "offer-banner": async (payload, _job, { scope }) =>
+      (await import("./images-job")).runBannerJob(payload, scope),
   },
   pdf: {
     // Loaded on first use: pdfkit stays in the worker (nothing the web imports reaches the renderer).

@@ -182,6 +182,8 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## CSS / build surprises
 
+**KI-202 · Fraunces-Display draws "+" as a lone bar with its vertical stroke a glyph-width to the right (and "±" likewise)** — P3-04 step C, 4 Dec. The static instance in `assets/fonts` lost the vertical bar's offset when it was cut from the variable font (fontkit's bbox for "+" reaches x 1848 on a 923 advance). Anything drawing Fraunces from that file (banner renders; also the print kit, if it ever prints "+") shows it broken. **Fix:** `scripts/lib/banner-fonts.ts` rebuilds "+" from its horizontal bar turned 90° (test in `scripts/banner-metrics.test.ts`); "±" is left out of the banner charset. Re-check after replacing the font file.
+
 **KI-30 · An inline `svg` is taller than expected (e.g. 46 vs 52 px)** — Tailwind preflight makes every `svg` `display:block`; set `display:inline; vertical-align:baseline` explicitly (stars, PD-06).
 
 **KI-31 · Focus ring missing on a component** — a component selector (`.m-field input`, specificity 0,1,1) outranks the unlayered global `:focus-visible` (0,1,0); restate the ring on `<component>:focus-visible` (CI 45057026965).

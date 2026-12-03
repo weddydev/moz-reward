@@ -18,6 +18,8 @@ export const CLI_ENTRIES = {
   worker: "src/worker/index.ts",
   /** The worker starts it per image job (src/server/images/thread.ts resolves it beside worker.mjs). */
   "image-thread": "src/server/images/thread-entry.ts",
+  /** P3-04: the worker starts it per banner render (src/server/images/banner-render.ts, beside worker.mjs). */
+  "banner-render": "src/server/images/banner-child.ts",
   relay: "scripts/relay.ts",
   "keys-reencrypt": "scripts/keys-reencrypt.ts",
   "integrity-check": "scripts/integrity-check.ts",

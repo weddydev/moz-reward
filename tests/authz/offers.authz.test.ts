@@ -5,6 +5,7 @@ import {
   deleteDraftOfferAction,
   endOfferEarlyAction,
   publishOfferAction,
+  renderBannerAction,
   updateOfferAction,
 } from "@/features/offers/actions";
 import { newId } from "@/lib/id";
@@ -72,6 +73,21 @@ authzMatrix("deleteDraftOfferAction", {
   allow: OWNER,
   allowCodes: ["NOT_FOUND"],
   run: (w) => deleteDraftOfferAction({ shopId: w.shopA.id, offerId: newId() }),
+});
+
+// Step C: the banner render (an `offer_banner` upload made by the worker); the allowed owner gets an upload id.
+const BANNER = {
+  template: "molten",
+  headline: "Free cookie",
+  subtext: "",
+  style: "display",
+  align: "left",
+  colour: "pearl",
+} as const;
+
+authzMatrix("renderBannerAction", {
+  allow: OWNER,
+  run: (w) => renderBannerAction({ shopId: w.shopA.id, spec: BANNER }),
 });
 
 it("[P3-04] cross-shop: shop B's owner can't touch shop A's real offer through their own shop (NOT_FOUND)", async () => {
