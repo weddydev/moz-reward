@@ -1623,3 +1623,9 @@ Left off: step D UI (plan §4).
 - CI 47109982370 on bfe367b: perf-budget red twice (KI-48 gilded-gate); A/B spec-repeat ×10: main 9/10, branch 10/10, branch with main's CSS 9/10 → not the branch; re-run green.
 - Merged to main (no-ff); Docker tidy: 29 anonymous volumes removed. Next: staging smoke, PHASES tick, parallel done.
 
+## 2026-12-03 (16:20 UTC) — lane B — checkpoint: P2-12 step E (C-133 credit notes) on `wip/P2-12` `e59eef2`
+- `e59eef2`: 0060 credit notes (CN-<year>-NNNNN gap-free, advisory-lock cap, READ COMMITTED guard, append-only), issue service + step-up `credit-note`, `pdf:credit-note`, admin download, Plans & payments dialog + list.
+- Evidence: pnpm check PASS (unit 2993); integration credit-notes 12/12 (gap-free, concurrent cap 3→1, step-up, walls, PDF fields, download 409/303/404/403/401); authz 60/60; E2E 3 projects pass, screenshots inspected.
+- KI-303 (Drizzle bare column in a correlated subquery). C-133, C-144 closed in CARRIED_LATER.
+- Next: rebase onto main (lane A landed `27720f6`), renumber migrations 0059–0062, then gate:task, security review, land.
+
