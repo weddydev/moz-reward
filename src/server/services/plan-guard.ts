@@ -6,6 +6,7 @@ import {
   planBlockedMessage,
   type ShopStatus,
 } from "@/lib/plan-state";
+import { londonDate } from "@/lib/time";
 import type { ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
@@ -37,4 +38,39 @@ export async function assertPlanAllows(
   if (!planAllows(action, status, { closedAt: gate.closedAt, now })) {
     throw new AppError("PLAN_RESTRICTED", planBlockedMessage(status));
   }
+}
+
+/** What a dashboard page needs to show the plan and lock what it blocks (P2-10 step D). */
+export type PlanView = {
+  /** The effective status (dates at `now`; admin-held states as stored). */
+  status: ShopStatus;
+  plan: ShopPlanGate["plan"];
+  /** The UK day at `now` (`YYYY-MM-DD`). */
+  today: string;
+  /** Why each kind of change is paused, in the shop's words, or null when allowed. */
+  locks: { edit: string | null; invite: string | null };
+};
+
+/**
+ * The caller's shop's plan as a page shows it: the same read and rule as `assertPlanAllows`, so a control is
+ * disabled exactly when its server action would refuse (the action's own check stays the wall). Null when the
+ * shop isn't visible to the scope.
+ */
+export async function readPlanView(
+  scope: ShopScope,
+  now: Date = new Date(),
+): Promise<PlanView | null> {
+  const gate = await readShopPlanGate(scope);
+  if (!gate) return null;
+  const status = effectiveStatusOf(gate, now);
+  const lock = (action: PlanAction): string | null =>
+    planAllows(action, status, { closedAt: gate.closedAt, now })
+      ? null
+      : planBlockedMessage(status);
+  return {
+    status,
+    plan: gate.plan,
+    today: londonDate(now),
+    locks: { edit: lock("dashboard-edit"), invite: lock("staff-invite") },
+  };
 }

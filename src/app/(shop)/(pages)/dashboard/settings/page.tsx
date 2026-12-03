@@ -1,3 +1,4 @@
+import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
 import { BusinessCard } from "@/features/settings/BusinessCard";
 import { ClosuresCard } from "@/features/settings/ClosuresCard";
 import { HoursCard } from "@/features/settings/HoursCard";
@@ -9,6 +10,7 @@ import { QuickPicksCard } from "@/features/settings/QuickPicksCard";
 import type { UploadVariant } from "@/lib/uploads";
 import { pickVariant, publicImageUrl } from "@/server/images/cdn";
 import { gateShopRoute } from "@/server/portal/gate";
+import { readPlanView } from "@/server/services/plan-guard";
 import { readSettingsPage } from "@/server/services/shop-settings";
 import type { Metadata } from "next";
 
@@ -26,7 +28,13 @@ function thumbnailUrl(variants: readonly UploadVariant[]): string | null {
  */
 export default async function ShopSettingsPage(): Promise<React.JSX.Element> {
   const { shopId, scope } = await gateShopRoute("/dashboard/settings");
-  const { shop, hours, closures, gallery, today } = await readSettingsPage(scope);
+  const now = new Date();
+  const [{ shop, hours, closures, gallery, today }, planView] = await Promise.all([
+    readSettingsPage(scope, now),
+    readPlanView(scope, now),
+  ]);
+  // P2-10: a restricted (or admin-held) shop's settings are read-only; each save's own check stays the wall.
+  const editLock = planView?.locks.edit ?? null;
   return (
     <div
       className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8"
@@ -36,53 +44,57 @@ export default async function ShopSettingsPage(): Promise<React.JSX.Element> {
         <h1 className="text-h1">Settings</h1>
         <p className="text-body text-ink-2">Your shop’s details, opening hours and photos.</p>
       </div>
+      <PlanLockNotice reason={editLock} link={false} />
       {/* The dashboard's one content width (DESIGN §5); two columns of cards from 1024 px, in reading order. */}
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-        <ProfileCard
-          shopId={shopId}
-          initial={{
-            name: shop.name,
-            tradingName: shop.tradingName ?? "",
-            category: shop.category,
-            description: shop.description ?? "",
-            phone: shop.phone ?? "",
-          }}
-        />
-        <PhotosCard
-          shopId={shopId}
-          shopName={shop.name}
-          logoUrl={shop.logoUrl}
-          coverUrl={shop.coverUrl}
-          gallery={gallery.map((g) => ({ id: g.id, url: thumbnailUrl(g.variants) }))}
-        />
-        <LocationCard
-          shopId={shopId}
-          initial={{
-            addressLine1: shop.addressLine1 ?? "",
-            addressLine2: shop.addressLine2 ?? "",
-            town: shop.town ?? "",
-            postcode: shop.postcode ?? "",
-            location: shop.location,
-          }}
-        />
-        <HoursCard shopId={shopId} initial={hours} />
-        <ClosuresCard shopId={shopId} initial={closures} today={today} />
-        <QuickPicksCard shopId={shopId} initial={shop.quickPicks} />
-        <BusinessCard
-          shopId={shopId}
-          initial={{ googlePlaceId: shop.googlePlaceId ?? "", vatNumber: shop.vatNumber ?? "" }}
-        />
-        <NotificationsCard
-          shopId={shopId}
-          initial={{
-            notifyRequests: shop.notifyRequests,
-            notifyOwnerApprovals: shop.notifyOwnerApprovals,
-            notifyFeedback: shop.notifyFeedback,
-            weeklyEmail: shop.weeklyEmail,
-          }}
-        />
+        <PlanLock reason={editLock}>
+          <ProfileCard
+            shopId={shopId}
+            initial={{
+              name: shop.name,
+              tradingName: shop.tradingName ?? "",
+              category: shop.category,
+              description: shop.description ?? "",
+              phone: shop.phone ?? "",
+            }}
+          />
+          <PhotosCard
+            shopId={shopId}
+            shopName={shop.name}
+            logoUrl={shop.logoUrl}
+            coverUrl={shop.coverUrl}
+            gallery={gallery.map((g) => ({ id: g.id, url: thumbnailUrl(g.variants) }))}
+          />
+          <LocationCard
+            shopId={shopId}
+            initial={{
+              addressLine1: shop.addressLine1 ?? "",
+              addressLine2: shop.addressLine2 ?? "",
+              town: shop.town ?? "",
+              postcode: shop.postcode ?? "",
+              location: shop.location,
+            }}
+          />
+          <HoursCard shopId={shopId} initial={hours} />
+          <ClosuresCard shopId={shopId} initial={closures} today={today} />
+          <QuickPicksCard shopId={shopId} initial={shop.quickPicks} />
+          <BusinessCard
+            shopId={shopId}
+            initial={{ googlePlaceId: shop.googlePlaceId ?? "", vatNumber: shop.vatNumber ?? "" }}
+          />
+          <NotificationsCard
+            shopId={shopId}
+            initial={{
+              notifyRequests: shop.notifyRequests,
+              notifyOwnerApprovals: shop.notifyOwnerApprovals,
+              notifyFeedback: shop.notifyFeedback,
+              weeklyEmail: shop.weeklyEmail,
+            }}
+          />
+        </PlanLock>
+        {/* This device's sound (not a shop setting) and the plan itself stay usable. */}
         <DeviceCard />
-        <PlanCard status={shop.status} />
+        <PlanCard status={planView?.status ?? shop.status} plan={planView?.plan ?? null} />
       </div>
     </div>
   );

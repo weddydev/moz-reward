@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
+import { formatIsoDay } from "@/lib/format-date";
 import { useSoundPreference } from "@/lib/preferences";
 import { useHydrated } from "@/lib/use-hydrated";
 import { saveNotificationsAction } from "./actions";
@@ -147,17 +148,41 @@ const PLAN_STATUS: Readonly<Record<string, { label: string; tone: BadgeTone; det
   },
 };
 
-/** Plan status, read-only (PRODUCT §14). P2-10 adds the plan type and renewal date (DECISIONS 1 Dec). */
-export function PlanCard({ status }: { status: string }): React.JSX.Element {
+/** The plan line under the status: its type and when it renews or ended (P2-10, DECISIONS 1 Dec "P2-05"). */
+export function planDatesLine(
+  status: string,
+  plan: { type: "monthly" | "lifetime"; expiresOn: string | null } | null,
+): string | null {
+  if (!plan) return null;
+  if (plan.type === "lifetime" || plan.expiresOn === null) return "Lifetime plan · never expires";
+  const day = formatIsoDay(plan.expiresOn);
+  return status === "grace" || status === "restricted"
+    ? `Monthly plan · ended on ${day}`
+    : `Monthly plan · renews on ${day}`;
+}
+
+/** Plan status, type and renewal date, read-only (PRODUCT §14; P2-10). Pass the effective status. */
+export function PlanCard({
+  status,
+  plan = null,
+}: {
+  status: string;
+  plan?: { type: "monthly" | "lifetime"; expiresOn: string | null } | null;
+}): React.JSX.Element {
   const s = PLAN_STATUS[status] ?? { label: status, tone: "neutral" as const, detail: "" };
+  const dates = planDatesLine(status, plan);
   return (
     <SettingsCard title="Plan" testId="settings-plan">
       <div className="flex flex-col gap-2">
-        <div>
-          <Badge tone={s.tone} data-testid="settings-plan-status">
-            {s.label}
-          </Badge>
+        {/* The test id sits on the wrapper: Badge renders only its own props. */}
+        <div data-testid="settings-plan-status" data-status={status}>
+          <Badge tone={s.tone}>{s.label}</Badge>
         </div>
+        {dates ? (
+          <p className="text-body font-semibold" data-testid="settings-plan-dates">
+            {dates}
+          </p>
+        ) : null}
         {s.detail ? <p className="text-body text-ink-2">{s.detail}</p> : null}
       </div>
     </SettingsCard>

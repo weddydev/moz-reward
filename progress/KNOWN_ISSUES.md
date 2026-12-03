@@ -103,6 +103,8 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## Tests in general
 
+**KI-200 · `getByTestId` finds nothing on a `<Badge>` though TypeScript accepted the `data-testid`** — P2-10, 3 Dec. `Badge` (src/components/ui/Badge.tsx) renders only its own props, and JSX allows any `data-*` attribute on a component without forwarding it (the Settings plan badge's test id had never reached the DOM). **Fix:** put the test id on a wrapper element, or check that the component spreads its rest props first.
+
 **KI-109 · A test reading an AVIF/GIF/TIFF/SVG with sharp fails "Input buffer contains unsupported image format"; or a sharp test is very slow** — P2-05, 30 Nov.
 - Cause: `src/server/images/process.ts` calls `sharp.block` on every libvips loader except the JPEG/PNG/WebP buffer loaders (security design check), process-wide, so any test file that imports it can't load other formats. Separately, AVIF-encoding random-noise fixtures at 1920 px takes ~20 s single-threaded.
 - Fix: check AVIF outputs from their bytes (`ftypavif`, no `Exif`/XMP markers; `process.test.ts` `assertClean`); build fixtures from smooth gradients, not noise.

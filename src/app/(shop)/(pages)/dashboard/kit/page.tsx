@@ -1,6 +1,7 @@
 import { KitBoard } from "@/features/kit/KitBoard";
 import { formatDate } from "@/lib/format-date";
 import { gateShopRoute } from "@/server/portal/gate";
+import { readPlanView } from "@/server/services/plan-guard";
 import { readKitPage } from "@/server/services/shop-kit";
 import type { Metadata } from "next";
 
@@ -15,7 +16,7 @@ const dayLabel = (isoDate: string): string => formatDate(new Date(`${isoDate}T12
  */
 export default async function ShopKitPage(): Promise<React.JSX.Element> {
   const { shopId, scope } = await gateShopRoute("/dashboard/kit");
-  const page = await readKitPage(scope);
+  const [page, planView] = await Promise.all([readKitPage(scope), readPlanView(scope)]);
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8" data-testid="kit-page">
       <div className="flex flex-col gap-1">
@@ -30,6 +31,7 @@ export default async function ShopKitPage(): Promise<React.JSX.Element> {
         nfcUrl={page.nfcUrl}
         files={page.files}
         canRequestReplacement={page.canRequestReplacement}
+        planLock={planView?.locks.edit ?? null}
         tags={page.tags.map((t) => ({
           id: t.id,
           tagUid: t.tagUid,

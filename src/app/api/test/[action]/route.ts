@@ -32,6 +32,7 @@ import {
   markSessionMfaVerified,
   expireOpenRequests,
   setCustomerPhone,
+  setShopPlan,
   setShopStatus,
   userPointRequests,
 } from "@/server/testing/factories";
@@ -227,6 +228,18 @@ const realtimePublishInput = z.object({ userId: z.uuid() }).strict();
 
 /** P1-04: move a seeded shop to another state mid-flow (suspended while the join sheet is open). */
 const shopStatusInput = z.object({ shopId: z.uuid(), status: shopInput.shape.status }).strict();
+/**
+ * P2-10 (journey 11): the shop's plan expires `expiresInDays` UK days from today (negative = in the past), which
+ * moves its effective state through expiring, grace and restricted against the real clock. The 07:00 job that
+ * stores it can't run here (the web process has no worker pool, P0-20); its integration tests cover it.
+ */
+const shopPlanInput = z
+  .object({
+    shopId: z.uuid(),
+    type: z.enum(["monthly", "lifetime"]).default("monthly"),
+    expiresInDays: z.number().int().min(-60).max(400).default(30),
+  })
+  .strict();
 
 /** P1-11: a user's open request at a shop runs out (what the expiry job does; the E2E server has no worker). */
 const expireRequestInput = z.object({ userId: z.uuid(), shopId: z.uuid() }).strict();
@@ -498,6 +511,15 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       if (!parsed.success || !shopId) return invalid();
       await setShopStatus(shopId, parsed.data.status);
       return NextResponse.json({ ok: true });
+    }
+    case "shop-plan": {
+      const parsed = shopPlanInput.safeParse(body);
+      const shopId = parsed.success ? parseShopId(parsed.data.shopId) : null;
+      if (!parsed.success || !shopId) return invalid();
+      const { type, expiresInDays } = parsed.data;
+      const expiresOn = addDays(londonDate(new Date()), expiresInDays);
+      await setShopPlan(shopId, type === "lifetime" ? { type } : { type, expiresOn });
+      return NextResponse.json({ expiresOn: type === "lifetime" ? null : expiresOn });
     }
     case "ops-snapshot": {
       // P0-13: a sample health snapshot for the System page (the E2E server runs no worker).

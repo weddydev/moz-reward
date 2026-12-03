@@ -12,10 +12,12 @@ import { MemberNote } from "@/features/customers/MemberNote";
 import { PhoneReveal } from "@/features/customers/PhoneReveal";
 import { PurchaseHistory } from "@/features/customers/PurchaseHistory";
 import { customerView } from "@/features/customers/view";
+import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
 import { formatDate, formatDateTime } from "@/lib/format-date";
 import { formatPence } from "@/lib/money";
 import { gateShopRoute } from "@/server/portal/gate";
 import { readCustomer, readMemberNote, readPurchaseHistory } from "@/server/repos/customers";
+import { readPlanView } from "@/server/services/plan-guard";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Customer" };
@@ -37,7 +39,7 @@ export default async function CustomerProfilePage({
 }: {
   params: Promise<{ id: string }>;
 }): Promise<React.JSX.Element> {
-  const { shopId, scope } = await gateShopRoute("/dashboard/customers/[id]");
+  const { shopId, scope, role } = await gateShopRoute("/dashboard/customers/[id]");
   const { id: raw } = await params;
   if (!UUID.test(raw)) notFound();
   const membershipId = raw.toLowerCase();
@@ -46,10 +48,13 @@ export default async function CustomerProfilePage({
   if (!row) notFound();
   const v = customerView(row, now);
   const erased = v.status === "erased";
-  const [history, note] = await Promise.all([
+  const [history, note, planView] = await Promise.all([
     readPurchaseHistory(scope, membershipId, null, HISTORY_ROWS),
     erased ? Promise.resolve(null) : readMemberNote(scope, row.memberUserId),
+    erased ? Promise.resolve(null) : readPlanView(scope, now),
   ]);
+  // P2-10: a restricted plan pauses note edits (the save's own check stays the wall); Settings is the owner's.
+  const noteLock = planView?.locks.edit ?? null;
   const lines = history.map((l) => ({
     id: l.requestId,
     date: formatDate(l.approvedAt),
@@ -208,12 +213,15 @@ export default async function CustomerProfilePage({
                 <h2 className="text-h2">Notes</h2>
                 <p className="text-body text-ink-2">Internal notes about this customer.</p>
               </div>
-              <MemberNote
-                shopId={shopId}
-                membershipId={membershipId}
-                initial={note?.body ?? ""}
-                updated={note ? `Last saved ${formatDateTime(note.updatedAt)}` : null}
-              />
+              <PlanLockNotice reason={noteLock} link={role === "owner"} />
+              <PlanLock reason={noteLock}>
+                <MemberNote
+                  shopId={shopId}
+                  membershipId={membershipId}
+                  initial={note?.body ?? ""}
+                  updated={note ? `Last saved ${formatDateTime(note.updatedAt)}` : null}
+                />
+              </PlanLock>
             </Card>
           )}
         </aside>

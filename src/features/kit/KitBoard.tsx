@@ -8,6 +8,7 @@ import { Button, buttonClasses } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Spinner } from "@/components/ui/Spinner";
 import { toast } from "@/components/ui/Toast";
+import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { KIT_KINDS, KIT_LABELS, type KitFileState, type KitKind } from "@/lib/kit";
 import { prepareKitAction, requestTagReplacementAction } from "./actions";
@@ -202,6 +203,7 @@ export function KitBoard({
   files: initialFiles,
   tags,
   canRequestReplacement,
+  planLock = null,
 }: {
   shopId: string;
   shopCode: string;
@@ -209,6 +211,8 @@ export function KitBoard({
   files: Record<KitKind, KitFileState>;
   tags: KitTagView[];
   canRequestReplacement: boolean;
+  /** P2-10: why the plan pauses replacement requests (the buttons are disabled), or null. */
+  planLock?: string | null;
 }): React.JSX.Element {
   const { files, gaveUp, retry } = useKitFiles(shopId, initialFiles);
   return (
@@ -267,11 +271,22 @@ export function KitBoard({
             message="The Moz Rewards team sets up your tag when your shop is activated."
           />
         ) : (
-          <ul className="flex flex-col gap-4">
-            {tags.map((tag) => (
-              <TagRow key={tag.id} shopId={shopId} tag={tag} canRequest={canRequestReplacement} />
-            ))}
-          </ul>
+          <div className="flex flex-col gap-4">
+            {canRequestReplacement ? <PlanLockNotice reason={planLock} /> : null}
+            {/* The fieldset wraps the list (a <ul> may only hold <li>, axe "list"). */}
+            <PlanLock reason={planLock}>
+              <ul className="flex flex-col gap-4">
+                {tags.map((tag) => (
+                  <TagRow
+                    key={tag.id}
+                    shopId={shopId}
+                    tag={tag}
+                    canRequest={canRequestReplacement}
+                  />
+                ))}
+              </ul>
+            </PlanLock>
+          </div>
         )}
       </SettingsCard>
     </>
