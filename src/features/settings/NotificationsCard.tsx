@@ -134,7 +134,7 @@ const PLAN_STATUS: Readonly<Record<string, { label: string; tone: BadgeTone; det
     label: "Restricted",
     tone: "closed",
     detail:
-      "You can't send new offers or announcements until you renew. You can still approve requests, and customers keep their gold.",
+      "Your dashboard is read-only until you renew: no new offers, announcements or changes. You can still approve visits and confirm rewards, and your customers keep their gold.",
   },
   suspended: {
     label: "Suspended",
@@ -148,7 +148,18 @@ const PLAN_STATUS: Readonly<Record<string, { label: string; tone: BadgeTone; det
   },
 };
 
-/** The plan line under the status: its type and when it renews or ended (P2-10, DECISIONS 1 Dec "P2-05"). */
+/**
+ * How a shop renews (DR-M5): payments are recorded by the Moz Rewards team (PRODUCT §15), so the card says what the
+ * reminder emails say (DECISIONS 3 Dec "P2-B close: renewal copy").
+ */
+const RENEW_HOW =
+  "To renew, reply to one of our renewal emails and we'll send you the payment details.";
+const SHOWS_RENEW_HOW: ReadonlySet<string> = new Set(["expiring", "grace", "restricted"]);
+
+/**
+ * The plan line under the status: its type and when it ends or ended (P2-10, DECISIONS 1 Dec "P2-05"). "Ends", not
+ * "renews": nothing renews by itself (DR-M5).
+ */
 export function planDatesLine(
   status: string,
   plan: { type: "monthly" | "lifetime"; expiresOn: string | null } | null,
@@ -158,7 +169,7 @@ export function planDatesLine(
   const day = formatIsoDay(plan.expiresOn);
   return status === "grace" || status === "restricted"
     ? `Monthly plan · ended on ${day}`
-    : `Monthly plan · renews on ${day}`;
+    : `Monthly plan · ends on ${day}`;
 }
 
 /** Plan status, type and renewal date, read-only (PRODUCT §14; P2-10). Pass the effective status. */
@@ -184,6 +195,11 @@ export function PlanCard({
           </p>
         ) : null}
         {s.detail ? <p className="text-body text-ink-2">{s.detail}</p> : null}
+        {SHOWS_RENEW_HOW.has(status) ? (
+          <p className="text-body text-ink-2" data-testid="settings-plan-renew">
+            {RENEW_HOW}
+          </p>
+        ) : null}
       </div>
     </SettingsCard>
   );

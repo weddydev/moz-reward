@@ -23,7 +23,7 @@ commit. Duplicates are merged (security M1 = code L6).
 - [x] **DR-M2** admin forms don't dim during the hydration lock (`fieldset[data-hydrating]` keeps full opacity, `progress` cursor) (molten.css: lock) — `:not([data-hydrating], [data-hydrating] *)` on `.m-btn`/`.m-field` disabled dimming, cursor `progress`; same test
 - [x] **DR-M3** plan cards: focus token on the label, radio dot from `scale-95` + opacity with `--dur-tap`, placed surfaces (or DECISIONS) — `.m-placed.m-choice` (chosen: ivory + gold ring; focus: `--focus` outline) in molten.css, dot `scale-95`+fade on `--dur-tap`; `plan-cards.test.tsx`
 - [x] **DR-M4** `/join` answer panel without the form's heading and intro — heading + intro moved into `JoinForm`, so `JoinResult` replaces them; registration.spec asserts both gone
-- [ ] **DR-M5** Settings plan card copy: "ends on", restricted = read-only dashboard (approvals/redeem still work, gold kept), how to renew
+- [x] **DR-M5** Settings plan card copy: "ends on", restricted = read-only dashboard (approvals/redeem still work, gold kept), how to renew — "ends on", restricted read-only copy, renew line for expiring/grace/restricted; DECISIONS "renewal copy"; plan-lock unit + plan-states.spec updated
 - [x] **DR-M6** PlanLock "View plan" link `hit-44`
 
 ## Also before the close

@@ -1631,3 +1631,8 @@ Consequence / revisit when: if the sidebar lag is reported, read the effective s
 Decision: mails an anonymous visitor can trigger (`application-received`, and `application-rejected` for the same applicant) have static subjects, and `/join` refuses link-like text (`://`, `www.`, `name.tld`) in the business, trading and owner names (`NAME_NO_LINK`), which the body still repeats. The other subjects keep the shop name (staff invite, activation, plan reminder, status change): it is set by an approved owner or an admin, never by an anonymous form.
 Why: SECURITY §4 "no user data in headers" is about personal data and relays; an anonymous form that puts its own text into our subject line is a spam/phishing relay, while a named shop is what tells the recipient which shop the mail is about.
 Consequence / revisit when: if shop names become editable by anyone not vetted (self-serve signup), move them out of the subjects too.
+
+## 2026-12-03 — P2-B close: renewal copy
+Decision: the Settings plan card says a monthly plan "ends on" its date (never "renews": nothing renews by itself), restricted reads "read-only until you renew" with approvals, reward confirmations and customers' gold still working, and expiring/grace/restricted add how to renew: reply to one of our renewal emails for the payment details (DR-M5).
+Why: payments are recorded by the Moz Rewards team (PRODUCT §15); there is no in-app payment or support page, and the reminder emails already say "reply to this email and we'll send you the payment details".
+Consequence / revisit when: a support page or in-app payment arrives: point the line there.

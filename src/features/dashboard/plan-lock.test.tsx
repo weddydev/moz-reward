@@ -50,9 +50,9 @@ describe("[P2-10] PlanLock", () => {
 describe("[P2-10] Settings plan card", () => {
   const monthly = { type: "monthly" as const, expiresOn: "2026-12-17" };
 
-  it("[P2-10] shows the plan type and the renewal date, or when it ended", () => {
-    expect(planDatesLine("active", monthly)).toBe("Monthly plan · renews on 17 Dec 2026");
-    expect(planDatesLine("expiring", monthly)).toBe("Monthly plan · renews on 17 Dec 2026");
+  it("[P2-10] shows the plan type and when it ends, or when it ended (DR-M5: nothing renews by itself)", () => {
+    expect(planDatesLine("active", monthly)).toBe("Monthly plan · ends on 17 Dec 2026");
+    expect(planDatesLine("expiring", monthly)).toBe("Monthly plan · ends on 17 Dec 2026");
     expect(planDatesLine("grace", monthly)).toBe("Monthly plan · ended on 17 Dec 2026");
     expect(planDatesLine("restricted", monthly)).toBe("Monthly plan · ended on 17 Dec 2026");
     expect(planDatesLine("active", { type: "lifetime", expiresOn: null })).toBe(
@@ -61,11 +61,28 @@ describe("[P2-10] Settings plan card", () => {
     expect(planDatesLine("pending", null)).toBeNull();
   });
 
-  it("[P2-10] renders the status badge with the dates line", () => {
+  it("[P2-10] renders the status badge with the dates line and how to renew", () => {
     render(<PlanCard status="expiring" plan={monthly} />);
     expect(screen.getByTestId("settings-plan-status")).toHaveTextContent("Renewal due");
     expect(screen.getByTestId("settings-plan-dates")).toHaveTextContent(
-      "Monthly plan · renews on 17 Dec 2026",
+      "Monthly plan · ends on 17 Dec 2026",
     );
+    expect(screen.getByTestId("settings-plan-renew")).toHaveTextContent(
+      "reply to one of our renewal emails",
+    );
+  });
+
+  it("[P2-10] restricted says read-only, what still works and that customers keep their gold (DR-M5)", () => {
+    render(<PlanCard status="restricted" plan={monthly} />);
+    const card = screen.getByTestId("settings-plan");
+    expect(card).toHaveTextContent("read-only until you renew");
+    expect(card).toHaveTextContent("You can still approve visits and confirm rewards");
+    expect(card).toHaveTextContent("your customers keep their gold");
+    expect(screen.getByTestId("settings-plan-renew")).toBeInTheDocument();
+  });
+
+  it("[P2-10] an active or lifetime plan has no renewal line", () => {
+    render(<PlanCard status="active" plan={{ type: "lifetime", expiresOn: null }} />);
+    expect(screen.queryByTestId("settings-plan-renew")).toBeNull();
   });
 });
