@@ -26,6 +26,7 @@ import {
   markSubmitted,
   readUpload,
 } from "@/server/repos/uploads";
+import { assertPlanAllows } from "./plan-guard";
 
 /**
  * Uploads from the browser (P2-05, SECURITY §8): issue a presigned PUT, mark it submitted, read its state. The
@@ -83,6 +84,8 @@ export async function issueUpload(
 ): Promise<IssuedUpload> {
   if (scope.role !== "owner" && !STAFF_PURPOSES.includes(input.purpose))
     throw new AppError("FORBIDDEN", OWNER_PHOTOS);
+  // P2-10: shop photos are dashboard edits (read-only while restricted); a receipt photo goes with an award.
+  if (input.purpose !== "receipt") await assertPlanAllows(scope, tx, "dashboard-edit");
   const since = new Date(Date.now() - OPEN_WINDOW_MS);
   if ((await countOpenUploads(scope, since, tx)) >= OPEN_UPLOADS_MAX)
     throw new AppError("LIMIT_REACHED", TOO_MANY_OPEN);

@@ -37,6 +37,7 @@ import {
   updateShopSettings,
 } from "@/server/repos/shop-settings";
 import { audit } from "./audit";
+import { assertPlanAllows } from "./plan-guard";
 import { invalidateShopLanding } from "./shop-landing";
 
 /**
@@ -102,6 +103,8 @@ async function write<T>(scope: ShopScope, fn: (tx: Transaction) => Promise<T>): 
   const { shopCode, out } = await transaction(scope, async (tx) => {
     const locked = await lockSettingsShop(scope, tx);
     if (!locked) throw new AppError("NOT_FOUND");
+    // P2-10: a restricted (or suspended/closed) shop's dashboard is read-only (PRODUCT §15).
+    await assertPlanAllows(scope, tx, "dashboard-edit");
     return { shopCode: locked.shopCode, out: await fn(tx) };
   });
   await invalidateShopLanding(shopCode);

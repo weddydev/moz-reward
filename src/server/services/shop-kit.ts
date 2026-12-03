@@ -19,6 +19,7 @@ import {
 import { type KitShop, readKitShop } from "@/server/repos/shops";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { audit } from "@/server/services/audit";
+import { assertPlanAllows } from "@/server/services/plan-guard";
 import { shopEntryUrl } from "@/server/services/shop-qr";
 
 /**
@@ -170,6 +171,7 @@ export async function requestTagReplacement(
 ): Promise<ReplacementResult> {
   if (scope.role !== "owner") throw new AppError("FORBIDDEN");
   return transaction(scope, async (tx) => {
+    await assertPlanAllows(scope, tx, "dashboard-edit"); // P2-10: read-only while restricted
     if (await markReplacementRequested(scope, tagId, tx)) {
       const taskId = await openReplacementTask(scope, tagId, tx);
       await audit(tx, {

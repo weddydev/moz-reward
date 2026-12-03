@@ -2,14 +2,15 @@ import "server-only";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
 import type { ReminderDays } from "@/lib/plan-state";
-import type { SystemScope } from "@/server/authz/scope";
+import type { ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { planReminders, plans, shops, shopStaff } from "@/server/db/schema";
-import { withScope } from "./_base";
+import { inShop, withScope } from "./_base";
 
 /**
  * P2-10 plan states (PRODUCT §15): the daily plan job's reads and writes, as the system role (a cross-shop sweep,
- * ARCHITECTURE §6). Pages by shop id (keyset) and locks the page it decides on.
+ * ARCHITECTURE §6; pages by shop id, keyset, and locks the page it decides on), plus the team's read of its own
+ * shop's plan gate.
  */
 
 /** The states the plan's dates decide (the job never touches pending, suspended or closed). */
@@ -175,4 +176,42 @@ export async function planOwnerIds(
     tx,
   );
   return rows.map((r) => r.userId);
+}
+
+export type ShopPlanGate = {
+  status: (typeof shops.$inferSelect)["status"];
+  closedAt: Date | null;
+  plan: { type: "monthly" | "lifetime"; expiresOn: string | null } | null;
+};
+
+/**
+ * The caller's own shop's stored status, closing time and plan (P2-10 `assertPlanAllows` and the owner's banner),
+ * under the team's RLS (`plans_team_read`). Null when the shop isn't visible to the scope.
+ */
+export async function readShopPlanGate(
+  scope: ShopScope,
+  tx?: Transaction,
+): Promise<ShopPlanGate | null> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({
+          status: shops.status,
+          closedAt: shops.closedAt,
+          type: plans.type,
+          expiresOn: plans.expiresOn,
+        })
+        .from(shops)
+        .leftJoin(plans, eq(plans.shopId, shops.id))
+        .where(inShop(shops.id, scope))
+        .limit(1),
+    tx,
+  );
+  if (!row) return null;
+  return {
+    status: row.status,
+    closedAt: row.closedAt,
+    plan: row.type === null ? null : { type: row.type, expiresOn: row.expiresOn },
+  };
 }
