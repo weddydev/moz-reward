@@ -4,6 +4,8 @@ description: Switch to autopilot — work through tasks with a thin orchestrator
 
 Autopilot is **off by default** (CLAUDE.md §1 "Autopilot mode"). It is on from this command (or the human saying "switch to autopilot", or `/resume autopilot`) until the human says "autopilot off" or the session ends. Everything in CLAUDE.md still applies — the same gates, reviews, findings policy, progress files, commits, sounds and evidence rules. Only *who holds the context* changes.
 
+**Parallel mode:** autopilot works inside your lane only: the next item comes from `pnpm parallel next` (not PHASES.md), claims and landings follow `.claude/commands/parallel.md`, and the `merge-steward` agent runs at each task start and before each landing.
+
 **Why:** each step re-reads the whole conversation, so one long session costs ~10× the tokens of the same work in fresh contexts and hits the 5-hour limit (audit 14 Nov: sessions averaged up to 340k context per step and stalled 3.8 h and 5.3 h on the limit). A fresh subagent per step starts small and returns only a summary.
 
 ## The orchestrator (this session)

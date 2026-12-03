@@ -4,6 +4,8 @@ description: Pull latest work, take the baton, verify, and continue the next tas
 
 Resume Moz Rewards. Two developers take turns; the repo files are the only shared memory.
 
+**Parallel mode (PX-01, human 3 Dec 2026):** after step 1, if `git show origin/main:progress/PARALLEL.md` says `Mode: parallel`, both developers work at once: follow `.claude/commands/parallel.md` section A instead of steps 3, 4 and 6 (no baton; your lane block, `pnpm parallel status` / `next` / `claim`, the `merge-steward` agent); steps 2, 5, 7–10 still apply.
+
 **Light path (same developer continuing after `/clear`, CLAUDE.md §4):** if the Baton line already names you and step 1 pulled no new commits, skip steps 4, 5, 7 and 8 but still do step 1's fetch and step 6's wip-branch check (no baton commit, no install/migrate, no `pnpm check`): read the Handoff note and the next task's section (step 6), state the next step in 2 lines, and continue. If the pull brought commits, do every step.
 
 1. `git fetch origin --prune` (every branch, not only main), then bring main up to date: `git pull --rebase origin main` only when the checkout is on main; on any other branch `git fetch origin main:main` instead (a pull would rebase a stacked `wip/` branch onto main, 28 Nov, KI-92). If either fails, stop and explain. If a `CLAUDE.md` exists in the folder **above** the repo (outside git, e.g. `../CLAUDE.md`), rename it to `CLAUDE.md.stale` and say so: Claude Code loads it every session and it is an old, contradicting copy of the rules (audit 14 Nov).

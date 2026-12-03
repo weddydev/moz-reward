@@ -34,7 +34,7 @@ import { writeStamp, workingTreeHash } from "./lib/gate-stamp";
 import { isDirectRun } from "../src/lib/is-direct-run";
 
 // Phase tasks (P1-10), design-phase tasks (PD-01, phase PD), security items (S-03), journeys (J2).
-export const TASK_ID = /\b((?:P\d|PD|S)-\d{2}|J\d{1,2})\b/g;
+export const TASK_ID = /\b((?:P\d|PD|PX|S)-\d{2}|J\d{1,2})\b/g;
 
 /** Splits the `check` script ("pnpm a && pnpm b …") into its pnpm script names. */
 export function checkParts(checkScript: string): string[] {
@@ -54,11 +54,15 @@ export function resolveTaskIds(
   args: string[],
   unpushedMessages: string,
   phasesMd: string,
+  branch = "",
 ): { ids: string[]; source: string } {
-  const fromArgs = args.filter((a) => /^((?:P\d|PD|S)-\d{2}|J\d{1,2})$/.test(a));
+  const fromArgs = args.filter((a) => /^((?:P\d|PD|PX|S)-\d{2}|J\d{1,2})$/.test(a));
   if (fromArgs.length > 0) return { ids: fromArgs, source: "arguments" };
   const fromCommits = [...new Set([...unpushedMessages.matchAll(TASK_ID)].map((m) => m[1] ?? ""))];
   if (fromCommits.length > 0) return { ids: fromCommits, source: "unpushed commits" };
+  // A task branch names its task (`wip/P2-12`): in parallel mode the next unticked task can be the other lane's.
+  const fromBranch = /^(?:wip|t)\/((?:P\d|PD|PX|S)-\d{2})$/.exec(branch)?.[1];
+  if (fromBranch) return { ids: [fromBranch], source: `branch ${branch}` };
   const next = nextUntickedTask(phasesMd);
   return next
     ? { ids: [next], source: "next unticked task in PHASES.md" }
@@ -68,6 +72,11 @@ export function resolveTaskIds(
 /** Playwright `--grep` for any of the IDs as a title tag: `[P0-14]`. */
 export const grepFor = (ids: string[]): string =>
   `\\[(${ids.map((id) => id.replace(/[-]/g, "\\-")).join("|")})\\]`;
+
+export function currentBranch(): string {
+  const r = spawnSync("git", ["branch", "--show-current"], { encoding: "utf8" });
+  return r.status === 0 ? r.stdout.trim() : "";
+}
 
 export function unpushedCommitMessages(): string {
   const r = spawnSync("git", ["log", "--format=%B", "@{upstream}..HEAD"], { encoding: "utf8" });
@@ -174,6 +183,7 @@ function main(): void {
     process.argv.slice(2),
     unpushedCommitMessages(),
     readFileSync(path.join("docs", "PHASES.md"), "utf8"),
+    currentBranch(),
   );
   console.warn(`[gate:task] task ${ids.join(", ") || "(none)"} — from ${source}`);
   const windows = nativeWindowsWarning(process.platform);

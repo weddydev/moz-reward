@@ -2,6 +2,8 @@
 description: Close a phase with the one heavy gate, the definition of done and the client demo
 ---
 
+**Parallel mode:** the phase close is a queue item of its lane; the staging parts of the gate (smoke, load test, demo) run inside `pnpm parallel staging freeze`; the other lane keeps working but doesn't land meanwhile (`.claude/commands/parallel.md` section E).
+
 Close the current phase ($ARGUMENTS, e.g. "P1"). This is the **one heavy gate** of the phase (TESTING §4); the phase's hardening task is this same run — never run the heavy suites twice. Never mark a gate passed that you did not run.
 
 1. **Completeness:** every task and sub-phase in the phase is ticked; the last sub-phase went through `/subphase-complete`; no CARRIED row targets this phase (PROGRESS.md and `progress/CARRIED_LATER.md`; move the next phase's rows from CARRIED_LATER into PROGRESS). Finish anything missing first.

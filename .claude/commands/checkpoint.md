@@ -4,6 +4,8 @@ description: Save progress so the session can be cleared safely
 
 Create a checkpoint so a fresh session (after `/clear`) can continue without searching the repo:
 
+**Parallel mode** (origin/main `progress/PARALLEL.md` says `Mode: parallel`): run the `merge-steward` agent ("check") first, and write the progress commit in the shape of `.claude/commands/parallel.md` section C (only your lane block + a lane-headed SESSION_LOG entry; no baton line).
+
 1. Make sure the working tree is in a committable state. Run `pnpm check` (fast; no full suites). If something is mid-way and the build is green, commit it; if not, commit it to a pushed branch `wip/<task-id>` and note exactly what is unfinished.
 2. Commit with a Conventional Commit message.
 3. Update `progress/PROGRESS.md`: Status, Now, Next (top 3 concrete steps), CARRIED table, Blockers, Last verified (latest only; older lines to SESSION_LOG). New important paths go in `progress/MAP.md`, new LOW findings in `progress/FOLLOWUPS.md`. Keep it ≤ 120 lines. Add any new human dependencies to `progress/HUMAN_TASKS.md`.
