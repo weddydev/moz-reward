@@ -13,7 +13,7 @@
 -- * resolve_nfc_tag(text) (definer, moz_rls): a tag ID → its shop's code, for the public `/t/<id>` page.
 -- * record_nfc_arrival stamps in-service tags only (not generated/shipped spares).
 -- Locking rule: the new FKs and CHECK on existing tables are NOT VALID (every existing row passes: the new columns
--- are null or drawn by the default; validated by the next migration); their indexes are in drizzle/concurrent/0059_*.
+-- are null or drawn by the default; validated by the next migration); their indexes are in drizzle/concurrent/0063_*.
 -- The volatile default rewrites nfc_tags once (a few rows per shop) under the 5 s lock timeout.
 SET lock_timeout = '5s';--> statement-breakpoint
 CREATE TYPE "public"."nfc_tag_batch_status" AS ENUM('generating', 'ready');--> statement-breakpoint

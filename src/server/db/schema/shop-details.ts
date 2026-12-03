@@ -90,7 +90,7 @@ export const shopGallery = pgTable(
 
 /**
  * P2-14 added `generated` (a batch made it; nobody has it yet) and `shipped` (posted to the shop) before `active`.
- * Committed by drizzle/0059; never used as a literal in DDL of the same migrate run (KNOWN_ISSUES KI-201).
+ * Committed by drizzle/0063; never used as a literal in DDL of the same migrate run (KNOWN_ISSUES KI-201).
  */
 export const nfcTagStatus = pgEnum("nfc_tag_status", [
   "generated",
@@ -136,7 +136,7 @@ export const nfcTagBatches = pgTable(
 
 /**
  * A physical NFC tag at the counter. P2-14: each tag has its own unguessable `public_id` (80 random bits) and URL
- * `/t/<public_id>`, which lands on the shop's page with `src=nfc` (`resolve_nfc_tag`, drizzle/0059); tags made
+ * `/t/<public_id>`, which lands on the shop's page with `src=nfc` (`resolve_nfc_tag`, drizzle/0063); tags made
  * before P2-14 carry the shop URL `/s/<code>?src=nfc`. A replaced tag points straight at the shop's current tag
  * (never a chain): enforced by the `nfc_tags_one_hop` constraint trigger (drizzle/0015).
  */

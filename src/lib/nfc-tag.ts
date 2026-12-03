@@ -38,7 +38,7 @@ export function tagUrl(id: string, appUrl: string): string {
   return new URL(`/t/${id}`, appUrl).toString();
 }
 
-/** Batch limits (the `nfc_tag_batches_size` CHECK, drizzle/0059). */
+/** Batch limits (the `nfc_tag_batches_size` CHECK, drizzle/0063). */
 export const BATCH_LIMITS = { maxShops: 100, maxTagsPerShop: 50, maxTotal: 500 } as const;
 
 export type ShopCodeList = {

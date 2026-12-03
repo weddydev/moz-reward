@@ -200,7 +200,7 @@ export async function recordNfcArrival(scope: PublicScope, shopId: string): Prom
 }
 
 /**
- * P2-14: the shop code behind a tag URL `/t/<publicId>` (drizzle/0059 `resolve_nfc_tag`, definer: the visitor
+ * P2-14: the shop code behind a tag URL `/t/<publicId>` (drizzle/0063 `resolve_nfc_tag`, definer: the visitor
  * can't read tags), or null for an unknown ID or a shop not yet activated. A replaced tag still resolves: a tag
  * never changes shop (`nfc_tags_fixed`).
  */
