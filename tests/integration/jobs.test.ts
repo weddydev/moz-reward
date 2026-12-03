@@ -312,7 +312,9 @@ describe("[P0-04] scheduler", () => {
     const keys = async (): Promise<string[]> =>
       (await getQueue("scheduled").getJobSchedulers()).map((s) => s.key).sort();
     expect(await keys()).toEqual([
+      "account-recoveries",
       "customer-exports-sweep",
+      "dsar-exports-sweep",
       "heartbeat",
       "integrity-check",
       "outbox-sweep",
@@ -327,7 +329,9 @@ describe("[P0-04] scheduler", () => {
       "uploads-sweep",
     ]);
     const PATTERNS: Record<string, string> = {
+      "account-recoveries": "7,22,37,52 * * * *", // P2-13: every 15 minutes
       "customer-exports-sweep": "41 * * * *", // P2-03: hourly
+      "dsar-exports-sweep": "43 * * * *", // P2-13: hourly
       heartbeat: "* * * * *",
       "integrity-check": "0 4 * * *", // P1-17: daily
       "outbox-sweep": "* * * * *",
@@ -350,7 +354,9 @@ describe("[P0-04] scheduler", () => {
     const older = await registerSchedules();
     expect(older).toMatchObject({ removed: [], unknown: ["probe"] });
     expect(await keys()).toEqual([
+      "account-recoveries",
       "customer-exports-sweep",
+      "dsar-exports-sweep",
       "heartbeat",
       "integrity-check",
       "outbox-sweep",
@@ -369,7 +375,9 @@ describe("[P0-04] scheduler", () => {
     const retired = await registerSchedules(base.SCHEDULES, ["probe"]);
     expect(retired).toMatchObject({ removed: ["probe"], unknown: [] });
     expect(await keys()).toEqual([
+      "account-recoveries",
       "customer-exports-sweep",
+      "dsar-exports-sweep",
       "heartbeat",
       "integrity-check",
       "outbox-sweep",

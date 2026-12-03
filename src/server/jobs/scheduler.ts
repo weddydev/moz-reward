@@ -126,6 +126,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "43 * * * *",
     data: {},
   }),
+  // P2-13: account recoveries past their 72 h hold complete; unconfirmed ones expire (every 15 minutes).
+  defineSchedule({
+    id: "account-recoveries",
+    queue: "scheduled",
+    name: "account-recoveries",
+    pattern: "7,22,37,52 * * * *",
+    data: {},
+  }),
   // P2-04: passwords left by staff invites that ended unaccepted (hourly, at :47).
   defineSchedule({
     id: "staff-invites-sweep",

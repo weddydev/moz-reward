@@ -353,6 +353,32 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
              d.requested_at, d.due_at, d.status, d.finished_at
         FROM public.data_requests d WHERE d.user_id = ${userId}::uuid ORDER BY d.requested_at, d.id`,
   },
+  {
+    // P2-13 step D: requests to move the account to a new login email (the address masked; who acted as a role).
+    category: "account_recoveries",
+    tables: ["account_recoveries"],
+    columns: [
+      "new_address",
+      "opened_at",
+      "new_address_confirmed_at",
+      "approved_at",
+      "changes_at",
+      "status",
+      "cancelled_at",
+      "cancelled_by",
+      "completed_at",
+    ],
+    query: (userId) => sql`
+      SELECT r.new_email_masked AS new_address, r.opened_at, r.new_email_confirmed_at AS new_address_confirmed_at,
+             r.approved_at, r.hold_until AS changes_at, r.status, r.cancelled_at,
+             CASE WHEN r.cancel_source IS NULL THEN NULL
+                  WHEN r.cancel_source = 'customer' THEN 'you'
+                  WHEN r.cancel_source = 'old_email' THEN 'the link sent to your old address'
+                  WHEN r.cancel_source = 'admin' THEN 'Moz Rewards support'
+                  ELSE 'Moz Rewards' END AS cancelled_by,
+             r.completed_at
+        FROM public.account_recoveries r WHERE r.user_id = ${userId}::uuid ORDER BY r.opened_at, r.id`,
+  },
 ];
 
 /**

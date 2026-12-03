@@ -14,6 +14,11 @@ export function emailSamples(appUrl: string): { [T in EmailTemplateId]: EmailPro
       cancelUrl: `${appUrl}/account/recovery/cancel#t=sample-token`,
       changesAt: "2026-12-05T14:30:00Z",
     },
+    "account-recovery-confirm": {
+      url: `${appUrl}/account/recovery/confirm#0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.sample-token`,
+      expiresAt: "2026-12-05T14:30:00Z",
+    },
+    "account-email-changed": { to: "old", newEmailMasked: "a***@example.com" },
     "staff-invite": {
       url: `${appUrl}/staff/invite?token=sample-token`,
       shopName: "The Copper Kettle",

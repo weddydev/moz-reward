@@ -97,19 +97,39 @@ describe("[P2-11] no personal data beyond what each mail needs", () => {
     ).rejects.toThrow();
   });
 
+  /**
+   * The one exception (P2-13 plan §4 [17]): the "email changed" notice to the OLD address names the new one masked
+   * (`a***@example.com`), so the owner recognises it or knows it wasn't them. Its schema refuses a full address.
+   */
+  const MASKED: Readonly<Record<string, string>> = { "account-email-changed": "newEmailMasked" };
+
   it("no template takes an email address, phone number, postal address or birthday", () => {
     for (const id of EMAIL_TEMPLATE_IDS) {
       const keys = Object.keys(EMAIL_TEMPLATES[id].props.shape);
-      for (const key of keys)
+      for (const key of keys) {
+        if (MASKED[id] === key) continue;
         expect(key, `${id}.${key}`).not.toMatch(/email|phone|postcode|address|birth|dob/i);
+      }
     }
+  });
+
+  it("[P2-13] the masked new address is refused unless it is masked", async () => {
+    await expect(
+      renderEmail(
+        "account-email-changed",
+        { to: "old", newEmailMasked: "aisha.khan@example.com" },
+        { appUrl: LOCAL },
+      ),
+    ).rejects.toThrow();
   });
 
   it("the personal fields are listed per template and are names only", () => {
     const allowed = new Set(["firstName", "shopName", "businessName", "inviterName"]);
     for (const id of EMAIL_TEMPLATE_IDS) {
-      for (const field of EMAIL_TEMPLATES[id].personal)
+      for (const field of EMAIL_TEMPLATES[id].personal) {
+        if (MASKED[id] === field) continue;
         expect(allowed, `${id}.${field}`).toContain(field);
+      }
     }
   });
 

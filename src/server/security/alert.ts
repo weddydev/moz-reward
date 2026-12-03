@@ -27,7 +27,8 @@ export type OpsAlertEvent =
   | "notifications.undelivered"
   | "health.partitions"
   | "integrity.issue"
-  | "dsar.failed";
+  | "dsar.failed"
+  | "recovery.failed";
 
 export function opsAlert(event: OpsAlertEvent, detail: Record<string, unknown>): void {
   log().warn({ alert: event, category: "ops", ...detail }, `ops alert: ${event}`);
