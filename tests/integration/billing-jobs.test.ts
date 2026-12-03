@@ -13,7 +13,7 @@ import {
 } from "@/server/jobs/billing-mail";
 import { renderInvoiceJob } from "@/server/jobs/invoice-pdf-job";
 import { withScope } from "@/server/repos/_base";
-import { readOwnerInvitePlan } from "@/server/repos/billing";
+import { readOwnerInvitePlan } from "@/server/repos/owner-invites";
 import { inviteTokenHash } from "@/server/security/invite-token";
 import { rejectApplication } from "@/server/services/applications";
 import { makeShop, makeStaff, makeUser } from "../fixtures/factories";

@@ -17,7 +17,7 @@ import { formatDate, formatDateTime } from "@/lib/format-date";
 import { londonDate } from "@/lib/time";
 import { isAppError } from "@/server/errors";
 import { gateAdminRoute } from "@/server/portal/gate";
-import type { ActivatedShop } from "@/server/repos/billing";
+import type { ActivatedShop } from "@/server/repos/application-reviews";
 import { type ApplicationDetailPage, readApplicationDetail } from "@/server/services/applications";
 import { invoiceSettingsReady } from "@/server/services/billing";
 import type { Metadata } from "next";

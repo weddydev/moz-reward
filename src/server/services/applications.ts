@@ -31,14 +31,13 @@ import {
   countApplications,
   emailIsAdmin,
   insertApplicationNote,
-  insertPayment,
-  insertPlan,
   listApplicationNotes,
   listApplications,
   readActivatedShop,
   readApplication,
   rejectPendingApplication,
-} from "@/server/repos/billing";
+} from "@/server/repos/application-reviews";
+import { insertPayment, insertPlan } from "@/server/repos/billing";
 import { insertFirstProgramme } from "@/server/repos/loyalty";
 import { normaliseTagUid, registerNfcTag } from "@/server/repos/nfc-tags";
 import {

@@ -13,7 +13,7 @@ import {
   sendApplicationRejected,
   sendShopActivated,
 } from "@/server/jobs/billing-mail";
-import { invoicePdfKey } from "@/server/repos/billing";
+import { invoicePdfKey } from "@/server/repos/invoices";
 
 /**
  * Test-only (APP_ENV=test): the worker's `email:application-received` for E2E, which runs no worker (and the web

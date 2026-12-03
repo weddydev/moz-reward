@@ -7,12 +7,9 @@ import { type SendDeps, sendTemplateFromJob } from "@/server/emails/send";
 import { env } from "@/server/env";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
-import {
-  readApplication,
-  readInvoiceForMail,
-  readOwnerInviteForMail,
-  readOwnerInvitePlan,
-} from "@/server/repos/billing";
+import { readApplication } from "@/server/repos/application-reviews";
+import { readInvoiceForMail } from "@/server/repos/invoices";
+import { readOwnerInviteForMail, readOwnerInvitePlan } from "@/server/repos/owner-invites";
 import { reissueOwnerInvite } from "@/server/repos/owner-invites";
 import { newInviteToken } from "@/server/security/invite-token";
 import { audit } from "@/server/services/audit";

@@ -8,7 +8,7 @@ import {
   invoicePdfKey,
   readInvoice,
   recordInvoicePdf,
-} from "@/server/repos/billing";
+} from "@/server/repos/invoices";
 import { parseInvoiceDoc, renderInvoicePdf } from "./invoice-pdf";
 import { writeOutbox } from "./outbox";
 
