@@ -51,10 +51,18 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-50 | Windows Defender exclusions | 21 Nov 2026 | — |
 | H-54 | Side-by-side check of C-92/C-93/C-94 (Button coin, fluid-tabs spark, /dev/ui) against the Molten reference | 28 Nov 2026 | — |
 | H-55 | Demo 2 walkthrough on staging (P0 + P1), C-49 demo half | 28 Nov 2026 | — |
+| H-13 | Real-device check, round through P2-02 (recurring; stays open for later phases) | 3 Dec 2026 | H-13 (next round at the P2 close) |
+| H-14 | Demo notes sent to the client, every demo so far (recurring; stays open) | 3 Dec 2026 | H-14 (next at the P2 close) |
+| H-37 | Sound and haptics listen check (desktop Chrome, iPhone, Android) | 3 Dec 2026 | — |
+| H-57 | Shop plan prices confirmed: Monthly £19 / month, Lifetime £299 one-time (as shown on `/join`) | 3 Dec 2026 | — |
 
 ## Log
 
 | ID | Task | Done by | Date |
+| H-57 | Plan prices: the human confirmed at `/resume` on 3 Dec the prices `/join` shows (Monthly £19 / month, Lifetime £299 one-time, `PLANS` in `src/lib/registration-fields.ts`); no code change. VAT inclusion wasn't stated. | talha.syed (human) | 3 Dec 2026 |
+| H-37 | Sound and haptics listen check on desktop Chrome, an iPhone (Safari) and an Android phone (Chrome), per the steps below: the human confirmed it done at `/resume` on 3 Dec, nothing reported as wrong. | talha.syed (human) | 3 Dec 2026 |
+| H-14 | Demo notes: the human confirmed at `/resume` on 3 Dec that the demo notes so far were sent to the client. Recurring: the row stays open for the P2 close. | talha.syed (human) | 3 Dec 2026 |
+| H-13 | Real-device round: the human confirmed at `/resume` on 3 Dec every check listed so far on a real iPhone and Android phone: PD-B member card tilt and idle sway, Safari 3D flip, slider touch drag; PD-C floating dock; P2-02 iPhone Safari staff scan through the jsQR path (the real-device half of C-114; its WebKit E2E stays quarantined). No findings reported. Recurring: the row stays open. | talha.syed (human) | 3 Dec 2026 |
 | H-48b | Staging Sentry: the probe issue MOZREWARDS-B (environment staging, event `bdc54839…`) found and resolved by the human; staging unresolved list over 30 days reviewed with Claude (screenshots): MOZREWARDS-D "Cannot find module '#standard-fonts/Helvetica'" in `/app/cli/worker.mjs` (7, ~27 Nov), MOZREWARDS-E "the worker process has no \"auth\" database pool" `dbAs(worker)` (7, ~27 Nov), MOZREWARDS-C BetterAuthError "State mismatch: verification not found" (1). D and E are worker bugs to fix (C-88); C → FOLLOWUPS. | Syedbadeshah76 (human) + Claude | 30 Nov 2026 |
 | H-55 | Demo 2 walkthrough (P0 + P1) on staging, after the 27 Nov 16:31 UTC `seed-reset` (release `36ac629`): the human confirmed it done at `/resume` on 28 Nov, no findings reported. Closes C-49 (demo half). | talha.syed (human) | 28 Nov 2026 |
 | H-54 | Side-by-side of C-92 (Button coin), C-93 (fluid-tabs spark, every variant and direction) and C-94 (/dev/ui components and states) on staging against `design/reference/molten/index.html`: the human confirmed OK at `/resume` on 28 Nov. Closes C-92, C-93, C-94. | talha.syed (human) | 28 Nov 2026 |
@@ -274,3 +282,10 @@ Suggested extra deny entries you may add yourself: `Read(./.env.*)`, `Bash(docke
 ### H-16 — Reference images (done; kept for reference)
 Images live in `design/reference/desktop-view/` and `mobile-view/`.
 
+### H-37 — Sound and haptics listen check (P0-11; done 3 Dec 2026)
+1. Run `pnpm dev` and open `http://localhost:3000/dev/motion` on desktop Chrome (staging URL `/dev/motion` once P0-15 is live, for the phones).
+2. Scroll to "Sound and haptics". Press each "Play …" button: `credit` (two rising notes), `reward` (three-note arpeggio), `tick` (one short blip), `arrival` (a soft swell). They should be quiet, warm and short; nothing harsh or game-like.
+3. On the iPhone (the important one: audio unlock on iOS can only be proven on a real device): reload the page, tap once anywhere that is not a button, then press "Play credit": the very first press must produce sound (ring switch on, volume up). Then lock the phone for a minute, unlock, press "Play tick": it must sound on the first or second press, and never as a burst of several sounds at once; the "Vibrate" buttons say "No vibration" (expected: iPhone has none for web pages).
+4. On the Android phone: the "Vibrate" buttons buzz (short press, double pulse for credit, longer pattern for reward).
+5. Switch "Sounds and haptics" off: every button stays silent and still. Switch it on again: they work.
+6. Tell Claude anything that sounds wrong (which sound, which device, too loud / too sharp / too long).
