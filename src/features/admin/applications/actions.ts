@@ -7,8 +7,8 @@ import { NO_AUTHENTICATOR_MESSAGE, stepUpWithTotp } from "@/server/auth/step-up"
 import { requireAdminRole } from "@/server/authz";
 import type { AdminRole, Principal } from "@/server/authz/policies";
 import { AppError, isAppError } from "@/server/errors";
+import { activateApplication } from "@/server/services/application-activation";
 import {
-  activateApplication,
   addApplicationNote,
   rejectApplication,
   resendOwnerInvite,

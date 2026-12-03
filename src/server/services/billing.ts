@@ -14,24 +14,28 @@ import { londonDate } from "@/lib/time";
 import type { AdminRole } from "@/server/authz/policies";
 import type { AdminScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
+import { PG, pgError } from "@/server/db/pg-error";
 import type { InvoiceCustomer, InvoiceSupplier, PlanType } from "@/server/db/schema";
 import { AppError, validationError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { adminRead, transaction } from "@/server/repos/_base";
 import {
-  insertInvoice,
   insertPayment,
+  listPlans,
+  type PlanListItem,
+  readRenewalByRequest,
+  readShopForBilling,
+  renewMonthlyPlan,
+} from "@/server/repos/billing";
+import {
+  insertInvoice,
   type InvoiceListItem,
   type InvoiceSettings,
   listInvoices,
-  listPlans,
-  type PlanListItem,
   readInvoiceSettings,
-  readShopForBilling,
-  renewMonthlyPlan,
   saveInvoiceSettings as saveInvoiceSettingsRow,
   takeInvoiceSeq,
-} from "@/server/repos/billing";
+} from "@/server/repos/invoices";
 import { audit } from "./audit";
 
 /**
@@ -196,7 +200,8 @@ export async function issueInvoice(
 
 export type RenewalResult = {
   periodStart: string;
-  previousExpiry: string;
+  /** Null when this answers a re-sent request (CR-H1): the first attempt recorded it. */
+  previousExpiry: string | null;
   expiresOn: string;
   paymentId: string;
   invoiceId: string;
@@ -221,6 +226,46 @@ export async function recordRenewal(
   const paidProblem = paidOnProblem(input.payment.paidOn, londonDate(new Date()));
   if (paidProblem) throw new AppError("VALIDATION", paidProblem, { paidOn: [paidProblem] });
 
+  // CR-H1: a retry or double submit of the same dialog answers with the renewal already recorded.
+  const earlier = await renewalAlreadyRecorded(scope, input);
+  if (earlier) return earlier;
+  try {
+    return await renewInTransaction(scope, input, ip);
+  } catch (err) {
+    // A concurrent twin committed first: its payment holds the request id, ours rolled back (extension included).
+    const { code, constraint } = pgError(err);
+    if (code === PG.UNIQUE_VIOLATION && constraint === "payments_request_id_key") {
+      const twin = await renewalAlreadyRecorded(scope, input);
+      if (twin) return twin;
+    }
+    throw err;
+  }
+}
+
+async function renewalAlreadyRecorded(
+  scope: AdminScope,
+  input: RenewalInput,
+): Promise<RenewalResult | null> {
+  const done = await readRenewalByRequest(scope, input.requestId);
+  if (!done) return null;
+  // Never answer a request for one shop with another shop's renewal.
+  if (done.shopId !== input.shopId) throw new AppError("CONFLICT");
+  return {
+    periodStart: done.periodStart,
+    previousExpiry: null,
+    expiresOn: done.periodEnd,
+    paymentId: done.paymentId,
+    invoiceId: done.invoiceId,
+    invoiceNumber: done.invoiceNumber,
+  };
+}
+
+// admin-scope: recordRenewal's one transaction for one named shop's plan (owner/finance), not a listing.
+async function renewInTransaction(
+  scope: AdminScope,
+  input: RenewalInput,
+  ip: string,
+): Promise<RenewalResult> {
   return transaction(scope, async (tx) => {
     const settings = await readSettingsOrThrow(scope, tx);
     const shop = await readShopForBilling(scope, tx, input.shopId);
@@ -247,6 +292,7 @@ export async function recordRenewal(
       paidOn: input.payment.paidOn,
       periodStart: renewed.periodStart,
       periodEnd: renewed.expiresOn,
+      requestId: input.requestId,
     });
 
     const invoice = await issueInvoice(scope, tx, {

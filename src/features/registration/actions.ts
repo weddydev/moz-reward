@@ -8,8 +8,8 @@ import { applicationInput, joinPostcodeInput } from "./input";
 
 /**
  * The public `/join` page's actions (P2-08, PRODUCT §15). Anonymous by design (`public`): the service's own checks
- * are the wall (Turnstile before any write, 5 / hour / IP and 3 / 24 h / email, the database's one-per-email-per-day
- * rule), and the public scope may only append an application and its confirmation mail (RLS, 0052). Signed-in
+ * are the wall (30 attempts / 10 min / IP before validation and Turnstile; after the postcode check 5 / hour / IP
+ * and 3 / 24 h / email; the database's one-per-email-per-day rule), and the public scope may only append an application and its confirmation mail (RLS, 0052). Signed-in
  * callers are treated the same: applying never touches their account.
  */
 const VISITOR = publicScope("P2-08: the public /join page");

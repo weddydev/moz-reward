@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addMonthsClamped, invoiceNumber, type ActivationInput } from "@/lib/billing";
@@ -19,8 +20,8 @@ import {
   staffInvites,
 } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
+import { activateApplication } from "@/server/services/application-activation";
 import {
-  activateApplication,
   addApplicationNote,
   APPLICATION_MESSAGES,
   listApplicationsPage,
@@ -679,8 +680,9 @@ describe("[P2-09] renewals, invoice numbering and invoice settings", () => {
     return { ...done, email: app.email };
   }
 
-  const renewal = (shopId: string, months = 1, paidOn = today()) => ({
+  const renewal = (shopId: string, months = 1, paidOn = today(), requestId = randomUUID()) => ({
     shopId,
+    requestId,
     months,
     payment: { amountPence: 1900, method: "bank_transfer" as const, reference: "RENEW", paidOn },
   });
@@ -724,6 +726,38 @@ describe("[P2-09] renewals, invoice numbering and invoice settings", () => {
     expect(await counter()).toBe(before + 20);
     const next = await activate(owner, activation(failed.id));
     expect(next.invoiceNumber).toBe(invoiceNumber(before + 21));
+  });
+
+  it("[P2-09] a renewal re-sent with the same request id (retry, double submit) records it once (CR-H1)", async () => {
+    const shop = await activeShop();
+    const [p0] = await db().select().from(plans).where(eq(plans.shopId, shop.shopId));
+    const once = renewal(shop.shopId, 2);
+    const first = await recordRenewal(finance, { ...once, ip: IP });
+    const again = await recordRenewal(finance, { ...once, ip: IP });
+    expect(again).toMatchObject({
+      paymentId: first.paymentId,
+      invoiceId: first.invoiceId,
+      invoiceNumber: first.invoiceNumber,
+      expiresOn: first.expiresOn,
+    });
+    // Two at once with a fresh id: the second waits on the plan's row lock, then finds the first.
+    const twin = renewal(shop.shopId, 1);
+    const [a, b] = await Promise.all([
+      recordRenewal(finance, { ...twin, ip: IP }),
+      recordRenewal(owner, { ...twin, ip: IP }),
+    ]);
+    expect(b.paymentId).toBe(a.paymentId);
+    const [p1] = await db().select().from(plans).where(eq(plans.shopId, shop.shopId));
+    expect(p1?.expiresOn).toBe(addMonthsClamped(p0?.expiresOn ?? "", 3));
+    const pays = await db().select().from(payments).where(eq(payments.shopId, shop.shopId));
+    expect(pays.filter((p) => p.kind === "renewal")).toHaveLength(2);
+    const invs = await db().select().from(invoices).where(eq(invoices.shopId, shop.shopId));
+    expect(invs).toHaveLength(3); // activation + two renewals
+    // The same id for another shop is refused, never answered with the first shop's renewal.
+    const other = await activeShop();
+    expect(
+      await codeOf(() => recordRenewal(finance, { ...once, shopId: other.shopId, ip: IP })),
+    ).toBe("CONFLICT");
   });
 
   it("[P2-09] renewal extends a live plan from its expiry and an expired plan from today; one payment and invoice each", async () => {

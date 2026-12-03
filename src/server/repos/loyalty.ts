@@ -1,7 +1,7 @@
 import "server-only";
 import { asc, sql } from "drizzle-orm";
 import { mainRewardOf, type ProgrammeRules, type ProgrammeVersion } from "@/lib/loyalty/programme";
-import type { ShopScope } from "@/server/authz/scope";
+import type { AdminScope, ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { loyaltyPrograms, shops } from "@/server/db/schema";
 import { inShop, withScope } from "./_base";
@@ -124,4 +124,36 @@ export async function ownShopCode(scope: ShopScope, tx?: Transaction): Promise<s
     tx,
   );
   return row?.shopCode ?? null;
+}
+
+/**
+ * The new shop's first loyalty programme (version 1, a template's rules), by the activating admin (H1 policy
+ * loyalty_programs_admin_activate). admin-scope: an audited activation write of the new shop's own row.
+ */
+export async function insertFirstProgramme(
+  scope: AdminScope,
+  tx: Transaction,
+  v: { shopId: string; rules: ProgrammeRules },
+): Promise<void> {
+  await withScope(
+    scope,
+    (db) =>
+      db.insert(loyaltyPrograms).values({
+        shopId: v.shopId,
+        version: 1,
+        earnMode: v.rules.earnMode,
+        earnRate: v.rules.earnRate,
+        ingotSize: v.rules.ingotSize,
+        mainReward: mainRewardOf(v.rules.mainReward),
+        milestones: v.rules.milestones,
+        streak: v.rules.streak,
+        tiers: v.rules.tiers,
+        expiryMonths: v.rules.expiryMonths,
+        rewardValidDays: v.rules.rewardValidDays,
+        activeFrom: sql`now()`,
+        rewardsFrom: sql`now()`,
+        createdBy: scope.userId,
+      }),
+    tx,
+  );
 }

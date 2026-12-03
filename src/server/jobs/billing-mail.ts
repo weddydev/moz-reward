@@ -7,12 +7,10 @@ import { type SendDeps, sendTemplateFromJob } from "@/server/emails/send";
 import { env } from "@/server/env";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
-import {
-  readApplication,
-  readInvoiceForMail,
-  readOwnerInviteForMail,
-  reissueOwnerInvite,
-} from "@/server/repos/billing";
+import { readApplication } from "@/server/repos/application-reviews";
+import { readInvoiceForMail } from "@/server/repos/invoices";
+import { readOwnerInviteForMail, readOwnerInvitePlan } from "@/server/repos/owner-invites";
+import { reissueOwnerInvite } from "@/server/repos/owner-invites";
 import { newInviteToken } from "@/server/security/invite-token";
 import { audit } from "@/server/services/audit";
 
@@ -61,6 +59,15 @@ export async function sendShopActivated(
     log().info({ inviteId }, "activation mail skipped: invite gone or no longer open");
     return "skipped";
   }
+  // C-136: the plan through the narrow definer (support can't read `plans`); no plan, no mail, never a guess.
+  const plan = await readOwnerInvitePlan(scope, inviteId);
+  if (!plan) {
+    log().warn(
+      { inviteId, shopId: invite.shopId },
+      "activation mail skipped: no plan for the shop",
+    );
+    return "skipped";
+  }
   try {
     await sendTemplateFromJob(
       "shop-activated",
@@ -83,8 +90,8 @@ export async function sendShopActivated(
           firstName: firstNameOf(invite.ownerName),
           shopName: invite.shopName,
           url: inviteUrl(env().APP_URL, token),
-          plan: invite.plan ?? "monthly",
-          expiresOn: invite.expiresOn,
+          plan: plan.plan,
+          expiresOn: plan.expiresOn,
           shopCode: invite.shopCode,
         };
       },

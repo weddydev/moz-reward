@@ -39,6 +39,12 @@ export const APPLICATION_MESSAGES: Record<ApplicationField, string> = {
 
 const oneLine = (s: string): string => s.trim().replace(/\s+/g, " ");
 
+/** SR-M2: a name is repeated in the confirmation mail an anonymous visitor triggers, so it may carry no link. */
+export const NAME_NO_LINK = "Names can't include a web address.";
+const LINK_LIKE =
+  /:\/\/|\bwww\.|\b[\p{L}\d-]+\.(?:com|net|org|uk|io|co|ly|me|xyz|info|biz|ru|cn|top|app|shop|online|site|link|click|live|example)\b/iu;
+export const looksLikeLink = (s: string): boolean => LINK_LIKE.test(s);
+
 const EMAIL = z.email();
 /** Trimmed and lower-cased (the 24-hour rule and the rate limit compare it exactly); null when not an email. */
 export function normaliseApplicationEmail(input: string): string | null {
@@ -105,14 +111,24 @@ export function validateApplication(input: ApplicationInput): ApplicationCheck {
     return v === "" ? null : v;
   };
 
-  const businessName = required(
+  const noLink = <T extends string | null>(field: ApplicationField, v: T): T => {
+    if (v && !errors[field] && looksLikeLink(v)) errors[field] = NAME_NO_LINK;
+    return v;
+  };
+
+  const businessName = noLink(
     "businessName",
-    input.businessName,
-    APPLICATION_LIMITS.businessName,
+    required("businessName", input.businessName, APPLICATION_LIMITS.businessName),
   );
-  const tradingName = optional("tradingName", input.tradingName, APPLICATION_LIMITS.tradingName);
+  const tradingName = noLink(
+    "tradingName",
+    optional("tradingName", input.tradingName, APPLICATION_LIMITS.tradingName),
+  );
   const category = isShopCategory(input.category) ? input.category : fail("category");
-  const ownerName = required("ownerName", input.ownerName, APPLICATION_LIMITS.ownerName);
+  const ownerName = noLink(
+    "ownerName",
+    required("ownerName", input.ownerName, APPLICATION_LIMITS.ownerName),
+  );
   const email = normaliseApplicationEmail(input.email) ?? fail("email");
   const phone = input.phone.length <= APPLICATION_LIMITS.phone ? ukPhoneE164(input.phone) : null;
   if (!phone) fail("phone");

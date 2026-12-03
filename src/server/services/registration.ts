@@ -44,6 +44,8 @@ import { isTurnstileOutage, verifyTurnstile } from "@/server/security/turnstile"
  * hours gets "we already have your application" (the 24-hour rule is the database's exclusion constraint).
  */
 export const REGISTRATION_LIMITS = {
+  /** Every attempt, before validation and Turnstile (SR-M1): bounds the outbound siteverify calls per IP. */
+  attemptsPerIp: { max: 30, windowSec: 10 * 60 },
   perIp: { max: 5, windowSec: 60 * 60 },
   perEmail: { max: 3, windowSec: 24 * 60 * 60 },
 } as const;
@@ -68,6 +70,27 @@ const fieldError = (errors: Partial<Record<ApplicationField, string>>): AppError
     Object.fromEntries(Object.entries(errors).map(([k, v]) => [k, [v]])),
   );
 
+/** Each bucket in order, fail closed; null = "local" (local/test, no proxy): no per-IP bucket. */
+async function enforce(
+  limiter: Limiter,
+  checks: Array<{ key: string; max: number; windowSec: number } | null>,
+): Promise<void> {
+  for (const check of checks) {
+    if (!check) continue;
+    const result = await limiter({ ...check, onError: "closed" });
+    if (result.ok) continue;
+    if (result.degraded) {
+      throw new AppError("UNAVAILABLE", REGISTRATION_MESSAGES.busy, undefined, {
+        retryAfterSec: UNAVAILABLE_RETRY_SEC,
+      });
+    }
+    const wait = retryAfterSec(result);
+    throw new AppError("RATE_LIMITED", REGISTRATION_MESSAGES.tooMany(humanWait(wait)), undefined, {
+      retryAfterSec: wait,
+    });
+  }
+}
+
 export async function submitApplication(
   input: ApplicationInput & { submissionId: string },
   ctx: {
@@ -79,6 +102,11 @@ export async function submitApplication(
     now?: Date;
   },
 ): Promise<SubmitOutcome> {
+  const limiter = ctx.limiter ?? limit;
+  await enforce(limiter, [
+    ipLimit("registration-attempt", ctx.ip, REGISTRATION_LIMITS.attemptsPerIp),
+  ]);
+
   const checked = validateApplication(input);
   if (!checked.ok) throw fieldError(checked.errors);
   const app = checked.value;
@@ -91,25 +119,6 @@ export async function submitApplication(
       });
     }
     throw new AppError("VALIDATION", REGISTRATION_MESSAGES.turnstile);
-  }
-
-  const limiter = ctx.limiter ?? limit;
-  for (const check of [
-    ipLimit("registration", ctx.ip, REGISTRATION_LIMITS.perIp),
-    { key: userKey("registration", emailKey(app.email)), ...REGISTRATION_LIMITS.perEmail },
-  ]) {
-    if (!check) continue; // "local" (local/test, no proxy): no per-IP bucket
-    const result = await limiter({ ...check, onError: "closed" });
-    if (result.ok) continue;
-    if (result.degraded) {
-      throw new AppError("UNAVAILABLE", REGISTRATION_MESSAGES.busy, undefined, {
-        retryAfterSec: UNAVAILABLE_RETRY_SEC,
-      });
-    }
-    const wait = retryAfterSec(result);
-    throw new AppError("RATE_LIMITED", REGISTRATION_MESSAGES.tooMany(humanWait(wait)), undefined, {
-      retryAfterSec: wait,
-    });
   }
 
   // The postcode must exist; postcodes.io down → the application goes ahead on the typed address (manual entry).
@@ -131,6 +140,12 @@ export async function submitApplication(
       }
     }
   }
+
+  // After the postcode (CR-M2): a mistyped postcode or pin doesn't use up the IP's or the email's attempts.
+  await enforce(limiter, [
+    ipLimit("registration", ctx.ip, REGISTRATION_LIMITS.perIp),
+    { key: userKey("registration", emailKey(app.email)), ...REGISTRATION_LIMITS.perEmail },
+  ]);
 
   const scope = publicScope("P2-08: a /join application from an anonymous visitor");
   const applicationId = newId();

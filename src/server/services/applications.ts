@@ -1,23 +1,9 @@
 import "server-only";
-import {
-  ACTIVATION_INPUT,
-  type ActivationInput,
-  activationDatesProblem,
-  NOTE_MAX,
-  paidOnProblem,
-  planDescription,
-  REJECTION_REASON,
-  shopSlug,
-} from "@/lib/billing";
-import type { ShopId } from "@/lib/brand";
+import { NOTE_MAX, REJECTION_REASON } from "@/lib/billing";
 import { newId } from "@/lib/id";
-import { TEMPLATES } from "@/lib/loyalty/programme";
-import { londonDate } from "@/lib/time";
-import { consumeStepUp } from "@/server/auth/step-up";
 import type { AdminRole } from "@/server/authz/policies";
 import type { AdminScope } from "@/server/authz/scope";
-import { PG, pgError } from "@/server/db/pg-error";
-import { AppError, validationError } from "@/server/errors";
+import { AppError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { adminRead, transaction } from "@/server/repos/_base";
 import {
@@ -27,28 +13,16 @@ import {
   type ApplicationListItem,
   type ApplicationNote,
   type ApplicationStatus,
-  approvePendingApplication,
   countApplications,
-  emailIsAdmin,
   insertApplicationNote,
-  insertFirstProgramme,
-  insertOwnerInvite,
-  insertPayment,
-  insertPlan,
   listApplicationNotes,
   listApplications,
   readActivatedShop,
-  type OpenOwnerInvite,
   readApplication,
-  readOpenOwnerInvite,
   rejectPendingApplication,
-} from "@/server/repos/billing";
-import { normaliseTagUid, registerNfcTag } from "@/server/repos/nfc-tags";
-import { createShop } from "@/server/repos/shops";
-import { newInviteToken } from "@/server/security/invite-token";
+} from "@/server/repos/application-reviews";
+import { type OpenOwnerInvite, readOpenOwnerInvite } from "@/server/repos/owner-invites";
 import { audit } from "./audit";
-import { issueInvoice, readSettingsOrThrow } from "./billing";
-import { invalidateShopLanding } from "./shop-landing";
 
 /**
  * Shop applications decided by the platform team (P2-09, PRODUCT §15–16). Design: docs/phases/P2-09-design.md as
@@ -80,16 +54,15 @@ export const APPLICATION_MESSAGES = {
 } as const;
 
 const READERS: readonly AdminRole[] = ["owner", "support", "finance"];
-const ACTIVATORS: readonly AdminRole[] = ["owner", "finance"];
 const REJECTORS: readonly AdminRole[] = ["owner", "support"];
 /** M5: the admin owner/support re-send an activated shop's owner invite while it has no active owner. */
 const INVITE_RESENDERS: readonly AdminRole[] = ["owner", "support"];
 
-function requireRole(scope: AdminScope, roles: readonly AdminRole[]): void {
+export function requireRole(scope: AdminScope, roles: readonly AdminRole[]): void {
   if (!roles.includes(scope.role)) throw new AppError("FORBIDDEN");
 }
 
-const field = (name: string, message: string): AppError =>
+export const field = (name: string, message: string): AppError =>
   new AppError("VALIDATION", message, { [name]: [message] });
 
 // ── Reads (M6: every read that returns applications is on record) ─────────────────────────────────────────────
@@ -258,203 +231,4 @@ export async function resendOwnerInvite(
     });
   });
   return { queued: true };
-}
-
-// ── Activate ───────────────────────────────────────────────────────────────────────────────────────────────────
-
-export type ActivationResult = {
-  shopId: ShopId;
-  shopCode: string;
-  inviteId: string;
-  invoiceId: string;
-  invoiceNumber: string;
-};
-
-const joinAddress = (parts: (string | null)[]): string =>
-  parts.filter((p): p is string => Boolean(p && p.trim())).join(", ");
-
-// admin-scope: an audited activation creating one new shop (H1: every insert bound to this application).
-export async function activateApplication(
-  scope: AdminScope,
-  raw: ActivationInput & { sessionId: string | undefined; ip: string },
-): Promise<ActivationResult> {
-  requireRole(scope, ACTIVATORS);
-  const { sessionId, ip, ...rest } = raw;
-  const parsed = ACTIVATION_INPUT.safeParse(rest);
-  if (!parsed.success) throw validationError(parsed.error);
-  const input = parsed.data;
-
-  // Checked before any write; the database repeats the money rules (payments_guard, plans CHECKs).
-  const today = londonDate(new Date());
-  const datesProblem = activationDatesProblem(input.plan, input.startsOn, input.expiresOn, today);
-  if (datesProblem) throw field("expiresOn", datesProblem);
-  const paidProblem = paidOnProblem(input.payment.paidOn, today);
-  if (paidProblem) throw field("paidOn", paidProblem);
-  const tagUid = normaliseTagUid(input.tagUid);
-  if (!tagUid) throw field("tagUid", APPLICATION_MESSAGES.notTag);
-  if (!sessionId) throw new AppError("REAUTH_REQUIRED");
-
-  const shopId = newId() as ShopId;
-  const { hash } = newInviteToken();
-  let result: ActivationResult;
-  try {
-    result = await transaction(scope, async (tx) => {
-      const settings = await readSettingsOrThrow(scope, tx);
-
-      // 1. Approve and name the shop (row lock; a second or concurrent activation finds nothing pending).
-      const approved = await approvePendingApplication(scope, tx, {
-        id: input.applicationId,
-        shopId,
-      });
-      if (!approved) {
-        if (!(await readApplication(scope, tx, input.applicationId)))
-          throw new AppError("NOT_FOUND");
-        throw new AppError("CONFLICT", APPLICATION_MESSAGES.handled);
-      }
-      const email = approved.email;
-      if (await emailIsAdmin(scope, tx, email)) {
-        throw new AppError("VALIDATION", APPLICATION_MESSAGES.adminEmail);
-      }
-      const p = approved.payload;
-
-      // 2. The shop, live from today. The applicant's own phone is not the shop's public number (the owner sets
-      //    that in Settings; DECISIONS 3 Dec "P2-09 build").
-      const shop = await createShop(
-        scope,
-        {
-          id: shopId,
-          slug: "",
-          name: p.businessName,
-          tradingName: p.tradingName,
-          category: p.category,
-          addressLine1: p.addressLine1,
-          addressLine2: p.addressLine2,
-          town: p.town,
-          postcode: p.postcode,
-          location: p.pin ?? null,
-          status: "active",
-        },
-        { tx, slugFor: (code) => shopSlug(p.tradingName ?? p.businessName, code) },
-      );
-
-      // 3–5. NFC tag, loyalty programme v1, plan.
-      const tag = await registerNfcTag(scope, { shopId, tagUid }, tx);
-      await insertFirstProgramme(scope, tx, { shopId, rules: TEMPLATES[input.template].rules });
-      await insertPlan(scope, tx, {
-        shopId,
-        type: input.plan,
-        startsOn: input.startsOn,
-        expiresOn: input.plan === "lifetime" ? null : input.expiresOn,
-      });
-
-      // 6. The payment.
-      const paymentId = newId();
-      const periodEnd = input.plan === "lifetime" ? null : input.expiresOn;
-      await insertPayment(scope, tx, {
-        id: paymentId,
-        shopId,
-        kind: "activation",
-        amountPence: input.payment.amountPence,
-        method: input.payment.method,
-        reference: input.payment.reference,
-        paidOn: input.payment.paidOn,
-        periodStart: input.startsOn,
-        periodEnd,
-      });
-
-      // 7. The owner invite: the hash only; `email:shop-activated` mints the token it mails.
-      const inviteId = newId();
-      await insertOwnerInvite(scope, tx, { id: inviteId, shopId, email, tokenHash: hash });
-
-      // 8. The invoice: the counter is taken last (same lock order as renewals).
-      const invoice = await issueInvoice(scope, tx, {
-        shopId,
-        paymentId,
-        supplyDate: input.payment.paidOn,
-        description: planDescription(input.plan, input.startsOn, periodEnd),
-        totalPence: input.payment.amountPence,
-        settings,
-        customer: {
-          legalName: p.businessName,
-          address: joinAddress([p.addressLine1, p.addressLine2, p.town, p.postcode]),
-        },
-        billingEmail: email,
-      });
-
-      // 9. Outbox: the invoice PDF (then its mail) and the activation mail with the invite link.
-      await writeOutbox(scope, tx, "pdf", "invoice", { invoiceId: invoice.id });
-      await writeOutbox(scope, tx, "email", "shop-activated", { inviteId });
-
-      // 10. Audit: ids and amounts, no personal data.
-      await audit(tx, {
-        actor: scope,
-        action: "application.activate",
-        entity: "application",
-        entityId: input.applicationId,
-        meta: {
-          shopId,
-          plan: input.plan,
-          startsOn: input.startsOn,
-          expiresOn: periodEnd,
-          template: input.template,
-          tagId: tag.id,
-          inviteId,
-        },
-        ip,
-      });
-      await audit(tx, {
-        actor: scope,
-        action: "payment.record",
-        entity: "payment",
-        entityId: paymentId,
-        meta: {
-          shopId,
-          kind: "activation",
-          amountPence: input.payment.amountPence,
-          method: input.payment.method,
-          paidOn: input.payment.paidOn,
-        },
-        ip,
-      });
-      await audit(tx, {
-        actor: scope,
-        action: "invoice.issue",
-        entity: "invoice",
-        entityId: invoice.id,
-        meta: {
-          shopId,
-          number: invoice.number,
-          totalPence: invoice.totalPence,
-          vatPence: invoice.vatPence,
-        },
-        ip,
-      });
-
-      // 11. Granting the owner role needs the admin's fresh TOTP (Q1), used up last: no grant, nothing kept.
-      const granted = await consumeStepUp({
-        sessionId,
-        userId: scope.userId,
-        applicationId: input.applicationId,
-        purpose: "shop-activate",
-      });
-      if (!granted) throw new AppError("MFA_REQUIRED", APPLICATION_MESSAGES.stepUp);
-
-      return {
-        shopId,
-        shopCode: shop.shopCode,
-        inviteId,
-        invoiceId: invoice.id,
-        invoiceNumber: invoice.number,
-      };
-    });
-  } catch (err) {
-    const { code, constraint } = pgError(err);
-    if (code === PG.UNIQUE_VIOLATION && constraint === "nfc_tags_tag_uid_uq") {
-      throw field("tagUid", APPLICATION_MESSAGES.tagTaken);
-    }
-    throw err;
-  }
-  // The new shop's landing page: a lookup of its code before now may be cached as "not found" (60 s TTL).
-  await invalidateShopLanding(result.shopCode);
-  return result;
 }

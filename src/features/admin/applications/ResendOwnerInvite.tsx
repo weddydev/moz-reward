@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
+import { networkErrorMessage } from "@/features/auth/network";
 import { resendOwnerInviteAction } from "./actions";
 
 /**
@@ -25,6 +26,9 @@ export function ResendOwnerInvite({ applicationId }: { applicationId: string }):
       }
       toast("A new owner invite is on its way.", "success");
       router.refresh();
+    } catch {
+      // Offline or a server error (CR-M1): say so instead of an unhandled rejection.
+      toast(networkErrorMessage(), "error");
     } finally {
       setBusy(false);
     }

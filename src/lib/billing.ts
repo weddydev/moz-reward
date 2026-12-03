@@ -160,6 +160,8 @@ export type ActivationInput = z.infer<typeof ACTIVATION_INPUT>;
 export const RENEWAL_INPUT = z
   .object({
     shopId: z.uuid(),
+    /** One per renewal dialog: a retry or double submit of the same renewal is recorded once (CR-H1). */
+    requestId: z.uuid(),
     months: z.number().int().min(RENEWAL_MONTHS.min).max(RENEWAL_MONTHS.max),
     payment: PAYMENT_INPUT,
   })

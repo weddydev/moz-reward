@@ -42,7 +42,7 @@ describe("[P2-11] a registry template through the real budget counter (redis-que
       (await sendTemplate("application-received", to, samples["application-received"])).status,
     ).toBe("sent");
     const mail = await latestEmailTo(to);
-    expect(mail.subject).toBe("We've received your application for The Copper Kettle");
+    expect(mail.subject).toBe("We've received your Moz Rewards application");
     expect(mail.html).toContain("Thanks, we&#x27;ve got your application");
     expect(mail.text).toContain("Hi Priya,");
     await setSentToday(360);

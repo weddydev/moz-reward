@@ -9,7 +9,7 @@ import { presignInvoiceDownload, privateStorage } from "@/server/integrations/st
 import { writeOutbox } from "@/server/jobs/outbox";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
-import { invoicePdfKey, readInvoice } from "@/server/repos/billing";
+import { invoicePdfKey, readInvoice } from "@/server/repos/invoices";
 import { ipLimit, limiterRedis, limitOrThrow, userKey } from "@/server/security/rate-limit";
 import { clientIp } from "@/server/security/request";
 import { audit } from "./audit";

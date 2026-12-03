@@ -55,7 +55,8 @@ export const applicationReceived = defineEmailTemplate({
   budget: "shop_account",
   personal: ["firstName", "businessName"],
   props: z.object({ firstName: name, businessName: name, plan }).strict(),
-  subject: (p) => fitSubject((n) => `We've received your application for ${n}`, p.businessName),
+  // SR-M2: an anonymous visitor triggers this mail, so the subject carries none of their text.
+  subject: () => "We've received your Moz Rewards application",
   preview: () => "We'll check it and email you as soon as we've decided.",
   heading: () => "Thanks, we've got your application",
   reason: "You applied to join Moz Rewards.",
@@ -82,7 +83,7 @@ export const applicationRejected = defineEmailTemplate({
   props: z
     .object({ firstName: name, businessName: name, reason: z.string().trim().min(1).max(500) })
     .strict(),
-  subject: (p) => fitSubject((n) => `Your Moz Rewards application for ${n}`, p.businessName),
+  subject: () => "About your Moz Rewards application",
   preview: () => "We can't activate your shop at the moment.",
   heading: () => "About your application",
   reason: "You applied to join Moz Rewards.",

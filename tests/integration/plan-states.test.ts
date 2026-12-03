@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ShopId } from "@/lib/brand";
@@ -291,6 +292,7 @@ describe("[P2-10] a renewal in grace or restricted goes back to active at once",
 
     await recordRenewal(finance, {
       shopId,
+      requestId: randomUUID(),
       months: 1,
       payment: { amountPence: 1900, method: "card", reference: "RENEW", paidOn: londonToday() },
       ip: IP,

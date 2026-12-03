@@ -303,8 +303,10 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
     await rsc.refreshed(mark);
     await expect(page.getByTestId("outcome-reason")).toHaveText(reason);
     expect(await runJobs(page.request, applicationId)).toEqual(["email:application-rejected"]);
-    const sent = await mail.latestTo(rejectedEmail, { subject: "Your Moz Rewards application" });
-    expect(sent.subject).toBe(`Your Moz Rewards application for ${rejected}`);
+    const sent = await mail.latestTo(rejectedEmail, {
+      subject: "About your Moz Rewards application",
+    });
+    expect(sent.subject).toBe("About your Moz Rewards application");
     expect(sent.text).toContain(reason);
     // The Rejected tab lists it.
     await page.goto("/admin/applications?tab=rejected");

@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import type { ApplicationInput } from "@/lib/registration";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -107,7 +107,7 @@ describe("[P2-08] a valid application", () => {
     await sendApplicationReceived(row?.id ?? "");
     expect(await countEmailsTo(input.email)).toBe(1);
     const mail = await latestEmailTo(input.email);
-    expect(mail.subject).toBe("We've received your application for Brew & Bloom Café");
+    expect(mail.subject).toBe("We've received your Moz Rewards application");
     expect(mail.text).toContain("Hi Aisha,");
     expect(mail.text).toContain("Lifetime plan");
     const [after] = await rowsFor(input.email);
@@ -272,6 +272,29 @@ describe("[P2-08] refusals write nothing", () => {
     const err = await rejection(submit(form({ email })));
     expect(err.code).toBe("RATE_LIMITED");
     expect(err.retryAfterSec).toBeGreaterThan(23 * 60 * 60);
+  });
+
+  it(`attempts per IP (SR-M1): ${String(REGISTRATION_LIMITS.attemptsPerIp.max)} in 10 minutes, bad token or bad form, then 429 before Cloudflare is asked`, async () => {
+    const ip = freshIp();
+    const verify = vi.fn(() =>
+      Promise.resolve({ ok: false as const, reason: "invalid-input-response" }),
+    );
+    for (let i = 0; i < REGISTRATION_LIMITS.attemptsPerIp.max; i++) {
+      const bad = i % 2 === 0 ? form() : form({ email: "not-an-email" });
+      expect((await rejection(submit(bad, { ip, verify }))).code).toBe("VALIDATION");
+    }
+    const err = await rejection(submit(form(), { ip, verify }));
+    expect(err.code).toBe("RATE_LIMITED");
+    expect(verify).toHaveBeenCalledTimes(REGISTRATION_LIMITS.attemptsPerIp.max / 2);
+  });
+
+  it("a mistyped postcode doesn't use up the email's 3 a day (CR-M2): three refusals, then the right one is received", async () => {
+    const email = testEmail("join-postcode");
+    for (let i = 0; i < REGISTRATION_LIMITS.perEmail.max; i++) {
+      const err = await rejection(submit(form({ email, postcode: "AB1 2CD" })));
+      expect(err.fieldErrors?.["postcode"]?.[0]).toMatch(/couldn't find that postcode/);
+    }
+    expect(await submit(form({ email }))).toEqual({ status: "received" });
   });
 
   it("Redis down: the limits fail closed with a friendly 503, nothing written", async () => {

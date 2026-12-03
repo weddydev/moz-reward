@@ -132,7 +132,7 @@ test("[P2-10][J11] plan expiry → grace → restricted follows PRODUCT §15: ba
     await page.goto("/dashboard/settings");
     await expect(page.getByTestId("settings-plan-status")).toHaveAttribute("data-status", "active");
     await expect(page.getByTestId("settings-plan-dates")).toHaveText(
-      `Monthly plan · renews on ${ukDay(active)}`,
+      `Monthly plan · ends on ${ukDay(active)}`,
     );
     await expect(page.getByTestId("plan-lock")).toHaveCount(0);
 
@@ -239,7 +239,7 @@ test("[P2-10][J11] plan expiry → grace → restricted follows PRODUCT §15: ba
     await expect(page.getByTestId("plan-lock")).toHaveCount(0);
     await expect(page.getByTestId("settings-profile-save")).toBeEnabled();
     await expect(page.getByTestId("settings-plan-dates")).toHaveText(
-      `Monthly plan · renews on ${ukDay(renewed)}`,
+      `Monthly plan · ends on ${ukDay(renewed)}`,
     );
   } finally {
     await member.context.close();

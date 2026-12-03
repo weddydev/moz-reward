@@ -1,12 +1,9 @@
 import { planStanding } from "@/features/admin/billing-view";
 import { parsePlanFilter, parsePlansPage } from "@/features/admin/params";
 import { InvoiceSettingsCard } from "@/features/admin/plans/InvoiceSettingsCard";
-import {
-  InvoicesList,
-  type InvoiceRowView,
-  PlansBoard,
-  type PlanRowView,
-} from "@/features/admin/plans/PlansBoard";
+import { InvoicesList } from "@/features/admin/plans/InvoicesList";
+import { PlansBoard } from "@/features/admin/plans/PlansBoard";
+import type { InvoiceRowView, PlanRowView } from "@/features/admin/plans/rows";
 import { formatDay } from "@/lib/billing";
 import { formatDateTime } from "@/lib/format-date";
 import { formatPence } from "@/lib/money";

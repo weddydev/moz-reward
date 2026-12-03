@@ -160,6 +160,15 @@ describe("[P2-11] names with HTML or emoji, long names in subjects", () => {
   });
 });
 
+describe("[P2-11] mails an anonymous visitor can trigger carry none of their text in the subject (SR-M2)", () => {
+  it.each(["application-received", "application-rejected"] as const)("%s", async (id) => {
+    const sample = emailSamples(LOCAL)[id];
+    const marked = { ...sample, firstName: "Zzqx", businessName: "Qqzx Bakery" };
+    const r = await renderEmail(id, marked as never, { appUrl: LOCAL });
+    expect(r.subject).not.toMatch(/Zzqx|Qqzx/);
+  });
+});
+
 describe("[P2-11] readable in dark-mode clients", () => {
   it("declares a light colour scheme and sets text colour with its own background", async () => {
     const r = await renderEmail("plan-reminder", emailSamples(LOCAL)["plan-reminder"], {

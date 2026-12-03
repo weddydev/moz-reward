@@ -148,6 +148,7 @@ authzMatrix("recordRenewalAction", {
   run: () =>
     recordRenewalAction({
       shopId: newId(),
+      requestId: newId(),
       months: 1,
       payment: { amountPence: 1900, method: "card", reference: null, paidOn: today() },
     }),
