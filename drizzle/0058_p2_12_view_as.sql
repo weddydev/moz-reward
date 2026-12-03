@@ -2,11 +2,13 @@
 -- 1. admin_view_sessions: one open row per admin; the database sets both times (30 minutes); an admin owner/support
 --    opens their own row only from a live session of theirs, and only while they hold no active shop membership
 --    [10]; only the end columns change, once. Deleting the auth session ends the row (trigger on sessions, owned by
---    the NOLOGIN moz_viewas_end: sign-out, revoke-all, privilege change and the age cap all delete it) [9].
+--    the NOLOGIN moz_viewas_end: sign-out, revoke-all and privilege change delete it) [9]; past the 2 h cap the
+--    view stops reading (2.) and the next start replaces the row.
 -- 2. app_viewas_shop_id() [1]: the shop of the open, unexpired row named by app.view_session_id, owned by the
---    caller, from a live auth session, while the caller is an active admin owner/support; else NULL. Every
---    statement re-checks it. app_shop_id() is not widened (the write guards compare against it), so no write
---    policy or guard ever matches under app.scope = 'viewas'.
+--    caller, from a live auth session inside the admin 2 h cap (the cap deletes no row, so it is checked here),
+--    while the caller is an active admin owner/support; else NULL. Every statement re-checks it. app_shop_id()
+--    is not widened (the write guards compare against it), so no write policy or guard ever matches under
+--    app.scope = 'viewas'.
 -- 3. One SELECT-only `<table>_viewas` policy per shop table the dashboard reads. Not: plans, invoices (support may
 --    not read them), customer_exports (C-120), shop_receipt_counters.
 -- 4. The dashboard's definer reads (0040/0041 directory + segment counts, 0032 member cards, 0049 repeat visitors,
@@ -53,13 +55,15 @@ CREATE POLICY admin_view_sessions_own_end ON admin_view_sessions AS PERMISSIVE F
 GRANT SELECT (id, admin_user_id, shop_id, auth_session_id, expires_at, ended_at) ON admin_view_sessions TO moz_rls;--> statement-breakpoint
 CREATE POLICY admin_view_sessions_rls_read ON admin_view_sessions AS PERMISSIVE FOR SELECT TO moz_rls USING (true);--> statement-breakpoint
 
--- Whether `p_admin` may open a view from auth session `p_session` now: the session is theirs and live, and they
--- hold no active shop membership [10]. Definer (moz_rls reads sessions and shop_staff); the guard below calls it.
+-- Whether `p_admin` may open a view from auth session `p_session` now: the session is theirs, live and inside the
+-- admin 2 h cap (SECURITY §2; the cap hides a session without deleting its row), and they hold no active shop
+-- membership [10]. Definer (moz_rls reads sessions and shop_staff); the guard below calls it.
 CREATE OR REPLACE FUNCTION public.admin_view_start_allowed(p_admin uuid, p_session uuid) RETURNS boolean
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   RETURN EXISTS (SELECT 1 FROM public.sessions s
-                  WHERE s.id = p_session AND s.user_id = p_admin AND s.expires_at > now())
+                  WHERE s.id = p_session AND s.user_id = p_admin AND s.expires_at > now()
+                    AND s.created_at > now() - interval '2 hours')
      AND NOT EXISTS (SELECT 1 FROM public.shop_staff st WHERE st.user_id = p_admin AND st.active);
 END;
 $$;--> statement-breakpoint
@@ -154,7 +158,8 @@ BEGIN
            WHERE v.id = v_id AND v.admin_user_id = public.app_user_id()
              AND v.ended_at IS NULL AND v.expires_at > now()
              AND EXISTS (SELECT 1 FROM public.sessions s
-                          WHERE s.id = v.auth_session_id AND s.user_id = v.admin_user_id AND s.expires_at > now())
+                          WHERE s.id = v.auth_session_id AND s.user_id = v.admin_user_id AND s.expires_at > now()
+                            AND s.created_at > now() - interval '2 hours')
              AND EXISTS (SELECT 1 FROM public.admin_members a
                           WHERE a.user_id = v.admin_user_id AND a.active AND a.role IN ('owner', 'support')));
 END;

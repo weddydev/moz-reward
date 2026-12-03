@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AppErrorCode } from "@/server/errors";
-import { ROLES, matrixVerdict } from "./harness";
+import { matrixVerdict, ROLES, VIEWING_AS } from "./harness";
 
 const fail = (code: AppErrorCode) => ({ ok: false as const, error: { code, message: "x" } });
 
@@ -19,8 +19,17 @@ describe("[P0-07] authz matrix self-test: the harness rejects wrong outcomes", (
         "admin_finance",
         "owner_own_shop_no_mfa",
         "staff_own_shop_inactive",
+        "admin_owner_viewing",
+        "admin_support_viewing",
       ]),
     );
+  });
+
+  it("[P2-12] a viewing column expects exactly what its admin role expects (C-120: a view allows nothing more)", () => {
+    expect(VIEWING_AS).toEqual({
+      admin_owner_viewing: "admin_owner",
+      admin_support_viewing: "admin_support",
+    });
   });
 
   it("allow: passes on success or a declared business outcome; fails on anything else", () => {

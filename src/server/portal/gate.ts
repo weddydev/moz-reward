@@ -28,7 +28,13 @@ import { type OpenViewSession, recordViewAsPageView } from "@/server/repos/view-
 import { currentAdminAccess } from "@/server/security/admin-access";
 import { endExpiredView } from "@/server/services/view-as";
 import { activeShopCookie } from "./active-shop";
-import { decideRouteGate, layoutRoute, type RouteGateDecision, VIEW_AS_ROLES } from "./decide";
+import {
+  decideRouteGate,
+  layoutRoute,
+  type RouteGateDecision,
+  VIEW_AS_ROLES,
+  viewAsEntity,
+} from "./decide";
 
 /**
  * Page gates (P0-12): the group layout **and** every page under it call one, with the page's own path as a
@@ -66,12 +72,6 @@ async function requestPathname(): Promise<string | null> {
   } catch {
     return null;
   }
-}
-
-/** What a view-as page shows, for its audit row [12]: `/dashboard/customers/…` → `customers`. */
-export function viewAsEntity(path: string): string {
-  const [, , section] = path.split("/");
-  return section && /^[a-z-]{1,40}$/.test(section) ? section : "dashboard";
 }
 
 /**

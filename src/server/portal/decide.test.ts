@@ -6,7 +6,7 @@ import {
   STAFF_SESSION_MAX_MS,
 } from "@/server/authz/policies";
 import { parseAdminAllowlist } from "@/server/security/admin-allowlist";
-import { decideRouteGate, layoutRoute, pickActiveShop } from "./decide";
+import { decideRouteGate, layoutRoute, pickActiveShop, viewAsEntity } from "./decide";
 
 const NOW = new Date("2026-11-12T12:00:00Z");
 const SHOP_A = "0b8a9c2e-1d3f-4a5b-8c6d-7e8f9a0b1c2d";
@@ -32,7 +32,11 @@ const route = (path: string) => {
 const decide = (
   path: string,
   p: Principal | null,
-  opts: { shopCookie?: string; allowlist?: string } = {},
+  opts: {
+    shopCookie?: string;
+    allowlist?: string;
+    viewAs?: { shopId: string; expired: boolean } | null;
+  } = {},
 ) => {
   const parsed = parseAdminAllowlist(opts.allowlist);
   if (!parsed.ok) throw new Error(parsed.error);
@@ -42,6 +46,7 @@ const decide = (
     shopCookie: opts.shopCookie,
     now: NOW,
     allowlist: parsed.list,
+    viewAs: opts.viewAs ?? null,
   });
 };
 
@@ -159,6 +164,105 @@ describe("[P0-12] decideRouteGate: shop routes", () => {
   });
   it("an admin with no shop membership gets 403 on the shop portal", () => {
     expect(decide("/dashboard", principal({ adminRole: "owner" }))).toEqual({ kind: "forbidden" });
+  });
+});
+
+describe("[P2-12] decideRouteGate: an admin's read-only view of a shop", () => {
+  const view = { shopId: SHOP_A, expired: false };
+  const admin = (
+    role: "owner" | "support" | "moderator" | "finance",
+    over: Partial<Principal> = {},
+  ) => principal({ adminRole: role, ...over });
+
+  it("an admin owner or support with an open view opens every shop route on the view's shop, read-only", () => {
+    for (const role of ["owner", "support"] as const) {
+      for (const r of SHOP_ROUTES) {
+        expect(decide(r.path, admin(role), { viewAs: view }), `${r.path} as ${role}`).toEqual({
+          kind: "allow",
+          principal: admin(role),
+          shopId: SHOP_A,
+          role: "owner",
+          viewAs: true,
+        });
+      }
+    }
+  });
+
+  it("the shop comes from the view alone, never the active-shop cookie [3]", () => {
+    const d = decide("/dashboard", admin("owner"), { viewAs: view, shopCookie: SHOP_B });
+    expect(d).toMatchObject({ kind: "allow", shopId: SHOP_A, viewAs: true });
+  });
+
+  it("every request re-checks the admin: no MFA → /staff/security, past 2 h → sign in, off-list → 403", () => {
+    expect(decide("/dashboard", admin("owner", { mfaVerified: false }), { viewAs: view })).toEqual({
+      kind: "redirect",
+      to: "/staff/security",
+    });
+    const stale = admin("owner", {
+      sessionCreatedAt: new Date(NOW.getTime() - ADMIN_SESSION_MAX_MS - 60_000),
+    });
+    expect(decide("/dashboard", stale, { viewAs: view })).toEqual({
+      kind: "redirect",
+      to: `/staff/sign-in?returnTo=${encodeURIComponent("/dashboard")}`,
+    });
+    expect(
+      decide("/dashboard", admin("owner", { clientIp: "198.51.100.7" }), {
+        viewAs: view,
+        allowlist: "203.0.113.0/24",
+      }),
+    ).toEqual({ kind: "forbidden" });
+  });
+
+  it("a moderator or finance admin with a view row (stale role) is refused", () => {
+    for (const role of ["moderator", "finance"] as const) {
+      expect(decide("/dashboard", admin(role), { viewAs: view })).toEqual({ kind: "forbidden" });
+    }
+  });
+
+  it("an expired view ends: back to the shop's admin page, before any read", () => {
+    expect(
+      decide("/dashboard/customers", admin("support"), { viewAs: { ...view, expired: true } }),
+    ).toEqual({
+      kind: "view-ended",
+      shopId: SHOP_A,
+    });
+    // The admin checks still come first: a stale session signs in again rather than ending the view.
+    expect(
+      decide("/dashboard", admin("owner", { mfaVerified: false }), {
+        viewAs: { ...view, expired: true },
+      }),
+    ).toEqual({ kind: "redirect", to: "/staff/security" });
+  });
+
+  it("a principal with a shop membership is never treated as viewing: their own team rules apply [10]", () => {
+    const both = admin("owner", { shopRoles: [staffOf(SHOP_B)] });
+    expect(decide("/dashboard", both, { viewAs: view })).toEqual({
+      kind: "allow",
+      principal: both,
+      shopId: SHOP_B,
+      role: "staff",
+    });
+  });
+
+  it("customer and admin routes ignore a view", () => {
+    expect(decide("/admin", admin("support"), { viewAs: view })).toMatchObject({
+      kind: "allow",
+      role: "support",
+    });
+    expect(decide("/wallet", admin("owner"), { viewAs: view })).toMatchObject({ kind: "allow" });
+  });
+});
+
+describe("[P2-12] viewAsEntity: what a viewed page shows, for its audit row", () => {
+  it("names the dashboard section, or `dashboard` for the root and anything unexpected", () => {
+    expect(viewAsEntity("/dashboard")).toBe("dashboard");
+    expect(viewAsEntity("/dashboard/customers")).toBe("customers");
+    expect(viewAsEntity("/dashboard/customers/abc-123")).toBe("customers");
+    expect(viewAsEntity("/dashboard/print-kit")).toBe("print-kit");
+    expect(viewAsEntity("/dashboard/Customers")).toBe("dashboard");
+    expect(viewAsEntity(`/dashboard/${"a".repeat(41)}`)).toBe("dashboard");
+    expect(viewAsEntity("/dashboard/x%27;drop")).toBe("dashboard");
+    expect(viewAsEntity("")).toBe("dashboard");
   });
 });
 

@@ -46,6 +46,12 @@ export type RouteGateDecision =
 /** Admin roles that may view a shop as admin (P2-12 plan §1). */
 export const VIEW_AS_ROLES = ["owner", "support"] as const;
 
+/** What a view-as page shows, for its audit row (P2-12 plan §3 [12]): `/dashboard/customers/…` → `customers`. */
+export function viewAsEntity(path: string): string {
+  const [, , section] = path.split("/");
+  return section && /^[a-z-]{1,40}$/.test(section) ? section : "dashboard";
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**

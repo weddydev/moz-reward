@@ -71,7 +71,8 @@ Moderator, finance (except credit notes), customers, shop staff, anonymous: FORB
 - **Session state** `admin_view_sessions (id, admin_user_id, shop_id, auth_session_id, started_at, expires_at =
   started_at + 30 min, ended_at, end_reason)`; partial unique index on `admin_user_id WHERE ended_at IS NULL` (start
   ends the older one, same transaction); admin INSERT/UPDATE own rows (RLS), no DELETE. Ended on exit, on every
-  session deletion (sign-out, revoke-all, privilege-change revoke, age cap) through one session-delete hook, each
+  session deletion (sign-out, revoke-all, privilege-change revoke) through one session-delete hook; the 2 h age cap
+  deletes no row, so `app_viewas_shop_id()` and the start check refuse a session past it; each
   tested [9]; expiry needs no row but `view_as.end` (expired) is written lazily on the next request [20].
 - **Every request re-checks the admin [3]:** the shop gate runs `requireAdminRole(['owner','support'])` (IP
   allowlist, MFA, 2 h cap) and then the view-session lookup; the shop id comes only from that row, never the

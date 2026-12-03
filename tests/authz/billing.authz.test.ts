@@ -14,7 +14,7 @@ import { isAppError } from "@/server/errors";
 import { ipKey, limiterKey, limiterRedis, UNKNOWN_IP } from "@/server/security/rate-limit";
 import { listApplicationsPage, readApplicationDetail } from "@/server/services/applications";
 import { readPlansPage } from "@/server/services/billing";
-import { authzMatrix, world } from "./harness";
+import { authzMatrix, type Role, ROLES, VIEWING_AS, world } from "./harness";
 import { activation, SETTINGS, setSettings, today } from "../support/billing";
 
 // Outside a request: no headers (signed out for getSession) and a cookie store that holds nothing.
@@ -58,8 +58,9 @@ const secrets = new Map<string, string>();
 
 beforeAll(async () => {
   const w = await world();
-  // The activators' authenticator apps (the step-up checks a real code).
-  for (const role of ACTIVATORS) {
+  // The activators' authenticator apps (the step-up checks a real code), the viewing admin's too (P2-12).
+  const viewing = ROLES.filter((r) => (ACTIVATORS as readonly Role[]).includes(VIEWING_AS[r] ?? r));
+  for (const role of viewing) {
     const userId = w.principals[role]?.userId;
     if (!userId) throw new Error(`no ${role} in the matrix world`);
     const plain = `authz-activate-step-up-${newId()}`;
