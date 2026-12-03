@@ -17,7 +17,7 @@ commit. Duplicates are merged (security M1 = code L6).
 - [x] **CR-M1** admin client actions catch offline/5xx and show `networkErrorMessage()` (PlansBoard in `9b3b0f4`; ApplicationReview ×3, InvoiceSettingsCard, ApplicationNotes, ResendOwnerInvite + `network-errors.test.tsx`, red→green)
 - [x] **CR-M2** postcode + pin checks before the per-email limiter; test: 3 postcode refusals then a valid submit → received
 - [x] **CR-M3** `insertFirstProgramme` → `repos/loyalty.ts`; owner-invite insert/read-open/reissue → new staff-family `repos/owner-invites.ts` (staff.ts is 663 lines and lane B edits its import line), all in the caller's `tx`
-- [ ] **CR-M4** split files over ~300 lines: repos/billing.ts, ApplicationReview.tsx, JoinForm.tsx, PlansBoard.tsx, services/applications.ts
+- [x] **CR-M4** split files over ~300 lines: repos/billing.ts → billing + application-reviews + invoices (+ owner-invites), services/applications.ts → + application-activation, ApplicationReview.tsx → + ActivationFields/Checklist/Dialogs, PlansBoard.tsx → + RenewalDialog/InvoicesList/rows, JoinForm.tsx (308) → + JoinFields/JoinResult (`2241c20`, `3244b7e`, `8957bc1`, `8be7c96`, this commit)
 - [ ] **CR-M5** `deploy.yml` dispatched-deploy CI lookup by `head_sha` (paginate), not the newest 100 runs; KI-138 note (lock `.github/workflows/`)
 - [ ] **DR-M1** locked controls look disabled under `fieldset[data-plan-locked]` (IconButton, Chip, Checkbox), not under the hydration lock; unit test
 - [ ] **DR-M2** admin forms don't dim during the hydration lock (`fieldset[data-hydrating]` keeps full opacity, `progress` cursor) (molten.css: lock)

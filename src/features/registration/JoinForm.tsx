@@ -1,34 +1,28 @@
 "use client";
 
-import { CheckCircle2, Search, Send, ShieldCheck } from "lucide-react";
+import { Send, ShieldCheck } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Turnstile } from "@/components/security/Turnstile";
 import { Button } from "@/components/ui/Button";
-import { Checkbox } from "@/components/ui/Checkbox";
 import { Icon } from "@/components/ui/Icon";
-import { Select } from "@/components/ui/Select";
-import { TextField } from "@/components/ui/TextField";
 import { noticeClass } from "@/features/auth/AuthCard";
 import { networkErrorMessage } from "@/features/auth/network";
 import { PreparingHint } from "@/features/auth/PreparingHint";
-import { PinMap } from "@/features/settings/PinMap";
 import type { LngLat } from "@/lib/geo";
-import {
-  APPLICATION_LIMITS,
-  type ApplicationField,
-  type PlanChoice,
-} from "@/lib/registration-fields";
-import { SHOP_CATEGORIES } from "@/lib/shop-categories";
+import type { ApplicationField, PlanChoice } from "@/lib/registration-fields";
 import { useHydrated } from "@/lib/use-hydrated";
 import { findJoinPostcodeAction, submitApplicationAction } from "./actions";
+import {
+  AddressFields,
+  BusinessFields,
+  type FieldBinding,
+  LinkFields,
+  TermsField,
+  type TextFieldName,
+} from "./JoinFields";
+import { JoinResult } from "./JoinResult";
 import { PlanCards } from "./PlanCards";
 
-const CATEGORY_OPTIONS = Object.entries(SHOP_CATEGORIES).map(([value, label]) => ({
-  value,
-  label,
-}));
-
-type TextFieldName = Exclude<ApplicationField, "pin" | "plan" | "termsAccepted">;
 const TEXT_FIELDS: readonly TextFieldName[] = [
   "businessName",
   "tradingName",
@@ -235,45 +229,9 @@ export function JoinForm(): React.JSX.Element {
     setAttempt((a) => a + 1);
   }
 
-  if (result) {
-    return (
-      <div
-        id="join-result"
-        // Focused as it mounts (after the commit), so screen readers and keyboards land on the answer.
-        ref={(el) => {
-          el?.focus();
-        }}
-        tabIndex={-1}
-        role="status"
-        className="flex flex-col items-start gap-3 outline-none"
-        data-testid={`join-${result.status === "received" ? "received" : "already"}`}
-      >
-        <Icon icon={CheckCircle2} size={32} className="text-success" />
-        {result.status === "received" ? (
-          <>
-            <h2 className="text-h2">Application received</h2>
-            <p className="text-body">
-              Thanks! We&apos;ve emailed a confirmation to{" "}
-              <span className="font-semibold break-all">{result.email}</span>. We&apos;ll review
-              your application and email you as soon as we&apos;ve decided.
-            </p>
-          </>
-        ) : (
-          <>
-            <h2 className="text-h2">We already have your application</h2>
-            <p className="text-body">
-              We received an application from{" "}
-              <span className="font-semibold break-all">{result.email}</span> in the last 24 hours,
-              so there&apos;s no need to send another. We&apos;ll email you as soon as we&apos;ve
-              reviewed it. If something needs changing, just reply to our confirmation email.
-            </p>
-          </>
-        )}
-      </div>
-    );
-  }
+  if (result) return <JoinResult status={result.status} email={result.email} />;
 
-  const field = (name: TextFieldName) => ({
+  const field: FieldBinding = (name) => ({
     name,
     onChange: clear(name),
     error: errors[name],
@@ -290,232 +248,34 @@ export function JoinForm(): React.JSX.Element {
       className="flex flex-col gap-5"
       data-testid="join-form"
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div data-field="businessName">
-          <TextField
-            label="Business name *"
-            autoComplete="organization"
-            maxLength={APPLICATION_LIMITS.businessName}
-            {...field("businessName")}
-            data-testid="join-business-name"
-          />
-        </div>
-        <div data-field="tradingName">
-          <TextField
-            label="Trading name"
-            hint="Optional. If customers know you by another name."
-            maxLength={APPLICATION_LIMITS.tradingName}
-            {...field("tradingName")}
-            data-testid="join-trading-name"
-          />
-        </div>
-        <div data-field="category">
-          <Select
-            label="Category *"
-            placeholder="Choose a category"
-            options={CATEGORY_OPTIONS}
-            name="category"
-            defaultValue=""
-            onChange={clear("category")}
-            error={errors.category}
-            errorKey={attempt}
-            data-testid="join-category"
-          />
-        </div>
-        <div data-field="ownerName">
-          <TextField
-            label="Owner name *"
-            hint="Or the main contact for the shop."
-            autoComplete="name"
-            maxLength={APPLICATION_LIMITS.ownerName}
-            {...field("ownerName")}
-            data-testid="join-owner-name"
-          />
-        </div>
-        <div data-field="email">
-          <TextField
-            label="Email *"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            autoCapitalize="none"
-            spellCheck={false}
-            maxLength={APPLICATION_LIMITS.email}
-            {...field("email")}
-            data-testid="join-email"
-          />
-        </div>
-        <div data-field="phone">
-          <TextField
-            label="Phone *"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            maxLength={APPLICATION_LIMITS.phone}
-            {...field("phone")}
-            data-testid="join-phone"
-          />
-        </div>
-      </div>
-
-      <fieldset className="flex flex-col gap-4">
-        <legend className="text-h3 mb-3">Business address</legend>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div data-field="addressLine1">
-            <TextField
-              label="Address line 1 *"
-              autoComplete="address-line1"
-              maxLength={APPLICATION_LIMITS.addressLine}
-              {...field("addressLine1")}
-              data-testid="join-address-1"
-            />
-          </div>
-          <div data-field="addressLine2">
-            <TextField
-              label="Address line 2"
-              hint="Optional."
-              autoComplete="address-line2"
-              maxLength={APPLICATION_LIMITS.addressLine}
-              {...field("addressLine2")}
-              data-testid="join-address-2"
-            />
-          </div>
-          <div data-field="town">
-            <TextField
-              label="Town or city *"
-              autoComplete="address-level2"
-              maxLength={APPLICATION_LIMITS.town}
-              {...field("town")}
-              data-testid="join-town"
-            />
-          </div>
-          <div className="flex items-start gap-3" data-field="postcode">
-            <TextField
-              className="min-w-0 flex-1"
-              label="Postcode *"
-              autoComplete="postal-code"
-              autoCapitalize="characters"
-              enterKeyHint="search"
-              maxLength={APPLICATION_LIMITS.postcode}
-              {...field("postcode")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void find();
-                }
-              }}
-              data-testid="join-postcode"
-            />
-            <Button
-              className="mt-1.5"
-              variant="orbit"
-              size={46}
-              celebrate={false}
-              loading={finding}
-              disabled={!hydrated}
-              icon={<Icon icon={Search} size={16} />}
-              onClick={find}
-              aria-label="Find postcode"
-              data-testid="join-postcode-find"
-            >
-              {/* Icon only on the narrowest phones, so the postcode label keeps its room. */}
-              <span className="max-[380px]:sr-only">Find</span>
-            </Button>
-          </div>
-        </div>
-        {postcodeNote ? (
-          <p role="status" className="text-small text-ink-2" data-testid="join-postcode-note">
-            {postcodeNote}
-          </p>
-        ) : null}
-        {centre ? (
-          <div className="flex flex-col gap-2" data-field="pin">
-            <PinMap
-              centre={centre}
-              label="Your shop's location"
-              onMove={(c) => {
-                setPin(c);
-                if (errors.pin) setErrors(({ pin: _p, ...rest }) => rest);
-              }}
-              testId="join-pin-map"
-            />
-          </div>
-        ) : (
-          <p className="text-small text-ink-2" data-testid="join-pin-empty">
-            Find your postcode to place your shop on the map (optional).
-          </p>
-        )}
-        {errors.pin ? (
-          <p role="alert" className="text-small text-danger" data-testid="join-pin-error">
-            {errors.pin}
-          </p>
-        ) : null}
-      </fieldset>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div data-field="googleBusinessLink">
-          <TextField
-            label="Google Business link"
-            hint="Optional. Your Google Maps or Business profile link."
-            type="url"
-            inputMode="url"
-            autoCapitalize="none"
-            spellCheck={false}
-            maxLength={APPLICATION_LIMITS.googleBusinessLink}
-            {...field("googleBusinessLink")}
-            data-testid="join-google-link"
-          />
-        </div>
-        <div data-field="companiesHouseNumber">
-          <TextField
-            label="Company number"
-            hint="Optional. Companies House, 8 characters, like 01234567."
-            autoCapitalize="characters"
-            spellCheck={false}
-            maxLength={APPLICATION_LIMITS.companiesHouseNumber}
-            {...field("companiesHouseNumber")}
-            data-testid="join-companies-house"
-          />
-        </div>
-      </div>
+      <BusinessFields field={field} />
+      <AddressFields
+        field={field}
+        hydrated={hydrated}
+        finding={finding}
+        onFind={() => void find()}
+        postcodeNote={postcodeNote}
+        centre={centre}
+        onPinMove={(c) => {
+          setPin(c);
+          if (errors.pin) setErrors(({ pin: _p, ...rest }) => rest);
+        }}
+        pinError={errors.pin}
+      />
+      <LinkFields field={field} />
 
       <div data-field="plan">
         <PlanCards error={errors.plan} errorId={ids.plan} />
       </div>
 
-      <div className="flex flex-col gap-2" data-field="termsAccepted">
-        <Checkbox
-          label="I agree to the Moz Rewards Shop Terms and Privacy Policy. *"
-          checked={terms}
-          onCheckedChange={(v) => {
-            setTerms(v);
-            if (errors.termsAccepted) setErrors(({ termsAccepted: _t, ...rest }) => rest);
-          }}
-          error={errors.termsAccepted}
-          data-testid="join-terms"
-        />
-        <p className="text-small text-ink-2 pl-10">
-          Read the{" "}
-          <a
-            href="/terms/shop"
-            target="_blank"
-            rel="noopener"
-            className="underline underline-offset-2"
-          >
-            Shop Terms
-          </a>{" "}
-          and the{" "}
-          <a
-            href="/privacy"
-            target="_blank"
-            rel="noopener"
-            className="underline underline-offset-2"
-          >
-            Privacy Policy
-          </a>{" "}
-          (open in a new tab).
-        </p>
-      </div>
+      <TermsField
+        checked={terms}
+        onCheckedChange={(v) => {
+          setTerms(v);
+          if (errors.termsAccepted) setErrors(({ termsAccepted: _t, ...rest }) => rest);
+        }}
+        error={errors.termsAccepted}
+      />
 
       <Turnstile key={round} action="shop-application" onToken={onToken} />
 
