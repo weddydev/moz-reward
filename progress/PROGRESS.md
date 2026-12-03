@@ -10,10 +10,10 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-03 10:47 IST, talha.syed (PX-01 landed as `845acee`; P2-10 step D next on `wip/P2-10` `ab31274`)
-- **Now:** P2-10 claimed, on **`wip/P2-10`**, pushed HEAD **`ab31274`** (steps A–C done; CI 47026353378 green). Plan file and DECISIONS "P2-10 plan" done; C-137..C-144 rows.
-- **Next:** `/resume` → continue P2-10: rebase `wip/P2-10` onto main (PX-01 landed; merge-steward), then step D (dashboard banners, plan card, E2E journey 11, screenshots 320/390/1440), `gate:task`, land (parallel.md D). Then P2-B close (C-136, the dashboard flake, full 5-project E2E for the Overlay change), P2-14, P3 brief.
-- **Not yet tested:** P2-10 has no E2E yet; main CI for the PX-01 merge (on the next `/resume`).
+- **Last updated:** 2026-12-03 12:55 IST, talha.syed (P2-10 landed as `5aed8b7`)
+- **Now:** nothing claimed. P2-10 closed 3 Dec (steps A–D; CI 47052792456 green on `41e16ae` (perf job re-run once, KI-48); `gate:task` PASS).
+- **Next:** `/resume` → `pnpm parallel next` → **PX-02** (autopilot overnight, night mode removed; plan `docs/plans/autopilot-overnight.md`, human-approved; needs `pnpm parallel lock` for CLAUDE.md and package.json), then **P2-B close** (`wip/P2-B-close`): C-136 (support re-send mails the real plan), the dashboard flake (`[P2-01] Overview: a request appears live…`, `request-pending` not visible under load, seen 3 Dec locally), full 5-project E2E (Overlay change + P2-10's Switch/fieldset styling), reviews of unreviewed P2-B commits (P2-10 steps A–D: code + design review of the banners and lock), staging smoke, H-57 done. Then P2-14, P3 brief.
+- **Not yet tested:** main CI for the P2-10 merge; the J11 spec on WebKit/iPhone/Pixel (CI covers it on the merge).
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-03 07:05 UTC, Syedbadeshah76 (P2-12 step B on `wip/P2-12` `1051d0c`)
@@ -26,12 +26,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Current sub-phase:** **P2-B · Onboarding and billing** in progress (P2-B rows still in CARRIED_LATER: move them at its start). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-12-03 10:47 IST, talha.syed (PX-01 parallel mode landed `845acee`; lane blocks hold each lane's handoff)
+- **Last updated:** 2026-12-03 12:55 IST, talha.syed (P2-10 landed `5aed8b7`)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
 - **Parallel mode on** (PX-01 landed 3 Dec as `845acee`): lane A talha.syed, lane B Badshah, queues in `progress/PARALLEL.md`, through the P3 close.
-- **P2-B:** P2-11 closed 2 Dec (email registry + budget); P2-08 closed 2 Dec (`/join`, applications, public outbox job). P2-09 closed 3 Dec (applications, activation, payments, invoices). **P2-10 in progress** on `wip/P2-10` (steps A–C done, D left; Handoff note), then the P2-B close.
+- **P2-B:** P2-11 closed 2 Dec (email registry + budget); P2-08 closed 2 Dec (`/join`, applications, public outbox job). P2-09 closed 3 Dec (applications, activation, payments, invoices). **P2-10 closed 3 Dec** (plan state machine, 07:00 job + reminders, server walls, dated banners, read-only lock, J11; `5aed8b7`); the P2-B close next (lane A).
 - **P2-A closed 2 Dec** (P2-01..P2-07; close: reviews, staging smoke, QA, design review, code review M1 + M2 fixed).
 - **P1-D:** P1-14 closed 26 Nov (member QR, offline card); P1-15 closed 27 Nov (celebrations; C-86 fixed); P1-16 closed 27 Nov (rewards ready lists, redeem codes as HMAC, staff confirm on Requests, guessing budget, reward validity); P1-17 closed 27 Nov (nightly integrity reconciliation, admin trigger). **P1-D closed 27 Nov.** **P1-18 closed fast 27 Nov** (human).
 - **P1-C:** closed 26 Nov (P1-10..P1-13, P1-19, the close; C-95 SSE through Cloudflare + Caddy verified on staging).
@@ -40,7 +40,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Lane A: P2-10 step D on `wip/P2-10` (rebase onto main first), land; then P2-B close, P2-14 (lane block).
+1. Lane A: PX-02 (autopilot overnight, plan approved), then P2-B close (C-136, dashboard flake, full E2E, reviews), P2-14.
 2. Lane B: P2-12 Admin shops (first `/resume` on Badshah's laptop claims it).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b), H-58 (WSL trust step).
 
@@ -67,6 +67,7 @@ In **`progress/MAP.md`** (read when you need to locate code; add new important p
 
 ## Last verified (3 Dec 2026)
 _Latest evidence only (≤ 5 lines); older lines move to SESSION_LOG._
+- 3 Dec: P2-10 CI 47052792456 green on `41e16ae` (perf job re-run once, KI-48); `gate:task` PASS (unit 2979, int 3004, e2e J11 3/0 Linux Chromium); J11 2/2 chromium + desktop1440; banners at 320/390/1440 inspected; landed as `5aed8b7`.
 - 3 Dec: PX-01 parallel mode: CI 47039235396 green on `60e7527`; `gate:task` PASS (unit 2863, int 2983, build, SAST); renumber rehearsal (0056 clash → 0057, lint red→green, chain intact, no-op re-run) and claim race on a local bare repo verified; landed as `845acee`.
 - 3 Dec: main CI 47016990769 green on `4e424f7` (P2-09); staging Deploy 47020485366 of `6527045` success (migrations 0053–0055 on staging).
 - 3 Dec: P2-09 CI 46986488209 green on `e6c3a91` (every job that ran; image build skipped on wip); `gate:task` PASS (unit 2822, int 2983, e2e 15/0); landed as `4e424f7`.

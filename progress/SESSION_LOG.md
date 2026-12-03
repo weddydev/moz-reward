@@ -1559,3 +1559,10 @@ Done: step B (plan §2) at `1051d0c`: migration 0056 (status guard, suspensions,
 Tests: `pnpm check` PASS (unit 2875); integration admin-shops 20/20 + 9 touched suites green (storage suites with `S3_PRIVATE_BUCKET` set, KI-98); pre-push check + SAST passed.
 CI: wip/P2-12 `6968ec2` 47048144100 green; `1051d0c` running.
 Left off: step C (view-as, plan §3).
+
+## 2026-12-03 (12:55 IST) — lane A — P2-10 closed: dated banners, plan card, read-only lock, J11
+Done: rebased `wip/P2-10` onto PX-01 (merge-steward, no clash with wip/P2-12); step D: `readPlanView` + dated `planBanner`, Settings plan card (type + renewal/end date), `PlanLock` fieldset + notice on Settings, loyalty, member note, kit; Staff invite/resend/edit/role disabled; `/api/test/shop-plan` test clock; J11 spec; KI-200; DECISIONS "P2-10 step D"; H-37/H-57 done, H-13/H-14 rounds recorded.
+Tests: unit 47/47 in dashboard+settings; J11 2/2 (chromium, desktop1440); `gate:task` PASS (unit 2979, int 3004, e2e 3/0); staff.spec 15 s waits (KI-143) 2/2.
+CI: wip/P2-10 47048267817 green on `1cb7913`, 47052792456 green on `41e16ae` (perf job re-run, KI-48 slow runner); merged `5aed8b7`.
+Left off: PX-02 next, then P2-B close (lane A). PX-02 plan approved and queued (`1c05c27`).
+
