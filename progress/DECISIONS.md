@@ -1612,3 +1612,8 @@ Consequence / revisit when: permanent (the rule also protects serial work, e.g. 
 Decision: `resolveTaskIds` order: arguments, unpushed commit messages, then the branch name (`wip/P2-12`, `t/P2-12`), then the next unticked task. `PX-nn` (process tasks) is a valid task ID in commit messages, gates and test titles.
 Why: in parallel mode the first unticked task in PHASES.md can be the other lane's, which would run the wrong E2E (cf. KI-135).
 Consequence / revisit when: none.
+
+## 2026-12-03 — PX-02: autopilot runs overnight; night mode removed
+Decision: the human (talha.syed) approved `docs/plans/autopilot-overnight.md`: night mode (`pnpm night`, `/night`) is removed; autopilot becomes the overnight mode. **Only while autopilot is on:** no stop for `/clear` (checkpoint, then continue; Claude Code's automatic compaction keeps the chat in bounds), the usage limit simply ends the run (human resumes with `/resume`), non-security/compliance/money decisions take the simplest default and are listed in `progress/AUTOPILOT_REPORT.md`, closes run with phase sign-off waiting for the morning, soft stop 09:30 lane A / 07:15 lane B with a clean `/resume`-ready handoff. The manual process is unchanged. PX-02 goes into lane A's queue after P2-10.
+Why: one way of working by day and by night, in one chat, instead of a separate headless driver; the human prefers a plain stop at the usage limit over an external restarter.
+Consequence / revisit when: if limit stops cost too much night time, revisit an external restarter (the `night.ts` limit logic is in git history).
