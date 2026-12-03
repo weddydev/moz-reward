@@ -1659,3 +1659,10 @@ Left off: step D UI (plan §4).
 - First push failed in the hook's format check (`tail` hid the exit code); fixed and pushed `60a6db1`, CI 47185116474 running.
 - Steward (check): 0 behind main, no conflicts; migration 0063–0064 overlap with lane A's P2-14 (KI-144, second to land renumbers).
 
+
+## 2026-12-03 (20:16 UTC) — lane B — autopilot checkpoint: P2-13 step C on `wip/P2-13` `9b7ba4e`
+- Step C DSAR export done: migration 0064 (`data_requests`, `moz_data_request` definers), `DSAR_SOURCES`/`DSAR_EXCLUDED` + schema-driven coverage test, `exports:dsar-export` job (fflate, 200 MB cap), ready email with fragment-link token, hourly sweep, POST `/api/me/data-export` + `/api/data-export` (DECISIONS 3 Dec).
+- Step B CI fixes (CI 47185116474 red): `account_blocks` in db-foundation grants list; missing `)` in infra/backup/checks.sql (KI-66 note).
+- Local: `pnpm check` PASS (unit 3068); dsar-export 14/14 + related integration/authz suites 122/122 (`S3_PRIVATE_BUCKET` set, H-56 open). gate:task / db:release-check at task close.
+- CI 47193888625 on `9b7ba4e` running.
+- Steward (check): no blockers; after lane A lands P2-14, rebase + `pnpm parallel:migrations` (0063–0064 clash), db:reset, fresh CI.

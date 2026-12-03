@@ -39,4 +39,16 @@ P3 brief landed on main (docs only). P2-14 waits on CI 47175137341 for `f8c0abe`
 - none
 
 ## Lane B · Badshah
-Run: none yet
+Run: 2026-12-03 · started 20:03 · running
+### Summary
+P2-13 step C (DSAR export) pushed on wip/P2-13 `9b7ba4e`; CI 47193888625 running. Next: step D (account recovery).
+### Done
+- none yet (on main)
+### Parked (needs you)
+- none
+### Decisions to review
+- DSAR: self-service export limited to 3 in 30 days; 5 downloads / 7 days shared by link and account; `audit_logs` excluded from the export (solicitor to confirm, H-23) — undo: change `SELF_EXPORTS_PER_30_DAYS` / `DSAR_EXCLUDED` (DECISIONS 2026-12-03 "P2-13 step C: DSAR export details")
+### Questions
+- none
+### Awaiting sign-off
+- none
