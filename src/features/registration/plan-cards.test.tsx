@@ -44,7 +44,7 @@ describe("[P2-08] /join plan cards are placed surfaces with a gold-ringed choice
     expect(dot).toHaveClass(
       "scale-95",
       "opacity-0",
-      "duration-(--dur-tap)",
+      "duration-tap",
       "group-has-[:checked]:scale-100",
       "group-has-[:checked]:opacity-100",
     );

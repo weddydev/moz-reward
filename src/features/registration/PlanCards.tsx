@@ -53,7 +53,7 @@ export function PlanCards({
                 aria-hidden="true"
                 className="border-ink-3 peer-checked:border-gold-deep mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 transition-colors"
               >
-                <span className="bg-gold-deep size-2.5 scale-95 rounded-full opacity-0 transition-[scale,opacity] duration-(--dur-tap) group-has-[:checked]:scale-100 group-has-[:checked]:opacity-100" />
+                <span className="bg-gold-deep duration-tap size-2.5 scale-95 rounded-full opacity-0 transition-[scale,opacity] group-has-[:checked]:scale-100 group-has-[:checked]:opacity-100" />
               </span>
               <Icon icon={PLAN_ICON[plan]} size={24} className="text-gold-deep mt-0.5 shrink-0" />
               <span className="flex min-w-0 flex-col">
