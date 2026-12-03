@@ -32,6 +32,7 @@ import {
 } from "@/server/repos/sessions";
 import { readTeam } from "@/server/repos/staff";
 import { openViewSession, readOpenViewSession, recordViewAsPageView } from "@/server/repos/view-as";
+import { readKitPage } from "@/server/services/shop-kit";
 import { endExpiredView, exitViewAs, startViewAs } from "@/server/services/view-as";
 import {
   makeAdmin,
@@ -410,6 +411,15 @@ describe("[P2-12] view as shop: reads", () => {
     expect(seen.team).toEqual([w.a.ownerId]);
     expect(seen.repeat).not.toEqual([]);
     expect(ownB.directory).toEqual([w.b.customerId]);
+  });
+
+  it("the Kit page loads in a view (its shop read needs no membership there), and only the viewed shop's", async () => {
+    const v = await view();
+    const page = await readKitPage(v);
+    expect(page.shopCode).toBe(w.a.shop.shopCode);
+    expect(page.canRequestReplacement).toBe(false);
+    const other = mintViewAsScope({ ...v, shopId: w.b.shop.id });
+    expect((await appError(() => readKitPage(other))).code).toBe("NOT_FOUND");
   });
 
   it("with no open view (exited), every definer refuses or returns nothing and every table reads empty", async () => {

@@ -1,5 +1,5 @@
 import { Lock } from "lucide-react";
-import Link from "next/link";
+import { TransitionLink } from "@/components/motion";
 import { Icon } from "@/components/ui/Icon";
 
 /**
@@ -29,12 +29,12 @@ export function PlanLockNotice({
         <span>{reason}</span>
       </p>
       {link ? (
-        <Link
+        <TransitionLink
           href="/dashboard/settings"
           className="hit-44 text-small text-ink font-semibold underline underline-offset-2 sm:shrink-0"
         >
           View plan
-        </Link>
+        </TransitionLink>
       ) : null}
     </div>
   );

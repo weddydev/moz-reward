@@ -259,6 +259,15 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
     mobile: true,
   },
   {
+    // P2-12: one shop's admin page (plan §4), inside the Shops area (Shops stays the current nav item).
+    portal: "admin",
+    path: "/admin/shops/[id]",
+    label: "Shop",
+    icon: "Store",
+    roles: ["owner", "support"],
+    nav: "hidden",
+  },
+  {
     portal: "admin",
     path: "/admin/plans",
     label: "Plans & payments",

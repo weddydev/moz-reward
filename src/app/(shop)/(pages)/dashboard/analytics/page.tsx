@@ -10,7 +10,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import Link from "next/link";
+import { TransitionLink } from "@/components/motion";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Card } from "@/components/ui/Card";
@@ -327,12 +327,12 @@ function TopCustomers({ rows, range }: { rows: TopCustomer[]; range: number }): 
                       {r.erased ? (
                         <span className="text-body text-ink-2">Former member</span>
                       ) : (
-                        <Link
+                        <TransitionLink
                           href={`/dashboard/customers/${r.membershipId}`}
                           className="text-body font-semibold [overflow-wrap:anywhere] underline-offset-4 hover:underline"
                         >
                           {r.name ?? "Member"}
-                        </Link>
+                        </TransitionLink>
                       )}
                       <span className="text-caption text-ink-2 flex flex-wrap items-center gap-2">
                         {r.memberId ? (

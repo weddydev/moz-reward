@@ -12,14 +12,31 @@ import { AppError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { notify } from "@/server/notifications/notify";
 import type { NotificationPayload } from "@/server/notifications/types";
-import { transaction } from "@/server/repos/_base";
+import { adminRead, transaction } from "@/server/repos/_base";
 import {
+  type AdminShopCursor,
+  type AdminShopFilters,
+  type AdminShopKpis,
+  type AdminShopListItem,
+  type AdminShopPayment,
+  type AdminShopPlan,
+  type AdminShopProfile,
+  type AdminShopStaffMember,
   activeOwnerIds,
   endSuspension,
+  listAdminShops,
+  listShopCategories,
+  listShopPayments,
+  listShopStaffForAdmin,
+  listSuspensions,
   openSuspension,
+  readAdminShopProfile,
   readShopForAction,
+  readShopKpis,
+  readShopPlan,
   setShopStatusFrom,
 } from "@/server/repos/admin-shops";
+import { type InvoiceListItem, listInvoices } from "@/server/repos/billing";
 import { audit } from "@/server/services/audit";
 import { invalidateShopLanding } from "@/server/services/shop-landing";
 
@@ -41,6 +58,16 @@ export const SHOP_CLOSERS: readonly AdminRole[] = ["owner"];
  * swap is a visible change.
  */
 export const RESTORE_STATUS: ShopStatus = "active";
+
+/** Read the shops list and a shop's page (PRODUCT §16; plan §1): owner and support. */
+export const SHOP_READERS: readonly AdminRole[] = ["owner", "support"];
+/** Plan, payments and invoices on those pages, and the plan filter: the admin owner (support can't read them, RLS). */
+export const SHOP_BILLING_READERS: readonly AdminRole[] = ["owner"];
+
+export const ADMIN_SHOPS_PAGE_SIZE = 50;
+const DAY_MS = 86_400_000;
+/** The detail page's KPI window. */
+export const SHOP_KPI_DAYS = 30;
 
 export const ADMIN_SHOP_MESSAGES = {
   conflict: "Someone changed this shop just now. Reload to see where it stands.",
@@ -221,4 +248,86 @@ export async function closeShop(
   });
   await invalidateShopLanding(shopCode);
   return out;
+}
+
+// ── Reads (step D; plan §4). Each page view writes one `admin.read` row (M6). ─────────────────────────────────────
+
+export type AdminShopsPage = {
+  items: AdminShopListItem[];
+  categories: string[];
+  next: AdminShopCursor | null;
+};
+
+/**
+ * One page of the shops list: keyset pages of 50 by name. The plan filter is the admin owner's only (support can't
+ * read plans): for anyone else it is dropped, never an error.
+ */
+export async function listAdminShopsPage(
+  scope: AdminScope,
+  q: { filters: AdminShopFilters; after: AdminShopCursor | null },
+): Promise<AdminShopsPage> {
+  requireRole(scope, SHOP_READERS);
+  const filters = SHOP_BILLING_READERS.includes(scope.role)
+    ? q.filters
+    : { ...q.filters, plan: null };
+  return adminRead(scope, { entity: "shop", reason: "shops.list" }, async (tx) => {
+    const rows = await listAdminShops(scope, tx, {
+      filters,
+      after: q.after,
+      limit: ADMIN_SHOPS_PAGE_SIZE + 1,
+    });
+    const categories = await listShopCategories(scope, tx);
+    const items = rows.slice(0, ADMIN_SHOPS_PAGE_SIZE);
+    const last = items.at(-1);
+    return {
+      items,
+      categories,
+      next: rows.length > ADMIN_SHOPS_PAGE_SIZE && last ? { name: last.name, id: last.id } : null,
+    };
+  });
+}
+
+export type AdminShopDetail = {
+  profile: AdminShopProfile;
+  staff: AdminShopStaffMember[];
+  kpis: AdminShopKpis;
+  suspensions: Awaited<ReturnType<typeof listSuspensions>>;
+  /** The admin owner's only; null for support (and for a shop with no plan yet). */
+  billing: {
+    plan: AdminShopPlan | null;
+    payments: AdminShopPayment[];
+    invoices: InvoiceListItem[];
+  } | null;
+};
+
+/** One shop's admin page; an unknown id is NOT_FOUND. */
+export async function readAdminShopDetail(
+  scope: AdminScope,
+  shopId: string,
+  now: Date = new Date(),
+): Promise<AdminShopDetail> {
+  requireRole(scope, SHOP_READERS);
+  const billingReader = SHOP_BILLING_READERS.includes(scope.role);
+  const page = await adminRead(
+    scope,
+    { entity: "shop", entityId: shopId, reason: "shops.detail" },
+    async (tx) => {
+      const profile = await readAdminShopProfile(scope, tx, shopId);
+      if (!profile) return null;
+      const staff = await listShopStaffForAdmin(scope, tx, shopId);
+      const since = new Date(now.getTime() - SHOP_KPI_DAYS * DAY_MS);
+      const kpis = await readShopKpis(scope, tx, { shopId, since });
+      const suspensions = await listSuspensions(scope, tx, shopId);
+      const billing = billingReader
+        ? {
+            plan: await readShopPlan(scope, tx, shopId),
+            payments: await listShopPayments(scope, tx, shopId),
+            invoices: await listInvoices(scope, tx, { shopId, limit: 24, offset: 0 }),
+          }
+        : null;
+      return { profile, staff, kpis, suspensions, billing };
+    },
+  );
+  if (!page) throw new AppError("NOT_FOUND");
+  return page;
 }

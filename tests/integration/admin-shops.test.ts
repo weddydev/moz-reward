@@ -9,16 +9,27 @@ import {
   auditLogs,
   notifications,
   outbox,
+  payments,
+  plans,
   receipts,
   rewards,
   shops,
   shopSuspensions,
+  users,
 } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import type { StorageProvider } from "@/server/integrations/storage";
 import { sendShopClosingNotices } from "@/server/notifications/shop-closing";
 import { transaction, withScope } from "@/server/repos/_base";
-import { closeShop, RESTORE_STATUS, restoreShop, suspendShop } from "@/server/services/admin-shops";
+import type { AdminShopFilters } from "@/server/repos/admin-shops";
+import {
+  closeShop,
+  listAdminShopsPage,
+  readAdminShopDetail,
+  RESTORE_STATUS,
+  restoreShop,
+  suspendShop,
+} from "@/server/services/admin-shops";
 import { removeShopFiles, runShopsArchive, shopFilePrefixes } from "@/server/services/shop-archive";
 import { landingCacheKey } from "@/server/services/shop-landing";
 import {
@@ -624,5 +635,162 @@ describe("[P2-12] archive and C-99", () => {
     expect(await redeemable()).toBe(true);
     await closedDaysAgo(31);
     expect(await redeemable()).toBe(false);
+  });
+});
+
+describe("[P2-12] the shops list and a shop's page (step D, plan §4)", () => {
+  const NO_FILTERS: AdminShopFilters = {
+    status: null,
+    plan: null,
+    region: null,
+    category: null,
+    namePattern: null,
+    code: null,
+  };
+  const readsBy = (userId: string) =>
+    db()
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "admin.read"), eq(auditLogs.actorId, userId)));
+
+  it("lists by name in keyset pages and filters by status, postcode area, category and name or code", async () => {
+    // A category of this test's own keeps other tests' shops out of the counts.
+    const category = `cat-${crypto.randomUUID()}`;
+    const made = await Promise.all(
+      ["Cobble Bakery", "Amber Barbers", "Bright Nails", "Dune Deli"].map((name, i) =>
+        makeShop({
+          name,
+          category,
+          status: i === 2 ? "suspended" : "active",
+          postcode: i % 2 === 0 ? "M4 1HN" : "SW1A 1AA",
+        }),
+      ),
+    );
+    const base = { ...NO_FILTERS, category };
+    const all = await listAdminShopsPage(w.support, { filters: base, after: null });
+    expect(all.items.map((s) => s.name)).toEqual([
+      "Amber Barbers",
+      "Bright Nails",
+      "Cobble Bakery",
+      "Dune Deli",
+    ]);
+    expect(all.next).toBeNull();
+    expect(all.categories).toContain(category);
+
+    const page = (filters: Partial<typeof base>) =>
+      listAdminShopsPage(w.support, { filters: { ...base, ...filters }, after: null }).then((p) =>
+        p.items.map((s) => s.name),
+      );
+    expect(await page({ status: "suspended" })).toEqual(["Bright Nails"]);
+    expect(await page({ region: "M" })).toEqual(["Bright Nails", "Cobble Bakery"]);
+    expect(await page({ region: "SW" })).toEqual(["Amber Barbers", "Dune Deli"]);
+    expect(await page({ namePattern: "%deli%" })).toEqual(["Dune Deli"]);
+    const code = made[0]?.shopCode ?? "";
+    expect(await page({ namePattern: `%${code}%`, code })).toEqual(["Cobble Bakery"]);
+    expect(await page({ status: "closed" })).toEqual([]);
+
+    // Keyset: after Bright Nails come the two names after it, by name then id.
+    const next = await listAdminShopsPage(w.support, {
+      filters: base,
+      after: { name: "Bright Nails", id: made[2]?.id ?? "" },
+    });
+    expect(next.items.map((s) => s.name)).toEqual(["Cobble Bakery", "Dune Deli"]);
+  });
+
+  it("the plan filter is the admin owner's: support's is dropped, never an error", async () => {
+    const category = `cat-${crypto.randomUUID()}`;
+    const [monthly, lifetime] = await Promise.all([
+      makeShop({ name: "Monthly Mill", category, status: "active" }),
+      makeShop({ name: "Lifetime Loft", category, status: "active" }),
+    ]);
+    await db()
+      .insert(plans)
+      .values([
+        { shopId: monthly.id, type: "monthly", startsOn: "2026-11-01", expiresOn: "2026-12-01" },
+        { shopId: lifetime.id, type: "lifetime", startsOn: "2026-11-01", expiresOn: null },
+      ]);
+    const filters = { ...NO_FILTERS, category, plan: "lifetime" as const };
+    const owner = await listAdminShopsPage(w.owner, { filters, after: null });
+    expect(owner.items.map((s) => s.name)).toEqual(["Lifetime Loft"]);
+    const support = await listAdminShopsPage(w.support, { filters, after: null });
+    expect(support.items.map((s) => s.name)).toEqual(["Lifetime Loft", "Monthly Mill"]);
+  });
+
+  it("the shop page: profile, team with 2FA, 30-day KPIs, suspensions; plan and payments for the owner only", async () => {
+    await db().update(users).set({ twoFactorEnabled: true }).where(eq(users.id, w.ownerUserId));
+    await db().insert(plans).values({
+      shopId: w.shop.id,
+      type: "monthly",
+      startsOn: "2026-11-01",
+      expiresOn: "2026-12-01",
+    });
+    await db().insert(payments).values({
+      shopId: w.shop.id,
+      kind: "activation",
+      amountPence: 2_900,
+      method: "card",
+      paidOn: "2026-11-01",
+      periodStart: "2026-11-01",
+      periodEnd: "2026-12-01",
+      recordedBy: w.owner.userId,
+    });
+    await suspendShop(w.support, { shopId: w.shop.id, reason: REASON, ip: IP });
+
+    const owner = await readAdminShopDetail(w.owner, w.shop.id);
+    expect(owner.profile).toMatchObject({
+      id: w.shop.id,
+      shopCode: w.shop.shopCode,
+      status: "suspended",
+    });
+    expect(owner.staff).toEqual([
+      { name: "Test User", role: "owner", active: true, twoFactor: true },
+    ]);
+    expect(owner.kpis).toMatchObject({ members: 1, visits: 1, redeemed: 0 });
+    expect(owner.kpis.gold).toBeGreaterThan(0);
+    expect(owner.suspensions).toHaveLength(1);
+    expect(owner.suspensions[0]).toMatchObject({ reason: REASON, restoredAt: null });
+    expect(owner.billing?.plan).toEqual({
+      type: "monthly",
+      startsOn: "2026-11-01",
+      expiresOn: "2026-12-01",
+    });
+    expect(owner.billing?.payments.map((p) => p.amountPence)).toEqual([2_900]);
+
+    // Support reads the same page without the money (RLS keeps plans and payments from them too).
+    const support = await readAdminShopDetail(w.support, w.shop.id);
+    expect(support.billing).toBeNull();
+    expect(support.kpis).toEqual(owner.kpis);
+  });
+
+  it("KPIs count only the last 30 days and only this shop", async () => {
+    const other = await world();
+    await approvedVisit(other.member);
+    const page = await readAdminShopDetail(w.owner, w.shop.id, new Date(Date.now() + 31 * DAY));
+    expect(page.kpis).toMatchObject({ members: 1, visits: 0, gold: 0, redeemed: 0 });
+  });
+
+  it("an unknown shop is NOT_FOUND; moderator and finance are refused; each view writes one admin.read row", async () => {
+    expect((await appError(() => readAdminShopDetail(w.owner, crypto.randomUUID()))).code).toBe(
+      "NOT_FOUND",
+    );
+    for (const role of ["moderator", "finance"] as const) {
+      const scope = await admin(role);
+      expect((await appError(() => readAdminShopDetail(scope, w.shop.id))).code).toBe("FORBIDDEN");
+      expect(
+        (await appError(() => listAdminShopsPage(scope, { filters: NO_FILTERS, after: null })))
+          .code,
+      ).toBe("FORBIDDEN");
+      expect(await readsBy(scope.userId)).toHaveLength(0);
+    }
+    await readAdminShopDetail(w.support, w.shop.id);
+    await listAdminShopsPage(w.support, { filters: NO_FILTERS, after: null });
+    const rows = await readsBy(w.support.userId);
+    expect(rows.map((r) => [r.entity, r.entityId, (r.meta as { reason: string }).reason])).toEqual(
+      expect.arrayContaining([
+        ["shop", w.shop.id, "shops.detail"],
+        ["shop", null, "shops.list"],
+      ]),
+    );
+    expect(rows).toHaveLength(2);
   });
 });

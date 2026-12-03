@@ -1,9 +1,9 @@
 "use client";
 
 import { Search, X } from "lucide-react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useState, useTransition } from "react";
+import { TransitionLink } from "@/components/motion";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -385,7 +385,7 @@ export function CustomersBoard({
                   data-membership-id={v.id}
                   data-status={v.status}
                 >
-                  <Link href={profileHref(v.id)} className="block rounded-[24px]">
+                  <TransitionLink href={profileHref(v.id)} className="block rounded-[24px]">
                     <Card className="flex flex-col gap-3 p-4">
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <span className="text-h3 truncate" data-testid="customer-name">
@@ -420,7 +420,7 @@ export function CustomersBoard({
                         label={`${v.name}: ${v.progressLabel}`}
                       />
                     </Card>
-                  </Link>
+                  </TransitionLink>
                 </li>
               ))}
             </ul>

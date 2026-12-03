@@ -1,6 +1,6 @@
 import { CalendarDays, ChevronLeft, Coins, Footprints, Send, ShoppingBag } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { TransitionLink } from "@/components/motion";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -73,14 +73,14 @@ export default async function CustomerProfilePage({
     >
       {/* As tall as the shell's floating Scan button (from lg), so the columns start below it. */}
       <nav aria-label="Breadcrumb" className="text-body flex items-center gap-2 lg:min-h-14">
-        <Link
+        <TransitionLink
           href="/dashboard/customers"
           className="text-ink-2 hit-44 inline-flex items-center gap-1 hover:underline"
           data-testid="customer-back"
         >
           <Icon icon={ChevronLeft} size={18} />
           Customers
-        </Link>
+        </TransitionLink>
         <span aria-hidden="true" className="text-ink-2">
           /
         </span>

@@ -1,4 +1,5 @@
 import { RouteTransition, WipeStage } from "@/components/motion";
+import { NoPrefetchScope } from "@/components/ui/read-only";
 import { Toaster } from "@/components/ui/Toast";
 import { cx } from "@/lib/cx";
 import { ActiveShopSync } from "./shell/ActiveShopSync";
@@ -6,7 +7,7 @@ import { BottomNav } from "./shell/BottomNav";
 import { CustomerRail } from "./shell/CustomerRail";
 import { PortalHeader } from "./shell/PortalHeader";
 import { SideNav } from "./shell/SideNav";
-import { ViewAsBanner } from "./shell/ViewAsBanner";
+import { VIEW_AS_REASON_ID, ViewAsBanner } from "./shell/ViewAsBanner";
 import type { PortalRoute } from "./routes";
 import type { ShellProps } from "./shell/types";
 
@@ -19,6 +20,10 @@ import type { ShellProps } from "./shell/types";
  * Only the page content is inside `RouteTransition`. The bottom nav, the rail and the Toaster are
  * `position: fixed` and stay outside it: sliding content has a transform, which would make it their
  * containing block. `<main id="main">` is here (the skip link's target), so portal pages render no `<main>`.
+ *
+ * An admin's view as shop (P2-12) is read-only: no link in the shell prefetches (`NoPrefetchScope`), and every
+ * control in the page is off through a disabled `<fieldset>` described by the banner's reason. The banner's Exit and
+ * the header's sign-out sit outside it and still work.
  */
 export function PortalShell({
   nav,
@@ -30,7 +35,8 @@ export function PortalShell({
   children: React.ReactNode;
 }): React.JSX.Element {
   const customer = chrome.portal === "customer";
-  return (
+  const viewing = chrome.viewAs !== undefined;
+  const shell = (
     <div
       data-portal={chrome.portal}
       className={cx("flex min-h-0 flex-1 flex-col", customer ? "md:flex-row" : "lg:flex-row")}
@@ -53,7 +59,21 @@ export function PortalShell({
             customer ? "md:pb-0" : "lg:pb-0",
           )}
         >
-          <RouteTransition>{children}</RouteTransition>
+          <RouteTransition>
+            {viewing ? (
+              // Every control in the viewed page is off (the P2-10 plan lock's pattern; no layout change).
+              <fieldset
+                disabled
+                data-view-as-locked=""
+                aria-describedby={VIEW_AS_REASON_ID}
+                className="contents"
+              >
+                {children}
+              </fieldset>
+            ) : (
+              children
+            )}
+          </RouteTransition>
         </main>
       </div>
       {/* The card → shop gold wipe's layer (PD-08): over the content, under the dock and the rail. */}
@@ -63,4 +83,5 @@ export function PortalShell({
       <Toaster />
     </div>
   );
+  return viewing ? <NoPrefetchScope>{shell}</NoPrefetchScope> : shell;
 }

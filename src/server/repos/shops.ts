@@ -316,7 +316,7 @@ export async function findJoinableShopCode(
 /**
  * P2-06: what the QR & NFC kit prints, for the scoped shop's active team only. Active shops are publicly
  * readable, so membership is checked here too (`app_in_shop()`): a job left behind by a removed team member reads
- * nothing.
+ * nothing. An admin's view as shop (P2-12) is held to its open view's shop (`app_viewas_shop_id()`) instead.
  */
 export type KitShop = {
   id: string;
@@ -339,7 +339,15 @@ export async function readKitShop(scope: ShopReadScope, tx?: Transaction): Promi
           logoUrl: shops.logoUrl,
         })
         .from(shops)
-        .where(and(inShop(shops.id, scope), sql`(SELECT app_in_shop())`))
+        .where(
+          and(
+            inShop(shops.id, scope),
+            // An admin's view as shop has no membership: it is held to the shop its open view names instead.
+            scope.kind === "viewas"
+              ? sql`${shops.id} = (SELECT app_viewas_shop_id())`
+              : sql`(SELECT app_in_shop())`,
+          ),
+        )
         .limit(1),
     tx,
   );

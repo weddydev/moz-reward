@@ -1,5 +1,5 @@
 import { Compass, type LucideIcon } from "lucide-react";
-import Link from "next/link";
+import { TransitionLink } from "@/components/motion";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { PORTAL_ROOT, type Portal, routeByPath } from "./routes";
 import { StateMark } from "./StateMark";
@@ -34,9 +34,9 @@ export function StatePage({
       <StateMark icon={icon} />
       <h1 className="text-h1">{title}</h1>
       <p className="text-body text-ink-2">{message}</p>
-      <Link href={action.href} className={buttonClasses({ className: "mt-2" })}>
+      <TransitionLink href={action.href} className={buttonClasses({ className: "mt-2" })}>
         {action.label}
-      </Link>
+      </TransitionLink>
     </Tag>
   );
 }

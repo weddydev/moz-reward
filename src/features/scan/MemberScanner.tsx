@@ -1,9 +1,9 @@
 "use client";
 
 import { Camera, CameraOff, Flashlight, Search, WifiOff } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { TransitionLink } from "@/components/motion";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
@@ -426,13 +426,13 @@ export function MemberScanner({
                   {member.name} already asked for gold. Approve that request instead, so the visit
                   is only counted once.
                 </p>
-                <Link
+                <TransitionLink
                   href={requestHref(open)}
                   className={buttonClasses({ block: true })}
                   data-testid="scanner-open-request-link"
                 >
                   Open their request
-                </Link>
+                </TransitionLink>
               </>
             )}
           </div>
