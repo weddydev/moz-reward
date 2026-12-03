@@ -1638,3 +1638,7 @@ Left off: step D UI (plan §4).
 - Criteria walked: view-as FORBIDDEN (authz viewing columns on every matrix), 30 min + sign-out end, one audit row per page view, closure day 30/31 + archive, reasons + audit + owner email, state matrix; C-99/C-109/C-120 rows removed (C-133/C-144 earlier).
 - Merged as `fb559b3`; next P2-13.
 
+## 2026-12-03 (17:38 UTC) — lane B — checkpoint: KI-305 fix on `wip/fix-parallel-slot` `6f02e44`
+- `parallel done P2-12` left `Landing:` held (it matched `badeshah`, the slot says `Badshah`) → freed by hand (`ba4db87`); fix `heldBy()` + unit test on `wip/fix-parallel-slot`, CI running. KI-304 (a `main` worktree goes stale under `pnpm parallel`).
+- Steward (check): CLEAR for this branch; its WARN is lane A's `wip/P2-14` behind main reusing 0059 (lane A renumbers at its rebase).
+
