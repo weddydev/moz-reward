@@ -128,7 +128,7 @@ export const shops = pgTable(
     closedAt: tz(),
     /**
      * P2-12: when the daily archive job finished with a closed shop (its 30 redeem days over, its receipt PDFs,
-     * receipt rows and uploads removed). Written only by the worker (`shops_status_guard`, 0056); the landing page
+     * receipt rows and uploads removed). Written only by the worker (`shops_status_guard`, 0057); the landing page
      * then says not found.
      */
     archivedAt: tz(),

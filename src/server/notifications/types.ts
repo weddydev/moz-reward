@@ -182,7 +182,7 @@ export const NOTIFICATION_TYPES = {
   }),
 } as const satisfies Record<string, NotificationTypeDef>;
 
-/** The types an admin's shop action may write (admin scope; RLS `notifications_admin_shop_notice`, 0056). */
+/** The types an admin's shop action may write (admin scope; RLS `notifications_admin_shop_notice`, 0057). */
 export const ADMIN_NOTICE_TYPES = [
   "shop_status_changed",
   "shop_closing",

@@ -31,7 +31,7 @@ const DENIED = "42501";
  *  the shop owner may change it, added to `owner_writable` in the trigger). */
 const CLASSIFIED = {
   // closed_at (P1-16): stamped by the shops_closed_at trigger from status; a value the web role sends is replaced.
-  // archived_at (P2-12): the worker's archive stamp only (shops_status_guard, 0056).
+  // archived_at (P2-12): the worker's archive stamp only (shops_status_guard, 0057).
   adminOnly: ["id", "slug", "shop_code", "status", "created_at", "closed_at", "archived_at"],
   // P2-05: the images job sets a photo's URL and upload together (worker); the owner may only clear a pair.
   workerPhotos: ["logo_url", "logo_upload_id", "cover_url", "cover_upload_id"],

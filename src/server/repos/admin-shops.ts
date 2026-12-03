@@ -150,7 +150,7 @@ export async function readShopForAction(
 
 /**
  * Compare-and-set on the status (`… WHERE id AND status = seen`): false when another admin (or the plan job) moved
- * the shop first. `shops_status_guard` (0056) refuses any transition the rules don't allow.
+ * the shop first. `shops_status_guard` (0057) refuses any transition the rules don't allow.
  */
 export async function setShopStatusFrom(
   scope: AdminScope,

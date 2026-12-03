@@ -1,5 +1,5 @@
 /**
- * P2-12 admin shop actions (PRODUCT §15–16; plan docs/phases/P2-12-plan.md §2). Migration 0056 holds the walls:
+ * P2-12 admin shop actions (PRODUCT §15–16; plan docs/phases/P2-12-plan.md §2). Migration 0057 holds the walls:
  *  - `shops_status_guard`: an admin owner/support moves a shop between the dated states and `suspended`, only an
  *    admin owner closes it, nothing leaves `closed`, the worker moves dated states only and alone stamps
  *    `archived_at`;
@@ -59,7 +59,7 @@ export type ShopSuspension = typeof shopSuspensions.$inferSelect;
  * dashboard: 30 minutes from `started_at` (the database sets both times), at most one open row per admin (a new
  * start ends the older one in the same transaction), ended on exit, on a newer start, lazily once expired, and by a
  * trigger whenever the auth session it was opened from is deleted (sign-out, revoke-all, privilege change, age cap).
- * `app_viewas_shop_id()` (migration 0057) is the only reader the shop policies trust: it re-checks every condition
+ * `app_viewas_shop_id()` (migration 0058) is the only reader the shop policies trust: it re-checks every condition
  * on each statement. `auth_session_id` carries no FK: the session row goes first and the trigger closes this one.
  */
 export const VIEW_AS_END_REASONS = ["exit", "replaced", "expired", "signed_out"] as const;

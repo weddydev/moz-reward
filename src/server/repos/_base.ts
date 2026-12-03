@@ -35,7 +35,7 @@ const roleFor = (scope: Scope): DbRole =>
 const needsSettings = (scope: Scope): boolean => roleFor(scope) === "app";
 
 /**
- * The values `SET LOCAL` gives the policies for a scope (drizzle/0009_rls.sql). View-as (0057) leaves
+ * The values `SET LOCAL` gives the policies for a scope (drizzle/0009_rls.sql). View-as (0058) leaves
  * `app.shop_id` empty on purpose: every write guard and team policy compares against `app_shop_id()`, so none
  * matches; its reads go through `app_viewas_shop_id()`, which looks the shop up from `app.view_session_id`.
  */

@@ -30,7 +30,7 @@ import {
 import { approvedVisit } from "@/server/testing/visits";
 
 /**
- * P2-12 step B (PRODUCT §15–16; plan docs/phases/P2-12-plan.md §2; drizzle/0056): suspend, restore and close with
+ * P2-12 step B (PRODUCT §15–16; plan docs/phases/P2-12-plan.md §2; drizzle/0057): suspend, restore and close with
  * their audit rows and owner notices, the database's status walls, the C-109 reward pause, the closure notices and
  * the archive job with C-99's storage-then-rows order.
  */

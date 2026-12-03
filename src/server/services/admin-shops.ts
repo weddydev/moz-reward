@@ -122,7 +122,7 @@ export async function suspendShop(
 /**
  * Restores a suspended shop: ends its suspension and moves every reward that was still valid when it was
  * suspended on by the time suspended (C-109, `restore_shop_rewards`), in the same transaction as the status.
- * A shop suspended before 0056 has no suspension row: it is restored with nothing to move.
+ * A shop suspended before 0057 has no suspension row: it is restored with nothing to move.
  */
 // admin-scope: an audited action on the one shop named
 export async function restoreShop(

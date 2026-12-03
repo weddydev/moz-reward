@@ -7,7 +7,7 @@ import { audit } from "@/server/services/audit";
 import { transaction, withScope } from "./_base";
 
 /**
- * View as shop (P2-12 step C, plan §3). The rows live in `admin_view_sessions` (migration 0057): an admin
+ * View as shop (P2-12 step C, plan §3). The rows live in `admin_view_sessions` (migration 0058): an admin
  * owner/support reads, opens and ends only their own (RLS), the database sets the times and refuses a start from a
  * shop member or a foreign session (guard), and the session trigger ends a row when its auth session goes.
  * admin-scope: every query here is filtered to the caller's own rows; nothing reads another admin's views.
