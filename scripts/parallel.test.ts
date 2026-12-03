@@ -177,11 +177,19 @@ describe("[PX-01] PARALLEL.md parsing and edits", () => {
     expect(() => setKey(PARALLEL, "Nope", "x")).toThrow(/no "Nope:" line/);
   });
 
-  it("the committed PARALLEL.md parses: both lanes, the approved queues, off until switched on", () => {
+  // The queues are live data the human re-orders (PX-02 was queued on 3 Dec), so this checks their
+  // shape, never which items sit where (KI-200).
+  it("the committed PARALLEL.md parses: both lanes, well-formed queues, no item twice", () => {
     const s = parseParallel(readFileSync("progress/PARALLEL.md", "utf8"));
     expect(s.lanes.map((l) => l.developer)).toEqual(["talha.syed", "Badshah"]);
-    expect(s.queues.get("A")?.slice(0, 3)).toEqual(["PX-01", "P2-10", "P2-B close"]);
-    expect(s.queues.get("B")?.at(-1)).toBe("P3 close");
+    for (const lane of ["A", "B"]) {
+      const queue = s.queues.get(lane) ?? [];
+      expect(queue.length).toBeGreaterThan(0);
+      for (const raw of queue) {
+        const item = parseItem(raw);
+        if (item.kind === "process") expect(raw).toMatch(/^PX-\d{2}$/);
+      }
+    }
     const all = [...s.queues.values()].flat();
     expect(new Set(all).size).toBe(all.length); // no item in both queues
   });
