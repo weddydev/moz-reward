@@ -12,7 +12,7 @@ Done: PX-01
 | Lane | Developer | Match | IDs |
 |---|---|---|---|
 | A | talha.syed | talha | C-200–299, KI-200–299, H-60–79, T-20–29 |
-| B | Badshah | badshah | C-300–399, KI-300–399, H-80–99, T-30–39 |
+| B | Badshah | badeshah | C-300–399, KI-300–399, H-80–99, T-30–39 |
 
 ## Queues
 _In order (human-approved split, 3 Dec 2026). A lane takes its first unfinished item whose requirements are on main; else a later own item that is ready; else the other lane's last ready, unclaimed plain task (fallback). Closes, phase hardening, briefs and process items stay with their lane._
