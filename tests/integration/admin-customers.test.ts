@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { BLOCKED_SIGN_IN_MESSAGE } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
-import { type AdminScope, mintAdminScope } from "@/server/authz/scope";
+import { type AdminScope, mintAdminScope, mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { accountBlocks, auditLogs, sessions, users } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
@@ -20,6 +20,7 @@ import {
   makeCustomerProfile,
   makeMembership,
   makeShop,
+  makeStaff,
   makeUser,
   setCustomerPhone,
 } from "@/server/testing/factories";
@@ -442,5 +443,61 @@ describe("[P2-13] customer detail", () => {
       birthdayMonth: null,
     });
     expect(await readAdminCustomerDetail(owner, newId())).toBeNull();
+  });
+});
+
+describe("[P2-13] blocked and erased members in the shop lookups", () => {
+  async function shopWithMember() {
+    const shop = await makeShop();
+    const ownerUser = await makeUser();
+    await makeStaff(shop.id, ownerUser.id, "owner");
+    const staff = mintShopScope({ userId: ownerUser.id, shopId: shop.id, role: "owner" });
+    const c = await named(`Member ${token()}`);
+    await makeMembership(c.id, shop.id);
+    const [p] = await db().execute<{ member_id: string }>(
+      sql`SELECT member_id FROM customer_profiles WHERE user_id = ${c.id}`,
+    );
+    return { staff, c, memberId: String(p?.member_id) };
+  }
+
+  const byMemberId = (scope: ReturnType<typeof mintShopScope>, memberId: string) =>
+    transaction(scope, (tx) =>
+      withScope(
+        scope,
+        (d) =>
+          d.execute<{ user_id: string }>(
+            sql`SELECT user_id FROM public.shop_member_by_member_id(${memberId})`,
+          ),
+        tx,
+      ),
+    );
+  const cards = (scope: ReturnType<typeof mintShopScope>, userId: string) =>
+    transaction(scope, (tx) =>
+      withScope(
+        scope,
+        (d) =>
+          d.execute<{ user_id: string }>(
+            sql`SELECT user_id FROM public.shop_member_cards(${sql.param([userId])}::uuid[])`,
+          ),
+        tx,
+      ),
+    );
+
+  it("the member-ID / QR lookup finds no blocked member (no award or redeem can start); cards still show them", async () => {
+    const w = await shopWithMember();
+    expect([...(await byMemberId(w.staff, w.memberId))].map((r) => r.user_id)).toEqual([w.c.id]);
+    await blockCustomer(await admin("support"), { userId: w.c.id, reason: REASON, ip: IP });
+    expect([...(await byMemberId(w.staff, w.memberId))]).toEqual([]);
+    expect([...(await cards(w.staff, w.c.id))].map((r) => r.user_id)).toEqual([w.c.id]);
+  });
+
+  it("C-104: an erased member has no card and no lookup", async () => {
+    const w = await shopWithMember();
+    await db().update(users).set({ erasedAt: new Date() }).where(eq(users.id, w.c.id));
+    await db().execute(
+      sql`UPDATE customer_profiles SET erased_at = now() WHERE user_id = ${w.c.id}`,
+    );
+    expect([...(await cards(w.staff, w.c.id))]).toEqual([]);
+    expect([...(await byMemberId(w.staff, w.memberId))]).toEqual([]);
   });
 });
