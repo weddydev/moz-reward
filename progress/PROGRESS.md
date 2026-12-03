@@ -7,23 +7,23 @@ Baton: held by talha.syed since 2026-12-03 07:51 IST
 
 ## Handoff note
 _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
-- **Handed over by talha.syed (Mac, night run), 3 Dec 2026 ~07:40 IST (02:10 UTC). Baton free.** The night's results, decisions and questions: **`progress/NIGHT_REPORT.md`, read it first**.
-- **Finished: P2-09** (applications, activation, payments, invoices) landed on main as merge `4e424f7` (CI 46986488209 green on `e6c3a91`). New migrations 0053–0055: run `pnpm db:migrate`. No new env vars, no seed to run.
-- **Half-done: P2-10 step A** on **`wip/P2-10`** (its HEAD is the single commit on top of `e6c3a91`; pushed): `src/lib/plan-state.ts` (pure state machine, reminders, PRODUCT §15 matrix, `planAllows`), `plan-state.test.ts`, `daysBetween` in `src/lib/time.ts`. **Left in A:** write `docs/phases/P2-10-plan.md` and the DECISIONS entry "P2-10 plan" (the module header cites it, it does not exist yet), including CARRIED_LATER rows for restricted actions that don't exist until P3. Then B (daily 07:00 UK job, reminders 14/7/1, dedupe migration), C (`assertPlanAllows` on the server actions, one test per restricted action), D (dashboard banners, E2E journey 11, screenshots).
-- **Exact next step:** read main CI 47016990769 and wip CI 47016917749 (red → fix first); `git switch wip/P2-10 && git rebase origin/main`, push with `--force-with-lease`; finish step A.
-- **Tested:** P2-09: `gate:task` PASS on `e6c3a91` (unit 2822, int 2983, e2e 15/0), CI green on every job that ran, security re-review clean, invoice PDF rendered and read, activation and invoice mails read in Mailpit. `gate:task` was not run again at handoff: main's code is `e6c3a91`'s, only progress files differ. P2-10: unit tests 118/118, `pnpm check` + `sast` passed on the push.
-- **Not yet tested:** main CI 47016990769 and the staging deploy it triggers (first one with migrations 0053–0055); wip/P2-10 CI 47016917749; P2-10 has no integration or E2E tests yet.
+- **Checkpoint by talha.syed (Mac), 3 Dec 2026 ~09:30 IST. Baton held by talha.syed.** Night report reviewed with the human: all 4 night decisions kept; full 5-project E2E for the Overlay change stays at the P2-B close; no human tasks finished.
+- **In progress: P2-10** on **`wip/P2-10`, HEAD `d265a67`** (on top of main `6527045`; rebased this morning). Steps **A, B, C done**: plan `docs/phases/P2-10-plan.md` + DECISIONS 3 Dec "P2-10 plan" + CARRIED_LATER C-137..C-144; step B daily `plan-states` job 07:00 UK (migration **0056**: `plan_reminders` + `plans.expiry_set_on`; run `pnpm db:migrate`), reminders 14/7/1 once each, renewal queues `scheduled:plan-state-shop`; step C `assertPlanAllows` (`src/server/services/plan-guard.ts`, effective status) on staff invite/resend, every Settings save, shop photo uploads, loyalty programme, member notes, staff edit/role change, tag replacement; sign-in shop lookup now finds expiring/grace/restricted shops.
+- **Left: step D** — owner banner with dates from the effective status (`src/features/dashboard/overview.ts` `planBanner`, dashboard `page.tsx` uses stored `shop.status` today), Settings plan card (type + renewal date), restricted controls disabled with the reason, E2E journey 11 (test API needs a "shop plan" seed: dates relative to today), banner screenshots 320/1440 (expiring, grace, restricted) inspected; then `gate:task`, criteria walk, merge to main, tick.
+- **Exact next step:** check wip CI on `d265a67` (red → fix first), then step D.
+- **Tested:** `pnpm check` PASS (unit 2928); integration: plan-states 12/12, plan-guard 7/7, billing-walls 13/13, billing suites 51/51, touched suites (settings, staff, programme, customer actions, kit, uploads, shop details) 163/163. Wip CI 47022755703 on `785d40e` (steps A–B + J1 fix): all WebKit shards, check, perf, parity green; int + Chromium were still running at checkpoint. J1 iphone14 flake: spec-repeat 15/15 alone (47021566008 main, 47021559974 with fix), fix = 60 s budget (KI-10 note).
+- **Not yet tested:** CI on `d265a67` (step C); no E2E for P2-10 yet (step D); `gate:task` not run for P2-10.
 
 ## Status
 - **Phase:** **P2 in progress.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-B · Onboarding and billing** in progress (P2-B rows still in CARRIED_LATER: move them at its start). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-12-03, talha.syed (night handoff: P2-09 on main `4e424f7`; P2-10 step A half-done on `wip/P2-10`)
+- **Last updated:** 2026-12-03, talha.syed (checkpoint: P2-10 steps A–C on `wip/P2-10` `d265a67`; step D next)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
-- **P2-B:** P2-11 closed 2 Dec (email registry + budget); P2-08 closed 2 Dec (`/join`, applications, public outbox job). P2-09 closed 3 Dec (applications, activation, payments, invoices). **P2-10 in progress** on `wip/P2-10` (step A half-done, Handoff note), then the P2-B close.
+- **P2-B:** P2-11 closed 2 Dec (email registry + budget); P2-08 closed 2 Dec (`/join`, applications, public outbox job). P2-09 closed 3 Dec (applications, activation, payments, invoices). **P2-10 in progress** on `wip/P2-10` (steps A–C done, D left; Handoff note), then the P2-B close.
 - **P2-A closed 2 Dec** (P2-01..P2-07; close: reviews, staging smoke, QA, design review, code review M1 + M2 fixed).
 - **P1-D:** P1-14 closed 26 Nov (member QR, offline card); P1-15 closed 27 Nov (celebrations; C-86 fixed); P1-16 closed 27 Nov (rewards ready lists, redeem codes as HMAC, staff confirm on Requests, guessing budget, reward validity); P1-17 closed 27 Nov (nightly integrity reconciliation, admin trigger). **P1-D closed 27 Nov.** **P1-18 closed fast 27 Nov** (human).
 - **P1-C:** closed 26 Nov (P1-10..P1-13, P1-19, the close; C-95 SSE through Cloudflare + Caddy verified on staging).
@@ -32,7 +32,7 @@ _Overwritten by `/handoff` or `/checkpoint`. The next session reads this first._
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Read main CI 47016990769 and its staging deploy; rebase `wip/P2-10` onto main; finish P2-10 step A (Handoff note), then B–D.
+1. P2-10 step D (banners, plan card, journey 11, screenshots), `gate:task`, merge, tick (Handoff note).
 2. P2-B close (batch: C-136, the dashboard flake in FOLLOWUPS, full 5-project E2E for the Overlay change). H-58 (WSL trust step) on the WSL laptop.
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
@@ -59,6 +59,7 @@ In **`progress/MAP.md`** (read when you need to locate code; add new important p
 
 ## Last verified (3 Dec 2026)
 _Latest evidence only (≤ 5 lines); older lines move to SESSION_LOG._
+- 3 Dec: main CI 47016990769 green on `4e424f7` (P2-09); staging Deploy 47020485366 of `6527045` success (migrations 0053–0055 on staging).
 - 3 Dec: P2-09 CI 46986488209 green on `e6c3a91` (every job that ran; image build skipped on wip); `gate:task` PASS (unit 2822, int 2983, e2e 15/0); landed as `4e424f7`.
 - 3 Dec: main CI 46955920820 green on `6c41197` (deploy-resolve + night-mode landed); staging Deploy 46959439877 success via the workflow_run fix (KI-138 verified), health/live 200.
 

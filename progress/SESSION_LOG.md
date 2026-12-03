@@ -1534,3 +1534,9 @@ Moved from PROGRESS "Last verified":
 - P2-08: CI 46908721022 on `6cd7355` green on every job (perf job re-run on a fresh runner: C-106/KI-48); registration E2E 6/6 webkit + desktop1440 (host), unit 11/11, int 17/17, authz 29/29 + jobs 23/23.
 - `/join` Lighthouse mobile: LCP 1.21 s, CLS 0, JS 164.4 KB gzip (≤ 170), score 100. Screenshots 320/390/1440 (empty, filled, errors, received, already) inspected.
 - join.spec J1 iphone14 flake: spec-repeat ×10 green on branch (46908720964) and main (46908727877).
+
+## 2026-12-03 09:30 IST — P2-B — checkpoint: P2-10 steps A–C on `wip/P2-10`
+Done: night report reviewed (decisions kept); step A plan + DECISIONS + C-137..C-144; step B plan job + 0056 + renewal job; step C `assertPlanAllows` on every restricted action wired so far.
+Tests: `pnpm check` PASS (unit 2928); int plan-states 12, plan-guard 7, billing-walls 13, billing 51, touched suites 163, all green.
+CI: main 47016990769 green, staging Deploy 47020485366 success; wip 47016917749 red on J1 iphone14 (KI-10 flake, spec-repeat 15/15 ×2, fixed with 60 s); wip 47022755703 WebKit green.
+Left off: step D (banners, plan card, journey 11, screenshots), then gate:task.
