@@ -1604,3 +1604,9 @@ Done: `0df82d1`: `tests/integration/view-as.test.ts` (23); authz harness viewing
 Tests: `pnpm check` PASS (unit 2979); view-as 23/23; authz 2313/2314 → billing fix → billing/routes/jobs/self 1086/1086; pre-push check + SAST passed.
 CI: 47075737883 on `526ec35` red only in setup-node (KI-300, runner hiccup); 47096074162 on `0df82d1` running.
 Left off: step D UI (plan §4).
+
+## 2026-12-03 (12:25 UTC) — lane B — checkpoint: P2-12 step D (admin shops UI) on `wip/P2-12` `b84afa3`
+- Built /admin/shops list + /admin/shops/[id] detail, suspend/restore/close (step-up) actions and dialogs, View as button; view-as page lock = disabled fieldset + no prefetch.
+- Evidence: pnpm check PASS; authz admin-shops+routes 1020/1020; integration step D 5/5, view-as+shop-kit 40/40; E2E admin-shops chromium 2/2 (prod build); screenshots 320/1440 inspected.
+- E2E sweep found the Kit page failing in a view (`readKitShop` needed membership) → fixed with `app_viewas_shop_id()`; KI-301 (React #441 only sometimes in the console).
+- Next: CI 47105089163 on b84afa3, then step E credit notes (plan §5, C-133).
