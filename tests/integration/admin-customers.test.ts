@@ -1,0 +1,243 @@
+import { and, eq, sql } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { BLOCKED_SIGN_IN_MESSAGE } from "@/lib/customer-admin";
+import { newId } from "@/lib/id";
+import { getAuth } from "@/server/auth/auth";
+import { type AdminScope, mintAdminScope } from "@/server/authz/scope";
+import { testOwnerDb as db } from "@/server/db/client";
+import { accountBlocks, auditLogs, sessions, users } from "@/server/db/schema";
+import { AppError } from "@/server/errors";
+import { transaction, withScope } from "@/server/repos/_base";
+import { blockCustomer, unblockCustomer } from "@/server/services/admin-customers";
+import { makeAdmin, makeCustomerProfile, makeUser } from "@/server/testing/factories";
+
+/**
+ * P2-13 step B (PRODUCT §16; plan docs/phases/P2-13-plan.md §3; drizzle/0063): blocking a customer account ends its
+ * sessions and refuses every new one; the reason stays out of the audit row; only admin owner/support, through the
+ * definers, never on an admin account.
+ */
+const DENIED = "42501";
+const IP = "203.0.113.7";
+const REASON = "Repeated abuse reported by three shops.";
+
+async function pgCode(run: () => Promise<unknown>): Promise<string | undefined> {
+  try {
+    await run();
+  } catch (err) {
+    const e = err as { code?: string; cause?: { code?: string } };
+    return e.cause?.code ?? e.code;
+  }
+  return undefined;
+}
+
+async function appError(run: () => Promise<unknown>): Promise<AppError> {
+  try {
+    await run();
+  } catch (err) {
+    if (err instanceof AppError) return err;
+    throw err;
+  }
+  throw new Error("expected an AppError");
+}
+
+async function admin(role: AdminScope["role"]): Promise<AdminScope> {
+  const user = await makeUser();
+  await makeAdmin(user.id, role);
+  return mintAdminScope({ userId: user.id, role });
+}
+
+async function customer() {
+  const user = await makeUser({ password: null });
+  await makeCustomerProfile(user.id);
+  return user;
+}
+
+async function addSession(userId: string): Promise<void> {
+  await db()
+    .insert(sessions)
+    .values({
+      id: newId(),
+      userId,
+      token: newId(),
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+}
+
+const sessionCount = async (userId: string): Promise<number> =>
+  (await db().select().from(sessions).where(eq(sessions.userId, userId))).length;
+
+type TestHelpers = { login(o: { userId: string }): Promise<{ token: string }> };
+const helpers = async (): Promise<TestHelpers> =>
+  ((await getAuth().$context) as unknown as { test: TestHelpers }).test;
+
+describe("[P2-13] block and unblock a customer account", () => {
+  it("ends every session, refuses a new one with the support message, and unblocking lets them back in", async () => {
+    const support = await admin("support");
+    const c = await customer();
+    await addSession(c.id);
+    await addSession(c.id);
+
+    await blockCustomer(support, { userId: c.id, reason: `  ${REASON}  `, ip: IP });
+
+    expect(await sessionCount(c.id)).toBe(0);
+    const [u] = await db().select().from(users).where(eq(users.id, c.id));
+    expect(u?.blockedAt).toBeInstanceOf(Date);
+    const [block] = await db().select().from(accountBlocks).where(eq(accountBlocks.userId, c.id));
+    expect(block).toMatchObject({ blockedBy: support.userId, reason: REASON, unblockedAt: null });
+
+    await expect((await helpers()).login({ userId: c.id })).rejects.toThrow(
+      BLOCKED_SIGN_IN_MESSAGE,
+    );
+    expect(await sessionCount(c.id)).toBe(0);
+
+    const owner = await admin("owner");
+    await unblockCustomer(owner, { userId: c.id, reason: "Appeal accepted after review.", ip: IP });
+    const [after] = await db().select().from(accountBlocks).where(eq(accountBlocks.userId, c.id));
+    expect(after).toMatchObject({
+      unblockedBy: owner.userId,
+      unblockReason: "Appeal accepted after review.",
+    });
+    expect((await (await helpers()).login({ userId: c.id })).token).toEqual(
+      expect.stringMatching(/.+/),
+    );
+  });
+
+  it("audits both actions without the reason (it stays where erasure can remove it)", async () => {
+    const support = await admin("support");
+    const c = await customer();
+    await blockCustomer(support, { userId: c.id, reason: REASON, ip: IP });
+    await unblockCustomer(support, {
+      userId: c.id,
+      reason: "Appeal accepted after review.",
+      ip: IP,
+    });
+    const rows = await db()
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.entity, "user"), eq(auditLogs.entityId, c.id)))
+      .orderBy(auditLogs.at);
+    expect(rows.map((r) => r.action)).toEqual(["customer.block", "customer.unblock"]);
+    expect(Object.keys(rows[0]?.meta ?? {}).sort()).toEqual(["blockId", "reasonLength"]);
+    expect(rows[0]?.meta.reasonLength).toBe(REASON.length);
+    expect(JSON.stringify(rows.map((r) => r.meta))).not.toContain("abuse");
+    expect(JSON.stringify(rows.map((r) => r.meta))).not.toContain("Appeal");
+  });
+
+  it("refuses a second block, an unblock of an open account, an admin account and a missing one", async () => {
+    const support = await admin("support");
+    const c = await customer();
+    await blockCustomer(support, { userId: c.id, reason: REASON, ip: IP });
+    expect(
+      (await appError(() => blockCustomer(support, { userId: c.id, reason: REASON, ip: IP }))).code,
+    ).toBe("CONFLICT");
+
+    const open = await customer();
+    expect(
+      (await appError(() => unblockCustomer(support, { userId: open.id, reason: REASON, ip: IP })))
+        .code,
+    ).toBe("CONFLICT");
+
+    const other = await admin("moderator");
+    expect(
+      (
+        await appError(() =>
+          blockCustomer(support, { userId: other.userId, reason: REASON, ip: IP }),
+        )
+      ).code,
+    ).toBe("CONFLICT");
+    expect(
+      (
+        await appError(() =>
+          blockCustomer(support, { userId: support.userId, reason: REASON, ip: IP }),
+        )
+      ).code,
+    ).toBe("CONFLICT");
+
+    expect(
+      (await appError(() => blockCustomer(support, { userId: newId(), reason: REASON, ip: IP })))
+        .code,
+    ).toBe("NOT_FOUND");
+  });
+
+  it("refuses an erased account and a reason outside 10–500 characters", async () => {
+    const support = await admin("owner");
+    const c = await customer();
+    await db().update(users).set({ erasedAt: new Date() }).where(eq(users.id, c.id));
+    expect(
+      (await appError(() => blockCustomer(support, { userId: c.id, reason: REASON, ip: IP }))).code,
+    ).toBe("CONFLICT");
+    await expect((await helpers()).login({ userId: c.id })).rejects.toThrow(
+      BLOCKED_SIGN_IN_MESSAGE,
+    );
+
+    const d = await customer();
+    expect(
+      (await appError(() => blockCustomer(support, { userId: d.id, reason: "too short", ip: IP })))
+        .code,
+    ).toBe("VALIDATION");
+    expect(
+      (
+        await appError(() =>
+          blockCustomer(support, { userId: d.id, reason: "x".repeat(501), ip: IP }),
+        )
+      ).code,
+    ).toBe("VALIDATION");
+  });
+
+  it("refuses moderator and finance in the service and in the definer", async () => {
+    const c = await customer();
+    for (const role of ["moderator", "finance"] as const) {
+      const scope = await admin(role);
+      expect(
+        (await appError(() => blockCustomer(scope, { userId: c.id, reason: REASON, ip: IP }))).code,
+      ).toBe("FORBIDDEN");
+      expect(
+        await pgCode(() =>
+          transaction(scope, (tx) =>
+            withScope(
+              scope,
+              (d) =>
+                d.execute(
+                  sql`SELECT public.admin_block_user(${newId()}::uuid, ${c.id}::uuid, ${REASON})`,
+                ),
+              tx,
+            ),
+          ),
+        ),
+      ).toBe(DENIED);
+    }
+  });
+
+  it("gives the web role no direct write on account_blocks or users.blocked_at", async () => {
+    const support = await admin("support");
+    const c = await customer();
+    expect(
+      await pgCode(() =>
+        transaction(support, (tx) =>
+          withScope(
+            support,
+            (d) =>
+              d.insert(accountBlocks).values({
+                id: newId(),
+                userId: c.id,
+                blockedBy: support.userId,
+                reason: REASON,
+              }),
+            tx,
+          ),
+        ),
+      ),
+    ).toBe(DENIED);
+    expect(
+      await pgCode(() =>
+        transaction(support, (tx) =>
+          withScope(
+            support,
+            (d) => d.update(users).set({ blockedAt: new Date() }).where(eq(users.id, c.id)),
+            tx,
+          ),
+        ),
+      ),
+    ).toBe(DENIED);
+  });
+});

@@ -68,7 +68,8 @@ SELECT pg_temp.backup_check('definer-functions',
          -- moz_rls owns the helpers; moz_partitions owns only the notifications partition function (P1-10);
          -- moz_forfeit only the rejoin forfeit (P1-13); moz_rls_phone only the phone search and reveal (P2-03);
          -- moz_invite only the staff team definers (P2-04); moz_reward_pause only the C-109 reward restore and
-         -- moz_viewas_end only the view-as sign-out cleanup (P2-12).
+         -- moz_viewas_end only the view-as sign-out cleanup (P2-12); moz_account_block only the admin block and
+         -- unblock (P2-13).
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
            OR (pg_get_userbyid(proowner) = 'moz_partitions' AND proname = 'ensure_notifications_partitions')
            OR (pg_get_userbyid(proowner) = 'moz_forfeit' AND proname = 'forfeit_own_left_progress')
@@ -80,7 +81,9 @@ SELECT pg_temp.backup_check('definer-functions',
                                'shop_staff_cascading'))
            OR (pg_get_userbyid(proowner) = 'moz_reward_pause' AND proname = 'restore_shop_rewards')
            OR (pg_get_userbyid(proowner) = 'moz_viewas_end'
-               AND proname = 'admin_view_sessions_end_on_signout'))) = 0,
+               AND proname = 'admin_view_sessions_end_on_signout')
+           OR (pg_get_userbyid(proowner) = 'moz_account_block'
+               AND proname IN ('admin_block_user', 'admin_unblock_user'))) = 0,
          count(*) || ' SECURITY DEFINER functions, owners: ' || string_agg(DISTINCT pg_get_userbyid(proowner), ', '))
   FROM pg_proc
  WHERE pronamespace = 'public'::regnamespace AND prosecdef;
