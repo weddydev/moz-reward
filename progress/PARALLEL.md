@@ -3,10 +3,10 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: P3 brief by talha.syed since 2026-12-04 00:13
+Landing: free
 Main: green
 Staging: open
-Done: PX-01, PX-02
+Done: PX-01, PX-02, P3 brief
 
 ## Lanes
 | Lane | Developer | Match | IDs |
@@ -24,7 +24,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P3-01, P3-02, P3
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
 | P2-14 | A | wip/P2-14 | 2026-12-03 22:27 | src/features/admin/qr-nfc/ src/app/(admin)/(pages)/admin/qr-nfc/ src/server/services/admin-tags.ts src/server/repos/nfc-tags.ts src/server/jobs/tag-batch* nfc_tags tag batches sheets |
-| P3 brief | A | wip/P3-brief | 2026-12-04 00:04 | docs/phases/P3.md |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
