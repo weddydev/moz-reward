@@ -12,8 +12,8 @@ import {
   readInvoiceForMail,
   readOwnerInviteForMail,
   readOwnerInvitePlan,
-  reissueOwnerInvite,
 } from "@/server/repos/billing";
+import { reissueOwnerInvite } from "@/server/repos/owner-invites";
 import { newInviteToken } from "@/server/security/invite-token";
 import { audit } from "@/server/services/audit";
 

@@ -1,7 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
-import { mainRewardOf, type ProgrammeRules } from "@/lib/loyalty/programme";
 import type { ApplicationPayload } from "@/lib/registration-fields";
 import { LONDON_TZ } from "@/lib/time";
 import type { AdminScope, ShopScope, SystemScope } from "@/server/authz/scope";
@@ -14,7 +13,6 @@ import {
   invoices,
   type InvoiceSupplier,
   invoiceSettings,
-  loyaltyPrograms,
   type PaymentKind,
   type PaymentMethod,
   payments,
@@ -276,61 +274,6 @@ export async function emailIsAdmin(
     tx,
   );
   return Boolean(row);
-}
-
-/**
- * The new shop's first loyalty programme (version 1, a template's rules), by the activating admin (H1 policy
- * loyalty_programs_admin_activate). admin-scope: an audited activation write of the new shop's own row.
- */
-export async function insertFirstProgramme(
-  scope: AdminScope,
-  tx: Transaction,
-  v: { shopId: string; rules: ProgrammeRules },
-): Promise<void> {
-  await withScope(
-    scope,
-    (db) =>
-      db.insert(loyaltyPrograms).values({
-        shopId: v.shopId,
-        version: 1,
-        earnMode: v.rules.earnMode,
-        earnRate: v.rules.earnRate,
-        ingotSize: v.rules.ingotSize,
-        mainReward: mainRewardOf(v.rules.mainReward),
-        milestones: v.rules.milestones,
-        streak: v.rules.streak,
-        tiers: v.rules.tiers,
-        expiryMonths: v.rules.expiryMonths,
-        rewardValidDays: v.rules.rewardValidDays,
-        activeFrom: sql`now()`,
-        rewardsFrom: sql`now()`,
-        createdBy: scope.userId,
-      }),
-    tx,
-  );
-}
-
-/** The owner invite (token hash only; the mail job mints the token it sends). admin-scope: activation write. */
-export async function insertOwnerInvite(
-  scope: AdminScope,
-  tx: Transaction,
-  v: { id: string; shopId: string; email: string; tokenHash: string },
-): Promise<void> {
-  await withScope(
-    scope,
-    (db) =>
-      db.insert(staffInvites).values({
-        id: v.id,
-        shopId: v.shopId,
-        email: v.email,
-        role: "owner",
-        perAwardLimit: null,
-        tokenHash: v.tokenHash,
-        expiresAt: sql`now() + interval '7 days'`,
-        invitedBy: scope.userId,
-      }),
-    tx,
-  );
 }
 
 /** admin-scope: the activation's plan row for the new shop (H1 policy). */
@@ -605,46 +548,6 @@ export async function readActivatedShop(
         .from(shops)
         .leftJoin(plans, eq(plans.shopId, shops.id))
         .where(eq(shops.id, shopId as ShopId))
-        .limit(1),
-    tx,
-  );
-  return row ?? null;
-}
-
-export type OpenOwnerInvite = { id: string; email: string; expiresAt: Date; sendCount: number };
-
-/**
- * The shop's open owner invite while the shop has no active owner: the one an admin owner/support may re-send (M5),
- * else null. The re-send itself still goes through `staff_invites_admin_reissue` in the `email:shop-activated` job.
- * admin-scope: the one shop named by the application being viewed or re-sent, inside the caller's audited read/write.
- */
-export async function readOpenOwnerInvite(
-  scope: AdminScope,
-  tx: Transaction,
-  shopId: string,
-): Promise<OpenOwnerInvite | null> {
-  const [row] = await withScope(
-    scope,
-    (db) =>
-      db
-        .select({
-          id: staffInvites.id,
-          email: staffInvites.email,
-          expiresAt: staffInvites.expiresAt,
-          sendCount: staffInvites.sendCount,
-        })
-        .from(staffInvites)
-        .where(
-          and(
-            eq(staffInvites.shopId, shopId as ShopId),
-            eq(staffInvites.role, "owner"),
-            sql`${staffInvites.acceptedAt} IS NULL`,
-            sql`${staffInvites.revokedAt} IS NULL`,
-            sql`NOT EXISTS (SELECT 1 FROM ${shopStaff} s WHERE s.shop_id = ${staffInvites.shopId}
-                              AND s.role = 'owner' AND s.active)`,
-          ),
-        )
-        .orderBy(desc(staffInvites.createdAt))
         .limit(1),
     tx,
   );
@@ -959,43 +862,4 @@ export async function readOwnerInvitePlan(
   );
   const [row] = [...rows];
   return row ? { plan: row.plan_type, expiresOn: row.expires_on } : null;
-}
-
-/**
- * Re-issues an open owner invite with a fresh token hash (the 0042 guard allows exactly this: new token, 7 days
- * again, one more send, enrolment forgotten). RLS `staff_invites_admin_reissue`: admin owner/support, or finance
- * for an invite it issued, while the shop has no active owner. Null = closed, gone or not this admin's to re-send.
- */
-// admin-scope: an audited re-send of one owner invite (the activation mail job), not a cross-shop read.
-export async function reissueOwnerInvite(
-  scope: AdminScope,
-  tx: Transaction,
-  inviteId: string,
-  tokenHash: string,
-): Promise<{ id: string; sendCount: number } | null> {
-  const [row] = await withScope(
-    scope,
-    (db) =>
-      db
-        .update(staffInvites)
-        .set({
-          tokenHash,
-          expiresAt: sql`now() + interval '7 days'`,
-          sendCount: sql`${staffInvites.sendCount} + 1`,
-          enrolledUserId: null,
-          enrolledSessionId: null,
-          enrolledAt: null,
-        })
-        .where(
-          and(
-            eq(staffInvites.id, inviteId),
-            eq(staffInvites.role, "owner"),
-            sql`${staffInvites.acceptedAt} IS NULL`,
-            sql`${staffInvites.revokedAt} IS NULL`,
-          ),
-        )
-        .returning({ id: staffInvites.id, sendCount: staffInvites.sendCount }),
-    tx,
-  );
-  return row ?? null;
 }

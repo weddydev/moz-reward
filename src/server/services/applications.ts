@@ -31,19 +31,21 @@ import {
   countApplications,
   emailIsAdmin,
   insertApplicationNote,
-  insertFirstProgramme,
-  insertOwnerInvite,
   insertPayment,
   insertPlan,
   listApplicationNotes,
   listApplications,
   readActivatedShop,
-  type OpenOwnerInvite,
   readApplication,
-  readOpenOwnerInvite,
   rejectPendingApplication,
 } from "@/server/repos/billing";
+import { insertFirstProgramme } from "@/server/repos/loyalty";
 import { normaliseTagUid, registerNfcTag } from "@/server/repos/nfc-tags";
+import {
+  insertOwnerInvite,
+  type OpenOwnerInvite,
+  readOpenOwnerInvite,
+} from "@/server/repos/owner-invites";
 import { createShop } from "@/server/repos/shops";
 import { newInviteToken } from "@/server/security/invite-token";
 import { audit } from "./audit";

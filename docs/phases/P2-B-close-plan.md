@@ -16,7 +16,7 @@ commit. Duplicates are merged (security M1 = code L6).
 - [x] **SR-M2** email subjects: `application-received` / `application-rejected` static subjects; refuse URL-like text in the `/join` name fields; DECISIONS exception for owner/admin-set shop names in other subjects; test that those two subjects carry no props
 - [x] **CR-M1** admin client actions catch offline/5xx and show `networkErrorMessage()` (PlansBoard in `9b3b0f4`; ApplicationReview ×3, InvoiceSettingsCard, ApplicationNotes, ResendOwnerInvite + `network-errors.test.tsx`, red→green)
 - [x] **CR-M2** postcode + pin checks before the per-email limiter; test: 3 postcode refusals then a valid submit → received
-- [ ] **CR-M3** `insertFirstProgramme` → loyalty repo, owner-invite insert/reissue → staff repo (caller's `tx`)
+- [x] **CR-M3** `insertFirstProgramme` → `repos/loyalty.ts`; owner-invite insert/read-open/reissue → new staff-family `repos/owner-invites.ts` (staff.ts is 663 lines and lane B edits its import line), all in the caller's `tx`
 - [ ] **CR-M4** split files over ~300 lines: repos/billing.ts, ApplicationReview.tsx, JoinForm.tsx, PlansBoard.tsx, services/applications.ts
 - [ ] **CR-M5** `deploy.yml` dispatched-deploy CI lookup by `head_sha` (paginate), not the newest 100 runs; KI-138 note (lock `.github/workflows/`)
 - [ ] **DR-M1** locked controls look disabled under `fieldset[data-plan-locked]` (IconButton, Chip, Checkbox), not under the hydration lock; unit test
