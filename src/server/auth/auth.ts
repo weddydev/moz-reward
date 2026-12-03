@@ -6,6 +6,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { deleteSessionCookie, setSessionCookie } from "better-auth/cookies";
 import { nextCookies } from "better-auth/next-js";
 import { magicLink, testUtils, twoFactor } from "better-auth/plugins";
+import { BLOCKED_SIGN_IN_MESSAGE } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
 import { confirmPageUrl } from "@/lib/sign-in-link";
 import { TURNSTILE_HEADER } from "@/lib/turnstile";
@@ -18,6 +19,7 @@ import { log } from "@/server/log";
 import { activeShopCookie } from "@/server/portal/active-shop";
 import { clientIp } from "@/server/security/request";
 import { recordAudit } from "@/server/services/audit";
+import { accountSignInBlock } from "./account-state";
 import {
   ADMIN_IP_DENIED_REASON,
   adminIpDenied,
@@ -209,6 +211,10 @@ function createAuth() {
       session: {
         create: {
           before: async (session, ctx) => {
+            // P2-13: a blocked or erased account gets no session at all (plan §3).
+            if (await accountSignInBlock(session.userId)) {
+              throw new APIError("FORBIDDEN", { message: BLOCKED_SIGN_IN_MESSAGE });
+            }
             // Staff/admins: password + second factor only. Email links, Google and anything else are refused
             // even if a link was issued before the account became staff (audit security #1).
             if (

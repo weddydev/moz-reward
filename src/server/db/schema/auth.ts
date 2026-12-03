@@ -25,6 +25,13 @@ export const users = pgTable(
     emailVerified: boolean().default(false).notNull(),
     image: text(),
     twoFactorEnabled: boolean().default(false).notNull(),
+    /**
+     * P2-13: set while an admin block is open (`account_blocks` holds who, when and why). A blocked or erased
+     * account gets no session (auth.ts `session.create.before`) and the shop member lookups don't return it.
+     */
+    blockedAt: tz(),
+    /** P2-13: when the account was erased (anonymised, kept for the pseudonymous ledger; never signs in again). */
+    erasedAt: tz(),
     ...timestamps(),
   },
   // Case-insensitive uniqueness in the DB (ENGINEERING §6): Better Auth lowercases, raw inserts might not,

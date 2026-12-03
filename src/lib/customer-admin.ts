@@ -6,6 +6,10 @@ import { normaliseMemberId } from "@/lib/codes";
  * these say what is allowed and give the message; they never decide alone.
  */
 
+/** What a blocked (or erased) account sees when it tries to sign in: no session is created (plan §3). */
+export const BLOCKED_SIGN_IN_MESSAGE =
+  "This account is blocked. Contact Moz Rewards support for help.";
+
 /** Longest email we accept anywhere (RFC 5321 path limit). */
 const MAX_EMAIL = 254;
 const NAME_MIN = 2;
@@ -21,7 +25,8 @@ export type CustomerSearch =
 
 /**
  * What the admin typed in the one Customers search box. Phone numbers are only recognised here (the server parses
- * them and looks them up by blind index); the query itself is never logged or audited, only its kind.
+ * them and looks them up by blind index); the query itself is never logged or audited (its kind, the result count
+ * and the returned user ids are).
  */
 export function customerSearchKind(input: string): CustomerSearch {
   const text = input.trim();

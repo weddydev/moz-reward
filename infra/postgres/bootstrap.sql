@@ -69,6 +69,12 @@ SELECT 'CREATE ROLE moz_viewas_end' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE
 ALTER ROLE moz_viewas_end WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_viewas_end TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the admin block / unblock definers (drizzle/0063, P2-13): an admin owner/support blocks a customer
+-- account and its sessions go in the same transaction. NOLOGIN; only the block columns, account_blocks and sessions.
+SELECT 'CREATE ROLE moz_account_block' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_account_block') \gexec
+ALTER ROLE moz_account_block WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_account_block TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)
