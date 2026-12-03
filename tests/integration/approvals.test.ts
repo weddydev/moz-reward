@@ -20,13 +20,14 @@ import {
   users,
 } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
-import { transaction } from "@/server/repos/_base";
+import { transaction, withScope } from "@/server/repos/_base";
 import {
   ALREADY_DECIDED,
   ALREADY_REVERSED,
   AMOUNT_REQUIRED,
   approveRequest,
   MEMBER_LEFT,
+  MEMBER_UNAVAILABLE,
   NO_GOLD,
   NOT_ON_TEAM,
   OWNER_ONLY,
@@ -559,6 +560,72 @@ describe("[P1-12] engine wiring", () => {
     const r = await request(w.member);
     await approve(w.staff, { requestId: r.id });
     expect((await membershipRow(w.member.id)).tier).toBe("gold");
+  });
+});
+
+describe("[P2-13] a blocked or erased member's open requests", () => {
+  const refused = { code: "CONFLICT", message: MEMBER_UNAVAILABLE };
+
+  it("[P2-13] an award waiting for the owner can't be approved once the member is blocked; it can after the unblock", async () => {
+    const pound = await world({ earnMode: "per_pound", earnRate: 10 });
+    const big = await request(pound.member);
+    // £25 = 250 gold > the staff member's 200: it waits for the owner (routed before the block).
+    expect(await approve(pound.staff, { requestId: big.id, amountPence: 2_500 })).toMatchObject({
+      outcome: "awaiting_owner",
+    });
+    await db()
+      .update(users)
+      .set({ blockedAt: new Date() })
+      .where(eq(users.id, pound.member.userId));
+    expect(await failure(() => approveAsOwner(pound.owner, { requestId: big.id }))).toEqual(
+      refused,
+    );
+    expect(await failure(() => approve(pound.owner, { requestId: big.id }))).toEqual(refused);
+    expect((await requestRow(big.id)).status).toBe("awaiting_owner");
+    expect(await ledgerOf(pound.member.id)).toEqual([]);
+
+    await db().update(users).set({ blockedAt: null }).where(eq(users.id, pound.member.userId));
+    expect(await approveAsOwner(pound.owner, { requestId: big.id })).toMatchObject({
+      outcome: "approved",
+    });
+  });
+
+  it("[P2-13] staff and owner can't approve a blocked member's pending request; rejecting it still clears the queue", async () => {
+    const r = await request(w.member);
+    await db().update(users).set({ blockedAt: new Date() }).where(eq(users.id, w.member.userId));
+    expect(await failure(() => approve(w.staff, { requestId: r.id }))).toEqual(refused);
+    expect(await failure(() => approve(w.owner, { requestId: r.id }))).toEqual(refused);
+    expect((await requestRow(r.id)).status).toBe("pending");
+    expect(await ledgerOf(w.member.id)).toEqual([]);
+    await reject(w.staff, { requestId: r.id, reason: "not_recognised" });
+    expect((await requestRow(r.id)).status).toBe("rejected");
+  });
+
+  it("[P2-13] an erased member's request can't be approved", async () => {
+    const r = await request(w.member);
+    await db().update(users).set({ erasedAt: new Date() }).where(eq(users.id, w.member.userId));
+    expect(await failure(() => approve(w.staff, { requestId: r.id }))).toEqual(refused);
+    expect((await requestRow(r.id)).status).toBe("pending");
+  });
+
+  it("[P2-13] the account-state check answers only for a member of the caller's shop", async () => {
+    const other = await world();
+    const ask = (scope: ShopScope, userId: string) =>
+      transaction(scope, async (tx) => {
+        const rows = await withScope(
+          scope,
+          (d) =>
+            d.execute<{ ok: boolean }>(
+              sql`SELECT public.shop_member_account_open(${userId}::uuid) AS ok`,
+            ),
+          tx,
+        );
+        return [...rows][0]?.ok;
+      });
+    expect(await ask(w.staff, w.member.userId)).toBe(true);
+    expect(await ask(w.staff, other.member.userId)).toBe(false);
+    await db().update(users).set({ blockedAt: new Date() }).where(eq(users.id, w.member.userId));
+    expect(await ask(w.staff, w.member.userId)).toBe(false);
   });
 });
 

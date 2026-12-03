@@ -1,5 +1,6 @@
 import "server-only";
-import { and, desc, eq, gt, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { RECOVERY_HOLD_MS } from "@/lib/customer-admin";
 import type { AdminScope, CustomerScope, PublicScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { type AccountRecovery, accountRecoveries, adminMembers, users } from "@/server/db/schema";
@@ -258,7 +259,25 @@ export async function setCancelTokenHash(
   return rows.length > 0;
 }
 
-/** Approved requests whose hold has ended, oldest first. */
+/**
+ * Stamps the old-address notice as sent (the database's now()) on an approved request; false when it isn't approved.
+ * Completion waits for this stamp and 72 h after it (0067).
+ */
+export async function markRecoveryNoticeSent(scope: SystemScope, id: string): Promise<boolean> {
+  const rows = await withScope(scope, (q) =>
+    q
+      .update(accountRecoveries)
+      .set({ noticeSentAt: sql`now()` })
+      .where(and(eq(accountRecoveries.id, id), eq(accountRecoveries.status, "approved")))
+      .returning({ id: accountRecoveries.id }),
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Approved requests whose hold has ended, oldest first: 72 h after the approval and after the old-address notice
+ * (a request whose notice never went is due, and fails as `notice_unsent`).
+ */
 export async function dueRecoveries(
   scope: SystemScope,
   now: Date,
@@ -268,7 +287,16 @@ export async function dueRecoveries(
     q
       .select({ id: accountRecoveries.id })
       .from(accountRecoveries)
-      .where(and(eq(accountRecoveries.status, "approved"), lte(accountRecoveries.holdUntil, now)))
+      .where(
+        and(
+          eq(accountRecoveries.status, "approved"),
+          lte(accountRecoveries.holdUntil, now),
+          or(
+            isNull(accountRecoveries.noticeSentAt),
+            lte(accountRecoveries.noticeSentAt, new Date(now.getTime() - RECOVERY_HOLD_MS)),
+          ),
+        ),
+      )
       .orderBy(accountRecoveries.holdUntil)
       .limit(limit),
   );

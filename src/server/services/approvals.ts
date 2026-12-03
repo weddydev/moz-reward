@@ -31,6 +31,7 @@ import {
   type LedgerRow,
   lockTeamMembership,
   lockTeamRequest,
+  memberAccountOpen,
   nextReceiptNumber,
   type NewReward,
   readAwardCap,
@@ -68,6 +69,8 @@ export const REQUEST_EXPIRED =
 export const SELF_AWARD = "You can't award gold to your own account. Ask another team member.";
 export const MEMBER_LEFT =
   "This customer has left the shop, so their gold is frozen and can't change.";
+export const MEMBER_UNAVAILABLE =
+  "This customer's account can't receive gold right now. Reject the request instead.";
 export const NOT_ON_TEAM = "You're no longer on this shop's team.";
 export const OWNER_ONLY = "This award is waiting for the owner's approval.";
 export const AMOUNT_REQUIRED = "Enter the amount spent. This shop gives gold per £1.";
@@ -246,6 +249,9 @@ async function decide(
   const { request, membership, team, now } = locked;
   // P2-10/C-144: a suspended or closed shop awards nothing (approve, owner approve and scan awards all land here).
   await assertPlanAllows(scope, tx, "approve", now);
+  // P2-13 (security review M3): nor does a blocked or erased member, even for a request made before the block.
+  if (!(await memberAccountOpen(scope, membership.userId, tx)))
+    throw new AppError("CONFLICT", MEMBER_UNAVAILABLE);
   const versions = await listProgrammeVersions(scope, tx);
   const amountPence = input.amountPence ?? null;
   const items = normaliseItems(input.items);

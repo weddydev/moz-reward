@@ -118,6 +118,26 @@ export type TeamMembership = {
   streakLastWeekStart: string | null;
 };
 
+/**
+ * Whether the member's account may still be awarded: a member of the scoped shop whose account is neither blocked
+ * nor erased (definer `shop_member_account_open`, owned by moz_rls: the web role never reads other users' rows).
+ */
+export async function memberAccountOpen(
+  scope: ShopScope,
+  userId: string,
+  tx: Transaction,
+): Promise<boolean> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ open: boolean }>(
+        sql`SELECT public.shop_member_account_open(${userId}::uuid) AS open`,
+      ),
+    tx,
+  );
+  return [...rows][0]?.open === true;
+}
+
 /** Locks a membership of the scoped shop (FOR UPDATE) and returns its loyalty state, or null. */
 export async function lockTeamMembership(
   scope: ShopScope,

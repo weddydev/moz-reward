@@ -198,6 +198,11 @@ export const accountRecoveries = pgTable(
     approvedBy: uuid(),
     approvedAt: tz(),
     holdUntil: tz(),
+    /**
+     * When the old-address notice (with its cancel link) last went (the mail job, on success; 0067). Completion
+     * waits for it and for 72 h after it, so an address never moves without the old one being told.
+     */
+    noticeSentAt: tz(),
     /** SHA-256 (hex) of the old address's cancel link token (minted by the notice mail job). */
     cancelTokenHash: text(),
     cancelledAt: tz(),
