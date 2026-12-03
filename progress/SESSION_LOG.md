@@ -1616,3 +1616,10 @@ Left off: step D UI (plan §4).
 - `692baa7`: C-144: approve/scan refuse suspended/closed (PLAN_RESTRICTED); restore stores `planStatusOn` via `restore_shop_plan` (0059); redeem ≡ matrix (unit); KI-302.
 - Evidence: pnpm check PASS (unit 2988); test:int 3583/3584, both fails fixed, re-run 42/42; new C-144 tests 22/22 with scan-awards.
 - Next: CI on 692baa7, then step E credit notes per plan §5 "Build notes".
+
+## 2026-12-03 (20:45 IST) — lane A — P2-B close: fix batch landed on main
+- CI a233754 red at check:bundle (`--tw-duration` from DR-M3) → `fe0a98f` duration-tap (KI-42); dashboard flake → `b6b9e32` monitoring wait (KI-49), spec-repeat desktop1440 20/20 (47105088779); CI 47105080562 green.
+- QA (qa-engineer, prod build, Chromium + WebKit, 320/390/1440): 0 major, 6 minor; `bfe367b` fixes 2 (join Submit data-hydrating, email wrap-anywhere; unit red→green), 4 → FOLLOWUPS.
+- CI 47109982370 on bfe367b: perf-budget red twice (KI-48 gilded-gate); A/B spec-repeat ×10: main 9/10, branch 10/10, branch with main's CSS 9/10 → not the branch; re-run green.
+- Merged to main (no-ff); Docker tidy: 29 anonymous volumes removed. Next: staging smoke, PHASES tick, parallel done.
+
