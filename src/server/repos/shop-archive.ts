@@ -48,7 +48,7 @@ export async function deleteReceiptsAndArchive(
   scope: SystemScope,
   tx: Transaction,
   shopId: string,
-): Promise<{ receipts: number } | null> {
+): Promise<{ receipts: number; shopCode: string } | null> {
   return withScope(
     scope,
     async (db) => {
@@ -62,8 +62,8 @@ export async function deleteReceiptsAndArchive(
         .where(
           and(eq(shops.id, shopId as never), eq(shops.status, "closed"), isNull(shops.archivedAt)),
         )
-        .returning({ id: shops.id });
-      return stamped ? { receipts: removed.length } : null;
+        .returning({ shopCode: shops.shopCode });
+      return stamped ? { receipts: removed.length, shopCode: String(stamped.shopCode) } : null;
     },
     tx,
   );

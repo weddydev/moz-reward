@@ -21,12 +21,14 @@ import {
   setShopStatusFrom,
 } from "@/server/repos/admin-shops";
 import { audit } from "@/server/services/audit";
+import { invalidateShopLanding } from "@/server/services/shop-landing";
 
 /*
  * Admin shop actions (P2-12, PRODUCT §15–16; plan docs/phases/P2-12-plan.md §2). Each is one transaction: the
  * shop row locked, the rule checked (`src/lib/shop-admin.ts`), a compare-and-set on the status (the database's
  * `shops_status_guard` enforces the same transitions), the owners' notice (in-app + email through the outbox) and
- * the audit row. Nothing is sent unless it all commits.
+ * the audit row. Nothing is sent unless it all commits. After the commit the shop's cached landing page is dropped
+ * (P1-02), so its new status shows at once.
  */
 
 /** Suspend and restore (PRODUCT §16 "Shops"). */
@@ -90,7 +92,7 @@ export async function suspendShop(
 ): Promise<{ status: "suspended" }> {
   requireRole(scope, SHOP_ACTORS);
   const reason = cleanReason(input.reason);
-  await transaction(scope, async (tx) => {
+  const shopCode = await transaction(scope, async (tx) => {
     const shop = await lockedShop(scope, tx, input.shopId);
     const problem = adminShopActionProblem("suspend", shop.status);
     if (problem) throw new AppError("CONFLICT", problem);
@@ -115,7 +117,9 @@ export async function suspendShop(
       meta: { from: shop.status, to: "suspended", reason },
       ip: input.ip,
     });
+    return shop.shopCode;
   });
+  await invalidateShopLanding(shopCode);
   return { status: "suspended" };
 }
 
@@ -132,7 +136,7 @@ export async function restoreShop(
 ): Promise<{ status: ShopStatus; rewardsMoved: number }> {
   requireRole(scope, SHOP_ACTORS);
   const reason = cleanReason(input.reason);
-  return transaction(scope, async (tx) => {
+  const { shopCode, ...out } = await transaction(scope, async (tx) => {
     const shop = await lockedShop(scope, tx, input.shopId);
     const problem = adminShopActionProblem("restore", shop.status);
     if (problem) throw new AppError("CONFLICT", problem);
@@ -154,8 +158,10 @@ export async function restoreShop(
       meta: { from: "suspended", to, reason, rewardsMoved },
       ip: input.ip,
     });
-    return { status: to, rewardsMoved };
+    return { status: to, rewardsMoved, shopCode: shop.shopCode };
   });
+  await invalidateShopLanding(shopCode);
+  return out;
 }
 
 /**
@@ -171,7 +177,7 @@ export async function closeShop(
 ): Promise<{ status: "closed"; redeemUntil: Date; rewardsMoved: number }> {
   requireRole(scope, SHOP_CLOSERS);
   const reason = cleanReason(input.reason);
-  return transaction(scope, async (tx) => {
+  const { shopCode, ...out } = await transaction(scope, async (tx) => {
     const shop = await lockedShop(scope, tx, input.shopId);
     const problem = adminShopActionProblem("close", shop.status);
     if (problem) throw new AppError("CONFLICT", problem);
@@ -211,6 +217,8 @@ export async function closeShop(
       purpose: "shop-close",
     });
     if (!granted) throw new AppError("MFA_REQUIRED", ADMIN_SHOP_MESSAGES.stepUp);
-    return { status: "closed", redeemUntil, rewardsMoved };
+    return { status: "closed" as const, redeemUntil, rewardsMoved, shopCode: shop.shopCode };
   });
+  await invalidateShopLanding(shopCode);
+  return out;
 }

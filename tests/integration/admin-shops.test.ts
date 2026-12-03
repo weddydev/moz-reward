@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { londonDate } from "@/lib/time";
 import { storeStepUpGrant } from "@/server/auth/step-up";
 import { type AdminScope, mintAdminScope, mintShopScope, systemScope } from "@/server/authz/scope";
+import { cacheKey, cacheRedis } from "@/server/cache";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
   auditLogs,
@@ -19,6 +20,7 @@ import { sendShopClosingNotices } from "@/server/notifications/shop-closing";
 import { transaction, withScope } from "@/server/repos/_base";
 import { closeShop, RESTORE_STATUS, restoreShop, suspendShop } from "@/server/services/admin-shops";
 import { removeShopFiles, runShopsArchive, shopFilePrefixes } from "@/server/services/shop-archive";
+import { landingCacheKey } from "@/server/services/shop-landing";
 import {
   makeAdmin,
   makeMembership,
@@ -266,6 +268,22 @@ describe("[P2-12] suspend and restore", () => {
       "restored",
       "suspended",
     ]);
+  });
+
+  it("each status change drops the shop's cached landing page at once (P1-02: no 60 s of a stale status)", async () => {
+    const key = cacheKey(landingCacheKey(w.shop.shopCode));
+    const cachedAfter = async (change: () => Promise<unknown>) => {
+      await cacheRedis().set(key, "stale", "EX", 60);
+      await change();
+      return cacheRedis().get(key);
+    };
+    expect(
+      await cachedAfter(() => suspendShop(w.owner, { shopId: w.shop.id, reason: REASON, ip: IP })),
+    ).toBeNull();
+    expect(
+      await cachedAfter(() => restoreShop(w.owner, { shopId: w.shop.id, reason: REASON, ip: IP })),
+    ).toBeNull();
+    expect(await cachedAfter(() => closeAs(w.owner))).toBeNull();
   });
 
   it("refuses to restore a shop that isn't suspended, or is closed", async () => {

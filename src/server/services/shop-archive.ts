@@ -9,6 +9,7 @@ import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
 import { deleteReceiptsAndArchive, shopsDueForArchive } from "@/server/repos/shop-archive";
 import { audit } from "@/server/services/audit";
+import { invalidateShopLanding } from "@/server/services/shop-landing";
 
 /**
  * Removing a shop's files (C-99, COMPLIANCE §2.6) and archiving closed shops (P2-12, PRODUCT §15). Storage first,
@@ -92,6 +93,7 @@ export async function runShopsArchive(
         return out;
       });
       if (done) {
+        await invalidateShopLanding(done.shopCode);
         result.archived += 1;
         result.receipts += done.receipts;
         result.files += files;
