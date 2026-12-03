@@ -1578,3 +1578,10 @@ Left off: PX-02 next, then P2-B close (lane A). PX-02 plan approved and queued (
 - PX-02 `bdcba96` merged as `a3d85c5`: `.claude/commands/autopilot.md` rewritten (plan §2), night driver/command/settings/report/script removed, CLAUDE.md autopilot paragraph, `/resume` step 5 → AUTOPILOT_REPORT, H-58 → DONE (no longer needed).
 - CI 47064957408 green on `bdcba96`; `pnpm check` green (pre-push); grep for night refs: only history (DONE archive, KI-139/140, DECISIONS, SESSION_LOG, backups).
 - Old `.night/` session logs (local, ignored, one held a dev invite token) moved to the macOS Trash; gitleaks pre-commit caught them when the ignore line went.
+
+## 2026-12-03 (09:30 UTC) — lane B — P2-12 rebased onto main (P2-10), step C CI red fixed
+- Steward rebase: `wip/P2-12` onto `89ded00`, migrations 0056/0057 → 0057/0058 (`fd315da`); typecheck then failed: P2-10's `readPlanView(ShopScope)` on 6 dashboard pages now taking `ShopReadScope` → returns null under view-as.
+- CI 47063605976 red (5 tests): backup `definer-functions` check didn't know `moz_reward_pause`/`moz_viewas_end`; P1-02 landing writer check flagged `repos/admin-shops.ts` + `repos/shop-archive.ts`. Fixed in `526ec35` (+ boot C-32 `DEFINER_OWNERS`, which had the same gap).
+- Local: 7 affected integration files green (incl. 3 backup suites, new landing + boot + plan-guard tests); pre-push check + SAST passed; CI 47075737883 running.
+- Next: CI result, then step C part 2 (view-as integration suite, enumerated FORBIDDEN, decide unit tests).
+
