@@ -1585,3 +1585,9 @@ Left off: PX-02 next, then P2-B close (lane A). PX-02 plan approved and queued (
 - Local: 7 affected integration files green (incl. 3 backup suites, new landing + boot + plan-guard tests); pre-push check + SAST passed; CI 47075737883 running.
 - Next: CI result, then step C part 2 (view-as integration suite, enumerated FORBIDDEN, decide unit tests).
 
+
+## 2026-12-03 (15:00 IST) — lane A — checkpoint: P2-B close reviews done, HIGH + 4 MEDIUM fixed on `wip/P2-B-close`
+Done: main red (CI 47069013889) was a Docker image-pull TLS timeout in the parity job → re-run green. Reviews of `d985b00..89ded00`: code APPROVE WITH FIXES (H1 renewal idempotency, 5 M, 8 L), security PASS WITH FIXES (2 M, 3 L), design PASS WITH FIXES (6 M, 5 L); plan `docs/phases/P2-B-close-plan.md`; LOWs → FOLLOWUPS.
+Commits: `61ed3ee` C-136 (0057 `owner_invite_plan`), `9b3b0f4` CR-H1 (0058 `payments.request_id`), `aa9b16d` SR-M1/CR-M2, `f25ff4c` SR-M2, `c037258` DR-M6.
+Tests: C-136 red (mail said Monthly) → green; CR-H1 red on old service → green; integration billing/registration/authz suites green; unit emails + registration green.
+Left off: open plan lines (CR-M1 rest, CR-M3–M5, DR-M1–M5, dashboard flake), then QA, staging, land.
