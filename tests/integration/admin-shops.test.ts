@@ -26,7 +26,6 @@ import {
   closeShop,
   listAdminShopsPage,
   readAdminShopDetail,
-  RESTORE_STATUS,
   restoreShop,
   suspendShop,
 } from "@/server/services/admin-shops";
@@ -253,8 +252,7 @@ describe("[P2-12] suspend and restore", () => {
     expect(missing.code).toBe("NOT_FOUND");
   });
 
-  it(`restores to ${RESTORE_STATUS} (until C-144), ends the suspension and tells the owners`, async () => {
-    expect(RESTORE_STATUS).toBe("active");
+  it("restores (no plan: active; dated states in admin-shops-plan.test.ts), ends the suspension and tells the owners", async () => {
     await suspendShop(w.owner, { shopId: w.shop.id, reason: REASON, ip: IP });
     const out = await restoreShop(w.support, {
       shopId: w.shop.id,

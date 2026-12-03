@@ -847,6 +847,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "record_host_heartbeat",
       "record_host_metric",
       "record_nfc_arrival",
+      "restore_shop_plan", // P2-12 C-144: a suspended shop's plan dates for its restore (0059)
       "restore_shop_rewards", // P2-12 C-109 (moz_reward_pause)
       "reveal_member_phone",
       "revoke_sessions_on_privilege_change",

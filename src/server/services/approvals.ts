@@ -47,6 +47,7 @@ import {
 import { listProgrammeVersions } from "@/server/repos/loyalty";
 import { attachReceiptPhoto } from "@/server/repos/uploads";
 import { audit } from "@/server/services/audit";
+import { assertPlanAllows } from "@/server/services/plan-guard";
 import { REQUEST_TTL_MS } from "./point-request-jobs";
 
 /**
@@ -243,6 +244,8 @@ async function decide(
   tx: Transaction,
 ): Promise<ApproveResult> {
   const { request, membership, team, now } = locked;
+  // P2-10/C-144: a suspended or closed shop awards nothing (approve, owner approve and scan awards all land here).
+  await assertPlanAllows(scope, tx, "approve", now);
   const versions = await listProgrammeVersions(scope, tx);
   const amountPence = input.amountPence ?? null;
   const items = normaliseItems(input.items);

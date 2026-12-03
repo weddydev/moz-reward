@@ -102,6 +102,19 @@ Moderator, finance (except credit notes), customers, shop staff, anonymous: FORB
   sum(credits) ≤ invoice total; append-only guard (`pdf_key` set once, by the worker); RLS INSERT for
   `app_admin_role() IN ('owner','finance')`; step-up; legal fields from `invoice_settings` at issue; PDF job like
   `pdf:invoice`. Invoices and payments stay immutable.
+- Build notes (3 Dec, before E; DECISIONS at E): numbers per UK year, `credit_note_counter (year PK, last)` moved +1
+  in the issuing transaction (insert 1 the first time) with the same guard + deferred "has a credit note" trigger as
+  `invoice_counter`. The invoice can't be locked `FOR UPDATE` (moz_app has no UPDATE on invoices): the insert guard
+  takes `pg_advisory_xact_lock` on the invoice, then re-sums its credits (≤ invoice total), and also requires: issued
+  today (UK), seq = the counter's last for that year, same shop as the invoice, the invoice's VAT rate and customer
+  snapshot, no PDF yet. Supplier block from `invoice_settings` at issue (VAT number from the invoice's snapshot when
+  it was VAT'd). Step-up target `{ invoiceId, purpose: "credit-note" }`. PDF key `credit-notes/<shopId>/<id>.pdf`
+  (the archive never lists that prefix). Delivery: admin download (`/api/admin/credit-notes/[id]`, route matrix row);
+  no mail (C-133 asks none; FOLLOWUPS if the client wants one). Code in new files (`schema/credit-notes.ts`,
+  `repos/credit-notes.ts`, `services/credit-notes.ts`, `jobs/credit-note-pdf*.ts`, `lib/credit-notes.ts`) because
+  lane A's P2-B close moves the invoice repo to `repos/invoices.ts` and splits `PlansBoard.tsx`
+  (`InvoicesList.tsx`): wire the dialog into `InvoicesList` after that lands. Owner/finance issue it from
+  /admin/plans (finance can't open /admin/shops).
 
 ## 6. C-144 (step F, after P2-10 is on main)
 - `assertPlanAllows` in approvals, scan awards, redeem confirm and claims for the suspended and closed columns;

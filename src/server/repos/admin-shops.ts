@@ -222,6 +222,29 @@ export async function endSuspension(
   return moved < 0 ? null : moved;
 }
 
+/**
+ * A suspended shop's plan dates for its restore (C-144, definer `restore_shop_plan`, 0059): support may not read
+ * `plans`, so the definer hands out the type and expiry of this one suspended shop only. Null = no plan, or the
+ * shop isn't suspended.
+ */
+export async function readRestorePlan(
+  scope: AdminScope,
+  tx: Transaction,
+  shopId: string,
+): Promise<{ type: PlanType; expiresOn: string | null } | null> {
+  // admin-scope: the definer reads this one suspended shop's plan dates only
+  const rows = await withScope(
+    scope,
+    (db) =>
+      db.execute<{ plan_type: PlanType; expires_on: string | null }>(
+        sql`SELECT plan_type, expires_on::text AS expires_on FROM public.restore_shop_plan(${shopId}::uuid)`,
+      ),
+    tx,
+  );
+  const row = rows[0];
+  return row ? { type: row.plan_type, expiresOn: row.expires_on } : null;
+}
+
 /** The shop's suspension history, newest first (detail page; at most 50). */
 export async function listSuspensions(
   scope: AdminScope,

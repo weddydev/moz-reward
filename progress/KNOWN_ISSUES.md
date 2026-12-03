@@ -202,6 +202,10 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## Infra / backups
 
+**KI-302 · `pnpm test:int` (whole suite) fails `backup-pipeline.test.ts` with "Hook timed out in 10000ms" at its `afterAll`; the file passes alone** — 3 Dec (P2-12 step F, local WSL).
+- Cause: the hook runs `docker rm -f moz-staging-drill` and `DROP DATABASE … WITH (FORCE)`; under the full suite's load that passes vitest's default 10 s hook timeout.
+- Fix: the hook has its own 60 s timeout (as `beforeAll` has 120 s). A hook in an infra suite that shells out to Docker gets an explicit timeout.
+
 **KI-301 · E2E console guard fails, only sometimes, with "Minified React error #441"** — 3 Dec (P2-12 view-as sweep). Cause: #441 is the RSC client's notice that a Server Component threw during render (production hides the message); it reaches the browser console only when the error reaches the client in time, so the same page passes on a re-run. The server log (`[WebServer] ⨯ Error … digest`) names it every time.
 - Fix: grep the E2E run's `[WebServer]` lines for `⨯`/`digest` to find the thrown error (map a minified stack by reading the named `.next-e2e/server/chunks` file around the offset). In a spec that sweeps pages, also assert the error state ("Something went wrong") is absent, which is deterministic.
 

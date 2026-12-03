@@ -2,6 +2,7 @@ import "server-only";
 import { normaliseCode, SHOP_CODE_LENGTH } from "@/lib/codes";
 import { newId } from "@/lib/id";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
+import { planStatusOn } from "@/lib/plan-state";
 import { adminShopActionProblem, closureRedeemUntil, reasonProblem } from "@/lib/shop-admin";
 import { londonDate } from "@/lib/time";
 import { consumeStepUp } from "@/server/auth/step-up";
@@ -35,6 +36,7 @@ import {
   readShopKpis,
   readShopPlan,
   setShopStatusFrom,
+  readRestorePlan,
 } from "@/server/repos/admin-shops";
 import { type InvoiceListItem, listInvoices } from "@/server/repos/billing";
 import { audit } from "@/server/services/audit";
@@ -52,12 +54,6 @@ import { invalidateShopLanding } from "@/server/services/shop-landing";
 export const SHOP_ACTORS: readonly AdminRole[] = ["owner", "support"];
 /** Close is terminal: the admin owner only, with the shop's code typed and a fresh TOTP step-up [19]. */
 export const SHOP_CLOSERS: readonly AdminRole[] = ["owner"];
-
-/**
- * Where a restore lands. Until P2-10's `planStatusOn` is on main (C-144, step F), `active`; a test pins it so the
- * swap is a visible change.
- */
-export const RESTORE_STATUS: ShopStatus = "active";
 
 /** Read the shops list and a shop's page (PRODUCT §16; plan §1): owner and support. */
 export const SHOP_READERS: readonly AdminRole[] = ["owner", "support"];
@@ -168,7 +164,10 @@ export async function restoreShop(
     const problem = adminShopActionProblem("restore", shop.status);
     if (problem) throw new AppError("CONFLICT", problem);
     const rewardsMoved = (await endSuspension(scope, tx, { shopId: shop.id, reason })) ?? 0;
-    const to = RESTORE_STATUS;
+    // C-144: the state the plan's dates give today (a plan that ran out meanwhile lands in grace or restricted).
+    // Read while the shop is still suspended (the definer answers for a suspended shop only). No plan: active.
+    const plan = await readRestorePlan(scope, tx, shop.id);
+    const to: ShopStatus = plan ? planStatusOn(plan, londonDate(now)) : "active";
     const moved = await setShopStatusFrom(scope, tx, { shopId: shop.id, from: "suspended", to });
     if (!moved) throw new AppError("CONFLICT", ADMIN_SHOP_MESSAGES.conflict);
     await notifyOwners(scope, tx, {

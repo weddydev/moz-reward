@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { shopRedeemable } from "./loyalty/redeem";
 import {
   PLAN_ACTIONS,
   PLAN_MATRIX,
@@ -358,5 +359,30 @@ describe("[P2-10] the shop state matrix, cell by cell (PRODUCT §15)", () => {
     const states: ShopStatus[] = ["pending", "restricted", "suspended", "closed"];
     for (const s of states) expect(planBlockedMessage(s)).toMatch(/^[A-Z].+\.$/);
     expect(planBlockedMessage("restricted")).toMatch(/renew/i);
+  });
+});
+
+describe("[P2-12] C-144: redeem codes keep the matrix's redeem cell", () => {
+  it("shopRedeemable (redeem confirm, code creation) answers as planAllows('redeem') for every status", () => {
+    const now = new Date("2026-12-03T12:00:00Z");
+    const statuses = [
+      "pending",
+      "active",
+      "expiring",
+      "grace",
+      "restricted",
+      "suspended",
+      "closed",
+    ] as const;
+    for (const status of statuses) {
+      for (const closedDaysAgo of [null, 1, 29, 30, 31]) {
+        const closedAt =
+          closedDaysAgo === null ? null : new Date(now.getTime() - closedDaysAgo * 86_400_000);
+        const label = `${status} closed ${String(closedDaysAgo)} days ago`;
+        expect(shopRedeemable({ status, closedAt }, now), label).toBe(
+          planAllows("redeem", status, { closedAt, now }),
+        );
+      }
+    }
   });
 });
