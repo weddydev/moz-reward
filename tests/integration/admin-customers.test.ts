@@ -8,8 +8,21 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { accountBlocks, auditLogs, sessions, users } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { transaction, withScope } from "@/server/repos/_base";
-import { blockCustomer, unblockCustomer } from "@/server/services/admin-customers";
-import { makeAdmin, makeCustomerProfile, makeUser } from "@/server/testing/factories";
+import {
+  blockCustomer,
+  CUSTOMER_SEARCH_LIMIT,
+  readAdminCustomerDetail,
+  searchCustomers,
+  unblockCustomer,
+} from "@/server/services/admin-customers";
+import {
+  makeAdmin,
+  makeCustomerProfile,
+  makeMembership,
+  makeShop,
+  makeUser,
+  setCustomerPhone,
+} from "@/server/testing/factories";
 
 /**
  * P2-13 step B (PRODUCT §16; plan docs/phases/P2-13-plan.md §3; drizzle/0063): blocking a customer account ends its
@@ -239,5 +252,195 @@ describe("[P2-13] block and unblock a customer account", () => {
         ),
       ),
     ).toBe(DENIED);
+  });
+});
+
+const token = (): string =>
+  newId()
+    .replace(/[^a-f]/g, "")
+    .slice(0, 8);
+
+async function named(fullName: string, over: { email?: string } = {}) {
+  const user = await makeUser({ password: null, ...over });
+  await makeCustomerProfile(user.id, { fullName, birthdayDay: 14, birthdayMonth: 2 });
+  return user;
+}
+
+const search = (scope: AdminScope, q: string, filters = {}) =>
+  searchCustomers(scope, { q, filters, after: null, ip: IP });
+
+describe("[P2-13] customer lookup", () => {
+  it("finds a customer by exact email (any case), UK mobile, member ID and part of the name", async () => {
+    const support = await admin("support");
+    const t = token();
+    const c = await named(`Priya ${t} Shah`, { email: `priya.${t}@example.com` });
+    await setCustomerPhone(c.id, "+447400123456");
+    const [profile] = await db().execute<{ member_id: string }>(
+      sql`SELECT member_id FROM customer_profiles WHERE user_id = ${c.id}`,
+    );
+
+    const byEmail = await search(support, `PRIYA.${t}@Example.com`);
+    expect(byEmail.kind).toBe("email");
+    expect(byEmail.items.map((i) => i.userId)).toEqual([c.id]);
+
+    const byPhone = await search(support, "07400 123456");
+    expect(byPhone.kind).toBe("phone");
+    expect(byPhone.items.map((i) => i.userId)).toContain(c.id);
+
+    const byMember = await search(support, String(profile?.member_id).toLowerCase());
+    expect(byMember.items.map((i) => i.userId)).toEqual([c.id]);
+
+    const byName = await search(support, t);
+    expect(byName.kind).toBe("name");
+    expect(byName.items).toEqual([
+      expect.objectContaining({
+        userId: c.id,
+        name: `Priya ${t} Shah`,
+        blocked: false,
+        erased: false,
+      }),
+    ]);
+  });
+
+  it("escapes LIKE wildcards, refuses unusable input without searching, and leaves admins out", async () => {
+    const support = await admin("support");
+    expect((await search(support, "%%")).items).toEqual([]);
+    expect(await search(support, "x")).toEqual({ kind: "invalid", items: [], next: null });
+    expect(await search(support, "07123")).toEqual({ kind: "invalid", items: [], next: null });
+    expect(await search(support, "")).toEqual({ kind: "filters", items: [], next: null });
+
+    const t = token();
+    const a = await makeUser({ name: `Admin ${t}` });
+    await makeAdmin(a.id, "finance");
+    expect((await search(support, a.email)).items).toEqual([]);
+  });
+
+  it("shows an erased account as Former member with no email or member ID, and filters by state", async () => {
+    const support = await admin("owner");
+    const t = token();
+    const gone = await named(`Gone ${t}`);
+    await db().update(users).set({ erasedAt: new Date() }).where(eq(users.id, gone.id));
+    const blocked = await named(`Blocked ${t}`);
+    await blockCustomer(support, { userId: blocked.id, reason: REASON, ip: IP });
+
+    const erasedOnly = await search(support, gone.email, { erased: true });
+    expect(erasedOnly.items).toEqual([
+      expect.objectContaining({
+        userId: gone.id,
+        name: "Former member",
+        email: null,
+        memberId: null,
+      }),
+    ]);
+    const blockedOnly = await search(support, "", { blocked: true });
+    expect(blockedOnly.items.map((i) => i.userId)).toContain(blocked.id);
+    expect(blockedOnly.items.every((i) => i.blocked)).toBe(true);
+  });
+
+  it("pages by name with a keyset cursor", async () => {
+    const support = await admin("support");
+    const t = token();
+    for (let i = 0; i < 22; i++) await named(`Pager ${t} ${String(i).padStart(2, "0")}`);
+    const first = await search(support, `Pager ${t}`);
+    expect(first.items).toHaveLength(20);
+    expect(first.next).not.toBeNull();
+    const second = await searchCustomers(support, {
+      q: `Pager ${t}`,
+      filters: {},
+      after: first.next,
+      ip: IP,
+    });
+    expect(second.items.map((i) => i.name)).toEqual([`Pager ${t} 20`, `Pager ${t} 21`]);
+    expect(second.next).toBeNull();
+  });
+
+  it("audits the kind, count and returned ids, never the query", async () => {
+    const support = await admin("support");
+    const t = token();
+    const c = await named(`Audit ${t}`);
+    await search(support, `Audit ${t}`);
+    const [row] = await db()
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.actorId, support.userId), eq(auditLogs.action, "customer.search")));
+    expect(row?.meta).toEqual({ kind: "name", count: 1, userIds: [c.id] });
+    expect(JSON.stringify(row?.meta)).not.toContain(t);
+  });
+
+  it("limits searches per admin and audits the refusal", async () => {
+    const support = await admin("support");
+    const t = token();
+    for (let i = 0; i < CUSTOMER_SEARCH_LIMIT.max; i++) await search(support, `Nobody ${t}`);
+    expect((await appError(() => search(support, `Nobody ${t}`))).code).toBe("RATE_LIMITED");
+    const refused = await db()
+      .select()
+      .from(auditLogs)
+      .where(
+        and(eq(auditLogs.actorId, support.userId), eq(auditLogs.action, "customer.search_refused")),
+      );
+    expect(refused.map((r) => r.meta)).toEqual([{ kind: "name" }]);
+  });
+
+  it("refuses moderator and finance", async () => {
+    for (const role of ["moderator", "finance"] as const) {
+      const scope = await admin(role);
+      expect((await appError(() => search(scope, "Someone"))).code).toBe("FORBIDDEN");
+      expect((await appError(() => readAdminCustomerDetail(scope, newId()))).code).toBe(
+        "FORBIDDEN",
+      );
+    }
+  });
+});
+
+describe("[P2-13] customer detail", () => {
+  it("shows the profile with a masked phone, memberships, blocks and history, and audits the read", async () => {
+    const support = await admin("support");
+    const t = token();
+    const c = await named(`Detail ${t}`);
+    await setCustomerPhone(c.id, "+447400123456");
+    const shop = await makeShop({ name: `Shop ${t}` });
+    await makeMembership(c.id, shop.id);
+    await blockCustomer(support, { userId: c.id, reason: REASON, ip: IP });
+
+    const d = await readAdminCustomerDetail(support, c.id);
+    expect(d).toMatchObject({
+      userId: c.id,
+      state: "blocked",
+      isAdmin: false,
+      name: `Detail ${t}`,
+      email: c.email,
+      maskedPhone: "07••• •••456",
+      birthdayMonth: 2,
+    });
+    expect(d?.memberships.map((m) => m.shopName)).toEqual([`Shop ${t}`]);
+    expect(d?.blocks).toEqual([expect.objectContaining({ reason: REASON, unblockedAt: null })]);
+    expect(d?.history.map((h) => h.action)).toContain("customer.block");
+    const reads = await db()
+      .select()
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.actorId, support.userId),
+          eq(auditLogs.action, "admin.read"),
+          eq(auditLogs.entityId, c.id),
+        ),
+      );
+    expect(reads.map((r) => r.meta)).toEqual([{ reason: "customers.view" }]);
+  });
+
+  it("shows no PII for an erased account and null for a missing one", async () => {
+    const owner = await admin("owner");
+    const c = await named(`Erased ${token()}`);
+    await setCustomerPhone(c.id, "+447400123457");
+    await db().update(users).set({ erasedAt: new Date() }).where(eq(users.id, c.id));
+    expect(await readAdminCustomerDetail(owner, c.id)).toMatchObject({
+      state: "erased",
+      name: "Former member",
+      email: null,
+      memberId: null,
+      maskedPhone: null,
+      birthdayMonth: null,
+    });
+    expect(await readAdminCustomerDetail(owner, newId())).toBeNull();
   });
 });

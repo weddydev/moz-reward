@@ -1,12 +1,33 @@
 import "server-only";
+import { customerSearchKind } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
 import { reasonProblem } from "@/lib/shop-admin";
 import type { AdminRole } from "@/server/authz/policies";
 import type { AdminScope } from "@/server/authz/scope";
 import { AppError } from "@/server/errors";
-import { transaction } from "@/server/repos/_base";
-import { blockUser, unblockUser } from "@/server/repos/admin-customers";
+import { adminRead, transaction } from "@/server/repos/_base";
+import {
+  type AdminCustomerAuditRow,
+  type AdminCustomerBlock,
+  type AdminCustomerCursor,
+  type AdminCustomerFilters,
+  type AdminCustomerListItem,
+  type AdminCustomerMatch,
+  type AdminCustomerMembership,
+  blockUser,
+  listAdminCustomerAudit,
+  listAdminCustomerBlocks,
+  listAdminCustomerMemberships,
+  readAdminCustomerAccount,
+  searchAdminCustomers,
+  unblockUser,
+} from "@/server/repos/admin-customers";
+import { openField } from "@/server/security/field-crypto";
+import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
+import { limitOrThrow } from "@/server/security/rate-limit";
 import { audit } from "@/server/services/audit";
+import { escapeLike } from "@/server/services/customer-search";
+import { maskPhone, parseUkMobile } from "@/server/services/phone";
 
 /*
  * Admin customer tools (P2-13, PRODUCT §16–17; plan docs/phases/P2-13-plan.md). Each action is one transaction
@@ -104,4 +125,178 @@ export async function unblockCustomer(
     });
   });
   return { unblocked: true };
+}
+
+/** Searches per admin (plan §2 [14]): fails closed, a refusal is audited. */
+export const CUSTOMER_SEARCH_LIMIT = { max: 60, windowSec: 600 } as const;
+export const CUSTOMER_PAGE_SIZE = 20;
+
+export type CustomerSearchRequest = {
+  q: string;
+  filters: AdminCustomerFilters;
+  after: AdminCustomerCursor | null;
+  ip: string;
+};
+
+export type CustomerSearchResult = {
+  /** "invalid": the box holds something that can't be searched (too short, a malformed email…). */
+  kind: ReturnType<typeof customerSearchKind>["kind"] | "filters";
+  items: AdminCustomerListItem[];
+  next: AdminCustomerCursor | null;
+};
+
+/** What the database matches on; null = nothing to search (no query and no filter, or an unusable query). */
+function toMatch(q: string): { kind: CustomerSearchResult["kind"]; match: AdminCustomerMatch } {
+  if (!q.trim()) return { kind: "filters", match: { kind: "none" } };
+  const s = customerSearchKind(q);
+  switch (s.kind) {
+    case "email":
+      return { kind: "email", match: { kind: "email", email: s.email } };
+    case "phone": {
+      const parsed = parseUkMobile(s.phone);
+      return parsed.ok
+        ? { kind: "phone", match: { kind: "phone", phoneHash: phoneBlindIndex(parsed.e164) } }
+        : { kind: "invalid", match: { kind: "none" } };
+    }
+    case "member":
+      return {
+        kind: "member",
+        match: {
+          kind: "member",
+          memberId: s.memberId,
+          namePattern: s.name ? `%${escapeLike(s.name)}%` : null,
+        },
+      };
+    case "name":
+      return { kind: "name", match: { kind: "name", namePattern: `%${escapeLike(s.name)}%` } };
+    case "invalid":
+      return { kind: "invalid", match: { kind: "none" } };
+  }
+}
+
+/**
+ * The admin Customers lookup (PRODUCT §16; plan §2). Rate-limited per admin, fail closed (a PII endpoint). The
+ * audit row holds the kind, the count and the returned user ids, never the query [14].
+ */
+// admin-scope: an audited lookup across customer accounts
+export async function searchCustomers(
+  scope: AdminScope,
+  req: CustomerSearchRequest,
+): Promise<CustomerSearchResult> {
+  requireRole(scope, CUSTOMER_ACTORS);
+  const { kind, match } = toMatch(req.q);
+  const hasFilter = Boolean(req.filters.blocked || req.filters.erased);
+  if (kind === "invalid" || (kind === "filters" && !hasFilter))
+    return { kind, items: [], next: null };
+  try {
+    await limitOrThrow({
+      key: `admin:customer-search:${scope.userId}`,
+      ...CUSTOMER_SEARCH_LIMIT,
+      onError: "closed",
+    });
+  } catch (err) {
+    await transaction(scope, (tx) =>
+      audit(tx, {
+        actor: scope,
+        action: "customer.search_refused",
+        entity: "user",
+        entityId: null,
+        meta: { kind },
+        ip: req.ip,
+      }),
+    );
+    throw err;
+  }
+  return transaction(scope, async (tx) => {
+    const rows = await searchAdminCustomers(scope, tx, {
+      match,
+      filters: req.filters,
+      after: req.after,
+      limit: CUSTOMER_PAGE_SIZE + 1,
+    });
+    const items = rows.slice(0, CUSTOMER_PAGE_SIZE);
+    const last = items.at(-1);
+    await audit(tx, {
+      actor: scope,
+      action: "customer.search",
+      entity: "user",
+      entityId: null,
+      meta: { kind, count: items.length, userIds: items.map((i) => i.userId) },
+      ip: req.ip,
+    });
+    return {
+      kind,
+      items,
+      next: rows.length > CUSTOMER_PAGE_SIZE && last ? { name: last.name, id: last.userId } : null,
+    };
+  });
+}
+
+export type CustomerState = "active" | "blocked" | "erased";
+
+export type AdminCustomerDetail = {
+  userId: string;
+  state: CustomerState;
+  isAdmin: boolean;
+  name: string;
+  email: string | null;
+  emailVerified: boolean;
+  memberId: string | null;
+  maskedPhone: string | null;
+  birthdayMonth: number | null;
+  createdAt: Date;
+  memberships: AdminCustomerMembership[];
+  blocks: AdminCustomerBlock[];
+  history: AdminCustomerAuditRow[];
+};
+
+/** A sealed phone as the admin sees it: masked; a value that won't open shows as unavailable, never an error. */
+function maskedPhoneOf(
+  userId: string,
+  phone: { ciphertext: string; keyId: string } | null,
+): string | null {
+  if (!phone) return null;
+  try {
+    return maskPhone(openField(fieldKeyring(), phone, profilePhoneContext(userId)));
+  } catch {
+    return "Unavailable";
+  }
+}
+
+/** One customer's page (plan §2): audited read; an erased account shows no PII at all. */
+// admin-scope: an audited read of the one account named
+export async function readAdminCustomerDetail(
+  scope: AdminScope,
+  userId: string,
+): Promise<AdminCustomerDetail | null> {
+  requireRole(scope, CUSTOMER_ACTORS);
+  return adminRead(
+    scope,
+    { entity: "user", entityId: userId, reason: "customers.view" },
+    async (tx) => {
+      const account = await readAdminCustomerAccount(scope, tx, userId);
+      if (!account) return null;
+      // One transaction = one connection: the reads run one after another.
+      const memberships = await listAdminCustomerMemberships(scope, tx, userId);
+      const blocks = await listAdminCustomerBlocks(scope, tx, userId);
+      const history = await listAdminCustomerAudit(scope, tx, userId);
+      const erased = account.erasedAt !== null;
+      const p = account.profile;
+      return {
+        userId: account.userId,
+        state: erased ? "erased" : account.blockedAt ? "blocked" : "active",
+        isAdmin: account.isAdmin,
+        name: erased ? "Former member" : (p?.fullName ?? account.name),
+        email: erased ? null : account.email,
+        emailVerified: account.emailVerified,
+        memberId: erased ? null : (p?.memberId ?? null),
+        maskedPhone: erased ? null : maskedPhoneOf(account.userId, p?.phone ?? null),
+        birthdayMonth: erased ? null : (p?.birthdayMonth ?? null),
+        createdAt: account.createdAt,
+        memberships,
+        blocks: erased ? blocks.map((b) => ({ ...b, reason: null, unblockReason: null })) : blocks,
+        history,
+      };
+    },
+  );
 }
