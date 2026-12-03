@@ -1,6 +1,9 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { CODE_ALPHABET } from "@/lib/codes";
+import { newId } from "@/lib/id";
 import { isTagPublicId, newTagPublicId, tagUrl } from "@/lib/nfc-tag";
+import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { type AdminScope, mintAdminScope, mintShopScope, publicScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { adminTasks, auditLogs, nfcTagBatches, nfcTags, outbox } from "@/server/db/schema";
@@ -17,6 +20,7 @@ import {
   cancelReplacement,
   completeReplacement,
   createTagBatch,
+  downloadTagSheet,
   markTagBatch,
   readQrNfcPage,
   sendReplacement,
@@ -207,6 +211,15 @@ describe("[P2-14] new batch: validation", () => {
       [closed.shopCode, 1, /closed shop/],
       [pending.shopCode, 1, /aren't activated yet/],
       [Array.from({ length: 11 }, () => "x").join(" "), 1, /aren't shop codes/],
+      ["ZZZZZ2 ZZZZZ2 ZZZZZ3 ZZZZZ3", 1, /ZZZZZ2, ZZZZZ3 are there more than once/],
+      [
+        Array.from(
+          { length: 101 },
+          (_, i) => `ZZ${CODE_ALPHABET[Math.floor(i / 30)] ?? ""}${CODE_ALPHABET[i % 30] ?? ""}ZZ`,
+        ).join(" "),
+        1,
+        /Up to 100 shops in one batch \(this list has 101\)/,
+      ],
     ];
     for (const [shops, tagsPerShop, message] of cases) {
       const err = await createTagBatch(support, { shops, tagsPerShop }, IP).catch(
@@ -390,6 +403,47 @@ describe("[P2-14] batches: the job, the sheet and marking", () => {
     expect(kit).toHaveLength(3);
   });
 
+  it("the sheet download: 404 for a malformed or unknown batch, 409 while generating or missing, then a 303 to a 60 s signed URL; audited", async () => {
+    const support = await admin("support");
+    const shop = await makeShop();
+    const { batchId } = await createTagBatch(support, { shops: shop.shopCode, tagsPerShop: 1 }, IP);
+    const get = (id: string) =>
+      downloadTagSheet(new Request(`http://localhost:3100/api/admin/tag-batches/${id}/sheet`), id);
+    const principal = await loadPrincipal({
+      userId: support.userId,
+      mfaVerified: true,
+      sessionCreatedAt: new Date(),
+    });
+    await runAsPrincipal(principal, async () => {
+      expect((await get("not-a-batch")).status).toBe(404);
+      expect((await get(newId())).status).toBe(404);
+      // Still generating (an upper-case id is the same batch): 409, try again shortly, nothing cached.
+      const generating = await get(batchId.toUpperCase());
+      expect(generating.status).toBe(409);
+      expect(generating.headers.get("retry-after")).toBe("30");
+      expect(generating.headers.get("cache-control")).toBe("private, no-store");
+      expect(((await generating.json()) as { error: { code: string } }).error.code).toBe(
+        "NOT_READY",
+      );
+      await renderTagBatchJob({ batchId }, support);
+      const ready = await get(batchId);
+      expect(ready.status).toBe(303);
+      expect(ready.headers.get("location")).toMatch(
+        new RegExp(`/tag-sheets/${batchId}\\.pdf\\?.*X-Amz-Expires=60`),
+      );
+      expect(ready.headers.get("cache-control")).toBe("private, no-store");
+      // A ready batch whose file has gone from storage is "being prepared", not a broken link.
+      vi.spyOn(privateStorage, "exists").mockResolvedValueOnce(false);
+      expect((await get(batchId)).status).toBe(409);
+      // Storage failing mid-download is a server error, not a quiet 404.
+      vi.spyOn(privateStorage, "exists").mockRejectedValueOnce(new Error("storage down"));
+      await expect(get(batchId)).rejects.toThrow("storage down");
+    });
+    const actions = (await auditsFor(batchId)).map((r) => r.action);
+    expect(actions.filter((a) => a === "nfc_tag_batch.sheet_not_ready")).toHaveLength(1);
+    expect(actions.filter((a) => a === "nfc_tag_batch.sheet_downloaded")).toHaveLength(3);
+  });
+
   it("a ready batch never goes back, and its sheet key is fixed (nfc_tag_batches_guard)", async () => {
     const support = await admin("support");
     const shop = await makeShop();
@@ -493,6 +547,45 @@ describe("[P2-14] replacement requests (C-129)", () => {
     expect((await tag(v.spare.id))?.status).toBe("generated");
     expect((await tag(w.old.id))?.status).toBe("replacement_requested");
     expect((await task(w.taskId))?.replacementTagId).toBeNull();
+  });
+
+  it("a tag that moved on while the request was open: send, complete and cancel refuse (CONFLICT), writing nothing", async () => {
+    const setStatus = (id: string, status: "active") =>
+      db().update(nfcTags).set({ status }).where(eq(nfcTags.id, id));
+
+    // Send: the old tag is no longer waiting; the spare isn't taken and the task isn't linked.
+    const w = await requested();
+    await setStatus(w.old.id, "active");
+    expect(
+      await appCode(() => sendReplacement(w.support, { taskId: w.taskId, tagId: w.spare.id }, IP)),
+    ).toBe("CONFLICT");
+    expect((await tag(w.spare.id))?.status).toBe("generated");
+    expect((await task(w.taskId))?.replacementTagId).toBeNull();
+    // Cancel: the old tag isn't waiting either; the task stays open.
+    expect(await appCode(() => cancelReplacement(w.support, { taskId: w.taskId }, IP))).toBe(
+      "CONFLICT",
+    );
+    expect((await task(w.taskId))?.status).toBe("open");
+
+    // Complete: the new tag went live some other way; nothing changes.
+    const v = await requested();
+    await sendReplacement(v.support, { taskId: v.taskId, tagId: v.spare.id }, IP);
+    await setStatus(v.spare.id, "active");
+    expect(await appCode(() => completeReplacement(v.support, { taskId: v.taskId }, IP))).toBe(
+      "CONFLICT",
+    );
+    expect((await tag(v.old.id))?.status).toBe("replacement_sent");
+    expect((await task(v.taskId))?.status).toBe("open");
+
+    // Complete: the old tag was put back in service; the new tag stays shipped.
+    const u = await requested();
+    await sendReplacement(u.support, { taskId: u.taskId, tagId: u.spare.id }, IP);
+    await setStatus(u.old.id, "active");
+    expect(await appCode(() => completeReplacement(u.support, { taskId: u.taskId }, IP))).toBe(
+      "CONFLICT",
+    );
+    expect((await tag(u.spare.id))?.status).toBe("shipped");
+    expect((await task(u.taskId))?.status).toBe("open");
   });
 
   it("two admins completing the same request at once: one closes it, the other is told it's closed", async () => {

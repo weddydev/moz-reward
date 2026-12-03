@@ -98,16 +98,18 @@ async function listLinkedLabels(
   tx: Transaction,
   tasks: { id: string; shopId: string; replacementTagId: string | null }[],
 ): Promise<{ taskId: string; label: string }[]> {
-  const wanted = tasks.filter((t) => t.replacementTagId);
+  const wanted = tasks.flatMap((t) =>
+    t.replacementTagId ? [{ taskId: t.id, tagId: t.replacementTagId }] : [],
+  );
   if (wanted.length === 0) return [];
   const labels = await readTagLabels(
     scope,
     tx,
-    wanted.flatMap((t) => (t.replacementTagId ? [t.replacementTagId] : [])),
+    wanted.map((w) => w.tagId),
   );
-  return wanted.flatMap((t) => {
-    const l = t.replacementTagId ? labels.get(t.replacementTagId) : undefined;
-    return l ? [{ taskId: t.id, label: l }] : [];
+  return wanted.flatMap((w) => {
+    const label = labels.get(w.tagId);
+    return label ? [{ taskId: w.taskId, label }] : [];
   });
 }
 
