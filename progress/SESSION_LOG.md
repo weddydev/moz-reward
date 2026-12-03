@@ -1628,4 +1628,5 @@ Left off: step D UI (plan §4).
 - Evidence: pnpm check PASS (unit 2993); integration credit-notes 12/12 (gap-free, concurrent cap 3→1, step-up, walls, PDF fields, download 409/303/404/403/401); authz 60/60; E2E 3 projects pass, screenshots inspected.
 - KI-303 (Drizzle bare column in a correlated subquery). C-133, C-144 closed in CARRIED_LATER.
 - Next: rebase onto main (lane A landed `27720f6`), renumber migrations 0059–0062, then gate:task, security review, land.
+- 21:40 IST: main CI 47136445981 green (attempt 2, gitleaks had no runner); Deploy 47144756809 green → staging `056d5df`; staging smoke (frozen): health 200, /join 200 + new markup, admin/owner routes 307 → sign-in, /s/ + test API 404, 0 level ≥ 50 logs. Left: human Sentry glance, then P2-B tick + `parallel done`.
 

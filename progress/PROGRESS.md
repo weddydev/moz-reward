@@ -10,10 +10,10 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-03 20:45 IST, talha.syed (P2-B close fix batch landed on main; staging smoke next)
-- **Now:** **P2-B close** claimed; fix batch **merged to main** (`wip/P2-B-close` `bfe367b`, CI 47109982370 green; perf job green on a fresh runner after the KI-48 A/B). Landing slot held until this push; locks `.github/workflows/`, `src/styles/molten.css` released at `parallel done`. This session: `fe0a98f` (check:bundle `--tw-duration`, KI-42), `b6b9e32` (dashboard flake, KI-49; spec-repeat 20/20), `bfe367b` (QA: /join Submit `data-hydrating`, answer email `wrap-anywhere`). QA (qa-engineer, Chromium + WebKit): 0 major, 6 minor (2 fixed, 4 → FOLLOWUPS).
-- **Next:** (1) main CI + staging Deploy for the merge green (`gh run list --branch main --limit 3`); red → `pnpm parallel main red`, fix first. (2) `pnpm parallel staging freeze "P2-B close smoke"`, staging smoke of /join, admin applications + plans, owner banners/lock, Settings plan card; Sentry no new errors; `pnpm parallel staging open`. (3) progress commit: SESSION_LOG smoke line, tick "P2-B closed" in PHASES + close plan, then `pnpm parallel done "P2-B close"`, review stop. Next lane A item: P2-14.
-- **Not yet tested:** main CI / staging deploy of the merge; staging smoke; Sentry.
+- **Last updated:** 2026-12-03 21:40 IST, talha.syed (P2-B close: everything done but the human's Sentry glance)
+- **Now:** **P2-B close** claimed; fix batch on main (`056d5df`, merge of `wip/P2-B-close` `bfe367b`). Main CI 47136445981 green (attempt 2: gitleaks never got a runner, GitHub 502s); Deploy 47144756809 green, staging runs `056d5df`. Staging smoke (inside web-1-1): health live/ready 200, `/join` 200 with the new markup (Submit `data-hydrating`, 2 `m-choice` cards, `duration-tap` dot), `/admin/applications`, `/admin/plans`, `/dashboard`, `/dashboard/settings` 307 → staff sign-in, `/s/NOPE00` 404, test API 404; level ≥ 50 logs in 30 min: 0 on web-1, web-2, worker. Staging open again.
+- **Next:** (1) human: Sentry shows no new issues for release `056d5df` (dashboard). (2) Then tick "P2-B closed" in PHASES + close plan, `pnpm parallel done "P2-B close"` (releases claim + locks `.github/workflows/`, `src/styles/molten.css`), review stop. (3) Next lane A item: P2-14.
+- **Not yet tested:** Sentry for `056d5df` (human).
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-03 16:20 UTC, Syedbadeshah76 (P2-12 step E: C-133 credit notes, `wip/P2-12` `e59eef2`)
