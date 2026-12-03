@@ -24,7 +24,11 @@ import { formatMemberId } from "@/lib/code-format";
 import { parseRange } from "@/lib/dashboard/analytics";
 import { gateShopRoute } from "@/server/portal/gate";
 import type { TopCustomer } from "@/server/repos/analytics";
-import { loadAnalytics, loadTopCustomers } from "@/server/services/analytics";
+import {
+  loadAnalytics,
+  loadTopCustomers,
+  loadTopCustomersInView,
+} from "@/server/services/analytics";
 import type { LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -57,7 +61,11 @@ export default async function ShopAnalyticsPage({
   const now = new Date();
   const [report, top] = await Promise.all([
     loadAnalytics(scope, range, now),
-    role === "owner" ? loadTopCustomers(shopId, range, now) : Promise.resolve(null),
+    role !== "owner"
+      ? Promise.resolve(null)
+      : scope.kind === "viewas"
+        ? loadTopCustomersInView(scope, range, now)
+        : loadTopCustomers(shopId, range, now),
   ]);
   const view = analyticsView(report, range);
 

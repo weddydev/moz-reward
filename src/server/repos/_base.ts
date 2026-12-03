@@ -6,7 +6,7 @@ import type {
   AuthScope,
   CustomerScope,
   Scope,
-  ShopScope,
+  ShopReadScope,
   SystemScope,
 } from "@/server/authz/scope";
 import { type Database, dbAs, type DbRole, type Transaction } from "@/server/db/client";
@@ -34,27 +34,50 @@ const roleFor = (scope: Scope): DbRole =>
 /** Whether queries for this scope depend on the RLS settings (moz_app). */
 const needsSettings = (scope: Scope): boolean => roleFor(scope) === "app";
 
-/** The values `SET LOCAL` gives the policies for a scope (drizzle/0009_rls.sql). */
-export function rlsSettings(scope: Scope): { scope: string; userId: string; shopId: string } {
+/**
+ * The values `SET LOCAL` gives the policies for a scope (drizzle/0009_rls.sql). View-as (0057) leaves
+ * `app.shop_id` empty on purpose: every write guard and team policy compares against `app_shop_id()`, so none
+ * matches; its reads go through `app_viewas_shop_id()`, which looks the shop up from `app.view_session_id`.
+ */
+export function rlsSettings(scope: Scope): {
+  scope: string;
+  userId: string;
+  shopId: string;
+  viewSessionId: string;
+} {
   switch (scope.kind) {
     case "customer":
     case "admin":
-      return { scope: scope.kind, userId: scope.userId, shopId: "" };
+      return { scope: scope.kind, userId: scope.userId, shopId: "", viewSessionId: "" };
     case "shop":
-      return { scope: "shop", userId: scope.userId, shopId: scope.shopId };
+      return { scope: "shop", userId: scope.userId, shopId: scope.shopId, viewSessionId: "" };
+    case "viewas":
+      return {
+        scope: "viewas",
+        userId: scope.userId,
+        shopId: "",
+        viewSessionId: scope.viewSessionId,
+      };
     case "public":
     case "auth":
     case "system":
-      return { scope: scope.kind, userId: "", shopId: "" };
+      return { scope: scope.kind, userId: "", shopId: "", viewSessionId: "" };
   }
 }
 
 async function applySettings(tx: Transaction, scope: Scope): Promise<void> {
   const s = rlsSettings(scope);
   await tx.execute(
-    sql`SELECT set_config('app.scope', ${s.scope}, true), set_config('app.user_id', ${s.userId}, true), set_config('app.shop_id', ${s.shopId}, true)`,
+    sql`SELECT set_config('app.scope', ${s.scope}, true), set_config('app.user_id', ${s.userId}, true), set_config('app.shop_id', ${s.shopId}, true), set_config('app.view_session_id', ${s.viewSessionId}, true)`,
   );
 }
+
+/**
+ * View-as transactions are READ ONLY [8]: the database refuses any write (SQLSTATE 25006) on top of RLS and the
+ * compiler (write repositories take `ShopScope`), so a write reached during render fails instead of landing.
+ */
+const txConfig = (scope: Scope): { accessMode: "read only" } | undefined =>
+  scope.kind === "viewas" ? { accessMode: "read only" } : undefined;
 
 /** Which scope opened each transaction, so a tx can't be reused under a different tenant. */
 const txScopes = new WeakMap<Transaction, Scope>();
@@ -68,7 +91,8 @@ function assertSameScope(tx: Transaction, scope: Scope): void {
     roleFor(opened) !== roleFor(scope) ||
     a.scope !== b.scope ||
     a.userId !== b.userId ||
-    a.shopId !== b.shopId
+    a.shopId !== b.shopId ||
+    a.viewSessionId !== b.viewSessionId
   ) {
     throw new Error(
       `transaction opened for ${opened.kind} scope reused for another scope (${scope.kind})`,
@@ -85,7 +109,7 @@ export function transaction<T>(scope: Scope, fn: (tx: Transaction) => Promise<T>
       if (needsSettings(scope)) await applySettings(tx, scope);
       txScopes.set(tx, scope);
       return fn(tx);
-    }),
+    }, txConfig(scope)),
   );
 }
 
@@ -111,7 +135,7 @@ export async function withScope<T>(
     // order through drizzle is not guaranteed by construction (DECISIONS P0-20, scripts/rls-bench.ts).
     await applySettings(own, scope);
     return fn(own);
-  });
+  }, txConfig(scope));
 }
 
 /**
@@ -167,8 +191,12 @@ export const isInsideTransaction = (): boolean => insideTransaction.getStore() =
 const withExtra = (base: SQL, extra: ReadonlyArray<SQL | undefined>): SQL =>
   extra.length === 0 ? base : (and(base, ...extra) ?? base);
 
-/** `column = scope.shopId` (plus optional extra conditions) for shop-owned rows. */
-export function inShop(column: AnyPgColumn, scope: ShopScope, ...extra: (SQL | undefined)[]): SQL {
+/** `column = scope.shopId` (plus optional extra conditions) for shop-owned rows (the team's, or a view-as read). */
+export function inShop(
+  column: AnyPgColumn,
+  scope: ShopReadScope,
+  ...extra: (SQL | undefined)[]
+): SQL {
   return withExtra(eq(column, scope.shopId), extra);
 }
 

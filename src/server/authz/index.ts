@@ -27,10 +27,14 @@ export {
   type AdminScope,
   auditActor,
   type CustomerScope,
+  isViewAs,
+  readsAsOwner,
   type Scope,
+  type ShopReadScope,
   type ShopScope,
   type SystemScope,
   systemScope,
+  type ViewAsScope,
 } from "./scope";
 
 /** Deny reason → error code; messages come from the one map in server/errors.ts. */

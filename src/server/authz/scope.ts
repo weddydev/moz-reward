@@ -17,13 +17,31 @@ export type ShopScope = Branded<
   "shop"
 >;
 export type AdminScope = Branded<{ kind: "admin"; userId: string; role: AdminRole }, "admin">;
+/**
+ * An admin owner/support viewing one shop's dashboard read-only (P2-12 step C, plan §3). Its own kind, so the
+ * compiler refuses it wherever a write takes `ShopScope`; read repositories take `ShopReadScope`. Minted only by the
+ * shop page gate from an open `admin_view_sessions` row (the shop id comes from that row, never a cookie). The
+ * database re-checks the row on every statement (`app_viewas_shop_id()`), and the transaction is READ ONLY.
+ */
+export type ViewAsScope = Branded<
+  {
+    kind: "viewas";
+    userId: string;
+    adminRole: Extract<AdminRole, "owner" | "support">;
+    shopId: string;
+    viewSessionId: string;
+  },
+  "viewas"
+>;
+/** What a dashboard read accepts: the shop's own team, or an admin viewing it read-only. */
+export type ShopReadScope = ShopScope | ViewAsScope;
 export type SystemScope = Branded<{ kind: "system"; reason: string }, "system">;
 /** Rows anyone may see (active shop directory, global configuration). Grants nothing beyond public policies. */
 export type PublicScope = Branded<{ kind: "public"; reason: string }, "public">;
 /** Identity layer (src/server/auth): sessions, emails and roles looked up before any user scope exists. */
 export type AuthScope = Branded<{ kind: "auth"; reason: string }, "auth">;
 export type TenantScope = CustomerScope | ShopScope | AdminScope;
-export type Scope = TenantScope | PublicScope | AuthScope | SystemScope;
+export type Scope = TenantScope | ViewAsScope | PublicScope | AuthScope | SystemScope;
 
 export const mintCustomerScope = (v: { userId: string }): CustomerScope =>
   Object.freeze({ kind: "customer", userId: v.userId }) as CustomerScope;
@@ -33,6 +51,27 @@ export const mintShopScope = (v: { userId: string; shopId: string; role: ShopRol
 
 export const mintAdminScope = (v: { userId: string; role: AdminRole }): AdminScope =>
   Object.freeze({ kind: "admin", userId: v.userId, role: v.role }) as AdminScope;
+
+export const mintViewAsScope = (v: {
+  userId: string;
+  adminRole: ViewAsScope["adminRole"];
+  shopId: string;
+  viewSessionId: string;
+}): ViewAsScope =>
+  Object.freeze({
+    kind: "viewas",
+    userId: v.userId,
+    adminRole: v.adminRole,
+    shopId: v.shopId,
+    viewSessionId: v.viewSessionId,
+  }) as ViewAsScope;
+
+/** True for an admin's read-only view of a shop (P2-12): pages skip writes during render [18]. */
+export const isViewAs = (scope: ShopReadScope): scope is ViewAsScope => scope.kind === "viewas";
+
+/** Owner-level reads (settings, team, kit): the shop's owner, or an admin viewing it read-only. Never for writes. */
+export const readsAsOwner = (scope: ShopReadScope): boolean =>
+  scope.kind === "viewas" || scope.role === "owner";
 
 const realReason = (fn: string, reason: string): string => {
   if (reason.trim().length < 8) throw new Error(`${fn} needs a real reason`);
@@ -77,6 +116,8 @@ export function auditActor(scope: Scope): { actorId: string | null; actorRole: s
       return { actorId: scope.userId, actorRole: `shop:${scope.role}` };
     case "admin":
       return { actorId: scope.userId, actorRole: `admin:${scope.role}` };
+    case "viewas":
+      return { actorId: scope.userId, actorRole: `admin:${scope.adminRole}` };
     case "system":
       return { actorId: null, actorRole: "system" };
     case "public":

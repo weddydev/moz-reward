@@ -1,7 +1,7 @@
 import "server-only";
 import { asc, sql } from "drizzle-orm";
 import { mainRewardOf, type ProgrammeRules, type ProgrammeVersion } from "@/lib/loyalty/programme";
-import type { AdminScope, ShopScope } from "@/server/authz/scope";
+import type { AdminScope, ShopReadScope, ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { loyaltyPrograms, shops } from "@/server/db/schema";
 import { inShop, withScope } from "./_base";
@@ -36,7 +36,7 @@ export const toVersion = (r: Row): ProgrammeVersion => ({
  * rate-limited, and the resolution rules need the full list (the version an old ingot started under).
  */
 export async function listProgrammeVersions(
-  scope: ShopScope,
+  scope: ShopReadScope,
   tx?: Transaction,
 ): Promise<ProgrammeVersion[]> {
   const rows = await withScope(

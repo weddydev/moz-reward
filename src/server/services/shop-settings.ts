@@ -14,7 +14,7 @@ import {
   validateQuickPicks,
 } from "@/lib/shop-settings";
 import { londonDate } from "@/lib/time";
-import type { ShopScope } from "@/server/authz/scope";
+import { readsAsOwner, type ShopReadScope, type ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
 import { lookupPostcode, normalisePostcode } from "@/server/integrations/postcodes";
@@ -122,10 +122,10 @@ export type SettingsPageData = {
 };
 
 export async function readSettingsPage(
-  scope: ShopScope,
+  scope: ShopReadScope,
   now = new Date(),
 ): Promise<SettingsPageData> {
-  ownerOnly(scope);
+  if (!readsAsOwner(scope)) throw new AppError("FORBIDDEN");
   const today = londonDate(now);
   return transaction(scope, async (tx) => {
     const shop = await readSettingsShop(scope, tx);

@@ -22,7 +22,8 @@ export default async function ShopLayout({
       <PortalShell nav={navFor("shop", gate.role ?? null)} chrome={chrome}>
         {children}
       </PortalShell>
-      {gate.shopId ? <ShopRealtime key={gate.shopId} shopId={gate.shopId} /> : null}
+      {/* No realtime stream in an admin's read-only view (P2-12): the SSE route is the team's only. */}
+      {gate.shopId && !gate.viewAs ? <ShopRealtime key={gate.shopId} shopId={gate.shopId} /> : null}
     </>
   );
 }

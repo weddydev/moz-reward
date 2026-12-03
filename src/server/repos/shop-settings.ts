@@ -5,7 +5,7 @@ import type { LngLat } from "@/lib/geo";
 import type { QuickPick } from "@/lib/requests";
 import type { ClosureInput, HoursInput } from "@/lib/shop-settings";
 import type { UploadVariant } from "@/lib/uploads";
-import type { ShopScope } from "@/server/authz/scope";
+import type { ShopScope, ShopReadScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { shopClosures, shopGallery, shopHours, shops, uploads } from "@/server/db/schema";
 import { inShop } from "./_base";
@@ -17,7 +17,7 @@ import { inShop } from "./_base";
  * after its commit (shop-landing.test.ts guard).
  */
 
-const shopId = (scope: ShopScope): ShopId => scope.shopId as ShopId;
+const shopId = (scope: ShopReadScope): ShopId => scope.shopId as ShopId;
 
 export type SettingsShopRow = {
   shopCode: string;
@@ -44,7 +44,7 @@ export type SettingsShopRow = {
 };
 
 export async function readSettingsShop(
-  scope: ShopScope,
+  scope: ShopReadScope,
   tx: Transaction,
 ): Promise<SettingsShopRow | null> {
   const [row] = await tx
@@ -81,7 +81,7 @@ export type HoursRowOut = { weekday: number; opens: string; closes: string };
 /** "HH:MM" as the editor sends it (Postgres prints `time` as HH:MM:SS; `24:00:00` stays `24:00`). */
 const hhmm = (t: string): string => t.slice(0, 5);
 
-export async function readHours(scope: ShopScope, tx: Transaction): Promise<HoursRowOut[]> {
+export async function readHours(scope: ShopReadScope, tx: Transaction): Promise<HoursRowOut[]> {
   const rows = await tx
     .select({ weekday: shopHours.weekday, opens: shopHours.opens, closes: shopHours.closes })
     .from(shopHours)
@@ -92,7 +92,7 @@ export async function readHours(scope: ShopScope, tx: Transaction): Promise<Hour
 
 /** Today's and later closures (past ones are history and stay as they were). */
 export async function readUpcomingClosures(
-  scope: ShopScope,
+  scope: ShopReadScope,
   today: string,
   tx: Transaction,
 ): Promise<{ date: string; note: string | null }[]> {
@@ -110,7 +110,7 @@ export type GalleryRowOut = {
   variants: UploadVariant[];
 };
 
-export async function readGallery(scope: ShopScope, tx: Transaction): Promise<GalleryRowOut[]> {
+export async function readGallery(scope: ShopReadScope, tx: Transaction): Promise<GalleryRowOut[]> {
   const rows = await tx
     .select({
       id: shopGallery.id,

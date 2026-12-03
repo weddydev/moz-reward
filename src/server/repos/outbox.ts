@@ -52,6 +52,9 @@ export function outboxScope(scope: Scope): OutboxScope {
         scopeShopId: null,
         scopeRole: scope.role,
       };
+    case "viewas":
+      // A read-only view writes nothing (READ ONLY transaction): no job may run under it.
+      throw new Error("outbox: a view-as scope never enqueues work");
     case "auth":
     case "system":
     // P2-08: only the jobs marked publicProducer (writeOutbox) and named by RLS (0052, outbox_public_append).

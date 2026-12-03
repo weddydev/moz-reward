@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
-import type { AdminScope, PublicScope, ShopScope } from "@/server/authz/scope";
+import type { AdminScope, PublicScope, ShopScope, ShopReadScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { adminTasks, nfcTags } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
@@ -99,7 +99,7 @@ export type ShopTag = {
 };
 
 /** The shop's current tags (replaced ones are history), oldest first. RLS: the shop's active team. */
-export async function readShopTags(scope: ShopScope, tx?: Transaction): Promise<ShopTag[]> {
+export async function readShopTags(scope: ShopReadScope, tx?: Transaction): Promise<ShopTag[]> {
   const rows = await withScope(
     scope,
     (q) =>

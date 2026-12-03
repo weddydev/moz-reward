@@ -6,6 +6,7 @@ import { BottomNav } from "./shell/BottomNav";
 import { CustomerRail } from "./shell/CustomerRail";
 import { PortalHeader } from "./shell/PortalHeader";
 import { SideNav } from "./shell/SideNav";
+import { ViewAsBanner } from "./shell/ViewAsBanner";
 import type { PortalRoute } from "./routes";
 import type { ShellProps } from "./shell/types";
 
@@ -40,6 +41,9 @@ export function PortalShell({
         <SideNav items={nav} chrome={chrome} />
       )}
       <div className="relative flex min-w-0 flex-1 flex-col">
+        {chrome.viewAs ? (
+          <ViewAsBanner shopName={chrome.viewAs.shopName} endsAt={chrome.viewAs.endsAt} />
+        ) : null}
         <PortalHeader chrome={chrome} />
         {/* Bottom padding below the dock's breakpoint: its gap, height and Scan coin (`--dock-top`), so nothing hides under it. */}
         <main
@@ -55,7 +59,7 @@ export function PortalShell({
       {/* The card → shop gold wipe's layer (PD-08): over the content, under the dock and the rail. */}
       {customer ? <WipeStage /> : null}
       <BottomNav items={nav} chrome={chrome} />
-      {chrome.portal === "shop" ? <ActiveShopSync /> : null}
+      {chrome.portal === "shop" && !chrome.viewAs ? <ActiveShopSync /> : null}
       <Toaster />
     </div>
   );

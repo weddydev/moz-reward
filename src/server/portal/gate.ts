@@ -19,12 +19,16 @@ import {
   requireAdminRole,
   requireShopRole,
   type ShopScope,
+  type ViewAsScope,
 } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
+import { lookupViewSession, viewAsScopeFor } from "@/server/authz/view-as";
 import { env } from "@/server/env";
+import { type OpenViewSession, recordViewAsPageView } from "@/server/repos/view-as";
 import { currentAdminAccess } from "@/server/security/admin-access";
+import { endExpiredView } from "@/server/services/view-as";
 import { activeShopCookie } from "./active-shop";
-import { decideRouteGate, layoutRoute, type RouteGateDecision } from "./decide";
+import { decideRouteGate, layoutRoute, type RouteGateDecision, VIEW_AS_ROLES } from "./decide";
 
 /**
  * Page gates (P0-12): the group layout **and** every page under it call one, with the page's own path as a
@@ -35,10 +39,53 @@ import { decideRouteGate, layoutRoute, type RouteGateDecision } from "./decide";
  * `ctx` exists for the authz matrix (tests/authz/), like the `principal` argument of `require*`: pages never
  * pass it.
  */
-type GateCtx = { principal?: Principal | null; shopCookie?: string };
+type GateCtx = {
+  principal?: Principal | null;
+  shopCookie?: string;
+  viewAs?: OpenViewSession | null;
+};
 
 /** One principal load per request, however many gates (layout + page) run. */
 const requestPrincipal = cache(currentPrincipal);
+
+/** One view-session lookup per request (P2-12): the admin's open view of a shop, from this auth session. */
+const requestView = cache(lookupViewSession);
+
+/** A router prefetch (the proxy lets these through without `x-pathname`). */
+async function isRouterPrefetch(): Promise<boolean> {
+  try {
+    return (await headers()).has("next-router-prefetch");
+  } catch {
+    return false;
+  }
+}
+
+async function requestPathname(): Promise<string | null> {
+  try {
+    return (await headers()).get("x-pathname");
+  } catch {
+    return null;
+  }
+}
+
+/** What a view-as page shows, for its audit row [12]: `/dashboard/customers/…` → `customers`. */
+export function viewAsEntity(path: string): string {
+  const [, , section] = path.split("/");
+  return section && /^[a-z-]{1,40}$/.test(section) ? section : "dashboard";
+}
+
+/**
+ * The view-as page audit [4]: one `view_as.page` row per page view, written and committed before the layout or
+ * the page reads anything (both await this one cached promise; a failed write fails the page). The path is the
+ * request's own (the proxy sets `x-pathname`, overwriting any client value); link prefetch is off in view-as [17].
+ */
+const recordViewAsPage = cache(
+  async (p: Principal, view: ViewAsScope, routePath: string): Promise<void> => {
+    const path = (await requestPathname()) ?? routePath;
+    const admin = await requireAdminRole(VIEW_AS_ROLES, p);
+    await recordViewAsPageView(admin, view, { path, entity: viewAsEntity(path) });
+  },
+);
 
 async function readShopCookie(): Promise<string | undefined> {
   try {
@@ -59,23 +106,53 @@ function routeOf<P extends PortalRoute["portal"]>(
   return route as Extract<PortalRoute, { portal: P }>;
 }
 
+type Allowed = Extract<RouteGateDecision, { kind: "allow" }> & {
+  /** Set when an admin views the shop read-only (P2-12): the scope every read of the request uses. */
+  view?: { scope: ViewAsScope; session: OpenViewSession };
+};
+
 async function decide(
   route: PortalRoute,
   ctx: GateCtx,
-): Promise<Extract<RouteGateDecision, { kind: "allow" }>> {
+  from: "page" | "layout" = "page",
+): Promise<Allowed> {
   const principal = ctx.principal === undefined ? await requestPrincipal() : ctx.principal;
   const shopCookie = "shopCookie" in ctx ? ctx.shopCookie : await readShopCookie();
+  const view =
+    route.portal !== "shop"
+      ? null
+      : ctx.viewAs !== undefined
+        ? ctx.viewAs
+        : await requestView(principal);
   const d = decideRouteGate({
     route,
     principal,
     shopCookie,
     now: new Date(),
     allowlist: (await currentAdminAccess()).allowlist,
+    viewAs: view ? { shopId: view.shopId, expired: view.expired } : null,
   });
   if (d.kind === "redirect") redirect(d.to);
   if (d.kind === "forbidden") forbidden();
+  if (d.kind === "view-ended") {
+    // Lazily ended and audited [20]; the admin lands back on the shop's admin page.
+    if (view && principal)
+      await endExpiredView(await requireAdminRole(VIEW_AS_ROLES, principal), view.id);
+    redirect(`/admin/shops/${d.shopId}?view=ended`);
+  }
+  if ("viewAs" in d && view) {
+    const scope = viewAsScopeFor(d.principal, view);
+    // A prefetch stops at the pages' loading boundary, so only the layout runs, and under a view it reads no shop
+    // data (the banner comes from the view row): it records nothing. A real view always runs the page gate [17].
+    if (from === "page" || !(await isRouterPrefetch())) {
+      await recordViewAsPage(d.principal, scope, returnPathOfRoute(route));
+    }
+    return { ...d, view: { scope, session: view } };
+  }
   return d;
 }
+
+const returnPathOfRoute = (route: PortalRoute): string => route.path;
 
 /** Customer portal page: a visitor on a public page gets `null`; a signed-in page redirects visitors. */
 export async function gateCustomerRoute(
@@ -86,16 +163,35 @@ export async function gateCustomerRoute(
   return d.principal;
 }
 
-export async function gateShopRoute(
-  path: ShopRoute["path"],
-  ctx: GateCtx = {},
-): Promise<{ principal: Principal; shopId: string; role: ShopRouteRole; scope: ShopScope }> {
+export type ShopGate = {
+  principal: Principal;
+  shopId: string;
+  role: ShopRouteRole;
+  /**
+   * The team's scope, or an admin's read-only view (P2-12): read repositories take both (`ShopReadScope`), every
+   * write takes `ShopScope` only, so a page can't hand a view to a write.
+   */
+  scope: ShopScope | ViewAsScope;
+  /** The open view, when an admin views this shop as admin (banner, render-time writes skipped [18]). */
+  viewAs: OpenViewSession | null;
+};
+
+export async function gateShopRoute(path: ShopRoute["path"], ctx: GateCtx = {}): Promise<ShopGate> {
   const route = routeOf(path, "shop");
   const d = await decide(route, ctx);
   if (!("shopId" in d)) throw new Error("gate: shop decision without a shop");
+  if (d.view) {
+    return {
+      principal: d.principal,
+      shopId: d.shopId,
+      role: d.role,
+      scope: d.view.scope,
+      viewAs: d.view.session,
+    };
+  }
   // The scope comes from the same policy the actions use, so a page can only read what its role may.
   const scope = await requireShopRole(d.shopId, route.roles, d.principal);
-  return { principal: d.principal, shopId: d.shopId, role: d.role, scope };
+  return { principal: d.principal, shopId: d.shopId, role: d.role, scope, viewAs: null };
 }
 
 export async function gateAdminRoute(
@@ -120,16 +216,18 @@ export async function gatePortalLayout(portal: Portal): Promise<{
   principal: Principal | null;
   shopId?: string;
   role?: ShopRouteRole | AdminRouteRole;
+  /** The admin's open read-only view of this shop (P2-12): the shell shows the banner, no realtime stream. */
+  viewAs?: OpenViewSession;
 }> {
-  let pathname: string | null = null;
-  try {
-    pathname = (await headers()).get("x-pathname");
-  } catch {
-    pathname = null;
-  }
-  const route = layoutRoute(portal, pathname);
+  const route = layoutRoute(portal, await requestPathname());
   if (!route) return { principal: await requestPrincipal() };
-  return decide(route, {});
+  const d = await decide(route, {}, "layout");
+  return {
+    principal: d.principal,
+    ...("shopId" in d ? { shopId: d.shopId } : {}),
+    ...("role" in d ? { role: d.role } : {}),
+    ...(d.view ? { viewAs: d.view.session } : {}),
+  };
 }
 
 /**

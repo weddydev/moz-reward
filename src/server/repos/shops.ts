@@ -15,7 +15,7 @@ import {
   type AdminScope,
   type CustomerScope,
   publicScope,
-  type ShopScope,
+  type ShopReadScope,
 } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { shopClosures, shopHours, shops } from "@/server/db/schema";
@@ -112,7 +112,7 @@ export type ShopSummary = {
  * The shop a shop scope acts on, for the portal shell's shop switcher (P0-12): display name and town. Read
  * under that membership's own scope, so a user only ever sees names of shops they belong to.
  */
-export async function shopSummary(scope: ShopScope): Promise<ShopSummary | null> {
+export async function shopSummary(scope: ShopReadScope): Promise<ShopSummary | null> {
   const [row] = await withScope(scope, (q) =>
     q
       .select({
@@ -326,7 +326,7 @@ export type KitShop = {
   logoUrl: string | null;
 };
 
-export async function readKitShop(scope: ShopScope, tx?: Transaction): Promise<KitShop | null> {
+export async function readKitShop(scope: ShopReadScope, tx?: Transaction): Promise<KitShop | null> {
   const [row] = await withScope(
     scope,
     (q) =>

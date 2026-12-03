@@ -8,7 +8,7 @@ import {
   type CustomerSort,
 } from "@/lib/customers";
 import { londonMonthStart } from "@/lib/time";
-import type { ShopScope } from "@/server/authz/scope";
+import type { ShopScope, ShopReadScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { memberNotes, shopStaff } from "@/server/db/schema";
 import type { CustomerSearch } from "@/server/services/customer-search";
@@ -104,7 +104,7 @@ export type DirectoryPage = { rows: CustomerRow[]; next: CustomerCursor | null }
  * definer owner) and then lists only those.
  */
 export async function readCustomerDirectory(
-  scope: ShopScope,
+  scope: ShopReadScope,
   query: DirectoryQuery,
   tx?: Transaction,
 ): Promise<DirectoryPage> {
@@ -140,7 +140,7 @@ export async function readCustomerDirectory(
 
 /** One member of the scoped shop by membership id (any state: left and erased members too), or null. */
 export async function readCustomer(
-  scope: ShopScope,
+  scope: ShopReadScope,
   membershipId: string,
   now: Date,
   tx?: Transaction,
@@ -168,7 +168,7 @@ export type SegmentCounts = Record<CustomerSegment, number> & {
 };
 
 /** The tab counts: every segment of the scoped shop, by the directory's own rules. */
-export async function readSegmentCounts(scope: ShopScope, now: Date): Promise<SegmentCounts> {
+export async function readSegmentCounts(scope: ShopReadScope, now: Date): Promise<SegmentCounts> {
   const [row] = await withScope(scope, (q) =>
     q.execute<{
       all_members: string;
@@ -241,7 +241,7 @@ export async function revealPhoneSealed(
 
 /** The team's note on a member (one per member, RLS: the scoped shop's active team), or null. */
 export async function readMemberNote(
-  scope: ShopScope,
+  scope: ShopReadScope,
   memberUserId: string,
   tx?: Transaction,
 ): Promise<{ body: string; updatedBy: string; updatedAt: Date } | null> {
@@ -304,7 +304,7 @@ export type PurchaseLine = {
 
 /** The member's approved requests in the scoped shop, newest first (keyset on decided_at, id). */
 export async function readPurchaseHistory(
-  scope: ShopScope,
+  scope: ShopReadScope,
   membershipId: string,
   before: { at: Date; id: string } | null,
   limit: number,

@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, gt, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { ProgrammeVersion } from "@/lib/loyalty/programme";
 import type { QuickPick } from "@/lib/requests";
-import type { CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
+import type { CustomerScope, ShopScope, SystemScope, ShopReadScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import {
   loyaltyPrograms,
@@ -410,7 +410,7 @@ export async function countAwaitingOwner(
  * `shop_member_cards` hands out those two columns for the caller's own members while they are active staff).
  */
 export async function listTeamOpenRequests(
-  scope: ShopScope,
+  scope: ShopReadScope,
   opts: { requestedAfter: Date },
 ): Promise<TeamRequest[]> {
   return transaction(scope, async (tx) => {
@@ -454,7 +454,7 @@ export async function listTeamOpenRequests(
 
 /** Name and member ID of the scoped shop's own members (0030); ≤ 100 ids (the function raises above). */
 export async function memberCards(
-  scope: ShopScope,
+  scope: ShopReadScope,
   tx: Transaction,
   userIds: readonly string[],
 ): Promise<Map<string, { name: string; memberId: string }>> {
@@ -540,7 +540,7 @@ function tabFilter(tab: RequestsTab, opts: { requestedAfter: Date; dayStart: Dat
  * repeats a row. Member names and IDs come from `shop_member_cards` (0030), ≤ 100 per call.
  */
 export async function listTeamRequestsPage(
-  scope: ShopScope,
+  scope: ShopReadScope,
   opts: {
     tab: RequestsTab;
     requestedAfter: Date;
@@ -604,7 +604,7 @@ export async function listTeamRequestsPage(
 
 /** Badge counts for the Requests tabs (Expired has none): the same filters as `listTeamRequestsPage`. */
 export async function countRequestTabs(
-  scope: ShopScope,
+  scope: ShopReadScope,
   opts: { requestedAfter: Date; dayStart: Date },
 ): Promise<{ pending: number; awaiting: number; approved: number }> {
   const [row] = await withScope(scope, (q) =>
@@ -627,7 +627,7 @@ export async function countRequestTabs(
 }
 
 /** The shop's approve-form quick-picks (P2-02; edited in Settings, P2-05). */
-export async function readQuickPicks(scope: ShopScope): Promise<QuickPick[]> {
+export async function readQuickPicks(scope: ShopReadScope): Promise<QuickPick[]> {
   const [row] = await withScope(scope, (q) =>
     q.select({ quickPicks: shops.quickPicks }).from(shops).where(inShop(shops.id, scope)).limit(1),
   );
