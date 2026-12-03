@@ -31,6 +31,8 @@ export const ALERT_KINDS = [
   "integrity.issue",
   /** P2-13: a customer's data export failed (too large, or its job died); support answers it by hand in time. */
   "dsar.failed",
+  /** P2-13: an approved account recovery failed its last check (e.g. the new address was taken during the hold). */
+  "recovery.failed",
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",
 ] as const;

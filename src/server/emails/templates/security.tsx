@@ -136,3 +136,82 @@ export const accountRecoveryNotice = defineEmailTemplate({
     </>
   ),
 });
+
+/**
+ * Account recovery (PRODUCT §16, P2-13 plan §4 [3]): sent to the NEW address when an admin opened a request to move
+ * an account there. Approval waits until the link is used, so a mistyped or someone else's address never gets the
+ * account. The link works once, for 72 hours.
+ */
+export const accountRecoveryConfirm = defineEmailTemplate({
+  kind: "transactional",
+  budget: "security_notice",
+  personal: [],
+  props: z.object({ url: link, expiresAt: z.coerce.date() }).strict(),
+  subject: () => "Confirm your new Moz Rewards email address",
+  preview: (p) => `The link works once, until ${formatDate(p.expiresAt)}.`,
+  heading: () => "Confirm your new email address",
+  reason: "Our support team was asked to move a Moz Rewards account to this email address.",
+  Content: (p) => (
+    <>
+      <Para>
+        You asked our support team to move your Moz Rewards account to this email address. Confirm
+        it&apos;s yours with the button below. The link works once, until {formatDate(p.expiresAt)}{" "}
+        at {formatTime(p.expiresAt)} UK time.
+      </Para>
+      <Cta href={p.url} label="Confirm this email address" />
+      <Rule />
+      <Para small>
+        If you didn&apos;t ask for this, ignore this email: nothing moves to this address without
+        it.
+      </Para>
+    </>
+  ),
+});
+
+/**
+ * Account recovery done (P2-13 plan §4 "Complete" [17] [24]): to the OLD address (the new one masked) and to the
+ * NEW one, once the login email has changed.
+ */
+export const accountEmailChanged = defineEmailTemplate({
+  kind: "transactional",
+  budget: "security_notice",
+  personal: ["newEmailMasked"],
+  props: z
+    .object({
+      to: z.enum(["old", "new"]),
+      // Masked only (`maskEmail`): one character, ***, then the domain; a full address is refused.
+      newEmailMasked: z.string().regex(/^[^\s@]\*\*\*@[^\s@]{1,253}$/),
+    })
+    .strict(),
+  subject: (p) =>
+    p.to === "old"
+      ? "Your Moz Rewards account has moved to a new email address"
+      : "Your Moz Rewards account now uses this email address",
+  preview: (p) =>
+    p.to === "old"
+      ? `It now signs in with ${p.newEmailMasked}.`
+      : "Sign in with a link sent to this address.",
+  heading: () => "Your account's email address has changed",
+  reason: "This is a security notice about your Moz Rewards account.",
+  Content: (p) =>
+    p.to === "old" ? (
+      <>
+        <Para>
+          As our support team arranged, your Moz Rewards account now signs in with{" "}
+          {p.newEmailMasked}. This address no longer signs in to it.
+        </Para>
+        <Para small>
+          If this wasn&apos;t you, reply to this email straight away so we can lock the account.
+        </Para>
+      </>
+    ) : (
+      <>
+        <Para>
+          Your Moz Rewards account now signs in with this email address. Choose &quot;Sign in with
+          email&quot; and use the link we send you; after that first sign-in, Google sign-in with
+          this address works too.
+        </Para>
+        <Para small>Your points, rewards and memberships are all still there.</Para>
+      </>
+    ),
+});

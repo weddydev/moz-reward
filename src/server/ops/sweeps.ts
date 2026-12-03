@@ -74,6 +74,16 @@ export const SWEEPS = {
     maxRunSec: 120,
     audit: { entity: "data_requests", changes: ["swept", "timedOut"] },
   },
+  /** P2-13: every 15 minutes; a handful of recoveries a week, each one transaction. */
+  "account-recoveries": {
+    everySec: 900,
+    graceSec: 900,
+    maxRunSec: 120,
+    audit: {
+      entity: "account_recoveries",
+      changes: ["completed", "failed", "expired", "forgotten"],
+    },
+  },
   /** P2-04: hourly; credentials left by invites that ended unaccepted (a few per run at most). */
   "staff-invites-sweep": {
     everySec: 3_600,

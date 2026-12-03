@@ -3,6 +3,7 @@ import {
   RECOVERY_HOLD_MS,
   customerSearchKind,
   dataRequestDueAt,
+  maskEmail,
   recoveryProblem,
   type RecoveryView,
 } from "./customer-admin";
@@ -115,5 +116,17 @@ describe("[P2-13] recoveryProblem", () => {
       recoveryProblem("complete", { ...approved, holdUntil: new Date(now.getTime()) }, null, now),
     ).toBeNull();
     expect(recoveryProblem("complete", open, null, now)).toMatch(/not approved/);
+  });
+});
+
+describe("[P2-13] maskEmail", () => {
+  it("keeps the first character and the domain only", () => {
+    expect(maskEmail("aisha.khan@example.com")).toBe("a***@example.com");
+    expect(maskEmail("a@b.co")).toBe("a***@b.co");
+  });
+
+  it("never echoes something that isn't an address", () => {
+    expect(maskEmail("no-at-sign")).toBe("***");
+    expect(maskEmail("@example.com")).toBe("***");
   });
 });

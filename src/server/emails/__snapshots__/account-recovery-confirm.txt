@@ -1,0 +1,19 @@
+Subject: Confirm your new Moz Rewards email address
+
+MOZ REWARDS
+
+
+Confirm your new email address
+
+You asked our support team to move your Moz Rewards account to this email address. Confirm it's yours with the button below. The link works once, until 5 Dec 2026 at 14:30 UK time.
+
+Confirm this email address https://app.moz-rewards.example/account/recovery/confirm#0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.sample-token
+
+Or copy this link into your browser:
+https://app.moz-rewards.example/account/recovery/confirm#0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.sample-token
+
+----------------------------------------
+
+If you didn't ask for this, ignore this email: nothing moves to this address without it.
+
+Our support team was asked to move a Moz Rewards account to this email address. Moz Rewards, United Kingdom · app.moz-rewards.example https://app.moz-rewards.example

@@ -17,6 +17,13 @@ import { runPointsExpiry } from "@/server/services/points-expiry-job";
 import { deliverPrivateOffer } from "@/server/services/private-offers";
 import { sendQueuedInvite } from "@/server/services/staff-invite-mail";
 import { runTopSpendersRefresh } from "@/server/services/top-spenders-job";
+import {
+  runAccountRecoveries,
+  sendEmailChangedMail,
+  sendRecoveryApprovedNotices,
+  sendRecoveryConfirmMail,
+  sendRecoveryNoticeMail,
+} from "./account-recovery-job";
 import { sendApplicationReceived } from "./application-received";
 import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
 import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
@@ -94,6 +101,8 @@ export const HANDLERS: Handlers = {
       if (scope.kind !== "shop") throw new Error("private-offer: not a shop team's send");
       return deliverPrivateOffer(JOBS_SCOPE, { offerId, shopId: scope.shopId });
     },
+    "account-recovery-approved": ({ recoveryId }, _job, { scope }) =>
+      sendRecoveryApprovedNotices(scope, recoveryId),
   },
   email: {
     // P2-11 (C-89): the template, and the recipient's link to the shop re-checked before any address is read.
@@ -112,6 +121,12 @@ export const HANDLERS: Handlers = {
       sendApplicationRejected(scope, applicationId),
     "invoice-issued": ({ invoiceId }) => sendInvoiceIssued(invoiceId),
     "data-export-ready": ({ requestId }) => sendDsarReadyMail(requestId),
+    // P2-13: the recovery mails mint their link token when they send; the old address's notice runs as the approver.
+    "account-recovery-confirm": ({ recoveryId }, _job, { scope }) =>
+      sendRecoveryConfirmMail(scope, recoveryId),
+    "account-recovery-notice": ({ recoveryId }, _job, { scope }) =>
+      sendRecoveryNoticeMail(scope, recoveryId),
+    "account-email-changed": ({ recoveryId, to }) => sendEmailChangedMail(recoveryId, to),
     "staff-lockout": ({ userId, reason }) => sendStaffLockoutEmail(userId, reason),
     "ops-alert": ({ at, ...alert }) => deliverAlertEmail({ ...alert, at: new Date(at) }),
   },
@@ -159,6 +174,8 @@ export const HANDLERS: Handlers = {
       timedSweep("customer-exports-sweep", () => sweepCustomerExports(JOBS_SCOPE)),
     "dsar-exports-sweep": () =>
       timedSweep("dsar-exports-sweep", () => sweepDsarExports(JOBS_SCOPE)),
+    "account-recoveries": () =>
+      timedSweep("account-recoveries", () => runAccountRecoveries(JOBS_SCOPE)),
     "staff-invites-sweep": () =>
       timedSweep("staff-invites-sweep", () => sweepStaffInvites(JOBS_SCOPE)),
     "uploads-sweep": () =>

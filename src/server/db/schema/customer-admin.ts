@@ -8,7 +8,8 @@
  *    due one calendar month after it was made (the guard sets `due_at`). Admin owner/support open one for anyone
  *    but an admin; a customer opens their own. Status, file and link columns belong to the worker (guard); the
  *    emailed link is used through the definer `dsar_link_take`, which stores only the token's hash.
- * `blocked_by` / `unblocked_by` / `requested_by` carry no FK (like audit_logs): the bare id is pseudonymous.
+ *  - `account_recoveries` (step D, plan §4): see the table below.
+ * `blocked_by` / `unblocked_by` / `requested_by` / `opened_by` / `approved_by` / `cancelled_by` carry no FK (like audit_logs): the bare id is pseudonymous.
  */
 import { sql } from "drizzle-orm";
 import {
@@ -153,3 +154,121 @@ export const dataRequests = pgTable(
 );
 
 export type DataRequest = typeof dataRequests.$inferSelect;
+
+export const accountRecoveryStatus = pgEnum("account_recovery_status", [
+  "open",
+  "approved",
+  "cancelled",
+  "completed",
+  "failed",
+]);
+export const accountRecoveryCancelSource = pgEnum("account_recovery_cancel_source", [
+  "admin",
+  "old_email",
+  "customer",
+  "erasure",
+  "system",
+]);
+
+/**
+ * `account_recoveries` (step D, plan §4; migration 0065): moving a customer who lost their Google/email access to a
+ * new login email. One admin opens it after three proofs (member ID, phone, last shop), the new address confirms
+ * through its own link, a second admin approves, then a 72 h hold with a cancel link to the old address; the
+ * worker completes it. Every write goes through the `moz_account_recovery` definers or the worker; the guard keeps
+ * the transitions. A finished row keeps only `new_email_key` and the masked address (`new_email` nulled), and
+ * `old_email` only until the "email changed" notice to the old address has gone out.
+ */
+export const accountRecoveries = pgTable(
+  "account_recoveries",
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The new login email (lower-case) while the request is live; null once it ends. */
+    newEmail: text(),
+    /** `emailKey(newEmail)` (HMAC): one live request per new address, kept after the address is gone. */
+    newEmailKey: text().notNull(),
+    newEmailMasked: text().notNull(),
+    /** SHA-256 (hex) of the new address's confirm link token (minted by the mail job; single use). */
+    confirmTokenHash: text(),
+    newEmailConfirmedAt: tz(),
+    openedBy: uuid().notNull(),
+    openedAt: tz().notNull().defaultNow(),
+    approvedBy: uuid(),
+    approvedAt: tz(),
+    holdUntil: tz(),
+    /** SHA-256 (hex) of the old address's cancel link token (minted by the notice mail job). */
+    cancelTokenHash: text(),
+    cancelledAt: tz(),
+    cancelledBy: uuid(),
+    cancelSource: accountRecoveryCancelSource(),
+    /** When it completed or failed. */
+    completedAt: tz(),
+    /** Completed only: the old address, until its "email changed" notice is sent (then nulled; 7 days at most). */
+    oldEmail: text(),
+    /** A short code (e.g. `email_taken`), never free text or personal data. */
+    failure: text(),
+    status: accountRecoveryStatus().notNull().default("open"),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("account_recoveries_one_live_uq")
+      .on(t.userId)
+      .where(sql`${t.status} IN ('open', 'approved')`),
+    uniqueIndex("account_recoveries_email_live_uq")
+      .on(t.newEmailKey)
+      .where(sql`${t.status} IN ('open', 'approved')`),
+    index("account_recoveries_due_idx")
+      .on(t.holdUntil)
+      .where(sql`${t.status} = 'approved'`),
+    index("account_recoveries_open_idx")
+      .on(t.openedAt)
+      .where(sql`${t.status} = 'open'`),
+    index("account_recoveries_user_idx").on(t.userId, t.openedAt),
+    check(
+      "account_recoveries_two_admins",
+      sql`${t.approvedBy} IS NULL OR ${t.approvedBy} <> ${t.openedBy}`,
+    ),
+    check(
+      "account_recoveries_hashes",
+      sql`(${t.confirmTokenHash} IS NULL OR ${t.confirmTokenHash} ~ '^[0-9a-f]{64}$')
+        AND (${t.cancelTokenHash} IS NULL OR ${t.cancelTokenHash} ~ '^[0-9a-f]{64}$')
+        AND ${t.newEmailKey} ~ '^[A-Za-z0-9_-]{22}$'`,
+    ),
+    check(
+      "account_recoveries_failure_code",
+      sql`${t.failure} IS NULL OR ${t.failure} ~ '^[a-z_]{1,40}$'`,
+    ),
+    check(
+      "account_recoveries_email_lower",
+      sql`(${t.newEmail} IS NULL OR ${t.newEmail} = lower(${t.newEmail}))
+        AND (${t.oldEmail} IS NULL OR ${t.status} = 'completed')`,
+    ),
+    check(
+      "account_recoveries_canceller",
+      sql`${t.cancelSource} IS NULL OR (${t.cancelSource} IN ('admin', 'customer')) = (${t.cancelledBy} IS NOT NULL)`,
+    ),
+    check(
+      "account_recoveries_shape",
+      sql`CASE ${t.status}
+        WHEN 'open' THEN ${t.newEmail} IS NOT NULL AND ${t.approvedBy} IS NULL AND ${t.approvedAt} IS NULL
+          AND ${t.holdUntil} IS NULL AND ${t.cancelTokenHash} IS NULL AND ${t.cancelledAt} IS NULL
+          AND ${t.cancelSource} IS NULL AND ${t.completedAt} IS NULL AND ${t.failure} IS NULL
+        WHEN 'approved' THEN ${t.newEmail} IS NOT NULL AND ${t.approvedBy} IS NOT NULL AND ${t.approvedAt} IS NOT NULL
+          AND ${t.holdUntil} IS NOT NULL AND ${t.newEmailConfirmedAt} IS NOT NULL AND ${t.confirmTokenHash} IS NULL
+          AND ${t.cancelledAt} IS NULL AND ${t.cancelSource} IS NULL AND ${t.completedAt} IS NULL AND ${t.failure} IS NULL
+        WHEN 'cancelled' THEN ${t.newEmail} IS NULL AND ${t.confirmTokenHash} IS NULL AND ${t.cancelTokenHash} IS NULL
+          AND ${t.cancelledAt} IS NOT NULL AND ${t.cancelSource} IS NOT NULL AND ${t.completedAt} IS NULL
+          AND ${t.failure} IS NULL
+        WHEN 'completed' THEN ${t.newEmail} IS NULL AND ${t.confirmTokenHash} IS NULL AND ${t.cancelTokenHash} IS NULL
+          AND ${t.approvedBy} IS NOT NULL AND ${t.completedAt} IS NOT NULL AND ${t.cancelledAt} IS NULL
+          AND ${t.failure} IS NULL
+        ELSE ${t.newEmail} IS NULL AND ${t.confirmTokenHash} IS NULL AND ${t.cancelTokenHash} IS NULL
+          AND ${t.approvedBy} IS NOT NULL AND ${t.completedAt} IS NOT NULL AND ${t.cancelledAt} IS NULL
+          AND ${t.failure} IS NOT NULL END`,
+    ),
+  ],
+);
+
+export type AccountRecovery = typeof accountRecoveries.$inferSelect;
