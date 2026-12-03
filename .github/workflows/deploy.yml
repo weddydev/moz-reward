@@ -90,11 +90,14 @@ jobs:
             git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$sha is not on main"; exit 1; }
             # A workflow_run deploy is already proven by the job's `if` (the triggering CI run: success, push, main);
             # asking the API again seconds later loses to its lagging head_sha/branch/status index (KI-138, 2 Dec).
-            # A dispatched SHA is looked up in the plain newest-100 run list, judged here (no API filters).
+            # A dispatched SHA (often older: a production deploy, a redeploy) is looked up by head_sha, every page,
+            # so busy wip branches can't push it out of view (CR-M5); the newest-100 list covers a run so fresh the
+            # head_sha index hasn't caught up (KI-138). Both judged here by jq (conclusion, event, branch).
             if [ "$EVENT" != workflow_run ]; then
-              green=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?per_page=100" \
-                --jq "[.workflow_runs[] | select(.head_sha == \"$sha\" and .event == \"push\" and .head_branch == \"main\" and .conclusion == \"success\")] | length")
-              [ "$green" -gt 0 ] || { echo "::error::$sha has no successful CI run for its push to main in the newest 100 CI runs"; exit 1; }
+              pick="[.workflow_runs[] | select(.head_sha == \"$sha\" and .event == \"push\" and .head_branch == \"main\" and .conclusion == \"success\")] | length"
+              green=$(gh api --paginate "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=100" --jq "$pick" | awk '{n += $1} END {print n + 0}')
+              [ "$green" -gt 0 ] || green=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?per_page=100" --jq "$pick")
+              [ "$green" -gt 0 ] || { echo "::error::$sha has no successful CI run for its push to main"; exit 1; }
             fi
           fi
           suffix=$(echo "$env" | tr '[:lower:]' '[:upper:]')
