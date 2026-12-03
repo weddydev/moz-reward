@@ -201,6 +201,8 @@ test.describe("Overview with a full queue", () => {
 
     // Offline: the Overview says so and its decide buttons wait (code review M2).
     const approve = queue.getByRole("button", { name: "Approve Member 1" });
+    // The Sentry SDK chunk loads on idle: cutting the network before it has arrived fails that fetch (KI-49).
+    await expect(page.locator("html")).not.toHaveAttribute("data-monitoring", "loading");
     await page.context().setOffline(true);
     await expect(queue.getByTestId("requests-offline")).toContainText("You're offline");
     await expect(approve).toBeDisabled();
