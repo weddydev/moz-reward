@@ -31,7 +31,7 @@ export function JoinResult({
           <h2 className="text-h2">Application received</h2>
           <p className="text-body">
             Thanks! We&apos;ve emailed a confirmation to{" "}
-            <span className="font-semibold break-all">{email}</span>. We&apos;ll review your
+            <span className="font-semibold wrap-anywhere">{email}</span>. We&apos;ll review your
             application and email you as soon as we&apos;ve decided.
           </p>
         </>
@@ -39,10 +39,10 @@ export function JoinResult({
         <>
           <h2 className="text-h2">We already have your application</h2>
           <p className="text-body">
-            We received an application from <span className="font-semibold break-all">{email}</span>{" "}
-            in the last 24 hours, so there&apos;s no need to send another. We&apos;ll email you as
-            soon as we&apos;ve reviewed it. If something needs changing, just reply to our
-            confirmation email.
+            We received an application from{" "}
+            <span className="font-semibold wrap-anywhere">{email}</span> in the last 24 hours, so
+            there&apos;s no need to send another. We&apos;ll email you as soon as we&apos;ve
+            reviewed it. If something needs changing, just reply to our confirmation email.
           </p>
         </>
       )}

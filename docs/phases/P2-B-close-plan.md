@@ -27,8 +27,8 @@ commit. Duplicates are merged (security M1 = code L6).
 - [x] **DR-M6** PlanLock "View plan" link `hit-44`
 
 ## Also before the close
-- [ ] dashboard flake `[P2-01] Overview with 6 open requests…` (dashboard.spec.ts:186; FOLLOWUPS): fix or quarantine
-- [ ] full 5-project E2E (CI on the branch push) green
-- [ ] QA on changed screens (/join, admin applications + plans, owner banners, Settings plan card, lock) after the batch
+- [x] dashboard flake `[P2-01] Overview with 6 open requests…` (dashboard.spec.ts:186; FOLLOWUPS): fixed `b6b9e32` (KI-49 monitoring wait before offline); spec-repeat desktop1440 ×20: 20/20 (run 47105088779)
+- [ ] full 5-project E2E (CI on the branch push) green: CI 47105080562 green on `b6b9e32`; re-run on the QA-fix commit
+- [x] QA on changed screens (/join, admin applications + plans, owner banners, Settings plan card, lock) after the batch: qa-engineer, Chromium + WebKit, prod build: 0 major, 6 minor; fixed /join Submit dim before hydration (data-hydrating) + answer email mid-word break (wrap-anywhere), PlanCards reduced-motion comment; 4 minors → FOLLOWUPS
 - [ ] staging smoke inside `pnpm parallel staging freeze`, Sentry
 - [ ] progress commit on main (SESSION_LOG "code-review done", PHASES tick, lane block), Docker tidy

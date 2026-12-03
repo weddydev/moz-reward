@@ -11,7 +11,7 @@ const PLAN_ICON = { monthly: CalendarDays, lifetime: InfinityIcon } as const;
  * The plan choice on `/join` (DESIGN §15 screen 14 "plan cards"): two cards over native radios, so keyboard, screen
  * readers and form semantics come from the platform. Placed Molten cards (`.m-placed.m-choice`, molten.css): the
  * chosen one takes the ivory fill and gold ring, keyboard focus draws the app's focus ring on the card (DR-M3); the
- * radio dot fades and settles from 95% on `--dur-tap` (quiet tier; 0 under reduced motion). Prices are display only
+ * radio dot fades and settles from 95% on `--dur-tap` (quiet tier; under reduced motion the `.rm` rule makes it a .12s fade). Prices are display only
  * (src/lib/registration-fields.ts).
  */
 export function PlanCards({

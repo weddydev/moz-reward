@@ -303,6 +303,8 @@ export function JoinForm(): React.JSX.Element {
             loading={busy || waiting}
             disabled={!hydrated}
             aria-describedby={hydrated ? undefined : ids.preparing}
+            // DR-M2: the pre-hydration lock keeps full strength (molten.css `.m-btn:disabled`); only the cursor waits.
+            data-hydrating={hydrated ? undefined : ""}
             icon={<Icon icon={Send} size={18} />}
             data-testid="join-submit"
           >

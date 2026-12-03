@@ -38,7 +38,7 @@ describe("[P2-08] /join plan cards are placed surfaces with a gold-ringed choice
     expect(card("monthly").matches(chosen)).toBe(false);
   });
 
-  it("[P2-08] the radio dot settles from 95% with a fade on the tap duration (0 under reduced motion)", () => {
+  it("[P2-08] the radio dot settles from 95% with a fade on the tap duration (.12s fade under reduced motion, molten.css .rm)", () => {
     render(<PlanCards errorId="e" />);
     const dot = card("lifetime").querySelector("span[aria-hidden] > span");
     expect(dot).toHaveClass(
