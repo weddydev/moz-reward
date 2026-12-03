@@ -22,8 +22,9 @@ import { colourTokens } from "@/styles/tokens";
  * - `Cache-Control: private, no-store` on portal paths (P0-12) and shop landing pages (P1-02).
  * - `Clear-Site-Data: "cache"` on the sign-out POST (P1-14, design check M3): defence in depth for the HTTP cache;
  *   the member card's Cache Storage entry is cleared by the page itself (SignOutButton, CardCacheGuard).
- * - `/s/<code>`: per-IP shop-lookup limit (P1-02, C-15) before any render, so a refused request never reaches
- *   the cache or the database; over the limit → a friendly 429 page with Retry-After.
+ * - `/s/<code>` and the NFC tag URL `/t/<id>` (P2-14): per-IP shop-lookup limit (P1-02, C-15) before any render,
+ *   so a refused request never reaches the cache or the database; over the limit → a friendly 429 page with
+ *   Retry-After.
  */
 export const SIGN_OUT_PATH = "/api/auth/sign-out";
 
@@ -52,8 +53,11 @@ const uploadsAllowed = (pathname: string): boolean =>
 const mapTilesAllowed = (pathname: string): boolean =>
   MAP_PAGE_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
-/** A shop landing path: `/s/<anything>` (the page decides whether it is a valid code). */
-export const isLandingPath = (pathname: string): boolean => /^\/s\/[^/]+\/?$/.test(pathname);
+/**
+ * A shop lookup path: a shop landing `/s/<anything>` or an NFC tag URL `/t/<anything>` (P2-14), each a lookup by
+ * a code or ID; the page decides whether it is valid.
+ */
+export const isLandingPath = (pathname: string): boolean => /^\/[st]\/[^/]+\/?$/.test(pathname);
 
 function tooManyLookups(waitSec: number, nonce: string): NextResponse {
   const minutes = waitSec <= 60 ? "a minute" : `${String(Math.ceil(waitSec / 60))} minutes`;
@@ -133,7 +137,8 @@ export const config = {
         { type: "header", key: "purpose", value: "prefetch" },
       ],
     },
-    // Shop landing pages also on prefetch requests: a prefetch header must not skip the lookup limit.
+    // Shop landing pages and tag URLs also on prefetch requests: a prefetch header must not skip the lookup limit.
     "/s/:code",
+    "/t/:id",
   ],
 };

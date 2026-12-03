@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { AdminScope, PublicScope, ShopScope, ShopReadScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { adminTasks, nfcTags } from "@/server/db/schema";
@@ -91,14 +91,22 @@ export async function replaceNfcTag(
 export type ShopTagStatus = "active" | "replacement_requested" | "replacement_sent";
 export type ShopTag = {
   id: string;
-  tagUid: string;
+  /** Hardware UID, or null for a batch tag nobody has recorded (P2-14). */
+  tagUid: string | null;
+  /** P2-14: the ID in the tag's URL. */
+  publicId: string;
   status: ShopTagStatus;
   /** UK date (YYYY-MM-DD) of the last landing that arrived with `src=nfc`, or null. */
   lastArrivalOn: string | null;
   createdAt: Date;
 };
 
-/** The shop's current tags (replaced ones are history), oldest first. RLS: the shop's active team. */
+/** P2-14: tags at the counter. `generated`/`shipped` spares haven't reached it; `replaced` ones are history. */
+const IN_SERVICE = ["active", "replacement_requested", "replacement_sent"] as const;
+const isInService = (s: string): s is ShopTagStatus =>
+  (IN_SERVICE as readonly string[]).includes(s);
+
+/** The shop's tags in service (spares and replaced ones aren't), oldest first. RLS: the shop's active team. */
 export async function readShopTags(scope: ShopReadScope, tx?: Transaction): Promise<ShopTag[]> {
   const rows = await withScope(
     scope,
@@ -107,16 +115,20 @@ export async function readShopTags(scope: ShopReadScope, tx?: Transaction): Prom
         .select({
           id: nfcTags.id,
           tagUid: nfcTags.tagUid,
+          publicId: nfcTags.publicId,
           status: nfcTags.status,
           lastArrivalOn: nfcTags.lastArrivalOn,
           createdAt: nfcTags.createdAt,
         })
         .from(nfcTags)
-        .where(and(eq(nfcTags.shopId, scope.shopId), ne(nfcTags.status, "replaced")))
+        .where(and(eq(nfcTags.shopId, scope.shopId), inArray(nfcTags.status, IN_SERVICE)))
         .orderBy(asc(nfcTags.createdAt), asc(nfcTags.id)),
     tx,
   );
-  return rows.flatMap((r) => (r.status === "replaced" ? [] : [{ ...r, status: r.status }]));
+  return rows.flatMap((r) => {
+    const status = r.status;
+    return isInService(status) ? [{ ...r, status }] : [];
+  });
 }
 
 /**
@@ -184,4 +196,19 @@ export async function recordNfcArrival(scope: PublicScope, shopId: string): Prom
     q.execute<{ n: number }>(sql`SELECT public.record_nfc_arrival(${shopId}::uuid) AS n`),
   );
   return rows[0]?.n ?? 0;
+}
+
+/**
+ * P2-14: the shop code behind a tag URL `/t/<publicId>` (drizzle/0059 `resolve_nfc_tag`, definer: the visitor
+ * can't read tags), or null for an unknown ID or a shop not yet activated. A replaced tag still resolves: a tag
+ * never changes shop (`nfc_tags_fixed`).
+ */
+export async function resolveTagShopCode(
+  scope: PublicScope,
+  publicId: string,
+): Promise<string | null> {
+  const rows = await withScope(scope, (q) =>
+    q.execute<{ code: string | null }>(sql`SELECT public.resolve_nfc_tag(${publicId}) AS code`),
+  );
+  return rows[0]?.code ?? null;
 }

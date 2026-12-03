@@ -88,16 +88,56 @@ export const shopGallery = pgTable(
   ],
 );
 
+/**
+ * P2-14 added `generated` (a batch made it; nobody has it yet) and `shipped` (posted to the shop) before `active`.
+ * Committed by drizzle/0059; never used as a literal in DDL of the same migrate run (KNOWN_ISSUES KI-201).
+ */
 export const nfcTagStatus = pgEnum("nfc_tag_status", [
+  "generated",
+  "shipped",
   "active",
   "replacement_requested",
   "replacement_sent",
   "replaced",
 ]);
 
+export const nfcTagBatchStatus = pgEnum("nfc_tag_batch_status", ["generating", "ready"]);
+
 /**
- * A physical NFC tag at the counter. Every tag of a shop carries the same NDEF URL (`/s/<code>?src=nfc`); the
- * row tracks the hardware tag for the QR & NFC kit. A replaced tag points straight at the shop's current tag
+ * P2-14: a batch of tag IDs for one or more shops (`tags_per_shop` each). The `pdf:tag-batch` job writes all its
+ * tags in one transaction, then renders the printable sheet to the private bucket (`sheet_key`) and marks it ready.
+ */
+export const nfcTagBatches = pgTable(
+  "nfc_tag_batches",
+  {
+    id: id(),
+    status: nfcTagBatchStatus().notNull().default("generating"),
+    shopIds: uuid().array().notNull(),
+    tagsPerShop: smallint().notNull(),
+    sheetKey: text(),
+    createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    readyAt: tz(),
+    ...timestamps(),
+  },
+  (t) => [
+    index("nfc_tag_batches_created_at_idx").on(t.createdAt),
+    index("nfc_tag_batches_created_by_idx").on(t.createdBy),
+    check(
+      "nfc_tag_batches_size",
+      sql`cardinality(${t.shopIds}) BETWEEN 1 AND 100 AND ${t.tagsPerShop} BETWEEN 1 AND 50
+          AND cardinality(${t.shopIds}) * ${t.tagsPerShop} <= 500`,
+    ),
+    check(
+      "nfc_tag_batches_ready_iff_sheet",
+      sql`(${t.status} = 'ready') = (${t.sheetKey} IS NOT NULL AND ${t.readyAt} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * A physical NFC tag at the counter. P2-14: each tag has its own unguessable `public_id` (80 random bits) and URL
+ * `/t/<public_id>`, which lands on the shop's page with `src=nfc` (`resolve_nfc_tag`, drizzle/0059); tags made
+ * before P2-14 carry the shop URL `/s/<code>?src=nfc`. A replaced tag points straight at the shop's current tag
  * (never a chain): enforced by the `nfc_tags_one_hop` constraint trigger (drizzle/0015).
  */
 export const nfcTags = pgTable(
@@ -107,8 +147,14 @@ export const nfcTags = pgTable(
     shopId: uuid()
       .notNull()
       .references(() => shops.id, { onDelete: "cascade" }),
-    /** Hardware UID, upper-case hex: 4, 7 or 10 bytes. */
-    tagUid: text().notNull(),
+    /** P2-14: the tag's ID in its URL, 20 lower-case hex characters; the default draws it for rows made in SQL. */
+    publicId: text()
+      .notNull()
+      .default(sql`left(md5(gen_random_uuid()::text), 20)`),
+    /** Hardware UID, upper-case hex: 4, 7 or 10 bytes; null for a batch tag nobody has recorded (P2-14). */
+    tagUid: text(),
+    /** P2-14: the batch that made it (null for tags registered at activation). */
+    batchId: uuid().references(() => nfcTagBatches.id, { onDelete: "restrict" }),
     status: nfcTagStatus().notNull().default("active"),
     replacedBy: uuid().references((): AnyPgColumn => nfcTags.id, { onDelete: "restrict" }),
     /**
@@ -121,7 +167,10 @@ export const nfcTags = pgTable(
   },
   (t) => [
     uniqueIndex("nfc_tags_tag_uid_uq").on(t.tagUid),
+    uniqueIndex("nfc_tags_public_id_uq").on(t.publicId),
     index("nfc_tags_shop_id_idx").on(t.shopId),
+    index("nfc_tags_batch_id_idx").on(t.batchId),
+    check("nfc_tags_public_id_format", sql`${t.publicId} ~ '^[0-9a-f]{20}$'`),
     index("nfc_tags_replaced_by_idx").on(t.replacedBy),
     check(
       "nfc_tags_tag_uid_format",
@@ -154,6 +203,8 @@ export const adminTasks = pgTable(
       .notNull()
       .references(() => shops.id, { onDelete: "cascade" }),
     nfcTagId: uuid().references(() => nfcTags.id, { onDelete: "cascade" }),
+    /** P2-14: the new tag posted for this replacement (set once by "mark sent"; same shop, guard trigger). */
+    replacementTagId: uuid().references((): AnyPgColumn => nfcTags.id, { onDelete: "restrict" }),
     requestedBy: uuid().references(() => users.id, { onDelete: "set null" }),
     closedAt: tz(),
     closedBy: uuid().references(() => users.id, { onDelete: "set null" }),
@@ -168,6 +219,7 @@ export const adminTasks = pgTable(
       .where(sql`${t.status} = 'open'`),
     index("admin_tasks_shop_id_idx").on(t.shopId),
     index("admin_tasks_nfc_tag_id_idx").on(t.nfcTagId),
+    index("admin_tasks_replacement_tag_id_idx").on(t.replacementTagId),
     index("admin_tasks_requested_by_idx").on(t.requestedBy),
     index("admin_tasks_closed_by_idx").on(t.closedBy),
     check(

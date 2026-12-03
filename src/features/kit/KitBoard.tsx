@@ -19,7 +19,8 @@ export const KIT_MAX_POLLS = 20;
 
 export type KitTagView = {
   id: string;
-  tagUid: string;
+  /** Already formatted: the hardware UID as a phone shows it, else the tag ID (`tagLabel`, P2-14). */
+  label: string;
   status: "active" | "replacement_requested" | "replacement_sent";
   /** Already formatted (`7 Nov 2026`), or null when no visit has arrived from the tag yet. */
   lastArrival: string | null;
@@ -30,9 +31,6 @@ const STATUS: Record<KitTagView["status"], { label: string; tone: BadgeTone }> =
   replacement_requested: { label: "Replacement requested", tone: "warning" },
   replacement_sent: { label: "New tag on its way", tone: "business" },
 };
-
-/** `04A23B…` → `04:A2:3B:…`, the way a phone's NFC reader shows it. */
-export const tagIdLabel = (uid: string): string => uid.match(/.{1,2}/g)?.join(":") ?? uid;
 
 const allReady = (files: Record<KitKind, KitFileState>): boolean =>
   KIT_KINDS.every((k) => files[k] === "ready");
@@ -169,7 +167,7 @@ function TagRow({
     >
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-body font-semibold tabular-nums">{tagIdLabel(tag.tagUid)}</span>
+          <span className="text-body font-semibold tabular-nums">{tag.label}</span>
           <Badge tone={status.tone}>{status.label}</Badge>
         </div>
         <p className="text-small text-ink-2" data-testid="kit-tag-last">
