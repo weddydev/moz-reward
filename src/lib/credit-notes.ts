@@ -5,7 +5,7 @@ import { formatPence } from "./money";
 /**
  * Credit notes (P2-12 step E, C-133; plan docs/phases/P2-12-plan.md §5): pure rules shared by the service, the
  * dialog and the PDF. An issued invoice never changes; a credit note against it corrects a wrong amount or customer.
- * The database (0060) holds every rule here again: the number's shape, the reason's length, the VAT split's sum and
+ * The database (0062) holds every rule here again: the number's shape, the reason's length, the VAT split's sum and
  * the cap on what an invoice's credit notes may add up to.
  */
 

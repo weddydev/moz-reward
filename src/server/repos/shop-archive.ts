@@ -8,7 +8,7 @@ import { withScope } from "./_base";
 
 /**
  * Closed-shop archiving (P2-12, PRODUCT §15 "archived after 30 days"; C-99, COMPLIANCE §2.6 receipts row). The
- * worker (system scope) only: `receipts_delete_guard` and `shops_status_guard` (0057) refuse the delete and the
+ * worker (system scope) only: `receipts_delete_guard` and `shops_status_guard` (0059) refuse the delete and the
  * stamp before the shop's 30 redeem days are over.
  */
 

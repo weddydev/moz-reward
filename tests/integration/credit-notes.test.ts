@@ -27,7 +27,7 @@ const { GET: adminCreditNote } = await import("@/app/api/admin/credit-notes/[id]
 
 /**
  * P2-12 step E, C-133 (plan docs/phases/P2-12-plan.md §5): credit notes against an immutable invoice. The service
- * (step-up bound to the invoice, the per-invoice cap, gap-free per-year numbers, PDF job, audit), migration 0060's
+ * (step-up bound to the invoice, the per-invoice cap, gap-free per-year numbers, PDF job, audit), migration 0062's
  * walls straight against the database roles, the PDF job and the admin download.
  */
 
@@ -301,7 +301,7 @@ describe("[P2-12] credit notes (C-133)", () => {
     );
   });
 
-  describe("migration 0060 walls", () => {
+  describe("migration 0062 walls", () => {
     it("[P2-12] a credit note never changes or goes away, for any role; the worker sets its PDF once", async () => {
       const inv = await invoiced();
       const out = await issue(finance, { invoiceId: inv.invoiceId, amountPence: 500 });

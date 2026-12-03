@@ -14,7 +14,7 @@ import {
 import { withScope } from "./_base";
 
 /**
- * Credit notes (P2-12 step E, C-133). Migration 0060 holds the walls (owner/finance only, append-only, the
+ * Credit notes (P2-12 step E, C-133). Migration 0062 holds the walls (owner/finance only, append-only, the
  * per-year gap-free counter, the per-invoice cap under an advisory lock). Every write runs in the caller's
  * transaction; the service decides, audits and writes the outbox there. Inserts are raw SQL naming only the
  * granted columns (KI-78: Drizzle names every column).
@@ -23,7 +23,7 @@ import { withScope } from "./_base";
 const LONDON_TODAY = sql`(now() AT TIME ZONE ${LONDON_TZ})::date`;
 
 /**
- * Queues this transaction behind any other issuer of a credit note on the same invoice (the 0060 insert guard
+ * Queues this transaction behind any other issuer of a credit note on the same invoice (the 0062 insert guard
  * takes the same lock again; advisory locks are re-entrant). Taken first, so the sum read next is final.
  */
 // admin-scope: a lock on one named invoice's credit notes inside the issuing transaction; reads no rows.
@@ -229,7 +229,7 @@ export async function readCreditNote(
     : null;
 }
 
-/** The worker's PDF columns (moz_worker: UPDATE(pdf_key, pdf_ready_at) only; 0060 lets them be set once). */
+/** The worker's PDF columns (moz_worker: UPDATE(pdf_key, pdf_ready_at) only; 0062 lets them be set once). */
 export async function recordCreditNotePdf(
   scope: SystemScope,
   creditNoteId: string,

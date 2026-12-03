@@ -11,7 +11,7 @@ import { CREDIT_NOTE_ISSUERS, issueCreditNote } from "@/server/services/credit-n
 
 /**
  * Credit notes (P2-12 step E, C-133; plan docs/phases/P2-12-plan.md §5). Admin owner/finance only (the admin gate:
- * MFA session, IP allowlist; the service checks the role again; RLS and the 0060 guard behind both). Issuing needs a
+ * MFA session, IP allowlist; the service checks the role again; RLS and the 0062 guard behind both). Issuing needs a
  * fresh TOTP step-up bound to the invoice [15], asked for first with `stepUpForCreditNoteAction`. Limits fail
  * closed (money records).
  */

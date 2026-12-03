@@ -7,7 +7,7 @@ import { pdfText } from "./receipt-pdf";
 
 /**
  * The credit note PDF (P2-12 step E, C-133), rendered in the worker only, on the invoice's layout. Built from the
- * credit note row alone (0060: append-only) plus its invoice's number and date. Legal fields: supplier name, address
+ * credit note row alone (0062: append-only) plus its invoice's number and date. Legal fields: supplier name, address
  * and company number; customer legal name and address (the invoice's); the credit note's number and issue date; the
  * invoice it credits (number and date); the reason; the amount credited. VAT number, rate and VAT amount appear only
  * when the credited invoice carried VAT (the row's VAT columns are set); otherwise there is no VAT line at all.

@@ -57,13 +57,13 @@ SELECT 'CREATE ROLE moz_invite' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rol
 ALTER ROLE moz_invite WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_invite TO moz_owner WITH ADMIN OPTION;
 
--- Owner of the C-109 reward pause (drizzle/0057, P2-12): restore_shop_rewards moves unredeemed rewards' expiry on by
+-- Owner of the C-109 reward pause (drizzle/0059, P2-12): restore_shop_rewards moves unredeemed rewards' expiry on by
 -- the time a shop was suspended. NOLOGIN; only UPDATE (expires_at) on rewards and the restore columns.
 SELECT 'CREATE ROLE moz_reward_pause' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_reward_pause') \gexec
 ALTER ROLE moz_reward_pause WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_reward_pause TO moz_owner WITH ADMIN OPTION;
 
--- Owner of the view-as session trigger (drizzle/0058, P2-12): a deleted auth session ends its admin's view of a
+-- Owner of the view-as session trigger (drizzle/0060, P2-12): a deleted auth session ends its admin's view of a
 -- shop. NOLOGIN; only the end columns of admin_view_sessions.
 SELECT 'CREATE ROLE moz_viewas_end' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_viewas_end') \gexec
 ALTER ROLE moz_viewas_end WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;

@@ -5,7 +5,7 @@ import { log } from "@/server/log";
 import { creditNotePdfKey, readCreditNote, recordCreditNotePdf } from "@/server/repos/credit-notes";
 import { parseCreditNoteDoc, renderCreditNotePdf } from "./credit-note-pdf";
 
-/** moz_worker's PDF-column write (UPDATE(pdf_key, pdf_ready_at) only; 0060 lets them be set once). */
+/** moz_worker's PDF-column write (UPDATE(pdf_key, pdf_ready_at) only; 0062 lets them be set once). */
 const PDF_SCOPE = systemScope("worker: record a rendered credit note PDF");
 
 export type CreditNotePdfResult =

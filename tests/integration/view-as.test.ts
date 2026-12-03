@@ -46,7 +46,7 @@ import {
 import { approvedVisit } from "@/server/testing/visits";
 
 /**
- * P2-12 step C (plan docs/phases/P2-12-plan.md §3 and §7; drizzle/0058): view as shop. Start, replace and the
+ * P2-12 step C (plan docs/phases/P2-12-plan.md §3 and §7; drizzle/0060): view as shop. Start, replace and the
  * refusals; every shop table the dashboard reads returns the viewed shop's rows and no other shop's; writes refused
  * by READ ONLY (25006) and by RLS; each widened read definer; expiry; every session-deletion path and the 2 h cap;
  * a demoted or deactivated admin; the tables a view never sees; the page audit row.

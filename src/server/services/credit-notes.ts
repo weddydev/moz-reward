@@ -31,7 +31,7 @@ import { readSettingsOrThrow } from "./billing";
  * invoice (which never changes) with a credit note against it, after a fresh TOTP step-up bound to that invoice
  * [15]. One transaction: the invoice's advisory lock (issuers of one invoice queue), the cap (credit notes never add
  * up to more than the invoice), the year's counter (the last lock, as invoices), the row, its PDF job, the audit
- * row, and last the step-up grant (a refused issue keeps it). Migration 0060 checks every rule again.
+ * row, and last the step-up grant (a refused issue keeps it). Migration 0062 checks every rule again.
  */
 
 export const CREDIT_NOTE_ISSUERS: readonly AdminRole[] = ["owner", "finance"];
@@ -72,7 +72,7 @@ export async function issueCreditNote(
     if (problem) throw field("amountPence", problem);
 
     const split = creditSplit(input.amountPence, invoice.vatRateBps);
-    // Today's supplier details; the VAT number only from a VAT invoice's own snapshot (0060 checks both).
+    // Today's supplier details; the VAT number only from a VAT invoice's own snapshot (0062 checks both).
     const supplier: InvoiceSupplier = {
       name: settings.supplierName,
       address: settings.supplierAddress,

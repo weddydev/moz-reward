@@ -1,6 +1,6 @@
 /**
  * Credit notes (P2-12 step E, C-133; plan docs/phases/P2-12-plan.md §5). An issued invoice never changes (0053):
- * an admin owner/finance corrects a wrong amount or customer with a credit note against it. Migration 0060 holds
+ * an admin owner/finance corrects a wrong amount or customer with a credit note against it. Migration 0062 holds
  * the walls:
  *  - numbers are gap-free per UK year (`CN-2026-00001`): `credit_note_counter` moves by +1 inside the issuing
  *    transaction (insert 1 the first time in a year) and a deferred trigger proves the year's last number has a
