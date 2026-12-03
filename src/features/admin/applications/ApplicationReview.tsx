@@ -1,44 +1,26 @@
 "use client";
 
-import { Check, Circle, ShieldCheck, X } from "lucide-react";
+import { ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { buttonClasses } from "@/components/ui/button-classes";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
-import { Modal } from "@/components/ui/Modal";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { Select } from "@/components/ui/Select";
-import { TextArea, TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { networkErrorMessage } from "@/features/auth/network";
 import { SettingsCard } from "@/features/settings/SettingsCard";
-import { type ActivationInput, type PlanType, REJECTION_REASON } from "@/lib/billing";
-import { TEMPLATE_IDS, TEMPLATES, type TemplateId } from "@/lib/loyalty/programme";
+import type { ActivationInput, PlanType } from "@/lib/billing";
+import type { TemplateId } from "@/lib/loyalty/programme";
 import { useHydrated } from "@/lib/use-hydrated";
 import { activationDefaults, checklist, parsePounds } from "../billing-view";
-import {
-  activateApplicationAction,
-  rejectApplicationAction,
-  stepUpForActivationAction,
-} from "./actions";
-
-type Method = ActivationInput["payment"]["method"];
-
-const METHODS: ReadonlyArray<{ value: Method; label: string }> = [
-  { value: "bank_transfer", label: "Bank transfer" },
-  { value: "card", label: "Card" },
-  { value: "cash", label: "Cash" },
-  { value: "other", label: "Other" },
-];
+import { activateApplicationAction } from "./actions";
+import { ActivationChecklist } from "./ActivationChecklist";
+import { RejectDialog, StepUpDialog } from "./ActivationDialogs";
+import { ActivationFields, type ActivationValues } from "./ActivationFields";
 
 /** A step-up grant lasts 5 minutes on the server (STEP_UP_GRANT_SEC); the page asks again a minute early. */
 const GRANT_MS = 4 * 60_000;
-
-/** Six digits from an authenticator app, as typed. */
-const digits = (v: string): string => v.replace(/\D/g, "").slice(0, 6);
 
 /** Which field each service or schema refusal belongs to (`payment.paidOn` from the schema, `paidOn` from the rules). */
 const FIELD_OF: Readonly<Record<string, string>> = {
@@ -92,15 +74,13 @@ export function ApplicationReview({
   const formId = useId();
   const hydrated = useHydrated();
   const defaults = activationDefaults(appliedPlan, today);
-  const [plan, setPlan] = useState<PlanType>(defaults.plan);
-  const [startsOn, setStartsOn] = useState(defaults.startsOn);
-  const [expiresOn, setExpiresOn] = useState(defaults.expiresOn);
-  const [amount, setAmount] = useState(defaults.amount);
-  const [method, setMethod] = useState<Method>("bank_transfer");
-  const [reference, setReference] = useState("");
-  const [paidOn, setPaidOn] = useState(defaults.paidOn);
-  const [template, setTemplate] = useState<TemplateId>(initialTemplate);
-  const [tagUid, setTagUid] = useState("");
+  const [values, setValues] = useState<ActivationValues>({
+    ...defaults,
+    method: "bank_transfer",
+    reference: "",
+    template: initialTemplate,
+    tagUid: "",
+  });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
@@ -108,8 +88,10 @@ export function ApplicationReview({
   const [dialog, setDialog] = useState<"step-up" | "reject" | null>(null);
   const confirmedAt = useRef(0);
 
+  const { plan, startsOn, expiresOn, amount, method, reference, paidOn, template, tagUid } = values;
   const items = checklist({ settingsReady, amount, paidOn, startsOn, expiresOn, plan, tagUid });
-  const clearErrors = (key: string): void => {
+  const change = (patch: Partial<ActivationValues>, key: string): void => {
+    setValues((v) => ({ ...v, ...patch }));
     setErrors((e) => ({ ...e, [key]: undefined }));
     setFormError(null);
   };
@@ -270,175 +252,19 @@ export function ApplicationReview({
                 data-hydrating={hydrated ? undefined : ""}
                 className="contents"
               >
-                <SegmentedControl
-                  label="Plan"
-                  options={[
-                    { value: "monthly", label: "Monthly" },
-                    { value: "lifetime", label: "Lifetime" },
-                  ]}
-                  value={plan}
-                  onChange={(v) => {
-                    const d = activationDefaults(v, today);
-                    setPlan(v);
-                    setExpiresOn(v === "monthly" ? expiresOn || d.expiresOn : "");
-                    setAmount(d.amount);
-                    clearErrors("plan");
-                  }}
+                <ActivationFields
+                  values={values}
+                  today={today}
+                  errors={errors}
+                  tries={tries}
+                  onChange={change}
                 />
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <TextField
-                    label="Start date"
-                    type="date"
-                    value={startsOn}
-                    onChange={(e) => {
-                      setStartsOn(e.target.value);
-                      clearErrors("startsOn");
-                    }}
-                    error={errors["startsOn"]}
-                    errorKey={tries}
-                    data-testid="activation-starts"
-                  />
-                  {plan === "monthly" ? (
-                    <TextField
-                      label="Expiry date"
-                      type="date"
-                      value={expiresOn}
-                      onChange={(e) => {
-                        setExpiresOn(e.target.value);
-                        clearErrors("expiresOn");
-                      }}
-                      error={errors["expiresOn"]}
-                      errorKey={tries}
-                      data-testid="activation-expires"
-                    />
-                  ) : (
-                    <p className="text-small text-ink-2 self-end pb-3">
-                      A lifetime plan has no expiry.
-                    </p>
-                  )}
-                </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <TextField
-                    label="Amount paid (£)"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    value={amount}
-                    onChange={(e) => {
-                      setAmount(e.target.value);
-                      clearErrors("amount");
-                    }}
-                    error={errors["amount"]}
-                    errorKey={tries}
-                    data-testid="activation-amount"
-                  />
-                  <Select
-                    label="Payment method"
-                    options={METHODS}
-                    value={method}
-                    onChange={(e) => {
-                      setMethod(e.target.value as Method);
-                      clearErrors("method");
-                    }}
-                    error={errors["method"]}
-                    errorKey={tries}
-                    data-testid="activation-method"
-                  />
-                  <TextField
-                    label="Payment reference (optional)"
-                    autoComplete="off"
-                    maxLength={80}
-                    value={reference}
-                    onChange={(e) => {
-                      setReference(e.target.value);
-                      clearErrors("reference");
-                    }}
-                    error={errors["reference"]}
-                    errorKey={tries}
-                    data-testid="activation-reference"
-                  />
-                  <TextField
-                    label="Paid on"
-                    type="date"
-                    max={today}
-                    value={paidOn}
-                    onChange={(e) => {
-                      setPaidOn(e.target.value);
-                      clearErrors("paidOn");
-                    }}
-                    error={errors["paidOn"]}
-                    errorKey={tries}
-                    data-testid="activation-paid-on"
-                  />
-                </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Select
-                    label="Loyalty template"
-                    options={TEMPLATE_IDS.map((id) => ({ value: id, label: TEMPLATES[id].name }))}
-                    value={template}
-                    onChange={(e) => {
-                      setTemplate(e.target.value as TemplateId);
-                      clearErrors("template");
-                    }}
-                    error={errors["template"]}
-                    errorKey={tries}
-                    data-testid="activation-template"
-                  />
-                  <TextField
-                    label="NFC tag ID"
-                    hint="The ID printed on the tag, like 04A1B2C3D4E5F6."
-                    autoComplete="off"
-                    autoCapitalize="characters"
-                    spellCheck={false}
-                    maxLength={64}
-                    value={tagUid}
-                    onChange={(e) => {
-                      setTagUid(e.target.value);
-                      clearErrors("tagUid");
-                    }}
-                    error={errors["tagUid"]}
-                    errorKey={tries}
-                    data-testid="activation-tag"
-                  />
-                </div>
               </fieldset>
             </form>
           </SettingsCard>
         </div>
       ) : null}
-      <section
-        aria-labelledby={`${formId}-checklist`}
-        className="min-w-0 lg:col-start-2 lg:row-start-1 lg:self-start"
-        data-testid="activation-checklist"
-      >
-        <Card className="flex flex-col gap-3 p-5">
-          <h2 id={`${formId}-checklist`} className="text-h3">
-            Checklist
-          </h2>
-          <ul className="flex flex-col gap-2">
-            {(canActivate ? items : items.slice(0, 1)).map((item) => (
-              <li
-                key={item.key}
-                className="text-body flex items-center gap-2"
-                data-done={item.done ? "" : undefined}
-              >
-                <Icon
-                  icon={item.done ? Check : Circle}
-                  className={item.done ? "text-success shrink-0" : "text-ink-2 shrink-0"}
-                />
-                <span className={item.done ? undefined : "text-ink-2"}>
-                  {item.label}
-                  <span className="sr-only">{item.done ? ", done" : ", to do"}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-          {!canActivate ? (
-            <p className="text-small text-ink-2">
-              An admin owner or finance activates the shop once the payment is in.
-            </p>
-          ) : null}
-        </Card>
-      </section>
+      <ActivationChecklist id={`${formId}-checklist`} items={items} canActivate={canActivate} />
       <div className="min-w-0 lg:col-start-1 lg:row-start-3">{notes}</div>
       {actions}
       <StepUpDialog
@@ -465,208 +291,5 @@ export function ApplicationReview({
         />
       ) : null}
     </div>
-  );
-}
-
-function StepUpDialog({
-  open,
-  applicationId,
-  onClose,
-  onConfirmed,
-}: {
-  open: boolean;
-  applicationId: string;
-  onClose: () => void;
-  onConfirmed: () => void;
-}): React.JSX.Element {
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | undefined>();
-  const [blocked, setBlocked] = useState<string | null>(null);
-  const [tries, setTries] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
-  const formId = useId();
-
-  async function confirm(): Promise<void> {
-    setBusy(true);
-    try {
-      const res = await stepUpForActivationAction({ applicationId, code });
-      if (!res.ok) {
-        if (res.error.code === "FORBIDDEN") setBlocked(res.error.message);
-        else setError(res.error.fieldErrors?.["code"]?.[0] ?? res.error.message);
-        setTries((n) => n + 1);
-        return;
-      }
-      setCode("");
-      setError(undefined);
-      onConfirmed();
-    } catch {
-      // Offline or a server error (CR-M1).
-      setError(networkErrorMessage());
-      setTries((n) => n + 1);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Modal
-      open={open}
-      onClose={() => {
-        setCode("");
-        setError(undefined);
-        onClose();
-      }}
-      title="Confirm it's you"
-      description="Activating a shop makes its owner. Enter the code from your authenticator app."
-      initialFocus={field}
-      footer={
-        blocked ? (
-          <Link href="/staff/security" className={buttonClasses({ block: true })}>
-            Open Security settings
-          </Link>
-        ) : (
-          <Button
-            block
-            type="submit"
-            form={formId}
-            loading={busy}
-            disabled={code.length !== 6}
-            data-testid="step-up-confirm"
-          >
-            Confirm and activate
-          </Button>
-        )
-      }
-    >
-      {blocked ? (
-        <p role="alert" className="text-body" data-testid="step-up-blocked">
-          {blocked}
-        </p>
-      ) : (
-        <form
-          id={formId}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (code.length === 6 && !busy) void confirm();
-          }}
-        >
-          <TextField
-            ref={field}
-            label="Code from your authenticator app"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            value={code}
-            onChange={(e) => {
-              setCode(digits(e.target.value));
-              setError(undefined);
-            }}
-            error={error}
-            errorKey={tries}
-            data-testid="step-up-code"
-          />
-        </form>
-      )}
-    </Modal>
-  );
-}
-
-function RejectDialog({
-  open,
-  applicationId,
-  businessName,
-  onClose,
-  onDone,
-}: {
-  open: boolean;
-  applicationId: string;
-  businessName: string;
-  onClose: () => void;
-  onDone: () => void;
-}): React.JSX.Element {
-  const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | undefined>();
-  const [tries, setTries] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const formId = useId();
-  const length = reason.trim().length;
-  const fits = length >= REJECTION_REASON.min && length <= REJECTION_REASON.max;
-
-  async function reject(): Promise<void> {
-    setBusy(true);
-    try {
-      const res = await rejectApplicationAction({ applicationId, reason });
-      if (!res.ok) {
-        setError(res.error.fieldErrors?.["reason"]?.[0] ?? res.error.message);
-        setTries((n) => n + 1);
-        return;
-      }
-      setReason("");
-      onDone();
-    } catch {
-      // Offline or a server error (CR-M1): the reason stays for a retry.
-      setError(networkErrorMessage());
-      setTries((n) => n + 1);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Modal
-      open={open}
-      onClose={() => {
-        setError(undefined);
-        onClose();
-      }}
-      title={`Reject ${businessName}?`}
-      description="The applicant gets an email with your reason, so write it for them."
-      footer={
-        <Button
-          block
-          variant="destructive"
-          type="submit"
-          form={formId}
-          loading={busy}
-          disabled={!fits}
-          data-testid="reject-confirm"
-        >
-          Reject application
-        </Button>
-      }
-    >
-      <form
-        id={formId}
-        className="flex flex-col gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (fits && !busy) void reject();
-        }}
-      >
-        <TextArea
-          label="Reason"
-          hint={`${String(REJECTION_REASON.min)} to ${String(REJECTION_REASON.max)} characters.`}
-          rows={4}
-          value={reason}
-          onChange={(e) => {
-            setReason(e.target.value);
-            setError(undefined);
-          }}
-          error={error}
-          errorKey={tries}
-          data-testid="reject-reason"
-        />
-        <span
-          className={
-            length > REJECTION_REASON.max
-              ? "text-small text-danger tabular-nums"
-              : "text-small text-ink-2 tabular-nums"
-          }
-        >
-          {length} / {REJECTION_REASON.max}
-        </span>
-      </form>
-    </Modal>
   );
 }
