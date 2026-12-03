@@ -3,7 +3,8 @@
 -- 1. data_requests: one open request per (user, kind) (partial unique index: a second request returns the first);
 --    due one calendar month after it was made, set here by the guard (UTC; `dataRequestDueAt` mirrors it).
 -- 2. moz_app: an admin owner/support reads every request and opens one in their own name (source 'admin'); a
---    customer reads their own and opens their own (source 'self'). Nothing else: no UPDATE or DELETE. Status, file,
+--    customer reads their own and opens their own export (source 'self'; a self-service deletion request is P5-01's).
+--    Nothing else: no UPDATE or DELETE; SELECT by column grant (no file key, link hash or requester). Status, file,
 --    link and download columns belong to the worker (guard), so the web can never mark a request done.
 -- 3. dsar_take_download: SECURITY DEFINER owned by the NOLOGIN moz_data_request (KI-66). It hands out the file key of
 --    a ready export to the emailed link's token hash (any scope: a blocked customer keeps the right of access) or
@@ -59,9 +60,13 @@ CREATE INDEX "data_requests_sweep_idx" ON "data_requests" USING btree ("finished
 
 -- ── 2. privileges, RLS, guard ───────────────────────────────────────────────────────────
 REVOKE ALL ON data_requests FROM PUBLIC, moz_auth;--> statement-breakpoint
-REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON data_requests FROM moz_app;--> statement-breakpoint
+REVOKE SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON data_requests FROM moz_app;--> statement-breakpoint
 REVOKE DELETE, TRUNCATE, REFERENCES, TRIGGER ON data_requests FROM moz_worker;--> statement-breakpoint
-GRANT SELECT, INSERT ON data_requests TO moz_app;--> statement-breakpoint
+GRANT INSERT ON data_requests TO moz_app;--> statement-breakpoint
+-- The web reads the state, never the file's key, the link's hash or who asked (security review 3 Dec, L4).
+GRANT SELECT (id, user_id, kind, source, requested_at, due_at, status, finished_at, link_expires_at, download_count,
+              swept_at, failure, created_at, updated_at)
+  ON data_requests TO moz_app;--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE ON data_requests TO moz_worker;--> statement-breakpoint
 ALTER TABLE data_requests ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE data_requests FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -73,7 +78,7 @@ CREATE POLICY data_requests_admin_open ON data_requests AS PERMISSIVE FOR INSERT
   WITH CHECK ((SELECT app_admin_role()) IN ('owner', 'support') AND source = 'admin'
               AND requested_by = (SELECT app_user_id()) AND user_id <> (SELECT app_user_id()));--> statement-breakpoint
 CREATE POLICY data_requests_own_open ON data_requests AS PERMISSIVE FOR INSERT TO moz_app
-  WITH CHECK ((SELECT app_scope()) = 'customer' AND source = 'self'
+  WITH CHECK ((SELECT app_scope()) = 'customer' AND source = 'self' AND kind = 'export'
               AND user_id = (SELECT app_user_id()) AND requested_by = (SELECT app_user_id()));--> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.data_requests_guard() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
