@@ -494,10 +494,13 @@ export type StewardFacts = {
   landing: boolean; // --land: judge landing readiness too
 };
 
+/** True when a slot/marker value ("<item> by <developer> since …") names this lane's developer or match. */
+export const heldBy = (value: string, me: Lane): boolean =>
+  value.toLowerCase().includes(me.developer.toLowerCase()) ||
+  value.toLowerCase().includes(me.match.toLowerCase());
+
 const heldByOther = (value: string, me: Lane, freeWord: string): boolean =>
-  value.toLowerCase() !== freeWord &&
-  !value.toLowerCase().includes(me.developer.toLowerCase()) &&
-  !value.toLowerCase().includes(me.match);
+  value.toLowerCase() !== freeWord && !heldBy(value, me);
 
 export function stewardFindings(f: StewardFacts): Finding[] {
   const out: Finding[] = [];
