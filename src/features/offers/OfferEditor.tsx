@@ -747,7 +747,7 @@ function Validity({
     );
   }
   return (
-    <div className="flex flex-col gap-3" data-testid="offer-validity">
+    <div className="@container flex flex-col gap-3" data-testid="offer-validity">
       <span className="text-body font-semibold">When it runs (UK time)</span>
       <Switch
         checked={draft.startNow}
@@ -758,7 +758,7 @@ function Validity({
         label="Start as soon as it's published"
       />
       {!draft.startNow ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 @sm:grid-cols-2">
           <TextField
             label="Valid from"
             type="date"
@@ -786,7 +786,7 @@ function Validity({
         <ErrorLine>{errors["startsAt"]}</ErrorLine>
       ) : null}
       {startLocked ? <LockedNote>{OFFER_MESSAGES.startLocked}</LockedNote> : null}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 @sm:grid-cols-2">
         <TextField
           label="Valid until"
           type="date"

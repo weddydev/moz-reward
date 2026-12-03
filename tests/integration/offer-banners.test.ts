@@ -1,9 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { renderBannerAction } from "@/features/offers/actions";
+import { newId } from "@/lib/id";
 import { BANNER_SPEC, type BannerSpec } from "@/lib/offers/banner-spec";
 import { OFFER_MESSAGES } from "@/lib/offers/rules";
 import { variantPrefixOf } from "@/lib/uploads";
+import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { mintShopScope, type ShopScope } from "@/server/authz/scope";
 import { systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -14,7 +17,16 @@ import { storage } from "@/server/integrations/storage";
 import { renderBanner, runBannerJob, sweepUploads } from "@/server/jobs/images-job";
 import { runBannerJobWith } from "@/server/jobs/images-pipeline";
 import { transaction, withScope } from "@/server/repos/_base";
-import { readUploadState, renderBannerUpload } from "@/server/services/uploads";
+import { limiterRedis } from "@/server/security/rate-limit";
+import {
+  issueUpload,
+  LOOSE_BANNERS_MAX,
+  readUploadState,
+  renderBannerUpload,
+  submitUpload,
+  TOO_MANY_BANNERS,
+  UPLOAD_NOT_FOUND,
+} from "@/server/services/uploads";
 import { makeShop, makeStaff, makeUser } from "@/server/testing/factories";
 import { ensureBucket } from "../support/storage";
 
@@ -27,6 +39,9 @@ import { ensureBucket } from "../support/storage";
 
 beforeAll(async () => {
   await ensureBucket();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 const SPEC: BannerSpec = BANNER_SPEC.parse({
@@ -194,5 +209,99 @@ describe("[P3-04] banner render through the upload pipeline", () => {
       skipped: "not-submitted",
     });
     expect(await uploadRow(uploadId)).toMatchObject({ status: "failed", reason: "bad_spec" });
+  });
+});
+
+describe("[P3-04] render and banner limits (step C security review)", () => {
+  /** A finished banner no offer uses yet, `agoMs` old, written past the guards. */
+  const looseBanner = async (scope: ShopScope, agoMs = 60_000, attached = false) => {
+    const at = new Date(Date.now() - agoMs);
+    await db()
+      .insert(uploads)
+      .values({
+        id: newId(),
+        shopId: scope.shopId,
+        requestedBy: scope.userId,
+        purpose: "offer_banner",
+        contentType: "image/png",
+        size: 1_000,
+        status: "ready",
+        expiresAt: at,
+        etag: '"e"',
+        submittedAt: at,
+        processedAt: at,
+        attachedAt: attached ? at : null,
+        createdAt: at,
+        variants: [],
+      });
+  };
+  const code = (err: unknown) => (isAppError(err) ? `${err.code}: ${err.message}` : String(err));
+
+  it("[P3-04] 50 unattached banners in 24 h per shop, then renders and banner uploads are LIMIT_REACHED; attached or older ones don't count", async () => {
+    const t = await team({ staffCanManage: true });
+    for (let i = 0; i < LOOSE_BANNERS_MAX - 1; i++) await looseBanner(t.owner);
+    await looseBanner(t.owner, 60_000, true); // used by an offer
+    await looseBanner(t.owner, 25 * 3600_000); // older than the window
+    expect((await render(t.owner)).uploadId).toBeTruthy(); // the 50th unattached
+    const refused = `LIMIT_REACHED: ${TOO_MANY_BANNERS}`;
+    expect(code(await render(t.owner).catch((e: unknown) => e))).toBe(refused);
+    expect(code(await render(t.staff).catch((e: unknown) => e))).toBe(refused);
+    const own = await transaction(t.owner, (tx) =>
+      issueUpload(
+        t.owner,
+        { shopId: t.shopId, purpose: "offer_banner", contentType: "image/png", size: 1_000 },
+        tx,
+      ),
+    ).catch((e: unknown) => e);
+    expect(code(own)).toBe(refused);
+    // Another shop's banners are its own count.
+    const other = await team();
+    expect((await render(other.owner)).uploadId).toBeTruthy();
+  });
+
+  it("[P3-04] a rendered banner can't be submitted through the browser's route (NOT_FOUND)", async () => {
+    const t = await team();
+    const { uploadId } = await render(t.owner);
+    expect(code(await submitUpload(t.owner, uploadId).catch((e: unknown) => e))).toBe(
+      `NOT_FOUND: ${UPLOAD_NOT_FOUND}`,
+    );
+    expect((await uploadRow(uploadId)).status).toBe("issued");
+  });
+
+  it("[P3-04] renderBannerAction: the 31st render in 10 min per user is RATE_LIMITED; with the limiter down it fails closed", async () => {
+    const t = await team();
+    const owner = await loadPrincipal({
+      userId: t.owner.userId,
+      mfaVerified: true, // owners sign in with their authenticator
+      sessionCreatedAt: new Date(),
+    });
+    const call = () =>
+      runAsPrincipal(owner, () => renderBannerAction({ shopId: t.shopId, spec: SPEC }));
+    for (let i = 0; i < 30; i++) {
+      const res = await call();
+      expect(res, `render ${String(i + 1)}`).toMatchObject({ ok: true });
+      // Out of the open-upload hour, so only the action's own limit is in play.
+      await db()
+        .update(uploads)
+        .set({ createdAt: new Date(Date.now() - 2 * 3600_000) })
+        .where(eq(uploads.shopId, t.shopId));
+    }
+    expect(await call()).toMatchObject({ ok: false, error: { code: "RATE_LIMITED" } });
+    const rows = await db().select().from(uploads).where(eq(uploads.shopId, t.shopId));
+    expect(rows).toHaveLength(30);
+
+    const fresh = await team();
+    const p = await loadPrincipal({
+      userId: fresh.owner.userId,
+      mfaVerified: true, // owners sign in with their authenticator
+      sessionCreatedAt: new Date(),
+    });
+    vi.spyOn(limiterRedis(), "eval").mockRejectedValueOnce(new Error("redis down"));
+    expect(
+      await runAsPrincipal(p, () => renderBannerAction({ shopId: fresh.shopId, spec: SPEC })),
+    ).toMatchObject({ ok: false, error: { code: "UNAVAILABLE" } });
+    expect(await db().select().from(uploads).where(eq(uploads.shopId, fresh.shopId))).toHaveLength(
+      0,
+    );
   });
 });

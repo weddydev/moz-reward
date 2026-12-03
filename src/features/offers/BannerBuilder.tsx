@@ -89,7 +89,7 @@ export function BannerBuilder({
                   onSpec(withTemplate(spec, t.id));
                 }}
                 className={cx(
-                  "hit-44 border-line relative aspect-video overflow-hidden rounded-xl border-2 transition-[border-color,box-shadow] duration-200",
+                  "hit-44 border-line duration-quiet relative aspect-video overflow-hidden rounded-xl border-2 transition-[border-color,box-shadow]",
                   on
                     ? "border-gold shadow-[0_0_0_3px_var(--color-champagne)]"
                     : "hover:border-gold-light",
@@ -201,7 +201,7 @@ export function BannerBuilder({
                       onSpec({ ...spec, colour: c.id });
                     }}
                     className={cx(
-                      "hit-44 border-line grid size-9 place-items-center rounded-full border-2 transition-shadow duration-200",
+                      "hit-44 border-line duration-quiet grid size-9 place-items-center rounded-full border-2 transition-shadow",
                       on && "border-gold shadow-[0_0_0_3px_var(--color-champagne)]",
                     )}
                     // The template's own colour (each checked at 4.5:1 on its text zone).

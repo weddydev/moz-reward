@@ -68,13 +68,21 @@ test.describe("[P0-12] portal pages", () => {
       shopId: string;
       membershipId: string;
     };
-    await signInAs("owner", { shopId });
+    const owner = await signInAs("owner", { shopId });
+    // P3-04: one offer of the shop (yesterday's Daily Drop, made by the owner; an ended offer is titled "Offer").
+    const offer = await request.post("/api/test/offer-drop-yesterday", {
+      data: { shopId, userId: owner.userId },
+      headers: testApiHeaders(),
+    });
+    expect(offer.ok()).toBe(true);
+    const { offerId } = (await offer.json()) as { offerId: string };
     await expectPages(page, SHOP_ROUTES, {
       // makeCustomerProfile's default name.
       "/dashboard/customers/[id]": {
         url: `/dashboard/customers/${membershipId}`,
         heading: "Aisha Khan",
       },
+      "/dashboard/offers/[id]": { url: `/dashboard/offers/${offerId}`, heading: "Offer" },
     });
   });
 

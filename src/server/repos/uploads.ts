@@ -53,6 +53,37 @@ const RECORD = {
 };
 
 const OPEN: UploadStatus[] = ["issued", "submitted"];
+const LOOSE: UploadStatus[] = ["issued", "submitted", "ready"];
+
+/**
+ * P3-04 (step C review M1): the shop's offer banners (renders and own uploads) made at or after `since` that no
+ * offer uses yet and that still hold, or may still hold, files (issued, submitted or ready). Renders are ready
+ * within seconds, so the open-upload count alone never caps them.
+ */
+export async function countLooseBanners(
+  scope: ShopScope,
+  since: Date,
+  tx: Transaction,
+): Promise<number> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({ n: count() })
+        .from(uploads)
+        .where(
+          and(
+            eq(uploads.shopId, scope.shopId),
+            sql`${uploads.purpose}::text = 'offer_banner'`,
+            inArray(uploads.status, LOOSE),
+            isNull(uploads.attachedAt),
+            gte(uploads.createdAt, since),
+          ),
+        ),
+    tx,
+  );
+  return row?.n ?? 0;
+}
 
 // ── Web side (the scoped shop's team, RLS) ─────────────────────────────────────────────────────────────────
 
