@@ -9,7 +9,7 @@ import { EnrolTotp } from "@/features/auth/EnrolTotp";
 import { withNetworkGuard } from "@/features/auth/network";
 import { SignOutButton } from "@/features/auth/SignOutButton";
 import { authClient } from "@/lib/auth-client";
-import { INVITE_PATH } from "@/lib/staff-invite";
+import { INVITE_PATH, inviteDonePath } from "@/lib/staff-invite";
 import { useHydrated } from "@/lib/use-hydrated";
 import { acceptInviteAction, holdInviteAction, startInviteAccountAction } from "./invite-actions";
 
@@ -28,9 +28,6 @@ export type InviteFlowState =
   | ({ kind: "create" | "verify-email" | "enrol" | "sign-in" | "join" } & InviteTeamView)
   | ({ kind: "set-password"; name: string } & InviteTeamView)
   | ({ kind: "other-account"; signedInAs: string } & InviteTeamView);
-
-const DONE_PATH = "/staff/sign-in?joined=1&returnTo=%2Fdashboard";
-const ADMIN_DONE_PATH = "/staff/sign-in?joined=1&returnTo=%2Fadmin";
 
 const ADMIN_ROLE_PHRASE = {
   owner: "an Owner",
@@ -117,12 +114,9 @@ export function InviteFlow({
   async function join(): Promise<string | null> {
     const res = await acceptInviteAction({});
     if (res.ok) {
-      if (res.data.team === "admin" && res.data.kind === "reenrol") {
-        router.push("/admin");
-        return null;
-      }
-      // Joining ended every session (a role change): sign in with the password and the code.
-      router.push(res.data.team === "admin" ? ADMIN_DONE_PATH : DONE_PATH);
+      // Joining ended every session (a role change), and a re-enrolment's session isn't MFA-verified: sign in
+      // with the password and the code.
+      router.push(inviteDonePath(res.data));
       return null;
     }
     if (res.error.code === "REAUTH_REQUIRED") {
