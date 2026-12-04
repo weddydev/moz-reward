@@ -46,7 +46,11 @@ export function OfferPreview({
         aria-label={view === "card" ? "Preview: offer card" : "Preview: offer page"}
         role="img"
       >
-        <div className="bg-surface h-[540px] w-[260px] overflow-hidden rounded-[30px]" inert>
+        <div
+          className="bg-surface h-[540px] w-[260px] overflow-hidden rounded-[30px]"
+          inert
+          aria-hidden="true"
+        >
           <SavedOffers signedIn initial={NONE}>
             <div className="flex origin-top-left flex-col gap-5 px-4 pt-8" style={SCREEN}>
               {view === "card" ? (
