@@ -66,6 +66,7 @@ export const phoneReveals = pgTable(
     }).onDelete("cascade"),
     index("phone_reveals_shop_revealed_idx").on(t.shopId, t.revealedAt),
     index("phone_reveals_member_user_id_idx").on(t.memberUserId, t.shopId),
+    index("phone_reveals_revealed_idx").on(t.revealedAt),
   ],
 );
 

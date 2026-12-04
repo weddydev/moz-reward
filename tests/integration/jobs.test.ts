@@ -324,6 +324,7 @@ describe("[P0-04] scheduler", () => {
       "points-expiry",
       "requests-expire",
       "requests-remind",
+      "retention",
       "shops-archive",
       "staff-invites-sweep",
       "top-spenders",
@@ -342,6 +343,7 @@ describe("[P0-04] scheduler", () => {
       "points-expiry": "0 3 * * *", // P1-13: daily
       "requests-expire": "*/5 * * * *", // P1-11
       "requests-remind": "*/5 * * * *", // P1-11
+      retention: "15 4 * * *", // P2-13: daily
       "shops-archive": "45 3 * * *", // P2-12: daily
       "staff-invites-sweep": "47 * * * *", // P2-04: hourly
       "top-spenders": "30 3 * * *", // P2-03: daily
@@ -369,6 +371,7 @@ describe("[P0-04] scheduler", () => {
       "probe",
       "requests-expire",
       "requests-remind",
+      "retention",
       "shops-archive",
       "staff-invites-sweep",
       "top-spenders",
@@ -390,6 +393,7 @@ describe("[P0-04] scheduler", () => {
       "points-expiry",
       "requests-expire",
       "requests-remind",
+      "retention",
       "shops-archive",
       "staff-invites-sweep",
       "top-spenders",
