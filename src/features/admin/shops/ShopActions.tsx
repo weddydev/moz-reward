@@ -1,13 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { buttonClasses } from "@/components/ui/button-classes";
 import { Card } from "@/components/ui/Card";
-import { Modal } from "@/components/ui/Modal";
-import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import {
   closeShopAction,
@@ -17,6 +13,7 @@ import {
 } from "./actions";
 import { startViewAsAction } from "./view-as-actions";
 import { type Problem, problemOf, ReasonDialog } from "../ReasonDialog";
+import { StepUpDialog } from "../StepUpDialog";
 
 type Dialog = "suspend" | "restore" | "close" | "step-up" | null;
 
@@ -205,7 +202,11 @@ export function ShopActions({
       />
       <StepUpDialog
         open={dialog === "step-up"}
-        shopId={shopId}
+        description="Closing a shop can't be undone. Enter the code from your authenticator app."
+        confirm="Confirm and close"
+        destructive
+        testId="close-step-up"
+        verify={(code) => stepUpForShopCloseAction({ shopId, code })}
         onClose={() => {
           setCloseInput(null);
           setDialog(null);
@@ -220,108 +221,5 @@ export function ShopActions({
         }}
       />
     </section>
-  );
-}
-
-const digits = (v: string): string => v.replace(/\D/g, "").slice(0, 6);
-
-function StepUpDialog({
-  open,
-  shopId,
-  onClose,
-  onConfirmed,
-}: {
-  open: boolean;
-  shopId: string;
-  onClose: () => void;
-  onConfirmed: () => Promise<void>;
-}): React.JSX.Element {
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | undefined>();
-  const [blocked, setBlocked] = useState<string | null>(null);
-  const [tries, setTries] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
-  const formId = useId();
-
-  async function confirm(): Promise<void> {
-    setBusy(true);
-    try {
-      const res = await stepUpForShopCloseAction({ shopId, code });
-      if (!res.ok) {
-        if (res.error.code === "FORBIDDEN") setBlocked(res.error.message);
-        else setError(res.error.fieldErrors?.["code"]?.[0] ?? res.error.message);
-        setTries((n) => n + 1);
-        return;
-      }
-      setCode("");
-      setError(undefined);
-      await onConfirmed();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Modal
-      open={open}
-      onClose={() => {
-        setCode("");
-        setError(undefined);
-        onClose();
-      }}
-      title="Confirm it's you"
-      description="Closing a shop can't be undone. Enter the code from your authenticator app."
-      initialFocus={field}
-      footer={
-        blocked ? (
-          <Link href="/staff/security" className={buttonClasses({ block: true })}>
-            Open Security settings
-          </Link>
-        ) : (
-          <Button
-            block
-            variant="destructive"
-            type="submit"
-            form={formId}
-            loading={busy}
-            disabled={code.length !== 6}
-            data-testid="close-step-up-confirm"
-          >
-            Confirm and close
-          </Button>
-        )
-      }
-    >
-      {blocked ? (
-        <p role="alert" className="text-body" data-testid="close-step-up-blocked">
-          {blocked}
-        </p>
-      ) : (
-        <form
-          id={formId}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (code.length === 6 && !busy) void confirm();
-          }}
-        >
-          <TextField
-            ref={field}
-            label="Code from your authenticator app"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            value={code}
-            onChange={(e) => {
-              setCode(digits(e.target.value));
-              setError(undefined);
-            }}
-            error={error}
-            errorKey={tries}
-            data-testid="close-step-up-code"
-          />
-        </form>
-      )}
-    </Modal>
   );
 }

@@ -5,6 +5,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { CustomerBlockActions } from "@/features/admin/customers/CustomerBlockActions";
+import { CustomerDataActions } from "@/features/admin/customers/CustomerDataActions";
+import { CustomerRecoveryActions } from "@/features/admin/customers/CustomerRecoveryActions";
 import {
   birthdayMonthText,
   CUSTOMER_STATE,
@@ -62,7 +64,8 @@ const None = ({ children }: { children: React.ReactNode }) => (
 
 /**
  * One customer's admin page (P2-13, PRODUCT §16; plan §2, §8): profile (phone masked), memberships, data requests,
- * recoveries, blocks and the last 20 audit rows about them. Readers: admin owner and support; each view is
+ * recoveries, blocks and the last 20 audit rows about them, with the actions on them (block, recovery approve /
+ * cancel, export and deletion requests, erase for the admin owner). Readers: admin owner and support; each view is
  * audited. An erased account shows "Former member" and no personal data. An unknown or malformed id is the 404
  * page; an admin account is managed on the Team page.
  */
@@ -78,6 +81,8 @@ export default async function AdminCustomerPage({
   if (!c) notFound();
   const erased = c.state === "erased";
   const name = displayName(c.name);
+  const live = !erased && !c.isAdmin;
+  const exportOpen = c.requests.some((r) => r.kind === "export" && r.status === "pending");
   const state =
     CUSTOMER_STATE[
       customerStateKey({
@@ -229,6 +234,20 @@ export default async function AdminCustomerPage({
                           ? ` · changes after ${formatDateTime(r.holdUntil)}`
                           : ""}
                       </span>
+                      {live && (r.status === "open" || r.status === "approved") ? (
+                        <CustomerRecoveryActions
+                          recoveryId={r.id}
+                          status={r.status}
+                          approvable={r.newEmailConfirmedAt !== null && r.openedBy !== scope.userId}
+                          approveNote={
+                            r.openedBy === scope.userId
+                              ? "You opened it, so a different admin approves it."
+                              : r.newEmailConfirmedAt === null
+                                ? "Waiting for the customer to confirm the new address."
+                                : null
+                          }
+                        />
+                      ) : null}
                     </li>
                   );
                 })}
@@ -286,13 +305,25 @@ export default async function AdminCustomerPage({
           </Section>
         </div>
 
-        {!erased && !c.isAdmin ? (
+        {live ? (
           <section aria-labelledby="customer-actions" data-testid="customer-actions">
             <Card className="flex flex-col gap-3 p-5">
               <h2 id="customer-actions" className="text-h3">
                 Actions
               </h2>
               <CustomerBlockActions userId={c.userId} name={name} blocked={c.state === "blocked"} />
+              <CustomerDataActions
+                userId={c.userId}
+                name={name}
+                confirmWith={
+                  c.memberId
+                    ? { kind: "member", value: c.memberId }
+                    : { kind: "email", value: c.email ?? "" }
+                }
+                exportOpen={exportOpen}
+                deletionOpen={c.erasurePending}
+                canErase={scope.role === "owner"}
+              />
             </Card>
           </section>
         ) : null}

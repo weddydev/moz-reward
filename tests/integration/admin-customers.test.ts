@@ -6,13 +6,21 @@ import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
 import { type AdminScope, mintAdminScope, mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { accountBlocks, accountRecoveries, auditLogs, sessions, users } from "@/server/db/schema";
+import {
+  accountBlocks,
+  accountRecoveries,
+  auditLogs,
+  dataRequests,
+  sessions,
+  users,
+} from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { transaction, withScope } from "@/server/repos/_base";
 import { cancelAccountRecovery } from "@/server/services/account-recovery";
 import {
   blockCustomer,
   CUSTOMER_SEARCH_LIMIT,
+  listPendingCustomerRequests,
   readAdminCustomerDetail,
   searchCustomers,
   unblockCustomer,
@@ -608,5 +616,71 @@ describe("[P2-13] customer lookup filters and detail (step G)", () => {
       .where(eq(users.id, c.id));
     const d = await readAdminCustomerDetail(support, c.id);
     expect(d).toMatchObject({ state: "erased", inactiveSince: null, erasurePending: false });
+  });
+});
+
+describe("[P2-13] data requests page (step G2)", () => {
+  it("lists pending requests by due date, overdue first, leaves finished ones out, and audits the read", async () => {
+    const support = await admin("support");
+    const late = await customer();
+    const soon = await customer();
+    const done = await customer();
+    const opened = new Map<string, string>();
+    for (const [c, kind] of [
+      [late, "deletion"],
+      [soon, "export"],
+      [done, "export"],
+    ] as const) {
+      const r = await openCustomerDataRequest(support, { userId: c.id, kind, ip: IP });
+      opened.set(c.id, r.request.id);
+    }
+    // The guard fixes the due date and keeps the status for the worker: age one and finish one as the owner,
+    // without the guard (in one transaction, like the DSAR tests).
+    const DAY = 86_400_000;
+    await db().transaction(async (tx) => {
+      await tx.execute(sql`ALTER TABLE data_requests DISABLE TRIGGER data_requests_guard`);
+      await tx
+        .update(dataRequests)
+        .set({ dueAt: new Date(Date.now() - 2 * DAY) })
+        .where(eq(dataRequests.id, opened.get(late.id) ?? ""));
+      await tx
+        .update(dataRequests)
+        .set({ status: "completed", finishedAt: new Date() })
+        .where(eq(dataRequests.id, opened.get(done.id) ?? ""));
+      await tx.execute(sql`ALTER TABLE data_requests ENABLE TRIGGER data_requests_guard`);
+    });
+
+    const page = await listPendingCustomerRequests(support);
+    const ids = page.items.map((r) => r.id);
+    expect(ids).toContain(opened.get(late.id));
+    expect(ids).toContain(opened.get(soon.id));
+    expect(ids).not.toContain(opened.get(done.id));
+    expect(ids.indexOf(opened.get(late.id) ?? "")).toBeLessThan(
+      ids.indexOf(opened.get(soon.id) ?? ""),
+    );
+    const dues = page.items.map((r) => r.dueAt.getTime());
+    expect(dues).toEqual([...dues].sort((a, b) => a - b));
+    const lateRow = page.items.find((r) => r.id === opened.get(late.id));
+    expect(lateRow).toMatchObject({
+      userId: late.id,
+      kind: "deletion",
+      source: "admin",
+      overdue: true,
+    });
+    expect(page.items.find((r) => r.id === opened.get(soon.id))?.overdue).toBe(false);
+    expect(lateRow?.memberId).toMatch(/^[A-Z0-9]{6}$/);
+
+    const reads = await db()
+      .select({ meta: auditLogs.meta })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.actorId, support.userId), eq(auditLogs.action, "admin.read")));
+    expect(reads.map((r) => r.meta)).toContainEqual({ reason: "customers.requests" });
+  });
+
+  it("refuses moderator and finance", async () => {
+    for (const role of ["moderator", "finance"] as const) {
+      const err = await appError(async () => listPendingCustomerRequests(await admin(role)));
+      expect(err.code).toBe("FORBIDDEN");
+    }
   });
 });

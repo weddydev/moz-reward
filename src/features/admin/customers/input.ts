@@ -27,3 +27,31 @@ export const customerSearchInput = z
 export const customerReasonInput = z
   .object({ userId: uuid, reason: z.string().max(ADMIN_REASON.max * 2) })
   .strict();
+
+const code = z.string().trim().min(6).max(12);
+
+/** The recovery form's shop picker: the shop's name or code as typed. */
+export const recoveryShopSearchInput = z.object({ q: z.string().max(80) }).strict();
+
+// Loose ceilings only: the service gives each proof its own message (and one generic one for a mismatch).
+export const openRecoveryInput = z
+  .object({
+    memberId: z.string().max(32),
+    phone: z.string().max(32),
+    shopId: z.string().max(64),
+    newEmail: z.string().max(320),
+  })
+  .strict();
+
+export const recoveryIdInput = z.object({ recoveryId: uuid }).strict();
+
+export const stepUpRecoveryInput = z.object({ recoveryId: uuid, code }).strict();
+
+export const dataRequestInput = z
+  .object({ userId: uuid, kind: z.enum(["export", "deletion"]) })
+  .strict();
+
+export const stepUpEraseInput = z.object({ userId: uuid, code }).strict();
+
+/** The member ID typed to confirm (the email address for an account that never joined a shop). */
+export const eraseInput = z.object({ userId: uuid, memberId: z.string().max(320) }).strict();
