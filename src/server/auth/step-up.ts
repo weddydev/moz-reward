@@ -40,6 +40,7 @@ export const STEP_UP_PURPOSES = [
   "admin-role",
   "admin-remove",
   "admin-2fa-reset",
+  "audit-export",
 ] as const;
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
 
@@ -107,8 +108,19 @@ export type AdminTeamStepUpTarget = {
   teamTarget: string;
   purpose: "admin-invite" | "admin-role" | "admin-remove" | "admin-2fa-reset";
 };
+/**
+ * P2-15 (plan §3, design check MEDIUM 2): an admin owner's audit log CSV export, bound to the SHA-256 of the canonical
+ * filter string (`canonicalAuditFilters`), so a grant for one set of filters can't export another.
+ */
+export type AuditExportStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  filtersHash: string;
+  purpose: "audit-export";
+};
 export type StepUpTarget =
   | AdminTeamStepUpTarget
+  | AuditExportStepUpTarget
   | ShopStepUpTarget
   | ActivationStepUpTarget
   | ShopCloseStepUpTarget
@@ -120,15 +132,17 @@ export type StepUpTarget =
 const targetId = (t: StepUpTarget): string =>
   "teamTarget" in t
     ? t.teamTarget
-    : "shopId" in t
-      ? t.shopId
-      : "applicationId" in t
-        ? t.applicationId
-        : "recoveryId" in t
-          ? t.recoveryId
-          : "customerId" in t
-            ? t.customerId
-            : t.invoiceId;
+    : "filtersHash" in t
+      ? `export:${t.filtersHash}`
+      : "shopId" in t
+        ? t.shopId
+        : "applicationId" in t
+          ? t.applicationId
+          : "recoveryId" in t
+            ? t.recoveryId
+            : "customerId" in t
+              ? t.customerId
+              : t.invoiceId;
 
 const grantKey = (t: StepUpTarget): string =>
   limiterKey(`stepup:${t.sessionId}:${t.userId}:${targetId(t)}:${t.purpose}`);

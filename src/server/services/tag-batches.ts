@@ -194,7 +194,8 @@ export async function markTagBatch(
     const moved = await markBatchTags(scope, tx, input);
     await audit(tx, {
       actor: scope,
-      action: `nfc_tag_batch.marked_${input.to}`,
+      action:
+        input.to === "shipped" ? "nfc_tag_batch.marked_shipped" : "nfc_tag_batch.marked_active",
       entity: "nfc_tag_batch",
       entityId: input.batchId,
       meta: { shopId: input.shopId, moved },

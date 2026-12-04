@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { setFeatureFlag } from "@/features/flags/actions";
+import type { AuditAction } from "@/lib/audit-catalog";
 import { defineAction } from "@/server/actionTemplate";
 import { requireAdminRole } from "@/server/authz";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
@@ -68,7 +69,11 @@ describe("[P0-07] sample action setFeatureFlag: every template step against the 
       name: "test.breaksAfterWrite",
       input: z.object({}).strict(),
       authorize: (_i, p) => requireAdminRole(["owner"], p),
-      audit: () => ({ action: "test.breaks", entity: "feature_flag", entityId: "game_rewards" }),
+      audit: () => ({
+        action: "test.breaks" as AuditAction,
+        entity: "feature_flag",
+        entityId: "game_rewards",
+      }),
       handler: async (_i, scope, { tx }) => {
         await upsertFlag(scope, { key: "game_rewards", enabled: true, description: "x" }, tx);
         throw new Error("boom after the write");

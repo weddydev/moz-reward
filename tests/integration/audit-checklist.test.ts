@@ -1,0 +1,213 @@
+import { existsSync, readFileSync } from "node:fs";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+import { AUDIT_CATALOG, type AuditAction, type AuditCatalogEntry } from "@/lib/audit-catalog";
+
+/*
+ * The audit checklist (P2-15 plan §3, §11; SECURITY §12; brief: "audit log complete for all P0–P2 sensitive
+ * actions"). Every catalogue entry marked `sensitive` names the test that performs the action on fresh fixtures and
+ * asserts its row (action, entity, actor; no PII in meta). This test proves each named test exists with that exact
+ * title and that its body asserts that action, and fails when a sensitive entry has no test named here.
+ * Sign-ins and view-as page views are asserted over HTTP / page renders in the files named.
+ */
+
+type Proof = { file: string; title: string };
+
+const T = (file: string, title: string): Proof => ({ file: `tests/integration/${file}`, title });
+
+const ADMIN_TEAM = "admin-team.test.ts";
+const ACTIVATION = "applications-activation.test.ts";
+
+const CHECKLIST: Partial<Record<AuditAction, Proof>> = {
+  // Sign-ins (staff and admin, success and failure)
+  "auth.sign_in": T(
+    "auth-flows.test.ts",
+    "password-only session is not MFA verified; after enrolment sign-in requires TOTP and marks the session",
+  ),
+  "auth.sign_in_failed": T(
+    "staff-login.test.ts",
+    "a wrong password on a real staff account writes auth.sign_in_failed; an unknown address writes nothing",
+  ),
+  "auth.lockout": T(
+    "staff-login.test.ts",
+    "a lockout raises one alert, writes an audit row and emails the owner once; unknown emails get no mail",
+  ),
+  // Admin team, admin reads, the audit export
+  "admin.invite": T(
+    ADMIN_TEAM,
+    "stores only the hash, queues the mail, the job mails a fresh link; audits without the address; expires in 72 h",
+  ),
+  "admin.role_changed": T(
+    ADMIN_TEAM,
+    "M7/M9: a role change ends the target's sessions and mails them; demoting an owner revokes the invites they sent",
+  ),
+  "admin.removed": T(
+    ADMIN_TEAM,
+    "M7: removal ends sessions, revokes the invites they sent, cancels the recoveries they opened, mails them; no way back but a new invite",
+  ),
+  "admin.second_factor_reset": T(
+    ADMIN_TEAM,
+    "H2/M9: a reset clears TOTP, passkeys, trust-device records and sessions, replaces the re-enrolment invite (24 h) and alerts the owners",
+  ),
+  "admin.read": T(
+    "admin-customers.test.ts",
+    "shows the profile with a masked phone, memberships, blocks and history, and audits the read",
+  ),
+  "audit.export": T(
+    "audit-log-viewer.test.ts",
+    "streams a formula-safe CSV with free text replaced, counted and streamed in one snapshot, and audits it",
+  ),
+  // Approvals and rejections, reversals, redemptions, offer publish
+  "application.activate": T(
+    ACTIVATION,
+    "[P2-09] activation writes the shop, tag, programme v1, plan, payment, invoice, owner invite, outbox and audit rows in one go",
+  ),
+  "application.reject": T(
+    ACTIVATION,
+    "[P2-09] reject: owner/support only, reason 10–500, decided once; activation after a rejection and rejection after an activation are refused",
+  ),
+  "point_request.approve": T(
+    "approvals.test.ts",
+    "[P1-12] writes the request, ledger, membership, receipt, notice, hints and audit in one transaction",
+  ),
+  "point_request.reject": T(
+    "approvals.test.ts",
+    "[P1-12] an owner rejects an awaiting request; a blank note is stored as none",
+  ),
+  "ledger.reverse": T(
+    "approvals.test.ts",
+    "[P1-18] a member who left after the award: the reversal still goes through (leaving never dodges a correction)",
+  ),
+  "redemption.confirmed": T(
+    "redemptions.test.ts",
+    "[P1-16] confirm redeems the reward once, with a 0-gold redeem entry, an event, a notice and audit",
+  ),
+  "offer.publish": T(
+    "offers.test.ts",
+    "[P3-04] a draft saves without a banner or dates; publishing it runs every rule with the publish clock",
+  ),
+  // Role changes in shop teams
+  "staff.role_changed": T(
+    "staff.test.ts",
+    "role changes need the step-up; demoting the last owner is refused with a clear message",
+  ),
+  "staff.ownership_transferred": T(
+    "staff.test.ts",
+    "transfer needs the step-up and leaves exactly one owner, the old one as staff at the cap; both signed out",
+  ),
+  // Plans and payments
+  "plan.transition": T(
+    "plan-states.test.ts",
+    "[P2-10] a missed week catches up in one run, audited once; a second run changes nothing",
+  ),
+  "plan.renew": T(
+    ACTIVATION,
+    "[P2-09] renewal extends a live plan from its expiry and an expired plan from today; one payment and invoice each",
+  ),
+  "payment.record": T(
+    ACTIVATION,
+    "[P2-09] renewal extends a live plan from its expiry and an expired plan from today; one payment and invoice each",
+  ),
+  "invoice.issue": T(
+    ACTIVATION,
+    "[P2-09] renewal extends a live plan from its expiry and an expired plan from today; one payment and invoice each",
+  ),
+  "credit_note.issue": T(
+    "credit-notes.test.ts",
+    "[P2-12] finance issues a credit note: gap-free number, the invoice's customer, today's supplier, PDF job, audit",
+  ),
+  // Data exports
+  "customer.export_requested": T(
+    "customer-actions.test.ts",
+    "with a grant: one pending export, one job (export id only), one audit row; the grant is used up",
+  ),
+  "customer.export_downloaded": T(
+    "customer-actions.test.ts",
+    "a token downloads the file once, stamps the download and audits it",
+  ),
+  "data_request.downloaded": T(
+    "dsar-export.test.ts",
+    "the emailed link downloads the zip once per POST; a wrong, malformed or missing token, another origin or an oversized form go back to the page",
+  ),
+  // Customer accounts
+  "customer.block": T(
+    "admin-customers.test.ts",
+    "audits both actions without the reason (it stays where erasure can remove it)",
+  ),
+  "customer.erase": T(
+    "erasure.test.ts",
+    "leaves no PII in any table (after the confirmation mail), keeps ledger, audit and totals, and voids or cancels what was live",
+  ),
+  // View as shop
+  "view_as.start": T(
+    "view-as.test.ts",
+    "an admin owner opens a 30-minute view of a shop, audited view_as.start; exit ends it once",
+  ),
+  "view_as.page": T(
+    "view-as.test.ts",
+    "each recorded page view is one view_as.page row naming the admin, the shop, the path and the entity",
+  ),
+  "view_as.end": T(
+    "view-as.test.ts",
+    "an admin owner opens a 30-minute view of a shop, audited view_as.start; exit ends it once",
+  ),
+  // Cross-shop system sweeps
+  "system.sweep": T(
+    "integrity.test.ts",
+    "[P1-17] an admin's run and a run that only resolves are timed sweeps with a system.sweep audit row",
+  ),
+};
+
+/** Each `it(…)` / `test(…)` in a file: its title and its body's source. */
+function testsIn(file: string): Map<string, string> {
+  const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+  const found = new Map<string, string>();
+  const visit = (n: ts.Node): void => {
+    if (ts.isCallExpression(n)) {
+      const callee = n.expression;
+      const name = ts.isIdentifier(callee)
+        ? callee.text
+        : ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)
+          ? callee.expression.text
+          : "";
+      const [title, body] = n.arguments;
+      if (
+        (name === "it" || name === "test") &&
+        title &&
+        body &&
+        (ts.isStringLiteral(title) || ts.isNoSubstitutionTemplateLiteral(title))
+      ) {
+        found.set(title.text, body.getText());
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return found;
+}
+
+const sensitive = Object.entries(AUDIT_CATALOG as Record<string, AuditCatalogEntry>)
+  .filter(([, e]) => e.sensitive)
+  .map(([action]) => action);
+
+describe("[P2-15] audit checklist: every SECURITY §12 action writes its row (tested)", () => {
+  it("names a test for every sensitive catalogue entry, and only for those", () => {
+    const named = CHECKLIST as Record<string, Proof | undefined>;
+    expect(sensitive.filter((a) => !named[a])).toEqual([]);
+    expect(Object.keys(CHECKLIST).filter((a) => !sensitive.includes(a))).toEqual([]);
+  });
+
+  it.each(sensitive)("%s: the named test exists and asserts that action", (action) => {
+    const proof = (CHECKLIST as Record<string, Proof | undefined>)[action];
+    expect(proof, action).toBeDefined();
+    if (!proof) return;
+    expect(existsSync(proof.file), proof.file).toBe(true);
+    const body = testsIn(proof.file).get(proof.title);
+    expect(body, `${proof.file}: "${proof.title}"`).toBeDefined();
+    // The action as a string literal in the test's own body (an assertion on its row).
+    expect(
+      [`"${action}"`, `'${action}'`, `\`${action}\``].some((q) => (body ?? "").includes(q)),
+      `${proof.title} asserts ${action}`,
+    ).toBe(true);
+  });
+});

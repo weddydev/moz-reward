@@ -28,6 +28,7 @@ import "server-only";
  */
 import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
+import type { AuditAction } from "@/lib/audit-catalog";
 import type { Principal } from "@/server/authz/policies";
 import { currentPrincipal } from "@/server/authz/principal";
 import type { Scope } from "@/server/authz/scope";
@@ -53,7 +54,7 @@ type ScopeContext = Scope | { scope: Scope };
 const scopeOf = (ctx: ScopeContext): Scope => ("kind" in ctx ? ctx : ctx.scope);
 
 export type AuditRecord = {
-  action: string;
+  action: AuditAction;
   entity: string;
   entityId?: string | null;
   meta?: Record<string, unknown>;

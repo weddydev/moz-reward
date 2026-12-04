@@ -1,4 +1,5 @@
 import "server-only";
+import type { AuditAction } from "@/lib/audit-catalog";
 import { systemScope, type SystemScope, type TenantScope } from "@/server/authz/scope";
 import { sendTemplateFromJob } from "@/server/emails/send";
 import { privateStorage } from "@/server/integrations/storage";
@@ -44,7 +45,7 @@ export type ErasureJobResult =
 
 async function auditSystem(
   scope: SystemScope,
-  entry: { action: string; entityId: string; meta?: Record<string, unknown> },
+  entry: { action: AuditAction; entityId: string; meta?: Record<string, unknown> },
 ): Promise<void> {
   await withScope(scope, (q) => audit(q, { actor: scope, entity: "user", ...entry }));
 }

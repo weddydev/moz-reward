@@ -845,6 +845,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "account_recovery_ineligible", // P2-13: who can be recovered (called by the other recovery definers)
       "account_recovery_open", // P2-13: the three proofs, then the request
       "admin_block_user", // P2-13: block + session revoke (moz_account_block)
+      "admin_customer_audit", // P2-15 M1: the customer page's meta-free history (moz_audit_customer)
       "admin_email_is_active_admin", // P2-15: the admin invite guard's "already an admin" (moz_admin_team)
       "admin_invite_accept", // P2-15: the admin invitee's accept, moz_auth only (moz_admin_team)
       "admin_invite_mark_credential", // P2-15 (moz_admin_team)
@@ -866,6 +867,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "app_shop_role",
       "app_staff_award_limit",
       "app_viewas_shop_id", // P2-12 [1]: the open view's shop, re-checked per statement
+      "audit_actor_names", // P2-15 L5: the Audit log's actor names, owner only, ≤ 50 ids (moz_admin_team)
       "customer_erase", // P2-13: the erasure, worker only (moz_erasure)
       "customer_erasure_blocker", // P2-13: who can be erased, the admin's pre-check (moz_erasure)
       "customer_segment_offers", // P3-05: the calling customer's own segment offers (moz_rls, 0067)

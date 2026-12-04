@@ -105,6 +105,12 @@ SELECT 'CREATE ROLE moz_admin_2fa_reset' WHERE NOT EXISTS (SELECT FROM pg_roles 
 ALTER ROLE moz_admin_2fa_reset WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_admin_2fa_reset TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the customer page's audit history (drizzle/0082, P2-15 design check MEDIUM 1): one account's own `user`
+-- rows, newest 20, without meta, for an admin owner or support. NOLOGIN; column SELECT on audit_logs only.
+SELECT 'CREATE ROLE moz_audit_customer' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_audit_customer') \gexec
+ALTER ROLE moz_audit_customer WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_audit_customer TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)

@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac } from "node:crypto";
+import type { AuditAction } from "@/lib/audit-catalog";
 import { auditActor, type Scope } from "@/server/authz/scope";
 import type { Database, Transaction } from "@/server/db/client";
 import { auditLogs } from "@/server/db/schema";
@@ -11,7 +12,8 @@ import { purposeKey } from "@/server/security/keys";
 export type AuditEntry = {
   actorId: string | null;
   actorRole: string;
-  action: string;
+  /** A catalogue action (`src/lib/audit-catalog.ts`), so the Audit log can always filter by it. */
+  action: AuditAction;
   entity: string;
   entityId?: string | null;
   /** Never include phone numbers, emails, codes or tokens (SECURITY §7); they are scrubbed anyway. */

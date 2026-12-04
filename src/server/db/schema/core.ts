@@ -414,6 +414,8 @@ export const auditLogs = pgTable(
     index("audit_logs_actor_idx").on(t.actorId, t.at),
     index("audit_logs_entity_idx").on(t.entity, t.entityId),
     index("audit_logs_action_idx").on(t.action, t.at),
+    // P2-15: the Audit log pages by (at, id) newest first; built in the migration (partitioned parent, 0082).
+    index("audit_logs_at_idx").on(t.at, t.id),
   ],
 );
 

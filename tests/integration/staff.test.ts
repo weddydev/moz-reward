@@ -566,6 +566,14 @@ describe("[P2-04] owner: team changes", () => {
     await grant(owner);
     await promote();
     expect(await activeOwners(shop.id)).toBe(2);
+    // P2-15 audit checklist: one "staff.role_changed" row by the owner, no PII in meta.
+    const changed = await db()
+      .select({ actorId: auditLogs.actorId, meta: auditLogs.meta })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "staff.role_changed"), eq(auditLogs.entityId, s.row.id)));
+    expect(changed).toEqual([
+      { actorId: owner.userId, meta: { from: "staff", to: "owner", perAwardLimit: null } },
+    ]);
     const [mine] = await db().select().from(shopStaff).where(eq(shopStaff.userId, owner.userId));
     await grant(owner);
     await changeStaffRole(owner, {
@@ -614,6 +622,14 @@ describe("[P2-04] owner: team changes", () => {
     });
     expect(await sessionCount(owner.userId)).toBe(0);
     expect(await sessionCount(s.user.id)).toBe(0);
+    // P2-15 audit checklist: one "staff.ownership_transferred" row by the old owner.
+    const moved = await db()
+      .select({ actorId: auditLogs.actorId })
+      .from(auditLogs)
+      .where(
+        and(eq(auditLogs.action, "staff.ownership_transferred"), eq(auditLogs.entityId, s.row.id)),
+      );
+    expect(moved).toEqual([{ actorId: owner.userId }]);
   });
 
   it("every owner service refuses a staff scope; deactivated members, owners and same-role changes get clear refusals", async () => {
