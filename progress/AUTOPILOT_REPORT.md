@@ -78,6 +78,6 @@ Next: step G UI (plan §8), H FOLLOWUPS, gate:task, security review of E–H, la
 - Retention: one audit row per run (not per category); slow alarm on the first 10-minute budget hit (plan said twice); inactivity columns on `users` (not `customer_profiles`); notifications live 12–13 months (whole months) — undo: `src/lib/retention.ts` / 0072 (DECISIONS 2026-12-04 "P2-13 step F: retention purge")
 - Audit partitions: one combined `health.partitions` alert naming every table under 2 months ahead (`detail.monthsAhead`), instead of a separate alert per table; audit months dropped at 2 years before P5-07's export watermark exists (C-300) — undo: `src/server/ops/health-rules.ts` / 0073 (DECISIONS 2026-12-04 "P2-13 step F2: audit_logs partitioned by month")
 ### Questions
-- Delete leftover branch wip/P2-13-f2? (default: yes, same SHA as wip/P2-13)
+- Delete leftover branch wip/P2-13-f2? Approved 4 Dec; now human task H-80 (Claude's delete was declined at the permission prompt).
 ### Awaiting sign-off
 - none
