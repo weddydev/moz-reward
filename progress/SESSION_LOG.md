@@ -1769,3 +1769,9 @@ Left off: step D UI (plan §4).
 - P3-01, P3-02, P3-03 and the P3-A close moved from lane B's queue to lane A's, after the P3-B close (`0dd2e97c`, DECISIONS 4 Dec). `pnpm check` PASS (3165 unit); merge-steward: no conflicts.
 - Main CI 47320278437 red in the @perf job only; failed job re-run, NOT VERIFIED.
 - Next: P3-B close.
+
+## 2026-12-04 (18:27 IST) — lane A — P3-B close: reviews, QA, first fixes
+- Main CI 47320278437 green on re-run; staging `d8189de9` smoke (frozen): health 200, offers routes right, banner renderer works in the image, 0 errors logged.
+- Reviews of P3-04..P3-06: security PASS WITH FIXES (5 MEDIUM), code BLOCK (H1), design 1 HIGH + 7 MEDIUM; QA: 1 blocker (claims refused once a trigger plan is reused, KI-205), 1 major.
+- `wip/P3-B-close` `e760f9c8`: blocker, S1–S4, C2 fixed test-first; H1, H2, D3–D6 code in. Integration 4254/0 with reused plans forced; CI NOT VERIFIED.
+- Next: step 2 of "Left to do" in `docs/phases/P3-B-close.md` (on the branch).

@@ -10,11 +10,11 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-04 17:55 IST, talha.syed (P3-A moved to lane A)
-- **Now:** **P3-06 closed** (claims and claim codes, saved offers, reminders, private offers, admin removal); CI 47316137707 green on `fc4abf73`.
-- **Next:** **P3-B close** (`/subphase-complete`, scoped reviews of the P3-04..P3-06 commits not yet reviewed; include the P3-06 security-review LOWs in FOLLOWUPS); then **P3-A** (P3-01, P3-02, P3-03, P3-A close; moved from lane B, human 4 Dec). P3-01 no longer waits for P2 (human, 4 Dec).
-- **Half-done:** nothing.
-- **Not yet tested:** main's CI for the P3-06 merge: run 47320278437 red only in the @perf job (gilded gate 76–94 ms, limit 68; KI-48; same code green in 47316137707), failed job re-run 4 Dec, result and the staging deploy NOT VERIFIED (check before landing anything). From P3-04: the bundled `cli/banner-render.mjs` hasn't been run inside the Docker image (staging smoke at the P3-B close). Lighthouse `/offers` stays red on simulated LCP until P2-16 (KI-86).
+- **Last updated:** 2026-12-04 18:27 IST, talha.syed (P3-B close checkpoint)
+- **Now:** **P3-B close in progress** on `wip/P3-B-close`, pushed HEAD **`e760f9c8`** (worktree `../moz-P3-B-close`). Reviews, QA and the staging smoke are done; findings and the order of what is left: `docs/phases/P3-B-close.md` on the branch.
+- **Next:** "Left to do" step 2 in that file: S5 (sold-out offers say "All claimed"), D2, D7, D8, Q2, Q3, Q4, Q6, Q7, E2E for H1 and H2, screenshots; then `gate:task`, security re-review of the diff, land. After it **P3-A** (P3-01 first; it no longer waits for P2, human 4 Dec).
+- **Half-done:** fixed with tests: the claim blocker (KI-205, migration `0070_p3_b_offers_guard_plan`), S1–S4, C2. Code in, E2E or screenshots open: H1, H2, D3–D6.
+- **Not yet tested:** CI on `e760f9c8` (just pushed), `gate:task`, the UI fixes in a browser. **Staging has the claim bug** until this lands. Sentry not looked at for the P3-06 release. Lighthouse `/offers` stays red on simulated LCP until P2-16 (KI-86).
 - **Watch:** `wip/P2-13` (lane B) holds migrations up to 0074: it lands second, so lane B runs `pnpm parallel:migrations` + `pnpm db:reset`, keeps both sides' entries in `handlers.ts`, `registry.ts`, `sweeps.ts`, imports `ReasonDialog` from `features/admin/ReasonDialog.tsx` in `RemoveOffer.tsx`, and takes C-204. Its 0070 erasure relies on the first line of `redemption_codes_guard`. Lane B holds the `package.json` and `pnpm-lock.yaml` locks. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell.
 
 ### Lane B · Badshah
