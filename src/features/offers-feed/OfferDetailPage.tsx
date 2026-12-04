@@ -6,12 +6,14 @@ import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { ShopCoin, ShopImage } from "@/components/ui/ShopImage";
 import { areaLine, statusLabel } from "@/features/landing/view";
+import { ClaimFlow } from "@/features/offer-claims/ClaimFlow";
 import { endLabel } from "@/features/offers/when";
 import { openStatus } from "@/lib/open-status";
 import { directionsUrl, telHref } from "@/lib/shop-links";
 import { londonDate } from "@/lib/time";
 import type { ShopLandingData } from "@/server/repos/shops";
 import type { OfferDetail } from "@/server/services/offers-feed";
+import type { ClaimPanel } from "@/server/services/own-offers";
 import { Distance } from "./Distance";
 import { Ends, WhileRunning } from "./Ends";
 import { OfferStrip } from "./FeedCard";
@@ -27,6 +29,7 @@ export function OfferDetailPage({
   shop,
   savedIds,
   signedIn,
+  claim,
   now,
 }: {
   offer: OfferDetail;
@@ -34,6 +37,8 @@ export function OfferDetailPage({
   shop: Extract<ShopLandingData, { kind: "live" }> | null;
   savedIds: readonly string[];
   signedIn: boolean;
+  /** What this customer can do with it (null: a visitor). */
+  claim: ClaimPanel | null;
   now: Date;
 }): React.JSX.Element {
   const at = now.toISOString();
@@ -91,7 +96,15 @@ export function OfferDetailPage({
               {offer.description}
             </p>
             <WhileRunning endsAt={offer.endsAt} now={at}>
-              {signedIn ? null : (
+              {claim ? (
+                <ClaimFlow
+                  offerId={offer.id}
+                  step={claim.step}
+                  memberId={claim.memberId}
+                  shopName={offer.shopName}
+                  shopCode={offer.shopCode}
+                />
+              ) : (
                 <TransitionLink
                   href={signInTo(offer.id)}
                   prefetch={false}

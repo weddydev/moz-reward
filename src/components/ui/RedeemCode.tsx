@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { anim, reducedMotionNow } from "@/lib/motion/anim";
-import { springEasing } from "@/lib/motion/controls";
-import { clockSkew, countdown, digitKeyframes, VAULT } from "@/lib/motion/vault";
+import { clockSkew, countdown, VAULT } from "@/lib/motion/vault";
+import { CodeDigits } from "./CodeDigits";
 
 /**
  * A redeem code at the till (DESIGN §8.6 v2; PD-10, reference `.code`, `.digits`, `.ring-cd`): the digits flip in
@@ -31,25 +30,11 @@ export function RedeemCode({
   receivedAt?: number;
   onExpire?: () => void;
 }): React.JSX.Element {
-  const digits = useRef<HTMLDivElement>(null);
   const [left, setLeft] = useState(() => countdown(expiresAt, serverNow));
   const expireRef = useRef(onExpire);
   useLayoutEffect(() => {
     expireRef.current = onExpire;
   });
-
-  // The flip, before the digits are first painted.
-  useLayoutEffect(() => {
-    const spans = digits.current?.querySelectorAll("span") ?? [];
-    const reduced = reducedMotionNow();
-    spans.forEach((s, k) => {
-      anim(s, reduced ? [{ opacity: 0 }, { opacity: 1 }] : digitKeyframes(), {
-        duration: VAULT.redeem.digitMs,
-        delay: k * VAULT.redeem.staggerMs,
-        easing: springEasing(),
-      });
-    });
-  }, [code]);
 
   useEffect(() => {
     const skew = clockSkew(serverNow, receivedAt ?? Date.now());
@@ -70,18 +55,7 @@ export function RedeemCode({
 
   return (
     <div className="m-code" data-expired={left.expired ? "" : undefined} data-testid="redeem-code">
-      <div
-        ref={digits}
-        className="m-digits"
-        role="img"
-        aria-label={`Redeem code ${code.split("").join(" ")}`}
-      >
-        {code.split("").map((d, i) => (
-          <span key={i} aria-hidden="true">
-            {d}
-          </span>
-        ))}
-      </div>
+      <CodeDigits code={code} label="Redeem code" />
       <div
         className="m-ring-cd"
         role="timer"
