@@ -22,6 +22,7 @@ landing "Today's offer" (visitor rule only: its data is cached).
   segment offers whose segment the caller's own membership is in. Reuses `shop_ingot_steps`.
 - **`offer_banner_variants(p_offer_ids uuid[])`**: definer; only the public variants of live offers' banners (the
   `uploads` table itself stays team-only: no uploader ids or render specs reach customers). At most 60 ids.
+- **`offer_feed_near`, `offer_feed_search`** (added in step C, KI-203): index-backed lookups, ids only.
 - **`featured_slots`**: id, shop_id, starts_at, ends_at, cancelled_at. Public read; no web writes yet. P3-13 adds the
   admin writes, the max-3 lock and payment columns. Until then rows come from seed and test factories.
 - **`saved_offers`**: (user_id, offer_id) PK, created_at; RLS own rows; insert only for an offer the caller can read.
@@ -83,3 +84,19 @@ D screens, shop page and landing slots · E E2E, screenshots, p95 on 5k offers, 
 - Edges: geolocation denied, postcode timeout/unknown, nothing near, new offers between pages, `%`/`_` search, visitor
   bookmark, redis-cache down → integration or E2E each.
 - `/offers` initial JS within DESIGN §12 → build manifest check.
+
+## 8. Step D notes (written 4 Dec, after steps B–C)
+- **Data is ready:** `src/server/services/offers-feed.ts` (`loadFeed`, `loadNearMe`, `loadDrops`, `loadFeatured`, `loadShopOffers`,
+  `loadTodaysOffer`, `loadOfferDetail`, `loadSavedIds`; `Viewer` = `CustomerScope | null`), actions in
+  `src/features/offers-feed/actions.ts`, rules and the `OfferCard` type in `src/lib/offers/feed.ts`. The UI goes in
+  `src/features/offers-feed/`.
+- **`/offers` exists** as a placeholder: `src/app/(customer)/(pages)/offers/page.tsx` (public route in
+  `src/features/portal/routes.ts`; `gateCustomerRoute("/offers")` returns the principal or null). `/offers/[id]` needs a hidden
+  public route (`navParent: "/offers"`), as `/shops/[id]` has; `routes.test.ts`, `pages.test.ts` and the authz matrix follow the table.
+  A missing offer is rendered, never `notFound()` (React #419, see the shop page's comment).
+- **Reuse:** `SegmentedControl` (All / Near me · 5 km), `Chip`/`ChipGroup`, `TextField`, `IconButton` with `pressed` (bookmark
+  burst), `Badge tone="featured"`, `EmptyState`, `ShopImage`/`ShopCoin`, `TransitionLink`, `directionsUrl`/`telHref`; `components/ui/OfferCard`
+  is the reference's small photo card (shop page carousel). Detail's open status, phone and address: `loadShopLanding(shopCode)`.
+- **Slots:** `MemberShopPage.tsx` (offers carousel, C-74) and `ShopLanding.tsx` ("Today's offer", cards row).
+- **References:** mobile `Moz Rewards_ Golden Offers in London.png`, `Brew & Bloom Brunch Offer.png`; desktop `Moz Rewards Offers
+  Marketplace.png`, `Moz Rewards Brunch Offer Dashboard.png`. Not built: the sort menu, 10/25 km, "Ending today" (not in PRODUCT §8/the brief).
