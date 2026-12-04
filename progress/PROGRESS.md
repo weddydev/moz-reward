@@ -10,11 +10,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-04 12:44 IST, talha.syed (P3-05 landed)
-- **Now:** **P3-05 closed** (offers feed, near me, featured, offer detail, shop carousel, landing offer); CI 47284728497 green on `f53103a9`.
-- **Next:** **P3-06** (claims, saved offers, reminders, private offers, admin removal): security-relevant, so plan first, then the `security-reviewer` design check. Incoming: C-139, C-71, C-201. `/offers` has no JS room left (DECISIONS 4 Dec "P3-05 offers feed JS").
-- **Half-done:** nothing.
-- **Not yet tested:** main's CI and the staging deploy for the P3-05 merge (check before the next push). From P3-04: the bundled `cli/banner-render.mjs` hasn't been run inside the Docker image (staging smoke at the P3-B close). Lighthouse `/offers` stays red on simulated LCP until P2-16 changes the measure (KI-86; 1.99 s with real throttling).
+- **Last updated:** 2026-12-04 12:59 IST, talha.syed (P3-06 step A done)
+- **Now:** **P3-06 in progress** on `wip/P3-06`, pushed HEAD **`64bcce56`** (base main `0bf74786`). Step A done: plan `docs/phases/P3-06-plan.md`, `security-reviewer` design check (OK with changes; all findings are in the plan), reminder rules `src/lib/offers/reminders.ts`.
+- **Next:** (1) main CI **47287729980** (P3-05 merge): its `@perf` job failed on KI-48 (known intermittent; the same code was green on the branch). Once the run has finished: `gh run rerun 47287729980 --failed`; red again → `pnpm parallel main red`. Check the staging deploy after it. (2) P3-06 **step B**: migration, guards, RLS tests; read plan §2, §3 and its "Migration notes" first.
+- **Half-done:** nothing; no schema written yet.
+- **Not yet tested:** CI 47289537448 on `64bcce56`: NOT VERIFIED, check it before the next push. From P3-04: `cli/banner-render.mjs` in the Docker image (P3-B close). Lighthouse `/offers` stays red on simulated LCP until P2-16 (KI-86).
+- **Watch:** `wip/P2-13` uses migrations 0067–0073 and changes `redemption_codes` grants and voiding (its 0070): recheck against step B. If it lands first, its `dsar-export.test.ts` needs `offer_claims` and `private_offers`. Lane B holds the `package.json` lock. `../moz-main` has old staged progress files (all already in main's history); not used.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-04 07:05 UTC, Syedbadeshah76 (verify after rebase: all fixed; leftover branch → H-80)

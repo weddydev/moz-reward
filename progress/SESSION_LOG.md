@@ -1716,3 +1716,9 @@ Left off: step D UI (plan §4).
 - offers-feed.spec on three Chromium projects 18/18 locally; new tests: nonce and no-store on `/offers`, postcode answers, a feed card ending while open. Landing inspected at 320/390/1440, shop page at 390.
 - JS: `/offers` 202.0 → 195.4 KB (judgment, DECISIONS), landing 167.4 (no growth), shop page 221.8. LCP 1.99 s with `devtools` throttling.
 - Feed p95 ≤ 18 ms on 5k offers (limit 200; step C). Carried: C-200 (P2-13), C-201 (P3-06), C-202 (P3-13).
+
+## 2026-12-04 (12:59 IST) — lane A — P3-06 step A: plan and design check
+- `wip/P3-06` `64bcce56`: plan, DECISIONS "P3-06 design", reminder rules; `pnpm check` PASS (unit 3145).
+- Design check (`security-reviewer`): OK with changes, 3 HIGH + 10 MEDIUM, all taken into the plan. Merge Steward: OK to push.
+- Main CI 47287729980 (P3-05 merge): `@perf` job red on KI-48, the rest still running: NOT VERIFIED.
+- Next: re-run that failed job, then step B (migration, guards, RLS tests).
