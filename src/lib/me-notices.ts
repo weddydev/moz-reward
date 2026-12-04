@@ -4,10 +4,10 @@ import { DSAR_FILE_DAYS } from "@/lib/dsar";
  * Which P2-13 notices Me shows (plan §4 [8], §5 [10]); pure, so the service only reads the customer's own rows.
  *   - Recovery: an approved move of the login email whose 72-hour hold hasn't ended (Cancel stops it).
  *   - Export: the newest ready copy of their data still downloadable: its file kept (not swept), within the 7 days
- *     after it was ready, and under the 5 downloads the definer allows (`dsar_take_download`, 0071).
+ *     after it was ready, and under the 5 downloads the definer allows (`dsar_take_download`, 0072).
  */
 
-/** The most downloads one export allows (data_requests_downloads, 0071). */
+/** The most downloads one export allows (data_requests_downloads, 0072). */
 export const DSAR_MAX_DOWNLOADS = 5;
 const DAY_MS = 86_400_000;
 

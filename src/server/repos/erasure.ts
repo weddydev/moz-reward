@@ -7,7 +7,7 @@ import { withScope } from "./_base";
 import type { SweepRow } from "./uploads";
 
 /*
- * Erasure (P2-13 step E, PRODUCT §17, COMPLIANCE §2; plan §6; migration 0073). The one routine is the definer
+ * Erasure (P2-13 step E, PRODUCT §17, COMPLIANCE §2; plan §6; migration 0074). The one routine is the definer
  * `customer_erase` (owner moz_erasure, EXECUTE for the worker only): it anonymises the account a pending deletion
  * request names, in the caller's transaction. The admin's "Erase now" reads `customer_erasure_blocker` first so a
  * refusal is answered at once; the definer decides again under the shop owners' locks.

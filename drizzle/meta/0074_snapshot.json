@@ -1,6 +1,6 @@
 {
-  "id": "2cb06cdc-6732-4715-8caa-4e3f8480eaaa",
-  "prevId": "48582d1a-5243-4ac8-8530-1cdff1f8f597",
+  "id": "5d69ae18-4694-48a7-b47a-c6b482a1e546",
+  "prevId": "0eb19fc7-e13d-4bea-991a-e3ebbe21229b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5603,6 +5603,19 @@
             "shop_id"
           ],
           "tableTo": "shops",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "redemption_codes_membership_id_memberships_id_fk": {
+          "name": "redemption_codes_membership_id_memberships_id_fk",
+          "tableFrom": "redemption_codes",
+          "columnsFrom": [
+            "membership_id"
+          ],
+          "tableTo": "memberships",
           "columnsTo": [
             "id"
           ],

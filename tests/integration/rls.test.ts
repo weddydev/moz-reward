@@ -264,7 +264,7 @@ describe("[P0-20] catalog: every table has RLS enabled, forced and a policy, unl
       { name: "passkeys", privileges: ["DELETE"] },
       { name: "sessions", privileges: ["DELETE"] },
       { name: "two_factors", privileges: ["INSERT", "DELETE"] },
-      // P2-13 step F: the retention purge removes verifications 24 h after expiry (guarded, drizzle/0075).
+      // P2-13 step F: the retention purge removes verifications 24 h after expiry (guarded, drizzle/0076).
       { name: "verifications", privileges: ["DELETE"] },
     ]);
     const readable = await db().execute<{ col: string }>(sql`

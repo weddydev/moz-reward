@@ -50,7 +50,7 @@ function linkFor(path: string, recoveryId: string, token: string): string {
 
 /**
  * Runs `fn` as the worker's database role: the owner connection (a superuser on local and CI Postgres) switches to
- * `moz_worker` for one transaction, so the job's writes meet the worker's own grants and guards (0072/0074: only the
+ * `moz_worker` for one transaction, so the job's writes meet the worker's own grants and guards (0073/0075: only the
  * worker stamps `notice_sent_at`).
  */
 function asWorker<T>(fn: (tx: Transaction) => Promise<T>): Promise<T> {

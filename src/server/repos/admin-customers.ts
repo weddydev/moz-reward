@@ -15,7 +15,7 @@ import { withScope } from "./_base";
 
 /*
  * Admin customer tools (P2-13; plan docs/phases/P2-13-plan.md). Every write goes through a SECURITY DEFINER that
- * re-checks the admin role itself (0070); reads are the admin's own RLS-scoped queries, audited by the service.
+ * re-checks the admin role itself (0071); reads are the admin's own RLS-scoped queries, audited by the service.
  */
 
 export type BlockOutcome = "blocked" | "missing" | "erased" | "admin" | "already";
@@ -187,7 +187,7 @@ export type AdminCustomerAccount = {
   createdAt: Date;
   blockedAt: Date | null;
   erasedAt: Date | null;
-  /** The latest sign-in (any method), kept by a trigger on `sessions` (0075). */
+  /** The latest sign-in (any method), kept by a trigger on `sessions` (0076). */
   lastSignInAt: Date | null;
   /** Set by the retention job after 24 months without a sign-in (plan §7). */
   inactiveFlaggedAt: Date | null;

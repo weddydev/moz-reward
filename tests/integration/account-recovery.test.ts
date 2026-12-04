@@ -64,7 +64,7 @@ import {
 import { latestEmailTo } from "../support/mailpit";
 
 /**
- * P2-13 step D (PRODUCT §16, §19 "lost access"; plan docs/phases/P2-13-plan.md §4, §9; drizzle/0072): the customer
+ * P2-13 step D (PRODUCT §16, §19 "lost access"; plan docs/phases/P2-13-plan.md §4, §9; drizzle/0073): the customer
  * proves member ID + phone + last shop; one admin opens, the new address confirms, a second admin (7+ days on the
  * team, not invited by the first in 30 days) approves after a step-up bound to the request; a 72 h hold with a
  * cancel link to the old address; the worker completes it and notifies both addresses. Every step is audited.

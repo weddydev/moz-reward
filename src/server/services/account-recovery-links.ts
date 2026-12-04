@@ -14,7 +14,7 @@ import { audit } from "@/server/services/audit";
 /**
  * The account recovery links (P2-13 step D, plan §4 [3] [16]). Both are public pages whose link carries
  * `<recoveryId>.<token>` in the URL fragment (no server, log or Referer sees it); the page POSTs them as a form body
- * with an `Origin` check and a per-IP limit (fail closed). The definers decide (0072), comparing SHA-256 hashes:
+ * with an `Origin` check and a per-IP limit (fail closed). The definers decide (0073), comparing SHA-256 hashes:
  *   - `POST /api/account/recovery/confirm`: the NEW address confirms it is theirs (single use, 72 h);
  *   - `POST /api/account/recovery/cancel`: the OLD address stops an approved change during its hold.
  * Every answer is a 303 back to the page with a short result; "invalid" never says whether the request exists.

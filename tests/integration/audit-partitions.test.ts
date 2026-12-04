@@ -8,7 +8,7 @@ import { ensureAuditPartitions, partitionMonthsAhead } from "@/server/repos/part
 import { auditAs } from "@/server/services/audit";
 
 /**
- * P2-13 step F2 (plan §7 [1], §9): `audit_logs` is partitioned by month (drizzle/0076). Rows are kept, every
+ * P2-13 step F2 (plan §7 [1], §9): `audit_logs` is partitioned by month (drizzle/0077). Rows are kept, every
  * partition is append-only (the row trigger is cloned, the TRUNCATE trigger is added per partition), the app roles
  * can't reach a partition directly, and the partitions-ensure job keeps months ahead with an alert below 2.
  * The 2-year drop is tested with the other retention rules (retention.test.ts).

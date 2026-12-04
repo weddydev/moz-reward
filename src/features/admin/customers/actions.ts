@@ -38,7 +38,7 @@ import { filtersOf } from "./view";
 /**
  * Admin Customers actions (P2-13, PRODUCT §16; plan docs/phases/P2-13-plan.md §1–6). The admin gate
  * (requireAdminRole: MFA session, IP allowlist C-24) allows admin owner and support (erasure: owner only); the
- * services check the role again and the definers (0070–0074) a third time. Limits fail closed: these read personal
+ * services check the role again and the definers (0071–0075) a third time. Limits fail closed: these read personal
  * data or change an account. Approving a recovery and erasing need a fresh TOTP step-up bound to the request or
  * the account, asked for first with the matching `stepUpFor…Action`.
  */

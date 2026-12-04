@@ -1,9 +1,9 @@
 -- P2-13 step H1 (CARRIED C-200 from P3-05; COMPLIANCE §2.6 "Saved offers", §2.7; plan docs/phases/P2-13-plan.md §6, §7):
 -- a customer's saved offers (P3-05's bookmarks, 0067) are their own preference data.
--- 1. Erasure: customer_erase (0071) deletes them, and counts them ('savedOffers'). The function is 0071's word for
+-- 1. Erasure: customer_erase (0074) deletes them, and counts them ('savedOffers'). The function is 0074's word for
 --    word plus that one delete; moz_erasure gets DELETE on saved_offers and a policy like its other tables'.
 -- 2. Retention: the daily purge (`savedOffers` rule, src/server/repos/retention.ts) deletes one 30 days after its
---    offer's end (the window's end, or the earlier stop or removal). retention_delete_guard (0073) gains the same
+--    offer's end (the window's end, or the earlier stop or removal). retention_delete_guard (0076) gains the same
 --    condition, so the worker (which holds DELETE on saved_offers by default privileges) can't remove one sooner; the
 --    customer's own unsave (moz_app), erasure (moz_erasure) and an offer's delete cascade (the owner) are unaffected.
 -- contract: none needed (a grant, a policy, a trigger; the replaced functions refuse nothing new outside the worker).
@@ -170,7 +170,7 @@ BEGIN
     'photos', n_photos, 'redactedJobs', n_redacted + n_dead, 'savedOffers', n_saved);
 END;
 $$;--> statement-breakpoint
--- CREATE OR REPLACE keeps 0071's owner (moz_erasure) and grants (EXECUTE for moz_worker only).
+-- CREATE OR REPLACE keeps 0074's owner (moz_erasure) and grants (EXECUTE for moz_worker only).
 
 -- ── 2. retention ────────────────────────────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.retention_delete_guard() RETURNS trigger

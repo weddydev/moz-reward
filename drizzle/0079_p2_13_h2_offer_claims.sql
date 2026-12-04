@@ -1,6 +1,6 @@
 -- P2-13 step H2 (CARRIED C-204 from P3-06; COMPLIANCE §2.6 "Offer claims and private offers", §2.7; plan
 -- docs/phases/P2-13-plan.md §6, §7, §10; DECISIONS 4 Dec "P2-13 step H2"):
--- 1. Erasure: customer_erase (0077's body word for word plus one delete) deletes the customer's private_offers (their
+-- 1. Erasure: customer_erase (0078's body word for word plus one delete) deletes the customer's private_offers (their
 --    own Accept / Skip of a private offer, never read by the shop) and counts them ('privateOffers'). Their
 --    offer_claims stay, pseudonymous like the ledger (the offer's stock and per-customer limit count them, the shop's
 --    dashboard counts them); their live claim codes were already voided by the codes update (void_reason 'erased').
@@ -8,10 +8,10 @@
 -- 2. Retention: the daily purge (rules `offerClaims`, `privateOffers`, `privateOfferTargets`,
 --    src/server/repos/retention.ts) deletes a row of the three tables 24 months after its offer's end (the window's
 --    end, or the earlier stop or removal); a claim's code goes with it by the foreign key. retention_delete_guard
---    (0077's body plus that one branch) stops the worker from deleting one sooner; erasure (moz_erasure), the
+--    (0078's body plus that one branch) stops the worker from deleting one sooner; erasure (moz_erasure), the
 --    customer's own writes (moz_app) and an offer's or shop's delete cascade (the owner) are unaffected.
 -- 3. redemption_codes.membership_id gets its foreign key (memberships, ON DELETE CASCADE; FOLLOWUPS P1-16 LOW 3):
---    NOT VALID here, validated in 0079 (KI-117). Codes are voided, never deleted, and memberships are never deleted
+--    NOT VALID here, validated in 0080 (KI-117). Codes are voided, never deleted, and memberships are never deleted
 --    in production (erasure anonymises in place), so only tests and the demo reset cascade.
 -- contract: none needed (a grant, a policy, triggers on worker deletes, an FK every existing row meets; the replaced
 -- functions refuse nothing new outside the worker).
@@ -186,7 +186,7 @@ BEGIN
     'privateOffers', n_private);
 END;
 $$;--> statement-breakpoint
--- CREATE OR REPLACE keeps 0071's owner (moz_erasure) and grants (EXECUTE for moz_worker only).
+-- CREATE OR REPLACE keeps 0074's owner (moz_erasure) and grants (EXECUTE for moz_worker only).
 
 -- ── 2. retention ────────────────────────────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.retention_delete_guard() RETURNS trigger

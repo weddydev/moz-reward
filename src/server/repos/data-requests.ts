@@ -6,7 +6,7 @@ import { adminMembers, type DataRequest, dataRequests, users } from "@/server/db
 import { withScope } from "./_base";
 
 /*
- * Data requests (P2-13 step C, plan §5; migration 0071). The web opens a pending request (admin owner/support for a
+ * Data requests (P2-13 step C, plan §5; migration 0072). The web opens a pending request (admin owner/support for a
  * customer, or a customer for themselves) and reads them; RLS says who, and the guard sets the due date and keeps
  * every status column for the worker.
  */
@@ -342,7 +342,7 @@ export async function failStaleDsarExports(scope: SystemScope, before: Date): Pr
   return rows.map((r) => r.id);
 }
 
-/** One download of a ready export through the definer (0071): the file key and owner, or null. */
+/** One download of a ready export through the definer (0072): the file key and owner, or null. */
 export async function takeDsarDownload(
   scope: CustomerScope | PublicScope,
   requestId: string,

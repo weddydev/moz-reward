@@ -451,7 +451,7 @@ END;
 $function$;
 --> statement-breakpoint
 
--- ── 7. account_recoveries_guard (0065) + the erasure's scrub of an ended request's address key and mask ──────────
+-- ── 7. account_recoveries_guard (0073) + the erasure's scrub of an ended request's address key and mask ──────────
 CREATE OR REPLACE FUNCTION public.account_recoveries_guard() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN

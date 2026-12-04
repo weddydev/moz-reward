@@ -194,8 +194,8 @@ export const redemptionCodes = pgTable(
       .notNull()
       .references(() => shops.id, { onDelete: "cascade" }),
     /**
-     * Pseudonymous after erasure (the membership row stays). FK since P2-13 step H2 (drizzle/0078, validated in
-     * 0079): codes are voided, never deleted, so they go only with their membership (tests and the demo reset).
+     * Pseudonymous after erasure (the membership row stays). FK since P2-13 step H2 (drizzle/0079, validated in
+     * 0080): codes are voided, never deleted, so they go only with their membership (tests and the demo reset).
      */
     membershipId: uuid()
       .notNull()

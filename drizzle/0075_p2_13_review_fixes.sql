@@ -47,7 +47,7 @@ CREATE POLICY two_factors_account_recovery ON two_factors AS PERMISSIVE FOR ALL 
   USING (true) WITH CHECK (true);--> statement-breakpoint
 CREATE POLICY data_requests_account_recovery_unlink ON data_requests AS PERMISSIVE FOR UPDATE
   TO moz_account_recovery USING (true) WITH CHECK (true);--> statement-breakpoint
--- 0065's body plus: skipped until 72 h after the notice too; 'notice_unsent' when it never went; passkeys, second
+-- 0073's body plus: skipped until 72 h after the notice too; 'notice_unsent' when it never went; passkeys, second
 -- factors and ready exports' emailed links removed with the rest.
 CREATE OR REPLACE FUNCTION public.account_recovery_complete(p_id uuid)
 RETURNS TABLE (outcome text, failure text, user_id uuid, old_email text, new_email text)
