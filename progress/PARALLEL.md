@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: P3-01 by talha.syed since 2026-12-05 01:16
+Landing: free
 Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot
@@ -23,7 +23,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P3-11, P3-12, P3
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| P3-01 | A | wip/P3-01 | 2026-12-04 21:27 | features/reviews repos/feedback schema/feedback shop-page landing receipts |
 | P2-15 | B | wip/P2-15 | 2026-12-04 16:38 | src/features/admin/team/ src/features/admin/audit/ src/features/admin/overview/ src/features/admin/system/ src/app/(admin)/(pages)/admin/team/ src/app/(admin)/(pages)/admin/audit/ src/app/(admin)/(pages)/admin/system/ src/app/(admin)/(pages)/admin/page.tsx src/server/services/admin-team* src/server/services/audit* admin_members admin_invites audit_logs |
 
 ## Shared-file locks
