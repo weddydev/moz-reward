@@ -12,6 +12,7 @@ import { realtimeHub } from "@/server/realtime/process-hub";
 import { deliverRealtime } from "@/server/realtime/publish";
 import { deleteUserSessions } from "@/server/repos/sessions";
 import { MEMBER_QR_LIFETIME_MS, memberQrKeys, signMemberQr } from "@/server/security/member-qr";
+import { customerMemberId, runAccountRecoveryJobs } from "@/server/testing/account-recovery";
 import { runApplicationJobs, sendPendingApplicationMail } from "@/server/testing/applications";
 import { countAuditRows } from "@/server/testing/audit";
 import { makeReadyDsarExport } from "@/server/testing/dsar";
@@ -71,6 +72,8 @@ const sessionInput = z
     perAwardLimit: z.number().int().min(1).max(100_000).optional(),
     /** P2-03: enrol TOTP first (through Better Auth's own endpoints) and return the secret (export step-up). */
     totp: z.boolean().optional(),
+    /** P2-13: an admin actor's `admin_members` row this many days old (recovery approvals need ≥ 7 days). */
+    adminAgeDays: z.number().int().min(0).max(400).optional(),
   })
   .strict();
 
@@ -287,6 +290,8 @@ const auditCountInput = z
 const applicationJobsInput = z.object({ applicationId: z.uuid() }).strict();
 /** P2-13 step G3: a ready data export for the account with this email (the worker's result, no worker). */
 const dsarReadyInput = z.object({ email: z.email() }).strict();
+/** P2-13 step G3b: the worker's `account-recovery-*` jobs queued for this customer's recoveries. */
+const recoveryJobsInput = z.object({ userId: z.uuid() }).strict();
 /** P2-14: the worker's `pdf:tag-batch` for one batch (tags written, stub sheet; no worker in E2E). */
 const tagBatchJobsInput = z.object({ batchId: z.uuid() }).strict();
 /** P3-04: yesterday's Daily Drop for the shop, made by its owner through the service (E2E can't move the clock). */
@@ -417,6 +422,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       return made
         ? NextResponse.json(made)
         : NextResponse.json({ error: "no user" }, { status: 404 });
+    }
+    case "account-recovery-jobs": {
+      // P2-13 step G3b: the worker's recovery mails and notices for one customer's requests (no worker or system pool).
+      const parsed = recoveryJobsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ ran: await runAccountRecoveryJobs(parsed.data.userId) });
     }
     case "customer-exports": {
       // P2-03: the worker's export result for the shop's pending exports (no worker or system pool in E2E).
@@ -673,6 +684,7 @@ async function createSession(body: unknown): Promise<Response> {
     ...(parsed.data.perAwardLimit === undefined
       ? {}
       : { perAwardLimit: parsed.data.perAwardLimit }),
+    ...(parsed.data.adminAgeDays === undefined ? {} : { adminAgeDays: parsed.data.adminAgeDays }),
   });
   const extraShopIds: string[] = [];
   for (let i = 0; i < (parsed.data.extraShops ?? 0); i++) {
@@ -700,6 +712,8 @@ async function createSession(body: unknown): Promise<Response> {
     role: parsed.data.role,
     extraShopIds,
     ...(totpSecret ? { totpSecret } : {}),
+    // P2-13: the customer's member ID (what they read out to support for an account recovery).
+    ...(parsed.data.role === "customer" ? { memberId: await customerMemberId(actor.user.id) } : {}),
   });
   for (const c of login.cookies) {
     res.cookies.set(c.name, c.value, {
