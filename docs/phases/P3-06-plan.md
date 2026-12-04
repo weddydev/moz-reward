@@ -19,7 +19,7 @@ P1-16's guard charges each attempt `max(L, 1) + 1` against 700 a day per shop, L
 - Test: 200 live claim codes from 200 members; 20 wrong codes by several team members, then a correct confirm succeeds. A second test asserts the bound for redeem and claim attempts mixed, also after an offer's end is extended.
 
 ## 3. Schema (step B; next free migration number, renumber after a rebase)
-- **`offer_claims`**: id, offer_id, shop_id, membership_id, seq (1..n), source (`feed` | `private`), created_at, confirmed_at, confirmed_by. Unique (offer_id, membership_id, seq). Composite keys pin the offer and the membership to the same shop.
+- **`offer_claims`**: id, offer_id, shop_id, membership_id, seq (1..n), source (`feed` | `private`), created_at, confirmed_at, confirmed_by. Unique (offer_id, membership_id, seq). The guard pins the offer and the membership to the same shop.
 - **Claim guard (BEFORE INSERT, definer as `moz_rls`, no role exemption: `current_user` is never `moz_app` inside it)**: locks the offer row, then checks: live, started, not ended (`clock_timestamp()`), shop state allows claims, caller's own current membership, audience (exact segment, recipient for private), 18+ confirmed, existing claims < `claims_per_customer`. Sets `seq`. An AFTER INSERT trigger adds 1 to `claimed_count`, so a conflicting insert never burns stock (`moz_rls` may update that column only). The existing `offers_stock` CHECK is the last wall for stock.
 - **`redemption_codes`**: `reward_id` becomes nullable; new `offer_claim_id`; CHECK exactly one is set. The 15-minute window CHECK applies to reward codes; a claim code's `expires_at` is the offer's end when issued. The one-live-code-per-member index becomes reward codes only; one live code per claim is a new unique index. The codes guard gets a claim branch for insert, void and confirm; the reward branch stays word for word.
 - **One confirm per claim:** partial unique index on `offer_claim_id` where `confirmed`; a new code needs `confirmed_at IS NULL`; `confirmed_at` goes null → now() once, only beside this user's confirm in the same transaction.
@@ -28,11 +28,18 @@ P1-16's guard charges each attempt `max(L, 1) + 1` against 700 a day per shop, L
 - **Lock order everywhere: membership → code → offer.** Claim, Accept and Show code start with `lockOwnCurrentMembership`; removal never touches codes.
 - **Expiry comes from the offer, not the code.** Confirm locks and reads the offer through a narrow definer (own shop only; staff can't row-lock `offers` under RLS): now < `ends_at` and status `live`. An edited end date moves with it; End early and removal take effect at once.
 - **`offer_audience` gains `private`** (compared as `::text` in DDL, KI-201). `offers_published_complete` lets a private offer go without a banner. Customer read policies show a private offer to its recipients only; visitors never. `offer_feed_search` and `offer_banner_variants` leave private offers out. A private Daily Drop is refused.
-- **`private_offers`**: (offer_id, membership_id) PK, shop_id with composite keys to both, status `sent` → `accepted` | `skipped` (final; a normal Claim after Skip is refused), decided_at, created_at. The customer reads and decides their own. **The shop can neither read nor write it** (who received an offer would reveal 18+ and mute state); only the worker inserts.
+- **`private_offers`**: (offer_id, membership_id) PK, shop_id pinned to both by its guard, status `sent` → `accepted` | `skipped` (final; a normal Claim after Skip is refused), decided_at, created_at. The customer reads and decides their own. **The shop can neither read nor write it** (who received an offer would reveal 18+ and mute state); only the worker inserts.
 - **`private_offer_targets`**: what the shop asked for (offer, one membership or a segment), written by the send action.
 - **`saved_offers.reminded_at`**: set once by the job.
 - **Admin removal policy on `offers`**: admin scope, role owner or moderator, only `status`, `removed_at`, `removed_reason`: RLS `WITH CHECK (status = 'removed')` plus an admin branch in `offers_guard`, since column grants are shared by every scope.
 - RLS ENABLE + FORCE, column grants, worker grants on every new table.
+
+**Migration notes (read before writing it):**
+- `offers` and `memberships` have no unique (id, shop_id) index, and an index on an existing table must be built CONCURRENTLY, after the migration. So the guards (every role, no exemption) pin offer, membership and shop to one shop instead of composite foreign keys.
+- `redemption_codes_live_member_uq` is dropped in the migration (`-- contract:` line). Its reward-only replacement gets a **new name** and, like the other new indexes on `redemption_codes`, goes in `drizzle/concurrent/`.
+- A new foreign key on `redemption_codes` is NOT VALID, then validated in a follow-up migration (KI-117). New enum value only as `::text` (KI-201).
+- Add every new definer to the inventory in `tests/integration/rls.test.ts`, and new tables to the grants table in `tests/integration/db-foundation.test.ts`.
+- `wip/P2-13` also adds migrations 0067–0073: whoever lands second runs `pnpm parallel:migrations` + `pnpm db:reset`.
 
 ## 4. Services and actions (step C)
 | Action | Who | Plan row | Limit |
