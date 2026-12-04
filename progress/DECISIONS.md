@@ -1751,4 +1751,4 @@ Consequence / revisit when: a shop wants a customer to hold several codes for on
 ## 2026-12-04 — P3-A moves from lane B to lane A
 Decision: P3-01, P3-02, P3-03 and the P3-A close are lane A's (talha.syed), queued after the P3-B close; nothing else in either queue changes (human, 4 Dec). The queues in `progress/PARALLEL.md` are current; the table in `docs/plans/parallel-mode.md` §2 shows the original split.
 Why: the human's choice; nothing in P3-A was claimed or started.
-Consequence / revisit when: P3-01 still says "Depends on: P2 complete", so `pnpm parallel next` skips it until the P2 close unless the human relaxes that line.
+Consequence / revisit when: P3-01 no longer waits for the P2 close (human, 4 Dec, same day); if P2-13 isn't on main when P3-01 lands, its feedback rows' DSAR, erasure and retention go to P2-13 as a CARRIED row (P3 header rule).
