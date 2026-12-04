@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { BLOCKED_SIGN_IN_MESSAGE } from "@/lib/customer-admin";
@@ -5,9 +6,10 @@ import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
 import { type AdminScope, mintAdminScope, mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { accountBlocks, auditLogs, sessions, users } from "@/server/db/schema";
+import { accountBlocks, accountRecoveries, auditLogs, sessions, users } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { transaction, withScope } from "@/server/repos/_base";
+import { cancelAccountRecovery } from "@/server/services/account-recovery";
 import {
   blockCustomer,
   CUSTOMER_SEARCH_LIMIT,
@@ -15,6 +17,7 @@ import {
   searchCustomers,
   unblockCustomer,
 } from "@/server/services/admin-customers";
+import { openCustomerDataRequest } from "@/server/services/data-requests";
 import {
   makeAdmin,
   makeCustomerProfile,
@@ -499,5 +502,111 @@ describe("[P2-13] blocked and erased members in the shop lookups", () => {
     );
     expect([...(await cards(w.staff, w.c.id))]).toEqual([]);
     expect([...(await byMemberId(w.staff, w.memberId))]).toEqual([]);
+  });
+});
+
+/** An open recovery to a new address, written as the definer would (the guard wants the opener's scope). */
+async function openRecoveryRow(userId: string, openedBy: string): Promise<string> {
+  const id = newId();
+  const email = `new.${token()}@example.com`;
+  await db().transaction(async (tx) => {
+    await tx.execute(sql`ALTER TABLE account_recoveries DISABLE TRIGGER account_recoveries_guard`);
+    await tx.insert(accountRecoveries).values({
+      id,
+      userId,
+      newEmail: email,
+      newEmailKey: randomBytes(16).toString("base64url").slice(0, 22),
+      newEmailMasked: `n***@${email.split("@")[1] ?? ""}`,
+      openedBy,
+    });
+    await tx.execute(sql`ALTER TABLE account_recoveries ENABLE TRIGGER account_recoveries_guard`);
+  });
+  return id;
+}
+
+describe("[P2-13] customer lookup filters and detail (step G)", () => {
+  it("filters by inactive, open data request and open recovery, with an empty search box", async () => {
+    const support = await admin("support");
+    const t = token();
+    const idle = await named(`Idle ${t}`);
+    await db().update(users).set({ inactiveFlaggedAt: new Date() }).where(eq(users.id, idle.id));
+    const asking = await named(`Asking ${t}`);
+    await openCustomerDataRequest(support, { userId: asking.id, kind: "deletion", ip: IP });
+    const moving = await named(`Moving ${t}`);
+    await openRecoveryRow(moving.id, support.userId);
+    const plain = await named(`Plain ${t}`);
+
+    const ids = async (filters: object) =>
+      (await search(support, t, filters)).items.map((i) => i.userId);
+    expect(await ids({ inactive: true })).toEqual([idle.id]);
+    expect(await ids({ openRequest: true })).toEqual([asking.id]);
+    expect(await ids({ openRecovery: true })).toEqual([moving.id]);
+    expect(await ids({})).toEqual(
+      expect.arrayContaining([idle.id, asking.id, moving.id, plain.id]),
+    );
+    // A filter alone (no search text) still lists accounts; no filter and no text lists nothing.
+    expect((await search(support, "", { inactive: true })).items.map((i) => i.userId)).toContain(
+      idle.id,
+    );
+    expect((await search(support, "", {})).items).toEqual([]);
+  });
+
+  it("a cancelled recovery doesn't count as open", async () => {
+    const support = await admin("owner");
+    const t = token();
+    const c = await named(`Finished ${t}`);
+    const recoveryId = await openRecoveryRow(c.id, support.userId);
+    expect((await search(support, t, { openRecovery: true })).items.map((i) => i.userId)).toEqual([
+      c.id,
+    ]);
+    await cancelAccountRecovery(support, { recoveryId, ip: IP });
+    expect((await search(support, t, { openRecovery: true })).items).toEqual([]);
+  });
+
+  it("the detail lists data requests and recoveries, shows erasure pending, last sign-in and the inactive flag", async () => {
+    const support = await admin("support");
+    const t = token();
+    const c = await named(`Lister ${t}`);
+    const flagged = new Date("2026-11-01T04:15:00Z");
+    const signedIn = new Date("2024-10-30T09:00:00Z");
+    await db()
+      .update(users)
+      .set({ inactiveFlaggedAt: flagged, lastSignInAt: signedIn })
+      .where(eq(users.id, c.id));
+    await openCustomerDataRequest(support, { userId: c.id, kind: "deletion", ip: IP });
+    const recoveryId = await openRecoveryRow(c.id, support.userId);
+
+    const d = await readAdminCustomerDetail(support, c.id);
+    expect(d).toMatchObject({
+      state: "active",
+      erasurePending: true,
+      lastSignInAt: signedIn,
+      inactiveSince: flagged,
+    });
+    expect(d?.requests).toEqual([
+      expect.objectContaining({ kind: "deletion", source: "admin", status: "pending" }),
+    ]);
+    expect(d?.recoveries).toEqual([
+      expect.objectContaining({
+        id: recoveryId,
+        status: "open",
+        newEmailMasked: "n***@example.com",
+      }),
+    ]);
+    // The view never carries the new address itself, its key or a token hash.
+    expect(Object.keys(d?.recoveries[0] ?? {})).not.toEqual(
+      expect.arrayContaining(["newEmail", "newEmailKey"]),
+    );
+  });
+
+  it("an erased account shows no inactive flag and no erasure pending", async () => {
+    const support = await admin("support");
+    const c = await named(`Erased ${token()}`);
+    await db()
+      .update(users)
+      .set({ erasedAt: new Date(), inactiveFlaggedAt: new Date() })
+      .where(eq(users.id, c.id));
+    const d = await readAdminCustomerDetail(support, c.id);
+    expect(d).toMatchObject({ state: "erased", inactiveSince: null, erasurePending: false });
   });
 });

@@ -10,7 +10,7 @@ import {
   memberships,
   shops,
 } from "@/server/db/schema/core";
-import { accountBlocks } from "@/server/db/schema/customer-admin";
+import { accountBlocks, accountRecoveries, dataRequests } from "@/server/db/schema/customer-admin";
 import { withScope } from "./_base";
 
 /*
@@ -67,7 +67,21 @@ export type AdminCustomerMatch =
   | { kind: "name"; namePattern: string }
   | { kind: "none" };
 
-export type AdminCustomerFilters = { blocked?: boolean; erased?: boolean };
+/**
+ * The lookup's filters (plan §2). Inactive = flagged by the retention job after 24 months without a sign-in; an open
+ * data request = an export or deletion still pending; an open recovery = opened or approved, not yet finished.
+ */
+export type AdminCustomerFilters = {
+  blocked?: boolean;
+  erased?: boolean;
+  inactive?: boolean;
+  openRequest?: boolean;
+  openRecovery?: boolean;
+};
+
+/** True when at least one filter is on (an empty search box then still lists accounts). */
+export const hasCustomerFilter = (f: AdminCustomerFilters): boolean =>
+  Boolean(f.blocked || f.erased || f.inactive || f.openRequest || f.openRecovery);
 
 export type AdminCustomerListItem = {
   userId: string;
@@ -135,6 +149,13 @@ export async function searchAdminCustomers(
             matchSql,
             q.filters.blocked ? isNotNull(users.blockedAt) : undefined,
             q.filters.erased ? isNotNull(users.erasedAt) : undefined,
+            q.filters.inactive ? isNotNull(users.inactiveFlaggedAt) : undefined,
+            q.filters.openRequest
+              ? sql`EXISTS (SELECT 1 FROM ${dataRequests} WHERE ${dataRequests.userId} = ${users.id} AND ${dataRequests.status} = 'pending')`
+              : undefined,
+            q.filters.openRecovery
+              ? sql`EXISTS (SELECT 1 FROM ${accountRecoveries} WHERE ${accountRecoveries.userId} = ${users.id} AND ${accountRecoveries.status} IN ('open', 'approved'))`
+              : undefined,
             q.after
               ? sql`(${sortName}, ${users.id}) > (${q.after.name}, ${q.after.id}::uuid)`
               : undefined,
@@ -166,6 +187,10 @@ export type AdminCustomerAccount = {
   createdAt: Date;
   blockedAt: Date | null;
   erasedAt: Date | null;
+  /** The latest sign-in (any method), kept by a trigger on `sessions` (0072). */
+  lastSignInAt: Date | null;
+  /** Set by the retention job after 24 months without a sign-in (plan §7). */
+  inactiveFlaggedAt: Date | null;
   isAdmin: boolean;
   profile: {
     fullName: string;
@@ -195,6 +220,8 @@ export async function readAdminCustomerAccount(
           createdAt: users.createdAt,
           blockedAt: users.blockedAt,
           erasedAt: users.erasedAt,
+          lastSignInAt: users.lastSignInAt,
+          inactiveFlaggedAt: users.inactiveFlaggedAt,
           isAdmin: sql<boolean>`EXISTS (SELECT 1 FROM ${adminMembers} WHERE ${adminMembers.userId} = ${users.id})`,
           fullName: customerProfiles.fullName,
           memberId: customerProfiles.memberId,
@@ -218,6 +245,8 @@ export async function readAdminCustomerAccount(
     createdAt: row.createdAt,
     blockedAt: row.blockedAt,
     erasedAt: row.erasedAt,
+    lastSignInAt: row.lastSignInAt,
+    inactiveFlaggedAt: row.inactiveFlaggedAt,
     isAdmin: row.isAdmin,
     profile:
       row.fullName === null || row.memberId === null || row.profileCreatedAt === null

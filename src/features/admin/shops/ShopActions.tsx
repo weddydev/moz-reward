@@ -7,9 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Card } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
-import { TextArea, TextField } from "@/components/ui/TextField";
+import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
-import { ADMIN_REASON } from "@/lib/shop-admin";
 import {
   closeShopAction,
   restoreShopAction,
@@ -17,19 +16,9 @@ import {
   suspendShopAction,
 } from "./actions";
 import { startViewAsAction } from "./view-as-actions";
+import { type Problem, problemOf, ReasonDialog } from "../ReasonDialog";
 
 type Dialog = "suspend" | "restore" | "close" | "step-up" | null;
-/** A refused submit: the message and the field it belongs to (the code field, else the reason). */
-type Problem = { message: string; on: "reason" | "code" } | null;
-
-export const problemOf = (error: {
-  message: string;
-  fieldErrors?: Record<string, string[] | undefined>;
-}): NonNullable<Problem> => {
-  const code = error.fieldErrors?.["confirmCode"]?.[0];
-  if (code) return { message: code, on: "code" };
-  return { message: error.fieldErrors?.["reason"]?.[0] ?? error.message, on: "reason" };
-};
 
 /**
  * The admin shop page's actions (P2-12, plan §1–4): View as shop (owner, support), Suspend / Restore (owner,
@@ -207,6 +196,7 @@ export function ShopActions({
         destructive
         testId="close"
         confirmCode={shopCode}
+        confirmLabel={`Type the shop code ${shopCode} to confirm`}
         onClose={() => {
           setDialog(null);
         }}
@@ -230,133 +220,6 @@ export function ShopActions({
         }}
       />
     </section>
-  );
-}
-
-export function ReasonDialog({
-  open,
-  title,
-  description,
-  confirm,
-  destructive = false,
-  testId,
-  confirmCode,
-  onClose,
-  submit,
-}: {
-  open: boolean;
-  title: string;
-  description: string;
-  confirm: string;
-  destructive?: boolean;
-  testId: string;
-  /** When set, the admin types this shop code to confirm. */
-  confirmCode?: string;
-  onClose: () => void;
-  /** The problem to show, or null when it worked. */
-  submit: (reason: string, confirmCode?: string) => Promise<Problem>;
-}): React.JSX.Element {
-  const [reason, setReason] = useState("");
-  const [typed, setTyped] = useState("");
-  const [error, setError] = useState<NonNullable<Problem> | null>(null);
-  const [tries, setTries] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const formId = useId();
-  const length = reason.trim().length;
-  const fits = length >= ADMIN_REASON.min && length <= ADMIN_REASON.max;
-  const codeTyped = confirmCode === undefined || typed.trim().length > 0;
-
-  async function send(): Promise<void> {
-    setBusy(true);
-    try {
-      const problem = await submit(reason, confirmCode === undefined ? undefined : typed);
-      if (problem) {
-        setError(problem);
-        setTries((n) => n + 1);
-        return;
-      }
-      setReason("");
-      setTyped("");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Modal
-      open={open}
-      onClose={() => {
-        setError(null);
-        onClose();
-      }}
-      title={title}
-      description={description}
-      footer={
-        <Button
-          block
-          variant={destructive ? "destructive" : "molten"}
-          celebrate={false}
-          type="submit"
-          form={formId}
-          loading={busy}
-          disabled={!fits || !codeTyped}
-          data-testid={`${testId}-confirm`}
-        >
-          {confirm}
-        </Button>
-      }
-    >
-      <form
-        id={formId}
-        className="flex flex-col gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (fits && codeTyped && !busy) void send();
-        }}
-      >
-        <div className="flex flex-col gap-2">
-          <TextArea
-            label="Reason"
-            hint={`${String(ADMIN_REASON.min)} to ${String(ADMIN_REASON.max)} characters. It is kept in the audit log.`}
-            rows={4}
-            value={reason}
-            onChange={(e) => {
-              setReason(e.target.value);
-              setError(null);
-            }}
-            error={error?.on === "reason" ? error.message : undefined}
-            errorKey={tries}
-            data-testid={`${testId}-reason`}
-          />
-          <span
-            className={
-              length > ADMIN_REASON.max
-                ? "text-small text-danger tabular-nums"
-                : "text-small text-ink-2 tabular-nums"
-            }
-          >
-            {length} / {ADMIN_REASON.max}
-          </span>
-        </div>
-        {confirmCode !== undefined ? (
-          <TextField
-            label={`Type the shop code ${confirmCode} to confirm`}
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            maxLength={12}
-            value={typed}
-            onChange={(e) => {
-              setTyped(e.target.value);
-              setError(null);
-            }}
-            error={error?.on === "code" ? error.message : undefined}
-            errorKey={tries}
-            data-testid={`${testId}-code`}
-          />
-        ) : null}
-      </form>
-    </Modal>
   );
 }
 
