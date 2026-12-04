@@ -1787,3 +1787,9 @@ Left off: step D UI (plan §4).
 - Compliance tests: actions byte-identical for 1 to 5 stars; a planted `stars < 3` branch fails them. Integration and authz green; `review-sheet.spec` 6/6 on chromium and webkit.
 - `gate:task` NOT passed yet (stopped early); CI on `a937047d` NOT VERIFIED.
 - Next: rebase after P2-13 lands, add feedback to the export, erasure and retention, gate, land.
+
+## 2026-12-04 (16:37 UTC) — lane B — P2-13 closed
+- `gate:task` PASS on `58fa809` (unit 3253, int 4658, e2e P2-13 Linux Chromium 27/0); after the rebase onto main: `pnpm check` 3264 pass, `db:release-check` PASS, 9 targeted int files 195/195.
+- CI 47366178922 green on `58fa809`; CI 47373061898 green on `8c50794` (rebased, migrations 0071–0080); merged as `bf7367f`.
+- Security review of E–H: 0 BLOCK/HIGH; MEDIUM 1 split (data_requests half → FOLLOWUPS P2-C close batch; offers half → C-301 to P3-C close); 5 LOWs in FOLLOWUPS `[P2-13 review]`.
+- CARRIED met: C-122 (`tests/integration/erasure.test.ts` "C-122: the only active owner…"), C-200 (DSAR + H1 erasure/retention of `saved_offers`), C-204 (H2 claims and private offers). New KI-311, KI-312, KI-313 (landing).

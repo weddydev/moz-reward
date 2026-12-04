@@ -18,12 +18,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** lane B holds the `package.json` and `pnpm-lock.yaml` locks. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. Worktree `../moz-main` has old staged progress edits (not touched); `../moz-P3-B-close` can be removed.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-04 11:45 UTC, Syedbadeshah76 (autopilot run; P2-13 steps G3a, G3b pushed)
-- **Now:** **P2-13 in progress** on `wip/P2-13`, pushed HEAD **`f05597f`** (base main `01dfea9`; main has since gained **P3-06's code**, merge `32acd3f`). Done: A–G2 (SESSION_LOG 3–4 Dec; migrations **0068–0074**); **G3a** `78b3272`: public `/account/recovery/{confirm,cancel}` and `/my-data/download` (fragment read, cleared, POST on press; `referrer: "same-origin"`, KI-310), Me's recovery notice + "Stop the change" and export-ready notice, test-API `dsar-ready-export` (DECISIONS 4 Dec "P2-13 step G3a"); **G3b** `f05597f`: `account-recovery.spec` two-admin recovery E2E (both cancel paths), test-API `adminAgeDays` + `account-recovery-jobs` (`src/server/testing/account-recovery.ts`). Step **H1** (FOLLOWUPS `[P2-13]` + C-200 erasure/retention for `saved_offers`, migration 0075) running under autopilot.
-- **Next:** finish H1 → **rebase onto main** (P3-06 landed: `merge-steward` "land", `pnpm parallel:migrations` + `pnpm db:reset`, keep both sides in `handlers.ts`/`registry.ts`/`sweeps.ts`/schema index/notification types, repoint `RemoveOffer.tsx` to `features/admin/ReasonDialog.tsx`) + **C-204** (`offer_claims`, `private_offers`, `private_offer_targets` in DSAR, erasure, retention) → `gate:task` → `security-reviewer` on the E–H diff → land via the slot.
-- **Half-done:** H1 in progress; rebase + C-204 not started. C-122 to be confirmed with evidence at the close.
-- **Not yet tested:** CI **47326235476** on `f05597f` queued, NOT VERIFIED (CI 47321267764 on `78b3272` green; 47314270165 on `3bc8cd1` green). Local: G3a `pnpm check` PASS (3228 unit), int recovery/dsar/authz 81/81, `account-links.spec` 3/3 ×3 projects; G3b `account-recovery.spec` 6/6 (chromium, webkit, iphone14); screenshots `.artifacts/screens/P2-13` (link pages, Me notices 320/390/1440) inspected. NOT VERIFIED: `gate:task`, full E2E (task close).
-- **Leftover:** remote branch `origin/wip/P2-13-f2` — human task **H-80**.
+- **Last updated:** 2026-12-04 16:37 UTC, Syedbadeshah76 (autopilot run; P2-13 landed)
+- **Now:** **P2-13 closed 4 Dec**: `wip/P2-13` `8c50794` merged as **`bf7367f`** (CI 47373061898 green; migrations 0071–0080; security review E–H 0 BLOCK/HIGH; C-122, C-200, C-204 met). Nothing in progress.
+- **Next:** **P2-15** (lane B queue next; `pnpm parallel next` + claim). Security-relevant (CLAUDE.md §4 list): `security-reviewer` design check on the plan first. Before it: delete `wip/P2-13` once main's CI for `bf7367f` is green.
+- **Half-done:** none.
+- **Not yet tested:** main CI for the merge `bf7367f` NOT VERIFIED (running); staging deploy of it not checked.
+- **Leftover:** remote branches `origin/wip/P2-13-f2` and scratch `origin/wip/dbg-P2-13-1` (the delete was refused by the permission check) — human task **H-80**; `origin/wip/P2-13` after main's CI is green.
 ## Status
 - **Phase:** **P2 in progress.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-B · Onboarding and billing closed 3 Dec** (lane A); P2-C in progress (lane B). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
@@ -44,7 +44,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Next (top 3)
 1. Lane A: P3-01 (P3-B closed 4 Dec).
-2. Lane B: P2-13 Admin customers (P2-12 landed 3 Dec).
+2. Lane B: P2-15 (P2-13 landed 4 Dec).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
 ## CARRIED (a task can't be ticked while a row targets it)
@@ -54,7 +54,6 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-16 | B-CR-12 | passkey UI task | Passkey re-sign-in over a stale session | E2E |
 | C-39 | P0-10 review | first P1 task that puts a menu, select or popover inside a Modal/SidePanel/BottomSheet | `Popover` portals to `<body>`, so inside a `showModal()` dialog it renders under the top layer and is inert: portal into the open dialog (or the top layer) and re-check placement | E2E: popover opened inside a modal is visible and clickable |
 | C-114 | P2-02 (KI-96, T-13) | P2-16 (phase gate) | scan.spec J4 camera-frame tests (jsQR worker, BarcodeDetector, request waiting) quarantined on webkit + iphone14: the Linux WebKit canvas-stream mock camera gives the video no frame; replace or fix the mock source, remove `quarantineCameraFrames`; plus H-13 real-iPhone scan | spec-repeat webkit + iphone14 ×10 green for the three tests |
-| C-122 | P2-04 design check MEDIUM 5 | P2-13 | Erasing a shop's last active owner: the shop_staff cascade passes the last-owner wall today; decide and test the answer ("transfer or close the shop first") | integration |
 | C-123 | P2-04 design check MEDIUM 6 | P2-15 | Admin invites reuse the C-07 binding: an admin without TOTP can't enrol (the gate needs a staff invite); admin team invites must give the same invite-bound enrolment | integration + E2E |
 | C-130 | P2-A close (CI 46258011949, scheduled 46414736770, spec-repeat 46824617872) | P2-16 (phase gate) | `[P1-15] the celebration plays under 4× CPU throttling with no long task over 65 ms @perf` quarantined on pixel7 and (main CI 46847944830) desktop1440 (T-14): LoAF on CI shows one 47–88 ms task, React's throttled Suspense reveal committing the moment, 31–62 ms forced style + layout from the Overlay's layout-effect `showModal()` on /dev/motion (KI-133). Make the mount commit ≤ 50 ms (or measure where moments play), remove the fixme | spec-repeat pixel7 + desktop1440 perf ×15 green, LoAF max ≤ 50 ms |
 | C-136 | P2-09 security re-review MEDIUM (3 Dec) | P2-B close | A support re-send of the owner invite mails the shop's real plan: support can't read `plans`, so a lifetime shop's mail says "monthly" (repos/billing.ts:897, jobs/billing-mail.ts `invite.plan ?? "monthly"`). Narrow definer read of the plan type, or fail, never a default | integration: support re-sends for a lifetime shop |
@@ -65,10 +64,9 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-140 | P2-10 | P3-07 | Marketing push refused when restricted, suspended or closed (`push-marketing`); transactional push always allowed | integration |
 | C-141 | P2-10 | P3-08 | Announcements refused when restricted, suspended or closed (`announcement`); a closed shop gets only the system's closure notice | integration |
 | C-142 | P2-10 | P3-13 | Admin Featured slots refuse a restricted, suspended or closed shop (`featured`) | integration |
-| C-200 | P3-05 | P2-13 | `saved_offers` in the DSAR export, erasure and retention purge | integration |
 | C-202 | P3-05 | P3-13 | `featured_slots` admin writes, max-3 lock, payment columns | integration |
 | C-203 | P3-06 | P3-01 | Private offer within 14 days of feedback flags the recipient for moderation (none at day 15) | integration |
-| C-204 | P3-06 | P2-13 | `offer_claims`, `private_offers`, `private_offer_targets` in the DSAR export, erasure and retention purge | integration |
+| C-301 | P2-13 security review MEDIUM 1 (offers half) | P3-C close | `offers_guard` sets `ended_at := now()` on live→ended and freezes `ended_at`/`removed_at` afterwards; narrow moz_worker's UPDATE on `offers` to the columns its jobs need (a backdated `ended_at` lets the retention purge delete claims, codes and private offers early) | integration: backdated `ended_at` refused |
 
 ## Blockers
 - Human: none blocking; new 🟢 H-57 (plan prices). (H-48 human part done; staging deploys again). Now: H-45 (UptimeRobot staging monitors, after the `e9aa786` deploy), H-42 tail (delete the old `moz-backups` B2 key). Needed later: at the P0 close H-29 (`backup:verify`), H-13 (real devices), H-23 (drafts to the solicitor), H-14 (send demo notes).

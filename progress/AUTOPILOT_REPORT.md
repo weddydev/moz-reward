@@ -55,15 +55,20 @@ Main CI on the P3-04 merge is still running.
 ## Lane B · Badshah
 Run: 2026-12-04 · started 10:28 UTC · ended <running>
 ### Summary
-P2-13 steps G3a (emailed-link pages, Me notices) and G3b (two-admin recovery E2E) pushed on `wip/P2-13`; H1 running. Nothing landed yet.
+P2-13 landed on main as `bf7367f` (CI 47373061898 green on `8c50794`): admin customers, account recovery, DSAR export, erasure, retention, audit partitions. Next in lane B: P2-15 (security design check first).
 ### Done
-- P2-13 step G3a — on `wip/P2-13` `78b3272`, CI 47321267764 green
-- P2-13 step G3b — `f05597f`, CI 47326235476 running
+- P2-13 step G3a — `dcacdc4` (after rebase), CI 47321267764 green before the rebase
+- P2-13 step G3b — `2d9ca06` (after rebase)
+- P2-13 step H1 — `2465b8a` (saved offers erased and purged, C-200)
+- P2-13 step H2 — `092eba4` (claims and private offers in DSAR, erasure, retention, C-204)
+- P2-13 — merge `bf7367f`, CI 47373061898
 ### Parked (needs you)
 - none
 ### Decisions to review
 - One shared fragment-reading form for the three emailed-link pages; Me reads its notices from the customer's own rows (not the inbox, P3-07); no "ask for a copy of my data" button on Me yet (P5-01) — undo: DECISIONS 2026-12-04 "P2-13 step G3a"
+- H1: saved offers kept 30 days; demo-seed definer risk accepted; `/join` duplicate answer kept — undo: DECISIONS 2026-12-04 "P2-13 step H1"
+- H2: claims and private offers retained 24 months (solicitor check, H-23); `private_offer_targets` left out of the DSAR export; claims kept pseudonymous on erasure — undo: DECISIONS 2026-12-04 "P2-13 step H2"
 ### Questions
-- Delete leftover branch wip/P2-13-f2? Approved 4 Dec; human task H-80.
+- Delete leftover branches wip/P2-13-f2 and wip/dbg-P2-13-1? Approved 4 Dec; human task H-80.
 ### Awaiting sign-off
 - none
