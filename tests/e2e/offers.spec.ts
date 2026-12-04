@@ -50,9 +50,14 @@ async function hydrated(page: Page): Promise<void> {
   );
 }
 
+/**
+ * The editor's segment streams in hidden and is revealed on a rendering update, which Linux WebKit can hold back for
+ * ~6 s after a load (KI-10; CI 47229407540 iphone14: "hidden" for the whole 5 s). The form itself is disabled and
+ * marked `data-hydrating` until React owns it (KI-137), so `hydrated()` covers the segment too.
+ */
 async function openNew(page: Page): Promise<void> {
   await page.goto("/dashboard/offers/new");
-  await expect(page.getByTestId("offer-editor")).toBeVisible();
+  await expect(page.getByTestId("offer-editor")).toBeVisible({ timeout: 15_000 });
   await hydrated(page);
 }
 

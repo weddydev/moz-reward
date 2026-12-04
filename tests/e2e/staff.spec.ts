@@ -200,14 +200,20 @@ test("[P2-04] C-119 phone permission on and off; deactivating a member signs the
     await reveal.click();
     await expect(reveal).toHaveAttribute("aria-checked", "true");
     await page.getByTestId("staff-edit-save").click();
-    await expect(limits).toHaveText("Up to 250 gold per award · Can see phone numbers");
+    await expect(limits).toHaveText(
+      "Up to 250 gold per award · Can see phone numbers · Can't manage offers",
+    );
     await page.reload();
-    await expect(limits).toHaveText("Up to 250 gold per award · Can see phone numbers");
+    await expect(limits).toHaveText(
+      "Up to 250 gold per award · Can see phone numbers · Can't manage offers",
+    );
     await target.getByTestId("staff-edit").click();
     await expect(reveal).toHaveAttribute("aria-checked", "true");
     await reveal.click();
     await page.getByTestId("staff-edit-save").click();
-    await expect(limits).toHaveText("Up to 250 gold per award · Can't see phone numbers");
+    await expect(limits).toHaveText(
+      "Up to 250 gold per award · Can't see phone numbers · Can't manage offers",
+    );
 
     await target.getByTestId("staff-deactivate").click();
     await page.getByTestId("staff-confirm").click();

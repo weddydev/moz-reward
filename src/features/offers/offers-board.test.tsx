@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const actions = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const { OffersBoard } = await import("./OffersBoard");
+const { OfferEditor } = await import("./OfferEditor");
 
 const SHOP = "0b5f6c1e-6a4e-4c39-9a51-6f1f2b0e7c11";
 const row = (id: string, phase: "running" | "scheduled" | "draft" | "ended" | "removed") => ({
@@ -167,5 +169,43 @@ describe("[P3-04] Offers page", () => {
     });
     expect(actions.endOfferEarlyAction).toHaveBeenCalledWith({ shopId: SHOP, offerId: "a" });
     expect(refresh).toHaveBeenCalled();
+  });
+});
+
+/**
+ * KI-137 (CI 47229407540, Linux WebKit webkit + iphone14, offers.spec "staff need the owner's permission"): the
+ * editor's segment streams in and hydrates after the root's `data-hydrated`, so a title typed before that was put
+ * back to its empty state and the Publish click had no handler yet (no banner render was ever requested). The form
+ * is disabled until React owns it and marked `data-hydrating`, which the E2E `hydrated()` wait and `fill()` honour.
+ */
+describe("[P3-04] Offer editor before hydration (KI-137)", () => {
+  const editor = (): React.JSX.Element => (
+    <OfferEditor
+      shopId={SHOP}
+      shopName="Brew & Bloom Café"
+      offer={null}
+      source={null}
+      nowIso="2026-12-04T10:00:00Z"
+      canManage
+      dropTakenToday={false}
+      locks={OPEN}
+    />
+  );
+
+  it("[P3-04] the server HTML disables the form and its buttons and marks it data-hydrating", () => {
+    const html = renderToString(editor());
+    const gate = html.match(/<fieldset[^>]*data-offer-form[^>]*>/)?.[0] ?? "";
+    expect(gate).toContain('disabled=""');
+    expect(gate).toContain('data-hydrating=""');
+    const inside = html.slice(html.indexOf(gate));
+    expect(inside).toContain('data-testid="offer-title"');
+    expect(inside).toContain('data-testid="offer-publish"');
+  });
+
+  it("[P3-04] once hydrated the title is enabled and nothing carries the marker", () => {
+    const { container } = render(editor());
+    expect(screen.getByTestId("offer-title")).toBeEnabled();
+    expect(screen.getByTestId("offer-publish")).toBeEnabled();
+    expect(container.querySelector("[data-hydrating]")).toBeNull();
   });
 });

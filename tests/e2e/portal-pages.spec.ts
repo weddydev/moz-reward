@@ -138,16 +138,19 @@ test.describe("[P0-12] portal pages", () => {
     });
   });
 
-  test("COMPLIANCE §1: the Feedback and Offers placeholders carry no call to action", async ({
+  test("COMPLIANCE §1: the Feedback placeholder carries no call to action; Offers never mention reviews", async ({
     page,
     signInAs,
   }) => {
     await signInAs("owner");
-    for (const path of ["/dashboard/feedback", "/dashboard/offers"]) {
-      await page.goto(path);
-      await expect(page.locator("main a, main button"), path).toHaveCount(0);
-      await expect(page.locator("main"), path).not.toContainText(/review|google|star/i);
-    }
+    await page.goto("/dashboard/feedback");
+    await expect(page.locator("main a, main button")).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText(/review|google|star/i);
+    // P3-04 made Offers a real page (its actions are offers.spec's); no offer is tied to a review or a rating.
+    // Word-bounded, as the page says "start".
+    await page.goto("/dashboard/offers");
+    await expect(page.getByRole("heading", { level: 1, name: "Offers" })).toBeVisible();
+    await expect(page.locator("main")).not.toContainText(/review|google|\bstars?\b|\brating/i);
   });
 
   test("shop staff opening an owner-only page get a real 403 with no shell", async ({

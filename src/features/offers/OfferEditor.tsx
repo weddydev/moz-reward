@@ -37,6 +37,7 @@ import {
   type OfferPhase,
   type OfferSegment,
 } from "@/lib/offers/rules";
+import { useHydrated } from "@/lib/use-hydrated";
 import {
   createOfferAction,
   deleteDraftOfferAction,
@@ -118,6 +119,9 @@ export function OfferEditor({
   locks: { offer: string | null; drop: string | null };
 }): React.JSX.Element {
   const router = useRouter();
+  // The editor's segment can hydrate after the root's `data-hydrated`; text typed before that would be put back by
+  // React and a click would find no handler (KI-137), so the form waits for React.
+  const hydrated = useHydrated();
   const now = useMemo(() => new Date(nowIso), [nowIso]);
   const [draft, setDraft] = useState<Draft>(() => {
     const d = initialDraft(source, now);
@@ -340,327 +344,339 @@ export function OfferEditor({
       ) : (
         <PlanLockNotice reason={planLock} />
       )}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex min-w-0 flex-col gap-5">
-          <PlanLock reason={formLock}>
-            <Section icon={Gift} title="Choose offer type" testId="offer-type">
-              {isNew ? (
-                <LiquidChoice<OfferKind>
-                  label="Offer type"
-                  value={draft.kind}
-                  onChange={(k) => {
-                    set("kind", k);
-                  }}
-                  disabled={formLock !== null}
-                  options={[
-                    {
-                      value: "shop",
-                      label: "Shop offer",
-                      detail: "Runs 1–30 days",
-                    },
-                    {
-                      value: "daily_drop",
-                      label: "Daily Drop",
-                      detail: dropTakenToday
-                        ? "Next one after midnight"
-                        : locks.drop
-                          ? "Paused with your plan"
-                          : "Today only, 1 a day",
-                      disabled: dropTakenToday || locks.drop !== null,
-                    },
-                  ]}
-                />
-              ) : (
-                <p className="text-body flex items-center gap-2" id={ids.type}>
-                  <Icon icon={drop ? Zap : Gift} size={18} className="text-gold-deep" />
-                  <span className="font-semibold">{drop ? "Daily Drop" : "Shop offer"}</span>
-                  <span className="text-small text-ink-2">The type can&apos;t change.</span>
-                </p>
-              )}
-            </Section>
-            <div className="grid items-start gap-5 xl:grid-cols-2">
-              <Section icon={FileText} title="Offer details" testId="offer-details">
-                <TextField
-                  label="Title"
-                  value={draft.title}
-                  maxLength={OFFER_LIMITS.title * 2}
-                  onChange={(e) => {
-                    const title = e.target.value;
-                    setDraft((d) => ({
-                      ...d,
-                      title,
-                      spec: d.headlineTouched
-                        ? d.spec
-                        : { ...d.spec, headline: headlineFromTitle(title) },
-                    }));
-                    setErrors((er) => ({ ...er, title: undefined }));
-                  }}
-                  hint={counter(draft.title, OFFER_LIMITS.title)}
-                  error={errors["title"]}
-                  errorKey={tries}
-                  data-testid="offer-title"
-                />
-                <TextArea
-                  label="Description"
-                  rows={3}
-                  value={draft.description}
-                  maxLength={OFFER_LIMITS.description * 2}
-                  onChange={(e) => {
-                    set("description", e.target.value);
-                  }}
-                  hint={counter(draft.description, OFFER_LIMITS.description)}
-                  error={errors["description"]}
-                  errorKey={tries}
-                  data-testid="offer-description"
-                />
-                <TextArea
-                  label="Terms & conditions (optional)"
-                  rows={3}
-                  value={draft.terms}
-                  maxLength={OFFER_LIMITS.terms * 2}
-                  onChange={(e) => {
-                    set("terms", e.target.value);
-                  }}
-                  hint={counter(draft.terms, OFFER_LIMITS.terms)}
-                  error={errors["terms"]}
-                  errorKey={tries}
-                  data-testid="offer-terms"
-                />
-                <Validity
-                  draft={draft}
-                  set={set}
-                  errors={errors}
-                  tries={tries}
-                  startLocked={startLocked}
-                />
-                <div className="flex flex-col gap-2" data-testid="offer-audience">
-                  <span className="text-body font-semibold">Who can claim it</span>
-                  <LiquidChoice<OfferAudience>
-                    label="Who can claim it"
-                    value={draft.audience}
-                    onChange={(a) => {
-                      set("audience", a);
+      <fieldset
+        disabled={!hydrated}
+        data-hydrating={hydrated ? undefined : ""}
+        data-offer-form=""
+        className="contents"
+      >
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="flex min-w-0 flex-col gap-5">
+            <PlanLock reason={formLock}>
+              <Section icon={Gift} title="Choose offer type" testId="offer-type">
+                {isNew ? (
+                  <LiquidChoice<OfferKind>
+                    label="Offer type"
+                    value={draft.kind}
+                    onChange={(k) => {
+                      set("kind", k);
                     }}
-                    disabled={audienceLocked || formLock !== null}
+                    disabled={formLock !== null}
                     options={[
-                      { value: "all", label: "Everyone" },
-                      { value: "members", label: "Members" },
-                      { value: "segment", label: "A group" },
+                      {
+                        value: "shop",
+                        label: "Shop offer",
+                        detail: "Runs 1–30 days",
+                      },
+                      {
+                        value: "daily_drop",
+                        label: "Daily Drop",
+                        detail: dropTakenToday
+                          ? "Next one after midnight"
+                          : locks.drop
+                            ? "Paused with your plan"
+                            : "Today only, 1 a day",
+                        disabled: dropTakenToday || locks.drop !== null,
+                      },
                     ]}
                   />
-                  <p className="text-small text-ink-2">{AUDIENCE_HINTS[draft.audience]}</p>
-                  {draft.audience === "segment" ? (
-                    <Select
-                      label="Group"
-                      value={draft.segment}
-                      disabled={audienceLocked}
-                      onChange={(e) => {
-                        set("segment", e.target.value as OfferSegment);
-                      }}
-                      options={OFFER_SEGMENTS.map((s) => ({ value: s, label: SEGMENT_LABELS[s] }))}
-                      error={errors["audienceSegment"]}
-                      errorKey={tries}
-                      data-testid="offer-segment"
-                    />
-                  ) : null}
-                  {audienceLocked ? <LockedNote>{OFFER_MESSAGES.audienceLocked}</LockedNote> : null}
-                  {errors["audience"] ? <ErrorLine>{errors["audience"]}</ErrorLine> : null}
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Switch
-                    checked={draft.ageRestricted}
-                    onCheckedChange={(v) => {
-                      set("ageRestricted", v);
-                    }}
-                    disabled={ageLocked}
-                    label="18+ only"
-                    description="For alcohol and other age-restricted items. Staff check ID when it's used."
-                  />
-                  {ageLocked ? <LockedNote>{OFFER_MESSAGES.ageLocked}</LockedNote> : null}
-                  {errors["ageRestricted"] ? (
-                    <ErrorLine>{errors["ageRestricted"]}</ErrorLine>
-                  ) : null}
-                </div>
-                <div className="flex flex-col gap-4">
+                ) : (
+                  <p className="text-body flex items-center gap-2" id={ids.type}>
+                    <Icon icon={drop ? Zap : Gift} size={18} className="text-gold-deep" />
+                    <span className="font-semibold">{drop ? "Daily Drop" : "Shop offer"}</span>
+                    <span className="text-small text-ink-2">The type can&apos;t change.</span>
+                  </p>
+                )}
+              </Section>
+              <div className="grid items-start gap-5 xl:grid-cols-2">
+                <Section icon={FileText} title="Offer details" testId="offer-details">
                   <TextField
-                    label="Claims per customer"
-                    inputMode="numeric"
-                    value={draft.claimsPerCustomer}
+                    label="Title"
+                    value={draft.title}
+                    maxLength={OFFER_LIMITS.title * 2}
                     onChange={(e) => {
-                      set("claimsPerCustomer", e.target.value.replace(/\D/g, "").slice(0, 2));
+                      const title = e.target.value;
+                      setDraft((d) => ({
+                        ...d,
+                        title,
+                        spec: d.headlineTouched
+                          ? d.spec
+                          : { ...d.spec, headline: headlineFromTitle(title) },
+                      }));
+                      setErrors((er) => ({ ...er, title: undefined }));
                     }}
-                    hint={
-                      minClaims > 1 || !isDraft
-                        ? `From ${String(minClaims)} to ${String(OFFER_LIMITS.claimsMax)}; it can go up but not down.`
-                        : `From 1 to ${String(OFFER_LIMITS.claimsMax)}.`
-                    }
-                    error={errors["claimsPerCustomer"]}
+                    hint={counter(draft.title, OFFER_LIMITS.title)}
+                    error={errors["title"]}
                     errorKey={tries}
-                    data-testid="offer-claims"
+                    data-testid="offer-title"
                   />
-                  <div className="flex flex-col gap-2">
-                    <Switch
-                      checked={draft.stockOn}
-                      onCheckedChange={(v) => {
-                        set("stockOn", v);
+                  <TextArea
+                    label="Description"
+                    rows={3}
+                    value={draft.description}
+                    maxLength={OFFER_LIMITS.description * 2}
+                    onChange={(e) => {
+                      set("description", e.target.value);
+                    }}
+                    hint={counter(draft.description, OFFER_LIMITS.description)}
+                    error={errors["description"]}
+                    errorKey={tries}
+                    data-testid="offer-description"
+                  />
+                  <TextArea
+                    label="Terms & conditions (optional)"
+                    rows={3}
+                    value={draft.terms}
+                    maxLength={OFFER_LIMITS.terms * 2}
+                    onChange={(e) => {
+                      set("terms", e.target.value);
+                    }}
+                    hint={counter(draft.terms, OFFER_LIMITS.terms)}
+                    error={errors["terms"]}
+                    errorKey={tries}
+                    data-testid="offer-terms"
+                  />
+                  <Validity
+                    draft={draft}
+                    set={set}
+                    errors={errors}
+                    tries={tries}
+                    startLocked={startLocked}
+                  />
+                  <div className="flex flex-col gap-2" data-testid="offer-audience">
+                    <span className="text-body font-semibold">Who can claim it</span>
+                    <LiquidChoice<OfferAudience>
+                      label="Who can claim it"
+                      value={draft.audience}
+                      onChange={(a) => {
+                        set("audience", a);
                       }}
-                      label="Limited stock"
+                      disabled={audienceLocked || formLock !== null}
+                      options={[
+                        { value: "all", label: "Everyone" },
+                        { value: "members", label: "Members" },
+                        { value: "segment", label: "A group" },
+                      ]}
                     />
-                    {draft.stockOn ? (
-                      <TextField
-                        label="How many in total"
-                        inputMode="numeric"
-                        value={draft.stock}
+                    <p className="text-small text-ink-2">{AUDIENCE_HINTS[draft.audience]}</p>
+                    {draft.audience === "segment" ? (
+                      <Select
+                        label="Group"
+                        value={draft.segment}
+                        disabled={audienceLocked}
                         onChange={(e) => {
-                          set("stock", e.target.value.replace(/\D/g, "").slice(0, 5));
+                          set("segment", e.target.value as OfferSegment);
                         }}
-                        hint={
-                          offer && offer.claimedCount > 0
-                            ? `At least ${String(offer.claimedCount)} (already claimed), up to 10,000.`
-                            : "Up to 10,000."
-                        }
-                        error={errors["stockLimit"]}
+                        options={OFFER_SEGMENTS.map((s) => ({
+                          value: s,
+                          label: SEGMENT_LABELS[s],
+                        }))}
+                        error={errors["audienceSegment"]}
                         errorKey={tries}
-                        data-testid="offer-stock"
+                        data-testid="offer-segment"
                       />
                     ) : null}
+                    {audienceLocked ? (
+                      <LockedNote>{OFFER_MESSAGES.audienceLocked}</LockedNote>
+                    ) : null}
+                    {errors["audience"] ? <ErrorLine>{errors["audience"]}</ErrorLine> : null}
                   </div>
-                </div>
-              </Section>
-              <Section
-                icon={ImageIcon}
-                title="Offer banner"
-                description="Choose a template or upload your own banner."
-                testId="offer-banner"
-              >
-                <BannerBuilder
-                  shopId={shopId}
-                  mode={draft.bannerMode}
-                  spec={draft.spec}
-                  upload={draft.upload}
-                  errors={errors}
-                  errorKey={tries}
-                  onMode={(m) => {
-                    set("bannerMode", m);
-                    setErrors((e) => ({ ...e, banner: undefined }));
+                  <div className="flex flex-col gap-1">
+                    <Switch
+                      checked={draft.ageRestricted}
+                      onCheckedChange={(v) => {
+                        set("ageRestricted", v);
+                      }}
+                      disabled={ageLocked}
+                      label="18+ only"
+                      description="For alcohol and other age-restricted items. Staff check ID when it's used."
+                    />
+                    {ageLocked ? <LockedNote>{OFFER_MESSAGES.ageLocked}</LockedNote> : null}
+                    {errors["ageRestricted"] ? (
+                      <ErrorLine>{errors["ageRestricted"]}</ErrorLine>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-col gap-4">
+                    <TextField
+                      label="Claims per customer"
+                      inputMode="numeric"
+                      value={draft.claimsPerCustomer}
+                      onChange={(e) => {
+                        set("claimsPerCustomer", e.target.value.replace(/\D/g, "").slice(0, 2));
+                      }}
+                      hint={
+                        minClaims > 1 || !isDraft
+                          ? `From ${String(minClaims)} to ${String(OFFER_LIMITS.claimsMax)}; it can go up but not down.`
+                          : `From 1 to ${String(OFFER_LIMITS.claimsMax)}.`
+                      }
+                      error={errors["claimsPerCustomer"]}
+                      errorKey={tries}
+                      data-testid="offer-claims"
+                    />
+                    <div className="flex flex-col gap-2">
+                      <Switch
+                        checked={draft.stockOn}
+                        onCheckedChange={(v) => {
+                          set("stockOn", v);
+                        }}
+                        label="Limited stock"
+                      />
+                      {draft.stockOn ? (
+                        <TextField
+                          label="How many in total"
+                          inputMode="numeric"
+                          value={draft.stock}
+                          onChange={(e) => {
+                            set("stock", e.target.value.replace(/\D/g, "").slice(0, 5));
+                          }}
+                          hint={
+                            offer && offer.claimedCount > 0
+                              ? `At least ${String(offer.claimedCount)} (already claimed), up to 10,000.`
+                              : "Up to 10,000."
+                          }
+                          error={errors["stockLimit"]}
+                          errorKey={tries}
+                          data-testid="offer-stock"
+                        />
+                      ) : null}
+                    </div>
+                  </div>
+                </Section>
+                <Section
+                  icon={ImageIcon}
+                  title="Offer banner"
+                  description="Choose a template or upload your own banner."
+                  testId="offer-banner"
+                >
+                  <BannerBuilder
+                    shopId={shopId}
+                    mode={draft.bannerMode}
+                    spec={draft.spec}
+                    upload={draft.upload}
+                    errors={errors}
+                    errorKey={tries}
+                    onMode={(m) => {
+                      set("bannerMode", m);
+                      setErrors((e) => ({ ...e, banner: undefined }));
+                    }}
+                    onSpec={(spec) => {
+                      set("spec", spec);
+                      setErrors((e) => ({
+                        ...e,
+                        banner: undefined,
+                        headline: undefined,
+                        subtext: undefined,
+                      }));
+                    }}
+                    onHeadline={(headline) => {
+                      setDraft((d) => ({
+                        ...d,
+                        headlineTouched: true,
+                        spec: { ...d.spec, headline },
+                      }));
+                      setErrors((e) => ({ ...e, headline: undefined, banner: undefined }));
+                    }}
+                    onUpload={(img) => {
+                      set("upload", img);
+                      setErrors((e) => ({ ...e, banner: undefined, bannerUploadId: undefined }));
+                    }}
+                    onBusy={setUploading}
+                  />
+                  {errors["banner"] ? (
+                    <ErrorLine testId="offer-banner-error">{errors["banner"]}</ErrorLine>
+                  ) : null}
+                </Section>
+              </div>
+            </PlanLock>
+            {formError ? (
+              <p role="alert" className="text-small text-danger" data-testid="offer-form-error">
+                {formError}
+              </p>
+            ) : null}
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:flex-wrap sm:justify-end">
+              <div className="flex justify-center lg:hidden">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  icon={<Icon icon={Eye} size={16} />}
+                  onClick={() => {
+                    setPreviewOpen(true);
                   }}
-                  onSpec={(spec) => {
-                    set("spec", spec);
-                    setErrors((e) => ({
-                      ...e,
-                      banner: undefined,
-                      headline: undefined,
-                      subtext: undefined,
-                    }));
+                  data-testid="offer-preview-open"
+                >
+                  Preview
+                </Button>
+              </div>
+              {canManage && isLive ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setEnding(true);
                   }}
-                  onHeadline={(headline) => {
-                    setDraft((d) => ({
-                      ...d,
-                      headlineTouched: true,
-                      spec: { ...d.spec, headline },
-                    }));
-                    setErrors((e) => ({ ...e, headline: undefined, banner: undefined }));
+                  data-testid="offer-end-early"
+                >
+                  End early
+                </Button>
+              ) : null}
+              {canManage && !isNew && isDraft && formLock === null ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setDeleting(true);
                   }}
-                  onUpload={(img) => {
-                    set("upload", img);
-                    setErrors((e) => ({ ...e, banner: undefined, bannerUploadId: undefined }));
-                  }}
-                  onBusy={setUploading}
-                />
-                {errors["banner"] ? (
-                  <ErrorLine testId="offer-banner-error">{errors["banner"]}</ErrorLine>
-                ) : null}
-              </Section>
+                  data-testid="offer-delete-draft"
+                >
+                  Delete draft
+                </Button>
+              ) : null}
+              {formLock === null && isDraft ? (
+                <Button
+                  type="button"
+                  variant="orbit"
+                  celebrate={false}
+                  icon={<Icon icon={FileText} size={16} />}
+                  loading={stage !== null && stage !== "banner"}
+                  disabled={busy}
+                  onClick={() => void submit("draft")}
+                  data-testid="offer-save-draft"
+                >
+                  Save draft
+                </Button>
+              ) : null}
+              {formLock === null ? (
+                <Button
+                  type="button"
+                  icon={<Icon icon={Send} size={16} />}
+                  loading={busy}
+                  disabled={busy}
+                  onClick={() => void submit(isDraft ? "publish" : "save")}
+                  data-testid="offer-publish"
+                >
+                  {stage === "banner"
+                    ? "Preparing banner…"
+                    : isDraft
+                      ? drop
+                        ? "Publish Drop"
+                        : "Publish offer"
+                      : "Save changes"}
+                </Button>
+              ) : null}
             </div>
-          </PlanLock>
-          {formError ? (
-            <p role="alert" className="text-small text-danger" data-testid="offer-form-error">
-              {formError}
-            </p>
-          ) : null}
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:flex-wrap sm:justify-end">
-            <div className="flex justify-center lg:hidden">
-              <Button
-                type="button"
-                variant="ghost"
-                icon={<Icon icon={Eye} size={16} />}
-                onClick={() => {
-                  setPreviewOpen(true);
-                }}
-                data-testid="offer-preview-open"
-              >
-                Preview
-              </Button>
-            </div>
-            {canManage && isLive ? (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setEnding(true);
-                }}
-                data-testid="offer-end-early"
-              >
-                End early
-              </Button>
-            ) : null}
-            {canManage && !isNew && isDraft && formLock === null ? (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setDeleting(true);
-                }}
-                data-testid="offer-delete-draft"
-              >
-                Delete draft
-              </Button>
-            ) : null}
-            {formLock === null && isDraft ? (
-              <Button
-                type="button"
-                variant="orbit"
-                celebrate={false}
-                icon={<Icon icon={FileText} size={16} />}
-                loading={stage !== null && stage !== "banner"}
-                disabled={busy}
-                onClick={() => void submit("draft")}
-                data-testid="offer-save-draft"
-              >
-                Save draft
-              </Button>
-            ) : null}
-            {formLock === null ? (
-              <Button
-                type="button"
-                icon={<Icon icon={Send} size={16} />}
-                loading={busy}
-                disabled={busy}
-                onClick={() => void submit(isDraft ? "publish" : "save")}
-                data-testid="offer-publish"
-              >
-                {stage === "banner"
-                  ? "Preparing banner…"
-                  : isDraft
-                    ? drop
-                      ? "Publish Drop"
-                      : "Publish offer"
-                    : "Save changes"}
-              </Button>
-            ) : null}
           </div>
+          <aside className="sticky top-24 hidden lg:block" aria-label="Live preview">
+            <Card className="flex flex-col gap-4 p-5">
+              <SectionHead
+                icon={Smartphone}
+                title="Live preview"
+                description="This is how customers will see your offer."
+              />
+              <OfferPreview data={preview} />
+            </Card>
+          </aside>
         </div>
-        <aside className="sticky top-24 hidden lg:block" aria-label="Live preview">
-          <Card className="flex flex-col gap-4 p-5">
-            <SectionHead
-              icon={Smartphone}
-              title="Live preview"
-              description="This is how customers will see your offer."
-            />
-            <OfferPreview data={preview} />
-          </Card>
-        </aside>
-      </div>
+      </fieldset>
       <BottomSheet
         open={previewOpen}
         onClose={() => {
