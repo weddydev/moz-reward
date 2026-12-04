@@ -32,7 +32,7 @@ import { audit } from "@/server/services/audit";
  * Account recovery jobs (P2-13 step D, PRODUCT §16; plan §4). The mails mint their link token when they really go
  * (a deferred or retried mail replaces the earlier hash, so only the newest link works); the token travels only in
  * the URL fragment, which no server or log sees. `scheduled:account-recoveries` completes approved requests past
- * their 72 h hold through the definer `account_recovery_complete` (0065), which re-checks who can be recovered and
+ * their 72 h hold through the definer `account_recovery_complete` (0069), which re-checks who can be recovered and
  * the new address in the same transaction; each completion, failure and expiry is audited.
  */
 
@@ -95,7 +95,7 @@ export async function sendRecoveryConfirmMail(
 /**
  * `email:account-recovery-notice`: the notice with the cancel link to the account's CURRENT (old) address, while
  * the request is approved and the account not erased. A sent notice is stamped on the row (`notice_sent_at`); one
- * that never goes (failed, dead-lettered) fails the request at the hold's end as `notice_unsent` (0067).
+ * that never goes (failed, dead-lettered) fails the request at the hold's end as `notice_unsent` (0071).
  */
 export async function sendRecoveryNoticeMail(
   scope: TenantScope,

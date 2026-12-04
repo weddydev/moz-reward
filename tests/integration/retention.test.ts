@@ -28,7 +28,7 @@ import {
 import { approvedVisit } from "@/server/testing/visits";
 
 /**
- * P2-13 step F (COMPLIANCE §2.6; plan docs/phases/P2-13-plan.md §7, §9; drizzle/0068): the daily retention purge.
+ * P2-13 step F (COMPLIANCE §2.6; plan docs/phases/P2-13-plan.md §7, §9; drizzle/0072): the daily retention purge.
  * Each row rule removes exactly the rows past its period (boundary at period − 1 day / + 1 day), as the worker,
  * guarded by the database; notifications go by whole months only (C-90); fraud flags 24 months after closing
  * (C-103); phone reveals after 12 months (C-116); rejected applications with their notes after 12 months (C-134);

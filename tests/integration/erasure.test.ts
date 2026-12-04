@@ -64,7 +64,7 @@ import { approvedVisit, storeStubReceiptPdfs } from "@/server/testing/visits";
 import { latestEmailTo } from "../support/mailpit";
 
 /**
- * P2-13 step E (PRODUCT §17, COMPLIANCE §2; plan docs/phases/P2-13-plan.md §6; drizzle/0066): the one erasure
+ * P2-13 step E (PRODUCT §17, COMPLIANCE §2; plan docs/phases/P2-13-plan.md §6; drizzle/0070): the one erasure
  * routine. An admin owner's "Erase now" (an open deletion request, a step-up bound to the account, the member ID
  * typed) queues `exports:customer-erase`; the job runs the `customer_erase` definer in one transaction. Afterwards
  * no table holds the person's email, phone, name or phone blind index; ledger, audit and per-shop totals are

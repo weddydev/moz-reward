@@ -15,7 +15,7 @@ import { withScope } from "./_base";
 
 /*
  * Admin customer tools (P2-13; plan docs/phases/P2-13-plan.md). Every write goes through a SECURITY DEFINER that
- * re-checks the admin role itself (0063); reads are the admin's own RLS-scoped queries, audited by the service.
+ * re-checks the admin role itself (0067); reads are the admin's own RLS-scoped queries, audited by the service.
  */
 
 export type BlockOutcome = "blocked" | "missing" | "erased" | "admin" | "already";
