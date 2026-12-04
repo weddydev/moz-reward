@@ -40,6 +40,7 @@ import {
   markRenderSubmitted,
   markSwept,
   readUploadForJob,
+  releaseUnusedBanners,
   setShopPhoto,
   stalledUploads,
   type SweepRow,
@@ -392,6 +393,7 @@ export async function sweepUploads(
     if (due.length < SWEEP_BATCH) break;
   }
 
+  await releaseUnusedBanners(scope, new Date(now.getTime() - UNUSED_KEEP_MS), now);
   for (;;) {
     const due = await discardableUploads(
       scope,

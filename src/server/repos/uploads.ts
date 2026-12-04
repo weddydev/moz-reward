@@ -52,12 +52,15 @@ const RECORD = {
   renderSpec: uploads.renderSpec,
 };
 
+/** No offer names this upload as its banner (drafts and ended offers count as naming it). */
+const noOfferNames = sql`NOT EXISTS (SELECT 1 FROM offers o WHERE o.banner_upload_id = ${uploads.id})`;
+
 const OPEN: UploadStatus[] = ["issued", "submitted"];
 const LOOSE: UploadStatus[] = ["issued", "submitted", "ready"];
 
 /**
  * P3-04 (step C review M1): the shop's offer banners (renders and own uploads) made at or after `since` that no
- * offer uses yet and that still hold, or may still hold, files (issued, submitted or ready). Renders are ready
+ * offer names (never saved, replaced, or their draft deleted) and that still hold, or may still hold, files (issued, submitted or ready). Renders are ready
  * within seconds, so the open-upload count alone never caps them.
  */
 export async function countLooseBanners(
@@ -76,7 +79,7 @@ export async function countLooseBanners(
             eq(uploads.shopId, scope.shopId),
             sql`${uploads.purpose}::text = 'offer_banner'`,
             inArray(uploads.status, LOOSE),
-            isNull(uploads.attachedAt),
+            noOfferNames,
             gte(uploads.createdAt, since),
           ),
         ),
@@ -534,7 +537,11 @@ export async function discardableUploads(
       and(
         eq(uploads.status, "ready"),
         or(
-          lt(uploads.releasedAt, cut.releasedBefore),
+          and(
+            lt(uploads.releasedAt, cut.releasedBefore),
+            // An offer saved as its banner was released keeps the picture.
+            or(sql`${uploads.purpose}::text <> 'offer_banner'`, noOfferNames),
+          ),
           and(isNull(uploads.attachedAt), lt(uploads.processedAt, cut.unusedBefore)),
           and(eq(uploads.purpose, "receipt"), lt(uploads.attachedAt, cut.retentionBefore)),
         ),
@@ -542,6 +549,29 @@ export async function discardableUploads(
     )
     .orderBy(asc(uploads.processedAt))
     .limit(limit);
+}
+
+/**
+ * Offer banners saved before `before` that no offer names any more (replaced, or their draft deleted): released, so
+ * no offer can take them again and `discardableUploads` removes them a day later.
+ */
+export async function releaseUnusedBanners(
+  scope: SystemScope,
+  before: Date,
+  now: Date,
+): Promise<void> {
+  await poolFor(scope)
+    .update(uploads)
+    .set({ releasedAt: now })
+    .where(
+      and(
+        sql`${uploads.purpose}::text = 'offer_banner'`,
+        eq(uploads.status, "ready"),
+        isNull(uploads.releasedAt),
+        lt(uploads.attachedAt, before),
+        noOfferNames,
+      ),
+    );
 }
 
 /** issued → expired, or ready → discarded, after the files are gone. */

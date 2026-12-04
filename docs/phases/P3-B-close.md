@@ -10,7 +10,7 @@ Reviews of `7b8f5c54^..32acd3f4` at `d5ce9a62`: code (BLOCK until H1), security 
 - [x] S1 `/offers*` per-IP limit in `src/proxy.ts` (fail open); 3-character search minimum.
 - [x] S2 `normaliseSearch` strips control characters (`?q=%00` → 500); near-me cursor bounded (`::int` overflow).
 - [x] S3 `sentry-scrub.ts`: strip Drizzle's `params:` values, multi-line; same for the pino regex.
-- [ ] S4 Banners no offer references are never swept and escape the 50 cap (`repos/uploads.ts`): sweep after a grace period, count by "not referenced".
+- [x] S4 Banners no offer references are never swept and escape the 50 cap (`repos/uploads.ts`): sweep after a grace period, count by "not referenced".
 - [ ] S5 Sold-out offers read "All claimed" in the feed, landing page and visitor page; limits shown; feed cache refreshed when stock runs out.
 - [x] C2 Feed invalidation proven through the create, update, publish and end-early actions.
 - [ ] D2 Editor "Card"/"Detail" preview matches the real feed card and detail page (`OfferPreview.tsx`).
