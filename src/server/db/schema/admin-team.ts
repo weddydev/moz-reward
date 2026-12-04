@@ -1,6 +1,6 @@
 /**
  * P2-15 admin team invites (PRODUCT §2, §16; SECURITY §2; plan docs/phases/P2-15-plan.md §2, design check 4 Dec
- * 2026). Migration 0081 adds the RLS (only an active admin owner reads and writes them), the guard (a web insert is
+ * 2026). Migration 0083 adds the RLS (only an active admin owner reads and writes them), the guard (a web insert is
  * always a `join` invite with exactly 72 h; re-enrolment invites come only from `admin_reset_second_factor`), the
  * invitee-side definers (preview, credential mark, enrolment mark, accept) and the `admin_members` lockdown.
  *

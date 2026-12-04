@@ -59,7 +59,7 @@ import { latestEmailTo } from "../support/mailpit";
 
 /**
  * P2-15 step B (plan docs/phases/P2-15-plan.md §2, §11; design check findings H1, H2, M3, M4, M5, M7, M8, M9, L3, L4,
- * L6, L7): the 0081 walls (admin_invites guard, admin_members lockdown, the last-owner trigger under concurrent
+ * L6, L7): the 0083 walls (admin_invites guard, admin_members lockdown, the last-owner trigger under concurrent
  * demotions, the definer roles), the owner's services (invite, re-send, revoke, role, remove, second-factor reset,
  * each behind its own step-up), the mail jobs, the invitee's side (accept refusals, re-activation, re-enrolment,
  * the per-user lock, the page per kind, the C-123 enrolment gate) and the shared credential sweep.
@@ -240,7 +240,7 @@ async function mailedToken(owner: AdminScope, inviteId: string, email: string): 
   return token;
 }
 
-describe("[P2-15] 0081 walls: admin_members, admin_invites, the definer roles", () => {
+describe("[P2-15] 0083 walls: admin_members, admin_invites, the definer roles", () => {
   it("L7: the web role can't add, delete, move or re-activate an admin row; an owner may change role and active", async () => {
     const { scope: owner } = await newAdmin("owner");
     const { user: target } = await newAdmin("support");

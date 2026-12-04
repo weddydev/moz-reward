@@ -38,7 +38,7 @@ pg_catalog, public, pg_temp`, `REVOKE ALL … FROM PUBLIC`, EXECUTE granted by n
 on each table it touches (tables keep FORCE RLS) `[H2]`.
 
 ## 2. Team (step B)
-**Data (migration 0081, renumbered by `pnpm parallel:migrations` if lane A lands first):**
+**Data (migration 0083, renumbered by `pnpm parallel:migrations` after P3-01):**
 - `admin_invites` (id, email lower-cased + CHECK as `staff_invites`, role `admin_role`, kind `join | reenrol`,
   target_user_id (reenrol only, CHECK), token_hash (SHA-256 of 32 random bytes, CHECK shape), expires_at
   (`join` now() + 72 h, `reenrol` now() + 24 h `[M8]`), invited_by, send_count, enrolled_user_id,
