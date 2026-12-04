@@ -5,6 +5,7 @@ import { londonDate } from "@/lib/time";
 import { cached, cacheKey, cacheRedis } from "@/server/cache";
 import { log } from "@/server/log";
 import { readShopLanding, type ShopLandingData } from "@/server/repos/shops";
+import { bumpOffersFeed } from "./offers-feed-cache";
 import type { Redis } from "ioredis";
 
 /**
@@ -67,6 +68,7 @@ export async function invalidateShopLanding(
   shopCode: string,
   redis: Redis = cacheRedis(),
 ): Promise<void> {
+  await bumpOffersFeed(redis); // the shop's status, name and logo show in the offers feed too (P3-05)
   try {
     await redis.del(cacheKey(landingCacheKey(shopCode)));
   } catch (err) {

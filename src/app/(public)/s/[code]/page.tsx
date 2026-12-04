@@ -13,6 +13,7 @@ import { buttonClasses } from "@/components/ui/button-classes";
 import { JoinCta } from "@/features/join/JoinCta";
 import { LandingFooter, ShopLanding } from "@/features/landing/ShopLanding";
 import { areaLine } from "@/features/landing/view";
+import { TodaysOffer } from "@/features/offers-feed/TodaysOffer";
 import { StatePage } from "@/features/portal/StatePage";
 import { normaliseShopCode } from "@/lib/codes";
 import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketing-consent";
@@ -23,6 +24,7 @@ import { env } from "@/server/env";
 import { isOwnMember } from "@/server/repos/memberships";
 import { ownMemberId } from "@/server/repos/profiles";
 import type { ShopLandingData } from "@/server/repos/shops";
+import { loadTodaysOffer } from "@/server/services/offers-feed";
 import { noteNfcArrival } from "@/server/services/shop-kit";
 import { loadShopLanding } from "@/server/services/shop-landing";
 import type { Metadata } from "next";
@@ -159,13 +161,16 @@ export default async function ShopLandingPage({
         autoOpen={query.join === "1"}
       />
     );
+  const now = new Date();
+  const offer = await loadTodaysOffer(data.shop.id, now);
   const gate = gateEntrySource(query.src);
   const page = (
     <ShopLanding
       data={data}
       collect={collect}
       member={visitor.kind === "member"}
-      now={new Date()}
+      now={now}
+      offer={offer ? <TodaysOffer offer={offer} /> : null}
     />
   );
   if (!gate) return page;

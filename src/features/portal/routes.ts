@@ -95,6 +95,15 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
     mobile: true,
   },
   {
+    // P3-05: one offer (screen 8), inside the Offers area. Public: what a visitor may read is decided per offer.
+    portal: "customer",
+    path: "/offers/[id]",
+    label: "Offer",
+    icon: "Tag",
+    access: "public",
+    nav: "hidden",
+  },
+  {
     portal: "customer",
     path: "/shops/[id]",
     label: "Shop",

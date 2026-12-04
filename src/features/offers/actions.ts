@@ -9,6 +9,7 @@ import {
   publishOffer,
   updateOffer,
 } from "@/server/services/offers";
+import { bumpOffersFeed } from "@/server/services/offers-feed-cache";
 import { renderBannerUpload } from "@/server/services/uploads";
 import { createOfferInput, offerIdInput, renderBannerInput, updateOfferInput } from "./input";
 
@@ -16,7 +17,7 @@ import { createOfferInput, offerIdInput, renderBannerInput, updateOfferInput } f
  * The offer actions (P3-04, PRODUCT §2, §8). The shop's team passes `requireShopRole`; the service then lets
  * only the owner or staff with "Can manage offers" (read live) through, and RLS + `offers_guard` repeat it. Every
  * write but End early checks the plan (C-137). Each runs in one transaction with its audit row. Fails closed when
- * Redis is down: offers reach customers.
+ * Redis is down: offers reach customers. A change refreshes the customers' feed after its commit (P3-05).
  */
 
 const TEAM = ["owner", "staff"] as const;
@@ -35,8 +36,10 @@ export const createOfferAction = defineAction({
   authorize: team,
   rateLimit: LIMIT,
   transaction: true,
-  handler: ({ shopId: _shop, ...input }, scope, { tx, ip }) =>
-    createOffer(scope, { ...input, ip }, need(tx)),
+  handler: ({ shopId: _shop, ...input }, scope, { tx, ip, afterCommit }) => {
+    afterCommit(bumpOffersFeed);
+    return createOffer(scope, { ...input, ip }, need(tx));
+  },
 });
 
 export const updateOfferAction = defineAction({
@@ -45,8 +48,10 @@ export const updateOfferAction = defineAction({
   authorize: team,
   rateLimit: LIMIT,
   transaction: true,
-  handler: ({ shopId: _shop, ...input }, scope, { tx, ip }) =>
-    updateOffer(scope, { ...input, ip }, need(tx)),
+  handler: ({ shopId: _shop, ...input }, scope, { tx, ip, afterCommit }) => {
+    afterCommit(bumpOffersFeed);
+    return updateOffer(scope, { ...input, ip }, need(tx));
+  },
 });
 
 export const publishOfferAction = defineAction({
@@ -55,7 +60,10 @@ export const publishOfferAction = defineAction({
   authorize: team,
   rateLimit: LIMIT,
   transaction: true,
-  handler: ({ offerId }, scope, { tx, ip }) => publishOffer(scope, { offerId, ip }, need(tx)),
+  handler: ({ offerId }, scope, { tx, ip, afterCommit }) => {
+    afterCommit(bumpOffersFeed);
+    return publishOffer(scope, { offerId, ip }, need(tx));
+  },
 });
 
 export const endOfferEarlyAction = defineAction({
@@ -64,7 +72,10 @@ export const endOfferEarlyAction = defineAction({
   authorize: team,
   rateLimit: LIMIT,
   transaction: true,
-  handler: ({ offerId }, scope, { tx, ip }) => endOfferEarly(scope, { offerId, ip }, need(tx)),
+  handler: ({ offerId }, scope, { tx, ip, afterCommit }) => {
+    afterCommit(bumpOffersFeed);
+    return endOfferEarly(scope, { offerId, ip }, need(tx));
+  },
 });
 
 export const deleteDraftOfferAction = defineAction({

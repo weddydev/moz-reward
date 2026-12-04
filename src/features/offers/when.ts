@@ -1,11 +1,5 @@
-import { networkErrorMessage } from "@/features/auth/network";
 import { formatDateTime } from "@/lib/format-date";
 import type { OfferPhase } from "@/lib/offers/rules";
-
-/** An action's answer as the client sees it (the server's `Result`, kept here so no server module is imported). */
-export type Result<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: { code: string; message: string; fieldErrors?: Record<string, string[]> } };
 
 /**
  * An offer's end in words. `ends_at` is exclusive: an end at a UK midnight (every Daily Drop's) reads as 23:59 the
@@ -36,16 +30,4 @@ export function offerWhen(o: {
   if (o.phase === "scheduled") return `Starts ${at(o.startsAt)}, ends ${lastMinute(o.endsAt)}`;
   if (o.phase === "running") return `Until ${lastMinute(o.endsAt)}`;
   return `Ended ${lastMinute(o.endsAt)}`;
-}
-
-/**
- * Runs a server action; a request that never completes (offline, server down) becomes a refusal with the usual
- * words, so a form never hangs.
- */
-export async function callAction<T>(run: () => Promise<Result<T>>): Promise<Result<T>> {
-  try {
-    return await run();
-  } catch {
-    return { ok: false, error: { code: "INTERNAL", message: networkErrorMessage() } };
-  }
 }

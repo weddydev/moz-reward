@@ -150,6 +150,9 @@ export const shops = pgTable(
   (t) => [
     index("shops_location_gist").using("gist", t.location),
     index("shops_status_idx").on(t.status),
+    // P3-05 offers search by shop name; built CONCURRENTLY (drizzle/concurrent/0067_…).
+    index("shops_name_trgm_idx").using("gin", t.name.op("gin_trgm_ops")),
+    index("shops_trading_name_trgm_idx").using("gin", t.tradingName.op("gin_trgm_ops")),
     // An image of another shop can never become this shop's logo or cover (composite key onto uploads). The FKs'
     // indexes are built CONCURRENTLY (drizzle/concurrent/0044_…).
     index("shops_logo_upload_idx")

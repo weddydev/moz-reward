@@ -1,5 +1,6 @@
 import Image from "next/image";
-import { initialsOf } from "@/lib/initials";
+
+export { ShopCoin } from "./ShopCoin";
 
 /** Self-hosted photos the image optimiser may serve (next.config `images.localPatterns`): the demo shops'. */
 export const OPTIMISED_PHOTO = /^\/demo\/shops\/[a-z0-9-]+\.(jpg|png|webp)$/;
@@ -75,22 +76,5 @@ export function ShopImage({
       className={className}
       {...extra}
     />
-  );
-}
-
-/**
- * The fallback for a shop without a logo (DESIGN §6.4: a metal monogram coin, never bare initials on a flat
- * fill). Decorative: the shop's name is always beside it.
- */
-export function ShopCoin({ name, size }: { name: string; size: number }): React.JSX.Element {
-  return (
-    <span
-      className="m-coin"
-      aria-hidden="true"
-      data-testid="shop-coin"
-      style={{ "--coin-size": `${String(size)}px` } as React.CSSProperties}
-    >
-      {initialsOf(name)}
-    </span>
   );
 }

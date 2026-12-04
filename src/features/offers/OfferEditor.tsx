@@ -46,6 +46,7 @@ import {
   updateOfferAction,
 } from "./actions";
 import { BannerBuilder } from "./BannerBuilder";
+import { callAction } from "./call-action";
 import {
   checkSpec,
   counter,
@@ -62,7 +63,7 @@ import {
 import { OfferPreview, type PreviewData } from "./OfferPreview";
 import { EndEarlyDialog } from "./OffersBoard";
 import { useBannerImage } from "./use-banner-image";
-import { callAction, endLabel } from "./when";
+import { endLabel } from "./when";
 
 /** Where the editor stands with an existing offer (edit page); null on the new-offer page. */
 export type EditorOffer = {

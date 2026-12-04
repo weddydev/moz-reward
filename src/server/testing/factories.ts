@@ -19,6 +19,7 @@ import {
   featureFlags,
   loyaltyPrograms,
   memberships,
+  offers,
   opsSnapshot,
   plans,
   pointRequests,
@@ -27,6 +28,7 @@ import {
   shopHours,
   shopStaff,
   shops,
+  uploads,
   users,
 } from "@/server/db/schema";
 import { QUEUE_NAMES } from "@/server/jobs/registry";
@@ -424,4 +426,50 @@ export async function expireOpenRequests(userId: string, shopId: string): Promis
     )
     .returning({ id: pointRequests.id });
   return rows.map((r) => r.id);
+}
+
+/** A processed `offer_banner` image of a shop, as the image job leaves it. */
+export async function makeOfferBanner(shopId: string): Promise<string> {
+  const id = newId();
+  const at = new Date();
+  await db()
+    .insert(uploads)
+    .values({
+      id,
+      shopId,
+      purpose: "offer_banner",
+      contentType: "image/png",
+      size: 1_000,
+      status: "ready",
+      expiresAt: at,
+      etag: '"e"',
+      submittedAt: at,
+      processedAt: at,
+      variants: [{ format: "webp", width: 1280, height: 720, key: `public/shops/${id}/b.webp` }],
+    });
+  return id;
+}
+
+/** A live shop offer for everyone, started yesterday and ending in 5 days (P3-05). Returns its id. */
+export async function makeOffer(
+  shopId: string,
+  over: Partial<typeof offers.$inferInsert> = {},
+): Promise<string> {
+  const id = newId();
+  const day = 86_400_000;
+  await db()
+    .insert(offers)
+    .values({
+      id,
+      shopId,
+      kind: "shop",
+      status: "live",
+      title: "Free cookie",
+      description: "Any hot drink.",
+      bannerUploadId: over.bannerUploadId ?? (await makeOfferBanner(shopId)),
+      startsAt: new Date(Date.now() - day),
+      endsAt: new Date(Date.now() + 5 * day),
+      ...over,
+    });
+  return id;
 }

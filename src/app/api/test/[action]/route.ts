@@ -38,7 +38,7 @@ import {
   userPointRequests,
 } from "@/server/testing/factories";
 import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
-import { makeYesterdayDrop, runOfferBannerJobs } from "@/server/testing/offers";
+import { makeYesterdayDrop, runOfferBannerJobs, seedOffers } from "@/server/testing/offers";
 import { relayShopRealtime } from "@/server/testing/realtime";
 import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
 import { runTagBatchJobs } from "@/server/testing/tag-batches";
@@ -289,6 +289,27 @@ const tagBatchJobsInput = z.object({ batchId: z.uuid() }).strict();
 /** P3-04: yesterday's Daily Drop for the shop, made by its owner through the service (E2E can't move the clock). */
 const offerDropYesterdayInput = z.object({ shopId: z.uuid(), userId: z.uuid() }).strict();
 
+/** P3-05: live offers (and a featured slot) for the customer screens. */
+const offersInput = z
+  .object({
+    shopId: z.uuid(),
+    offers: z
+      .array(
+        z
+          .object({
+            title: z.string().min(1).max(60),
+            kind: z.enum(["shop", "daily_drop"]).default("shop"),
+            endsInSec: z.number().int().min(1).max(86_400).optional(),
+            ageRestricted: z.boolean().default(false),
+            featured: z.boolean().default(false),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(30),
+  })
+  .strict();
+
 type Ctx = { params: Promise<{ action: string }> };
 const invalid = (): Response => NextResponse.json({ error: "invalid input" }, { status: 400 });
 
@@ -372,6 +393,11 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = offerDropYesterdayInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json(await makeYesterdayDrop(parsed.data.shopId, parsed.data.userId));
+    }
+    case "offers": {
+      const parsed = offersInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ ids: await seedOffers(parsed.data.shopId, parsed.data.offers) });
     }
     case "process-uploads": {
       // P2-05: the worker's `images:process` for the shop's submitted uploads (no worker in E2E).

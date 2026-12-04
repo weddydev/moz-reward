@@ -110,9 +110,9 @@ test.describe("[P0-12] portal shells", () => {
   test("a visitor on a public page gets Sign in instead of account actions", async ({ page }) => {
     await page.goto("/offers");
     await expect(page.getByRole("heading", { level: 1, name: "Offers" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Sign in" }).filter({ visible: true })).toHaveCount(
-      1,
-    );
+    await expect(
+      page.getByRole("link", { name: "Sign in", exact: true }).filter({ visible: true }),
+    ).toHaveCount(1);
     await expect(
       page.getByRole("link", { name: "Notifications" }).filter({ visible: true }),
     ).toHaveCount(isPhone(page) ? 0 : 1);

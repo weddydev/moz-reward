@@ -1,0 +1,234 @@
+import "server-only";
+import { and, eq, inArray, isNull, notInArray, type SQL, sql } from "drizzle-orm";
+import type { LngLat } from "@/lib/geo";
+import {
+  FEATURED_MAX,
+  FEED_CATEGORIES,
+  type FeedCategory,
+  type FeedCursor,
+  namedCategoryKeys,
+  NEAR_RADIUS_M,
+} from "@/lib/offers/feed";
+import type { OfferKind } from "@/lib/offers/rules";
+import { type PlanAction, planAllows } from "@/lib/plan-state";
+import { londonMonthStart } from "@/lib/time";
+import type { UploadVariant } from "@/lib/uploads";
+import type { CustomerScope, PublicScope } from "@/server/authz/scope";
+import {
+  customerProfiles,
+  featuredSlots,
+  memberships,
+  offers,
+  savedOffers,
+  shopStatus,
+  shops,
+} from "@/server/db/schema";
+import { type Executor, ownedBy, withScope } from "./_base";
+
+/**
+ * What visitors and customers read of offers (P3-05, plan §1). One rule for every surface, written out here and
+ * repeated by RLS (0067): live and running at `now`, the shop's status lists offers (C-138), 18+ only for an
+ * adult-confirmed customer, and the audience includes the viewer (everyone, members, or their segment right now).
+ * A location is a query parameter only: never stored, logged or cached.
+ */
+export type FeedScope = PublicScope | CustomerScope;
+
+export type FeedFilter = {
+  now: Date;
+  limit: number;
+  /** Already escaped, with its wildcards (`%…%`). */
+  pattern?: string | null;
+  category?: FeedCategory | null;
+  near?: LngLat | null;
+  kind?: OfferKind;
+  shopId?: string;
+  offerId?: string;
+  excludeOfferId?: string;
+  after?: FeedCursor | null;
+};
+
+export type FeedRow = {
+  id: string;
+  kind: OfferKind;
+  title: string;
+  description: string;
+  terms: string | null;
+  startsAt: Date;
+  endsAt: Date;
+  shopId: string;
+  shopCode: string;
+  shopName: string;
+  shopLogoUrl: string | null;
+  town: string | null;
+  distanceM: number | null;
+  variants: UploadVariant[];
+  cursor: FeedCursor;
+};
+
+/** The shop statuses in which `action` is allowed (PRODUCT §15's matrix). */
+const statusesFor = (action: PlanAction): (typeof shopStatus.enumValues)[number][] =>
+  shopStatus.enumValues.filter((s) => planAllows(action, s));
+
+/** The audience part of the rule. A visitor: offers for everyone, never 18+. */
+async function viewerRule(q: Executor, scope: FeedScope, now: Date): Promise<SQL | undefined> {
+  if (scope.kind !== "customer") {
+    return and(eq(offers.audience, "all"), eq(offers.ageRestricted, false));
+  }
+  const [profile] = await q
+    .select({ adult: customerProfiles.isAdultConfirmed })
+    .from(customerProfiles)
+    .where(ownedBy(customerProfiles.userId, scope));
+  const segmentIds = [
+    ...(await q.execute<{ offer_id: string }>(
+      sql`SELECT offer_id FROM public.customer_segment_offers(
+            ${now.toISOString()}::timestamptz, ${londonMonthStart(now).toISOString()}::timestamptz)`,
+    )),
+  ].map((r) => r.offer_id);
+  const memberOf = q
+    .select({ id: memberships.shopId })
+    .from(memberships)
+    .where(ownedBy(memberships.userId, scope, isNull(memberships.leftAt)));
+  return and(
+    profile?.adult ? undefined : eq(offers.ageRestricted, false),
+    sql`(${offers.audience} = 'all'
+         OR (${offers.audience} = 'members' AND ${inArray(offers.shopId, memberOf)})
+         ${segmentIds.length > 0 ? sql`OR ${inArray(offers.id, segmentIds)}` : sql``})`,
+  );
+}
+
+function categoryRule(category: FeedCategory): SQL {
+  return category === "other"
+    ? notInArray(shops.category, namedCategoryKeys())
+    : inArray(shops.category, [...FEED_CATEGORIES[category].keys]);
+}
+
+async function select(q: Executor, scope: FeedScope, f: FeedFilter): Promise<FeedRow[]> {
+  const at = f.now.toISOString();
+  const near = f.near
+    ? sql`public.offer_feed_near(${f.near.lng}::float8, ${f.near.lat}::float8, ${NEAR_RADIUS_M}::int)`
+    : null;
+  const distance = near ? sql<number>`near.distance_m` : sql<null>`NULL::int`;
+  const startUs = sql<string>`(extract(epoch FROM ${offers.startsAt}) * 1000000)::bigint`;
+  const after = f.after;
+  const where = and(
+    eq(offers.status, "live"),
+    sql`${offers.startsAt} <= ${at}::timestamptz`,
+    sql`${offers.endsAt} > ${at}::timestamptz`,
+    inArray(shops.status, statusesFor("offer-listing")),
+    await viewerRule(q, scope, f.now),
+    f.pattern
+      ? sql`${offers.id} IN (SELECT offer_id FROM public.offer_feed_search(${f.pattern}))`
+      : undefined,
+    f.category ? categoryRule(f.category) : undefined,
+    f.kind ? eq(offers.kind, f.kind) : undefined,
+    f.shopId ? eq(offers.shopId, f.shopId) : undefined,
+    f.offerId ? eq(offers.id, f.offerId) : undefined,
+    f.excludeOfferId ? sql`${offers.id} <> ${f.excludeOfferId}::uuid` : undefined,
+    !after
+      ? undefined
+      : near
+        ? sql`(near.distance_m, ${offers.id}) > (${after.n}::int, ${after.id}::uuid)`
+        : sql`(${offers.startsAt}, ${offers.id})
+              < ('epoch'::timestamptz + ${after.n}::bigint * interval '1 microsecond', ${after.id}::uuid)`,
+  );
+  const base = q
+    .select({
+      id: offers.id,
+      kind: offers.kind,
+      title: offers.title,
+      description: offers.description,
+      terms: offers.terms,
+      startsAt: sql<Date>`${offers.startsAt}`.mapWith(offers.startsAt),
+      endsAt: sql<Date>`${offers.endsAt}`.mapWith(offers.endsAt),
+      shopId: offers.shopId,
+      shopCode: shops.shopCode,
+      shopName: sql<string>`coalesce(${shops.tradingName}, ${shops.name})`,
+      shopLogoUrl: shops.logoUrl,
+      town: shops.town,
+      distanceM: distance,
+      sort: near ? sql<string>`near.distance_m::text` : sql<string>`${startUs}::text`,
+    })
+    .from(offers)
+    .innerJoin(shops, eq(shops.id, offers.shopId))
+    .$dynamic();
+  const rows = near
+    ? await base
+        .innerJoin(sql`${near} AS near`, sql`near.shop_id = ${offers.shopId}`)
+        .where(where)
+        .orderBy(sql`near.distance_m, ${offers.id}`)
+        .limit(f.limit)
+    : await base
+        .where(where)
+        .orderBy(sql`${offers.startsAt} DESC NULLS LAST, ${offers.id} DESC NULLS LAST`)
+        .limit(f.limit);
+  if (rows.length === 0) return [];
+  const banners = await q.execute<{ offer_id: string; variants: UploadVariant[] | null }>(
+    sql`SELECT * FROM public.offer_banner_variants(${sql.param(rows.map((r) => r.id))}::uuid[])`,
+  );
+  const variants = new Map([...banners].map((b) => [b.offer_id, b.variants ?? []]));
+  return rows.map(({ sort, ...r }) => ({
+    ...r,
+    variants: variants.get(r.id) ?? [],
+    cursor: { n: sort, id: r.id },
+  }));
+}
+
+/** The offers this viewer may see, newest start first (near me: nearest first). */
+export const readFeed = (scope: FeedScope, filter: FeedFilter): Promise<FeedRow[]> =>
+  withScope(scope, (q) => select(q, scope, filter));
+
+/** The Featured block: the newest visible offer of each shop in a running slot, at most 3, oldest slot first. */
+export async function readFeatured(scope: FeedScope, now: Date): Promise<FeedRow[]> {
+  const at = now.toISOString();
+  return withScope(scope, async (q) => {
+    const slots = await q
+      .select({ shopId: featuredSlots.shopId })
+      .from(featuredSlots)
+      .innerJoin(shops, eq(shops.id, featuredSlots.shopId))
+      .where(
+        and(
+          isNull(featuredSlots.cancelledAt),
+          sql`${featuredSlots.startsAt} <= ${at}::timestamptz AND ${featuredSlots.endsAt} > ${at}::timestamptz`,
+          inArray(shops.status, statusesFor("featured")),
+        ),
+      )
+      .orderBy(featuredSlots.startsAt, featuredSlots.id)
+      .limit(FEATURED_MAX * 4);
+    const out: FeedRow[] = [];
+    for (const shopId of new Set(slots.map((s) => s.shopId))) {
+      if (out.length === FEATURED_MAX) break;
+      const [row] = await select(q, scope, { now, shopId, limit: 1 });
+      if (row) out.push(row);
+    }
+    return out;
+  });
+}
+
+/** Which of these offers the customer bookmarked. */
+export async function readSavedIds(scope: CustomerScope, offerIds: string[]): Promise<string[]> {
+  if (offerIds.length === 0) return [];
+  const rows = await withScope(scope, (q) =>
+    q
+      .select({ id: savedOffers.offerId })
+      .from(savedOffers)
+      .where(ownedBy(savedOffers.userId, scope, inArray(savedOffers.offerId, offerIds))),
+  );
+  return rows.map((r) => r.id);
+}
+
+/** Bookmark on or off (idempotent). Saving an offer the customer can't read is refused by RLS (42501). */
+export async function setSaved(
+  scope: CustomerScope,
+  offerId: string,
+  saved: boolean,
+): Promise<void> {
+  await withScope(scope, async (q) => {
+    if (saved) {
+      await q.insert(savedOffers).values({ userId: scope.userId, offerId }).onConflictDoNothing();
+    } else {
+      await q
+        .delete(savedOffers)
+        .where(ownedBy(savedOffers.userId, scope, eq(savedOffers.offerId, offerId)));
+    }
+  });
+}

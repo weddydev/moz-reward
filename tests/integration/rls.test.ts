@@ -840,8 +840,12 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "app_shop_role",
       "app_staff_award_limit",
       "app_viewas_shop_id", // P2-12 [1]: the open view's shop, re-checked per statement
+      "customer_segment_offers", // P3-05: the calling customer's own segment offers (moz_rls, 0067)
       "ensure_notifications_partitions",
       "forfeit_own_left_progress",
+      "offer_banner_variants", // P3-05: live offers' public image variants (moz_rls, 0067)
+      "offer_feed_near", // P3-05: listed shops near a point, ids and metres only (moz_rls, 0067)
+      "offer_feed_search", // P3-05: live offers matching an escaped pattern, ids only (moz_rls, 0067)
       "owner_invite_plan",
       "record_backup_heartbeat",
       "record_backup_metric",
