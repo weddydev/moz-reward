@@ -1,6 +1,6 @@
 import "server-only";
-import { eq } from "drizzle-orm";
-import type { AdminScope, Scope } from "@/server/authz/scope";
+import { and, eq } from "drizzle-orm";
+import type { AdminScope, Scope, SystemScope } from "@/server/authz/scope";
 
 /** Flag reads never need an admin scope (C-34: admin reads go through adminRead). */
 type FlagReadScope = Exclude<Scope, AdminScope>;
@@ -40,4 +40,23 @@ export async function upsertFlag(
         }),
     tx,
   );
+}
+
+/** The worker switches a flag off; false when it already was. The caller writes the audit row in `tx`. */
+export async function switchFlagOff(
+  scope: SystemScope,
+  key: string,
+  tx: Transaction,
+): Promise<boolean> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q
+        .update(featureFlags)
+        .set({ enabled: false, updatedBy: null })
+        .where(and(eq(featureFlags.key, key), eq(featureFlags.enabled, true)))
+        .returning({ key: featureFlags.key }),
+    tx,
+  );
+  return rows.length > 0;
 }

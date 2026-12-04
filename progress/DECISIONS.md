@@ -1832,3 +1832,8 @@ Consequence / revisit when: the next migration replacing `customer_erase` or `re
 Decision: (1) The feature is built with the fake provider and stays off on staging and production until H-60 (Gemini's terms and our 13+ members) is decided; the server also requires the 18+ flag, which no screen sets before P4. (2) One Redis script reserves each call's worst-case cost; reaching the cap refuses calls until midnight and the worker switches the flag off. (3) `FLAG_AI_REVIEW_HELP` can only force off, no key means off, and the model and its price are constants in code. (4) The cap is an owner-only content setting (0–2000 pence); turning the flag on writes the £2 default.
 Why: the security design check of 5 Dec (1 BLOCK for live use, 4 HIGH); `docs/phases/P3-02-plan.md` §8 maps every finding to a test.
 Consequence / revisit when: H-60 is decided; P4 builds the 18+ confirm step; the model or its price changes (a code change).
+
+## 2026-12-05 — P3-02 AI spend budget: the cut-off runs once per day
+Decision: (1) The worker switches `ai_review_help` off once for each UK day the cap was reached; a replayed job does nothing, so it can't undo an owner who turned the flag back on. (2) A cap of 0 counts as reached on the first call, so raising it takes effect the next day.
+Why: the outbox delivers at least once, and the plan (§3) keeps calls refused until midnight whatever the settings say.
+Consequence / revisit when: the owner card (step F) must say that a change made after the cap was reached works from midnight.
