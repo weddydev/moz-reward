@@ -50,10 +50,25 @@
 }
 .m-feed-card .m-offer-link:focus-visible {
   outline: none;
+  box-shadow: none;
 }
 .m-feed-card .m-offer-link:focus-visible::after {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px var(--focus-ring);
+}
+/* Every touch answers back (DESIGN §1.5); reduced motion dims instead of moving. */
+.m-feed-card {
+  transition: transform var(--dur-tap) var(--ease-out);
+}
+.m-feed-card:has(.m-offer-link:active) {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-feed-card:has(.m-offer-link:active) {
+    transform: none;
+    opacity: 0.85;
+  }
 }
 .m-feed-save {
   position: absolute;
@@ -84,4 +99,10 @@
 }
 .m-feed-strip > * {
   scroll-snap-align: start;
+}
+/* A mouse has no swipe: show the scrollbar. */
+@media (hover: hover) and (pointer: fine) {
+  .m-feed-strip {
+    scrollbar-width: thin;
+  }
 }

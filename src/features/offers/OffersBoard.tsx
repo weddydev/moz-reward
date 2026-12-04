@@ -201,7 +201,7 @@ function OfferListItem({
         href={`/dashboard/offers/${o.id}`}
         className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4"
       >
-        <span className="bg-surface-2 border-line aspect-video w-28 shrink-0 overflow-hidden rounded-lg border sm:w-36">
+        <span className="bg-surface-2 border-line aspect-video w-28 shrink-0 overflow-hidden rounded-sm border sm:w-36">
           {o.bannerUrl ? (
             // A sized CDN variant (ARCHITECTURE §8); banners are always shown whole at 16:9.
             // eslint-disable-next-line @next/next/no-img-element
@@ -223,10 +223,12 @@ function OfferListItem({
               </Badge>
             ) : null}
           </span>
-          <span className="text-body truncate font-semibold">{o.title}</span>
-          <span className="text-small text-ink-2 flex items-center gap-1">
-            <Icon icon={CalendarClock} size={14} className="shrink-0" />
-            <span className="truncate">{offerWhen(o)}</span>
+          <span className="text-body line-clamp-2 font-semibold [overflow-wrap:anywhere]">
+            {o.title}
+          </span>
+          <span className="text-small text-ink-2 flex items-start gap-1">
+            <Icon icon={CalendarClock} size={14} className="mt-0.5 shrink-0" />
+            <span>{offerWhen(o)}</span>
           </span>
           <span className="text-small text-ink-2">
             {String(o.claimedCount)} claimed

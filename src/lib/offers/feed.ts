@@ -11,6 +11,8 @@ export const FEED_PAGE_SIZE = 20;
 export const STRIP_SIZE = 12;
 export const FEATURED_MAX = 3;
 export const NEAR_RADIUS_M = 5_000;
+/** Shorter text can't use the trigram index. */
+export const SEARCH_MIN = 3;
 export const SEARCH_MAX = 60;
 
 /** The chips: each groups the shop categories a customer would look for together. */
@@ -33,14 +35,14 @@ export const namedCategoryKeys = (): string[] =>
     .filter(([key]) => key !== "other")
     .flatMap(([, c]) => [...c.keys]);
 
-/** Control characters out (Postgres refuses NUL), trimmed, single-spaced, at most `SEARCH_MAX` characters; empty → null (no search). */
+/** Control characters out (Postgres refuses NUL), trimmed, single-spaced, `SEARCH_MIN`–`SEARCH_MAX` characters; shorter → null (no search). */
 export function normaliseSearch(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const text = Array.from(raw.replace(/[\p{Cc}\s]+/gu, " ").trim())
     .slice(0, SEARCH_MAX)
     .join("")
     .trim();
-  return text === "" ? null : text;
+  return Array.from(text).length < SEARCH_MIN ? null : text;
 }
 
 /**
