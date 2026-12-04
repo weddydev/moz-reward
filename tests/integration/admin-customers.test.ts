@@ -267,10 +267,15 @@ describe("[P2-13] block and unblock a customer account", () => {
   });
 });
 
+/**
+ * A unique 8-letter name part (a–p: hex digits mapped to g–p). Always 8 letters, so never a 6-character member ID:
+ * keeping only a UUID's a–f letters left 6 now and then, and the search read it as a member ID (CI 47352895233).
+ */
 const token = (): string =>
   newId()
-    .replace(/[^a-f]/g, "")
-    .slice(0, 8);
+    .replace(/-/g, "")
+    .slice(-8)
+    .replace(/\d/g, (d) => "ghijklmnop"[Number(d)] ?? "g");
 
 async function named(fullName: string, over: { email?: string } = {}) {
   const user = await makeUser({ password: null, ...over });
