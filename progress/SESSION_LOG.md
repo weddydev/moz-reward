@@ -1764,3 +1764,8 @@ Left off: step D UI (plan §4).
 - G3b `f05597f`: two-admin recovery E2E `account-recovery.spec` 6/6 (chromium, webkit, iphone14); Me notice screenshots 320/390/1440 inspected.
 - CI 47314270165 (`3bc8cd1`) and 47321267764 (`78b3272`) green; 47326235476 (`f05597f`) NOT VERIFIED.
 - Next: H1 (FOLLOWUPS + C-200 erasure/retention), rebase onto main with P3-06 + C-204, `gate:task`, security review, land.
+
+## 2026-12-04 (17:55 IST) — lane A — P3-A moved to lane A
+- P3-01, P3-02, P3-03 and the P3-A close moved from lane B's queue to lane A's, after the P3-B close (`0dd2e97c`, DECISIONS 4 Dec). `pnpm check` PASS (3165 unit); merge-steward: no conflicts.
+- Main CI 47320278437 red in the @perf job only; failed job re-run, NOT VERIFIED.
+- Next: P3-B close.
