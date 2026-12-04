@@ -180,6 +180,43 @@ describe("[P1-02] proxy: shop landing /s/[code]", () => {
   });
 });
 
+describe("[P3-05] proxy: the public offers pages have a per-IP limit (SECURITY §6)", () => {
+  const over = () =>
+    Promise.resolve({ ok: false, remaining: 0, resetAt: new Date(Date.now() + 30_000) });
+
+  it("over the limit: the feed, a search and an offer answer 429, never rendered", async () => {
+    for (const path of [
+      "/offers",
+      "/offers?q=coffee",
+      "/offers/0b0c1d9e-0000-4000-8000-000000000000",
+    ]) {
+      vi.doMock("@/server/security/landing-limit", () => ({
+        checkLandingLimit: vi.fn(),
+        checkOffersLimit: over,
+      }));
+      const { res } = await run(path);
+      vi.doUnmock("@/server/security/landing-limit");
+      expect(res.status, path).toBe(429);
+      expect(res.headers.get("x-middleware-next")).toBeNull();
+      expect(await res.text()).toContain("Too many requests");
+    }
+  });
+
+  it("other paths never consult it; a prefetch header doesn't skip it", async () => {
+    const check = vi.fn();
+    vi.doMock("@/server/security/landing-limit", () => ({
+      checkLandingLimit: vi.fn(),
+      checkOffersLimit: check,
+    }));
+    await run("/wallet");
+    await run("/offersx");
+    vi.doUnmock("@/server/security/landing-limit");
+    expect(check).not.toHaveBeenCalled();
+    const { config } = await import("./proxy");
+    expect(config.matcher).toContain("/offers/:path*");
+  });
+});
+
 describe("[P2-14] proxy: NFC tag URL /t/[id]", () => {
   it("counts as a shop lookup: /t/<one segment> only", async () => {
     const { isLandingPath } = await import("./proxy");

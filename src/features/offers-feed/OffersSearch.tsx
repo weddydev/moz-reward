@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { IconButton } from "@/components/ui/IconButton";
 import { TextField } from "@/components/ui/TextField";
-import { type FeedCategory, normaliseSearch, SEARCH_MAX } from "@/lib/offers/feed";
+import { type FeedCategory, normaliseSearch, SEARCH_MAX, SEARCH_MIN } from "@/lib/offers/feed";
 import { formValue } from "@/lib/use-hydrated";
 import { offersHref } from "./href";
 
@@ -34,6 +34,7 @@ export function OffersSearch({
         type="search"
         label="Search shops or offers"
         defaultValue={search ?? ""}
+        minLength={SEARCH_MIN}
         maxLength={SEARCH_MAX}
         enterKeyHint="search"
         className="min-w-0 flex-1"

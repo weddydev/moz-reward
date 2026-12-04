@@ -23,6 +23,7 @@ import {
   lockClaimOffer,
   readClaimableOffer,
   readOwnClaim,
+  readSoldOut,
   removeOfferRow,
   teamMembership,
   voidOwnClaimCode,
@@ -169,6 +170,12 @@ export async function claimOffer(
     throw claimRefusal(err);
   }
 }
+
+export const offerSoldOut = (
+  scope: CustomerScope,
+  offerId: string,
+  tx: Transaction,
+): Promise<boolean> => readSoldOut(scope, offerId, tx);
 
 /** "Show code": a new code for the caller's own unused claim; the old one stops working. */
 export async function showClaimCode(

@@ -1,5 +1,6 @@
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Badge } from "@/components/ui/Badge";
+import { cx } from "@/lib/cx";
 import { distanceLabel, type OfferCard } from "@/lib/offers/feed";
 import { Ends } from "./Ends";
 import { OfferBanner } from "./OfferBanner";
@@ -14,6 +15,7 @@ export function FeedCard({
   offer,
   now,
   featured = false,
+  lead = false,
   eager = false,
   showShop = true,
 }: {
@@ -21,6 +23,8 @@ export function FeedCard({
   /** The render's server time (ISO). */
   now: string;
   featured?: boolean;
+  /** The large first card of the Featured block on a wide screen. */
+  lead?: boolean;
   eager?: boolean;
   /** Off on the shop's own page. */
   showShop?: boolean;
@@ -36,7 +40,7 @@ export function FeedCard({
       <span className="m-offer-photo">
         <OfferBanner
           offer={offer}
-          sizes="(min-width: 1024px) 320px, (min-width: 640px) 50vw, 100vw"
+          sizes={`${lead ? "(min-width: 1280px) 640px, " : ""}(min-width: 1024px) 320px, (min-width: 640px) 50vw, 100vw`}
           eager={eager}
         />
       </span>
@@ -47,7 +51,13 @@ export function FeedCard({
           </span>
         ) : null}
         <h3 className="m-offer-title">
-          <TransitionLink href={`/offers/${offer.id}`} direction="forward" className="m-offer-link">
+          {/* No prefetch: a screen of cards would use up the per-IP limit a shop's customers share. */}
+          <TransitionLink
+            href={`/offers/${offer.id}`}
+            prefetch={false}
+            direction="forward"
+            className="m-offer-link"
+          >
             {offer.title}
           </TransitionLink>
         </h3>
@@ -57,7 +67,7 @@ export function FeedCard({
           </p>
         ) : null}
         <p className="m-offer-detail mt-auto">
-          <Ends offer={offer} now={now} />
+          {offer.soldOut ? "All claimed" : <Ends offer={offer} now={now} />}
         </p>
       </div>
       <span className="m-feed-save">
@@ -85,13 +95,14 @@ export function OfferStrip({
   showShop?: boolean;
 }): React.JSX.Element {
   return (
-    <ul className="m-feed-strip" aria-label={label}>
+    <ul className={cx("m-feed-strip", featured && "m-feed-featured")} aria-label={label}>
       {offers.map((offer, i) => (
         <li key={offer.id}>
           <FeedCard
             offer={offer}
             now={now}
             featured={featured}
+            lead={featured && i === 0}
             eager={eager && i === 0}
             showShop={showShop}
           />

@@ -63,6 +63,9 @@ export type FeedRow = {
   shopLogoUrl: string | null;
   town: string | null;
   distanceM: number | null;
+  claimsPerCustomer: number;
+  stockLimit: number | null;
+  soldOut: boolean;
   variants: UploadVariant[];
   cursor: FeedCursor;
 };
@@ -157,6 +160,9 @@ async function select(q: Executor, scope: FeedScope, f: FeedFilter): Promise<Fee
       shopLogoUrl: shops.logoUrl,
       town: shops.town,
       distanceM: distance,
+      claimsPerCustomer: offers.claimsPerCustomer,
+      stockLimit: offers.stockLimit,
+      soldOut: sql<boolean>`coalesce(${offers.claimedCount} >= ${offers.stockLimit}, false)`,
       sort: near ? sql<string>`near.distance_m::text` : sql<string>`${startUs}::text`,
     })
     .from(offers)

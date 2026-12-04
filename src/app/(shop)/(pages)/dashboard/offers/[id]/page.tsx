@@ -31,7 +31,7 @@ export default async function OfferPage({
     <OfferEditor
       key={editor.offer.id}
       shopId={shopId}
-      shopName={editor.shopName}
+      shop={editor.shop}
       offer={editorOffer(editor.offer, now)}
       source={editorSource(editor.offer)}
       nowIso={now.toISOString()}

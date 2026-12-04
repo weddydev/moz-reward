@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ClaimFacts, claimState, claimStep } from "./claims";
+import { type ClaimFacts, claimState, claimStep, limitsText } from "./claims";
 
 const facts = (over: Partial<ClaimFacts> = {}): ClaimFacts => ({
   open: true,
@@ -41,6 +41,14 @@ describe("[P3-06] what the offer page offers", () => {
   ])("[P3-06] %s", (_name, over, step) => {
     expect(claimStep(facts(over))).toEqual(step);
   });
+});
+
+it.each([
+  [1, null, "One per customer"],
+  [3, null, "Up to 3 per customer"],
+  [1, 1_000, "One per customer · 1,000 in total"],
+])("[P3-06] limits %s / %s read %s", (claimsPerCustomer, stockLimit, text) => {
+  expect(limitsText({ claimsPerCustomer, stockLimit })).toBe(text);
 });
 
 describe("[P3-06] a claim in the list", () => {

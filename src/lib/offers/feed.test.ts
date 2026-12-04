@@ -19,6 +19,10 @@ describe("[P3-05] feed rules", () => {
   it("[P3-05] search text is trimmed, single-spaced and capped; empty is no search", () => {
     expect(normaliseSearch("  free   cookie ")).toBe("free cookie");
     expect(normaliseSearch("   ")).toBeNull();
+    expect(normaliseSearch("ab ")).toBeNull(); // too short for the trigram index
+    expect(normaliseSearch("abc")).toBe("abc");
+    expect(normaliseSearch("\u0000")).toBeNull(); // Postgres refuses a NUL byte
+    expect(normaliseSearch("free\u0000\u0007cookie")).toBe("free cookie");
     expect(normaliseSearch(["a"])).toBeNull();
     expect(normaliseSearch("é".repeat(80))).toBe("é".repeat(SEARCH_MAX));
   });

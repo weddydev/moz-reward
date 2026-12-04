@@ -90,7 +90,7 @@ describe("[P3-05] only running offers, also from the cache", () => {
     expect(idsOf((await loadFeed(null, ALL, T)).cards)).toEqual([first]);
     await vi.waitFor(async () => {
       expect(
-        (await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v1:*`)).length,
+        (await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v2:*`)).length,
       ).toBeGreaterThan(0);
     });
     await db().update(offers).set({ status: "ended", endedAt: T }).where(eq(offers.id, first));
@@ -288,6 +288,24 @@ describe("[P3-05] featured, today's offer, saved", () => {
       });
     }
   });
+});
+
+it("[P3-06] a sold-out offer stays listed and says so on every surface; its limits show", async () => {
+  const shop = await makeShop();
+  const id = await live(shop.id, { stockLimit: 2, claimsPerCustomer: 2 });
+  const open = await live(shop.id);
+  const shown = async () => ({
+    feed: (await loadFeed(null, ALL, T)).cards.find((c) => c.id === id)?.soldOut,
+    detail: (await loadOfferDetail(null, id, T))?.soldOut,
+    customer: (await loadOfferDetail(await customer(), id, T))?.soldOut,
+    shop: (await loadShopOffers(null, shop.id, T)).find((c) => c.id === id)?.soldOut,
+  });
+  expect(await shown()).toEqual({ feed: false, detail: false, customer: false, shop: false });
+  await db().update(offers).set({ claimedCount: 2 }).where(eq(offers.id, id));
+  await bumpOffersFeed();
+  expect(await shown()).toEqual({ feed: true, detail: true, customer: true, shop: true });
+  expect(await loadOfferDetail(null, id, T)).toMatchObject({ claimsPerCustomer: 2, stockLimit: 2 });
+  expect((await loadOfferDetail(null, open, T))?.soldOut).toBe(false);
 });
 
 describe("[P3-05] near me", () => {

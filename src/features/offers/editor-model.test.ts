@@ -6,6 +6,7 @@ import {
   defaultSpec,
   type EditorSource,
   firstErrors,
+  formProblems,
   fromLondonFields,
   headlineFromTitle,
   initialDraft,
@@ -46,6 +47,22 @@ describe("[P3-04] offer editor model", () => {
     expect(tabOf("draft")).toBe("drafts");
     expect(tabOf("ended")).toBe("ended");
     expect(tabOf("removed")).toBe("ended");
+  });
+
+  it("[P3-04] an unchanged start or end keeps its exact instant (a running offer's start can't change)", () => {
+    const live = {
+      ...source,
+      startsAt: "2026-12-04T10:00:30.123Z",
+      endsAt: "2026-10-25T01:30:00.000Z", // the repeated autumn hour, second time round
+    };
+    const draft = initialDraft(live, NOW);
+    const same = toOfferFields(draft, null);
+    expect(same.ok && [same.fields.startsAt, same.fields.endsAt]).toEqual([
+      live.startsAt,
+      live.endsAt,
+    ]);
+    const moved = toOfferFields({ ...draft, startTime: "11:00" }, null);
+    expect(moved.ok && moved.fields.startsAt).toBe("2026-12-04T11:00:00.000Z");
   });
 
   it("[P3-04] UK date + time fields round-trip in winter and summer, and the spring gap moves to 02:00 BST", () => {
@@ -148,12 +165,12 @@ describe("[P3-04] offer editor model", () => {
   });
 
   it("[P3-04] a Daily Drop sends no dates (it runs from publish to UK midnight)", () => {
-    const out = toOfferFields({ ...initialDraft(null, NOW), kind: "daily_drop" }, "b1");
+    const out = toOfferFields({ ...initialDraft(source, NOW), kind: "daily_drop" }, "b1");
     expect(out.ok && out.fields).toMatchObject({ startsAt: "now", endsAt: null });
   });
 
   it("[P3-04] bad numbers and dates come back as field errors before anything is sent", () => {
-    const d = initialDraft(null, NOW);
+    const d = { ...initialDraft(null, NOW), title: "Pie", description: "Any pie." };
     const out = toOfferFields(
       {
         ...d,
@@ -177,6 +194,24 @@ describe("[P3-04] offer editor model", () => {
     });
     expect(toOfferFields({ ...d, claimsPerCustomer: "" }, null).ok).toBe(false);
     expect(toOfferFields({ ...d, stockOn: true, stock: "10001" }, null).ok).toBe(false);
+  });
+
+  it("[P3-04] every problem shows before a banner is made: texts, the banner's words, a missing picture", () => {
+    const d = { ...initialDraft(source, NOW), bannerMode: "template" as const };
+    const good = { ...d, spec: defaultSpec("Free pie") };
+    expect(formProblems(good, true)).toBeNull();
+    const long = { ...good, title: "é".repeat(61), description: " ", terms: "x".repeat(501) };
+    expect(formProblems(long, true)).toEqual({
+      title: "Use 60 characters or fewer.",
+      description: "Add a description.",
+      terms: "Use 500 characters or fewer.",
+    });
+    expect(formProblems({ ...good, title: "é".repeat(60) }, true)).toBeNull();
+    const wordless = { ...good, spec: defaultSpec("") };
+    expect(Object.keys(formProblems(wordless, true) ?? {})).toEqual(["headline"]);
+    expect(formProblems(wordless, false)).toBeNull(); // a draft may wait for its banner
+    const bare = { ...good, bannerMode: "upload" as const, upload: null };
+    expect(formProblems(bare, true)).toEqual({ banner: "Add a banner before you publish." });
   });
 
   it("[P3-04] the headline follows the title up to 60 characters", () => {

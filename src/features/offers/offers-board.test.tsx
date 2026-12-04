@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +12,7 @@ const actions = vi.hoisted(() => ({
   renderBannerAction: vi.fn(),
 }));
 vi.mock("./actions", () => actions);
+vi.mock("@/features/offers-feed/actions", () => ({ saveOfferAction: vi.fn() }));
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh, push: () => undefined, prefetch: () => undefined }),
@@ -37,6 +38,19 @@ const row = (id: string, phase: "running" | "scheduled" | "draft" | "ended" | "r
 const OFFERS = [row("a", "running"), row("b", "scheduled"), row("c", "draft"), row("d", "removed")];
 const OPEN = { offer: null, drop: null };
 
+const editor = (): React.JSX.Element => (
+  <OfferEditor
+    shopId={SHOP}
+    shop={{ name: "Brew & Bloom Café", logoUrl: null, town: "Camden", category: "cafe" }}
+    offer={null}
+    source={null}
+    nowIso="2026-12-04T10:00:00Z"
+    canManage
+    dropTakenToday={false}
+    locks={OPEN}
+  />
+);
+
 beforeAll(() => {
   // jsdom: the tabs and the liquid controls only need these to exist.
   vi.stubGlobal(
@@ -57,6 +71,7 @@ beforeAll(() => {
         removeEventListener: () => undefined,
       }) as unknown as MediaQueryList,
   );
+  Element.prototype.scrollIntoView = () => undefined;
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
     this.setAttribute("open", "");
   };
@@ -170,6 +185,51 @@ describe("[P3-04] Offers page", () => {
     expect(actions.endOfferEarlyAction).toHaveBeenCalledWith({ shopId: SHOP, offerId: "a" });
     expect(refresh).toHaveBeenCalled();
   });
+
+  it("[P3-04] keeping the offer running returns focus to its End early button", async () => {
+    render(
+      <OffersBoard shopId={SHOP} tab="live" offers={OFFERS} canManage repost={null} locks={OPEN} />,
+    );
+    const button = screen.getByTestId("offer-end-early");
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByText("Keep it running"));
+    await waitFor(() => {
+      expect(button).toHaveFocus();
+    });
+  });
+});
+
+describe("[P3-04] Offer editor", () => {
+  it("[P3-04] a refused publish makes no banner and goes to the first field to change", async () => {
+    render(editor());
+    fireEvent.change(screen.getByTestId("offer-title"), { target: { value: "x".repeat(61) } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("offer-publish"));
+      await Promise.resolve();
+    });
+    expect(actions.renderBannerAction).not.toHaveBeenCalled();
+    expect(screen.getByTestId("offer-title")).toHaveFocus();
+    expect(screen.getByText("Use 60 characters or fewer.")).toBeTruthy();
+    expect(screen.getByText("Add a description.")).toBeTruthy();
+  });
+
+  it("[P3-04] templates and colours are one tab stop each; the arrow keys choose", () => {
+    render(editor());
+    const tiles = screen.getAllByTestId("banner-template");
+    const stops = (els: HTMLElement[]) => els.map((b) => b.tabIndex);
+    expect(stops(tiles)).toEqual([0, -1, -1, -1, -1, -1]);
+    tiles[0]?.focus();
+    fireEvent.keyDown(tiles[0] as HTMLElement, { key: "ArrowLeft" });
+    expect(tiles[5]).toHaveFocus();
+    expect(tiles[5]).toBeChecked();
+    expect(stops(tiles)).toEqual([-1, -1, -1, -1, -1, 0]);
+    const colours = screen.getAllByTestId("banner-colour");
+    colours[0]?.focus();
+    fireEvent.keyDown(colours[0] as HTMLElement, { key: "ArrowDown" });
+    expect(colours[1]).toBeChecked();
+    expect(stops(colours).filter((t) => t === 0)).toHaveLength(1);
+  });
 });
 
 /**
@@ -179,19 +239,6 @@ describe("[P3-04] Offers page", () => {
  * is disabled until React owns it and marked `data-hydrating`, which the E2E `hydrated()` wait and `fill()` honour.
  */
 describe("[P3-04] Offer editor before hydration (KI-137)", () => {
-  const editor = (): React.JSX.Element => (
-    <OfferEditor
-      shopId={SHOP}
-      shopName="Brew & Bloom Café"
-      offer={null}
-      source={null}
-      nowIso="2026-12-04T10:00:00Z"
-      canManage
-      dropTakenToday={false}
-      locks={OPEN}
-    />
-  );
-
   it("[P3-04] the server HTML disables the form and its buttons and marks it data-hydrating", () => {
     const html = renderToString(editor());
     const gate = html.match(/<fieldset[^>]*data-offer-form[^>]*>/)?.[0] ?? "";

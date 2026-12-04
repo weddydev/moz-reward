@@ -7,7 +7,7 @@ import { env } from "@/server/env";
 import { CDN_HEADERS, isDevCdnPath } from "@/server/images/cdn";
 import { presignOrigin } from "@/server/integrations/storage/origin";
 import { securityHeaders } from "@/server/security/headers";
-import { checkLandingLimit } from "@/server/security/landing-limit";
+import { checkLandingLimit, checkOffersLimit } from "@/server/security/landing-limit";
 import { retryAfterSec } from "@/server/security/rate-limit";
 import { colourTokens } from "@/styles/tokens";
 
@@ -59,9 +59,17 @@ const mapTilesAllowed = (pathname: string): boolean =>
  */
 export const isLandingPath = (pathname: string): boolean => /^\/[st]\/[^/]+\/?$/.test(pathname);
 
-function tooManyLookups(waitSec: number, nonce: string): NextResponse {
+const isOffersPath = (pathname: string): boolean => /^\/offers(\/|$)/.test(pathname);
+
+const TOO_MANY = {
+  lookups: ["Too many shop lookups", "You've looked up a lot of shops in a short time."],
+  offers: ["Too many requests", "You've opened a lot of offers in a short time."],
+} as const;
+
+function tooMany(kind: keyof typeof TOO_MANY, waitSec: number, nonce: string): NextResponse {
+  const [title, message] = TOO_MANY[kind];
   const minutes = waitSec <= 60 ? "a minute" : `${String(Math.ceil(waitSec / 60))} minutes`;
-  const html = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Too many shop lookups · Moz Rewards</title><style nonce="${nonce}">body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:${colourTokens.pearl};color:${colourTokens.ink};padding:16px}main{max-width:28rem;text-align:center}h1{font-size:1.5rem;margin:0 0 .5rem}</style></head><body><main><h1>Too many shop lookups</h1><p>You've looked up a lot of shops in a short time. Please try again in ${minutes}.</p></main></body></html>`;
+  const html = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title} · Moz Rewards</title><style nonce="${nonce}">body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:${colourTokens.pearl};color:${colourTokens.ink};padding:16px}main{max-width:28rem;text-align:center}h1{font-size:1.5rem;margin:0 0 .5rem}</style></head><body><main><h1>${title}</h1><p>${message} Please try again in ${minutes}.</p></main></body></html>`;
   return new NextResponse(html, {
     status: 429,
     headers: { "Content-Type": "text/html; charset=utf-8", "Retry-After": String(waitSec) },
@@ -94,7 +102,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const id = requestId(request, e.TRUSTED_PROXY);
 
   const landing = isLandingPath(pathname);
-  const lookup = landing ? await checkLandingLimit(request.headers) : null;
+  const lookup = landing
+    ? await checkLandingLimit(request.headers)
+    : isOffersPath(pathname)
+      ? await checkOffersLimit(request.headers)
+      : null;
 
   let response: NextResponse;
   if (
@@ -105,7 +117,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   } else if (landing && !decodes(pathname)) {
     response = new NextResponse("Bad request", { status: 400 });
   } else if (lookup && !lookup.ok) {
-    response = tooManyLookups(retryAfterSec(lookup), nonce);
+    response = tooMany(landing ? "lookups" : "offers", retryAfterSec(lookup), nonce);
   } else {
     const forwarded = new Headers(request.headers);
     forwarded.set("x-nonce", nonce);
@@ -140,5 +152,7 @@ export const config = {
     // Shop landing pages and tag URLs also on prefetch requests: a prefetch header must not skip the lookup limit.
     "/s/:code",
     "/t/:id",
+    // The public offers pages too (their limit is per IP as well).
+    "/offers/:path*",
   ],
 };

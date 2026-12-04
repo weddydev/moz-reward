@@ -116,7 +116,7 @@ describe("[P0-07] error objects are scrubbed too (review MEDIUM: DB errors carry
     );
     const drizzle = Object.assign(
       new Error(
-        'Failed query: insert into "users" values ($1)\nparams: victim@example.com,s3cr3t-token',
+        'Failed query: insert into "users" values ($1)\nparams: victim@example.com,s3cr3t-token\nsecond line of a note',
       ),
       {
         query: 'insert into "users" values ($1)',
@@ -130,6 +130,7 @@ describe("[P0-07] error objects are scrubbed too (review MEDIUM: DB errors carry
     const raw = out.raw();
     expect(raw).not.toContain("victim@example.com");
     expect(raw).not.toContain("s3cr3t-token");
+    expect(raw).not.toContain("second line of a note");
     const [line] = out.lines();
     expect(line).toMatchObject({
       err: { type: "Error", cause: { sqlState: "23505" } },

@@ -22,7 +22,7 @@ export function OfferBanner({
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={offer.banner.url}
-      srcSet={offer.banner.srcSet}
+      srcSet={offer.banner.srcSet || undefined}
       sizes={sizes}
       alt=""
       width={1600}

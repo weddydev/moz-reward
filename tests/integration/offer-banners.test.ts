@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { renderBannerAction } from "@/features/offers/actions";
@@ -27,7 +27,13 @@ import {
   TOO_MANY_BANNERS,
   UPLOAD_NOT_FOUND,
 } from "@/server/services/uploads";
-import { makeShop, makeStaff, makeUser } from "@/server/testing/factories";
+import {
+  makeOffer,
+  makeOfferBanner,
+  makeShop,
+  makeStaff,
+  makeUser,
+} from "@/server/testing/factories";
 import { ensureBucket } from "../support/storage";
 
 /**
@@ -182,6 +188,33 @@ describe("[P3-04] banner render through the upload pipeline", () => {
     expect(await storage.get(key)).toBeNull();
   }, 60_000);
 
+  it("[P3-04] a saved banner no offer names any more is released after a day and gone a day later; one in use stays", async () => {
+    const hour = 3600_000;
+    const scope = systemScope("test: banner sweep");
+    const shop = await makeShop();
+    const saved = async (): Promise<string> => {
+      const id = await makeOfferBanner(shop.id);
+      await db()
+        .update(uploads)
+        .set({ attachedAt: new Date(Date.now() - 25 * hour) })
+        .where(eq(uploads.id, id));
+      return id;
+    };
+    const [used, replaced, raced] = [await saved(), await saved(), await saved()];
+    await makeOffer(shop.id, { bannerUploadId: used });
+    await makeOffer(shop.id, { bannerUploadId: raced });
+    const now = new Date();
+    await sweepUploads(scope, now);
+    expect((await uploadRow(used)).releasedAt).toBeNull();
+    expect(await uploadRow(replaced)).toMatchObject({ status: "ready", releasedAt: now });
+    // Released in the same moment an offer was saved with it: the picture must survive.
+    await db().update(uploads).set({ releasedAt: now }).where(eq(uploads.id, raced));
+    await sweepUploads(scope, new Date(now.getTime() + 25 * hour));
+    expect((await uploadRow(used)).status).toBe("ready");
+    expect((await uploadRow(raced)).status).toBe("ready");
+    expect(await uploadRow(replaced)).toMatchObject({ status: "discarded", reason: "released" });
+  }, 60_000);
+
   it("[P3-04] the spec is written once: the web can't change it later, the CHECK keeps it to banners, a bad one fails the job", async () => {
     const t = await team();
     const { uploadId } = await render(t.owner);
@@ -237,12 +270,17 @@ describe("[P3-04] render and banner limits (step C security review)", () => {
   };
   const code = (err: unknown) => (isAppError(err) ? `${err.code}: ${err.message}` : String(err));
 
-  it("[P3-04] 50 unattached banners in 24 h per shop, then renders and banner uploads are LIMIT_REACHED; attached or older ones don't count", async () => {
+  it("[P3-04] 50 banners no offer names in 24 h per shop, then renders and banner uploads are LIMIT_REACHED; used or older ones don't count", async () => {
     const t = await team({ staffCanManage: true });
-    for (let i = 0; i < LOOSE_BANNERS_MAX - 1; i++) await looseBanner(t.owner);
-    await looseBanner(t.owner, 60_000, true); // used by an offer
+    for (let i = 0; i < LOOSE_BANNERS_MAX - 2; i++) await looseBanner(t.owner);
+    await looseBanner(t.owner, 60_000, true); // saved once, then replaced or its draft deleted: still counts
+    await makeOffer(t.shopId); // its banner is in use
+    await db()
+      .update(uploads)
+      .set({ attachedAt: new Date() })
+      .where(and(eq(uploads.shopId, t.shopId), sql`${uploads.variants} <> '[]'::jsonb`));
     await looseBanner(t.owner, 25 * 3600_000); // older than the window
-    expect((await render(t.owner)).uploadId).toBeTruthy(); // the 50th unattached
+    expect((await render(t.owner)).uploadId).toBeTruthy(); // the 50th unused
     const refused = `LIMIT_REACHED: ${TOO_MANY_BANNERS}`;
     expect(code(await render(t.owner).catch((e: unknown) => e))).toBe(refused);
     expect(code(await render(t.staff).catch((e: unknown) => e))).toBe(refused);

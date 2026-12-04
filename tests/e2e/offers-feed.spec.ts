@@ -66,6 +66,12 @@ test("[P3-05] [J6] a visitor browses, searches and opens an offer, then is asked
     { title: `Wine night ${tag}`, ageRestricted: true },
     { title: `Half-price cake ${tag}`, kind: "daily_drop" },
   ]);
+  // Cards aren't prefetched: they would use up the per-IP limit a shop's customers share.
+  const prefetched: string[] = [];
+  const note = (r: { url: () => string }): void => {
+    if (/\/offers\/[0-9a-f-]{36}/.test(r.url())) prefetched.push(r.url());
+  };
+  page.on("request", note);
   await page.goto("/offers");
   await hydrated(page);
   await expect(page.getByRole("heading", { level: 1, name: "Offers" })).toBeVisible();
@@ -87,6 +93,9 @@ test("[P3-05] [J6] a visitor browses, searches and opens an offer, then is asked
     await shoot(`feed-${String(w)}`);
   }
 
+  expect(prefetched).toEqual([]);
+  page.off("request", note);
+
   const search = page.getByRole("searchbox", { name: "Search shops or offers" });
   await search.fill(tag);
   await search.press("Enter");
@@ -99,7 +108,9 @@ test("[P3-05] [J6] a visitor browses, searches and opens an offer, then is asked
     .click();
   await expect(page.getByRole("heading", { level: 1, name: `Free cookie ${tag}` })).toBeVisible();
   await expect(page.getByTestId("offer-shop")).toContainText(name);
-  await expect(page.getByTestId("offer-validity")).toHaveText(/^Valid until \d{1,2} \w{3} \d{4}/);
+  await expect(page.getByTestId("offer-page-validity")).toHaveText(
+    /^Valid until \d{1,2} \w{3} \d{4}/,
+  );
   await expect(page.getByTestId("offer-more")).toContainText(`2-for-1 brunch ${tag}`);
   for (const [w, h] of [
     [320, 640],
@@ -113,6 +124,17 @@ test("[P3-05] [J6] a visitor browses, searches and opens an offer, then is asked
     "href",
     `/sign-in?returnTo=${encodeURIComponent(`/offers/${ids[1] ?? ""}`)}`,
   );
+
+  // The heart keeps its size beside a 60-character title (P3-B close H2).
+  const long = `${"Long title ".repeat(5)}${tag}`.padEnd(60, "x").slice(0, 60);
+  const wide = await seed(page, [{ title: long }]);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`/offers/${wide.ids[0] ?? ""}`);
+  const heart = page.getByTestId("offer-save").first();
+  await expect(heart).toBeVisible();
+  const box = await heart.boundingBox();
+  expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+  await shoot("offer-long-320");
 
   // An 18+ offer, and an id that never existed: the same page for a visitor.
   for (const id of [ids[2] ?? "", "0199d3e0-0000-7000-8000-00000000dead"]) {

@@ -11,6 +11,12 @@ import type { Page } from "@playwright/test";
  * suite's (tests/integration/offers.test.ts, injected clock).
  */
 
+const SIZES = [
+  [320, 640],
+  [390, 844],
+  [1440, 900],
+] as const;
+
 const DROP_TAKEN =
   "You've already posted today's Daily Drop. The next one can go up after midnight.";
 const NO_PERMISSION = "Ask the shop's owner to let you manage offers.";
@@ -82,14 +88,17 @@ async function expectPreviewBanner(page: Page): Promise<void> {
   if (await open.isVisible()) {
     await open.click();
     await expect(
-      page.getByRole("dialog").getByTestId("offer-preview-banner").first(),
+      page.getByRole("dialog").getByTestId("offer-preview").locator(".m-offer-banner img"),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     return;
   }
   await expect(
-    page.locator('aside[aria-label="Live preview"]').getByTestId("offer-preview-banner").first(),
+    page
+      .locator('aside[aria-label="Live preview"]')
+      .getByTestId("offer-preview")
+      .locator(".m-offer-banner img"),
   ).toBeVisible();
 }
 
@@ -174,14 +183,30 @@ test("[P3-04] a shop offer with the owner's own banner photo, then End early", a
   await expect(page).toHaveURL(/\/dashboard\/offers$/, { timeout: 30_000 });
   const offer = rows(page).filter({ hasText: "20% off pastries" });
   await expect(offer).toContainText("Live");
-  await shoot("offer-live");
+  for (const [w, h] of SIZES) {
+    await page.setViewportSize({ width: w, height: h });
+    await shoot(`offers-list-${String(w)}`);
+  }
+
+  // A live offer published with "start now" can be edited: its start keeps its seconds (P3-B close H1).
+  await offer.getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Edit offer" })).toBeVisible();
+  await hydrated(page);
+  for (const [w, h] of SIZES) {
+    await page.setViewportSize({ width: w, height: h });
+    await shoot(`offer-edit-${String(w)}`);
+  }
+  await page.getByTestId("offer-title").fill("25% off pastries");
+  await page.getByTestId("offer-publish").click();
+  await expect(page).toHaveURL(/\/dashboard\/offers$/, { timeout: 30_000 });
+  await expect(rows(page)).toContainText("25% off pastries");
 
   // End early: confirm, then it moves to Ended and can no longer be changed.
-  await offer.getByTestId("offer-end-early").click();
+  await rows(page).getByTestId("offer-end-early").click();
   await page.getByTestId("offer-end-confirm").click();
   await expect(rows(page)).toHaveCount(0);
   await page.getByRole("tab", { name: /Ended/ }).click();
-  await expect(rows(page).filter({ hasText: "20% off pastries" })).toContainText("Ended");
+  await expect(rows(page).filter({ hasText: "25% off pastries" })).toContainText("Ended");
   await rows(page).getByRole("link").click();
   await expect(page.getByRole("heading", { level: 1, name: "Offer" })).toBeVisible();
   await expect(page.getByTestId("offer-read-only")).toContainText(

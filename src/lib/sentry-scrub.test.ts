@@ -40,6 +40,12 @@ describe("[P0-13] C-26: Sentry events carry no PII and no sign-in tokens", () =>
     expect(mixed).not.toMatch(/07700900123|7700 900123/);
     // Digits running on past a UUID-shaped prefix are not a UUID: still scrubbed.
     expect(scrubText("a0f26d5a-8e59-4944-949f-1234567890123456")).not.toContain("1234567890123456");
+    // Drizzle's bound values, over several lines, in a message and in a stack.
+    const failed = "Failed query: select $1\nparams: Jane Doe,line one\nline two";
+    expect(scrubText(failed)).toBe("Failed query: select $1\nparams: [redacted]");
+    expect(scrubText(`${failed}\n    at run (db.ts:1:2)`)).toBe(
+      "Failed query: select $1\nparams: [redacted]\n    at run (db.ts:1:2)",
+    );
   });
 
   it("removes user, cookies, headers (but the request id), body and query string; keeps tags", () => {
