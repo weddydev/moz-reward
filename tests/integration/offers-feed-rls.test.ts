@@ -4,17 +4,12 @@ import { newId } from "@/lib/id";
 import { londonMonthStart } from "@/lib/time";
 import { mintCustomerScope, mintShopScope, publicScope, type Scope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import {
-  featuredSlots,
-  offers,
-  savedOffers,
-  topSpenderSnapshots,
-  uploads,
-} from "@/server/db/schema";
+import { featuredSlots, offers, savedOffers, topSpenderSnapshots } from "@/server/db/schema";
 import { withScope } from "@/server/repos/_base";
 import {
   makeCustomerProfile,
   makeMembership,
+  makeOffer,
   makeProgramme,
   makeShop,
   makeStaff,
@@ -39,48 +34,6 @@ async function pgCode(run: () => Promise<unknown>): Promise<string | undefined> 
     return e.cause?.code ?? e.code;
   }
   return undefined;
-}
-
-async function makeBanner(shopId: string): Promise<string> {
-  const id = newId();
-  await db()
-    .insert(uploads)
-    .values({
-      id,
-      shopId,
-      purpose: "offer_banner",
-      contentType: "image/png",
-      size: 1_000,
-      status: "ready",
-      expiresAt: ago(0),
-      etag: '"e"',
-      submittedAt: ago(0),
-      processedAt: ago(0),
-      variants: [{ format: "webp", width: 1280, height: 720, key: `public/shops/${id}/b.webp` }],
-    });
-  return id;
-}
-
-async function makeOffer(
-  shopId: string,
-  over: Partial<typeof offers.$inferInsert> = {},
-): Promise<string> {
-  const id = newId();
-  await db()
-    .insert(offers)
-    .values({
-      id,
-      shopId,
-      kind: "shop",
-      status: "live",
-      title: "Free cookie",
-      description: "Any hot drink.",
-      bannerUploadId: await makeBanner(shopId),
-      startsAt: ago(1),
-      endsAt: new Date(NOW.getTime() + 5 * DAY),
-      ...over,
-    });
-  return id;
 }
 
 async function customer(adult = false): Promise<{ id: string; scope: Scope }> {

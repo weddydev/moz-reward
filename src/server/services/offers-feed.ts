@@ -1,0 +1,219 @@
+import "server-only";
+import type { LngLat } from "@/lib/geo";
+import {
+  FEED_PAGE_SIZE,
+  type FeedBanner,
+  type FeedCategory,
+  type FeedCursor,
+  type FeedPage,
+  isRunning,
+  type OfferCard,
+  STRIP_SIZE,
+} from "@/lib/offers/feed";
+import type { UploadVariant } from "@/lib/uploads";
+import { displayVariant } from "@/lib/uploads";
+import { type CustomerScope, publicScope } from "@/server/authz/scope";
+import { PG, pgError } from "@/server/db/pg-error";
+import { AppError } from "@/server/errors";
+import { publicImageUrl } from "@/server/images/cdn";
+import {
+  type FeedFilter,
+  type FeedRow,
+  type FeedScope,
+  readFeatured,
+  readFeed,
+  readSavedIds,
+  setSaved,
+} from "@/server/repos/offers-feed";
+import { escapeLike } from "./customer-search";
+import { cachedFeed } from "./offers-feed-cache";
+
+/**
+ * The offers feed for a viewer (P3-05, plan §3). `null` = a visitor: anonymous data from redis-cache (60 s). A
+ * signed-in customer reads the database directly (their audience, 18+ and bookmarks are personal). End times are
+ * checked again after every read, cached or not.
+ */
+export type Viewer = CustomerScope | null;
+
+const VISITOR = publicScope("P3-05: the public offers feed (live offers for everyone)");
+const scopeOf = (viewer: Viewer): FeedScope => viewer ?? VISITOR;
+
+function bannerOf(variants: UploadVariant[]): FeedBanner | null {
+  const best = displayVariant(variants);
+  if (!best) return null;
+  const srcSet = variants
+    .filter((v) => v.format === best.format)
+    .sort((a, b) => a.width - b.width)
+    .map((v) => `${publicImageUrl(v.key)} ${String(v.width)}w`)
+    .join(", ");
+  return { url: publicImageUrl(best.key), srcSet };
+}
+
+const toCard = (r: FeedRow): OfferCard => ({
+  id: r.id,
+  kind: r.kind,
+  title: r.title,
+  startsAt: r.startsAt.toISOString(),
+  endsAt: r.endsAt.toISOString(),
+  shopId: r.shopId,
+  shopCode: r.shopCode,
+  shopName: r.shopName,
+  shopLogoUrl: r.shopLogoUrl,
+  town: r.town,
+  distanceM: r.distanceM,
+  banner: bannerOf(r.variants),
+});
+
+const running = (cards: OfferCard[], now: Date): OfferCard[] =>
+  cards.filter((c) => isRunning(c, now.getTime()));
+
+const pageOf = (rows: FeedRow[], size: number): FeedPage => ({
+  cards: rows.slice(0, size).map(toCard),
+  next: rows.length > size ? (rows[size - 1]?.cursor ?? null) : null,
+});
+
+export type FeedQuery = {
+  search: string | null;
+  category: FeedCategory | null;
+  after: FeedCursor | null;
+};
+
+const filterOf = (query: FeedQuery, now: Date): FeedFilter => ({
+  now,
+  limit: FEED_PAGE_SIZE + 1,
+  pattern: query.search ? `%${escapeLike(query.search)}%` : null,
+  category: query.category,
+  after: query.after,
+});
+
+/** One page of the feed, newest first. */
+export async function loadFeed(
+  viewer: Viewer,
+  query: FeedQuery,
+  now: Date = new Date(),
+): Promise<FeedPage> {
+  const load = async (): Promise<FeedPage> =>
+    pageOf(await readFeed(scopeOf(viewer), filterOf(query, now)), FEED_PAGE_SIZE);
+  const page = viewer
+    ? await load()
+    : await cachedFeed(
+        {
+          kind: "feed",
+          search: query.search?.toLowerCase() ?? null,
+          category: query.category,
+          after: query.after ? `${query.after.n}:${query.after.id}` : null,
+        },
+        load,
+      );
+  return { ...page, cards: running(page.cards, now) };
+}
+
+/** Offers within 5 km, nearest first. Never cached; the position lives only in this call's query. */
+export async function loadNearMe(
+  viewer: Viewer,
+  near: LngLat,
+  query: FeedQuery,
+  now: Date = new Date(),
+): Promise<FeedPage> {
+  try {
+    return pageOf(
+      await readFeed(scopeOf(viewer), { ...filterOf(query, now), near }),
+      FEED_PAGE_SIZE,
+    );
+  } catch (err) {
+    // A driver error carries the bound parameters (the position): only its code may travel further.
+    throw new Error(`near me query failed (${pgError(err).code ?? "no code"})`);
+  }
+}
+
+async function strip(
+  viewer: Viewer,
+  key: Record<string, string | null>,
+  read: () => Promise<FeedRow[]>,
+  now: Date,
+): Promise<OfferCard[]> {
+  const load = async (): Promise<OfferCard[]> => (await read()).map(toCard);
+  return running(viewer ? await load() : await cachedFeed(key, load), now);
+}
+
+/** Today's Drops, newest first. */
+export const loadDrops = (viewer: Viewer, now: Date = new Date()): Promise<OfferCard[]> =>
+  strip(
+    viewer,
+    { kind: "drops" },
+    () => readFeed(scopeOf(viewer), { now, limit: STRIP_SIZE, kind: "daily_drop" }),
+    now,
+  );
+
+/** The Featured block: at most 3 (never a restricted shop, C-138). */
+export const loadFeatured = (viewer: Viewer, now: Date = new Date()): Promise<OfferCard[]> =>
+  strip(viewer, { kind: "featured" }, () => readFeatured(scopeOf(viewer), now), now);
+
+/** A shop's running offers: the shop page's carousel (C-74) and the landing's "Today's offer". */
+export const loadShopOffers = (
+  viewer: Viewer,
+  shopId: string,
+  now: Date = new Date(),
+): Promise<OfferCard[]> =>
+  strip(
+    viewer,
+    { kind: "shop", shopId },
+    () => readFeed(scopeOf(viewer), { now, limit: STRIP_SIZE, shopId }),
+    now,
+  );
+
+/** The landing's one offer: today's Drop if there is one, else the newest (visitor rule: its page is shared). */
+export async function loadTodaysOffer(
+  shopId: string,
+  now: Date = new Date(),
+): Promise<OfferCard | null> {
+  const cards = await loadShopOffers(null, shopId, now);
+  return cards.find((c) => c.kind === "daily_drop") ?? cards[0] ?? null;
+}
+
+export type OfferDetail = OfferCard & {
+  description: string;
+  terms: string | null;
+  more: OfferCard[];
+};
+
+/** One offer, or null for anything this viewer can't have (unknown, over, removed, 18+, not their audience). */
+export async function loadOfferDetail(
+  viewer: Viewer,
+  offerId: string,
+  now: Date = new Date(),
+): Promise<OfferDetail | null> {
+  const [row] = await readFeed(scopeOf(viewer), { now, limit: 1, offerId });
+  if (!row) return null;
+  const more = await readFeed(scopeOf(viewer), {
+    now,
+    limit: 6,
+    shopId: row.shopId,
+    excludeOfferId: row.id,
+  });
+  return {
+    ...toCard(row),
+    description: row.description,
+    terms: row.terms,
+    more: more.map(toCard),
+  };
+}
+
+export const loadSavedIds = (viewer: Viewer, cards: OfferCard[]): Promise<string[]> =>
+  viewer ? readSavedIds(viewer, [...new Set(cards.map((c) => c.id))]) : Promise.resolve([]);
+
+export async function saveOffer(
+  scope: CustomerScope,
+  input: { offerId: string; saved: boolean },
+): Promise<{ saved: boolean }> {
+  try {
+    await setSaved(scope, input.offerId, input.saved);
+  } catch (err) {
+    const { code } = pgError(err);
+    // RLS refuses an offer the customer can't read; the same answer as an unknown one.
+    if (code === PG.FOREIGN_KEY_VIOLATION || code === PG.INSUFFICIENT_PRIVILEGE)
+      throw new AppError("NOT_FOUND");
+    throw err;
+  }
+  return { saved: input.saved };
+}

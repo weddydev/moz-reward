@@ -111,3 +111,25 @@ export async function lookupPostcode(
     return { kind: "unavailable" };
   }
 }
+
+/**
+ * A customer's "near me" postcode (P3-05, PRODUCT §8): the same provider and 3 s timeout, but the postcode is their
+ * location, so it is **never cached or logged** (not even in the error).
+ */
+export async function lookupPostcodePrivately(
+  input: string,
+  provider: PostcodeProvider = resolveProvider(),
+): Promise<PostcodeLookup> {
+  const postcode = normalisePostcode(input);
+  if (!postcode) return { kind: "invalid" };
+  try {
+    const result = await provider.lookup(postcode);
+    return result ? { kind: "found", result } : { kind: "not_found" };
+  } catch (err) {
+    log().warn(
+      { errName: err instanceof Error ? err.name : "unknown" },
+      "near me: postcode lookup unavailable",
+    );
+    return { kind: "unavailable" };
+  }
+}

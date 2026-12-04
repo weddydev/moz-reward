@@ -8,6 +8,9 @@
 --   snapshot. It returns offer ids only, and only for the caller's own memberships.
 -- * offer_banner_variants(): the public image variants of live offers. `uploads` stays team-only, so no uploader id
 --   or render spec reaches a customer.
+-- * offer_feed_near() and offer_feed_search(): index-backed lookups. ILIKE and the geography operators aren't
+--   leakproof, so under the RLS of moz_app their indexes can't be used; these read as moz_rls and return ids only
+--   (listed shops near a point; live offers matching a pattern). The feed query still filters offers by RLS.
 -- * featured_slots: public read of slots not cancelled; no web writes until P3-13. saved_offers: own rows; a save
 --   needs an offer the caller can read.
 -- * Indexes on existing tables (feed order, trigram search) are built CONCURRENTLY (drizzle/concurrent/0067_…).
@@ -74,8 +77,9 @@ CREATE POLICY saved_offers_own_insert ON saved_offers AS PERMISSIVE FOR INSERT T
               AND EXISTS (SELECT 1 FROM offers o WHERE o.id = offer_id));--> statement-breakpoint
 
 -- ── the read definers (moz_rls, column grants only) ─────────────────────────────────────────────────────────
-GRANT SELECT (id, shop_id, status, audience, audience_segment, starts_at, ends_at, banner_upload_id)
+GRANT SELECT (id, shop_id, status, title, audience, audience_segment, starts_at, ends_at, banner_upload_id)
   ON offers TO moz_rls;--> statement-breakpoint
+GRANT SELECT (name, trading_name, location) ON shops TO moz_rls;--> statement-breakpoint
 GRANT SELECT (id, variants) ON uploads TO moz_rls;--> statement-breakpoint
 CREATE POLICY offers_rls_feed ON offers AS PERMISSIVE FOR SELECT TO moz_rls USING (true);--> statement-breakpoint
 CREATE POLICY uploads_rls_banners ON uploads AS PERMISSIVE FOR SELECT TO moz_rls USING (true);--> statement-breakpoint
@@ -123,6 +127,51 @@ BEGIN
      WHERE o.id = ANY (p_offer_ids) AND o.status = 'live';
 END;
 $$;--> statement-breakpoint
+CREATE FUNCTION public.offer_feed_near(p_lng double precision, p_lat double precision, p_radius_m integer)
+RETURNS TABLE (shop_id uuid, distance_m integer)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+  v_point public.geography;
+BEGIN
+  IF public.app_scope() IS NULL OR public.app_scope() NOT IN ('public', 'customer') THEN
+    RAISE EXCEPTION 'offer_feed_near: visitors and customers only' USING ERRCODE = '42501';
+  END IF;
+  IF p_lng IS NULL OR p_lat IS NULL OR p_radius_m IS NULL OR p_lng NOT BETWEEN -180 AND 180
+     OR p_lat NOT BETWEEN -90 AND 90 OR p_radius_m NOT BETWEEN 1 AND 20000 THEN
+    RAISE EXCEPTION 'offer_feed_near: invalid arguments' USING ERRCODE = '22023';
+  END IF;
+  v_point := public.ST_SetSRID(public.ST_MakePoint(p_lng, p_lat), 4326)::public.geography;
+  RETURN QUERY
+    SELECT s.id, round(public.ST_Distance(s.location, v_point))::integer
+      FROM public.shops s
+     WHERE public.ST_DWithin(s.location, v_point, p_radius_m)
+       AND s.status IN ('active', 'expiring', 'grace', 'restricted');
+END;
+$$;--> statement-breakpoint
+CREATE FUNCTION public.offer_feed_search(p_pattern text)
+RETURNS TABLE (offer_id uuid)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+SET plan_cache_mode = force_custom_plan AS $$
+BEGIN
+  IF public.app_scope() IS NULL OR public.app_scope() NOT IN ('public', 'customer') THEN
+    RAISE EXCEPTION 'offer_feed_search: visitors and customers only' USING ERRCODE = '42501';
+  END IF;
+  IF p_pattern IS NULL OR char_length(p_pattern) NOT BETWEEN 1 AND 130 THEN
+    RAISE EXCEPTION 'offer_feed_search: invalid arguments' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY
+    SELECT o.id FROM public.offers o WHERE o.status = 'live' AND o.title ILIKE p_pattern
+    UNION
+    SELECT o.id FROM public.offers o
+     WHERE o.status = 'live'
+       AND o.shop_id IN (SELECT s.id FROM public.shops s
+                          WHERE s.name ILIKE p_pattern OR s.trading_name ILIKE p_pattern);
+END;
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.offer_feed_near(double precision, double precision, integer) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.offer_feed_search(text) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION public.offer_feed_near(double precision, double precision, integer) TO moz_app;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION public.offer_feed_search(text) TO moz_app;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.customer_segment_offers(timestamptz, timestamptz) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.offer_banner_variants(uuid[]) FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.customer_segment_offers(timestamptz, timestamptz) TO moz_app;--> statement-breakpoint
@@ -130,4 +179,6 @@ GRANT EXECUTE ON FUNCTION public.offer_banner_variants(uuid[]) TO moz_app;--> st
 GRANT CREATE ON SCHEMA public TO moz_rls;--> statement-breakpoint
 ALTER FUNCTION public.customer_segment_offers(timestamptz, timestamptz) OWNER TO moz_rls;--> statement-breakpoint
 ALTER FUNCTION public.offer_banner_variants(uuid[]) OWNER TO moz_rls;--> statement-breakpoint
+ALTER FUNCTION public.offer_feed_near(double precision, double precision, integer) OWNER TO moz_rls;--> statement-breakpoint
+ALTER FUNCTION public.offer_feed_search(text) OWNER TO moz_rls;--> statement-breakpoint
 REVOKE CREATE ON SCHEMA public FROM moz_rls;

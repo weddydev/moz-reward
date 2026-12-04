@@ -844,6 +844,8 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "ensure_notifications_partitions",
       "forfeit_own_left_progress",
       "offer_banner_variants", // P3-05: live offers' public image variants (moz_rls, 0067)
+      "offer_feed_near", // P3-05: listed shops near a point, ids and metres only (moz_rls, 0067)
+      "offer_feed_search", // P3-05: live offers matching an escaped pattern, ids only (moz_rls, 0067)
       "owner_invite_plan",
       "record_backup_heartbeat",
       "record_backup_metric",
