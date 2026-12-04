@@ -1,0 +1,132 @@
+import { eq, sql } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { newId } from "@/lib/id";
+import { mintCustomerScope, mintShopScope } from "@/server/authz/scope";
+import { testOwnerDb as db } from "@/server/db/client";
+import { feedback, ledgerEntries, memberships, offerClaims, outbox } from "@/server/db/schema";
+import { AppError } from "@/server/errors";
+import { transaction, withScope } from "@/server/repos/_base";
+import { sendFeedback } from "@/server/services/feedback";
+import {
+  makeCustomerProfile,
+  makeMembership,
+  makeShop,
+  makeStaff,
+  makeUser,
+} from "@/server/testing/factories";
+
+/** P3-01: private feedback (PRODUCT §7, COMPLIANCE §1). */
+async function member(shopId: string) {
+  const u = await makeUser();
+  await makeCustomerProfile(u.id);
+  const m = await makeMembership(u.id, shopId);
+  return { membershipId: m.id, scope: mintCustomerScope({ userId: u.id }) };
+}
+
+const input = (shopId: string, over: Partial<Parameters<typeof sendFeedback>[1]> = {}) => ({
+  shopId,
+  stars: 4,
+  chips: ["friendly-staff"],
+  note: "Lovely visit",
+  receiptId: null,
+  idempotencyKey: newId(),
+  ...over,
+});
+
+const rows = (shopId: string) => db().select().from(feedback).where(eq(feedback.shopId, shopId));
+
+async function code(run: () => Promise<unknown>): Promise<string> {
+  try {
+    await run();
+  } catch (err) {
+    if (err instanceof AppError) return err.code;
+    throw err;
+  }
+  throw new Error("expected an AppError");
+}
+
+describe("[P3-01] private feedback", () => {
+  it("[P3-01] is stored once per key, also when two sends race", async () => {
+    const shop = await makeShop({ status: "active" });
+    const m = await member(shop.id);
+    const body = input(shop.id);
+    const send = () => transaction(m.scope, (tx) => sendFeedback(m.scope, body, tx));
+    await Promise.all([send(), send()]);
+    await send();
+    const stored = await rows(shop.id);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({
+      membershipId: m.membershipId,
+      stars: 4,
+      chips: [{ id: "friendly-staff", label: "Friendly staff" }],
+      note: "Lovely visit",
+    });
+  });
+
+  it("[P3-01] keeps emoji, right-to-left text and markup as plain text; an empty note is null", async () => {
+    const shop = await makeShop({ status: "active" });
+    const m = await member(shop.id);
+    const note = "☕️ שלום <script>alert(1)</script>";
+    await transaction(m.scope, (tx) => sendFeedback(m.scope, input(shop.id, { note }), tx));
+    await transaction(m.scope, (tx) => sendFeedback(m.scope, input(shop.id, { note: "  " }), tx));
+    expect((await rows(shop.id)).map((r) => r.note).sort()).toEqual([note, null].sort());
+  });
+
+  it("[P3-01] refuses a non-member, a member who left and another shop's member; nothing is stored", async () => {
+    const [shop, other] = await Promise.all([
+      makeShop({ status: "active" }),
+      makeShop({ status: "active" }),
+    ]);
+    const elsewhere = await member(other.id);
+    const left = await member(shop.id);
+    await db()
+      .update(memberships)
+      .set({ leftAt: new Date() })
+      .where(eq(memberships.id, left.membershipId));
+    for (const m of [elsewhere, left])
+      expect(
+        await code(() => transaction(m.scope, (tx) => sendFeedback(m.scope, input(shop.id), tx))),
+      ).toBe("FORBIDDEN");
+    expect(await rows(shop.id)).toHaveLength(0);
+  });
+
+  it("[P3-01] refuses a suspended shop and a receipt that isn't the member's", async () => {
+    const closed = await makeShop({ status: "suspended" });
+    const a = await member(closed.id);
+    expect(
+      await code(() => transaction(a.scope, (tx) => sendFeedback(a.scope, input(closed.id), tx))),
+    ).toBe("FORBIDDEN");
+    const shop = await makeShop({ status: "active" });
+    const b = await member(shop.id);
+    expect(
+      await code(() =>
+        transaction(b.scope, (tx) =>
+          sendFeedback(b.scope, input(shop.id, { receiptId: newId() }), tx),
+        ),
+      ),
+    ).toBe("FORBIDDEN");
+  });
+
+  it("[P3-01] a rating earns nothing: no ledger, claim or outbox row, for 1 star or 5", async () => {
+    const shop = await makeShop({ status: "active" });
+    const m = await member(shop.id);
+    const count = async () =>
+      Promise.all([db().$count(ledgerEntries), db().$count(offerClaims), db().$count(outbox)]);
+    const before = await count();
+    for (const stars of [1, 5])
+      await transaction(m.scope, (tx) => sendFeedback(m.scope, input(shop.id, { stars }), tx));
+    expect(await count()).toEqual(before);
+  });
+
+  it("[P3-01] no shop role can change or delete feedback", async () => {
+    const shop = await makeShop({ status: "active" });
+    const m = await member(shop.id);
+    await transaction(m.scope, (tx) => sendFeedback(m.scope, input(shop.id), tx));
+    const u = await makeUser();
+    await makeStaff(shop.id, u.id, "owner");
+    const owner = mintShopScope({ userId: u.id, shopId: shop.id, role: "owner" });
+    for (const q of [sql`UPDATE feedback SET stars = 5`, sql`DELETE FROM feedback`])
+      await expect(withScope(owner, (tx) => tx.execute(q))).rejects.toThrow();
+    expect(await rows(shop.id)).toHaveLength(1);
+  });
+});
