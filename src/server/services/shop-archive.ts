@@ -28,6 +28,8 @@ export function shopFilePrefixes(shopId: string): { private: string[]; public: s
       `receipt-photos/${shopId}/`,
       `incoming/${shopId}/`,
       `kits/${shopId}/`,
+      // Staff CSV exports (P2-03): the 24 h sweep reads rows, so a file whose row a cascade removed goes here.
+      `exports/${shopId}/`,
     ],
     public: [`public/shops/${shopId}/`],
   };

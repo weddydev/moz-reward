@@ -26,6 +26,7 @@ import {
   receipts,
   redemptionCodes,
   rewards,
+  savedOffers,
   sessions,
   shopStaff,
   staffInvites,
@@ -53,6 +54,7 @@ import {
   makeAdmin,
   makeCustomerProfile,
   makeMembership,
+  makeOffer,
   makeProgramme,
   makeShop,
   makeStaff,
@@ -168,6 +170,9 @@ async function everything() {
   ]);
   const member = await makeMembership(user.id, shop.id);
   const visit = await approvedVisit(member, { amountPence: 450, items: ["Latte"] });
+  // C-200: a bookmarked offer (P3-05's saved_offers): their own preference, deleted on erasure.
+  const savedOfferId = await makeOffer(shop.id, { title: "Two-for-one flat white" });
+  await db().insert(savedOffers).values({ userId: user.id, offerId: savedOfferId });
   await storeStubReceiptPdfs(shop.id);
 
   // A receipt photo (ready, attached) with its stored file.
@@ -397,6 +402,7 @@ async function everything() {
     uploadId,
     photoKey,
     inviteId,
+    savedOfferId,
   };
 }
 
@@ -511,6 +517,7 @@ describe("[P2-13] erasure: the one routine", () => {
       invites: 1,
       photos: 1,
       redactedJobs: 2,
+      savedOffers: 1,
     });
     // A retry (the job ran twice) changes nothing and still cleans files.
     expect(await runCustomerEraseJob({ requestId: first }, owner)).toEqual({
@@ -531,6 +538,13 @@ describe("[P2-13] erasure: the one routine", () => {
 
     // The scan: nothing left anywhere.
     expect(await piiHits(needles)).toEqual([]);
+    // C-200: their saved offers are gone; the shop's offer itself stays.
+    expect(await db().select().from(savedOffers).where(eq(savedOffers.userId, w.user.id))).toEqual(
+      [],
+    );
+    expect(
+      (await db().execute(sql`SELECT 1 FROM offers WHERE id = ${w.savedOfferId}::uuid`)).length,
+    ).toBe(1);
 
     // The account and profile: anonymised in place.
     const [u] = await db().select().from(users).where(eq(users.id, w.user.id));

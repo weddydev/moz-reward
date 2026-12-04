@@ -347,11 +347,15 @@ export async function takeDsarDownload(
   scope: CustomerScope | PublicScope,
   requestId: string,
   tokenHash: string | null,
+  tx?: Transaction,
 ): Promise<{ userId: string; fileKey: string; downloads: number } | null> {
-  const rows = await withScope(scope, (q) =>
-    q.execute<{ user_id: string; file_key: string; downloads: number }>(
-      sql`SELECT user_id, file_key, downloads FROM public.dsar_take_download(${requestId}::uuid, ${tokenHash})`,
-    ),
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ user_id: string; file_key: string; downloads: number }>(
+        sql`SELECT user_id, file_key, downloads FROM public.dsar_take_download(${requestId}::uuid, ${tokenHash})`,
+      ),
+    tx,
   );
   const row = [...rows][0];
   return row ? { userId: row.user_id, fileKey: row.file_key, downloads: row.downloads } : null;

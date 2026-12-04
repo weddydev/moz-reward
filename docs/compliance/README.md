@@ -30,7 +30,7 @@ These are the points where we chose a default and need a decision. Each links to
 5. **Children.** Customers may be 13–17 and we usually do not know which. What should marketing opt-in, shop segments and streaks look like for someone who has not confirmed they are 18 or over ([DPIA.md](DPIA.md) §5, risk C3)?
 6. **Retention gaps.** Eleven kinds of data have no period in the product rules; we propose one for each ([RETENTION_SCHEDULE.md](RETENTION_SCHEDULE.md) §2).
 7. **Receipts and tax.** Do shops need the purchase records for their own accounting, and for how long?
-8. **Fraud flags in a data request.** When may a fraud flag be withheld from the person it is about ([DSAR_AND_ERASURE.md](DSAR_AND_ERASURE.md) §3)?
+8. **Fraud flags in a data request.** When may a fraud flag be withheld from the person it is about ([DSAR_AND_ERASURE.md](DSAR_AND_ERASURE.md) §3)? The export also shows the reasons administrators gave for blocking the account, a fraud block's too (the block form tells the administrator so); should those reasons be withheld while a fraud matter is open?
 9. **Transfers.** Confirm the transfer basis for each United States provider from its signed agreement ([PROCESSOR_REGISTER.md](PROCESSOR_REGISTER.md)).
 10. **Registration and officer.** The client must pay the ICO data protection fee before launch. Is a data protection officer required, given regular monitoring of customers' visits across many shops?
 

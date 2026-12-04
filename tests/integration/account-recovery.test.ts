@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { POST as cancelLink } from "@/app/api/account/recovery/cancel/route";
 import { POST as confirmLink } from "@/app/api/account/recovery/confirm/route";
 import { cancelMyRecoveryAction } from "@/features/me/actions";
+import { maskEmail } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
 import { storeStepUpGrant } from "@/server/auth/step-up";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
@@ -38,6 +39,7 @@ import {
 } from "@/server/jobs/account-recovery-job";
 import { transaction, withScope } from "@/server/repos/_base";
 import { completeRecovery, listUserRecoveries } from "@/server/repos/account-recoveries";
+import { emailKey } from "@/server/security/email-key";
 import {
   approveAccountRecovery,
   cancelAccountRecovery,
@@ -234,6 +236,12 @@ describe("[P2-13] account recovery: two admins, the new address confirmed, a 72 
     const opener = await admin("support");
     const approver = await admin("owner");
     const { recoveryId, newEmail } = await openConfirmed(m, opener);
+
+    // [L6] The definer can't compute the key in SQL, so it trusts the service: both come from the new address.
+    expect(await row(recoveryId)).toMatchObject({
+      newEmailKey: emailKey(newEmail),
+      newEmailMasked: maskEmail(newEmail),
+    });
 
     // The confirm token is single use, and the row keeps only its hash.
     expect(await row(recoveryId)).toMatchObject({ status: "open", confirmTokenHash: null });

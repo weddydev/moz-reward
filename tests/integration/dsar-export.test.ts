@@ -773,6 +773,12 @@ describe("[P2-13] the download routes (POST, same origin, form body)", () => {
     expect(reason(await linkDownload(post("/api/data-export", { requestId, token })))).toBe(
       "expired",
     );
+    // [L9] counted only when the file was really read: the failed attempt used up none of the 5.
+    const [after] = await db()
+      .select({ n: dataRequests.downloadCount })
+      .from(dataRequests)
+      .where(eq(dataRequests.id, requestId));
+    expect(after?.n).toBe(0);
     const other = await linked();
     await db().transaction(async (tx) => {
       await tx.execute(sql`ALTER TABLE data_requests DISABLE TRIGGER data_requests_guard`);

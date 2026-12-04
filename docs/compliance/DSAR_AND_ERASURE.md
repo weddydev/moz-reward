@@ -70,6 +70,7 @@ Completed within **30 days** of the request. The person is signed out at once.
 | Marketplace listings and contact number | Removed |
 | Private feedback | Text redacted; rating and date kept for the shop's averages |
 | Shop notes about the person | Removed |
+| Saved offers | Removed |
 | Ledger entries | Kept unchanged. They hold membership IDs only, so they are no longer linked to a person |
 | Audit log | Kept unchanged, for the same reason, until its 2-year period ends |
 | Shop invoices and payment records | Not customer data; kept 6 years |
