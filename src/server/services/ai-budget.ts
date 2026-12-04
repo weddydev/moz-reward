@@ -59,8 +59,10 @@ if ARGV[4] ~= '' then redis.call('INCRBY', KEYS[2], tonumber(ARGV[4]) - tonumber
 return 1
 `;
 
+export const AI_HELP_OFF = "AI help is off right now. You can type your own.";
+
 const REFUSALS = {
-  cap: ["UNAVAILABLE", "AI help is off right now. You can type your own."],
+  cap: ["UNAVAILABLE", AI_HELP_OFF],
   running: ["RATE_LIMITED", "Your last draft is still being written. Please wait a moment."],
   busy: ["UNAVAILABLE", "AI help is busy right now. You can type your own."],
   used: ["RATE_LIMITED", "You've used AI help 5 times today. You can type your own."],
@@ -96,7 +98,7 @@ async function reserve(
     )) as typeof answer;
   } catch (err) {
     log().error({ err }, "AI budget unavailable: call refused");
-    throw new AppError("UNAVAILABLE", REFUSALS.cap[1]);
+    throw new AppError("UNAVAILABLE", AI_HELP_OFF);
   }
   return answer === "reserved" ? r : answer;
 }

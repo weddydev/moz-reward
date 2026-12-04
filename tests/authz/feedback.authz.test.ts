@@ -1,12 +1,26 @@
 import { eq } from "drizzle-orm";
-import { expect, it } from "vitest";
-import { sendFeedbackAction } from "@/features/reviews/actions";
+import { beforeAll, expect, it, vi } from "vitest";
+import { draftReviewAction, sendFeedbackAction } from "@/features/reviews/actions";
 import { newId } from "@/lib/id";
 import { currentPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
-import { feedback, memberships } from "@/server/db/schema";
-import { makeMembership, makeUser } from "@/server/testing/factories";
+import {
+  contentSettings,
+  customerProfiles,
+  featureFlags,
+  feedback,
+  memberships,
+} from "@/server/db/schema";
+import type * as EnvModule from "@/server/env";
+import { env } from "@/server/env";
+import { limiterRedis } from "@/server/security/rate-limit";
+import { makeCustomerProfile, makeMembership, makeUser } from "@/server/testing/factories";
 import { authzMatrix, type Role, world } from "./harness";
+
+vi.mock("@/server/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof EnvModule>();
+  return { ...actual, env: () => ({ ...actual.env(), AI_API_KEY: "fake" }) };
+});
 
 /** P3-01. Any signed-in account sends feedback on its own current membership only. */
 const SIGNED_IN: Role[] = [
@@ -44,6 +58,42 @@ authzMatrix("sendFeedbackAction", {
         .onConflictDoNothing();
     return sendFeedbackAction(body(w.shopA.id));
   },
+});
+
+/** P3-02. The same accounts get AI help, once the profile says 18+. */
+beforeAll(async () => {
+  await db().insert(featureFlags).values({ key: "ai_review_help", enabled: true, description: "" });
+  await db()
+    .insert(contentSettings)
+    .values({ key: "ai_daily_cap_pence", value: 200, description: "" });
+  // An earlier test file may have reached the cap today.
+  const old = await limiterRedis().keys(`${env().REDIS_KEY_PREFIX}ai:*`);
+  if (old.length > 0) await limiterRedis().del(...old);
+});
+const draft = (shopId: string) =>
+  draftReviewAction({ shopId, stars: 1, chips: ["long-wait"], note: "" });
+
+authzMatrix("draftReviewAction", {
+  allow: SIGNED_IN,
+  run: async (w) => {
+    const caller = await currentPrincipal();
+    if (caller) {
+      const adult = { isAdultConfirmed: true, adultConfirmedAt: new Date() };
+      const { userId } = caller;
+      const has = await db().$count(customerProfiles, eq(customerProfiles.userId, userId));
+      if (!has) await makeCustomerProfile(userId, adult);
+      await db().insert(memberships).values({ userId, shopId: w.shopA.id }).onConflictDoNothing();
+    }
+    return draft(w.shopA.id);
+  },
+});
+
+it("[P3-02] AI help: another shop's member is refused", async () => {
+  const w = await world();
+  expect(await runAsPrincipal(w.principals.customer, () => draft(w.shopB.id))).toMatchObject({
+    ok: false,
+    error: { code: "FORBIDDEN" },
+  });
 });
 
 it("[P3-01] another shop's member is refused, and a member can't be named in the input", async () => {

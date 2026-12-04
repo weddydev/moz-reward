@@ -23,11 +23,11 @@ DECISIONS. Nobody creates the Gemini key (H-09) before that, and without a key t
 No `transaction`, no `audit` `[4]`. Steps in order; each refusal happens before the provider is called.
 1. Template: session, strict zod, `requireCustomer`, 20 per hour per user, fails closed. Input: `shopId`, `stars` 1–5,
    chip **ids** from the list, `note` ≤ 500 `[8]`.
-2. No chip and a blank note → VALIDATION `[5]`.
+2. (Merged into step 5.)
 3. Flag off or no key → "AI help is off right now" `[2]`.
 4. One short scoped read, no lock `[4]`: current membership, shop status, profile name, `is_adult_confirmed` with
    `adult_confirmed_at`, and the cap. Not a member, shop away, or not 18+ → FORBIDDEN `[1]`.
-5. Redact the note `[6]`. Nothing left and no chip → VALIDATION.
+5. Redact the note `[6]`. Nothing left (a blank note included) and no chip → VALIDATION `[5]`.
 6. Reserve in Redis (§3) `[3] [4] [11]`.
 7. Call the provider, 8 s, once `[3] [9]`. No database connection is held.
 8. Settle the reservation, filter the draft `[8]`, return it. An error, timeout, blocked or empty answer gives the same
