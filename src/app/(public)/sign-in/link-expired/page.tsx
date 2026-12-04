@@ -6,13 +6,26 @@ export const metadata: Metadata = { title: "Link expired" };
 
 /**
  * Where a used, expired or invalid sign-in link lands (P0-06). Better Auth adds `?error=<code>`. The copy
- * never says whether an account exists.
+ * never says whether an account exists. `BLOCKED` (P2-13 plan §3) comes only after the link was really used, so
+ * only the inbox's owner learns their account is blocked.
  */
 export default async function LinkExpiredPage({
   searchParams,
 }: PageProps<"/sign-in/link-expired">): Promise<React.JSX.Element> {
   const error = (await searchParams).error;
   const staffOnly = error === "FORBIDDEN";
+  if (error === "BLOCKED") {
+    return (
+      <AuthCard
+        title="This account is blocked"
+        subtitle="You can't sign in at the moment. Contact Moz Rewards support for help."
+      >
+        <Link href="/" className={primaryButtonClass}>
+          Back to home
+        </Link>
+      </AuthCard>
+    );
+  }
   return (
     <AuthCard
       title={staffOnly ? "Use your staff sign-in" : "This link has expired"}

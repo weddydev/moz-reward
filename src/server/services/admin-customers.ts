@@ -6,6 +6,7 @@ import type { AdminRole } from "@/server/authz/policies";
 import type { AdminScope } from "@/server/authz/scope";
 import { AppError } from "@/server/errors";
 import { adminRead, transaction } from "@/server/repos/_base";
+import { listUserRecoveries, type RecoveryView } from "@/server/repos/account-recoveries";
 import {
   type AdminCustomerAuditRow,
   type AdminCustomerBlock,
@@ -15,6 +16,7 @@ import {
   type AdminCustomerMatch,
   type AdminCustomerMembership,
   blockUser,
+  hasCustomerFilter,
   listAdminCustomerAudit,
   listAdminCustomerBlocks,
   listAdminCustomerMemberships,
@@ -22,6 +24,7 @@ import {
   searchAdminCustomers,
   unblockUser,
 } from "@/server/repos/admin-customers";
+import { type DataRequestView, listUserDataRequests } from "@/server/repos/data-requests";
 import { openField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
 import { limitOrThrow } from "@/server/security/rate-limit";
@@ -185,7 +188,7 @@ export async function searchCustomers(
 ): Promise<CustomerSearchResult> {
   requireRole(scope, CUSTOMER_ACTORS);
   const { kind, match } = toMatch(req.q);
-  const hasFilter = Boolean(req.filters.blocked || req.filters.erased);
+  const hasFilter = hasCustomerFilter(req.filters);
   if (kind === "invalid" || (kind === "filters" && !hasFilter))
     return { kind, items: [], next: null };
   try {
@@ -245,10 +248,22 @@ export type AdminCustomerDetail = {
   maskedPhone: string | null;
   birthdayMonth: number | null;
   createdAt: Date;
+  lastSignInAt: Date | null;
+  /** Flagged after 24 months without a sign-in: listed for review, never erased automatically (DECISIONS 3 Dec). */
+  inactiveSince: Date | null;
+  /** An export or deletion request is still pending: a deletion one makes the state "erasure pending". */
+  erasurePending: boolean;
   memberships: AdminCustomerMembership[];
   blocks: AdminCustomerBlock[];
+  /** Export and deletion requests, newest first (the last 20). */
+  requests: DataRequestView[];
+  /** Recovery requests, newest first (the last 20; the new address only ever masked). */
+  recoveries: RecoveryView[];
   history: AdminCustomerAuditRow[];
 };
+
+/** How many requests and recoveries the customer page lists. */
+export const CUSTOMER_DETAIL_ROWS = 20;
 
 /** A sealed phone as the admin sees it: masked; a value that won't open shows as unavailable, never an error. */
 function maskedPhoneOf(
@@ -280,6 +295,8 @@ export async function readAdminCustomerDetail(
       const memberships = await listAdminCustomerMemberships(scope, tx, userId);
       const blocks = await listAdminCustomerBlocks(scope, tx, userId);
       const history = await listAdminCustomerAudit(scope, tx, userId);
+      const requests = await listUserDataRequests(scope, userId, CUSTOMER_DETAIL_ROWS, tx);
+      const recoveries = await listUserRecoveries(scope, userId, CUSTOMER_DETAIL_ROWS, tx);
       const erased = account.erasedAt !== null;
       const p = account.profile;
       return {
@@ -293,8 +310,14 @@ export async function readAdminCustomerDetail(
         maskedPhone: erased ? null : maskedPhoneOf(account.userId, p?.phone ?? null),
         birthdayMonth: erased ? null : (p?.birthdayMonth ?? null),
         createdAt: account.createdAt,
+        lastSignInAt: account.lastSignInAt,
+        inactiveSince: erased ? null : account.inactiveFlaggedAt,
+        erasurePending:
+          !erased && requests.some((r) => r.kind === "deletion" && r.status === "pending"),
         memberships,
         blocks: erased ? blocks.map((b) => ({ ...b, reason: null, unblockReason: null })) : blocks,
+        requests,
+        recoveries,
         history,
       };
     },

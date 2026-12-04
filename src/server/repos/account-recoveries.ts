@@ -183,14 +183,18 @@ export async function listUserRecoveries(
   scope: AdminScope | CustomerScope,
   userId: string,
   limit = 20,
+  tx?: Transaction,
 ): Promise<RecoveryView[]> {
-  return withScope(scope, (q) =>
-    q
-      .select(viewColumns)
-      .from(accountRecoveries)
-      .where(eq(accountRecoveries.userId, userId))
-      .orderBy(desc(accountRecoveries.openedAt))
-      .limit(limit),
+  return withScope(
+    scope,
+    (q) =>
+      q
+        .select(viewColumns)
+        .from(accountRecoveries)
+        .where(eq(accountRecoveries.userId, userId))
+        .orderBy(desc(accountRecoveries.openedAt))
+        .limit(limit),
+    tx,
   );
 }
 

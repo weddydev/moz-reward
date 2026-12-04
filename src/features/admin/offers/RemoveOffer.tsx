@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
 import { removeOfferAction } from "./actions";
-import { problemOf, ReasonDialog } from "../shops/ShopActions";
+import { problemOf, ReasonDialog } from "../ReasonDialog";
 
 /** Removes a misleading offer with a reason (P3-06, PRODUCT §16). */
 export function RemoveOffer({
