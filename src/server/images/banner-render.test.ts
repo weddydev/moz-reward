@@ -161,4 +161,10 @@ describe("[P3-04] banner render (worker): size, safe area, preview parity, contr
       renderBannerPngs({ renders: [{ kind: "art", template: "neon" as BannerTemplateId }] }),
     ).rejects.toBeInstanceOf(BannerRenderFailed);
   }, 30_000);
+
+  it("[P3-04] a failed render says why: the child's last error lines are in the message", async () => {
+    await expect(
+      renderBannerPngs({ renders: [{ kind: "art", template: "neon" as BannerTemplateId }] }),
+    ).rejects.toThrow(/^banner render exit: .*invalid render input/s);
+  }, 30_000);
 });

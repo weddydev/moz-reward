@@ -7,15 +7,20 @@ import type { RenderInput } from "./banner-child";
 /**
  * Starts the banner renderer (`banner-child.ts`) in its own process and reads its PNGs (P3-04 step C). Limits:
  * a hard time limit (killed past it), a small V8 heap, and at most 8 MB per PNG (the upload cap the pipeline
- * enforces again). Every failure is a `BannerRenderFailed`: the job retries it.
+ * enforces again). Native (libvips) memory is bounded by the fixed 1600 × 900 output and the worker container's
+ * `mem_limit`. Every failure is a `BannerRenderFailed` carrying the child's last error lines: the job retries it.
  */
 
 export const BANNER_RENDER_TIMEOUT_MS = 30_000;
 const HEAP_MB = 128;
+const STDERR_TAIL = 2_000;
 
 export class BannerRenderFailed extends Error {
-  constructor(override readonly cause: "timeout" | "exit" | "output") {
-    super(`banner render ${cause}`);
+  constructor(
+    override readonly cause: "timeout" | "exit" | "output",
+    detail = "",
+  ) {
+    super(`banner render ${cause}${detail ? `: ${detail}` : ""}`);
     this.name = "BannerRenderFailed";
   }
 }
@@ -62,11 +67,12 @@ export function renderBannerPngs(
   const cap = input.renders.length * (MAX_UPLOAD_BYTES + 4);
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [`--max-old-space-size=${String(HEAP_MB)}`, ...entry()], {
-      stdio: ["pipe", "pipe", "ignore"],
+      stdio: ["pipe", "pipe", "pipe"],
       env: { PATH: process.env.PATH ?? "", NODE_ENV: process.env.NODE_ENV },
     });
     const chunks: Buffer[] = [];
     let size = 0;
+    let stderr = "";
     let settled = false;
     const finish = (fn: () => void): void => {
       if (settled) return;
@@ -77,7 +83,7 @@ export function renderBannerPngs(
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
       finish(() => {
-        reject(new BannerRenderFailed("timeout"));
+        reject(new BannerRenderFailed("timeout", stderr.trim()));
       });
     }, timeoutMs);
     child.stdout.on("data", (chunk: Buffer) => {
@@ -91,6 +97,9 @@ export function renderBannerPngs(
       }
       chunks.push(chunk);
     });
+    child.stderr.setEncoding("utf8").on("data", (text: string) => {
+      stderr = (stderr + text).slice(-STDERR_TAIL);
+    });
     child.on("error", () => {
       finish(() => {
         reject(new BannerRenderFailed("exit"));
@@ -99,7 +108,7 @@ export function renderBannerPngs(
     child.on("close", (code) => {
       finish(() => {
         if (code !== 0) {
-          reject(new BannerRenderFailed("exit"));
+          reject(new BannerRenderFailed("exit", stderr.trim()));
           return;
         }
         try {
