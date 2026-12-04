@@ -312,3 +312,50 @@ export async function removeOfferRow(
   );
   return row ?? null;
 }
+
+export type LiveOfferRow = {
+  id: string;
+  title: string;
+  description: string;
+  shopName: string;
+  shopCode: string;
+  audience: StoredOfferAudience;
+  endsAt: Date;
+};
+
+/** Published offers that haven't ended, newest first, for the admins who may remove them (RLS `offers_admin_read`). */
+export async function listLiveOffers(
+  scope: AdminScope,
+  tx: Transaction,
+  input: { pattern: string | null; limit: number },
+): Promise<LiveOfferRow[]> {
+  // admin-scope: every shop's live offers, inside the caller's audited adminRead
+  return withScope(
+    scope,
+    (q) =>
+      q
+        .select({
+          id: offers.id,
+          title: offers.title,
+          description: offers.description,
+          shopName,
+          shopCode: shops.shopCode,
+          audience: sql<StoredOfferAudience>`${offers.audience}`,
+          endsAt: sql<Date>`${offers.endsAt}`.mapWith(offers.endsAt),
+        })
+        .from(offers)
+        .innerJoin(shops, eq(shops.id, offers.shopId))
+        .where(
+          and(
+            eq(offers.status, "live"),
+            gt(offers.endsAt, sql`now()`),
+            input.pattern
+              ? sql`(${offers.title} ILIKE ${input.pattern} OR ${shopName} ILIKE ${input.pattern} OR ${shops.shopCode} ILIKE ${input.pattern})`
+              : undefined,
+          ),
+        )
+        .orderBy(desc(offers.startsAt), desc(offers.id))
+        .limit(input.limit),
+    tx,
+  );
+}

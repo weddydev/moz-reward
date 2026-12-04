@@ -6,7 +6,7 @@ import { LONDON_TZ, londonMonthStart } from "@/lib/time";
 import type { ShopReadScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { type Executor, transaction, withScope } from "./_base";
-import { ISSUED_TYPES } from "./dashboard";
+import { ISSUED_TYPES, readClaimDays } from "./dashboard";
 
 /**
  * The shop Analytics page's reads (P2-07, PRODUCT §14). Every statement filters `shop_id = scope.shopId` and RLS
@@ -106,6 +106,7 @@ export async function readAnalytics(scope: ShopReadScope, range: Range): Promise
     const ledger = await ledgerDaily(tx, scope, range);
     const repeat = await repeatVisitors(tx, range);
     const members = await memberCounts(tx, scope, range);
+    const claims = await readClaimDays(scope, range, tx);
 
     const daily = new Map<string, DailyCounts>();
     const at = (day: string): DailyCounts => {
@@ -124,6 +125,7 @@ export async function readAnalytics(scope: ShopReadScope, range: Range): Promise
       if (r.day === null) period = { visitors: r.visitors, returning: r.returning };
       else Object.assign(at(r.day), { visitors: r.visitors, returning: r.returning });
     }
+    for (const r of claims) at(r.date).claims = r.claims;
     let membersAtStart = 0;
     for (const r of members) {
       if (r.kind === "start") membersAtStart = r.n;

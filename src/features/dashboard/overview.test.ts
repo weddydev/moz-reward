@@ -6,10 +6,10 @@ const NOW = new Date("2026-11-28T12:00:00Z"); // Saturday; the week began Monday
 const days = londonDays(NOW);
 
 const totals = new Map([
-  ["2026-11-22", { visits: 3, gold: 300, joins: 4 }], // Sunday of last week
-  ["2026-11-23", { visits: 5, gold: 500, joins: 1 }],
-  ["2026-11-27", { visits: 34, gold: 2_850, joins: 2 }],
-  ["2026-11-28", { visits: 42, gold: 3_360, joins: 3 }],
+  ["2026-11-22", { visits: 3, gold: 300, joins: 4, claims: 1 }], // Sunday of last week
+  ["2026-11-23", { visits: 5, gold: 500, joins: 1, claims: 0 }],
+  ["2026-11-27", { visits: 34, gold: 2_850, joins: 2, claims: 2 }],
+  ["2026-11-28", { visits: 42, gold: 3_360, joins: 3, claims: 4 }],
 ]);
 
 describe("[P2-01] overviewView", () => {
@@ -30,8 +30,9 @@ describe("[P2-01] overviewView", () => {
     expect(joins?.series).toEqual([4, 1, 0, 0, 0, 2, 3]);
     expect(joins?.change).toBeUndefined();
     // Offers arrive in P3: zero, flat.
-    expect(claims).toMatchObject({ label: "Offers claimed today", value: "0" });
-    expect(claims?.series).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    expect(claims).toMatchObject({ label: "Offers claimed today", value: "4" });
+    expect(claims?.change?.text).toBe("+100% vs yesterday");
+    expect(claims?.series).toEqual([1, 0, 0, 0, 0, 2, 4]);
   });
 
   it("[P2-01] gives the weekly chart one bar per day, labelled by weekday, today last", () => {
@@ -66,8 +67,8 @@ describe("[P2-01] overviewView", () => {
     const down = overviewView({
       days,
       totals: new Map([
-        ["2026-11-27", { visits: 40, gold: 100, joins: 0 }],
-        ["2026-11-28", { visits: 30, gold: 100, joins: 0 }],
+        ["2026-11-27", { visits: 40, gold: 100, joins: 0, claims: 0 }],
+        ["2026-11-28", { visits: 30, gold: 100, joins: 0, claims: 0 }],
       ]),
       now: NOW,
     });
@@ -78,7 +79,7 @@ describe("[P2-01] overviewView", () => {
   it("[P2-01] shows a reversal-heavy day's net gold as it is", () => {
     const view = overviewView({
       days,
-      totals: new Map([["2026-11-28", { visits: 0, gold: -120, joins: 0 }]]),
+      totals: new Map([["2026-11-28", { visits: 0, gold: -120, joins: 0, claims: 0 }]]),
       now: NOW,
     });
     expect(view.kpis[1]?.value).toBe("−120");

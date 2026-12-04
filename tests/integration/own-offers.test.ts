@@ -1,9 +1,12 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { mintCustomerScope } from "@/server/authz/scope";
+import { analyticsWindow } from "@/lib/dashboard/analytics";
+import { mintCustomerScope, mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { offers, privateOffers, savedOffers, shops } from "@/server/db/schema";
+import { offerClaims, offers, privateOffers, savedOffers, shops } from "@/server/db/schema";
 import { transaction } from "@/server/repos/_base";
+import { readDailyTotals } from "@/server/repos/dashboard";
+import { loadAnalytics } from "@/server/services/analytics";
 import { leaveShop } from "@/server/services/membership";
 import { claimOffer } from "@/server/services/offer-claims";
 import { loadClaimPanel, loadMyOffers } from "@/server/services/own-offers";
@@ -12,6 +15,7 @@ import {
   makeMembership,
   makeOffer,
   makeShop,
+  makeStaff,
   makeUser,
 } from "@/server/testing/factories";
 
@@ -114,5 +118,31 @@ describe("[P3-06] Saved offers page", () => {
     await m.claim(offerId);
     expect(await waiting(m)).toEqual([]);
     expect((await loadMyOffers(m.scope)).claims.map((c) => c.state)).toEqual(["ready"]);
+  });
+});
+
+describe("[P3-06] claims made, for the shop", () => {
+  it("[P3-06] the Overview and Analytics count each UK day's claims, never another shop's", async () => {
+    const shop = await makeShop({ status: "active" });
+    const other = await makeShop({ status: "active" });
+    const [offerId, otherOffer] = [await makeOffer(shop.id), await makeOffer(other.id)];
+    const now = new Date();
+    for (const days of [0, 0, 1]) {
+      const { claimId } = await (await customer(shop.id)).claim(offerId);
+      await db()
+        .update(offerClaims)
+        .set({ createdAt: new Date(now.getTime() - days * 86_400_000) })
+        .where(eq(offerClaims.id, claimId));
+    }
+    await (await customer(other.id)).claim(otherOffer);
+    const owner = await makeUser();
+    await makeStaff(shop.id, owner.id, "owner");
+    const scope = mintShopScope({ userId: owner.id, shopId: shop.id, role: "owner" });
+    const { from, to } = analyticsWindow(now, 7);
+    const totals = await readDailyTotals(scope, { from, to });
+    expect([...totals.values()].map((t) => t.claims).sort()).toEqual([1, 2]);
+    const report = await loadAnalytics(scope, 7, now);
+    expect(report.days.slice(-2).map((d) => d.claims)).toEqual([1, 2]);
+    expect(report.summary.claims).toBe(3);
   });
 });

@@ -25,6 +25,8 @@ export type StoredOfferAudience = (typeof STORED_OFFER_AUDIENCES)[number];
  */
 export const OFFER_SEGMENTS = ["lapsed", "close", "top", "new"] as const;
 export type OfferSegment = (typeof OFFER_SEGMENTS)[number];
+export const isOfferSegment = (v: string): v is OfferSegment =>
+  (OFFER_SEGMENTS as readonly string[]).includes(v);
 
 /** Field limits (the `offers_*` CHECKs say the same; lengths are code points, like Postgres `char_length`). */
 export const OFFER_LIMITS = {

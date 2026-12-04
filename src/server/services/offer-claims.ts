@@ -8,7 +8,7 @@ import { PG, pgError } from "@/server/db/pg-error";
 import { AppError } from "@/server/errors";
 import { notify } from "@/server/notifications/notify";
 import { publishRealtime } from "@/server/realtime/publish";
-import { transaction } from "@/server/repos/_base";
+import { adminRead, transaction } from "@/server/repos/_base";
 import { activeOwnerIds } from "@/server/repos/admin-shops";
 import { lockOwnCurrentMembership } from "@/server/repos/memberships";
 import {
@@ -17,6 +17,8 @@ import {
   countLiveClaimCodes,
   insertOwnClaim,
   insertOwnClaimCode,
+  listLiveOffers,
+  type LiveOfferRow,
   lockClaimCode,
   lockClaimOffer,
   readClaimableOffer,
@@ -32,6 +34,7 @@ import {
   normaliseRedeemCode,
 } from "@/server/security/redeem-code";
 import { audit } from "@/server/services/audit";
+import { escapeLike } from "@/server/services/customer-search";
 import { assertPlanAllows } from "@/server/services/plan-guard";
 import { guardedConfirm } from "@/server/services/redeem-attempts";
 
@@ -267,6 +270,23 @@ async function confirmInTransaction(
   return { claimId: locked.claimId, title: offer.title };
 }
 
+/** Live offers shown at once on the moderation page. */
+const LIVE_MAX = 50;
+
+/** Running and scheduled offers for an admin who may remove them, newest first; `search`: title, shop name or code. */
+export async function readRemovableOffers(
+  scope: AdminScope,
+  search: string | null,
+): Promise<LiveOfferRow[]> {
+  if (!OFFER_REMOVERS.includes(scope.role)) throw new AppError("FORBIDDEN");
+  return adminRead(scope, { entity: "offer", reason: "offers.live" }, (tx) =>
+    listLiveOffers(scope, tx, {
+      pattern: search ? `%${escapeLike(search)}%` : null,
+      limit: LIVE_MAX,
+    }),
+  );
+}
+
 /**
  * An admin owner or moderator removes a misleading offer (PRODUCT §16). Its claims stop at once (the confirm reads the
  * offer); the shop's owners get a notice with ids only, and the reason stays on the offer. The caller refreshes the
@@ -296,7 +316,7 @@ export async function removeOffer(
     action: "offer.removed",
     entity: "offer",
     entityId: input.offerId,
-    meta: { shopId: offer.shopId, reason },
+    meta: { shopId: offer.shopId },
     ip: input.ip,
   });
   return { removed: true };

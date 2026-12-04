@@ -206,7 +206,7 @@ export default async function ShopAnalyticsPage({
             icon={TicketPercent}
             title="Offer claims"
             text="Claims of your offers and Daily Drops."
-            empty="Offers are coming soon: claims will show here."
+            empty="No offers claimed in this period."
           >
             <DayBars
               points={view.claims.points}

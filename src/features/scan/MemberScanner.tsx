@@ -13,6 +13,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { SidePanel } from "@/components/ui/SidePanel";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { ConfirmCodeForm } from "@/features/rewards/ConfirmCodeForm";
 import { newId } from "@/lib/id";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { useOnline } from "@/lib/use-online";
@@ -454,6 +455,12 @@ export function MemberScanner({
               router.push(`/dashboard/requests?approve=${requestId}`);
             }}
           />
+        ) : null}
+        {member ? (
+          <section className="mt-6 flex flex-col gap-3" data-testid="scanner-offer">
+            <h3 className="text-h3">Using an offer?</h3>
+            <ConfirmCodeForm shopId={shopId} kind="offer" memberId={member.memberId} />
+          </section>
         ) : null}
       </Overlay>
     </div>

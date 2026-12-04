@@ -29,6 +29,7 @@ import {
   CLAIM_MESSAGES,
   claimOffer,
   confirmClaim,
+  readRemovableOffers,
   removeOffer,
   showClaimCode,
 } from "@/server/services/offer-claims";
@@ -427,6 +428,8 @@ describe("[P3-06] admin removal", () => {
       const shop = await makeShop({ status: "active" });
       const [owner, scope] = await Promise.all([team(shop.id, "owner"), admin(role)]);
       const offerId = await makeOffer(shop.id);
+      const listed = async () => (await readRemovableOffers(scope, shop.shopCode)).map((o) => o.id);
+      expect(await listed()).toEqual([offerId]);
       const remove = (r = reason) =>
         transaction(scope, (tx) => removeOffer(scope, { offerId, reason: r, ip: "local" }, tx));
       expect((await appError(() => remove("too short"))).code).toBe("VALIDATION");
@@ -445,6 +448,8 @@ describe("[P3-06] admin removal", () => {
         .from(auditLogs)
         .where(and(eq(auditLogs.entityId, offerId), eq(auditLogs.action, "offer.removed")));
       expect(log).toHaveLength(1);
+      expect(JSON.stringify(log[0]?.meta)).not.toContain(reason);
+      expect(await listed()).toEqual([]);
       expect((await appError(() => remove())).code).toBe("NOT_FOUND");
     },
   );
@@ -456,5 +461,6 @@ describe("[P3-06] admin removal", () => {
       transaction(scope, (tx) => removeOffer(scope, { offerId, reason, ip: "local" }, tx)),
     );
     expect(err.code).toBe("FORBIDDEN");
+    expect((await appError(() => readRemovableOffers(scope, null))).code).toBe("FORBIDDEN");
   });
 });

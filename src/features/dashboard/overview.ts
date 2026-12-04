@@ -66,7 +66,7 @@ export function overviewView(input: {
   const visits = pick("visits");
   const gold = pick("gold");
   const joins = pick("joins");
-  const claims = days.map(() => 0); // offers arrive in P3
+  const claims = pick("claims");
   const today = (s: readonly number[]): string => fmt(s.at(-1) ?? 0);
   const monday = weekStartDate(input.now);
 
@@ -92,7 +92,13 @@ export function overviewView(input: {
         value: fmt(sumSince(days, joins, monday)),
         series: joins,
       },
-      { key: "claims", label: "Offers claimed today", value: "0", series: claims },
+      {
+        key: "claims",
+        label: "Offers claimed today",
+        value: today(claims),
+        series: claims,
+        change: vsYesterday(claims),
+      },
     ],
     chart: days.map((d, i) => {
       const at = new Date(`${d.date}T12:00:00Z`);
