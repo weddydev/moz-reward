@@ -1,6 +1,6 @@
 # P3-06 plan: Claims, saved offers, reminders, private offers, admin removal
 
-_Written 4 Dec 2026 (step A). Brief: `docs/phases/P3.md` P3-06 (+ C-139, C-71, C-201). Builds on P1-16 (redeem codes), P3-04 (offers), P3-05 (feed). Security-relevant: design check before step B._
+_Written 4 Dec 2026 (step A). Brief: `docs/phases/P3.md` P3-06 (+ C-139, C-71, C-201). Builds on P1-16 (redeem codes), P3-04 (offers), P3-05 (feed). Security-relevant: design check 4 Dec, OK with changes (3 HIGH, 10 MEDIUM, LOWs), all taken below._
 
 ## 1. Decisions to check
 - **A claim needs a current membership of the shop.** The team can only identify its own members (0032), leaving voids codes (C-71), and every consent rule hangs on the membership. A signed-in non-member sees "Join <shop> to claim" (the existing join sheet).
@@ -10,22 +10,28 @@ _Written 4 Dec 2026 (step A). Brief: `docs/phases/P3.md` P3-06 (+ C-139, C-71, C
 
 ## 2. Guessing claim codes (SECURITY §6; the open question from the P3 brief)
 P1-16's guard charges each attempt `max(L, 1) + 1` against 700 a day per shop, L = live codes the attempt could hit. 200 claim codes living 30 days would cost 201 an attempt: three typos would pause the shop.
-- **A claim confirm names the member first** (member ID from the claim card, or the scanned member QR), then the code. It can only match that member's live claim codes in this shop, so L = that member's live claim codes.
+- **A claim confirm names the member first** (member ID from the claim card, or the scanned member QR), then the code. It can only match that member's live claim codes in this shop, so L = that member's live claim codes. Count and confirm share one predicate (code live, offer live, now < the offer's `ends_at`), so an extended offer's codes keep counting.
+- **At most 10 live claim codes per member per shop** (a typo then costs at most 11 of 700); the next claim is refused until one is used or ends.
 - **A redeem confirm matches reward codes only**, and its L counts reward codes only. The two lookups can't reach each other's codes: separate HMAC input (`claim|shop|membership|code`) and separate predicates.
 - **One shared budget** (same Redis keys): the summed weight over redeem and claim attempts stays ≤ 700 in 24 h, so P(any live code guessed) ≤ 700 / 30^6 < 1 in 1,000,000. Team-member lock and one-third share unchanged.
 - Unknown member, former member, other shop's member, wrong code: one answer ("Code not recognised"), all charged (L = 0 costs 2). Only a committed confirm gives its attempt back.
 - Redis down: claim issue and confirm answer 503 + `Retry-After`.
-- Test: 200 live claim codes from 200 members; 20 wrong codes by several team members, then a correct confirm succeeds. A second test asserts the bound for redeem and claim attempts mixed.
+- Test: 200 live claim codes from 200 members; 20 wrong codes by several team members, then a correct confirm succeeds. A second test asserts the bound for redeem and claim attempts mixed, also after an offer's end is extended.
 
 ## 3. Schema (step B; next free migration number, renumber after a rebase)
 - **`offer_claims`**: id, offer_id, shop_id, membership_id, seq (1..n), source (`feed` | `private`), created_at, confirmed_at, confirmed_by. Unique (offer_id, membership_id, seq). Composite keys pin the offer and the membership to the same shop.
-- **Claim guard (BEFORE INSERT, definer as `moz_rls`)**: locks the offer row, then checks: live, started, not ended (`clock_timestamp()`), shop state allows claims, caller's own current membership, audience (exact segment, recipient for private), 18+ confirmed, existing claims < `claims_per_customer`. Sets `seq`, adds 1 to `claimed_count`. The existing `offers_stock` CHECK is the last wall for stock.
+- **Claim guard (BEFORE INSERT, definer as `moz_rls`, no role exemption: `current_user` is never `moz_app` inside it)**: locks the offer row, then checks: live, started, not ended (`clock_timestamp()`), shop state allows claims, caller's own current membership, audience (exact segment, recipient for private), 18+ confirmed, existing claims < `claims_per_customer`. Sets `seq`. An AFTER INSERT trigger adds 1 to `claimed_count`, so a conflicting insert never burns stock (`moz_rls` may update that column only). The existing `offers_stock` CHECK is the last wall for stock.
 - **`redemption_codes`**: `reward_id` becomes nullable; new `offer_claim_id`; CHECK exactly one is set. The 15-minute window CHECK applies to reward codes; a claim code's `expires_at` is the offer's end when issued. The one-live-code-per-member index becomes reward codes only; one live code per claim is a new unique index. The codes guard gets a claim branch for insert, void and confirm; the reward branch stays word for word.
-- **Expiry comes from the offer, not the code.** Confirm reads `offers` (locked `FOR SHARE`): now < `ends_at` and status `live`. An edited end date moves with it; End early and removal take effect at once.
-- **`offer_audience` gains `private`** (compared as `::text` in DDL, KI-201). `offers_published_complete` lets a private offer go without a banner. Customer read policies show a private offer to its recipients only; visitors never.
-- **`private_offers`**: (offer_id, membership_id) PK, status `sent` → `accepted` | `skipped` (final), decided_at, created_at. The customer reads and decides their own; the shop's offer managers insert and read theirs.
+- **One confirm per claim:** partial unique index on `offer_claim_id` where `confirmed`; a new code needs `confirmed_at IS NULL`; `confirmed_at` goes null → now() once, only beside this user's confirm in the same transaction.
+- **Ledger guard:** a `redeem` row is also refused when the code has no `reward_id` (NULL would compare equal).
+- **Redeem voids reward codes only**; leaving voids every live code. The claim branch uses the `offer-claim` states, never `shop_redeemable` (that allows closed shops).
+- **Lock order everywhere: membership → code → offer.** Claim, Accept and Show code start with `lockOwnCurrentMembership`; removal never touches codes.
+- **Expiry comes from the offer, not the code.** Confirm locks and reads the offer through a narrow definer (own shop only; staff can't row-lock `offers` under RLS): now < `ends_at` and status `live`. An edited end date moves with it; End early and removal take effect at once.
+- **`offer_audience` gains `private`** (compared as `::text` in DDL, KI-201). `offers_published_complete` lets a private offer go without a banner. Customer read policies show a private offer to its recipients only; visitors never. `offer_feed_search` and `offer_banner_variants` leave private offers out. A private Daily Drop is refused.
+- **`private_offers`**: (offer_id, membership_id) PK, shop_id with composite keys to both, status `sent` → `accepted` | `skipped` (final; a normal Claim after Skip is refused), decided_at, created_at. The customer reads and decides their own. **The shop can neither read nor write it** (who received an offer would reveal 18+ and mute state); only the worker inserts.
+- **`private_offer_targets`**: what the shop asked for (offer, one membership or a segment), written by the send action.
 - **`saved_offers.reminded_at`**: set once by the job.
-- **Admin removal policy on `offers`**: admin scope, role owner or moderator, only `status`, `removed_at`, `removed_reason`.
+- **Admin removal policy on `offers`**: admin scope, role owner or moderator, only `status`, `removed_at`, `removed_reason`: RLS `WITH CHECK (status = 'removed')` plus an admin branch in `offers_guard`, since column grants are shared by every scope.
 - RLS ENABLE + FORCE, column grants, worker grants on every new table.
 
 ## 4. Services and actions (step C)
@@ -37,19 +43,20 @@ P1-16's guard charges each attempt `max(L, 1) + 1` against 700 a day per shop, L
 | Confirm claim | owner or staff of the shop, never their own claim | `offer-claim` | P1-16 guard + 30 / min, fails closed |
 | Send private offer | owner, or staff with `can_manage_offers` | `offer-create` | 30 / 10 min, fails closed |
 | Remove offer | admin owner or moderator | none | admin default |
-- **Confirm transaction:** member → code row lock → offer `FOR SHARE` → checks → code `confirmed`, claim `confirmed_at`, realtime hint, in-app notice, audit. A parallel loser reads "Already confirmed". No ledger row (no gold moves).
+- **Confirm transaction:** member → code row lock → offer lock → checks → code `confirmed`, claim `confirmed_at`, realtime hint, in-app notice, audit. A parallel loser reads "Already confirmed". No ledger row (no gold moves).
 - **Refusals:** offer over → "This offer has expired"; removed → "This offer is no longer available"; stock → "All claimed"; stale Accept after Skip → CONFLICT.
 - **`leaveShop`** voids live claim codes in its transaction (C-71).
 - **Removal:** reason (10–300 characters) on the offer row; owners get an in-app notice carrying ids only; audit row; `bumpOffersFeed` after commit.
 
 ## 5. Marketing consent (step D)
 `notify()` refuses marketing today and P3-07 builds push, categories, quiet hours and the cross-shop cap. Private offers and reminders need the consent rule now, so this task adds the gate P3-07 extends, in one place:
-- `notifyMarketing()` (in-app only): at send time it keeps only current, opted-in, unmuted members of a shop whose state allows `push-marketing`. RLS repeats the opt-in, mute and membership checks on the insert. Never writes an email outbox row.
-- **Private offer send:** recipients chosen in the transaction (one member, or P2-03's segment rules) after the same filter, plus 18+ when age-restricted. Notices go out from a job in batches of 100, filtered again, deduplicated per recipient.
-- **Reminders:** a scheduled job every 10 minutes. Due = 24 h before the end; for a Daily Drop, 17:00 UK that day. A row saved after its due time is never due. Each due row is stamped `reminded_at` in the transaction that writes its notice, also when consent refused it, so a re-run sends nothing and an unmute later sends nothing late.
+- `notifyMarketing()` (in-app only): at send time it keeps only current, opted-in, unmuted members of a shop whose state allows `push-marketing`. It runs in jobs only: `notifications_shop_insert` stays transactional-only, so a shop can't probe one person's consent. The filter is part of the job's INSERT … SELECT. Never writes an email outbox row.
+- **Private offer send:** the action stores the offer and its target and always answers "Sent to members who accept offers". The job picks recipients (one member, or P2-03's segment rules), applies consent, 18+ and the cap, then writes recipients and notices in batches of 100, deduplicated. The shop sees claims made, never recipient counts.
+- **Cap:** at most 2 private offers per member per shop in 7 days (as the announcement cap).
+- **Reminders:** a scheduled job every 10 minutes. Due = 24 h before the end; for a Daily Drop, 17:00 UK that day. The offer must still be live, and the 18+ rule applies (an offer can turn 18+ after it was saved). A row saved after its due time is never due. Each due row is stamped `reminded_at` in the transaction that writes its notice, also when consent refused it, so a re-run sends nothing and an unmute later sends nothing late.
 
 ## 6. What this task can't finish
-- **The 14-day feedback flag.** The `feedback` table arrives with P3-01 (lane B). Until then no customer can have feedback, so there is nothing to flag. Carried to **P3-01** with its criteria: one moderation flag per recipient with feedback in the last 14 days, none at day 15, the offer still sends. The send path returns its recipient list from one function so the flag is one insert.
+- **The 14-day feedback flag.** The `feedback` table arrives with P3-01 (lane B). Until then no customer can have feedback, so there is nothing to flag. Carried to **P3-01** with its criteria: one moderation flag per recipient with feedback in the last 14 days, none at day 15, the offer still sends. The send job writes recipients in one place, so the flag is one insert there. A test fails if a `feedback` table exists while the job writes no flag; if P3-01 lands first, the flag is built here.
 - **DSAR export, erasure, retention** for `offer_claims` and `private_offers`: carried to **P2-13** if it isn't on main when this lands (as C-200), else done here.
 - **Push** for reminders and private offers: P3-07.
 

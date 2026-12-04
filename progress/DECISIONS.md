@@ -1737,3 +1737,8 @@ Consequence / revisit when: P3-06 adds the signed-in Claim button to the offer p
 Decision: `/offers` initial JS of 195.4 KB gzip is accepted in the judgment band (170 KB target, 195.5 KB limit). About 187 KB of it is code the member shop page loads too; the feed's own code is about 9 KB. The shop landing's "Today's offer" says its last day instead of counting down, so it sends no script.
 Why: server-rendered strips, a split `callAction` and no `next/form` took it from 202.0 KB; the rest is shared code, which P2-16 trims (FOLLOWUPS).
 Consequence / revisit when: the route has no room left: P3-06's Claim button on `/offers/[id]` must not add to `/offers`.
+
+## 2026-12-04 — P3-06 design: claims, claim codes, private offers
+Decision: (1) Claiming needs a current membership; the claim is permanent, its code is shown once and "Show code" replaces it (only an HMAC is stored). (2) A claim confirm names the member first (member ID or member QR), so the guessing guard's L is that member's live claim codes; redeem and claim attempts share P1-16's 700 a day; at most 10 live claim codes per member per shop. (3) A private offer is an `offers` row with audience `private`; a worker job picks the recipients, and the shop never sees who or how many (that would reveal 18+ and mute state). (4) At most 2 private offers per member per shop in 7 days. (5) Claims are never given back (stock, per-customer limit), also after leaving.
+Why: design check 4 Dec (3 HIGH, 10 MEDIUM, all taken); P1-16's budget would pause a shop with 200 live 30-day codes after three typos. Plan `docs/phases/P3-06-plan.md`.
+Consequence / revisit when: shops find typing the member ID slow at the counter (the member QR is the quick path); the client wants non-members to claim.
