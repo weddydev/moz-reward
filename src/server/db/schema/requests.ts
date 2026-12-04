@@ -109,6 +109,10 @@ export const pointRequests = pgTable(
     index("point_requests_shop_approved_idx")
       .on(t.shopId, t.decidedAt.desc(), t.id.desc())
       .where(sql`${t.status} = 'approved'`),
+    // P2-13 step F: the retention purge's scan (closed requests, 24 months after the decision).
+    index("point_requests_closed_decided_idx")
+      .on(t.decidedAt)
+      .where(sql`${t.status} IN ('rejected', 'expired', 'cancelled')`),
     index("point_requests_unseen_idx")
       .on(t.userId, t.decidedAt.desc())
       .where(sql`${t.status} = 'approved' AND ${t.seenAt} IS NULL`),

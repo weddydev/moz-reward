@@ -65,14 +65,16 @@ SELECT pg_temp.backup_check('grants',
          AND NOT has_function_privilege('moz_app', 'public.ensure_notifications_partitions(integer)', 'EXECUTE'),
          'app roles keep their grants and nothing more');
 SELECT pg_temp.backup_check('definer-functions',
-         -- moz_rls owns the helpers; moz_partitions owns only the notifications partition function (P1-10);
+         -- moz_rls owns the helpers; moz_partitions owns only the notifications partition functions (P1-10;
+         -- the 12-month drop, P2-13 step F);
          -- moz_forfeit only the rejoin forfeit (P1-13); moz_rls_phone only the phone search and reveal (P2-03);
          -- moz_invite only the staff team definers (P2-04); moz_reward_pause only the C-109 reward restore and
          -- moz_viewas_end only the view-as sign-out cleanup (P2-12); moz_account_block only the admin block and
          -- unblock, moz_data_request only the DSAR download and identity reads, moz_account_recovery only the
          -- account recovery definers and moz_erasure only the erasure and its pre-check (P2-13).
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
-           OR (pg_get_userbyid(proowner) = 'moz_partitions' AND proname = 'ensure_notifications_partitions')
+           OR (pg_get_userbyid(proowner) = 'moz_partitions'
+               AND proname IN ('ensure_notifications_partitions', 'drop_expired_notifications_partitions'))
            OR (pg_get_userbyid(proowner) = 'moz_forfeit' AND proname = 'forfeit_own_left_progress')
            OR (pg_get_userbyid(proowner) = 'moz_rls_phone'
                AND proname IN ('shop_members_by_phone_hash', 'reveal_member_phone'))

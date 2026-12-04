@@ -15,6 +15,7 @@ import { runPlanStates } from "@/server/services/plan-states-job";
 import { expirePointRequests, remindPointRequests } from "@/server/services/point-request-jobs";
 import { runPointsExpiry } from "@/server/services/points-expiry-job";
 import { deliverPrivateOffer } from "@/server/services/private-offers";
+import { runRetention } from "@/server/services/retention-job";
 import { sendQueuedInvite } from "@/server/services/staff-invite-mail";
 import { runTopSpendersRefresh } from "@/server/services/top-spenders-job";
 import {
@@ -185,6 +186,7 @@ export const HANDLERS: Handlers = {
         (await import("./images-job")).sweepUploads(JOBS_SCOPE),
       ),
     "plan-states": () => timedSweep("plan-states", () => runPlanStates(JOBS_SCOPE)),
+    retention: () => timedSweep("retention", () => runRetention(JOBS_SCOPE)),
     "plan-state-shop": async ({ shopId }, _job, { scope }) => {
       // Only a renewal queues it (admin owner/finance, recordRenewal); this re-checks the queued scope.
       if (scope.kind !== "admin" || (scope.role !== "owner" && scope.role !== "finance"))
