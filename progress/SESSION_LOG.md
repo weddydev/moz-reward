@@ -1728,3 +1728,9 @@ Left off: step D UI (plan §4).
 - Found by the new tests: `offers_guard` re-checked the banner on a removal, which an admin can't read; fixed in 0068.
 - Main CI 47287729980 green on attempt 2 (KI-48 re-run); staging Deploy 47291339864 success.
 - CI 47300381063 on `75db1247` queued: NOT VERIFIED. Next: step C (services, actions, authz rows).
+
+## 2026-12-04 (14:40 IST) — lane A — P3-06 step C: claim, code, confirm, removal
+- `wip/P3-06` `7e79d206` (+ `565180ee`, the fix for CI 47300381063's two pinned-grant tests): services, actions, authz rows; the guessing guard is shared by redeem and claim confirms.
+- `pnpm check` PASS (unit 3145); claims, redemption, membership, notification, admin and all authz suites 3055/3055 (43 files).
+- CI 47303816906 on `7e79d206`: NOT VERIFIED.
+- Next: step D (consent gate, private offers, reminders; plan §5).

@@ -10,12 +10,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-04 14:18 IST, talha.syed (P3-06 step B done)
-- **Now:** **P3-06 in progress** on `wip/P3-06`, pushed HEAD **`75db1247`** (base main `0bf74786`; main since moved by progress-only commits). Done: A plan + design check; B migrations 0068–0069 (claims, claim codes, private offers, admin removal), guards, RLS, 23 tests in `tests/integration/offer-claims-rls.test.ts`.
-- **Next:** (1) CI **47300381063** on `75db1247`: check it before the next push. (2) P3-06 **step C**: claim, Show code, confirm, leave, removal services and actions + authz rows; read plan §2, §4 and "As built (step B)" in §3.
-- **Half-done:** no services, actions, jobs or screens for claims yet. `leaveShop` already voids claim codes through `voidOwnLiveCodes` (C-71), but its test is still to write (step C).
-- **Not yet tested:** CI 47300381063 NOT VERIFIED. `gate:task` and E2E come at the task close. From P3-04: `cli/banner-render.mjs` in the Docker image (P3-B close). Lighthouse `/offers` stays red on simulated LCP until P2-16 (KI-86).
-- **Watch:** `wip/P2-13` (lane B) holds migrations 0067–0073: whoever lands second runs `pnpm parallel:migrations` + `pnpm db:reset`. Its 0070 erasure voids codes as `moz_erasure` and relies on the first line of `redemption_codes_guard`. If it lands first, its `dsar-export.test.ts` needs `offer_claims`, `private_offers` and `private_offer_targets`. Lane B holds the `package.json` and `pnpm-lock.yaml` locks. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell.
+- **Last updated:** 2026-12-04 14:40 IST, talha.syed (P3-06 step C done)
+- **Now:** **P3-06 in progress** on `wip/P3-06`, pushed HEAD **`7e79d206`** (base main `0bf74786`; main since moved by progress-only commits). Done: A plan + design check; B migrations 0068–0069, guards, RLS; **C** claim, Show code, confirm, admin removal (services, actions, authz rows), leaving voids claim codes (C-71 test), plan states (C-139 test).
+- **Next:** (1) CI **47303816906** on `7e79d206`: check it before the next push. (2) P3-06 **step D**: `notifyMarketing()` consent gate, private offers (send, job, Accept, Skip), reminders; read plan §5, §6 and "As built (step C)" in §4.
+- **Half-done:** no Accept/Skip/Send for private offers, no reminder job, no screens yet (steps D–E).
+- **Not yet tested:** CI 47303816906 NOT VERIFIED (CI 47300381063 on step B was red only on two tests that pin `moz_rls`'s `customer_profiles` columns, fixed in `565180ee`). `gate:task`, E2E and the `security-reviewer` diff review come at the task close. From P3-04: `cli/banner-render.mjs` in the Docker image (P3-B close). Lighthouse `/offers` stays red on simulated LCP until P2-16 (KI-86).
+- **Watch:** `wip/P2-13` (lane B) holds migrations 0067–0073: whoever lands second runs `pnpm parallel:migrations` + `pnpm db:reset`. Its 0070 erasure voids codes as `moz_erasure` and relies on the first line of `redemption_codes_guard`. If it lands first, its `dsar-export.test.ts` needs `offer_claims`, `private_offers` and `private_offer_targets`. Lane B holds the `package.json` and `pnpm-lock.yaml` locks. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. 0068 was edited in place in step C: a local database migrated before `d1d2eef3` needs `pnpm db:reset`.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-04 07:05 UTC, Syedbadeshah76 (verify after rebase: all fixed; leftover branch → H-80)
