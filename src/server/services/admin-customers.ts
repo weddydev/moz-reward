@@ -20,6 +20,8 @@ import {
   listAdminCustomerAudit,
   listAdminCustomerBlocks,
   listAdminCustomerMemberships,
+  listPendingDataRequests,
+  type PendingDataRequestItem,
   readAdminCustomerAccount,
   searchAdminCustomers,
   unblockUser,
@@ -322,4 +324,25 @@ export async function readAdminCustomerDetail(
       };
     },
   );
+}
+
+/** How many pending requests the requests page lists (more than a month's worth at the expected volume). */
+export const PENDING_REQUESTS_MAX = 200;
+
+/**
+ * Every pending export and deletion request by due date, overdue first (plan §8, `/admin/customers/requests`):
+ * admin owner and support, audited.
+ */
+// admin-scope: an audited read of the pending requests the admin roles may already see (RLS)
+export async function listPendingCustomerRequests(
+  scope: AdminScope,
+): Promise<{ items: PendingDataRequestItem[]; capped: boolean }> {
+  requireRole(scope, CUSTOMER_ACTORS);
+  return adminRead(scope, { entity: "data_request", reason: "customers.requests" }, async (tx) => {
+    const rows = await listPendingDataRequests(scope, tx, PENDING_REQUESTS_MAX + 1);
+    return {
+      items: rows.slice(0, PENDING_REQUESTS_MAX),
+      capped: rows.length > PENDING_REQUESTS_MAX,
+    };
+  });
 }

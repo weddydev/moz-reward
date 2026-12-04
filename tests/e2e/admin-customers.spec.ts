@@ -1,3 +1,4 @@
+import { TOTP } from "otpauth";
 import { expect, newClientContext, openSignInLink, test, uniqueEmail } from "./support/test";
 import type { Page } from "@playwright/test";
 
@@ -6,7 +7,9 @@ import type { Page } from "@playwright/test";
  * admin support finds them on the Customers page by email (typed into a POST-only search: the URL never holds it),
  * opens their page and blocks the account with a reason; the customer's session is gone and a new sign-in link
  * lands on "This account is blocked"; support unblocks. Screenshots of the lookup, the customer page and the
- * blocked page (.artifacts/screens/P2-13). Every server-side refusal and the audit rows:
+ * blocked page (.artifacts/screens/P2-13). Step G2: the admin owner opens a deletion request, finds it on the data
+ * requests page, and erases the account (the email typed, then a TOTP step-up); the recovery form's refusals. Every
+ * server-side refusal and the audit rows:
  * tests/integration/admin-customers.test.ts and link-confirm.test.ts.
  */
 
@@ -130,6 +133,93 @@ test.describe("[P2-13] admin customers", () => {
     await page.getByTestId("unblock-reason").fill("Spoke to them; the shops agree to lift it.");
     await page.getByTestId("unblock-confirm").click();
     await expect(page.getByTestId("customer-state")).toHaveText("Active");
+  });
+
+  test("admin owner opens a deletion request → it is on the data requests page → erases after the email and a TOTP step-up", async ({
+    page,
+    createUser,
+    signInAs,
+    shoot,
+  }) => {
+    test.setTimeout(120_000);
+    // An account that never joined a shop: no member ID, so the email address is typed to confirm.
+    const c = await createUser("e2e-erase");
+    const admin = await signInAs("admin_owner", { totp: true });
+    const totp = new TOTP({ secret: admin.totpSecret ?? "", digits: 6, period: 30 });
+
+    await page.goto(`/admin/customers/${c.userId}`);
+    await expect(page.getByTestId("customer-state")).toHaveText("Active");
+    await expect(page.getByTestId("customer-erase")).toHaveCount(0);
+    await page.getByTestId("customer-deletion").click();
+    await page.getByTestId("deletion-confirm").click();
+    await expect(page.getByTestId("customer-state")).toHaveText("Erasure pending");
+    await expect(page.getByTestId("customer-requests")).toContainText("Deletion");
+    await expect(page.getByTestId("customer-deletion")).toBeDisabled();
+    await shootWidths(page, shoot, "customer-erasure-pending", [320, 1440]);
+
+    // The data requests page lists it, by due date, with a link back to the customer.
+    await page.goto("/admin/customers/requests");
+    await expect(page.getByRole("heading", { level: 1, name: "Data requests" })).toBeVisible();
+    const row = page
+      .getByTestId("pending-request")
+      .filter({ has: page.locator(`a[href="/admin/customers/${c.userId}"]`) });
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("Deletion");
+    await shootWidths(page, shoot, "customer-requests", [320, 1440]);
+    await row.getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`/admin/customers/${c.userId}$`));
+
+    // Erase: the wrong email is refused on its field; the right one asks for the code (a wrong code is refused).
+    await page.getByTestId("customer-erase").click();
+    const typed = page.getByTestId("erase-code");
+    const go = page.getByTestId("erase-confirm");
+    await expect(page.getByTestId("erase-reason")).toHaveCount(0);
+    await expect(go).toBeDisabled();
+    await typed.fill("someone.else@example.com");
+    await go.click();
+    await expect(page.getByRole("dialog", { name: /^Erase / })).toContainText(
+      "Type the customer's member ID to confirm",
+    );
+    await shoot("customer-erase-dialog", { fullPage: false });
+    await typed.fill(c.email.toUpperCase());
+    await go.click();
+    const code = page.getByTestId("erase-step-up-code");
+    await expect(code).toBeFocused();
+    await code.fill(totp.generate() === "000000" ? "111111" : "000000");
+    await page.getByTestId("erase-step-up-confirm").click();
+    await expect(page.getByRole("dialog", { name: "Confirm it's you" })).toContainText(
+      "That code didn't work.",
+    );
+    await code.fill(totp.generate());
+    await page.getByTestId("erase-step-up-confirm").click();
+    await expect(
+      page
+        .getByRole("region", { name: "Notifications" })
+        .getByText("Erasure started. It finishes in a minute or two."),
+    ).toBeVisible();
+    await expect(page.getByTestId("customer-history")).toContainText("customer.erase_requested");
+  });
+
+  test("support's recovery form: every field is checked, and wrong proofs get one generic answer", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    await signInAs("admin_support");
+    await page.goto("/admin/customers");
+    await page.getByTestId("recovery-open").click();
+    const dialog = page.getByRole("dialog", { name: "Move an account to a new email" });
+    await expect(dialog).toBeVisible();
+    await page.getByTestId("recovery-open-submit").click();
+    await expect(dialog).toContainText("Enter the 6-character member ID.");
+    await shootWidths(page, shoot, "customer-recovery-open", [320, 1440]);
+
+    await page.getByTestId("recovery-shop-search").fill("x");
+    await page.getByTestId("recovery-shop-find").click();
+    await expect(dialog).toContainText("Type at least 2 letters");
+    await page.getByTestId("recovery-shop-search").fill("No Such Shop Anywhere");
+    await page.getByTestId("recovery-shop-find").click();
+    await expect(page.getByTestId("recovery-shop-none")).toBeVisible();
   });
 
   test("moderator and finance get the not-allowed page for Customers", async ({

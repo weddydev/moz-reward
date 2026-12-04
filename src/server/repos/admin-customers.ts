@@ -358,3 +358,66 @@ export async function listAdminCustomerAudit(
     tx,
   );
 }
+
+export type PendingDataRequestItem = {
+  id: string;
+  userId: string;
+  kind: "export" | "deletion";
+  source: "admin" | "self" | "retention";
+  requestedAt: Date;
+  dueAt: Date;
+  /** Past its due date (the database's clock). */
+  overdue: boolean;
+  name: string;
+  memberId: string | null;
+};
+
+/**
+ * Pending export and deletion requests across every customer, by due date (the overdue ones come first, plan §8),
+ * at most `limit`. The name is the profile's, or the account's when there is no profile yet.
+ */
+export async function listPendingDataRequests(
+  scope: AdminScope,
+  tx: Transaction,
+  limit: number,
+): Promise<PendingDataRequestItem[]> {
+  // admin-scope: runs inside the caller's audited adminRead (the transaction is passed in)
+  const rows = await withScope(
+    scope,
+    (db) =>
+      db
+        .select({
+          id: dataRequests.id,
+          userId: dataRequests.userId,
+          kind: dataRequests.kind,
+          source: dataRequests.source,
+          requestedAt: dataRequests.requestedAt,
+          dueAt: dataRequests.dueAt,
+          overdue: sql<boolean>`${dataRequests.dueAt} < now()`,
+          name: sortName,
+          memberId: customerProfiles.memberId,
+          erasedAt: users.erasedAt,
+        })
+        .from(dataRequests)
+        .innerJoin(users, eq(users.id, dataRequests.userId))
+        .leftJoin(customerProfiles, eq(customerProfiles.userId, users.id))
+        .where(eq(dataRequests.status, "pending"))
+        .orderBy(asc(dataRequests.dueAt), asc(dataRequests.requestedAt), asc(dataRequests.id))
+        .limit(limit),
+    tx,
+  );
+  return rows.map((r) => {
+    const erased = r.erasedAt !== null;
+    return {
+      id: r.id,
+      userId: r.userId,
+      kind: r.kind,
+      source: r.source,
+      requestedAt: r.requestedAt,
+      dueAt: r.dueAt,
+      overdue: r.overdue,
+      name: erased ? "Former member" : r.name,
+      memberId: erased || r.memberId === null ? null : String(r.memberId),
+    };
+  });
+}

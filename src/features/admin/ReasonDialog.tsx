@@ -31,6 +31,7 @@ export function ReasonDialog({
   confirm,
   destructive = false,
   testId,
+  withoutReason = false,
   confirmCode,
   confirmLabel,
   onClose,
@@ -42,6 +43,8 @@ export function ReasonDialog({
   confirm: string;
   destructive?: boolean;
   testId: string;
+  /** No reason field: the typed value alone confirms (P2-13 erasure, whose reason is the open deletion request). */
+  withoutReason?: boolean;
   /** When set, the admin types this value (a shop code, a member ID) to confirm. */
   confirmCode?: string;
   /** The typed field's label, e.g. "Type the shop code ABC123 to confirm". */
@@ -57,7 +60,9 @@ export function ReasonDialog({
   const [busy, setBusy] = useState(false);
   const formId = useId();
   const length = reason.trim().length;
-  const fits = length >= ADMIN_REASON.min && length <= ADMIN_REASON.max;
+  const fits = withoutReason || (length >= ADMIN_REASON.min && length <= ADMIN_REASON.max);
+  // A code or member ID is short and upper case; an email address (an account with no member ID) is neither.
+  const typedIsCode = (confirmCode?.length ?? 0) <= 12;
   const codeTyped = confirmCode === undefined || typed.trim().length > 0;
 
   async function send(): Promise<void> {
@@ -108,37 +113,39 @@ export function ReasonDialog({
           if (fits && codeTyped && !busy) void send();
         }}
       >
-        <div className="flex flex-col gap-2">
-          <TextArea
-            label="Reason"
-            hint={`${String(ADMIN_REASON.min)} to ${String(ADMIN_REASON.max)} characters. It is kept in the audit log.`}
-            rows={4}
-            value={reason}
-            onChange={(e) => {
-              setReason(e.target.value);
-              setError(null);
-            }}
-            error={error?.on === "reason" ? error.message : undefined}
-            errorKey={tries}
-            data-testid={`${testId}-reason`}
-          />
-          <span
-            className={
-              length > ADMIN_REASON.max
-                ? "text-small text-danger tabular-nums"
-                : "text-small text-ink-2 tabular-nums"
-            }
-          >
-            {length} / {ADMIN_REASON.max}
-          </span>
-        </div>
+        {withoutReason ? null : (
+          <div className="flex flex-col gap-2">
+            <TextArea
+              label="Reason"
+              hint={`${String(ADMIN_REASON.min)} to ${String(ADMIN_REASON.max)} characters. It is kept in the audit log.`}
+              rows={4}
+              value={reason}
+              onChange={(e) => {
+                setReason(e.target.value);
+                setError(null);
+              }}
+              error={error?.on === "reason" ? error.message : undefined}
+              errorKey={tries}
+              data-testid={`${testId}-reason`}
+            />
+            <span
+              className={
+                length > ADMIN_REASON.max
+                  ? "text-small text-danger tabular-nums"
+                  : "text-small text-ink-2 tabular-nums"
+              }
+            >
+              {length} / {ADMIN_REASON.max}
+            </span>
+          </div>
+        )}
         {confirmCode !== undefined ? (
           <TextField
             label={confirmLabel ?? `Type ${confirmCode} to confirm`}
             autoComplete="off"
-            autoCapitalize="characters"
+            autoCapitalize={typedIsCode ? "characters" : "none"}
             spellCheck={false}
-            maxLength={12}
+            maxLength={typedIsCode ? 12 : 254}
             value={typed}
             onChange={(e) => {
               setTyped(e.target.value);
