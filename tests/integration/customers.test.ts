@@ -920,6 +920,7 @@ describe("[P2-03] definer owners' grants (pinned)", () => {
     expect([...cols].map((c) => c.column_name)).toEqual([
       "erased_at",
       "full_name",
+      "is_adult_confirmed", // P3-06: the claim guard's 18+ check (0068)
       "member_id",
       "user_id",
     ]);
