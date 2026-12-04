@@ -1734,3 +1734,10 @@ Left off: step D UI (plan §4).
 - `pnpm check` PASS (unit 3145); claims, redemption, membership, notification, admin and all authz suites 3055/3055 (43 files).
 - CI 47303816906 on `7e79d206`: NOT VERIFIED.
 - Next: step D (consent gate, private offers, reminders; plan §5).
+
+## 2026-12-04 (09:20 UTC) — lane B — P2-13 step G1 + rebase on P3-05
+- `wip/P2-13` `699696f`: G1 admin customer lookup/detail/block UI (`40b4190`); blocked email link → `?error=BLOCKED`; renumber 0068–0074 after P3-05 (`2bb13e7`); DSAR `saved_offers` (C-200 part, `699696f`).
+- `pnpm check` PASS (unit 3186); integration admin-customers 21/21, link-confirm 9/9, dsar 18/18 (+ erasure/retention 37/37 total); authz admin-customers + routes PASS.
+- E2E `admin-customers.spec` on desktop1440, pixel7, webkit, iphone14 PASS; screenshots 320/390/1440 inspected.
+- CI 47305567487 on `699696f` queued: NOT VERIFIED. Next: step G2 (recovery, data requests, erase, requests page).
+
