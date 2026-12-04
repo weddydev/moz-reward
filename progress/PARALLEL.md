@@ -33,3 +33,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 |---|---|---|---|
 | package.json | B | P2-13 | 2026-12-03 19:34 |
 | pnpm-lock.yaml | B | P2-13 | 2026-12-03 19:34 |
+| .github/workflows/ci.yml | A | P3-B close | 2026-12-04 17:57 |
