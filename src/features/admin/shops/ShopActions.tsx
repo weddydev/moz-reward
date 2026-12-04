@@ -22,7 +22,7 @@ type Dialog = "suspend" | "restore" | "close" | "step-up" | null;
 /** A refused submit: the message and the field it belongs to (the code field, else the reason). */
 type Problem = { message: string; on: "reason" | "code" } | null;
 
-const problemOf = (error: {
+export const problemOf = (error: {
   message: string;
   fieldErrors?: Record<string, string[] | undefined>;
 }): NonNullable<Problem> => {
@@ -233,7 +233,7 @@ export function ShopActions({
   );
 }
 
-function ReasonDialog({
+export function ReasonDialog({
   open,
   title,
   description,

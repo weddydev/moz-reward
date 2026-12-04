@@ -412,7 +412,7 @@ async function viewsOf(scope: ShopReadScope, rows: OfferRecord[], now: Date): Pr
 }
 
 /** May this reader change offers? Never in an admin's view; else the owner, or staff with the permission. */
-async function readerCanManage(scope: ShopReadScope): Promise<boolean> {
+export async function readerCanManage(scope: ShopReadScope): Promise<boolean> {
   if (isViewAs(scope)) return false;
   return canManageOffers(scope);
 }

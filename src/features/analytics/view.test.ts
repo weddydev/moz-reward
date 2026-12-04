@@ -40,7 +40,7 @@ describe("[P2-07] analytics view", () => {
       ["gold", "4,380", "Earned and bonus gold, less reversals"],
       ["redeemed", "1", "Confirmed by your team"],
       ["joins", "1", "+10% members (11 now)"],
-      ["claims", "0", "Offers are coming soon"],
+      ["claims", "0", "Offers claimed by members"],
     ]);
     expect(v.visits.points.at(-1)).toMatchObject({ title: "Mon 30 Nov: 1 visit", value: 1 });
     expect(v.gold.points.at(-1)?.title).toBe("Mon 30 Nov: −120 gold");

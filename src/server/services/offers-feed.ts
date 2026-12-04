@@ -35,6 +35,9 @@ import { cachedFeed } from "./offers-feed-cache";
  */
 export type Viewer = CustomerScope | null;
 
+/** Saved offers shown at once (the newest). */
+const SAVED_MAX = 60;
+
 const VISITOR = publicScope("P3-05: the public offers feed (live offers for everyone)");
 const scopeOf = (viewer: Viewer): FeedScope => viewer ?? VISITOR;
 
@@ -201,6 +204,15 @@ export async function loadOfferDetail(
 
 export const loadSavedIds = (viewer: Viewer, cards: OfferCard[]): Promise<string[]> =>
   viewer ? readSavedIds(viewer, [...new Set(cards.map((c) => c.id))]) : Promise.resolve([]);
+
+/** The customer's saved offers that are still running, the soonest to end first. */
+export async function loadSavedOffers(
+  scope: CustomerScope,
+  now: Date = new Date(),
+): Promise<OfferCard[]> {
+  const rows = await readFeed(scope, { now, limit: SAVED_MAX, saved: true });
+  return rows.sort((a, b) => a.endsAt.getTime() - b.endsAt.getTime()).map(toCard);
+}
 
 export async function saveOffer(
   scope: CustomerScope,

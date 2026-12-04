@@ -116,7 +116,8 @@ test("[P2-03] search → profile → reveal: only this shop's member, phone hidd
   await expect(profile.getByTestId("customer-profile-name")).toHaveText(NAME);
   await expect(profile).toHaveAttribute("data-status", "active");
   await expect(page.getByTestId("customer-history-row")).toHaveCount(2);
-  await expect(page.getByTestId("customer-offer-send")).toBeDisabled();
+  // P3-06: only for those who manage offers.
+  await expect(page.getByTestId("private-offer-open")).toBeVisible();
   await expect(page.getByTestId("customer-phone-hidden")).toBeVisible();
   await expect(page.getByTestId("customer-phone")).toHaveCount(0);
 

@@ -143,6 +143,9 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     nfc_tag_batches: "IS", // P2-14: admin owner/support create (generating only) and mark ready by column grant + guard; append-only
     offers: "ISD", // P3-04: the owner or staff with can_manage_offers create (guard) and delete drafts; UPDATE by column grant (guard); team + view-as read
     featured_slots: "S", // P3-05: visitors and customers read; P3-13 adds the admin writes
+    offer_claims: "IS", // P3-06: the customer claims (definer guard); UPDATE (confirmed_at, confirmed_by) by column grant, beside a confirm
+    private_offers: "S", // P3-06: the recipient reads their own; UPDATE (status, decided_at) by column grant; the worker sends
+    private_offer_targets: "I", // P3-06: what the team asked to send; read by the worker only
     saved_offers: "ISD", // P3-05: the customer's own bookmarks (RLS); never updated
   };
 

@@ -44,6 +44,15 @@ export function OffersPage({
       <header className="flex flex-col gap-1">
         <h1 className="text-h1">Offers</h1>
         <p className="text-body text-ink-2">From shops on Moz Rewards.</p>
+        {signedIn ? (
+          <TransitionLink
+            href="/offers/saved"
+            className="text-small hit-44 self-start font-semibold underline"
+            data-testid="offers-saved-link"
+          >
+            Your saved and claimed offers
+          </TransitionLink>
+        ) : null}
       </header>
       <SavedOffers signedIn={signedIn} initial={savedIds}>
         <OffersBrowser

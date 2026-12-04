@@ -1,0 +1,432 @@
+import { and, eq, sql } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import type { ShopId } from "@/lib/brand";
+import type { ShopStatus } from "@/lib/loyalty/redeem";
+import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
+import { testOwnerDb as db } from "@/server/db/client";
+import {
+  memberships,
+  notifications,
+  offerClaims,
+  offers,
+  outbox,
+  privateOffers,
+  privateOfferTargets,
+  savedOffers,
+  shops,
+} from "@/server/db/schema";
+import { AppError } from "@/server/errors";
+import { transaction } from "@/server/repos/_base";
+import { CLAIM_MESSAGES, claimOffer } from "@/server/services/offer-claims";
+import { remindSavedOffers } from "@/server/services/offer-reminders-job";
+import {
+  deliverPrivateOffer,
+  sendPrivateOffer,
+  skipPrivateOffer,
+} from "@/server/services/private-offers";
+import {
+  makeCustomerProfile,
+  makeMembership,
+  makeOffer,
+  makeShop,
+  makeStaff,
+  makeUser,
+} from "@/server/testing/factories";
+
+/** P3-06 step D: marketing consent, private offers and reminders (plan `docs/phases/P3-06-plan.md` §5, §9). */
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const SYSTEM = systemScope("private offer tests");
+
+type Over = Partial<typeof memberships.$inferInsert> & { adult?: boolean };
+
+/** A member who accepts marketing, unless `over` says otherwise. */
+async function member(shopId: string, { adult = false, ...over }: Over = {}) {
+  const u = await makeUser();
+  await makeCustomerProfile(u.id, {
+    isAdultConfirmed: adult,
+    adultConfirmedAt: adult ? new Date() : null,
+  });
+  const m = await makeMembership(u.id, shopId, { marketingOptIn: true, ...over });
+  return { userId: u.id, membershipId: m.id, scope: mintCustomerScope({ userId: u.id }) };
+}
+
+async function team(shopId: string, role: "owner" | "staff" = "owner") {
+  const u = await makeUser();
+  await makeStaff(shopId, u.id, role);
+  return mintShopScope({ userId: u.id, shopId, role });
+}
+
+async function appError(run: () => Promise<unknown>): Promise<AppError> {
+  try {
+    await run();
+  } catch (err) {
+    if (err instanceof AppError) return err;
+    throw err;
+  }
+  throw new Error("expected an AppError");
+}
+
+const offerInput = (
+  target: { membershipId: string } | { segment: "lapsed" | "close" | "top" | "new" },
+  over: { ageRestricted?: boolean; endsAt?: Date } = {},
+) => ({
+  title: "A coffee on us",
+  description: "Any hot drink, this week.",
+  terms: null,
+  endsAt: new Date(Date.now() + 7 * DAY),
+  ageRestricted: false,
+  target,
+  ip: "127.0.0.1",
+  ...over,
+});
+
+const notices = (userId: string, type = "private_offer") =>
+  db()
+    .select()
+    .from(notifications)
+    .where(and(eq(notifications.userId, userId), eq(notifications.type, type)));
+const received = async (offerId: string) =>
+  (
+    await db()
+      .select({ id: privateOffers.membershipId })
+      .from(privateOffers)
+      .where(eq(privateOffers.offerId, offerId))
+  ).map((r) => r.id);
+
+/** The shop sends, then the job delivers (as the worker runs it). */
+async function send(
+  owner: Awaited<ReturnType<typeof team>>,
+  input: ReturnType<typeof offerInput>,
+  now?: Date,
+) {
+  const { offerId } = await transaction(owner, (tx) => sendPrivateOffer(owner, input, tx, now));
+  const run = () => deliverPrivateOffer(SYSTEM, { offerId, shopId: owner.shopId }, now);
+  return { offerId, run, result: await run() };
+}
+
+describe("[P3-06] sending a private offer", () => {
+  it("[P3-06] stores the offer, its target and one job; the shop learns nothing about recipients", async () => {
+    const shop = await makeShop({ status: "active" });
+    const owner = await team(shop.id);
+    const m = await member(shop.id, { marketingOptIn: false });
+    const res = await transaction(owner, (tx) =>
+      sendPrivateOffer(owner, offerInput({ membershipId: m.membershipId }), tx),
+    );
+    expect(Object.keys(res)).toEqual(["offerId"]);
+    const [offer] = await db().select().from(offers).where(eq(offers.id, res.offerId));
+    expect(offer).toMatchObject({ audience: "private", status: "live", bannerUploadId: null });
+    const [target] = await db()
+      .select()
+      .from(privateOfferTargets)
+      .where(eq(privateOfferTargets.offerId, res.offerId));
+    expect(target).toMatchObject({ membershipId: m.membershipId, segment: null });
+    const jobs = await db()
+      .select()
+      .from(outbox)
+      .where(sql`${outbox.payload}::text LIKE ${`%${res.offerId}%`}`);
+    expect(jobs.map((j) => j.jobName)).toEqual(["private-offer"]);
+  });
+
+  it("[P3-06] refuses staff without the permission, another shop's member, a bad end and a lapsed plan", async () => {
+    const shop = await makeShop({ status: "active" });
+    const other = await makeShop({ status: "active" });
+    const owner = await team(shop.id);
+    const staff = await team(shop.id, "staff");
+    const mine = await member(shop.id);
+    const theirs = await member(other.id);
+    const attempt = (scope: typeof owner, input: ReturnType<typeof offerInput>) =>
+      appError(() => transaction(scope, (tx) => sendPrivateOffer(scope, input, tx)));
+    const ok = { membershipId: mine.membershipId };
+    expect((await attempt(staff, offerInput(ok))).code).toBe("FORBIDDEN");
+    expect((await attempt(owner, offerInput({ membershipId: theirs.membershipId }))).code).toBe(
+      "NOT_FOUND",
+    );
+    const short = offerInput(ok, { endsAt: new Date(Date.now() + HOUR) });
+    expect((await attempt(owner, short)).code).toBe("VALIDATION");
+    await db().update(shops).set({ status: "suspended" }).where(eq(shops.id, shop.id));
+    expect((await attempt(owner, offerInput(ok))).code).toBe("PLAN_RESTRICTED");
+  });
+});
+
+describe("[P3-06] delivering a private offer (marketing consent)", () => {
+  it("[P3-06] a segment send reaches only opted-in, unmuted, current members, once", async () => {
+    const shop = await makeShop({ status: "active" });
+    const owner = await team(shop.id);
+    const yes = await member(shop.id);
+    const refused = [
+      await member(shop.id, { marketingOptIn: false }),
+      await member(shop.id, { marketingOptIn: null }),
+      await member(shop.id, { muted: true }),
+      await member(shop.id, { leftAt: new Date() }),
+      // Not new this month, so outside the segment.
+      await member(shop.id, { joinedAt: new Date(Date.now() - 60 * DAY) }),
+    ];
+    const s = await send(owner, offerInput({ segment: "new" }));
+    expect(s.result).toEqual({ sent: 1 });
+    expect(await received(s.offerId)).toEqual([yes.membershipId]);
+    expect(await s.run()).toEqual({ sent: 0 });
+    expect(await notices(yes.userId)).toMatchObject([
+      { category: "marketing", shopId: shop.id, payload: { offerId: s.offerId } },
+    ]);
+    for (const m of refused) expect(await notices(m.userId)).toEqual([]);
+  });
+
+  it("[P3-06] lapsed, close and top segments follow the Customers page's rules", async () => {
+    const shop = await makeShop({ status: "active" });
+    const owner = await team(shop.id);
+    const old = await member(shop.id, {
+      joinedAt: new Date(Date.now() - 60 * DAY),
+      lastVisitAt: new Date(Date.now() - 31 * DAY),
+    });
+    await member(shop.id);
+    expect(await received((await send(owner, offerInput({ segment: "lapsed" }))).offerId)).toEqual([
+      old.membershipId,
+    ]);
+    // No programme and no spend: nobody is close to a reward or a top spender, and neither query fails.
+    for (const segment of ["close", "top"] as const)
+      expect((await send(owner, offerInput({ segment }))).result).toEqual({ sent: 0 });
+  });
+
+  it("[P3-06] more members than one page all receive it", async () => {
+    const shop = await makeShop({ status: "active" });
+    const owner = await team(shop.id);
+    const users = await Promise.all(Array.from({ length: 103 }, () => makeUser()));
+    await Promise.all(users.map((u) => makeMembership(u.id, shop.id, { marketingOptIn: true })));
+    const s = await send(owner, offerInput({ segment: "new" }));
+    expect(s.result).toEqual({ sent: 103 });
+    expect(new Set(await received(s.offerId)).size).toBe(103);
+  });
+
+  it("[P3-06] an 18+ private offer reaches only confirmed adults", async () => {
+    const shop = await makeShop({ status: "active" });
+    const owner = await team(shop.id);
+    await member(shop.id);
+    const adult = await member(shop.id, { adult: true });
+    const s = await send(owner, offerInput({ segment: "new" }, { ageRestricted: true }));
+    expect(await received(s.offerId)).toEqual([adult.membershipId]);
+  });
+
+  it("[P3-06] at most 2 private offers per member per shop in 7 days, also from parallel sends", async () => {
+    const shop = await makeShop({ status: "active" });
+    const owner = await team(shop.id);
+    const m = await member(shop.id);
+    const to = offerInput(
+      { membershipId: m.membershipId },
+      { endsAt: new Date(Date.now() + 20 * DAY) },
+    );
+    const ids = await Promise.all(
+      [1, 2, 3].map(() => transaction(owner, (tx) => sendPrivateOffer(owner, to, tx))),
+    );
+    const runs = await Promise.all(
+      ids.map(({ offerId }) => deliverPrivateOffer(SYSTEM, { offerId, shopId: shop.id })),
+    );
+    expect(runs.reduce((n, r) => n + r.sent, 0)).toBe(2);
+    expect(await notices(m.userId)).toHaveLength(2);
+    const later = await transaction(owner, (tx) => sendPrivateOffer(owner, to, tx));
+    const job = { offerId: later.offerId, shopId: shop.id };
+    expect(await deliverPrivateOffer(SYSTEM, job, new Date(Date.now() + 6 * DAY))).toEqual({
+      sent: 0,
+    });
+    expect(await deliverPrivateOffer(SYSTEM, job, new Date(Date.now() + 8 * DAY))).toEqual({
+      sent: 1,
+    });
+  });
+
+  it("[P3-06] nothing goes out once the offer ended, the shop is paused, or for another shop's job", async () => {
+    const shop = await makeShop({ status: "active" });
+    const other = await makeShop({ status: "active" });
+    const owner = await team(shop.id);
+    const m = await member(shop.id);
+    const { offerId } = await transaction(owner, (tx) =>
+      sendPrivateOffer(owner, offerInput({ membershipId: m.membershipId }), tx),
+    );
+    const job = { offerId, shopId: shop.id };
+    expect(await deliverPrivateOffer(SYSTEM, { offerId, shopId: other.id })).toEqual({ sent: 0 });
+    expect(await deliverPrivateOffer(SYSTEM, job, new Date(Date.now() + 8 * DAY))).toEqual({
+      sent: 0,
+    });
+    for (const status of ["restricted", "suspended", "closed"] satisfies ShopStatus[]) {
+      await db()
+        .update(shops)
+        .set({ status, ...(status === "closed" ? { closedAt: new Date() } : {}) })
+        .where(eq(shops.id, shop.id));
+      expect(await deliverPrivateOffer(SYSTEM, job), status).toEqual({ sent: 0 });
+    }
+    expect(await notices(m.userId)).toEqual([]);
+  });
+
+  it("[P3-06] no feedback table yet: when P3-01 adds it, the send must flag recent feedback", async () => {
+    // COMPLIANCE §1, plan §6: a private offer within 14 days of feedback raises a moderation flag. Build it in
+    // deliverPrivateOffer's recipients, then replace this test.
+    const [row] = await db().execute<{ t: string | null }>(
+      sql`SELECT to_regclass('public.feedback')::text AS t`,
+    );
+    expect(row?.t).toBeNull();
+  });
+});
+
+describe("[P3-06] Accept and Skip", () => {
+  async function sent() {
+    const shop = await makeShop({ status: "active" });
+    const owner = await team(shop.id);
+    const m = await member(shop.id);
+    const { offerId } = await send(owner, offerInput({ membershipId: m.membershipId }));
+    return {
+      shop,
+      m,
+      offerId,
+      accept: (now?: Date) => transaction(m.scope, (tx) => claimOffer(m.scope, offerId, tx, now)),
+      skip: () => transaction(m.scope, (tx) => skipPrivateOffer(m.scope, offerId, tx)),
+    };
+  }
+  const status = async (offerId: string) =>
+    (await db().select().from(privateOffers).where(eq(privateOffers.offerId, offerId)))[0]?.status;
+
+  it("[P3-06] Accept makes the claim, also after muting the shop; a second Accept and a late Skip are refused", async () => {
+    const s = await sent();
+    await db().update(memberships).set({ muted: true }).where(eq(memberships.id, s.m.membershipId));
+    expect((await s.accept()).code).toMatch(/^[0-9A-Z]{6}$/);
+    expect(await status(s.offerId)).toBe("accepted");
+    expect((await appError(s.accept)).message).toBe(CLAIM_MESSAGES.alreadyClaimed);
+    expect((await appError(s.skip)).code).toBe("CONFLICT");
+  });
+
+  it("[P3-06] Skip, then Accept from a stale tab is refused; Skip twice is fine", async () => {
+    const s = await sent();
+    await s.skip();
+    await s.skip();
+    const err = await appError(s.accept);
+    expect([err.code, err.message]).toEqual(["CONFLICT", CLAIM_MESSAGES.skipped]);
+    expect(await status(s.offerId)).toBe("skipped");
+    expect(await db().select().from(offerClaims).where(eq(offerClaims.offerId, s.offerId))).toEqual(
+      [],
+    );
+  });
+
+  it("[P3-06] accepting after the offer ended is refused and leaves it undecided", async () => {
+    const s = await sent();
+    const err = await appError(() => s.accept(new Date(Date.now() + 8 * DAY)));
+    expect(err.message).toBe(CLAIM_MESSAGES.expired);
+    expect(await status(s.offerId)).toBe("sent");
+  });
+
+  it("[P3-06] someone else's private offer can't be accepted or skipped", async () => {
+    const s = await sent();
+    const x = await member(s.shop.id);
+    const accept = () => transaction(x.scope, (tx) => claimOffer(x.scope, s.offerId, tx));
+    const skip = () => transaction(x.scope, (tx) => skipPrivateOffer(x.scope, s.offerId, tx));
+    expect((await appError(accept)).code).toBe("NOT_FOUND");
+    expect((await appError(skip)).code).toBe("NOT_FOUND");
+  });
+});
+
+describe("[P3-06] saved-offer reminders", () => {
+  const save = (userId: string, offerId: string, createdAt = new Date(Date.now() - 2 * DAY)) =>
+    db().insert(savedOffers).values({ userId, offerId, createdAt });
+  const remindedAt = async (userId: string) =>
+    (await db().select().from(savedOffers).where(eq(savedOffers.userId, userId)))[0]?.remindedAt;
+  const reminders = (userId: string) => notices(userId, "offer_reminder");
+  const endingSoon = (shopId: ShopId, over = {}) =>
+    makeOffer(shopId, {
+      startsAt: new Date(Date.now() - 5 * DAY),
+      endsAt: new Date(Date.now() + 20 * HOUR),
+      ...over,
+    });
+
+  it("[P3-06] one reminder 24 h before the end; a re-run sends nothing", async () => {
+    const shop = await makeShop({ status: "active" });
+    const m = await member(shop.id);
+    const offerId = await endingSoon(shop.id);
+    await save(m.userId, offerId);
+    await remindSavedOffers(SYSTEM);
+    await Promise.all([remindSavedOffers(SYSTEM), remindSavedOffers(SYSTEM)]);
+    expect(await reminders(m.userId)).toMatchObject([
+      { category: "marketing", payload: { offerId, shopId: shop.id } },
+    ]);
+    expect(await remindedAt(m.userId)).toBeInstanceOf(Date);
+  });
+
+  it("[P3-06] consent refused: stamped but never sent, also after unmuting", async () => {
+    const shop = await makeShop({ status: "active" });
+    const elsewhere = await makeShop({ status: "active" });
+    const offerId = await endingSoon(shop.id);
+    const people = [
+      await member(shop.id, { muted: true }),
+      await member(shop.id, { marketingOptIn: false }),
+      await member(elsewhere.id), // never joined this shop
+    ];
+    for (const p of people) await save(p.userId, offerId);
+    await remindSavedOffers(SYSTEM);
+    await db().update(memberships).set({ muted: false });
+    await remindSavedOffers(SYSTEM);
+    for (const p of people) {
+      expect(await remindedAt(p.userId)).toBeInstanceOf(Date);
+      expect(await reminders(p.userId)).toEqual([]);
+    }
+  });
+
+  it("[P3-06] saved after its reminder time, not due yet, or ended early: no reminder, no stamp", async () => {
+    const shop = await makeShop({ status: "active" });
+    const late = await member(shop.id);
+    await save(late.userId, await endingSoon(shop.id), new Date(Date.now() - HOUR));
+    const early = await member(shop.id);
+    await save(
+      early.userId,
+      await endingSoon(shop.id, { endsAt: new Date(Date.now() + 25 * HOUR) }),
+    );
+    const ended = await member(shop.id);
+    const stopped = await endingSoon(shop.id);
+    await save(ended.userId, stopped);
+    await db()
+      .update(offers)
+      .set({ status: "ended", endedAt: new Date() })
+      .where(eq(offers.id, stopped));
+    await remindSavedOffers(SYSTEM);
+    for (const p of [late, early, ended]) {
+      expect(await reminders(p.userId)).toEqual([]);
+      expect(await remindedAt(p.userId)).toBeNull();
+    }
+  });
+
+  it("[P3-06] an offer that turned 18+ reminds only confirmed adults", async () => {
+    const shop = await makeShop({ status: "active" });
+    const offerId = await endingSoon(shop.id, { ageRestricted: true });
+    const young = await member(shop.id);
+    const adult = await member(shop.id, { adult: true });
+    for (const p of [young, adult]) await save(p.userId, offerId);
+    await remindSavedOffers(SYSTEM);
+    expect(await reminders(young.userId)).toEqual([]);
+    expect(await reminders(adult.userId)).toHaveLength(1);
+  });
+
+  it("[P3-06] a Daily Drop reminds at 17:00 UK, in winter and summer time", async () => {
+    for (const [start, end, before, at] of [
+      [
+        "2027-01-12T09:00:00Z",
+        "2027-01-13T00:00:00Z",
+        "2027-01-12T16:59:00Z",
+        "2027-01-12T17:00:00Z",
+      ],
+      [
+        "2027-07-12T08:00:00Z",
+        "2027-07-12T23:00:00Z",
+        "2027-07-12T15:59:00Z",
+        "2027-07-12T16:00:00Z",
+      ],
+    ] as const) {
+      const shop = await makeShop({ status: "active" });
+      const m = await member(shop.id);
+      const offerId = await makeOffer(shop.id, {
+        kind: "daily_drop",
+        startsAt: new Date(start),
+        endsAt: new Date(end),
+      });
+      await save(m.userId, offerId, new Date(Date.parse(start) + HOUR));
+      await remindSavedOffers(SYSTEM, new Date(before));
+      expect(await reminders(m.userId), before).toEqual([]);
+      await remindSavedOffers(SYSTEM, new Date(at));
+      expect(await reminders(m.userId), at).toHaveLength(1);
+    }
+  });
+});

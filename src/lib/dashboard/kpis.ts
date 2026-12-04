@@ -11,7 +11,7 @@ export const DASHBOARD_DAYS = 7;
 export type DayBucket = { date: string; start: Date; end: Date };
 
 /** One UK day's totals for a shop (the dashboard repo reads them; P2-01). */
-export type DayTotals = { visits: number; gold: number; joins: number };
+export type DayTotals = { visits: number; gold: number; joins: number; claims: number };
 
 const dayStart = (date: string): Date => new Date(londonInstant(Date.parse(`${date}T00:00:00Z`)));
 

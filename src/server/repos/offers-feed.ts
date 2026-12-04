@@ -44,6 +44,8 @@ export type FeedFilter = {
   shopId?: string;
   offerId?: string;
   excludeOfferId?: string;
+  /** Only the customer's bookmarks. */
+  saved?: boolean;
   after?: FeedCursor | null;
 };
 
@@ -124,6 +126,15 @@ async function select(q: Executor, scope: FeedScope, f: FeedFilter): Promise<Fee
     f.shopId ? eq(offers.shopId, f.shopId) : undefined,
     f.offerId ? eq(offers.id, f.offerId) : undefined,
     f.excludeOfferId ? sql`${offers.id} <> ${f.excludeOfferId}::uuid` : undefined,
+    f.saved && scope.kind === "customer"
+      ? inArray(
+          offers.id,
+          q
+            .select({ id: savedOffers.offerId })
+            .from(savedOffers)
+            .where(ownedBy(savedOffers.userId, scope)),
+        )
+      : undefined,
     !after
       ? undefined
       : near

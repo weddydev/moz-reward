@@ -66,6 +66,22 @@ export const updateOfferInput = z
   .strict()
   .refine(audienceShape, { message: SEGMENT_NEEDED, path: ["audienceSegment"] });
 
+/** P3-06: a private offer to one member or a segment (it starts when sent). */
+export const privateOfferInput = z
+  .object({
+    shopId: uuid,
+    title: fields.title,
+    description: fields.description,
+    terms: fields.terms,
+    endsAt: instant,
+    ageRestricted: z.boolean(),
+    target: z.union([
+      z.object({ membershipId: uuid }).strict(),
+      z.object({ segment: z.enum(OFFER_SEGMENTS) }).strict(),
+    ]),
+  })
+  .strict();
+
 export const offerIdInput = z.object({ shopId: uuid, offerId: uuid }).strict();
 
 /** The banner builder's render (P3-04 step C): the shop and the banner spec (template, overlay, style). */

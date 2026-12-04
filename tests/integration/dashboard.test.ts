@@ -87,9 +87,9 @@ describe("[P2-01] dashboard daily totals", () => {
       from: days[0]!.start,
       to: days.at(-1)!.end,
     });
-    expect(totals.get("2026-10-24")).toEqual({ visits: 1, gold: 100, joins: 0 });
-    expect(totals.get("2026-10-25")).toEqual({ visits: 2, gold: 100, joins: 1 });
-    expect(totals.get("2026-10-26")).toEqual({ visits: 1, gold: 10, joins: 1 });
+    expect(totals.get("2026-10-24")).toEqual({ visits: 1, gold: 100, joins: 0, claims: 0 });
+    expect(totals.get("2026-10-25")).toEqual({ visits: 2, gold: 100, joins: 1, claims: 0 });
+    expect(totals.get("2026-10-26")).toEqual({ visits: 1, gold: 10, joins: 1, claims: 0 });
     expect(totals.has("2026-10-23")).toBe(false);
   });
 
@@ -112,9 +112,11 @@ describe("[P2-01] dashboard daily totals", () => {
     const days = londonDays(new Date("2026-11-27T15:00:00Z"));
     const range = { from: days[0]!.start, to: days.at(-1)!.end };
     const a = await readDailyTotals(w.scopeA, range);
-    expect([...a.entries()]).toEqual([["2026-11-27", { visits: 1, gold: 10, joins: 0 }]]);
+    expect([...a.entries()]).toEqual([
+      ["2026-11-27", { visits: 1, gold: 10, joins: 0, claims: 0 }],
+    ]);
     const b = await readDailyTotals(w.scopeB, range);
-    expect(b.get("2026-11-27")).toEqual({ visits: 2, gold: 1998, joins: 1 });
+    expect(b.get("2026-11-27")).toEqual({ visits: 2, gold: 1998, joins: 1, claims: 0 });
   });
 
   it("[P2-01] a staff member reads the same totals as the owner (approved through the real path)", async () => {

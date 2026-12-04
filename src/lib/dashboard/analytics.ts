@@ -10,7 +10,7 @@
  *  - repeat rate = of the members who visited, the share who have visited more than once (an earlier visit,
  *    or two in the period), whole percent; 0 when nobody visited;
  *  - member growth = members at the end of each day (joined, not left) and the members who joined that day;
- *  - offer claims = 0 until P3.
+ *  - offer claims = offers claimed that day (P3-06).
  */
 import { csvRow } from "@/lib/csv";
 import { changePercent, type DayBucket, londonDays } from "./kpis";
@@ -72,6 +72,7 @@ export type DailyCounts = {
   returning: number;
   joins: number;
   leaves: number;
+  claims: number;
 };
 
 export const EMPTY_DAY: DailyCounts = {
@@ -82,12 +83,12 @@ export const EMPTY_DAY: DailyCounts = {
   returning: 0,
   joins: 0,
   leaves: 0,
+  claims: 0,
 };
 
 export type AnalyticsDay = DailyCounts & {
   date: string;
   repeatPercent: number;
-  claims: number;
   members: number;
 };
 
@@ -135,7 +136,7 @@ export function analyticsReport(input: {
     joins: count(d.joins),
     leaves: count(d.leaves),
     repeatPercent: repeatRate(d.returning, d.visitors),
-    claims: 0, // offers arrive in P3
+    claims: count(d.claims),
     members: members[i] ?? 0,
   }));
   const sum = (k: "visits" | "gold" | "redeemed" | "claims" | "joins"): number =>

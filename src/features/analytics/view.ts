@@ -151,7 +151,7 @@ export function analyticsView(report: AnalyticsReport, range: AnalyticsRange): A
         key: "claims",
         label: "Offer claims",
         value: fmt(s.claims),
-        note: "Offers are coming soon",
+        note: "Offers claimed by members",
         series: days.map((d) => d.claims),
       },
     ],

@@ -18,3 +18,4 @@ export * from "./shop-admin";
 export * from "./credit-notes";
 export * from "./offers";
 export * from "./offers-feed";
+export * from "./offer-claims";

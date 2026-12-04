@@ -1,9 +1,13 @@
 import { CustomerExport } from "@/features/customers/CustomerExport";
 import { CustomersBoard } from "@/features/customers/CustomersBoard";
 import { exportReasonMessage, parseSegment, parseSort } from "@/features/customers/params";
+import { SendPrivateOffer } from "@/features/offers/SendPrivateOffer";
 import { CUSTOMER_PAGE_SIZE } from "@/lib/customers";
+import { isOfferSegment } from "@/lib/offers/rules";
 import { gateShopRoute } from "@/server/portal/gate";
 import { readCustomerDirectory, readSegmentCounts } from "@/server/repos/customers";
+import { readerCanManage } from "@/server/services/offers";
+import { readPlanView } from "@/server/services/plan-guard";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Customers" };
@@ -27,7 +31,7 @@ export default async function ShopCustomersPage({
   const sort = parseSort(query["sort"]);
   const exportMessage = exportReasonMessage(query["export"]);
   const now = new Date();
-  const [page, counts] = await Promise.all([
+  const [page, counts, canSend, planView] = await Promise.all([
     readCustomerDirectory(scope, {
       now,
       segment,
@@ -37,6 +41,8 @@ export default async function ShopCustomersPage({
       limit: CUSTOMER_PAGE_SIZE,
     }),
     readSegmentCounts(scope, now),
+    readerCanManage(scope),
+    readPlanView(scope, now),
   ]);
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
@@ -65,7 +71,15 @@ export default async function ShopCustomersPage({
         next={page.next}
         now={now}
         actions={
-          role === "owner" ? <CustomerExport shopId={shopId} members={counts.all} /> : undefined
+          <>
+            {canSend && !planView?.locks.offer ? (
+              <SendPrivateOffer
+                shopId={shopId}
+                target={{ segment: isOfferSegment(segment) ? segment : "lapsed" }}
+              />
+            ) : null}
+            {role === "owner" ? <CustomerExport shopId={shopId} members={counts.all} /> : null}
+          </>
         }
       />
     </div>

@@ -46,6 +46,8 @@ export const savedOffers = pgTable(
       .notNull()
       .references(() => offers.id, { onDelete: "cascade" }),
     createdAt: tz().notNull().defaultNow(),
+    /** P3-06: stamped once by the reminder job, sent or refused by consent (a re-run sends nothing). */
+    remindedAt: tz(),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.offerId] }),

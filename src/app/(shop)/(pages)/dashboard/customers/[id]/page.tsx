@@ -1,9 +1,8 @@
-import { CalendarDays, ChevronLeft, Coins, Footprints, Send, ShoppingBag } from "lucide-react";
+import { CalendarDays, ChevronLeft, Coins, Footprints, ShoppingBag } from "lucide-react";
 import { notFound } from "next/navigation";
 import { TransitionLink } from "@/components/motion";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { KpiCard } from "@/components/ui/KpiCard";
@@ -13,10 +12,12 @@ import { PhoneReveal } from "@/features/customers/PhoneReveal";
 import { PurchaseHistory } from "@/features/customers/PurchaseHistory";
 import { customerView } from "@/features/customers/view";
 import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
+import { SendPrivateOffer } from "@/features/offers/SendPrivateOffer";
 import { formatDate, formatDateTime } from "@/lib/format-date";
 import { formatPence } from "@/lib/money";
 import { gateShopRoute } from "@/server/portal/gate";
 import { readCustomer, readMemberNote, readPurchaseHistory } from "@/server/repos/customers";
+import { readerCanManage } from "@/server/services/offers";
 import { readPlanView } from "@/server/services/plan-guard";
 import type { Metadata } from "next";
 
@@ -30,7 +31,7 @@ const count = new Intl.NumberFormat("en-GB");
 /**
  * A member's profile for the shop's team (P2-03, PRODUCT §14, DESIGN §15 screen 16, reference d16): header with
  * member ID, hidden phone (reveal is logged) and join date; visits, spend, average and last visit; Gold Vault
- * progress and tier; purchase history; the team's note; "Send private offer" (shown disabled until P3). Only this
+ * progress and tier; purchase history; the team's note; "Send private offer" (P3-06, for those who manage offers). Only this
  * shop's members resolve (the directory definer is scoped by the session's shop): anything else is a 404. A former
  * (erased) member shows no personal data; a member who left shows as left with progress frozen.
  */
@@ -48,10 +49,11 @@ export default async function CustomerProfilePage({
   if (!row) notFound();
   const v = customerView(row, now);
   const erased = v.status === "erased";
-  const [history, note, planView] = await Promise.all([
+  const [history, note, planView, canSend] = await Promise.all([
     readPurchaseHistory(scope, membershipId, null, HISTORY_ROWS),
     erased ? Promise.resolve(null) : readMemberNote(scope, row.memberUserId),
     erased ? Promise.resolve(null) : readPlanView(scope, now),
+    v.status === "active" ? readerCanManage(scope) : Promise.resolve(false),
   ]);
   // P2-10: a restricted plan pauses note edits (the save's own check stays the wall); Settings is the owner's.
   const noteLock = planView?.locks.edit ?? null;
@@ -194,18 +196,18 @@ export default async function CustomerProfilePage({
         </div>
 
         <aside className="flex min-w-0 flex-col gap-4" aria-label="Actions">
-          <Card className="flex flex-col gap-3 p-5" data-testid="customer-offer">
-            <div className="flex items-start gap-3">
-              <Icon icon={Send} size={24} />
+          {canSend ? (
+            <Card className="flex flex-col gap-3 p-5" data-testid="customer-offer">
               <div className="flex flex-col gap-1">
-                <h2 className="text-h2">Send private offer</h2>
-                <p className="text-body text-ink-2">Personal offers for {first} are coming soon.</p>
+                <h2 className="text-h2">Private offer</h2>
+                <p className="text-body text-ink-2">Something just for {first}.</p>
               </div>
-            </div>
-            <Button block disabled data-testid="customer-offer-send">
-              Send offer
-            </Button>
-          </Card>
+              <PlanLockNotice reason={planView?.locks.offer ?? null} link={role === "owner"} />
+              <PlanLock reason={planView?.locks.offer ?? null}>
+                <SendPrivateOffer shopId={shopId} target={{ membershipId, name: v.name }} block />
+              </PlanLock>
+            </Card>
+          ) : null}
 
           {erased ? null : (
             <Card className="flex flex-col gap-3 p-5" data-testid="customer-notes">

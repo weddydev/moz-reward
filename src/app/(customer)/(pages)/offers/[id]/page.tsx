@@ -5,6 +5,7 @@ import { StatePage } from "@/features/portal/StatePage";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";
 import { loadOfferDetail, loadSavedIds } from "@/server/services/offers-feed";
+import { loadClaimPanel } from "@/server/services/own-offers";
 import { loadShopLanding } from "@/server/services/shop-landing";
 import type { Metadata } from "next";
 
@@ -34,9 +35,10 @@ export default async function Offer({
         action={{ href: "/offers", label: "See all offers" }}
       />
     );
-  const [landing, savedIds] = await Promise.all([
+  const [landing, savedIds, claim] = await Promise.all([
     loadShopLanding(offer.shopCode),
     loadSavedIds(viewer, [offer, ...offer.more]),
+    viewer ? loadClaimPanel(viewer, offer.id) : null,
   ]);
   return (
     <OfferDetailPage
@@ -44,6 +46,7 @@ export default async function Offer({
       shop={landing.kind === "live" ? landing : null}
       savedIds={savedIds}
       signedIn={viewer !== null}
+      claim={claim}
       now={now}
     />
   );

@@ -14,7 +14,7 @@ import { EMAIL_TEMPLATE_IDS, type EmailTemplateId } from "@/server/emails/ids";
  * list, ARCHITECTURE §10) and the audience its recipient must still belong to when the mail goes: the email job
  * re-checks that link to the payload's shop before it reads any address (C-89: the recipient id may come from a
  * tenant producer). Every P1 customer event (request expired, reversal, expiry warnings, programme change) is
- * in-app only. Marketing notifications are refused until the consent gate exists (P3-07, COMPLIANCE §3).
+ * in-app only. Marketing types (P3-06) go only through `notifyMarketing()` (consent, COMPLIANCE §3), never by email.
  */
 export const EMAIL_AUDIENCES = ["shop_owners", "shop_team"] as const;
 export type EmailAudience = (typeof EMAIL_AUDIENCES)[number];
@@ -43,10 +43,8 @@ export function defineNotificationType<S extends z.ZodType>(def: {
       throw new Error(`Notification email audience "${email.audience}" is unknown`);
     }
   }
-  if (def.category === "marketing") {
-    throw new Error(
-      "Marketing notifications need the consent gate (P3-07); none may be defined yet",
-    );
+  if (def.category === "marketing" && email !== null) {
+    throw new Error("Marketing is never emailed (COMPLIANCE §3)");
   }
   return { category: def.category, email, payload: def.payload };
 }
@@ -180,12 +178,40 @@ export const NOTIFICATION_TYPES = {
     category: "transactional",
     payload: z.object({ shopId: id, redeemUntil: z.iso.date() }).strict(),
   }),
+  /** P3-06 (PRODUCT §8): to the customer, the shop confirmed their claimed offer. */
+  offer_claim_confirmed: defineNotificationType({
+    category: "transactional",
+    payload: z.object({ shopId: id, offerId: id, claimId: id }).strict(),
+  }),
+  /** P3-06 (PRODUCT §16): to the shop's owners, the platform removed an offer (the reason is on the offer). */
+  offer_removed: defineNotificationType({
+    category: "transactional",
+    payload: z.object({ shopId: id, offerId: id }).strict(),
+  }),
+  /** P3-06 (PRODUCT §8): a shop sent this member a private offer (Accept or Skip). */
+  private_offer: defineNotificationType({
+    category: "marketing",
+    payload: z.object({ shopId: id, offerId: id }).strict(),
+  }),
+  /** P3-06 (PRODUCT §8): a saved offer ends soon. */
+  offer_reminder: defineNotificationType({
+    category: "marketing",
+    payload: z.object({ shopId: id, offerId: id, endsAt: z.iso.datetime() }).strict(),
+  }),
 } as const satisfies Record<string, NotificationTypeDef>;
 
-/** The types an admin's shop action may write (admin scope; RLS `notifications_admin_shop_notice`, 0059). */
+/** The marketing types: `notifyMarketing()` only (a unit test keeps this equal to the categories above). */
+export const MARKETING_TYPES = [
+  "private_offer",
+  "offer_reminder",
+] as const satisfies readonly NotificationType[];
+export type MarketingType = (typeof MARKETING_TYPES)[number];
+
+/** The types an admin's action may write (RLS `notifications_admin_shop_notice`, 0059; `…_offer_notice`, 0068). */
 export const ADMIN_NOTICE_TYPES = [
   "shop_status_changed",
   "shop_closing",
+  "offer_removed",
 ] as const satisfies readonly NotificationType[];
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;

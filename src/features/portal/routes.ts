@@ -95,6 +95,15 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
     mobile: true,
   },
   {
+    // P3-06: saved offers, claims and private offers, inside the Offers area.
+    portal: "customer",
+    path: "/offers/saved",
+    label: "Saved offers",
+    icon: "Tag",
+    access: "signed-in",
+    nav: "hidden",
+  },
+  {
     // P3-05: one offer (screen 8), inside the Offers area. Public: what a visitor may read is decided per offer.
     portal: "customer",
     path: "/offers/[id]",

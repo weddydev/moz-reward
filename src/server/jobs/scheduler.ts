@@ -69,6 +69,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "*/5 * * * *",
     data: {},
   }),
+  // P3-06 (PRODUCT §8): saved-offer reminders, due 24 h before the end or at 17:00 UK for a Daily Drop.
+  defineSchedule({
+    id: "offer-reminders",
+    queue: "scheduled",
+    name: "offer-reminders",
+    pattern: "*/10 * * * *",
+    data: {},
+  }),
   // P2-10 (PRODUCT §15): daily at 07:00 UK time: plan states and renewal reminders (the mail lands in the morning).
   defineSchedule({
     id: "plan-states",

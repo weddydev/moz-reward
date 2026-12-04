@@ -81,6 +81,13 @@ export const SWEEPS = {
     maxRunSec: 300,
     audit: { entity: "uploads", changes: ["expired", "stalled", "discarded"] },
   },
+  /** P3-06: every 10 minutes; saved offers in their last day. */
+  "offer-reminders": {
+    everySec: 600,
+    graceSec: 600,
+    maxRunSec: 120,
+    audit: { entity: "saved_offers", changes: ["reminded"] },
+  },
   /** P1-11: every 5 minutes. */
   "requests-expire": {
     everySec: 300,

@@ -20,7 +20,7 @@ import { dropEndsAt } from "@/lib/offers/rules";
 import { addLondonDays } from "@/lib/time";
 import { mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { featuredSlots, outbox, uploads } from "@/server/db/schema";
+import { featuredSlots, memberships, outbox, privateOffers, uploads } from "@/server/db/schema";
 import type { ThreadVariant } from "@/server/images/thread-entry";
 import { storage } from "@/server/integrations/storage";
 import { type Published, publishIn, writeVariants } from "@/server/jobs/images-pipeline";
@@ -159,6 +159,8 @@ export type SeedOffer = {
   endsInSec?: number | undefined;
   ageRestricted: boolean;
   featured: boolean;
+  /** P3-06: a private offer waiting for this member's answer. */
+  privateFor?: string | undefined;
 };
 
 /** A ready banner with a real file behind it (the feed is shared: any spec may load it). */
@@ -184,20 +186,28 @@ export async function seedOffers(shopId: string, list: readonly SeedOffer[]): Pr
   const bannerUploadId = await storedBanner(shopId);
   for (const [i, o] of list.entries()) {
     const startsAt = new Date(now.getTime() - (list.length - i) * 1_000);
-    ids.push(
-      await makeOffer(shopId, {
-        bannerUploadId,
-        title: o.title,
-        kind: o.kind,
-        ageRestricted: o.ageRestricted,
-        terms: "One per person. Not with other offers.",
-        startsAt,
-        ...(o.kind === "daily_drop" ? { endsAt: dropEndsAt(startsAt) } : {}),
-        ...(o.endsInSec === undefined
-          ? {}
-          : { endsAt: new Date(now.getTime() + o.endsInSec * 1_000) }),
-      }),
-    );
+    const id = await makeOffer(shopId, {
+      bannerUploadId,
+      title: o.title,
+      kind: o.kind,
+      ageRestricted: o.ageRestricted,
+      terms: "One per person. Not with other offers.",
+      startsAt,
+      ...(o.kind === "daily_drop" ? { endsAt: dropEndsAt(startsAt) } : {}),
+      ...(o.endsInSec === undefined
+        ? {}
+        : { endsAt: new Date(now.getTime() + o.endsInSec * 1_000) }),
+      ...(o.privateFor ? { audience: "private" as const } : {}),
+    });
+    ids.push(id);
+    if (o.privateFor) {
+      const [m] = await db()
+        .select({ id: memberships.id })
+        .from(memberships)
+        .where(and(eq(memberships.userId, o.privateFor), eq(memberships.shopId, shopId)));
+      if (!m) throw new Error("seedOffers: privateFor isn't a member");
+      await db().insert(privateOffers).values({ offerId: id, membershipId: m.id, shopId });
+    }
   }
   if (list.some((o) => o.featured))
     await db()

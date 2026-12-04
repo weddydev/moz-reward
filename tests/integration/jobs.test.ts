@@ -315,6 +315,7 @@ describe("[P0-04] scheduler", () => {
       "customer-exports-sweep",
       "heartbeat",
       "integrity-check",
+      "offer-reminders",
       "outbox-sweep",
       "partitions-ensure",
       "plan-states",
@@ -330,6 +331,7 @@ describe("[P0-04] scheduler", () => {
       "customer-exports-sweep": "41 * * * *", // P2-03: hourly
       heartbeat: "* * * * *",
       "integrity-check": "0 4 * * *", // P1-17: daily
+      "offer-reminders": "*/10 * * * *", // P3-06
       "outbox-sweep": "* * * * *",
       "partitions-ensure": "17 3 * * *", // P1-10: daily
       "plan-states": "0 7 * * *", // P2-10: daily
@@ -353,6 +355,7 @@ describe("[P0-04] scheduler", () => {
       "customer-exports-sweep",
       "heartbeat",
       "integrity-check",
+      "offer-reminders",
       "outbox-sweep",
       "partitions-ensure",
       "plan-states",
@@ -372,6 +375,7 @@ describe("[P0-04] scheduler", () => {
       "customer-exports-sweep",
       "heartbeat",
       "integrity-check",
+      "offer-reminders",
       "outbox-sweep",
       "partitions-ensure",
       "plan-states",

@@ -1,0 +1,140 @@
+import "server-only";
+import { type SQL, sql } from "drizzle-orm";
+import type { OfferSegment } from "@/lib/offers/rules";
+import { londonMonthStart } from "@/lib/time";
+import type { SystemScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
+import { withScope } from "./_base";
+
+/**
+ * Marketing recipients (P3-06; COMPLIANCE §3, plan `docs/phases/P3-06-plan.md` §5). Jobs only (moz_worker): the
+ * consent rule is part of each INSERT … SELECT, so nobody is picked first and checked later.
+ */
+
+/** `m` is a current member who accepts marketing from the shop and hasn't muted it (18+ confirmed if `adultsOnly`). */
+const consents = (adultsOnly: boolean): SQL => sql`
+  m.left_at IS NULL AND m.marketing_opt_in AND NOT m.muted
+  AND NOT EXISTS (SELECT 1 FROM customer_profiles e WHERE e.user_id = m.user_id AND e.erased_at IS NOT NULL)
+  ${
+    adultsOnly
+      ? sql`AND EXISTS (SELECT 1 FROM customer_profiles a WHERE a.user_id = m.user_id AND a.is_adult_confirmed)`
+      : sql``
+  }`;
+
+export type MarketingRow = {
+  shopId: string;
+  type: string;
+  payload: Record<string, unknown>;
+  adultsOnly: boolean;
+};
+
+/** Writes the notice for each of these users who consents; returns who got it. */
+export async function insertMarketingNotifications(
+  scope: SystemScope,
+  tx: Transaction,
+  recipients: readonly { id: string; userId: string }[],
+  row: MarketingRow,
+): Promise<{ id: string; userId: string }[]> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ id: string; user_id: string }>(sql`
+        INSERT INTO notifications (id, user_id, shop_id, type, category, payload)
+        SELECT r.id, m.user_id, m.shop_id, ${row.type}, 'marketing', ${JSON.stringify(row.payload)}::jsonb
+          FROM unnest(${sql.param(recipients.map((r) => r.id))}::uuid[],
+                      ${sql.param(recipients.map((r) => r.userId))}::uuid[]) AS r(id, user_id)
+          JOIN memberships m ON m.user_id = r.user_id AND m.shop_id = ${row.shopId}::uuid
+         WHERE ${consents(row.adultsOnly)}
+        RETURNING id, user_id`),
+    tx,
+  );
+  return [...rows].map((r) => ({ id: r.id, userId: r.user_id }));
+}
+
+/** The Customers page's segment rules (0040/0041, 0067) for the shop's member `m`. */
+function inSegment(segment: OfferSegment, shopId: string, now: Date): SQL {
+  const at = sql`${now.toISOString()}::timestamptz`;
+  switch (segment) {
+    case "lapsed":
+      return sql`coalesce(m.last_visit_at, m.joined_at) <= ${at} - interval '720 hours'`;
+    case "new":
+      return sql`m.joined_at >= ${londonMonthStart(now).toISOString()}::timestamptz`;
+    case "close":
+      return sql`m.progress_gold * 4 >= 3 * (
+        SELECT s.sizes[width_bucket(coalesce(m.ingot_started_at, m.joined_at), s.breaks) + 1]
+          FROM public.shop_ingot_steps(${shopId}::uuid) s)`;
+    case "top":
+      return sql`m.id = ANY (ARRAY(
+        SELECT unnest(t.ids) FROM public.shop_top_set(${shopId}::uuid, ${at}) t))`;
+  }
+}
+
+/** Private offers one member may receive from one shop in 7 days (as the announcement cap). */
+export const PRIVATE_OFFER_CAP = 2;
+
+export type PrivateOfferDelivery = {
+  offerId: string;
+  shopId: string;
+  ageRestricted: boolean;
+  target: { membershipId: string } | { segment: OfferSegment };
+};
+
+/** One send at a time per shop, so parallel sends can't pass the cap together. */
+export async function lockPrivateOffers(
+  scope: SystemScope,
+  tx: Transaction,
+  shopId: string,
+): Promise<void> {
+  await withScope(
+    scope,
+    (q) =>
+      q.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`private_offers:${shopId}`}, 0))`,
+      ),
+    tx,
+  );
+}
+
+/**
+ * The next page (by membership id) of consenting members in the target: each under the cap gets the offer once.
+ * `last` is the page's last membership (null when the page wasn't full).
+ */
+export async function insertPrivateRecipients(
+  scope: SystemScope,
+  tx: Transaction,
+  d: PrivateOfferDelivery,
+  page: { after: string | null; limit: number; now: Date },
+): Promise<{ userIds: string[]; last: string | null }> {
+  const at = sql`${page.now.toISOString()}::timestamptz`;
+  const target =
+    "segment" in d.target
+      ? inSegment(d.target.segment, d.shopId, page.now)
+      : sql`m.id = ${d.target.membershipId}::uuid`;
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ id: string; user_id: string; sent: boolean }>(sql`
+        WITH page AS MATERIALIZED (
+          SELECT m.id, m.user_id FROM memberships m
+           WHERE m.shop_id = ${d.shopId}::uuid
+             AND (${page.after}::uuid IS NULL OR m.id > ${page.after}::uuid)
+             AND ${consents(d.ageRestricted)} AND ${target}
+           ORDER BY m.id LIMIT ${page.limit}
+        ), sent AS (
+          INSERT INTO private_offers (offer_id, membership_id, shop_id, created_at)
+          SELECT ${d.offerId}::uuid, p.id, ${d.shopId}::uuid, ${at} FROM page p
+           WHERE (SELECT count(*) FROM private_offers o
+                   WHERE o.membership_id = p.id AND o.created_at > ${at} - interval '7 days') < ${PRIVATE_OFFER_CAP}
+          ON CONFLICT DO NOTHING
+          RETURNING membership_id
+        )
+        SELECT p.id, p.user_id, s.membership_id IS NOT NULL AS sent
+          FROM page p LEFT JOIN sent s ON s.membership_id = p.id ORDER BY p.id`),
+    tx,
+  );
+  const all = [...rows];
+  return {
+    userIds: all.filter((r) => r.sent).map((r) => r.user_id),
+    last: all.length === page.limit ? (all.at(-1)?.id ?? null) : null,
+  };
+}

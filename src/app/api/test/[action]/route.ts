@@ -302,6 +302,7 @@ const offersInput = z
             endsInSec: z.number().int().min(1).max(86_400).optional(),
             ageRestricted: z.boolean().default(false),
             featured: z.boolean().default(false),
+            privateFor: z.uuid().optional(),
           })
           .strict(),
       )
