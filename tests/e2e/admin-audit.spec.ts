@@ -19,6 +19,14 @@ async function noHorizontalScroll(page: Page): Promise<void> {
 }
 
 test.describe("[P2-15] admin Audit log", () => {
+  // WebKit reports the form POST that turns into the CSV download as a failed request (KI-124: "Frame load
+  // interrupted", or "Provisional navigation canceled." under the file CSP); the download completes (asserted below).
+  test.use({
+    guardAllow: [
+      /^requestfailed: POST \S+\/api\/admin\/audit\/export (Frame load interrupted|Provisional navigation canceled\.)$/,
+    ],
+  });
+
   test("the owner filters by action, opens a row, and exports the same filters behind a step-up", async ({
     page,
     signInAs,

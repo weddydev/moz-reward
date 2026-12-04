@@ -9,14 +9,14 @@ import type { AdminRole } from "@/server/authz/policies";
 import { type AdminScope, mintAdminScope, mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { pgError } from "@/server/db/pg-error";
-import { auditLogs } from "@/server/db/schema";
+import { auditLogs, users } from "@/server/db/schema";
 import { env } from "@/server/env";
-import { isAppError } from "@/server/errors";
+import { AppError, isAppError } from "@/server/errors";
 import { adminRead, transaction, withScope } from "@/server/repos/_base";
 import { listAdminCustomerAudit } from "@/server/repos/admin-customers";
 import { readAuditActorNames } from "@/server/repos/audit-log";
 import { audit } from "@/server/services/audit";
-import { assertExportOrigin } from "@/server/services/audit-export-route";
+import { assertExportOrigin, refusalFor } from "@/server/services/audit-export-route";
 import {
   AUDIT_LOG_MESSAGES,
   auditFiltersHash,
@@ -297,6 +297,21 @@ describe("[P2-15] audit log viewer", () => {
     expect(JSON.stringify(reads)).not.toContain(shop.id);
   });
 
+  it("names an erased actor 'Former member' and an actor id with no account 'Unknown account'", async () => {
+    const owner = await admin("owner");
+    const gone = await admin("support", "Gina Gone");
+    await db().update(users).set({ erasedAt: new Date() }).where(eq(users.id, gone.userId));
+    const id = marker();
+    const now = Date.now();
+    await seed([
+      { entityId: id, at: new Date(now - HOUR), actorId: gone.userId, actorRole: "admin:support" },
+      { entityId: id, at: new Date(now - 2 * HOUR), actorId: newId(), actorRole: "admin:support" },
+    ]);
+    const page = await readAuditLogPage(owner, { entityId: id });
+    expect(page.rows.map((r) => r.actorName)).toEqual(["Former member", "Unknown account"]);
+    expect(JSON.stringify(page.rows)).not.toContain("Gina Gone");
+  });
+
   it("refuses the viewer to every admin role but the owner", async () => {
     for (const role of ["support", "moderator", "finance"] as const) {
       expect(
@@ -447,6 +462,19 @@ describe("[P2-15] audit CSV export (design check MEDIUM 2, LOW 5)", () => {
     ).toMatchObject({
       code: "RATE_LIMITED",
     });
+  });
+
+  it("turns each refusal into the page's reason (limited, unavailable, step-up, rows, range, denied)", () => {
+    const reason = (code: ConstructorParameters<typeof AppError>[0], message?: string) =>
+      refusalFor(new AppError(code, message));
+    expect(reason("RATE_LIMITED")).toBe("limited");
+    expect(reason("UNAVAILABLE")).toBe("unavailable");
+    expect(reason("MFA_REQUIRED")).toBe("stepup");
+    expect(reason("REAUTH_REQUIRED")).toBe("stepup");
+    expect(reason("VALIDATION", AUDIT_LOG_MESSAGES.tooMany)).toBe("rows");
+    expect(reason("VALIDATION", AUDIT_LOG_MESSAGES.tooLong)).toBe("range");
+    expect(reason("FORBIDDEN")).toBe("denied");
+    expect(reason("PAYLOAD_TOO_LARGE")).toBe("denied");
   });
 
   it("is a same-origin POST only: a foreign or missing Origin, or Sec-Fetch-Site cross-site / same-site, is refused", () => {
