@@ -1673,3 +1673,10 @@ Left off: step D UI (plan §4).
 - Migrations 0063 (tags, batches, C-129 replacement) + 0064 (validates 0063's NOT VALID keys, KI-117).
 - The E2E caught a HIGH bug: a replacement row kept an empty spare choice when its first spare arrived after the first render, so "mark sent" failed validation; it now falls back to the first spare (`34468b5`).
 - C-129 closed (tests/integration/tag-batches.test.ts, tests/e2e/qr-nfc.spec.ts); next P3-04 step C after the rebase.
+
+## 2026-12-04 (06:16 IST) — lane A — P3-04 landed
+- gate:task PASS (unit 3125, integration 3964, task E2E 18/0); merged `wip/P3-04` `d0d3bec` into main `--no-ff` as `12574ce`.
+- offers.spec 6 tests × 5 projects; C-137 closed (offers.test.ts + offers.spec.ts C-137 test).
+- Security review of step C: no BLOCK/HIGH; M1 + L2–L4 fixed, L5 → FOLLOWUPS.
+- CI fixes `d0d3bec`: hydration gate (KI-137), route-wide specs know the Offers page.
+- CI 47235877843 green.

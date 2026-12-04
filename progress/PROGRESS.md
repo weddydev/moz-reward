@@ -10,10 +10,10 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-04 01:49 IST, talha.syed (**P2-14 landed**, autopilot)
-- **Now:** **P2-14 landed** (4 Dec): `wip/P2-14` `72c5a3e` (CI 47189275379 green) merged into main as `b180423`; claim, slot and the `src/proxy.ts` lock released. Admin QR & NFC batches, per-tag `/t/<id>`, C-129 replacement flow; migrations 0063–0064.
-- **Next:** **P3-04** in progress on `wip/P3-04`, stacked on P2-14: step A plan done (`docs/phases/P3-04-plan.md`), step B done (`7f6075a`, pushed, CI 47194367950 running). Rebase `wip/P3-04` onto main now that P2-14 has landed (`git rebase origin/main`, `pnpm parallel:migrations` if needed, `--force-with-lease`, fresh CI), then step C (banner builder). Delete `wip/P2-14` once main's CI for `b180423` is green.
-- **Not yet tested:** main CI on the merge `b180423` (and the staging deploy that follows, migrations 0063–0064).
+- **Last updated:** 2026-12-04 06:16 IST, talha.syed (**P3-04 landed**, autopilot)
+- **Now:** **P3-04 landed** (4 Dec): `wip/P3-04` `d0d3bec` (CI 47235877843 green) merged into main as `12574ce`; claim and slot released. Offers model, creation, banner builder (child-process render), Daily Drop rules, staff offers permission; C-137 closed.
+- **Next:** **P3-05 not started** (human stopped autopilot after P3-04); next session: claim **P3-05** (Offers feed, near me, featured, offer detail) (`pnpm parallel claim P3-05`) and branch `wip/P3-05` from main; read its section + CARRIED rows C-74, C-138. P3-04's later notes: banners show uncropped at 16:9; the feed filters by audience.
+- **Not yet tested:** main CI on the merge `12574ce`; E2E draws banners with a stub image (the real child render is covered by integration/render tests only); the bundled `cli/banner-render.mjs` hasn't been run inside the Docker image (staging smoke at the P3-B close).
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-03 20:16 UTC, Syedbadeshah76 (autopilot checkpoint: P2-13 step C on `wip/P2-13`)
@@ -40,7 +40,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Lane A: land P2-14 (CI 47175137341 on `f8c0abe`), then P3-04 (P3 brief landed 4 Dec).
+1. Lane A: P3-05 Offers feed, near me, featured, offer detail (not started; P3-04 landed 4 Dec).
 2. Lane B: P2-13 Admin customers (P2-12 landed 3 Dec).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
@@ -62,7 +62,6 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-87 | P1-B close design HIGH (Wallet header) | P3-07 | The Wallet bell (`WalletHeader` `unread`) shows the unread notification count: ember badge with its ping (reference `.bell i`), label "Notifications, N new", "99+" above 99; none at 0 | E2E 390 |
 | C-126 | P2-05 C2 | P3-07 | Shop-team push honours the shop's Settings preferences (`shops.notify_requests`: new request + 30-min reminder; `notify_owner_approvals`: awaiting-owner push to owners; `notify_feedback`: private feedback and the ≤ 2-star alert); a preference off still leaves the in-app badge/inbox | integration: pref off → no push row, inbox row kept |
 | C-131 | P2-05 C2 (was C-127, duplicate ID, renumbered 2 Dec) | P3-12 | The Monday weekly owner email goes only to shops with `shops.weekly_email = true` (Settings toggle, PRODUCT §10 opt-out) | integration: toggle off → no email queued |
-| C-137 | P2-10 (DECISIONS 3 Dec "P2-10 plan") | P3-04 | Creating an offer and a Daily Drop call `assertPlanAllows` (`offer-create`, `daily-drop`): refused when restricted, suspended or closed | integration per action |
 | C-138 | P2-10 | P3-05 | Offers feed and search keep a restricted shop's existing offers until they end and never show it as Featured; a suspended or closed shop's offers are hidden (`offer-listing`, `featured`) | integration |
 | C-139 | P2-10 | P3-06 | Offer claims allowed while restricted, refused when suspended or closed (`offer-claim`) | integration |
 | C-140 | P2-10 | P3-07 | Marketing push refused when restricted, suspended or closed (`push-marketing`); transactional push always allowed | integration |

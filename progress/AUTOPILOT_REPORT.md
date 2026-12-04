@@ -20,17 +20,23 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-04 · started 23:06 (3 Dec) · running
+Run: 2026-12-04 · started 23:06 (3 Dec) · ended 06:16 (autopilot off: human, after P3-04)
 ### Summary
-P3 brief and P2-14 landed on main (P2-14 merge `b180423`, main CI on it running). P3-04 on `wip/P3-04`: steps A–B done (CI 47194367950 running); rebase onto main, then step C (banner builder).
+Landed on main: P2-14 (`b180423`), the P3 brief and P3-04.
+The run stopped on the human's word after P3-04; P3-05 not started.
+Main CI on the P3-04 merge is still running.
 ### Done
 - P3 brief — merge on main (docs only, CI paths-ignore: no CI run); P3's CARRIED rows moved to PROGRESS
 - P2-14 — `b180423`, CI 47189275379
+- P3-04 — `12574ce`, CI 47235877843
 ### Parked (needs you)
-- none
+- Stale worktrees — `../moz-P3-brief` is stale (KI-304 pattern; resetting it was refused by the permission classifier) — remove it with `git worktree remove --force ../moz-P3-brief`; also `../moz-land-P2-14` and `../moz-land-P3-04` now that they have landed — suggested: remove all three
 ### Decisions to review
 - Defaults taken in the P3 brief where PRODUCT is silent (the five questions below) — instead of asking first — undo: change the P3.md criteria before the task starts (DECISIONS 2026-12-04 "P3 brief review")
 - Defaults taken in the P3-04 design where PRODUCT is silent (the six P3-04 questions below) — instead of asking first — undo: change the rules in `src/lib/offers/rules.ts` and the plan before step D (DECISIONS 2026-12-04 "P3-04 design: offers schema, Drop day, banner builder")
+- P3-04 banner render runs in a child process, with the font tables committed — instead of rendering in the worker process — undo: render in-process in the banner job (DECISIONS 2026-12-04 "P3-04 step C")
+- P3-04 offer times shown 24-hour; the offers list reads the newest 200 — instead of 12-hour times and paging — undo: change the format and the list limit (DECISIONS 2026-12-04 "P3-04 step D")
+- P3-04 cap of 50 unused banners per shop per 24 h, and the E2E test hooks for banner jobs — instead of no cap / real renders in E2E — undo: change the cap and hooks (DECISIONS 2026-12-04 "P3-04 step E")
 ### Questions
 - Who sees the Feedback page and replies, and who can Send/Skip Suggestions? — went with: Feedback and replies open to owner and staff; Suggestions Send/Skip owner only
 - What is the AI daily spend cap? — went with: £2 a day
