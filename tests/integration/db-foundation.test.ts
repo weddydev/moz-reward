@@ -141,6 +141,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     admin_view_sessions: "IS", // P2-12 view as shop: an admin owner/support opens their own (RLS + guard); end columns only
     shop_suspensions: "IS", // P2-12: admin owner/support open one (RLS + guard); restore columns by the definer only
     nfc_tag_batches: "IS", // P2-14: admin owner/support create (generating only) and mark ready by column grant + guard; append-only
+    offers: "ISD", // P3-04: the owner or staff with can_manage_offers create (guard) and delete drafts; UPDATE by column grant (guard); team + view-as read
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {

@@ -48,7 +48,7 @@ export type PlanView = {
   /** The UK day at `now` (`YYYY-MM-DD`). */
   today: string;
   /** Why each kind of change is paused, in the shop's words, or null when allowed. */
-  locks: { edit: string | null; invite: string | null };
+  locks: { edit: string | null; invite: string | null; offer: string | null; drop: string | null };
 };
 
 /**
@@ -73,6 +73,12 @@ export async function readPlanView(
     status,
     plan: gate.plan,
     today: londonDate(now),
-    locks: { edit: lock("dashboard-edit"), invite: lock("staff-invite") },
+    locks: {
+      edit: lock("dashboard-edit"),
+      invite: lock("staff-invite"),
+      // P3-04 (C-137): a shop offer and a Daily Drop.
+      offer: lock("offer-create"),
+      drop: lock("daily-drop"),
+    },
   };
 }

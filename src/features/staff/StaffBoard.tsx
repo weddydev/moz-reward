@@ -34,6 +34,8 @@ export type StaffMemberView = {
   active: boolean;
   perAwardLimit: number | null;
   canRevealPhone: boolean;
+  /** P3-04: may create, edit and end offers (owner's choice, off by default). */
+  canManageOffers: boolean;
   isYou: boolean;
 };
 
@@ -372,7 +374,8 @@ function MemberRow({
         {m.role === "staff" ? (
           <span className="text-small text-ink-2" data-testid="staff-member-limits">
             Up to {m.perAwardLimit === null ? "any amount" : `${String(m.perAwardLimit)} gold`} per
-            award · {m.canRevealPhone ? "Can see phone numbers" : "Can't see phone numbers"}
+            award · {m.canRevealPhone ? "Can see phone numbers" : "Can't see phone numbers"} ·{" "}
+            {m.canManageOffers ? "Can manage offers" : "Can't manage offers"}
           </span>
         ) : null}
       </div>
@@ -607,6 +610,7 @@ function EditDialog({
 }): React.JSX.Element {
   const [limit, setLimit] = useState(String(member.perAwardLimit ?? Math.min(DEFAULT_LIMIT, cap)));
   const [reveal, setReveal] = useState(member.canRevealPhone);
+  const [offers, setOffers] = useState(member.canManageOffers);
   const [error, setError] = useState<string | undefined>();
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -620,6 +624,7 @@ function EditDialog({
         staffId: member.staffId,
         perAwardLimit: Number(limit) || 0,
         canRevealPhone: reveal,
+        canManageOffers: offers,
       });
       if (!res.ok) {
         setError(res.error.fieldErrors?.["perAwardLimit"]?.[0] ?? res.error.message);
@@ -670,6 +675,12 @@ function EditDialog({
           onCheckedChange={setReveal}
           label="Can see customers' phone numbers"
           description="Applies from their next reveal. Every reveal is logged."
+        />
+        <Switch
+          checked={offers}
+          onCheckedChange={setOffers}
+          label="Can manage offers"
+          description="Create, edit and end offers and Daily Drops. Every change is logged."
         />
       </form>
     </Modal>

@@ -7,6 +7,7 @@ import {
   REJECT_MESSAGES,
   UPLOAD_MESSAGES,
   uploadImage,
+  waitForUpload,
 } from "./upload-client";
 
 const SHOP = "0b6f1c2e-3d4a-4b5c-8d9e-0f1a2b3c4d5e";
@@ -218,5 +219,45 @@ describe("[P2-05] upload client: the presign → PUT → submit → poll flow", 
         { fetch, ...fast },
       ),
     ).rejects.toThrow("Aborted");
+  });
+});
+
+describe("[P3-04] waiting for a rendered banner", () => {
+  it("[P3-04] polls the state until ready and returns its picture", async () => {
+    const { fetch, calls } = scripted(
+      ok(state("submitted")),
+      ok(state("ready", { previewUrl: "https://cdn.test/b.webp" })),
+    );
+    const out = await waitForUpload({ shopId: SHOP, uploadId: UPLOAD }, { fetch, ...fast });
+    expect(out).toEqual({ ok: true, uploadId: UPLOAD, previewUrl: "https://cdn.test/b.webp" });
+    expect(calls.map((c) => c.url)).toEqual([
+      `/api/uploads/state?shopId=${SHOP}&uploadId=${UPLOAD}`,
+      `/api/uploads/state?shopId=${SHOP}&uploadId=${UPLOAD}`,
+    ]);
+  });
+
+  it("[P3-04] a failed render and a refused poll come back as words, with the upload id", async () => {
+    const failed = scripted(ok(state("failed")));
+    expect(
+      await waitForUpload({ shopId: SHOP, uploadId: UPLOAD }, { fetch: failed.fetch, ...fast }),
+    ).toEqual({ ok: false, message: UPLOAD_MESSAGES.failed, uploadId: UPLOAD });
+    const gone = scripted(refused("Not found."));
+    expect(
+      await waitForUpload({ shopId: SHOP, uploadId: UPLOAD }, { fetch: gone.fetch, ...fast }),
+    ).toEqual({ ok: false, message: "Not found.", uploadId: UPLOAD });
+  });
+
+  it("[P3-04] gives up with the slow message after the poll limit", async () => {
+    let t = 0;
+    const { fetch } = scripted(...Array.from({ length: 5 }, () => ok(state("submitted"))));
+    const out = await waitForUpload(
+      { shopId: SHOP, uploadId: UPLOAD },
+      {
+        fetch,
+        sleep: () => Promise.resolve(),
+        now: () => (t += POLL_LIMIT_MS / 2),
+      },
+    );
+    expect(out).toEqual({ ok: false, message: UPLOAD_MESSAGES.slow, uploadId: UPLOAD });
   });
 });

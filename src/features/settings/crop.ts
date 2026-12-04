@@ -5,20 +5,21 @@
  * the owner's framing, never a security boundary (DECISIONS 1 Dec).
  */
 
-export type CropPurpose = "logo" | "cover" | "gallery" | "reward";
+export type CropPurpose = "logo" | "cover" | "gallery" | "reward" | "offer_banner";
 export type Size = { w: number; h: number };
 export type CropView = { zoom: number; x: number; y: number };
 export type SourceRect = { sx: number; sy: number; sw: number; sh: number };
 
 /**
  * Logo square (avatars, cover badge); cover a wide banner; gallery 4:3 (the landing's desktop hero shape); the
- * loyalty main reward's picture square (C-61).
+ * loyalty main reward's picture square (C-61); an offer banner 16:9, shown uncropped everywhere (P3-04).
  */
 export const CROP_ASPECT: Readonly<Record<CropPurpose, number>> = {
   logo: 1,
   cover: 16 / 9,
   gallery: 4 / 3,
   reward: 1,
+  offer_banner: 16 / 9,
 };
 
 /** The widest the browser sends: the job's largest output (process.ts SIZES) at 2× for the logo. */
@@ -27,6 +28,8 @@ export const CROP_OUTPUT_WIDTH: Readonly<Record<CropPurpose, number>> = {
   cover: 1920,
   gallery: 1280,
   reward: 1024,
+  // The rendered banners' size (1600 × 900).
+  offer_banner: 1600,
 };
 
 export const ZOOM_MAX = 4;

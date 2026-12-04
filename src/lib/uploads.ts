@@ -3,7 +3,14 @@
  * Client-safe: no server imports.
  */
 
-export const UPLOAD_PURPOSES = ["logo", "cover", "gallery", "reward", "receipt"] as const;
+export const UPLOAD_PURPOSES = [
+  "logo",
+  "cover",
+  "gallery",
+  "reward",
+  "receipt",
+  "offer_banner",
+] as const;
 export type UploadPurpose = (typeof UPLOAD_PURPOSES)[number];
 
 export const UPLOAD_CONTENT_TYPES = [

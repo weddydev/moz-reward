@@ -31,6 +31,7 @@ export default async function ShopStaffPage(): Promise<React.JSX.Element> {
           active: m.active,
           perAwardLimit: m.perAwardLimit,
           canRevealPhone: m.canRevealPhone,
+          canManageOffers: m.canManageOffers,
           isYou: m.userId === scope.userId,
         }))}
         invites={page.invites.map((i) => ({

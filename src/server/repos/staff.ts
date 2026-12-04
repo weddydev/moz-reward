@@ -32,6 +32,8 @@ export type TeamMember = {
   active: boolean;
   perAwardLimit: number | null;
   canRevealPhone: boolean;
+  /** P3-04: may create, edit and end the shop's offers (owners always may). */
+  canManageOffers: boolean;
   joinedAt: Date;
 };
 
@@ -78,6 +80,7 @@ export async function readTeam(scope: ShopReadScope, tx?: Transaction): Promise<
         active: boolean;
         per_award_limit: number | null;
         can_reveal_phone: boolean;
+        can_manage_offers: boolean;
         joined_at: Date | string;
       }>(sql`SELECT * FROM shop_team()`),
     tx,
@@ -91,6 +94,7 @@ export async function readTeam(scope: ShopReadScope, tx?: Transaction): Promise<
     active: r.active,
     perAwardLimit: r.per_award_limit,
     canRevealPhone: r.can_reveal_phone,
+    canManageOffers: r.can_manage_offers,
     joinedAt: new Date(r.joined_at),
   }));
 }
@@ -270,6 +274,7 @@ export type LockedMember = {
   active: boolean;
   perAwardLimit: number | null;
   canRevealPhone: boolean;
+  canManageOffers: boolean;
 };
 
 const LOCKED = {
@@ -279,6 +284,7 @@ const LOCKED = {
   active: shopStaff.active,
   perAwardLimit: shopStaff.perAwardLimit,
   canRevealPhone: shopStaff.canRevealPhone,
+  canManageOffers: shopStaff.canManageOffers,
 };
 
 /** One row of this shop's team, locked for the caller's transaction. */
@@ -329,6 +335,7 @@ export async function updateTeamMember(
     active: boolean;
     perAwardLimit: number | null;
     canRevealPhone: boolean;
+    canManageOffers: boolean;
   }>,
   tx: Transaction,
 ): Promise<boolean> {

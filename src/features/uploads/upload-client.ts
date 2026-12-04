@@ -131,6 +131,52 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+/** Polls the upload's state until the image job settles it (or the page gives up waiting). */
+async function settle(
+  d: Deps,
+  shopId: string,
+  first: State,
+  signal?: AbortSignal,
+): Promise<UploadOutcome> {
+  const { uploadId } = first;
+  let state = first;
+  const started = d.now();
+  let step = 0;
+  while (!SETTLED.includes(state.status)) {
+    if (d.now() - started > POLL_LIMIT_MS)
+      return { ok: false, message: UPLOAD_MESSAGES.slow, uploadId };
+    await d.sleep(POLL_STEPS_MS[Math.min(step++, POLL_STEPS_MS.length - 1)] ?? 2_000);
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const q = new URLSearchParams({ shopId, uploadId });
+    state = await api<State>(d, `/api/uploads/state?${q.toString()}`, { method: "GET" }, signal);
+  }
+  if (state.status !== "ready") return { ok: false, message: stateMessage(state), uploadId };
+  return { ok: true, uploadId, previewUrl: state.previewUrl };
+}
+
+/**
+ * P3-04: waits for an upload the server made itself (a rendered offer banner: `renderBannerAction` issued it and
+ * queued the job) until it is ready. Same polling and words as a photo; never throws but for an abort.
+ */
+export async function waitForUpload(
+  args: { shopId: string; uploadId: string; signal?: AbortSignal },
+  deps: Partial<Deps> = {},
+): Promise<UploadOutcome> {
+  const d = { ...DEFAULT_DEPS, ...deps };
+  const { shopId, uploadId, signal } = args;
+  try {
+    return await settle(
+      d,
+      shopId,
+      { uploadId, status: "issued", reason: null, previewUrl: null },
+      signal,
+    );
+  } catch (err) {
+    if (err instanceof Refused) return { ok: false, message: err.message, uploadId };
+    throw err;
+  }
+}
+
 /**
  * Uploads one image for `purpose` and waits until the server has processed it. Never throws for a refusal or a
  * network failure (the outcome carries the words); an abort rejects with the AbortError.
@@ -179,20 +225,9 @@ export async function uploadImage(
     }
     if (!put.ok) return { ok: false, message: UPLOAD_MESSAGES.network, uploadId };
     onPhase?.("processing");
-    let state = await api<State>(d, "/api/uploads/submit", json({ shopId, uploadId }), signal);
+    const state = await api<State>(d, "/api/uploads/submit", json({ shopId, uploadId }), signal);
     if (!waitForReady) return { ok: true, uploadId, previewUrl: state.previewUrl };
-    const started = d.now();
-    let step = 0;
-    while (!SETTLED.includes(state.status)) {
-      if (d.now() - started > POLL_LIMIT_MS)
-        return { ok: false, message: UPLOAD_MESSAGES.slow, uploadId };
-      await d.sleep(POLL_STEPS_MS[Math.min(step++, POLL_STEPS_MS.length - 1)] ?? 2_000);
-      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-      const q = new URLSearchParams({ shopId, uploadId });
-      state = await api<State>(d, `/api/uploads/state?${q.toString()}`, { method: "GET" }, signal);
-    }
-    if (state.status !== "ready") return { ok: false, message: stateMessage(state), uploadId };
-    return { ok: true, uploadId, previewUrl: state.previewUrl };
+    return await settle(d, shopId, state, signal);
   } catch (err) {
     if (err instanceof Refused)
       return uploadId

@@ -90,6 +90,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Second factor (TOTP / recovery code) | Counted per user; backoff after 5 failures |
 | SSE connections | Per-user and per-shop open-stream caps (ARCHITECTURE §7) |
 | Upload URL requests | Per-user limit on presigned URLs; per-user storage quota (P4) |
+| Offer banner render (P3-04) | 30 / 10 min / user, fails closed (503); with banner uploads, ≤ 50 unattached offer banners / shop / 24 h (`LIMIT_REACHED`); the open-upload cap applies too |
 | Redeem / claim code confirm | Per staff member and per shop attempt limit; backoff on repeated misses |
 | Public shop lookup `/s/[code]` | 60 / min / IP (our Redis limiter; 429 with `Retry-After`); Cloudflare free rate-limit rule only as a backstop |
 | Public pages | Per-IP Redis limit (fails open) + data cache in `redis-cache`; Cloudflare free rate-limit rule as the backstop |

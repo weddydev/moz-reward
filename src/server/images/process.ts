@@ -50,16 +50,21 @@ export type ProcessedVariant = {
   hash: string;
 };
 
-/** Widths per purpose; `square` crops to 1:1 (the cropper already did; this makes it certain). */
+/**
+ * Widths per purpose; `aspect` (width / height) crops to that shape from the centre: 1:1 logos and rewards, 16:9
+ * offer banners (the cropper already did; this makes it certain, also for a HEIC the browser couldn't crop).
+ */
 const SIZES: Record<
   ImagePurpose,
-  { widths: number[]; square?: true; formats: ("avif" | "webp")[] }
+  { widths: number[]; aspect?: number; formats: ("avif" | "webp")[] }
 > = {
-  logo: { widths: [128, 256, 512], square: true, formats: ["avif", "webp"] },
+  logo: { widths: [128, 256, 512], aspect: 1, formats: ["avif", "webp"] },
   cover: { widths: [640, 1280, 1920], formats: ["avif", "webp"] },
   gallery: { widths: [640, 1280], formats: ["avif", "webp"] },
-  reward: { widths: [512, 1024], square: true, formats: ["avif", "webp"] },
+  reward: { widths: [512, 1024], aspect: 1, formats: ["avif", "webp"] },
   receipt: { widths: [1600], formats: ["webp"] },
+  // P3-04: 16:9 offer banners (rendered 1600 × 900 or cropped to it), shown uncropped on every surface.
+  offer_banner: { widths: [640, 1280], aspect: 16 / 9, formats: ["avif", "webp"] },
 };
 
 /** HEIC still images only: the major brand, or `mif1` with a HEVC brand among the compatible ones (not AVIF). */
@@ -201,9 +206,10 @@ export async function processImage(
     actual === "image/heic" ? await decodeHeicStill(buf) : await decodeRaster(buf, actual);
   const { width: srcW, height: srcH } = await base.metadata();
   const spec = SIZES[purpose];
-  const srcSide = spec.square ? Math.min(srcW, srcH) : srcW;
-  // Never upscale: widths above the source collapse to one variant at the source size.
-  const widths = [...new Set(spec.widths.map((w) => Math.min(w, srcSide)))];
+  const { aspect } = spec;
+  // The widest the source allows in the purpose's shape. Never upscale: widths above it collapse to one variant.
+  const srcSide = aspect ? Math.min(srcW, Math.floor(srcH * aspect)) : srcW;
+  const widths = [...new Set(spec.widths.map((w) => Math.max(1, Math.min(w, srcSide))))];
 
   const variants: ProcessedVariant[] = [];
   for (const width of widths) {
@@ -211,8 +217,13 @@ export async function processImage(
       .clone()
       .timeout({ seconds: SHARP_TIMEOUT_S })
       .resize(
-        spec.square
-          ? { width, height: width, fit: "cover", position: "centre" }
+        aspect
+          ? {
+              width,
+              height: Math.max(1, Math.round(width / aspect)),
+              fit: "cover",
+              position: "centre",
+            }
           : { width, withoutEnlargement: true },
       );
     for (const format of spec.formats) {

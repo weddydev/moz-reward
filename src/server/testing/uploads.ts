@@ -5,10 +5,11 @@ import "server-only";
  * the If-Match read of the submitted object, the same image pipeline (`processImage`: magic bytes, limits,
  * re-encode without metadata), `writeVariants` and `publishIn`. Two differences from the worker: the pipeline runs
  * in this process instead of the isolated image thread (whose entry exists only in the worker bundle), and the
- * publish transaction is the test owner's instead of the job's system scope. Rejections, retries and the sweep
- * are the integration suite's (tests/integration/uploads.test.ts). sharp loads on the first call only.
+ * publish transaction is the test owner's instead of the job's system scope. A rejection is finished like the job's
+ * (original deleted, row `rejected` with its reason: P3-04's rejected-upload E2E); retries and the sweep are the
+ * integration suite's (tests/integration/uploads.test.ts). sharp loads on the first call only.
  */
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { incomingKeyOf, MAX_UPLOAD_BYTES } from "@/lib/uploads";
 import { testOwnerDb as db } from "@/server/db/client";
 import { uploads } from "@/server/db/schema";
@@ -43,6 +44,12 @@ export async function processSubmittedUploads(shopId: string): Promise<Processed
       processed = variants.map((v) => ({ ...v, body: new Uint8Array(v.body) }));
     } catch (err) {
       if (err instanceof ImageRejected) {
+        // As the job's `reject`: the original goes, then the row is finished with the reason the page shows.
+        await incomingStorage.delete(incomingKeyOf(row));
+        await db()
+          .update(uploads)
+          .set({ status: "rejected", reason: err.reason, processedAt: sql`now()` })
+          .where(and(eq(uploads.id, id), eq(uploads.status, "submitted")));
         out.push({ uploadId: id, status: "rejected", reason: err.reason });
         continue;
       }

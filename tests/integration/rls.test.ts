@@ -833,6 +833,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "admin_view_sessions_end_on_signout", // P2-12 [9]: a deleted auth session ends its view (moz_viewas_end)
       "admin_view_start_allowed", // P2-12 [10]: own live session, no shop membership (guard helper)
       "app_admin_role",
+      "app_can_manage_offers", // P3-04: owner, or active staff with can_manage_offers (offers RLS + service)
       "app_in_shop",
       "app_is_admin",
       "app_read_shop_id", // P2-12: the team's shop or the view-as shop, for read definers only

@@ -32,7 +32,14 @@ export const inviteIdInput = z.object({ shopId: uuid, inviteId: uuid }).strict()
 export const memberIdInput = z.object({ shopId: uuid, staffId: uuid }).strict();
 
 export const updateMemberInput = z
-  .object({ shopId: uuid, staffId: uuid, perAwardLimit: limit, canRevealPhone: z.boolean() })
+  .object({
+    shopId: uuid,
+    staffId: uuid,
+    perAwardLimit: limit,
+    canRevealPhone: z.boolean(),
+    /** P3-04: "Can manage offers" (left as it is when not sent). */
+    canManageOffers: z.boolean().optional(),
+  })
   .strict();
 
 export const roleInput = z

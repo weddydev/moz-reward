@@ -1,5 +1,7 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { newId } from "@/lib/id";
+import { BANNER_SPEC, type BannerSpec } from "@/lib/offers/banner-spec";
 import {
   displayVariant,
   incomingKeyOf,
@@ -35,6 +37,7 @@ import {
   markFinishedWithout,
   markReady,
   markReleased,
+  markRenderSubmitted,
   markSwept,
   readUploadForJob,
   setShopPhoto,
@@ -212,6 +215,19 @@ export async function runImageJobWith(
     throw err; // timeout or crash: the job is retried; the old image stays live
   }
 
+  return finishProcessed(row, processed, true);
+}
+
+/**
+ * The shared end of an image job: write the variants, publish them in one transaction, then (for a browser
+ * upload) delete the raw original. A lost race removes this attempt's files; a full gallery rejects.
+ */
+async function finishProcessed(
+  row: UploadRecord,
+  processed: readonly ThreadVariant[],
+  hasIncoming: boolean,
+): Promise<ImageJobResult> {
+  const uploadId = row.id;
   const bucket = bucketFor(row);
   const prefix = variantPrefixOf(row);
   const variants = await writeVariants(row, processed);
@@ -229,12 +245,81 @@ export async function runImageJobWith(
   }
   // The landing page shows the shop's logo and cover: drop its cached copy now the new one is committed.
   if ("shopCode" in outcome && outcome.shopCode) await invalidateShopLanding(outcome.shopCode);
-  await incomingStorage.delete(incomingKeyOf(row));
+  if (hasIncoming) await incomingStorage.delete(incomingKeyOf(row));
   log().info(
     { uploadId, shopId: row.shopId, purpose: row.purpose, live: outcome.live },
     "image upload ready",
   );
   return { uploadId, status: "ready", live: outcome.live, variants: variants.length };
+}
+
+// ── Banner renders (P3-04) ──────────────────────────────────────────────────────────────────────────────────
+
+/** Renders a banner spec to its 1600 × 900 PNG (the worker: `banner-render.ts`, a child process). */
+export type BannerRenderer = (spec: BannerSpec) => Promise<Buffer>;
+
+/**
+ * `images:offer-banner` (P3-04 step C, plan §4): the builder's banner, rendered and put through the same pipeline
+ * as an upload. `renderBannerAction` wrote the `issued` row (purpose `offer_banner`, PNG, its spec in
+ * `render_spec`) and this job (the id only) in one
+ * transaction, under the requesting team member's scope, which must match the row. Order: render (its own
+ * process) → `processImage` on the PNG (the image thread: decode, re-encode, 640/1280 AVIF + WebP) → the row
+ * becomes `submitted` with the PNG's size and hash → variants written and published (`ready`, unattached until
+ * an offer save attaches it; the sweep removes it after 24 h otherwise). A retry finds the row `submitted` and
+ * renders again (deterministic: same keys). Never touches the incoming bucket.
+ */
+export async function runBannerJobWith(
+  { uploadId }: { uploadId: string },
+  scope: TenantScope,
+  render: BannerRenderer,
+  process: ImageProcessor,
+): Promise<ImageJobResult> {
+  const row = await readUploadForJob(JOB_SCOPE, uploadId);
+  if (!row) return { uploadId, skipped: "not-found" };
+  if (row.purpose !== "offer_banner" || (row.status !== "issued" && row.status !== "submitted"))
+    return { uploadId, skipped: "not-submitted" };
+  const open = ["issued", "submitted"] as const;
+  if (scope.kind !== "shop" || scope.shopId !== row.shopId || scope.userId !== row.requestedBy) {
+    log().error({ uploadId, scope: scope.kind }, "banner job: scope does not match the upload row");
+    await markFinishedWithout(JOB_SCOPE, row.id, "failed", "scope_mismatch", undefined, open);
+    return { uploadId, skipped: "scope-mismatch" };
+  }
+  if (
+    await transaction(JOB_SCOPE, (tx) =>
+      shopFilesRefused(JOB_SCOPE, tx, { shopId: row.shopId, kind: "closed" }),
+    )
+  ) {
+    await markFinishedWithout(JOB_SCOPE, row.id, "failed", "shop_closed", undefined, open);
+    return { uploadId, skipped: "shop-closed" };
+  }
+
+  // The spec was validated when the row was written; checked again here (a stale or edited row fails, not renders).
+  const parsed = BANNER_SPEC.safeParse(row.renderSpec);
+  if (!parsed.success) {
+    await markFinishedWithout(JOB_SCOPE, row.id, "failed", "bad_spec", undefined, open);
+    return { uploadId, skipped: "not-submitted" };
+  }
+  const png = await render(parsed.data); // a failure (timeout, crash) is retried
+  let processed: ThreadVariant[];
+  try {
+    processed = await process(png, "image/png", "offer_banner");
+  } catch (err) {
+    if (err instanceof ImageRejected) {
+      await markFinishedWithout(JOB_SCOPE, row.id, "rejected", err.reason, undefined, open);
+      log().error({ uploadId, reason: err.reason }, "banner render refused by the pipeline");
+      return { uploadId, status: "rejected", reason: err.reason };
+    }
+    throw err;
+  }
+  if (row.status === "issued") {
+    const etag = `render-${createHash("sha256").update(png).digest("hex").slice(0, 32)}`;
+    if (!(await markRenderSubmitted(JOB_SCOPE, row.id, { size: png.length, etag }))) {
+      return { uploadId, skipped: "lost-race" }; // expired by the sweep, or another attempt moved it
+    }
+  }
+  const submitted = await readUploadForJob(JOB_SCOPE, row.id);
+  if (submitted?.status !== "submitted") return { uploadId, skipped: "lost-race" };
+  return finishProcessed(submitted, processed, false);
 }
 
 // ── Sweep ───────────────────────────────────────────────────────────────────────────────────────────────────

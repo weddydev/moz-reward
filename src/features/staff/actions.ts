@@ -101,6 +101,7 @@ export const updateStaffMemberAction = defineAction({
       staffId: input.staffId,
       perAwardLimit: input.perAwardLimit,
       canRevealPhone: input.canRevealPhone,
+      ...(input.canManageOffers === undefined ? {} : { canManageOffers: input.canManageOffers }),
       ip,
     }),
 });

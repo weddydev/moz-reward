@@ -49,6 +49,7 @@ describe("[P0-15] bundle-cli: one bundle per entry; only the entry keeps its dir
   it("bundles the worker and every CLI the release and the RUNBOOK run on the host", () => {
     expect(Object.keys(CLI_ENTRIES).sort()).toEqual(
       [
+        "banner-render",
         "demo-credentials",
         "demo-signin-check",
         "image-thread",
@@ -135,8 +136,14 @@ describe("[P2-05] bundle-cli: only the image thread loads sharp", () => {
       const thread = path.join(dir, "image-thread.mjs");
       await bundleOne(CLI_ENTRIES.worker, worker);
       await bundleOne(CLI_ENTRIES["image-thread"], thread);
-      expect(importsSharp.test(await readFile(worker, "utf8"))).toBe(false);
+      const banner = path.join(dir, "banner-render.mjs");
+      await bundleOne(CLI_ENTRIES["banner-render"], banner);
+      const workerSource = await readFile(worker, "utf8");
+      expect(importsSharp.test(workerSource)).toBe(false);
       expect(importsSharp.test(await readFile(thread, "utf8"))).toBe(true);
+      // P3-04: the banner renderer is its own process (its SVG loader never opens in the worker's process).
+      expect(importsSharp.test(await readFile(banner, "utf8"))).toBe(true);
+      expect(workerSource).not.toContain("VipsForeignLoadSvgBuffer");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

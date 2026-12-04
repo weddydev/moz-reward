@@ -161,6 +161,27 @@ describe("[P2-05] image pipeline: accepted inputs are re-encoded and stripped", 
     ]);
   }, 30_000);
 
+  it("[P3-04] an offer banner comes out 16:9 from the centre, whatever shape was sent, never upscaled", async () => {
+    // A square photo (a HEIC the browser couldn't crop is sent as it is).
+    const square = await processImage(
+      await gradient(1600, 1600).jpeg().toBuffer(),
+      "image/jpeg",
+      "offer_banner",
+    );
+    for (const v of square.variants) expect(v.height).toBe(Math.round(v.width / (16 / 9)));
+    expect([...new Set(square.variants.map((v) => v.width))].sort((a, b) => a - b)).toEqual([
+      640, 1280,
+    ]);
+    // A short, wide strip: the width is bounded by its height × 16/9 (no upscale).
+    const strip = await processImage(
+      await gradient(2000, 270).jpeg().toBuffer(),
+      "image/jpeg",
+      "offer_banner",
+    );
+    expect([...new Set(strip.variants.map((v) => v.width))]).toEqual([480]);
+    for (const v of strip.variants) expect(v.height).toBe(270);
+  }, 30_000);
+
   it("a receipt photo becomes WebP only", async () => {
     const out = await processImage(await jpegWithGps(), "image/jpeg", "receipt");
     expect(out.variants.every((v) => v.format === "webp")).toBe(true);

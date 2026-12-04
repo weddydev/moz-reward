@@ -38,6 +38,7 @@ import {
   userPointRequests,
 } from "@/server/testing/factories";
 import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
+import { makeYesterdayDrop, runOfferBannerJobs } from "@/server/testing/offers";
 import { relayShopRealtime } from "@/server/testing/realtime";
 import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
 import { runTagBatchJobs } from "@/server/testing/tag-batches";
@@ -285,6 +286,8 @@ const auditCountInput = z
 const applicationJobsInput = z.object({ applicationId: z.uuid() }).strict();
 /** P2-14: the worker's `pdf:tag-batch` for one batch (tags written, stub sheet; no worker in E2E). */
 const tagBatchJobsInput = z.object({ batchId: z.uuid() }).strict();
+/** P3-04: yesterday's Daily Drop for the shop, made by its owner through the service (E2E can't move the clock). */
+const offerDropYesterdayInput = z.object({ shopId: z.uuid(), userId: z.uuid() }).strict();
 
 type Ctx = { params: Promise<{ action: string }> };
 const invalid = (): Response => NextResponse.json({ error: "invalid input" }, { status: 400 });
@@ -358,6 +361,17 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = tagBatchJobsInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ written: await runTagBatchJobs(parsed.data.batchId) });
+    }
+    case "offer-banner-jobs": {
+      // P3-04: the worker's `images:offer-banner` for the shop's rendered banners (a stub raster; no worker in E2E).
+      const parsed = receiptPdfsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ results: await runOfferBannerJobs(parsed.data.shopId) });
+    }
+    case "offer-drop-yesterday": {
+      const parsed = offerDropYesterdayInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json(await makeYesterdayDrop(parsed.data.shopId, parsed.data.userId));
     }
     case "process-uploads": {
       // P2-05: the worker's `images:process` for the shop's submitted uploads (no worker in E2E).
