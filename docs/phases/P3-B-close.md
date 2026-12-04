@@ -12,7 +12,7 @@ Reviews of `7b8f5c54^..32acd3f4` at `d5ce9a62`: code (BLOCK until H1), security 
 - [x] S3 `sentry-scrub.ts`: strip Drizzle's `params:` values, multi-line; same for the pino regex.
 - [ ] S4 Banners no offer references are never swept and escape the 50 cap (`repos/uploads.ts`): sweep after a grace period, count by "not referenced".
 - [ ] S5 Sold-out offers read "All claimed" in the feed, landing page and visitor page; limits shown; feed cache refreshed when stock runs out.
-- [ ] C2 Feed invalidation proven through the create, update, publish and end-early actions.
+- [x] C2 Feed invalidation proven through the create, update, publish and end-early actions.
 - [ ] D2 Editor "Card"/"Detail" preview matches the real feed card and detail page (`OfferPreview.tsx`).
 - [ ] D3 (code in; screenshots open) Shop offers list at 320/390: dates and titles cut off (`OffersBoard.tsx:226`).
 - [ ] D4 (code in; screenshots open) Feed card focus ring uses `--focus` / `--focus-ring` (`offers-feed.css:51`).

@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   createOfferAction,
   deleteDraftOfferAction,
@@ -10,8 +10,13 @@ import {
 } from "@/features/offers/actions";
 import { newId } from "@/lib/id";
 import { runAsPrincipal } from "@/server/authz/principal";
+import { cacheRedis } from "@/server/cache";
 import { testOwnerDb as db } from "@/server/db/client";
 import { shopStaff } from "@/server/db/schema";
+import { env } from "@/server/env";
+import { loadFeed } from "@/server/services/offers-feed";
+import { bumpOffersFeed } from "@/server/services/offers-feed-cache";
+import { makeOfferBanner } from "@/server/testing/factories";
 import { authzMatrix, world } from "./harness";
 
 /**
@@ -123,4 +128,46 @@ it("[P3-04] staff of shop A with the owner's permission pass; without it FORBIDD
   } finally {
     await db().update(shopStaff).set({ canManageOffers: false }).where(where);
   }
+});
+
+it("[P3-05] create, publish, edit and End early each drop the visitors' cached feed at once", async () => {
+  const w = await world();
+  const fields = {
+    ...draft(w.shopA.id),
+    bannerUploadId: await makeOfferBanner(w.shopA.id),
+    endsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+  };
+  const act = async <T extends { ok: boolean }>(call: () => Promise<T>): Promise<T> => {
+    const res = await runAsPrincipal(w.principals.owner_own_shop, call);
+    if (!res.ok) throw new Error(JSON.stringify(res));
+    return res;
+  };
+  // The titles a visitor reads, with the page left in the cache for the next change to drop.
+  const titles = async (): Promise<string[]> => {
+    const page = await loadFeed(null, { search: null, category: null, after: null }, new Date());
+    await vi.waitFor(async () => {
+      const keys = await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v1:*`);
+      expect(keys.length).toBeGreaterThan(0);
+    });
+    return page.cards.map((c) => c.title);
+  };
+  const tag = newId().slice(-8);
+  await bumpOffersFeed();
+  expect(await titles()).not.toContain(`Made ${tag}`);
+
+  await act(() => createOfferAction({ ...fields, publish: true, title: `Made ${tag}` }));
+  expect(await titles()).toContain(`Made ${tag}`);
+
+  const made = await act(() => createOfferAction({ ...fields, title: `Draft ${tag}` }));
+  const offerId = made.ok ? made.data.offerId : "";
+  expect(await titles()).not.toContain(`Draft ${tag}`);
+  await act(() => publishOfferAction({ shopId: w.shopA.id, offerId }));
+  expect(await titles()).toContain(`Draft ${tag}`);
+
+  const { kind: _k, publish: _p, ...edited } = fields;
+  await act(() => updateOfferAction({ ...edited, offerId, title: `Edited ${tag}` }));
+  expect(await titles()).toContain(`Edited ${tag}`);
+
+  await act(() => endOfferEarlyAction({ shopId: w.shopA.id, offerId }));
+  expect(await titles()).not.toContain(`Edited ${tag}`);
 });
