@@ -66,7 +66,9 @@ export function OfferDetailPage({
           <div className="flex min-w-0 flex-col gap-5">
             <div className="flex items-start justify-between gap-4">
               <h1 className="text-h1 min-w-0 [overflow-wrap:anywhere]">{offer.title}</h1>
-              <SaveButton offerId={offer.id} title={offer.title} />
+              <span className="shrink-0">
+                <SaveButton offerId={offer.id} title={offer.title} />
+              </span>
             </div>
             <div className="flex items-center gap-3" data-testid="offer-shop">
               <span className="size-12 shrink-0 overflow-hidden rounded-full">

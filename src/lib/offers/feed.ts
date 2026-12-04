@@ -33,10 +33,13 @@ export const namedCategoryKeys = (): string[] =>
     .filter(([key]) => key !== "other")
     .flatMap(([, c]) => [...c.keys]);
 
-/** Trimmed, single-spaced, at most `SEARCH_MAX` characters; empty → null (no search). */
+/** Control characters out (Postgres refuses NUL), trimmed, single-spaced, at most `SEARCH_MAX` characters; empty → null (no search). */
 export function normaliseSearch(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const text = Array.from(raw.replace(/\s+/g, " ").trim()).slice(0, SEARCH_MAX).join("").trim();
+  const text = Array.from(raw.replace(/[\p{Cc}\s]+/gu, " ").trim())
+    .slice(0, SEARCH_MAX)
+    .join("")
+    .trim();
   return text === "" ? null : text;
 }
 

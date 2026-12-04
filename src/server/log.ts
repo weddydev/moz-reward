@@ -88,7 +88,7 @@ const MAX_CAUSE_DEPTH = 3;
 
 /** Drizzle appends the bound values to the message: "Failed query: …\nparams: a,b". Keep the SQL, drop values. */
 const scrubErrorText = (text: string): string =>
-  redactText(text.replace(/\nparams:[^\n]*/g, "\nparams: [redacted]"));
+  redactText(text.replace(/\nparams:[\s\S]*?(?=\n {4}at |$)/g, "\nparams: [redacted]"));
 
 /**
  * `err` serializer (SECURITY §7, review P0-B): pino's standard one copies message, stack and every

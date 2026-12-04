@@ -48,6 +48,22 @@ describe("[P3-04] offer editor model", () => {
     expect(tabOf("removed")).toBe("ended");
   });
 
+  it("[P3-04] an unchanged start or end keeps its exact instant (a running offer's start can't change)", () => {
+    const live = {
+      ...source,
+      startsAt: "2026-12-04T10:00:30.123Z",
+      endsAt: "2026-10-25T01:30:00.000Z", // the repeated autumn hour, second time round
+    };
+    const draft = initialDraft(live, NOW);
+    const same = toOfferFields(draft, null);
+    expect(same.ok && [same.fields.startsAt, same.fields.endsAt]).toEqual([
+      live.startsAt,
+      live.endsAt,
+    ]);
+    const moved = toOfferFields({ ...draft, startTime: "11:00" }, null);
+    expect(moved.ok && moved.fields.startsAt).toBe("2026-12-04T11:00:00.000Z");
+  });
+
   it("[P3-04] UK date + time fields round-trip in winter and summer, and the spring gap moves to 02:00 BST", () => {
     expect(londonFields(new Date("2026-12-04T17:30:00Z"))).toEqual({
       date: "2026-12-04",

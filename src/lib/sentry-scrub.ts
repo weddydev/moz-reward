@@ -62,8 +62,12 @@ const scrubDigits = (text: string): string =>
     .replace(DIGIT_RUN, (run) => ((run.match(/\d/g)?.length ?? 0) >= 10 ? REDACTED : run))
     .replace(LONG_DIGITS, REDACTED);
 
+/** Drizzle appends the bound values ("Failed query: …\nparams: a,b"), which may span lines: up to the stack. */
+const BOUND_VALUES = /\nparams:[\s\S]*?(?=\n {4}at |$)/g;
+
 export function scrubText(text: string): string {
   return text
+    .replace(BOUND_VALUES, `\nparams: ${REDACTED}`)
     .replace(EMAIL, REDACTED)
     .replace(BEARER, `$1 ${REDACTED}`)
     .replace(PARAM_IN_TEXT, (all, prefix: string, name: string) =>

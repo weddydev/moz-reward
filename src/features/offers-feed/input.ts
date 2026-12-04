@@ -18,6 +18,11 @@ export const moreOffersInput = z.object(query).strict();
 export const nearMeInput = z
   .object({
     ...query,
+    // Whole metres within the search radius (an `int` in the query).
+    after: z
+      .object({ n: z.string().regex(/^\d{1,5}$/), id: z.uuid() })
+      .strict()
+      .nullable(),
     from: z.union([
       z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).strict(),
       z.object({ postcode: z.string().trim().min(1).max(10) }).strict(),

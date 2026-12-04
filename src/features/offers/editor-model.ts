@@ -113,6 +113,8 @@ export type Draft = {
   headlineTouched: boolean;
   /** The own upload (upload mode). */
   upload: BannerImage | null;
+  /** The saved instants: sent back untouched while their fields are (the fields hold whole minutes only). */
+  saved: { startsAt: string | null; endsAt: string | null };
 };
 
 /** What a page hands the editor: an existing offer (edit, Re-post) with its banner, or nothing (new). */
@@ -195,6 +197,7 @@ export function initialDraft(
     spec,
     headlineTouched: banner?.spec != null,
     upload: banner && !banner.spec ? { uploadId: banner.uploadId, url: banner.url } : null,
+    saved: { startsAt: source?.startsAt ?? null, endsAt: source?.endsAt ?? null },
   };
 }
 
@@ -222,6 +225,15 @@ export type OfferFields = {
 
 const WHOLE = /^\d{1,6}$/;
 
+/** The instant the fields name: the saved one while they still show it, else the typed minute. */
+function instantOf(date: string, time: string, saved: string | null): string | null {
+  if (saved) {
+    const shown = londonFields(new Date(saved));
+    if (shown.date === date && shown.time === time) return saved;
+  }
+  return fromLondonFields(date, time)?.toISOString() ?? null;
+}
+
 export function toOfferFields(
   d: Draft,
   bannerUploadId: string | null,
@@ -232,13 +244,12 @@ export function toOfferFields(
   let endsAt: string | null = null;
   if (shop) {
     if (!d.startNow) {
-      const s = fromLondonFields(d.startDate, d.startTime);
-      if (s) startsAt = s.toISOString();
+      const s = instantOf(d.startDate, d.startTime, d.saved.startsAt);
+      if (s) startsAt = s;
       else errors["startsAt"] = "Choose a start date and time.";
     }
-    const e = fromLondonFields(d.endDate, d.endTime);
-    if (e) endsAt = e.toISOString();
-    else errors["endsAt"] = "Choose an end date and time.";
+    endsAt = instantOf(d.endDate, d.endTime, d.saved.endsAt);
+    if (!endsAt) errors["endsAt"] = "Choose an end date and time.";
   }
   const claims = WHOLE.test(d.claimsPerCustomer) ? Number(d.claimsPerCustomer) : NaN;
   if (!(claims >= 1 && claims <= OFFER_LIMITS.claimsMax)) {
