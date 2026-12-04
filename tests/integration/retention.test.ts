@@ -6,6 +6,7 @@ import { systemScope } from "@/server/authz/scope";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import {
   auditLogs,
+  feedback,
   fraudFlags,
   ledgerEntries,
   offerClaims,
@@ -554,6 +555,38 @@ describe("[P2-13] C-204 offer claims and private offers go 24 months after the o
     expect(targets.map((r) => r.offerId).sort()).toEqual(keptOffers.map((o) => o.offerId).sort());
     // The offers themselves are the shop's and stay.
     for (const o of all) expect(await exists("offers", o.offerId), o.offerId).toBe(true);
+  });
+});
+
+describe("[P3-01] private feedback goes after 24 months", () => {
+  it("removes feedback past 24 months, whatever its rating; the worker can't remove it sooner", async () => {
+    const { m } = await member();
+    const row = async (stars: number, at: ReturnType<typeof past>): Promise<string> => {
+      const id = newId();
+      await db().insert(feedback).values({
+        id,
+        shopId: m.shopId,
+        membershipId: m.id,
+        stars,
+        note: "Good tea.",
+        idempotencyKey: newId(),
+      });
+      await db().execute(sql`UPDATE feedback SET created_at = ${at} WHERE id = ${id}::uuid`);
+      return id;
+    };
+    const gone = [await row(1, past("24 months")), await row(5, past("24 months"))];
+    const stays = [await row(1, kept("24 months")), await row(5, sql.raw("now()"))];
+    for (const id of stays)
+      expect(
+        await pgCode(() =>
+          dbAs("system").execute(sql`DELETE FROM feedback WHERE id = ${id}::uuid`),
+        ),
+      ).toBe(DENIED);
+
+    const result = await runRetention(SCOPE);
+    expect(result.feedback).toBeGreaterThanOrEqual(2);
+    for (const id of gone) expect(await exists("feedback", id)).toBe(false);
+    for (const id of stays) expect(await exists("feedback", id)).toBe(true);
   });
 });
 

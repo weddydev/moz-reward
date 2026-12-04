@@ -22,6 +22,7 @@ import {
   dataRequests,
   erasureNotices,
   failedJobs,
+  feedback,
   ledgerEntries,
   memberNotes,
   memberships,
@@ -198,6 +199,17 @@ async function everything() {
   await db()
     .insert(privateOffers)
     .values({ offerId: privateOfferId, membershipId: member.id, shopId: shop.id });
+  // P3-01: private feedback whose note names them; the note goes, the rating stays with the shop.
+  await db()
+    .insert(feedback)
+    .values({
+      shopId: shop.id,
+      membershipId: member.id,
+      stars: 2,
+      chips: [{ id: "long-wait", label: "Long wait" }],
+      note: `Long wait. Write to me at ${user.email}`,
+      idempotencyKey: newId(),
+    });
   await storeStubReceiptPdfs(shop.id);
 
   // A receipt photo (ready, attached) with its stored file.
@@ -546,6 +558,7 @@ describe("[P2-13] erasure: the one routine", () => {
       redactedJobs: 2,
       savedOffers: 1,
       privateOffers: 1,
+      feedbackNotes: 1,
     });
     // A retry (the job ran twice) changes nothing and still cleans files.
     expect(await runCustomerEraseJob({ requestId: first }, owner)).toEqual({
@@ -597,6 +610,14 @@ describe("[P2-13] erasure: the one routine", () => {
         .from(privateOfferTargets)
         .where(eq(privateOfferTargets.membershipId, w.member.id)),
     ).toEqual([{ offerId: w.privateOfferId }]);
+
+    // P3-01: the feedback's note is redacted; its rating, chips and date stay (COMPLIANCE §2.7).
+    expect(
+      await db()
+        .select({ stars: feedback.stars, chips: feedback.chips, note: feedback.note })
+        .from(feedback)
+        .where(eq(feedback.membershipId, w.member.id)),
+    ).toEqual([{ stars: 2, chips: [{ id: "long-wait", label: "Long wait" }], note: null }]);
 
     // The account and profile: anonymised in place.
     const [u] = await db().select().from(users).where(eq(users.id, w.user.id));

@@ -575,6 +575,13 @@
       "when": 1796407204443,
       "tag": "0081_p3_01_feedback",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796407830370,
+      "tag": "0082_p3_01_data_rights",
+      "breakpoints": true
     }
   ]
 }

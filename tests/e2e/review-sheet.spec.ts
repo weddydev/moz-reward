@@ -3,6 +3,8 @@ import type { Page } from "@playwright/test";
 
 /** P3-01 (journey 5) on the production build: rate a visit, post on Google, send to the shop privately. */
 const SERVER_MS = 15_000;
+/** An end state that needs a drawn frame: Linux WebKit can go seconds without one (KI-10). */
+const SETTLE = { timeout: 15_000 };
 const SIZES = [
   [320, 640],
   [390, 844],
@@ -51,6 +53,7 @@ for (const stars of [1, 5]) {
     page,
     signInAs,
     shoot,
+    browserName,
   }) => {
     test.setTimeout(90_000);
     await stubGoogle(page, "allowed");
@@ -65,17 +68,24 @@ for (const stars of [1, 5]) {
     await sheet.getByLabel("Add a note (optional)").fill("In and out in five minutes.");
     const google = sheet.getByRole("button", { name: "Post on Google" });
     const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
-    for (const [width, height] of SIZES) {
-      await page.setViewportSize({ width, height });
+    // Live resizes on Chromium only: Linux WebKit switches the sheet to the modal seconds late (KI-104). WebKit
+    // checks the size it loaded at, a phone (iphone14) and a desktop (webkit).
+    const loaded = page.viewportSize();
+    const sizes =
+      browserName === "chromium" || !loaded ? SIZES : [[loaded.width, loaded.height] as const];
+    for (const [width, height] of sizes) {
+      if (browserName === "chromium") await page.setViewportSize({ width, height });
       await expect
-        .poll(() =>
-          sheet.evaluate((el) =>
-            el.getAnimations({ subtree: true }).every((a) => a.playState !== "running"),
-          ),
+        .poll(
+          () =>
+            sheet.evaluate((el) =>
+              el.getAnimations({ subtree: true }).every((a) => a.playState !== "running"),
+            ),
+          SETTLE,
         )
         .toBe(true);
-      await expect(google).toBeInViewport({ ratio: 1 });
-      await expect(toShop).toBeInViewport({ ratio: 1 });
+      await expect(google).toBeInViewport({ ratio: 1, ...SETTLE });
+      await expect(toShop).toBeInViewport({ ratio: 1, ...SETTLE });
       // Layout size: the pop-in's scale doesn't change it.
       const size = (el: HTMLElement) => [el.offsetWidth, el.offsetHeight];
       expect(await google.evaluate(size)).toEqual(await toShop.evaluate(size));
