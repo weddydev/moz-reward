@@ -20,7 +20,40 @@ export const RELEASE_STEPS = [
   "bootstrap again",
   "seed as moz_worker",
   "seed --reset as moz_worker",
+  "audit guards on a child partition",
 ] as const;
+
+/**
+ * P2-13 step F2 (plan §7 [1]): after the release's migrations, the append-only guards fire on an `audit_logs`
+ * partition itself, not only through the parent: UPDATE and DELETE (the parent's row trigger, cloned) and TRUNCATE
+ * (each partition's own statement trigger). Run as the superuser, which skips privileges and RLS, so only the
+ * triggers can refuse; any of the three succeeding fails the check.
+ */
+export const AUDIT_CHILD_GUARD_SQL = String.raw`\c moz
+DO $$
+DECLARE
+  part text := 'audit_logs_' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMM');
+  row_id uuid := gen_random_uuid();
+  op text;
+BEGIN
+  INSERT INTO public.audit_logs (id, actor_role, action, entity) VALUES (row_id, 'system', 'release.guard_check', 'release');
+  FOREACH op IN ARRAY ARRAY['UPDATE', 'DELETE', 'TRUNCATE'] LOOP
+    BEGIN
+      IF op = 'UPDATE' THEN
+        EXECUTE format('UPDATE public.%I SET action = %L WHERE id = %L', part, 'tampered', row_id);
+      ELSIF op = 'DELETE' THEN
+        EXECUTE format('DELETE FROM public.%I WHERE id = %L', part, row_id);
+      ELSE
+        EXECUTE format('TRUNCATE public.%I', part);
+      END IF;
+      RAISE EXCEPTION 'audit guard missing: % on % succeeded', op, part USING ERRCODE = 'P0001';
+    EXCEPTION WHEN restrict_violation THEN
+      NULL;
+    END;
+  END LOOP;
+END;
+$$;
+`;
 
 const SAFE = /^[A-Za-z0-9._~-]{1,128}$/;
 
@@ -179,8 +212,10 @@ function main(): void {
     run("pnpm", ["-s", "db:seed"], { env: seedEnv });
     step(5);
     run("pnpm", ["-s", "db:seed", "--reset"], { env: seedEnv });
+    step(6);
+    psql(AUDIT_CHILD_GUARD_SQL);
     console.warn(
-      "[release-db] PASS: bootstrap, migrations as moz_owner and the seed as moz_worker all succeeded",
+      "[release-db] PASS: bootstrap, migrations as moz_owner, the seed as moz_worker and the audit partition guards all succeeded",
     );
   } finally {
     spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });

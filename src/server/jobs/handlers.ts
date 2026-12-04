@@ -8,6 +8,7 @@ import { type SweepName, SWEEPS, sweepHeartbeat } from "@/server/ops/sweeps";
 import { deliverRealtime } from "@/server/realtime/publish";
 import { recordHeartbeat, touchHeartbeat } from "@/server/repos/jobs";
 import { ensureNotificationPartitions } from "@/server/repos/notifications";
+import { ensureAuditPartitions } from "@/server/repos/partitions";
 import { auditAs } from "@/server/services/audit";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
 import { remindSavedOffers } from "@/server/services/offer-reminders-job";
@@ -15,11 +16,21 @@ import { runPlanStates } from "@/server/services/plan-states-job";
 import { expirePointRequests, remindPointRequests } from "@/server/services/point-request-jobs";
 import { runPointsExpiry } from "@/server/services/points-expiry-job";
 import { deliverPrivateOffer } from "@/server/services/private-offers";
+import { runRetention } from "@/server/services/retention-job";
 import { sendQueuedInvite } from "@/server/services/staff-invite-mail";
 import { runTopSpendersRefresh } from "@/server/services/top-spenders-job";
+import {
+  runAccountRecoveries,
+  sendEmailChangedMail,
+  sendRecoveryApprovedNotices,
+  sendRecoveryConfirmMail,
+  sendRecoveryNoticeMail,
+} from "./account-recovery-job";
 import { sendApplicationReceived } from "./application-received";
 import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
 import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
+import { runDsarExportJob, sendDsarReadyMail, sweepDsarExports } from "./dsar-export-job";
+import { runCustomerEraseJob, sendDeletionConfirmedMail } from "./erasure-job";
 import { checkAwardDevice } from "./fraud-award-check";
 import { deliverNotificationEmail } from "./notification-email";
 import { HEARTBEAT_NAME, type JobDef, type JOBS, type JobRunAs, type QueueName } from "./registry";
@@ -78,7 +89,7 @@ export async function timedSweep<T extends Record<string, number | boolean>>(
   return result;
 }
 
-/** Months of notifications partitions kept ahead (the health monitor alerts below 2). */
+/** Months of notifications and audit_logs partitions kept ahead (the health monitor alerts below 2). */
 export const PARTITION_MONTHS_AHEAD = 3;
 
 export const HANDLERS: Handlers = {
@@ -93,6 +104,8 @@ export const HANDLERS: Handlers = {
       if (scope.kind !== "shop") throw new Error("private-offer: not a shop team's send");
       return deliverPrivateOffer(JOBS_SCOPE, { offerId, shopId: scope.shopId });
     },
+    "account-recovery-approved": ({ recoveryId }, _job, { scope }) =>
+      sendRecoveryApprovedNotices(scope, recoveryId),
   },
   email: {
     // P2-11 (C-89): the template, and the recipient's link to the shop re-checked before any address is read.
@@ -110,6 +123,14 @@ export const HANDLERS: Handlers = {
     "application-rejected": ({ applicationId }, _job, { scope }) =>
       sendApplicationRejected(scope, applicationId),
     "invoice-issued": ({ invoiceId }) => sendInvoiceIssued(invoiceId),
+    "data-export-ready": ({ requestId }) => sendDsarReadyMail(requestId),
+    // P2-13: the recovery mails mint their link token when they send; the old address's notice runs as the approver.
+    "account-recovery-confirm": ({ recoveryId }, _job, { scope }) =>
+      sendRecoveryConfirmMail(scope, recoveryId),
+    "account-recovery-notice": ({ recoveryId }, _job, { scope }) =>
+      sendRecoveryNoticeMail(scope, recoveryId),
+    "account-email-changed": ({ recoveryId, to }) => sendEmailChangedMail(recoveryId, to),
+    "deletion-confirmed": ({ requestId }) => sendDeletionConfirmedMail(requestId),
     "staff-lockout": ({ userId, reason }) => sendStaffLockoutEmail(userId, reason),
     "ops-alert": ({ at, ...alert }) => deliverAlertEmail({ ...alert, at: new Date(at) }),
   },
@@ -142,7 +163,9 @@ export const HANDLERS: Handlers = {
       await touchHeartbeat(JOBS_SCOPE, HEARTBEAT_NAME);
     },
     "outbox-sweep": () => sweepOutbox(),
-    "partitions-ensure": () => ensureNotificationPartitions(JOBS_SCOPE, PARTITION_MONTHS_AHEAD),
+    "partitions-ensure": async () =>
+      (await ensureNotificationPartitions(JOBS_SCOPE, PARTITION_MONTHS_AHEAD)) +
+      (await ensureAuditPartitions(JOBS_SCOPE, PARTITION_MONTHS_AHEAD)),
     "requests-expire": () => timedSweep("requests-expire", () => expirePointRequests(JOBS_SCOPE)),
     "offer-reminders": () => timedSweep("offer-reminders", () => remindSavedOffers(JOBS_SCOPE)),
     "requests-remind": () => timedSweep("requests-remind", () => remindPointRequests(JOBS_SCOPE)),
@@ -155,6 +178,10 @@ export const HANDLERS: Handlers = {
     "top-spenders": () => timedSweep("top-spenders", () => runTopSpendersRefresh(JOBS_SCOPE)),
     "customer-exports-sweep": () =>
       timedSweep("customer-exports-sweep", () => sweepCustomerExports(JOBS_SCOPE)),
+    "dsar-exports-sweep": () =>
+      timedSweep("dsar-exports-sweep", () => sweepDsarExports(JOBS_SCOPE)),
+    "account-recoveries": () =>
+      timedSweep("account-recoveries", () => runAccountRecoveries(JOBS_SCOPE)),
     "staff-invites-sweep": () =>
       timedSweep("staff-invites-sweep", () => sweepStaffInvites(JOBS_SCOPE)),
     "uploads-sweep": () =>
@@ -162,6 +189,7 @@ export const HANDLERS: Handlers = {
         (await import("./images-job")).sweepUploads(JOBS_SCOPE),
       ),
     "plan-states": () => timedSweep("plan-states", () => runPlanStates(JOBS_SCOPE)),
+    retention: () => timedSweep("retention", () => runRetention(JOBS_SCOPE)),
     "plan-state-shop": async ({ shopId }, _job, { scope }) => {
       // Only a renewal queues it (admin owner/finance, recordRenewal); this re-checks the queued scope.
       if (scope.kind !== "admin" || (scope.role !== "owner" && scope.role !== "finance"))
@@ -178,5 +206,7 @@ export const HANDLERS: Handlers = {
   },
   exports: {
     "customer-list": (payload, _job, { scope }) => runCustomerExportJob(payload, scope),
+    "dsar-export": (payload, _job, { scope }) => runDsarExportJob(payload, scope),
+    "customer-erase": (payload, _job, { scope }) => runCustomerEraseJob(payload, scope),
   },
 };

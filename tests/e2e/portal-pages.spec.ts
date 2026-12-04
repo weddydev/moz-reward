@@ -90,6 +90,7 @@ test.describe("[P0-12] portal pages", () => {
     page,
     signInAs,
     request,
+    createUser,
   }) => {
     // P2-09: the application page needs an application (the heading is its business name).
     const business = `Route Table Bakery ${String(Date.now())}`;
@@ -102,6 +103,8 @@ test.describe("[P0-12] portal pages", () => {
     });
     expect(seeded.ok()).toBe(true);
     const { shopId } = (await seeded.json()) as { shopId: string };
+    // P2-13: the customer page needs an account (the heading is its name).
+    const customer = await createUser("route-customer");
     await signInAs("admin_owner");
     await page.goto("/admin/applications");
     const row = page.getByTestId("application-row").filter({ hasText: business });
@@ -112,6 +115,10 @@ test.describe("[P0-12] portal pages", () => {
         heading: business,
       },
       "/admin/shops/[id]": { url: `/admin/shops/${shopId}`, heading: shopName },
+      "/admin/customers/[id]": {
+        url: `/admin/customers/${customer.userId}`,
+        heading: "Test Staff",
+      },
     });
   });
 

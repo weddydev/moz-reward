@@ -131,6 +131,8 @@ type SignedIn = {
   extraShopIds: string[];
   /** With `totp: true`: the enrolled authenticator secret (base32). */
   totpSecret?: string;
+  /** A customer's member ID (P2-13). */
+  memberId?: string | null;
 };
 type CreatedUser = { userId: string; email: string; password: string; totpSecret?: string };
 
@@ -201,6 +203,8 @@ type Fixtures = {
       profile?: boolean;
       perAwardLimit?: number;
       totp?: boolean;
+      /** An admin whose membership is this many days old (P2-13: recovery approvals need ≥ 7). */
+      adminAgeDays?: number;
     },
   ) => Promise<SignedIn>;
   /** A password user with no session, via `/api/test/user` (for flows that sign in through the UI). */

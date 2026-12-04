@@ -326,6 +326,24 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
     roles: ["owner", "support"],
   },
   {
+    // P2-13: one customer's admin page (plan §2, §8), inside the Customers area (Customers stays the current nav item).
+    portal: "admin",
+    path: "/admin/customers/[id]",
+    label: "Customer",
+    icon: "Users",
+    roles: ["owner", "support"],
+    nav: "hidden",
+  },
+  {
+    // P2-13: pending data requests by due date (plan §8), inside the Customers area.
+    portal: "admin",
+    path: "/admin/customers/requests",
+    label: "Data requests",
+    icon: "Users",
+    roles: ["owner", "support"],
+    nav: "hidden",
+  },
+  {
     portal: "admin",
     path: "/admin/moderation",
     label: "Moderation",

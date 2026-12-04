@@ -264,7 +264,8 @@ describe("[P0-20] catalog: every table has RLS enabled, forced and a policy, unl
       { name: "passkeys", privileges: ["DELETE"] },
       { name: "sessions", privileges: ["DELETE"] },
       { name: "two_factors", privileges: ["INSERT", "DELETE"] },
-      { name: "verifications", privileges: [] },
+      // P2-13 step F: the retention purge removes verifications 24 h after expiry (guarded, drizzle/0076).
+      { name: "verifications", privileges: ["DELETE"] },
     ]);
     const readable = await db().execute<{ col: string }>(sql`
       SELECT c.table_name || '.' || c.column_name AS col FROM information_schema.columns c
@@ -278,11 +279,18 @@ describe("[P0-20] catalog: every table has RLS enabled, forced and a policy, unl
       "accounts.user_id",
       "passkeys.id",
       "passkeys.user_id",
+      // P2-13 step F: expiry for the purge, start time and device signals for the 90-day clean-up (only nulled).
+      "sessions.created_at",
+      "sessions.expires_at",
       "sessions.id",
+      "sessions.ip_address",
+      "sessions.user_agent",
       "sessions.user_id",
       "two_factors.id",
       "two_factors.user_id",
       "two_factors.verified",
+      "verifications.expires_at",
+      "verifications.id",
     ]);
     // Any secret-shaped column in any table (a token, password, secret or backup code; not a hash of one) stays
     // out of the worker's reach, so a future table can't hand it back through the default privileges.
@@ -830,6 +838,14 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_roles r ON r.oid = p.proowner
       WHERE n.nspname = 'public' AND p.prosecdef ORDER BY 1`);
     expect([...fns].map((f) => f.name)).toEqual([
+      "account_recovery_approve", // P2-13: the second admin's approval (moz_account_recovery)
+      "account_recovery_cancel", // P2-13: admin, signed-in customer or the old address's link
+      "account_recovery_complete", // P2-13: the worker's login email change past the hold
+      "account_recovery_confirm", // P2-13: the new address's link
+      "account_recovery_ineligible", // P2-13: who can be recovered (called by the other recovery definers)
+      "account_recovery_open", // P2-13: the three proofs, then the request
+      "admin_block_user", // P2-13: block + session revoke (moz_account_block)
+      "admin_unblock_user", // P2-13 (moz_account_block)
       "admin_view_sessions_end_on_signout", // P2-12 [9]: a deleted auth session ends its view (moz_viewas_end)
       "admin_view_start_allowed", // P2-12 [10]: own live session, no shop membership (guard helper)
       "app_admin_role",
@@ -840,7 +856,15 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "app_shop_role",
       "app_staff_award_limit",
       "app_viewas_shop_id", // P2-12 [1]: the open view's shop, re-checked per statement
+      "customer_erase", // P2-13: the erasure, worker only (moz_erasure)
+      "customer_erasure_blocker", // P2-13: who can be erased, the admin's pre-check (moz_erasure)
       "customer_segment_offers", // P3-05: the calling customer's own segment offers (moz_rls, 0067)
+      "drop_expired_audit_partitions", // P2-13 F2: whole audit months past 24, worker only (moz_partitions)
+      "drop_expired_notifications_partitions", // P2-13 C-90: whole months past 12, worker only (moz_partitions)
+      "dsar_devices", // P2-13: a DSAR export's sessions, safe columns, worker only (moz_data_request)
+      "dsar_sign_in_methods", // P2-13: a DSAR export's sign-in methods, safe columns, worker only
+      "dsar_take_download", // P2-13: one download of a ready DSAR export (moz_data_request)
+      "ensure_audit_partitions", // P2-13 F2: audit months ahead, worker only (moz_partitions)
       "ensure_notifications_partitions",
       "forfeit_own_left_progress",
       "lock_claim_offer", // P3-06: the confirming team's lock on a claim's offer, true while it's live (moz_rls, 0068)
@@ -864,6 +888,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "shop_customer_directory",
       "shop_customer_segment_counts",
       "shop_lock_other_owners",
+      "shop_member_account_open",
       "shop_member_by_member_id",
       "shop_member_cards",
       "shop_members_by_phone_hash",

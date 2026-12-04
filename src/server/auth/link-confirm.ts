@@ -1,4 +1,5 @@
 import "server-only";
+import { BLOCKED_SIGN_IN_MESSAGE } from "@/lib/customer-admin";
 import { safeReturnTo } from "@/lib/return-to";
 import {
   CONFIRM_PAGE_PATH,
@@ -67,8 +68,9 @@ export async function confirmSignInLink(request: Request): Promise<Response> {
   if (res.status === 302) {
     target = sameOriginPath(res.headers.get("location"), appUrl) ?? LINK_EXPIRED_PATH;
   } else if (res.status === 403) {
-    // Staff/admin accounts are refused a link session (session.create.before hook).
-    target = `${LINK_EXPIRED_PATH}?error=FORBIDDEN`;
+    // The session.create.before hook refused: a blocked or erased account (P2-13 plan §3; the person proved the
+    // inbox, so telling them is safe), else a staff/admin account (link sessions aren't theirs).
+    target = `${LINK_EXPIRED_PATH}?error=${(await refusalMessage(res)) === BLOCKED_SIGN_IN_MESSAGE ? "BLOCKED" : "FORBIDDEN"}`;
   } else {
     log().warn({ status: res.status }, "sign-in link verify answered unexpectedly");
     target = LINK_EXPIRED_PATH;
@@ -93,4 +95,16 @@ function seeOther(appUrl: string, path: string, extra: Record<string, string> = 
     status: 303,
     headers: { Location: new URL(path, appUrl).toString(), "Cache-Control": "no-store", ...extra },
   });
+}
+
+/** The refusal's message from the library's JSON body, or null when there is none. */
+async function refusalMessage(res: Response): Promise<string | null> {
+  try {
+    const body: unknown = await res.clone().json();
+    return typeof body === "object" && body !== null && "message" in body
+      ? String(body.message)
+      : null;
+  } catch {
+    return null;
+  }
 }

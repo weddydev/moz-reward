@@ -71,8 +71,8 @@ export type HealthSnapshot = {
   sentry: { sentThisMonth: number | null; quota: number };
   /** SSE connections (P1-10 adds the counter). */
   sse: { connections: number | null };
-  /** P1-10: whole months after the current one with a notifications partition (null = unknown). */
-  partitions: { notificationsMonthsAhead: number | null };
+  /** P1-10 / P2-13: whole months after the current one with a notifications / audit_logs partition (null = unknown). */
+  partitions: { notificationsMonthsAhead: number | null; auditMonthsAhead: number | null };
   /** P1-13 runtime alarms: each scheduled sweep's last successful run and how long it took (sweeps.ts). */
   sweeps: Array<{ name: string; lastRunAt: string | null; lastRunMs: number | null }>;
 };
@@ -124,8 +124,9 @@ export const healthSnapshotSchema: z.ZodType<HealthSnapshot> = z.object({
   sse: z.object({ connections: nn }),
   // Added in P1-10: snapshots stored before then have no such field.
   partitions: z
-    .object({ notificationsMonthsAhead: nn })
-    .default({ notificationsMonthsAhead: null }),
+    // auditMonthsAhead added in P2-13: snapshots stored before then have no such field.
+    .object({ notificationsMonthsAhead: nn, auditMonthsAhead: nn.default(null) })
+    .default({ notificationsMonthsAhead: null, auditMonthsAhead: null }),
   // Added in P1-13: snapshots stored before then have no such field.
   sweeps: z.array(z.object({ name: z.string(), lastRunAt: iso, lastRunMs: nn })).default([]),
 });
@@ -208,10 +209,16 @@ export function evaluateHealth(s: HealthSnapshot, now: Date): Alert[] {
     ops("outbox.stale", { count: s.outbox.pending, oldestAgeSec: s.outbox.oldestAgeSec });
   }
 
-  const ahead = s.partitions.notificationsMonthsAhead;
-  if (ahead !== null && ahead < THRESHOLDS.partitionMonthsAhead) {
-    ops("health.partitions", { table: "notifications", monthsAhead: ahead });
-  }
+  // One alert naming every table short of months (a missing month fails every insert: no DEFAULT partition).
+  const short = Object.fromEntries(
+    (
+      [
+        ["notifications", s.partitions.notificationsMonthsAhead],
+        ["audit_logs", s.partitions.auditMonthsAhead],
+      ] as const
+    ).filter(([, ahead]) => ahead !== null && ahead < THRESHOLDS.partitionMonthsAhead),
+  );
+  if (Object.keys(short).length > 0) ops("health.partitions", { monthsAhead: short });
 
   const late: Array<{ name: string; lastRunAgeSec: number | null }> = [];
   const slow: Array<{ name: string; lastRunMs: number }> = [];

@@ -498,6 +498,76 @@
       "when": 1796388693845,
       "tag": "0070_p3_b_offers_guard_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796398547974,
+      "tag": "0071_p2_13_customer_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796398551303,
+      "tag": "0072_p2_13_data_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796398554482,
+      "tag": "0073_p2_13_account_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796398557705,
+      "tag": "0074_p2_13_erasure",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796398560877,
+      "tag": "0075_p2_13_review_fixes",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796398564186,
+      "tag": "0076_p2_13_retention",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796398567330,
+      "tag": "0077_p2_13_audit_partitions",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796398570594,
+      "tag": "0078_p2_13_h1_saved_offers",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796398573162,
+      "tag": "0079_p2_13_h2_offer_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796398579605,
+      "tag": "0080_p2_13_h2_validate",
+      "breakpoints": true
     }
   ]
 }

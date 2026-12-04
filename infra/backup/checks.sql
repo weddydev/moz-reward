@@ -62,15 +62,22 @@ SELECT pg_temp.backup_check('grants',
          AND NOT has_table_privilege('moz_app', 'public.outbox', 'DELETE')
          AND NOT has_function_privilege('moz_app', 'public.record_backup_heartbeat(text)', 'EXECUTE')
          AND NOT has_function_privilege('moz_worker', 'public.record_backup_heartbeat(text)', 'EXECUTE')
-         AND NOT has_function_privilege('moz_app', 'public.ensure_notifications_partitions(integer)', 'EXECUTE'),
+         AND NOT has_function_privilege('moz_app', 'public.ensure_notifications_partitions(integer)', 'EXECUTE')
+         AND NOT has_function_privilege('moz_app', 'public.ensure_audit_partitions(integer)', 'EXECUTE')
+         AND NOT has_table_privilege('moz_app', 'public.audit_logs', 'DELETE'),
          'app roles keep their grants and nothing more');
 SELECT pg_temp.backup_check('definer-functions',
-         -- moz_rls owns the helpers; moz_partitions owns only the notifications partition function (P1-10);
+         -- moz_rls owns the helpers; moz_partitions owns only the notifications partition functions (P1-10;
+         -- the 12-month drop, P2-13 step F) and the audit_logs ones (P2-13 step F2);
          -- moz_forfeit only the rejoin forfeit (P1-13); moz_rls_phone only the phone search and reveal (P2-03);
          -- moz_invite only the staff team definers (P2-04); moz_reward_pause only the C-109 reward restore and
-         -- moz_viewas_end only the view-as sign-out cleanup (P2-12).
+         -- moz_viewas_end only the view-as sign-out cleanup (P2-12); moz_account_block only the admin block and
+         -- unblock, moz_data_request only the DSAR download and identity reads, moz_account_recovery only the
+         -- account recovery definers and moz_erasure only the erasure and its pre-check (P2-13).
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
-           OR (pg_get_userbyid(proowner) = 'moz_partitions' AND proname = 'ensure_notifications_partitions')
+           OR (pg_get_userbyid(proowner) = 'moz_partitions'
+               AND proname IN ('ensure_notifications_partitions', 'drop_expired_notifications_partitions',
+                               'ensure_audit_partitions', 'drop_expired_audit_partitions'))
            OR (pg_get_userbyid(proowner) = 'moz_forfeit' AND proname = 'forfeit_own_left_progress')
            OR (pg_get_userbyid(proowner) = 'moz_rls_phone'
                AND proname IN ('shop_members_by_phone_hash', 'reveal_member_phone'))
@@ -80,7 +87,17 @@ SELECT pg_temp.backup_check('definer-functions',
                                'shop_staff_cascading'))
            OR (pg_get_userbyid(proowner) = 'moz_reward_pause' AND proname = 'restore_shop_rewards')
            OR (pg_get_userbyid(proowner) = 'moz_viewas_end'
-               AND proname = 'admin_view_sessions_end_on_signout'))) = 0,
+               AND proname = 'admin_view_sessions_end_on_signout')
+           OR (pg_get_userbyid(proowner) = 'moz_account_block'
+               AND proname IN ('admin_block_user', 'admin_unblock_user'))
+           OR (pg_get_userbyid(proowner) = 'moz_data_request'
+               AND proname IN ('dsar_take_download', 'dsar_sign_in_methods', 'dsar_devices'))
+           OR (pg_get_userbyid(proowner) = 'moz_account_recovery'
+               AND proname IN ('account_recovery_ineligible', 'account_recovery_open', 'account_recovery_confirm',
+                               'account_recovery_approve', 'account_recovery_cancel',
+                               'account_recovery_complete'))
+           OR (pg_get_userbyid(proowner) = 'moz_erasure'
+               AND proname IN ('customer_erase', 'customer_erasure_blocker')))) = 0,
          count(*) || ' SECURITY DEFINER functions, owners: ' || string_agg(DISTINCT pg_get_userbyid(proowner), ', '))
   FROM pg_proc
  WHERE pronamespace = 'public'::regnamespace AND prosecdef;

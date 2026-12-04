@@ -306,8 +306,9 @@ export const dataExportReady = defineEmailTemplate({
   Content: (p) => (
     <>
       <Para>
-        The copy of your data you asked for is ready. Sign in to download it before{" "}
-        {formatDate(p.expiresAt)}; after that it&apos;s deleted and you can ask again.
+        The copy of your data you asked for is ready. Download it with the button below, or from Me
+        in the app, before {formatDate(p.expiresAt)} (up to 5 times); after that it&apos;s deleted
+        and you can ask again.
       </Para>
       <Cta href={p.url} label="Download your data" />
       <Para small>If you didn&apos;t ask for this, reply to this email straight away.</Para>

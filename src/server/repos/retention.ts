@@ -1,0 +1,188 @@
+import "server-only";
+import { type SQL, sql } from "drizzle-orm";
+import type { PurgeRuleKey } from "@/lib/retention";
+import type { SystemScope } from "@/server/authz/scope";
+import { withScope } from "./_base";
+
+/**
+ * The retention purge's statements (P2-13 step F; COMPLIANCE §2.6; plan docs/phases/P2-13-plan.md §7). Each call is
+ * one batch in its own transaction (a system scope runs each statement on its own), so an interrupted run keeps
+ * what it finished and the next run picks up the rest. The conditions are the same as the database's
+ * `retention_delete_guard` (drizzle/0076, last replaced in 0079): the worker can't remove a row the schedule still keeps. Every statement
+ * is a constant: no caller input reaches a table name or a condition, only the batch size.
+ */
+
+/** Row rules: one table, one "past its period" condition, the index the scan follows. */
+export const PURGE_RULES = {
+  /** Magic-link and other verification tokens, 24 h after they expired. */
+  verifications: (n: number) => sql`DELETE FROM public.verifications t USING (
+      SELECT id FROM public.verifications WHERE expires_at < now() - interval '24 hours'
+       ORDER BY expires_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** Sessions, 30 days after they expired (the expiry already carries the role's lifetime). */
+  sessions: (n: number) => sql`DELETE FROM public.sessions t USING (
+      SELECT id FROM public.sessions WHERE expires_at < now() - interval '30 days'
+       ORDER BY expires_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** Rejected, expired and cancelled point requests, 24 months after the decision (approved ones stay). */
+  closedRequests: (n: number) => sql`DELETE FROM public.point_requests t USING (
+      SELECT id FROM public.point_requests
+       WHERE status IN ('rejected', 'expired', 'cancelled') AND decided_at < now() - interval '24 months'
+       ORDER BY decided_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** The expiry job's record of the warnings it sent, 24 months after sending. */
+  expiryWarnings: (n: number) => sql`DELETE FROM public.points_expiry_warnings t USING (
+      SELECT id FROM public.points_expiry_warnings WHERE sent_at < now() - interval '24 months'
+       ORDER BY sent_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** C-116: who saw a member's phone number, 12 months after the reveal. */
+  revealLogs: (n: number) => sql`DELETE FROM public.phone_reveals t USING (
+      SELECT id FROM public.phone_reveals WHERE revealed_at < now() - interval '12 months'
+       ORDER BY revealed_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** C-103: fraud flags, 24 months after they were closed (dismissed or confirmed); open flags stay. */
+  fraudFlags: (n: number) => sql`DELETE FROM public.fraud_flags t USING (
+      SELECT id FROM public.fraud_flags
+       WHERE closed_at IS NOT NULL AND status <> 'open' AND closed_at < now() - interval '24 months'
+       ORDER BY closed_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** C-134: rejected shop applications (and their notes, by cascade), 12 months after the rejection. */
+  rejectedApplications: (n: number) => sql`DELETE FROM public.applications t USING (
+      SELECT id FROM public.applications
+       WHERE status = 'rejected' AND reviewed_at < now() - interval '12 months'
+       ORDER BY reviewed_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** Finished account recoveries, 24 months after their last change (the table's own guard says the same). */
+  recoveries: (n: number) => sql`DELETE FROM public.account_recoveries t USING (
+      SELECT id FROM public.account_recoveries
+       WHERE status IN ('cancelled', 'completed', 'failed') AND updated_at < now() - interval '24 months'
+       ORDER BY updated_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** Finished data requests (export or erasure), 24 months after they finished, once their file is gone. */
+  dataRequests: (n: number) => sql`DELETE FROM public.data_requests t USING (
+      SELECT id FROM public.data_requests
+       WHERE status <> 'pending' AND coalesce(finished_at, updated_at) < now() - interval '24 months'
+         AND (file_key IS NULL OR swept_at IS NOT NULL)
+       ORDER BY coalesce(finished_at, updated_at) LIMIT ${n}) d WHERE t.id = d.id`,
+  /**
+   * C-200: a customer's saved (bookmarked) offers, 30 days after the offer's end: its window's end, or earlier when
+   * the shop stopped it or the platform removed it (`least` skips the nulls).
+   */
+  savedOffers: (n: number) => sql`DELETE FROM public.saved_offers t USING (
+      SELECT s.user_id, s.offer_id FROM public.saved_offers s JOIN public.offers o ON o.id = s.offer_id
+       WHERE least(o.ends_at, o.ended_at, o.removed_at) < now() - interval '30 days'
+       ORDER BY s.offer_id, s.user_id LIMIT ${n}) d WHERE t.user_id = d.user_id AND t.offer_id = d.offer_id`,
+  /**
+   * C-204: offer claims (a claim's code goes with it by the foreign key), a customer's private offers (their Accept
+   * or Skip) and the shop's private offer targets, 24 months after the offer's end (as saved offers: its window's
+   * end, or its earlier stop or removal).
+   */
+  offerClaims: (n: number) => sql`DELETE FROM public.offer_claims t USING (
+      SELECT c.id FROM public.offer_claims c JOIN public.offers o ON o.id = c.offer_id
+       WHERE least(o.ends_at, o.ended_at, o.removed_at) < now() - interval '24 months'
+       ORDER BY c.id LIMIT ${n}) d WHERE t.id = d.id`,
+  privateOffers: (n: number) => sql`DELETE FROM public.private_offers t USING (
+      SELECT p.offer_id, p.membership_id FROM public.private_offers p JOIN public.offers o ON o.id = p.offer_id
+       WHERE least(o.ends_at, o.ended_at, o.removed_at) < now() - interval '24 months'
+       ORDER BY p.offer_id, p.membership_id LIMIT ${n}) d
+     WHERE t.offer_id = d.offer_id AND t.membership_id = d.membership_id`,
+  privateOfferTargets: (n: number) => sql`DELETE FROM public.private_offer_targets t USING (
+      SELECT p.offer_id FROM public.private_offer_targets p JOIN public.offers o ON o.id = p.offer_id
+       WHERE least(o.ends_at, o.ended_at, o.removed_at) < now() - interval '24 months'
+       ORDER BY p.offer_id LIMIT ${n}) d WHERE t.offer_id = d.offer_id`,
+  /** Device signals [18]: a session's IP address and user agent, 90 days after it began (the session may live on). */
+  deviceSignals: (
+    n: number,
+  ) => sql`UPDATE public.sessions t SET ip_address = NULL, user_agent = NULL FROM (
+      SELECT id FROM public.sessions
+       WHERE (ip_address IS NOT NULL OR user_agent IS NOT NULL) AND created_at < now() - interval '90 days'
+       ORDER BY created_at LIMIT ${n}) d WHERE t.id = d.id`,
+} as const satisfies Record<PurgeRuleKey, (n: number) => SQL>;
+
+export type PurgeRule = PurgeRuleKey;
+
+/** One batch of a row rule; returns how many rows it removed (or, for device signals, cleared). */
+export async function purgeBatch(
+  scope: SystemScope,
+  rule: PurgeRule,
+  limit: number,
+): Promise<number> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 10_000)
+    throw new Error(`purgeBatch: limit must be 1..10000, got ${String(limit)}`);
+  const rows = await withScope(scope, (q) =>
+    q.execute<{ n: number }>(
+      sql`WITH done AS (${PURGE_RULES[rule](limit)} RETURNING 1) SELECT count(*)::int AS n FROM done`,
+    ),
+  );
+  return [...rows][0]?.n ?? 0;
+}
+
+/** C-90: drops up to `max` whole notifications months past 12 months (definer, drizzle/0076); returns how many. */
+export async function dropExpiredNotificationPartitions(
+  scope: SystemScope,
+  max: number,
+): Promise<number> {
+  const rows = await withScope(scope, (q) =>
+    q.execute<{ dropped: number }>(
+      sql`SELECT public.drop_expired_notifications_partitions(${max}) AS dropped`,
+    ),
+  );
+  return [...rows][0]?.dropped ?? 0;
+}
+
+/**
+ * Customer activity that keeps an account active: a ledger entry the customer's own visits, redemptions or bonuses
+ * made (expiry, reversal and adjustment entries are the shop's or the system's, not the customer's).
+ */
+const RECENT_LEDGER = sql`EXISTS (
+  SELECT 1 FROM public.memberships m JOIN public.ledger_entries le ON le.membership_id = m.id
+   WHERE m.user_id = u.id AND le.created_at >= now() - interval '24 months'
+     AND le.type IN ('earn', 'redeem', 'bonus_streak', 'bonus_referral', 'bonus_game'))`;
+
+/**
+ * Flags, for admin review, customer accounts with no sign-in and no ledger activity for 24 months (COMPLIANCE §2.6:
+ * reviewed, never deleted automatically). Keyset over user ids from `afterId`; returns how many were flagged and
+ * the last id looked at (null when the scan is done).
+ */
+export async function flagInactiveBatch(
+  scope: SystemScope,
+  afterId: string | null,
+  limit: number,
+): Promise<{ flagged: number; lastId: string | null }> {
+  const after = afterId ?? "00000000-0000-0000-0000-000000000000";
+  const rows = await withScope(scope, (q) =>
+    q.execute<{ last_id: string | null; flagged: number }>(sql`
+      WITH page AS (
+        SELECT u.id FROM public.users u
+         WHERE u.id > ${after}::uuid
+         ORDER BY u.id LIMIT ${limit}
+      ), due AS (
+        SELECT u.id FROM public.users u JOIN page p ON p.id = u.id
+         WHERE u.inactive_flagged_at IS NULL AND u.erased_at IS NULL
+           AND coalesce(u.last_sign_in_at, u.created_at) < now() - interval '24 months'
+           AND EXISTS (SELECT 1 FROM public.customer_profiles cp WHERE cp.user_id = u.id)
+           AND NOT EXISTS (SELECT 1 FROM public.admin_members a WHERE a.user_id = u.id)
+           AND NOT EXISTS (SELECT 1 FROM public.shop_staff s WHERE s.user_id = u.id AND s.active)
+           AND NOT ${RECENT_LEDGER}
+      ), flagged AS (
+        UPDATE public.users t SET inactive_flagged_at = now() FROM due WHERE t.id = due.id RETURNING 1
+      )
+      SELECT (SELECT id::text FROM page ORDER BY id DESC LIMIT 1) AS last_id, (SELECT count(*)::int FROM flagged) AS flagged`),
+  );
+  const row = [...rows][0];
+  const lastId = row?.last_id ?? null;
+  return { flagged: row?.flagged ?? 0, lastId };
+}
+
+/**
+ * Clears the flag of accounts that are no longer inactive: ledger activity since (a sign-in clears it at once, by
+ * the `sessions_mark_sign_in` trigger) or erased (the review is over). Returns how many.
+ */
+export async function unflagActiveBatch(scope: SystemScope, limit: number): Promise<number> {
+  const rows = await withScope(scope, (q) =>
+    q.execute<{ n: number }>(sql`
+      WITH due AS (
+        SELECT u.id FROM public.users u
+         WHERE u.inactive_flagged_at IS NOT NULL
+           AND (u.erased_at IS NOT NULL OR ${RECENT_LEDGER}
+                OR coalesce(u.last_sign_in_at, u.created_at) >= now() - interval '24 months')
+         ORDER BY u.id LIMIT ${limit} FOR UPDATE OF u SKIP LOCKED
+      ), cleared AS (
+        UPDATE public.users t SET inactive_flagged_at = NULL FROM due WHERE t.id = due.id RETURNING 1
+      )
+      SELECT count(*)::int AS n FROM cleared`),
+  );
+  return [...rows][0]?.n ?? 0;
+}

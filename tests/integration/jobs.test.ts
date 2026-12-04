@@ -312,7 +312,9 @@ describe("[P0-04] scheduler", () => {
     const keys = async (): Promise<string[]> =>
       (await getQueue("scheduled").getJobSchedulers()).map((s) => s.key).sort();
     expect(await keys()).toEqual([
+      "account-recoveries",
       "customer-exports-sweep",
+      "dsar-exports-sweep",
       "heartbeat",
       "integrity-check",
       "offer-reminders",
@@ -322,13 +324,16 @@ describe("[P0-04] scheduler", () => {
       "points-expiry",
       "requests-expire",
       "requests-remind",
+      "retention",
       "shops-archive",
       "staff-invites-sweep",
       "top-spenders",
       "uploads-sweep",
     ]);
     const PATTERNS: Record<string, string> = {
+      "account-recoveries": "7,22,37,52 * * * *", // P2-13: every 15 minutes
       "customer-exports-sweep": "41 * * * *", // P2-03: hourly
+      "dsar-exports-sweep": "43 * * * *", // P2-13: hourly
       heartbeat: "* * * * *",
       "integrity-check": "0 4 * * *", // P1-17: daily
       "offer-reminders": "*/10 * * * *", // P3-06
@@ -338,6 +343,7 @@ describe("[P0-04] scheduler", () => {
       "points-expiry": "0 3 * * *", // P1-13: daily
       "requests-expire": "*/5 * * * *", // P1-11
       "requests-remind": "*/5 * * * *", // P1-11
+      retention: "15 4 * * *", // P2-13: daily
       "shops-archive": "45 3 * * *", // P2-12: daily
       "staff-invites-sweep": "47 * * * *", // P2-04: hourly
       "top-spenders": "30 3 * * *", // P2-03: daily
@@ -352,7 +358,9 @@ describe("[P0-04] scheduler", () => {
     const older = await registerSchedules();
     expect(older).toMatchObject({ removed: [], unknown: ["probe"] });
     expect(await keys()).toEqual([
+      "account-recoveries",
       "customer-exports-sweep",
+      "dsar-exports-sweep",
       "heartbeat",
       "integrity-check",
       "offer-reminders",
@@ -363,6 +371,7 @@ describe("[P0-04] scheduler", () => {
       "probe",
       "requests-expire",
       "requests-remind",
+      "retention",
       "shops-archive",
       "staff-invites-sweep",
       "top-spenders",
@@ -372,7 +381,9 @@ describe("[P0-04] scheduler", () => {
     const retired = await registerSchedules(base.SCHEDULES, ["probe"]);
     expect(retired).toMatchObject({ removed: ["probe"], unknown: [] });
     expect(await keys()).toEqual([
+      "account-recoveries",
       "customer-exports-sweep",
+      "dsar-exports-sweep",
       "heartbeat",
       "integrity-check",
       "offer-reminders",
@@ -382,6 +393,7 @@ describe("[P0-04] scheduler", () => {
       "points-expiry",
       "requests-expire",
       "requests-remind",
+      "retention",
       "shops-archive",
       "staff-invites-sweep",
       "top-spenders",

@@ -9,6 +9,8 @@ export const EMAIL_TEMPLATE_IDS = [
   "staff-lockout",
   "staff-password-added",
   "account-recovery-notice",
+  "account-recovery-confirm",
+  "account-email-changed",
   "staff-invite",
   "application-received",
   "application-rejected",

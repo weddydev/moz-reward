@@ -124,6 +124,13 @@ export const JOBS = {
     "shop-closing": defineJob(z.object({ shopId: z.uuid() }).strict(), { runAs: "tenant" }),
     /** P3-06: gives a private offer to the consenting members of its target (ids only; the target is a row). */
     "private-offer": defineJob(z.object({ offerId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P2-13 (plan §4 [7] [8]): an approved account recovery's in-app notices: the customer (Cancel in Me) and every
+     * admin owner. Produced by the approving admin; the job writes them as the system.
+     */
+    "account-recovery-approved": defineJob(z.object({ recoveryId: z.uuid() }).strict(), {
+      runAs: "tenant",
+    }),
     "loyalty-change-notice": defineJob(
       z
         .object({ shopId: z.uuid(), version: z.number().int().min(1), savedAt: z.iso.datetime() })
@@ -140,6 +147,31 @@ export const JOBS = {
      * it sends). Produced by the inviting owner's request, so it runs under that owner's scope.
      */
     "staff-invite": defineJob(z.object({ inviteId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /** P2-13: a ready DSAR export's mail (the request id only; the job mints the link token when it sends). */
+    "data-export-ready": defineJob(z.object({ requestId: z.uuid() }).strict()),
+    /**
+     * P2-13 (plan §4): an account recovery's confirm link to the NEW address (the request id only; the job mints the
+     * token when it sends). Produced by the opening admin, so it runs under that admin's scope.
+     */
+    "account-recovery-confirm": defineJob(z.object({ recoveryId: z.uuid() }).strict(), {
+      runAs: "tenant",
+    }),
+    /**
+     * P2-13: the approved recovery's notice to the OLD address, with its cancel link (minted when it sends).
+     * Produced by the approving admin.
+     */
+    "account-recovery-notice": defineJob(z.object({ recoveryId: z.uuid() }).strict(), {
+      runAs: "tenant",
+    }),
+    /** P2-13: "your login email changed" to the old address (kept on the row until sent) or the new one. */
+    "account-email-changed": defineJob(
+      z.object({ recoveryId: z.uuid(), to: z.enum(["old", "new"]) }).strict(),
+    ),
+    /**
+     * P2-13 (plan §6): "your account has been deleted" to the erased account's old address, which waits in
+     * `erasure_notices` (never in a payload) until this mail goes.
+     */
+    "deletion-confirmed": defineJob(z.object({ requestId: z.uuid() }).strict()),
     /**
      * P2-08: the "application received" mail for a `/join` application, written by the anonymous request in the
      * application's own transaction (so an email outage never loses it). The handler reads the row as the system
@@ -214,7 +246,7 @@ export const JOBS = {
     heartbeat: defineJob(z.object({}).strict()),
     /** P0-18: alerts on outbox rows waiting > 2 min and prunes completed rows past retention. */
     "outbox-sweep": defineJob(z.object({}).strict()),
-    /** P1-10: keep monthly notifications partitions 3 months ahead (ARCHITECTURE §4). */
+    /** P1-10: keep monthly notifications (and, P2-13, audit_logs) partitions 3 months ahead (ARCHITECTURE §4). */
     "partitions-ensure": defineJob(z.object({}).strict()),
     /** P1-11: expire open points requests 24 h after `requested_at` and tell the customer. */
     "requests-expire": defineJob(z.object({}).strict()),
@@ -228,6 +260,13 @@ export const JOBS = {
     "top-spenders": defineJob(z.object({}).strict()),
     /** P2-03: hourly, removes customer export files after 24 h and fails exports whose job never finished. */
     "customer-exports-sweep": defineJob(z.object({}).strict()),
+    /** P2-13: hourly, deletes DSAR export files 7 days after ready and fails exports whose job never finished. */
+    "dsar-exports-sweep": defineJob(z.object({}).strict()),
+    /**
+     * P2-13: every 15 minutes, completes approved account recoveries past their 72 h hold, cancels those whose new
+     * address wasn't confirmed in time, and forgets old addresses kept past 7 days.
+     */
+    "account-recoveries": defineJob(z.object({}).strict()),
     /** P2-04: hourly, takes back the password an unaccepted, ended staff invite gave an account. */
     "staff-invites-sweep": defineJob(z.object({}).strict()),
     /**
@@ -235,6 +274,11 @@ export const JOBS = {
      * deletes the files of released, never-used and past-retention images (receipt photos after 12 months).
      */
     "uploads-sweep": defineJob(z.object({}).strict()),
+    /**
+     * P2-13 step F (COMPLIANCE §2.6): daily retention purge: row rules in keyset batches, notifications months past
+     * 12 months (C-90), inactive-account review flags. Counts only in its audit row.
+     */
+    retention: defineJob(z.object({}).strict()),
     /**
      * P2-12 (PRODUCT §15, C-99): daily, archives closed shops 30 days after closing (files, then receipt rows,
      * then the `archived_at` stamp).
@@ -258,6 +302,16 @@ export const JOBS = {
   exports: {
     /** P2-03: an owner's customer list CSV (the export id only; shop and requester come from the row). */
     "customer-list": defineJob(z.object({ exportId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P2-13: a customer's DSAR export (the request id only; the user comes from the row). Runs as the admin or the
+     * customer who asked, re-checked against the row; the data is read by the worker role.
+     */
+    "dsar-export": defineJob(z.object({ requestId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P2-13 (plan §6): the erasure of the account a pending deletion request names (the request id only). Queued by
+     * an admin owner's "Erase now" (P5-01: the customer's own deletion), and runs as them, re-checked.
+     */
+    "customer-erase": defineJob(z.object({ requestId: z.uuid() }).strict(), { runAs: "tenant" }),
   },
 } as const satisfies Record<QueueName, Record<string, JobDef>>;
 

@@ -124,6 +124,10 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     member_notes: "ISUD", // P2-03: the shop's active team writes one note per member (RLS: author = caller)
     phone_reveals: "", // P2-03: append-only log, written only by the reveal definer (moz_rls_phone)
     customer_exports: "ISU", // P2-03: owners request (pending only, guard) and stamp a download; the worker runs the job
+    account_blocks: "S", // P2-13: admin owner/support read (RLS); written only by the block definers (moz_account_block)
+    data_requests: "I", // P2-13: SELECT by column grant (no file key, link hash or requester); an admin owner/support or the customer opens one (pending only, guard); the worker runs it
+    account_recoveries: "", // P2-13: admin owner/support + the customer read state columns (column grant); written only by the recovery definers and the worker
+    erasure_notices: "", // P2-13: an erased account's old address until its confirmation is sent; the erasure definer writes, the worker reads and deletes
     staff_invites: "ISU", // P2-04: the shop's owner invites, re-sends and revokes (guard); nobody deletes one
     top_spender_snapshots: "", // P2-03: nightly top-spender ids; read only inside the directory definers (moz_rls), written by the worker
     uploads: "ISU", // P2-05: the team issues, submits and attaches (0044 guard); the worker processes and sweeps; nobody deletes

@@ -14,12 +14,14 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   smallint,
   text,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import type { MemberId, ShopCode, ShopId } from "@/lib/brand";
+import { newId } from "@/lib/id";
 import type { QuickPick } from "@/lib/requests";
 import {
   MAX_UPLOAD_BYTES,
@@ -387,11 +389,17 @@ export const memberships = pgTable(
   ],
 );
 
-/** Append-only (UPDATE/DELETE blocked by trigger). No FKs so rows survive user deletion. */
+/**
+ * Append-only (UPDATE/DELETE/TRUNCATE blocked by trigger). No FKs so rows survive user deletion. Partitioned
+ * monthly by `at` (P2-13 step F2, migration 0077; Drizzle does not model partitioning, so the SQL is hand-edited and
+ * the primary key is `(id, at)`); retention drops whole months past 2 years.
+ */
 export const auditLogs = pgTable(
   "audit_logs",
   {
-    id: id(),
+    id: uuid()
+      .notNull()
+      .$defaultFn(() => newId()),
     actorId: uuid(),
     actorRole: text().notNull(),
     action: text().notNull(),
@@ -402,6 +410,7 @@ export const auditLogs = pgTable(
     at: tz().notNull().defaultNow(),
   },
   (t) => [
+    primaryKey({ columns: [t.id, t.at] }),
     index("audit_logs_actor_idx").on(t.actorId, t.at),
     index("audit_logs_entity_idx").on(t.entity, t.entityId),
     index("audit_logs_action_idx").on(t.action, t.at),

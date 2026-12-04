@@ -1,0 +1,117 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { primaryButtonClass } from "@/features/auth/AuthCard";
+import { type LinkFragment, parseLinkFragment } from "@/lib/link-fragment";
+import { useHydrated } from "@/lib/use-hydrated";
+
+/** How long the download page waits before a second press may fetch the file again (one press = one download). */
+const AGAIN_MS = 5_000;
+
+/**
+ * The form behind an emailed P2-13 link (account recovery confirm/cancel, the DSAR download). The link carries
+ * `#<id>.<token>` in the fragment; on load the page reads it once, drops it from the address bar
+ * (`history.replaceState`, so it isn't in history, a bookmark or a shared copy of the address) and keeps it only in
+ * memory. Opening the link changes nothing: the token is sent only when the person presses the button, as a plain
+ * form POST body (never a URL). A second press is ignored while one is on its way (a single-use token), and
+ * `repeatable` (the download, whose answer is a file, so the page stays) allows another press after a while.
+ * Without a usable fragment, `missing` shows instead (a reload after the fragment was dropped lands there too).
+ */
+export function FragmentLinkForm({
+  action,
+  idField,
+  submitLabel,
+  pendingLabel,
+  pendingHint,
+  repeatable = false,
+  missing,
+}: {
+  action: string;
+  idField: "recoveryId" | "requestId";
+  submitLabel: string;
+  pendingLabel: string;
+  /** Shown under the button once pressed (the download: where the file goes). */
+  pendingHint?: string;
+  repeatable?: boolean;
+  missing: React.ReactNode;
+}): React.JSX.Element {
+  // Read once, on the client, before the effect below drops the fragment; undefined in the server render and the
+  // hydration render (useHydrated), so both agree, then the value read.
+  const hydrated = useHydrated();
+  const [read] = useState<LinkFragment | null | undefined>(() =>
+    typeof window === "undefined" ? undefined : parseLinkFragment(window.location.hash),
+  );
+  const link = hydrated ? read : undefined;
+  const [pending, setPending] = useState(false);
+  const sent = useRef(false);
+  const again = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    const { hash, pathname, search } = window.location;
+    if (hash) window.history.replaceState(window.history.state, "", `${pathname}${search}`);
+  }, []);
+
+  // Back after a refused POST restores this page from the back-forward cache: allow a new press.
+  useEffect(() => {
+    const reset = (e: PageTransitionEvent): void => {
+      if (!e.persisted) return;
+      sent.current = false;
+      setPending(false);
+    };
+    window.addEventListener("pageshow", reset);
+    return () => {
+      window.removeEventListener("pageshow", reset);
+      clearTimeout(again.current);
+    };
+  }, []);
+
+  if (link === null) return <>{missing}</>;
+  return (
+    <form
+      method="post"
+      action={action}
+      className="grid gap-4"
+      data-testid="link-form"
+      data-ready={link ? "" : undefined}
+      onSubmit={(e) => {
+        if (!link || sent.current) {
+          e.preventDefault();
+          return;
+        }
+        sent.current = true;
+        setPending(true);
+        if (repeatable) {
+          again.current = setTimeout(() => {
+            sent.current = false;
+            setPending(false);
+          }, AGAIN_MS);
+        }
+      }}
+    >
+      {link ? (
+        <>
+          <input type="hidden" name={idField} value={link.id} />
+          <input type="hidden" name="token" value={link.token} />
+        </>
+      ) : null}
+      <button
+        type="submit"
+        className={primaryButtonClass}
+        aria-disabled={!link || pending}
+        data-testid="link-submit"
+      >
+        {pending ? pendingLabel : submitLabel}
+      </button>
+      {pendingHint ? (
+        // A live region from the start (so it is announced), out of sight until it has something to say.
+        <p
+          className={pending ? "text-ink-2 text-sm" : "sr-only"}
+          role="status"
+          data-testid="link-pending-hint"
+        >
+          {pending ? pendingHint : ""}
+        </p>
+      ) : null}
+    </form>
+  );
+}

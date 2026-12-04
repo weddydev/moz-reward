@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import * as authRoute from "@/app/api/auth/[...all]/route";
 import { TURNSTILE_BYPASS_TOKEN } from "@/lib/turnstile";
@@ -117,6 +118,19 @@ describe("[P0-19] sign-in link: GET never consumes, POST confirms once (AC3)", (
     const res = await confirmSignInLink(link);
     expect(res.headers.get("location")).toBe(`${ORIGIN}/sign-in/link-expired?error=FORBIDDEN`);
     expect(hasSessionCookie(res)).toBe(false);
+  });
+
+  it("[P2-13] a blocked or erased customer's link lands on the blocked page with no session", async () => {
+    for (const column of ["blocked_at", "erased_at"] as const) {
+      const user = await makeUser({ email: testEmail(`confirm-${column}`), password: null });
+      const link = await emailedLink(user.email);
+      await db().execute(sql`UPDATE users SET ${sql.raw(column)} = now() WHERE id = ${user.id}`);
+      const res = await confirmSignInLink(link);
+      expect(res.headers.get("location"), column).toBe(
+        `${ORIGIN}/sign-in/link-expired?error=BLOCKED`,
+      );
+      expect(hasSessionCookie(res), column).toBe(false);
+    }
   });
 
   it("rate limited or Redis down: back to the confirm page with a retry notice; the token is kept", async () => {

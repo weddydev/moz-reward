@@ -1,6 +1,8 @@
 import "server-only";
 import { opsAlert } from "./templates/ops";
 import {
+  accountEmailChanged,
+  accountRecoveryConfirm,
   accountRecoveryNotice,
   magicLink,
   staffLockout,
@@ -32,6 +34,8 @@ export const EMAIL_TEMPLATES = {
   "staff-lockout": staffLockout,
   "staff-password-added": staffPasswordAdded,
   "account-recovery-notice": accountRecoveryNotice,
+  "account-recovery-confirm": accountRecoveryConfirm,
+  "account-email-changed": accountEmailChanged,
   "staff-invite": staffInvite,
   "application-received": applicationReceived,
   "application-rejected": applicationRejected,

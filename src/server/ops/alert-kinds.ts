@@ -23,12 +23,18 @@ export const ALERT_KINDS = [
   "codes.exhausted",
   /** P1-10: a notice job could not read what it announces (e.g. the owner lost the role before it ran). */
   "notifications.undelivered",
-  /** P1-10: fewer than 2 months of notifications partitions exist ahead (ARCHITECTURE §4). */
+  /** P1-10: fewer than 2 months of notifications (P2-13: or audit_logs) partitions exist ahead (ARCHITECTURE §4). */
   "health.partitions",
   /** P1-13: a scheduled sweep (points expiry, request expiry/reminder) is late or ran too long (sweeps.ts). */
   "health.sweep",
   /** P1-17: the nightly reconciliation found new mismatches (counts per check; details on the System page). */
   "integrity.issue",
+  /** P2-13: a customer's data export failed (too large, or its job died); support answers it by hand in time. */
+  "dsar.failed",
+  /** P2-13: an approved account recovery failed its last check (e.g. the new address was taken during the hold). */
+  "recovery.failed",
+  /** P2-13: an erasure the admin queued was refused by its job (e.g. the account became a shop's only owner). */
+  "erasure.refused",
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",
 ] as const;

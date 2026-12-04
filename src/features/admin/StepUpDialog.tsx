@@ -1,0 +1,132 @@
+"use client";
+
+import Link from "next/link";
+import { useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { buttonClasses } from "@/components/ui/button-classes";
+import { Modal } from "@/components/ui/Modal";
+import { TextField } from "@/components/ui/TextField";
+import type { ActionResult } from "@/server/actionTemplate";
+
+/*
+ * The admin "confirm it's you" dialog (P2-12 shop close, P2-13 recovery approval and erasure): the admin types a
+ * current code from their authenticator app; the server's step-up action turns it into one single-use grant for
+ * that one shop, request or account, then `onConfirmed` re-sends the action that needed it. An admin without an
+ * authenticator gets a link to Security settings instead of the field (FORBIDDEN from the step-up action).
+ */
+
+const digits = (v: string): string => v.replace(/\D/g, "").slice(0, 6);
+
+export function StepUpDialog({
+  open,
+  description,
+  confirm,
+  destructive = false,
+  testId,
+  verify,
+  onClose,
+  onConfirmed,
+}: {
+  open: boolean;
+  /** What the code confirms, e.g. "Closing a shop can't be undone. Enter the code from your authenticator app." */
+  description: string;
+  /** The button's label, e.g. "Confirm and close". */
+  confirm: string;
+  destructive?: boolean;
+  /** Prefix of the test ids: `<testId>-code`, `<testId>-confirm`, `<testId>-blocked`. */
+  testId: string;
+  /** The step-up action for this one target. */
+  verify: (code: string) => Promise<ActionResult<unknown>>;
+  onClose: () => void;
+  onConfirmed: () => Promise<void>;
+}): React.JSX.Element {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | undefined>();
+  const [blocked, setBlocked] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const formId = useId();
+
+  async function send(): Promise<void> {
+    setBusy(true);
+    try {
+      const res = await verify(code);
+      if (!res.ok) {
+        if (res.error.code === "FORBIDDEN") setBlocked(res.error.message);
+        else setError(res.error.fieldErrors?.["code"]?.[0] ?? res.error.message);
+        setTries((n) => n + 1);
+        return;
+      }
+      setCode("");
+      setError(undefined);
+      await onConfirmed();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => {
+        setCode("");
+        setError(undefined);
+        onClose();
+      }}
+      title="Confirm it's you"
+      description={description}
+      initialFocus={field}
+      footer={
+        blocked ? (
+          <Link href="/staff/security" className={buttonClasses({ block: true })}>
+            Open Security settings
+          </Link>
+        ) : (
+          <Button
+            block
+            variant={destructive ? "destructive" : "molten"}
+            celebrate={false}
+            type="submit"
+            form={formId}
+            loading={busy}
+            disabled={code.length !== 6}
+            data-testid={`${testId}-confirm`}
+          >
+            {confirm}
+          </Button>
+        )
+      }
+    >
+      {blocked ? (
+        <p role="alert" className="text-body" data-testid={`${testId}-blocked`}>
+          {blocked}
+        </p>
+      ) : (
+        <form
+          id={formId}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (code.length === 6 && !busy) void send();
+          }}
+        >
+          <TextField
+            ref={field}
+            label="Code from your authenticator app"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onChange={(e) => {
+              setCode(digits(e.target.value));
+              setError(undefined);
+            }}
+            error={error}
+            errorKey={tries}
+            data-testid={`${testId}-code`}
+          />
+        </form>
+      )}
+    </Modal>
+  );
+}

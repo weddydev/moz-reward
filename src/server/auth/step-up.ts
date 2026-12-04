@@ -34,6 +34,8 @@ export const STEP_UP_PURPOSES = [
   "shop-activate",
   "shop-close",
   "credit-note",
+  "customer-recovery",
+  "customer-erase",
 ] as const;
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
 
@@ -76,12 +78,39 @@ export type CreditNoteStepUpTarget = {
   invoiceId: string;
   purpose: "credit-note";
 };
+/** P2-13 [7]: the second admin's approval of one account recovery, bound to that request's id. */
+export type RecoveryStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  recoveryId: string;
+  purpose: "customer-recovery";
+};
+/** P2-13 [21]: an admin owner's "Erase now" of one customer account, bound to that account's user id. */
+export type EraseStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  customerId: string;
+  purpose: "customer-erase";
+};
 export type StepUpTarget =
-  ShopStepUpTarget | ActivationStepUpTarget | ShopCloseStepUpTarget | CreditNoteStepUpTarget;
+  | ShopStepUpTarget
+  | ActivationStepUpTarget
+  | ShopCloseStepUpTarget
+  | CreditNoteStepUpTarget
+  | RecoveryStepUpTarget
+  | EraseStepUpTarget;
 
 /** The one id a grant is bound to (each purpose names its own kind of id, so two kinds never share a key). */
 const targetId = (t: StepUpTarget): string =>
-  "shopId" in t ? t.shopId : "applicationId" in t ? t.applicationId : t.invoiceId;
+  "shopId" in t
+    ? t.shopId
+    : "applicationId" in t
+      ? t.applicationId
+      : "recoveryId" in t
+        ? t.recoveryId
+        : "customerId" in t
+          ? t.customerId
+          : t.invoiceId;
 
 const grantKey = (t: StepUpTarget): string =>
   limiterKey(`stepup:${t.sessionId}:${t.userId}:${targetId(t)}:${t.purpose}`);

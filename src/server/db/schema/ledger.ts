@@ -193,8 +193,13 @@ export const redemptionCodes = pgTable(
     shopId: uuid()
       .notNull()
       .references(() => shops.id, { onDelete: "cascade" }),
-    /** No FK, like rewards (pseudonymous after erasure). */
-    membershipId: uuid().notNull(),
+    /**
+     * Pseudonymous after erasure (the membership row stays). FK since P2-13 step H2 (drizzle/0079, validated in
+     * 0080): codes are voided, never deleted, so they go only with their membership (tests and the demo reset).
+     */
+    membershipId: uuid()
+      .notNull()
+      .references(() => memberships.id, { onDelete: "cascade" }),
     /** A reward's code or an offer claim's code, never both (CHECK). */
     rewardId: uuid().references(() => rewards.id, { onDelete: "cascade" }),
     offerClaimId: uuid().references(() => offerClaims.id, { onDelete: "cascade" }),
@@ -331,10 +336,15 @@ export const fraudFlags = pgTable(
     details: jsonb().$type<Record<string, string | number>>().notNull().default({}),
     status: fraudFlagStatus().notNull().default("open"),
     createdAt: tz().notNull().defaultNow(),
+    /** P2-13 step F (C-103): when the flag left `open` (set by the guard trigger); retention counts 24 months from it. */
+    closedAt: tz(),
   },
   (t) => [
     uniqueIndex("fraud_flags_rule_entity_uq").on(t.rule, t.entity, t.entityId),
     index("fraud_flags_status_created_idx").on(t.status, t.createdAt),
+    index("fraud_flags_closed_idx")
+      .on(t.closedAt)
+      .where(sql`${t.closedAt} IS NOT NULL`),
   ],
 );
 
@@ -358,6 +368,7 @@ export const pointsExpiryWarnings = pgTable(
   },
   (t) => [
     uniqueIndex("points_expiry_warnings_once_uq").on(t.membershipId, t.expiresAt, t.daysBefore),
+    index("points_expiry_warnings_sent_idx").on(t.sentAt),
     check("points_expiry_warnings_days", sql`${t.daysBefore} IN (30, 7)`),
   ],
 );

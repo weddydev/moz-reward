@@ -63,13 +63,14 @@ export { permissionsPolicy };
  */
 export const FILE_CSP = "default-src 'none'; sandbox; frame-ancestors 'none'";
 
-/** Routes whose body is a file (receipt PDFs and photos, the customer export CSV, the analytics CSV). */
+/** Routes whose body is a file (receipt PDFs and photos, the customer export CSV, the analytics CSV, DSAR zips). */
 const SEG = "[^/]+";
 const FILE_ROUTES: readonly RegExp[] = [
   new RegExp(`^/api/me/receipts/${SEG}/pdf$`),
   new RegExp(`^/api/shops/${SEG}/receipts/${SEG}/(pdf|photo)$`),
   /^\/api\/customers\/export$/,
   new RegExp(`^/api/shops/${SEG}/analytics$`),
+  /^\/api\/(me\/)?data-export$/,
 ];
 
 export const isFileRoute = (pathname: string): boolean => FILE_ROUTES.some((r) => r.test(pathname));

@@ -126,6 +126,22 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "41 * * * *",
     data: {},
   }),
+  // P2-13: DSAR export files are kept 7 days; stale pending exports are failed and alerted (hourly, at :43).
+  defineSchedule({
+    id: "dsar-exports-sweep",
+    queue: "scheduled",
+    name: "dsar-exports-sweep",
+    pattern: "43 * * * *",
+    data: {},
+  }),
+  // P2-13: account recoveries past their 72 h hold complete; unconfirmed ones expire (every 15 minutes).
+  defineSchedule({
+    id: "account-recoveries",
+    queue: "scheduled",
+    name: "account-recoveries",
+    pattern: "7,22,37,52 * * * *",
+    data: {},
+  }),
   // P2-04: passwords left by staff invites that ended unaccepted (hourly, at :47).
   defineSchedule({
     id: "staff-invites-sweep",
@@ -140,6 +156,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     queue: "scheduled",
     name: "uploads-sweep",
     pattern: "53 * * * *",
+    data: {},
+  }),
+  // P2-13 step F (COMPLIANCE §2.6): the retention purge, daily at 04:15 UK time (after the integrity check).
+  defineSchedule({
+    id: "retention",
+    queue: "scheduled",
+    name: "retention",
+    pattern: "15 4 * * *",
     data: {},
   }),
 ];

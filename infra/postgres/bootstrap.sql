@@ -69,6 +69,30 @@ SELECT 'CREATE ROLE moz_viewas_end' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE
 ALTER ROLE moz_viewas_end WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_viewas_end TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the admin block / unblock definers (drizzle/0071, P2-13): an admin owner/support blocks a customer
+-- account and its sessions go in the same transaction. NOLOGIN; only the block columns, account_blocks and sessions.
+SELECT 'CREATE ROLE moz_account_block' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_account_block') \gexec
+ALTER ROLE moz_account_block WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_account_block TO moz_owner WITH ADMIN OPTION;
+
+-- Owner of the DSAR download definer (drizzle/0072, P2-13): counts one download of a ready export for its link
+-- token or its signed-in customer. NOLOGIN; only data_requests' download columns.
+SELECT 'CREATE ROLE moz_data_request' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_data_request') \gexec
+ALTER ROLE moz_data_request WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_data_request TO moz_owner WITH ADMIN OPTION;
+
+-- Owner of the account recovery definers (drizzle/0073, P2-13): open, confirm, approve, cancel and complete a
+-- recovery. NOLOGIN; reads the proofs and account state, changes only the login email and its sign-in rows.
+SELECT 'CREATE ROLE moz_account_recovery' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_account_recovery') \gexec
+ALTER ROLE moz_account_recovery WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_account_recovery TO moz_owner WITH ADMIN OPTION;
+
+-- Owner of the erasure definers (drizzle/0074, P2-13): anonymise an account whose deletion request is pending, and
+-- the admin's pre-check. NOLOGIN; column grants on the tables erasure changes, EXECUTE for the worker only.
+SELECT 'CREATE ROLE moz_erasure' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_erasure') \gexec
+ALTER ROLE moz_erasure WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_erasure TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)

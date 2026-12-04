@@ -287,7 +287,13 @@ export type ActorRole = (typeof ACTOR_ROLES)[number];
 export async function makeActor(
   role: ActorRole,
   /** `profile: false`: a customer who has never joined a shop (no profile yet; P1-04 join sheet). */
-  opts: { shopId?: string; profile?: boolean; perAwardLimit?: number } = {},
+  opts: {
+    shopId?: string;
+    profile?: boolean;
+    perAwardLimit?: number;
+    /** P2-13: an admin whose `admin_members` row is this many days old (recovery approvals need ≥ 7 days). */
+    adminAgeDays?: number;
+  } = {},
 ): Promise<{ user: UserRow; shopId: string | null; shopCode: string | null }> {
   const user = await makeUser({
     email: fakeEmail(role),
@@ -316,7 +322,13 @@ export async function makeActor(
     case "admin_support":
     case "admin_moderator":
     case "admin_finance":
-      await makeAdmin(user.id, role.slice("admin_".length) as AdminRole);
+      await makeAdmin(
+        user.id,
+        role.slice("admin_".length) as AdminRole,
+        opts.adminAgeDays === undefined
+          ? {}
+          : { createdAt: new Date(Date.now() - opts.adminAgeDays * 86_400_000) },
+      );
       return { user, shopId: null, shopCode: null };
     default: {
       const unreachable: never = role;
@@ -403,7 +415,7 @@ export async function makeOpsSnapshot(now = new Date()): Promise<HealthSnapshot>
     email: { sentToday: 12, cap: 400 },
     sentry: { sentThisMonth: 3, quota: 5000 },
     sse: { connections: null },
-    partitions: { notificationsMonthsAhead: null },
+    partitions: { notificationsMonthsAhead: null, auditMonthsAhead: null },
     sweeps: [],
   };
   await db()

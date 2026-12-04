@@ -25,6 +25,20 @@ export const users = pgTable(
     emailVerified: boolean().default(false).notNull(),
     image: text(),
     twoFactorEnabled: boolean().default(false).notNull(),
+    /**
+     * P2-13: set while an admin block is open (`account_blocks` holds who, when and why). A blocked or erased
+     * account gets no session (auth.ts `session.create.before`) and the shop member lookups don't return it.
+     */
+    blockedAt: tz(),
+    /** P2-13: when the account was erased (anonymised, kept for the pseudonymous ledger; never signs in again). */
+    erasedAt: tz(),
+    /** P2-13 step F: the latest session start (a trigger on `sessions` sets it); the inactivity review reads it. */
+    lastSignInAt: tz(),
+    /**
+     * P2-13 step F (COMPLIANCE §2.6): set by the daily retention job after 24 months with no sign-in and no ledger
+     * entry, for admin review (never an automatic deletion); a sign-in clears it.
+     */
+    inactiveFlaggedAt: tz(),
     ...timestamps(),
   },
   // Case-insensitive uniqueness in the DB (ENGINEERING §6): Better Auth lowercases, raw inserts might not,
@@ -49,7 +63,14 @@ export const sessions = pgTable(
     mfaVerified: boolean().default(false).notNull(),
     ...timestamps(),
   },
-  (t) => [index("sessions_user_id_idx").on(t.userId)],
+  (t) => [
+    index("sessions_user_id_idx").on(t.userId),
+    // P2-13 step F: the retention purge (30 days after expiry) and the device-signal clean-up (90 days).
+    index("sessions_expires_idx").on(t.expiresAt),
+    index("sessions_signals_created_idx")
+      .on(t.createdAt)
+      .where(sql`${t.ipAddress} IS NOT NULL OR ${t.userAgent} IS NOT NULL`),
+  ],
 );
 
 export const accounts = pgTable(
@@ -82,7 +103,10 @@ export const verifications = pgTable(
     expiresAt: tz().notNull(),
     ...timestamps(),
   },
-  (t) => [index("verifications_identifier_idx").on(t.identifier)],
+  (t) => [
+    index("verifications_identifier_idx").on(t.identifier),
+    index("verifications_expires_idx").on(t.expiresAt),
+  ],
 );
 
 export const twoFactors = pgTable(

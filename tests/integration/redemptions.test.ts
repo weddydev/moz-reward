@@ -746,3 +746,23 @@ describe("[P1-16] the guessing guard (SECURITY §6)", () => {
     // lock first): ~13 s alone on the WSL laptop, past 15 s under the full suite's load (KI-98).
   }, 45_000);
 });
+
+describe("[P2-13] a code's membership (plan §10: the foreign key, ON DELETE CASCADE)", () => {
+  it("[P2-13] a code must name an existing membership, and goes with it", async () => {
+    const r = await redeem();
+    // The owner role skips the guard: only the foreign key stands in the way of a made-up membership.
+    expect(
+      await pgCode(() =>
+        db().execute(sql`
+          INSERT INTO redemption_codes (id, shop_id, membership_id, reward_id, code_hash, status, created_at, expires_at)
+          VALUES (gen_random_uuid(), ${w.shop.id}::uuid, gen_random_uuid(), ${w.rewardId}::uuid,
+                  ${"f".repeat(64)}, 'live', now(), now() + interval '15 minutes')`),
+      ),
+    ).toBe("23503");
+    expect((await codeRow(r.codeId)).membershipId).toBe(w.member.id);
+    await db().delete(memberships).where(eq(memberships.id, w.member.id));
+    expect(
+      await db().select().from(redemptionCodes).where(eq(redemptionCodes.id, r.codeId)),
+    ).toEqual([]);
+  });
+});

@@ -1,4 +1,5 @@
 import "server-only";
+import { PURGE_RULE_KEYS } from "@/lib/retention";
 /**
  * Scheduled sweeps and their runtime alarms (ARCHITECTURE §4, §6: "each scheduled job has a runtime alarm: an
  * alert fires if a run exceeds its expected duration or does not run on schedule"). Each successful run records
@@ -67,6 +68,23 @@ export const SWEEPS = {
     maxRunSec: 120,
     audit: { entity: "customer_exports", changes: ["swept", "timedOut"] },
   },
+  /** P2-13: hourly; a few DSAR export files per run, and any export whose job died. */
+  "dsar-exports-sweep": {
+    everySec: 3_600,
+    graceSec: 3_600,
+    maxRunSec: 120,
+    audit: { entity: "data_requests", changes: ["swept", "timedOut"] },
+  },
+  /** P2-13: every 15 minutes; a handful of recoveries a week, each one transaction. */
+  "account-recoveries": {
+    everySec: 900,
+    graceSec: 900,
+    maxRunSec: 120,
+    audit: {
+      entity: "account_recoveries",
+      changes: ["completed", "failed", "expired", "forgotten"],
+    },
+  },
   /** P2-04: hourly; credentials left by invites that ended unaccepted (a few per run at most). */
   "staff-invites-sweep": {
     everySec: 3_600,
@@ -87,6 +105,19 @@ export const SWEEPS = {
     graceSec: 600,
     maxRunSec: 120,
     audit: { entity: "saved_offers", changes: ["reminded"] },
+  },
+  /**
+   * P2-13 step F: daily at 04:15 UK time; keyset batches of 1,000 under a 10-minute budget (the next run carries
+   * on), so a run that reaches the budget also shows as slow. One audit row with every category's count.
+   */
+  retention: {
+    everySec: 86_400,
+    graceSec: 2 * 3_600,
+    maxRunSec: 10 * 60,
+    audit: {
+      entity: "retention",
+      changes: [...PURGE_RULE_KEYS, "notificationMonths", "inactiveFlagged", "inactiveCleared"],
+    },
   },
   /** P1-11: every 5 minutes. */
   "requests-expire": {

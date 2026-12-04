@@ -1,0 +1,531 @@
+import "server-only";
+import { type SQL, sql } from "drizzle-orm";
+import { redactFraudDetails } from "@/lib/dsar";
+import { displayVariant, type UploadVariant } from "@/lib/uploads";
+import type { SystemScope } from "@/server/authz/scope";
+import { withScope } from "./_base";
+
+/*
+ * The DSAR export's sources (P2-13 step C, PRODUCT §17, COMPLIANCE §2.7; plan §5 [5][6]). Read by the worker
+ * (system scope, moz_worker) for one user id taken from the request row, never from a caller.
+ *
+ * Every base table of the schema is either covered by a source (`tables`) or listed in `DSAR_EXCLUDED` with the
+ * reason: the coverage test (tests/integration/dsar-export.test.ts) reads information_schema and fails on any table
+ * in neither, so a table added later must take a side. Every source names its output columns, and none may be on
+ * the column ban (`bannedColumn`: secrets, tokens, hashes, ciphertexts, storage keys).
+ *
+ * Other people's data is not disclosed [6]: a note, reveal, decision or ledger entry shows the shop's name and the
+ * author's role in that shop ("owner" / "staff"), never who; a fraud flag's details keep only the rule's own
+ * numbers. Open fraud flags are withheld (DPA 2018 Sch 2 para 2, crime prevention; DECISIONS 3 Dec).
+ */
+
+export type DsarRow = Record<string, unknown>;
+
+export type DsarSource = {
+  /** The CSV's name in the zip (`<category>.csv`) and the key in data.json. */
+  category: string;
+  /** The base tables this source covers (for the coverage test). */
+  tables: readonly string[];
+  /** The output columns, in CSV order; each row has exactly these keys. */
+  columns: readonly string[];
+  query: (userId: string) => SQL;
+  /** Shapes a database row (decrypts, redacts); default: the row as read. */
+  shape?: (row: DsarRow, ctx: ShapeContext) => DsarRow;
+};
+
+export type ShapeContext = { userId: string; openPhone: OpenPhone };
+
+export type OpenPhone = (userId: string, sealed: { ciphertext: string; keyId: string }) => string;
+
+/** The role of the team member `col` names in the row's shop, never who they are. */
+const roleOf = (shopCol: SQL, userCol: SQL, userId: string): SQL =>
+  sql`CASE WHEN ${userCol} IS NULL THEN NULL WHEN ${userCol} = ${userId}::uuid THEN 'you'
+       ELSE coalesce((SELECT ss.role::text FROM public.shop_staff ss
+                       WHERE ss.shop_id = ${shopCol} AND ss.user_id = ${userCol} LIMIT 1), 'Moz Rewards') END`;
+
+/** The user's memberships (every shop, left ones included). */
+const myMemberships = (userId: string): SQL =>
+  sql`SELECT m.id FROM public.memberships m WHERE m.user_id = ${userId}::uuid`;
+
+export const DSAR_SOURCES: readonly DsarSource[] = [
+  {
+    category: "profile",
+    tables: ["users", "customer_profiles"],
+    columns: [
+      "name",
+      "email",
+      "email_verified",
+      "picture",
+      "two_factor_enabled",
+      "account_created_at",
+      "blocked_at",
+      "full_name",
+      "phone",
+      "birthday_day",
+      "birthday_month",
+      "member_id",
+      "sound_on",
+      "reduce_motion",
+      "adult_confirmed",
+      "adult_confirmed_at",
+      "age_declared_at",
+      "profile_created_at",
+    ],
+    query: (userId) => sql`
+      SELECT u.name, u.email, u.email_verified, u.image AS picture, u.two_factor_enabled,
+             u.created_at AS account_created_at, u.blocked_at,
+             p.full_name, p.phone_enc, p.phone_key_id, p.birthday_day, p.birthday_month, p.member_id,
+             p.sound_on, p.reduce_motion, p.is_adult_confirmed AS adult_confirmed, p.adult_confirmed_at,
+             p.age_declared_at, p.created_at AS profile_created_at
+        FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id = u.id
+       WHERE u.id = ${userId}::uuid`,
+    shape: (row: DsarRow, { userId, openPhone }: ShapeContext): DsarRow => {
+      const { phone_enc: enc, phone_key_id: keyId, ...rest } = row;
+      let phone: string | null = null;
+      if (typeof enc === "string" && typeof keyId === "string") {
+        try {
+          phone = openPhone(userId, { ciphertext: enc, keyId });
+        } catch {
+          phone = "(could not be read; ask us and we will look into it)";
+        }
+      }
+      return { ...rest, phone };
+    },
+  },
+  {
+    category: "sign_in_methods",
+    tables: ["accounts", "passkeys"],
+    columns: ["method", "name", "device_type", "backed_up", "created_at"],
+    // The worker holds no grant on the identity tables: a definer reads the safe columns (0072).
+    query: (userId) => sql`SELECT * FROM public.dsar_sign_in_methods(${userId}::uuid)`,
+  },
+  {
+    category: "devices",
+    tables: ["sessions"],
+    columns: ["signed_in_at", "expires_at", "ip_address", "user_agent"],
+    query: (userId) => sql`SELECT * FROM public.dsar_devices(${userId}::uuid)`,
+  },
+  {
+    category: "teams",
+    tables: ["shop_staff"],
+    columns: ["shop", "role", "active", "per_award_limit", "can_reveal_phone", "since"],
+    query: (userId) => sql`
+      SELECT sh.name AS shop, ss.role, ss.active, ss.per_award_limit, ss.can_reveal_phone, ss.created_at AS since
+        FROM public.shop_staff ss JOIN public.shops sh ON sh.id = ss.shop_id
+       WHERE ss.user_id = ${userId}::uuid ORDER BY ss.created_at`,
+  },
+  {
+    category: "memberships",
+    tables: ["memberships"],
+    columns: [
+      "membership_id",
+      "shop",
+      "joined_at",
+      "left_at",
+      "muted",
+      "marketing_opt_in",
+      "visits",
+      "last_visit_at",
+      "gold_towards_ingot",
+      "ingots_completed",
+      "ingot_started_at",
+      "milestones_reached",
+      "gold_shortfall",
+      "tier",
+      "streak_weeks",
+      "streak_last_week_start",
+    ],
+    query: (userId) => sql`
+      SELECT m.id AS membership_id, sh.name AS shop, m.joined_at, m.left_at, m.muted, m.marketing_opt_in,
+             m.purchase_count AS visits, m.last_visit_at, m.progress_gold AS gold_towards_ingot,
+             m.ingots_completed, m.ingot_started_at, m.milestones_reached, m.gold_shortfall, m.tier,
+             m.streak_weeks, m.streak_last_week_start
+        FROM public.memberships m JOIN public.shops sh ON sh.id = m.shop_id
+       WHERE m.user_id = ${userId}::uuid ORDER BY m.joined_at`,
+  },
+  {
+    category: "consents",
+    tables: ["marketing_consents"],
+    columns: ["shop", "opted_in", "how", "by", "wording_version", "at"],
+    query: (userId) => sql`
+      SELECT sh.name AS shop, c.opted_in, c.source AS how,
+             ${roleOf(sql`c.shop_id`, sql`c.actor_id`, userId)} AS by, c.wording_version, c.created_at AS at
+        FROM public.marketing_consents c JOIN public.shops sh ON sh.id = c.shop_id
+       WHERE c.user_id = ${userId}::uuid ORDER BY c.created_at, c.id`,
+  },
+  {
+    category: "ledger",
+    tables: ["ledger_entries"],
+    columns: [
+      "shop",
+      "membership_id",
+      "type",
+      "gold",
+      "programme_version",
+      "receipt_id",
+      "by",
+      "at",
+    ],
+    query: (userId) => sql`
+      SELECT sh.name AS shop, l.membership_id, l.type, l.points AS gold, l.program_version AS programme_version,
+             l.receipt_id, ${roleOf(sql`l.shop_id`, sql`l.created_by`, userId)} AS by, l.created_at AS at
+        FROM public.ledger_entries l JOIN public.shops sh ON sh.id = l.shop_id
+       WHERE l.membership_id IN (${myMemberships(userId)}) ORDER BY l.created_at, l.id`,
+  },
+  {
+    category: "requests",
+    tables: ["point_requests"],
+    columns: [
+      "request_id",
+      "shop",
+      "status",
+      "source",
+      "requested_at",
+      "decided_at",
+      "decided_by",
+      "amount_pence",
+      "items",
+      "gold_awarded",
+      "reject_reason",
+      "shop_note",
+      "seen_at",
+    ],
+    query: (userId) => sql`
+      SELECT r.id AS request_id, sh.name AS shop, r.status, r.source, r.requested_at, r.decided_at,
+             ${roleOf(sql`r.shop_id`, sql`r.decided_by`, userId)} AS decided_by, r.amount_pence, r.items,
+             r.award_gold AS gold_awarded, r.reject_reason, r.reject_note AS shop_note, r.seen_at
+        FROM public.point_requests r JOIN public.shops sh ON sh.id = r.shop_id
+       WHERE r.user_id = ${userId}::uuid ORDER BY r.requested_at, r.id`,
+  },
+  {
+    category: "receipts",
+    tables: ["receipts"],
+    columns: ["receipt_id", "shop", "number", "request_id", "details", "issued_at", "pdf_file"],
+    query: (userId) => sql`
+      SELECT r.id AS receipt_id, sh.name AS shop, sh.slug, r.number, r.request_id, r.data AS details,
+             r.created_at AS issued_at, r.pdf_key
+        FROM public.receipts r JOIN public.shops sh ON sh.id = r.shop_id
+       WHERE r.membership_id IN (${myMemberships(userId)}) ORDER BY r.created_at, r.id`,
+    shape: ({ pdf_key: pdfKey, slug, ...row }: DsarRow): DsarRow => ({
+      ...row,
+      pdf_file:
+        typeof pdfKey === "string" ? receiptPdfPath(String(slug), Number(row.number)) : null,
+    }),
+  },
+  {
+    category: "receipt_photos",
+    tables: ["uploads"],
+    columns: ["shop", "receipt_number", "content_type", "attached_at", "file"],
+    query: (userId) => sql`
+      SELECT sh.name AS shop, sh.slug, r.number AS receipt_number, u.content_type, u.attached_at, u.variants
+        FROM public.receipts r JOIN public.shops sh ON sh.id = r.shop_id
+        JOIN public.uploads u ON u.id = r.photo_upload_id
+       WHERE r.membership_id IN (${myMemberships(userId)}) AND u.status = 'ready'
+       ORDER BY r.created_at, r.id`,
+    shape: ({ variants, slug, ...row }: DsarRow): DsarRow => {
+      const v = displayVariant(Array.isArray(variants) ? (variants as UploadVariant[]) : []);
+      return {
+        ...row,
+        file: v ? receiptPhotoPath(String(slug), Number(row.receipt_number), v.format) : null,
+      };
+    },
+  },
+  {
+    category: "rewards",
+    tables: ["rewards"],
+    columns: [
+      "reward_id",
+      "shop",
+      "kind",
+      "label",
+      "ingot_number",
+      "milestone_percent",
+      "rewards_version",
+      "mystery",
+      "unlocked_at",
+      "redeemed_at",
+      "expires_at",
+    ],
+    query: (userId) => sql`
+      SELECT w.id AS reward_id, sh.name AS shop, w.kind, w.label, w.ingot_number, w.milestone_percent,
+             w.rewards_version, w.is_mystery AS mystery, w.unlocked_at, w.redeemed_at, w.expires_at
+        FROM public.rewards w JOIN public.shops sh ON sh.id = w.shop_id
+       WHERE w.membership_id IN (${myMemberships(userId)}) ORDER BY w.unlocked_at, w.id`,
+  },
+  {
+    category: "redemptions",
+    tables: ["redemption_codes"],
+    columns: [
+      "shop",
+      "reward_id",
+      "status",
+      "created_at",
+      "expires_at",
+      "confirmed_at",
+      "confirmed_by",
+      "voided_at",
+      "void_reason",
+    ],
+    query: (userId) => sql`
+      SELECT sh.name AS shop, c.reward_id, c.status, c.created_at, c.expires_at, c.confirmed_at,
+             ${roleOf(sql`c.shop_id`, sql`c.confirmed_by`, userId)} AS confirmed_by, c.voided_at, c.void_reason
+        FROM public.redemption_codes c JOIN public.shops sh ON sh.id = c.shop_id
+       WHERE c.membership_id IN (${myMemberships(userId)}) ORDER BY c.created_at, c.id`,
+  },
+  {
+    category: "expiry_notices",
+    tables: ["points_expiry_warnings"],
+    columns: ["shop", "gold_expires_at", "days_before", "sent_at"],
+    query: (userId) => sql`
+      SELECT sh.name AS shop, w.expires_at AS gold_expires_at, w.days_before, w.sent_at
+        FROM public.points_expiry_warnings w JOIN public.memberships m ON m.id = w.membership_id
+        JOIN public.shops sh ON sh.id = m.shop_id
+       WHERE m.user_id = ${userId}::uuid ORDER BY w.sent_at, w.id`,
+  },
+  {
+    category: "notifications",
+    tables: ["notifications"],
+    columns: ["shop", "type", "category", "content", "read_at", "sent_at"],
+    query: (userId) => sql`
+      SELECT sh.name AS shop, n.type, n.category, n.payload AS content, n.read_at, n.created_at AS sent_at
+        FROM public.notifications n LEFT JOIN public.shops sh ON sh.id = n.shop_id
+       WHERE n.user_id = ${userId}::uuid ORDER BY n.created_at, n.id`,
+  },
+  {
+    category: "fraud_checks",
+    tables: ["fraud_flags"],
+    columns: ["shop", "receipt_number", "rule", "outcome", "details", "raised_at"],
+    query: (userId) => sql`
+      SELECT sh.name AS shop, r.number AS receipt_number, f.rule, f.status AS outcome, f.details,
+             f.created_at AS raised_at
+        FROM public.fraud_flags f
+        JOIN public.receipts r ON f.entity = 'receipt' AND r.id = f.entity_id
+        JOIN public.shops sh ON sh.id = r.shop_id
+       WHERE r.membership_id IN (${myMemberships(userId)}) AND f.status <> 'open'
+       ORDER BY f.created_at, f.id`,
+    shape: (row: DsarRow): DsarRow => ({ ...row, details: redactFraudDetails(row.details) }),
+  },
+  {
+    category: "shop_notes",
+    tables: ["member_notes"],
+    columns: ["shop", "note", "written_by", "updated_at"],
+    query: (userId) => sql`
+      SELECT sh.name AS shop, n.body AS note, ${roleOf(sql`n.shop_id`, sql`n.updated_by`, userId)} AS written_by,
+             n.updated_at
+        FROM public.member_notes n JOIN public.shops sh ON sh.id = n.shop_id
+       WHERE n.member_user_id = ${userId}::uuid ORDER BY n.updated_at`,
+  },
+  {
+    category: "phone_number_views",
+    tables: ["phone_reveals"],
+    columns: ["shop", "viewed_by", "viewed_at"],
+    query: (userId) => sql`
+      SELECT sh.name AS shop, ${roleOf(sql`v.shop_id`, sql`v.revealed_by`, userId)} AS viewed_by,
+             v.revealed_at AS viewed_at
+        FROM public.phone_reveals v JOIN public.shops sh ON sh.id = v.shop_id
+       WHERE v.member_user_id = ${userId}::uuid ORDER BY v.revealed_at, v.id`,
+  },
+  {
+    category: "shop_insights",
+    tables: ["top_spender_snapshots"],
+    columns: ["shop", "listed_as", "as_of"],
+    query: (userId) => sql`
+      SELECT sh.name AS shop, 'Top 10% by spend (90 days)' AS listed_as, t.as_of
+        FROM public.top_spender_snapshots t JOIN public.memberships m ON m.id = ANY (t.membership_ids)
+        JOIN public.shops sh ON sh.id = t.shop_id
+       WHERE m.user_id = ${userId}::uuid ORDER BY t.as_of`,
+  },
+  {
+    category: "account_blocks",
+    tables: ["account_blocks"],
+    columns: ["blocked_at", "reason", "unblocked_at", "unblock_reason"],
+    query: (userId) => sql`
+      SELECT b.blocked_at, b.reason, b.unblocked_at, b.unblock_reason
+        FROM public.account_blocks b WHERE b.user_id = ${userId}::uuid ORDER BY b.blocked_at`,
+  },
+  {
+    category: "data_requests",
+    tables: ["data_requests"],
+    columns: ["kind", "asked_by", "requested_at", "due_at", "status", "finished_at"],
+    query: (userId) => sql`
+      SELECT d.kind, CASE d.source WHEN 'self' THEN 'you' WHEN 'admin' THEN 'Moz Rewards support'
+                                   ELSE 'Moz Rewards (retention)' END AS asked_by,
+             d.requested_at, d.due_at, d.status, d.finished_at
+        FROM public.data_requests d WHERE d.user_id = ${userId}::uuid ORDER BY d.requested_at, d.id`,
+  },
+  {
+    // P2-13 step D: requests to move the account to a new login email (the address masked; who acted as a role).
+    category: "account_recoveries",
+    tables: ["account_recoveries"],
+    columns: [
+      "new_address",
+      "opened_at",
+      "new_address_confirmed_at",
+      "approved_at",
+      "changes_at",
+      "status",
+      "cancelled_at",
+      "cancelled_by",
+      "completed_at",
+    ],
+    query: (userId) => sql`
+      SELECT r.new_email_masked AS new_address, r.opened_at, r.new_email_confirmed_at AS new_address_confirmed_at,
+             r.approved_at, r.hold_until AS changes_at, r.status, r.cancelled_at,
+             CASE WHEN r.cancel_source IS NULL THEN NULL
+                  WHEN r.cancel_source = 'customer' THEN 'you'
+                  WHEN r.cancel_source = 'old_email' THEN 'the link sent to your old address'
+                  WHEN r.cancel_source = 'admin' THEN 'Moz Rewards support'
+                  ELSE 'Moz Rewards' END AS cancelled_by,
+             r.completed_at
+        FROM public.account_recoveries r WHERE r.user_id = ${userId}::uuid ORDER BY r.opened_at, r.id`,
+  },
+  {
+    // P3-05 (lane A's carry to P2-13): the offers the customer bookmarked; the offer and shop by name.
+    category: "saved_offers",
+    tables: ["saved_offers"],
+    columns: ["shop", "offer", "saved_at"],
+    query: (userId) => sql`
+      SELECT coalesce(s.trading_name, s.name) AS shop, o.title AS offer, so.created_at AS saved_at
+        FROM public.saved_offers so
+        JOIN public.offers o ON o.id = so.offer_id
+        JOIN public.shops s ON s.id = o.shop_id
+       WHERE so.user_id = ${userId}::uuid ORDER BY so.created_at, so.offer_id`,
+  },
+  {
+    // C-204 (P3-06): the offers the customer claimed; the confirming team member by role only. Each claim's code is in
+    // redemptions.
+    category: "offer_claims",
+    tables: ["offer_claims"],
+    columns: ["shop", "offer", "claim_number", "claimed_at", "confirmed_at", "confirmed_by"],
+    query: (userId) => sql`
+      SELECT coalesce(s.trading_name, s.name) AS shop, o.title AS offer, c.seq AS claim_number,
+             c.created_at AS claimed_at, c.confirmed_at,
+             ${roleOf(sql`c.shop_id`, sql`c.confirmed_by`, userId)} AS confirmed_by
+        FROM public.offer_claims c
+        JOIN public.offers o ON o.id = c.offer_id
+        JOIN public.shops s ON s.id = c.shop_id
+       WHERE c.membership_id IN (${myMemberships(userId)}) ORDER BY c.created_at, c.id`,
+  },
+  {
+    // C-204 (P3-06): the private offers a shop sent the customer, and their answer.
+    category: "private_offers",
+    tables: ["private_offers"],
+    columns: ["shop", "offer", "status", "received_at", "answered_at"],
+    query: (userId) => sql`
+      SELECT coalesce(s.trading_name, s.name) AS shop, o.title AS offer, p.status, p.created_at AS received_at,
+             p.decided_at AS answered_at
+        FROM public.private_offers p
+        JOIN public.offers o ON o.id = p.offer_id
+        JOIN public.shops s ON s.id = p.shop_id
+       WHERE p.membership_id IN (${myMemberships(userId)}) ORDER BY p.created_at, p.offer_id`,
+  },
+];
+
+/**
+ * Tables that are not part of a customer's export, with the reason. The coverage test fails on a base table that
+ * is in neither list.
+ */
+export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
+  admin_members: "admin accounts are refused a customer export (they are staff of Moz Rewards)",
+  admin_tasks: "internal work items about shops (NFC tags), not about a customer",
+  admin_view_sessions: "admin support sessions viewing a shop; no customer data",
+  application_notes: "admin notes on a business application, not on a customer",
+  applications:
+    "business applications, matched by email not account; answered by admin from the Applications page",
+  audit_logs:
+    "security record with pseudonymous ids only; withheld under DPA 2018 Sch 2 para 2 (crime prevention); sign-ins are in devices",
+  content_settings: "platform copy",
+  credit_note_counter: "shop billing counter",
+  credit_notes: "shop billing documents",
+  customer_exports:
+    "a shop owner's export job record (who asked, when); the CSV itself is deleted within 24 h",
+  erasure_notices:
+    "an erased account's old address, kept only until the deletion confirmation is sent (no account left to export)",
+  failed_jobs: "transient job failures (ids only), kept for operations",
+  feature_flags: "platform settings",
+  integrity_issues: "ledger consistency findings (ids only), internal",
+  invoice_counter: "shop billing counter",
+  invoice_settings: "the platform's invoice details",
+  invoices: "shop billing documents",
+  featured_slots: "paid homepage placements for shops (P3-05), not about a customer",
+  job_heartbeats: "worker health",
+  loyalty_programs: "shop programme settings",
+  nfc_tag_batches: "admin print batches of shop NFC tags (hardware), not about a customer",
+  nfc_tags: "shop NFC tags (hardware)",
+  offers:
+    "shop offers and Daily Drops (shop content; created_by names shop staff, never a customer)",
+  ops_snapshot: "platform health snapshot",
+  outbox: "transient job queue (ids only), delivered or cleared",
+  payments: "shop billing records",
+  plan_reminders: "shop plan reminders",
+  plans: "shop subscription plans (billing)",
+  private_offer_targets:
+    "a shop's instruction for whom a private offer goes (a segment or one membership id); every private offer the customer received is in private_offers",
+  shop_closures: "shop opening calendar",
+  shop_gallery: "shop gallery pictures",
+  shop_hours: "shop opening hours",
+  shop_receipt_counters: "shop receipt numbering",
+  shop_suspensions: "admin actions on shops",
+  shops: "shop profiles (named in each row as `shop`)",
+  spatial_ref_sys: "PostGIS reference data",
+  staff_invites: "team invites by email; an accepted one appears in teams",
+  two_factors:
+    "authenticator secret and backup codes only (secrets); whether it is on is in profile.two_factor_enabled",
+  verifications: "short-lived sign-in link tokens (secrets, ≤ 24 h)",
+};
+
+/** The zip path of a receipt's PDF. */
+export function receiptPdfPath(shopSlug: string, number: number): string {
+  return `files/receipts/${shopSlug}-${String(number)}.pdf`;
+}
+
+/** The zip path of a receipt photo (the display variant). */
+export function receiptPhotoPath(shopSlug: string, number: number, format: string): string {
+  return `files/receipt-photos/${shopSlug}-${String(number)}.${format}`;
+}
+
+/** One stored file the zip carries: its private-bucket key and its path in the zip. */
+export type DsarFile = { key: string; path: string };
+
+/** The user's stored files (receipt PDFs, receipt photos), with their zip paths. */
+export async function readDsarFiles(scope: SystemScope, userId: string): Promise<DsarFile[]> {
+  const rows = await withScope(scope, (q) =>
+    q.execute<{
+      slug: string;
+      number: number;
+      pdf_key: string | null;
+      variants: UploadVariant[] | null;
+    }>(sql`
+      SELECT sh.slug, r.number, r.pdf_key, u.variants
+        FROM public.receipts r JOIN public.shops sh ON sh.id = r.shop_id
+        LEFT JOIN public.uploads u ON u.id = r.photo_upload_id AND u.status = 'ready'
+       WHERE r.membership_id IN (${myMemberships(userId)})
+       ORDER BY r.created_at, r.id`),
+  );
+  const files: DsarFile[] = [];
+  for (const r of rows) {
+    if (r.pdf_key) files.push({ key: r.pdf_key, path: receiptPdfPath(r.slug, r.number) });
+    const v = displayVariant(r.variants ?? []);
+    if (v) files.push({ key: v.key, path: receiptPhotoPath(r.slug, r.number, v.format) });
+  }
+  return files;
+}
+
+/** Every source's rows for one user: `{ category: rows }`, each row with exactly the source's columns. */
+export async function readDsarData(
+  scope: SystemScope,
+  userId: string,
+  openPhone: OpenPhone,
+): Promise<Record<string, DsarRow[]>> {
+  const out: Record<string, DsarRow[]> = {};
+  for (const source of DSAR_SOURCES) {
+    const rows = await withScope(scope, (q) => q.execute<DsarRow>(source.query(userId)));
+    out[source.category] = [...rows].map((raw) => {
+      const shaped = source.shape ? source.shape({ ...raw }, { userId, openPhone }) : raw;
+      const row: DsarRow = {};
+      for (const c of source.columns) row[c] = shaped[c] ?? null;
+      return row;
+    });
+  }
+  return out;
+}

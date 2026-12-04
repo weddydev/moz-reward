@@ -1,0 +1,171 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { DSAR_DOWNLOAD_PATH, dsarFileName } from "@/lib/dsar";
+import { requireCustomer } from "@/server/authz";
+import { currentPrincipal } from "@/server/authz/principal";
+import { type CustomerScope, publicScope, type PublicScope } from "@/server/authz/scope";
+import { env } from "@/server/env";
+import { AppError, isAppError } from "@/server/errors";
+import { privateStorage } from "@/server/integrations/storage";
+import { dsarFileKey } from "@/server/jobs/dsar-export-job";
+import { log } from "@/server/log";
+import { transaction } from "@/server/repos/_base";
+import { takeDsarDownload } from "@/server/repos/data-requests";
+import { FILE_CSP } from "@/server/security/headers";
+import { ipLimit, limitOrThrow, userKey } from "@/server/security/rate-limit";
+import { assertSameOrigin, clientIp } from "@/server/security/request";
+import { audit } from "@/server/services/audit";
+
+/**
+ * DSAR downloads (P2-13 step C, PRODUCT §17; plan §5 [10]). Two ways in, both POST with an `Origin` check (a
+ * form body, never a URL, so the token can't land in history, logs or a Referer):
+ *   - `POST /api/me/data-export`: the signed-in customer, form `requestId`;
+ *   - `POST /api/data-export`: the emailed link, form `requestId` + `token` (the page reads them from the URL
+ *     fragment, which no server sees). No session needed: a blocked customer keeps the right of access.
+ * The definer `dsar_take_download` (0072) decides and counts in one statement: a ready export, its file still
+ * there, within 7 days of being ready (the link: also before its own expiry), at most 5 downloads in all. Limits
+ * fail closed (a bulk export of personal data). Each download is audited. Admins never download (no route takes
+ * an admin scope; the definer answers only to the token or the customer it belongs to).
+ */
+
+export const DSAR_DOWNLOAD_LIMITS = {
+  ip: { max: 20, windowSec: 60 },
+  user: { max: 10, windowSec: 600 },
+} as const;
+
+const NO_STORE = { "Cache-Control": "private, no-store" } as const;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const MAX_FORM_BYTES = 1024;
+const LINK_SCOPE = publicScope("P2-13: a DSAR download through the emailed link's token");
+
+type Reason = "expired" | "unavailable" | "limited" | "denied";
+
+/** Back to the page with a short reason it turns into a message (no detail in the URL). */
+function backTo(path: string, reason: Reason): Response {
+  const url = new URL(path, env().APP_URL);
+  url.searchParams.set("data", reason);
+  return new Response(null, { status: 303, headers: { Location: url.toString(), ...NO_STORE } });
+}
+
+function reasonFor(err: AppError): Reason {
+  if (err.code === "RATE_LIMITED") return "limited";
+  if (err.code === "UNAVAILABLE") return "unavailable";
+  if (err.code === "NOT_FOUND" || err.code === "VALIDATION" || err.code === "PAYLOAD_TOO_LARGE")
+    return "expired";
+  return "denied";
+}
+
+async function readForm(request: Request): Promise<URLSearchParams> {
+  const declared = Number(request.headers.get("content-length") ?? Number.NaN);
+  if (Number.isFinite(declared) && declared > MAX_FORM_BYTES)
+    throw new AppError("PAYLOAD_TOO_LARGE");
+  const text = await request.text();
+  if (text.length > MAX_FORM_BYTES) throw new AppError("PAYLOAD_TOO_LARGE");
+  return new URLSearchParams(text);
+}
+
+const sha256Hex = (token: string): string =>
+  createHash("sha256").update(token, "utf8").digest("hex");
+
+/**
+ * Takes one download and returns the zip: NOT_FOUND for an unknown, foreign, expired, used-up or swept export,
+ * and for a stored key that isn't the one this request's file can have.
+ */
+async function take(
+  scope: CustomerScope | PublicScope,
+  requestId: string,
+  tokenHash: string | null,
+  ip: string,
+): Promise<{ body: Buffer; fileName: string }> {
+  // [L9] One transaction: the count, the storage read and the audit row. A file that is gone or a storage failure
+  // rolls the count back, so a download is used up only when the zip was really read (the row stays locked for the
+  // read; the per-IP and per-user limits bound how many wait).
+  const stored = await transaction(scope, async (tx) => {
+    const taken = await takeDsarDownload(scope, requestId, tokenHash, tx);
+    if (!taken || taken.fileKey !== dsarFileKey({ userId: taken.userId, id: requestId }))
+      throw new AppError("NOT_FOUND");
+    const file = await privateStorage.get(taken.fileKey);
+    if (!file) throw new AppError("NOT_FOUND");
+    await audit(tx, {
+      actor: scope,
+      action: "data_request.downloaded",
+      entity: "data_request",
+      entityId: requestId,
+      meta: { via: tokenHash ? "link" : "account", downloads: taken.downloads },
+      ip,
+    });
+    return file;
+  });
+  return { body: stored.body, fileName: dsarFileName(new Date()) };
+}
+
+function zipResponse(file: { body: Buffer; fileName: string }): Response {
+  return new Response(new Uint8Array(file.body), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/zip",
+      "Content-Disposition": `attachment; filename="${file.fileName}"`,
+      "Content-Length": String(file.body.length),
+      "X-Content-Type-Options": "nosniff",
+      "Cross-Origin-Resource-Policy": "same-origin",
+      "Content-Security-Policy": FILE_CSP,
+      ...NO_STORE,
+    },
+  });
+}
+
+/** The Me page section a refused own download returns to. */
+export const DSAR_ME_PATH = "/me";
+
+/** `POST /api/me/data-export`: the signed-in customer's own export (form `requestId`). */
+export async function downloadOwnDsarRoute(request: Request): Promise<Response> {
+  try {
+    assertSameOrigin(request);
+    const ip = clientIp(request.headers);
+    const perIp = ipLimit("dsar-dl", ip, DSAR_DOWNLOAD_LIMITS.ip);
+    if (perIp) await limitOrThrow({ ...perIp, onError: "closed" });
+    const requestId = ((await readForm(request)).get("requestId") ?? "").toLowerCase();
+    const principal = await currentPrincipal();
+    if (!principal) throw new AppError("UNAUTHENTICATED");
+    const scope = await requireCustomer(principal);
+    await limitOrThrow({
+      key: userKey("dsar-dl", scope.userId),
+      ...DSAR_DOWNLOAD_LIMITS.user,
+      onError: "closed",
+    });
+    if (!UUID.test(requestId)) return backTo(DSAR_ME_PATH, "expired");
+    return zipResponse(await take(scope, requestId, null, ip));
+  } catch (err) {
+    if (isAppError(err)) {
+      if (err.code === "UNAUTHENTICATED") {
+        return Response.json(
+          { error: { code: err.code, message: err.message } },
+          { status: 401, headers: NO_STORE },
+        );
+      }
+      return backTo(DSAR_ME_PATH, reasonFor(err));
+    }
+    log().error({ err }, "dsar download failed");
+    throw err;
+  }
+}
+
+/** `POST /api/data-export`: the emailed link (form `requestId` + `token`); no session needed. */
+export async function downloadDsarByLinkRoute(request: Request): Promise<Response> {
+  try {
+    assertSameOrigin(request);
+    const ip = clientIp(request.headers);
+    const perIp = ipLimit("dsar-link-dl", ip, DSAR_DOWNLOAD_LIMITS.ip);
+    if (perIp) await limitOrThrow({ ...perIp, onError: "closed" });
+    const form = await readForm(request);
+    const requestId = (form.get("requestId") ?? "").toLowerCase();
+    const token = form.get("token") ?? "";
+    if (!UUID.test(requestId) || !TOKEN.test(token)) return backTo(DSAR_DOWNLOAD_PATH, "expired");
+    return zipResponse(await take(LINK_SCOPE, requestId, sha256Hex(token), ip));
+  } catch (err) {
+    if (isAppError(err)) return backTo(DSAR_DOWNLOAD_PATH, reasonFor(err));
+    log().error({ err }, "dsar link download failed");
+    throw err;
+  }
+}

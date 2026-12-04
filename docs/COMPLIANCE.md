@@ -90,19 +90,24 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Sessions | Role session lifetime + 30 days |
 | Notifications (inbox) | 12 months |
 | Rejected / expired requests | 24 months |
+| Cancelled requests and expiry warnings | 24 months (after the decision / after the warning was sent) |
 | Private feedback | 24 months |
 | Game sessions | 12 months |
 | Marketplace listings | 30 days after end |
 | Reveal logs | 12 months |
 | Device signals | 90 days |
 | Fraud flags | 24 months after the flag is closed (dismissed or confirmed); open flags stay |
+| Rejected shop applications | 12 months after the rejection, with their review notes (C-134) |
+| Account recoveries and data requests | 24 months after they finished (an export's file goes after 7 days) |
 | Receipts and receipt PDFs | With the shop's records; removed with the shop's receipts when the shop is closed or deleted |
 | Receipt photos | 12 months |
 | Audit logs | 2 years (monthly partitions; dropping a partition is the only removal) |
 | Application logs | 30 days |
 | Backups (dumps, base backups and WAL) | 35 days |
 | Shop invoices and payment records | 6 years (accounting) |
-| Inactive customer accounts | Reviewed at 24 months of inactivity (notice, then erasure) |
+| Saved offers | A customer's bookmarks: 30 days after the offer ends (or is stopped or removed); deleted at once on erasure or when the customer removes one |
+| Offer claims and private offers | 24 months after the offer ends (or is stopped or removed): claims with their claim codes, a customer's private offers (Accept / Skip) and the shop's private-offer targets. On erasure a customer's private offers go at once; their claims stay, pseudonymous like the ledger (live claim codes voided) |
+| Inactive customer accounts | Reviewed at 24 months of inactivity (no sign-in, no visit or redemption): flagged for an admin, who may open an erasure request (notice, then erasure); never deleted automatically |
 
 ### 2.7 Ledger, erasure and DSAR
 
