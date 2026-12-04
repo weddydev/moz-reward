@@ -4,6 +4,8 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## Local gate and containers
 
+**KI-206 · E2E at 1280 px (`chromium`): a click near the left edge hangs to the test timeout, "`nav.rail` … intercepts pointer events"** — 4 Dec (P3-01 gate, `review-sheet.spec`, every run in the Linux container). Playwright's pointer rests at the top left, over the customer rail, which opens on hover to 220 px and covers the target (here x = 218); CI's Chromium runs only pixel7 and desktop1440, so it never saw it. Fix: `page.mouse.move(width - 1, 1)` before the click (10/10).
+
 **KI-313 · Landing: `git pull --rebase` after the `--no-ff` merge flattens it (the wip commits get new SHAs with no CI verdict, the pre-push hook would refuse)** — 4 Dec (P2-13 landing). A plain rebase drops merge commits and replays every branch commit, even when origin/main hasn't moved. Fix: before pushing a landing, `git fetch` and push if origin/main is unchanged; if it moved, `git pull --rebase=merges` (keeps the merge), or reset to origin/main and redo the merge + progress commit (parallel.md D4).
 
 **KI-312 · wipe.spec "leaving for another page mid-wipe": `wipe-stage` still visible 1 s after `/me` (iphone14, "failed again when re-run alone")** — 4 Dec (P2-13 CI 47352895233; main fails it too, spec-repeat 47358682568: 1 in 10). The stage hides when its 150 ms fade *finishes*, and Linux WebKit can take seconds to end an animation (KI-10), so a 1 s wait on the end state is a wall-clock bound. Fix: prove "at once" from the recorder (the stage's opacity 1 → 0 fade started within 1 s of the URL, long before the 5 s fallback), then wait for hidden with the usual limit.

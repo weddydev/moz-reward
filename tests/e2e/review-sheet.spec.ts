@@ -118,6 +118,9 @@ test("[P3-01] [J5] from a receipt, clipboard refused: copy field and link; Esc c
   const shop = await seedShop(page, userId);
   await page.goto(`/shops/${shop.shopId}`);
   await hydrated(page);
+  // Off the side rail: hovered, it opens over the receipts at 1280 px.
+  const view = page.viewportSize();
+  if (view) await page.mouse.move(view.width - 1, 1);
   await page.getByTestId("shop-receipt-open").first().click();
   await page.getByRole("button", { name: "Rate this visit" }).click();
   const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
