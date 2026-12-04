@@ -1704,3 +1704,9 @@ Left off: step D UI (plan §4).
 - Local after rebase: `db:reset`, `db:generate` no changes, `pnpm check` PASS, checks.sql PASS, six whole-schema integration files PASS (dsar-export + erasure 28/28).
 - CI 47272258440 on pre-rebase `f87ff19` green; CI 47275241883 on `5d39063` running at checkpoint.
 - Next: step F2 audit_logs monthly partitioning (plan §7), then G UI, H FOLLOWUPS, gate:task, security review E–H, land.
+## 2026-12-04 (06:35 UTC) — lane B — P2-13 step F2 audit_logs partitioning, autopilot soft stop
+- `89b4216` on `wip/P2-13` (not on main yet): migration 0073 audit_logs partitioned by month; definers `ensure_audit_partitions` + `drop_expired_audit_partitions` (owner `moz_partitions`); `scheduled:retention` drops audit months > 2 years; one `health.partitions` alert; KI-309; C-300 updated.
+- Local: `db:generate` "No schema changes"; `pnpm check` exit 0; full `test:int` 143 files / 4102 passed; checks.sql pass; sast, build, check:bundle OK.
+- `db:release-check` PASS 7/7 (new step 7: UPDATE/DELETE/TRUNCATE refused on a child partition; needs `S3_PRIVATE_BUCKET` in the shell, H-56).
+- CI 47275241883 on `5d39063` green (attempt 2; attempt 1 WebKit shard 2/4 hung in `playwright install`, KI-300). CI 47282175339 on `89b4216` running at stop: NOT VERIFIED.
+- Next: step G UI (plan §8), H FOLLOWUPS, gate:task, security review E–H, land. Leftover `origin/wip/P2-13-f2` (same SHA) for the human to delete.

@@ -216,6 +216,7 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 **KI-300 · a CI job red in `actions/setup-node` with `##[error]Could not get pnpm cache folder path`, before any step of ours ran** — 3 Dec (`wip/P2-12` CI 47075737883, job "migrations, unit + integration + authz"; every other job green).
 - Cause: the runner's `pnpm store path --silent` failed once (GitHub runner/tool-cache hiccup); nothing in the repo changed.
 - Fix: none needed; the next push (or `gh run rerun <id> --failed`) re-runs the job. If it recurs on the same job, look at the pnpm setup step order in `.github/workflows/ci.yml`.
+- Same class (4 Dec, `wip/P2-13` CI 47275241883 attempt 1): "E2E WebKit … shard 2/4" hung in `playwright install --with-deps` until the job timeout cancelled it; `gh run rerun --failed` (attempt 2) was green. A rerun, not a code fix; recurring → cache the browsers or add a step timeout.
 
 **KI-130 · main's "production image (build + Trivy)" job fails: `Turbopack build failed … Module not found: Can't resolve '../../../infra/cdn/headers.json'`; every wip CI run and the local gate were green** — 2 Dec 2026 (main CI 46799355243 on `aaccf84`; red since P2-05 `83cb1e4`, so staging Deploy was skipped for P2-05..P2-07).
 - Cause: `.dockerignore` drops `infra/` (re-including only the stack configs), and `src/server/images/cdn.ts` imports `infra/cdn/headers.json`. The image job runs only on main (Actions minutes), so nothing before main builds from the trimmed context.

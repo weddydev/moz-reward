@@ -53,16 +53,19 @@ Main CI on the P3-04 merge is still running.
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-03 · started 20:03 · running
+Run: 2026-12-04 · started 20:03 (3 Dec) · ended 06:35 (soft stop)
 ### Summary
-P2-13 steps C (DSAR export), D (account recovery), E (erasure), the B–D security review fixes and F (retention purge) are built on `wip/P2-13`, rebased onto main `497b1b1` with migrations renumbered (0067–0072), pushed `5d39063`; CI 47275241883 running (pre-rebase run green). Next: F2 audit_logs partitioning, then G UI, H FOLLOWUPS, gate, review, land.
+P2-13 steps C (DSAR export), D (account recovery), E (erasure), the B–D security review fixes, F (retention purge) and F2 (audit_logs partitioned by month) are built on `wip/P2-13`, rebased onto main `497b1b1` with migrations renumbered 0067–0073; pushed HEAD `89b4216`.
+Nothing landed on main yet. CI 47282175339 on `89b4216` was still running at the stop (NOT VERIFIED); the previous run on `5d39063` was green.
+Next: step G UI (plan §8), H FOLLOWUPS, gate:task, security review of E–H, land.
 ### Done
 - P2-13 step C DSAR export — on `wip/P2-13` `782f6d4` (not on main yet)
 - P2-13 step D account recovery (server) — `a2ec618`
 - P2-13 step E erasure (server) — `0fbd611`
 - P2-13 security review fixes, steps B–D (0 BLOCK/HIGH; MEDIUMs + LOWs 4/5/7) — `1f26146`
 - P2-13 step F retention purge — `6c33afd`
-- Rebase onto main `497b1b1` + migration renumber `6c9a434` + DSAR coverage fix `5d39063`; CI 47275241883 running (47272258440 on `f87ff19` green)
+- Rebase onto main `497b1b1` + migration renumber `6c9a434` + DSAR coverage fix `5d39063`; CI 47275241883 green (attempt 2; 47272258440 on `f87ff19` green)
+- P2-13 step F2 audit_logs partitioned by month (migration 0073, `moz_partitions` definers, 2-year drop, release-check step 7) — `89b4216`; CI 47282175339 running at stop
 ### Parked (needs you)
 - none
 ### Decisions to review
@@ -73,7 +76,8 @@ P2-13 steps C (DSAR export), D (account recovery), E (erasure), the B–D securi
 - Erasure: one worker-only definer `customer_erase`; ledger/memberships/receipts/consents/audit kept as ids; refused for a shop's only active owner (C-122); C-57 asks for the profile again — undo: `customer_erase` (DECISIONS 2026-12-03 "P2-13 step E: erasure details")
 - Review fixes: an unsent old-address notice fails the recovery (`notice_unsent`) rather than waiting forever; approvals refuse blocked/erased members instead of cancelling their requests at block time — undo: recovery job / `shop_member_account_open` check (DECISIONS 2026-12-03 "P2-13 security review fixes (steps B–D)")
 - Retention: one audit row per run (not per category); slow alarm on the first 10-minute budget hit (plan said twice); inactivity columns on `users` (not `customer_profiles`); notifications live 12–13 months (whole months) — undo: `src/lib/retention.ts` / 0072 (DECISIONS 2026-12-04 "P2-13 step F: retention purge")
+- Audit partitions: one combined `health.partitions` alert naming every table under 2 months ahead (`detail.monthsAhead`), instead of a separate alert per table; audit months dropped at 2 years before P5-07's export watermark exists (C-300) — undo: `src/server/ops/health-rules.ts` / 0073 (DECISIONS 2026-12-04 "P2-13 step F2: audit_logs partitioned by month")
 ### Questions
-- none
+- Delete leftover branch wip/P2-13-f2? (default: yes, same SHA as wip/P2-13)
 ### Awaiting sign-off
 - none
