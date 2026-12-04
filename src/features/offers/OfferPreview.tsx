@@ -54,7 +54,9 @@ export function OfferPreview({
                 {view === "card" ? (
                   <>
                     <span className="font-display text-h1">Offers</span>
-                    <FeedCard offer={offer} now={now} />
+                    <div>
+                      <FeedCard offer={offer} now={now} />
+                    </div>
                   </>
                 ) : (
                   <>

@@ -99,7 +99,9 @@ test("[P3-05] [J6] a visitor browses, searches and opens an offer, then is asked
     .click();
   await expect(page.getByRole("heading", { level: 1, name: `Free cookie ${tag}` })).toBeVisible();
   await expect(page.getByTestId("offer-shop")).toContainText(name);
-  await expect(page.getByTestId("offer-validity")).toHaveText(/^Valid until \d{1,2} \w{3} \d{4}/);
+  await expect(page.getByTestId("offer-page-validity")).toHaveText(
+    /^Valid until \d{1,2} \w{3} \d{4}/,
+  );
   await expect(page.getByTestId("offer-more")).toContainText(`2-for-1 brunch ${tag}`);
   for (const [w, h] of [
     [320, 640],

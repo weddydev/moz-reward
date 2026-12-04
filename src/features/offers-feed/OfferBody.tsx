@@ -66,7 +66,7 @@ export function OfferBody({
           </div>
         </div>
         <div className="flex flex-col gap-1">
-          <p className="text-body font-semibold" data-testid="offer-validity">
+          <p className="text-body font-semibold" data-testid="offer-page-validity">
             {offer.kind === "daily_drop" ? (
               <Ends offer={offer} now={now} />
             ) : (
@@ -81,7 +81,7 @@ export function OfferBody({
         {claim}
         {links}
         {offer.terms ? (
-          <Card className="flex flex-col gap-2 p-5" data-testid="offer-terms">
+          <Card className="flex flex-col gap-2 p-5" data-testid="offer-page-terms">
             <h2 className="text-h3">Terms</h2>
             <p className="text-small text-ink-2 break-words whitespace-pre-line">{offer.terms}</p>
           </Card>
