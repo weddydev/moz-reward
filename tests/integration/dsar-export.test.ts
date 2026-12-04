@@ -20,11 +20,13 @@ import { testOwnerDb as db } from "@/server/db/client";
 import {
   auditLogs,
   dataRequests,
+  feedback,
   fraudFlags,
   memberNotes,
   notifications,
   outbox,
   phoneReveals,
+  privateOfferFlags,
   privateOffers,
   privateOfferTargets,
   savedOffers,
@@ -202,6 +204,30 @@ async function richCustomer() {
       { offerId: mine, membershipId: member.id, shopId: shop.id },
       { offerId: theirs, membershipId: otherMember.id, shopId: shop.id },
     ]);
+  // P3-01: their private feedback and the flag on the private offer that followed it; another member's stay out.
+  await db()
+    .insert(feedback)
+    .values([
+      {
+        shopId: shop.id,
+        membershipId: member.id,
+        stars: 2,
+        chips: [{ id: "long-wait", label: "Long wait" }],
+        note: "Waited twenty minutes.",
+        receiptId: visit.receiptId,
+        idempotencyKey: newId(),
+      },
+      {
+        shopId: shop.id,
+        membershipId: otherMember.id,
+        stars: 5,
+        note: "Somebody else's private note",
+        idempotencyKey: newId(),
+      },
+    ]);
+  await db()
+    .insert(privateOfferFlags)
+    .values({ offerId: mine, membershipId: member.id, shopId: shop.id });
   return { c, shop, owner, staffer, member, visit, other };
 }
 
@@ -516,7 +542,19 @@ describe("[P2-13] the export job", () => {
         offer: "Just for you: a free muffin",
         status: "sent",
         answered_at: null,
+        flagged_for_review_at: expect.any(String) as string,
       }),
+    ]);
+    // P3-01: their own feedback only, with the words they chose and wrote.
+    expect(data.feedback).toEqual([
+      {
+        shop: "Brew & Bloom Café",
+        receipt_number: expect.any(Number) as number,
+        stars: 2,
+        what_stood_out: "Long wait",
+        note: "Waited twenty minutes.",
+        sent_at: expect.any(String) as string,
+      },
     ]);
     expect(data.notifications).toEqual(
       expect.arrayContaining([
@@ -545,6 +583,7 @@ describe("[P2-13] the export job", () => {
       "Sid Staffer",
       w.other.userId,
       "Somebody else's private treat",
+      "Somebody else's private note",
     ])
       expect(text, needle).not.toContain(needle);
 

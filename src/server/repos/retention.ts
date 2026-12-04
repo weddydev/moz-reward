@@ -8,7 +8,7 @@ import { withScope } from "./_base";
  * The retention purge's statements (P2-13 step F; COMPLIANCE §2.6; plan docs/phases/P2-13-plan.md §7). Each call is
  * one batch in its own transaction (a system scope runs each statement on its own), so an interrupted run keeps
  * what it finished and the next run picks up the rest. The conditions are the same as the database's
- * `retention_delete_guard` (drizzle/0076, last replaced in 0079): the worker can't remove a row the schedule still keeps. Every statement
+ * `retention_delete_guard` (drizzle/0076, last replaced in 0082): the worker can't remove a row the schedule still keeps. Every statement
  * is a constant: no caller input reaches a table name or a condition, only the batch size.
  */
 
@@ -82,6 +82,10 @@ export const PURGE_RULES = {
       SELECT p.offer_id FROM public.private_offer_targets p JOIN public.offers o ON o.id = p.offer_id
        WHERE least(o.ends_at, o.ended_at, o.removed_at) < now() - interval '24 months'
        ORDER BY p.offer_id LIMIT ${n}) d WHERE t.offer_id = d.offer_id`,
+  /** Private feedback, 24 months after it was sent, whatever its rating. */
+  feedback: (n: number) => sql`DELETE FROM public.feedback t USING (
+      SELECT id FROM public.feedback WHERE created_at < now() - interval '24 months'
+       ORDER BY created_at LIMIT ${n}) d WHERE t.id = d.id`,
   /** Device signals [18]: a session's IP address and user agent, 90 days after it began (the session may live on). */
   deviceSignals: (
     n: number,

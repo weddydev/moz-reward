@@ -33,6 +33,7 @@ ALTER TABLE "private_offer_flags" ADD CONSTRAINT "private_offer_flags_recipient_
 CREATE UNIQUE INDEX "feedback_member_key_uq" ON "feedback" USING btree ("membership_id","idempotency_key");--> statement-breakpoint
 CREATE INDEX "feedback_shop_created_idx" ON "feedback" USING btree ("shop_id","created_at");--> statement-breakpoint
 CREATE INDEX "feedback_membership_created_idx" ON "feedback" USING btree ("membership_id","created_at");--> statement-breakpoint
+CREATE INDEX "feedback_created_idx" ON "feedback" USING btree ("created_at");--> statement-breakpoint
 CREATE INDEX "feedback_receipt_idx" ON "feedback" USING btree ("receipt_id");--> statement-breakpoint
 CREATE INDEX "private_offer_flags_shop_created_idx" ON "private_offer_flags" USING btree ("shop_id","created_at");--> statement-breakpoint
 

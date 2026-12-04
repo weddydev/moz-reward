@@ -1822,3 +1822,8 @@ Consequence / revisit when: the solicitor answers the retention schedule (H-23 G
 Decision: (1) The sheet lives on the member's shop page; the landing's "Rate your visit" goes there (through sign-in), and a non-member finds the join button. (2) One opening is one piece of feedback; "Post on Google" copies the note, or the chosen chips when there is no note. If the phone refuses the copy, Google isn't opened until the customer taps the link. (3) A private offer within 14 days (336 h) of feedback at the same shop writes a `private_offer_flags` row, not a `fraud_flags` one: moderators read it (P4-04), the fraud monitor doesn't. (4) Feedback saved offline is kept 7 days on the phone.
 Why: PRODUCT §7 and COMPLIANCE §1 leave these open; simplest defaults.
 Consequence / revisit when: P4-04 builds the moderation queue; the client wants non-members to rate.
+
+## 2026-12-04 — P3-01 data rights: feedback and private-offer flags
+Decision: (1) Export: new category `feedback` (shop, receipt number, stars, chip labels, note, sent at); a private offer's flag is the `flagged_for_review_at` column of `private_offers`. The flag is about the shop's sending, not a suspicion of the customer, so it isn't withheld like an open fraud flag. (2) Erasure sets the feedback `note` to null; stars, chips and date stay (chips are preset labels). A flag goes with its private offer. (3) Feedback is deleted 24 months after it was sent, whatever its rating (drizzle/0082; the worker can't delete it sooner).
+Why: COMPLIANCE §2.6–2.7 and the P3 header rule; the simplest reading of them.
+Consequence / revisit when: the next migration replacing `customer_erase` or `retention_delete_guard` starts from 0082's bodies; P4-04 gives flags an outcome (does an open one need withholding?).

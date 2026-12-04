@@ -407,17 +407,35 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
        WHERE c.membership_id IN (${myMemberships(userId)}) ORDER BY c.created_at, c.id`,
   },
   {
-    // C-204 (P3-06): the private offers a shop sent the customer, and their answer.
+    // C-204 (P3-06): the private offers a shop sent the customer, their answer, and (P3-01) when one was flagged for
+    // review because it followed their feedback.
     category: "private_offers",
-    tables: ["private_offers"],
-    columns: ["shop", "offer", "status", "received_at", "answered_at"],
+    tables: ["private_offers", "private_offer_flags"],
+    columns: ["shop", "offer", "status", "received_at", "answered_at", "flagged_for_review_at"],
     query: (userId) => sql`
       SELECT coalesce(s.trading_name, s.name) AS shop, o.title AS offer, p.status, p.created_at AS received_at,
-             p.decided_at AS answered_at
+             p.decided_at AS answered_at, fl.created_at AS flagged_for_review_at
         FROM public.private_offers p
+        LEFT JOIN public.private_offer_flags fl
+          ON fl.offer_id = p.offer_id AND fl.membership_id = p.membership_id
         JOIN public.offers o ON o.id = p.offer_id
         JOIN public.shops s ON s.id = p.shop_id
        WHERE p.membership_id IN (${myMemberships(userId)}) ORDER BY p.created_at, p.offer_id`,
+  },
+  {
+    // P3-01: the private feedback the customer sent to a shop, in their own words.
+    category: "feedback",
+    tables: ["feedback"],
+    columns: ["shop", "receipt_number", "stars", "what_stood_out", "note", "sent_at"],
+    query: (userId) => sql`
+      SELECT coalesce(s.trading_name, s.name) AS shop, r.number AS receipt_number, f.stars,
+             (SELECT string_agg(c.chip->>'label', ', ' ORDER BY c.ord)
+                FROM jsonb_array_elements(f.chips) WITH ORDINALITY c(chip, ord)) AS what_stood_out,
+             f.note, f.created_at AS sent_at
+        FROM public.feedback f
+        JOIN public.shops s ON s.id = f.shop_id
+        LEFT JOIN public.receipts r ON r.id = f.receipt_id
+       WHERE f.membership_id IN (${myMemberships(userId)}) ORDER BY f.created_at, f.id`,
   },
 ];
 

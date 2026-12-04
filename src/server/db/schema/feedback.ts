@@ -44,6 +44,8 @@ export const feedback = pgTable(
     uniqueIndex("feedback_member_key_uq").on(t.membershipId, t.idempotencyKey),
     index("feedback_shop_created_idx").on(t.shopId, t.createdAt),
     index("feedback_membership_created_idx").on(t.membershipId, t.createdAt),
+    // The retention purge (24 months).
+    index("feedback_created_idx").on(t.createdAt),
     index("feedback_receipt_idx").on(t.receiptId),
     check("feedback_stars", sql`${t.stars} BETWEEN 1 AND 5`),
     check("feedback_note", sql`${t.note} IS NULL OR char_length(${t.note}) BETWEEN 1 AND 500`),
