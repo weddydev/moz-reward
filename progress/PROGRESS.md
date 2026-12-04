@@ -10,11 +10,11 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-04 11:09 IST, talha.syed (P3-05 step D done, step E started)
-- **Now:** **P3-05 in progress** on `wip/P3-05`, pushed HEAD **`4f9a02a2`** (base main `1d15907`). Done: A plan; B migration 0067; C feed service; D screens (`/offers`, `/offers/[id]`, shop page carousel C-74, landing "Today's offer") with their E2E.
-- **Next:** step **E**, plan `docs/phases/P3-05-plan.md` **§9**: (1) re-measure `/offers` with `pnpm test:lighthouse -g offers` (last JS 196.0 KB, judgment ends at 195.5; LCP 3.61 s simulated, limit 2.5: take one `devtools`-throttled run to see if it's KI-86); (2) trim what step D added to the landing (+1.2 KB) and shop page (+3.1 KB); (3) `pnpm gate:task`, walk the criteria, land. At the close add CARRIED rows: signed-in Claim button → P3-06; `saved_offers` in DSAR/erasure/retention → P2-13; `featured_slots` admin writes → P3-13. Lane B's P2-13 also adds migrations: whoever lands second runs `pnpm parallel:migrations` and `pnpm db:reset`; if that's us, also rename the four `drizzle/concurrent/0067_*` files by hand and fix the "0067" mentions in comments and MAP.
-- **Half-done:** the `/offers` speed tuning; its Lighthouse route fails its budget (phase-gate suite only, not CI or `gate:task`).
-- **Not yet tested:** CI on `4f9a02a2` (running; the run on `daca170a` was cancelled by this push). `gate:task` not run for P3-05. Offers E2E after the tuning: Chromium only (WebKit passed before it). From P3-04: the bundled `cli/banner-render.mjs` hasn't been run inside the Docker image (staging smoke at the P3-B close). Local DB was reset after 0067 changed; another checkout that applied the first 0067 needs `pnpm db:reset`.
+- **Last updated:** 2026-12-04 12:44 IST, talha.syed (P3-05 landed)
+- **Now:** **P3-05 closed** (offers feed, near me, featured, offer detail, shop carousel, landing offer); CI 47284728497 green on `f53103a9`.
+- **Next:** **P3-06** (claims, saved offers, reminders, private offers, admin removal): security-relevant, so plan first, then the `security-reviewer` design check. Incoming: C-139, C-71, C-201. `/offers` has no JS room left (DECISIONS 4 Dec "P3-05 offers feed JS").
+- **Half-done:** nothing.
+- **Not yet tested:** main's CI and the staging deploy for the P3-05 merge (check before the next push). From P3-04: the bundled `cli/banner-render.mjs` hasn't been run inside the Docker image (staging smoke at the P3-B close). Lighthouse `/offers` stays red on simulated LCP until P2-16 changes the measure (KI-86; 1.99 s with real throttling).
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-04 07:05 UTC, Syedbadeshah76 (verify after rebase: all fixed; leftover branch → H-80)
@@ -43,7 +43,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Lane A: P3-05 Offers feed, near me, featured, offer detail (not started; P3-04 landed 4 Dec).
+1. Lane A: P3-06 Claims, saved offers, reminders, private offers, admin removal (P3-05 landed 4 Dec).
 2. Lane B: P2-13 Admin customers (P2-12 landed 3 Dec).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
@@ -61,15 +61,16 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-136 | P2-09 security re-review MEDIUM (3 Dec) | P2-B close | A support re-send of the owner invite mails the shop's real plan: support can't read `plans`, so a lifetime shop's mail says "monthly" (repos/billing.ts:897, jobs/billing-mail.ts `invite.plan ?? "monthly"`). Narrow definer read of the plan type, or fail, never a default | integration: support re-sends for a lifetime shop |
 | C-71 | P1-09 | P3-06 | Leaving voids the member's live offer claim codes for that shop in `leaveShop`'s transaction | integration |
 | C-72 | P1-09 | P3-11 | Referral bonuses are never re-earned after leaving and rejoining | integration |
-| C-74 | P1-09 | P3-05 | Shop page offers carousel (screen 4 slot; hidden until offers exist) | E2E 390 + 1440 |
 | C-87 | P1-B close design HIGH (Wallet header) | P3-07 | The Wallet bell (`WalletHeader` `unread`) shows the unread notification count: ember badge with its ping (reference `.bell i`), label "Notifications, N new", "99+" above 99; none at 0 | E2E 390 |
 | C-126 | P2-05 C2 | P3-07 | Shop-team push honours the shop's Settings preferences (`shops.notify_requests`: new request + 30-min reminder; `notify_owner_approvals`: awaiting-owner push to owners; `notify_feedback`: private feedback and the ≤ 2-star alert); a preference off still leaves the in-app badge/inbox | integration: pref off → no push row, inbox row kept |
 | C-131 | P2-05 C2 (was C-127, duplicate ID, renumbered 2 Dec) | P3-12 | The Monday weekly owner email goes only to shops with `shops.weekly_email = true` (Settings toggle, PRODUCT §10 opt-out) | integration: toggle off → no email queued |
-| C-138 | P2-10 | P3-05 | Offers feed and search keep a restricted shop's existing offers until they end and never show it as Featured; a suspended or closed shop's offers are hidden (`offer-listing`, `featured`) | integration |
 | C-139 | P2-10 | P3-06 | Offer claims allowed while restricted, refused when suspended or closed (`offer-claim`) | integration |
 | C-140 | P2-10 | P3-07 | Marketing push refused when restricted, suspended or closed (`push-marketing`); transactional push always allowed | integration |
 | C-141 | P2-10 | P3-08 | Announcements refused when restricted, suspended or closed (`announcement`); a closed shop gets only the system's closure notice | integration |
 | C-142 | P2-10 | P3-13 | Admin Featured slots refuse a restricted, suspended or closed shop (`featured`) | integration |
+| C-200 | P3-05 | P2-13 | `saved_offers` in the DSAR export, erasure and retention purge | integration |
+| C-201 | P3-05 | P3-06 | Signed-in Claim button on `/offers/[id]`; no script added to `/offers` | E2E |
+| C-202 | P3-05 | P3-13 | `featured_slots` admin writes, max-3 lock, payment columns | integration |
 
 ## Blockers
 - Human: none blocking; new 🟢 H-57 (plan prices). (H-48 human part done; staging deploys again). Now: H-45 (UptimeRobot staging monitors, after the `e9aa786` deploy), H-42 tail (delete the old `moz-backups` B2 key). Needed later: at the P0 close H-29 (`backup:verify`), H-13 (real devices), H-23 (drafts to the solicitor), H-14 (send demo notes).

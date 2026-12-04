@@ -213,6 +213,10 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 **KI-301 · E2E console guard fails, only sometimes, with "Minified React error #441"** — 3 Dec (P2-12 view-as sweep). Cause: #441 is the RSC client's notice that a Server Component threw during render (production hides the message); it reaches the browser console only when the error reaches the client in time, so the same page passes on a re-run. The server log (`[WebServer] ⨯ Error … digest`) names it every time.
 - Fix: grep the E2E run's `[WebServer]` lines for `⨯`/`digest` to find the thrown error (map a minified stack by reading the named `.next-e2e/server/chunks` file around the offset). In a spec that sweeps pages, also assert the error state ("Something went wrong") is absent, which is deterministic.
 
+**KI-204 · A CI job is cancelled at its time limit while still in `playwright install --with-deps`; no test ran** — 4 Dec (CI 47275461334, WebKit shard 2/4, 45 min; lane B's 47275241883 looked the same).
+- Cause: the runner's Ubuntu package mirror (azure.archive.ubuntu.com) served packages at a few KB/s. Nothing in the repo; the other shards of the same run were fine.
+- Fix: `gh run rerun <id> --failed` (a new runner, usually fast). Open: a shorter step limit (FOLLOWUPS).
+
 **KI-300 · a CI job red in `actions/setup-node` with `##[error]Could not get pnpm cache folder path`, before any step of ours ran** — 3 Dec (`wip/P2-12` CI 47075737883, job "migrations, unit + integration + authz"; every other job green).
 - Cause: the runner's `pnpm store path --silent` failed once (GitHub runner/tool-cache hiccup); nothing in the repo changed.
 - Fix: none needed; the next push (or `gh run rerun <id> --failed`) re-runs the job. If it recurs on the same job, look at the pnpm setup step order in `.github/workflows/ci.yml`.

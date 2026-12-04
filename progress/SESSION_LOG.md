@@ -1710,3 +1710,9 @@ Left off: step D UI (plan §4).
 - `db:release-check` PASS 7/7 (new step 7: UPDATE/DELETE/TRUNCATE refused on a child partition; needs `S3_PRIVATE_BUCKET` in the shell, H-56).
 - CI 47275241883 on `5d39063` green (attempt 2; attempt 1 WebKit shard 2/4 hung in `playwright install`, KI-300). CI 47282175339 on `89b4216` running at stop: NOT VERIFIED.
 - Next: step G UI (plan §8), H FOLLOWUPS, gate:task, security review E–H, land. Leftover `origin/wip/P2-13-f2` (same SHA) for the human to delete.
+
+## 2026-12-04 (12:44 IST) — lane A — P3-05 closed
+- CI 47284728497 green on `f53103a9`; `gate:task` PASS (unit 3140, int 4060, e2e 18/0).
+- offers-feed.spec on three Chromium projects 18/18 locally; new tests: nonce and no-store on `/offers`, postcode answers, a feed card ending while open. Landing inspected at 320/390/1440, shop page at 390.
+- JS: `/offers` 202.0 → 195.4 KB (judgment, DECISIONS), landing 167.4 (no growth), shop page 221.8. LCP 1.99 s with `devtools` throttling.
+- Feed p95 ≤ 18 ms on 5k offers (limit 200; step C). Carried: C-200 (P2-13), C-201 (P3-06), C-202 (P3-13).
