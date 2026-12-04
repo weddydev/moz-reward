@@ -4,7 +4,6 @@ import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Icon } from "@/components/ui/Icon";
-import { NoPrefetchScope } from "@/components/ui/read-only";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { areaLine } from "@/features/landing/view";
 import { FeedCard } from "@/features/offers-feed/FeedCard";
@@ -48,33 +47,31 @@ export function OfferPreview({
         role="img"
       >
         <div className="bg-surface h-[540px] w-[260px] overflow-hidden rounded-[30px]" inert>
-          <NoPrefetchScope>
-            <SavedOffers signedIn initial={NONE}>
-              <div className="flex origin-top-left flex-col gap-5 px-4 pt-8" style={SCREEN}>
-                {view === "card" ? (
-                  <>
-                    <span className="font-display text-h1">Offers</span>
-                    <div>
-                      <FeedCard offer={offer} now={now} />
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <span className="text-small text-ink-2 inline-flex items-center gap-1 font-semibold">
-                      <Icon icon={ChevronLeft} size={18} /> Offers
-                    </span>
-                    <OfferBody
-                      phone
-                      offer={offer}
-                      now={now}
-                      shopLine={areaLine(category, offer.town)}
-                      claim={<span className={buttonClasses({ block: true })}>Claim offer</span>}
-                    />
-                  </>
-                )}
-              </div>
-            </SavedOffers>
-          </NoPrefetchScope>
+          <SavedOffers signedIn initial={NONE}>
+            <div className="flex origin-top-left flex-col gap-5 px-4 pt-8" style={SCREEN}>
+              {view === "card" ? (
+                <>
+                  <span className="font-display text-h1">Offers</span>
+                  <div>
+                    <FeedCard offer={offer} now={now} />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className="text-small text-ink-2 inline-flex items-center gap-1 font-semibold">
+                    <Icon icon={ChevronLeft} size={18} /> Offers
+                  </span>
+                  <OfferBody
+                    phone
+                    offer={offer}
+                    now={now}
+                    shopLine={areaLine(category, offer.town)}
+                    claim={<span className={buttonClasses({ block: true })}>Claim offer</span>}
+                  />
+                </>
+              )}
+            </div>
+          </SavedOffers>
         </div>
       </div>
     </div>

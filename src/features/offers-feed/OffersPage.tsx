@@ -69,6 +69,7 @@ export function OffersPage({
                     <TransitionLink
                       href={offersHref({ search, category: key })}
                       scroll={false}
+                      prefetch={false}
                       className={chipClasses(key === category)}
                       aria-current={key === category ? "true" : undefined}
                     >

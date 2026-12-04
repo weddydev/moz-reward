@@ -66,6 +66,12 @@ test("[P3-05] [J6] a visitor browses, searches and opens an offer, then is asked
     { title: `Wine night ${tag}`, ageRestricted: true },
     { title: `Half-price cake ${tag}`, kind: "daily_drop" },
   ]);
+  // Cards aren't prefetched: they would use up the per-IP limit a shop's customers share.
+  const prefetched: string[] = [];
+  const note = (r: { url: () => string }): void => {
+    if (/\/offers\/[0-9a-f-]{36}/.test(r.url())) prefetched.push(r.url());
+  };
+  page.on("request", note);
   await page.goto("/offers");
   await hydrated(page);
   await expect(page.getByRole("heading", { level: 1, name: "Offers" })).toBeVisible();
@@ -86,6 +92,9 @@ test("[P3-05] [J6] a visitor browses, searches and opens an offer, then is asked
       .toBeLessThanOrEqual(0);
     await shoot(`feed-${String(w)}`);
   }
+
+  expect(prefetched).toEqual([]);
+  page.off("request", note);
 
   const search = page.getByRole("searchbox", { name: "Search shops or offers" });
   await search.fill(tag);

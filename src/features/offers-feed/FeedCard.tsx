@@ -51,7 +51,13 @@ export function FeedCard({
           </span>
         ) : null}
         <h3 className="m-offer-title">
-          <TransitionLink href={`/offers/${offer.id}`} direction="forward" className="m-offer-link">
+          {/* No prefetch: a screen of cards would use up the per-IP limit a shop's customers share. */}
+          <TransitionLink
+            href={`/offers/${offer.id}`}
+            prefetch={false}
+            direction="forward"
+            className="m-offer-link"
+          >
             {offer.title}
           </TransitionLink>
         </h3>
