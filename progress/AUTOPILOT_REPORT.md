@@ -20,6 +20,20 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
+Run: 2026-12-04 · started 23:30 · ended <running>
+### Summary
+P3-01 landed on main. P3-02's plan is being written on `wip/P3-02`. Main's CI for the P3-01 merge is running.
+At 23:30 the human asked for the run to continue after the usage limit reset (about 4:30 AM): a one-off exception to "no automatic restart".
+### Done
+- P3-01 — merge `57c411de`, CI 47401219323
+### Parked (needs you)
+- P3-02 going live — Google's AI terms bar apps likely to be accessed by under-18s, and ours accepts 13+ — decide how to go live; build and landing go ahead with the flag off
+### Decisions to review
+- The customer's export shows when a private offer was flagged; stars, chips and date survive erasure while the note is cleared (DECISIONS 2026-12-04 "P3-01 data rights")
+### Notes
+- A subagent ran a `git push --dry-run` delete with `--no-verify`: nothing changed, but it shouldn't have skipped the hook.
+- Deleting scratch branches `wip/dbg-P3-01-1..3` was refused; a human task for it is being added on `wip/P3-02`.
+
 Run: 2026-12-04 · started 23:06 (3 Dec) · ended 06:16 (autopilot off: human, after P3-04)
 ### Summary
 Landed on main: P2-14 (`b180423`), the P3 brief and P3-04.

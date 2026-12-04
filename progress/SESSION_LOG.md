@@ -1798,3 +1798,9 @@ Left off: step D UI (plan §4).
 - Claimed P2-15 (`2bd3e69`); plan `docs/phases/P2-15-plan.md` `5d21bb7` (brief tightened, DECISIONS "P2-15 plan: defaults").
 - Security design check on the plan: 0 BLOCK, 2 HIGH (last-owner lock in the trigger; 2FA reset only for active admins, own role), 9 MEDIUM, 7 LOW: all taken into the plan `e4239c1` (§14 finding → test → step).
 - Next: step B (admin team) under autopilot.
+
+## 2026-12-05 01:17 (IST) — lane A — P3-01 closed
+- Merged as `57c411de`. CI 47401219323 green on `c108b606` on attempt 3 (the perf-budget job was red on attempts 1 and 2).
+- The red perf specs were compared with main by spec-repeat: runner noise, no P3-01 regression (KI-48).
+- C-203 closed (private offer within 14 days of feedback flags the recipient). Data rights: export, erasure, retention (DECISIONS 4 Dec "P3-01 data rights").
+- Next: P3-02 plan on `wip/P3-02`, then build with the AI flag off.

@@ -10,12 +10,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-04 21:51 IST, talha.syed (P3-01 built, data rights and landing left)
-- **Now:** **P3-01 in progress** on `wip/P3-01`, pushed HEAD **`a937047d`** (based on main before P2-13). Done: migration 0071 (`feedback`, `private_offer_flags`), service, action, the review sheet with its three entry points, offline queue, C-203's flag (DECISIONS 4 Dec "P3-01 Rate your visit").
-- **Next:** once P2-13 is on main: (1) `merge-steward` "land": rebase onto main, `pnpm parallel:migrations`, `pnpm db:reset`, keep both sides in `schema/index.ts` and `MAP.md`; (2) add `feedback` and `private_offer_flags` to P2-13's DSAR export (`src/server/repos/dsar.ts`), redact the note on erasure (`erasure.ts`; stars and date stay), delete after 24 months (`retention.ts`), each with an integration test; (3) `pnpm gate:task`, walk the acceptance criteria, land through the slot, tick P3-01, close C-203.
-- **Half-done:** step (2) isn't started. If P2-13 still isn't on main, do (3)'s gate first.
-- **Not yet tested:** `gate:task` was stopped early, not passed. CI on `a937047d` is running, NOT VERIFIED; CI 47372358640 on `281fe061` was red in `db-foundation.test.ts` (grants list), fixed since and green locally. Passed locally: feedback and private-offer integration + authz, `review-sheet.spec` 6/6 on chromium and webkit; 1-star and 5-star screenshots inspected.
-- **Watch:** lane B holds the `package.json` and `pnpm-lock.yaml` locks. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. Worktree `../moz-main` has old staged progress edits (not touched); `../moz-P3-B-close` can be removed.
+- **Last updated:** 2026-12-05 01:17 IST, talha.syed (P3-01 landed, autopilot)
+- **Now:** **P3-01 closed 5 Dec** (merge `57c411de`, CI 47401219323 green on `c108b606`; C-203 closed). P3-02 (AI review help): plan being written on `wip/P3-02` (worktree `../moz-P3-02`, stacked on P3-01's `c108b606`, which is on main now).
+- **Next:** P3-02: finish the plan, build with the AI flag off, gate, land. Live use waits for a human decision on Google's under-18 terms (`progress/AUTOPILOT_REPORT.md`, lane A, Parked).
+- **Half-done:** the P3-02 plan (docs only).
+- **Not yet tested:** main's CI and the staging deploy for the P3-01 merge, NOT VERIFIED.
+- **Watch:** migrations 0081 and 0082 are on main now: lane B's `wip/P2-15` also has an 0081, so it runs `pnpm parallel:migrations` after its rebase. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. Worktree `../moz-main` has old staged progress edits (not touched); `../moz-P3-B-close` can be removed. `wip/P3-01` can go once main's CI is green.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-04 17:05 UTC, Syedbadeshah76 (autopilot run; P2-15 plan revised, step B started)
@@ -65,7 +65,6 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-141 | P2-10 | P3-08 | Announcements refused when restricted, suspended or closed (`announcement`); a closed shop gets only the system's closure notice | integration |
 | C-142 | P2-10 | P3-13 | Admin Featured slots refuse a restricted, suspended or closed shop (`featured`) | integration |
 | C-202 | P3-05 | P3-13 | `featured_slots` admin writes, max-3 lock, payment columns | integration |
-| C-203 | P3-06 | P3-01 | Private offer within 14 days of feedback flags the recipient for moderation (none at day 15) | integration |
 | C-301 | P2-13 security review MEDIUM 1 (offers half) | P3-C close | `offers_guard` sets `ended_at := now()` on live→ended and freezes `ended_at`/`removed_at` afterwards; narrow moz_worker's UPDATE on `offers` to the columns its jobs need (a backdated `ended_at` lets the retention purge delete claims, codes and private offers early) | integration: backdated `ended_at` refused |
 
 ## Blockers
