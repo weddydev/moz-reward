@@ -11,8 +11,10 @@ import {
   claimOffer,
   confirmClaim,
   type ConfirmClaimResult,
+  offerSoldOut,
   showClaimCode,
 } from "@/server/services/offer-claims";
+import { bumpOffersFeed } from "@/server/services/offers-feed-cache";
 import { skipPrivateOffer } from "@/server/services/private-offers";
 
 /**
@@ -39,8 +41,12 @@ export const claimOfferAction = defineAction({
   authorize: (_input, p) => requireCustomer(p),
   rateLimit: { ...CLAIM_CALLS, failMode: "closed" },
   transaction: true,
-  handler: ({ offerId }, scope, { tx }): Promise<ClaimCodeResult> =>
-    claimOffer(scope, offerId, need(tx)),
+  handler: async ({ offerId }, scope, { tx, afterCommit }): Promise<ClaimCodeResult> => {
+    const result = await claimOffer(scope, offerId, need(tx));
+    // The last one went: the cached feed says "All claimed" at once.
+    if (await offerSoldOut(scope, offerId, need(tx))) afterCommit(bumpOffersFeed);
+    return result;
+  },
 });
 
 /** Skips a private offer (Accept is `claimOfferAction`, so it shares the claim limit). */

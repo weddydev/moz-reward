@@ -30,7 +30,7 @@ export default async function NewOfferPage({
   return (
     <OfferEditor
       shopId={shopId}
-      shopName={editor.shopName}
+      shop={editor.shop}
       offer={null}
       source={source ? editorSource(source) : null}
       nowIso={now.toISOString()}

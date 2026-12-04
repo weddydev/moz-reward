@@ -29,6 +29,17 @@ export function claimStep(f: ClaimFacts): ClaimStep {
   return { kind: f.member ? "claim" : "join" };
 }
 
+/** An offer's limits as its page says them: "One per customer · 50 in total". */
+export function limitsText(o: { claimsPerCustomer: number; stockLimit: number | null }): string {
+  const each =
+    o.claimsPerCustomer === 1
+      ? "One per customer"
+      : `Up to ${String(o.claimsPerCustomer)} per customer`;
+  return o.stockLimit === null
+    ? each
+    : `${each} · ${o.stockLimit.toLocaleString("en-GB")} in total`;
+}
+
 export type ClaimState = "ready" | "used" | "expired" | "gone" | "left";
 
 /** One claim in the customer's list. `offer` is null once it was removed. */

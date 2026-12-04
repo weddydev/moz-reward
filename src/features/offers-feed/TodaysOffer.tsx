@@ -22,7 +22,9 @@ export function TodaysOffer({ offer }: { offer: OfferCard }): React.JSX.Element 
           {offer.kind === "daily_drop" ? "Today’s Drop" : "Today’s offer"}
         </span>
         <span className="text-body font-semibold break-words">{offer.title}</span>
-        <span className="text-small text-ink-2">{lastDayText(offer.endsAt)}</span>
+        <span className="text-small text-ink-2">
+          {offer.soldOut ? "All claimed" : lastDayText(offer.endsAt)}
+        </span>
       </span>
     </Link>
   );

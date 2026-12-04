@@ -853,7 +853,7 @@ describe("[P3-04] the Offers pages' reads (step D)", () => {
     const editor = await loadOfferEditor(t.owner, made.offerId, T);
     expect(editor.offer?.phase).toBe("running");
     expect(editor.offer?.banner?.spec).toEqual(BANNER_SPEC.parse(RENDER_SPEC));
-    expect(editor.shopName.length).toBeGreaterThan(0);
+    expect(editor.shop.name.length).toBeGreaterThan(0);
     const other = await team();
     expect((await loadOfferEditor(other.owner, made.offerId, T)).offer).toBeNull();
   });

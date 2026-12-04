@@ -75,7 +75,9 @@ export function OffersBoard({
 }): React.JSX.Element {
   const router = useRouter();
   const [tab, setTab] = useState<OfferTab>(initialTab);
+  // The dialog stays mounted while it closes, so focus returns to the row's button.
   const [ending, setEnding] = useState<OfferRow | null>(null);
+  const [endOpen, setEndOpen] = useState(false);
   const counts = useMemo(() => {
     const c: Record<OfferTab, number> = { live: 0, scheduled: 0, drafts: 0, ended: 0 };
     for (const o of offers) c[tabOf(o.phase)] += 1;
@@ -156,6 +158,7 @@ export function OffersBoard({
                   canManage={canManage}
                   onEnd={() => {
                     setEnding(o);
+                    setEndOpen(true);
                   }}
                 />
               </li>
@@ -165,13 +168,14 @@ export function OffersBoard({
       </Tabs>
       {ending ? (
         <EndEarlyDialog
+          open={endOpen}
           shopId={shopId}
           offer={ending}
           onClose={() => {
-            setEnding(null);
+            setEndOpen(false);
           }}
           onDone={() => {
-            setEnding(null);
+            setEndOpen(false);
             toast("The offer has ended.", "success");
             router.refresh();
           }}
@@ -253,11 +257,13 @@ function OfferListItem({
 
 /** End early, after a confirmation: the offer stops now for everyone; claims already made stay valid. */
 export function EndEarlyDialog({
+  open,
   shopId,
   offer,
   onClose,
   onDone,
 }: {
+  open: boolean;
   shopId: string;
   offer: { id: string; title: string };
   onClose: () => void;
@@ -267,6 +273,7 @@ export function EndEarlyDialog({
   const [error, setError] = useState<string | null>(null);
   async function end(): Promise<void> {
     setBusy(true);
+    setError(null);
     try {
       const res = await callAction(() => endOfferEarlyAction({ shopId, offerId: offer.id }));
       if (!res.ok) {
@@ -280,7 +287,7 @@ export function EndEarlyDialog({
   }
   return (
     <Modal
-      open
+      open={open}
       onClose={onClose}
       title="End this offer now?"
       description={`“${offer.title}” stops at once and customers can't claim it any more. Claims already made stay valid.`}

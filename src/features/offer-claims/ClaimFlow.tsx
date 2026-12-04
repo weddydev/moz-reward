@@ -14,6 +14,7 @@ import { useCodeFlow } from "@/features/rewards/use-code-flow";
 import { haptic } from "@/lib/haptics";
 import { reducedMotionNow } from "@/lib/motion/anim";
 import type { ClaimStep } from "@/lib/offers/claims";
+import { useHydrated } from "@/lib/use-hydrated";
 import { claimOfferAction, showClaimCodeAction, skipPrivateOfferAction } from "./actions";
 import "./claims.css";
 
@@ -47,6 +48,7 @@ export function ClaimFlow({
   privateOffer?: boolean;
 }): React.JSX.Element | null {
   const router = useRouter();
+  const hydrated = useHydrated(); // a press before React owns the button would be lost (slow 3G)
   const [claimed, setClaimed] = useState<string | null>(null);
   const [skipping, setSkipping] = useState(false);
   const claimId = claimed ?? (step.kind === "show" ? step.claimId : null);
@@ -56,8 +58,8 @@ export function ClaimFlow({
         ? showClaimCodeAction({ claimId })
         : claimOfferAction({ offerId }));
       if (res.ok) setClaimed(res.data.claimId);
-      // Claimed or used on another device, or the offer just ran out: the page catches up.
-      else if (res.error.code === "CONFLICT") router.refresh();
+      // Claimed or used on another device, run out, or removed while open: the page catches up.
+      else if (res.error.code === "CONFLICT" || res.error.code === "NOT_FOUND") router.refresh();
       return res;
     },
     () => {
@@ -152,13 +154,17 @@ export function ClaimFlow({
     const busy = state.kind === "pending";
     const label = claimId ? "Show code" : privateOffer ? "Accept" : "Claim offer";
     return (
-      <div className="flex flex-col gap-2" data-testid="claim-flow">
+      <div
+        className="flex flex-col gap-2"
+        data-testid="claim-flow"
+        data-hydrating={hydrated ? undefined : ""}
+      >
         <div className="flex flex-wrap gap-2">
           <Button
             data-focus-target=""
             className="min-w-0 flex-1"
             loading={busy}
-            disabled={busy || skipping}
+            disabled={busy || skipping || !hydrated}
             onClick={(e) => {
               request(e.currentTarget, e);
               return false; // sparks only, as Redeem
@@ -171,7 +177,7 @@ export function ClaimFlow({
             <Button
               variant="ghost"
               loading={skipping}
-              disabled={busy || skipping}
+              disabled={busy || skipping || !hydrated}
               onClick={() => void skip()}
               data-testid="claim-skip"
             >

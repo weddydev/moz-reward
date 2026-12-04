@@ -336,12 +336,32 @@ export async function readBanners(
   );
 }
 
-/** The shop's name as customers see it on an offer (the builder's phone preview). */
-export async function readOfferShopName(scope: ShopReadScope, tx?: Transaction): Promise<string> {
+export type OfferShop = {
+  name: string;
+  logoUrl: string | null;
+  town: string | null;
+  category: string;
+};
+
+/** The shop as customers see it on an offer (the builder's phone preview). */
+export async function readOfferShop(
+  scope: ShopReadScope,
+  tx?: Transaction,
+): Promise<OfferShop | null> {
   const [row] = await withScope(
     scope,
-    (q) => q.select({ name: shops.name }).from(shops).where(inShop(shops.id, scope)).limit(1),
+    (q) =>
+      q
+        .select({
+          name: sql<string>`coalesce(${shops.tradingName}, ${shops.name})`,
+          logoUrl: shops.logoUrl,
+          town: shops.town,
+          category: shops.category,
+        })
+        .from(shops)
+        .where(inShop(shops.id, scope))
+        .limit(1),
     tx,
   );
-  return row?.name ?? "";
+  return row ?? null;
 }

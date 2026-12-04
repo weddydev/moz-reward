@@ -35,7 +35,8 @@ import {
   readBanners,
   readOffer,
   readOfferBanner,
-  readOfferShopName,
+  type OfferShop,
+  readOfferShop,
   updateOfferRow,
 } from "@/server/repos/offers";
 import { audit } from "./audit";
@@ -453,7 +454,7 @@ export type OfferEditor = {
   offer: OfferView | null;
   canManage: boolean;
   dropTakenToday: boolean;
-  shopName: string;
+  shop: OfferShop;
 };
 
 /**
@@ -466,17 +467,17 @@ export async function loadOfferEditor(
   now: Date = new Date(),
 ): Promise<OfferEditor> {
   const today = londonDate(now);
-  const [row, drops, canManage, shopName] = await Promise.all([
+  const [row, drops, canManage, shop] = await Promise.all([
     offerId ? readOffer(scope, offerId) : Promise.resolve(null),
     dropsSince(scope, today),
     readerCanManage(scope),
-    readOfferShopName(scope),
+    readOfferShop(scope),
   ]);
   const offer = row ? ((await viewsOf(scope, [row], now))[0] ?? null) : null;
   return {
     offer,
     canManage,
     dropTakenToday: drops.some((d) => d.status !== "draft" && d.localDate === today),
-    shopName,
+    shop: shop ?? { name: "", logoUrl: null, town: null, category: "other" },
   };
 }

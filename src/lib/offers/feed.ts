@@ -68,6 +68,8 @@ export type OfferCard = {
   town: string | null;
   /** Near me only. */
   distanceM: number | null;
+  /** Its stock limit is reached: shown as "All claimed". */
+  soldOut: boolean;
   banner: FeedBanner | null;
 };
 

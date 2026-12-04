@@ -78,6 +78,27 @@ export async function insertOwnClaim(
   return out.id;
 }
 
+/** Whether the offer's stock is used up, read in the claim's own transaction (the trigger has counted it). */
+export async function readSoldOut(
+  scope: CustomerScope,
+  offerId: string,
+  tx: Transaction,
+): Promise<boolean> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({
+          soldOut: sql<boolean>`coalesce(${offers.claimedCount} >= ${offers.stockLimit}, false)`,
+        })
+        .from(offers)
+        .where(eq(offers.id, offerId))
+        .limit(1),
+    tx,
+  );
+  return row?.soldOut ?? false;
+}
+
 export type OwnClaim = {
   id: string;
   shopId: string;

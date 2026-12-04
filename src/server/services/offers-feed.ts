@@ -64,6 +64,7 @@ const toCard = (r: FeedRow): OfferCard => ({
   shopLogoUrl: r.shopLogoUrl,
   town: r.town,
   distanceM: r.distanceM,
+  soldOut: r.soldOut,
   banner: bannerOf(r.variants),
 });
 
@@ -177,6 +178,8 @@ export async function loadTodaysOffer(
 export type OfferDetail = OfferCard & {
   description: string;
   terms: string | null;
+  claimsPerCustomer: number;
+  stockLimit: number | null;
   more: OfferCard[];
 };
 
@@ -198,6 +201,8 @@ export async function loadOfferDetail(
     ...toCard(row),
     description: row.description,
     terms: row.terms,
+    claimsPerCustomer: row.claimsPerCustomer,
+    stockLimit: row.stockLimit,
     more: more.map(toCard),
   };
 }

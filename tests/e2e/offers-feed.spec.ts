@@ -114,6 +114,17 @@ test("[P3-05] [J6] a visitor browses, searches and opens an offer, then is asked
     `/sign-in?returnTo=${encodeURIComponent(`/offers/${ids[1] ?? ""}`)}`,
   );
 
+  // The heart keeps its size beside a 60-character title (P3-B close H2).
+  const long = `${"Long title ".repeat(5)}${tag}`.padEnd(60, "x").slice(0, 60);
+  const wide = await seed(page, [{ title: long }]);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`/offers/${wide.ids[0] ?? ""}`);
+  const heart = page.getByTestId("offer-save").first();
+  await expect(heart).toBeVisible();
+  const box = await heart.boundingBox();
+  expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+  await shoot("offer-long-320");
+
   // An 18+ offer, and an id that never existed: the same page for a visitor.
   for (const id of [ids[2] ?? "", "0199d3e0-0000-7000-8000-00000000dead"]) {
     await page.goto(`/offers/${id}`);

@@ -29,6 +29,19 @@ const PHASE_WORDS: Readonly<Record<UploadPhase, string>> = {
 };
 const UNREADABLE = "We couldn't open that picture. Choose another one.";
 
+/** Arrow keys move and choose in a radio group, as in the liquid choice (which can't hold pictures). */
+function radioKeys(e: React.KeyboardEvent<HTMLElement>): void {
+  const next = e.key === "ArrowRight" || e.key === "ArrowDown";
+  if (!next && e.key !== "ArrowLeft" && e.key !== "ArrowUp") return;
+  const radios = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")];
+  const from = radios.findIndex((r) => r === document.activeElement);
+  if (from < 0) return;
+  e.preventDefault();
+  const to = radios[(from + (next ? 1 : -1) + radios.length) % radios.length];
+  to?.focus();
+  to?.click();
+}
+
 /**
  * The banner builder (P3-04 plan §4–5, screen 17 "Offer banner"): six gold templates or the shop's own picture
  * (cropped to 16:9 in the browser, then the P2-05 pipeline). A template takes a headline (prefilled from the
@@ -73,16 +86,19 @@ export function BannerBuilder({
         <div
           role="radiogroup"
           aria-labelledby={tilesLabel}
+          onKeyDown={radioKeys}
           className="grid grid-cols-2 gap-2 sm:grid-cols-3"
         >
-          {BANNER_TEMPLATES.map((t) => {
+          {BANNER_TEMPLATES.map((t, i) => {
             const on = mode === "template" && spec.template === t.id;
+            const tabStop = mode === "template" ? on : i === 0;
             return (
               <button
                 key={t.id}
                 type="button"
                 role="radio"
                 aria-checked={on}
+                tabIndex={tabStop ? 0 : -1}
                 aria-label={t.name}
                 onClick={() => {
                   onMode("template");
@@ -186,7 +202,12 @@ export function BannerBuilder({
             <span id={colourLabel} className="text-small font-semibold">
               Text colour
             </span>
-            <div role="radiogroup" aria-labelledby={colourLabel} className="flex flex-wrap gap-3">
+            <div
+              role="radiogroup"
+              aria-labelledby={colourLabel}
+              onKeyDown={radioKeys}
+              className="flex flex-wrap gap-3"
+            >
               {template.colours.map((c) => {
                 const on = spec.colour === c.id;
                 return (
@@ -195,6 +216,7 @@ export function BannerBuilder({
                     type="button"
                     role="radio"
                     aria-checked={on}
+                    tabIndex={on ? 0 : -1}
                     aria-label={c.label}
                     title={c.label}
                     onClick={() => {
@@ -207,7 +229,13 @@ export function BannerBuilder({
                     // The template's own colour (each checked at 4.5:1 on its text zone).
                     style={{ background: c.hex }}
                     data-testid="banner-colour"
-                  />
+                  >
+                    {on ? (
+                      <span className="bg-gold text-ink grid size-5 place-items-center rounded-full">
+                        <Icon icon={Check} size={14} />
+                      </span>
+                    ) : null}
+                  </button>
                 );
               })}
             </div>

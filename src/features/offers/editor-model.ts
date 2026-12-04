@@ -7,6 +7,7 @@ import {
 import {
   codePoints,
   OFFER_LIMITS,
+  OFFER_MESSAGES,
   type OfferAudience,
   type OfferKind,
   type OfferPhase,
@@ -239,6 +240,15 @@ export function toOfferFields(
   bannerUploadId: string | null,
 ): { ok: true; fields: OfferFields } | { ok: false; errors: FieldErrors } {
   const errors: FieldErrors = {};
+  const text = (field: "title" | "description" | "terms", needed?: string): void => {
+    const n = codePoints(d[field].trim());
+    const max = OFFER_LIMITS[field];
+    if (n === 0 && needed) errors[field] = needed;
+    else if (n > max) errors[field] = `Use ${String(max)} characters or fewer.`;
+  };
+  text("title", "Add a title.");
+  text("description", "Add a description.");
+  text("terms");
   const shop = d.kind === "shop";
   let startsAt = "now";
   let endsAt: string | null = null;
@@ -279,6 +289,19 @@ export function toOfferFields(
       notify: d.notify,
     },
   };
+}
+
+/** What stops a save before anything is sent: the fields, and for a live offer its banner. Null: nothing. */
+export function formProblems(d: Draft, needsBanner: boolean): FieldErrors | null {
+  const fields = toOfferFields(d, null);
+  const errors: FieldErrors = fields.ok ? {} : { ...fields.errors };
+  if (needsBanner && d.bannerMode === "template") {
+    const spec = checkSpec(d.spec);
+    if (!spec.ok) Object.assign(errors, spec.errors);
+  }
+  if (needsBanner && d.bannerMode === "upload" && !d.upload)
+    errors["banner"] = OFFER_MESSAGES.bannerNeeded;
+  return Object.keys(errors).length > 0 ? errors : null;
 }
 
 /**

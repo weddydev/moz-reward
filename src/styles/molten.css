@@ -1390,7 +1390,9 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
   display: block;
   height: auto;
   min-height: 116px;
-  padding: 28px 16px 12px;
+  /* The label's room is a border: scrolled text never runs under the label. */
+  border-top: 26px solid transparent;
+  padding: 2px 16px 12px;
   line-height: 1.45;
   resize: vertical;
 }

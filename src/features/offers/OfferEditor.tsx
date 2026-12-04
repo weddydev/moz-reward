@@ -12,7 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { TransitionLink } from "@/components/motion";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
@@ -26,9 +26,11 @@ import { TextArea, TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { SEGMENT_LABELS } from "@/features/customers/view";
 import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
+import type { OfferBodyData } from "@/features/offers-feed/OfferBody";
 import { waitForUpload } from "@/features/uploads/upload-client";
-import { formatDateTime } from "@/lib/format-date";
+import { reducedMotionNow } from "@/lib/motion/anim";
 import {
+  dropEndsAt,
   OFFER_LIMITS,
   OFFER_MESSAGES,
   OFFER_SEGMENTS,
@@ -38,6 +40,7 @@ import {
   type OfferSegment,
 } from "@/lib/offers/rules";
 import { useHydrated } from "@/lib/use-hydrated";
+import type { OfferShop } from "@/server/repos/offers";
 import {
   createOfferAction,
   deleteDraftOfferAction,
@@ -54,16 +57,16 @@ import {
   type EditorSource,
   type FieldErrors,
   firstErrors,
+  formProblems,
   fromLondonFields,
   headlineFromTitle,
   initialDraft,
   type OfferTab,
   toOfferFields,
 } from "./editor-model";
-import { OfferPreview, type PreviewData } from "./OfferPreview";
+import { OfferPreview } from "./OfferPreview";
 import { EndEarlyDialog } from "./OffersBoard";
 import { useBannerImage } from "./use-banner-image";
-import { endLabel } from "./when";
 
 /** Where the editor stands with an existing offer (edit page); null on the new-offer page. */
 export type EditorOffer = {
@@ -84,12 +87,6 @@ const AUDIENCE_HINTS: Readonly<Record<OfferAudience, string>> = {
   segment: "Only the group of members you choose below.",
 };
 
-const AUDIENCE_WORDS: Readonly<Record<OfferAudience, string>> = {
-  all: "Everyone",
-  members: "Your members",
-  segment: "A group of members",
-};
-
 /**
  * Create or edit an offer (P3-04, DESIGN §15 screen 17, reference d17; plan §5): the type (shop offer or Daily
  * Drop), details with counters, validity in UK time, audience, 18+, claims and stock, the banner builder, and the
@@ -100,7 +97,7 @@ const AUDIENCE_WORDS: Readonly<Record<OfferAudience, string>> = {
  */
 export function OfferEditor({
   shopId,
-  shopName,
+  shop,
   offer,
   source,
   nowIso,
@@ -109,7 +106,7 @@ export function OfferEditor({
   locks,
 }: {
   shopId: string;
-  shopName: string;
+  shop: OfferShop;
   offer: EditorOffer | null;
   /** The offer being edited, or the copy's source (Re-post), or null. */
   source: EditorSource | null;
@@ -144,6 +141,16 @@ export function OfferEditor({
       : null,
   );
 
+  // A refused save: to the first field that needs changing.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (tries === 0) return;
+    const field = root.current?.querySelector<HTMLElement>("[aria-invalid=true]");
+    const at = field ?? root.current?.querySelector<HTMLElement>("[role=alert]");
+    field?.focus({ preventScroll: true });
+    at?.scrollIntoView({ block: "center", behavior: reducedMotionNow() ? "auto" : "smooth" });
+  }, [tries]);
+
   const isNew = offer === null;
   const isDraft = isNew || offer.status === "draft";
   const isLive = !isNew && (offer.phase === "running" || offer.phase === "scheduled");
@@ -167,18 +174,14 @@ export function OfferEditor({
   const deferredSpec = useDeferredValue(draft.spec);
   const checked = useMemo(() => checkSpec(deferredSpec), [deferredSpec]);
   const liveBanner = useBannerImage(checked.ok ? checked.spec : null, deferredSpec.template);
-  const preview: PreviewData = {
-    shopName,
-    title: draft.title,
-    description: draft.description,
-    when: whenLine(draft),
-    audience:
-      draft.audience === "segment" ? SEGMENT_LABELS[draft.segment] : AUDIENCE_WORDS[draft.audience],
-    ageRestricted: draft.ageRestricted,
-    dailyDrop: drop,
-    hasTerms: draft.terms.trim().length > 0,
-    bannerSrc: draft.bannerMode === "upload" ? (draft.upload?.url ?? null) : liveBanner,
-  };
+  const banner = draft.bannerMode === "upload" ? (draft.upload?.url ?? null) : liveBanner;
+  const preview = (
+    <OfferPreview
+      offer={previewOffer(draft, shop, banner, now)}
+      category={shop.category}
+      now={nowIso}
+    />
+  );
 
   /** The banner the save names: the own upload, or the template rendered (and waited for) on the server. */
   async function bannerFor(
@@ -213,22 +216,20 @@ export function OfferEditor({
     setErrors({});
     setFormError(null);
     try {
+      // Every problem the form can see, before the banner is made.
+      const problems = formProblems(draft, intent !== "draft");
+      if (problems) {
+        setErrors(problems);
+        setTries((n) => n + 1);
+        return;
+      }
       const banner = await bannerFor(intent);
       if (!banner.ok) {
         setTries((n) => n + 1);
         return;
       }
-      if (intent === "publish" && !banner.id) {
-        setErrors({ banner: OFFER_MESSAGES.bannerNeeded });
-        setTries((n) => n + 1);
-        return;
-      }
       const fields = toOfferFields(draft, banner.id);
-      if (!fields.ok) {
-        setErrors(fields.errors);
-        setTries((n) => n + 1);
-        return;
-      }
+      if (!fields.ok) return; // checked above
       setStage("saving");
       const res = isNew
         ? await callAction(() =>
@@ -313,6 +314,7 @@ export function OfferEditor({
 
   return (
     <div
+      ref={root}
       className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:py-8"
       data-testid="offer-editor"
     >
@@ -673,7 +675,7 @@ export function OfferEditor({
                 title="Live preview"
                 description="This is how customers will see your offer."
               />
-              <OfferPreview data={preview} />
+              {preview}
             </Card>
           </aside>
         </div>
@@ -686,10 +688,11 @@ export function OfferEditor({
         title="Live preview"
         description="This is how customers will see your offer."
       >
-        <OfferPreview data={preview} />
+        {preview}
       </BottomSheet>
-      {ending && offer ? (
+      {offer ? (
         <EndEarlyDialog
+          open={ending}
           shopId={shopId}
           offer={{ id: offer.id, title: source?.title ?? draft.title }}
           onClose={() => {
@@ -702,8 +705,9 @@ export function OfferEditor({
           }}
         />
       ) : null}
-      {deleting && offer ? (
+      {offer ? (
         <DeleteDraftDialog
+          open={deleting}
           shopId={shopId}
           offerId={offer.id}
           onClose={() => {
@@ -726,14 +730,29 @@ function isScheduled(d: Draft, now: Date): boolean {
   return start !== null && start.getTime() > now.getTime();
 }
 
-/** The preview's validity line, from the form as typed. */
-function whenLine(d: Draft): string {
-  if (d.kind === "daily_drop") return "Today only, until 23:59";
-  const end = fromLondonFields(d.endDate, d.endTime);
-  const endWords = end ? endLabel(end) : "…";
-  if (d.startNow) return `Until ${endWords}`;
-  const start = fromLondonFields(d.startDate, d.startTime);
-  return `${start ? formatDateTime(start) : "…"} to ${endWords}`;
+/** The offer as the form stands, for the preview (a new offer's end is always prefilled). */
+function previewOffer(d: Draft, shop: OfferShop, banner: string | null, now: Date): OfferBodyData {
+  const end =
+    d.kind === "daily_drop" ? dropEndsAt(now) : (fromLondonFields(d.endDate, d.endTime) ?? now);
+  return {
+    id: "preview",
+    kind: d.kind,
+    title: d.title.trim() || "Your offer's title",
+    description: d.description.trim() || "What customers get, in a sentence or two.",
+    terms: d.terms.trim() || null,
+    startsAt: now.toISOString(),
+    endsAt: end.toISOString(),
+    shopId: "",
+    shopCode: "",
+    shopName: shop.name || "Your shop",
+    shopLogoUrl: shop.logoUrl,
+    town: shop.town,
+    distanceM: null,
+    soldOut: false,
+    claimsPerCustomer: Number(d.claimsPerCustomer) || 1,
+    stockLimit: d.stockOn ? Number(d.stock) || null : null,
+    banner: banner ? { url: banner, srcSet: "" } : null,
+  };
 }
 
 function Validity({
@@ -904,11 +923,13 @@ function ErrorLine({
 }
 
 function DeleteDraftDialog({
+  open,
   shopId,
   offerId,
   onClose,
   onDone,
 }: {
+  open: boolean;
   shopId: string;
   offerId: string;
   onClose: () => void;
@@ -918,6 +939,7 @@ function DeleteDraftDialog({
   const [error, setError] = useState<string | null>(null);
   async function remove(): Promise<void> {
     setBusy(true);
+    setError(null);
     try {
       const res = await callAction(() => deleteDraftOfferAction({ shopId, offerId }));
       if (!res.ok) {
@@ -931,7 +953,7 @@ function DeleteDraftDialog({
   }
   return (
     <Modal
-      open
+      open={open}
       onClose={onClose}
       title="Delete this draft?"
       description="It hasn't been published, so no customer has seen it."

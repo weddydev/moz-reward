@@ -9,7 +9,7 @@ import {
 } from "@/features/offer-claims/actions";
 import { sendPrivateOfferAction } from "@/features/offers/actions";
 import { newId } from "@/lib/id";
-import { runAsPrincipal } from "@/server/authz/principal";
+import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { mintCustomerScope } from "@/server/authz/scope";
 import { cacheRedis } from "@/server/cache";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -157,7 +157,7 @@ it("[P3-06] a removal drops the visitors' cached feed at once", async () => {
   expect(await shown()).toBe(true);
   // The page is stored after it is served.
   await vi.waitFor(async () => {
-    const keys = await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v1:*`);
+    const keys = await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v2:*`);
     expect(keys.length).toBeGreaterThan(0);
   });
   const res = await runAsPrincipal(w.principals.admin_moderator, () =>
@@ -165,4 +165,31 @@ it("[P3-06] a removal drops the visitors' cached feed at once", async () => {
   );
   expect(res).toMatchObject({ ok: true });
   expect(await shown()).toBe(false);
+});
+
+it("[P3-06] the last claim turns the visitors' cached card to All claimed at once", async () => {
+  const w = await world();
+  const u = await makeUser();
+  await makeCustomerProfile(u.id);
+  await makeMembership(u.id, w.shopA.id);
+  const offerId = await makeOffer(w.shopA.id, { stockLimit: 1 });
+  await bumpOffersFeed();
+  const now = new Date();
+  const soldOut = async () =>
+    (await loadFeed(null, { search: null, category: null, after: null }, now)).cards.find(
+      (c) => c.id === offerId,
+    )?.soldOut;
+  expect(await soldOut()).toBe(false);
+  await vi.waitFor(async () => {
+    const keys = await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v2:*`);
+    expect(keys.length).toBeGreaterThan(0);
+  });
+  const principal = await loadPrincipal({
+    userId: u.id,
+    mfaVerified: true,
+    sessionCreatedAt: new Date(),
+  });
+  const res = await runAsPrincipal(principal, () => claimOfferAction({ offerId }));
+  expect(res).toMatchObject({ ok: true });
+  expect(await soldOut()).toBe(true);
 });
