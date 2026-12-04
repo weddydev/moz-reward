@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState } fro
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { IconButton } from "@/components/ui/IconButton";
 import { toast } from "@/components/ui/Toast";
-import { callAction } from "@/features/offers/when";
+import { callAction } from "@/features/offers/call-action";
 import { cx } from "@/lib/cx";
 import { useHydrated } from "@/lib/use-hydrated";
 import { saveOfferAction } from "./actions";

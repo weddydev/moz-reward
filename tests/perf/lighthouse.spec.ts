@@ -76,6 +76,7 @@ const ROUTES: Route[] = [
       expect(res.ok()).toBe(true);
       return { path: "/offers" };
     },
+    judgment: { jsGzipBytes: "DECISIONS 2026-12-04 P3-05 offers feed JS" },
   },
   {
     name: "landing",

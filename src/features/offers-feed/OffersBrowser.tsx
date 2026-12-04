@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TextField } from "@/components/ui/TextField";
-import { callAction } from "@/features/offers/when";
+import { callAction } from "@/features/offers/call-action";
 import type { LngLat } from "@/lib/geo";
 import type { FeedCategory, FeedPage } from "@/lib/offers/feed";
 import { formValue } from "@/lib/use-hydrated";

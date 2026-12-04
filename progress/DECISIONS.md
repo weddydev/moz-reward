@@ -1732,3 +1732,8 @@ Why: ILIKE and the geography operators aren't leakproof, so Postgres can't use t
 Decision: (1) Feed cards extend Molten's `.offer` card and its heart toggle; the reference images' pale rows and bookmark icon aren't used (CLAUDE.md §2). (2) Countdowns use the browser clock plus the largest server offset seen, not a monotonic timer (plan §5). (3) The offer page works out the distance in the browser from the in-memory position. (4) Drops and Featured show only on the unfiltered feed.
 Why: the specs outrank the images (human, 4 Dec); a monotonic timer can stop while a phone sleeps, and a page restored by Back carries an old server time; the position never leaves the browser again.
 Consequence / revisit when: P3-06 adds the signed-in Claim button to the offer page's claim slot.
+
+## 2026-12-04 — P3-05 offers feed JS
+Decision: `/offers` initial JS of 195.4 KB gzip is accepted in the judgment band (170 KB target, 195.5 KB limit). About 187 KB of it is code the member shop page loads too; the feed's own code is about 9 KB. The shop landing's "Today's offer" says its last day instead of counting down, so it sends no script.
+Why: server-rendered strips, a split `callAction` and no `next/form` took it from 202.0 KB; the rest is shared code, which P2-16 trims (FOLLOWUPS).
+Consequence / revisit when: the route has no room left: P3-06's Claim button on `/offers/[id]` must not add to `/offers`.

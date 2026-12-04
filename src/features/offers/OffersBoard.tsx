@@ -16,8 +16,9 @@ import { toast } from "@/components/ui/Toast";
 import { PlanLockNotice } from "@/features/dashboard/PlanLock";
 import type { OfferPhase } from "@/lib/offers/rules";
 import { endOfferEarlyAction } from "./actions";
+import { callAction } from "./call-action";
 import { OFFER_TAB_LABELS, OFFER_TABS, type OfferTab, PHASE_LABELS, tabOf } from "./editor-model";
-import { callAction, offerWhen } from "./when";
+import { offerWhen } from "./when";
 
 /** One row of the Offers page (the server's `OfferView`, trimmed to what the list shows). */
 export type OfferRow = {

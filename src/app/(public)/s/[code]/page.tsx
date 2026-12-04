@@ -170,7 +170,7 @@ export default async function ShopLandingPage({
       collect={collect}
       member={visitor.kind === "member"}
       now={now}
-      offer={offer ? <TodaysOffer offer={offer} now={now} /> : null}
+      offer={offer ? <TodaysOffer offer={offer} /> : null}
     />
   );
   if (!gate) return page;

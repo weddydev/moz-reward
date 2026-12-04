@@ -1,5 +1,3 @@
-"use client";
-
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Badge } from "@/components/ui/Badge";
 import { distanceLabel, type OfferCard } from "@/lib/offers/feed";
@@ -8,7 +6,10 @@ import { OfferBanner } from "./OfferBanner";
 import { SaveButton } from "./Saved";
 import "./offers-feed.css";
 
-/** One offer in the feed, a strip or a shop's carousel. The whole card opens the offer; the heart saves it. */
+/**
+ * One offer in the feed, a strip or a shop's carousel. The whole card opens the offer; the heart saves it. No
+ * "use client": the strips render on the server and send no script for the card itself.
+ */
 export function FeedCard({
   offer,
   now,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countdownText, estimateOffset } from "./countdown";
+import { countdownText, estimateOffset, lastDayText } from "./countdown";
 
 const END = Date.parse("2026-12-05T00:00:00.000Z");
 const HOUR = 3_600_000;
@@ -30,5 +30,11 @@ describe("[P3-05] countdowns run on the server's clock", () => {
     expect(countdownText(400)).toBe("Ends in 1s");
     expect(countdownText(0)).toBe("Ended");
     expect(countdownText(-5_000)).toBe("Ended");
+  });
+
+  it("[P3-05] an offer that runs to a UK midnight names the day before, in winter and summer time", () => {
+    expect(lastDayText("2026-12-05T00:00:00.000Z")).toBe("Ends 4 Dec 2026");
+    expect(lastDayText("2026-07-04T23:00:00.000Z")).toBe("Ends 4 Jul 2026");
+    expect(lastDayText("2026-12-05T17:00:00.000Z")).toBe("Ends 5 Dec 2026");
   });
 });

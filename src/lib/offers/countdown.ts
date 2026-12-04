@@ -1,6 +1,11 @@
 /**
  * Countdowns on the server's clock (P3-05, COMPLIANCE §6: urgency is always true). Pure and client-safe.
  */
+import { formatDate } from "@/lib/format-date";
+
+/** "Ends 4 Dec 2026". The end is exclusive: an offer that runs to midnight ends on the day before. */
+export const lastDayText = (endsAt: string): string =>
+  `Ends ${formatDate(new Date(Date.parse(endsAt) - 1))}`;
 
 /**
  * How far the server's clock is ahead of this browser's. A server time is never newer than the moment it is read
