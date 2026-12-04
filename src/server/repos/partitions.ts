@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import type { SystemScope } from "@/server/authz/scope";
 import { withScope } from "./_base";
 
-/** The monthly-partitioned tables (ARCHITECTURE §4): `notifications` (P1-10, 0027) and `audit_logs` (P2-13, 0073). */
+/** The monthly-partitioned tables (ARCHITECTURE §4): `notifications` (P1-10, 0027) and `audit_logs` (P2-13, 0074). */
 export type PartitionedTable = "notifications" | "audit_logs";
 
 const PARENT = {
@@ -36,7 +36,7 @@ export async function partitionMonthsAhead(
   return ahead;
 }
 
-/** Creates this month's and the next `months` monthly `audit_logs` partitions if missing (worker only; 0073). */
+/** Creates this month's and the next `months` monthly `audit_logs` partitions if missing (worker only; 0074). */
 export async function ensureAuditPartitions(scope: SystemScope, months: number): Promise<number> {
   const rows = await withScope(scope, (q) =>
     q.execute<{ created: number }>(
@@ -46,7 +46,7 @@ export async function ensureAuditPartitions(scope: SystemScope, months: number):
   return [...rows][0]?.created ?? 0;
 }
 
-/** Drops up to `max` whole `audit_logs` months past 2 years (definer, drizzle/0073); returns how many. */
+/** Drops up to `max` whole `audit_logs` months past 2 years (definer, drizzle/0074); returns how many. */
 export async function dropExpiredAuditPartitions(scope: SystemScope, max: number): Promise<number> {
   const rows = await withScope(scope, (q) =>
     q.execute<{ dropped: number }>(

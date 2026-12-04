@@ -96,7 +96,7 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
     category: "sign_in_methods",
     tables: ["accounts", "passkeys"],
     columns: ["method", "name", "device_type", "backed_up", "created_at"],
-    // The worker holds no grant on the identity tables: a definer reads the safe columns (0068).
+    // The worker holds no grant on the identity tables: a definer reads the safe columns (0069).
     query: (userId) => sql`SELECT * FROM public.dsar_sign_in_methods(${userId}::uuid)`,
   },
   {

@@ -15,7 +15,7 @@ import { filtersOf } from "./view";
 /**
  * Admin Customers actions (P2-13, PRODUCT §16; plan docs/phases/P2-13-plan.md §1–3). The admin gate
  * (requireAdminRole: MFA session, IP allowlist C-24) allows admin owner and support; the services check the role
- * again and the definers (0067) a third time. Limits fail closed: the search reads personal data, a block ends a
+ * again and the definers (0068) a third time. Limits fail closed: the search reads personal data, a block ends a
  * customer's sessions. The service has its own per-admin search limit (60 / 10 min, audited refusals).
  */
 

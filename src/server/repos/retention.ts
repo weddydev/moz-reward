@@ -8,7 +8,7 @@ import { withScope } from "./_base";
  * The retention purge's statements (P2-13 step F; COMPLIANCE §2.6; plan docs/phases/P2-13-plan.md §7). Each call is
  * one batch in its own transaction (a system scope runs each statement on its own), so an interrupted run keeps
  * what it finished and the next run picks up the rest. The conditions are the same as the database's
- * `retention_delete_guard` (drizzle/0072): the worker can't remove a row the schedule still keeps. Every statement
+ * `retention_delete_guard` (drizzle/0073): the worker can't remove a row the schedule still keeps. Every statement
  * is a constant: no caller input reaches a table name or a condition, only the batch size.
  */
 
@@ -83,7 +83,7 @@ export async function purgeBatch(
   return [...rows][0]?.n ?? 0;
 }
 
-/** C-90: drops up to `max` whole notifications months past 12 months (definer, drizzle/0072); returns how many. */
+/** C-90: drops up to `max` whole notifications months past 12 months (definer, drizzle/0073); returns how many. */
 export async function dropExpiredNotificationPartitions(
   scope: SystemScope,
   max: number,

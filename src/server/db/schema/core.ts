@@ -391,7 +391,7 @@ export const memberships = pgTable(
 
 /**
  * Append-only (UPDATE/DELETE/TRUNCATE blocked by trigger). No FKs so rows survive user deletion. Partitioned
- * monthly by `at` (P2-13 step F2, migration 0073; Drizzle does not model partitioning, so the SQL is hand-edited and
+ * monthly by `at` (P2-13 step F2, migration 0074; Drizzle does not model partitioning, so the SQL is hand-edited and
  * the primary key is `(id, at)`); retention drops whole months past 2 years.
  */
 export const auditLogs = pgTable(
