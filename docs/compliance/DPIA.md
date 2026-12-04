@@ -1,6 +1,6 @@
 # Data protection impact assessment (DPIA)
 
-**Status: Draft — requires legal review (H-23). Not legal advice.** UK GDPR Art. 35; ICO Children's code. Source: COMPLIANCE §2.4, §2.8, §7. Last updated 10 Nov 2026.
+**Status: Draft — requires legal review (H-23). Not legal advice.** UK GDPR Art. 35; ICO Children's code. Source: COMPLIANCE §2.4, §2.8, §7. Last updated 5 Dec 2026.
 
 **This assessment must be completed and signed before Phase 1 goes live to real customers.** It is updated when a feature changes the risk and reviewed in the Phase 5 compliance audit (P5-06).
 
@@ -42,7 +42,7 @@
 | Age | A tick for 13+; birth year used once to set an 18+ flag | No date of birth is stored |
 | Location | Used for one search, never stored | Minimised |
 | Device signals | Rules could run on account data alone, but multi-account farming and staff collusion are not detectable without a device link | Kept for fraud and security only, hashed, 90 days |
-| AI help | Optional; the customer can always type their own text | Minimal input, redacted |
+| AI help | Optional; the customer can always type their own text | Minimal input; personal data removed as far as possible (best effort) |
 | Marketing | Push and in-app only, opt-in per shop, limits and quiet hours | No email marketing at all |
 | Analytics | Self-hosted, no advertising identifiers, IP anonymised | No third party |
 
@@ -76,10 +76,12 @@ Likelihood (L) and severity (S) are Low, Medium or High **before** safeguards. "
 
 | ID | Risk to people | L | S | Safeguard | Built in | Residual |
 |---|---|---|---|---|---|---|
-| A1 | Personal data in the customer's note is sent to the AI provider | M | M | Names, emails, phones, member IDs and postcodes are replaced before sending; only stars, phrases and the redacted note leave the server; a test inspects the request | P3-02 | Low |
+| A1 | Personal data in the customer's note is sent to the AI provider | M | M | Emails, phones, member IDs, postcodes and names are replaced before sending, as best effort: a staff name that opens a sentence can get through. Only stars, phrases and the redacted note leave the server, with no account or shop identifier; a test inspects the request. A line by the button says what is sent | P3-02 | Low to medium; solicitor to confirm |
 | A2 | The provider uses the text to train its models | L | M | Paid service only, whose terms exclude product-improvement use; the feature cannot be switched on without a paid key | P3-02 | Low |
 | A3 | The draft invents an experience or pushes a higher rating | M | M | The prompt allows only the customer's own stars, phrases and note; the draft never selects stars; the customer edits before posting; every rating shows identical actions | P3-01, P3-02 | Low |
-| A4 | The customer does not know AI was involved | L | L | The button is labelled; an `ai_used` flag is stored | P3-02 | Low |
+| A4 | The customer does not know AI was involved | L | L | The button is labelled and the line by it names Google's AI; an `ai_used` flag is stored with private feedback | P3-02 | Low |
+| A5 | Google keeps the text for a limited period, for misuse checks, security and legal duties, and may store it in any country | M | L | Minimal input (A1); nothing is sent unless the customer presses the button. Length of the period, transfer basis and contracting entity: solicitor to confirm (question 11 in the README) | P3-02 | Open until confirmed |
+| A6 | A person under 18 uses the feature, which Google's terms don't allow | M | M | The server refuses anyone not confirmed as 18 or over, the same for every rating. Whether an app open to 13-year-olds may use the service at all is undecided (H-60); the feature stays off until it is | P3-02 | Open until H-60 |
 
 ### D. Marketing notifications
 

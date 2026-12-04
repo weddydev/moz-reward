@@ -1,6 +1,6 @@
 # Processor and third-party register
 
-**Status: Draft — requires legal review (H-23). Not legal advice.** Source: COMPLIANCE §2.3, ARCHITECTURE §1 and §10. Last updated 10 Nov 2026.
+**Status: Draft — requires legal review (H-23). Not legal advice.** Source: COMPLIANCE §2.3, ARCHITECTURE §1 and §10. Last updated 5 Dec 2026.
 
 **Rule:** no provider goes live without a row here. A task that adds a provider adds its row in the same commit.
 
@@ -17,10 +17,10 @@
 | Resend (primary email) | Sends sign-in links, security notices, staff invites, shop-account mail, plan reminders, data-request notices, the weekly owner email | Recipient email address and the message content | United States company | Data bridge or Addendum | No | To add |
 | Brevo (failover email) | The same mail when the primary is down or at its daily limit | As above | EU company | UK adequacy (EU) | No | To add |
 | Sentry | Error monitoring for web and worker | Error reports after scrubbing: no user, cookies, request bodies or query strings; emails and phone numbers removed from text | United States company; choose the EU data region at sign-up where offered | Data bridge or Addendum | No | To add |
-| Google (Gemini API, paid service) | Drafts review text when a customer asks for help | Stars, chosen phrases and the customer's note with names, emails, phones, member IDs and postcodes removed | To confirm | Data bridge or Addendum | No | To add |
+| Google (Gemini API, paid service; model `gemini-3.5-flash-lite`) | Drafts review text when a customer asks for help. Built, switched off | Stars, chosen phrases and the customer's note with names, emails, phones, member IDs and postcodes removed as far as possible (best effort); a name can get through. No account, shop or request identifier | Google's terms allow temporary storage or caching in any country where Google or its agents have facilities. Contracting entity: solicitor to confirm | Solicitor to confirm (question 11 in the README) | No | To add |
 | Google (Business Profile API) | Optional, off at launch: lets a shop reply to its Google reviews | The shop's Google account connection and its replies | To confirm | As above | Only if enabled | To add |
 
-Gemini is used on the **paid** service only. For users in the United Kingdom only the paid services may be used, and under the paid terms prompts and responses are not used to improve Google's products. The feature stays off until a paid key exists.
+Gemini is used on the **paid** service only. For users in the United Kingdom only the paid services may be used, and under the paid terms prompts and responses are not used to improve Google's products. Google does keep them for a "limited period of time" to detect misuse, for security and where the law requires it; its terms give no number of days (https://aistudio.google.com/docs/terms, effective 23 Mar 2026, read 5 Dec 2026). The feature stays off until the under-18 question is decided (H-60) and a paid key exists (H-09). The model is fixed in code: changing it or the provider updates this row in the same commit.
 
 ## 2. Independent controllers we pass data to or receive it from
 

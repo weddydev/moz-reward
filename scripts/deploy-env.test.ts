@@ -83,6 +83,25 @@ describe("[P0-15] deploy env files", () => {
     expect(staging.get("BACKUPS_ENABLED")).toBe("true");
   });
 
+  it("[P3-02] AI_API_KEY reaches the web container only, and a missing secret deploys without it", () => {
+    for (const env of ["staging", "production"] as const) {
+      for (const role of ROLES[env].filter((r) => r !== "origin-tls"))
+        expect(
+          keysOf(buildEnv(env, role, CONFIG, fullSecrets())).includes("AI_API_KEY"),
+          role,
+        ).toBe(role === "web");
+      // GitHub gives an unset secret as an empty string.
+      const unset = buildEnv(env, "web", CONFIG, { ...fullSecrets(), AI_API_KEY: "" });
+      expect(keysOf(unset)).not.toContain("AI_API_KEY");
+    }
+  });
+
+  it("[P3-02] the deploy workflow passes every secret this script knows", () => {
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    for (const key of ALL_SECRET_KEYS)
+      expect(new RegExp(`^ +${key}(: |=)`, "m").test(workflow), key).toBe(true);
+  });
+
   it("caddy, cloudflared and umami get only their own keys", () => {
     expect(keysOf(buildEnv("staging", "caddy", CONFIG, fullSecrets())).sort()).toEqual(
       ["APP_HOST", "BASIC_AUTH_HASH", "BASIC_AUTH_USER"].sort(),

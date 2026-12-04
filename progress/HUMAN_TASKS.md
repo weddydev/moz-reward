@@ -84,7 +84,7 @@ Tell Claude "H-60: option 1, 2 or 3" and who gave the OK. **Claude's part:** rec
 ### H-09 — Gemini (paid tier)
 **Do H-60 first.** Create no key until it is decided.
 1. aistudio.google.com → project `Moz Rewards` → set up billing (pay-as-you-go) → set a **project spend cap** (Billing → spend cap) → create an API key.
-2. Dev key → `.env.local` as `AI_API_KEY`; staging/production key → GitHub secrets yourself. The feature stays off (flag) until the key exists; the app also enforces its own daily cap.
+2. Dev key → `.env.local` as `AI_API_KEY`; staging/production key (one each) → GitHub secrets `AI_API_KEY_STAGING` and `AI_API_KEY_PRODUCTION` yourself; the next deploy passes it to the web containers only. The feature stays off (flag) until the key exists; the app also enforces its own daily cap.
 
 ### H-24 — Launch support decisions (client)
 1. **Pen test:** optional and paid by the client. Without it, P5 relies on authenticated ZAP, the SECURITY checklist and our reviewers — we don't promise a pen test.
