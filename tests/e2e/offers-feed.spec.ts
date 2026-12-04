@@ -72,6 +72,7 @@ test("[P3-05] [J6] a visitor browses, searches and opens an offer, then is asked
   const drop = page.getByTestId("offers-drops").getByTestId("feed-offer").filter({ hasText: tag });
   await expect(drop.getByTestId("offer-ends")).toHaveText(/^Ends in /);
   const featured = page.getByTestId("offers-featured").getByTestId("feed-offer");
+  expect(await featured.count()).toBeGreaterThan(0);
   expect(await featured.count()).toBeLessThanOrEqual(3);
   for (const f of await featured.all()) await expect(f).toContainText("Featured");
   for (const [w, h] of [
@@ -161,6 +162,60 @@ test("[P3-05] near me: a refused location offers the postcode field; the positio
   expect(urls.filter((u) => /51\.52|-?0\.076/.test(u))).toEqual([]);
 });
 
+test("[P3-05] near me by postcode: unknown, service down and nothing nearby each say so; the feed stays", async ({
+  page,
+}) => {
+  const tag = unique();
+  await seed(page, [{ title: `Far treat ${tag}` }]);
+  const urls: string[] = [];
+  page.on("request", (r) => urls.push(r.url()));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.geolocation, "getCurrentPosition", {
+      configurable: true,
+      value: (_: PositionCallback, no: PositionErrorCallback) => {
+        no({ code: 1, message: "denied" } as GeolocationPositionError);
+      },
+    });
+  });
+  await page.goto(`/offers?q=${tag}`);
+  await hydrated(page);
+  await page.getByRole("radio", { name: /Near me/ }).click();
+  const postcode = page.getByRole("textbox", { name: "Postcode" });
+  // The test provider's answers: no such postcode, then the service being down, then Manchester (the shop is in London).
+  for (const [value, message] of [
+    ["B1 1AA", "We couldn't find that postcode. Check it and try again."],
+    ["ZZ1 1ZZ", "We can't look up postcodes right now. Please try again in a moment."],
+  ] as const) {
+    await postcode.fill(value);
+    await page.getByRole("button", { name: "Find offers" }).click();
+    await expect(page.getByText(message)).toBeVisible();
+  }
+  await postcode.fill("M1 1AE");
+  await page.getByRole("button", { name: "Find offers" }).click();
+  await expect(page.getByText("No offers within 5 km")).toBeVisible();
+  await page.getByRole("button", { name: "See all offers" }).click();
+  await expect(card(page, `Far treat ${tag}`)).toBeVisible();
+  expect(urls.filter((u) => /M1(%20|\+)?1AE|ZZ1|B1(%20|\+)?1AA|53\.479/i.test(u))).toEqual([]);
+});
+
+test("[P3-05] HTML: fresh nonce per request, never cacheable by a shared cache", async ({
+  request,
+}) => {
+  const nonces: (string | undefined)[] = [];
+  for (let i = 0; i < 2; i++) {
+    const res = await request.get("/offers");
+    expect(res.status()).toBe(200);
+    expect(res.headers()["cache-control"]).toBe("private, no-store");
+    const nonce = /'nonce-([A-Za-z0-9+/=]+)'/.exec(
+      res.headers()["content-security-policy"] ?? "",
+    )?.[1];
+    expect(nonce).toBeDefined();
+    expect(await res.text()).toContain(`nonce="${nonce ?? "missing"}"`);
+    nonces.push(nonce);
+  }
+  expect(nonces[0]).not.toBe(nonces[1]);
+});
+
 test("[P3-05] a customer saves an offer and it stays saved; an offer ending while open loses its claim", async ({
   page,
   signInAs,
@@ -180,8 +235,14 @@ test("[P3-05] a customer saves an offer and it stays saved; an offer ending whil
   await expect(save).toHaveAttribute("aria-pressed", "true");
 
   const soon = await seed(page, [{ title: `Nearly over ${tag}`, endsInSec: 12 }]);
-  await page.goto(`/offers/${soon.ids[0] ?? ""}`);
+  const feed = await page.context().newPage();
+  await Promise.all([
+    page.goto(`/offers/${soon.ids[0] ?? ""}`),
+    feed.goto(`/offers?q=${encodeURIComponent(`Nearly over ${tag}`)}`),
+  ]);
   await expect(page.getByTestId("offer-ended")).toBeVisible({ timeout: 20_000 });
+  await expect(card(feed, `Nearly over ${tag}`).getByTestId("offer-ends")).toHaveText("Ended");
+  await feed.close();
   await page.reload();
   await expect(
     page.getByRole("heading", { level: 1, name: "This offer is no longer available" }),
@@ -214,7 +275,14 @@ test("[P3-05] C-74: the shop page shows its offers, and the landing today's offe
   }
   await page.goto(`/s/${shop.shopCode}`);
   await expect(page.getByTestId("landing-offer")).toContainText(`Cake drop ${tag}`);
-  await shoot("landing-1440");
+  for (const [w, h] of [
+    [320, 640],
+    [390, 844],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await shoot(`landing-${String(w)}`);
+  }
 
   const none = await post<{ shopId: string }>(page, "shop", {
     status: "active",
