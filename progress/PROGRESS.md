@@ -10,12 +10,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-04, talha.syed (P3-B closed)
-- **Now:** **P3-B closed 4 Dec** (release `8182405e`, Sentry clean: human). Nothing in progress.
-- **Next:** claim **P3-01** (`pnpm parallel next`; it no longer waits for P2, human 4 Dec), first task of P3-A.
-- **Half-done:** nothing in code. `wip/P3-B-close` is merged (worktree `../moz-P3-B-close`; remove both when convenient).
-- **Not yet tested:** Lighthouse `/offers` stays red on simulated LCP until P2-16 (KI-86).
-- **Watch:** `wip/P2-13` (lane B) also holds a migration 0070: lane B runs `pnpm parallel:migrations` + `pnpm db:reset` after its rebase, keeps both sides' entries in `handlers.ts`, `registry.ts`, `sweeps.ts`, imports `ReasonDialog` from `features/admin/ReasonDialog.tsx` in `RemoveOffer.tsx`, and takes C-204. Its 0070 erasure relies on the first line of `redemption_codes_guard`. Lane B holds the `package.json` and `pnpm-lock.yaml` locks. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell.
+- **Last updated:** 2026-12-04 21:51 IST, talha.syed (P3-01 built, data rights and landing left)
+- **Now:** **P3-01 in progress** on `wip/P3-01`, pushed HEAD **`a937047d`** (based on main before P2-13). Done: migration 0071 (`feedback`, `private_offer_flags`), service, action, the review sheet with its three entry points, offline queue, C-203's flag (DECISIONS 4 Dec "P3-01 Rate your visit").
+- **Next:** once P2-13 is on main: (1) `merge-steward` "land": rebase onto main, `pnpm parallel:migrations`, `pnpm db:reset`, keep both sides in `schema/index.ts` and `MAP.md`; (2) add `feedback` and `private_offer_flags` to P2-13's DSAR export (`src/server/repos/dsar.ts`), redact the note on erasure (`erasure.ts`; stars and date stay), delete after 24 months (`retention.ts`), each with an integration test; (3) `pnpm gate:task`, walk the acceptance criteria, land through the slot, tick P3-01, close C-203.
+- **Half-done:** step (2) isn't started. If P2-13 still isn't on main, do (3)'s gate first.
+- **Not yet tested:** `gate:task` was stopped early, not passed. CI on `a937047d` is running, NOT VERIFIED; CI 47372358640 on `281fe061` was red in `db-foundation.test.ts` (grants list), fixed since and green locally. Passed locally: feedback and private-offer integration + authz, `review-sheet.spec` 6/6 on chromium and webkit; 1-star and 5-star screenshots inspected.
+- **Watch:** lane B holds the `package.json` and `pnpm-lock.yaml` locks. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. Worktree `../moz-main` has old staged progress edits (not touched); `../moz-P3-B-close` can be removed.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-04 11:45 UTC, Syedbadeshah76 (autopilot run; P2-13 steps G3a, G3b pushed)

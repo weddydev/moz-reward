@@ -1781,3 +1781,9 @@ Left off: step D UI (plan §4).
 - `gate:task` PASS on `02659a2f` (unit 3176, int 4256, e2e 48/0); CI 47352034195 green; merged as `8182405e`, main CI 47357270343 green, Deploy 47361903665 success.
 - Staging smoke (frozen): health 200, offers routes right, `?q=%00` 200, a claim as `moz_app` with reused plans (KI-205) works and was rolled back, 0 error logs.
 - Human: Sentry clean for `8182405e` → **P3-B closed** (PHASES ticked). Next P3-01.
+
+## 2026-12-04 (21:51 IST) — lane A — P3-01 built (feedback, review sheet, offer flag)
+- `wip/P3-01` `a937047d`: private feedback stored once per key, the same two choices for every rating, offline queue, private offers within 14 days of feedback flagged (C-203).
+- Compliance tests: actions byte-identical for 1 to 5 stars; a planted `stars < 3` branch fails them. Integration and authz green; `review-sheet.spec` 6/6 on chromium and webkit.
+- `gate:task` NOT passed yet (stopped early); CI on `a937047d` NOT VERIFIED.
+- Next: rebase after P2-13 lands, add feedback to the export, erasure and retention, gate, land.
