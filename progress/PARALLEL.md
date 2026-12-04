@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: P3-04 by talha.syed since 2026-12-04 06:14
+Landing: free
 Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot
@@ -23,7 +23,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P3-01, P3-02, P3
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| P3-04 | A | wip/P3-04 | 2026-12-04 00:15 | src/features/offers/ src/server/services/offers.ts src/server/repos/offers.ts src/app/(shop)/(pages)/dashboard/offers/ offers table banner builder daily drop |
 | P2-13 | B | wip/P2-13 | 2026-12-03 18:50 | src/features/admin/customers/ src/app/(admin)/(pages)/admin/customers/ src/server/services/erasure* src/server/services/dsar* src/server/services/account-recovery* src/server/jobs/retention* src/server/jobs/dsar* users customer_profiles erasure recovery retention purge |
 
 ## Shared-file locks
