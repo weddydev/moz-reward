@@ -1,6 +1,6 @@
 {
-  "id": "013f8ebf-2410-4764-a463-c3fad3113a08",
-  "prevId": "c41595e4-39ed-4e42-b47d-3a2996d0b697",
+  "id": "d6c4cc05-1b82-4c5e-960e-aac08deb9a9f",
+  "prevId": "5c0b5ffb-584b-43dc-b40a-73fdba1b9679",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -328,6 +328,37 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "sessions_expires_idx": {
+          "name": "sessions_expires_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sessions_signals_created_idx": {
+          "name": "sessions_signals_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"sessions\".\"ip_address\" IS NOT NULL OR \"sessions\".\"user_agent\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -515,6 +546,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "last_sign_in_at": {
+          "name": "last_sign_in_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "inactive_flagged_at": {
+          "name": "inactive_flagged_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -616,6 +659,21 @@
           "columns": [
             {
               "expression": "identifier",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "verifications_expires_idx": {
+          "name": "verifications_expires_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1594,6 +1652,13 @@
           "notNull": true,
           "default": false
         },
+        "can_manage_offers": {
+          "name": "can_manage_offers",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "active": {
           "name": "active",
           "type": "boolean",
@@ -2124,6 +2189,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "render_spec": {
+          "name": "render_spec",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "reason": {
           "name": "reason",
           "type": "text",
@@ -2297,6 +2368,10 @@
         "uploads_reason_code": {
           "name": "uploads_reason_code",
           "value": "\"uploads\".\"reason\" IS NULL OR \"uploads\".\"reason\" ~ '^[a-z_]{1,40}$'"
+        },
+        "uploads_render_spec": {
+          "name": "uploads_render_spec",
+          "value": "\"uploads\".\"render_spec\" IS NULL OR (\"uploads\".\"purpose\"::text = 'offer_banner' AND jsonb_typeof(\"uploads\".\"render_spec\") = 'object' AND pg_column_size(\"uploads\".\"render_spec\") <= 4096)"
         },
         "uploads_variants_array": {
           "name": "uploads_variants_array",
@@ -2758,6 +2833,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "replacement_tag_id": {
+          "name": "replacement_tag_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "requested_by": {
           "name": "requested_by",
           "type": "uuid",
@@ -2854,6 +2935,21 @@
           "method": "btree",
           "with": {}
         },
+        "admin_tasks_replacement_tag_id_idx": {
+          "name": "admin_tasks_replacement_tag_id_idx",
+          "columns": [
+            {
+              "expression": "replacement_tag_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "admin_tasks_requested_by_idx": {
           "name": "admin_tasks_requested_by_idx",
           "columns": [
@@ -2912,6 +3008,19 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "admin_tasks_replacement_tag_id_nfc_tags_id_fk": {
+          "name": "admin_tasks_replacement_tag_id_nfc_tags_id_fk",
+          "tableFrom": "admin_tasks",
+          "tableTo": "nfc_tags",
+          "columnsFrom": [
+            "replacement_tag_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
         "admin_tasks_requested_by_users_id_fk": {
           "name": "admin_tasks_requested_by_users_id_fk",
           "tableFrom": "admin_tasks",
@@ -2954,6 +3063,131 @@
       },
       "isRLSEnabled": false
     },
+    "public.nfc_tag_batches": {
+      "name": "nfc_tag_batches",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "nfc_tag_batch_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'generating'"
+        },
+        "shop_ids": {
+          "name": "shop_ids",
+          "type": "uuid[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tags_per_shop": {
+          "name": "tags_per_shop",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sheet_key": {
+          "name": "sheet_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ready_at": {
+          "name": "ready_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "nfc_tag_batches_created_at_idx": {
+          "name": "nfc_tag_batches_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "nfc_tag_batches_created_by_idx": {
+          "name": "nfc_tag_batches_created_by_idx",
+          "columns": [
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "nfc_tag_batches_created_by_users_id_fk": {
+          "name": "nfc_tag_batches_created_by_users_id_fk",
+          "tableFrom": "nfc_tag_batches",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "nfc_tag_batches_size": {
+          "name": "nfc_tag_batches_size",
+          "value": "cardinality(\"nfc_tag_batches\".\"shop_ids\") BETWEEN 1 AND 100 AND \"nfc_tag_batches\".\"tags_per_shop\" BETWEEN 1 AND 50\n          AND cardinality(\"nfc_tag_batches\".\"shop_ids\") * \"nfc_tag_batches\".\"tags_per_shop\" <= 500"
+        },
+        "nfc_tag_batches_ready_iff_sheet": {
+          "name": "nfc_tag_batches_ready_iff_sheet",
+          "value": "(\"nfc_tag_batches\".\"status\" = 'ready') = (\"nfc_tag_batches\".\"sheet_key\" IS NOT NULL AND \"nfc_tag_batches\".\"ready_at\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.nfc_tags": {
       "name": "nfc_tags",
       "schema": "",
@@ -2970,11 +3204,24 @@
           "primaryKey": false,
           "notNull": true
         },
+        "public_id": {
+          "name": "public_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "left(md5(gen_random_uuid()::text), 20)"
+        },
         "tag_uid": {
           "name": "tag_uid",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "status": {
           "name": "status",
@@ -3027,11 +3274,41 @@
           "method": "btree",
           "with": {}
         },
+        "nfc_tags_public_id_uq": {
+          "name": "nfc_tags_public_id_uq",
+          "columns": [
+            {
+              "expression": "public_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "nfc_tags_shop_id_idx": {
           "name": "nfc_tags_shop_id_idx",
           "columns": [
             {
               "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "nfc_tags_batch_id_idx": {
+          "name": "nfc_tags_batch_id_idx",
+          "columns": [
+            {
+              "expression": "batch_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -3072,6 +3349,19 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "nfc_tags_batch_id_nfc_tag_batches_id_fk": {
+          "name": "nfc_tags_batch_id_nfc_tag_batches_id_fk",
+          "tableFrom": "nfc_tags",
+          "tableTo": "nfc_tag_batches",
+          "columnsFrom": [
+            "batch_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
         "nfc_tags_replaced_by_nfc_tags_id_fk": {
           "name": "nfc_tags_replaced_by_nfc_tags_id_fk",
           "tableFrom": "nfc_tags",
@@ -3090,6 +3380,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "nfc_tags_public_id_format": {
+          "name": "nfc_tags_public_id_format",
+          "value": "\"nfc_tags\".\"public_id\" ~ '^[0-9a-f]{20}$'"
+        },
         "nfc_tags_tag_uid_format": {
           "name": "nfc_tags_tag_uid_format",
           "value": "\"nfc_tags\".\"tag_uid\" ~ '^([0-9A-F]{8}|[0-9A-F]{14}|[0-9A-F]{20})$'"
@@ -4195,6 +4489,22 @@
           "method": "btree",
           "with": {}
         },
+        "point_requests_closed_decided_idx": {
+          "name": "point_requests_closed_decided_idx",
+          "columns": [
+            {
+              "expression": "decided_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"point_requests\".\"status\" IN ('rejected', 'expired', 'cancelled')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "point_requests_unseen_idx": {
           "name": "point_requests_unseen_idx",
           "columns": [
@@ -4343,6 +4653,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -4390,6 +4706,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "fraud_flags_closed_idx": {
+          "name": "fraud_flags_closed_idx",
+          "columns": [
+            {
+              "expression": "closed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"fraud_flags\".\"closed_at\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -4731,6 +5063,21 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "points_expiry_warnings_sent_idx": {
+          "name": "points_expiry_warnings_sent_idx",
+          "columns": [
+            {
+              "expression": "sent_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -5966,6 +6313,21 @@
             },
             {
               "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "phone_reveals_revealed_idx": {
+          "name": "phone_reveals_revealed_idx",
+          "columns": [
+            {
+              "expression": "revealed_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -8048,6 +8410,333 @@
       },
       "isRLSEnabled": false
     },
+    "public.offers": {
+      "name": "offers",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "offer_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "offer_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'draft'"
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "terms": {
+          "name": "terms",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "banner_upload_id": {
+          "name": "banner_upload_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "local_date": {
+          "name": "local_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "offer_local_date(starts_at)",
+            "type": "stored"
+          }
+        },
+        "audience": {
+          "name": "audience",
+          "type": "offer_audience",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'all'"
+        },
+        "audience_segment": {
+          "name": "audience_segment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "age_restricted": {
+          "name": "age_restricted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "claims_per_customer": {
+          "name": "claims_per_customer",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "stock_limit": {
+          "name": "stock_limit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "claimed_count": {
+          "name": "claimed_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "notify": {
+          "name": "notify",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_reason": {
+          "name": "removed_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "offers_daily_drop_day_uq": {
+          "name": "offers_daily_drop_day_uq",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "local_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"offers\".\"kind\" = 'daily_drop' AND \"offers\".\"status\" <> 'draft'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "offers_shop_status_ends_idx": {
+          "name": "offers_shop_status_ends_idx",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "ends_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "offers_banner_upload_idx": {
+          "name": "offers_banner_upload_idx",
+          "columns": [
+            {
+              "expression": "banner_upload_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "offers_created_by_idx": {
+          "name": "offers_created_by_idx",
+          "columns": [
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "offers_shop_id_shops_id_fk": {
+          "name": "offers_shop_id_shops_id_fk",
+          "tableFrom": "offers",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "offers_created_by_users_id_fk": {
+          "name": "offers_created_by_users_id_fk",
+          "tableFrom": "offers",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "offers_banner_upload_fk": {
+          "name": "offers_banner_upload_fk",
+          "tableFrom": "offers",
+          "tableTo": "uploads",
+          "columnsFrom": [
+            "banner_upload_id",
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id",
+            "shop_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "offers_text_lengths": {
+          "name": "offers_text_lengths",
+          "value": "char_length(\"offers\".\"title\") BETWEEN 1 AND 60\n          AND char_length(\"offers\".\"description\") BETWEEN 1 AND 300\n          AND (\"offers\".\"terms\" IS NULL OR char_length(\"offers\".\"terms\") BETWEEN 1 AND 500)"
+        },
+        "offers_claims_per_customer": {
+          "name": "offers_claims_per_customer",
+          "value": "\"offers\".\"claims_per_customer\" BETWEEN 1 AND 10"
+        },
+        "offers_stock": {
+          "name": "offers_stock",
+          "value": "\"offers\".\"claimed_count\" >= 0 AND (\"offers\".\"stock_limit\" IS NULL\n          OR (\"offers\".\"stock_limit\" BETWEEN 1 AND 10000 AND \"offers\".\"stock_limit\" >= \"offers\".\"claimed_count\"))"
+        },
+        "offers_published_complete": {
+          "name": "offers_published_complete",
+          "value": "\"offers\".\"status\" = 'draft'\n          OR (\"offers\".\"starts_at\" IS NOT NULL AND \"offers\".\"ends_at\" IS NOT NULL AND \"offers\".\"banner_upload_id\" IS NOT NULL)"
+        },
+        "offers_window": {
+          "name": "offers_window",
+          "value": "\"offers\".\"starts_at\" IS NULL OR \"offers\".\"ends_at\" IS NULL\n          OR (\"offers\".\"ends_at\" > \"offers\".\"starts_at\" AND \"offers\".\"ends_at\" <= \"offers\".\"starts_at\" + interval '31 days')"
+        },
+        "offers_drop_day": {
+          "name": "offers_drop_day",
+          "value": "\"offers\".\"kind\" <> 'daily_drop' OR \"offers\".\"starts_at\" IS NULL\n          OR \"offers\".\"ends_at\" = offer_local_date_end(\"offers\".\"starts_at\")"
+        },
+        "offers_audience_segment": {
+          "name": "offers_audience_segment",
+          "value": "(\"offers\".\"audience\" = 'segment') = (\"offers\".\"audience_segment\" IS NOT NULL)\n          AND (\"offers\".\"audience_segment\" IS NULL OR \"offers\".\"audience_segment\" IN ('lapsed', 'close', 'top', 'new'))"
+        },
+        "offers_end_shape": {
+          "name": "offers_end_shape",
+          "value": "CASE \"offers\".\"status\"\n            WHEN 'ended' THEN \"offers\".\"ended_at\" IS NOT NULL AND \"offers\".\"removed_at\" IS NULL\n            WHEN 'removed' THEN \"offers\".\"removed_at\" IS NOT NULL\n            ELSE \"offers\".\"ended_at\" IS NULL AND \"offers\".\"removed_at\" IS NULL END\n          AND (\"offers\".\"removed_reason\" IS NULL OR \"offers\".\"removed_at\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.account_blocks": {
       "name": "account_blocks",
       "schema": "",
@@ -8820,7 +9509,8 @@
         "cover",
         "gallery",
         "reward",
-        "receipt"
+        "receipt",
+        "offer_banner"
       ]
     },
     "public.upload_status": {
@@ -8852,10 +9542,20 @@
         "cancelled"
       ]
     },
+    "public.nfc_tag_batch_status": {
+      "name": "nfc_tag_batch_status",
+      "schema": "public",
+      "values": [
+        "generating",
+        "ready"
+      ]
+    },
     "public.nfc_tag_status": {
       "name": "nfc_tag_status",
       "schema": "public",
       "values": [
+        "generated",
+        "shipped",
         "active",
         "replacement_requested",
         "replacement_sent",
@@ -8982,6 +9682,33 @@
         "pending",
         "ready",
         "failed"
+      ]
+    },
+    "public.offer_audience": {
+      "name": "offer_audience",
+      "schema": "public",
+      "values": [
+        "all",
+        "members",
+        "segment"
+      ]
+    },
+    "public.offer_kind": {
+      "name": "offer_kind",
+      "schema": "public",
+      "values": [
+        "shop",
+        "daily_drop"
+      ]
+    },
+    "public.offer_status": {
+      "name": "offer_status",
+      "schema": "public",
+      "values": [
+        "draft",
+        "live",
+        "ended",
+        "removed"
       ]
     },
     "public.account_recovery_cancel_source": {

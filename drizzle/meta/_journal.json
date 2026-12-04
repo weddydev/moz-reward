@@ -472,38 +472,45 @@
       "breakpoints": true
     },
     {
-      "idx": 64,
-      "version": "7",
-      "when": 1796326247401,
-      "tag": "0064_p2_13_data_requests",
-      "breakpoints": true
-    },
-    {
-      "idx": 65,
-      "version": "7",
-      "when": 1796329329146,
-      "tag": "0065_p2_13_account_recovery",
-      "breakpoints": true
-    },
-    {
-      "idx": 66,
-      "version": "7",
-      "when": 1796331546098,
-      "tag": "0066_p2_13_erasure",
-      "breakpoints": true
-    },
-    {
       "idx": 67,
       "version": "7",
-      "when": 1796333999914,
-      "tag": "0067_p2_13_review_fixes",
+      "when": 1796361328096,
+      "tag": "0067_p2_13_customer_admin",
       "breakpoints": true
     },
     {
       "idx": 68,
       "version": "7",
-      "when": 1796335547902,
-      "tag": "0068_p2_13_retention",
+      "when": 1796361332719,
+      "tag": "0068_p2_13_data_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796361340682,
+      "tag": "0069_p2_13_account_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796361344851,
+      "tag": "0070_p2_13_erasure",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796361349131,
+      "tag": "0071_p2_13_review_fixes",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796361353699,
+      "tag": "0072_p2_13_retention",
       "breakpoints": true
     }
   ]
