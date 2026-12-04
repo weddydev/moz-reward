@@ -96,7 +96,7 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
     category: "sign_in_methods",
     tables: ["accounts", "passkeys"],
     columns: ["method", "name", "device_type", "backed_up", "created_at"],
-    // The worker holds no grant on the identity tables: a definer reads the safe columns (0064).
+    // The worker holds no grant on the identity tables: a definer reads the safe columns (0068).
     query: (userId) => sql`SELECT * FROM public.dsar_sign_in_methods(${userId}::uuid)`,
   },
   {
@@ -409,7 +409,10 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   invoices: "shop billing documents",
   job_heartbeats: "worker health",
   loyalty_programs: "shop programme settings",
+  nfc_tag_batches: "admin print batches of shop NFC tags (hardware), not about a customer",
   nfc_tags: "shop NFC tags (hardware)",
+  offers:
+    "shop offers and Daily Drops (shop content; created_by names shop staff, never a customer)",
   ops_snapshot: "platform health snapshot",
   outbox: "transient job queue (ids only), delivered or cleared",
   payments: "shop billing records",
