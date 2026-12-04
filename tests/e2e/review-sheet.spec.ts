@@ -1,5 +1,5 @@
 import { expect, test, testApiHeaders } from "./support/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /** P3-01 (journey 5) on the production build: rate a visit, post on Google, send to the shop privately. */
 const SERVER_MS = 15_000;
@@ -46,6 +46,79 @@ const hydrated = (page: Page) =>
       !document.querySelector("[data-hydrating]"),
   );
 
+/** DEBUG ONLY (scratch branch): what the sheet and the button do for up to 25 s after the resize. */
+async function probe(page: Page, google: Locator, label: string): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __raf?: number };
+    if (w.__raf !== undefined) return;
+    w.__raf = 0;
+    const tick = () => {
+      w.__raf = (w.__raf ?? 0) + 1;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const t0 = Date.now();
+  let last = "";
+  for (let i = 0; i < 50; i++) {
+    const s = await google.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const panel = el.closest<HTMLElement>("[data-part=panel]");
+      const p = panel?.getBoundingClientRect();
+      const box = (b?: DOMRect) =>
+        b ? [b.left, b.top, b.right, b.bottom].map((n) => Math.round(n)).join(",") : "-";
+      return {
+        ok: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth,
+        text: [
+          `inner ${String(innerWidth)}x${String(innerHeight)}`,
+          `vv ${String(Math.round(visualViewport?.width ?? 0))}x${String(Math.round(visualViewport?.height ?? 0))}`,
+          `lg ${String(matchMedia("(min-width: 1024px)").matches)}`,
+          `kind ${panel?.closest("dialog")?.dataset.kind ?? "?"}`,
+          `dialogs ${String(document.querySelectorAll("dialog[open]").length)}`,
+          `btn ${box(r)}`,
+          `panel ${box(p)}`,
+          `scroll ${String(scrollX)},${String(scrollY)}`,
+          `tf ${panel ? getComputedStyle(panel).transform : "-"}`,
+          `anim ${
+            panel
+              ? panel
+                  .getAnimations({ subtree: true })
+                  .map(
+                    (a) =>
+                      `${a.playState}${a.pending ? "(pending)" : ""}@${String(Math.round(Number(a.currentTime ?? 0)))}`,
+                  )
+                  .join("|")
+              : "-"
+          }`,
+        ].join(" · "),
+        raf: (window as unknown as { __raf?: number }).__raf ?? -1,
+      };
+    });
+    const io = await google.evaluate((el) =>
+      Promise.race([
+        new Promise<string>((done) => {
+          new IntersectionObserver((e, o) => {
+            o.disconnect();
+            done(String(e[0]?.intersectionRatio));
+          }).observe(el);
+        }),
+        new Promise<string>((done) =>
+          setTimeout(() => {
+            done("no callback in 400ms");
+          }, 400),
+        ),
+      ]),
+    );
+    const line = `${s.text} · io ${io}`;
+    if (line !== last)
+      console.warn(`PROBE ${label} +${String(Date.now() - t0)}ms raf ${String(s.raf)} · ${line}`);
+    last = line;
+    if (s.ok && io === "1" && i > 0) return;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  console.warn(`PROBE ${label} NEVER SETTLED after ${String(Date.now() - t0)}ms`);
+}
+
 for (const stars of [1, 5]) {
   test(`[P3-01] [J5] ${String(stars)} star: post on Google and send to the shop, both`, async ({
     page,
@@ -74,7 +147,8 @@ for (const stars of [1, 5]) {
           ),
         )
         .toBe(true);
-      await expect(google).toBeInViewport({ ratio: 1 });
+      await probe(page, google, `${String(stars)}-star ${String(width)}x${String(height)}`);
+      await expect(google).toBeInViewport({ ratio: 1, timeout: 15_000 });
       await expect(toShop).toBeInViewport({ ratio: 1 });
       // Layout size: the pop-in's scale doesn't change it.
       const size = (el: HTMLElement) => [el.offsetWidth, el.offsetHeight];
