@@ -9,6 +9,8 @@ export type FeedbackInput = {
   stars: number;
   chips: string[];
   note: string;
+  /** Missing in entries queued before P3-02. */
+  aiUsed?: boolean;
   receiptId: string | null;
   idempotencyKey: string;
 };

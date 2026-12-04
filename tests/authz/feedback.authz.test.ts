@@ -1,7 +1,9 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, expect, it, vi } from "vitest";
-import { draftReviewAction, sendFeedbackAction } from "@/features/reviews/actions";
+import { POST as reviewHelpRoute } from "@/app/api/me/review-help/route";
+import { sendFeedbackAction } from "@/features/reviews/actions";
 import { newId } from "@/lib/id";
+import type { ActionResult } from "@/server/actionTemplate";
 import { currentPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
@@ -70,10 +72,22 @@ beforeAll(async () => {
   const old = await limiterRedis().keys(`${env().REDIS_KEY_PREFIX}ai:*`);
   if (old.length > 0) await limiterRedis().del(...old);
 });
-const draft = (shopId: string) =>
-  draftReviewAction({ shopId, stars: 1, chips: ["long-wait"], note: "" });
+async function draft(
+  shopId: string,
+  origin = new URL(env().APP_URL).origin,
+): Promise<ActionResult<unknown>> {
+  const res = await reviewHelpRoute(
+    new Request("http://localhost:3100/api/me/review-help", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin },
+      body: JSON.stringify({ shopId, stars: 1, chips: ["long-wait"], note: "" }),
+    }),
+  );
+  const answer = (await res.json()) as { data: unknown } & ActionResult<unknown>;
+  return res.ok ? { ok: true, data: answer.data } : answer;
+}
 
-authzMatrix("draftReviewAction", {
+authzMatrix("POST /api/me/review-help", {
   allow: SIGNED_IN,
   run: async (w) => {
     const caller = await currentPrincipal();
@@ -88,8 +102,11 @@ authzMatrix("draftReviewAction", {
   },
 });
 
-it("[P3-02] AI help: another shop's member is refused", async () => {
+it("[P3-02] AI help: another shop's member and another site's page are refused", async () => {
   const w = await world();
+  expect(
+    await runAsPrincipal(w.principals.customer, () => draft(w.shopA.id, "https://evil.example")),
+  ).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } });
   expect(await runAsPrincipal(w.principals.customer, () => draft(w.shopB.id))).toMatchObject({
     ok: false,
     error: { code: "FORBIDDEN" },

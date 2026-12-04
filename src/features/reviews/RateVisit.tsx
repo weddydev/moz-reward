@@ -19,10 +19,12 @@ export function rateReceipt(receiptId: string): void {
 export function RateVisit({
   shop,
   userId,
+  aiHelp,
   autoOpen,
 }: {
   shop: ReviewShop;
   userId: string;
+  aiHelp: boolean;
   autoOpen: boolean;
 }): React.JSX.Element {
   // `run` counts the openings: each one is a fresh sheet.
@@ -64,6 +66,7 @@ export function RateVisit({
             key={visit.run}
             shop={shop}
             userId={userId}
+            aiHelp={aiHelp}
             receiptId={visit.receiptId}
             open={visit.open}
             onClose={() => {

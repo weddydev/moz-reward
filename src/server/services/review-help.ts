@@ -1,10 +1,10 @@
 import "server-only";
-import { chipsById } from "@/lib/feedback";
+import { chipsById, NO_DRAFT } from "@/lib/feedback";
 import type { CustomerScope } from "@/server/authz/scope";
 import { AppError } from "@/server/errors";
 import { AiUnavailableError, draftReview, worstCaseMicros } from "@/server/integrations/ai";
 import { log } from "@/server/log";
-import { readOwnReviewer } from "@/server/repos/review-help";
+import { type Reviewer, readOwnReviewer } from "@/server/repos/review-help";
 import { filterDraft } from "@/server/review-help/filter";
 import { redactNote } from "@/server/review-help/redact";
 import { AI_HELP_OFF, withAiBudget } from "./ai-budget";
@@ -16,8 +16,16 @@ import { TAKES_REQUESTS } from "./point-requests";
 export const REVIEW_HELP_MESSAGES = {
   notAdult: "AI help is only for customers who have confirmed they are 18 or over.",
   nothingToSay: "Pick a phrase or write a few words first.",
-  noDraft: "We couldn't write a draft. You can type your own.",
 } as const;
+
+const isAdult = (r: Reviewer): boolean => r.isAdultConfirmed && r.adultConfirmedAt !== null;
+
+/** Whether the review sheet shows "Help me write it": the flag is on and the member is 18+, whatever they rate. */
+export async function offersReviewHelp(scope: CustomerScope, shopId: string): Promise<boolean> {
+  if (!(await isEnabled("ai_review_help"))) return false;
+  const reviewer = await readOwnReviewer(scope, shopId);
+  return reviewer !== null && isAdult(reviewer);
+}
 
 /**
  * "Help me write it" (P3-02, plan `docs/phases/P3-02-plan.md` §2): the customer's own phrases and note, put into words.
@@ -32,8 +40,7 @@ export async function draftOwnReview(
   if (!reviewer) throw new AppError("FORBIDDEN", FEEDBACK_MESSAGES.notMember);
   if (!TAKES_REQUESTS.has(reviewer.shopStatus))
     throw new AppError("FORBIDDEN", FEEDBACK_MESSAGES.shopAway);
-  if (!reviewer.isAdultConfirmed || !reviewer.adultConfirmedAt)
-    throw new AppError("FORBIDDEN", REVIEW_HELP_MESSAGES.notAdult);
+  if (!isAdult(reviewer)) throw new AppError("FORBIDDEN", REVIEW_HELP_MESSAGES.notAdult);
 
   const request = {
     stars: input.stars,
@@ -54,6 +61,6 @@ export async function draftOwnReview(
     if (!(err instanceof AiUnavailableError)) throw err;
     log().warn({ reason: err.message }, "AI review help: no draft from the provider");
   }
-  if (!draft) throw new AppError("UNAVAILABLE", REVIEW_HELP_MESSAGES.noDraft);
+  if (!draft) throw new AppError("UNAVAILABLE", NO_DRAFT);
   return { draft };
 }

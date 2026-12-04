@@ -1,5 +1,6 @@
 import "server-only";
-import { chipsById } from "@/lib/feedback";
+import { z } from "zod";
+import { chipsById, FEEDBACK_CHIPS, NOTE_MAX } from "@/lib/feedback";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
@@ -13,6 +14,16 @@ export const FEEDBACK_MESSAGES = {
   shopAway: "This shop isn't taking feedback right now.",
   receipt: "That receipt isn't yours. Open it again and try once more.",
 } as const;
+
+const uuid = z.uuid().transform((id) => id.toLowerCase());
+
+/** The review itself, as sent to the shop and to AI review help. */
+export const REVIEW_INPUT = {
+  shopId: uuid,
+  stars: z.number().int().min(1).max(5),
+  chips: z.array(z.enum(FEEDBACK_CHIPS.map((c) => c.id))).max(FEEDBACK_CHIPS.length),
+  note: z.string().max(NOTE_MAX),
+};
 
 /**
  * "Send to the shop privately" (PRODUCT §7, COMPLIANCE §1): the same for every rating, and it earns nothing. One row

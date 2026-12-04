@@ -19,7 +19,9 @@ DECISIONS. Nobody creates the Gemini key (H-09) before that, and without a key t
 - `/admin/content` is a placeholder. P2-15 step E (lane B) builds its first card.
 - `pnpm db:seed` never runs in production, so a seeded cap would be missing there.
 
-## 2. Request flow (`draftReviewAction`, name `reviews.draft`)
+## 2. Request flow (`POST /api/me/review-help`, name `reviews.draft`)
+A route since step F: Next.js runs a page's server actions one at a time, so a slow draft would hold up the private
+feedback. Same template, plus an Origin check, a 4 KB body limit and `no-store`.
 No `transaction`, no `audit` `[4]`. Steps in order; each refusal happens before the provider is called.
 1. Template: session, strict zod, `requireCustomer`, 20 per hour per user, fails closed. Input: `shopId`, `stars` 1–5,
    chip **ids** from the list, `note` ≤ 500 `[8]`.
@@ -94,13 +96,11 @@ one `ai.cap_reached` alert. The latch lasts until midnight, so a flag turned bac
   `security/alert.ts`.
 - **D** Text rules and provider: `server/review-help/{redact,prompt,filter}.ts`,
   `integrations/ai/{index,gemini,fake}.ts`, the live smoke in `tests/live`.
-- **E** Service and action: `services/review-help.ts`, `repos/review-help.ts` (the unlocked read), `draftReviewAction`,
-  authz matrix.
+- **E** Service and endpoint: `services/review-help.ts`, `repos/review-help.ts` (the unlocked read), authz matrix.
 - **F** Sheet: "Help me write it ✦" under the note with the privacy line `[7]`; a draft replaces the note with an undo that
   restores the customer's own words; `ai_used` is sent while a draft is in the note. The button is off until there are
   stars and a chip or note. It shows only when the flag is on and the customer is 18+, whatever the rating. P3-01's static rating check
-  covers the new files. The owner
-  card (§4). E2E journey 5, "AI provider down".
+  covers the new files. The owner card (§4) is C-205, for the P3-A close. E2E journey 5, "AI provider down".
 - **G** Documents and deploy: SECURITY §7 inventory and §9, DPIA, ROPA and processor register ("best effort"; Google logs
   paid prompts for a limited time and may store them in any country), RUNBOOK (kill switch, cap reached), `AI_API_KEY`
   as an optional **web-only** secret in `deploy-env.mjs` and `deploy.yml` `[13]` (`deploy.yml` needs

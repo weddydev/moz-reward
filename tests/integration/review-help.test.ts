@@ -1,7 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
-import { draftReviewAction } from "@/features/reviews/actions";
+import { POST as reviewHelpRoute } from "@/app/api/me/review-help/route";
 import { newId } from "@/lib/id";
+import { requireCustomer } from "@/server/authz";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -24,6 +25,7 @@ import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { approveRequest } from "@/server/services/approvals";
+import { offersReviewHelp } from "@/server/services/review-help";
 import {
   makeCustomerProfile,
   makeMembership,
@@ -33,7 +35,7 @@ import {
   makeUser,
 } from "@/server/testing/factories";
 
-/** P3-02 step E: `reviews.draft` end to end with the fake provider (plan §2). */
+/** P3-02: `POST /api/me/review-help` end to end with the fake provider (plan §2). */
 const state = vi.hoisted((): { key?: string | undefined } => ({ key: "fake" }));
 vi.mock("@/server/env", async (importOriginal) => {
   const actual = await importOriginal<typeof EnvModule>();
@@ -49,6 +51,19 @@ const ADULT = { isAdultConfirmed: true, adultConfirmedAt: new Date("2026-11-01T1
 /** Set per test: vitest restores every spy between tests. */
 let provider: MockInstance<typeof fakeAssistant.draft>;
 
+async function askForDraft(body: object) {
+  const res = await reviewHelpRoute(
+    new Request("http://localhost:3100/api/me/review-help", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: new URL(env().APP_URL).origin },
+      body: JSON.stringify(body),
+    }),
+  );
+  expect(res.headers.get("cache-control")).toBe("private, no-store");
+  const answer = (await res.json()) as { data?: unknown };
+  return res.ok ? { ok: true, ...answer } : answer;
+}
+
 async function member(
   over: { shopId?: string; profile?: Partial<typeof customerProfiles.$inferInsert> } = {},
 ) {
@@ -63,9 +78,9 @@ async function member(
   });
   const draft = (input: object = {}) =>
     runAsPrincipal(principal, () =>
-      draftReviewAction({ shopId, stars: 4, chips: ["long-wait"], note: "", ...input }),
+      askForDraft({ shopId, stars: 4, chips: ["long-wait"], note: "", ...input }),
     );
-  return { shopId, membership, draft };
+  return { shopId, membership, principal, draft };
 }
 
 const refused = (code: string, message?: string) => ({
@@ -88,6 +103,23 @@ beforeEach(async () => {
     .values({ key: CAP, value: 200, description: "cap" })
     .onConflictDoUpdate({ target: contentSettings.key, set: { value: 200 } });
 });
+it("[P3-02] the button is offered to 18+ members while the flag is on", async () => {
+  const adult = await member();
+  const minor = await member({ profile: { isAdultConfirmed: false, adultConfirmedAt: null } });
+  const offered = (m: typeof adult, shopId = m.shopId) =>
+    runAsPrincipal(m.principal, async () =>
+      offersReviewHelp(await requireCustomer(m.principal), shopId),
+    );
+  expect(await offered(adult)).toBe(true);
+  expect(await offered(minor)).toBe(false);
+  expect(await offered(adult, minor.shopId)).toBe(false);
+  state.key = undefined;
+  expect(await offered(adult)).toBe(false);
+  state.key = "fake";
+  await db().update(featureFlags).set({ enabled: false }).where(eq(featureFlags.key, FLAG));
+  expect(await offered(adult)).toBe(false);
+});
+
 describe("[P3-02] a draft", () => {
   it("[P3-02] sends the stars, the chip labels and the redacted note; nothing else, for ratings 1–5", async () => {
     for (const stars of RATINGS) {
