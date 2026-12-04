@@ -212,7 +212,11 @@ describe("[P3-06] codes and confirming", () => {
 
   it("[P3-06] a confirm marks code and claim, tells the customer and leaves an audit row", async () => {
     const w = await world();
-    expect(await w.confirm()).toEqual({ claimId: w.c.claimId, title: "Free cookie" });
+    expect(await w.confirm()).toEqual({
+      claimId: w.c.claimId,
+      title: "Free cookie",
+      ageRestricted: false,
+    });
     const [claim] = await db().select().from(offerClaims).where(eq(offerClaims.id, w.c.claimId));
     expect(claim?.confirmedBy).toBe(w.staff.userId);
     const notices = await db()
@@ -228,6 +232,12 @@ describe("[P3-06] codes and confirming", () => {
     expect((await appError(() => w.m.show(w.c.claimId))).message).toBe(
       CLAIM_MESSAGES.alreadyConfirmed,
     );
+  });
+
+  it("[P3-06] an offer that turned 18+ after the claim still confirms, and tells the team to check ID", async () => {
+    const w = await world();
+    await setOffer(w.offerId, { ageRestricted: true });
+    expect(await w.confirm()).toMatchObject({ ageRestricted: true });
   });
 
   it("[P3-06] of two parallel confirms one wins; the other reads Already confirmed", async () => {

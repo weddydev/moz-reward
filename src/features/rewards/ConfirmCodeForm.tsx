@@ -65,7 +65,11 @@ export function ConfirmCodeForm({
         : refusal(res.error);
     }
     const res = await confirmClaimAction({ shopId, memberId: known ?? typedMember, code });
-    return res.ok ? { ok: true, text: `Offer used: ${res.data.title}.` } : refusal(res.error);
+    if (!res.ok) return refusal(res.error);
+    const check = res.data.ageRestricted
+      ? " 18+ offer: check their ID before you hand it over."
+      : "";
+    return { ok: true, text: `Offer used: ${res.data.title}.${check}` };
   };
 
   const submit = async (e: React.SubmitEvent<HTMLFormElement>): Promise<void> => {

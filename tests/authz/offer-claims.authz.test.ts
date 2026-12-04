@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { removeOfferAction } from "@/features/admin/offers/actions";
 import {
   claimOfferAction,
@@ -11,10 +11,14 @@ import { sendPrivateOfferAction } from "@/features/offers/actions";
 import { newId } from "@/lib/id";
 import { runAsPrincipal } from "@/server/authz/principal";
 import { mintCustomerScope } from "@/server/authz/scope";
+import { cacheRedis } from "@/server/cache";
 import { testOwnerDb as db } from "@/server/db/client";
 import { offerClaims } from "@/server/db/schema";
+import { env } from "@/server/env";
 import { transaction } from "@/server/repos/_base";
 import { claimOffer } from "@/server/services/offer-claims";
+import { loadFeed } from "@/server/services/offers-feed";
+import { bumpOffersFeed } from "@/server/services/offers-feed-cache";
 import {
   makeCustomerProfile,
   makeMembership,
@@ -139,4 +143,26 @@ it("[P3-06] the inputs take no member row, shop, status or confirmer", async () 
     );
     expect(res, JSON.stringify(input)).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
   }
+});
+
+it("[P3-06] a removal drops the visitors' cached feed at once", async () => {
+  const w = await world();
+  const offerId = await makeOffer(w.shopA.id);
+  await bumpOffersFeed();
+  const now = new Date();
+  const shown = async () =>
+    (await loadFeed(null, { search: null, category: null, after: null }, now)).cards.some(
+      (c) => c.id === offerId,
+    );
+  expect(await shown()).toBe(true);
+  // The page is stored after it is served.
+  await vi.waitFor(async () => {
+    const keys = await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v1:*`);
+    expect(keys.length).toBeGreaterThan(0);
+  });
+  const res = await runAsPrincipal(w.principals.admin_moderator, () =>
+    removeOfferAction({ offerId, reason: "Misleading price claim" }),
+  );
+  expect(res).toMatchObject({ ok: true });
+  expect(await shown()).toBe(false);
 });

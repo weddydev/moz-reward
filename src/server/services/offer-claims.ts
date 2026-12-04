@@ -202,7 +202,8 @@ export async function showClaimCode(
   }
 }
 
-export type ConfirmClaimResult = { claimId: string; title: string };
+/** `ageRestricted`: the offer is 18+ now. True for every customer alike, so it never shows who confirmed their age. */
+export type ConfirmClaimResult = { claimId: string; title: string; ageRestricted: boolean };
 
 /**
  * The team confirms a claim: whose it is (member ID from the claim card or the scanner), then the code. It can only
@@ -267,7 +268,7 @@ async function confirmInTransaction(
     entityId: offer.offerId,
     meta: { claimId: locked.claimId },
   });
-  return { claimId: locked.claimId, title: offer.title };
+  return { claimId: locked.claimId, title: offer.title, ageRestricted: offer.ageRestricted };
 }
 
 /** Live offers shown at once on the moderation page. */

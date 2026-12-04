@@ -253,7 +253,13 @@ export async function lockClaimOffer(
   scope: ShopScope,
   claimId: string,
   tx: Transaction,
-): Promise<{ live: boolean; offerId: string; title: string; status: OfferStatus } | null> {
+): Promise<{
+  live: boolean;
+  offerId: string;
+  title: string;
+  status: OfferStatus;
+  ageRestricted: boolean;
+} | null> {
   return withScope(
     scope,
     async (q) => {
@@ -261,7 +267,12 @@ export async function lockClaimOffer(
         sql`SELECT public.lock_claim_offer(${claimId}) AS live`,
       );
       const [row] = await q
-        .select({ offerId: offers.id, title: offers.title, status: offers.status })
+        .select({
+          offerId: offers.id,
+          title: offers.title,
+          status: offers.status,
+          ageRestricted: offers.ageRestricted,
+        })
         .from(offerClaims)
         .innerJoin(offers, eq(offers.id, offerClaims.offerId))
         .where(inShop(offerClaims.shopId, scope, eq(offerClaims.id, claimId)));
