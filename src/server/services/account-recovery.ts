@@ -26,7 +26,7 @@ import { parseUkMobile } from "@/server/services/phone";
  * who lost their Google/email access proves member ID + phone + last shop visited to support; one admin opens the
  * request (a confirm link goes to the new address), a second, different admin approves it after a TOTP step-up
  * bound to the request, then the 72 h hold runs with a cancel link to the old address and a Cancel button in Me;
- * the worker completes it (src/server/jobs/account-recovery-job.ts). Each decision is the definer's (0070); this
+ * the worker completes it (src/server/jobs/account-recovery-job.ts). Each decision is the definer's (0072); this
  * layer validates, rate-limits, audits and queues the mail. Audit rows never carry an address or the proofs.
  */
 

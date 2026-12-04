@@ -1,5 +1,5 @@
 /**
- * P2-13 admin customer tools (PRODUCT §16–17; plan docs/phases/P2-13-plan.md). Migration 0068 holds the walls:
+ * P2-13 admin customer tools (PRODUCT §16–17; plan docs/phases/P2-13-plan.md). Migration 0070 holds the walls:
  *  - `account_blocks`: one open block per user (partial unique index); written only by the SECURITY DEFINER
  *    `admin_block_user` / `admin_unblock_user` (an admin owner/support, never on an admin account), which also set
  *    `users.blocked_at` and delete the user's sessions. The reason lives only here (never in audit meta), so
@@ -171,7 +171,7 @@ export const accountRecoveryCancelSource = pgEnum("account_recovery_cancel_sourc
 ]);
 
 /**
- * `account_recoveries` (step D, plan §4; migration 0070): moving a customer who lost their Google/email access to a
+ * `account_recoveries` (step D, plan §4; migration 0072): moving a customer who lost their Google/email access to a
  * new login email. One admin opens it after three proofs (member ID, phone, last shop), the new address confirms
  * through its own link, a second admin approves, then a 72 h hold with a cancel link to the old address; the
  * worker completes it. Every write goes through the `moz_account_recovery` definers or the worker; the guard keeps
@@ -199,7 +199,7 @@ export const accountRecoveries = pgTable(
     approvedAt: tz(),
     holdUntil: tz(),
     /**
-     * When the old-address notice (with its cancel link) last went (the mail job, on success; 0072). Completion
+     * When the old-address notice (with its cancel link) last went (the mail job, on success; 0074). Completion
      * waits for it and for 72 h after it, so an address never moves without the old one being told.
      */
     noticeSentAt: tz(),
@@ -279,7 +279,7 @@ export const accountRecoveries = pgTable(
 export type AccountRecovery = typeof accountRecoveries.$inferSelect;
 
 /**
- * `erasure_notices` (step E, plan §6; migration 0071): the erased account's old address, kept only until the
+ * `erasure_notices` (step E, plan §6; migration 0073): the erased account's old address, kept only until the
  * `deletion-confirmed` mail has gone to it (the job deletes the row; the DSAR sweep removes any left after 7 days).
  * Written by the erasure definer in the erasure's transaction, read and deleted by the worker; no web access. The
  * outbox payload carries the request id only (registry rule: ids, never addresses).

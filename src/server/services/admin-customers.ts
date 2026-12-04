@@ -36,7 +36,7 @@ import { maskPhone, parseUkMobile } from "@/server/services/phone";
 
 /*
  * Admin customer tools (P2-13, PRODUCT §16–17; plan docs/phases/P2-13-plan.md). Each action is one transaction
- * through a definer that re-checks the role (0068) and an audit row that never carries PII or the admin's free
+ * through a definer that re-checks the role (0070) and an audit row that never carries PII or the admin's free
  * text: a block's reason stays in `account_blocks`, where erasure can null it (design check M9).
  */
 
