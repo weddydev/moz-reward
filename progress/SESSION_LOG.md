@@ -1685,3 +1685,9 @@ Left off: step D UI (plan §4).
 - Resumed after autopilot; claimed P3-05; main CI 47239284978 and staging Deploy 47243406643 green after the P3-04 merge.
 - Plan `docs/phases/P3-05-plan.md` + DECISIONS entry pushed on `wip/P3-05` `bd809d1` (docs only, no CI run); merge-steward: nothing for lane A.
 - Next: step B, the migration and its RLS tests (plan §2).
+
+## 2026-12-04 (09:36 IST) — lane A — P3-05 steps B and C
+- B `324b9a9`: migration 0067, RLS tests; `pnpm db:release-check` PASS. C `44c12c7`: feed service, cache, near me, bookmarks; feed, RLS, authz and landing suites 230/230; `pnpm check` PASS (unit 3132).
+- Scale (5k offers, 500 shops): p95 ≤ 18 ms for default, search, category and near me, as visitor and member (limit 200 ms).
+- KI-203 (RLS and non-leakproof index conditions); pushed `b0ee9df`, CI running.
+- Next: step D, the screens (plan §8).

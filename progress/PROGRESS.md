@@ -10,10 +10,11 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-04 09:10 IST, talha.syed (P3-05 step A saved)
-- **Now:** **P3-05 in progress** on `wip/P3-05`, pushed HEAD **`bd809d1`** (base main `1d15907`; docs only). Step A done: plan `docs/phases/P3-05-plan.md` + DECISIONS 4 Dec "P3-05 design". No code yet.
-- **Next:** step **B** (plan §2): migration (0067 now; lane B's P2-13 needs the same number after its rebase, whoever lands second runs `pnpm parallel:migrations`) with the `offers` read policies, `customer_segment_offers`, `offer_banner_variants`, `featured_slots`, `saved_offers`, indexes; RLS tests first. Then C reads/cache/near me, D screens, E E2E + `gate:task`. At the close add CARRIED rows: signed-in Claim button → P3-06; `saved_offers` in DSAR/erasure/retention → P2-13; `featured_slots` admin writes → P3-13.
-- **Not yet tested:** nothing built in P3-05. From P3-04: the bundled `cli/banner-render.mjs` hasn't been run inside the Docker image (staging smoke at the P3-B close).
+- **Last updated:** 2026-12-04 09:36 IST, talha.syed (P3-05 steps B and C done)
+- **Now:** **P3-05 in progress** on `wip/P3-05`, pushed HEAD **`b0ee9df`** (base main `1d15907`). Done: A plan; B migration 0067 (offers read policies, `featured_slots`, `saved_offers`, read definers); C feed service, 60 s visitor cache, near me, bookmarks, actions, authz matrix.
+- **Next:** step **D** screens (plan §5 and **§8 "Step D notes"**: data functions, components to reuse, slots, references): `/offers` (replaces the placeholder), `/offers/[id]`, shop page carousel (C-74), landing "Today's offer". Then E: E2E, screenshots 320/390/1440, `/offers` initial JS, `gate:task`. At the close add CARRIED rows: signed-in Claim button → P3-06; `saved_offers` in DSAR/erasure/retention → P2-13; `featured_slots` admin writes → P3-13. Lane B's P2-13 also adds migrations: whoever lands second runs `pnpm parallel:migrations` and `pnpm db:reset`; if that's us, also rename the four `drizzle/concurrent/0067_*` files by hand and fix the "0067" mentions in comments and MAP.
+- **Half-done:** nothing. No screen uses the new code yet.
+- **Not yet tested:** CI on `b0ee9df` (running; the run on `324b9a9` was cancelled by this push). `gate:task` and E2E not run for P3-05. From P3-04: the bundled `cli/banner-render.mjs` hasn't been run inside the Docker image (staging smoke at the P3-B close). Local DB was reset after 0067 changed; another checkout that applied the first 0067 needs `pnpm db:reset`.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-03 20:16 UTC, Syedbadeshah76 (autopilot checkpoint: P2-13 step C on `wip/P2-13`)
