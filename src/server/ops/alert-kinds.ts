@@ -23,7 +23,7 @@ export const ALERT_KINDS = [
   "codes.exhausted",
   /** P1-10: a notice job could not read what it announces (e.g. the owner lost the role before it ran). */
   "notifications.undelivered",
-  /** P1-10: fewer than 2 months of notifications partitions exist ahead (ARCHITECTURE §4). */
+  /** P1-10: fewer than 2 months of notifications (P2-13: or audit_logs) partitions exist ahead (ARCHITECTURE §4). */
   "health.partitions",
   /** P1-13: a scheduled sweep (points expiry, request expiry/reminder) is late or ran too long (sweeps.ts). */
   "health.sweep",

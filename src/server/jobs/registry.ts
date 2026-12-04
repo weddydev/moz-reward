@@ -246,7 +246,7 @@ export const JOBS = {
     heartbeat: defineJob(z.object({}).strict()),
     /** P0-18: alerts on outbox rows waiting > 2 min and prunes completed rows past retention. */
     "outbox-sweep": defineJob(z.object({}).strict()),
-    /** P1-10: keep monthly notifications partitions 3 months ahead (ARCHITECTURE §4). */
+    /** P1-10: keep monthly notifications (and, P2-13, audit_logs) partitions 3 months ahead (ARCHITECTURE §4). */
     "partitions-ensure": defineJob(z.object({}).strict()),
     /** P1-11: expire open points requests 24 h after `requested_at` and tell the customer. */
     "requests-expire": defineJob(z.object({}).strict()),

@@ -22,6 +22,7 @@ import {
   writeOpsSnapshot,
 } from "@/server/repos/ops";
 import { staleOutbox } from "@/server/repos/outbox";
+import { partitionMonthsAhead } from "@/server/repos/partitions";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { getQueue } from "./queues";
 import { HEARTBEAT_NAME, QUEUE_NAMES } from "./registry";
@@ -158,9 +159,12 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
     timed(() => redis().ping()),
     timed(() => cache().ping()),
   ]);
-  const [partitions, sse] = await Promise.all([
+  const [partitions, auditPartitions, sse] = await Promise.all([
     db.ok
       ? timed(() => notificationMonthsAhead(SCOPE))
+      : Promise.resolve({ ok: false as const, ms: 0 }),
+    db.ok
+      ? timed(() => partitionMonthsAhead(SCOPE, "audit_logs"))
       : Promise.resolve({ ok: false as const, ms: 0 }),
     cachePing.ok
       ? timed(() => realtimeConnections(cache()))
@@ -236,7 +240,10 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
     email: { sentToday: usageValue?.emailToday ?? null, cap: e.EMAIL_DAILY_CAP },
     sentry: { sentThisMonth: usageValue?.sentryMonth ?? null, quota: e.SENTRY_MONTHLY_QUOTA },
     sse: { connections: valueOr(sse, null) },
-    partitions: { notificationsMonthsAhead: valueOr(partitions, null) },
+    partitions: {
+      notificationsMonthsAhead: valueOr(partitions, null),
+      auditMonthsAhead: valueOr(auditPartitions, null),
+    },
     sweeps: SWEEP_NAMES.map((name) => ({
       name,
       lastRunAt: beat(sweepHeartbeat(name)),
