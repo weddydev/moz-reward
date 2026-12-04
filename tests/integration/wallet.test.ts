@@ -1,8 +1,8 @@
-import { and, count, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { mintCustomerScope, mintShopScope } from "@/server/authz/scope";
 import { observeQueries, testOwnerDb } from "@/server/db/client";
-import { loyaltyPrograms, memberships, rewards } from "@/server/db/schema";
+import { ledgerEntries, loyaltyPrograms, memberships, rewards } from "@/server/db/schema";
 import { withScope } from "@/server/repos/_base";
 import { readOwnWallet } from "@/server/repos/wallet";
 import { loadWallet } from "@/server/services/wallet";
@@ -170,6 +170,24 @@ describe("[P1-07] wallet read: what a customer sees", () => {
   });
 });
 
+/**
+ * KI-311: the ledger's `created_at` is the approving transaction's `now()`, and a host clock that steps backwards
+ * between two visits (WSL2's time sync, every ~30 s) swaps their order. The reads order by it, so the world's
+ * visits get one second each, in the order they were made (as the owner without the append-only guard).
+ */
+async function pinLedgerOrder(requestIds: readonly string[]): Promise<void> {
+  const base = Date.now() - (requestIds.length + 60) * 1_000;
+  await testOwnerDb().transaction(async (tx) => {
+    await tx.execute(sql`ALTER TABLE ledger_entries DISABLE TRIGGER USER`);
+    for (const [k, requestId] of requestIds.entries())
+      await tx
+        .update(ledgerEntries)
+        .set({ createdAt: new Date(base + k * 1_000) })
+        .where(eq(ledgerEntries.requestId, requestId));
+    await tx.execute(sql`ALTER TABLE ledger_entries ENABLE TRIGGER USER`);
+  });
+}
+
 describe("[P1-12] wallet reads from the ledger and rewards (C-62)", () => {
   let w: Awaited<ReturnType<typeof world>>;
 
@@ -201,6 +219,7 @@ describe("[P1-12] wallet reads from the ledger and rewards (C-62)", () => {
       lastRequests.push((await approvedVisit(mVisits)).requestId);
       lastRequests.push((await approvedVisit(mPounds, { amountPence: i * 100 })).requestId);
     }
+    await pinLedgerOrder(lastRequests);
     await approvedVisit(mLeft);
     await approvedVisit(theirs);
     await testOwnerDb()
