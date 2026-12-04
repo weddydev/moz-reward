@@ -57,6 +57,8 @@ P1-16's guard charges each attempt `max(L, 1) + 1` against 700 a day per shop, L
 - **`leaveShop`** voids live claim codes in its transaction (C-71).
 - **Removal:** reason (10–300 characters) on the offer row; owners get an in-app notice carrying ids only; audit row; `bumpOffersFeed` after commit.
 
+**As built (step C):** services `offer-claims.ts` and `redeem-attempts.ts` (the guessing guard both confirms share), repo `offer-claims.ts`, actions `features/offer-claims/actions.ts` and `features/admin/offers/actions.ts`. The confirm takes a member ID only: the scanner already turns a member QR into one, and the code is the proof. The customer's open code card listens for `redemption_confirmed` (its `redemptionId` is the code's id), as Redeem does. New notices `offer_claim_confirmed` and `offer_removed`; policy `notifications_admin_offer_notice` was added to 0068, so a database migrated before it needs `pnpm db:reset`. Accept, Skip and Send private offer are step D.
+
 ## 5. Marketing consent (step D)
 `notify()` refuses marketing today and P3-07 builds push, categories, quiet hours and the cross-shop cap. Private offers and reminders need the consent rule now, so this task adds the gate P3-07 extends, in one place:
 - `notifyMarketing()` (in-app only): at send time it keeps only current, opted-in, unmuted members of a shop whose state allows `push-marketing`. It runs in jobs only: `notifications_shop_insert` stays transactional-only, so a shop can't probe one person's consent. The filter is part of the job's INSERT … SELECT. Never writes an email outbox row.

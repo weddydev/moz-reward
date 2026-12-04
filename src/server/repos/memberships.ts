@@ -127,7 +127,7 @@ export async function joinOwnMembership(
 }
 
 /**
- * Locks the caller's current membership of `shopId` (FOR UPDATE) without changing it; false when there is none.
+ * Locks the caller's current membership of `shopId` (FOR UPDATE) without changing it: its id, or null when there is none.
  * "Leave shop" takes it first, so a points request being sent at the same moment either commits before the
  * leave (and is cancelled by it) or waits and then finds the membership closed (P1-11, C-68).
  */
@@ -135,7 +135,7 @@ export async function lockOwnCurrentMembership(
   scope: CustomerScope,
   shopId: string,
   tx: Transaction,
-): Promise<boolean> {
+): Promise<string | null> {
   const [row] = await withScope(
     scope,
     (q) =>
@@ -154,7 +154,7 @@ export async function lockOwnCurrentMembership(
         .for("update"),
     tx,
   );
-  return Boolean(row);
+  return row?.id ?? null;
 }
 
 export type LeaveOutcome =

@@ -4,11 +4,9 @@ import { shopRedeemable } from "@/lib/loyalty/redeem";
 import type { CustomerScope, ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
-import { log } from "@/server/log";
 import { notify } from "@/server/notifications/notify";
 import { publishRealtime } from "@/server/realtime/publish";
 import { transaction } from "@/server/repos/_base";
-import { activeOwnerIds } from "@/server/repos/approvals";
 import { lockOwnCurrentMembership } from "@/server/repos/memberships";
 import {
   confirmCode,
@@ -20,20 +18,13 @@ import {
   readOwnReward,
   voidOwnLiveCodes,
 } from "@/server/repos/redemptions";
-import { humanWait, UNAVAILABLE_RETRY_SEC } from "@/server/security/rate-limit";
 import {
   generateRedeemCode,
   normaliseRedeemCode,
   redeemCodeHash,
 } from "@/server/security/redeem-code";
-import {
-  type RedeemGuardDecision,
-  forgetShopRefusal,
-  RedeemGuardUnavailable,
-  releaseRedeemAttempt,
-  reserveRedeemAttempt,
-} from "@/server/security/redeem-guard";
 import { audit } from "@/server/services/audit";
+import { guardedConfirm } from "@/server/services/redeem-attempts";
 
 /**
  * Rewards and redemption (P1-16; PRODUCT §6 "Redemption", §15; ARCHITECTURE §5 "Redeem"; SECURITY §6). The
@@ -126,77 +117,16 @@ export type ConfirmResult = {
   kind: "main" | "milestone" | "game" | "other";
 };
 
-function refused(decision: Exclude<RedeemGuardDecision, { kind: "reserved" }>): AppError {
-  const wait = humanWait(decision.retryAfterSec);
-  const message =
-    decision.kind === "shop_exhausted"
-      ? `Too many wrong codes have been tried at this shop today. Confirming codes is paused for ${wait}.`
-      : `Too many wrong codes. Please try again in ${wait}.`;
-  return new AppError("RATE_LIMITED", message, undefined, {
-    retryAfterSec: decision.retryAfterSec,
-  });
-}
-
 /**
- * The team confirms a code in its own shop (the shop is the session's, never the input's). The guessing guard
- * reserves the attempt first (SECURITY §6); only a committed confirm gives it back. Not one transaction with the
- * guard: a refusal's audit row and owner notice must commit although the confirm doesn't happen.
+ * The team confirms a reward code in its own shop (the shop is the session's, never the input's), behind the guessing
+ * guard (`guardedConfirm`). It matches reward codes only; an offer claim's code has its own confirm (P3-06).
  */
 export async function confirmRedemption(scope: ShopScope, input: string): Promise<ConfirmResult> {
   const code = normaliseRedeemCode(input);
-  const liveCodes = await countLiveCodes(scope);
-  let decision: RedeemGuardDecision;
-  try {
-    decision = await reserveRedeemAttempt({
-      shopId: scope.shopId,
-      staffId: scope.userId,
-      liveCodes,
-    });
-  } catch (err) {
-    if (err instanceof RedeemGuardUnavailable)
-      throw new AppError("UNAVAILABLE", undefined, undefined, {
-        retryAfterSec: UNAVAILABLE_RETRY_SEC,
-      });
-    throw err;
-  }
-  if (decision.kind !== "reserved") {
-    if (decision.kind === "shop_exhausted" && decision.firstRefusal) {
-      // The team member still gets the 429, whatever happens to the owners' notice.
-      try {
-        await pausedNotice(scope, decision.retryAfterSec);
-      } catch (err) {
-        log().error(
-          { err, shopId: scope.shopId },
-          "redeem paused notice failed; next refusal retries",
-        );
-        await forgetShopRefusal(scope.shopId);
-      }
-    }
-    throw refused(decision);
-  }
-  // A typed value that can't be a code still counted (above), and never reaches the database.
-  if (!code) throw new AppError("NOT_FOUND", REDEEM_MESSAGES.notRecognised);
-  const result = await transaction(scope, (tx) => confirmInTransaction(scope, code, tx));
-  await releaseRedeemAttempt(decision.reservation);
-  return result;
-}
-
-async function pausedNotice(scope: ShopScope, retryAfterSec: number): Promise<void> {
-  const until = new Date(Date.now() + retryAfterSec * 1000).toISOString();
-  log().warn({ shopId: scope.shopId }, "redeem guessing budget used up");
-  await transaction(scope, async (tx) => {
-    await audit(tx, {
-      actor: scope,
-      action: "redemption.budget_exhausted",
-      entity: "shop",
-      entityId: scope.shopId,
-      meta: { until },
-    });
-    await notify(scope, tx, await activeOwnerIds(scope, tx), {
-      type: "redeem_codes_paused",
-      shopId: scope.shopId,
-      payload: { shopId: scope.shopId, until },
-    });
+  return guardedConfirm(scope, await countLiveCodes(scope), () => {
+    // A typed value that can't be a code still counted, and never reaches the database.
+    if (!code) throw new AppError("NOT_FOUND", REDEEM_MESSAGES.notRecognised);
+    return transaction(scope, (tx) => confirmInTransaction(scope, code, tx));
   });
 }
 

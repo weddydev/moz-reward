@@ -149,6 +149,13 @@ CREATE POLICY offers_admin_read ON offers AS PERMISSIVE FOR SELECT TO moz_app
 CREATE POLICY offers_admin_remove ON offers AS PERMISSIVE FOR UPDATE TO moz_app
   USING ((SELECT app_admin_role()) IN ('owner', 'moderator') AND status IN ('live', 'ended'))
   WITH CHECK ((SELECT app_admin_role()) IN ('owner', 'moderator') AND status = 'removed');--> statement-breakpoint
+-- The removal's notice to the shop's active owners, beside the removal itself.
+CREATE POLICY notifications_admin_offer_notice ON notifications AS PERMISSIVE FOR INSERT TO moz_app
+  WITH CHECK ((SELECT app_admin_role()) IN ('owner', 'moderator') AND category = 'transactional' AND type = 'offer_removed'
+         AND EXISTS (SELECT 1 FROM offers o WHERE o.id::text = notifications.payload->>'offerId'
+                       AND o.shop_id = notifications.shop_id AND o.status = 'removed' AND o.removed_at = now())
+         AND EXISTS (SELECT 1 FROM shop_staff s WHERE s.shop_id = notifications.shop_id
+                       AND s.user_id = notifications.user_id AND s.active AND s.role = 'owner'));--> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.offers_guard() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 DECLARE

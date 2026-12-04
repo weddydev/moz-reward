@@ -180,12 +180,23 @@ export const NOTIFICATION_TYPES = {
     category: "transactional",
     payload: z.object({ shopId: id, redeemUntil: z.iso.date() }).strict(),
   }),
+  /** P3-06 (PRODUCT §8): to the customer, the shop confirmed their claimed offer. */
+  offer_claim_confirmed: defineNotificationType({
+    category: "transactional",
+    payload: z.object({ shopId: id, offerId: id, claimId: id }).strict(),
+  }),
+  /** P3-06 (PRODUCT §16): to the shop's owners, the platform removed an offer (the reason is on the offer). */
+  offer_removed: defineNotificationType({
+    category: "transactional",
+    payload: z.object({ shopId: id, offerId: id }).strict(),
+  }),
 } as const satisfies Record<string, NotificationTypeDef>;
 
-/** The types an admin's shop action may write (admin scope; RLS `notifications_admin_shop_notice`, 0059). */
+/** The types an admin's action may write (RLS `notifications_admin_shop_notice`, 0059; `…_offer_notice`, 0068). */
 export const ADMIN_NOTICE_TYPES = [
   "shop_status_changed",
   "shop_closing",
+  "offer_removed",
 ] as const satisfies readonly NotificationType[];
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;

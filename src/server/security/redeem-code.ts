@@ -21,3 +21,18 @@ export function redeemCodeHash(
 ): string {
   return createHmac("sha256", key).update(`${shopId.toLowerCase()}|${code}`).digest("hex");
 }
+
+/**
+ * An offer claim's code (P3-06 plan §2): the member is part of the input, so a claim confirm (member first, then code)
+ * only ever matches that member's codes, and never a reward code.
+ */
+export function claimCodeHash(
+  shopId: string,
+  membershipId: string,
+  code: string,
+  key = purposeKey("redeem-code"),
+): string {
+  return createHmac("sha256", key)
+    .update(`claim|${shopId.toLowerCase()}|${membershipId.toLowerCase()}|${code}`)
+    .digest("hex");
+}
