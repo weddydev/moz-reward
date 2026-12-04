@@ -1,10 +1,12 @@
 "use client";
 
 import { Search } from "lucide-react";
-import Form from "next/form";
+import { useRouter } from "next/navigation";
 import { IconButton } from "@/components/ui/IconButton";
 import { TextField } from "@/components/ui/TextField";
-import { type FeedCategory, SEARCH_MAX } from "@/lib/offers/feed";
+import { type FeedCategory, normaliseSearch, SEARCH_MAX } from "@/lib/offers/feed";
+import { formValue } from "@/lib/use-hydrated";
+import { offersHref } from "./href";
 
 /** Search by shop or offer; a plain GET form, so it works before the page hydrates. */
 export function OffersSearch({
@@ -14,8 +16,19 @@ export function OffersSearch({
   search: string | null;
   category: FeedCategory | null;
 }): React.JSX.Element {
+  const router = useRouter();
   return (
-    <Form action="/offers" role="search" className="flex items-start gap-2">
+    <form
+      action="/offers"
+      role="search"
+      className="flex items-start gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        router.push(
+          offersHref({ search: normaliseSearch(formValue(e.currentTarget, "q")), category }),
+        );
+      }}
+    >
       <TextField
         name="q"
         type="search"
@@ -27,6 +40,6 @@ export function OffersSearch({
       />
       {category ? <input type="hidden" name="c" value={category} /> : null}
       <IconButton type="submit" icon={Search} variant="round" label="Search" />
-    </Form>
+    </form>
   );
 }

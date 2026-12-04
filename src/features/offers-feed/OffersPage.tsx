@@ -7,20 +7,10 @@ import {
   type OfferCard,
 } from "@/lib/offers/feed";
 import { OfferStrip } from "./FeedCard";
+import { offersHref, type OffersQuery } from "./href";
 import { OffersBrowser } from "./OffersBrowser";
 import { OffersSearch } from "./OffersSearch";
 import { SavedOffers } from "./Saved";
-
-export type OffersQuery = { search: string | null; category: FeedCategory | null };
-
-/** The feed's address for a search and a category (never a location). */
-export function offersHref({ search, category }: OffersQuery): string {
-  const params = new URLSearchParams();
-  if (search) params.set("q", search);
-  if (category) params.set("c", category);
-  const text = params.toString();
-  return text ? `/offers?${text}` : "/offers";
-}
 
 /** The public offers feed, screen 7 (DESIGN §15, PRODUCT §8). Search and categories work as links, without scripts. */
 export function OffersPage({
@@ -58,6 +48,7 @@ export function OffersPage({
       <SavedOffers signedIn={signedIn} initial={savedIds}>
         <OffersBrowser
           page={page}
+          eager={drops.length === 0 && featured.length === 0}
           query={query}
           now={at}
           search={<OffersSearch key={search ?? ""} search={search} category={category} />}
@@ -84,13 +75,19 @@ export function OffersPage({
               {drops.length > 0 ? (
                 <section className="flex flex-col gap-2" data-testid="offers-drops">
                   <h2 className="text-h2">Today&rsquo;s Drops</h2>
-                  <OfferStrip label="Today's Drops" offers={drops} now={at} />
+                  <OfferStrip label="Today's Drops" offers={drops} now={at} eager />
                 </section>
               ) : null}
               {featured.length > 0 ? (
                 <section className="flex flex-col gap-2" data-testid="offers-featured">
                   <h2 className="text-h2">Featured shops</h2>
-                  <OfferStrip label="Featured shops" offers={featured} now={at} featured />
+                  <OfferStrip
+                    label="Featured shops"
+                    offers={featured}
+                    now={at}
+                    featured
+                    eager={drops.length === 0}
+                  />
                 </section>
               ) : null}
             </>

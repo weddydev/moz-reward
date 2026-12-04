@@ -72,19 +72,28 @@ export function OfferStrip({
   offers,
   now,
   featured = false,
+  eager = false,
   showShop = true,
 }: {
   label: string;
   offers: readonly OfferCard[];
   now: string;
   featured?: boolean;
+  /** The page's first photos: the first card loads at once. */
+  eager?: boolean;
   showShop?: boolean;
 }): React.JSX.Element {
   return (
     <ul className="m-feed-strip" aria-label={label}>
-      {offers.map((offer) => (
+      {offers.map((offer, i) => (
         <li key={offer.id}>
-          <FeedCard offer={offer} now={now} featured={featured} showShop={showShop} />
+          <FeedCard
+            offer={offer}
+            now={now}
+            featured={featured}
+            eager={eager && i === 0}
+            showShop={showShop}
+          />
         </li>
       ))}
     </ul>

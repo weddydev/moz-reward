@@ -43,6 +43,7 @@ const keyOf = (at: LngLat, q: Query): string =>
  */
 export function OffersBrowser({
   page,
+  eager,
   query,
   now,
   search,
@@ -50,6 +51,8 @@ export function OffersBrowser({
   highlights,
 }: {
   page: FeedPage;
+  /** The list is the first thing with a photo (no strips above it). */
+  eager: boolean;
   query: Query;
   now: string;
   search: React.ReactNode;
@@ -253,7 +256,7 @@ export function OffersBrowser({
               <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="offers-list">
                 {shown.cards.map((offer, i) => (
                   <li key={offer.id}>
-                    <FeedCard offer={offer} now={now} eager={i < 1} />
+                    <FeedCard offer={offer} now={now} eager={eager && i === 0} />
                   </li>
                 ))}
               </ul>

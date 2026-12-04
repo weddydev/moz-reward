@@ -1,4 +1,4 @@
-import { ShopCoin } from "@/components/ui/ShopImage";
+import { ShopCoin } from "@/components/ui/ShopCoin";
 import type { OfferCard } from "@/lib/offers/feed";
 
 /** An offer's 16:9 banner, whole. Decorative: the title beside it says what it shows. */

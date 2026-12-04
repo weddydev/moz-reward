@@ -1727,3 +1727,8 @@ Consequence / revisit when: P3-06 adds the signed-in Claim button; the k6 run (P
 ## 2026-12-04 — P3-05 steps B–C: index-backed lookups as definers, generation-keyed cache
 Decision: (1) search and near me find their candidates in two `moz_rls` definers (`offer_feed_search`, `offer_feed_near`: ids and metres only), and the feed query filters them under the customer's own RLS. (2) A visitor's cached page is keyed by a generation that every offer change and every `invalidateShopLanding` replaces. (3) Featured uses the shop's stored status, so a lapsed plan may stay featured until the 07:00 plan job.
 Why: ILIKE and the geography operators aren't leakproof, so Postgres can't use their indexes under moz_app's policies (KI-203). p95 on 5k offers: ≤ 18 ms for all ten query/viewer pairs (`pnpm test:scale tests/scale/offers-feed.scale.test.ts`).
+
+## 2026-12-04 — P3-05 step D: the feed's card, countdown clock and distance
+Decision: (1) Feed cards extend Molten's `.offer` card and its heart toggle; the reference images' pale rows and bookmark icon aren't used (CLAUDE.md §2). (2) Countdowns use the browser clock plus the largest server offset seen, not a monotonic timer (plan §5). (3) The offer page works out the distance in the browser from the in-memory position. (4) Drops and Featured show only on the unfiltered feed.
+Why: the specs outrank the images (human, 4 Dec); a monotonic timer can stop while a phone sleeps, and a page restored by Back carries an old server time; the position never leaves the browser again.
+Consequence / revisit when: P3-06 adds the signed-in Claim button to the offer page's claim slot.

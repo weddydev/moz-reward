@@ -1,4 +1,5 @@
-import { OffersPage, type OffersQuery } from "@/features/offers-feed/OffersPage";
+import type { OffersQuery } from "@/features/offers-feed/href";
+import { OffersPage } from "@/features/offers-feed/OffersPage";
 import { isFeedCategory, normaliseSearch } from "@/lib/offers/feed";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";

@@ -100,3 +100,15 @@ D screens, shop page and landing slots · E E2E, screenshots, p95 on 5k offers, 
 - **Slots:** `MemberShopPage.tsx` (offers carousel, C-74) and `ShopLanding.tsx` ("Today's offer", cards row).
 - **References:** mobile `Moz Rewards_ Golden Offers in London.png`, `Brew & Bloom Brunch Offer.png`; desktop `Moz Rewards Offers
   Marketplace.png`, `Moz Rewards Brunch Offer Dashboard.png`. Not built: the sort menu, 10/25 km, "Ending today" (not in PRODUCT §8/the brief).
+
+## 9. Step E notes (written 4 Dec, after step D)
+- **Built:** `/offers`, `/offers/[id]`, the shop page carousel (C-74), the landing's "Today's offer"; UI in `src/features/offers-feed/`;
+  `tests/e2e/offers-feed.spec.ts` seeds through `/api/test/offers`. Screens inspected at 320/390/1440 (landing at 1440 only).
+- **`/offers` initial JS:** 202.0 → 196.0 KB gzip (`ShopCoin` split from `next/image`, no `next/form`). The category tables left the
+  bundle after that reading: not re-measured. Target 170 KB; the 15% judgment ends at 195.5 KB and needs a DECISIONS line plus
+  `judgment` on the `offers` route in `tests/perf/lighthouse.spec.ts`.
+- **`/offers` LCP:** 3.61 s simulated (limit 2.5 s) in all three runs; the element is the first Drop's photo, painted at about 150 ms
+  unthrottled. Open: is it KI-86's simulation effect? One run with `throttlingMethod: "devtools"` answers it (temporary edit, never committed).
+- **Other routes, before → after step D** (ceilings: C-91): landing 167.4 → 168.6 KB (162), shop page 220.3 → 223.4 KB (219.5). Step D's
+  share is 1.2 and 3.1 KB: trim it. Join 174.6 KB and Wallet 196.0 KB (194) were over before it (FOLLOWUPS).
+- **Left:** the two measurements above, `pnpm gate:task`, criteria walk, CARRIED rows, landing.

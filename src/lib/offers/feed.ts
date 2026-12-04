@@ -3,7 +3,7 @@
  * text, category groups, cursors and the card the server sends.
  */
 import type { LngLat } from "@/lib/geo";
-import { SHOP_CATEGORIES, type ShopCategory } from "@/lib/shop-categories";
+import type { ShopCategory } from "@/lib/shop-categories";
 import type { OfferKind } from "./rules";
 
 export const FEED_PAGE_SIZE = 20;
@@ -28,11 +28,10 @@ export const isFeedCategory = (v: unknown): v is FeedCategory =>
   typeof v === "string" && Object.prototype.hasOwnProperty.call(FEED_CATEGORIES, v);
 
 /** Every category key named by a chip but "Other", which also takes older and admin-set keys. */
-export const NAMED_CATEGORY_KEYS: readonly string[] = Object.entries(FEED_CATEGORIES)
-  .filter(([key]) => key !== "other")
-  .flatMap(([, c]) => [...c.keys]);
-
-export const ALL_CATEGORY_KEYS: readonly string[] = Object.keys(SHOP_CATEGORIES);
+export const namedCategoryKeys = (): string[] =>
+  Object.entries(FEED_CATEGORIES)
+    .filter(([key]) => key !== "other")
+    .flatMap(([, c]) => [...c.keys]);
 
 /** Trimmed, single-spaced, at most `SEARCH_MAX` characters; empty → null (no search). */
 export function normaliseSearch(raw: unknown): string | null {

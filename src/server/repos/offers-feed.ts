@@ -6,7 +6,7 @@ import {
   FEED_CATEGORIES,
   type FeedCategory,
   type FeedCursor,
-  NAMED_CATEGORY_KEYS,
+  namedCategoryKeys,
   NEAR_RADIUS_M,
 } from "@/lib/offers/feed";
 import type { OfferKind } from "@/lib/offers/rules";
@@ -98,7 +98,7 @@ async function viewerRule(q: Executor, scope: FeedScope, now: Date): Promise<SQL
 
 function categoryRule(category: FeedCategory): SQL {
   return category === "other"
-    ? notInArray(shops.category, [...NAMED_CATEGORY_KEYS])
+    ? notInArray(shops.category, namedCategoryKeys())
     : inArray(shops.category, [...FEED_CATEGORIES[category].keys]);
 }
 

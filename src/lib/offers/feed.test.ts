@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { SHOP_CATEGORIES } from "@/lib/shop-categories";
 import {
-  ALL_CATEGORY_KEYS,
   distanceLabel,
   FEED_CATEGORIES,
   isFeedCategory,
@@ -13,7 +13,7 @@ import {
 describe("[P3-05] feed rules", () => {
   it("[P3-05] every shop category sits in exactly one chip", () => {
     const grouped = Object.values(FEED_CATEGORIES).flatMap((c) => [...c.keys]);
-    expect([...grouped].sort()).toEqual([...ALL_CATEGORY_KEYS].sort());
+    expect([...grouped].sort()).toEqual(Object.keys(SHOP_CATEGORIES).sort());
   });
 
   it("[P3-05] search text is trimmed, single-spaced and capped; empty is no search", () => {
