@@ -379,6 +379,18 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
              r.completed_at
         FROM public.account_recoveries r WHERE r.user_id = ${userId}::uuid ORDER BY r.opened_at, r.id`,
   },
+  {
+    // P3-05 (lane A's carry to P2-13): the offers the customer bookmarked; the offer and shop by name.
+    category: "saved_offers",
+    tables: ["saved_offers"],
+    columns: ["shop", "offer", "saved_at"],
+    query: (userId) => sql`
+      SELECT coalesce(s.trading_name, s.name) AS shop, o.title AS offer, so.created_at AS saved_at
+        FROM public.saved_offers so
+        JOIN public.offers o ON o.id = so.offer_id
+        JOIN public.shops s ON s.id = o.shop_id
+       WHERE so.user_id = ${userId}::uuid ORDER BY so.created_at, so.offer_id`,
+  },
 ];
 
 /**
@@ -407,6 +419,7 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   invoice_counter: "shop billing counter",
   invoice_settings: "the platform's invoice details",
   invoices: "shop billing documents",
+  featured_slots: "paid homepage placements for shops (P3-05), not about a customer",
   job_heartbeats: "worker health",
   loyalty_programs: "shop programme settings",
   nfc_tag_batches: "admin print batches of shop NFC tags (hardware), not about a customer",

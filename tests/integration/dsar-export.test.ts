@@ -25,6 +25,7 @@ import {
   notifications,
   outbox,
   phoneReveals,
+  savedOffers,
   users,
 } from "@/server/db/schema";
 import { env } from "@/server/env";
@@ -48,6 +49,7 @@ import {
   makeAdmin,
   makeCustomerProfile,
   makeMembership,
+  makeOffer,
   makeProgramme,
   makeShop,
   makeStaff,
@@ -164,6 +166,9 @@ async function richCustomer() {
       category: "transactional",
       payload: { shopId: shop.id },
     });
+  // A bookmarked offer (P3-05's saved_offers, carried to P2-13).
+  const offerId = await makeOffer(shop.id, { title: "Two-for-one flat white" });
+  await db().insert(savedOffers).values({ userId: c.userId, offerId });
   return { c, shop, owner, staffer, member, visit };
 }
 
@@ -459,6 +464,9 @@ describe("[P2-13] the export job", () => {
     expect(data.receipts?.[0]?.pdf_file).toMatch(/^files\/receipts\//);
     expect(data.shop_notes?.[0]).toMatchObject({ note: "Likes oat milk", written_by: "staff" });
     expect(data.phone_number_views?.[0]).toMatchObject({ viewed_by: "staff" });
+    expect(data.saved_offers).toEqual([
+      expect.objectContaining({ shop: "Brew & Bloom Café", offer: "Two-for-one flat white" }),
+    ]);
     expect(data.notifications).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ type: "request_expired", shop: "Brew & Bloom Café" }),
