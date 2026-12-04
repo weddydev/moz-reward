@@ -330,8 +330,10 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       await new Promise((r) => setTimeout(r, 4000));
       await route.continue().catch(() => undefined);
     });
+    await recordAnimations(page);
     await page.goto("/wallet");
     await expect(card(page)).toBeVisible();
+    await clearAnimations(page);
     await card(page).click({ position: { x: 60, y: 24 } });
     await expect(page.getByTestId("wipe-stage")).toBeVisible();
     // Under the metal the Wallet takes no taps; the dock does.
@@ -344,8 +346,18 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       .toBe(true);
     await page.getByRole("link", { name: "Me" }).click();
     await expect(page).toHaveURL("/me");
-    // Well inside the 5 s timeout: the page that committed settled it.
-    await expect(page.getByTestId("wipe-stage")).toBeHidden({ timeout: 1_000 });
+    // The page that committed settled it: the stage's fade-out began well inside the 5 s fallback. The fade's own
+    // end is the engine's time (Linux WebKit may take seconds, KI-312), so the hidden end state gets the usual limit.
+    await expect
+      .poll(
+        async () =>
+          (await started(page, '[data-testid="wipe-stage"]')).some(
+            (a) => Number(fromValue(a, "opacity")) === 1 && Number(toValue(a, "opacity")) === 0,
+          ),
+        { timeout: 1_000 },
+      )
+      .toBe(true);
+    await expect(page.getByTestId("wipe-stage")).toBeHidden();
     await settled(page);
   });
 
