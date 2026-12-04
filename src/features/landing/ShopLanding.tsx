@@ -25,8 +25,7 @@ const rise = (i: number): { "data-gate-rise": ""; style: React.CSSProperties } =
  * Server component; its only client part is the cover photo's load-error fallback. Mobile: the shop page's
  * cover (photo under a dark shade, name and area line on it, the logo in a gold ring), then status, description
  * and the stacked CTAs, then placed cards. Desktop (≥ 1024px): split hero, cover left, status and CTAs right,
- * cards row below. "Rate your visit" and "Today's offer" stay hidden until P3 provides
- * them. The reward preview (P1-08, C-50) shows once the shop has a programme: a static ingot filled to the
+ * cards row below. "Today's offer" shows while the shop has one (P3-05); "Rate your visit" stays hidden until P3-01. The reward preview (P1-08, C-50) shows once the shop has a programme: a static ingot filled to the
  * first reward, what it is and the gold it needs, and the full-ingot reward.
  */
 export function ShopLanding({
@@ -34,12 +33,15 @@ export function ShopLanding({
   collect,
   member,
   now,
+  offer = null,
 }: {
   data: Live;
   /** The "Collect points" CTA for this visitor (sign-in link, join sheet, or the member's shop page link). */
   collect: React.ReactNode;
   member: boolean;
   now: Date;
+  /** P3-05: "Today's offer"; null when the shop has none. */
+  offer?: React.ReactNode;
 }): React.JSX.Element {
   const { shop } = data;
   /** The cards row rises in reading order: reward 4 (when shown), then hours, then Find us. */
@@ -85,6 +87,7 @@ export function ShopLanding({
           </div>
           <div className="flex flex-col gap-3" {...rise(3)}>
             {collect}
+            {offer}
           </div>
         </section>
       </div>

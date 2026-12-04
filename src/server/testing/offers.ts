@@ -14,17 +14,22 @@ import "server-only";
  */
 import { createHash } from "node:crypto";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { newId } from "@/lib/id";
 import { BANNER_SPEC, type BannerSpec } from "@/lib/offers/banner-spec";
+import { dropEndsAt } from "@/lib/offers/rules";
 import { addLondonDays } from "@/lib/time";
 import { mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { outbox, uploads } from "@/server/db/schema";
+import { featuredSlots, outbox, uploads } from "@/server/db/schema";
 import type { ThreadVariant } from "@/server/images/thread-entry";
+import { storage } from "@/server/integrations/storage";
 import { type Published, publishIn, writeVariants } from "@/server/jobs/images-pipeline";
 import { transaction } from "@/server/repos/_base";
 import { lockUploadForJob } from "@/server/repos/uploads";
 import { createOffer } from "@/server/services/offers";
+import { bumpOffersFeed } from "@/server/services/offers-feed-cache";
 import { renderBannerUpload } from "@/server/services/uploads";
+import { makeOffer, makeOfferBanner } from "./factories";
 import type { ProcessedUpload } from "./uploads";
 
 /** A flat 1600 × 900 PNG in the vault's dark ink: the stub raster (the banner canvas, DESIGN §15 screen 17). */
@@ -146,4 +151,63 @@ export async function makeYesterdayDrop(
     ),
   );
   return { offerId: res.offerId, title };
+}
+
+export type SeedOffer = {
+  title: string;
+  kind: "shop" | "daily_drop";
+  endsInSec?: number | undefined;
+  ageRestricted: boolean;
+  featured: boolean;
+};
+
+/** A ready banner with a real file behind it (the feed is shared: any spec may load it). */
+async function storedBanner(shopId: string): Promise<string> {
+  const { default: sharp } = await import("sharp");
+  const id = await makeOfferBanner(shopId);
+  const [row] = await db()
+    .select({ variants: uploads.variants })
+    .from(uploads)
+    .where(eq(uploads.id, id));
+  const body = await sharp(await stubBannerPng())
+    .resize(1280, 720)
+    .webp()
+    .toBuffer();
+  for (const v of row?.variants ?? []) await storage.put(v.key, body, "image/webp");
+  return id;
+}
+
+/** `/api/test/offers` (P3-05): live offers for the customer screens, newest last. */
+export async function seedOffers(shopId: string, list: readonly SeedOffer[]): Promise<string[]> {
+  const now = new Date();
+  const ids: string[] = [];
+  const bannerUploadId = await storedBanner(shopId);
+  for (const [i, o] of list.entries()) {
+    const startsAt = new Date(now.getTime() - (list.length - i) * 1_000);
+    ids.push(
+      await makeOffer(shopId, {
+        bannerUploadId,
+        title: o.title,
+        kind: o.kind,
+        ageRestricted: o.ageRestricted,
+        terms: "One per person. Not with other offers.",
+        startsAt,
+        ...(o.kind === "daily_drop" ? { endsAt: dropEndsAt(startsAt) } : {}),
+        ...(o.endsInSec === undefined
+          ? {}
+          : { endsAt: new Date(now.getTime() + o.endsInSec * 1_000) }),
+      }),
+    );
+  }
+  if (list.some((o) => o.featured))
+    await db()
+      .insert(featuredSlots)
+      .values({
+        id: newId(),
+        shopId,
+        startsAt: now,
+        endsAt: new Date(now.getTime() + 3_600_000),
+      });
+  await bumpOffersFeed();
+  return ids;
 }

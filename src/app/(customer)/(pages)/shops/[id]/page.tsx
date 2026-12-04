@@ -1,4 +1,5 @@
 import { JoinCta } from "@/features/join/JoinCta";
+import { ShopOffers } from "@/features/offers-feed/ShopOffers";
 import { PortalNotFound } from "@/features/portal/StatePage";
 import { MemberShopPage } from "@/features/shop/MemberShopPage";
 import { receiptRow } from "@/features/shop/view";
@@ -13,6 +14,7 @@ import { ownMemberCard } from "@/server/repos/profiles";
 import { readOwnReceipts } from "@/server/repos/receipts";
 import { findJoinableShopCode } from "@/server/repos/shops";
 import { readOwnVault } from "@/server/repos/vault";
+import { loadSavedIds, loadShopOffers } from "@/server/services/offers-feed";
 import { loadShopLanding } from "@/server/services/shop-landing";
 import type { Metadata } from "next";
 
@@ -42,14 +44,19 @@ export default async function ShopPage({
   const shopId = parseShopId(id);
   if (!shopId) return <PortalNotFound portal="customer" />;
   const scope = await requireCustomer(principal);
-  const [shop, member, vault, open, receipts] = await Promise.all([
+  const now = new Date();
+  const [shop, member, vault, open, receipts, offerCards] = await Promise.all([
     readOwnMemberShop(scope, shopId),
     ownMemberCard(scope),
     readOwnVault(scope, shopId),
     readOwnOpenRequest(scope, shopId),
     readOwnReceipts(scope, shopId),
+    loadShopOffers(scope, shopId, now),
   ]);
-  const now = new Date();
+  const offers =
+    offerCards.length > 0 ? (
+      <ShopOffers offers={offerCards} savedIds={await loadSavedIds(scope, offerCards)} now={now} />
+    ) : null;
 
   if (shop) {
     if (!member) return <PortalNotFound portal="customer" />;
@@ -72,6 +79,7 @@ export default async function ShopPage({
         welcome={(await searchParams).welcome === "1"}
         request={openView || takesRequests ? { open: openView, userId: scope.userId } : null}
         receipts={receipts.map(receiptRow)}
+        offers={offers}
         now={now}
       />
     );
@@ -88,6 +96,7 @@ export default async function ShopPage({
       member={null}
       vault={null}
       welcome={false}
+      offers={offers}
       join={
         <JoinCta
           shopCode={code}

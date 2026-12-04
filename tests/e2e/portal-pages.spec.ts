@@ -133,6 +133,11 @@ test.describe("[P0-12] portal pages", () => {
     expect(seeded.ok()).toBe(true);
     const { shopId } = (await seeded.json()) as { shopId: string };
     await expectPages(page, CUSTOMER_ROUTES, {
+      // P3-05: an unknown offer is a page, not an error.
+      "/offers/[id]": {
+        url: "/offers/0199d3e0-0000-7000-8000-00000000dead",
+        heading: "This offer is no longer available",
+      },
       "/shops/[id]": { url: `/shops/${shopId}`, heading: "Route Table Café" },
       "/vault/[id]": { url: `/vault/${shopId}`, heading: "Your Gold Vault" },
     });

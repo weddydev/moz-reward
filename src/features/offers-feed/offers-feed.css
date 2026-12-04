@@ -1,0 +1,87 @@
+/* Offers feed (P3-05), extended from the reference's `.offer` card (`.m-offer`): the same dark card with its photo
+   on top, the photo whole (16:9: a banner carries text) and room for the shop, the end and the save heart. */
+.m-offer.m-feed-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  /* The heart's burst flies past the edge; the photo rounds its own corners. */
+  overflow: visible;
+}
+.m-feed-card .m-offer-photo,
+.m-offer-banner {
+  height: auto;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+}
+.m-feed-card .m-offer-photo {
+  border-radius: 16px 16px 0 0;
+}
+.m-offer-banner {
+  position: relative;
+  display: block;
+  border-radius: var(--radius-lg);
+  background: var(--photo-ground);
+}
+.m-feed-card .m-offer-photo img,
+.m-offer-banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.m-offer-photo .m-offer-nophoto,
+.m-offer-banner .m-offer-nophoto {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.m-feed-card .m-offer-title {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+/* The whole card opens the offer; the heart sits above the link. */
+.m-feed-card .m-offer-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+}
+.m-feed-card .m-offer-link:focus-visible {
+  outline: none;
+}
+.m-feed-card .m-offer-link:focus-visible::after {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.m-feed-save {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+}
+.m-ico-btn.m-save-small {
+  width: 44px;
+  height: 44px;
+}
+.m-ico-btn.m-save-small svg:not(.m-defs) {
+  width: 20px;
+  height: 20px;
+}
+.m-feed-strip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(78%, 300px);
+  gap: 12px;
+  margin-inline: -16px;
+  padding: 4px 16px 18px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 16px;
+  scrollbar-width: none;
+}
+.m-feed-strip > * {
+  scroll-snap-align: start;
+}

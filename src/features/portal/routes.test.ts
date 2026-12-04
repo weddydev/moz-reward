@@ -71,6 +71,7 @@ describe("[P0-12] portal route table", () => {
       "/market",
       "/notifications",
       "/me",
+      "/offers/[id]",
       "/shops/[id]",
       "/vault/[id]",
       "/me/security",
@@ -78,6 +79,7 @@ describe("[P0-12] portal route table", () => {
     expect(CUSTOMER_ROUTES.filter((r) => r.access === "public").map((r) => r.path)).toEqual([
       "/offers",
       "/market",
+      "/offers/[id]",
     ]);
   });
 

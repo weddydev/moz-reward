@@ -5,6 +5,7 @@ import {
   FEED_CATEGORIES,
   isFeedCategory,
   isRunning,
+  metresBetween,
   normaliseSearch,
   SEARCH_MAX,
 } from "./feed";
@@ -45,5 +46,13 @@ describe("[P3-05] feed rules", () => {
       "1.2 km",
       "5.0 km",
     ]);
+  });
+
+  it("[P3-05] the distance between two points is the great circle's", () => {
+    const camden = { lat: 51.539, lng: -0.1426 };
+    expect(metresBetween(camden, camden)).toBe(0);
+    // King's Cross, about 1.6 km away.
+    expect(metresBetween(camden, { lat: 51.5308, lng: -0.1238 })).toBeGreaterThan(1_500);
+    expect(metresBetween(camden, { lat: 51.5308, lng: -0.1238 })).toBeLessThan(1_700);
   });
 });

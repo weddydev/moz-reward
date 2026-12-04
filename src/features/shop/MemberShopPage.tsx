@@ -46,8 +46,7 @@ type Live = Extract<ShopLandingData, { kind: "live" }>;
  * and the member's own settings (mute, leave) on the right. A non-member (never joined, or left) sees the
  * join CTA in place of the member sections. Request points or the pending request sits under the mini vault, as
  * in the reference (P1-11). Recent receipts lists the member's last receipts here (P1-12; the PDF download
- * arrives with the receipt job). The member card with the live member QR (P1-14). Slots filled by later tasks: offers carousel (P3-05),
- * rate row (P3-01).
+ * arrives with the receipt job). The member card with the live member QR (P1-14). The offers carousel hides when the shop has none (P3-05). Slot filled by a later task: rate row (P3-01).
  * Server component; the pour and the settings are the only client parts.
  */
 export function MemberShopPage({
@@ -61,6 +60,7 @@ export function MemberShopPage({
   availability = "live",
   request = null,
   receipts = [],
+  offers = null,
 }: {
   shop: { shopId: string; name: string; logoUrl: string | null; muted: boolean };
   /** The shop's public profile (cached landing data); null while the shop is suspended or closed. */
@@ -82,6 +82,8 @@ export function MemberShopPage({
   request?: { open: OpenRequestView | null; userId: string } | null;
   /** P1-12: the member's latest receipts at this shop, newest first. */
   receipts?: readonly ReceiptRow[];
+  /** P3-05 (C-74): the shop's running offers; null when it has none. */
+  offers?: React.ReactNode;
 }): React.JSX.Element {
   const today = londonDate(now);
   const status = details ? statusLabel(openStatus(details, now), today) : null;
@@ -182,6 +184,8 @@ export function MemberShopPage({
           </div>
         </Card>
       ) : null}
+
+      {offers ? <div data-rise={5}>{offers}</div> : null}
 
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start" data-rise={6}>
         <div className="flex flex-col gap-6">

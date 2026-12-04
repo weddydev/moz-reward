@@ -1,0 +1,92 @@
+"use client";
+
+import { TransitionLink } from "@/components/motion/TransitionLink";
+import { Badge } from "@/components/ui/Badge";
+import { distanceLabel, type OfferCard } from "@/lib/offers/feed";
+import { Ends } from "./Ends";
+import { OfferBanner } from "./OfferBanner";
+import { SaveButton } from "./Saved";
+import "./offers-feed.css";
+
+/** One offer in the feed, a strip or a shop's carousel. The whole card opens the offer; the heart saves it. */
+export function FeedCard({
+  offer,
+  now,
+  featured = false,
+  eager = false,
+  showShop = true,
+}: {
+  offer: OfferCard;
+  /** The render's server time (ISO). */
+  now: string;
+  featured?: boolean;
+  eager?: boolean;
+  /** Off on the shop's own page. */
+  showShop?: boolean;
+}): React.JSX.Element {
+  const place = offer.distanceM === null ? offer.town : distanceLabel(offer.distanceM);
+  return (
+    <article
+      className="m-offer m-feed-card"
+      data-testid="feed-offer"
+      data-offer-id={offer.id}
+      data-featured={featured ? "" : undefined}
+    >
+      <span className="m-offer-photo">
+        <OfferBanner
+          offer={offer}
+          sizes="(min-width: 1024px) 320px, (min-width: 640px) 50vw, 100vw"
+          eager={eager}
+        />
+      </span>
+      <div className="m-offer-body flex flex-1 flex-col gap-1">
+        {featured ? (
+          <span>
+            <Badge tone="happy-hour">Featured</Badge>
+          </span>
+        ) : null}
+        <h3 className="m-offer-title">
+          <TransitionLink href={`/offers/${offer.id}`} direction="forward" className="m-offer-link">
+            {offer.title}
+          </TransitionLink>
+        </h3>
+        {showShop ? (
+          <p className="m-offer-detail break-words">
+            {place ? `${offer.shopName} · ${place}` : offer.shopName}
+          </p>
+        ) : null}
+        <p className="m-offer-detail mt-auto">
+          <Ends offer={offer} now={now} />
+        </p>
+      </div>
+      <span className="m-feed-save">
+        <SaveButton offerId={offer.id} title={offer.title} small />
+      </span>
+    </article>
+  );
+}
+
+/** Offers side by side, scrolling sideways: Today's Drops, a shop's offers. */
+export function OfferStrip({
+  label,
+  offers,
+  now,
+  featured = false,
+  showShop = true,
+}: {
+  label: string;
+  offers: readonly OfferCard[];
+  now: string;
+  featured?: boolean;
+  showShop?: boolean;
+}): React.JSX.Element {
+  return (
+    <ul className="m-feed-strip" aria-label={label}>
+      {offers.map((offer) => (
+        <li key={offer.id}>
+          <FeedCard offer={offer} now={now} featured={featured} showShop={showShop} />
+        </li>
+      ))}
+    </ul>
+  );
+}
