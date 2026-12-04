@@ -1,9 +1,10 @@
 import "server-only";
-import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { AuthScope, ShopScope, SystemScope, ShopReadScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import {
   accounts,
+  adminInvites,
   adminMembers,
   sessions,
   shopStaff,
@@ -472,7 +473,12 @@ export async function acceptInviteRow(
 export async function accountForEmail(
   scope: AuthScope,
   email: string,
-): Promise<{ userId: string; hasPassword: boolean; isAdmin: boolean } | null> {
+): Promise<{
+  userId: string;
+  hasPassword: boolean;
+  isAdmin: boolean;
+  isActiveAdmin: boolean;
+} | null> {
   const [user] = await poolFor(scope)
     .select({ id: users.id })
     .from(users)
@@ -486,75 +492,90 @@ export async function accountForEmail(
       .where(and(eq(accounts.userId, user.id), eq(accounts.providerId, "credential")))
       .limit(1),
     poolFor(scope)
-      .select({ id: adminMembers.userId })
+      .select({ id: adminMembers.userId, active: adminMembers.active })
       .from(adminMembers)
       .where(eq(adminMembers.userId, user.id))
       .limit(1),
   ]);
-  return { userId: user.id, hasPassword: credential.length > 0, isAdmin: admin.length > 0 };
+  return {
+    userId: user.id,
+    hasPassword: credential.length > 0,
+    isAdmin: admin.length > 0,
+    isActiveAdmin: admin[0]?.active === true,
+  };
 }
 
-/** Whether the address has an open, unexpired invite at any shop (the staging seed check exempts these). */
+/**
+ * Whether the address has an open, unexpired invite at any shop or to the admin team (P2-15; the staging seed check
+ * exempts these).
+ */
 export async function hasOpenInvite(scope: SystemScope, email: string): Promise<boolean> {
-  const [row] = await poolFor(scope)
-    .select({ id: staffInvites.id })
-    .from(staffInvites)
-    .where(
-      and(
-        eq(staffInvites.email, email.toLowerCase()),
-        isNull(staffInvites.acceptedAt),
-        isNull(staffInvites.revokedAt),
-        sql`now() < ${staffInvites.expiresAt}`,
-      ),
-    )
-    .limit(1);
-  return row !== undefined;
+  const address = email.toLowerCase();
+  const [row] = await poolFor(scope).execute<{ open: boolean }>(sql`
+    SELECT EXISTS (SELECT 1 FROM staff_invites WHERE email = ${address} AND accepted_at IS NULL
+                     AND revoked_at IS NULL AND now() < expires_at)
+        OR EXISTS (SELECT 1 FROM admin_invites WHERE email = ${address} AND accepted_at IS NULL
+                     AND revoked_at IS NULL AND now() < expires_at) AS open`);
+  return row?.open === true;
 }
 
 // ── Worker: credentials an unaccepted invite left behind (design check MEDIUM 4) ────────────────────────────
 
-export type SweepCandidate = { inviteId: string; userId: string };
+export type SweepCandidate = { inviteId: string; userId: string; source: "staff" | "admin" };
 
-/** Ended invites (revoked, or expired) that gave a password and haven't been looked at yet. */
+/**
+ * Ended invites (revoked, or expired) that gave a password and haven't been looked at yet, staff and (P2-15) admin
+ * invites alike.
+ */
 export async function readSweepCandidates(
   scope: SystemScope,
   limit: number,
 ): Promise<SweepCandidate[]> {
-  const rows = await poolFor(scope)
-    .select({ inviteId: staffInvites.id, userId: staffInvites.credentialUserId })
-    .from(staffInvites)
-    .where(
-      and(
-        sql`${staffInvites.credentialUserId} IS NOT NULL`,
-        isNull(staffInvites.acceptedAt),
-        isNull(staffInvites.sweptAt),
-        or(sql`${staffInvites.revokedAt} IS NOT NULL`, lt(staffInvites.expiresAt, sql`now()`)),
-      ),
-    )
-    .orderBy(staffInvites.expiresAt)
-    .limit(limit);
-  return rows.flatMap((r) => (r.userId ? [{ inviteId: r.inviteId, userId: r.userId }] : []));
+  const rows = await poolFor(scope).execute<{
+    invite_id: string;
+    user_id: string;
+    source: "staff" | "admin";
+  }>(sql`
+    SELECT invite_id, user_id, source FROM (
+      SELECT id AS invite_id, credential_user_id AS user_id, 'staff' AS source, expires_at FROM staff_invites
+       WHERE credential_user_id IS NOT NULL AND accepted_at IS NULL AND swept_at IS NULL
+         AND (revoked_at IS NOT NULL OR expires_at < now())
+      UNION ALL
+      SELECT id, credential_user_id, 'admin', expires_at FROM admin_invites
+       WHERE credential_user_id IS NOT NULL AND accepted_at IS NULL AND swept_at IS NULL
+         AND (revoked_at IS NOT NULL OR expires_at < now())
+    ) due ORDER BY expires_at LIMIT ${limit}`);
+  return [...rows].map((r) => ({ inviteId: r.invite_id, userId: r.user_id, source: r.source }));
 }
 
 /**
- * Takes the password, authenticator and passkeys back from `userId` when nothing still needs them: no team row at
- * any shop, no admin row, no other open invite. Marks the invite swept either way. Returns whether it removed.
+ * Takes the password, authenticator and passkeys back from `userId` when nothing still needs them (P2-15 design check
+ * MEDIUM 5: one check over both invite tables and both team tables): no team row at any shop, no admin row, no other
+ * open invite of either kind for the address. The user's rows in both invite tables are locked first, so a concurrent
+ * accept or enrolment can't slip in between the check and the delete. Marks the invite swept either way. Returns
+ * whether it removed.
  */
 export async function sweepInviteCredential(
   scope: SystemScope,
   c: SweepCandidate,
 ): Promise<boolean> {
   return poolFor(scope).transaction(async (tx) => {
-    // Lock the user's invites so a concurrent accept can't slip in between the check and the delete.
-    await tx.execute(
-      sql`SELECT id FROM staff_invites WHERE credential_user_id = ${c.userId} FOR UPDATE`,
-    );
+    await tx.execute(sql`
+      SELECT i.id FROM staff_invites i JOIN users u ON lower(u.email) = i.email OR i.credential_user_id = u.id
+       WHERE u.id = ${c.userId} FOR UPDATE OF i`);
+    await tx.execute(sql`
+      SELECT i.id FROM admin_invites i JOIN users u ON lower(u.email) = i.email OR i.credential_user_id = u.id
+       WHERE u.id = ${c.userId} FOR UPDATE OF i`);
     const [needed] = await tx.execute<{ needed: boolean }>(sql`
       SELECT EXISTS (SELECT 1 FROM shop_staff WHERE user_id = ${c.userId})
           OR EXISTS (SELECT 1 FROM admin_members WHERE user_id = ${c.userId})
           OR EXISTS (SELECT 1 FROM staff_invites i JOIN users u ON lower(u.email) = i.email
-                      WHERE u.id = ${c.userId} AND i.id <> ${c.inviteId} AND i.accepted_at IS NULL
-                        AND i.revoked_at IS NULL AND now() < i.expires_at) AS needed`);
+                      WHERE u.id = ${c.userId} AND NOT (${c.source} = 'staff' AND i.id = ${c.inviteId})
+                        AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND now() < i.expires_at)
+          OR EXISTS (SELECT 1 FROM admin_invites i JOIN users u ON lower(u.email) = i.email
+                      WHERE u.id = ${c.userId} AND NOT (${c.source} = 'admin' AND i.id = ${c.inviteId})
+                        AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND now() < i.expires_at)
+          AS needed`);
     const remove = needed?.needed !== true;
     if (remove) {
       await tx
@@ -564,19 +585,31 @@ export async function sweepInviteCredential(
       await tx.execute(sql`DELETE FROM passkeys WHERE user_id = ${c.userId}`);
       await tx.update(users).set({ twoFactorEnabled: false }).where(eq(users.id, c.userId));
       await tx.delete(sessions).where(eq(sessions.userId, c.userId));
-      // Security review MEDIUM 2: which account lost its password, and through which invite (no address).
-      await audit(tx, {
+      // Security review MEDIUM 2 (P2-04) / design check LOW 6 (P2-15): which account lost its password, and through
+      // which invite (no address).
+      const entry = {
         actor: scope,
-        action: "staff.invite_credential_removed",
         entity: "user",
         entityId: c.userId,
         meta: { inviteId: c.inviteId },
-      });
+      };
+      if (c.source === "admin") {
+        await audit(tx, { ...entry, action: "admin.invite_credential_swept" });
+      } else {
+        await audit(tx, { ...entry, action: "staff.invite_credential_removed" });
+      }
     }
-    await tx
-      .update(staffInvites)
-      .set({ sweptAt: sql`now()` })
-      .where(eq(staffInvites.id, c.inviteId));
+    if (c.source === "admin") {
+      await tx
+        .update(adminInvites)
+        .set({ sweptAt: sql`now()` })
+        .where(eq(adminInvites.id, c.inviteId));
+    } else {
+      await tx
+        .update(staffInvites)
+        .set({ sweptAt: sql`now()` })
+        .where(eq(staffInvites.id, c.inviteId));
+    }
     return remove;
   });
 }
@@ -590,7 +623,7 @@ export async function sweepInviteCredential(
 function auditPasswordSet(
   tx: Transaction,
   scope: AuthScope,
-  input: { userId: string; inviteId: string; ip: string },
+  input: { userId: string; inviteId: string; ip: string; team: InviteTeam },
   existingAccount: boolean,
 ): Promise<void> {
   return audit(tx, {
@@ -598,9 +631,27 @@ function auditPasswordSet(
     action: "staff.invite_password_set",
     entity: "user",
     entityId: input.userId,
-    meta: { inviteId: input.inviteId, existingAccount },
+    meta: { inviteId: input.inviteId, existingAccount, team: input.team },
     ip: input.ip,
   });
+}
+
+/** Which invite table the token belongs to (P2-15: admin invites give a password the same way). */
+export type InviteTeam = "shop" | "admin";
+
+/** Records on the invite that it gave `userId` its password (each table's own definer). */
+async function markCredential(
+  tx: Transaction,
+  team: InviteTeam,
+  tokenHash: string,
+  userId: string,
+): Promise<boolean> {
+  const [mark] = await tx.execute<{ ok: boolean }>(
+    team === "admin"
+      ? sql`SELECT admin_invite_mark_credential(${tokenHash}, ${userId}::uuid) AS ok`
+      : sql`SELECT staff_invite_mark_credential(${tokenHash}, ${userId}::uuid) AS ok`,
+  );
+  return mark?.ok === true;
 }
 
 /**
@@ -617,6 +668,7 @@ export async function createInviteAccount(
     tokenHash: string;
     inviteId: string;
     ip: string;
+    team: InviteTeam;
   },
 ): Promise<boolean> {
   return poolFor(scope).transaction(async (tx) => {
@@ -632,10 +684,9 @@ export async function createInviteAccount(
       accountId: input.userId,
       password: input.passwordHash,
     });
-    const [mark] = await tx.execute<{ ok: boolean }>(
-      sql`SELECT staff_invite_mark_credential(${input.tokenHash}, ${input.userId}::uuid) AS ok`,
-    );
-    if (mark?.ok !== true) throw new Error("createInviteAccount: invite no longer open");
+    if (!(await markCredential(tx, input.team, input.tokenHash, input.userId))) {
+      throw new Error("createInviteAccount: invite no longer open");
+    }
     await auditPasswordSet(tx, scope, input, false);
     return true;
   });
@@ -654,6 +705,7 @@ export async function addInvitePassword(
     tokenHash: string;
     inviteId: string;
     ip: string;
+    team: InviteTeam;
   },
 ): Promise<void> {
   await poolFor(scope).transaction(async (tx) => {
@@ -664,10 +716,9 @@ export async function addInvitePassword(
       password: input.passwordHash,
     });
     await tx.update(users).set({ name: input.name }).where(eq(users.id, input.userId));
-    const [mark] = await tx.execute<{ ok: boolean }>(
-      sql`SELECT staff_invite_mark_credential(${input.tokenHash}, ${input.userId}::uuid) AS ok`,
-    );
-    if (mark?.ok !== true) throw new Error("addInvitePassword: invite no longer open");
+    if (!(await markCredential(tx, input.team, input.tokenHash, input.userId))) {
+      throw new Error("addInvitePassword: invite no longer open");
+    }
     await auditPasswordSet(tx, scope, input, true);
   });
 }

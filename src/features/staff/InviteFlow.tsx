@@ -13,24 +13,37 @@ import { INVITE_PATH } from "@/lib/staff-invite";
 import { useHydrated } from "@/lib/use-hydrated";
 import { acceptInviteAction, holdInviteAction, startInviteAccountAction } from "./invite-actions";
 
-export type InviteFlowState =
-  | { kind: "closed" }
+/** Which team the invite is for (mirrors the server's InviteView; P2-15 adds the admin team). */
+type InviteTeamView =
+  | { team: "shop"; shopName: string; role: "owner" | "staff"; email: string }
   | {
-      kind: "create" | "verify-email" | "enrol" | "sign-in" | "join";
-      shopName: string;
-      role: "owner" | "staff";
-      email: string;
-    }
-  | { kind: "set-password"; name: string; shopName: string; role: "owner" | "staff"; email: string }
-  | {
-      kind: "other-account";
-      signedInAs: string;
-      shopName: string;
-      role: "owner" | "staff";
+      team: "admin";
+      inviteKind: "join" | "reenrol";
+      role: "owner" | "support" | "moderator" | "finance";
       email: string;
     };
 
+export type InviteFlowState =
+  | { kind: "closed" }
+  | ({ kind: "create" | "verify-email" | "enrol" | "sign-in" | "join" } & InviteTeamView)
+  | ({ kind: "set-password"; name: string } & InviteTeamView)
+  | ({ kind: "other-account"; signedInAs: string } & InviteTeamView);
+
 const DONE_PATH = "/staff/sign-in?joined=1&returnTo=%2Fdashboard";
+const ADMIN_DONE_PATH = "/staff/sign-in?joined=1&returnTo=%2Fadmin";
+
+const ADMIN_ROLE_PHRASE = {
+  owner: "an Owner",
+  support: "Support",
+  moderator: "Moderator",
+  finance: "Finance",
+} as const;
+
+/** "Join The Copper Kettle", "Join the admin team", "Finish" (re-enrolment). */
+function joinLabel(view: InviteTeamView): string {
+  if (view.team === "shop") return `Join ${view.shopName}`;
+  return view.inviteKind === "reenrol" ? "Finish" : "Join the admin team";
+}
 const BACK_HERE = encodeURIComponent(INVITE_PATH);
 
 /**
@@ -80,19 +93,36 @@ export function InviteFlow({
     );
   }
 
-  const intro = (
-    <p className="text-body text-ink-2" data-testid="invite-intro">
-      You&apos;re invited to join <span className="text-ink font-semibold">{state.shopName}</span>{" "}
-      as {state.role === "owner" ? "an owner" : "a member of the team"}, with{" "}
-      <span className="text-ink font-semibold [overflow-wrap:anywhere]">{state.email}</span>.
-    </p>
+  const address = (
+    <span className="text-ink font-semibold [overflow-wrap:anywhere]">{state.email}</span>
   );
+  const intro =
+    state.team === "shop" ? (
+      <p className="text-body text-ink-2" data-testid="invite-intro">
+        You&apos;re invited to join <span className="text-ink font-semibold">{state.shopName}</span>{" "}
+        as {state.role === "owner" ? "an owner" : "a member of the team"}, with {address}.
+      </p>
+    ) : state.inviteKind === "reenrol" ? (
+      <p className="text-body text-ink-2" data-testid="invite-intro">
+        Your two-step verification was reset. Set up your authenticator app again for {address}.
+      </p>
+    ) : (
+      <p className="text-body text-ink-2" data-testid="invite-intro">
+        You&apos;re invited to join the{" "}
+        <span className="text-ink font-semibold">Moz Rewards admin team</span> as{" "}
+        {ADMIN_ROLE_PHRASE[state.role]}, with {address}.
+      </p>
+    );
 
   async function join(): Promise<string | null> {
     const res = await acceptInviteAction({});
     if (res.ok) {
+      if (res.data.team === "admin" && res.data.kind === "reenrol") {
+        router.push("/admin");
+        return null;
+      }
       // Joining ended every session (a role change): sign in with the password and the code.
-      router.push(DONE_PATH);
+      router.push(res.data.team === "admin" ? ADMIN_DONE_PATH : DONE_PATH);
       return null;
     }
     if (res.error.code === "REAUTH_REQUIRED") {
@@ -151,7 +181,7 @@ export function InviteFlow({
         </div>
       );
     case "join":
-      return <JoinButton intro={intro} shopName={state.shopName} join={join} />;
+      return <JoinButton intro={intro} label={joinLabel(state)} join={join} />;
     case "other-account":
       return (
         <div className="flex flex-col gap-3" data-testid="invite-other-account">
@@ -171,11 +201,11 @@ export function InviteFlow({
 
 function JoinButton({
   intro,
-  shopName,
+  label,
   join,
 }: {
   intro: React.ReactNode;
-  shopName: string;
+  label: string;
   join: () => Promise<string | null>;
 }): React.JSX.Element {
   const hydrated = useHydrated();
@@ -196,7 +226,7 @@ function JoinButton({
           });
         }}
       >
-        {busy ? "Joining…" : `Join ${shopName}`}
+        {busy ? "Joining…" : label}
       </button>
       {error ? (
         <p role="alert" className="text-danger text-sm">

@@ -73,5 +73,14 @@ export function emailSamples(appUrl: string): { [T in EmailTemplateId]: EmailPro
         JSON.stringify({ waiting: 3, oldestSec: 180 }, null, 2),
       ],
     },
+    "admin-invite": {
+      url: `${appUrl}/staff/invite?token=sample-token`,
+      role: "support",
+      inviterName: "Sam",
+    },
+    "admin-second-factor-reset": { url: `${appUrl}/staff/invite?token=sample-token` },
+    "admin-role-changed": { role: "finance" },
+    "admin-removed": {},
+    "admin-owner-alert": { event: "second_factor_reset" },
   };
 }

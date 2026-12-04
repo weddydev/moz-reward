@@ -1,0 +1,19 @@
+Subject: Set up two-step verification for Moz Rewards again
+
+MOZ REWARDS
+
+
+Your two-step verification was reset
+
+An admin owner reset the two-step verification on your Moz Rewards admin account, and signed you out everywhere. Sign in with your password, then set up your authenticator app again.
+
+Set up two-step verification https://app.moz-rewards.example/staff/invite?token=sample-token
+
+Or copy this link into your browser. It works once and expires in 24 hours:
+https://app.moz-rewards.example/staff/invite?token=sample-token
+
+----------------------------------------
+
+If you didn't expect this, reply to this email straight away and don't use the link.
+
+This is a security notice about your Moz Rewards admin account. Moz Rewards, United Kingdom · app.moz-rewards.example https://app.moz-rewards.example

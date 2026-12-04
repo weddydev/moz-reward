@@ -26,6 +26,7 @@ import {
   sendRecoveryConfirmMail,
   sendRecoveryNoticeMail,
 } from "./account-recovery-job";
+import { sendAdminInviteMail, sendAdminOwnerAlert, sendAdminTeamNotice } from "./admin-team-mail";
 import { switchOffAiHelp } from "./ai-cap-job";
 import { sendApplicationReceived } from "./application-received";
 import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
@@ -122,6 +123,16 @@ export const HANDLERS: Handlers = {
       return sendQueuedInvite(scope, inviteId);
     },
     "application-received": ({ applicationId }) => sendApplicationReceived(applicationId),
+    // P2-15: the admin invite / re-enrolment link (fresh token at send) as the owner who queued it; notices by id.
+    "admin-invite": async ({ inviteId }, _job, { scope }) => {
+      await sendAdminInviteMail(scope, inviteId);
+    },
+    "admin-team-notice": async (payload) => {
+      await sendAdminTeamNotice(payload);
+    },
+    "admin-owner-alert": async (payload) => {
+      await sendAdminOwnerAlert(payload);
+    },
     // P2-09: the activation mail (fresh invite token) and the rejection mail run as the deciding admin.
     "shop-activated": ({ inviteId }, _job, { scope }) => sendShopActivated(scope, inviteId),
     "application-rejected": ({ applicationId }, _job, { scope }) =>

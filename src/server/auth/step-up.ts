@@ -36,6 +36,10 @@ export const STEP_UP_PURPOSES = [
   "credit-note",
   "customer-recovery",
   "customer-erase",
+  "admin-invite",
+  "admin-role",
+  "admin-remove",
+  "admin-2fa-reset",
 ] as const;
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
 
@@ -92,7 +96,19 @@ export type EraseStepUpTarget = {
   customerId: string;
   purpose: "customer-erase";
 };
+/**
+ * P2-15 (plan §1, design check MEDIUM 3): an admin owner's team change, one purpose per action, bound to its target
+ * including the role (`teamTarget` from `src/lib/admin-team.ts`: `invite:<email key>:<role>`, `resend:<invite id>`,
+ * `role:<user id>:<role>`, `remove:<user id>`, `2fa-reset:<user id>`).
+ */
+export type AdminTeamStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  teamTarget: string;
+  purpose: "admin-invite" | "admin-role" | "admin-remove" | "admin-2fa-reset";
+};
 export type StepUpTarget =
+  | AdminTeamStepUpTarget
   | ShopStepUpTarget
   | ActivationStepUpTarget
   | ShopCloseStepUpTarget
@@ -102,15 +118,17 @@ export type StepUpTarget =
 
 /** The one id a grant is bound to (each purpose names its own kind of id, so two kinds never share a key). */
 const targetId = (t: StepUpTarget): string =>
-  "shopId" in t
-    ? t.shopId
-    : "applicationId" in t
-      ? t.applicationId
-      : "recoveryId" in t
-        ? t.recoveryId
-        : "customerId" in t
-          ? t.customerId
-          : t.invoiceId;
+  "teamTarget" in t
+    ? t.teamTarget
+    : "shopId" in t
+      ? t.shopId
+      : "applicationId" in t
+        ? t.applicationId
+        : "recoveryId" in t
+          ? t.recoveryId
+          : "customerId" in t
+            ? t.customerId
+            : t.invoiceId;
 
 const grantKey = (t: StepUpTarget): string =>
   limiterKey(`stepup:${t.sessionId}:${t.userId}:${targetId(t)}:${t.purpose}`);

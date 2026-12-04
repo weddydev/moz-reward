@@ -815,7 +815,7 @@ describe("[P2-04] invitee: expiry, single use, account cases, accept", () => {
       .where(eq(staffInvites.id, inviteId));
     await addSession(u.id);
     const res = await acceptStaffInvite({ token, session: passwordOnly, ip: IP });
-    expect(res).toEqual({ status: "accepted", shopId: shop.id });
+    expect(res).toEqual({ team: "shop", status: "accepted", shopId: shop.id });
     expect(await sessionCount(u.id)).toBe(0); // 0006: joining ends every session
     const [row] = await db().select().from(shopStaff).where(eq(shopStaff.userId, u.id));
     expect(row).toMatchObject({
@@ -877,6 +877,7 @@ describe("[P2-04] invitee: expiry, single use, account cases, accept", () => {
     expect(
       await acceptStaffInvite({ token: dup.token, session: fakeSession(again.user), ip: IP }),
     ).toEqual({
+      team: "shop",
       status: "already_member",
       shopId: shopA.id,
     });
@@ -1011,8 +1012,16 @@ describe("[P2-04] invitee: expiry, single use, account cases, accept", () => {
         .map((g) => ({ entityId: g.entityId, meta: g.meta, hasIp: g.ipHash !== null }))
         .sort((a, b) => Number(a.meta["existingAccount"]) - Number(b.meta["existingAccount"])),
     ).toEqual([
-      { entityId: created?.id, meta: { inviteId, existingAccount: false }, hasIp: true },
-      { entityId: customer.id, meta: { inviteId: c.inviteId, existingAccount: true }, hasIp: true },
+      {
+        entityId: created?.id,
+        meta: { inviteId, existingAccount: false, team: "shop" },
+        hasIp: true,
+      },
+      {
+        entityId: customer.id,
+        meta: { inviteId: c.inviteId, existingAccount: true, team: "shop" },
+        hasIp: true,
+      },
     ]);
     expect(grants.every((g) => g.entity === "user" && g.actorRole === "auth")).toBe(true);
     expect(JSON.stringify(grants)).not.toContain(customer.email);

@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { ADMIN_TEAM_ROLES } from "@/lib/admin-team";
 import { KIT_KINDS } from "@/lib/kit";
 import { REALTIME_EVENTS } from "@/lib/realtime/events";
 import { LOCKOUT_REASONS } from "@/server/emails/lockout-reasons";
@@ -153,6 +154,35 @@ export const JOBS = {
      * it sends). Produced by the inviting owner's request, so it runs under that owner's scope.
      */
     "staff-invite": defineJob(z.object({ inviteId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P2-15: an admin invite (`join`) or the re-enrolment link after a second-factor reset (ids only; the job mints
+     * the token it mails). Produced by the inviting or resetting admin owner, so it runs under that owner's scope.
+     */
+    "admin-invite": defineJob(z.object({ inviteId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P2-15 (design check MEDIUM 9): "your admin role changed" / "you were removed" to that admin (the address is read
+     * at send). Produced by the changing owner.
+     */
+    "admin-team-notice": defineJob(
+      z.discriminatedUnion("notice", [
+        z
+          .object({
+            userId: z.uuid(),
+            notice: z.literal("role-changed"),
+            role: z.enum(ADMIN_TEAM_ROLES),
+          })
+          .strict(),
+        z.object({ userId: z.uuid(), notice: z.literal("removed") }).strict(),
+      ]),
+      { runAs: "tenant" },
+    ),
+    /** P2-15 (MEDIUM 9): every other active admin owner is told an owner was invited or a second factor was reset. */
+    "admin-owner-alert": defineJob(
+      z
+        .object({ event: z.enum(["owner_invited", "second_factor_reset"]), exceptUserId: z.uuid() })
+        .strict(),
+      { runAs: "tenant" },
+    ),
     /** P2-13: a ready DSAR export's mail (the request id only; the job mints the link token when it sends). */
     "data-export-ready": defineJob(z.object({ requestId: z.uuid() }).strict()),
     /**

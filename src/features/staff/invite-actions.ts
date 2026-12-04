@@ -1,12 +1,12 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { isInviteTokenShaped } from "@/lib/staff-invite";
 import { defineAction } from "@/server/actionTemplate";
 import { inviteCookie } from "@/server/auth/invite-cookie";
 import { getSession } from "@/server/auth/session";
 import {
-  acceptStaffInvite,
+  acceptInvite,
   INVITE_MESSAGES,
   INVITEE_SCOPE,
   startInviteAccount,
@@ -64,10 +64,12 @@ export const acceptInviteAction = defineAction({
   authorize: invitee,
   rateLimit: { max: 10, windowSec: 60, failMode: "closed" },
   handler: async (_input, _scope, { ip }) => {
-    const result = await acceptStaffInvite({
+    const result = await acceptInvite({
       token: await heldToken(),
       session: await getSession(),
       ip,
+      // An admin invite is accepted only from inside the admin IP allowlist (C-24, P2-15 L4).
+      headers: await headers(),
     });
     const c = inviteCookie();
     (await cookies()).set(c.name, "", { ...c.options, maxAge: 0 });

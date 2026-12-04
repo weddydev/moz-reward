@@ -1,0 +1,19 @@
+Subject: You're invited to the Moz Rewards admin team
+
+MOZ REWARDS
+
+
+Join the Moz Rewards admin team
+
+Sam invited you to the Moz Rewards admin team as Support. You'll set a password if you don't have one, and turn on two-step verification with an authenticator app.
+
+Accept the invite https://app.moz-rewards.example/staff/invite?token=sample-token
+
+Or copy this link into your browser. It works once and expires in 72 hours:
+https://app.moz-rewards.example/staff/invite?token=sample-token
+
+----------------------------------------
+
+Not expecting this? You can ignore this email. Nobody joins without the link.
+
+An admin owner of Moz Rewards invited this address to the admin team. Moz Rewards, United Kingdom · app.moz-rewards.example https://app.moz-rewards.example

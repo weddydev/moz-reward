@@ -73,7 +73,8 @@ SELECT pg_temp.backup_check('definer-functions',
          -- moz_invite only the staff team definers (P2-04); moz_reward_pause only the C-109 reward restore and
          -- moz_viewas_end only the view-as sign-out cleanup (P2-12); moz_account_block only the admin block and
          -- unblock, moz_data_request only the DSAR download and identity reads, moz_account_recovery only the
-         -- account recovery definers and moz_erasure only the erasure and its pre-check (P2-13).
+         -- account recovery definers and moz_erasure only the erasure and its pre-check (P2-13); moz_admin_team only
+         -- the admin team definers and moz_admin_2fa_reset only the admin second-factor reset (P2-15).
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
            OR (pg_get_userbyid(proowner) = 'moz_partitions'
                AND proname IN ('ensure_notifications_partitions', 'drop_expired_notifications_partitions',
@@ -97,7 +98,12 @@ SELECT pg_temp.backup_check('definer-functions',
                                'account_recovery_approve', 'account_recovery_cancel',
                                'account_recovery_complete'))
            OR (pg_get_userbyid(proowner) = 'moz_erasure'
-               AND proname IN ('customer_erase', 'customer_erasure_blocker')))) = 0,
+               AND proname IN ('customer_erase', 'customer_erasure_blocker'))
+           OR (pg_get_userbyid(proowner) = 'moz_admin_team'
+               AND proname IN ('admin_email_is_active_admin', 'admin_lock_other_owners', 'admin_members_cascading',
+                               'admin_invite_preview', 'admin_invite_mark_credential', 'admin_invite_mark_enrolled',
+                               'admin_invite_accept', 'admin_team', 'admin_team_has_email'))
+           OR (pg_get_userbyid(proowner) = 'moz_admin_2fa_reset' AND proname = 'admin_reset_second_factor'))) = 0,
          count(*) || ' SECURITY DEFINER functions, owners: ' || string_agg(DISTINCT pg_get_userbyid(proowner), ', '))
   FROM pg_proc
  WHERE pronamespace = 'public'::regnamespace AND prosecdef;

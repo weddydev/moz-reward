@@ -93,6 +93,18 @@ SELECT 'CREATE ROLE moz_erasure' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE ro
 ALTER ROLE moz_erasure WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_erasure TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the admin team definers (drizzle/0081, P2-15): the team list, the admin invitee side (preview, credential
+-- and enrolment marks, accept) and the last-owner lock. NOLOGIN; invite columns, admin_members and identity reads.
+SELECT 'CREATE ROLE moz_admin_team' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_admin_team') \gexec
+ALTER ROLE moz_admin_team WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_admin_team TO moz_owner WITH ADMIN OPTION;
+
+-- Owner of the admin second-factor reset (drizzle/0081, P2-15): an admin owner resets another admin's TOTP,
+-- passkeys, trust-device records and sessions, and adds the re-enrolment invite. NOLOGIN; EXECUTE moz_app only.
+SELECT 'CREATE ROLE moz_admin_2fa_reset' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_admin_2fa_reset') \gexec
+ALTER ROLE moz_admin_2fa_reset WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_admin_2fa_reset TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)
