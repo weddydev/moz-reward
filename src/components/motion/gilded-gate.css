@@ -337,6 +337,10 @@
    cover on screen; when the gate ends (or is skipped) it is simply there, where the clone landed. The rising
    content stays above the clone (the logo overlaps the cover's foot) and lets taps through to the gate, which
    skips it: nothing under the gate can be pressed by accident. */
+/* The hidden page's orbiting buttons hold still: that loop runs on the main thread every frame (KI-48, P3-01). */
+:root:has(.gilded-gate[data-state="play"]) [data-gate-rise] .m-btn-orbit {
+  animation: none;
+}
 :root:has(.gilded-gate[data-state="play"][data-morph]) [data-gate-cover] {
   opacity: 0;
 }
