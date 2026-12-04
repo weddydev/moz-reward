@@ -76,9 +76,8 @@ one `ai.cap_reached` alert. The latch lasts until midnight, so a flag turned bac
   and is refused outside local/test; tests always use the fake. The fake writes its text from its input `[5]`.
 - Gemini by plain `fetch` `[9]`: fixed host, `redirect: "error"`, 8 s abort, response ≤ 64 KB, key in the
   `x-goog-api-key` header, no user, shop or request id. Errors carry a status code only, as in the email client.
-- Model and price are constants in code `[3]`; `AI_MODEL` and `AI_PROVIDER` leave `.env.example`. Candidate:
-  `gemini-3.1-flash-lite`, $0.25 in and $1.50 out per million tokens (Google's price page, 5 Dec). Step D confirms the
-  price, the thinking setting and the request fields in Google's reference before pinning them.
+- Model and price are constants in code `[3]`; `AI_MODEL` and `AI_PROVIDER` leave `.env.example`. Pinned in step D:
+  `gemini-3.5-flash-lite`, $0.30 in and $2.50 out per million tokens, thinking included (DECISIONS 5 Dec).
 - Output ≤ 512 tokens including thinking, thinking at its lowest setting, no tools, no retries. Safety thresholds are set
   explicitly to the same lenient level for every category and rating `[5]`.
 - A full call costs at most about 0.2p, so £2 covers about 1,100 calls a day.

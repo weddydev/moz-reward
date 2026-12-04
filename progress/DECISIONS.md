@@ -1837,3 +1837,8 @@ Consequence / revisit when: H-60 is decided; P4 builds the 18+ confirm step; the
 Decision: (1) The worker switches `ai_review_help` off once for each UK day the cap was reached; a replayed job does nothing, so it can't undo an owner who turned the flag back on. (2) A cap of 0 counts as reached on the first call, so raising it takes effect the next day.
 Why: the outbox delivers at least once, and the plan (§3) keeps calls refused until midnight whatever the settings say.
 Consequence / revisit when: the owner card (step F) must say that a change made after the cap was reached works from midnight.
+
+## 2026-12-05 — P3-02 AI provider: gemini-3.5-flash-lite through generateContent
+Decision: (1) The model is `gemini-3.5-flash-lite`, $0.30 in and $2.50 out per million tokens, thinking included (aistudio.google.com/docs/pricing, read 5 Dec 2026). The plan's candidate, `gemini-3.1-flash-lite`, shuts down on 7 May 2027 (docs/deprecations). (2) We call `generateContent`, which Google now labels legacy, because its successor stores every request unless told not to. (3) Temperature isn't set: Google has dropped it for newer models. (4) In a note, capitalised words in mid-sentence are treated as names, except weekdays and words all in capitals, so "AWFUL" stays.
+Why: plan §6 asked for the model, price and request fields to be confirmed before pinning; COMPLIANCE §1 (no criticism lost).
+Consequence / revisit when: Google announces a shutdown date for the model or for `generateContent`; the live smoke runs (after H-60 and H-09).
