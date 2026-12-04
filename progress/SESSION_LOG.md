@@ -1741,3 +1741,8 @@ Left off: step D UI (plan §4).
 - E2E `admin-customers.spec` on desktop1440, pixel7, webkit, iphone14 PASS; screenshots 320/390/1440 inspected.
 - CI 47305567487 on `699696f` queued: NOT VERIFIED. Next: step G2 (recovery, data requests, erase, requests page).
 
+## 2026-12-04 (15:05 IST) — lane A — P3-06 step D (consent gate, private offers, reminders)
+- `wip/P3-06` `6c8540b6`: `notifyMarketing()`, private offer send/deliver/Accept/Skip, `offer-reminders` sweep; plan §5 "As built (step D)".
+- `pnpm check` PASS (unit 3147); full `test:int` 4220/4221, the one failure fixed and its file re-run (45/45 with `private-offers.test.ts`); authz rows PASS.
+- CI 47303816906 on step C green; CI 47307380035 on `6c8540b6`: NOT VERIFIED.
+- Next: step E (screens; plan §7).
