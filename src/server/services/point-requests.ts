@@ -28,7 +28,12 @@ export const NO_PROGRAMME_YET =
 export const KEY_IN_USE = "That request couldn't be sent. Please try again.";
 
 /** Shop states that take requests: expiring and grace behave as active, restricted still takes them (§15). */
-const TAKES_REQUESTS = new Set(["active", "expiring", "grace", "restricted"]);
+export const TAKES_REQUESTS: ReadonlySet<string> = new Set([
+  "active",
+  "expiring",
+  "grace",
+  "restricted",
+]);
 
 export type RequestPointsResult = {
   requestId: string;

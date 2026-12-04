@@ -46,7 +46,7 @@ type Live = Extract<ShopLandingData, { kind: "live" }>;
  * and the member's own settings (mute, leave) on the right. A non-member (never joined, or left) sees the
  * join CTA in place of the member sections. Request points or the pending request sits under the mini vault, as
  * in the reference (P1-11). Recent receipts lists the member's last receipts here (P1-12; the PDF download
- * arrives with the receipt job). The member card with the live member QR (P1-14). The offers carousel hides when the shop has none (P3-05). Slot filled by a later task: rate row (P3-01).
+ * arrives with the receipt job). The member card with the live member QR (P1-14). The offers carousel hides when the shop has none (P3-05). "Rate your visit" (P3-01) shows while the shop is live.
  * Server component; the pour and the settings are the only client parts.
  */
 export function MemberShopPage({
@@ -61,6 +61,7 @@ export function MemberShopPage({
   request = null,
   receipts = [],
   offers = null,
+  rate = null,
 }: {
   shop: { shopId: string; name: string; logoUrl: string | null; muted: boolean };
   /** The shop's public profile (cached landing data); null while the shop is suspended or closed. */
@@ -84,6 +85,8 @@ export function MemberShopPage({
   receipts?: readonly ReceiptRow[];
   /** P3-05 (C-74): the shop's running offers; null when it has none. */
   offers?: React.ReactNode;
+  /** P3-01: the "Rate your visit" row; null for a non-member or a shop that is away. */
+  rate?: React.ReactNode;
 }): React.JSX.Element {
   const today = londonDate(now);
   const status = details ? statusLabel(openStatus(details, now), today) : null;
@@ -215,7 +218,12 @@ export function MemberShopPage({
                         data-testid="shop-receipt"
                       >
                         <span className="flex min-w-0 flex-col">
-                          <ReceiptOpen title={r.title} receipt={r.receipt} pdfHref={r.pdfHref} />
+                          <ReceiptOpen
+                            title={r.title}
+                            receipt={r.receipt}
+                            pdfHref={r.pdfHref}
+                            rateId={rate ? r.id : null}
+                          />
                           <span className="text-caption text-ink-2">{r.when}</span>
                           {r.items ? (
                             <span className="text-caption text-ink-2 truncate">{r.items}</span>
@@ -255,6 +263,7 @@ export function MemberShopPage({
         </div>
 
         <div className="flex flex-col gap-6">
+          {rate}
           {details ? <DetailsCard details={details} today={today} /> : null}
           {member ? (
             <Card className="flex flex-col gap-4 p-5" data-testid="shop-settings">

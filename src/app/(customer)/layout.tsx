@@ -1,6 +1,7 @@
 import { PortalShell } from "@/features/portal/PortalShell";
 import { navFor } from "@/features/portal/routes";
 import { CustomerRealtime } from "@/features/realtime/CustomerRealtime";
+import { FeedbackSender } from "@/features/reviews/FeedbackSender";
 import { QueuedRequestSender } from "@/features/shop/RequestPoints";
 import { gatePortalLayout } from "@/server/portal/gate";
 import { shellChrome } from "@/server/portal/shell";
@@ -23,6 +24,7 @@ export default async function CustomerLayout({
       {gate.principal ? <CustomerRealtime /> : null}
       {/* P1-11: sends "Request points" taps queued while offline, with their keys, once back online. */}
       {gate.principal ? <QueuedRequestSender userId={gate.principal.userId} /> : null}
+      {gate.principal ? <FeedbackSender userId={gate.principal.userId} /> : null}
       <PortalShell nav={navFor("customer", gate.role ?? null)} chrome={chrome}>
         {children}
       </PortalShell>

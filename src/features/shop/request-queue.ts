@@ -1,3 +1,5 @@
+import { writeFeedbackQueue } from "@/features/reviews/feedback-queue";
+
 /**
  * The offline queue for "Request points" (P1-11, PRODUCT §19 "No signal at counter: request queued and
  * retried"). A tap that can't reach the server is kept on this device with its idempotency key and retried
@@ -113,9 +115,10 @@ export function keepOwnQueue(storage: QueueStorage | null, userId: string, now: 
   if (JSON.stringify(own) !== raw) writeQueue(storage, own);
 }
 
-/** Empties the queue on this device (sign-out). */
+/** Empties this device's queues, saved feedback too (sign-out). */
 export function clearQueue(storage: QueueStorage | null): void {
   writeQueue(storage, []);
+  writeFeedbackQueue(storage, []);
 }
 
 /** `userId`'s queued tap for `shopId`, if any. */

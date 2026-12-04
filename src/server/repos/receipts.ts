@@ -1,6 +1,7 @@
 import "server-only";
 import { and, desc, eq, isNull, or } from "drizzle-orm";
 import type { CustomerScope, ShopScope, SystemScope, TenantScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
 import { memberships, type ReceiptData, receipts } from "@/server/db/schema";
 import { inShop, ownedBy, poolFor, withScope } from "./_base";
 
@@ -37,6 +38,33 @@ export async function readOwnReceipts(
       .orderBy(desc(receipts.createdAt), desc(receipts.number))
       .limit(limit),
   );
+}
+
+/** Is this receipt the caller's own, from this membership? */
+export async function isOwnReceipt(
+  scope: CustomerScope,
+  ids: { receiptId: string; membershipId: string },
+  tx: Transaction,
+): Promise<boolean> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({ id: receipts.id })
+        .from(receipts)
+        .innerJoin(memberships, eq(memberships.id, receipts.membershipId))
+        .where(
+          ownedBy(
+            memberships.userId,
+            scope,
+            eq(receipts.id, ids.receiptId),
+            eq(receipts.membershipId, ids.membershipId),
+          ),
+        )
+        .limit(1),
+    tx,
+  );
+  return rows.length === 1;
 }
 
 /** A receipt as the PDF job and the download routes see it. `data` is checked before use (jsonb). */

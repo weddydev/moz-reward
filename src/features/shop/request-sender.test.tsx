@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QUEUE_RETRY_MS } from "@/lib/use-queue-sender";
 import { QUEUE_KEY, readQueue } from "./request-queue";
 
 const action = vi.hoisted(() => vi.fn());
@@ -47,7 +48,7 @@ afterEach(() => {
 
 describe("[P1-11] the saved request is sent once the phone is back online (human, 27 Nov: stuck on 'offline')", () => {
   it("[P1-11] the first send after `online` fails (the line isn't really back yet): it retries by itself", async () => {
-    const { QueuedRequestSender, REQUEST_RETRY_MS } = await import("./RequestPoints");
+    const { QueuedRequestSender } = await import("./RequestPoints");
     online = false;
     queueOne();
     render(<QueuedRequestSender userId={USER} />);
@@ -62,7 +63,7 @@ describe("[P1-11] the saved request is sent once the phone is back online (human
     expect(action).toHaveBeenCalledTimes(1);
     expect(left(), "kept after a failed send").toBe(1);
     await act(async () => {
-      vi.advanceTimersByTime(REQUEST_RETRY_MS[0]);
+      vi.advanceTimersByTime(QUEUE_RETRY_MS[0]);
     });
     await settle();
     expect(action).toHaveBeenCalledTimes(2);
@@ -88,12 +89,12 @@ describe("[P1-11] the saved request is sent once the phone is back online (human
   });
 
   it("[P1-11] still offline: no send and no retry timer until the phone is back", async () => {
-    const { QueuedRequestSender, REQUEST_RETRY_MS } = await import("./RequestPoints");
+    const { QueuedRequestSender } = await import("./RequestPoints");
     online = false;
     queueOne();
     render(<QueuedRequestSender userId={USER} />);
     await act(async () => {
-      vi.advanceTimersByTime(REQUEST_RETRY_MS.at(-1) ?? 0);
+      vi.advanceTimersByTime(QUEUE_RETRY_MS.at(-1) ?? 0);
     });
     await settle();
     expect(action).not.toHaveBeenCalled();

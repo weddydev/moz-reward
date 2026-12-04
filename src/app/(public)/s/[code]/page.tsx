@@ -171,6 +171,11 @@ export default async function ShopLandingPage({
       member={visitor.kind === "member"}
       now={now}
       offer={offer ? <TodaysOffer offer={offer} /> : null}
+      rateHref={
+        visitor.kind === "signed-out"
+          ? `/sign-in?returnTo=${encodeURIComponent(`${shopPage}?rate=1`)}`
+          : `${shopPage}?rate=1`
+      }
     />
   );
   if (!gate) return page;

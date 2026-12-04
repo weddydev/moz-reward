@@ -97,6 +97,7 @@ export async function lockPrivateOffers(
 
 /**
  * The next page (by membership id) of consenting members in the target: each under the cap gets the offer once.
+ * A recipient who left feedback here in the last 14 days is flagged for moderation (COMPLIANCE §1).
  * `last` is the page's last membership (null when the page wasn't full).
  */
 export async function insertPrivateRecipients(
@@ -127,6 +128,11 @@ export async function insertPrivateRecipients(
                    WHERE o.membership_id = p.id AND o.created_at > ${at} - interval '7 days') < ${PRIVATE_OFFER_CAP}
           ON CONFLICT DO NOTHING
           RETURNING membership_id
+        ), flagged AS (
+          INSERT INTO private_offer_flags (offer_id, membership_id, shop_id, created_at)
+          SELECT ${d.offerId}::uuid, s.membership_id, ${d.shopId}::uuid, ${at} FROM sent s
+           WHERE EXISTS (SELECT 1 FROM feedback f WHERE f.membership_id = s.membership_id
+                           AND f.created_at >= ${at} - interval '14 days')
         )
         SELECT p.id, p.user_id, s.membership_id IS NOT NULL AS sent
           FROM page p LEFT JOIN sent s ON s.membership_id = p.id ORDER BY p.id`),

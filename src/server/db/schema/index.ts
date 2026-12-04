@@ -20,3 +20,4 @@ export * from "./offers";
 export * from "./offers-feed";
 export * from "./offer-claims";
 export * from "./customer-admin";
+export * from "./feedback";

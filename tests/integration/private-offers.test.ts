@@ -1,15 +1,18 @@
 import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { ShopId } from "@/lib/brand";
+import { newId } from "@/lib/id";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
 import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
+  feedback,
   memberships,
   notifications,
   offerClaims,
   offers,
   outbox,
+  privateOfferFlags,
   privateOffers,
   privateOfferTargets,
   savedOffers,
@@ -256,13 +259,41 @@ describe("[P3-06] delivering a private offer (marketing consent)", () => {
     expect(await notices(m.userId)).toEqual([]);
   });
 
-  it("[P3-06] no feedback table yet: when P3-01 adds it, the send must flag recent feedback", async () => {
-    // COMPLIANCE §1, plan §6: a private offer within 14 days of feedback raises a moderation flag. Build it in
-    // deliverPrivateOffer's recipients, then replace this test.
-    const [row] = await db().execute<{ t: string | null }>(
-      sql`SELECT to_regclass('public.feedback')::text AS t`,
-    );
-    expect(row?.t).toBeNull();
+  it("[P3-01] flags each recipient who left feedback here in the last 14 days; the offer still sends", async () => {
+    const [shop, other] = await Promise.all([
+      makeShop({ status: "active" }),
+      makeShop({ status: "active" }),
+    ]);
+    const owner = await team(shop.id);
+    const now = new Date();
+    const [recent, old, none] = await Promise.all([
+      member(shop.id),
+      member(shop.id),
+      member(shop.id),
+    ]);
+    const elsewhere = await makeMembership(none.userId, other.id);
+    const gave = (shopId: string, membershipId: string, days: number) => ({
+      shopId,
+      membershipId,
+      stars: 3,
+      idempotencyKey: newId(),
+      createdAt: new Date(now.getTime() - days * DAY),
+    });
+    await db()
+      .insert(feedback)
+      .values([
+        gave(shop.id, recent.membershipId, 13),
+        gave(shop.id, recent.membershipId, 2),
+        gave(shop.id, old.membershipId, 15),
+        gave(other.id, elsewhere.id, 1),
+      ]);
+    const { offerId } = await send(owner, offerInput({ segment: "new" }));
+    expect(await received(offerId)).toHaveLength(3);
+    const flags = await db()
+      .select()
+      .from(privateOfferFlags)
+      .where(eq(privateOfferFlags.offerId, offerId));
+    expect(flags.map((f) => f.membershipId)).toEqual([recent.membershipId]);
   });
 });
 
