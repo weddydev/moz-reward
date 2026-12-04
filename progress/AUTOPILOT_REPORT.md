@@ -53,31 +53,17 @@ Main CI on the P3-04 merge is still running.
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-04 · started 20:03 (3 Dec) · ended 06:35 (soft stop)
+Run: 2026-12-04 · started 10:28 UTC · ended <running>
 ### Summary
-P2-13 steps C (DSAR export), D (account recovery), E (erasure), the B–D security review fixes, F (retention purge) and F2 (audit_logs partitioned by month) are built on `wip/P2-13`, rebased onto main `497b1b1` with migrations renumbered 0067–0073; pushed HEAD `89b4216`.
-Nothing landed on main yet. CI 47282175339 on `89b4216` was still running at the stop (NOT VERIFIED); the previous run on `5d39063` was green.
-Next: step G UI (plan §8), H FOLLOWUPS, gate:task, security review of E–H, land.
+P2-13 steps G3a (emailed-link pages, Me notices) and G3b (two-admin recovery E2E) pushed on `wip/P2-13`; H1 running. Nothing landed yet.
 ### Done
-- P2-13 step C DSAR export — on `wip/P2-13` `782f6d4` (not on main yet)
-- P2-13 step D account recovery (server) — `a2ec618`
-- P2-13 step E erasure (server) — `0fbd611`
-- P2-13 security review fixes, steps B–D (0 BLOCK/HIGH; MEDIUMs + LOWs 4/5/7) — `1f26146`
-- P2-13 step F retention purge — `6c33afd`
-- Rebase onto main `497b1b1` + migration renumber `6c9a434` + DSAR coverage fix `5d39063`; CI 47275241883 green (attempt 2; 47272258440 on `f87ff19` green)
-- P2-13 step F2 audit_logs partitioned by month (migration 0073, `moz_partitions` definers, 2-year drop, release-check step 7) — `89b4216`; CI 47282175339 running at stop
+- P2-13 step G3a — on `wip/P2-13` `78b3272`, CI 47321267764 green
+- P2-13 step G3b — `f05597f`, CI 47326235476 running
 ### Parked (needs you)
 - none
 ### Decisions to review
-- Plan defaults: DSAR withholds open fraud flags; blocked customers can't sign in or be looked up; erasure keeps approved applications, invoices, consents; inactive accounts flagged for admin review, never auto-erased; `fflate` added; only customers recoverable — instead of silent PRODUCT defaults — undo: amend the plan (DECISIONS 2026-12-03 "P2-13 plan: defaults for customer tools, DSAR and erasure")
-- DSAR: self-service export limited to 3 in 30 days; 5 downloads / 7 days shared by link and account; `audit_logs` excluded from the export (solicitor to confirm, H-23) — undo: change `SELF_EXPORTS_PER_30_DAYS` / `DSAR_EXCLUDED` (DECISIONS 2026-12-03 "P2-13 step C: DSAR export details")
-- DSAR: `offers` (and `nfc_tag_batches`) excluded as shop/admin content, so a staff user's export doesn't list offers they created (their `shop_staff` rows are exported) — instead of exporting `offers.created_by` rows — undo: move `offers` to `DSAR_SOURCES` (commit `5d39063`)
-- Recovery: "last shop visited" = latest earn/redeem; unconfirmed new address cancelled after 72 h; old address kept only until the "email changed" notice is sent (≤ 7 days) — undo: recovery service rules (DECISIONS 2026-12-03 "P2-13 step D: account recovery details")
-- Erasure: one worker-only definer `customer_erase`; ledger/memberships/receipts/consents/audit kept as ids; refused for a shop's only active owner (C-122); C-57 asks for the profile again — undo: `customer_erase` (DECISIONS 2026-12-03 "P2-13 step E: erasure details")
-- Review fixes: an unsent old-address notice fails the recovery (`notice_unsent`) rather than waiting forever; approvals refuse blocked/erased members instead of cancelling their requests at block time — undo: recovery job / `shop_member_account_open` check (DECISIONS 2026-12-03 "P2-13 security review fixes (steps B–D)")
-- Retention: one audit row per run (not per category); slow alarm on the first 10-minute budget hit (plan said twice); inactivity columns on `users` (not `customer_profiles`); notifications live 12–13 months (whole months) — undo: `src/lib/retention.ts` / 0072 (DECISIONS 2026-12-04 "P2-13 step F: retention purge")
-- Audit partitions: one combined `health.partitions` alert naming every table under 2 months ahead (`detail.monthsAhead`), instead of a separate alert per table; audit months dropped at 2 years before P5-07's export watermark exists (C-300) — undo: `src/server/ops/health-rules.ts` / 0073 (DECISIONS 2026-12-04 "P2-13 step F2: audit_logs partitioned by month")
+- One shared fragment-reading form for the three emailed-link pages; Me reads its notices from the customer's own rows (not the inbox, P3-07); no "ask for a copy of my data" button on Me yet (P5-01) — undo: DECISIONS 2026-12-04 "P2-13 step G3a"
 ### Questions
-- Delete leftover branch wip/P2-13-f2? Approved 4 Dec; now human task H-80 (Claude's delete was declined at the permission prompt).
+- Delete leftover branch wip/P2-13-f2? Approved 4 Dec; human task H-80.
 ### Awaiting sign-off
 - none
