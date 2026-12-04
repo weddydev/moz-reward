@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineNotificationType, NOTIFICATION_TYPES } from "./types";
+import { defineNotificationType, MARKETING_TYPES, NOTIFICATION_TYPES } from "./types";
 
 describe("[P1-10] notification types", () => {
   it("every P1 type is transactional and in-app only (no email outside the budget list)", () => {
     for (const [name, def] of Object.entries(NOTIFICATION_TYPES)) {
       // The types with email (P2-11 plan_reminder, P2-12 shop_status_changed) are checked below.
       if (name === "plan_reminder" || name === "shop_status_changed") continue;
+      if ((MARKETING_TYPES as readonly string[]).includes(name)) continue;
       expect({ name, category: def.category, email: def.email }).toEqual({
         name,
         category: "transactional",
@@ -58,10 +59,19 @@ describe("[P1-10] notification types", () => {
     ).toBe(false);
   });
 
-  it("refuses marketing until the consent gate exists (P3-07)", () => {
-    expect(() => defineNotificationType({ category: "marketing", payload: z.object({}) })).toThrow(
-      /consent/,
+  it("[P3-06] marketing types are exactly MARKETING_TYPES, and none can have an email", () => {
+    const marketing = Object.entries(NOTIFICATION_TYPES).filter(
+      ([, d]) => d.category === "marketing",
     );
+    expect(marketing.map(([name]) => name).sort()).toEqual([...MARKETING_TYPES].sort());
+    expect(marketing.every(([, d]) => d.email === null)).toBe(true);
+    expect(() =>
+      defineNotificationType({
+        category: "marketing",
+        email: { template: "plan-reminder", audience: "shop_owners" },
+        payload: z.object({}),
+      }),
+    ).toThrow(/never emailed/);
   });
 
   it("payloads are strict: names, emails or amounts are refused", () => {

@@ -25,6 +25,7 @@ import {
   teamMembership,
   voidOwnClaimCode,
 } from "@/server/repos/offer-claims";
+import { decideOwnPrivateOffer } from "@/server/repos/private-offers";
 import {
   claimCodeHash,
   generateRedeemCode,
@@ -49,6 +50,7 @@ export const CLAIM_MESSAGES = {
   allClaimed: "All claimed. This offer has run out.",
   notForYou: "This offer isn't available to you.",
   tooManyCodes: "You have 10 claimed offers ready at this shop. Use one before claiming another.",
+  skipped: "You skipped this offer.",
   claimMissing: "We couldn't find that claim.",
   alreadyConfirmed: "Already confirmed.",
   notRecognised: "Code not recognised. Check the member ID and code with the customer.",
@@ -130,7 +132,7 @@ async function issueCode(
   };
 }
 
-/** Claims an offer for the caller's own membership and returns its first code. */
+/** Claims an offer for the caller's own membership and returns its first code. Claiming a private offer accepts it. */
 export async function claimOffer(
   scope: CustomerScope,
   offerId: string,
@@ -143,6 +145,11 @@ export async function claimOffer(
   const membershipId = await lockOwnCurrentMembership(scope, offer.shopId, tx);
   if (!membershipId) throw new AppError("FORBIDDEN", CLAIM_MESSAGES.joinFirst(offer.shopName));
   assertOpen(offer, now);
+  if (offer.audience === "private") {
+    const before = await decideOwnPrivateOffer(scope, { offerId, membershipId }, "accepted", tx);
+    if (!before) throw new AppError("NOT_FOUND", CLAIM_MESSAGES.gone);
+    if (before === "skipped") throw new AppError("CONFLICT", CLAIM_MESSAGES.skipped);
+  }
   try {
     const row = { offerId: offer.id, shopId: offer.shopId, membershipId };
     const claim = { ...row, id: await insertOwnClaim(scope, row, tx) };

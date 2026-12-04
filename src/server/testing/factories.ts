@@ -18,6 +18,7 @@ import {
   customerProfiles,
   featureFlags,
   loyaltyPrograms,
+  marketingConsents,
   memberships,
   offers,
   opsSnapshot,
@@ -240,12 +241,26 @@ export async function makeMembership(
   shopId: string,
   over: Partial<typeof memberships.$inferInsert> = {},
 ): Promise<typeof memberships.$inferSelect> {
-  const [row] = await db()
-    .insert(memberships)
-    .values({ userId, shopId, ...over })
-    .returning();
-  if (!row) throw new Error("makeMembership: no row");
-  return row;
+  return db().transaction(async (tx) => {
+    const [row] = await tx
+      .insert(memberships)
+      .values({ userId, shopId, ...over })
+      .returning();
+    if (!row) throw new Error("makeMembership: no row");
+    // A yes or no needs its consent record in the same transaction (0020).
+    if (row.marketingOptIn !== null) {
+      await tx.insert(marketingConsents).values({
+        membershipId: row.id,
+        userId,
+        shopId,
+        optedIn: row.marketingOptIn,
+        source: "join",
+        wordingVersion: "test",
+        wordingHash: "0".repeat(64),
+      });
+    }
+    return row;
+  });
 }
 
 export async function makeFeatureFlag(

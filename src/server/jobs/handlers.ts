@@ -10,9 +10,11 @@ import { recordHeartbeat, touchHeartbeat } from "@/server/repos/jobs";
 import { ensureNotificationPartitions } from "@/server/repos/notifications";
 import { auditAs } from "@/server/services/audit";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
+import { remindSavedOffers } from "@/server/services/offer-reminders-job";
 import { runPlanStates } from "@/server/services/plan-states-job";
 import { expirePointRequests, remindPointRequests } from "@/server/services/point-request-jobs";
 import { runPointsExpiry } from "@/server/services/points-expiry-job";
+import { deliverPrivateOffer } from "@/server/services/private-offers";
 import { sendQueuedInvite } from "@/server/services/staff-invite-mail";
 import { runTopSpendersRefresh } from "@/server/services/top-spenders-job";
 import { sendApplicationReceived } from "./application-received";
@@ -86,6 +88,11 @@ export const HANDLERS: Handlers = {
     "loyalty-change-notice": (payload, _job, { scope }) => sendLoyaltyChangeNotices(payload, scope),
     "shop-closing": async (payload, _job, { scope }) =>
       (await import("@/server/notifications/shop-closing")).sendShopClosingNotices(payload, scope),
+    "private-offer": ({ offerId }, _job, { scope }) => {
+      // The shop comes from the sender's scope; the job acts only on that shop's stored target.
+      if (scope.kind !== "shop") throw new Error("private-offer: not a shop team's send");
+      return deliverPrivateOffer(JOBS_SCOPE, { offerId, shopId: scope.shopId });
+    },
   },
   email: {
     // P2-11 (C-89): the template, and the recipient's link to the shop re-checked before any address is read.
@@ -137,6 +144,7 @@ export const HANDLERS: Handlers = {
     "outbox-sweep": () => sweepOutbox(),
     "partitions-ensure": () => ensureNotificationPartitions(JOBS_SCOPE, PARTITION_MONTHS_AHEAD),
     "requests-expire": () => timedSweep("requests-expire", () => expirePointRequests(JOBS_SCOPE)),
+    "offer-reminders": () => timedSweep("offer-reminders", () => remindSavedOffers(JOBS_SCOPE)),
     "requests-remind": () => timedSweep("requests-remind", () => remindPointRequests(JOBS_SCOPE)),
     "points-expiry": () => timedSweep("points-expiry", () => runPointsExpiry(JOBS_SCOPE)),
     "integrity-check": () => timedSweep("integrity-check", () => runIntegrityCheck(JOBS_SCOPE)),

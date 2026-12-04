@@ -10,8 +10,15 @@ import {
   updateOffer,
 } from "@/server/services/offers";
 import { bumpOffersFeed } from "@/server/services/offers-feed-cache";
+import { PRIVATE_OFFER_MESSAGES, sendPrivateOffer } from "@/server/services/private-offers";
 import { renderBannerUpload } from "@/server/services/uploads";
-import { createOfferInput, offerIdInput, renderBannerInput, updateOfferInput } from "./input";
+import {
+  createOfferInput,
+  offerIdInput,
+  privateOfferInput,
+  renderBannerInput,
+  updateOfferInput,
+} from "./input";
 
 /**
  * The offer actions (P3-04, PRODUCT §2, §8). The shop's team passes `requireShopRole`; the service then lets
@@ -98,4 +105,20 @@ export const renderBannerAction = defineAction({
   rateLimit: { max: 30, windowSec: 600, failMode: "closed" },
   transaction: true,
   handler: ({ spec }, scope, { tx }) => renderBannerUpload(scope, spec, need(tx)),
+});
+
+/**
+ * P3-06: a private offer to one member or a segment. The answer never says who received it (that would reveal consent,
+ * mute and 18+ state).
+ */
+export const sendPrivateOfferAction = defineAction({
+  name: "offers.send-private",
+  input: privateOfferInput,
+  authorize: team,
+  rateLimit: { max: 30, windowSec: 600, failMode: "closed" },
+  transaction: true,
+  handler: async ({ shopId: _shop, ...input }, scope, { tx, ip }) => {
+    await sendPrivateOffer(scope, { ...input, ip }, need(tx));
+    return { message: PRIVATE_OFFER_MESSAGES.sent };
+  },
 });

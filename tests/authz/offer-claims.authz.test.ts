@@ -5,7 +5,9 @@ import {
   claimOfferAction,
   confirmClaimAction,
   showClaimCodeAction,
+  skipPrivateOfferAction,
 } from "@/features/offer-claims/actions";
+import { sendPrivateOfferAction } from "@/features/offers/actions";
 import { newId } from "@/lib/id";
 import { runAsPrincipal } from "@/server/authz/principal";
 import { mintCustomerScope } from "@/server/authz/scope";
@@ -50,6 +52,27 @@ authzMatrix("showClaimCodeAction", {
   allow: SIGNED_IN,
   allowCodes: ["NOT_FOUND"],
   run: () => showClaimCodeAction({ claimId: newId() }),
+});
+
+authzMatrix("skipPrivateOfferAction", {
+  allow: SIGNED_IN,
+  allowCodes: ["NOT_FOUND"],
+  run: () => skipPrivateOfferAction({ offerId: newId() }),
+});
+
+/** Staff without "Can manage offers" are refused by the service (tested in private-offers.test.ts). */
+authzMatrix("sendPrivateOfferAction", {
+  allow: ["owner_own_shop"],
+  run: (w) =>
+    sendPrivateOfferAction({
+      shopId: w.shopA.id,
+      title: "A coffee on us",
+      description: "Any hot drink.",
+      terms: "",
+      endsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+      ageRestricted: false,
+      target: { segment: "new" },
+    }),
 });
 
 authzMatrix("confirmClaimAction", {

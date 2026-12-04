@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, type SQL, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
 import type { ReminderDays } from "@/lib/plan-state";
 import type { ShopScope, SystemScope } from "@/server/authz/scope";
@@ -192,8 +192,22 @@ export type ShopPlanGate = {
  * The caller's own shop's stored status, closing time and plan (P2-10 `assertPlanAllows` and the owner's banner),
  * under the team's RLS (`plans_team_read`). Null when the shop isn't visible to the scope.
  */
-export async function readShopPlanGate(
-  scope: ShopScope,
+export function readShopPlanGate(scope: ShopScope, tx?: Transaction): Promise<ShopPlanGate | null> {
+  return planGateWhere(scope, inShop(shops.id, scope), tx);
+}
+
+/** The same for one shop a job acts on (P3-06 marketing gate). */
+export function shopPlanGate(
+  scope: SystemScope,
+  tx: Transaction,
+  shopId: string,
+): Promise<ShopPlanGate | null> {
+  return planGateWhere(scope, eq(shops.id, shopId as ShopId), tx);
+}
+
+async function planGateWhere(
+  scope: ShopScope | SystemScope,
+  where: SQL | undefined,
   tx?: Transaction,
 ): Promise<ShopPlanGate | null> {
   const [row] = await withScope(
@@ -208,7 +222,7 @@ export async function readShopPlanGate(
         })
         .from(shops)
         .leftJoin(plans, eq(plans.shopId, shops.id))
-        .where(inShop(shops.id, scope))
+        .where(where)
         .limit(1),
     tx,
   );

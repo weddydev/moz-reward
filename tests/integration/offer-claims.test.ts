@@ -7,6 +7,7 @@ import { guessChance, REDEEM } from "@/lib/loyalty/redeem";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { mintAdminScope, mintCustomerScope, mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
+import { PG, pgError } from "@/server/db/pg-error";
 import {
   adminMembers,
   auditLogs,
@@ -20,7 +21,7 @@ import {
 } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";
-import { countLiveClaimCodes } from "@/server/repos/offer-claims";
+import { countLiveClaimCodes, insertOwnClaim } from "@/server/repos/offer-claims";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { attemptWeight } from "@/server/security/redeem-guard";
 import { leaveShop } from "@/server/services/membership";
@@ -314,7 +315,7 @@ describe("[P3-06] codes and confirming", () => {
     await expect(w.confirm((await w.m.show(w.c.claimId)).code)).resolves.toBeTruthy();
   });
 
-  it("[P3-06] a private offer is claimed only after Accept", async () => {
+  it("[P3-06] the database refuses a private offer's claim before Accept", async () => {
     const shop = await makeShop({ status: "active" });
     const [m, stranger] = await Promise.all([member(shop.id), member(shop.id)]);
     const offerId = await makeOffer(shop.id, { audience: "private" });
@@ -323,7 +324,11 @@ describe("[P3-06] codes and confirming", () => {
       .insert(privateOffers)
       .values({ offerId, shopId: shop.id, membershipId: ms?.id ?? "" });
     expect((await appError(() => stranger.claim(offerId))).message).toBe(CLAIM_MESSAGES.gone);
-    expect((await appError(() => m.claim(offerId))).message).toBe(CLAIM_MESSAGES.notForYou);
+    const row = { offerId, shopId: shop.id, membershipId: ms?.id ?? "" };
+    const direct = await transaction(m.scope, (tx) => insertOwnClaim(m.scope, row, tx)).catch(
+      pgError,
+    );
+    expect(direct).toMatchObject({ code: PG.INSUFFICIENT_PRIVILEGE });
   });
 });
 

@@ -90,6 +90,8 @@ GRANT SELECT (age_restricted, claims_per_customer, stock_limit, claimed_count), 
 GRANT SELECT (is_adult_confirmed) ON customer_profiles TO moz_rls;--> statement-breakpoint
 GRANT SELECT (id, offer_id, shop_id, membership_id) ON offer_claims TO moz_rls;--> statement-breakpoint
 GRANT SELECT (offer_id, membership_id, status) ON private_offers TO moz_rls;--> statement-breakpoint
+-- The private offer job reads the Customers page's segment rules.
+GRANT EXECUTE ON FUNCTION public.shop_ingot_steps(uuid), public.shop_top_set(uuid, timestamptz) TO moz_worker;--> statement-breakpoint
 ALTER TABLE offer_claims ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE offer_claims FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE private_offers ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

@@ -13,6 +13,7 @@ import {
   type ConfirmClaimResult,
   showClaimCode,
 } from "@/server/services/offer-claims";
+import { skipPrivateOffer } from "@/server/services/private-offers";
 
 /**
  * Offer claims (P3-06, PRODUCT §8; SECURITY §6). The customer is the session user and the shop the session's role in it,
@@ -40,6 +41,16 @@ export const claimOfferAction = defineAction({
   transaction: true,
   handler: ({ offerId }, scope, { tx }): Promise<ClaimCodeResult> =>
     claimOffer(scope, offerId, need(tx)),
+});
+
+/** Skips a private offer (Accept is `claimOfferAction`, so it shares the claim limit). */
+export const skipPrivateOfferAction = defineAction({
+  name: "offer-claims.skip-private",
+  input: z.object({ offerId: uuid }).strict(),
+  authorize: (_input, p) => requireCustomer(p),
+  rateLimit: { max: 60, windowSec: 60, failMode: "open" },
+  transaction: true,
+  handler: ({ offerId }, scope, { tx }) => skipPrivateOffer(scope, offerId, need(tx)),
 });
 
 export const showClaimCodeAction = defineAction({

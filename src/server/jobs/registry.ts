@@ -122,6 +122,8 @@ export const JOBS = {
      * `notifications_admin_shop_notice`).
      */
     "shop-closing": defineJob(z.object({ shopId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /** P3-06: gives a private offer to the consenting members of its target (ids only; the target is a row). */
+    "private-offer": defineJob(z.object({ offerId: z.uuid() }).strict(), { runAs: "tenant" }),
     "loyalty-change-notice": defineJob(
       z
         .object({ shopId: z.uuid(), version: z.number().int().min(1), savedAt: z.iso.datetime() })
@@ -243,6 +245,8 @@ export const JOBS = {
      * the worker checks that scope again, then runs the same reconciliation as the nightly job.
      */
     "integrity-check-requested": defineJob(z.object({}).strict(), { runAs: "tenant" }),
+    /** P3-06: every 10 minutes, one reminder per saved offer that ends soon. */
+    "offer-reminders": defineJob(z.object({}).strict()),
     /** P2-10: daily plan states (expiring → grace → restricted, renewals back to active) and reminders 14/7/1. */
     "plan-states": defineJob(z.object({}).strict()),
     /**

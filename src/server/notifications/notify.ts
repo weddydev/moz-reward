@@ -52,7 +52,7 @@ export async function notify<T extends NotificationType>(
     throw new Error(`notify: at most ${String(MAX_TARGETS)} recipients per call`);
   const def = NOTIFICATION_TYPES[input.type];
   if (def.category !== "transactional")
-    throw new Error("notify: marketing needs the consent gate (P3-07)");
+    throw new Error("notify: marketing goes through notifyMarketing (consent)");
   if (scope.kind === "shop" && input.shopId !== scope.shopId) {
     throw new Error("notify: a shop team notifies about its own shop only");
   }
