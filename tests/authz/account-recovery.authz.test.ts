@@ -1,9 +1,10 @@
 import { POST as cancelLink } from "@/app/api/account/recovery/cancel/route";
 import { POST as confirmLink } from "@/app/api/account/recovery/confirm/route";
+import { cancelMyRecoveryAction } from "@/features/me/actions";
 import { newId } from "@/lib/id";
 import type { ActionResult } from "@/server/actionTemplate";
 import { env } from "@/server/env";
-import { authzMatrix, ROLES } from "./harness";
+import { authzMatrix, ROLES, type Role } from "./harness";
 
 /**
  * P2-13 step D: the account recovery link routes. The link's token is the credential, so every role (signed in or
@@ -39,4 +40,15 @@ authzMatrix("POST /api/account/recovery/cancel", {
   allow: [...ROLES],
   allowCodes: ["NOT_FOUND"],
   run: async () => linkResult(await cancelLink(form("/api/account/recovery/cancel"))),
+});
+
+// Step G3: Me's Cancel. Any signed-in account acts only on a recovery of its own (the definer matches app.user_id), so
+// a request nobody owns comes back "not found"; signed out is refused before anything is read. Cancelling one's own
+// request (and not another's) is proven with real rows in tests/integration/me-notices.test.ts.
+const SIGNED_IN: Role[] = ROLES.filter((r) => r !== "anonymous");
+
+authzMatrix("cancelMyRecoveryAction", {
+  allow: SIGNED_IN,
+  allowCodes: ["NOT_FOUND"],
+  run: () => cancelMyRecoveryAction({ recoveryId: newId() }),
 });

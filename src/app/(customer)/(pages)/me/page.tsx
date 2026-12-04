@@ -1,25 +1,61 @@
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { DSAR_ME_REFUSALS, type DsarRefusal } from "@/features/account/link-copy";
+import { DataExportNotice } from "@/features/me/DataExportNotice";
+import { RecoveryNotice } from "@/features/me/RecoveryNotice";
 import { MemberQrCard } from "@/features/member-card/MemberQrCard";
 import { formatMemberId } from "@/lib/codes";
-import { formatMonthYear } from "@/lib/format-date";
+import { formatDateTime, formatMonthYear } from "@/lib/format-date";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";
 import { ownMemberCard } from "@/server/repos/profiles";
+import { readMeNotices } from "@/server/services/me-notices";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Me" };
 
+const refusalOf = (v: string | string[] | undefined): DsarRefusal | null =>
+  typeof v === "string" && Object.hasOwn(DSAR_ME_REFUSALS, v) ? (v as DsarRefusal) : null;
+
 /**
  * Me (P1-14: the member card with the live member QR, DESIGN §6). Profile and settings arrive later; their slot
- * keeps the placeholder. An account without a customer profile (not joined anywhere yet) has no card.
+ * keeps the placeholder. An account without a customer profile (not joined anywhere yet) has no card. P2-13: a
+ * pending move of the login email (with Cancel) and a ready copy of their data (with Download) show first; a
+ * refused download comes back here with `?data=<reason>`.
  */
-export default async function MePage(): Promise<React.JSX.Element> {
+export default async function MePage({
+  searchParams,
+}: PageProps<"/me">): Promise<React.JSX.Element> {
   const principal = await gateCustomerRoute("/me");
-  const card = await ownMemberCard(await requireCustomer(principal));
+  const scope = await requireCustomer(principal);
+  const [card, notices] = await Promise.all([ownMemberCard(scope), readMeNotices(scope)]);
+  const refusal = refusalOf((await searchParams).data);
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8">
       <h1 className="text-h1">Me</h1>
+      {refusal ? (
+        <p role="alert" className="text-body text-danger" data-testid="me-export-refused">
+          {DSAR_ME_REFUSALS[refusal]}
+        </p>
+      ) : null}
+      {notices.recovery || notices.dataExport ? (
+        <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start">
+          {notices.recovery ? (
+            <RecoveryNotice
+              recoveryId={notices.recovery.recoveryId}
+              newEmailMasked={notices.recovery.newEmailMasked}
+              changesAt={formatDateTime(notices.recovery.changesAt)}
+            />
+          ) : null}
+          {notices.dataExport ? (
+            <DataExportNotice
+              requestId={notices.dataExport.requestId}
+              availableUntil={formatDateTime(notices.dataExport.availableUntil)}
+              downloadsLeft={notices.dataExport.downloadsLeft}
+            />
+          ) : null}
+        </div>
+      ) : null}
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start">
         {card ? (
           <MemberQrCard

@@ -14,6 +14,7 @@ import { deleteUserSessions } from "@/server/repos/sessions";
 import { MEMBER_QR_LIFETIME_MS, memberQrKeys, signMemberQr } from "@/server/security/member-qr";
 import { runApplicationJobs, sendPendingApplicationMail } from "@/server/testing/applications";
 import { countAuditRows } from "@/server/testing/audit";
+import { makeReadyDsarExport } from "@/server/testing/dsar";
 import {
   ACTOR_ROLES,
   ageUserSessions,
@@ -284,6 +285,8 @@ const auditCountInput = z
   })
   .strict();
 const applicationJobsInput = z.object({ applicationId: z.uuid() }).strict();
+/** P2-13 step G3: a ready data export for the account with this email (the worker's result, no worker). */
+const dsarReadyInput = z.object({ email: z.email() }).strict();
 /** P2-14: the worker's `pdf:tag-batch` for one batch (tags written, stub sheet; no worker in E2E). */
 const tagBatchJobsInput = z.object({ batchId: z.uuid() }).strict();
 /** P3-04: yesterday's Daily Drop for the shop, made by its owner through the service (E2E can't move the clock). */
@@ -405,6 +408,15 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = receiptPdfsInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ results: await processSubmittedUploads(parsed.data.shopId) });
+    }
+    case "dsar-ready-export": {
+      // P2-13 step G3: a ready DSAR export + the emailed link's token for the account (no worker or system pool).
+      const parsed = dsarReadyInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      const made = await makeReadyDsarExport(parsed.data.email);
+      return made
+        ? NextResponse.json(made)
+        : NextResponse.json({ error: "no user" }, { status: 404 });
     }
     case "customer-exports": {
       // P2-03: the worker's export result for the shop's pending exports (no worker or system pool in E2E).

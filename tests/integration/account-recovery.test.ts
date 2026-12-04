@@ -3,8 +3,10 @@ import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { POST as cancelLink } from "@/app/api/account/recovery/cancel/route";
 import { POST as confirmLink } from "@/app/api/account/recovery/confirm/route";
+import { cancelMyRecoveryAction } from "@/features/me/actions";
 import { newId } from "@/lib/id";
 import { storeStepUpGrant } from "@/server/auth/step-up";
+import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import {
   type AdminScope,
   mintAdminScope,
@@ -46,6 +48,7 @@ import {
 } from "@/server/services/account-recovery";
 import { blockCustomer } from "@/server/services/admin-customers";
 import { openCustomerDataRequest } from "@/server/services/data-requests";
+import { readMeNotices } from "@/server/services/me-notices";
 import {
   fakeEmail,
   makeAdmin,
@@ -892,5 +895,76 @@ describe("[P2-13] account recovery: unknown and malformed requests, other roles"
         (await appError(() => cancelAccountRecovery(other, { recoveryId, ip: IP }))).code,
       ).toBe("FORBIDDEN");
     }
+  });
+});
+
+describe("[P2-13] account recovery on Me (step G3)", () => {
+  const asCustomer = async <T>(userId: string, run: () => Promise<T>): Promise<T> =>
+    runAsPrincipal(
+      await loadPrincipal({ userId, mfaVerified: false, sessionCreatedAt: new Date() }),
+      run,
+    );
+
+  it("Me shows its own approved move (masked address, hold end) and nobody else's; Cancel stops it, audited", async () => {
+    const opener = await admin("support");
+    const approver = await admin("owner");
+    const m = await member();
+    const own = mintCustomerScope({ userId: m.userId });
+    const r = await openConfirmed(m, opener);
+    // Open (confirmed, not approved): nothing on Me yet.
+    expect((await readMeNotices(own)).recovery).toBeNull();
+    const { holdUntil } = await approve(approver, r.recoveryId);
+
+    const notice = (await readMeNotices(own)).recovery;
+    expect(notice).toEqual({
+      recoveryId: r.recoveryId,
+      changesAt: holdUntil,
+      newEmailMasked: (await row(r.recoveryId))?.newEmailMasked,
+    });
+    expect(notice?.newEmailMasked).not.toBe(r.newEmail);
+    expect(JSON.stringify(notice)).not.toContain(r.newEmail);
+
+    // Another customer's Me shows nothing, and their Cancel names nothing they own.
+    const other = await member();
+    expect((await readMeNotices(mintCustomerScope({ userId: other.userId }))).recovery).toBeNull();
+    const refused = await asCustomer(other.userId, () =>
+      cancelMyRecoveryAction({ recoveryId: r.recoveryId }),
+    );
+    expect(refused).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    expect((await row(r.recoveryId))?.status).toBe("approved");
+
+    // The customer's own Cancel stops it; Me then shows nothing; a second press says it has finished.
+    const ok = await asCustomer(m.userId, () =>
+      cancelMyRecoveryAction({ recoveryId: r.recoveryId.toUpperCase() }),
+    );
+    expect(ok).toEqual({ ok: true, data: { cancelled: true } });
+    expect(await row(r.recoveryId)).toMatchObject({
+      status: "cancelled",
+      cancelSource: "customer",
+      cancelledBy: m.userId,
+      newEmail: null,
+    });
+    expect((await readMeNotices(own)).recovery).toBeNull();
+    const again = await asCustomer(m.userId, () =>
+      cancelMyRecoveryAction({ recoveryId: r.recoveryId }),
+    );
+    expect(again).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    const audits = await auditsFor(r.recoveryId);
+    expect(audits.filter((a) => a.action === "customer.recovery_cancel")).toHaveLength(1);
+    const cancelAudit = audits.find((a) => a.action === "customer.recovery_cancel");
+    expect(cancelAudit?.actorId).toBe(m.userId);
+    expect(cancelAudit?.meta).toMatchObject({ source: "customer", recoveryId: r.recoveryId });
+  });
+
+  it("hides a move whose hold has ended (the job's turn) and refuses a malformed id before anything is read", async () => {
+    const opener = await admin("support");
+    const approver = await admin("owner");
+    const m = await member();
+    const r = await openConfirmed(m, opener);
+    await approve(approver, r.recoveryId);
+    await endHold(r.recoveryId);
+    expect((await readMeNotices(mintCustomerScope({ userId: m.userId }))).recovery).toBeNull();
+    const bad = await asCustomer(m.userId, () => cancelMyRecoveryAction({ recoveryId: "nope" }));
+    expect(bad).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
   });
 });
