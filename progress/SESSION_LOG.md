@@ -1793,3 +1793,8 @@ Left off: step D UI (plan §4).
 - CI 47366178922 green on `58fa809`; CI 47373061898 green on `8c50794` (rebased, migrations 0071–0080); merged as `bf7367f`.
 - Security review of E–H: 0 BLOCK/HIGH; MEDIUM 1 split (data_requests half → FOLLOWUPS P2-C close batch; offers half → C-301 to P3-C close); 5 LOWs in FOLLOWUPS `[P2-13 review]`.
 - CARRIED met: C-122 (`tests/integration/erasure.test.ts` "C-122: the only active owner…"), C-200 (DSAR + H1 erasure/retention of `saved_offers`), C-204 (H2 claims and private offers). New KI-311, KI-312, KI-313 (landing).
+
+## 2026-12-04 (17:05 UTC) — lane B — P2-15 claimed; plan + security design check
+- Claimed P2-15 (`2bd3e69`); plan `docs/phases/P2-15-plan.md` `5d21bb7` (brief tightened, DECISIONS "P2-15 plan: defaults").
+- Security design check on the plan: 0 BLOCK, 2 HIGH (last-owner lock in the trigger; 2FA reset only for active admins, own role), 9 MEDIUM, 7 LOW: all taken into the plan `e4239c1` (§14 finding → test → step).
+- Next: step B (admin team) under autopilot.

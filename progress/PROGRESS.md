@@ -18,11 +18,11 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** lane B holds the `package.json` and `pnpm-lock.yaml` locks. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. Worktree `../moz-main` has old staged progress edits (not touched); `../moz-P3-B-close` can be removed.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-04 16:37 UTC, Syedbadeshah76 (autopilot run; P2-13 landed)
-- **Now:** **P2-13 closed 4 Dec**: `wip/P2-13` `8c50794` merged as **`bf7367f`** (CI 47373061898 green; migrations 0071–0080; security review E–H 0 BLOCK/HIGH; C-122, C-200, C-204 met). Nothing in progress.
-- **Next:** **P2-15** (lane B queue next; `pnpm parallel next` + claim). Security-relevant (CLAUDE.md §4 list): `security-reviewer` design check on the plan first. Before it: delete `wip/P2-13` once main's CI for `bf7367f` is green.
-- **Half-done:** none.
-- **Not yet tested:** main CI for the merge `bf7367f` NOT VERIFIED (running); staging deploy of it not checked.
+- **Last updated:** 2026-12-04 17:05 UTC, Syedbadeshah76 (autopilot run; P2-15 plan revised, step B started)
+- **Now:** **P2-15 in progress** on `wip/P2-15`, pushed HEAD **`e4239c1`** (from main `2bd3e69`). Done: **A** plan `docs/phases/P2-15-plan.md` (`5d21bb7`); security design check: 0 BLOCK, 2 HIGH, 9 MEDIUM, 7 LOW, all written into the plan (`e4239c1`, §14 maps each finding to its test and step; DECISIONS "P2-15 plan revised after the security design check"). **B** (admin team: migration, invites, last-owner trigger, 2FA reset, C-123, sweeps, Team page) building under autopilot. P2-13 closed 4 Dec (merge `bf7367f`).
+- **Next:** finish B (B1 server, B2 UI) → C audit log → D System page → E award cap (C-97) + Overview → F E2E, screenshots, `gate:task`, `security-reviewer` on the diff (each §14 row against its test), land via the slot. `wip/P3-01` (lane A) may also add migration 0081: whoever lands second runs `pnpm parallel:migrations`.
+- **Half-done:** step B not committed yet.
+- **Not yet tested:** main CI 47378026714 for the P2-13 merge/progress (`0e94fb6`) running, NOT VERIFIED; staging deploy of it not checked.
 - **Leftover:** remote branches `origin/wip/P2-13-f2` and scratch `origin/wip/dbg-P2-13-1` (the delete was refused by the permission check) — human task **H-80**; `origin/wip/P2-13` after main's CI is green.
 ## Status
 - **Phase:** **P2 in progress.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
