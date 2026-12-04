@@ -19,7 +19,7 @@ function healthy(): HealthSnapshot {
     queues: [{ name: "email", waiting: 0, active: 0, delayed: 0, failed: 0, lagSec: 0 }],
     outbox: { pending: 0, oldestAgeSec: 0 },
     failedJobs: { unresolved: 0, recent: 0 },
-    partitions: { notificationsMonthsAhead: 3 },
+    partitions: { notificationsMonthsAhead: 3, auditMonthsAhead: 3 },
     disk: { path: "/", usedPct: 41 },
     backups: {
       enabled: false,
@@ -366,9 +366,10 @@ describe("[P0-13] health thresholds (ARCHITECTURE §11)", () => {
 describe("[P1-10] notifications partitions ahead", () => {
   it("alerts below 2 months ahead, not at 2 or when unknown", () => {
     const at = (n: number | null): string[] =>
-      evaluateHealth({ ...healthy(), partitions: { notificationsMonthsAhead: n } }, NOW).map(
-        (a) => a.kind,
-      );
+      evaluateHealth(
+        { ...healthy(), partitions: { notificationsMonthsAhead: n, auditMonthsAhead: 3 } },
+        NOW,
+      ).map((a) => a.kind);
     expect(at(1)).toContain("health.partitions");
     expect(at(0)).toContain("health.partitions");
     expect(at(THRESHOLDS.partitionMonthsAhead)).not.toContain("health.partitions");
@@ -377,7 +378,42 @@ describe("[P1-10] notifications partitions ahead", () => {
 
   it("reads a snapshot stored before P1-10 (no partitions field)", () => {
     const { partitions: _drop, ...old } = healthy();
-    expect(healthSnapshotSchema.parse(old).partitions).toEqual({ notificationsMonthsAhead: null });
+    expect(healthSnapshotSchema.parse(old).partitions).toEqual({
+      notificationsMonthsAhead: null,
+      auditMonthsAhead: null,
+    });
+  });
+});
+
+describe("[P2-13] audit_logs partitions ahead (step F2)", () => {
+  const alerts = (notifications: number | null, audit: number | null) =>
+    evaluateHealth(
+      {
+        ...healthy(),
+        partitions: { notificationsMonthsAhead: notifications, auditMonthsAhead: audit },
+      },
+      NOW,
+    ).filter((a) => a.kind === "health.partitions");
+
+  it("alerts below 2 audit months ahead, not at 2 or when unknown", () => {
+    expect(alerts(3, 1)).toHaveLength(1);
+    expect(alerts(3, 0)[0]?.detail).toEqual({ monthsAhead: { audit_logs: 0 } });
+    expect(alerts(3, THRESHOLDS.partitionMonthsAhead)).toEqual([]);
+    expect(alerts(3, null)).toEqual([]);
+  });
+
+  it("raises one alert naming both tables when both are short", () => {
+    const both = alerts(1, 0);
+    expect(both).toHaveLength(1);
+    expect(both[0]?.detail).toEqual({ monthsAhead: { notifications: 1, audit_logs: 0 } });
+  });
+
+  it("reads a snapshot stored before P2-13 (no auditMonthsAhead)", () => {
+    const old = { ...healthy(), partitions: { notificationsMonthsAhead: 3 } };
+    expect(healthSnapshotSchema.parse(old).partitions).toEqual({
+      notificationsMonthsAhead: 3,
+      auditMonthsAhead: null,
+    });
   });
 });
 

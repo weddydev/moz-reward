@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { bootstrapHeader, devPostgresImage, ownerUrl, RELEASE_STEPS } from "./release-db-check";
+import {
+  AUDIT_CHILD_GUARD_SQL,
+  bootstrapHeader,
+  devPostgresImage,
+  ownerUrl,
+  RELEASE_STEPS,
+} from "./release-db-check";
 
 describe("[P2-A close] release database check (KI-120: migrate as the non-superuser owner, like a release)", () => {
   it("sets every password variable bootstrap.sql reads, with Umami off, as psql \\set lines", () => {
@@ -36,6 +42,7 @@ describe("[P2-A close] release database check (KI-120: migrate as the non-superu
       "bootstrap again",
       "seed as moz_worker",
       "seed --reset as moz_worker",
+      "audit guards on a child partition",
     ]);
     const deploy = readFileSync("infra/host/moz-deploy", "utf8");
     const release = deploy.slice(
@@ -55,6 +62,14 @@ describe("[P2-A close] release database check (KI-120: migrate as the non-superu
       expect(next, `${step} after position ${String(at)} in cmd_release`).toBeGreaterThanOrEqual(0);
       at = next + step.length;
     }
+  });
+
+  it("[P2-13] tries UPDATE, DELETE and TRUNCATE on this month's audit partition and fails if any succeeds", () => {
+    expect(AUDIT_CHILD_GUARD_SQL).toMatch(/^\\c moz\n/);
+    for (const op of ["UPDATE", "DELETE", "TRUNCATE"])
+      expect(AUDIT_CHILD_GUARD_SQL).toContain(`'${op}'`);
+    expect(AUDIT_CHILD_GUARD_SQL).toContain("EXCEPTION WHEN restrict_violation THEN");
+    expect(AUDIT_CHILD_GUARD_SQL).toContain("audit guard missing");
   });
 
   it("connects as moz_owner to the moz database on loopback", () => {

@@ -62,11 +62,13 @@ SELECT pg_temp.backup_check('grants',
          AND NOT has_table_privilege('moz_app', 'public.outbox', 'DELETE')
          AND NOT has_function_privilege('moz_app', 'public.record_backup_heartbeat(text)', 'EXECUTE')
          AND NOT has_function_privilege('moz_worker', 'public.record_backup_heartbeat(text)', 'EXECUTE')
-         AND NOT has_function_privilege('moz_app', 'public.ensure_notifications_partitions(integer)', 'EXECUTE'),
+         AND NOT has_function_privilege('moz_app', 'public.ensure_notifications_partitions(integer)', 'EXECUTE')
+         AND NOT has_function_privilege('moz_app', 'public.ensure_audit_partitions(integer)', 'EXECUTE')
+         AND NOT has_table_privilege('moz_app', 'public.audit_logs', 'DELETE'),
          'app roles keep their grants and nothing more');
 SELECT pg_temp.backup_check('definer-functions',
          -- moz_rls owns the helpers; moz_partitions owns only the notifications partition functions (P1-10;
-         -- the 12-month drop, P2-13 step F);
+         -- the 12-month drop, P2-13 step F) and the audit_logs ones (P2-13 step F2);
          -- moz_forfeit only the rejoin forfeit (P1-13); moz_rls_phone only the phone search and reveal (P2-03);
          -- moz_invite only the staff team definers (P2-04); moz_reward_pause only the C-109 reward restore and
          -- moz_viewas_end only the view-as sign-out cleanup (P2-12); moz_account_block only the admin block and
@@ -74,7 +76,8 @@ SELECT pg_temp.backup_check('definer-functions',
          -- account recovery definers and moz_erasure only the erasure and its pre-check (P2-13).
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
            OR (pg_get_userbyid(proowner) = 'moz_partitions'
-               AND proname IN ('ensure_notifications_partitions', 'drop_expired_notifications_partitions'))
+               AND proname IN ('ensure_notifications_partitions', 'drop_expired_notifications_partitions',
+                               'ensure_audit_partitions', 'drop_expired_audit_partitions'))
            OR (pg_get_userbyid(proowner) = 'moz_forfeit' AND proname = 'forfeit_own_left_progress')
            OR (pg_get_userbyid(proowner) = 'moz_rls_phone'
                AND proname IN ('shop_members_by_phone_hash', 'reveal_member_phone'))

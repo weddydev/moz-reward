@@ -5,6 +5,7 @@ import type { Transaction } from "@/server/db/client";
 import { memberships, notifications, shops, shopStaff } from "@/server/db/schema";
 import type { NotificationCategory } from "@/server/db/schema/notifications";
 import { inShop, ownedBy, poolFor, withScope } from "./_base";
+import { partitionMonthsAhead } from "./partitions";
 
 /**
  * Notifications and the membership lookups realtime publishing checks targets with (P1-10). Inserts happen in
@@ -181,22 +182,8 @@ export async function ensureNotificationPartitions(
 }
 
 /** How many whole months after the current one already have a notifications partition (health monitor). */
-export async function notificationMonthsAhead(scope: SystemScope): Promise<number> {
-  const rows = await withScope(scope, (q) =>
-    q.execute<{ name: string }>(sql`
-      SELECT c.relname AS name FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
-      WHERE i.inhparent = 'public.notifications'::regclass`),
-  );
-  const have = new Set([...rows].map((r) => r.name));
-  const now = new Date();
-  let ahead = 0;
-  for (let i = 1; i <= 12; i++) {
-    const m = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i, 1));
-    const name = `notifications_${String(m.getUTCFullYear())}${String(m.getUTCMonth() + 1).padStart(2, "0")}`;
-    if (!have.has(name)) break;
-    ahead = i;
-  }
-  return ahead;
+export function notificationMonthsAhead(scope: SystemScope): Promise<number> {
+  return partitionMonthsAhead(scope, "notifications");
 }
 
 /**
