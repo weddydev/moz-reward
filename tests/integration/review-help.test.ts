@@ -134,6 +134,14 @@ describe("[P3-02] a draft", () => {
     }
   });
 
+  it("[P3-02] sends at most 500 characters of a note that normalising makes longer", async () => {
+    const m = await member();
+    expect(await m.draft({ note: "\ufdfa".repeat(500) })).toMatchObject({ ok: true });
+    const sent = provider.mock.lastCall?.[0].note ?? "";
+    expect(sent).not.toBe("");
+    expect(sent.length).toBeLessThanOrEqual(500);
+  });
+
   it("[P3-02] comes back filtered", async () => {
     const m = await member();
     fakeAi.script({ mode: "ok", text: "<b>Slow</b> today, see evil.co/x ‮now" });

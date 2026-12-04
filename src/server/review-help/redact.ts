@@ -1,4 +1,6 @@
 import "server-only";
+import type { MemberId } from "@/lib/brand";
+import { NOTE_MAX } from "@/lib/feedback";
 
 /**
  * Takes personal data out of a customer's note before it goes to the AI provider (P3-02). Best effort: a staff name
@@ -8,13 +10,23 @@ export const EMAIL_OR_HANDLE = /\S+@\S+|@[\p{L}\p{N}_]+/gu;
 /** Seven digits or more, however they are spaced. */
 export const PHONE = /\+?\(?\p{Nd}(?:[\s().\-–/]{0,3}\p{Nd}){6,}/gu;
 const POSTCODE = /\b[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}\b/gi;
-/** Member IDs and codes (`CODE_ALPHABET`), with or without the dash. */
-const CODE = /\b[2-9A-HJKMNP-TV-Z]{3}[- ]?[2-9A-HJKMNP-TV-Z]{3}\b/gi;
+/** Codes (`CODE_ALPHABET`), with or without the dash; a digit in both halves, or "2nd bad" would go. */
+const CODE = /\b(?=\w*\d)[2-9A-HJKMNP-TV-Z]{3}(?:[- ](?=\w*\d))?[2-9A-HJKMNP-TV-Z]{3}\b/gi;
 const WORD = /\p{L}[\p{L}\p{M}'’-]*/gu;
 const SENTENCE_START = /(?:^|[.!?…\n])[\s"'“‘(]*$/u;
 const AFTER_TITLE = /\b(?:mr|mrs|ms|miss|dr)\.\s*$/i;
 /** Capitalised in mid-sentence without being a name: "I'm", "Monday". */
 const NOT_A_NAME = /^(?:I['’].*|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)days?)$/;
+/** Names that are also words of a review: treated as any other word, or "I will never" would lose its "will". */
+const ALSO_A_WORD = new Set(
+  (
+    "an art bean best bill bitter black bland brown can chase cook cross day do early english fish frank good grace " +
+    "grant gray green grey grim hard he hope in joy june just king lamb lane large little long " +
+    "love low major man many mark may me miles moody my new no noble old olive page penny pepper poor price pride " +
+    "read rice rich rose rude rush savage sharp she short slack small so son stone strong sue summer sweet the to " +
+    "tray wait walker want way white will wise wood you young"
+  ).split(" "),
+);
 const PLACEHOLDER = /\[(?:name|private)\]/g;
 
 /** One spelling per character, without the invisible ones: full-width digits become digits. */
@@ -30,11 +42,14 @@ const fold = (word: string): string =>
     .toLowerCase();
 
 /** The note as the provider may see it; empty when nothing but placeholders is left. */
-export function redactNote(note: string, ownName: string): string {
+export function redactNote(
+  note: string,
+  customer: { fullName: string; memberId: MemberId },
+): string {
   const own = new Set(
-    (plainText(ownName).match(WORD) ?? [])
+    (plainText(customer.fullName).match(WORD) ?? [])
       .flatMap((w) => fold(w).split("-"))
-      .filter((part) => part.length > 1),
+      .filter((part) => part.length > 1 && !ALSO_A_WORD.has(part)),
   );
   const isName = (word: string, before: string): boolean =>
     fold(word)
@@ -44,13 +59,18 @@ export function redactNote(note: string, ownName: string): string {
       !NOT_A_NAME.test(word) &&
       (!SENTENCE_START.test(before) || AFTER_TITLE.test(before)));
 
+  const { memberId } = customer;
+  const ownId = new RegExp(`\\b${memberId.slice(0, 3)}[-\\s]?${memberId.slice(3)}\\b`, "gi");
+
   const text = plainText(note)
     .trim()
+    .slice(0, NOTE_MAX) // NFKC can make the note longer
+    .replace(ownId, "[private]")
     .replace(EMAIL_OR_HANDLE, "[private]")
     .replace(POSTCODE, "[private]")
     .replace(PHONE, "[private]")
-    // Six plain letters are a code only in capitals, or "better" would go.
-    .replace(CODE, (m) => (/\d/.test(m) || /^[A-Z]{6}$/.test(m) ? "[private]" : m))
+    // "3pm-5pm" and "25secs" are no codes: no letter comes right before a digit.
+    .replace(CODE, (m) => (/[a-z]\d/i.test(m) ? "[private]" : m))
     .replace(WORD, (word, at: number, all: string) =>
       isName(word, all.slice(0, at)) ? "[name]" : word,
     );

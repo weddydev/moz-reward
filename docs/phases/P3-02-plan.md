@@ -65,8 +65,9 @@ one `ai.cap_reached` alert. The latch lasts until midnight, so a flag turned bac
 ## 5. Text rules (`src/server/review-help/`, pure functions)
 - **Redaction `[6]`:** NFKC, strip zero-width characters; then replace emails, phones (any spacing), postcodes, member
   IDs and codes, the customer's own name parts in any case, and capitalised words in mid-sentence. `redactText` isn't
-  reused. Codes written as six plain letters are replaced only in capitals, or "better" would go. A staff name that
-  opens a sentence can get through: redaction is best effort, and the documents say so.
+  reused. A code of letters only is replaced only when it is the customer's own member ID, or "WASTED" would go; an own
+  name that is also an ordinary word (Will, May) is treated like any other word. A staff name that opens a sentence can
+  get through: redaction is best effort, and the documents say so. The note is cut to 500 characters after NFKC.
 - **Prompt `[5] [8]`:** one fixed system instruction. It allows only the given phrases and note, forbids inventing,
   softening criticism and mentioning rewards, and asks for plain UK English, ≤ 60 words. Stars, chip labels and the
   redacted note go as delimited data in the user turn. The only difference between ratings is the star value.

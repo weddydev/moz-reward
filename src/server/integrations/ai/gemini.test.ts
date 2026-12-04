@@ -1,5 +1,6 @@
 import { inspect } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { MemberId } from "@/lib/brand";
 import { log } from "@/server/log";
 import { redactNote } from "@/server/review-help/redact";
 import { gemini, worstCaseMicros } from "./gemini";
@@ -63,7 +64,7 @@ describe("[P3-02] Gemini client", () => {
     const fetchMock = respond(answer());
     const note = redactNote(
       "I'm priya shah, K7Q-42M, NW1 7JR, p.shah@mail.co.uk, 07700 900 123. The barista Tom was slow",
-      "Priya Shah",
+      { fullName: "Priya Shah", memberId: "K7Q42M" as MemberId },
     );
     await gemini(KEY).draft({ ...DRAFT, note });
     const body = fetchMock.mock.calls[0]?.[1]?.body as string;

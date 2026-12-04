@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { MemberId } from "@/lib/brand";
 import { redactNote } from "./redact";
 
-const note = (text: string): string => redactNote(text, "Priya O'Brien");
+const note = (text: string, fullName = "Priya O'Brien"): string =>
+  redactNote(text, { fullName, memberId: "KQWXHT" as MemberId });
 
 describe("[P3-02] redaction before a note leaves the server", () => {
   it.each([
@@ -18,6 +20,8 @@ describe("[P3-02] redaction before a note leaves the server", () => {
     ["postcode", "the one near nw1 7jr was slow", "the one near [private] was slow"],
     ["member ID", "my card k7q-42m failed", "my card [private] failed"],
     ["member ID of letters only", "my card KQWXHT failed", "my card [private] failed"],
+    ["own member ID, spaced", "with the kqw xht card", "with the [private] card"],
+    ["code after a short word", "it was K7Q 42M there", "it was [private] there"],
     [
       "own name in lower case",
       "i am priya and obrien is my surname",
@@ -42,8 +46,24 @@ describe("[P3-02] redaction before a note leaves the server", () => {
     "Waited 25 minutes. Then they got it wrong, and I'm better off at home.",
     "Paid £4.50 for a flat white and £3.20 for a cake on Monday at 5pm",
     "The coffee was AWFUL and I don't recommend it",
+    "my 2nd bad visit",
+    "at 9am and the tea was cold",
+    "WASTED my money",
+    "The sign says 3pm-5pm, but I waited 25secs and they shut",
   ])("keeps the customer's own words: %s", (text) => {
     expect(note(text)).toBe(text);
+  });
+
+  it.each([
+    ["Will Smith", "I will never come back. Will never recommend it"],
+    ["May Long", "Long wait, and it may be the LONG queue again"],
+  ])("keeps ordinary words that are also the customer's name: %s", (fullName, text) => {
+    expect(note(text, fullName)).toBe(text);
+    expect(note(`they call me ${fullName}`, fullName)).toBe("they call me [name] [name]");
+  });
+
+  it("is at most 500 characters, also when normalising makes the note longer", () => {
+    expect(note("\ufdfa".repeat(500)).length).toBeLessThanOrEqual(500);
   });
 
   it("is empty when only placeholders are left", () => {

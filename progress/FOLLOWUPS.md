@@ -207,3 +207,9 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P2-13 review] LOW 5: `sessions` deletes by the worker have no `retention_delete_guard`.
 - [P2-13 review] LOW 6: a DSAR download holds a moz_app connection and row lock for the whole R2 read: set a storage-read timeout (or read before the lock).
 - [P2-16, P3-01 data rights, 4 Dec] LOW: feedback being sent in the same instant as its author's erasure can commit just after it, with its note. Refuse an erased author in the insert (policy or `lockOwnMembershipForRequest`); point requests have the same gap.
+- [P3-A close] P3-02 review LOW: `ReviewHelp.tsx:106` no test asserts the privacy line.
+- [P3-A close] P3-02 review LOW: `gemini.test.ts:122` no Sentry spy on a provider error.
+- [P3-A close] P3-02 review LOW: `flags.ts:29` `FLAG_AI_REVIEW_HELP=no` or `disabled` leaves the feature on.
+- [P3-A close] P3-02 review LOW: `filter.ts:9` `1.2.3.4/x` and `evil。co/x` pass the link filter.
+- [P3-A close] P3-02 review LOW: `feedback.authz.test.ts:105` run alone, the customer isn't 18+, so both cases are FORBIDDEN without the check they test.
+- [P3-A close] P3-02 step H LOW: `redact.ts` `PHONE` also removes a time range such as "10.30 - 11.45" or a date such as "12/11/2026" from the note.

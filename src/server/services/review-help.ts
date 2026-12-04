@@ -45,7 +45,7 @@ export async function draftOwnReview(
   const request = {
     stars: input.stars,
     chips: chipsById(input.chips).map((c) => c.label),
-    note: redactNote(input.note, reviewer.fullName),
+    note: redactNote(input.note, reviewer),
   };
   if (request.chips.length === 0 && !request.note)
     throw new AppError("VALIDATION", REVIEW_HELP_MESSAGES.nothingToSay);

@@ -1,5 +1,6 @@
 import "server-only";
 import { eq, isNull } from "drizzle-orm";
+import type { MemberId } from "@/lib/brand";
 import type { CustomerScope } from "@/server/authz/scope";
 import { customerProfiles, memberships, shops } from "@/server/db/schema";
 import { ownedBy, withScope } from "./_base";
@@ -7,6 +8,7 @@ import { ownedBy, withScope } from "./_base";
 export type Reviewer = {
   shopStatus: (typeof shops.$inferSelect)["status"];
   fullName: string;
+  memberId: MemberId;
   isAdultConfirmed: boolean;
   adultConfirmedAt: Date | null;
 };
@@ -24,6 +26,7 @@ export async function readOwnReviewer(
       .select({
         shopStatus: shops.status,
         fullName: customerProfiles.fullName,
+        memberId: customerProfiles.memberId,
         isAdultConfirmed: customerProfiles.isAdultConfirmed,
         adultConfirmedAt: customerProfiles.adultConfirmedAt,
       })
