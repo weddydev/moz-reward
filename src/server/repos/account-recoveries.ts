@@ -7,7 +7,7 @@ import { type AccountRecovery, accountRecoveries, adminMembers, users } from "@/
 import { withScope } from "./_base";
 
 /*
- * Account recoveries (P2-13 step D, plan §4; migration 0069). The web never writes the table: the definers
+ * Account recoveries (P2-13 step D, plan §4; migration 0070). The web never writes the table: the definers
  * `account_recovery_open / _confirm / _approve / _cancel` decide and write in one statement each, the worker mints
  * the link tokens and runs `account_recovery_complete`. RLS lets an admin owner/support and the customer it is about
  * read the state columns (never the address, its key or a token hash).
@@ -265,7 +265,7 @@ export async function setCancelTokenHash(
 
 /**
  * Stamps the old-address notice as sent (the database's now()) on an approved request; false when it isn't approved.
- * Completion waits for this stamp and 72 h after it (0071).
+ * Completion waits for this stamp and 72 h after it (0072).
  */
 export async function markRecoveryNoticeSent(scope: SystemScope, id: string): Promise<boolean> {
   const rows = await withScope(scope, (q) =>

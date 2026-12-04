@@ -1,6 +1,6 @@
 {
-  "id": "bc1d6958-8681-4f5a-b71a-e8c46af5e903",
-  "prevId": "69ce6b29-45ea-43c7-aaa0-b754be09a9a9",
+  "id": "3009d6a2-5cab-4953-a745-ab5b6088aea6",
+  "prevId": "9f94fcc6-28c1-46e9-9d2b-b5b417086a16",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -795,7 +795,7 @@
         "id": {
           "name": "id",
           "type": "uuid",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true
         },
         "actor_id": {
@@ -915,7 +915,15 @@
         }
       },
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "audit_logs_id_at_pk": {
+          "name": "audit_logs_id_at_pk",
+          "columns": [
+            "id",
+            "at"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -2009,6 +2017,38 @@
           "isUnique": false,
           "with": {},
           "method": "btree",
+          "concurrently": false
+        },
+        "shops_name_trgm_idx": {
+          "name": "shops_name_trgm_idx",
+          "columns": [
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "gin",
+          "concurrently": false
+        },
+        "shops_trading_name_trgm_idx": {
+          "name": "shops_trading_name_trgm_idx",
+          "columns": [
+            {
+              "expression": "trading_name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "gin",
           "concurrently": false
         },
         "shops_logo_upload_idx": {
@@ -8653,6 +8693,44 @@
           "with": {},
           "method": "btree",
           "concurrently": false
+        },
+        "offers_live_starts_idx": {
+          "name": "offers_live_starts_idx",
+          "columns": [
+            {
+              "expression": "starts_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"offers\".\"status\" = 'live'",
+          "concurrently": false
+        },
+        "offers_title_trgm_idx": {
+          "name": "offers_title_trgm_idx",
+          "columns": [
+            {
+              "expression": "title",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "gin",
+          "concurrently": false
         }
       },
       "foreignKeys": {
@@ -8735,6 +8813,197 @@
           "value": "CASE \"offers\".\"status\"\n            WHEN 'ended' THEN \"offers\".\"ended_at\" IS NOT NULL AND \"offers\".\"removed_at\" IS NULL\n            WHEN 'removed' THEN \"offers\".\"removed_at\" IS NOT NULL\n            ELSE \"offers\".\"ended_at\" IS NULL AND \"offers\".\"removed_at\" IS NULL END\n          AND (\"offers\".\"removed_reason\" IS NULL OR \"offers\".\"removed_at\" IS NOT NULL)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.featured_slots": {
+      "name": "featured_slots",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cancelled_at": {
+          "name": "cancelled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "featured_slots_shop_id_idx": {
+          "name": "featured_slots_shop_id_idx",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "featured_slots_ends_at_idx": {
+          "name": "featured_slots_ends_at_idx",
+          "columns": [
+            {
+              "expression": "ends_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"featured_slots\".\"cancelled_at\" IS NULL",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "featured_slots_shop_id_shops_id_fk": {
+          "name": "featured_slots_shop_id_shops_id_fk",
+          "tableFrom": "featured_slots",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "tableTo": "shops",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "featured_slots_window": {
+          "name": "featured_slots_window",
+          "value": "\"featured_slots\".\"ends_at\" > \"featured_slots\".\"starts_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.saved_offers": {
+      "name": "saved_offers",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "offer_id": {
+          "name": "offer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "saved_offers_offer_id_idx": {
+          "name": "saved_offers_offer_id_idx",
+          "columns": [
+            {
+              "expression": "offer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "saved_offers_user_id_users_id_fk": {
+          "name": "saved_offers_user_id_users_id_fk",
+          "tableFrom": "saved_offers",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "saved_offers_offer_id_offers_id_fk": {
+          "name": "saved_offers_offer_id_offers_id_fk",
+          "tableFrom": "saved_offers",
+          "columnsFrom": [
+            "offer_id"
+          ],
+          "tableTo": "offers",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {
+        "saved_offers_user_id_offer_id_pk": {
+          "name": "saved_offers_user_id_offer_id_pk",
+          "columns": [
+            "user_id",
+            "offer_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.account_blocks": {

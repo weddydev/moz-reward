@@ -167,7 +167,7 @@ CREATE TRIGGER audit_logs_no_truncate BEFORE TRUNCATE ON audit_logs
 -- Retention (plan §7 [19], [13]): whole audit months past 2 years, found through pg_inherits and their bounds
 -- (never by name), only a whole calendar month whose upper bound is on or before the first of the month 24 months
 -- ago, never a DEFAULT partition, at most p_max per call. Same shape as drop_expired_notifications_partitions
--- (0072). No partition reaches 24 months before Nov 2028; before then P5-07 makes it wait for the hourly export
+-- (0073). No partition reaches 24 months before Nov 2028; before then P5-07 makes it wait for the hourly export
 -- watermark and keep an anchor hash (CARRIED).
 CREATE OR REPLACE FUNCTION public.drop_expired_audit_partitions(p_max integer) RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER
