@@ -1747,3 +1747,8 @@ Consequence / revisit when: shops find typing the member ID slow at the counter 
 Decision: (1) An admin removes an offer on `/admin/moderation`, not on the shop's admin page as the plan said: a moderator can't open the shop pages, and Moderation is open to exactly the two roles that may remove (owner, moderator). (2) The offer page offers one unused claim at a time ("Show code" first), also when the shop allows several per customer; the server's limit is unchanged.
 Why: the role matrix decides where the control can live; two live codes for one offer on one screen confuse the customer and the counter.
 Consequence / revisit when: a shop wants a customer to hold several codes for one offer at once.
+
+## 2026-12-04 — P3-A moves from lane B to lane A
+Decision: P3-01, P3-02, P3-03 and the P3-A close are lane A's (talha.syed), queued after the P3-B close; nothing else in either queue changes (human, 4 Dec). The queues in `progress/PARALLEL.md` are current; the table in `docs/plans/parallel-mode.md` §2 shows the original split.
+Why: the human's choice; nothing in P3-A was claimed or started.
+Consequence / revisit when: P3-01 still says "Depends on: P2 complete", so `pnpm parallel next` skips it until the P2 close unless the human relaxes that line.
