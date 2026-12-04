@@ -18,6 +18,7 @@ import {
   adminMembers,
   adminViewSessions,
   auditLogs,
+  feedback,
   memberNotes,
   memberships,
   sessions,
@@ -32,6 +33,7 @@ import {
 } from "@/server/repos/sessions";
 import { readTeam } from "@/server/repos/staff";
 import { openViewSession, readOpenViewSession, recordViewAsPageView } from "@/server/repos/view-as";
+import { listFeedback } from "@/server/services/feedback-inbox";
 import { readKitPage } from "@/server/services/shop-kit";
 import { endExpiredView, exitViewAs, startViewAs } from "@/server/services/view-as";
 import {
@@ -608,5 +610,32 @@ describe("[P2-12] view as shop: page audit [4][12]", () => {
       viewSessionId: v.viewSessionId,
       path: "/dashboard/customers",
     });
+  });
+});
+
+describe("[P3-03] view as shop: the feedback inbox", () => {
+  it("[P3-03] an admin's view reads the viewed shop's feedback only, and can't reply", async () => {
+    for (const s of [w.a, w.b])
+      await db().insert(feedback).values({
+        shopId: s.shop.id,
+        membershipId: s.member.id,
+        stars: 3,
+        note: s.shop.name,
+        idempotencyKey: newId(),
+      });
+    const v = await view();
+    const { rows } = await listFeedback(v, { limit: 25 });
+    expect(rows.map((r) => r.note)).toEqual(["View A"]);
+    expect(rows[0]?.customerName).toBeTruthy();
+    expect(
+      await pgCode(() =>
+        withScope(v, (q) =>
+          q.execute(sql`INSERT INTO feedback_replies (feedback_id, shop_id, body, replied_by)
+                        VALUES (${rows[0]!.id}::uuid, ${w.a.shop.id}::uuid, 'Hi', ${v.userId}::uuid)`),
+        ),
+      ),
+    ).toBe("25006");
+    // Without an open view an admin reads no feedback.
+    expect([...(await withScope(w.owner.scope, (q) => q.select().from(feedback)))]).toEqual([]);
   });
 });

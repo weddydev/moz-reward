@@ -423,9 +423,9 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
        WHERE p.membership_id IN (${myMemberships(userId)}) ORDER BY p.created_at, p.offer_id`,
   },
   {
-    // P3-01: the private feedback the customer sent to a shop, in their own words.
+    // P3-01: the private feedback the customer sent to a shop, in their own words, and (P3-03) the shop's reply.
     category: "feedback",
-    tables: ["feedback"],
+    tables: ["feedback", "feedback_replies"],
     columns: [
       "shop",
       "receipt_number",
@@ -434,13 +434,17 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
       "note",
       "ai_help_used",
       "sent_at",
+      "shop_reply",
+      "replied_at",
     ],
     query: (userId) => sql`
       SELECT coalesce(s.trading_name, s.name) AS shop, r.number AS receipt_number, f.stars,
              (SELECT string_agg(c.chip->>'label', ', ' ORDER BY c.ord)
                 FROM jsonb_array_elements(f.chips) WITH ORDINALITY c(chip, ord)) AS what_stood_out,
-             f.note, f.ai_used AS ai_help_used, f.created_at AS sent_at
+             f.note, f.ai_used AS ai_help_used, f.created_at AS sent_at,
+             fr.body AS shop_reply, fr.created_at AS replied_at
         FROM public.feedback f
+        LEFT JOIN public.feedback_replies fr ON fr.feedback_id = f.id
         JOIN public.shops s ON s.id = f.shop_id
         LEFT JOIN public.receipts r ON r.id = f.receipt_id
        WHERE f.membership_id IN (${myMemberships(userId)}) ORDER BY f.created_at, f.id`,

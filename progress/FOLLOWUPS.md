@@ -206,7 +206,7 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P2-13 review] LOW 4: `SELECT (ip_address, user_agent) ON sessions TO moz_worker` (`drizzle/0076_p2_13_retention.sql`) re-widens C-125: a definer, or a `signals_cleared_at` column.
 - [P2-13 review] LOW 5: `sessions` deletes by the worker have no `retention_delete_guard`.
 - [P2-13 review] LOW 6: a DSAR download holds a moz_app connection and row lock for the whole R2 read: set a storage-read timeout (or read before the lock).
-- [P2-16, P3-01 data rights, 4 Dec] LOW: feedback being sent in the same instant as its author's erasure can commit just after it, with its note. Refuse an erased author in the insert (policy or `lockOwnMembershipForRequest`); point requests have the same gap.
+- [P2-16, P3-01 data rights, 4 Dec] LOW: feedback being sent in the same instant as its author's erasure can commit just after it, with its note. Refuse an erased author in the insert (policy or `lockOwnMembershipForRequest`); point requests have the same gap. A shop reply sent in that same instant (P3-03) has the same gap.
 - [P3-A close] P3-02 review LOW: `ReviewHelp.tsx:106` no test asserts the privacy line.
 - [P3-A close] P3-02 review LOW: `gemini.test.ts:122` no Sentry spy on a provider error.
 - [P3-A close] P3-02 review LOW: `flags.ts:29` `FLAG_AI_REVIEW_HELP=no` or `disabled` leaves the feature on.
