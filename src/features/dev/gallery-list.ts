@@ -76,6 +76,7 @@ export const NOT_A_GALLERY_PART: Readonly<Record<string, string>> = {
   FieldMessage: "the error/hint line inside TextField, Select and TextArea (shown there)",
   MemberCardQrPlaceholder: "the back face of MemberCard (shown by flipping it)",
   CodeDigits: "the code's characters inside RedeemCode and the claim card (shown with RedeemCode)",
+  RatingChoices: "the two equal choices under StarRating (shown there)",
   DockWallet: "a dock glyph (shown inside Dock)",
   DockOffers: "a dock glyph (shown inside Dock)",
   DockScan: "a dock glyph (shown inside Dock)",
