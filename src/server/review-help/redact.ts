@@ -1,5 +1,6 @@
 import "server-only";
 import type { MemberId } from "@/lib/brand";
+import { normaliseMemberId } from "@/lib/codes";
 import { NOTE_MAX } from "@/lib/feedback";
 
 /**
@@ -12,6 +13,8 @@ export const PHONE = /\+?\(?\p{Nd}(?:[\s().\-–/]{0,3}\p{Nd}){6,}/gu;
 const POSTCODE = /\b[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}\b/gi;
 /** Codes (`CODE_ALPHABET`), with or without the dash; a digit in both halves, or "2nd bad" would go. */
 const CODE = /\b(?=\w*\d)[2-9A-HJKMNP-TV-Z]{3}(?:[- ](?=\w*\d))?[2-9A-HJKMNP-TV-Z]{3}\b/gi;
+/** Looks ahead only, so "the KQW XHT" is also tried from its second word. */
+const MAYBE_MEMBER_ID = /\b(?=([2-9A-HJKMNP-TV-Z]{3}[-\s]?[2-9A-HJKMNP-TV-Z]{3})\b)/gi;
 const WORD = /\p{L}[\p{L}\p{M}'’-]*/gu;
 const SENTENCE_START = /(?:^|[.!?…\n])[\s"'“‘(]*$/u;
 const AFTER_TITLE = /\b(?:mr|mrs|ms|miss|dr)\.\s*$/i;
@@ -59,13 +62,12 @@ export function redactNote(
       !NOT_A_NAME.test(word) &&
       (!SENTENCE_START.test(before) || AFTER_TITLE.test(before)));
 
-  const { memberId } = customer;
-  const ownId = new RegExp(`\\b${memberId.slice(0, 3)}[-\\s]?${memberId.slice(3)}\\b`, "gi");
-
-  const text = plainText(note)
-    .trim()
-    .slice(0, NOTE_MAX) // NFKC can make the note longer
-    .replace(ownId, "[private]")
+  // Cut here: NFKC can make the note longer.
+  const plain = plainText(note).trim().slice(0, NOTE_MAX);
+  const text = [...plain.matchAll(MAYBE_MEMBER_ID)]
+    .map(([, id = ""]) => id)
+    .filter((id) => normaliseMemberId(id) === customer.memberId)
+    .reduce((rest, id) => rest.replaceAll(id, "[private]"), plain)
     .replace(EMAIL_OR_HANDLE, "[private]")
     .replace(POSTCODE, "[private]")
     .replace(PHONE, "[private]")
