@@ -150,6 +150,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "53 * * * *",
     data: {},
   }),
+  // P2-13 step F (COMPLIANCE §2.6): the retention purge, daily at 04:15 UK time (after the integrity check).
+  defineSchedule({
+    id: "retention",
+    queue: "scheduled",
+    name: "retention",
+    pattern: "15 4 * * *",
+    data: {},
+  }),
 ];
 
 /** The schedule's data in the versioned envelope (re-sealed on every start, so a version bump applies). */

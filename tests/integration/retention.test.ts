@@ -1,0 +1,597 @@
+import { randomBytes } from "node:crypto";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { newId } from "@/lib/id";
+import { systemScope } from "@/server/authz/scope";
+import { dbAs, testOwnerDb as db } from "@/server/db/client";
+import {
+  auditLogs,
+  fraudFlags,
+  ledgerEntries,
+  receipts,
+  rewards,
+  sessions,
+  users,
+} from "@/server/db/schema";
+import { timedSweep } from "@/server/jobs/handlers";
+import { dropExpiredNotificationPartitions } from "@/server/repos/retention";
+import { runRetention } from "@/server/services/retention-job";
+import {
+  makeAdmin,
+  makeCustomerProfile,
+  makeMembership,
+  makeProgramme,
+  makeShop,
+  makeStaff,
+  makeUser,
+} from "@/server/testing/factories";
+import { approvedVisit } from "@/server/testing/visits";
+
+/**
+ * P2-13 step F (COMPLIANCE §2.6; plan docs/phases/P2-13-plan.md §7, §9; drizzle/0068): the daily retention purge.
+ * Each row rule removes exactly the rows past its period (boundary at period − 1 day / + 1 day), as the worker,
+ * guarded by the database; notifications go by whole months only (C-90); fraud flags 24 months after closing
+ * (C-103); phone reveals after 12 months (C-116); rejected applications with their notes after 12 months (C-134);
+ * an interrupted run resumes; the ledger is never touched; inactive accounts are flagged for review, never deleted.
+ */
+const SCOPE = systemScope("test: retention purge");
+
+/** `now() − period ± 1 day`: `past` is one day beyond the period (removed), `kept` one day inside it. */
+const past = (period: string) => sql.raw(`now() - interval '${period}' - interval '1 day'`);
+const kept = (period: string) => sql.raw(`now() - interval '${period}' + interval '1 day'`);
+
+const DENIED = "42501";
+
+async function pgCode(run: () => Promise<unknown>): Promise<string | undefined> {
+  try {
+    await run();
+  } catch (err) {
+    const e = err as { code?: string; cause?: { code?: string } };
+    return e.cause?.code ?? e.code;
+  }
+  return undefined;
+}
+
+async function exists(table: string, id: string): Promise<boolean> {
+  const rows = await db().execute<{ n: number }>(
+    sql`SELECT count(*)::int AS n FROM ${sql.identifier(table)} WHERE id = ${id}::uuid`,
+  );
+  return ([...rows][0]?.n ?? 0) === 1;
+}
+
+async function member() {
+  const shop = await makeShop();
+  await makeProgramme(shop.id);
+  const user = await makeUser({ password: null });
+  await makeCustomerProfile(user.id);
+  const m = await makeMembership(user.id, shop.id);
+  return { shop, user, m };
+}
+
+async function insertRequest(
+  m: { id: string; userId: string; shopId: string },
+  status: "rejected" | "expired" | "cancelled" | "approved",
+  decidedAt: ReturnType<typeof past>,
+): Promise<string> {
+  const id = newId();
+  await db().execute(sql`
+    INSERT INTO point_requests (id, membership_id, user_id, shop_id, idempotency_key, status, requested_at, decided_at,
+                                reject_reason, award_gold)
+    VALUES (${id}::uuid, ${m.id}::uuid, ${m.userId}::uuid, ${m.shopId}::uuid, ${newId()}::uuid, ${status},
+            ${decidedAt} - interval '1 hour', ${decidedAt},
+            ${status === "rejected" ? "no_purchase" : null}, ${status === "approved" ? 3 : null})`);
+  return id;
+}
+
+async function insertApplication(
+  status: "rejected" | "pending",
+  reviewedAt: ReturnType<typeof past> | null,
+): Promise<{ id: string; noteId: string }> {
+  const id = newId();
+  const noteId = newId();
+  const admin = await makeUser();
+  await db().execute(sql`
+    INSERT INTO applications (id, email, business_name, plan, payload, submission_id, terms_accepted_at, status,
+                              reviewed_by, reviewed_at, rejection_reason, created_at, dedupe_until)
+    VALUES (${id}::uuid, ${`applicant-${id.slice(-8)}@example.com`}, 'Corner Café', 'monthly',
+            '{"businessName":"Corner Café"}'::jsonb, ${newId()}::uuid, now() - interval '3 years', ${status},
+            ${status === "pending" ? null : admin.id}::uuid, ${reviewedAt},
+            ${status === "rejected" ? "Not a UK business address" : null},
+            now() - interval '3 years', now() - interval '3 years' + interval '1 day')`);
+  await db().execute(sql`
+    INSERT INTO application_notes (id, application_id, author_id, body)
+    VALUES (${noteId}::uuid, ${id}::uuid, ${admin.id}::uuid, 'Called the applicant: no answer')`);
+  return { id, noteId };
+}
+
+describe("[P2-13] retention purge: row rules at their boundaries", () => {
+  it("removes exactly the rows past their period, keeps the rest, and audits counts only", async () => {
+    const { shop, user, m } = await member();
+    const staffer = await makeUser();
+    await makeStaff(shop.id, staffer.id);
+    const opener = await makeAdmin((await makeUser()).id, "support");
+    const approver = await makeAdmin((await makeUser()).id, "owner");
+
+    // Magic-link tokens: 24 h after expiry.
+    const vPast = newId();
+    const vKept = newId();
+    await db().execute(sql`
+      INSERT INTO verifications (id, identifier, value, expires_at) VALUES
+        (${vPast}::uuid, ${`ml-${vPast}`}, 'x', now() - interval '25 hours'),
+        (${vKept}::uuid, ${`ml-${vKept}`}, 'x', now() - interval '23 hours')`);
+
+    // Sessions: 30 days after expiry. Device signals: nulled 90 days after the session began.
+    const sPast = newId();
+    const sKept = newId();
+    const sSignalsOld = newId();
+    const sSignalsNew = newId();
+    await db().execute(sql`
+      INSERT INTO sessions (id, token, user_id, expires_at, created_at, ip_address, user_agent) VALUES
+        (${sPast}::uuid, ${newId()}, ${user.id}::uuid, ${past("30 days")}, now() - interval '200 days', '203.0.113.1', 'UA'),
+        (${sKept}::uuid, ${newId()}, ${user.id}::uuid, ${kept("30 days")}, now() - interval '100 days', '203.0.113.2', 'UA'),
+        (${sSignalsOld}::uuid, ${newId()}, ${user.id}::uuid, now() + interval '30 days', ${past("90 days")}, '203.0.113.3', 'UA'),
+        (${sSignalsNew}::uuid, ${newId()}, ${user.id}::uuid, now() + interval '30 days', ${kept("90 days")}, '203.0.113.4', 'UA')`);
+
+    // Closed point requests: 24 months after the decision; approved ones stay whatever their age.
+    const rRejected = await insertRequest(m, "rejected", past("24 months"));
+    const rExpired = await insertRequest(m, "expired", past("24 months"));
+    const rCancelled = await insertRequest(m, "cancelled", past("24 months"));
+    const rRejectedKept = await insertRequest(m, "rejected", kept("24 months"));
+    const rApprovedOld = await insertRequest(m, "approved", past("36 months"));
+
+    // Expiry warnings: 24 months after sending.
+    const wPast = newId();
+    const wKept = newId();
+    await db().execute(sql`
+      INSERT INTO points_expiry_warnings (id, membership_id, expires_at, days_before, sent_at) VALUES
+        (${wPast}::uuid, ${m.id}::uuid, now() - interval '700 days', 30, ${past("24 months")}),
+        (${wKept}::uuid, ${m.id}::uuid, now() - interval '690 days', 30, ${kept("24 months")})`);
+
+    // C-116: phone reveals, 12 months.
+    const pPast = newId();
+    const pKept = newId();
+    await db().execute(sql`
+      INSERT INTO phone_reveals (id, shop_id, member_user_id, revealed_by, revealed_at) VALUES
+        (${pPast}::uuid, ${shop.id}::uuid, ${user.id}::uuid, ${staffer.id}::uuid, ${past("12 months")}),
+        (${pKept}::uuid, ${shop.id}::uuid, ${user.id}::uuid, ${staffer.id}::uuid, ${kept("12 months")})`);
+
+    // C-103: fraud flags, 24 months after closing; an open flag stays however old.
+    const fPast = newId();
+    const fKept = newId();
+    const fOpen = newId();
+    await db().transaction(async (tx) => {
+      await tx.execute(sql`ALTER TABLE fraud_flags DISABLE TRIGGER fraud_flags_closed_at`);
+      await tx.execute(sql`
+        INSERT INTO fraud_flags (id, rule, entity, entity_id, status, created_at, closed_at) VALUES
+          (${fPast}::uuid, 'award.same_device', 'receipt', ${newId()}::uuid, 'dismissed', now() - interval '3 years', ${past("24 months")}),
+          (${fKept}::uuid, 'award.same_device', 'receipt', ${newId()}::uuid, 'confirmed', now() - interval '3 years', ${kept("24 months")}),
+          (${fOpen}::uuid, 'award.same_device', 'receipt', ${newId()}::uuid, 'open', now() - interval '5 years', NULL)`);
+      await tx.execute(sql`ALTER TABLE fraud_flags ENABLE TRIGGER fraud_flags_closed_at`);
+    });
+
+    // C-134: rejected applications with their notes, 12 months after the rejection; pending ones stay.
+    const aPast = await insertApplication("rejected", past("12 months"));
+    const aKept = await insertApplication("rejected", kept("12 months"));
+    const aPending = await insertApplication("pending", null);
+
+    // Finished recoveries, 24 months after their last change (written past the guard, as the definers would).
+    const recPast = newId();
+    const recKept = newId();
+    await db().transaction(async (tx) => {
+      await tx.execute(
+        sql`ALTER TABLE account_recoveries DISABLE TRIGGER account_recoveries_guard`,
+      );
+      await tx.execute(
+        sql`ALTER TABLE account_recoveries DISABLE TRIGGER account_recoveries_set_updated_at`,
+      );
+      for (const [id, at] of [
+        [recPast, past("24 months")],
+        [recKept, kept("24 months")],
+      ] as const)
+        await tx.execute(sql`
+          INSERT INTO account_recoveries (id, user_id, new_email_key, new_email_masked, opened_by, opened_at, status,
+                                          cancelled_at, cancel_source, created_at, updated_at)
+          VALUES (${id}::uuid, ${user.id}::uuid, ${randomBytes(16).toString("base64url").slice(0, 22)}, 'z***@x.invalid',
+                  ${opener.userId}::uuid, ${at}, 'cancelled', ${at}, 'system', ${at}, ${at})`);
+      await tx.execute(
+        sql`ALTER TABLE account_recoveries ENABLE TRIGGER account_recoveries_set_updated_at`,
+      );
+      await tx.execute(sql`ALTER TABLE account_recoveries ENABLE TRIGGER account_recoveries_guard`);
+    });
+
+    // Finished data requests, 24 months after finishing; a pending one and one whose file wasn't swept stay.
+    const dPast = newId();
+    const dKept = newId();
+    const dPending = newId();
+    const dFileLeft = newId();
+    for (const [id, status, at, file] of [
+      [dPast, "completed", past("24 months"), null],
+      [dKept, "completed", kept("24 months"), null],
+      [dPending, "pending", null, null],
+      [dFileLeft, "ready", past("24 months"), `dsar/${user.id}/${dFileLeft}.zip`],
+    ] as const)
+      await db().execute(sql`
+        INSERT INTO data_requests (id, user_id, kind, source, requested_by, requested_at, status, finished_at, file_key,
+                                   created_at, updated_at)
+        VALUES (${id}::uuid, ${user.id}::uuid, 'export', 'admin', ${approver.userId}::uuid,
+                now() - interval '30 months', ${status}, ${at}, ${file}, now() - interval '30 months',
+                now() - interval '30 months')`);
+
+    const result = await timedSweep("retention", () => runRetention(SCOPE));
+
+    const gone = [
+      ["verifications", vPast],
+      ["sessions", sPast],
+      ["point_requests", rRejected],
+      ["point_requests", rExpired],
+      ["point_requests", rCancelled],
+      ["points_expiry_warnings", wPast],
+      ["phone_reveals", pPast],
+      ["fraud_flags", fPast],
+      ["applications", aPast.id],
+      ["application_notes", aPast.noteId],
+      ["account_recoveries", recPast],
+      ["data_requests", dPast],
+    ] as const;
+    const stay = [
+      ["verifications", vKept],
+      ["sessions", sKept],
+      ["sessions", sSignalsOld],
+      ["point_requests", rRejectedKept],
+      ["point_requests", rApprovedOld],
+      ["points_expiry_warnings", wKept],
+      ["phone_reveals", pKept],
+      ["fraud_flags", fKept],
+      ["fraud_flags", fOpen],
+      ["applications", aKept.id],
+      ["application_notes", aKept.noteId],
+      ["applications", aPending.id],
+      ["account_recoveries", recKept],
+      ["data_requests", dKept],
+      ["data_requests", dPending],
+      ["data_requests", dFileLeft],
+    ] as const;
+    for (const [table, id] of gone)
+      expect(await exists(table, id), `${table} ${id} removed`).toBe(false);
+    for (const [table, id] of stay)
+      expect(await exists(table, id), `${table} ${id} kept`).toBe(true);
+
+    // Device signals: cleared on the session older than 90 days only; the session itself lives on.
+    const signals = await db()
+      .select({ id: sessions.id, ip: sessions.ipAddress, ua: sessions.userAgent })
+      .from(sessions)
+      .where(inArray(sessions.id, [sSignalsOld, sSignalsNew]));
+    expect(signals.find((s) => s.id === sSignalsOld)).toMatchObject({ ip: null, ua: null });
+    expect(signals.find((s) => s.id === sSignalsNew)).toMatchObject({
+      ip: "203.0.113.4",
+      ua: "UA",
+    });
+
+    // Each category counted; the run finished inside its budget.
+    expect(result).toMatchObject({ budgetHit: 0 });
+    for (const k of [
+      "verifications",
+      "sessions",
+      "deviceSignals",
+      "expiryWarnings",
+      "revealLogs",
+      "fraudFlags",
+      "rejectedApplications",
+      "recoveries",
+      "dataRequests",
+    ] as const)
+      expect(result[k], k).toBeGreaterThanOrEqual(1);
+    expect(result.closedRequests).toBeGreaterThanOrEqual(3);
+
+    // One audit row for the run: the job and its numbers, nothing else (no ids, no personal data).
+    const [row] = await db()
+      .select({ meta: auditLogs.meta, entity: auditLogs.entity, entityId: auditLogs.entityId })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "system.sweep"), eq(auditLogs.entity, "retention")))
+      .orderBy(desc(auditLogs.at))
+      .limit(1);
+    expect(row?.entityId ?? null).toBeNull();
+    expect(row?.meta).toMatchObject({ job: "retention", verifications: result.verifications });
+    for (const [key, value] of Object.entries(row?.meta ?? {}))
+      if (key !== "job") expect(typeof value, key).toBe("number");
+  });
+});
+
+describe("[P2-13] retention purge: the ledger and the database guards", () => {
+  it("never touches the ledger, receipts or rewards", async () => {
+    const { m } = await member();
+    await approvedVisit(m, { amountPence: 450, items: ["Latte"] });
+    // Make the whole membership's history look ancient: nothing in the ledger has a retention period.
+    const snapshot = async () => {
+      const [l] = await db()
+        .select({ n: sql<number>`count(*)::int`, sum: sql<number>`coalesce(sum(points), 0)::int` })
+        .from(ledgerEntries);
+      const [r] = await db()
+        .select({ n: sql<number>`count(*)::int` })
+        .from(receipts);
+      const [w] = await db()
+        .select({ n: sql<number>`count(*)::int` })
+        .from(rewards);
+      const ids = await db()
+        .select({ id: ledgerEntries.id })
+        .from(ledgerEntries)
+        .where(eq(ledgerEntries.membershipId, m.id));
+      return { l, r, w, ids: ids.map((i) => i.id).sort() };
+    };
+    const before = await snapshot();
+    expect(before.ids.length).toBeGreaterThan(0);
+    await runRetention(SCOPE);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("refuses the worker a delete or a signal wipe the schedule doesn't allow yet", async () => {
+    const { shop, user, m } = await member();
+    const staffer = await makeUser();
+    await makeStaff(shop.id, staffer.id);
+    const worker = dbAs("system");
+    const fresh = {
+      verification: newId(),
+      reveal: newId(),
+      flag: newId(),
+      warning: newId(),
+      session: newId(),
+    };
+    await db().execute(sql`
+      INSERT INTO verifications (id, identifier, value, expires_at)
+      VALUES (${fresh.verification}::uuid, 'ml-fresh', 'x', now() - interval '1 hour')`);
+    await db().execute(sql`
+      INSERT INTO phone_reveals (id, shop_id, member_user_id, revealed_by)
+      VALUES (${fresh.reveal}::uuid, ${shop.id}::uuid, ${user.id}::uuid, ${staffer.id}::uuid)`);
+    await db().execute(sql`
+      INSERT INTO fraud_flags (id, rule, entity, entity_id, status)
+      VALUES (${fresh.flag}::uuid, 'award.same_device', 'receipt', ${newId()}::uuid, 'dismissed')`);
+    await db().execute(sql`
+      INSERT INTO points_expiry_warnings (id, membership_id, expires_at, days_before)
+      VALUES (${fresh.warning}::uuid, ${m.id}::uuid, now() + interval '30 days', 30)`);
+    await db().execute(sql`
+      INSERT INTO sessions (id, token, user_id, expires_at, ip_address, user_agent)
+      VALUES (${fresh.session}::uuid, ${newId()}, ${user.id}::uuid, now() + interval '7 days', '203.0.113.9', 'UA')`);
+    const rejected = await insertRequest(m, "rejected", kept("24 months"));
+    const application = await insertApplication("rejected", kept("12 months"));
+
+    for (const [table, id] of [
+      ["verifications", fresh.verification],
+      ["phone_reveals", fresh.reveal],
+      ["fraud_flags", fresh.flag],
+      ["points_expiry_warnings", fresh.warning],
+      ["point_requests", rejected],
+      ["applications", application.id],
+      ["application_notes", application.noteId],
+    ] as const)
+      expect(
+        await pgCode(() =>
+          worker.execute(sql`DELETE FROM ${sql.identifier(table)} WHERE id = ${id}::uuid`),
+        ),
+        table,
+      ).toBe(DENIED);
+
+    expect(
+      await pgCode(() =>
+        worker.execute(
+          sql`UPDATE sessions SET ip_address = NULL, user_agent = NULL WHERE id = ${fresh.session}::uuid`,
+        ),
+      ),
+    ).toBe(DENIED);
+    // Even on an old session, the worker may only clear the signals, never write them.
+    await db().execute(
+      sql`UPDATE sessions SET created_at = now() - interval '100 days' WHERE id = ${fresh.session}::uuid`,
+    );
+    expect(
+      await pgCode(() =>
+        worker.execute(
+          sql`UPDATE sessions SET ip_address = '198.51.100.1' WHERE id = ${fresh.session}::uuid`,
+        ),
+      ),
+    ).toBe(DENIED);
+    // The web role has no way in at all.
+    expect(
+      await pgCode(() =>
+        dbAs("app").execute(sql`DELETE FROM phone_reveals WHERE id = ${fresh.reveal}::uuid`),
+      ),
+    ).toBe(DENIED);
+  });
+});
+
+describe("[P2-13] C-103 fraud flag closing time", () => {
+  it("is kept by the trigger: set when a flag leaves open, unchanged after, cleared on reopening", async () => {
+    const id = newId();
+    await db().execute(sql`
+      INSERT INTO fraud_flags (id, rule, entity, entity_id, status, closed_at)
+      VALUES (${id}::uuid, 'award.same_device', 'receipt', ${newId()}::uuid, 'open', now() - interval '5 years')`);
+    const closedAt = async () =>
+      (
+        await db().select({ c: fraudFlags.closedAt }).from(fraudFlags).where(eq(fraudFlags.id, id))
+      )[0]?.c ?? null;
+    expect(await closedAt()).toBeNull();
+    await db().update(fraudFlags).set({ status: "dismissed" }).where(eq(fraudFlags.id, id));
+    const first = await closedAt();
+    expect(first).not.toBeNull();
+    expect(Math.abs((first?.getTime() ?? 0) - Date.now())).toBeLessThan(60_000);
+    await db()
+      .update(fraudFlags)
+      .set({ details: { note: 1 }, closedAt: new Date(0) })
+      .where(eq(fraudFlags.id, id));
+    expect(await closedAt()).toEqual(first);
+    await db().update(fraudFlags).set({ status: "open" }).where(eq(fraudFlags.id, id));
+    expect(await closedAt()).toBeNull();
+  });
+});
+
+describe("[P2-13] C-90 notifications go by whole months", () => {
+  it("drops months whose end is on or before the floor, never a later month or a DEFAULT partition", async () => {
+    const floor = sql.raw(`date_trunc('month', (now() AT TIME ZONE 'UTC') - interval '12 months')`);
+    const [b] = await db().execute<{
+      old: string;
+      edge: string;
+      old_from: string;
+      edge_from: string;
+      edge_to: string;
+    }>(sql`
+      SELECT 'notifications_t' || to_char(${floor} - interval '1 month', 'YYYYMM') AS old,
+             'notifications_t' || to_char(${floor}, 'YYYYMM') AS edge,
+             to_char(${floor} - interval '1 month', 'YYYY-MM-DD') || ' 00:00:00+00' AS old_from,
+             to_char(${floor}, 'YYYY-MM-DD') || ' 00:00:00+00' AS edge_from,
+             to_char(${floor} + interval '1 month', 'YYYY-MM-DD') || ' 00:00:00+00' AS edge_to`);
+    if (!b) throw new Error("no bounds");
+    const { user } = await member();
+    const oldPart = sql.identifier(b.old);
+    const edgePart = sql.identifier(b.edge);
+    await db().execute(sql`
+      CREATE TABLE ${oldPart} PARTITION OF notifications
+        FOR VALUES FROM (${sql.raw(`'${b.old_from}'`)}) TO (${sql.raw(`'${b.edge_from}'`)})`);
+    await db().execute(sql`
+      CREATE TABLE ${edgePart} PARTITION OF notifications
+        FOR VALUES FROM (${sql.raw(`'${b.edge_from}'`)}) TO (${sql.raw(`'${b.edge_to}'`)})`);
+    await db().execute(sql`CREATE TABLE notifications_tdefault PARTITION OF notifications DEFAULT`);
+    try {
+      for (const p of [oldPart, edgePart, sql.identifier("notifications_tdefault")])
+        await db().execute(sql`ALTER TABLE ${p} OWNER TO moz_partitions`);
+      const oldRow = newId();
+      const edgeRow = newId();
+      await db().execute(sql`
+        INSERT INTO notifications (id, user_id, type, category, payload, created_at) VALUES
+          (${oldRow}::uuid, ${user.id}::uuid, 'test_notice', 'transactional', '{}'::jsonb, ${b.old_from}::timestamptz + interval '3 days'),
+          (${edgeRow}::uuid, ${user.id}::uuid, 'test_notice', 'transactional', '{}'::jsonb, ${b.edge_from}::timestamptz + interval '3 days')`);
+
+      // Only the worker may run it, and only with a bounded count.
+      expect(
+        await pgCode(() =>
+          dbAs("app").execute(sql`SELECT public.drop_expired_notifications_partitions(1)`),
+        ),
+      ).toBe(DENIED);
+      await expect(dropExpiredNotificationPartitions(SCOPE, 0)).rejects.toThrow();
+      await expect(dropExpiredNotificationPartitions(SCOPE, 25)).rejects.toThrow();
+
+      const result = await runRetention(SCOPE);
+      expect(result.notificationMonths).toBeGreaterThanOrEqual(1);
+      const parts = await db().execute<{ name: string }>(sql`
+        SELECT c.relname AS name FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+         WHERE i.inhparent = 'public.notifications'::regclass`);
+      const names = [...parts].map((p) => p.name);
+      expect(names).not.toContain(b.old);
+      expect(names).toContain(b.edge);
+      expect(names).toContain("notifications_tdefault");
+      const left = await db().execute<{ id: string }>(
+        sql`SELECT id FROM notifications WHERE id IN (${oldRow}::uuid, ${edgeRow}::uuid)`,
+      );
+      expect([...left].map((r) => r.id)).toEqual([edgeRow]);
+    } finally {
+      await db().execute(sql`DROP TABLE IF EXISTS notifications_tdefault`);
+      await db().execute(sql`DROP TABLE IF EXISTS ${edgePart}`);
+      await db().execute(sql`DROP TABLE IF EXISTS ${oldPart}`);
+    }
+  });
+});
+
+describe("[P2-13] retention purge: an interrupted run resumes", () => {
+  it("stops at its budget with work left, and the next run finishes it", async () => {
+    await runRetention(SCOPE); // Nothing else past its period is left in this database.
+    const ids = [newId(), newId(), newId()];
+    for (const id of ids)
+      await db().execute(sql`
+        INSERT INTO verifications (id, identifier, value, expires_at)
+        VALUES (${id}::uuid, ${`ml-${id}`}, 'x', now() - interval '3 days')`);
+    let tick = 0;
+    const first = await runRetention(SCOPE, { batch: 1, budgetMs: 2, clock: () => tick++ });
+    expect(first).toMatchObject({ verifications: 1, budgetHit: 1, sessions: 0 });
+    const left = async () =>
+      [
+        ...(await db().execute<{ n: number }>(
+          sql`SELECT count(*)::int AS n FROM verifications WHERE id IN ${sql.raw(`('${ids.join("','")}')`)}`,
+        )),
+      ][0]?.n;
+    expect(await left()).toBe(2);
+    const second = await runRetention(SCOPE);
+    expect(second).toMatchObject({ verifications: 2, budgetHit: 0 });
+    expect(await left()).toBe(0);
+  });
+
+  it("can stop at any point of a run and still reports what it did", async () => {
+    // A clock that ticks once per check: a budget of k checks stops right before the (k+1)th step.
+    let ticks = 0;
+    const whole = await runRetention(SCOPE, {
+      clock: () => ticks++,
+      budgetMs: Number.MAX_SAFE_INTEGER,
+    });
+    expect(whole.budgetHit).toBe(0);
+    const steps = ticks - 1;
+    for (let k = 1; k <= steps; k++) {
+      let tick = 0;
+      const r = await runRetention(SCOPE, { clock: () => tick++, budgetMs: k });
+      expect(r.budgetHit, `budget ${String(k)}`).toBe(1);
+    }
+  });
+});
+
+describe("[P2-13] inactive accounts: flagged for review at 24 months, never deleted", () => {
+  it("flags customers with no sign-in and no visit for 24 months; a sign-in or a visit clears the flag", async () => {
+    const backdate = (
+      id: string,
+      created: ReturnType<typeof past>,
+      lastSignIn: ReturnType<typeof past> | null,
+    ) =>
+      db().execute(
+        sql`UPDATE users SET created_at = ${created}, last_sign_in_at = ${lastSignIn} WHERE id = ${id}::uuid`,
+      );
+    const { user: idle } = await member();
+    await backdate(idle.id, past("30 months"), past("24 months"));
+    const { user: recent } = await member();
+    await backdate(recent.id, past("30 months"), kept("24 months"));
+    const { user: visitor, m: visitorM } = await member();
+    await backdate(visitor.id, past("30 months"), past("24 months"));
+    await approvedVisit(visitorM, { amountPence: 300, items: ["Tea"] });
+    const { user: staffer, shop } = await member();
+    await makeStaff(shop.id, staffer.id);
+    await backdate(staffer.id, past("30 months"), null);
+    const { user: returning } = await member();
+    await backdate(returning.id, past("30 months"), null);
+
+    await runRetention(SCOPE);
+    const flags = async () =>
+      Object.fromEntries(
+        (
+          await db()
+            .select({ id: users.id, flagged: users.inactiveFlaggedAt })
+            .from(users)
+            .where(inArray(users.id, [idle.id, recent.id, visitor.id, staffer.id, returning.id]))
+        ).map((r) => [r.id, r.flagged !== null]),
+      );
+    expect(await flags()).toEqual({
+      [idle.id]: true,
+      [recent.id]: false,
+      [visitor.id]: false,
+      [staffer.id]: false,
+      [returning.id]: true,
+    });
+
+    // A sign-in (any new session) clears the flag at once and records the time.
+    await db().execute(sql`
+      INSERT INTO sessions (id, token, user_id, expires_at) VALUES
+        (${newId()}::uuid, ${newId()}, ${returning.id}::uuid, now() + interval '7 days')`);
+    const [back] = await db()
+      .select({ flagged: users.inactiveFlaggedAt, last: users.lastSignInAt })
+      .from(users)
+      .where(eq(users.id, returning.id));
+    expect(back?.flagged).toBeNull();
+    expect(Math.abs((back?.last?.getTime() ?? 0) - Date.now())).toBeLessThan(60_000);
+
+    // Activity after the flag (a visit) clears it at the next run; the account itself is never removed.
+    const [idleM] = await db().execute<{ id: string; shop_id: string }>(
+      sql`SELECT id, shop_id FROM memberships WHERE user_id = ${idle.id}::uuid`,
+    );
+    if (!idleM) throw new Error("no membership");
+    await approvedVisit(
+      { id: idleM.id, userId: idle.id, shopId: idleM.shop_id },
+      { amountPence: 300, items: ["Tea"] },
+    );
+    const run = await runRetention(SCOPE);
+    expect(run.inactiveCleared).toBeGreaterThanOrEqual(1);
+    expect((await flags())[idle.id]).toBe(false);
+    expect(await exists("users", idle.id)).toBe(true);
+  });
+});

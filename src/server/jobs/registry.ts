@@ -273,6 +273,11 @@ export const JOBS = {
      */
     "uploads-sweep": defineJob(z.object({}).strict()),
     /**
+     * P2-13 step F (COMPLIANCE §2.6): daily retention purge: row rules in keyset batches, notifications months past
+     * 12 months (C-90), inactive-account review flags. Counts only in its audit row.
+     */
+    retention: defineJob(z.object({}).strict()),
+    /**
      * P2-12 (PRODUCT §15, C-99): daily, archives closed shops 30 days after closing (files, then receipt rows,
      * then the `archived_at` stamp).
      */

@@ -1,0 +1,92 @@
+/**
+ * The retention schedule as the code applies it (P2-13 step F; COMPLIANCE §2.6; plan docs/phases/P2-13-plan.md §7).
+ * Every row of the COMPLIANCE table maps to the daily `scheduled:retention` job's rule, another job that already
+ * removes it, the task that will add the table, or the infrastructure that keeps it (a unit test reads the table and
+ * fails on a row nobody handles). Pure data; the statements live in `src/server/repos/retention.ts`.
+ */
+
+/** Row rules of the daily retention job, in the order it runs them. */
+export const PURGE_RULE_KEYS = [
+  "verifications",
+  "sessions",
+  "deviceSignals",
+  "closedRequests",
+  "expiryWarnings",
+  "revealLogs",
+  "fraudFlags",
+  "rejectedApplications",
+  "recoveries",
+  "dataRequests",
+] as const;
+export type PurgeRuleKey = (typeof PURGE_RULE_KEYS)[number];
+
+export type RetentionHandling =
+  | { by: "retention"; rules: readonly (PurgeRuleKey | "notificationMonths" | "inactiveFlagged")[] }
+  | { by: "job"; job: string; note: string }
+  | { by: "later"; task: string; note: string }
+  | { by: "kept"; note: string };
+
+/** COMPLIANCE §2.6 "Data" column → who removes it. Keys are the table's first column, word for word. */
+export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
+  "Magic-link tokens": { by: "retention", rules: ["verifications"] },
+  Sessions: { by: "retention", rules: ["sessions"] },
+  "Notifications (inbox)": { by: "retention", rules: ["notificationMonths"] },
+  "Rejected / expired requests": { by: "retention", rules: ["closedRequests"] },
+  "Cancelled requests and expiry warnings": {
+    by: "retention",
+    rules: ["closedRequests", "expiryWarnings"],
+  },
+  "Private feedback": {
+    by: "later",
+    task: "P3-01",
+    note: "feedback table arrives with Rate your visit",
+  },
+  "Game sessions": { by: "later", task: "P4-06", note: "game sessions arrive with Stack the Gold" },
+  "Marketplace listings": {
+    by: "later",
+    task: "P4-01",
+    note: "listings arrive with the marketplace",
+  },
+  "Reveal logs": {
+    by: "retention",
+    rules: ["revealLogs"],
+    // Marketplace number reveals (P4-03) join this rule when their table arrives.
+  },
+  "Device signals": {
+    by: "retention",
+    rules: ["deviceSignals"],
+    // Push subscriptions' device data (P3-07) and marketplace device hashes (P4) join when their tables arrive.
+  },
+  "Fraud flags": { by: "retention", rules: ["fraudFlags"] },
+  "Rejected shop applications": { by: "retention", rules: ["rejectedApplications"] },
+  "Account recoveries and data requests": {
+    by: "retention",
+    rules: ["recoveries", "dataRequests"],
+  },
+  "Receipts and receipt PDFs": {
+    by: "job",
+    job: "shops-archive",
+    note: "removed with the shop's receipts when a closed shop is archived (P2-12)",
+  },
+  "Receipt photos": {
+    by: "job",
+    job: "uploads-sweep",
+    note: "variants deleted 12 months after upload (P2-05); the row keeps ids only",
+  },
+  "Audit logs": {
+    by: "later",
+    task: "P2-13",
+    note: "monthly partitions dropped past 2 years: step F2 (audit_logs partitioning)",
+  },
+  "Application logs": { by: "kept", note: "infrastructure: log rotation on the host (30 days)" },
+  "Backups (dumps, base backups and WAL)": {
+    by: "kept",
+    note: "infrastructure: backup pruning (P0-15 / P5-12), 35 days",
+  },
+  "Shop invoices and payment records": {
+    by: "later",
+    task: "P5-12",
+    note: "kept 6 years; no row reaches it before 2032, the removal rule is added with production infrastructure",
+  },
+  "Inactive customer accounts": { by: "retention", rules: ["inactiveFlagged"] },
+};

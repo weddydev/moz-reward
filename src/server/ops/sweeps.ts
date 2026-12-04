@@ -1,4 +1,5 @@
 import "server-only";
+import { PURGE_RULE_KEYS } from "@/lib/retention";
 /**
  * Scheduled sweeps and their runtime alarms (ARCHITECTURE §4, §6: "each scheduled job has a runtime alarm: an
  * alert fires if a run exceeds its expected duration or does not run on schedule"). Each successful run records
@@ -97,6 +98,19 @@ export const SWEEPS = {
     graceSec: 3_600,
     maxRunSec: 300,
     audit: { entity: "uploads", changes: ["expired", "stalled", "discarded"] },
+  },
+  /**
+   * P2-13 step F: daily at 04:15 UK time; keyset batches of 1,000 under a 10-minute budget (the next run carries
+   * on), so a run that reaches the budget also shows as slow. One audit row with every category's count.
+   */
+  retention: {
+    everySec: 86_400,
+    graceSec: 2 * 3_600,
+    maxRunSec: 10 * 60,
+    audit: {
+      entity: "retention",
+      changes: [...PURGE_RULE_KEYS, "notificationMonths", "inactiveFlagged", "inactiveCleared"],
+    },
   },
   /** P1-11: every 5 minutes. */
   "requests-expire": {
