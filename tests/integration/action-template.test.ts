@@ -42,21 +42,21 @@ describe("[P0-07] sample action setFeatureFlag: every template step against the 
     const admin = await adminOwner();
     for (let i = 0; i < 30; i++) {
       const ok = await runAsPrincipal(admin, () =>
-        setFeatureFlag({ key: "ai_review_help", enabled: i % 2 === 0 }),
+        setFeatureFlag({ key: "google_business_replies", enabled: i % 2 === 0 }),
       );
       expect(ok.ok, `call ${String(i + 1)}`).toBe(true);
     }
-    const before = await flagRow("ai_review_help");
+    const before = await flagRow("google_business_replies");
     const res = await runAsPrincipal(admin, () =>
-      setFeatureFlag({ key: "ai_review_help", enabled: !before?.enabled }),
+      setFeatureFlag({ key: "google_business_replies", enabled: !before?.enabled }),
     );
     expect(res).toMatchObject({ ok: false, error: { code: "RATE_LIMITED" } });
-    expect((await flagRow("ai_review_help"))?.enabled).toBe(before?.enabled);
+    expect((await flagRow("google_business_replies"))?.enabled).toBe(before?.enabled);
 
     // Another admin has their own bucket.
     const other = await adminOwner();
     const theirs = await runAsPrincipal(other, () =>
-      setFeatureFlag({ key: "ai_review_help", enabled: true }),
+      setFeatureFlag({ key: "google_business_replies", enabled: true }),
     );
     expect(theirs.ok).toBe(true);
   });

@@ -18,6 +18,8 @@ export const sendFeedbackAction = defineAction({
       chips: z.array(z.enum(FEEDBACK_CHIPS.map((c) => c.id))).max(FEEDBACK_CHIPS.length),
       note: z.string().max(NOTE_MAX),
       receiptId: uuid.nullable(),
+      // Optional: feedback queued offline before P3-02 has no such field.
+      aiUsed: z.boolean().default(false),
       idempotencyKey: uuid,
     })
     .strict(),

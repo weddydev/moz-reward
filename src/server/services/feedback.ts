@@ -25,6 +25,7 @@ export async function sendFeedback(
     stars: number;
     chips: readonly string[];
     note: string;
+    aiUsed: boolean;
     receiptId: string | null;
     idempotencyKey: string;
   },
@@ -46,6 +47,7 @@ export async function sendFeedback(
       stars,
       chips: chipsById(input.chips),
       note: input.note.trim() || null,
+      aiUsed: input.aiUsed,
       receiptId,
       idempotencyKey,
     },

@@ -60,6 +60,22 @@ it("[P3-01] another shop's member is refused, and a member can't be named in the
   expect(await db().select().from(feedback).where(eq(feedback.shopId, w.shopB.id))).toEqual([]);
 });
 
+it("[P3-02] whether AI help was used is stored; an entry queued before the field existed still sends", async () => {
+  const w = await world();
+  const user = w.principals.customer;
+  const m = await makeMembership(user?.userId ?? "", w.shopB.id);
+  const old = body(w.shopB.id);
+  const withAi = { ...body(w.shopB.id), aiUsed: true };
+  for (const input of [old, withAi])
+    expect(await runAsPrincipal(user, () => sendFeedbackAction(input))).toMatchObject({ ok: true });
+  const rows = await db().select().from(feedback).where(eq(feedback.membershipId, m.id));
+  expect(Object.fromEntries(rows.map((r) => [r.idempotencyKey, r.aiUsed]))).toEqual({
+    [old.idempotencyKey]: false,
+    [withAi.idempotencyKey]: true,
+  });
+  await db().delete(memberships).where(eq(memberships.id, m.id));
+});
+
 it("[P3-01] a note over 500 characters, 0 or 6 stars and an unknown chip are refused on the server", async () => {
   const w = await world();
   for (const bad of [{ note: "x".repeat(501) }, { stars: 0 }, { stars: 6 }, { chips: ["free"] }])

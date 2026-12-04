@@ -4,6 +4,7 @@
  */
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   foreignKey,
   index,
@@ -34,6 +35,8 @@ export const feedback = pgTable(
     stars: smallint().notNull(),
     chips: jsonb().$type<FeedbackChip[]>().notNull().default([]),
     note: text(),
+    /** P3-02: an AI draft was in the note when it was sent. The draft itself is never stored. */
+    aiUsed: boolean().notNull().default(false),
     /** Set when the sheet was opened from a receipt. */
     receiptId: uuid().references(() => receipts.id, { onDelete: "set null" }),
     /** One per submit: a double tap or an offline retry finds the first row. */

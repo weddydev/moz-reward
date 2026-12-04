@@ -426,12 +426,20 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
     // P3-01: the private feedback the customer sent to a shop, in their own words.
     category: "feedback",
     tables: ["feedback"],
-    columns: ["shop", "receipt_number", "stars", "what_stood_out", "note", "sent_at"],
+    columns: [
+      "shop",
+      "receipt_number",
+      "stars",
+      "what_stood_out",
+      "note",
+      "ai_help_used",
+      "sent_at",
+    ],
     query: (userId) => sql`
       SELECT coalesce(s.trading_name, s.name) AS shop, r.number AS receipt_number, f.stars,
              (SELECT string_agg(c.chip->>'label', ', ' ORDER BY c.ord)
                 FROM jsonb_array_elements(f.chips) WITH ORDINALITY c(chip, ord)) AS what_stood_out,
-             f.note, f.created_at AS sent_at
+             f.note, f.ai_used AS ai_help_used, f.created_at AS sent_at
         FROM public.feedback f
         JOIN public.shops s ON s.id = f.shop_id
         LEFT JOIN public.receipts r ON r.id = f.receipt_id
