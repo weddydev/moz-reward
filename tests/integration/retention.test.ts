@@ -10,6 +10,7 @@ import {
   ledgerEntries,
   receipts,
   rewards,
+  savedOffers,
   sessions,
   users,
 } from "@/server/db/schema";
@@ -21,6 +22,7 @@ import {
   makeAdmin,
   makeCustomerProfile,
   makeMembership,
+  makeOffer,
   makeProgramme,
   makeShop,
   makeStaff,
@@ -395,6 +397,53 @@ describe("[P2-13] retention purge: the ledger and the database guards", () => {
         dbAs("app").execute(sql`DELETE FROM phone_reveals WHERE id = ${fresh.reveal}::uuid`),
       ),
     ).toBe(DENIED);
+  });
+});
+
+describe("[P2-13] C-200 saved offers go 30 days after the offer ends", () => {
+  it("removes a saved offer 30 days after its offer ended, was stopped or was removed; keeps the rest and the offers", async () => {
+    const { shop, user } = await member();
+    const day = 86_400_000;
+    const at = (days: number) => new Date(Date.now() + days * day);
+    // Natural end (ends_at), one day past and one day inside the 30 days; a live offer.
+    const endedPast = await makeOffer(shop.id, { startsAt: at(-45), endsAt: at(-31) });
+    const endedKept = await makeOffer(shop.id, { startsAt: at(-45), endsAt: at(-29) });
+    const live = await makeOffer(shop.id);
+    // Stopped early by the shop (ended_at) and removed by the platform (removed_at), both 31 days ago: their windows
+    // ended only 10 days ago, so the earlier stop is what counts.
+    const stopped = await makeOffer(shop.id, { startsAt: at(-40), endsAt: at(-10) });
+    const removed = await makeOffer(shop.id, { startsAt: at(-40), endsAt: at(-10) });
+    const stoppedKept = await makeOffer(shop.id, { startsAt: at(-40), endsAt: at(-10) });
+    await db().execute(sql`
+      UPDATE offers SET status = 'ended', ended_at = now() - interval '31 days' WHERE id = ${stopped}::uuid`);
+    await db().execute(sql`
+      UPDATE offers SET status = 'removed', removed_at = now() - interval '31 days', removed_reason = 'Test'
+       WHERE id = ${removed}::uuid`);
+    await db().execute(sql`
+      UPDATE offers SET status = 'ended', ended_at = now() - interval '29 days' WHERE id = ${stoppedKept}::uuid`);
+    const all = [endedPast, endedKept, live, stopped, removed, stoppedKept];
+    await db()
+      .insert(savedOffers)
+      .values(all.map((offerId) => ({ userId: user.id, offerId })));
+
+    // The worker can't remove one the schedule still keeps.
+    expect(
+      await pgCode(() =>
+        dbAs("system").execute(
+          sql`DELETE FROM saved_offers WHERE user_id = ${user.id}::uuid AND offer_id = ${endedKept}::uuid`,
+        ),
+      ),
+    ).toBe(DENIED);
+
+    const result = await runRetention(SCOPE);
+    expect(result.savedOffers).toBeGreaterThanOrEqual(3);
+    const left = await db()
+      .select({ offerId: savedOffers.offerId })
+      .from(savedOffers)
+      .where(eq(savedOffers.userId, user.id));
+    expect(left.map((r) => r.offerId).sort()).toEqual([endedKept, live, stoppedKept].sort());
+    // The offers themselves are the shop's and stay.
+    for (const id of all) expect(await exists("offers", id), id).toBe(true);
   });
 });
 

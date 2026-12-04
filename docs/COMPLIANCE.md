@@ -105,6 +105,7 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Application logs | 30 days |
 | Backups (dumps, base backups and WAL) | 35 days |
 | Shop invoices and payment records | 6 years (accounting) |
+| Saved offers | A customer's bookmarks: 30 days after the offer ends (or is stopped or removed); deleted at once on erasure or when the customer removes one |
 | Inactive customer accounts | Reviewed at 24 months of inactivity (no sign-in, no visit or redemption): flagged for an admin, who may open an erasure request (notice, then erasure); never deleted automatically |
 
 ### 2.7 Ledger, erasure and DSAR

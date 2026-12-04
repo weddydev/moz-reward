@@ -56,6 +56,14 @@ export const PURGE_RULES = {
        WHERE status <> 'pending' AND coalesce(finished_at, updated_at) < now() - interval '24 months'
          AND (file_key IS NULL OR swept_at IS NOT NULL)
        ORDER BY coalesce(finished_at, updated_at) LIMIT ${n}) d WHERE t.id = d.id`,
+  /**
+   * C-200: a customer's saved (bookmarked) offers, 30 days after the offer's end: its window's end, or earlier when
+   * the shop stopped it or the platform removed it (`least` skips the nulls).
+   */
+  savedOffers: (n: number) => sql`DELETE FROM public.saved_offers t USING (
+      SELECT s.user_id, s.offer_id FROM public.saved_offers s JOIN public.offers o ON o.id = s.offer_id
+       WHERE least(o.ends_at, o.ended_at, o.removed_at) < now() - interval '30 days'
+       ORDER BY s.offer_id, s.user_id LIMIT ${n}) d WHERE t.user_id = d.user_id AND t.offer_id = d.offer_id`,
   /** Device signals [18]: a session's IP address and user agent, 90 days after it began (the session may live on). */
   deviceSignals: (
     n: number,

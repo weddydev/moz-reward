@@ -9,7 +9,7 @@ import { AppError, isAppError } from "@/server/errors";
 import { privateStorage } from "@/server/integrations/storage";
 import { dsarFileKey } from "@/server/jobs/dsar-export-job";
 import { log } from "@/server/log";
-import { withScope } from "@/server/repos/_base";
+import { transaction } from "@/server/repos/_base";
 import { takeDsarDownload } from "@/server/repos/data-requests";
 import { FILE_CSP } from "@/server/security/headers";
 import { ipLimit, limitOrThrow, userKey } from "@/server/security/rate-limit";
@@ -78,21 +78,25 @@ async function take(
   tokenHash: string | null,
   ip: string,
 ): Promise<{ body: Buffer; fileName: string }> {
-  const taken = await takeDsarDownload(scope, requestId, tokenHash);
-  if (!taken || taken.fileKey !== dsarFileKey({ userId: taken.userId, id: requestId }))
-    throw new AppError("NOT_FOUND");
-  const stored = await privateStorage.get(taken.fileKey);
-  if (!stored) throw new AppError("NOT_FOUND");
-  await withScope(scope, (q) =>
-    audit(q, {
+  // [L9] One transaction: the count, the storage read and the audit row. A file that is gone or a storage failure
+  // rolls the count back, so a download is used up only when the zip was really read (the row stays locked for the
+  // read; the per-IP and per-user limits bound how many wait).
+  const stored = await transaction(scope, async (tx) => {
+    const taken = await takeDsarDownload(scope, requestId, tokenHash, tx);
+    if (!taken || taken.fileKey !== dsarFileKey({ userId: taken.userId, id: requestId }))
+      throw new AppError("NOT_FOUND");
+    const file = await privateStorage.get(taken.fileKey);
+    if (!file) throw new AppError("NOT_FOUND");
+    await audit(tx, {
       actor: scope,
       action: "data_request.downloaded",
       entity: "data_request",
       entityId: requestId,
       meta: { via: tokenHash ? "link" : "account", downloads: taken.downloads },
       ip,
-    }),
-  );
+    });
+    return file;
+  });
   return { body: stored.body, fileName: dsarFileName(new Date()) };
 }
 

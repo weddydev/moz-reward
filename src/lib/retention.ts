@@ -17,6 +17,7 @@ export const PURGE_RULE_KEYS = [
   "rejectedApplications",
   "recoveries",
   "dataRequests",
+  "savedOffers",
 ] as const;
 export type PurgeRuleKey = (typeof PURGE_RULE_KEYS)[number];
 
@@ -89,4 +90,6 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
     note: "kept 6 years; no row reaches it before 2032, the removal rule is added with production infrastructure",
   },
   "Inactive customer accounts": { by: "retention", rules: ["inactiveFlagged"] },
+  // C-200 (P3-05's bookmarks): erasure deletes them at once; otherwise 30 days after the offer ends.
+  "Saved offers": { by: "retention", rules: ["savedOffers"] },
 };

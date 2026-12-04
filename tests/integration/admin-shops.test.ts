@@ -606,7 +606,9 @@ describe("[P2-12] archive and C-99", () => {
   function seededBuckets() {
     const p = shopFilePrefixes(w.shop.id);
     const priv = memoryBucket([
-      ...p.private.map((x) => `${x}a.pdf`),
+      ...p.private.filter((x) => !x.startsWith("exports/")).map((x) => `${x}a.pdf`),
+      // [P2-13 L8] a staff CSV export whose row a cascade removed: the archive takes it too.
+      `exports/${w.shop.id}/e.csv`,
       `invoices/${w.shop.id}/x.pdf`,
       "receipts/other-shop/a.pdf",
     ]);
@@ -621,7 +623,7 @@ describe("[P2-12] archive and C-99", () => {
     expect((await runShopsArchive(SWEEP, new Date(), s.buckets)).archived).toBe(0);
     await closedDaysAgo(31);
     const out = await runShopsArchive(SWEEP, new Date(), s.buckets);
-    expect(out).toMatchObject({ archived: 1, failed: 0, receipts: 1, files: 5 });
+    expect(out).toMatchObject({ archived: 1, failed: 0, receipts: 1, files: 6 });
     expect([...s.priv.keys].sort()).toEqual(
       [`invoices/${w.shop.id}/x.pdf`, "receipts/other-shop/a.pdf"].sort(),
     );
