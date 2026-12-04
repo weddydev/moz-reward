@@ -132,7 +132,7 @@ export function PrivateOfferForm({
         error={errors["terms"]}
         errorKey={tries}
       />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <TextField
           label="Valid until"
           type="date"

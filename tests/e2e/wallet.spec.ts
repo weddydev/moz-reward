@@ -297,16 +297,7 @@ test("[PD-08] wallet stack: phones stack cards in threes with their header strip
 test("[P1-18] Enter on a Wallet card: focus lands on the shop page's heading, not on <body> (P1-B close QA L4)", async ({
   page,
   signInAs,
-}, testInfo) => {
-  // QUARANTINED on desktop1440 (28 Nov 2026, PROGRESS + CARRIED C-113; blocks the P2 phase gate): main CI
-  // 46126763689 (`1795e5e`, a Dockerfile-only change) failed it in the shard and 1 of 5 alone: Enter left the URL
-  // on /wallet for 5 s, with the Wallet content not inert (so the wipe never started). Cause not found in the
-  // 20-minute limit: spec-repeat 46128861729 passed 20/20 on desktop1440. Not KI-83 (focus on <body> after the
-  // navigation). A failure now prints the focused element before Enter, the first click and page errors.
-  test.fixme(
-    testInfo.project.name === "desktop1440",
-    "quarantined: Enter on a Wallet card sometimes doesn't navigate (C-113)",
-  );
+}) => {
   const me = await signInAs("customer");
   await seedMembership(page.request, me.userId, { name: "Focus Café", programme: true });
   await page.goto("/wallet");
@@ -317,7 +308,11 @@ test("[P1-18] Enter on a Wallet card: focus lands on the shop page's heading, no
     if (m.type() === "error" || m.type() === "warning")
       diag.push(`console.${m.type()}: ${m.text()}`);
   });
+  // The cards stream in hidden and React reveals them later; `focus()` waits for neither, and a hidden card can't take
+  // focus (C-113, CI 47307380035: focus was on <body> before Enter).
+  await expect(cards(page).first()).toBeVisible();
   await cards(page).first().focus();
+  await expect(cards(page).first()).toBeFocused();
   const active = () =>
     page.evaluate(() => {
       const a = document.activeElement;

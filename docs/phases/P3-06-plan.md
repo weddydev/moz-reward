@@ -81,6 +81,8 @@ P1-16's guard charges each attempt `max(L, 1) + 1` against 700 a day per shop, L
 - Dashboard "Offers claimed", the Analytics claims column and the Offers list show claims made.
 - Admin shop detail: the shop's live offers with "Remove" and a reason.
 
+**As built (step E):** `ClaimFlow` (`features/offer-claims/`) is the one claim control: offer page, claims list and private offers; it shares the code's state machine with Redeem (`features/rewards/use-code-flow.ts`). The Requests box and the scanner share `ConfirmCodeForm`. Reads for the customer: `services/own-offers.ts`. "Remove" lives on `/admin/moderation`, not the shop page, because a moderator can't open that one. `ReasonDialog` is exported from `ShopActions.tsx` until lane B's `features/admin/ReasonDialog.tsx` lands: then import it from there.
+
 ## 8. Steps
 A plan + design check · B migration, guards, RLS tests · C claim, code, confirm, leave, removal + authz rows · D consent gate, private offers, reminders · E screens · F E2E journey 6, screenshots, `gate:task`, `security-reviewer` on the diff.
 

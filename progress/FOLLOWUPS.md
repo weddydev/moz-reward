@@ -200,3 +200,4 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P2-16, P3-05 baseline at `b0ee9df`, 4 Dec] Lighthouse initial JS is over the accepted ceilings before P3-05's screens: join 174.6 KB (170, no `judgment` entry), landing 167.4 (162), Wallet 196.0 (194), shop page 220.3 (219.5). Find what grew since C-91 (27 Nov). After P3-05: landing 167.4, shop page 221.8 (its offers carousel).
 - [P3-14, P3-05, 4 Dec] The demo seed (`src/server/db/demo-seed.ts`) has no offers, so staging's `/offers` is empty until a shop makes one; add offers with banners for the Demo 4 script.
 - [P3-B close, KI-204, 4 Dec] Put `timeout-minutes: 12` on the `playwright install` steps in `ci.yml`, so a slow package mirror fails in 12 minutes, not 45 (needs the workflows lock).
+- [P3-13] `ReasonDialog` counts to 500 characters, but removing an offer allows 300 (the server's message shows): give the dialog a `max` prop.

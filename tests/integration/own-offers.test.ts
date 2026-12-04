@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { formatMemberId } from "@/lib/code-format";
 import { analyticsWindow } from "@/lib/dashboard/analytics";
 import { mintCustomerScope, mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -47,7 +48,7 @@ describe("[P3-06] the offer page's claim step", () => {
     const { claimId } = await m.claim(offerId);
     expect(await loadClaimPanel(m.scope, offerId)).toEqual({
       step: { kind: "show", claimId },
-      memberId: m.memberId,
+      memberId: formatMemberId(m.memberId),
     });
     expect(await other.step(offerId)).toBe("all-claimed");
     expect(await visitor.step(offerId)).toBe("all-claimed");

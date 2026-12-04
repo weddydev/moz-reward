@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
@@ -12,6 +12,7 @@ import { callAction } from "@/features/offers/call-action";
 import { endLabel } from "@/features/offers/when";
 import { useCodeFlow } from "@/features/rewards/use-code-flow";
 import { haptic } from "@/lib/haptics";
+import { reducedMotionNow } from "@/lib/motion/anim";
 import type { ClaimStep } from "@/lib/offers/claims";
 import { claimOfferAction, showClaimCodeAction, skipPrivateOfferAction } from "./actions";
 import "./claims.css";
@@ -64,6 +65,15 @@ export function ClaimFlow({
     },
   );
 
+  // The card is taller than the button it replaces: on a phone it would open behind the dock.
+  const codeId = state.kind === "code" ? state.code.codeId : null;
+  useEffect(() => {
+    if (!codeId) return;
+    root.current
+      ?.querySelector("[data-testid=claim-card]")
+      ?.scrollIntoView({ block: "center", behavior: reducedMotionNow() ? "auto" : "smooth" });
+  }, [codeId, root]);
+
   const said =
     state.kind === "code"
       ? state.expired
@@ -109,8 +119,8 @@ export function ClaimFlow({
           <div>
             <p className="m-claim-title">Show this to the team at {shopName}</p>
             {memberId ? (
-              <p className="m-claim-id" data-testid="claim-member-id">
-                {memberId}
+              <p className="m-claim-id">
+                Member ID <span data-testid="claim-member-id">{memberId}</span>
               </p>
             ) : null}
           </div>
