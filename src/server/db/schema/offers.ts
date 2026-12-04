@@ -23,11 +23,11 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import {
-  OFFER_AUDIENCES,
   OFFER_KINDS,
   OFFER_LIMITS,
   OFFER_SEGMENTS,
   OFFER_STATUSES,
+  STORED_OFFER_AUDIENCES,
 } from "@/lib/offers/rules";
 import { id, timestamps, tz } from "./_columns";
 import { users } from "./auth";
@@ -35,7 +35,7 @@ import { shops, uploads } from "./core";
 
 export const offerKind = pgEnum("offer_kind", OFFER_KINDS);
 export const offerStatus = pgEnum("offer_status", OFFER_STATUSES);
-export const offerAudience = pgEnum("offer_audience", OFFER_AUDIENCES);
+export const offerAudience = pgEnum("offer_audience", STORED_OFFER_AUDIENCES);
 
 const segments = OFFER_SEGMENTS.map((s) => `'${s}'`).join(", ");
 const L = OFFER_LIMITS;
@@ -113,7 +113,12 @@ export const offers = pgTable(
     check(
       "offers_published_complete",
       sql`${t.status} = 'draft'
-          OR (${t.startsAt} IS NOT NULL AND ${t.endsAt} IS NOT NULL AND ${t.bannerUploadId} IS NOT NULL)`,
+          OR (${t.startsAt} IS NOT NULL AND ${t.endsAt} IS NOT NULL
+              AND (${t.bannerUploadId} IS NOT NULL OR ${t.audience}::text = 'private'))`,
+    ),
+    check(
+      "offers_private_not_drop",
+      sql`${t.kind} <> 'daily_drop' OR ${t.audience}::text <> 'private'`,
     ),
     check(
       "offers_window",

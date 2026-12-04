@@ -26,6 +26,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { id, tz } from "./_columns";
 import { memberships, shops, uploads } from "./core";
+import { offerClaims } from "./offer-claims";
 
 export const LEDGER_TYPES = [
   "earn",
@@ -194,10 +195,10 @@ export const redemptionCodes = pgTable(
       .references(() => shops.id, { onDelete: "cascade" }),
     /** No FK, like rewards (pseudonymous after erasure). */
     membershipId: uuid().notNull(),
-    rewardId: uuid()
-      .notNull()
-      .references(() => rewards.id, { onDelete: "cascade" }),
-    /** HMAC-SHA256(redeem-code key, shopId|code), hex. */
+    /** A reward's code or an offer claim's code, never both (CHECK). */
+    rewardId: uuid().references(() => rewards.id, { onDelete: "cascade" }),
+    offerClaimId: uuid().references(() => offerClaims.id, { onDelete: "cascade" }),
+    /** HMAC-SHA256(redeem-code key, shopId|code), hex; a claim's input also names the membership (P3-06). */
     codeHash: text().notNull(),
     status: redemptionStatus().notNull().default("live"),
     expiresAt: tz().notNull(),
@@ -213,9 +214,17 @@ export const redemptionCodes = pgTable(
     uniqueIndex("redemption_codes_live_code_uq")
       .on(t.shopId, t.codeHash)
       .where(sql`${t.status} = 'live'`),
-    uniqueIndex("redemption_codes_live_member_uq")
+    // 0068 (P3-06): one live reward code per member, one live code and one confirm per claim (CONCURRENTLY).
+    uniqueIndex("redemption_codes_live_reward_member_uq")
       .on(t.membershipId)
+      .where(sql`${t.status} = 'live' AND ${t.rewardId} IS NOT NULL`),
+    uniqueIndex("redemption_codes_live_claim_uq")
+      .on(t.offerClaimId)
       .where(sql`${t.status} = 'live'`),
+    uniqueIndex("redemption_codes_confirmed_claim_uq")
+      .on(t.offerClaimId)
+      .where(sql`${t.status} = 'confirmed'`),
+    index("redemption_codes_offer_claim_idx").on(t.offerClaimId),
     uniqueIndex("redemption_codes_confirmed_reward_uq")
       .on(t.rewardId)
       .where(sql`${t.status} = 'confirmed'`),
@@ -225,7 +234,16 @@ export const redemptionCodes = pgTable(
       .where(sql`${t.status} = 'live'`),
     index("redemption_codes_reward_idx").on(t.rewardId),
     check("redemption_codes_hash_shape", sql`${t.codeHash} ~ '^[0-9a-f]{64}$'`),
-    check("redemption_codes_window", sql`${t.expiresAt} = ${t.createdAt} + interval '15 minutes'`),
+    check(
+      "redemption_codes_one_subject",
+      sql`(${t.rewardId} IS NULL) <> (${t.offerClaimId} IS NULL)`,
+    ),
+    // A reward code lives 15 minutes; a claim code's expiry is its offer's end when issued.
+    check(
+      "redemption_codes_window",
+      sql`CASE WHEN ${t.rewardId} IS NOT NULL THEN ${t.expiresAt} = ${t.createdAt} + interval '15 minutes'
+               ELSE ${t.expiresAt} > ${t.createdAt} END`,
+    ),
     check(
       "redemption_codes_status_shape",
       sql`CASE ${t.status}

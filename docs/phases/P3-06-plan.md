@@ -19,7 +19,7 @@ P1-16's guard charges each attempt `max(L, 1) + 1` against 700 a day per shop, L
 - Test: 200 live claim codes from 200 members; 20 wrong codes by several team members, then a correct confirm succeeds. A second test asserts the bound for redeem and claim attempts mixed, also after an offer's end is extended.
 
 ## 3. Schema (step B; next free migration number, renumber after a rebase)
-- **`offer_claims`**: id, offer_id, shop_id, membership_id, seq (1..n), source (`feed` | `private`), created_at, confirmed_at, confirmed_by. Unique (offer_id, membership_id, seq). The guard pins the offer and the membership to the same shop.
+- **`offer_claims`**: id, offer_id, shop_id, membership_id, seq (1..n), created_at, confirmed_at, confirmed_by. Unique (offer_id, membership_id, seq). The guard pins the offer and the membership to the same shop.
 - **Claim guard (BEFORE INSERT, definer as `moz_rls`, no role exemption: `current_user` is never `moz_app` inside it)**: locks the offer row, then checks: live, started, not ended (`clock_timestamp()`), shop state allows claims, caller's own current membership, audience (exact segment, recipient for private), 18+ confirmed, existing claims < `claims_per_customer`. Sets `seq`. An AFTER INSERT trigger adds 1 to `claimed_count`, so a conflicting insert never burns stock (`moz_rls` may update that column only). The existing `offers_stock` CHECK is the last wall for stock.
 - **`redemption_codes`**: `reward_id` becomes nullable; new `offer_claim_id`; CHECK exactly one is set. The 15-minute window CHECK applies to reward codes; a claim code's `expires_at` is the offer's end when issued. The one-live-code-per-member index becomes reward codes only; one live code per claim is a new unique index. The codes guard gets a claim branch for insert, void and confirm; the reward branch stays word for word.
 - **One confirm per claim:** partial unique index on `offer_claim_id` where `confirmed`; a new code needs `confirmed_at IS NULL`; `confirmed_at` goes null → now() once, only beside this user's confirm in the same transaction.
@@ -33,6 +33,8 @@ P1-16's guard charges each attempt `max(L, 1) + 1` against 700 a day per shop, L
 - **`saved_offers.reminded_at`**: set once by the job.
 - **Admin removal policy on `offers`**: admin scope, role owner or moderator, only `status`, `removed_at`, `removed_reason`: RLS `WITH CHECK (status = 'removed')` plus an admin branch in `offers_guard`, since column grants are shared by every scope.
 - RLS ENABLE + FORCE, column grants, worker grants on every new table.
+
+**As built (step B, 0068 + 0069):** no `source` column (the offer's audience says it). Guard refusals carry named constraints for the service: `offer_claims_open`, `offer_claims_limit`, `offer_claims_stock`, `redemption_codes_claim_cap`. Accept sets the `private_offers` row first, then inserts the claim. Confirm updates the code first, then the claim. A code's `expires_at` is set by the guard. A claimed offer stays readable to its claimant after End early; a removed one doesn't. The Offers page and editor never read private offers.
 
 **Migration notes (read before writing it):**
 - `offers` and `memberships` have no unique (id, shop_id) index, and an index on an existing table must be built CONCURRENTLY, after the migration. So the guards (every role, no exemption) pin offer, membership and shop to one shop instead of composite foreign keys.

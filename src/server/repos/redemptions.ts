@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
 import type { CustomerScope, ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -112,7 +112,10 @@ export async function readOwnReward(
   return row ?? null;
 }
 
-/** Voids the member's live code at that membership (at most one, by index). Returns the voided ids. */
+/**
+ * Voids live codes at those memberships: a new Redeem ("regenerated") the one reward code, a leave every code, offer
+ * claims' too (C-71). Returns the voided ids.
+ */
 export async function voidOwnLiveCodes(
   scope: CustomerScope,
   membershipIds: readonly string[],
@@ -130,6 +133,7 @@ export async function voidOwnLiveCodes(
           and(
             inArray(redemptionCodes.membershipId, [...membershipIds]),
             eq(redemptionCodes.status, "live"),
+            reason === "regenerated" ? isNotNull(redemptionCodes.rewardId) : undefined,
           ),
         )
         .returning({ id: redemptionCodes.id }),
@@ -184,7 +188,7 @@ export async function insertOwnCode(
   );
 }
 
-/** Live, unexpired codes in the shop now (the guessing guard's weight). */
+/** Live, unexpired reward codes in the shop now (the guessing guard's weight for a redeem attempt; P3-06 plan §2). */
 export async function countLiveCodes(scope: ShopScope): Promise<number> {
   const [row] = await withScope(scope, (q) =>
     q
@@ -195,6 +199,7 @@ export async function countLiveCodes(scope: ShopScope): Promise<number> {
           redemptionCodes.shopId,
           scope,
           eq(redemptionCodes.status, "live"),
+          isNotNull(redemptionCodes.rewardId),
           gt(redemptionCodes.expiresAt, sql`now()`),
         ),
       ),
@@ -241,6 +246,7 @@ export async function lockCodeByHash(
             redemptionCodes.shopId,
             scope,
             eq(redemptionCodes.codeHash, codeHash),
+            isNotNull(redemptionCodes.rewardId),
             gt(redemptionCodes.createdAt, sql`now() - interval '24 hours'`),
           ),
         )
@@ -249,7 +255,8 @@ export async function lockCodeByHash(
         .for("update"),
     tx,
   );
-  if (!row) return null;
+  if (!row?.rewardId) return null;
+  const { rewardId } = row;
   // The status may have changed while we waited for the lock: read the row's current state again.
   const [fresh] = await withScope(
     scope,
@@ -265,7 +272,13 @@ export async function lockCodeByHash(
     tx,
   );
   if (!fresh) return null;
-  return { ...row, status: fresh.status, voidReason: fresh.voidReason, checkedAt: fresh.checkedAt };
+  return {
+    ...row,
+    rewardId,
+    status: fresh.status,
+    voidReason: fresh.voidReason,
+    checkedAt: fresh.checkedAt,
+  };
 }
 
 export type ConfirmTarget = {

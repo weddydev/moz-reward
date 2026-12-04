@@ -477,6 +477,20 @@
       "when": 1796356144656,
       "tag": "0067_p3_05_offers_feed",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796373378474,
+      "tag": "0068_p3_06_offer_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796373509259,
+      "tag": "0069_p3_06_validate",
+      "breakpoints": true
     }
   ]
 }

@@ -15,6 +15,10 @@ export type OfferStatus = (typeof OFFER_STATUSES)[number];
 export const OFFER_AUDIENCES = ["all", "members", "segment"] as const;
 export type OfferAudience = (typeof OFFER_AUDIENCES)[number];
 
+/** As stored: a private offer (P3-06) is sent to chosen members, never picked in the offer form. */
+export const STORED_OFFER_AUDIENCES = [...OFFER_AUDIENCES, "private"] as const;
+export type StoredOfferAudience = (typeof STORED_OFFER_AUDIENCES)[number];
+
 /**
  * P2-03's segment builders (`CUSTOMER_SEGMENTS` minus `all`). There is no rating segment and never will be
  * (COMPLIANCE §1: no offer is ever targeted by a review or a star rating); a unit test keeps the two lists equal.

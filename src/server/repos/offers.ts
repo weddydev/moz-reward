@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { OfferAudience, OfferKind, OfferSegment, OfferStatus } from "@/lib/offers/rules";
 import type { UploadStatus, UploadVariant } from "@/lib/uploads";
 import type { ShopReadScope, ShopScope } from "@/server/authz/scope";
@@ -50,7 +50,8 @@ const RECORD = {
   startsAt: offers.startsAt,
   endsAt: offers.endsAt,
   localDate: offers.localDate,
-  audience: offers.audience,
+  /** Never `private` here: the reads below leave private offers out (PUBLIC_OFFERS). */
+  audience: sql<OfferAudience>`${offers.audience}`,
   audienceSegment: sql<OfferSegment | null>`${offers.audienceSegment}`,
   ageRestricted: offers.ageRestricted,
   claimsPerCustomer: offers.claimsPerCustomer,
@@ -62,6 +63,9 @@ const RECORD = {
   createdAt: offers.createdAt,
   updatedAt: offers.updatedAt,
 };
+
+/** A private offer (P3-06) is sent once from a customer or segment; the Offers page and its editor never open it. */
+const PUBLIC_OFFERS = ne(offers.audience, "private");
 
 /** The columns a create or an edit sets (kind only on create; the guard keeps it fixed). */
 export type OfferFields = {
@@ -119,7 +123,7 @@ export async function lockOffer(
       q
         .select(RECORD)
         .from(offers)
-        .where(inShop(offers.shopId, scope, eq(offers.id, id)))
+        .where(inShop(offers.shopId, scope, eq(offers.id, id), PUBLIC_OFFERS))
         .for("update")
         .limit(1),
     tx,
@@ -176,7 +180,7 @@ export async function readOffer(
       q
         .select(RECORD)
         .from(offers)
-        .where(inShop(offers.shopId, scope, eq(offers.id, id)))
+        .where(inShop(offers.shopId, scope, eq(offers.id, id), PUBLIC_OFFERS))
         .limit(1),
     tx,
   );
@@ -195,7 +199,7 @@ export async function listOffers(
       q
         .select(RECORD)
         .from(offers)
-        .where(inShop(offers.shopId, scope))
+        .where(inShop(offers.shopId, scope, PUBLIC_OFFERS))
         .orderBy(desc(offers.createdAt), desc(offers.id))
         .limit(limit),
     tx,
