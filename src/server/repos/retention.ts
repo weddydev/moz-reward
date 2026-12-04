@@ -8,7 +8,7 @@ import { withScope } from "./_base";
  * The retention purge's statements (P2-13 step F; COMPLIANCE §2.6; plan docs/phases/P2-13-plan.md §7). Each call is
  * one batch in its own transaction (a system scope runs each statement on its own), so an interrupted run keeps
  * what it finished and the next run picks up the rest. The conditions are the same as the database's
- * `retention_delete_guard` (drizzle/0075): the worker can't remove a row the schedule still keeps. Every statement
+ * `retention_delete_guard` (drizzle/0075, last replaced in 0078): the worker can't remove a row the schedule still keeps. Every statement
  * is a constant: no caller input reaches a table name or a condition, only the batch size.
  */
 
@@ -64,6 +64,24 @@ export const PURGE_RULES = {
       SELECT s.user_id, s.offer_id FROM public.saved_offers s JOIN public.offers o ON o.id = s.offer_id
        WHERE least(o.ends_at, o.ended_at, o.removed_at) < now() - interval '30 days'
        ORDER BY s.offer_id, s.user_id LIMIT ${n}) d WHERE t.user_id = d.user_id AND t.offer_id = d.offer_id`,
+  /**
+   * C-204: offer claims (a claim's code goes with it by the foreign key), a customer's private offers (their Accept
+   * or Skip) and the shop's private offer targets, 24 months after the offer's end (as saved offers: its window's
+   * end, or its earlier stop or removal).
+   */
+  offerClaims: (n: number) => sql`DELETE FROM public.offer_claims t USING (
+      SELECT c.id FROM public.offer_claims c JOIN public.offers o ON o.id = c.offer_id
+       WHERE least(o.ends_at, o.ended_at, o.removed_at) < now() - interval '24 months'
+       ORDER BY c.id LIMIT ${n}) d WHERE t.id = d.id`,
+  privateOffers: (n: number) => sql`DELETE FROM public.private_offers t USING (
+      SELECT p.offer_id, p.membership_id FROM public.private_offers p JOIN public.offers o ON o.id = p.offer_id
+       WHERE least(o.ends_at, o.ended_at, o.removed_at) < now() - interval '24 months'
+       ORDER BY p.offer_id, p.membership_id LIMIT ${n}) d
+     WHERE t.offer_id = d.offer_id AND t.membership_id = d.membership_id`,
+  privateOfferTargets: (n: number) => sql`DELETE FROM public.private_offer_targets t USING (
+      SELECT p.offer_id FROM public.private_offer_targets p JOIN public.offers o ON o.id = p.offer_id
+       WHERE least(o.ends_at, o.ended_at, o.removed_at) < now() - interval '24 months'
+       ORDER BY p.offer_id LIMIT ${n}) d WHERE t.offer_id = d.offer_id`,
   /** Device signals [18]: a session's IP address and user agent, 90 days after it began (the session may live on). */
   deviceSignals: (
     n: number,

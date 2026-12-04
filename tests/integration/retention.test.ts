@@ -8,6 +8,9 @@ import {
   auditLogs,
   fraudFlags,
   ledgerEntries,
+  offerClaims,
+  privateOffers,
+  privateOfferTargets,
   receipts,
   rewards,
   savedOffers,
@@ -44,6 +47,7 @@ const past = (period: string) => sql.raw(`now() - interval '${period}' - interva
 const kept = (period: string) => sql.raw(`now() - interval '${period}' + interval '1 day'`);
 
 const DENIED = "42501";
+const DAY = 86_400_000;
 
 async function pgCode(run: () => Promise<unknown>): Promise<string | undefined> {
   try {
@@ -444,6 +448,112 @@ describe("[P2-13] C-200 saved offers go 30 days after the offer ends", () => {
     expect(left.map((r) => r.offerId).sort()).toEqual([endedKept, live, stoppedKept].sort());
     // The offers themselves are the shop's and stay.
     for (const id of all) expect(await exists("offers", id), id).toBe(true);
+  });
+});
+
+describe("[P2-13] C-204 offer claims and private offers go 24 months after the offer ends", () => {
+  /**
+   * A private offer of the shop sent to the member, with its target, the member's answer and a claim with its
+   * code (P3-06's tables), then moved into the past: `end` is its window's end, `stop` an End early or a removal.
+   */
+  async function claimedPrivateOffer(
+    m: { id: string; shopId: string },
+    end: Date,
+    stop?: { kind: "ended" | "removed"; at: Date },
+  ) {
+    const offerId = await makeOffer(m.shopId, {
+      audience: "private",
+      bannerUploadId: null,
+      startsAt: new Date(end.getTime() - 30 * DAY),
+      endsAt: end,
+    });
+    await db()
+      .insert(privateOfferTargets)
+      .values({ offerId, shopId: m.shopId, membershipId: m.id });
+    await db().insert(privateOffers).values({ offerId, membershipId: m.id, shopId: m.shopId });
+    // The claim guard wants the customer's own live claim; this writes one as it was while the offer was live. The
+    // count trigger stays off too: the stock count isn't under test, and its moz_rls update of offers meets KI-205
+    // on a connection that has run the offers guard often (lane A's fix, P3-B close).
+    const claimId = newId();
+    await db().transaction(async (tx) => {
+      await tx.execute(sql`ALTER TABLE offer_claims DISABLE TRIGGER offer_claims_insert_guard`);
+      await tx.execute(sql`ALTER TABLE offer_claims DISABLE TRIGGER offer_claims_count`);
+      await tx
+        .insert(offerClaims)
+        .values({ id: claimId, offerId, shopId: m.shopId, membershipId: m.id, seq: 1 });
+      await tx.execute(sql`ALTER TABLE offer_claims ENABLE TRIGGER offer_claims_count`);
+      await tx.execute(sql`ALTER TABLE offer_claims ENABLE TRIGGER offer_claims_insert_guard`);
+    });
+    const codeId = newId();
+    await db().execute(sql`
+      INSERT INTO redemption_codes (id, shop_id, membership_id, offer_claim_id, code_hash, status, created_at,
+                                    expires_at)
+      VALUES (${codeId}::uuid, ${m.shopId}::uuid, ${m.id}::uuid, ${claimId}::uuid,
+              ${randomBytes(32).toString("hex")}, 'live', now() - interval '1 hour', now() + interval '1 day')`);
+    if (stop?.kind === "ended")
+      await db().execute(sql`
+        UPDATE offers SET status = 'ended', ended_at = ${stop.at.toISOString()}::timestamptz
+         WHERE id = ${offerId}::uuid`);
+    if (stop?.kind === "removed")
+      await db().execute(sql`
+        UPDATE offers SET status = 'removed', removed_at = ${stop.at.toISOString()}::timestamptz,
+                          removed_reason = 'Test' WHERE id = ${offerId}::uuid`);
+    return { offerId, claimId, codeId };
+  }
+
+  it("removes claims (with their codes), answers and targets 24 months after the offer ended, was stopped or was removed; keeps the rest", async () => {
+    const { m } = await member();
+    // 24 months back (as Postgres counts them, UTC), then one day beyond the period (due) or one day inside it.
+    const back = new Date();
+    back.setUTCMonth(back.getUTCMonth() - 24);
+    const due = new Date(back.getTime() - DAY);
+    const inside = new Date(back.getTime() + DAY);
+    const ended = await claimedPrivateOffer(m, due);
+    const endedKept = await claimedPrivateOffer(m, inside);
+    // Stopped early or removed 24 months + 1 day ago, though their windows ended 20 days later: the earlier counts.
+    const window = new Date(back.getTime() + 20 * DAY);
+    const stopped = await claimedPrivateOffer(m, window, { kind: "ended", at: due });
+    const removed = await claimedPrivateOffer(m, window, { kind: "removed", at: due });
+    const stoppedKept = await claimedPrivateOffer(m, window, { kind: "ended", at: inside });
+    const live = await claimedPrivateOffer(m, new Date(Date.now() + 5 * DAY));
+    const all = [ended, endedKept, stopped, removed, stoppedKept, live];
+
+    // The worker can't remove what the schedule still keeps.
+    for (const statement of [
+      sql`DELETE FROM offer_claims WHERE id = ${endedKept.claimId}::uuid`,
+      sql`DELETE FROM private_offers WHERE offer_id = ${endedKept.offerId}::uuid`,
+      sql`DELETE FROM private_offer_targets WHERE offer_id = ${stoppedKept.offerId}::uuid`,
+      sql`DELETE FROM offer_claims WHERE id = ${live.claimId}::uuid`,
+    ])
+      expect(await pgCode(() => dbAs("system").execute(statement))).toBe(DENIED);
+
+    const result = await runRetention(SCOPE);
+    expect(result.offerClaims).toBeGreaterThanOrEqual(3);
+    expect(result.privateOffers).toBeGreaterThanOrEqual(3);
+    expect(result.privateOfferTargets).toBeGreaterThanOrEqual(3);
+    const keptOffers = [endedKept, stoppedKept, live];
+    const goneOffers = [ended, stopped, removed];
+    for (const o of keptOffers) {
+      expect(await exists("offer_claims", o.claimId), o.offerId).toBe(true);
+      expect(await exists("redemption_codes", o.codeId), o.offerId).toBe(true);
+    }
+    for (const o of goneOffers) {
+      expect(await exists("offer_claims", o.claimId), o.offerId).toBe(false);
+      // The claim's code goes with it (foreign key cascade).
+      expect(await exists("redemption_codes", o.codeId), o.offerId).toBe(false);
+    }
+    const answers = await db()
+      .select({ offerId: privateOffers.offerId })
+      .from(privateOffers)
+      .where(eq(privateOffers.membershipId, m.id));
+    expect(answers.map((r) => r.offerId).sort()).toEqual(keptOffers.map((o) => o.offerId).sort());
+    const targets = await db()
+      .select({ offerId: privateOfferTargets.offerId })
+      .from(privateOfferTargets)
+      .where(eq(privateOfferTargets.membershipId, m.id));
+    expect(targets.map((r) => r.offerId).sort()).toEqual(keptOffers.map((o) => o.offerId).sort());
+    // The offers themselves are the shop's and stay.
+    for (const o of all) expect(await exists("offers", o.offerId), o.offerId).toBe(true);
   });
 });
 

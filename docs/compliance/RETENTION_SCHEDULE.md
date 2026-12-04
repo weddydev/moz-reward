@@ -23,6 +23,7 @@ Removal is a scheduled job that deletes or anonymises row by row, except audit l
 | Backups (dumps, base backups, write-ahead logs) | 35 days | Creation | Storage lifecycle rule and wal-g retention | Recovery; this is why erasure completes in backups within 35 days |
 | Shop invoices and payment records | 6 years | End of the financial year | Retention job | Accounting records |
 | Saved offers (a customer's bookmarks) | 30 days after the offer ends, is stopped or is removed | The offer's end | Retention job (P2-13) | A bookmark of an offer that has ended has no use and no dispute value |
+| Offer claims (with their claim codes), private-offer responses and targets | 24 months after the offer ends, is stopped or is removed (proposed in G3; solicitor to confirm) | The offer's end | Retention job (P2-13) | Disputes about a claim and repeat patterns, as rejected requests; a customer's private-offer responses go at once on deletion |
 | Inactive customer accounts | Reviewed at 24 months without activity | Last activity | Notice to the customer, then erasure; never automatic without notice | Data minimisation |
 | Frozen progress after leaving a shop | 30 days | Leaving | Points expiry job (P1-13) | Lets a customer rejoin |
 | Redemption codes | 15 minutes live | Creation | Voided on expiry | Single use |
@@ -36,7 +37,7 @@ These appear in the ROPA with a ⚠. We propose a period for each so the retenti
 |---|---|---|---|
 | G1 | Approved points requests and receipt records (not the photo) | Life of the account, then anonymised with the profile; README question 7 asks whether shops need longer for their own accounts | The customer's purchase history is part of the service |
 | G2 | Push subscriptions | Removed when the browser reports them gone, on sign-out, on account deletion, or after 12 months without use | They stop working on their own; no reason to keep dead ones |
-| G3 | Offer claims, private-offer responses | 24 months after the offer ends | Same as rejected requests: disputes and patterns (saved offers: §1, 30 days) |
+| G3 | Offer claims, private-offer responses | 24 months after the offer ends (applied from P2-13 step H2, §1; solicitor to confirm) | Same as rejected requests: disputes and patterns (saved offers: §1, 30 days) |
 | G4 | Birthday and win-back suggestion drafts | 90 days after they are sent or skipped | Only needed to stop a repeat in the same cycle |
 | G5 | Reports, moderation decisions, strikes, appeals, review-rule flags | 24 months after the decision | Online Safety Act record-keeping; repeat-offender history |
 | G6 | Fraud flags and their evidence | 24 months after the flag is closed | Repeat patterns; evidence for a reversal dispute |

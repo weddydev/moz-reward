@@ -5,7 +5,13 @@ import { newId } from "@/lib/id";
 import { variantPrefixOf } from "@/lib/uploads";
 import { accountSignInBlock } from "@/server/auth/account-state";
 import { storeStepUpGrant } from "@/server/auth/step-up";
-import { type AdminScope, authScope, mintAdminScope, mintShopScope } from "@/server/authz/scope";
+import {
+  type AdminScope,
+  authScope,
+  mintAdminScope,
+  mintCustomerScope,
+  mintShopScope,
+} from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
   accountBlocks,
@@ -20,9 +26,12 @@ import {
   memberNotes,
   memberships,
   notifications,
+  offerClaims,
   outbox,
   phoneReveals,
   pointRequests,
+  privateOffers,
+  privateOfferTargets,
   receipts,
   redemptionCodes,
   rewards,
@@ -49,6 +58,7 @@ import {
 } from "@/server/services/admin-customers";
 import { openCustomerDataRequest } from "@/server/services/data-requests";
 import { ERASURE_MESSAGES, eraseCustomerNow } from "@/server/services/erasure";
+import { claimOffer } from "@/server/services/offer-claims";
 import {
   fakeEmail,
   makeAdmin,
@@ -173,6 +183,21 @@ async function everything() {
   // C-200: a bookmarked offer (P3-05's saved_offers): their own preference, deleted on erasure.
   const savedOfferId = await makeOffer(shop.id, { title: "Two-for-one flat white" });
   await db().insert(savedOffers).values({ userId: user.id, offerId: savedOfferId });
+  // C-204: a claim of a live offer with its live claim code (P3-06), and a private offer sent to them alone.
+  const claimedOfferId = await makeOffer(shop.id, { title: "Free cookie with any coffee" });
+  const customer = mintCustomerScope({ userId: user.id });
+  const claim = await transaction(customer, (tx) => claimOffer(customer, claimedOfferId, tx));
+  const privateOfferId = await makeOffer(shop.id, {
+    title: "Just for you: a free muffin",
+    audience: "private",
+    bannerUploadId: null,
+  });
+  await db()
+    .insert(privateOfferTargets)
+    .values({ offerId: privateOfferId, shopId: shop.id, membershipId: member.id });
+  await db()
+    .insert(privateOffers)
+    .values({ offerId: privateOfferId, membershipId: member.id, shopId: shop.id });
   await storeStubReceiptPdfs(shop.id);
 
   // A receipt photo (ready, attached) with its stored file.
@@ -403,6 +428,8 @@ async function everything() {
     photoKey,
     inviteId,
     savedOfferId,
+    claim,
+    privateOfferId,
   };
 }
 
@@ -507,7 +534,7 @@ describe("[P2-13] erasure: the one routine", () => {
     const result = await runCustomerEraseJob({ requestId: first }, owner);
     expect(result).toMatchObject({ requestId: first, erased: true, files: 2 });
     expect("counts" in result && result.counts).toMatchObject({
-      codes: 1,
+      codes: 2, // the reward's code and the claim's (C-204)
       requests: 1,
       exports: 0,
       recoveries: 1,
@@ -518,6 +545,7 @@ describe("[P2-13] erasure: the one routine", () => {
       photos: 1,
       redactedJobs: 2,
       savedOffers: 1,
+      privateOffers: 1,
     });
     // A retry (the job ran twice) changes nothing and still cleans files.
     expect(await runCustomerEraseJob({ requestId: first }, owner)).toEqual({
@@ -545,6 +573,30 @@ describe("[P2-13] erasure: the one routine", () => {
     expect(
       (await db().execute(sql`SELECT 1 FROM offers WHERE id = ${w.savedOfferId}::uuid`)).length,
     ).toBe(1);
+    // C-204: the claim stays (the offer's stock and limit count it; pseudonymous, like the ledger) and its live
+    // code is voided (C-71's rule, as on leaving); the private offers they received go; the shop's own record of
+    // whom it sent one to (the target, a membership id) stays with its offer.
+    expect(
+      await db()
+        .select({ id: offerClaims.id, confirmedAt: offerClaims.confirmedAt })
+        .from(offerClaims)
+        .where(eq(offerClaims.membershipId, w.member.id)),
+    ).toEqual([{ id: w.claim.claimId, confirmedAt: null }]);
+    expect(
+      await db()
+        .select({ status: redemptionCodes.status, voidReason: redemptionCodes.voidReason })
+        .from(redemptionCodes)
+        .where(eq(redemptionCodes.id, w.claim.codeId)),
+    ).toEqual([{ status: "voided", voidReason: "erased" }]);
+    expect(
+      await db().select().from(privateOffers).where(eq(privateOffers.membershipId, w.member.id)),
+    ).toEqual([]);
+    expect(
+      await db()
+        .select({ offerId: privateOfferTargets.offerId })
+        .from(privateOfferTargets)
+        .where(eq(privateOfferTargets.membershipId, w.member.id)),
+    ).toEqual([{ offerId: w.privateOfferId }]);
 
     // The account and profile: anonymised in place.
     const [u] = await db().select().from(users).where(eq(users.id, w.user.id));
