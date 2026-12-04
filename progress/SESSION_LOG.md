@@ -1780,4 +1780,4 @@ Left off: step D UI (plan §4).
 - All findings of the reviews and QA fixed (`docs/phases/P3-B-close.md`); security re-review of the diff: PASS WITH FIXES, its MEDIUM (card prefetching) fixed, LOWs in FOLLOWUPS. code-review done 32acd3f4; security-reviewed 49e8c4f9.
 - `gate:task` PASS on `02659a2f` (unit 3176, int 4256, e2e 48/0); CI 47352034195 green; merged as `8182405e`, main CI 47357270343 green, Deploy 47361903665 success.
 - Staging smoke (frozen): health 200, offers routes right, `?q=%00` 200, a claim as `moz_app` with reused plans (KI-205) works and was rolled back, 0 error logs.
-- Left: human Sentry glance for release `8182405e`, then PHASES tick and `parallel done`. Next P3-01.
+- Human: Sentry clean for `8182405e` → **P3-B closed** (PHASES ticked). Next P3-01.

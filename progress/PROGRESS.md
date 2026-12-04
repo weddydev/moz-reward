@@ -10,9 +10,9 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-04 20:50 IST, talha.syed (P3-B close landed, Sentry glance left)
-- **Now:** **P3-B close landed** on main as `8182405e`; CI and the staging deploy of it are green, smoke passed (real claim, rolled back). Only the **human's Sentry glance** for release `8182405e` is left.
-- **Next:** Sentry clean → tick "P3-B closed" in PHASES, `pnpm parallel done "P3-B close"`, then claim **P3-01** (it no longer waits for P2, human 4 Dec). New Sentry errors → fix them first.
+- **Last updated:** 2026-12-04, talha.syed (P3-B closed)
+- **Now:** **P3-B closed 4 Dec** (release `8182405e`, Sentry clean: human). Nothing in progress.
+- **Next:** claim **P3-01** (`pnpm parallel next`; it no longer waits for P2, human 4 Dec), first task of P3-A.
 - **Half-done:** nothing in code. `wip/P3-B-close` is merged (worktree `../moz-P3-B-close`; remove both when convenient).
 - **Not yet tested:** Lighthouse `/offers` stays red on simulated LCP until P2-16 (KI-86).
 - **Watch:** `wip/P2-13` (lane B) also holds a migration 0070: lane B runs `pnpm parallel:migrations` + `pnpm db:reset` after its rebase, keeps both sides' entries in `handlers.ts`, `registry.ts`, `sweeps.ts`, imports `ReasonDialog` from `features/admin/ReasonDialog.tsx` in `RemoveOffer.tsx`, and takes C-204. Its 0070 erasure relies on the first line of `redemption_codes_guard`. Lane B holds the `package.json` and `pnpm-lock.yaml` locks. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell.
@@ -43,7 +43,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Lane A: P3-B close (landed 4 Dec; Sentry glance, then the tick), then P3-01.
+1. Lane A: P3-01 (P3-B closed 4 Dec).
 2. Lane B: P2-13 Admin customers (P2-12 landed 3 Dec).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 

@@ -176,7 +176,7 @@ Details: [`docs/phases/P3.md`](phases/P3.md)
 - [x] P3-04 · Offers model, creation, banner builder, Daily Drop rules
 - [x] P3-05 · Offers feed, near me, featured, offer detail
 - [x] P3-06 · Claims, saved offers, reminders, private offers, admin removal
-- [ ] P3-B closed with `/subphase-complete`
+- [x] P3-B closed with `/subphase-complete`
 
 **P3-C · Notifications and announcements**
 
