@@ -1691,3 +1691,10 @@ Left off: step D UI (plan §4).
 - Scale (5k offers, 500 shops): p95 ≤ 18 ms for default, search, category and near me, as visitor and member (limit 200 ms).
 - KI-203 (RLS and non-leakproof index conditions); pushed `b0ee9df`, CI running.
 - Next: step D, the screens (plan §8).
+
+## 2026-12-04 (11:09 IST) — lane A — P3-05 step D, step E started
+- Offers screens `78b150a`; offers-feed.spec 4/4 on Chromium and WebKit; neighbouring specs 137 passed, 29 skipped, 1 test fixed (exact "Sign in" match).
+- After the speed tuning `4f9a02a2`: `pnpm check` PASS (unit 3139), offers-feed.spec 4/4 on Chromium. Screens inspected at 320/390/1440.
+- Lighthouse `/offers`: JS 202.0 → 196.0 KB (final trim not measured), LCP 3.61 s simulated; both still over budget.
+- Steward (check): no conflicts with main, no locks needed; 0067 overlaps lane B's P2-13 (second to land renumbers).
+- Next: step E (plan §9): re-measure, trim, `gate:task`, land.
