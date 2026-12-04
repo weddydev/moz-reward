@@ -1,6 +1,6 @@
 {
-  "id": "203ada40-263c-4bd5-8d51-a8380d528537",
-  "prevId": "23fa2bd9-8e7e-4774-886d-7478e2263557",
+  "id": "cbcff188-dc6f-4fd6-b272-0959edd90793",
+  "prevId": "2cb06cdc-6732-4715-8caa-4e3f8480eaaa",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5361,7 +5361,13 @@
           "name": "reward_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "offer_claim_id": {
+          "name": "offer_claim_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "code_hash": {
           "name": "code_hash",
@@ -5445,8 +5451,8 @@
           "where": "\"redemption_codes\".\"status\" = 'live'",
           "concurrently": false
         },
-        "redemption_codes_live_member_uq": {
-          "name": "redemption_codes_live_member_uq",
+        "redemption_codes_live_reward_member_uq": {
+          "name": "redemption_codes_live_reward_member_uq",
           "columns": [
             {
               "expression": "membership_id",
@@ -5458,7 +5464,54 @@
           "isUnique": true,
           "with": {},
           "method": "btree",
+          "where": "\"redemption_codes\".\"status\" = 'live' AND \"redemption_codes\".\"reward_id\" IS NOT NULL",
+          "concurrently": false
+        },
+        "redemption_codes_live_claim_uq": {
+          "name": "redemption_codes_live_claim_uq",
+          "columns": [
+            {
+              "expression": "offer_claim_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
           "where": "\"redemption_codes\".\"status\" = 'live'",
+          "concurrently": false
+        },
+        "redemption_codes_confirmed_claim_uq": {
+          "name": "redemption_codes_confirmed_claim_uq",
+          "columns": [
+            {
+              "expression": "offer_claim_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"redemption_codes\".\"status\" = 'confirmed'",
+          "concurrently": false
+        },
+        "redemption_codes_offer_claim_idx": {
+          "name": "redemption_codes_offer_claim_idx",
+          "columns": [
+            {
+              "expression": "offer_claim_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
           "concurrently": false
         },
         "redemption_codes_confirmed_reward_uq": {
@@ -5568,6 +5621,19 @@
           ],
           "onUpdate": "no action",
           "onDelete": "cascade"
+        },
+        "redemption_codes_offer_claim_id_offer_claims_id_fk": {
+          "name": "redemption_codes_offer_claim_id_offer_claims_id_fk",
+          "tableFrom": "redemption_codes",
+          "columnsFrom": [
+            "offer_claim_id"
+          ],
+          "tableTo": "offer_claims",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -5578,9 +5644,13 @@
           "name": "redemption_codes_hash_shape",
           "value": "\"redemption_codes\".\"code_hash\" ~ '^[0-9a-f]{64}$'"
         },
+        "redemption_codes_one_subject": {
+          "name": "redemption_codes_one_subject",
+          "value": "(\"redemption_codes\".\"reward_id\" IS NULL) <> (\"redemption_codes\".\"offer_claim_id\" IS NULL)"
+        },
         "redemption_codes_window": {
           "name": "redemption_codes_window",
-          "value": "\"redemption_codes\".\"expires_at\" = \"redemption_codes\".\"created_at\" + interval '15 minutes'"
+          "value": "CASE WHEN \"redemption_codes\".\"reward_id\" IS NOT NULL THEN \"redemption_codes\".\"expires_at\" = \"redemption_codes\".\"created_at\" + interval '15 minutes'\n               ELSE \"redemption_codes\".\"expires_at\" > \"redemption_codes\".\"created_at\" END"
         },
         "redemption_codes_status_shape": {
           "name": "redemption_codes_status_shape",
@@ -8794,7 +8864,11 @@
         },
         "offers_published_complete": {
           "name": "offers_published_complete",
-          "value": "\"offers\".\"status\" = 'draft'\n          OR (\"offers\".\"starts_at\" IS NOT NULL AND \"offers\".\"ends_at\" IS NOT NULL AND \"offers\".\"banner_upload_id\" IS NOT NULL)"
+          "value": "\"offers\".\"status\" = 'draft'\n          OR (\"offers\".\"starts_at\" IS NOT NULL AND \"offers\".\"ends_at\" IS NOT NULL\n              AND (\"offers\".\"banner_upload_id\" IS NOT NULL OR \"offers\".\"audience\"::text = 'private'))"
+        },
+        "offers_private_not_drop": {
+          "name": "offers_private_not_drop",
+          "value": "\"offers\".\"kind\" <> 'daily_drop' OR \"offers\".\"audience\"::text <> 'private'"
         },
         "offers_window": {
           "name": "offers_window",
@@ -8945,6 +9019,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "reminded_at": {
+          "name": "reminded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -9004,6 +9084,435 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.offer_claims": {
+      "name": "offer_claims",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "offer_id": {
+          "name": "offer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "membership_id": {
+          "name": "membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seq": {
+          "name": "seq",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_by": {
+          "name": "confirmed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "offer_claims_member_seq_uq": {
+          "name": "offer_claims_member_seq_uq",
+          "columns": [
+            {
+              "expression": "offer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "membership_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "seq",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "offer_claims_membership_idx": {
+          "name": "offer_claims_membership_idx",
+          "columns": [
+            {
+              "expression": "membership_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "offer_claims_shop_created_idx": {
+          "name": "offer_claims_shop_created_idx",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "offer_claims_offer_id_offers_id_fk": {
+          "name": "offer_claims_offer_id_offers_id_fk",
+          "tableFrom": "offer_claims",
+          "columnsFrom": [
+            "offer_id"
+          ],
+          "tableTo": "offers",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "offer_claims_shop_id_shops_id_fk": {
+          "name": "offer_claims_shop_id_shops_id_fk",
+          "tableFrom": "offer_claims",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "tableTo": "shops",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "offer_claims_seq": {
+          "name": "offer_claims_seq",
+          "value": "\"offer_claims\".\"seq\" BETWEEN 1 AND 10"
+        },
+        "offer_claims_confirm_shape": {
+          "name": "offer_claims_confirm_shape",
+          "value": "(\"offer_claims\".\"confirmed_at\" IS NULL) = (\"offer_claims\".\"confirmed_by\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.private_offer_targets": {
+      "name": "private_offer_targets",
+      "schema": "",
+      "columns": {
+        "offer_id": {
+          "name": "offer_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "membership_id": {
+          "name": "membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "segment": {
+          "name": "segment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "private_offer_targets_shop_idx": {
+          "name": "private_offer_targets_shop_idx",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "private_offer_targets_membership_idx": {
+          "name": "private_offer_targets_membership_idx",
+          "columns": [
+            {
+              "expression": "membership_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "private_offer_targets_offer_id_offers_id_fk": {
+          "name": "private_offer_targets_offer_id_offers_id_fk",
+          "tableFrom": "private_offer_targets",
+          "columnsFrom": [
+            "offer_id"
+          ],
+          "tableTo": "offers",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "private_offer_targets_shop_id_shops_id_fk": {
+          "name": "private_offer_targets_shop_id_shops_id_fk",
+          "tableFrom": "private_offer_targets",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "tableTo": "shops",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "private_offer_targets_membership_id_memberships_id_fk": {
+          "name": "private_offer_targets_membership_id_memberships_id_fk",
+          "tableFrom": "private_offer_targets",
+          "columnsFrom": [
+            "membership_id"
+          ],
+          "tableTo": "memberships",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "private_offer_targets_one": {
+          "name": "private_offer_targets_one",
+          "value": "(\"private_offer_targets\".\"membership_id\" IS NULL) <> (\"private_offer_targets\".\"segment\" IS NULL)\n          AND (\"private_offer_targets\".\"segment\" IS NULL OR \"private_offer_targets\".\"segment\" IN ('lapsed', 'close', 'top', 'new'))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.private_offers": {
+      "name": "private_offers",
+      "schema": "",
+      "columns": {
+        "offer_id": {
+          "name": "offer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "membership_id": {
+          "name": "membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'sent'"
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "private_offers_membership_idx": {
+          "name": "private_offers_membership_idx",
+          "columns": [
+            {
+              "expression": "membership_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "private_offers_shop_idx": {
+          "name": "private_offers_shop_idx",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "private_offers_offer_id_offers_id_fk": {
+          "name": "private_offers_offer_id_offers_id_fk",
+          "tableFrom": "private_offers",
+          "columnsFrom": [
+            "offer_id"
+          ],
+          "tableTo": "offers",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "private_offers_membership_id_memberships_id_fk": {
+          "name": "private_offers_membership_id_memberships_id_fk",
+          "tableFrom": "private_offers",
+          "columnsFrom": [
+            "membership_id"
+          ],
+          "tableTo": "memberships",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "private_offers_shop_id_shops_id_fk": {
+          "name": "private_offers_shop_id_shops_id_fk",
+          "tableFrom": "private_offers",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "tableTo": "shops",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {
+        "private_offers_offer_id_membership_id_pk": {
+          "name": "private_offers_offer_id_membership_id_pk",
+          "columns": [
+            "offer_id",
+            "membership_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "private_offers_status_shape": {
+          "name": "private_offers_status_shape",
+          "value": "\"private_offers\".\"status\" IN ('sent', 'accepted', 'skipped') AND (\"private_offers\".\"status\" = 'sent') = (\"private_offers\".\"decided_at\" IS NULL)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.account_blocks": {
@@ -9959,7 +10468,8 @@
       "values": [
         "all",
         "members",
-        "segment"
+        "segment",
+        "private"
       ]
     },
     "public.offer_kind": {

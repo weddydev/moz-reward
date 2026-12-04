@@ -61,7 +61,7 @@ import { approvedVisit, storeStubReceiptPdfs } from "@/server/testing/visits";
 import { latestEmailTo } from "../support/mailpit";
 
 /**
- * P2-13 step C (PRODUCT §17, COMPLIANCE §2.7; plan docs/phases/P2-13-plan.md §5; drizzle/0069): a customer's data
+ * P2-13 step C (PRODUCT §17, COMPLIANCE §2.7; plan docs/phases/P2-13-plan.md §5; drizzle/0071): a customer's data
  * export covers every table (or names why not), never carries a secret column or another person's identity, is
  * downloadable only by its owner or the emailed link (5 times, 7 days), and an erasure wins any race with it.
  */

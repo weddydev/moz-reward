@@ -37,7 +37,7 @@ import {
 } from "@/server/testing/factories";
 
 /**
- * P2-13 step B (PRODUCT §16; plan docs/phases/P2-13-plan.md §3; drizzle/0068): blocking a customer account ends its
+ * P2-13 step B (PRODUCT §16; plan docs/phases/P2-13-plan.md §3; drizzle/0070): blocking a customer account ends its
  * sessions and refuses every new one; the reason stays out of the audit row; only admin owner/support, through the
  * definers, never on an admin account.
  */
