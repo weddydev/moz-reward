@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { claimOfferAction, confirmClaimAction } from "@/features/offer-claims/actions";
 import type { ShopId } from "@/lib/brand";
@@ -6,7 +6,7 @@ import type { ShopStatus } from "@/lib/loyalty/redeem";
 import { guessChance, REDEEM } from "@/lib/loyalty/redeem";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { mintAdminScope, mintCustomerScope, mintShopScope } from "@/server/authz/scope";
-import { testOwnerDb as db } from "@/server/db/client";
+import { testOwnerDb as db, type Transaction } from "@/server/db/client";
 import { PG, pgError } from "@/server/db/pg-error";
 import {
   adminMembers,
@@ -107,6 +107,22 @@ describe("[P3-06] claiming", () => {
     expect(row?.codeHash).not.toContain(c.code);
     const err = await appError(() => m.claim(offerId));
     expect([err.code, err.message]).toEqual(["CONFLICT", CLAIM_MESSAGES.alreadyClaimed]);
+    expect(await claimedCount(offerId)).toBe(1);
+  });
+
+  // Postgres may reuse a trigger's plan from its sixth run on a connection. A reused plan needs every table its
+  // condition names, even behind a false `AND`: forced here, so a missing grant always shows (QA blocker, KI-205).
+  it("[P3-06] claiming and Show code work on reused trigger plans", async () => {
+    const shop = await makeShop({ status: "active" });
+    const offerId = await makeOffer(shop.id);
+    const m = await member(shop.id);
+    const reused = <T>(run: (tx: Transaction) => Promise<T>): Promise<T> =>
+      transaction(m.scope, async (tx) => {
+        await tx.execute(sql`SET LOCAL plan_cache_mode = 'force_generic_plan'`);
+        return run(tx);
+      });
+    const claimed = await reused((tx) => claimOffer(m.scope, offerId, tx));
+    await reused((tx) => showClaimCode(m.scope, claimed.claimId, tx));
     expect(await claimedCount(offerId)).toBe(1);
   });
 
