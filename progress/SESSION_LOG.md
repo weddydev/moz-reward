@@ -1746,3 +1746,9 @@ Left off: step D UI (plan §4).
 - `pnpm check` PASS (unit 3147); full `test:int` 4220/4221, the one failure fixed and its file re-run (45/45 with `private-offers.test.ts`); authz rows PASS.
 - CI 47303816906 on step C green; CI 47307380035 on `6c8540b6`: NOT VERIFIED.
 - Next: step E (screens; plan §7).
+
+## 2026-12-04 (10:25 UTC) — lane B — P2-13 step G2 (recovery, data requests, erase, requests page)
+- `wip/P2-13` `3bc8cd1`: recovery open (lookup page) / approve with step-up / cancel; export + deletion requests; Erase now (owner, typed ID + step-up); `/admin/customers/requests`; shared `StepUpDialog`.
+- `pnpm check` PASS (3201 unit); authz 315/315 + routes 1015/1015; `admin-customers.test.ts` 23/23; E2E `admin-customers.spec` chromium/webkit/iphone14 PASS (iphone pair alone, KI-77).
+- CI 47305567487 on `699696f` green; CI 47314270165 on `3bc8cd1` NOT VERIFIED.
+- Next: step G3 (public recovery confirm/cancel pages, `/my-data/download`, Me notices, two-admin recovery E2E).
