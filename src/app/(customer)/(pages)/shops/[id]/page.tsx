@@ -1,6 +1,7 @@
 import { JoinCta } from "@/features/join/JoinCta";
 import { ShopOffers } from "@/features/offers-feed/ShopOffers";
 import { PortalNotFound } from "@/features/portal/StatePage";
+import { RateVisit } from "@/features/reviews/RateVisit";
 import { MemberShopPage } from "@/features/shop/MemberShopPage";
 import { receiptRow } from "@/features/shop/view";
 import { vaultView } from "@/features/vault/view";
@@ -69,6 +70,7 @@ export default async function ShopPage({
       open && (open.status === "pending" || open.status === "awaiting_owner")
         ? { status: open.status, requestedAt: open.requestedAt.toISOString() }
         : null;
+    const query = await searchParams;
     return (
       <MemberShopPage
         shop={{ shopId, name: shop.name, logoUrl: shop.logoUrl, muted: shop.muted }}
@@ -76,10 +78,19 @@ export default async function ShopPage({
         availability={landing.kind === "gone" ? landing.status : "live"}
         member={member}
         vault={vaultData}
-        welcome={(await searchParams).welcome === "1"}
+        welcome={query.welcome === "1"}
         request={openView || takesRequests ? { open: openView, userId: scope.userId } : null}
         receipts={receipts.map(receiptRow)}
         offers={offers}
+        rate={
+          landing.kind === "live" ? (
+            <RateVisit
+              shop={{ id: shopId, name: shop.name, placeId: landing.shop.googlePlaceId }}
+              userId={scope.userId}
+              autoOpen={query.rate === "1"}
+            />
+          ) : null
+        }
         now={now}
       />
     );

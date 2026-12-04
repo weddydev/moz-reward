@@ -2,7 +2,7 @@
 
 import { Clock, WifiOff } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
@@ -10,6 +10,7 @@ import { toast } from "@/components/ui/Toast";
 import { newId } from "@/lib/id";
 import { BUTTON } from "@/lib/motion/controls";
 import { useOnline } from "@/lib/use-online";
+import { useQueueSender } from "@/lib/use-queue-sender";
 import { requestPointsAction } from "./actions";
 import {
   afterSend,
@@ -32,13 +33,6 @@ export const REQUEST_QUEUED_TEXT =
 export const REQUEST_SENDING_TEXT = "You’re back online. Sending your saved request…";
 /** Asks `QueuedRequestSender` to try now (the queued card's "Send now"). */
 export const QUEUE_FLUSH_EVENT = "moz:request-queue-flush";
-/**
- * While a saved tap is still waiting and the phone says it is online, the sender tries again after these delays
- * (then every last one): the first send after `online` often fails because the line isn't really up yet, and
- * nothing else would retry until the next `online` event (human, 27 Nov 2026: stuck on "You're offline").
- */
-export const REQUEST_RETRY_MS = [3_000, 10_000, 30_000] as const;
-
 export type OpenRequestView = { status: "pending" | "awaiting_owner"; requestedAt: string };
 
 const tapKey = (): string =>
@@ -214,100 +208,56 @@ export function RequestPoints({
 /**
  * Sends the phone's queued requests (request-queue.ts) when it is online: on load, on every `online` event, when
  * the page is shown again (an `online` event missed while the phone was in Settings), on "Send now", and, while a
- * tap is still waiting, again after `REQUEST_RETRY_MS` (a first send that failed because the line wasn't really
+ * tap is still waiting, again after `QUEUE_RETRY_MS` (a first send that failed because the line wasn't really
  * back). One at a time, each with its own key. A request the server answers for good is dropped (sent → the page
  * refreshes into its pending state; refused → the reason as a toast); no answer, or a short-lived refusal, keeps
  * it for next time. Mounted once, in the customer layout.
  */
 export function QueuedRequestSender({ userId }: { userId: string }): null {
   const router = useRouter();
-  const running = useRef(false);
 
-  useEffect(() => {
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let attempt = 0;
-    let stopped = false;
-    const schedule = (): void => {
-      clearTimeout(retry);
-      if (stopped) return;
-      const delay = REQUEST_RETRY_MS[Math.min(attempt, REQUEST_RETRY_MS.length - 1)];
-      attempt += 1;
-      retry = setTimeout(() => {
-        void flush();
-      }, delay);
-    };
-    const flush = async (): Promise<void> => {
-      // Offline: nothing is tried and nothing is scheduled; `online` (or the page shown again) starts it.
-      if (running.current || !navigator.onLine) return;
-      clearTimeout(retry);
-      running.current = true;
+  const send = useCallback(async (): Promise<void> => {
+    const storage = browserQueueStorage();
+    let changed = false;
+    for (const entry of readQueue(storage, userId, new Date())) {
+      let outcome: Parameters<typeof afterSend>[0];
+      let message: string | null = null;
+      let alreadyOpen = false;
       try {
-        const storage = browserQueueStorage();
-        let changed = false;
-        for (const entry of readQueue(storage, userId, new Date())) {
-          let outcome: Parameters<typeof afterSend>[0];
-          let message: string | null = null;
-          let alreadyOpen = false;
-          try {
-            const res = await requestPointsAction({
-              shopId: entry.shopId,
-              idempotencyKey: entry.key,
-              clientRequestedAt: entry.at,
-            });
-            outcome = res.ok ? { ok: true } : { ok: false, code: res.error.code };
-            if (!res.ok) message = res.error.message;
-            // Another request was already waiting there: say so, not "sent" (code review LOW 4, P1-C close).
-            else alreadyOpen = res.data.outcome === "open";
-          } catch {
-            outcome = { thrown: true };
-          }
-          if (afterSend(outcome) === "keep") continue;
-          dropQueued(storage, userId, entry.key, new Date());
-          changed = true;
-          if (message) toast(message, "error");
-          else if (alreadyOpen) toast(REQUEST_OPEN_TOAST);
-          else toast("Your saved request was sent.", "success");
-        }
-        if (changed) {
-          window.dispatchEvent(new Event(QUEUE_EVENT));
-          router.refresh();
-        }
-      } finally {
-        running.current = false;
+        const res = await requestPointsAction({
+          shopId: entry.shopId,
+          idempotencyKey: entry.key,
+          clientRequestedAt: entry.at,
+        });
+        outcome = res.ok ? { ok: true } : { ok: false, code: res.error.code };
+        if (!res.ok) message = res.error.message;
+        // Another request was already waiting there: say so, not "sent" (code review LOW 4, P1-C close).
+        else alreadyOpen = res.data.outcome === "open";
+      } catch {
+        outcome = { thrown: true };
       }
-      if (stopped) return;
-      if (readQueue(browserQueueStorage(), userId, new Date()).length > 0) schedule();
-      else attempt = 0;
-    };
-    const now = (): void => {
-      attempt = 0;
-      void flush();
-    };
-    const onVisible = (): void => {
-      if (!document.hidden) now();
-    };
-    // A tap queued while the phone says it is online (the send threw): try again after the first delay.
-    const onQueued = (): void => {
-      if (!running.current && navigator.onLine) schedule();
-    };
-    // Another account's leftovers and stale taps go before anything is sent (security review re-check, P1-C close).
-    keepOwnQueue(browserQueueStorage(), userId, new Date());
-    void flush();
-    window.addEventListener("online", now);
-    window.addEventListener("pageshow", now);
-    window.addEventListener(QUEUE_FLUSH_EVENT, now);
-    window.addEventListener(QUEUE_EVENT, onQueued);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      stopped = true;
-      clearTimeout(retry);
-      window.removeEventListener("online", now);
-      window.removeEventListener("pageshow", now);
-      window.removeEventListener(QUEUE_FLUSH_EVENT, now);
-      window.removeEventListener(QUEUE_EVENT, onQueued);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
+      if (afterSend(outcome) === "keep") continue;
+      dropQueued(storage, userId, entry.key, new Date());
+      changed = true;
+      if (message) toast(message, "error");
+      else if (alreadyOpen) toast(REQUEST_OPEN_TOAST);
+      else toast("Your saved request was sent.", "success");
+    }
+    if (changed) {
+      window.dispatchEvent(new Event(QUEUE_EVENT));
+      router.refresh();
+    }
   }, [router, userId]);
+  const waiting = useCallback(
+    () => readQueue(browserQueueStorage(), userId, new Date()).length > 0,
+    [userId],
+  );
+
+  // Another account's leftovers and stale taps go before anything is sent (security review re-check, P1-C close).
+  useEffect(() => {
+    keepOwnQueue(browserQueueStorage(), userId, new Date());
+  }, [userId]);
+  useQueueSender({ send, waiting, queuedEvent: QUEUE_EVENT, flushEvent: QUEUE_FLUSH_EVENT });
 
   return null;
 }

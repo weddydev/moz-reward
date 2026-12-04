@@ -1,0 +1,213 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { BottomSheet } from "@/components/ui/BottomSheet";
+import { Chip, ChipGroup } from "@/components/ui/Chip";
+import { Modal } from "@/components/ui/Modal";
+import { RATING_CHOICES, type RatingChoice, RatingChoices } from "@/components/ui/RatingChoices";
+import { StarRating } from "@/components/ui/StarRating";
+import { TextArea, TextField } from "@/components/ui/TextField";
+import { browserQueueStorage } from "@/features/shop/request-queue";
+import { FEEDBACK_CHIPS, googleReviewUrl, NOTE_MAX, reviewText } from "@/lib/feedback";
+import { newId } from "@/lib/id";
+import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
+import { useOnline } from "@/lib/use-online";
+import { sendFeedbackAction } from "./actions";
+import {
+  FEEDBACK_QUEUED_EVENT,
+  type FeedbackInput,
+  readFeedbackQueue,
+  writeFeedbackQueue,
+} from "./feedback-queue";
+
+const [GOOGLE, PRIVATE] = RATING_CHOICES;
+
+export type ReviewShop = { id: string; name: string; placeId: string | null };
+
+/** Starts the copy inside the tap (browsers refuse it later). */
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function saveForLater(userId: string, input: FeedbackInput): boolean {
+  const storage = browserQueueStorage();
+  const now = new Date();
+  const saved = writeFeedbackQueue(storage, [
+    ...readFeedbackQueue(storage, userId, now),
+    { userId, at: now.toISOString(), input },
+  ]);
+  if (saved) window.dispatchEvent(new Event(FEEDBACK_QUEUED_EVENT));
+  return saved;
+}
+
+/**
+ * "Rate your visit", screen 6 (P3-01, PRODUCT §7, DESIGN §15). COMPLIANCE §1: every rating gets the same two choices,
+ * and nothing here depends on which rating it is. Each opening is one piece of feedback (one idempotency key).
+ */
+export default function ReviewSheet({
+  shop,
+  userId,
+  receiptId,
+  open,
+  onClose,
+}: {
+  shop: ReviewShop;
+  userId: string;
+  /** The receipt it was opened from. */
+  receiptId: string | null;
+  open: boolean;
+  onClose: () => void;
+}): React.JSX.Element {
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  const online = useOnline();
+  const [key] = useState(newId);
+  const inFlight = useRef(false);
+  const [stars, setStars] = useState(0);
+  const [chips, setChips] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const [sent, setSent] = useState(false);
+  const [status, setStatus] = useState("");
+  /** What the customer finishes by hand: words the phone wouldn't copy, a page it wouldn't open. */
+  const [byHand, setByHand] = useState<{ text: string | null } | null>(null);
+
+  async function postOnGoogle(placeId: string): Promise<void> {
+    const text = reviewText(note, chips);
+    const copied = text === "" || (await copy(text));
+    if (!copied) {
+      setByHand({ text });
+      setStatus("Copy your words, then open Google and paste them.");
+      return;
+    }
+    const tab = window.open(googleReviewUrl(placeId), "_blank");
+    if (tab) tab.opener = null;
+    setByHand(tab ? null : { text: null });
+    setStatus(
+      text
+        ? "Your review is copied. Just paste it on Google."
+        : "Write your review on Google when it opens.",
+    );
+  }
+
+  async function sendPrivately(): Promise<void> {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    const input = { shopId: shop.id, stars, chips, note, receiptId, idempotencyKey: key };
+    const later = (): void => {
+      const saved = saveForLater(userId, input);
+      setSent(saved);
+      setStatus(
+        saved
+          ? "You’re offline. Your feedback is saved and will be sent when you’re back online."
+          : "You’re offline. Check your connection and try again.",
+      );
+    };
+    try {
+      if (!navigator.onLine) {
+        later();
+        return;
+      }
+      const res = await sendFeedbackAction(input);
+      setSent(res.ok);
+      setStatus(res.ok ? `Sent to ${shop.name}. Thank you.` : res.error.message);
+    } catch {
+      later();
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  const disabled: RatingChoice[] = [];
+  if (!online) disabled.push(GOOGLE);
+  if (sent) disabled.push(PRIVATE);
+
+  const Overlay = desktop ? Modal : BottomSheet;
+  return (
+    <Overlay
+      open={open}
+      onClose={onClose}
+      title={`How was ${shop.name}?`}
+      className="lg:w-[860px] lg:max-w-full"
+      footer={
+        <div className="flex w-full flex-col gap-3" data-testid="review-actions">
+          <RatingChoices
+            rating={stars}
+            choices={shop.placeId ? RATING_CHOICES : [PRIVATE]}
+            disabled={disabled}
+            onChoice={(choice) => {
+              if (choice === PRIVATE) void sendPrivately();
+              else if (shop.placeId) void postOnGoogle(shop.placeId);
+            }}
+          />
+          {byHand && shop.placeId ? (
+            <div className="flex flex-col gap-2" data-testid="review-by-hand">
+              {byHand.text ? (
+                <TextField
+                  label="Your review"
+                  value={byHand.text}
+                  readOnly
+                  onFocus={(e) => {
+                    e.currentTarget.select();
+                  }}
+                />
+              ) : null}
+              <a
+                href={googleReviewUrl(shop.placeId)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-small hit-44 self-center font-semibold underline underline-offset-2"
+              >
+                Open Google
+              </a>
+            </div>
+          ) : null}
+          <p role="status" className="text-small text-ink-2 text-center empty:hidden">
+            {status}
+          </p>
+          {shop.placeId && !online ? (
+            <p className="text-small text-ink-2 text-center">
+              You need a connection to post on Google.
+            </p>
+          ) : null}
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
+        <div className="flex flex-col gap-6">
+          <StarRating value={stars} onChange={setStars} choices={false} />
+          <div className="flex flex-col gap-3">
+            <h3 className="text-body font-semibold">What stood out?</h3>
+            <ChipGroup label="What stood out?">
+              {FEEDBACK_CHIPS.map(({ id, label }) => (
+                <Chip
+                  key={id}
+                  selected={chips.includes(id)}
+                  onToggle={() => {
+                    setChips((now) =>
+                      now.includes(id) ? now.filter((c) => c !== id) : [...now, id],
+                    );
+                  }}
+                >
+                  {label}
+                </Chip>
+              ))}
+            </ChipGroup>
+          </div>
+        </div>
+        <TextArea
+          label="Add a note (optional)"
+          value={note}
+          maxLength={NOTE_MAX}
+          hint={`${String(note.length)}/${String(NOTE_MAX)}`}
+          onChange={(e) => {
+            setNote(e.target.value);
+          }}
+        />
+      </div>
+    </Overlay>
+  );
+}

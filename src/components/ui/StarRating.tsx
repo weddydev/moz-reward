@@ -6,19 +6,12 @@ import { anim, reducedMotionNow } from "@/lib/motion/anim";
 import { STARS } from "@/lib/motion/controls";
 import { burst } from "@/lib/motion/fx";
 import { useHydrated } from "@/lib/use-hydrated";
+import { type RatingChoice, RatingChoices } from "./RatingChoices";
 
 // Layout effects only run in the browser.
 const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 const STAR_PATH = "M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z";
-
-/**
- * The two choices every rating gets, in this order and look (COMPLIANCE §1: no review gating). The second keeps
- * COMPLIANCE §1's wording, "Send to the shop privately", over the reference's "Send privately" (COMPLIANCE
- * outranks the reference; DECISIONS 23 Nov).
- */
-export const RATING_CHOICES = ["Post on Google", "Send to the shop privately"] as const;
-export type RatingChoice = (typeof RATING_CHOICES)[number];
 
 /**
  * Star rating (PD-06; DESIGN §6.3, §7.4; reference `.stars` + "stars"; COMPLIANCE §1). Five stars in a radio
@@ -35,6 +28,7 @@ export function StarRating({
   value,
   onChange,
   onChoice,
+  choices = true,
   label = "Rate your visit",
   parity,
   className,
@@ -44,6 +38,8 @@ export function StarRating({
   onChange: (rating: number) => void;
   /** One of the two equal choices, with the rating it was made at. */
   onChoice?: (choice: RatingChoice, rating: number) => void;
+  /** False when the caller places `RatingChoices` itself (the review sheet: under the note). */
+  choices?: boolean;
   label?: string;
   parity?: string;
   className?: string;
@@ -52,7 +48,6 @@ export function StarRating({
   const gradient = `m-metal-${useId().replace(/:/g, "")}`;
   const stars = useRef<Array<HTMLButtonElement | null>>([]);
   const word = useRef<HTMLParagraphElement>(null);
-  const actions = useRef<HTMLDivElement>(null);
   const timers = useRef<number[]>([]);
   // Stars lit on screen: the rating itself at rest, catching up star by star after a new rating.
   const [lit, setLit] = useState(value);
@@ -114,13 +109,6 @@ export function StarRating({
           ],
       { duration: STARS.labelMs, delay: value * STARS.staggerMs, fill: "backwards" },
     );
-    // The two choices pop in again for every new rating (the same CSS animation, restarted).
-    const el = actions.current;
-    if (el && value > 0) {
-      el.removeAttribute("data-show");
-      el.getBoundingClientRect(); // style now, so the animation starts over
-      el.setAttribute("data-show", "");
-    }
   }, [value]);
 
   const choose = (rating: number): void => {
@@ -195,25 +183,14 @@ export function StarRating({
       <p ref={word} className="m-rate-txt" aria-live="polite">
         {STARS.words[value] ?? STARS.words[0]}
       </p>
-      <div
-        ref={actions}
-        className="m-rate-actions"
-        data-show={value > 0 ? "" : undefined}
-        // Before a rating the choices keep their space but can't be reached or pressed.
-        inert={value === 0}
-      >
-        {RATING_CHOICES.map((choice) => (
-          <button
-            key={choice}
-            type="button"
-            onClick={() => {
-              onChoice?.(choice, value);
-            }}
-          >
-            {choice}
-          </button>
-        ))}
-      </div>
+      {choices ? (
+        <RatingChoices
+          rating={value}
+          onChoice={(choice) => {
+            onChoice?.(choice, value);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

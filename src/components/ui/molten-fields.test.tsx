@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CountUp } from "@/components/motion/CountUp";
 import { FIELD, STARS, TABS } from "@/lib/motion/controls";
 import type * as FxModule from "@/lib/motion/fx";
+import { RATING_CHOICES } from "./RatingChoices";
 import { Select } from "./Select";
-import { RATING_CHOICES, StarRating } from "./StarRating";
+import { StarRating } from "./StarRating";
 import { Tabs } from "./Tabs";
 import { TextArea, TextField } from "./TextField";
 

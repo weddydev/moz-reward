@@ -14,10 +14,13 @@ export function ReceiptOpen({
   title,
   receipt,
   pdfHref,
+  rateId,
 }: {
   title: string;
   receipt: CelebrationReceipt;
   pdfHref: string;
+  /** The receipt's id when its visit can be rated (P3-01). */
+  rateId: string | null;
 }): React.JSX.Element {
   const [state, setState] = useState<"never" | "open" | "closed">("never");
   const [run, setRun] = useState(0);
@@ -46,6 +49,7 @@ export function ReceiptOpen({
           <ReceiptSheet
             receipt={receipt}
             pdfHref={pdfHref}
+            rateId={rateId}
             open={state === "open"}
             run={run}
             onClose={() => {

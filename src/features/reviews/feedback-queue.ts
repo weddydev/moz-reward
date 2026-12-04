@@ -1,0 +1,60 @@
+import type { QueueStorage } from "@/features/shop/request-queue";
+
+/**
+ * Private feedback written with no signal (P3-01): kept on this phone with its idempotency key and sent once it is
+ * back online. It belongs to the account that wrote it; signing out or another account signing in discards it.
+ */
+export type FeedbackInput = {
+  shopId: string;
+  stars: number;
+  chips: string[];
+  note: string;
+  receiptId: string | null;
+  idempotencyKey: string;
+};
+export type QueuedFeedback = { userId: string; at: string; input: FeedbackInput };
+
+export const FEEDBACK_QUEUE_KEY = "moz:feedback-queue:v1";
+export const FEEDBACK_QUEUED_EVENT = "moz:feedback-queued";
+const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX = 10;
+
+const isEntry = (v: unknown): v is QueuedFeedback => {
+  const e = v as Partial<QueuedFeedback> | null;
+  return (
+    typeof e?.userId === "string" &&
+    typeof e.at === "string" &&
+    typeof e.input?.idempotencyKey === "string"
+  );
+};
+
+export function readFeedbackQueue(
+  storage: QueueStorage | null,
+  userId: string,
+  now: Date,
+): QueuedFeedback[] {
+  try {
+    const parsed: unknown = JSON.parse(storage?.getItem(FEEDBACK_QUEUE_KEY) ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(isEntry)
+      .filter((e) => e.userId === userId && now.getTime() - Date.parse(e.at) < MAX_AGE_MS);
+  } catch {
+    return [];
+  }
+}
+
+/** Replaces the queue with these entries; false when the phone can't store them. */
+export function writeFeedbackQueue(
+  storage: QueueStorage | null,
+  entries: readonly QueuedFeedback[],
+): boolean {
+  if (!storage) return false;
+  try {
+    if (entries.length === 0) storage.removeItem(FEEDBACK_QUEUE_KEY);
+    else storage.setItem(FEEDBACK_QUEUE_KEY, JSON.stringify(entries.slice(-MAX)));
+    return true;
+  } catch {
+    return false;
+  }
+}

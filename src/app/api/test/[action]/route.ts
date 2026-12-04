@@ -170,7 +170,7 @@ const shopInput = z
   .object({
     status: z.enum(["pending", "active", "expiring", "grace", "restricted", "suspended", "closed"]),
     name: z.string().min(1).max(80).optional(),
-    /** Address, phone, location, description and a full week of hours. */
+    /** Address, phone, location, Google Place ID, description and a full week of hours. */
     details: z.boolean().default(false),
     /** P1-09: one special closure this many days from today (London), noted "Staff training". Needs details. */
     closureInDays: z.number().int().min(0).max(6).optional(),
@@ -541,6 +541,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
               postcode: "E1 6AN",
               phone: "+442071234567",
               location: { lng: -0.0754, lat: 51.5245 },
+              googlePlaceId: "ChIJN1t_tDeuEmsRUsoyG83frY4",
             }
           : {}),
       });
