@@ -55,13 +55,24 @@ Main CI on the P3-04 merge is still running.
 ## Lane B · Badshah
 Run: 2026-12-03 · started 20:03 · running
 ### Summary
-P2-13 step C (DSAR export) pushed on wip/P2-13 `9b7ba4e`; CI 47193888625 running. Next: step D (account recovery).
+P2-13 steps C (DSAR export), D (account recovery), E (erasure), the B–D security review fixes and F (retention purge) are built on `wip/P2-13`, rebased onto main `497b1b1` with migrations renumbered (0067–0072), pushed `5d39063`; CI 47275241883 running (pre-rebase run green). Next: F2 audit_logs partitioning, then G UI, H FOLLOWUPS, gate, review, land.
 ### Done
-- none yet (on main)
+- P2-13 step C DSAR export — on `wip/P2-13` `782f6d4` (not on main yet)
+- P2-13 step D account recovery (server) — `a2ec618`
+- P2-13 step E erasure (server) — `0fbd611`
+- P2-13 security review fixes, steps B–D (0 BLOCK/HIGH; MEDIUMs + LOWs 4/5/7) — `1f26146`
+- P2-13 step F retention purge — `6c33afd`
+- Rebase onto main `497b1b1` + migration renumber `6c9a434` + DSAR coverage fix `5d39063`; CI 47275241883 running (47272258440 on `f87ff19` green)
 ### Parked (needs you)
 - none
 ### Decisions to review
+- Plan defaults: DSAR withholds open fraud flags; blocked customers can't sign in or be looked up; erasure keeps approved applications, invoices, consents; inactive accounts flagged for admin review, never auto-erased; `fflate` added; only customers recoverable — instead of silent PRODUCT defaults — undo: amend the plan (DECISIONS 2026-12-03 "P2-13 plan: defaults for customer tools, DSAR and erasure")
 - DSAR: self-service export limited to 3 in 30 days; 5 downloads / 7 days shared by link and account; `audit_logs` excluded from the export (solicitor to confirm, H-23) — undo: change `SELF_EXPORTS_PER_30_DAYS` / `DSAR_EXCLUDED` (DECISIONS 2026-12-03 "P2-13 step C: DSAR export details")
+- DSAR: `offers` (and `nfc_tag_batches`) excluded as shop/admin content, so a staff user's export doesn't list offers they created (their `shop_staff` rows are exported) — instead of exporting `offers.created_by` rows — undo: move `offers` to `DSAR_SOURCES` (commit `5d39063`)
+- Recovery: "last shop visited" = latest earn/redeem; unconfirmed new address cancelled after 72 h; old address kept only until the "email changed" notice is sent (≤ 7 days) — undo: recovery service rules (DECISIONS 2026-12-03 "P2-13 step D: account recovery details")
+- Erasure: one worker-only definer `customer_erase`; ledger/memberships/receipts/consents/audit kept as ids; refused for a shop's only active owner (C-122); C-57 asks for the profile again — undo: `customer_erase` (DECISIONS 2026-12-03 "P2-13 step E: erasure details")
+- Review fixes: an unsent old-address notice fails the recovery (`notice_unsent`) rather than waiting forever; approvals refuse blocked/erased members instead of cancelling their requests at block time — undo: recovery job / `shop_member_account_open` check (DECISIONS 2026-12-03 "P2-13 security review fixes (steps B–D)")
+- Retention: one audit row per run (not per category); slow alarm on the first 10-minute budget hit (plan said twice); inactivity columns on `users` (not `customer_profiles`); notifications live 12–13 months (whole months) — undo: `src/lib/retention.ts` / 0072 (DECISIONS 2026-12-04 "P2-13 step F: retention purge")
 ### Questions
 - none
 ### Awaiting sign-off

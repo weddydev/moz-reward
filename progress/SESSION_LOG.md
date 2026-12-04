@@ -1698,3 +1698,9 @@ Left off: step D UI (plan §4).
 - Lighthouse `/offers`: JS 202.0 → 196.0 KB (final trim not measured), LCP 3.61 s simulated; both still over budget.
 - Steward (check): no conflicts with main, no locks needed; 0067 overlaps lane B's P2-13 (second to land renumbers).
 - Next: step E (plan §9): re-measure, trim, `gate:task`, land.
+## 2026-12-04 (05:39 UTC) — lane B — P2-13 steps D–F, review fixes, rebase onto main
+- On `wip/P2-13` (not on main yet): D recovery `a2ec618`, E erasure `0fbd611`, review fixes `1f26146` (security review B–D: 0 BLOCK/HIGH, MEDIUMs + LOWs 4/5/7 fixed), F retention `6c33afd`.
+- Rebased onto main `497b1b1`: `6c9a434` migrations renumbered to 0067–0072; `5d39063` DSAR coverage excludes main's `offers` + `nfc_tag_batches`.
+- Local after rebase: `db:reset`, `db:generate` no changes, `pnpm check` PASS, checks.sql PASS, six whole-schema integration files PASS (dsar-export + erasure 28/28).
+- CI 47272258440 on pre-rebase `f87ff19` green; CI 47275241883 on `5d39063` running at checkpoint.
+- Next: step F2 audit_logs monthly partitioning (plan §7), then G UI, H FOLLOWUPS, gate:task, security review E–H, land.
