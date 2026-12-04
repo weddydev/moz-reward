@@ -1680,3 +1680,8 @@ Left off: step D UI (plan §4).
 - Security review of step C: no BLOCK/HIGH; M1 + L2–L4 fixed, L5 → FOLLOWUPS.
 - CI fixes `d0d3bec`: hydration gate (KI-137), route-wide specs know the Offers page.
 - CI 47235877843 green.
+
+## 2026-12-04 (09:10 IST) — lane A — P3-05 step A: plan
+- Resumed after autopilot; claimed P3-05; main CI 47239284978 and staging Deploy 47243406643 green after the P3-04 merge.
+- Plan `docs/phases/P3-05-plan.md` + DECISIONS entry pushed on `wip/P3-05` `bd809d1` (docs only, no CI run); merge-steward: nothing for lane A.
+- Next: step B, the migration and its RLS tests (plan §2).

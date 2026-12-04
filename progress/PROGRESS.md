@@ -10,10 +10,10 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-04 06:16 IST, talha.syed (**P3-04 landed**, autopilot)
-- **Now:** **P3-04 landed** (4 Dec): `wip/P3-04` `d0d3bec` (CI 47235877843 green) merged into main as `12574ce`; claim and slot released. Offers model, creation, banner builder (child-process render), Daily Drop rules, staff offers permission; C-137 closed.
-- **Next:** **P3-05 not started** (human stopped autopilot after P3-04); next session: claim **P3-05** (Offers feed, near me, featured, offer detail) (`pnpm parallel claim P3-05`) and branch `wip/P3-05` from main; read its section + CARRIED rows C-74, C-138. P3-04's later notes: banners show uncropped at 16:9; the feed filters by audience.
-- **Not yet tested:** main CI on the merge `12574ce`; E2E draws banners with a stub image (the real child render is covered by integration/render tests only); the bundled `cli/banner-render.mjs` hasn't been run inside the Docker image (staging smoke at the P3-B close).
+- **Last updated:** 2026-12-04 09:10 IST, talha.syed (P3-05 step A saved)
+- **Now:** **P3-05 in progress** on `wip/P3-05`, pushed HEAD **`bd809d1`** (base main `1d15907`; docs only). Step A done: plan `docs/phases/P3-05-plan.md` + DECISIONS 4 Dec "P3-05 design". No code yet.
+- **Next:** step **B** (plan §2): migration (0067 now; lane B's P2-13 needs the same number after its rebase, whoever lands second runs `pnpm parallel:migrations`) with the `offers` read policies, `customer_segment_offers`, `offer_banner_variants`, `featured_slots`, `saved_offers`, indexes; RLS tests first. Then C reads/cache/near me, D screens, E E2E + `gate:task`. At the close add CARRIED rows: signed-in Claim button → P3-06; `saved_offers` in DSAR/erasure/retention → P2-13; `featured_slots` admin writes → P3-13.
+- **Not yet tested:** nothing built in P3-05. From P3-04: the bundled `cli/banner-render.mjs` hasn't been run inside the Docker image (staging smoke at the P3-B close).
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-03 20:16 UTC, Syedbadeshah76 (autopilot checkpoint: P2-13 step C on `wip/P2-13`)
