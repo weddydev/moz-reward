@@ -142,6 +142,17 @@ describe("[P3-02] a draft", () => {
     expect(sent.length).toBeLessThanOrEqual(500);
   });
 
+  it("[P3-02] still comes back when the flag goes off while it is written; the next is refused", async () => {
+    const m = await member();
+    provider.mockImplementationOnce(async () => {
+      await db().update(featureFlags).set({ enabled: false }).where(eq(featureFlags.key, FLAG));
+      return { text: "Slow today." };
+    });
+    expect(await m.draft()).toEqual({ ok: true, data: { draft: "Slow today." } });
+    expect(await m.draft()).toMatchObject(refused("UNAVAILABLE"));
+    expect(provider).toHaveBeenCalledTimes(1);
+  });
+
   it("[P3-02] comes back filtered", async () => {
     const m = await member();
     fakeAi.script({ mode: "ok", text: "<b>Slow</b> today, see evil.co/x ‮now" });
