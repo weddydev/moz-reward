@@ -1722,3 +1722,9 @@ Left off: step D UI (plan §4).
 - Design check (`security-reviewer`): OK with changes, 3 HIGH + 10 MEDIUM, all taken into the plan. Merge Steward: OK to push.
 - Main CI 47287729980 (P3-05 merge): `@perf` job red on KI-48, the rest still running: NOT VERIFIED.
 - Next: re-run that failed job, then step B (migration, guards, RLS tests).
+
+## 2026-12-04 (14:18 IST) — lane A — P3-06 step B: schema, guards, RLS
+- `wip/P3-06` `75db1247`: migrations 0068–0069; `pnpm check` PASS (unit 3145); claims, offers, RLS, redemption, integrity and rewards authz suites 289/289; `db:release-check` PASS.
+- Found by the new tests: `offers_guard` re-checked the banner on a removal, which an admin can't read; fixed in 0068.
+- Main CI 47287729980 green on attempt 2 (KI-48 re-run); staging Deploy 47291339864 success.
+- CI 47300381063 on `75db1247` queued: NOT VERIFIED. Next: step C (services, actions, authz rows).

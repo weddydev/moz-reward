@@ -10,12 +10,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-04 12:59 IST, talha.syed (P3-06 step A done)
-- **Now:** **P3-06 in progress** on `wip/P3-06`, pushed HEAD **`64bcce56`** (base main `0bf74786`). Step A done: plan `docs/phases/P3-06-plan.md`, `security-reviewer` design check (OK with changes; all findings are in the plan), reminder rules `src/lib/offers/reminders.ts`.
-- **Next:** (1) main CI **47287729980** (P3-05 merge): its `@perf` job failed on KI-48 (known intermittent; the same code was green on the branch). Once the run has finished: `gh run rerun 47287729980 --failed`; red again → `pnpm parallel main red`. Check the staging deploy after it. (2) P3-06 **step B**: migration, guards, RLS tests; read plan §2, §3 and its "Migration notes" first.
-- **Half-done:** nothing; no schema written yet.
-- **Not yet tested:** CI 47289537448 on `64bcce56`: NOT VERIFIED, check it before the next push. From P3-04: `cli/banner-render.mjs` in the Docker image (P3-B close). Lighthouse `/offers` stays red on simulated LCP until P2-16 (KI-86).
-- **Watch:** `wip/P2-13` uses migrations 0067–0073 and changes `redemption_codes` grants and voiding (its 0070): recheck against step B. If it lands first, its `dsar-export.test.ts` needs `offer_claims` and `private_offers`. Lane B holds the `package.json` lock. `../moz-main` has old staged progress files (all already in main's history); not used.
+- **Last updated:** 2026-12-04 14:18 IST, talha.syed (P3-06 step B done)
+- **Now:** **P3-06 in progress** on `wip/P3-06`, pushed HEAD **`75db1247`** (base main `0bf74786`; main since moved by progress-only commits). Done: A plan + design check; B migrations 0068–0069 (claims, claim codes, private offers, admin removal), guards, RLS, 23 tests in `tests/integration/offer-claims-rls.test.ts`.
+- **Next:** (1) CI **47300381063** on `75db1247`: check it before the next push. (2) P3-06 **step C**: claim, Show code, confirm, leave, removal services and actions + authz rows; read plan §2, §4 and "As built (step B)" in §3.
+- **Half-done:** no services, actions, jobs or screens for claims yet. `leaveShop` already voids claim codes through `voidOwnLiveCodes` (C-71), but its test is still to write (step C).
+- **Not yet tested:** CI 47300381063 NOT VERIFIED. `gate:task` and E2E come at the task close. From P3-04: `cli/banner-render.mjs` in the Docker image (P3-B close). Lighthouse `/offers` stays red on simulated LCP until P2-16 (KI-86).
+- **Watch:** `wip/P2-13` (lane B) holds migrations 0067–0073: whoever lands second runs `pnpm parallel:migrations` + `pnpm db:reset`. Its 0070 erasure voids codes as `moz_erasure` and relies on the first line of `redemption_codes_guard`. If it lands first, its `dsar-export.test.ts` needs `offer_claims`, `private_offers` and `private_offer_targets`. Lane B holds the `package.json` and `pnpm-lock.yaml` locks. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-04 07:05 UTC, Syedbadeshah76 (verify after rebase: all fixed; leftover branch → H-80)
