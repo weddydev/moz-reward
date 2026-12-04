@@ -10,12 +10,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-04 15:05 IST, talha.syed (P3-06 step D done)
-- **Now:** **P3-06 in progress** on `wip/P3-06`, pushed HEAD **`6c8540b6`** (base main `0bf74786`; main since moved by progress-only commits). Done: A plan + design check; B migrations 0068–0069, guards, RLS; C claim, Show code, confirm, admin removal; **D** `notifyMarketing()` consent gate, private offers (send, job, Accept = `claimOfferAction`, Skip), saved-offer reminders every 10 min.
-- **Next:** (1) CI **47307380035** on `6c8540b6`: check it before the next push. (2) P3-06 **step E**, the screens: plan §7 (and "As built" in §4, §5). Then step F: E2E journey 6, screenshots, `gate:task`, `security-reviewer` on the diff.
-- **Half-done:** no screens yet: Claim button and claim card, `/offers/saved`, the Requests code box, "Send private offer", claims counts, admin Remove.
-- **Not yet tested:** CI 47307380035 NOT VERIFIED (CI 47303816906 on step C green). Full `test:int` on step D had one failure of 4,221 (a step C test expecting the old Accept rule); fixed and both offer files re-run green (45), the full suite not repeated. `gate:task`, E2E and the diff review come at the task close. From P3-04: `cli/banner-render.mjs` in the Docker image (P3-B close). Lighthouse `/offers` stays red on simulated LCP until P2-16 (KI-86).
-- **Watch:** `wip/P2-13` (lane B) holds migrations up to 0074: whoever lands second runs `pnpm parallel:migrations` + `pnpm db:reset`, and keeps both sides' entries in `handlers.ts`, `registry.ts`, `sweeps.ts`. Its 0070 erasure voids codes as `moz_erasure` and relies on the first line of `redemption_codes_guard`. Its `dsar-export.test.ts` needs `offer_claims`, `private_offers` and `private_offer_targets` classified (erasure and retention too). Lane B holds the `package.json` and `pnpm-lock.yaml` locks. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. 0068 was edited in place in steps C and D: a local database migrated before `6c8540b6` needs `pnpm db:reset` (done on this Mac).
+- **Last updated:** 2026-12-04 16:24 IST, talha.syed (P3-06 landed)
+- **Now:** **P3-06 closed** (claims and claim codes, saved offers, reminders, private offers, admin removal); CI 47316137707 green on `fc4abf73`.
+- **Next:** **P3-B close** (`/subphase-complete`, scoped reviews of the P3-04..P3-06 commits not yet reviewed; include the P3-06 security-review LOWs in FOLLOWUPS); then P3-13.
+- **Half-done:** nothing.
+- **Not yet tested:** main's CI and the staging deploy for the P3-06 merge (check before the next push). From P3-04: the bundled `cli/banner-render.mjs` hasn't been run inside the Docker image (staging smoke at the P3-B close). Lighthouse `/offers` stays red on simulated LCP until P2-16 (KI-86).
+- **Watch:** `wip/P2-13` (lane B) holds migrations up to 0074: it lands second, so lane B runs `pnpm parallel:migrations` + `pnpm db:reset`, keeps both sides' entries in `handlers.ts`, `registry.ts`, `sweeps.ts`, imports `ReasonDialog` from `features/admin/ReasonDialog.tsx` in `RemoveOffer.tsx`, and takes C-204. Its 0070 erasure relies on the first line of `redemption_codes_guard`. Lane B holds the `package.json` and `pnpm-lock.yaml` locks. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-04 10:25 UTC, Syedbadeshah76 (P2-13 step G2 pushed)
@@ -44,7 +44,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Lane A: P3-06 Claims, saved offers, reminders, private offers, admin removal (P3-05 landed 4 Dec).
+1. Lane A: P3-B close (P3-06 landed 4 Dec).
 2. Lane B: P2-13 Admin customers (P2-12 landed 3 Dec).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
@@ -54,24 +54,22 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 |---|---|---|---|---|
 | C-16 | B-CR-12 | passkey UI task | Passkey re-sign-in over a stale session | E2E |
 | C-39 | P0-10 review | first P1 task that puts a menu, select or popover inside a Modal/SidePanel/BottomSheet | `Popover` portals to `<body>`, so inside a `showModal()` dialog it renders under the top layer and is inert: portal into the open dialog (or the top layer) and re-check placement | E2E: popover opened inside a modal is visible and clickable |
-| C-113 | main CI 46126763689 (28 Nov) | P2-16 (phase gate) | `[P1-18] Enter on a Wallet card` quarantined on desktop1440: Enter sometimes doesn't navigate (URL stays /wallet, wipe never starts); root-cause from the spec's failure diagnostics, then un-quarantine (KI-83) | spec-repeat desktop1440 ×20 green after the fix |
 | C-114 | P2-02 (KI-96, T-13) | P2-16 (phase gate) | scan.spec J4 camera-frame tests (jsQR worker, BarcodeDetector, request waiting) quarantined on webkit + iphone14: the Linux WebKit canvas-stream mock camera gives the video no frame; replace or fix the mock source, remove `quarantineCameraFrames`; plus H-13 real-iPhone scan | spec-repeat webkit + iphone14 ×10 green for the three tests |
 | C-122 | P2-04 design check MEDIUM 5 | P2-13 | Erasing a shop's last active owner: the shop_staff cascade passes the last-owner wall today; decide and test the answer ("transfer or close the shop first") | integration |
 | C-123 | P2-04 design check MEDIUM 6 | P2-15 | Admin invites reuse the C-07 binding: an admin without TOTP can't enrol (the gate needs a staff invite); admin team invites must give the same invite-bound enrolment | integration + E2E |
 | C-130 | P2-A close (CI 46258011949, scheduled 46414736770, spec-repeat 46824617872) | P2-16 (phase gate) | `[P1-15] the celebration plays under 4× CPU throttling with no long task over 65 ms @perf` quarantined on pixel7 and (main CI 46847944830) desktop1440 (T-14): LoAF on CI shows one 47–88 ms task, React's throttled Suspense reveal committing the moment, 31–62 ms forced style + layout from the Overlay's layout-effect `showModal()` on /dev/motion (KI-133). Make the mount commit ≤ 50 ms (or measure where moments play), remove the fixme | spec-repeat pixel7 + desktop1440 perf ×15 green, LoAF max ≤ 50 ms |
 | C-136 | P2-09 security re-review MEDIUM (3 Dec) | P2-B close | A support re-send of the owner invite mails the shop's real plan: support can't read `plans`, so a lifetime shop's mail says "monthly" (repos/billing.ts:897, jobs/billing-mail.ts `invite.plan ?? "monthly"`). Narrow definer read of the plan type, or fail, never a default | integration: support re-sends for a lifetime shop |
-| C-71 | P1-09 | P3-06 | Leaving voids the member's live offer claim codes for that shop in `leaveShop`'s transaction | integration |
 | C-72 | P1-09 | P3-11 | Referral bonuses are never re-earned after leaving and rejoining | integration |
 | C-87 | P1-B close design HIGH (Wallet header) | P3-07 | The Wallet bell (`WalletHeader` `unread`) shows the unread notification count: ember badge with its ping (reference `.bell i`), label "Notifications, N new", "99+" above 99; none at 0 | E2E 390 |
 | C-126 | P2-05 C2 | P3-07 | Shop-team push honours the shop's Settings preferences (`shops.notify_requests`: new request + 30-min reminder; `notify_owner_approvals`: awaiting-owner push to owners; `notify_feedback`: private feedback and the ≤ 2-star alert); a preference off still leaves the in-app badge/inbox | integration: pref off → no push row, inbox row kept |
 | C-131 | P2-05 C2 (was C-127, duplicate ID, renumbered 2 Dec) | P3-12 | The Monday weekly owner email goes only to shops with `shops.weekly_email = true` (Settings toggle, PRODUCT §10 opt-out) | integration: toggle off → no email queued |
-| C-139 | P2-10 | P3-06 | Offer claims allowed while restricted, refused when suspended or closed (`offer-claim`) | integration |
 | C-140 | P2-10 | P3-07 | Marketing push refused when restricted, suspended or closed (`push-marketing`); transactional push always allowed | integration |
 | C-141 | P2-10 | P3-08 | Announcements refused when restricted, suspended or closed (`announcement`); a closed shop gets only the system's closure notice | integration |
 | C-142 | P2-10 | P3-13 | Admin Featured slots refuse a restricted, suspended or closed shop (`featured`) | integration |
 | C-200 | P3-05 | P2-13 | `saved_offers` in the DSAR export, erasure and retention purge | integration |
-| C-201 | P3-05 | P3-06 | Signed-in Claim button on `/offers/[id]`; no script added to `/offers` | E2E |
 | C-202 | P3-05 | P3-13 | `featured_slots` admin writes, max-3 lock, payment columns | integration |
+| C-203 | P3-06 | P3-01 | Private offer within 14 days of feedback flags the recipient for moderation (none at day 15) | integration |
+| C-204 | P3-06 | P2-13 | `offer_claims`, `private_offers`, `private_offer_targets` in the DSAR export, erasure and retention purge | integration |
 
 ## Blockers
 - Human: none blocking; new 🟢 H-57 (plan prices). (H-48 human part done; staging deploys again). Now: H-45 (UptimeRobot staging monitors, after the `e9aa786` deploy), H-42 tail (delete the old `moz-backups` B2 key). Needed later: at the P0 close H-29 (`backup:verify`), H-13 (real devices), H-23 (drafts to the solicitor), H-14 (send demo notes).

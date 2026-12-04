@@ -1752,3 +1752,9 @@ Left off: step D UI (plan §4).
 - `pnpm check` PASS (3201 unit); authz 315/315 + routes 1015/1015; `admin-customers.test.ts` 23/23; E2E `admin-customers.spec` chromium/webkit/iphone14 PASS (iphone pair alone, KI-77).
 - CI 47305567487 on `699696f` green; CI 47314270165 on `3bc8cd1` NOT VERIFIED.
 - Next: step G3 (public recovery confirm/cancel pages, `/my-data/download`, Me notices, two-admin recovery E2E).
+
+## 2026-12-04 (16:24 IST) — lane A — P3-06 closed
+- CI 47316137707 green on `fc4abf73`; `gate:task` PASS (unit 3165, int 4251, e2e 12/0). Security review of the task diff: 0 BLOCK, 0 HIGH; MEDIUM 18+ confirm fixed (the team is told to check ID), MEDIUM carry rows added; LOWs in FOLLOWUPS.
+- E2E journey 6 (claim, counter confirm, second claim refused, ended offer hidden), private offer, admin removal: `offer-claims.spec`; claim card and counter screenshots inspected at 320/390/1440.
+- C-71, C-139, C-201 done (integration, E2E). C-113 solved: spec-repeat 20/20 on desktop1440 and pixel7, quarantine lifted (runs 47312274527, 47312281081).
+- Carried: C-203 (P3-01, feedback flag), C-204 (P2-13, DSAR/erasure/retention).
