@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: P2-13 by Badshah since 2026-12-04 16:11
+Landing: free
 Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot
@@ -23,7 +23,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P3-11, P3-12, P3
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| P2-13 | B | wip/P2-13 | 2026-12-03 18:50 | src/features/admin/customers/ src/app/(admin)/(pages)/admin/customers/ src/server/services/erasure* src/server/services/dsar* src/server/services/account-recovery* src/server/jobs/retention* src/server/jobs/dsar* users customer_profiles erasure recovery retention purge |
 | P3-01 | A | wip/P3-01 | 2026-12-04 21:27 | features/reviews repos/feedback schema/feedback shop-page landing receipts |
 
 ## Shared-file locks
@@ -31,5 +30,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 
 | Path | Lane | Item | Since |
 |---|---|---|---|
-| package.json | B | P2-13 | 2026-12-03 19:34 |
-| pnpm-lock.yaml | B | P2-13 | 2026-12-03 19:34 |
+| — | — | — | — |
