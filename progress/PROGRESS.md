@@ -10,12 +10,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-04 18:27 IST, talha.syed (P3-B close checkpoint)
-- **Now:** **P3-B close in progress** on `wip/P3-B-close`, pushed HEAD **`e760f9c8`** (worktree `../moz-P3-B-close`). Reviews, QA and the staging smoke are done; findings and the order of what is left: `docs/phases/P3-B-close.md` on the branch.
-- **Next:** "Left to do" step 2 in that file: S5 (sold-out offers say "All claimed"), D2, D7, D8, Q2, Q3, Q4, Q6, Q7, E2E for H1 and H2, screenshots; then `gate:task`, security re-review of the diff, land. After it **P3-A** (P3-01 first; it no longer waits for P2, human 4 Dec).
-- **Half-done:** fixed with tests: the claim blocker (KI-205, migration `0070_p3_b_offers_guard_plan`), S1–S4, C2. Code in, E2E or screenshots open: H1, H2, D3–D6.
-- **Not yet tested:** CI on `e760f9c8` (just pushed), `gate:task`, the UI fixes in a browser. **Staging has the claim bug** until this lands. Sentry not looked at for the P3-06 release. Lighthouse `/offers` stays red on simulated LCP until P2-16 (KI-86).
-- **Watch:** `wip/P2-13` (lane B) holds migrations up to 0074: it lands second, so lane B runs `pnpm parallel:migrations` + `pnpm db:reset`, keeps both sides' entries in `handlers.ts`, `registry.ts`, `sweeps.ts`, imports `ReasonDialog` from `features/admin/ReasonDialog.tsx` in `RemoveOffer.tsx`, and takes C-204. Its 0070 erasure relies on the first line of `redemption_codes_guard`. Lane B holds the `package.json` and `pnpm-lock.yaml` locks. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell.
+- **Last updated:** 2026-12-04 20:50 IST, talha.syed (P3-B close landed, Sentry glance left)
+- **Now:** **P3-B close landed** on main as `8182405e`; CI and the staging deploy of it are green, smoke passed (real claim, rolled back). Only the **human's Sentry glance** for release `8182405e` is left.
+- **Next:** Sentry clean → tick "P3-B closed" in PHASES, `pnpm parallel done "P3-B close"`, then claim **P3-01** (it no longer waits for P2, human 4 Dec). New Sentry errors → fix them first.
+- **Half-done:** nothing in code. `wip/P3-B-close` is merged (worktree `../moz-P3-B-close`; remove both when convenient).
+- **Not yet tested:** Lighthouse `/offers` stays red on simulated LCP until P2-16 (KI-86).
+- **Watch:** `wip/P2-13` (lane B) also holds a migration 0070: lane B runs `pnpm parallel:migrations` + `pnpm db:reset` after its rebase, keeps both sides' entries in `handlers.ts`, `registry.ts`, `sweeps.ts`, imports `ReasonDialog` from `features/admin/ReasonDialog.tsx` in `RemoveOffer.tsx`, and takes C-204. Its 0070 erasure relies on the first line of `redemption_codes_guard`. Lane B holds the `package.json` and `pnpm-lock.yaml` locks. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-04 11:45 UTC, Syedbadeshah76 (autopilot run; P2-13 steps G3a, G3b pushed)
@@ -43,7 +43,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Lane A: P3-B close (P3-06 landed 4 Dec).
+1. Lane A: P3-B close (landed 4 Dec; Sentry glance, then the tick), then P3-01.
 2. Lane B: P2-13 Admin customers (P2-12 landed 3 Dec).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
