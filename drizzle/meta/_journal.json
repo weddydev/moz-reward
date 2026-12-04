@@ -470,6 +470,13 @@
       "when": 1796336940853,
       "tag": "0066_p3_04_banner_spec",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796356144656,
+      "tag": "0067_p3_05_offers_feed",
+      "breakpoints": true
     }
   ]
 }

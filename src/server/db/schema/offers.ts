@@ -90,6 +90,11 @@ export const offers = pgTable(
     index("offers_shop_status_ends_idx").on(t.shopId, t.status, t.endsAt),
     index("offers_banner_upload_idx").on(t.bannerUploadId),
     index("offers_created_by_idx").on(t.createdBy),
+    // P3-05 feed order (keyset) and title search; both built CONCURRENTLY (drizzle/concurrent/0067_…).
+    index("offers_live_starts_idx")
+      .on(t.startsAt.desc(), t.id.desc())
+      .where(sql`${t.status} = 'live'`),
+    index("offers_title_trgm_idx").using("gin", t.title.op("gin_trgm_ops")),
     check(
       "offers_text_lengths",
       sql`char_length(${t.title}) BETWEEN 1 AND ${sql.raw(String(L.title))}
