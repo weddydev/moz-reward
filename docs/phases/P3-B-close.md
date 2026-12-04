@@ -37,7 +37,7 @@ GPS rounded to 3 decimals (`OffersBrowser.tsx:117`) · `offer_banner_variants` d
 Not tested by QA: real banner rendering, reminders, notifications, Daily Drop creation and Re-post, own-photo upload, editing a live offer, private offers to a segment, a successful postcode search, WebKit on slow 3G.
 
 ## Left to do, in order
-1. Read the forced-plan run's result (whole integration suite with `plan_cache_mode: "force_generic_plan"` in `DB_SESSION.test`, temporary edit, never committed): fix any other trigger it finds.
+1. Done: the whole integration suite passes with reused plans forced on every connection (4254 tests), so no other trigger has the KI-205 fault.
 2. S5, D2, D7, D8, Q2, Q3, Q4, Q6, Q7; E2E for H1 (publish now → edit title → save) and H2 (heart ≥ 44 px); screenshots for D3–D7 at 320/390/1440.
 3. `gate:task`, rebase, security re-review of the diff (proxy limit, uploads sweep, guard migration), CI green, land through the slot, staging smoke with a real claim.
 4. LOWs to FOLLOWUPS, PHASES tick, `pnpm docker:tidy`, unlock `ci.yml`, `pnpm parallel done "P3-B close"`.
