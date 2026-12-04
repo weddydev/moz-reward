@@ -14,6 +14,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { timedSweep } from "@/server/jobs/handlers";
+import { dropExpiredAuditPartitions, partitionMonthsAhead } from "@/server/repos/partitions";
 import { dropExpiredNotificationPartitions } from "@/server/repos/retention";
 import { runRetention } from "@/server/services/retention-job";
 import {
@@ -482,6 +483,73 @@ describe("[P2-13] C-90 notifications go by whole months", () => {
       expect([...left].map((r) => r.id)).toEqual([edgeRow]);
     } finally {
       await db().execute(sql`DROP TABLE IF EXISTS notifications_tdefault`);
+      await db().execute(sql`DROP TABLE IF EXISTS ${edgePart}`);
+      await db().execute(sql`DROP TABLE IF EXISTS ${oldPart}`);
+    }
+  });
+});
+
+describe("[P2-13] step F2: audit_logs go by whole months past 2 years", () => {
+  it("drops months whose end is on or before the floor, never a later month or a DEFAULT partition", async () => {
+    const floor = sql.raw(`date_trunc('month', (now() AT TIME ZONE 'UTC') - interval '24 months')`);
+    const [b] = await db().execute<{
+      old: string;
+      edge: string;
+      old_from: string;
+      edge_from: string;
+      edge_to: string;
+    }>(sql`
+      SELECT 'audit_logs_t' || to_char(${floor} - interval '1 month', 'YYYYMM') AS old,
+             'audit_logs_t' || to_char(${floor}, 'YYYYMM') AS edge,
+             to_char(${floor} - interval '1 month', 'YYYY-MM-DD') || ' 00:00:00+00' AS old_from,
+             to_char(${floor}, 'YYYY-MM-DD') || ' 00:00:00+00' AS edge_from,
+             to_char(${floor} + interval '1 month', 'YYYY-MM-DD') || ' 00:00:00+00' AS edge_to`);
+    if (!b) throw new Error("no bounds");
+    const oldPart = sql.identifier(b.old);
+    const edgePart = sql.identifier(b.edge);
+    await db().execute(sql`
+      CREATE TABLE ${oldPart} PARTITION OF audit_logs
+        FOR VALUES FROM (${sql.raw(`'${b.old_from}'`)}) TO (${sql.raw(`'${b.edge_from}'`)})`);
+    await db().execute(sql`
+      CREATE TABLE ${edgePart} PARTITION OF audit_logs
+        FOR VALUES FROM (${sql.raw(`'${b.edge_from}'`)}) TO (${sql.raw(`'${b.edge_to}'`)})`);
+    await db().execute(sql`CREATE TABLE audit_logs_tdefault PARTITION OF audit_logs DEFAULT`);
+    try {
+      for (const p of [oldPart, edgePart, sql.identifier("audit_logs_tdefault")])
+        await db().execute(sql`ALTER TABLE ${p} OWNER TO moz_partitions`);
+      const oldRow = newId();
+      const edgeRow = newId();
+      await db().execute(sql`
+        INSERT INTO audit_logs (id, actor_role, action, entity, at) VALUES
+          (${oldRow}::uuid, 'system', 'test.old_month', 'test', ${b.old_from}::timestamptz + interval '3 days'),
+          (${edgeRow}::uuid, 'system', 'test.edge_month', 'test', ${b.edge_from}::timestamptz + interval '3 days')`);
+
+      // Only the worker may run it, and only with a bounded count.
+      expect(
+        await pgCode(() =>
+          dbAs("app").execute(sql`SELECT public.drop_expired_audit_partitions(1)`),
+        ),
+      ).toBe(DENIED);
+      await expect(dropExpiredAuditPartitions(SCOPE, 0)).rejects.toThrow();
+      await expect(dropExpiredAuditPartitions(SCOPE, 25)).rejects.toThrow();
+
+      const result = await runRetention(SCOPE);
+      expect(result.auditMonths).toBeGreaterThanOrEqual(1);
+      const parts = await db().execute<{ name: string }>(sql`
+        SELECT c.relname AS name FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+         WHERE i.inhparent = 'public.audit_logs'::regclass`);
+      const names = [...parts].map((p) => p.name);
+      expect(names).not.toContain(b.old);
+      expect(names).toContain(b.edge);
+      expect(names).toContain("audit_logs_tdefault");
+      // This month and the months ahead are never touched.
+      expect(await partitionMonthsAhead(SCOPE, "audit_logs")).toBeGreaterThanOrEqual(2);
+      const left = await db().execute<{ id: string }>(
+        sql`SELECT id FROM audit_logs WHERE id IN (${oldRow}::uuid, ${edgeRow}::uuid)`,
+      );
+      expect([...left].map((r) => r.id)).toEqual([edgeRow]);
+    } finally {
+      await db().execute(sql`DROP TABLE IF EXISTS audit_logs_tdefault`);
       await db().execute(sql`DROP TABLE IF EXISTS ${edgePart}`);
       await db().execute(sql`DROP TABLE IF EXISTS ${oldPart}`);
     }

@@ -29,6 +29,7 @@ describe("[P2-13] retention schedule coverage (COMPLIANCE §2.6)", () => {
     );
     for (const rule of PURGE_RULE_KEYS) expect(used.has(rule), rule).toBe(true);
     expect(used.has("notificationMonths")).toBe(true);
+    expect(used.has("auditMonths")).toBe(true);
     expect(used.has("inactiveFlagged")).toBe(true);
   });
 

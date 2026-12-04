@@ -859,10 +859,12 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "customer_erase", // P2-13: the erasure, worker only (moz_erasure)
       "customer_erasure_blocker", // P2-13: who can be erased, the admin's pre-check (moz_erasure)
       "customer_segment_offers", // P3-05: the calling customer's own segment offers (moz_rls, 0067)
+      "drop_expired_audit_partitions", // P2-13 F2: whole audit months past 24, worker only (moz_partitions)
       "drop_expired_notifications_partitions", // P2-13 C-90: whole months past 12, worker only (moz_partitions)
       "dsar_devices", // P2-13: a DSAR export's sessions, safe columns, worker only (moz_data_request)
       "dsar_sign_in_methods", // P2-13: a DSAR export's sign-in methods, safe columns, worker only
       "dsar_take_download", // P2-13: one download of a ready DSAR export (moz_data_request)
+      "ensure_audit_partitions", // P2-13 F2: audit months ahead, worker only (moz_partitions)
       "ensure_notifications_partitions",
       "forfeit_own_left_progress",
       "lock_claim_offer", // P3-06: the confirming team's lock on a claim's offer, true while it's live (moz_rls, 0068)

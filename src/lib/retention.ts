@@ -21,7 +21,10 @@ export const PURGE_RULE_KEYS = [
 export type PurgeRuleKey = (typeof PURGE_RULE_KEYS)[number];
 
 export type RetentionHandling =
-  | { by: "retention"; rules: readonly (PurgeRuleKey | "notificationMonths" | "inactiveFlagged")[] }
+  | {
+      by: "retention";
+      rules: readonly (PurgeRuleKey | "notificationMonths" | "auditMonths" | "inactiveFlagged")[];
+    }
   | { by: "job"; job: string; note: string }
   | { by: "later"; task: string; note: string }
   | { by: "kept"; note: string };
@@ -73,11 +76,8 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
     job: "uploads-sweep",
     note: "variants deleted 12 months after upload (P2-05); the row keeps ids only",
   },
-  "Audit logs": {
-    by: "later",
-    task: "P2-13",
-    note: "monthly partitions dropped past 2 years: step F2 (audit_logs partitioning)",
-  },
+  // Whole monthly partitions past 2 years; P5-07 makes the drop wait for the hourly export (CARRIED).
+  "Audit logs": { by: "retention", rules: ["auditMonths"] },
   "Application logs": { by: "kept", note: "infrastructure: log rotation on the host (30 days)" },
   "Backups (dumps, base backups and WAL)": {
     by: "kept",

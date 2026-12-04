@@ -8,6 +8,7 @@ import { type SweepName, SWEEPS, sweepHeartbeat } from "@/server/ops/sweeps";
 import { deliverRealtime } from "@/server/realtime/publish";
 import { recordHeartbeat, touchHeartbeat } from "@/server/repos/jobs";
 import { ensureNotificationPartitions } from "@/server/repos/notifications";
+import { ensureAuditPartitions } from "@/server/repos/partitions";
 import { auditAs } from "@/server/services/audit";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
 import { remindSavedOffers } from "@/server/services/offer-reminders-job";
@@ -88,7 +89,7 @@ export async function timedSweep<T extends Record<string, number | boolean>>(
   return result;
 }
 
-/** Months of notifications partitions kept ahead (the health monitor alerts below 2). */
+/** Months of notifications and audit_logs partitions kept ahead (the health monitor alerts below 2). */
 export const PARTITION_MONTHS_AHEAD = 3;
 
 export const HANDLERS: Handlers = {
@@ -162,7 +163,9 @@ export const HANDLERS: Handlers = {
       await touchHeartbeat(JOBS_SCOPE, HEARTBEAT_NAME);
     },
     "outbox-sweep": () => sweepOutbox(),
-    "partitions-ensure": () => ensureNotificationPartitions(JOBS_SCOPE, PARTITION_MONTHS_AHEAD),
+    "partitions-ensure": async () =>
+      (await ensureNotificationPartitions(JOBS_SCOPE, PARTITION_MONTHS_AHEAD)) +
+      (await ensureAuditPartitions(JOBS_SCOPE, PARTITION_MONTHS_AHEAD)),
     "requests-expire": () => timedSweep("requests-expire", () => expirePointRequests(JOBS_SCOPE)),
     "offer-reminders": () => timedSweep("offer-reminders", () => remindSavedOffers(JOBS_SCOPE)),
     "requests-remind": () => timedSweep("requests-remind", () => remindPointRequests(JOBS_SCOPE)),
