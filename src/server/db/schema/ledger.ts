@@ -193,8 +193,13 @@ export const redemptionCodes = pgTable(
     shopId: uuid()
       .notNull()
       .references(() => shops.id, { onDelete: "cascade" }),
-    /** No FK, like rewards (pseudonymous after erasure). */
-    membershipId: uuid().notNull(),
+    /**
+     * Pseudonymous after erasure (the membership row stays). FK since P2-13 step H2 (drizzle/0078, validated in
+     * 0079): codes are voided, never deleted, so they go only with their membership (tests and the demo reset).
+     */
+    membershipId: uuid()
+      .notNull()
+      .references(() => memberships.id, { onDelete: "cascade" }),
     /** A reward's code or an offer claim's code, never both (CHECK). */
     rewardId: uuid().references(() => rewards.id, { onDelete: "cascade" }),
     offerClaimId: uuid().references(() => offerClaims.id, { onDelete: "cascade" }),

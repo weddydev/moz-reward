@@ -106,6 +106,7 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Backups (dumps, base backups and WAL) | 35 days |
 | Shop invoices and payment records | 6 years (accounting) |
 | Saved offers | A customer's bookmarks: 30 days after the offer ends (or is stopped or removed); deleted at once on erasure or when the customer removes one |
+| Offer claims and private offers | 24 months after the offer ends (or is stopped or removed): claims with their claim codes, a customer's private offers (Accept / Skip) and the shop's private-offer targets. On erasure a customer's private offers go at once; their claims stay, pseudonymous like the ledger (live claim codes voided) |
 | Inactive customer accounts | Reviewed at 24 months of inactivity (no sign-in, no visit or redemption): flagged for an admin, who may open an erasure request (notice, then erasure); never deleted automatically |
 
 ### 2.7 Ledger, erasure and DSAR

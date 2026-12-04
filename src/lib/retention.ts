@@ -18,6 +18,9 @@ export const PURGE_RULE_KEYS = [
   "recoveries",
   "dataRequests",
   "savedOffers",
+  "offerClaims",
+  "privateOffers",
+  "privateOfferTargets",
 ] as const;
 export type PurgeRuleKey = (typeof PURGE_RULE_KEYS)[number];
 
@@ -92,4 +95,9 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   "Inactive customer accounts": { by: "retention", rules: ["inactiveFlagged"] },
   // C-200 (P3-05's bookmarks): erasure deletes them at once; otherwise 30 days after the offer ends.
   "Saved offers": { by: "retention", rules: ["savedOffers"] },
+  // C-204 (P3-06's tables): 24 months after the offer ends; erasure deletes a customer's private offers at once.
+  "Offer claims and private offers": {
+    by: "retention",
+    rules: ["offerClaims", "privateOffers", "privateOfferTargets"],
+  },
 };

@@ -25,6 +25,8 @@ import {
   notifications,
   outbox,
   phoneReveals,
+  privateOffers,
+  privateOfferTargets,
   savedOffers,
   users,
 } from "@/server/db/schema";
@@ -46,6 +48,7 @@ import {
   SELF_EXPORTS_PER_30_DAYS,
 } from "@/server/services/data-requests";
 import { readMeNotices } from "@/server/services/me-notices";
+import { claimOffer } from "@/server/services/offer-claims";
 import {
   makeAdmin,
   makeCustomerProfile,
@@ -170,7 +173,36 @@ async function richCustomer() {
   // A bookmarked offer (P3-05's saved_offers, carried to P2-13).
   const offerId = await makeOffer(shop.id, { title: "Two-for-one flat white" });
   await db().insert(savedOffers).values({ userId: c.userId, offerId });
-  return { c, shop, owner, staffer, member, visit };
+  // C-204 (P3-06): their claim of an offer, and a private offer sent to them; another member's claim and private
+  // offer at the same shop must not appear.
+  const claimed = await makeOffer(shop.id, { title: "Free cookie with any coffee" });
+  await transaction(c, (tx) => claimOffer(c, claimed, tx));
+  const mine = await makeOffer(shop.id, {
+    title: "Just for you: a free muffin",
+    audience: "private",
+    bannerUploadId: null,
+  });
+  const theirs = await makeOffer(shop.id, {
+    title: "Somebody else's private treat",
+    audience: "private",
+    bannerUploadId: null,
+  });
+  const other = await customer();
+  const otherMember = await makeMembership(other.userId, shop.id);
+  await transaction(other, (tx) => claimOffer(other, offerId, tx));
+  await db()
+    .insert(privateOfferTargets)
+    .values([
+      { offerId: mine, shopId: shop.id, membershipId: member.id },
+      { offerId: theirs, shopId: shop.id, membershipId: otherMember.id },
+    ]);
+  await db()
+    .insert(privateOffers)
+    .values([
+      { offerId: mine, membershipId: member.id, shopId: shop.id },
+      { offerId: theirs, membershipId: otherMember.id, shopId: shop.id },
+    ]);
+  return { c, shop, owner, staffer, member, visit, other };
 }
 
 async function exportFor(scope: AdminScope | CustomerScope, userId: string) {
@@ -468,6 +500,24 @@ describe("[P2-13] the export job", () => {
     expect(data.saved_offers).toEqual([
       expect.objectContaining({ shop: "Brew & Bloom Café", offer: "Two-for-one flat white" }),
     ]);
+    // C-204: their own claim and private offer only.
+    expect(data.offer_claims).toEqual([
+      expect.objectContaining({
+        shop: "Brew & Bloom Café",
+        offer: "Free cookie with any coffee",
+        claim_number: 1,
+        confirmed_at: null,
+        confirmed_by: null,
+      }),
+    ]);
+    expect(data.private_offers).toEqual([
+      expect.objectContaining({
+        shop: "Brew & Bloom Café",
+        offer: "Just for you: a free muffin",
+        status: "sent",
+        answered_at: null,
+      }),
+    ]);
     expect(data.notifications).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ type: "request_expired", shop: "Brew & Bloom Café" }),
@@ -493,6 +543,8 @@ describe("[P2-13] the export job", () => {
       w.staffer.email,
       "Olive Owner",
       "Sid Staffer",
+      w.other.userId,
+      "Somebody else's private treat",
     ])
       expect(text, needle).not.toContain(needle);
 

@@ -391,6 +391,34 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
         JOIN public.shops s ON s.id = o.shop_id
        WHERE so.user_id = ${userId}::uuid ORDER BY so.created_at, so.offer_id`,
   },
+  {
+    // C-204 (P3-06): the offers the customer claimed; the confirming team member by role only. Each claim's code is in
+    // redemptions.
+    category: "offer_claims",
+    tables: ["offer_claims"],
+    columns: ["shop", "offer", "claim_number", "claimed_at", "confirmed_at", "confirmed_by"],
+    query: (userId) => sql`
+      SELECT coalesce(s.trading_name, s.name) AS shop, o.title AS offer, c.seq AS claim_number,
+             c.created_at AS claimed_at, c.confirmed_at,
+             ${roleOf(sql`c.shop_id`, sql`c.confirmed_by`, userId)} AS confirmed_by
+        FROM public.offer_claims c
+        JOIN public.offers o ON o.id = c.offer_id
+        JOIN public.shops s ON s.id = c.shop_id
+       WHERE c.membership_id IN (${myMemberships(userId)}) ORDER BY c.created_at, c.id`,
+  },
+  {
+    // C-204 (P3-06): the private offers a shop sent the customer, and their answer.
+    category: "private_offers",
+    tables: ["private_offers"],
+    columns: ["shop", "offer", "status", "received_at", "answered_at"],
+    query: (userId) => sql`
+      SELECT coalesce(s.trading_name, s.name) AS shop, o.title AS offer, p.status, p.created_at AS received_at,
+             p.decided_at AS answered_at
+        FROM public.private_offers p
+        JOIN public.offers o ON o.id = p.offer_id
+        JOIN public.shops s ON s.id = p.shop_id
+       WHERE p.membership_id IN (${myMemberships(userId)}) ORDER BY p.created_at, p.offer_id`,
+  },
 ];
 
 /**
@@ -431,6 +459,8 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   payments: "shop billing records",
   plan_reminders: "shop plan reminders",
   plans: "shop subscription plans (billing)",
+  private_offer_targets:
+    "a shop's instruction for whom a private offer goes (a segment or one membership id); every private offer the customer received is in private_offers",
   shop_closures: "shop opening calendar",
   shop_gallery: "shop gallery pictures",
   shop_hours: "shop opening hours",
