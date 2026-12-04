@@ -1,0 +1,178 @@
+import { expect, test, testApiHeaders } from "./support/test";
+import type { Page } from "@playwright/test";
+
+/**
+ * P2-13 step G3 on the production build (plan docs/phases/P2-13-plan.md §4, §5, §8): the public pages behind the
+ * emailed links. Each link carries `#<id>.<token>`; the page drops the fragment from the address bar, shows the
+ * same neutral page whatever it names, and sends the token only when the button is pressed (a form POST). The
+ * data download needs no session; Me shows a ready export with its Download button, and a refusal comes back to
+ * Me. Which request a token confirms, cancels or downloads, and every refusal: tests/integration/account-recovery
+ * and dsar-export. Screenshots (.artifacts/screens/P2-13) at 320, 390 and 1440.
+ */
+
+const ID = "0b6f3c1e-8f5a-4d2b-9c7e-1a2b3c4d5e6f";
+const UNKNOWN_TOKEN = "A".repeat(43);
+const ZIP_NAME = /^moz-rewards-my-data-\d{4}-\d{2}-\d{2}\.zip$/;
+
+async function noHorizontalScroll(page: Page): Promise<void> {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+async function shootWidths(
+  page: Page,
+  shoot: (name: string, opts?: { fullPage?: boolean }) => Promise<string>,
+  name: string,
+): Promise<void> {
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const before = page.viewportSize();
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
+    await noHorizontalScroll(page);
+    await shoot(`${name}-${String(width)}`, { fullPage: true });
+  }
+  if (before) await page.setViewportSize(before);
+}
+
+/** Opens a link page with a fragment and waits until the page has read it and dropped it from the address bar. */
+async function openLink(page: Page, path: string, id: string, token: string): Promise<void> {
+  // A fresh load, as from an email: a goto that changes only the fragment would stay on the same document.
+  await page.goto("about:blank");
+  await page.goto(`${path}#${id}.${token}`);
+  await expect(page.getByTestId("link-form")).toHaveAttribute("data-ready", "");
+  expect(new URL(page.url()).hash).toBe("");
+  expect(page.url()).not.toContain(token);
+}
+
+async function readyExport(
+  page: Page,
+  email: string,
+): Promise<{ requestId: string; token: string }> {
+  const res = await page.request.post("/api/test/dsar-ready-export", {
+    data: { email },
+    headers: testApiHeaders(),
+  });
+  expect(res.status(), "ready export").toBe(200);
+  return (await res.json()) as { requestId: string; token: string };
+}
+
+test.describe("[P2-13] emailed link pages", () => {
+  // WebKit reports the form POST that turns into a download as a failed request (KI-124); the download still
+  // completes (asserted below). Only those two requests, only here.
+  test.use({
+    guardAllow: [
+      /^requestfailed: POST \S+\/api\/(me\/)?data-export (Frame load interrupted|Provisional navigation canceled\.)$/,
+    ],
+  });
+
+  test("recovery cancel and confirm: no link says so; the fragment leaves the address bar; an unknown token is 'invalid'", async ({
+    page,
+    shoot,
+  }) => {
+    // Five pages shot at three widths (slow on WebKit).
+    test.setTimeout(120_000);
+    // Without a fragment (or after a reload dropped it) the page says the link doesn't work, and offers no button.
+    await page.goto("/account/recovery/cancel");
+    await expect(page.getByTestId("link-missing")).toBeVisible();
+    await expect(page.getByTestId("link-submit")).toHaveCount(0);
+
+    await openLink(page, "/account/recovery/cancel", ID, UNKNOWN_TOKEN);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Stop the email change" }),
+    ).toBeVisible();
+    await shootWidths(page, shoot, "recovery-cancel");
+    await page.getByTestId("link-submit").click();
+    await expect(page).toHaveURL(/\/account\/recovery\/cancel\?result=invalid$/);
+    await expect(page.getByTestId("link-result")).toHaveAttribute("data-result", "invalid");
+    await shootWidths(page, shoot, "recovery-cancel-invalid");
+
+    // Confirm; a reload after the page read the link finds the token gone with the fragment.
+    await openLink(page, "/account/recovery/confirm", ID, UNKNOWN_TOKEN);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Confirm your new email address" }),
+    ).toBeVisible();
+    await shootWidths(page, shoot, "recovery-confirm");
+    await page.reload();
+    await expect(page.getByTestId("link-missing")).toBeVisible();
+
+    await openLink(page, "/account/recovery/confirm", ID, UNKNOWN_TOKEN);
+    await page.getByTestId("link-submit").click();
+    await expect(page).toHaveURL(/\/account\/recovery\/confirm\?result=invalid$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "This link doesn't work" }),
+    ).toBeVisible();
+
+    // A malformed fragment is never sent.
+    await page.goto(`/account/recovery/confirm#${ID}.short`);
+    await expect(page.getByTestId("link-missing")).toBeVisible();
+    expect(new URL(page.url()).hash).toBe("");
+
+    // The result cards (the routes' answers) as the person sees them.
+    await page.goto("/account/recovery/confirm?result=confirmed");
+    await expect(page.getByTestId("link-result")).toHaveAttribute("data-result", "confirmed");
+    await shootWidths(page, shoot, "recovery-confirmed");
+    await page.goto("/account/recovery/cancel?result=cancelled");
+    await expect(page.getByTestId("link-result")).toHaveAttribute("data-result", "cancelled");
+    await shootWidths(page, shoot, "recovery-cancelled");
+    // An unknown word shows the neutral page.
+    await page.goto("/account/recovery/cancel?result=approved");
+    await expect(page.getByTestId("link-missing")).toBeVisible();
+  });
+
+  test("the data download link downloads the zip with no session; a wrong token goes back with 'expired'", async ({
+    page,
+    createUser,
+    shoot,
+  }) => {
+    test.setTimeout(90_000);
+    const user = await createUser("e2e-dsar-link");
+    const { requestId, token } = await readyExport(page, user.email);
+
+    await openLink(page, "/my-data/download", requestId, token);
+    await expect(page.getByRole("heading", { level: 1, name: "Download your data" })).toBeVisible();
+    await shootWidths(page, shoot, "data-download");
+    const download = page.waitForEvent("download");
+    await page.getByTestId("link-submit").click();
+    expect((await download).suggestedFilename()).toMatch(ZIP_NAME);
+    await expect(page.getByTestId("link-pending-hint")).toContainText("download should start");
+    // The page stays (the answer was the file), and its address never held the token.
+    await expect(page).toHaveURL(/\/my-data\/download$/);
+
+    await openLink(page, "/my-data/download", requestId, UNKNOWN_TOKEN);
+    await page.getByTestId("link-submit").click();
+    await expect(page).toHaveURL(/\/my-data\/download\?data=expired$/);
+    await expect(page.getByTestId("link-result")).toHaveAttribute("data-result", "expired");
+    await shootWidths(page, shoot, "data-download-expired");
+  });
+
+  test("Me shows the signed-in customer's ready export; Download counts one; a refusal comes back to Me", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    test.setTimeout(90_000);
+    const me = await signInAs("customer");
+    await page.goto("/me");
+    await expect(page.getByTestId("me-export-notice")).toHaveCount(0);
+
+    await readyExport(page, me.email);
+    await page.goto("/me");
+    const notice = page.getByTestId("me-export-notice");
+    await expect(notice).toContainText("Your data is ready");
+    await expect(notice).toContainText("5 downloads left.");
+    await shootWidths(page, shoot, "me-export-ready");
+    const download = page.waitForEvent("download");
+    await page.getByTestId("me-export-download").click();
+    expect((await download).suggestedFilename()).toMatch(ZIP_NAME);
+    await page.reload();
+    await expect(page.getByTestId("me-export-notice")).toContainText("4 downloads left.");
+
+    await page.goto("/me?data=expired");
+    await expect(page.getByTestId("me-export-refused")).toContainText("expired");
+  });
+});

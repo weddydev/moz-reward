@@ -45,6 +45,7 @@ import {
   requestOwnDataExport,
   SELF_EXPORTS_PER_30_DAYS,
 } from "@/server/services/data-requests";
+import { readMeNotices } from "@/server/services/me-notices";
 import {
   makeAdmin,
   makeCustomerProfile,
@@ -666,6 +667,34 @@ describe("[P2-13] delivery and download", () => {
     expect(swept.swept).toBeGreaterThanOrEqual(1);
     expect(await privateStorage.get(key)).toBeNull();
     expect(await requestRow(requestId)).toMatchObject({ fileKey: null, linkTokenHash: null });
+  });
+});
+
+describe("[P2-13] Me's export-ready notice (step G3)", () => {
+  it("shows the owner's ready export with its end and the downloads left, never another's; gone when used up or swept", async () => {
+    const c = await customer();
+    expect((await readMeNotices(c)).dataExport).toBeNull();
+    const { requestId } = await exportFor(c, c.userId);
+    const finishedAt = (await requestRow(requestId))?.finishedAt;
+    expect(finishedAt).toBeInstanceOf(Date);
+    expect((await readMeNotices(c)).dataExport).toEqual({
+      requestId,
+      availableUntil: new Date((finishedAt?.getTime() ?? 0) + DSAR_FILE_DAYS * 86_400_000),
+      downloadsLeft: 5,
+    });
+    // Another customer's Me shows nothing of it.
+    expect((await readMeNotices(await customer())).dataExport).toBeNull();
+    await takeDsarDownload(c, requestId, null);
+    expect((await readMeNotices(c)).dataExport?.downloadsLeft).toBe(4);
+    for (let i = 0; i < 4; i += 1) await takeDsarDownload(c, requestId, null);
+    expect((await readMeNotices(c)).dataExport).toBeNull();
+
+    // Past its 7 days (the sweep then deletes the file): no notice.
+    const second = await customer();
+    const { requestId: secondId } = await exportFor(second, second.userId);
+    expect((await readMeNotices(second)).dataExport?.requestId).toBe(secondId);
+    const later = new Date(Date.now() + DSAR_FILE_DAYS * 86_400_000 + 60_000);
+    expect((await readMeNotices(second, later)).dataExport).toBeNull();
   });
 });
 
