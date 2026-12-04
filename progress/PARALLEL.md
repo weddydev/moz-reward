@@ -24,6 +24,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P3-01, P3-02, P3
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
 | P2-13 | B | wip/P2-13 | 2026-12-03 18:50 | src/features/admin/customers/ src/app/(admin)/(pages)/admin/customers/ src/server/services/erasure* src/server/services/dsar* src/server/services/account-recovery* src/server/jobs/retention* src/server/jobs/dsar* users customer_profiles erasure recovery retention purge |
+| P3-06 | A | wip/P3-06 | 2026-12-04 12:46 | src/features/offers/ src/features/offer-claims/ src/lib/offers/ src/server/services/offer-claims* src/server/services/offers* src/server/services/redemptions* src/server/repos/offers* src/server/security/redeem* offers offer_claims redemption_codes saved_offers private_offers |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
