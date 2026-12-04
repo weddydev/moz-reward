@@ -139,10 +139,21 @@ test("[P3-06] [J6] a member claims an offer, the team confirms it, a second clai
     await till.getByTestId("redeem-confirm-submit").click();
     await expect(box).toContainText("Code not recognised", { timeout: SERVER_MS });
     await till.getByTestId("redeem-confirm-code").fill(code);
+    const wide = till.viewportSize();
+    await till.setViewportSize({ width: 320, height: 640 });
     await till.getByTestId("redeem-confirm-submit").click();
-    await expect(till.getByTestId("redeem-confirmed")).toContainText("Offer used:", {
-      timeout: SERVER_MS,
-    });
+    const used = till.getByTestId("redeem-confirmed");
+    await expect(used).toContainText("Offer used:", { timeout: SERVER_MS });
+    // On a phone the answer must not sit behind the dock.
+    await expect
+      .poll(() =>
+        used.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left + 8, r.bottom - 4));
+        }),
+      )
+      .toBe(true);
+    if (wide) await till.setViewportSize(wide);
     const dir = path.join(".artifacts", "screens", "P3-06");
     await atSizes(till, [SIZES[0], SIZES[2]], (w) =>
       till.screenshot({

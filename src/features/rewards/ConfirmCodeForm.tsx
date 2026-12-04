@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { SignInAgain } from "@/features/auth/SignInAgain";
 import { confirmClaimAction } from "@/features/offer-claims/actions";
 import { normaliseMemberId } from "@/lib/codes";
 import { haptic } from "@/lib/haptics";
+import { reducedMotionNow } from "@/lib/motion/anim";
 import { useHydrated } from "@/lib/use-hydrated";
 import { confirmRedeemCodeAction } from "./actions";
 
@@ -40,9 +41,19 @@ export function ConfirmCodeForm({
   const [tries, setTries] = useState(0);
   const codeField = useRef<HTMLInputElement>(null);
   const memberField = useRef<HTMLInputElement>(null);
+  const answer = useRef<HTMLParagraphElement>(null);
   // Typed before React owns the field, a code would be reset by hydration (KI-20): the fields and Confirm wait.
   const hydrated = useHydrated();
   const asksMember = kind === "offer" && known === undefined;
+
+  // On a phone the answer ("check their ID" too) would sit behind the dock: `scroll-mb` keeps it clear of it.
+  useEffect(() => {
+    if (outcome?.kind === "done")
+      answer.current?.scrollIntoView({
+        block: "nearest",
+        behavior: reducedMotionNow() ? "auto" : "smooth",
+      });
+  }, [outcome]);
 
   const refuse = (field: "member" | "code", message: string, signIn = false): void => {
     setOutcome({ kind: "error", field, message, signIn });
@@ -169,8 +180,9 @@ export function ConfirmCodeForm({
       </form>
       {outcome?.kind === "done" ? (
         <p
+          ref={answer}
           role="status"
-          className="text-small text-success font-semibold"
+          className="text-small text-success scroll-mb-36 font-semibold"
           data-testid="redeem-confirmed"
         >
           {outcome.text}
