@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: P3-10 by talha.syed since 2026-12-05 22:39
+Landing: free
 Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot
@@ -24,7 +24,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P3-11, P3-12, P3
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
 | P2-C close | B | wip/P2-C-close | 2026-12-05 06:39 | admin console (reviews/QA/progress) |
-| P3-10 | A | wip/P3-10 | 2026-12-05 20:53 | suggestions inbox (src/features/suggestions, suggestions table, birthday/win-back jobs, dashboard home preview, migration) |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
