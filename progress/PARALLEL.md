@@ -25,6 +25,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P3-11, P3-12, P3
 |---|---|---|---|---|
 | P2-C close | B | wip/P2-C-close | 2026-12-05 06:39 | admin console (reviews/QA/progress) |
 | P3-07 | A | wip/P3-07 | 2026-12-05 22:57 | notifications inbox + Web Push (src/features/notifications, notifications dispatch/push channel, push_subscriptions, service worker push handler, VAPID env, Wallet bell, migration) |
+| P2-16 | B | wip/P2-16 | 2026-12-05 18:17 | staging load test (k6) + seed, gate:phase, tests/load/, scripts/load-*, docs/RUNBOOK.md P2, docs/ARCHITECTURE.md capacity model |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
