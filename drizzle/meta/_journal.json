@@ -659,6 +659,13 @@
       "when": 1796460125714,
       "tag": "0093_p2_c_close_inactive_scan",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1796464028558,
+      "tag": "0094_p2_c_close_job_cursors_updated_at",
+      "breakpoints": true
     }
   ]
 }
