@@ -192,9 +192,14 @@ export function removeRows(text: string, heading: string, firstCell: string): st
 export type ItemKind = "task" | "subphase-close" | "phase-close" | "brief" | "process";
 export type Item = { raw: string; kind: ItemKind; id: string; phase: string };
 
+/**
+ * Task IDs (`(?:P\d|PD|S)-\d{2}[a-z]?`, kept literal in every regex below): `P2-12`, `PD-03`, `S-01`, or one
+ * with a lowercase letter suffix for a task added later beside its parent (`P3-02b`, H-60). Process items
+ * (`PX-01`) are not tasks.
+ */
 export function parseItem(raw: string): Item {
   const s = raw.trim();
-  let m = /^(P\d-\d{2}|PD-\d{2}|S-\d{2})$/.exec(s);
+  let m = /^(?:P\d|PD|S)-\d{2}[a-z]?$/.exec(s);
   if (m) return { raw: s, kind: "task", id: s, phase: s.slice(0, 2) };
   m = /^(P\d)-([A-Z]) close$/.exec(s);
   if (m) return { raw: s, kind: "subphase-close", id: `${m[1]}-${m[2]}`, phase: m[1] ?? "" };
@@ -217,14 +222,14 @@ export function subphaseTasks(phasesMd: string): Map<string, { id: string; title
       continue;
     }
     if (line.startsWith("## ")) current = null;
-    const task = /^- \[[ x]\] ((?:P\d|PD|S)-\d{2}) · (.*)$/.exec(line);
-    if (task && current) out.get(current)?.push({ id: task[1] ?? "", title: task[2] ?? "" });
+    const task = TASK_LINE.exec(line);
+    if (task && current) out.get(current)?.push({ id: task[2] ?? "", title: task[3] ?? "" });
   }
   return out;
 }
 
 /** PHASES.md task and close lines, parsed with literal regexes. */
-const TASK_LINE = /^- \[([ x])\] ((?:P\d|PD|S)-\d{2}) · (.*)$/;
+const TASK_LINE = /^- \[([ x])\] ((?:P\d|PD|S)-\d{2}[a-z]?) · (.*)$/;
 const CLOSE_LINE = /^- \[([ x])\] (P\d(?:-[A-Z])?) closed with/;
 type PhaseTask = { done: boolean; id: string; title: string };
 
@@ -300,7 +305,7 @@ export function requirements(
   const reqs = new Set<string>();
   if (item.kind === "task") {
     const line = dependsLine(ctx.phaseFiles.get(item.phase) ?? "", item.id);
-    for (const m of line.matchAll(/\b((?:P\d|PD|S)-\d{2})\b/g)) reqs.add(m[1] ?? "");
+    for (const m of line.matchAll(/\b((?:P\d|PD|S)-\d{2}[a-z]?)\b/g)) reqs.add(m[1] ?? "");
     for (const m of line.matchAll(/\b(P\d) complete\b/g)) reqs.add(`${m[1] ?? ""} close`);
     for (const m of line.matchAll(/\ball (P\d) tasks\b/g)) {
       for (const id of phaseTaskIds(ctx.phasesMd, m[1] ?? "")) if (id !== item.id) reqs.add(id);
