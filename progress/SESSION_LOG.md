@@ -1810,3 +1810,9 @@ Left off: step D UI (plan §4).
 - `gate:task P3-02` passed on `ef9fc88f`. Security review: no BLOCK or HIGH, both MEDIUMs fixed, LOWs in FOLLOWUPS.
 - AI help is off everywhere; live use waits for H-60, then H-09. Owner card carried as C-205 (P3-A close).
 - Next: rebase `wip/P3-03` onto main and carry on with step C.
+
+## 2026-12-05 (03:44 UTC) — lane B — P2-15 checkpoint: steps B–E done
+- `wip/P2-15` pushed HEAD `1383360f` on main `03a8d82d`: B1 team server `68929ba8`, B2 Team page `07c22fc2`, C audit log `e1e918ca` + `3897769e`, D System page `2e5d29ef`, E award cap C-97 + Overview `1383360f`.
+- Migrations renumbered after P3-01/P3-02 to 0084–0087 (+ concurrent `0087_ledger_entries_created_idx`); `fdf5ae02` catalogues main's `ai_help.cap_set`.
+- CI 47460186614 on `fdf5ae02` green; 47474862246 on `1383360f` running, NOT VERIFIED; 47426119188 red only from perf = KI-48 flake.
+- Next: step F — check CI 47474862246, E2E specs, screenshots 320/1440 (+390 invite), `gate:task`, `security-reviewer` vs plan §14, land via the slot (second to land vs `wip/P3-03` runs `pnpm parallel:migrations`).
