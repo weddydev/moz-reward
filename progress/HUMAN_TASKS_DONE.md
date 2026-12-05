@@ -59,11 +59,15 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-58 | Night mode setup | no longer needed, 3 Dec 2026 (PX-02 removed night mode) | — |
 | H-60 | AI review help and under-18s: decided | 5 Dec 2026 | H-63 (Anthropic key) |
 | H-62 | Google reviews from our dashboard: answered | 5 Dec 2026 | C-207 (P3-A close) |
+| H-63 | Anthropic API key for AI review help | dropped 5 Dec 2026 (human: nothing paid) | — |
+| H-64 | Which Claude model writes the drafts | dropped 5 Dec 2026 (no model) | — |
 
 ## Log
 
 | ID | Task | Done by | Date |
 | H-62 | Answered by the human at `/resume` on 5 Dec, differently from the question asked: the customer gives the rating and words in our app, and "Post on Google" should carry the same values to Google, leaving one button there. Claude checked: Google's review link accepts only the place id; no supported way exists to pre-set stars or text (DECISIONS 2026-12-05 "H-62"). Built as close as Google allows: words copied, the sheet names the stars to tap (C-207). Shop replies to Google reviews from the dashboard were not asked for: not built. | talha.syed (human) | 5 Dec 2026 |
+| H-63 | **Dropped** by the human on 5 Dec: "I'm not paying anything; if we can't get it free, build something basic." Anthropic's API has no free tier (credits are bought before the first call), and free external AI tiers were not taken up (each needs a terms check for a 13+ app, several may use the text sent, and they can be cut). Review help becomes a built-in draft writer on our own server, no key (DECISIONS 2026-12-05 "H-63/H-64"; P3-02b rewritten). | talha.syed (human) | 5 Dec 2026 |
+| H-64 | **Dropped** with H-63 ("you can decide, I'm not paying"): no external model, so no model to choose. | talha.syed (human) | 5 Dec 2026 |
 | H-60 | Decided by the human at `/resume` on 5 Dec: "I want the functionality, under the rules and Google's terms; do what you want and make it on." Claude checked both Google routes (Gemini API terms, effective 23 Mar 2026; Google Cloud Service Specific Terms §20(d)): neither allows an app likely to be used by under-18s, so Gemini is out; AI help moves to Anthropic Claude, whose terms allow it with safeguards (DECISIONS 2026-12-05 "H-60"). H-09 (Gemini key) dropped; H-63 (Anthropic key) opened. | talha.syed (human) | 5 Dec 2026 |
 | H-09 | Gemini paid key: **no longer needed** (H-60, 5 Dec): replaced by H-63. | — | 5 Dec 2026 |
 | H-58 | Night mode setup: **no longer needed** — PX-02 (3 Dec, human-approved) removed night mode; autopilot is the overnight mode. The Mac part had been done (folder trusted); the WSL part was never needed. Keeping the WSL laptop awake for autopilot gets a new task in lane B's H- range. | Claude (PX-02) | 3 Dec 2026 |
@@ -314,3 +318,11 @@ Images live in `design/reference/desktop-view/` and `mobile-view/`.
 
 ### H-58 — Night mode setup (no longer needed, PX-02)
 **Night mode setup: Mac done 3 Dec (folder trusted, checked in `~/.claude.json`); WSL laptop open** (`docs/plans/night-mode.md` §8). **WSL laptop, once:** in a WSL terminal `cd` into the repo, run `claude` (or the CLI bundled with the VS Code server extension), log in if asked, accept the "trust this folder" dialog, `/exit` (KI-139); Windows power plan "never sleep when plugged in". **Each night (either laptop):** charger in, lid open, Docker running, `git switch main && git pull`, `pnpm night` in a terminal; don't use Claude on this repo while it runs.
+
+### H-63 — Anthropic API key (AI review help) — never followed (dropped 5 Dec 2026)
+Your part only (Claude does the rest):
+1. console.anthropic.com → sign up with the business (organisation) details → accept the Commercial Terms; Anthropic's Data Processing Addendum is part of them: download a copy into the password manager (COMPLIANCE §2.3).
+2. Billing → add a card → set a **monthly spend limit** (e.g. £20; our app also stops at £2 a day).
+3. API keys → create two keys, "moz-staging" and "moz-production"; save both in the password manager.
+4. Tell Claude "H-63 done". **Claude's part:** sets them as GitHub secrets `AI_API_KEY_STAGING` / `AI_API_KEY_PRODUCTION` from a local file you create (never shown), deploys staging, runs the live smoke, and turns the feature on in staging from the admin card. Production stays off until launch (P5).
+

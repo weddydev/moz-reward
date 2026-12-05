@@ -18,8 +18,6 @@ _Cross-checked by Claude on 23 Nov 2026 (Mac): staging health answers without a 
 
 | ID | Priority | Task | Needed by | Why | Est. time |
 |---|---|---|---|---|---|
-| H-63 | 🟠 | **Anthropic API key for AI review help** (replaces H-09, Gemini; H-60 decided 5 Dec). Steps below | When you want AI review help live on staging (nothing else waits for it) | Without a key the feature stays off; P3-02b builds and lands on the fake provider | 20 min |
-| H-64 | 🟢 | **Question: which Claude model writes the review drafts?** (a) **Claude Opus 5.5**, the standard choice, about £0.01 a draft (~200 drafts a day before our £2 cap stops it); (b) **Claude Haiku 5.5**, about 40× cheaper, likely good enough for a 60-word draft. Tell Claude "H-64: a" or "H-64: b" | Before P3-02b goes live on staging (P3-02b builds either way; the model is one constant) | Cost per draft and draft quality | 1 min |
 | H-61 | 🟢 | **Delete the scratch branches `wip/dbg-P3-01-1`, `-2` and `-3`** (local and remote) **and `wip/dbg-P3-03-1`** (remote only); Claude's delete was refused. Each holds one throwaway debug commit. After P3-03 is on main, in the repo on the Mac run `git push origin --delete wip/dbg-P3-01-1 wip/dbg-P3-01-2 wip/dbg-P3-01-3 wip/dbg-P3-03-1 && git branch -D wip/dbg-P3-01-1 wip/dbg-P3-01-2 wip/dbg-P3-01-3` | Any time after P3-03 lands | Tidy branch list | 1 min |
 | H-80 | 🟢 | **Delete the leftover remote branches `wip/P2-13-f2` and `wip/dbg-P2-13-1`** (lane B autopilot left them on 4 Dec: `wip/P2-13-f2` = old `89b4216`, `wip/dbg-P2-13-1` = scratch debug branch at the pre-rebase `58fa809`; both hold only P2-13 work that is now merged, so nothing is lost; the pre-push hook allows deleting any branch but main). In the repo run `git push origin --delete wip/P2-13-f2 wip/dbg-P2-13-1`, then tell Claude "H-80 done" (Claude removes the Leftover line in lane B's PROGRESS block). Claude's own attempts were declined at the permission prompt (4 Dec). | Any time (P2-13 landed 4 Dec) | Keeps the branch list clean; the parallel claim points at `wip/P2-13` only | 1 min |
 | H-59 | 🟢 | **The platform's invoice details, from the client:** company legal name, address, company number, and whether it is VAT-registered (VAT number if so). Enter them in the admin portal → Plans & payments → invoice details; activating a shop is refused until they are saved (P2-09) | Before the first real shop is activated (launch) | Legal fields on every invoice | 5 min |
@@ -72,13 +70,6 @@ Both OAuth clients exist (H-28 in HUMAN_TASKS_DONE.md). Sign-in-only apps (scope
 1. Send the solicitor the whole `docs/compliance/` folder (start with its README: ten questions that need a decision) and COMPLIANCE §2–§4, §7.
 1a. Client side, before launch: pay the ICO data protection fee, name the data protection contact, and sign a processing agreement with each provider in `PROCESSOR_REGISTER.md`.
 2. Return the changes to Claude before real customer data (launch).
-
-### H-63 — Anthropic API key (AI review help)
-Your part only (Claude does the rest):
-1. console.anthropic.com → sign up with the business (organisation) details → accept the Commercial Terms; Anthropic's Data Processing Addendum is part of them: download a copy into the password manager (COMPLIANCE §2.3).
-2. Billing → add a card → set a **monthly spend limit** (e.g. £20; our app also stops at £2 a day).
-3. API keys → create two keys, "moz-staging" and "moz-production"; save both in the password manager.
-4. Tell Claude "H-63 done". **Claude's part:** sets them as GitHub secrets `AI_API_KEY_STAGING` / `AI_API_KEY_PRODUCTION` from a local file you create (never shown), deploys staging, runs the live smoke, and turns the feature on in staging from the admin card. Production stays off until launch (P5).
 
 ### H-24 — Launch support decisions (client)
 1. **Pen test:** optional and paid by the client. Without it, P5 relies on authenticated ZAP, the SECURITY checklist and our reviewers — we don't promise a pen test.

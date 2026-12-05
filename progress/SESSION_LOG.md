@@ -1842,3 +1842,9 @@ Left off: step D UI (plan §4).
 - Security review: 0 BLOCK/HIGH; delta review PASS. MEDIUM M-1 (erasure leaves `admin_invites`) → P2-C close batch; LOW L-1..L-8 → FOLLOWUPS.
 - Screenshots inspected (step F, `1c4dd2f3`). C-97, C-123 closed.
 - Not yet: main CI on the merge, staging deploy (migrations 0086–0089). Next: P2-C close.
+
+## 2026-12-05 (15:20 IST) — lane A — C-207 built; process guard rebased; H-63/H-64 dropped
+- C-207 `86249fd5` on `wip/P3-A-close`: `googleSteps` (copied / no words / clipboard refused), "choose N out of 5 stars" (no branch on the rating). Unit: each path for ratings 1–5 identical but N, actions HTML identical but N; P3-03 guard list gains `lib/feedback.ts`.
+- `gate:task P3-01` PASS on `86249fd5`: unit 3491/0, int 5173/0, db:release-check, build, check:bundle, SAST, E2E P3-01 15/0. Screenshots `review-google-steps-*` 320/390/1440 inspected.
+- `wip/process-guard` rebased onto main `7c9f919d` → `57903a98` (KNOWN_ISSUES: kept KI-314–316 and KI-209). CI 47503417318 / 47503627157 running.
+- H-63/H-64 dropped (human: nothing paid): review help → built-in draft writer, P3-02b brief rewritten, DECISIONS "H-63/H-64".
