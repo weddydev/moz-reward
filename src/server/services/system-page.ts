@@ -6,6 +6,7 @@ import { writeOutbox } from "@/server/jobs/outbox";
 import { adminRead, transaction } from "@/server/repos/_base";
 import {
   type FailedJobAction,
+  FAILED_JOBS_PAGE_SIZE,
   type FailedJobRow,
   readFailedJobsPage,
   requestFailedJob,
@@ -59,10 +60,16 @@ export async function readSystemPage(
   return adminRead(scope, { entity: "system", reason: "system" }, async (tx) => {
     const failedJobs = await readFailedJobsPage(scope, tx, before);
     const integrity = await openIssuesForAdmin(scope, tx);
+    // "Older" only when there is an older row (P2-16): a full page can be the last one. The definer caps a page
+    // at its size, so one more row is asked for past the last one rather than size + 1.
     const last = failedJobs.at(-1);
+    const older =
+      last && failedJobs.length >= FAILED_JOBS_PAGE_SIZE
+        ? (await readFailedJobsPage(scope, tx, { at: last.failedAt, id: last.id }, 1)).length > 0
+        : false;
     return {
       failedJobs,
-      olderCursor: last && failedJobs.length >= 50 ? encodeFailedJobsCursor(last) : null,
+      olderCursor: last && older ? encodeFailedJobsCursor(last) : null,
       integrity,
     };
   });

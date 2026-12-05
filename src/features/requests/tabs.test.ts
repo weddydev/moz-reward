@@ -36,4 +36,27 @@ describe("[P2-02] Requests page cursor", () => {
     expect(decodeCursor(enc(`2026-11-28 09:14:05+00|${ID}|extra`))).toBeNull();
     expect(decodeCursor(enc(`2026-11-28 09:14:05+00'; drop table x;--|${ID}`))).toBeNull();
   });
+
+  it("[P2-16] refuses Postgres-shaped text that isn't a real instant (no 22008 → 500 from a hand-made cursor)", () => {
+    const enc = (s: string): string => Buffer.from(s).toString("base64url");
+    for (const at of [
+      "2026-99-99 09:14:05+00",
+      "2026-02-29 09:14:05+00",
+      "2026-04-31 09:14:05+00",
+      "2026-00-10 09:14:05+00",
+      "2026-11-28 24:00:00+00",
+      "2026-11-28 09:60:05+00",
+      "2026-11-28 09:14:60+00",
+      "2026-11-28 09:14:05+16",
+      "2026-11-28 09:14:05+05:60",
+      "0000-01-01 00:00:00+00",
+    ])
+      expect(decodeCursor(enc(`${at}|${ID}`)), at).toBeNull();
+    for (const at of [
+      "2028-02-29 23:59:59.999999+00",
+      "2026-11-28 09:14:05+05:30",
+      "2026-11-28 09:14:05-03:30:15",
+    ])
+      expect(decodeCursor(enc(`${at}|${ID}`)), at).toEqual({ at, id: ID });
+  });
 });

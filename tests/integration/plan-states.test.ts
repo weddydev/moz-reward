@@ -137,7 +137,8 @@ describe("[P2-10] daily plan job: transitions", () => {
     expect(first).toMatchObject({ checked: 1, transitioned: 1 });
     expect(await statusOf(shopId)).toBe("restricted");
     const second = await runFor(shopId, "2026-06-20T06:30:00Z");
-    expect(second).toMatchObject({ checked: 1, transitioned: 0, reminded1: 0 });
+    // Restricted 10 days past expiry is settled: the sweep leaves it out (P2-16).
+    expect(second).toMatchObject({ checked: 0, transitioned: 0, reminded1: 0 });
     const rows = await db()
       .select({ meta: auditLogs.meta })
       .from(auditLogs)
@@ -145,6 +146,25 @@ describe("[P2-10] daily plan job: transitions", () => {
     expect(rows.map((r) => r.meta)).toEqual([
       { from: "active", to: "restricted", today: "2026-06-20", expiresOn: "2026-06-10" },
     ]);
+  });
+
+  it("[P2-16] a shop already restricted past its grace days is left out of the sweep; one stored as grace still moves", async () => {
+    const settled = await planShop({ expiresOn: "2026-05-01", status: "restricted", owner: false });
+    const late = await planShop({ expiresOn: "2026-05-01", status: "grace", owner: false });
+    expect(await runFor(settled.shopId, "2026-06-20T06:00:00Z")).toMatchObject({ checked: 0 });
+    expect(await statusOf(settled.shopId)).toBe("restricted");
+    expect(await runFor(late.shopId, "2026-06-20T06:00:00Z")).toMatchObject({
+      checked: 1,
+      transitioned: 1,
+    });
+    expect(await statusOf(late.shopId)).toBe("restricted");
+    // A restricted shop whose expiry moved forward (a renewal) is still swept back to active.
+    const renewed = await planShop({ expiresOn: "2026-08-01", status: "restricted", owner: false });
+    expect(await runFor(renewed.shopId, "2026-06-20T06:00:00Z")).toMatchObject({
+      checked: 1,
+      transitioned: 1,
+    });
+    expect(await statusOf(renewed.shopId)).toBe("active");
   });
 
   it("[P2-10] lifetime, suspended, closed and pending shops are never moved by dates", async () => {

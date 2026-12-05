@@ -19,7 +19,7 @@ import {
   shops,
   staffInvites,
 } from "@/server/db/schema";
-import { isAppError } from "@/server/errors";
+import { type AppError, isAppError } from "@/server/errors";
 import { activateApplication } from "@/server/services/application-activation";
 import {
   addApplicationNote,
@@ -685,6 +685,21 @@ describe("[P2-09] renewals, invoice numbering and invoice settings", () => {
     requestId,
     months,
     payment: { amountPence: 1900, method: "bank_transfer" as const, reference: "RENEW", paidOn },
+  });
+
+  it("[P2-16] activation and renewal check the paid date against the clock they are given (ENGINEERING §8)", async () => {
+    // A day earlier than the real one: today's payment is "in the future" for that clock, whatever the wall says.
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const app = await makeApplication();
+    const early = await activate(owner, activation(app.id), { now: yesterday }).catch(
+      (e: unknown) => e,
+    );
+    expect((early as AppError).fieldErrors?.["paidOn"]).toBeDefined();
+    const { shopId } = await activeShop();
+    const renewal1 = await recordRenewal(owner, { ...renewal(shopId), ip: IP }, yesterday).catch(
+      (e: unknown) => e,
+    );
+    expect((renewal1 as AppError).fieldErrors?.["paidOn"]).toBeDefined();
   });
 
   it("[P2-09] 20 parallel activations and renewals take 20 consecutive invoice numbers; a rolled-back activation leaves no gap", async () => {
