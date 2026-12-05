@@ -1,5 +1,5 @@
 import { TOTP } from "otpauth";
-import { expect, test } from "./support/test";
+import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { Page } from "@playwright/test";
 
 /**
@@ -20,9 +20,25 @@ async function noHorizontalScroll(page: Page): Promise<void> {
 test.describe("[P2-15] admin Overview", () => {
   test("the owner sees the KPI row, alerts, applications, activity and regions", async ({
     page,
+    browser,
+    baseURL,
     signInAs,
     shoot,
   }) => {
+    // An active shop with visits, so the activity chart and regions draw (unless another spec's view within the last
+    // 60 s is still cached for the owner role): their 320 layout widened the page on CI (CI 47474862246).
+    const member = await newClientContext(browser, baseURL ?? "");
+    const session = await member.request.post("/api/test/session", {
+      data: { role: "customer" },
+      headers: testApiHeaders(),
+    });
+    const { userId } = (await session.json()) as { userId: string };
+    await member.close();
+    const shop = await page.request.post("/api/test/shop", {
+      data: { status: "active", programme: "sample", memberUserId: userId, visits: 2 },
+      headers: testApiHeaders(),
+    });
+    expect(shop.ok()).toBe(true);
     await signInAs("admin_owner", { totp: true });
     await page.goto("/admin");
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();

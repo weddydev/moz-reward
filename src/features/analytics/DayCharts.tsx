@@ -83,24 +83,28 @@ function ReaderTable({
   points: readonly ChartPoint[];
   format?: (n: number) => string;
 }): React.JSX.Element {
+  // The 1px box is a div around the table: a table sizes to its content whatever its width, so `sr-only` on the
+  // table itself left a ~314px box that widened the page at 320 (P2-15 Overview, CI 47474862246).
   return (
-    <table className="sr-only">
-      <caption>{caption}</caption>
-      <thead>
-        <tr>
-          <th scope="col">Day</th>
-          <th scope="col">{column}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {points.map((p) => (
-          <tr key={p.date}>
-            <th scope="row">{longDay(p.date)}</th>
-            <td>{format(p.value)}</td>
+    <div className="sr-only">
+      <table>
+        <caption>{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Day</th>
+            <th scope="col">{column}</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {points.map((p) => (
+            <tr key={p.date}>
+              <th scope="row">{longDay(p.date)}</th>
+              <td>{format(p.value)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
