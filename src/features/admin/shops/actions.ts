@@ -14,12 +14,14 @@ import {
   SHOP_CLOSERS,
   suspendShop,
 } from "@/server/services/admin-shops";
+import { bumpOffersFeed } from "@/server/services/offers-feed-cache";
 
 /**
  * Admin shop actions (P2-12, PRODUCT §16; plan docs/phases/P2-12-plan.md §1–2). The admin gate (requireAdminRole:
  * MFA session, IP allowlist C-24) names the roles each action allows; the services check the role again and the
  * database is the wall behind both (RLS, `shops_status_guard`). Limits fail closed: these change what a shop's
- * customers can do. Close needs a fresh TOTP step-up for that shop [19], asked for first with
+ * customers can do; each drops the offers feed's cache after commit, so the shop leaves (or comes back to) the
+ * feed and Featured at once (C-138). Close needs a fresh TOTP step-up for that shop [19], asked for first with
  * `stepUpForShopCloseAction`.
  */
 
@@ -42,7 +44,11 @@ export const suspendShopAction = defineAction({
   input: z.object({ shopId: uuid, reason }).strict(),
   authorize: (_input, p) => requireAdminRole(SHOP_ACTORS, p),
   rateLimit: { max: 20, windowSec: 60, failMode: "closed" },
-  handler: (input, scope, { ip }) => suspendShop(scope, { ...input, ip }),
+  handler: async (input, scope, { ip, afterCommit }) => {
+    const out = await suspendShop(scope, { ...input, ip });
+    afterCommit(bumpOffersFeed); // a suspended shop leaves the feed and Featured at once (C-138, P3-13)
+    return out;
+  },
 });
 
 export const restoreShopAction = defineAction({
@@ -50,7 +56,11 @@ export const restoreShopAction = defineAction({
   input: z.object({ shopId: uuid, reason }).strict(),
   authorize: (_input, p) => requireAdminRole(SHOP_ACTORS, p),
   rateLimit: { max: 20, windowSec: 60, failMode: "closed" },
-  handler: (input, scope, { ip }) => restoreShop(scope, { ...input, ip }),
+  handler: async (input, scope, { ip, afterCommit }) => {
+    const out = await restoreShop(scope, { ...input, ip });
+    afterCommit(bumpOffersFeed);
+    return out;
+  },
 });
 
 export const stepUpForShopCloseAction = defineAction({
@@ -80,9 +90,10 @@ export const closeShopAction = defineAction({
   input: z.object({ shopId: uuid, reason, confirmCode: z.string().max(32) }).strict(),
   authorize: withSession(SHOP_CLOSERS),
   rateLimit: { max: 10, windowSec: 60, failMode: "closed" },
-  handler: async (input, { scope, sessionId }, { ip }) => {
+  handler: async (input, { scope, sessionId }, { ip, afterCommit }) => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
     const out = await closeShop(scope, { ...input, sessionId, ip });
+    afterCommit(bumpOffersFeed);
     return { status: out.status, redeemUntil: out.redeemUntil.toISOString() };
   },
 });

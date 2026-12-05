@@ -110,6 +110,10 @@ export const AUDIT_CATALOG = {
   "invoice_settings.save": entry("Invoice settings saved", "invoice_settings", "billing"),
   "credit_note.issue": entry("Credit note issued", "credit_note", "billing", S),
   "credit_note.download": entry("Credit note downloaded", "credit_note", "billing"),
+  "featured_slot.create": entry("Featured slot booked", "featured_slot", "billing"),
+  "featured_slot.update": entry("Featured slot moved", "featured_slot", "billing"),
+  "featured_slot.cancel": entry("Featured slot cancelled", "featured_slot", "billing"),
+  "featured_slot.payment": entry("Featured slot payment recorded", "featured_slot", "billing", S),
   "credit_note.download_not_ready": entry(
     "Credit note download asked before ready",
     "credit_note",

@@ -1,4 +1,5 @@
 import "server-only";
+import { inWindow } from "@/lib/featured-slots";
 import type { LngLat } from "@/lib/geo";
 import {
   FEED_PAGE_SIZE,
@@ -6,6 +7,7 @@ import {
   type FeedCategory,
   type FeedCursor,
   type FeedPage,
+  type FeaturedCard,
   isRunning,
   type OfferCard,
   STRIP_SIZE,
@@ -19,8 +21,10 @@ import { publicImageUrl } from "@/server/images/cdn";
 import {
   type FeedFilter,
   type FeedRow,
+  type FeaturedRow,
   type FeedScope,
   readFeatured,
+  readFeaturedSlot,
   readFeed,
   readSavedIds,
   setSaved,
@@ -149,9 +153,24 @@ export const loadDrops = (viewer: Viewer, now: Date = new Date()): Promise<Offer
     now,
   );
 
-/** The Featured block: at most 3 (never a restricted shop, C-138). */
-export const loadFeatured = (viewer: Viewer, now: Date = new Date()): Promise<OfferCard[]> =>
-  strip(viewer, { kind: "featured" }, () => readFeatured(scopeOf(viewer), now), now);
+const toFeatured = (r: FeaturedRow): FeaturedCard => ({
+  ...toCard(r),
+  slot: { startsAt: r.slot.startsAt.toISOString(), endsAt: r.slot.endsAt.toISOString() },
+});
+
+/**
+ * The Featured block: at most 3 (never a restricted shop, C-138). Each card's slot is checked again at this render
+ * (P3-13), so a visitor's cached block drops a shop at its slot's end, not up to 60 s later.
+ */
+export async function loadFeatured(
+  viewer: Viewer,
+  now: Date = new Date(),
+): Promise<FeaturedCard[]> {
+  const load = async (): Promise<FeaturedCard[]> =>
+    (await readFeatured(scopeOf(viewer), now)).map(toFeatured);
+  const cards = viewer ? await load() : await cachedFeed({ kind: "featured" }, load);
+  return cards.filter((c) => isRunning(c, now.getTime()) && inWindow(c.slot, now.getTime()));
+}
 
 /** A shop's running offers: the shop page's carousel (C-74) and the landing's "Today's offer". */
 export const loadShopOffers = (
@@ -176,6 +195,8 @@ export async function loadTodaysOffer(
 }
 
 export type OfferDetail = OfferCard & {
+  /** The shop is in a running Featured slot now (P3-13): the page shows the "Featured" label. */
+  featured: boolean;
   description: string;
   terms: string | null;
   claimsPerCustomer: number;
@@ -191,14 +212,13 @@ export async function loadOfferDetail(
 ): Promise<OfferDetail | null> {
   const [row] = await readFeed(scopeOf(viewer), { now, limit: 1, offerId });
   if (!row) return null;
-  const more = await readFeed(scopeOf(viewer), {
-    now,
-    limit: 6,
-    shopId: row.shopId,
-    excludeOfferId: row.id,
-  });
+  const [more, slot] = await Promise.all([
+    readFeed(scopeOf(viewer), { now, limit: 6, shopId: row.shopId, excludeOfferId: row.id }),
+    readFeaturedSlot(scopeOf(viewer), row.shopId, now),
+  ]);
   return {
     ...toCard(row),
+    featured: slot !== null && inWindow(slot, now.getTime()),
     description: row.description,
     terms: row.terms,
     claimsPerCustomer: row.claimsPerCustomer,

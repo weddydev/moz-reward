@@ -157,7 +157,7 @@ it("[P3-06] a removal drops the visitors' cached feed at once", async () => {
   expect(await shown()).toBe(true);
   // The page is stored after it is served.
   await vi.waitFor(async () => {
-    const keys = await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v2:*`);
+    const keys = await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`);
     expect(keys.length).toBeGreaterThan(0);
   });
   const res = await runAsPrincipal(w.principals.admin_moderator, () =>
@@ -181,7 +181,7 @@ it("[P3-06] the last claim turns the visitors' cached card to All claimed at onc
     )?.soldOut;
   expect(await soldOut()).toBe(false);
   await vi.waitFor(async () => {
-    const keys = await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v2:*`);
+    const keys = await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`);
     expect(keys.length).toBeGreaterThan(0);
   });
   const principal = await loadPrincipal({

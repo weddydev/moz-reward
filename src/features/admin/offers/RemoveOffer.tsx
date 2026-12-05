@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
+import { REMOVE_REASON } from "@/lib/offers/claims";
 import { removeOfferAction } from "./actions";
 import { problemOf, ReasonDialog } from "../ReasonDialog";
 
@@ -37,6 +38,7 @@ export function RemoveOffer({
         confirm="Remove offer"
         destructive
         testId="offer-remove"
+        max={REMOVE_REASON.max}
         onClose={() => {
           setOpen(false);
         }}

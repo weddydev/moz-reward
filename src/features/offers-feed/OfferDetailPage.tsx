@@ -56,6 +56,7 @@ export function OfferDetailPage({
         </TransitionLink>
         <OfferBody
           offer={offer}
+          featured={offer.featured}
           now={at}
           shopLine={
             <>

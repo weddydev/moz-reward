@@ -219,24 +219,38 @@ describe("[P3-05] banners, featured slots, saved offers", () => {
     expect([...raw]).toHaveLength(0);
   });
 
-  it("[P3-05] featured slots: public read without the cancelled ones, no web writes", async () => {
+  it("[P3-05] featured slots: visitors read running slots only through the definer (never payments), no web writes", async () => {
     const shop = await makeShop();
     const window = { startsAt: ago(1), endsAt: new Date(NOW.getTime() + DAY) };
     const on = newId();
     const off = newId();
+    // 0091's guard: the table holds at most 3 slots at an instant (earlier files' rows go), a slot is booked uncancelled
+    // and one shop holds one live slot at a time, so the cancelled one is booked and cancelled first.
+    await db().delete(featuredSlots);
     await db()
       .insert(featuredSlots)
-      .values([
-        { id: on, shopId: shop.id, ...window },
-        { id: off, shopId: shop.id, ...window, cancelledAt: NOW },
-      ]);
-    const rows = await withScope(VISITOR, (q) =>
-      q
-        .select({ id: featuredSlots.id })
-        .from(featuredSlots)
-        .where(eq(featuredSlots.shopId, shop.id)),
-    );
-    expect(rows.map((r) => r.id)).toEqual([on]);
+      .values({ id: off, shopId: shop.id, ...window });
+    await db().update(featuredSlots).set({ cancelledAt: NOW }).where(eq(featuredSlots.id, off));
+    await db()
+      .insert(featuredSlots)
+      .values({ id: on, shopId: shop.id, ...window });
+    const viaDefiner = (scope: Scope) =>
+      withScope(scope, (q) =>
+        q.execute<{ slot_id: string }>(
+          sql`SELECT slot_id FROM public.offer_feed_featured(${NOW.toISOString()}::timestamptz, 10)`,
+        ),
+      );
+    for (const who of [VISITOR, (await customer()).scope]) {
+      const listed = [...(await viaDefiner(who))].map((r) => r.slot_id);
+      expect(listed).toEqual([on]);
+      // P3-13: no slot row (and so no payment column) is readable directly.
+      const direct = await withScope(who, (q) =>
+        q.select({ id: featuredSlots.id }).from(featuredSlots),
+      );
+      expect(direct).toEqual([]);
+    }
+    const staff = mintShopScope({ userId: newId(), shopId: shop.id, role: "owner" });
+    expect(await pgCode(() => viaDefiner(staff))).toBe("42501");
     expect(
       await pgCode(() =>
         withScope(VISITOR, (q) => q.insert(featuredSlots).values({ shopId: shop.id, ...window })),

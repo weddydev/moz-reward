@@ -34,6 +34,7 @@ export function ReasonDialog({
   withoutReason = false,
   confirmCode,
   confirmLabel,
+  max = ADMIN_REASON.max,
   onClose,
   submit,
 }: {
@@ -49,6 +50,8 @@ export function ReasonDialog({
   confirmCode?: string;
   /** The typed field's label, e.g. "Type the shop code ABC123 to confirm". */
   confirmLabel?: string;
+  /** The reason's longest length when the action allows fewer than the usual 500 (removing an offer: 300). */
+  max?: number;
   onClose: () => void;
   /** The problem to show, or null when it worked. */
   submit: (reason: string, confirmCode?: string) => Promise<Problem>;
@@ -60,7 +63,7 @@ export function ReasonDialog({
   const [busy, setBusy] = useState(false);
   const formId = useId();
   const length = reason.trim().length;
-  const fits = withoutReason || (length >= ADMIN_REASON.min && length <= ADMIN_REASON.max);
+  const fits = withoutReason || (length >= ADMIN_REASON.min && length <= max);
   // A code or member ID is short and upper case; an email address (an account with no member ID) is neither.
   const typedIsCode = (confirmCode?.length ?? 0) <= 12;
   const codeTyped = confirmCode === undefined || typed.trim().length > 0;
@@ -117,7 +120,7 @@ export function ReasonDialog({
           <div className="flex flex-col gap-2">
             <TextArea
               label="Reason"
-              hint={`${String(ADMIN_REASON.min)} to ${String(ADMIN_REASON.max)} characters. It is kept in the audit log.`}
+              hint={`${String(ADMIN_REASON.min)} to ${String(max)} characters. It is kept in the audit log.`}
               rows={4}
               value={reason}
               onChange={(e) => {
@@ -130,12 +133,12 @@ export function ReasonDialog({
             />
             <span
               className={
-                length > ADMIN_REASON.max
+                length > max
                   ? "text-small text-danger tabular-nums"
                   : "text-small text-ink-2 tabular-nums"
               }
             >
-              {length} / {ADMIN_REASON.max}
+              {length} / {max}
             </span>
           </div>
         )}

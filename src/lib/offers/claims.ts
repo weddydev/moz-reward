@@ -4,6 +4,9 @@
  */
 import type { OfferStatus } from "./rules";
 
+/** An admin's reason for removing an offer (P3-06): shown to the shop, kept in the audit log. */
+export const REMOVE_REASON = { min: 10, max: 300 } as const;
+
 export type ClaimFacts = {
   /** The shop's plan state takes claims. */
   open: boolean;

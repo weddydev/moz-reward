@@ -887,6 +887,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "offer_banner_variants", // P3-05: live offers' public image variants (moz_rls, 0067)
       "offer_claims_count", // P3-06 trigger: one claim adds 1 to claimed_count (moz_rls, 0068)
       "offer_claims_insert_guard", // P3-06 trigger: locks the offer, then every claim rule (moz_rls, 0068)
+      "offer_feed_featured", // P3-13: running slots' shop ids for the Featured block, never payments (moz_rls, 0091)
       "offer_feed_near", // P3-05: listed shops near a point, ids and metres only (moz_rls, 0067)
       "offer_feed_search", // P3-05: live offers matching an escaped pattern, ids only (moz_rls, 0067)
       "owner_invite_plan",

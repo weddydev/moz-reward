@@ -12,7 +12,7 @@ import type { Redis } from "ioredis";
  */
 export const FEED_TTL_SEC = 60;
 /** Bump when the cached shape changes, so a release never reads the previous release's entries. */
-const KEY_VERSION = "v2";
+const KEY_VERSION = "v3";
 const GENERATION = "offers-feed:generation";
 
 /** Call after the commit. Redis down: nothing new is cached either, and the TTL bounds staleness to 60 s. */

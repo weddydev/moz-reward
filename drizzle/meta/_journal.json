@@ -638,6 +638,20 @@
       "when": 1796466458854,
       "tag": "0090_p3_02b_review_help_daily",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796475112054,
+      "tag": "0091_p3_13_featured_slots",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796475205640,
+      "tag": "0092_p3_13_featured_validate",
+      "breakpoints": true
     }
   ]
 }

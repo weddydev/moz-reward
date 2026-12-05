@@ -1,5 +1,6 @@
 import "server-only";
 import { normaliseMemberId, withUniqueCode } from "@/lib/codes";
+import { REMOVE_REASON } from "@/lib/offers/claims";
 import { planAllows } from "@/lib/plan-state";
 import type { AdminRole } from "@/server/authz/policies";
 import type { AdminScope, CustomerScope, ShopScope } from "@/server/authz/scope";
@@ -64,7 +65,7 @@ export const CLAIM_MESSAGES = {
 
 /** Who removes a misleading offer (PRODUCT §16). */
 export const OFFER_REMOVERS: readonly AdminRole[] = ["owner", "moderator"];
-export const REMOVE_REASON = { min: 10, max: 300 } as const;
+export { REMOVE_REASON };
 
 export type ClaimCodeResult = {
   claimId: string;
