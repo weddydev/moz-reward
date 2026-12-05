@@ -102,7 +102,7 @@ describe("[P1-14] member QR view (offline and expiry rules)", () => {
   });
 });
 
-describe("coalesce (the card's load: one fetch at a time, none dropped; KI-320)", () => {
+describe("[P1-14] coalesce (the card's load: one fetch at a time, none dropped; KI-320)", () => {
   function deferredRuns(): { run: () => Promise<void>; finish: () => void; starts: () => number } {
     let started = 0;
     const pending: (() => void)[] = [];
