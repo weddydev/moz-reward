@@ -64,7 +64,10 @@ test.describe("[P2-05] shop settings", () => {
     browserName,
     isMobile,
   }) => {
-    test.slow(browserName === "webkit" || isMobile, "full-page phone shots; CPU-rendered WebKit");
+    // Nine saves, a reload and six full-page shots (three at 1440 × DPR 3 on iphone14, 10–12 s each on a loaded
+    // CI shard): ~95 s on Linux WebKit before `shoot`'s resize waits (which add their own time), past `slow()`'s
+    // 90 s (CI 47515456720, every attempt; KI-10). An end-state limit, not a timing check.
+    if (browserName === "webkit" || isMobile) test.setTimeout(150_000);
     const tiles = await routeTiles(page);
     // RSC fetches (refreshes, prefetches) still open, until their body has arrived or they failed; and how many
     // have started, so a wait can tell a refresh that hasn't been sent yet from one that has finished.
