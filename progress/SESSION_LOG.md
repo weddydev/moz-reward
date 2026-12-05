@@ -1905,3 +1905,9 @@ Left off: step D UI (plan §4).
 
 ## 2026-12-05 (19:27 UTC; 6 Dec 00:57 IST) — lane B — P2-C closed
 - P2-C closed 6 Dec: Sentry clean for 604dd7c6 (human); main CI 47547809216 + 47552679681 green; staging smoke passed.
+
+## 2026-12-05 (20:45 UTC; 6 Dec 02:15 IST) — lane B — checkpoint: P2-16 steps A–C on `wip/P2-16` (`798d9d6c`)
+- P2-C closed 6 Dec (Sentry clean for staging `604dd7c6`, H-81 human). P2-16 plan `docs/plans/P2-16.md` (steps A–T) + F1 security design check (APPROVE on the A diff; CHANGE items folded into the plan, `4355f4b5`).
+- A: 15 server FOLLOWUPS lines, CI 47554484480 green. B: 35 UI lines, CI 47559900390 green on `941f6fcf`.
+- C: C-40 (KI-326), C-83, C-105 fixed at cause, CI WebKit/pixel7 quarantines lifted; spec-repeat green; CI 47566961125 on `798d9d6c` NOT VERIFIED (running).
+- Left off: step D (C-114 camera) in progress on the main checkout; then E, F1 build, G–L. F2 parked on H-82, N on H-83, R2 on H-08b; H-82..H-87 added to HUMAN_TASKS.

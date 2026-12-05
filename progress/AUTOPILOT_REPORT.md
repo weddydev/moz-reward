@@ -48,7 +48,7 @@ Next in the lane: P3-07 (notifications).
 ## Lane B · Badshah
 Run: 2026-12-05 · started 10:54 UTC · (running)
 ### Summary
-P2-C close fix batch landed on main (merge `81b5f550`, CI 47541284120 green on `cca50010`): D1–D3, QA HIGH + 4 MEDIUMs, five CI flakes root-caused (KI-319..323), security review of the fix range APPROVE. Then main CI green, staging smoke passed, close flakes landed (merge `eda3953a`: KI-324 quarantined + C-302, KI-325 fixed). Sentry clean (H-81, human, 6 Dec): **P2-C closed**.
+P2-C close fix batch landed on main (merge `81b5f550`, CI 47541284120 green on `cca50010`): D1–D3, QA HIGH + 4 MEDIUMs, five CI flakes root-caused (KI-319..323), security review of the fix range APPROVE. Then main CI green, staging smoke passed, close flakes landed (merge `eda3953a`: KI-324 quarantined + C-302, KI-325 fixed). Sentry clean (H-81, human, 6 Dec): **P2-C closed**. Then P2-16 on `wip/P2-16`: plan + F1 design check, steps A–C pushed (`798d9d6c`, CI 47566961125 running); step D in progress.
 ### Done
 - D3 admin dialogs → `ResponsiveDialog` — `20221ab1`; D2 phone card lists — `3597cb7b`; test IDs `4e9602e0`, gallery `d074e3fa`
 - D1 gem/dock after a live resize (KI-318) — `845f55db`; phone E2E after D2/D3 — `1e286fd8`
@@ -59,8 +59,12 @@ P2-C close fix batch landed on main (merge `81b5f550`, CI 47541284120 green on `
 - Staging smoke passed on `604dd7c6` inside a freeze (main CI 47547809216 green)
 - Close flakes landed: merge `eda3953a` (KI-324 quarantine + C-302, KI-325 J2; CI 47549773050 green on `7bde6e61`)
 - **P2-C closed** 6 Dec: Sentry clean for staging `604dd7c6` (H-81, human); PHASES ticked
+- P2-16 plan + F1 security design check (APPROVE on A; CHANGE items folded) — `4355f4b5` on `wip/P2-16`
+- P2-16 step A (15 server follow-ups) — on `wip/P2-16`, CI 47554484480
+- P2-16 step B (35 UI follow-ups) — `941f6fcf` on `wip/P2-16`, CI 47559900390
+- P2-16 step C (C-40, C-83, C-105 quarantines lifted) — `798d9d6c` on `wip/P2-16`, CI 47566961125 running (NOT VERIFIED)
 ### Parked (needs you)
-- none
+- P2-16 F2 (limiter deadline) — needs H-82; N (staging load test) — needs H-83; R2 — needs H-08b
 ### Decisions to review
 - `ResponsiveDialog` switches sheet↔modal at the lg breakpoint, like the shop portal (DESIGN says md)
 - Audit and Failed jobs card lists are inert until hydrated
@@ -68,7 +72,8 @@ P2-C close fix batch landed on main (merge `81b5f550`, CI 47541284120 green on `
 - Key-rotation `startedAt` comes from the database's clock (KI-323)
 - One closed-invite wording for shop and admin invites: "Ask the person who invited you for a new one."
 ### Questions
-- KI-324 limiter deadline approach (C-302 → P2-16): recommended letting an already-arrived reply win (750 ms and fail-closed stay), or one retry. Default taken: quarantine on CI WebKit + C-302, no change to the limiter.
+- H-82: C-302/KI-324 limiter approach — (a, recommended) an already-arrived reply wins, or (b) one retry — went with: F2 parked until you answer
+- H-83: approve the staging load-test IP exemption + Cloudflare skip rule — went with: step N parked until you answer
 ### Awaiting sign-off
 - none
 ### Previous run
