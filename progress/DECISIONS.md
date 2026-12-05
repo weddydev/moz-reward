@@ -1847,3 +1847,13 @@ Consequence / revisit when: Google announces a shutdown date for the model or fo
 Decision: (1) "Help me write it" calls `POST /api/me/review-help`, not a server action: Next.js runs a page's server actions one at a time, so "Send to the shop privately" would wait up to 8 s behind a slow draft. (2) Once a draft is in the note the same button reads "Undo the draft", so a second draft needs the undo first. (3) A draft that arrives after the customer changed their rating, phrases or note is dropped; it still counts towards the 5. (4) `ai_used` is true while a draft, edited or not, is in the note; clearing the note and typing again makes it the customer's own. (5) A successful draft throws sparks but no coins: coins beside a review could look like a reward.
 Why: COMPLIANCE §1 and the brief (a slow or failed draft never blocks either choice); simplest behaviour that never loses the customer's words.
 Consequence / revisit when: the owner card is C-205 (P3-A close).
+
+## 2026-12-05 — P3-03 plan: every rating takes the same path; the worker decides on the alert
+Decision: (1) Sending feedback writes the same job for every rating, and the worker alone looks at the stars (1 or 2 → one in-app alert per active team member). (2) `shops.notify_feedback` controls push only (P3-07), so the alert always reaches the inbox and the badge (C-126). The badge counts the caller's own unread alerts. (3) Any active team member may reply once, in the shop's name; the app never reads who wrote it. A customer who left or was erased can't be replied to. (4) Replying to Google reviews (PRODUCT §7, optional) is step G and waits for H-62; there is no Google rating summary (plan v5).
+Why: COMPLIANCE §1 (a rating changes nothing for the customer); simplest behaviour where PRODUCT is silent.
+Consequence / revisit when: P3-07 adds push to the same notices; H-62 is answered. Plan: `docs/phases/P3-03-plan.md`.
+
+## 2026-12-05 — P3-03 step E: "Your feedback" on the shop page
+Decision: (1) A member sees the private feedback they sent to that shop, with the shop's reply, in a card under "Rate your visit". Someone who sent none sees no card. (2) It lists 5 pieces, the latest sent or answered first, so a new reply to old feedback comes back to the top. The data export has them all. (3) The card goes when the customer leaves the shop and comes back if they rejoin, like the other member sections.
+Why: simplest behaviour where PRODUCT is silent; the card is the same for every rating (COMPLIANCE §1).
+Consequence / revisit when: P3-07 builds the customer's notice inbox, whose reply notice opens that piece of feedback (C-206).

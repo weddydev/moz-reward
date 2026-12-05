@@ -124,6 +124,10 @@ export const JOBS = {
     "shop-closing": defineJob(z.object({ shopId: z.uuid() }).strict(), { runAs: "tenant" }),
     /** P3-06: gives a private offer to the consenting members of its target (ids only; the target is a row). */
     "private-offer": defineJob(z.object({ offerId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /** P3-03: private feedback arrived, whatever its rating. The job reads the row to decide on an alert. */
+    "feedback-received": defineJob(z.object({ feedbackId: z.uuid() }).strict(), {
+      runAs: "tenant",
+    }),
     /** P3-02: the AI daily cap was reached on that UK day. The job trusts the day's latch, never the payload alone. */
     "ai-cap-reached": defineJob(z.object({ day: z.iso.date() }).strict(), { runAs: "tenant" }),
     /**

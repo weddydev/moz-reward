@@ -32,6 +32,7 @@ import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from ".
 import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
 import { runDsarExportJob, sendDsarReadyMail, sweepDsarExports } from "./dsar-export-job";
 import { runCustomerEraseJob, sendDeletionConfirmedMail } from "./erasure-job";
+import { alertLowRating } from "./feedback-alert-job";
 import { checkAwardDevice } from "./fraud-award-check";
 import { deliverNotificationEmail } from "./notification-email";
 import { HEARTBEAT_NAME, type JobDef, type JOBS, type JobRunAs, type QueueName } from "./registry";
@@ -105,6 +106,7 @@ export const HANDLERS: Handlers = {
       if (scope.kind !== "shop") throw new Error("private-offer: not a shop team's send");
       return deliverPrivateOffer(JOBS_SCOPE, { offerId, shopId: scope.shopId });
     },
+    "feedback-received": ({ feedbackId }, _job, { scope }) => alertLowRating(scope, feedbackId),
     "ai-cap-reached": ({ day }) => switchOffAiHelp(day),
     "account-recovery-approved": ({ recoveryId }, _job, { scope }) =>
       sendRecoveryApprovedNotices(scope, recoveryId),

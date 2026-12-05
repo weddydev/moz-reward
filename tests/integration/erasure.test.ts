@@ -23,6 +23,7 @@ import {
   erasureNotices,
   failedJobs,
   feedback,
+  feedbackReplies,
   ledgerEntries,
   memberNotes,
   memberships,
@@ -50,6 +51,7 @@ import { privateStorage } from "@/server/integrations/storage";
 import { dsarFileKey, runDsarExportJob, sendDsarReadyMail } from "@/server/jobs/dsar-export-job";
 import { runCustomerEraseJob, sendDeletionConfirmedMail } from "@/server/jobs/erasure-job";
 import { transaction, withScope } from "@/server/repos/_base";
+import { readOwnFeedback } from "@/server/repos/feedback";
 import { acceptInviteRow } from "@/server/repos/staff";
 import {
   ADMIN_CUSTOMER_MESSAGES,
@@ -200,15 +202,26 @@ async function everything() {
     .insert(privateOffers)
     .values({ offerId: privateOfferId, membershipId: member.id, shopId: shop.id });
   // P3-01: private feedback whose note names them; the note goes, the rating stays with the shop.
+  const feedbackId = newId();
   await db()
     .insert(feedback)
     .values({
+      id: feedbackId,
       shopId: shop.id,
       membershipId: member.id,
       stars: 2,
       chips: [{ id: "long-wait", label: "Long wait" }],
       note: `Long wait. Write to me at ${user.email}`,
       idempotencyKey: newId(),
+    });
+  // P3-03: the shop's reply names them too.
+  await db()
+    .insert(feedbackReplies)
+    .values({
+      feedbackId,
+      shopId: shop.id,
+      body: `We have written to ${user.email}`,
+      repliedBy: staffer.id,
     });
   await storeStubReceiptPdfs(shop.id);
 
@@ -559,6 +572,7 @@ describe("[P2-13] erasure: the one routine", () => {
       savedOffers: 1,
       privateOffers: 1,
       feedbackNotes: 1,
+      feedbackReplies: 1,
     });
     // A retry (the job ran twice) changes nothing and still cleans files.
     expect(await runCustomerEraseJob({ requestId: first }, owner)).toEqual({
@@ -618,6 +632,15 @@ describe("[P2-13] erasure: the one routine", () => {
         .from(feedback)
         .where(eq(feedback.membershipId, w.member.id)),
     ).toEqual([{ stars: 2, chips: [{ id: "long-wait", label: "Long wait" }], note: null }]);
+    // P3-03: the shop's reply stays as a reply, without its words.
+    expect(
+      await db()
+        .select({ body: feedbackReplies.body })
+        .from(feedbackReplies)
+        .where(eq(feedbackReplies.shopId, w.shop.id)),
+    ).toEqual([{ body: null }]);
+    const [own] = await readOwnFeedback(mintCustomerScope({ userId: w.user.id }), w.shop.id);
+    expect(own).toMatchObject({ note: null, reply: null });
 
     // The account and profile: anonymised in place.
     const [u] = await db().select().from(users).where(eq(users.id, w.user.id));

@@ -150,6 +150,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     offer_claims: "IS", // P3-06: the customer claims (definer guard); UPDATE (confirmed_at, confirmed_by) by column grant, beside a confirm
     private_offers: "S", // P3-06: the recipient reads their own; UPDATE (status, decided_at) by column grant; the worker sends
     feedback: "IS", // P3-01: the customer writes and reads their own; nobody changes or deletes it
+    feedback_replies: "I", // P3-03: the team replies once; SELECT by column grant (not who wrote it); nobody changes or deletes it
     private_offer_flags: "S", // P3-01: admin owner and moderator read; the worker writes
     private_offer_targets: "I", // P3-06: what the team asked to send; read by the worker only
     saved_offers: "ISD", // P3-05: the customer's own bookmarks (RLS); never updated

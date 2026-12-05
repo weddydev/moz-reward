@@ -148,6 +148,9 @@ const vtRunning = (page: Page): Promise<boolean> =>
       ),
   );
 
+/** The computed style holds the last frame drawn, which Linux WebKit can be seconds behind with (KI-10). */
+const DRAWN = { timeout: 15_000 };
+
 async function settled(page: Page): Promise<void> {
   await page.waitForFunction(
     () =>
@@ -422,9 +425,8 @@ test.describe("[P0-10] route transitions", () => {
       document.documentElement.setAttribute("data-reduce-motion", "true");
     });
     await expect.poll(async () => (await state()).play).toBe("finished");
-    const after = await state();
-    expect(after.transform).toBe("none");
-    expect(after.overflow, "the slide's clip is taken off again").toBe("");
+    await expect.poll(async () => (await state()).transform, DRAWN).toBe("none");
+    expect((await state()).overflow, "the slide's clip is taken off again").toBe("");
   });
 
   test("[P0-10] edge: a second slide started while the first still runs keeps the page from widening", async ({
@@ -507,12 +509,16 @@ test.describe("[P0-10] route transitions", () => {
     await settled(page);
     // The content replaced the loading state in place: still one enter, nothing left moving or clipped.
     expect(await contentAnimations(page)).toHaveLength(1);
-    expect(
-      await page.evaluate(() => {
-        const el = document.querySelector<HTMLElement>("[data-route-content]");
-        return el ? [getComputedStyle(el).transform, getComputedStyle(el).opacity] : [];
-      }),
-    ).toEqual(["none", "1"]);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const el = document.querySelector<HTMLElement>("[data-route-content]");
+            return el ? [getComputedStyle(el).transform, getComputedStyle(el).opacity] : [];
+          }),
+        DRAWN,
+      )
+      .toEqual(["none", "1"]);
     await page.getByRole("button", { name: "Tap me" }).click();
     await expect(page.getByTestId("tap-count")).toHaveText("1 tap");
   });
@@ -535,16 +541,20 @@ test.describe("[P0-10] route transitions", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await settled(page);
-    expect(
-      await page.evaluate(() => {
-        const el = document.querySelector<HTMLElement>("[data-route-content]");
-        return [
-          el ? getComputedStyle(el).transform : "",
-          el ? getComputedStyle(el).opacity : "",
-          document.body.style.overflowX,
-        ];
-      }),
-    ).toEqual(["none", "1", ""]);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const el = document.querySelector<HTMLElement>("[data-route-content]");
+            return [
+              el ? getComputedStyle(el).transform : "",
+              el ? getComputedStyle(el).opacity : "",
+              document.body.style.overflowX,
+            ];
+          }),
+        DRAWN,
+      )
+      .toEqual(["none", "1", ""]);
     await page.getByRole("button", { name: "Tap me" }).click();
     await expect(page.getByTestId("tap-count")).toHaveText("1 tap");
   });

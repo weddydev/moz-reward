@@ -55,6 +55,30 @@ export const feedback = pgTable(
   ],
 );
 
+/** The shop's one reply (P3-03). No app role changes or deletes it; erasing the customer empties `body`. */
+export const feedbackReplies = pgTable(
+  "feedback_replies",
+  {
+    feedbackId: uuid()
+      .primaryKey()
+      .references(() => feedback.id, { onDelete: "cascade" }),
+    shopId: uuid()
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    body: text(),
+    /** For the record only: the app can't read it (column grant). */
+    repliedBy: uuid().notNull(),
+    createdAt: tz().notNull().defaultNow(),
+  },
+  (t) => [
+    index("feedback_replies_shop_idx").on(t.shopId),
+    check(
+      "feedback_replies_body",
+      sql`${t.body} IS NULL OR char_length(${t.body}) BETWEEN 1 AND 500`,
+    ),
+  ],
+);
+
 /**
  * A private offer that reached a customer within 14 days of their feedback at that shop (COMPLIANCE §1). The offer
  * still sends; the moderation queue (P4-04) lists these. Written by the send job only.

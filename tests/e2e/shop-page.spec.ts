@@ -189,7 +189,15 @@ test("[P1-09] leave on day 1: the sheet explains the 30-day window, the shop lea
   await page.setViewportSize({ width: 390, height: 844 });
   const me = await signInAs("customer");
   const { shopId, shopCode } = await seedShop(page.request, me.userId);
+  // [P3-03] Their private feedback goes and comes back with the membership.
+  const sent = await page.request.post("/api/test/feedback", {
+    data: { shopId, userId: me.userId, stars: 2, note: "Long wait." },
+    headers: testApiHeaders(),
+  });
+  expect(sent.ok()).toBe(true);
+  const feedback = page.getByTestId("own-feedback");
   await page.goto(`/shops/${shopId}`);
+  await expect(feedback).toContainText("Long wait.");
 
   // "Stay a member" closes the sheet and changes nothing.
   await page.getByTestId("shop-leave").click();
@@ -224,6 +232,7 @@ test("[P1-09] leave on day 1: the sheet explains the 30-day window, the shop lea
   await expect(page.getByTestId("shop-vault")).toHaveCount(0);
   await expect(page.getByTestId("mini-vault")).toHaveCount(0);
   await expect(page.getByTestId("shop-settings")).toHaveCount(0);
+  await expect(feedback).toHaveCount(0);
   await shoot("shop-page-non-member-390");
 
   // Rejoin the same day from the landing page: the frozen gold is back, nothing extra was paid.
@@ -235,6 +244,7 @@ test("[P1-09] leave on day 1: the sheet explains the 30-day window, the shop lea
   await join.getByTestId("join-submit").click();
   await expect(page).toHaveURL(`/shops/${shopId}?welcome=1`);
   await expect(page.getByTestId("mini-vault")).toContainText("720 / 1,000");
+  await expect(feedback).toContainText("Long wait.");
 });
 
 test("[P1-09] leave from a stale second tab: the second leave lands on the Wallet too", async ({

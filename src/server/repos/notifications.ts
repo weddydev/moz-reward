@@ -168,6 +168,32 @@ export async function listOwnNotifications(
   );
 }
 
+const unreadFeedbackAlerts = (scope: CustomerScope, shopId: string) =>
+  ownedBy(
+    notifications.userId,
+    scope,
+    eq(notifications.shopId, shopId),
+    eq(notifications.type, "feedback_alert"),
+    isNull(notifications.readAt),
+  );
+
+/** The caller's own unread low-rating alerts from one shop: the badge on Feedback (P3-03). */
+export async function countFeedbackAlerts(scope: CustomerScope, shopId: string): Promise<number> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({ n: sql<number>`count(*)::int` })
+      .from(notifications)
+      .where(unreadFeedbackAlerts(scope, shopId)),
+  );
+  return row?.n ?? 0;
+}
+
+export async function markFeedbackAlertsRead(scope: CustomerScope, shopId: string): Promise<void> {
+  await withScope(scope, (q) =>
+    q.update(notifications).set({ readAt: new Date() }).where(unreadFeedbackAlerts(scope, shopId)),
+  );
+}
+
 /** Creates this month's and the next `months` monthly partitions if missing (worker only); returns how many. */
 export async function ensureNotificationPartitions(
   scope: SystemScope,

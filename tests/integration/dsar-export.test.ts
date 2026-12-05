@@ -21,6 +21,7 @@ import {
   auditLogs,
   dataRequests,
   feedback,
+  feedbackReplies,
   fraudFlags,
   memberNotes,
   notifications,
@@ -226,6 +227,14 @@ async function richCustomer() {
         idempotencyKey: newId(),
       },
     ]);
+  // P3-03: the shop's reply to it.
+  const [own] = await db()
+    .select({ id: feedback.id })
+    .from(feedback)
+    .where(eq(feedback.membershipId, member.id));
+  await db()
+    .insert(feedbackReplies)
+    .values({ feedbackId: own!.id, shopId: shop.id, body: "Sorry.", repliedBy: staffer.id });
   await db()
     .insert(privateOfferFlags)
     .values({ offerId: mine, membershipId: member.id, shopId: shop.id });
@@ -556,6 +565,8 @@ describe("[P2-13] the export job", () => {
         note: "Waited twenty minutes.",
         ai_help_used: true,
         sent_at: expect.any(String) as string,
+        shop_reply: "Sorry.",
+        replied_at: expect.any(String) as string,
       },
     ]);
     expect(data.notifications).toEqual(
