@@ -197,6 +197,10 @@ test.describe("[P0-09] overlays", () => {
     // Nine open/close rounds, each waiting for real transitions: ~24 s alone on Linux WebKit, where every
     // dialog's first frame is late (measured 12 Nov 2026), and past the default 30 s beside another worker.
     test.setTimeout(90_000);
+    // A close is checked on the transitions the panel holds when it turns "closing", not on its events (KI-327):
+    // with no frame drawn (Linux WebKit, KI-10) the Overlay's exit guard removes the dialog 750 ms past the exit's
+    // end, and a `transitionrun` still queued for the next frame then goes to a detached panel, never to the
+    // document's listener (CI 47566961125, iphone14: the reduced-motion panel's close listed nothing; lane A's KI-221 on main).
     type Rec = {
       __started: string[];
       __closing: string[];
@@ -215,27 +219,25 @@ test.describe("[P0-09] overlays", () => {
         w.__ended = false;
         if (w.__rec) return;
         w.__rec = true;
-        // The close is read from the animation model, not from events (KI-221): the moment a dialog turns
-        // `closing`, the panel's CSS transitions already exist, while `transitionstart` waits for a drawn frame
-        // that Linux WebKit may not give before the Overlay's guard timer (exit end + 750 ms) unmounts the panel.
+        // The Overlay's commit of "closing" sets the exit's styles and reads its transitions in a layout effect;
+        // this runs right after (a microtask), before any frame, so it sees every transition the close created.
         new MutationObserver((records) => {
           for (const r of records) {
             const dialog = r.target as HTMLElement;
             if (dialog.tagName !== "DIALOG" || dialog.dataset.state !== "closing") continue;
             const panel = dialog.querySelector(".overlay-panel");
-            const props = (panel?.getAnimations() ?? []).map(
-              (a) => (a as CSSTransition).transitionProperty,
+            const props = (panel?.getAnimations() ?? []).flatMap((a) =>
+              a instanceof CSSTransition ? [a.transitionProperty] : [],
             );
             w.__closing.push(...props);
             w.__log?.push(
-              `closing ${dialog.dataset.kind ?? "?"}: transitions [${props.join(", ")}] ` +
-                `at ${String(Math.round(performance.now()))}ms`,
+              `closing ${dialog.dataset.kind ?? "?"} holds [${props.join(", ")}] at ${String(Math.round(performance.now()))}ms`,
             );
           }
-        }).observe(document.body, {
+        }).observe(document.documentElement, {
+          subtree: true,
           attributes: true,
           attributeFilter: ["data-state"],
-          subtree: true,
         });
         const onPanel = (e: Event): boolean =>
           (e.target as Element).classList.contains("overlay-panel");
@@ -263,7 +265,7 @@ test.describe("[P0-09] overlays", () => {
       });
     const started = (): Promise<string[]> =>
       page.evaluate(() => (window as unknown as Rec).__started);
-    /** The panel's transitions the moment its dialog turned `closing` (frame-independent, KI-221). */
+    /** The panel's transitions the moment its dialog turned `closing` (frame-independent, KI-221, KI-327). */
     const closing = (): Promise<string[]> =>
       page.evaluate(() => (window as unknown as Rec).__closing);
     const events = (): Promise<string> =>
@@ -276,9 +278,8 @@ test.describe("[P0-09] overlays", () => {
     // Ended = an end/cancel event came AND no transition on the panel is still running (the early `transitionend`
     // of KI-326 comes while its transition still runs), so nothing of this round leaks into the next one's list.
     const settle = async (): Promise<void> => {
-      // 15 s, the KI-10 end-state limit (Linux WebKit can draw no frame for seconds after a load; a cold load held
-      // an open's transitionend past 5 s, spec-repeat 47742244049, KI-221): a panel that pops with no transition
-      // still fails here, naming the cause, not as a test timeout.
+      // 15 s, the KI-10 end-state limit (Linux WebKit can draw no frame for seconds after a load): a panel that
+      // pops with no transition still fails here, naming the cause, not as a test timeout.
       await page.waitForFunction(
         () =>
           (window as unknown as { __ended: boolean }).__ended &&
@@ -328,7 +329,7 @@ test.describe("[P0-09] overlays", () => {
       await record();
       await page.getByRole("button", { name: "Close" }).click();
       await expect(page.locator("dialog")).toHaveCount(0);
-      expect(await closing(), `${demo} closes with a fade\n${await events()}`).toEqual(["opacity"]);
+      expect(await closing(), `${demo} closes with a fade; ${await events()}`).toEqual(["opacity"]);
       await trigger(page, demo).click();
       // While entering: no transform anywhere on the panel, only an opacity fade.
       const enter = await panelOf(page).evaluate((el) => ({
