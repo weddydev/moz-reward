@@ -10,12 +10,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-05 18:35 IST, talha.syed (P3-13 started; checkpoint, human asked to stop)
-- **Now:** **P3-13 (Featured slots, admin) in progress** on `wip/P3-13`, pushed HEAD `f5b2ab8a` (early checkpoint push; CI 47522784554 queued). Done in it: pure rules `src/lib/featured-slots.ts` + 16 unit tests; migration 0091 (payment columns on the slot, admin owner/finance RLS + column grants, `featured_slots_guard`: max 3 at any instant + one slot per shop under advisory lock `featured_slots`, READ COMMITTED, active stored status, payment once, cancelled/ended frozen) + 0092 (validates the NOT VALID checks) + `drizzle/concurrent/0091_featured_slots_starts_at_idx.sql`; repo `src/server/repos/featured-slots.ts`; service `src/server/services/featured-slots.ts` (create idempotent by requestId, edit, cancel, payment once, page read via adminRead; C-142 effective status); audit catalogue `featured_slot.create/update/cancel/payment` (payment sensitive). `pnpm check` green.
-- **Next:** (1) P3-13 step A rest: actions `src/features/admin/featured/actions.ts` (owner/finance, rate limit closed, `afterCommit(bumpOffersFeed)`); `tests/integration/featured-slots.test.ts` (concurrent 4th booking → one wins, 1-minute overlap refused, touching allowed, cancel frees room, same-shop overlap, C-142 states incl. lapsed-by-date, running slot end only, payment once, guard on direct SQL, suspended mid-slot hidden C-138, DST); `tests/authz/featured.authz.test.ts`; `featured_slot.payment` into `tests/integration/audit-checklist.test.ts`; DECISIONS 5 Dec "P3-13" (payment on the slot not `payments`, no invoice, recorded once; one shop one slot at a time; 1 h–92 days, start ≤ 1 year ahead; cancelled kept) + MAP line. (2) Step B: admin page `/admin/featured` (replace PlaceholderPage; list + book form + move/cancel/payment dialogs, reuse `fromLondonFields`/`londonFields` and RenewalDialog fields), featured cards carry the slot window and the feed re-checks it at render (`inWindow`; visitor cache 60 s), Featured label on offer detail when the shop is in a running slot, E2E `tests/e2e/featured-slots.spec.ts` (schedule → feed labelled), screenshots 320/1440. (3) [P3-13] FOLLOWUPS lines (194–202): judge which to fix. (4) gate:task, land. Also still open from P3-02b: after the deploy of `b089234c`, staging smoke (frozen) then tell the human H-65 is ready. KI-48 perf-job root cause (one-hour time-box).
-- **Half-done:** P3-13 step A (no actions/tests beyond unit yet); nothing uncommitted.
-- **Not yet tested:** integration of the 0091 guard and the service (none written yet); CI 47522784554 on `f5b2ab8a` (queued); main CI 47520418408 for `ec535538` (running) and the deploy; staging review help (H-65) — NOT VERIFIED.
-- **Watch:** lane B's `wip/P2-C-close` adds migrations 0090–0094 and renumbers after main; P3-13's 0091/0092 will clash with whichever lands second (`pnpm parallel:migrations` after the rebase, KI-144). Confirmed flakes from CI 47517692803 in FOLLOWUPS. `wip/P3-02b` can go once main CI is green; `wip/dbg-P3-02b` in H-61.
+- **Last updated:** 2026-12-05 20:55 IST, talha.syed (P3-13 closed and landed; autopilot)
+- **Now:** **P3-13 closed** (Featured slots, admin): merge `234daf71` on main, CI 47532849609 green on `fc773340`; `gate:task` passed on `fc773340`. C-142 and C-202 met and removed.
+- **Next:** (1) P3-10 Suggestions inbox (birthdays, win-back; depends on P3-06, on main): `pnpm parallel claim P3-10`, read its section in `docs/phases/P3.md`. (2) Main CI on the `234daf71` merge: green, or `pnpm parallel main red`. (3) Delete `wip/P3-13` (remote + local) once main's CI for the merge is green. (4) Still open from P3-02b: after the deploy of `b089234c`, staging smoke (frozen) then tell the human H-65 is ready. KI-48 perf-job root cause (one-hour time-box).
+- **Half-done:** nothing; nothing uncommitted.
+- **Not yet tested:** main CI for merge `234daf71` (running); staging review help (H-65) — NOT VERIFIED.
+- **Watch:** lane B's `wip/P2-C-close` adds migrations 0091–0095 and edits `ReasonDialog.tsx` (P3-13 added a `max` prop): lane B lands second, so it rebases, takes main's drizzle/meta and runs `pnpm parallel:migrations` (KI-144). Local services: run `pnpm services:up` from this checkout, not a removed worktree (KI-213). Confirmed flakes from CI 47517692803 in FOLLOWUPS. `wip/P3-02b` can go once main CI is green; `wip/dbg-P3-02b` in H-61.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-05 10:09 UTC, Syedbadeshah76 (autopilot run end; P2-C close in progress)
@@ -45,7 +45,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Lane A: P3-01 (P3-B closed 4 Dec).
+1. Lane A: P3-10 (P3-13 closed 5 Dec).
 2. Lane B: P2-C close (P2-15 landed 5 Dec).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
@@ -64,8 +64,6 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-131 | P2-05 C2 (was C-127, duplicate ID, renumbered 2 Dec) | P3-12 | The Monday weekly owner email goes only to shops with `shops.weekly_email = true` (Settings toggle, PRODUCT §10 opt-out) | integration: toggle off → no email queued |
 | C-140 | P2-10 | P3-07 | Marketing push refused when restricted, suspended or closed (`push-marketing`); transactional push always allowed | integration |
 | C-141 | P2-10 | P3-08 | Announcements refused when restricted, suspended or closed (`announcement`); a closed shop gets only the system's closure notice | integration |
-| C-142 | P2-10 | P3-13 | Admin Featured slots refuse a restricted, suspended or closed shop (`featured`) | integration |
-| C-202 | P3-05 | P3-13 | `featured_slots` admin writes, max-3 lock, payment columns | integration |
 | C-301 | P2-13 security review MEDIUM 1 (offers half) | P3-C close | `offers_guard` sets `ended_at := now()` on live→ended and freezes `ended_at`/`removed_at` afterwards; narrow moz_worker's UPDATE on `offers` to the columns its jobs need (a backdated `ended_at` lets the retention purge delete claims, codes and private offers early) | integration: backdated `ended_at` refused |
 | C-206 | P3-03 | P3-07 | The customer's `feedback_reply` notice opens `/shops/<shopId>#feedback-<feedbackId>` (the reply in view), with the customer notice inbox | E2E |
 

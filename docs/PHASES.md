@@ -191,7 +191,7 @@ Details: [`docs/phases/P3.md`](phases/P3.md)
 - [ ] P3-10 · Suggestions inbox: birthdays and win-back
 - [ ] P3-11 · Refer a friend
 - [ ] P3-12 · Share cards, monthly recap, weekly owner email
-- [ ] P3-13 · Featured slots (admin)
+- [x] P3-13 · Featured slots (admin)
 - [ ] P3-14 · Phase hardening
 - [ ] P3-D closed with `/subphase-complete`
 - [ ] P3 closed with `/phase-complete`

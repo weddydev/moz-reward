@@ -4,6 +4,10 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## Local gate and containers
 
+**KI-213 · Local `test:int` red in unrelated suites: `backup-pitr` "nothing is left behind" (expected 1, got 0), mails `smtp: EDNS`, MinIO unhealthy** — 5 Dec (P3-13 gate, lane A).
+- Causes (three, all local): (1) `services:up` had last been run from a worktree since removed (`../moz-P3-02b`), so MinIO's `/moz-storage` bind mount pointed at a missing folder: no lifecycle file, container unhealthy. (2) A leftover `moz-backup-pitr-*` work dir / `moz-pitr-src-*` container from an earlier killed run: `withRun` clears leftovers first, so the test's `workDirs()` count before (1) and after (0) differ. (3) A short DNS stall on the laptop: Nodemailer resolves even `localhost` through DNS → `smtp: EDNS` in every mail test, and `docker build` timed out on registry-1.docker.io in the same minutes.
+- Fix: `docker rm -f` the `moz-pitr-src-*` leftover, `pnpm services:up` from the main checkout (recreates containers whose mounts point at a removed worktree), re-run once DNS answers. The test should assert "no new dir" rather than an equal count (FOLLOWUPS, P3-14).
+
 **KI-210 · `gate:task` runs another task's E2E (`task P2-16 — from next unticked task in PHASES.md`) on a lettered task's branch (`wip/P3-02b`)** — 5 Dec (lane A, P3-02b). Cause: the task-ID patterns in `scripts/gate-task.ts` (arguments, commit messages, `wip/` branch, PHASES) took `Pn-nn` only, so `P3-02b` matched nowhere and the gate fell back to the first unticked PHASES line; the pre-push hook resolves IDs the same way. Fix: every pattern takes an optional lowercase letter (`P3-02b`); test in `scripts/gate.test.ts`. Check the gate's first line names the task you mean.
 
 **KI-207 · `No email to … arrived in Mailpit within 10000ms` in one or two integration tests, with no email code changed** — 5 Dec (CI 47447966222 on ef9fc88f: `magic-link.test.ts` and `staff.test.ts`).

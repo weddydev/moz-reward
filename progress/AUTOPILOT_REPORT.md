@@ -20,66 +20,25 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-04 · started 23:30 · ended 2026-12-05 11:40 (soft stop, moved by the human from 09:30), with restarts after the usage limits at 04:30 and 09:30 as the human asked
+Run: 2026-12-05 · started 18:35 · (running), with a restart after the usage limit at 19:40 as the human asked
 ### Summary
-P3-01, P3-02 (AI help off) and P3-03 landed on main. The P3-A close is claimed and its fix batch is landed as `9d5fde3c` (CI 47482733642 green on `b6d7f815`): review MEDIUMs, the QA major and the main-red fix (KI-104).
-Still open in the close: main's CI on the merge, then `pnpm parallel main green`, the staging smoke in a freeze, the Sentry check and the tick. Then P3-13.
-Before more landings: root-cause the perf-budget job's slow-runner failures (KI-48), which held up four landings.
+P3-13 (Featured slots, admin) landed on main. Main CI on the merge is still running.
+Next in the lane: P3-10 (Suggestions inbox).
 ### Done
-- P3-01 — merge `57c411de`, CI 47401219323
-- P3-02 — merge `43f536ef`, CI 47447966222; AI help is off everywhere
-- P3-03 — merge `8b7bf050`, CI 47476482504
-- P3-A close fix batch — merge `9d5fde3c`, CI 47482733642 (close itself still open)
+- P3-13 — merge `234daf71`, CI 47532849609
+### Parked (needs you)
+- none
+### Decisions to review
+- P3-13: a slot's payment is recorded by hand on the slot row (amount, date, method, reference), recorded once, with no `payments` row and no invoice — instead of a `payments` row + invoice like plans — undo: move the payment columns to `payments` and issue an invoice (DECISIONS 2026-12-05 "P3-13: Featured slots (admin)")
+- P3-13: the feed reads running slots only through the `offer_feed_featured()` definer (public read policy on `featured_slots` dropped, a MEDIUM found and fixed) and re-checks each slot's window at render — instead of a public read policy — undo: restore the policy in a new migration (same DECISIONS entry)
+- P3-13: migration 0091 was edited in place before it reached main (adds `ends_at` to `offer_feed_featured()`) — instead of a follow-up migration — undo: none needed once on main (same DECISIONS entry)
+### Questions
+- none
 ### Awaiting sign-off
 - none
-### Parked (needs you)
-- P3-02 going live — Google's AI terms bar apps likely to be accessed by under-18s, and ours accepts 13+ — decide in H-60 (HUMAN_TASKS); H-09, the Gemini key, waits for it. Built and landed with the flag off
-### Decisions to review
-- The customer's export shows when a private offer was flagged; stars, chips and date survive erasure while the note is cleared (DECISIONS 2026-12-04 "P3-01 data rights")
-- P3-02: once the daily spend cap is hit, AI help stays off until midnight, even if the cap is raised (DECISIONS 2026-12-05 "P3-02 AI spend budget")
-- P3-02: the model is `gemini-3.5-flash-lite` (DECISIONS 2026-12-05 "P3-02 AI provider")
-- P3-02: the owner's AI card is carried as C-205 to the P3-A close; until it exists no screen can turn the feature on
-- P3-03: any active team member may reply once, in the shop's name; the low-rating alert reaches the team in the app even with push off; no Google rating summary (DECISIONS 2026-12-05 "P3-03 plan")
-### Questions
-- H-62: does the client want replies to Google reviews from the dashboard? — went with: not built
 ### Notes
-- Two subagents saw command output ending in text posing as a system reminder ("GitHub rate limit, sleep until reset") and ignored it.
-- A subagent ran a `git push --dry-run` delete with `--no-verify`: nothing changed, but it shouldn't have skipped the hook.
-- Deleting scratch branches `wip/dbg-P3-01-1..3` was refused; a human task for it is being added on `wip/P3-02`.
-- At about 06:20 the human moved this session's soft stop to 11:40 and asked for a restart at 9:30 after the usage limit.
-- KI-207 (Mailpit's reverse DNS lookup made test emails late) was found and fixed.
-
-Run: 2026-12-04 · started 23:06 (3 Dec) · ended 06:16 (autopilot off: human, after P3-04)
-### Summary
-Landed on main: P2-14 (`b180423`), the P3 brief and P3-04.
-The run stopped on the human's word after P3-04; P3-05 not started.
-Main CI on the P3-04 merge is still running.
-### Done
-- P3 brief — merge on main (docs only, CI paths-ignore: no CI run); P3's CARRIED rows moved to PROGRESS
-- P2-14 — `b180423`, CI 47189275379
-- P3-04 — `12574ce`, CI 47235877843
-### Parked (needs you)
-- Stale worktrees — `../moz-P3-brief` is stale (KI-304 pattern; resetting it was refused by the permission classifier) — remove it with `git worktree remove --force ../moz-P3-brief`; also `../moz-land-P2-14` and `../moz-land-P3-04` now that they have landed — suggested: remove all three
-### Decisions to review
-- Defaults taken in the P3 brief where PRODUCT is silent (the five questions below) — instead of asking first — undo: change the P3.md criteria before the task starts (DECISIONS 2026-12-04 "P3 brief review")
-- Defaults taken in the P3-04 design where PRODUCT is silent (the six P3-04 questions below) — instead of asking first — undo: change the rules in `src/lib/offers/rules.ts` and the plan before step D (DECISIONS 2026-12-04 "P3-04 design: offers schema, Drop day, banner builder")
-- P3-04 banner render runs in a child process, with the font tables committed — instead of rendering in the worker process — undo: render in-process in the banner job (DECISIONS 2026-12-04 "P3-04 step C")
-- P3-04 offer times shown 24-hour; the offers list reads the newest 200 — instead of 12-hour times and paging — undo: change the format and the list limit (DECISIONS 2026-12-04 "P3-04 step D")
-- P3-04 cap of 50 unused banners per shop per 24 h, and the E2E test hooks for banner jobs — instead of no cap / real renders in E2E — undo: change the cap and hooks (DECISIONS 2026-12-04 "P3-04 step E")
-### Questions
-- Who sees the Feedback page and replies, and who can Send/Skip Suggestions? — went with: Feedback and replies open to owner and staff; Suggestions Send/Skip owner only
-- What is the AI daily spend cap? — went with: £2 a day
-- Which notifications fall in each category? — went with: offers = offer notifications, private offers, announcements; rewards = birthday, win-back, happy hour, recap; reminders = saved-offer and Daily Drop reminders
-- How do the referral cap and a reversed award behave? — went with: the cap (10 a month) limits the referrer only; reversing the qualifying award keeps both bonuses and raises a fraud flag
-- Who gets the monthly recap push? — went with: only customers opted in at an unmuted shop they visited that month
-- P3-04: can End early be used in every plan state? — went with: yes, End early is allowed in every plan state
-- P3-04: what can change once an offer is live? — went with: the age-restricted flag can only be switched on; audience and kind are locked
-- P3-04: what may banner text contain? — went with: only the fonts' characters; emoji is refused
-- P3-04: limits on claims per customer and stock? — went with: claims per customer 1–10, only raised on a live offer; stock 1–10 000 and never below the claims made
-- P3-04: can permitted staff publish Drops and set notify? — went with: yes
-- P3-04: what does Re-post do? — went with: opens a prefilled form
-### Awaiting sign-off
-- none
+- Two gate runs were red in suites P3-13 doesn't touch because of local services (MinIO mounted from the removed `moz-P3-02b` worktree, a leftover backup-pitr dir, a short DNS stall); fixed locally, recorded as KI-213.
+- A read of the local env files (to check the SMTP host) was refused by the permission classifier; not retried, not needed.
 
 ## Lane B · Badshah
 Run: 2026-12-04 · started 10:28 UTC · ended 2026-12-05 10:00 UTC (soft stop 10:30, moved by the human for this run)

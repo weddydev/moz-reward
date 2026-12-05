@@ -1874,3 +1874,9 @@ Left off: step D UI (plan §4).
 - Claimed P3-13 (`58f60cfb`); `wip/P3-13` pushed at `f5b2ab8a`: rules + 16 unit tests, migrations 0091/0092 + concurrent index, repo, service, audit entries. `pnpm check` green (unit 3482).
 - Autopilot was switched on for this session and then stopped by the human (restart jobs and caffeinate stopped; no steps ran in it). Human asked to stop and continue in a new session.
 - Not yet: actions, integration/authz tests, UI, feed render check, E2E. CI 47522784554 queued.
+
+## 2026-12-05 (20:55 IST) — lane A — P3-13 closed
+- Merged as `234daf71`. CI 47532849609 green on `fc773340` (CI 47531717579 on `a7d6aa7b` red on iphone14 only: the phone card says "Payment not recorded", the spec expected "Not recorded"; assertion made case-insensitive).
+- `gate:task` on `fc773340`: PASS (unit 3490, int 5256/0, release-check, build, sast, E2E P3-13 3/3 Linux Chromium; no @perf specs). Two earlier runs red in unrelated suites from local services (MinIO mounted from a removed worktree, a leftover pitr dir, a DNS stall → `smtp: EDNS`): KI-213.
+- Criteria walk: concurrency (two admins, 4th slot → one wins), 1-minute overlap refused, touching ends allowed, C-142 plan states, C-202 admin writes + max-3 guard + payment columns, authz matrix (support, moderator, shop roles FORBIDDEN), audit of create/edit/cancel/payment, suspended mid-slot hidden (C-138), DST, cancel frees room: all in `tests/integration/featured-slots.test.ts`, `tests/authz/featured.authz.test.ts`, `tests/integration/offers-feed.test.ts`, E2E `tests/e2e/featured-slots.spec.ts`.
+- Screens inspected: /admin/featured 320 + 1440 (+ booking dialog 1440). C-142 and C-202 removed.
