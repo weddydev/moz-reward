@@ -170,7 +170,7 @@ Details: [`docs/phases/P3.md`](phases/P3.md)
 - [x] P3-02 · AI review help
 - [ ] P3-02b · Review help: built-in draft writer, switched on (H-60, H-63, human 5 Dec 2026)
 - [x] P3-03 · Feedback inbox, replies, low-rating alerts, Google summary
-- [ ] P3-A closed with `/subphase-complete`
+- [x] P3-A closed with `/subphase-complete`
 
 **P3-B · Offers**
 
