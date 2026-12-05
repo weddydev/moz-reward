@@ -1,6 +1,6 @@
 {
-  "id": "596dcfc1-c2ea-409f-a578-dd1863961d21",
-  "prevId": "7718d4cf-51b2-4d3d-83a2-6cbeaf95e393",
+  "id": "e941abb2-4d5a-4e6e-a765-05c29adbbd68",
+  "prevId": "2f13a075-88db-46f7-84b8-e30fdea19362",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -9088,6 +9088,42 @@
           "primaryKey": false,
           "notNull": false
         },
+        "request_id": {
+          "name": "request_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount_pence": {
+          "name": "amount_pence",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_method": {
+          "name": "payment_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_reference": {
+          "name": "payment_reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paid_on": {
+          "name": "paid_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_recorded_at": {
+          "name": "payment_recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -9109,6 +9145,21 @@
           "columns": [
             {
               "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "featured_slots_starts_at_idx": {
+          "name": "featured_slots_starts_at_idx",
+          "columns": [
+            {
+              "expression": "starts_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -9152,12 +9203,36 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "featured_slots_request_id_key": {
+          "name": "featured_slots_request_id_key",
+          "columns": [
+            "request_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "featured_slots_window": {
           "name": "featured_slots_window",
           "value": "\"featured_slots\".\"ends_at\" > \"featured_slots\".\"starts_at\""
+        },
+        "featured_slots_payment_all": {
+          "name": "featured_slots_payment_all",
+          "value": "(\"featured_slots\".\"amount_pence\" IS NULL) = (\"featured_slots\".\"paid_on\" IS NULL) AND (\"featured_slots\".\"amount_pence\" IS NULL) = (\"featured_slots\".\"payment_method\" IS NULL) AND (\"featured_slots\".\"amount_pence\" IS NULL) = (\"featured_slots\".\"payment_recorded_at\" IS NULL) AND (\"featured_slots\".\"payment_reference\" IS NULL OR \"featured_slots\".\"amount_pence\" IS NOT NULL)"
+        },
+        "featured_slots_amount": {
+          "name": "featured_slots_amount",
+          "value": "\"featured_slots\".\"amount_pence\" BETWEEN 1 AND 10000000"
+        },
+        "featured_slots_method": {
+          "name": "featured_slots_method",
+          "value": "\"featured_slots\".\"payment_method\" IN ('bank_transfer', 'card', 'cash', 'other')"
+        },
+        "featured_slots_reference_length": {
+          "name": "featured_slots_reference_length",
+          "value": "\"featured_slots\".\"payment_reference\" IS NULL OR char_length(\"featured_slots\".\"payment_reference\") BETWEEN 1 AND 80"
         }
       },
       "isRLSEnabled": false
