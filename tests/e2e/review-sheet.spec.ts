@@ -137,9 +137,10 @@ test("[P3-01] [J5] from a receipt, clipboard refused: copy field and link; Esc c
   await expect(sheet).toBeHidden();
 });
 
-for (const [from, to] of [
-  ["1 star", "2 stars"],
-  ["4 stars", "5 stars"],
+// The stars are one Tab stop ("1 star" before a rating); each arrow press moves the rating by one.
+for (const [presses, to] of [
+  [1, "2 stars"],
+  [4, "5 stars"],
 ] as const) {
   test(`[P3-01] [J5] keyboard, ${to}: after a send focus stays in the sheet and Tab cycles inside`, async ({
     page,
@@ -154,8 +155,10 @@ for (const [from, to] of [
     await page.keyboard.press("Enter");
     const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
     await expect(sheet).toBeVisible({ timeout: SERVER_MS });
-    await sheet.getByRole("radio", { name: from }).focus();
-    await page.keyboard.press("ArrowRight");
+    const firstStar = sheet.getByRole("radio", { name: "1 star" });
+    await expect(firstStar).toBeEnabled(); // hydrated
+    await firstStar.focus();
+    for (let i = 0; i < presses; i++) await page.keyboard.press("ArrowRight");
     await expect(sheet.getByRole("radio", { name: to })).toBeChecked();
     const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
     await toShop.focus();
