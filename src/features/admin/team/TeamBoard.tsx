@@ -12,6 +12,7 @@ import { Select } from "@/components/ui/Select";
 import { type Column, Table } from "@/components/ui/Table";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { networkErrorMessage } from "@/features/auth/network";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { ADMIN_TEAM_ROLES, type AdminTeamRole } from "@/lib/admin-team";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
@@ -93,9 +94,14 @@ export function TeamBoard({
   const nameOf = (c: TeamChange): string =>
     "userId" in c ? (members.find((m) => m.userId === c.userId)?.name ?? "") : "";
 
-  /** Sends one change; the problem to show, or null (saved, or waiting for its step-up). */
+  /** Sends one change; the problem to show, or null (saved, or waiting for its step-up). Offline is a problem too. */
   async function run(c: TeamChange): Promise<string | null> {
-    const res = await send(c);
+    let res: Outcome;
+    try {
+      res = await send(c);
+    } catch {
+      return networkErrorMessage();
+    }
     if (res.ok) {
       setPending(null);
       setDialog(null);

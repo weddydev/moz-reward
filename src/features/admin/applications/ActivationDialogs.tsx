@@ -9,6 +9,7 @@ import { TextArea, TextField } from "@/components/ui/TextField";
 import { networkErrorMessage } from "@/features/auth/network";
 import { REJECTION_REASON } from "@/lib/billing";
 import { rejectApplicationAction, stepUpForActivationAction } from "./actions";
+import { STEP_UP_CODE_HINT } from "../StepUpDialog";
 
 /** Six digits from an authenticator app, as typed. */
 const digits = (v: string): string => v.replace(/\D/g, "").slice(0, 6);
@@ -103,7 +104,8 @@ export function StepUpDialog({
         >
           <TextField
             ref={field}
-            label="Code from your authenticator app"
+            label="Authenticator code"
+            hint={STEP_UP_CODE_HINT}
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}

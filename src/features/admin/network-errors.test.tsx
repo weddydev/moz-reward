@@ -5,12 +5,72 @@ import * as applications from "./applications/actions";
 import { ApplicationNotes } from "./applications/ApplicationNotes";
 import { ApplicationReview } from "./applications/ApplicationReview";
 import { ResendOwnerInvite } from "./applications/ResendOwnerInvite";
+import * as audit from "./audit/actions";
+import { AuditExport } from "./audit/AuditExport";
+import * as content from "./content/actions";
+import { AwardCapCard } from "./content/AwardCapCard";
+import * as customers from "./customers/actions";
+import { CustomerBlockActions } from "./customers/CustomerBlockActions";
+import { CustomerDataActions } from "./customers/CustomerDataActions";
+import { CustomerRecoveryActions } from "./customers/CustomerRecoveryActions";
+import { CustomersLookup } from "./customers/CustomersLookup";
+import { OpenRecovery } from "./customers/OpenRecovery";
+import * as offers from "./offers/actions";
+import { RemoveOffer } from "./offers/RemoveOffer";
 import * as plans from "./plans/actions";
+import * as creditNotes from "./plans/credit-note-actions";
+import { CreditNoteButton } from "./plans/CreditNotes";
 import { InvoiceSettingsCard } from "./plans/InvoiceSettingsCard";
+import * as shops from "./shops/actions";
+import { ShopActions } from "./shops/ShopActions";
+import * as viewAs from "./shops/view-as-actions";
+import * as team from "./team/actions";
+import { TeamBoard } from "./team/TeamBoard";
 
 const toastMock = vi.hoisted(() => vi.fn());
 vi.mock("@/components/ui/Toast", () => ({ toast: toastMock }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
+}));
+vi.mock("./audit/actions", () => ({ stepUpForAuditExportAction: vi.fn() }));
+vi.mock("./content/actions", () => ({
+  setAwardCapAction: vi.fn(),
+  stepUpForAwardCapAction: vi.fn(),
+}));
+vi.mock("./customers/actions", () => ({
+  blockCustomerAction: vi.fn(),
+  unblockCustomerAction: vi.fn(),
+  openDataRequestAction: vi.fn(),
+  eraseCustomerAction: vi.fn(),
+  stepUpForEraseAction: vi.fn(),
+  approveRecoveryAction: vi.fn(),
+  cancelRecoveryAction: vi.fn(),
+  stepUpForRecoveryAction: vi.fn(),
+  searchCustomersAction: vi.fn(),
+  findRecoveryShopsAction: vi.fn(),
+  openRecoveryAction: vi.fn(),
+}));
+vi.mock("./offers/actions", () => ({ removeOfferAction: vi.fn() }));
+vi.mock("./plans/credit-note-actions", () => ({
+  issueCreditNoteAction: vi.fn(),
+  stepUpForCreditNoteAction: vi.fn(),
+}));
+vi.mock("./shops/actions", () => ({
+  closeShopAction: vi.fn(),
+  restoreShopAction: vi.fn(),
+  stepUpForShopCloseAction: vi.fn(),
+  suspendShopAction: vi.fn(),
+}));
+vi.mock("./shops/view-as-actions", () => ({ startViewAsAction: vi.fn() }));
+vi.mock("./team/actions", () => ({
+  changeAdminRoleAction: vi.fn(),
+  inviteAdminAction: vi.fn(),
+  removeAdminAction: vi.fn(),
+  resendAdminInviteAction: vi.fn(),
+  resetAdminSecondFactorAction: vi.fn(),
+  revokeAdminInviteAction: vi.fn(),
+  stepUpForAdminTeamAction: vi.fn(),
+}));
 vi.mock("./plans/actions", () => ({ saveInvoiceSettingsAction: vi.fn() }));
 vi.mock("./applications/actions", () => ({
   addApplicationNoteAction: vi.fn(),
@@ -63,12 +123,27 @@ beforeEach(() => {
   vi.mocked(applications.stepUpForActivationAction).mockImplementation(lost);
   vi.mocked(applications.resendOwnerInviteAction).mockImplementation(lost);
   vi.mocked(plans.saveInvoiceSettingsAction).mockImplementation(lost);
+  for (const mod of [audit, content, customers, offers, creditNotes, shops, viewAs, team]) {
+    for (const fn of Object.values(mod))
+      vi.mocked(fn as () => Promise<unknown>).mockImplementation(lost);
+  }
+  unhandled = [];
+  process.on("unhandledRejection", onUnhandled);
 });
 
-afterEach(() => {
+let unhandled: unknown[] = [];
+const onUnhandled = (reason: unknown): void => {
+  unhandled.push(reason);
+};
+
+afterEach(async () => {
   cleanup();
   vi.clearAllMocks();
   vi.restoreAllMocks();
+  // Give a stray rejection a turn to surface before checking none did (QA: "Failed to fetch" as a page error).
+  await new Promise((r) => setTimeout(r, 0));
+  process.off("unhandledRejection", onUnhandled);
+  expect(unhandled).toEqual([]);
 });
 
 /**
@@ -136,5 +211,256 @@ describe("[P2-09] admin forms say so when the server can't be reached (CR-M1)", 
     fireEvent.click(screen.getByTestId("reject-confirm"));
     expect(await screen.findByText(UNREACHABLE)).toBeInTheDocument();
     expect(screen.getByTestId("reject-reason")).toHaveValue(reason);
+  });
+});
+
+const offline = (): void => {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+};
+const REASON = "Repeated abuse reported by the shop.";
+const typeInto = (testId: string, value: string): void => {
+  fireEvent.change(screen.getByTestId(testId), { target: { value } });
+};
+const stepUp = async (prefix: string): Promise<void> => {
+  fireEvent.change(await screen.findByTestId(`${prefix}-code`), { target: { value: "123456" } });
+  fireEvent.click(screen.getByTestId(`${prefix}-confirm`));
+};
+
+/**
+ * P2-C close QA (HIGH): offline, every admin server-action call in the P2-12..P2-15 screens said nothing and raised an
+ * unhandled "Failed to fetch". Each now shows the offline message where its form shows errors, no rejection escapes,
+ * and the button is usable again.
+ */
+describe("[P2-12] admin actions say so when offline (P2-C close QA)", () => {
+  it("[P2-12] Team: inviting an admin offline shows the message in the invite dialog", async () => {
+    offline();
+    render(<TeamBoard members={[]} invites={[]} />);
+    fireEvent.click(screen.getByTestId("team-invite-open"));
+    typeInto("team-invite-email", "new.admin@example.co.uk");
+    fireEvent.click(screen.getByTestId("team-invite-confirm"));
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
+    expect(screen.getByTestId("team-invite-confirm")).toBeEnabled();
+  });
+
+  it("[P2-12] Shops: suspending offline keeps the reason and shows the message", async () => {
+    offline();
+    render(
+      <ShopActions
+        shopId="s1"
+        shopName="Brew & Bloom"
+        shopCode="ABC123"
+        canViewAs
+        canSuspend
+        canRestore={false}
+        canClose={false}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("shop-suspend"));
+    typeInto("suspend-reason", REASON);
+    fireEvent.click(screen.getByTestId("suspend-confirm"));
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
+    expect(screen.getByTestId("suspend-reason")).toHaveValue(REASON);
+    expect(screen.getByTestId("suspend-confirm")).toBeEnabled();
+  });
+
+  it("[P2-12] Shops: View as offline says so and the button works again", async () => {
+    offline();
+    render(
+      <ShopActions
+        shopId="s1"
+        shopName="Brew & Bloom"
+        shopCode="ABC123"
+        canViewAs
+        canSuspend={false}
+        canRestore={false}
+        canClose={false}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("view-as-start"));
+    await waitFor(() => {
+      expect(toastMock).toHaveBeenCalledWith(OFFLINE, "error");
+    });
+    expect(screen.getByTestId("view-as-start")).toBeEnabled();
+  });
+
+  it("[P2-12] Plans: issuing a credit note offline shows the message on the form", async () => {
+    offline();
+    render(
+      <CreditNoteButton
+        invoice={{ id: "i1", number: "INV-2026-00001", shop: "Brew", amount: "£19.00" }}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("credit-note-open"));
+    typeInto("credit-note-amount", "19.00");
+    typeInto("credit-note-reason", "Wrong amount charged");
+    fireEvent.click(screen.getByTestId("credit-note-confirm"));
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
+    expect(screen.getByTestId("credit-note-confirm")).toBeEnabled();
+  });
+
+  it("[P2-12] Plans: the credit note step-up offline shows the message in the code dialog", async () => {
+    offline();
+    vi.mocked(creditNotes.issueCreditNoteAction).mockResolvedValue({
+      ok: false,
+      error: { code: "MFA_REQUIRED", message: "Confirm it's you." },
+    });
+    render(
+      <CreditNoteButton
+        invoice={{ id: "i1", number: "INV-2026-00001", shop: "Brew", amount: "£19.00" }}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("credit-note-open"));
+    typeInto("credit-note-amount", "19.00");
+    typeInto("credit-note-reason", "Wrong amount charged");
+    fireEvent.click(screen.getByTestId("credit-note-confirm"));
+    await stepUp("credit-note-step-up");
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
+  });
+
+  it("[P2-13] Customers: a search offline says so and Search works again", async () => {
+    offline();
+    render(<CustomersLookup />);
+    typeInto("customers-search", "Jane");
+    fireEvent.click(screen.getByTestId("customers-apply"));
+    await waitFor(() => {
+      expect(toastMock).toHaveBeenCalledWith(OFFLINE, "error");
+    });
+    expect(screen.getByTestId("customers-apply")).toBeEnabled();
+  });
+
+  it("[P2-13] Customers: blocking offline keeps the reason and shows the message", async () => {
+    offline();
+    render(<CustomerBlockActions userId="u1" name="Jane" blocked={false} />);
+    fireEvent.click(screen.getByTestId("customer-block"));
+    typeInto("block-reason", REASON);
+    fireEvent.click(screen.getByTestId("block-confirm"));
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
+    expect(screen.getByTestId("block-confirm")).toBeEnabled();
+  });
+
+  it("[P2-13] Customers: a data export request offline shows the message in its dialog", async () => {
+    offline();
+    render(
+      <CustomerDataActions
+        userId="u1"
+        name="Jane"
+        confirmWith={{ kind: "member", value: "ABC123" }}
+        exportOpen={false}
+        deletionOpen={false}
+        canErase={false}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("customer-export"));
+    fireEvent.click(await screen.findByTestId("export-confirm"));
+    expect(await screen.findByTestId("export-error")).toHaveTextContent(OFFLINE);
+    expect(screen.getByTestId("export-confirm")).toBeEnabled();
+  });
+
+  it("[P2-13] Customers: cancelling a recovery offline shows the message in its dialog", async () => {
+    offline();
+    render(
+      <CustomerRecoveryActions
+        recoveryId="r1"
+        status="open"
+        approvable={false}
+        approveNote={null}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("recovery-cancel"));
+    const dialogs = await screen.findAllByTestId("recovery-cancel-confirm");
+    fireEvent.click(dialogs[0] as HTMLElement);
+    expect(await screen.findByTestId("recovery-cancel-error")).toHaveTextContent(OFFLINE);
+  });
+
+  it("[P2-13] Customers: opening a recovery offline shows the message on the form", async () => {
+    offline();
+    vi.mocked(customers.findRecoveryShopsAction).mockResolvedValue({
+      ok: true,
+      data: [{ id: "s1", name: "Brew & Bloom", code: "ABC123" }] as never,
+    });
+    render(<OpenRecovery />);
+    fireEvent.click(screen.getByTestId("recovery-open"));
+    typeInto("recovery-member-id", "ABC123");
+    typeInto("recovery-phone", "07700900123");
+    typeInto("recovery-shop-search", "Brew");
+    fireEvent.click(screen.getByTestId("recovery-shop-find"));
+    typeInto("recovery-new-email", "jane.new@example.co.uk");
+    await waitFor(() => {
+      expect(customers.findRecoveryShopsAction).toHaveBeenCalled();
+    });
+    fireEvent.click(screen.getByTestId("recovery-open-submit"));
+    expect(await screen.findByTestId("recovery-open-error")).toHaveTextContent(OFFLINE);
+    expect(screen.getByTestId("recovery-open-submit")).toBeEnabled();
+  });
+
+  it("[P2-13] Customers: finding the recovery shop offline shows the message on the shop field", async () => {
+    offline();
+    render(<OpenRecovery />);
+    fireEvent.click(screen.getByTestId("recovery-open"));
+    typeInto("recovery-shop-search", "Brew");
+    fireEvent.click(screen.getByTestId("recovery-shop-find"));
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
+    expect(screen.getByTestId("recovery-shop-find")).toBeEnabled();
+  });
+
+  it("[P2-14] Offers: removing an offer offline keeps the reason and shows the message", async () => {
+    offline();
+    render(<RemoveOffer offerId="o1" title="Free cake" />);
+    fireEvent.click(screen.getByTestId("offer-remove"));
+    const reasons = await screen.findAllByTestId("offer-remove-reason");
+    fireEvent.change(reasons[0] as HTMLElement, { target: { value: REASON } });
+    fireEvent.click(screen.getByTestId("offer-remove-confirm"));
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
+  });
+
+  it("[P2-14] Award cap: the step-up offline shows the message in the code dialog", async () => {
+    offline();
+    render(<AwardCapCard cap={{ pence: 5000, gold: 10, stored: true }} editable />);
+    typeInto("award-cap-pence", "60.00");
+    fireEvent.click(screen.getByTestId("award-cap-save"));
+    await stepUp("award-cap-step-up");
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
+    expect(screen.getByTestId("award-cap-step-up-confirm")).toBeEnabled();
+  });
+
+  it("[P2-15] Audit: the export step-up offline shows the message and Confirm works again", async () => {
+    offline();
+    render(<AuditExport params={[["from", "2026-12-01"]]} tooLong={false} />);
+    fireEvent.click(screen.getByTestId("audit-export"));
+    await stepUp("audit-export-step-up");
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
+    expect(screen.getByTestId("audit-export-step-up-code")).toHaveValue("123456");
+    expect(screen.getByTestId("audit-export-step-up-confirm")).toBeEnabled();
+  });
+
+  it("[P2-13] a step-up whose follow-up send is lost shows the message in the code dialog", async () => {
+    offline();
+    vi.mocked(customers.eraseCustomerAction).mockResolvedValueOnce({
+      ok: false,
+      error: { code: "MFA_REQUIRED", message: "Confirm it's you." },
+    });
+    vi.mocked(customers.stepUpForEraseAction).mockResolvedValue({
+      ok: true,
+      data: { confirmed: true },
+    } as never);
+    render(
+      <CustomerDataActions
+        userId="u1"
+        name="Jane"
+        confirmWith={{ kind: "member", value: "ABC123" }}
+        exportOpen={false}
+        deletionOpen
+        canErase
+      />,
+    );
+    fireEvent.click(screen.getByTestId("customer-erase"));
+    typeInto("erase-code", "ABC123");
+    fireEvent.click(screen.getByTestId("erase-confirm"));
+    await stepUp("erase-step-up");
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
+    expect(customers.eraseCustomerAction).toHaveBeenCalledTimes(2);
+    // The code was used: the field is empty and ready for the next one, the button not left loading.
+    expect(screen.getByTestId("erase-step-up-code")).toHaveValue("");
+    expect(screen.getByTestId("erase-step-up-confirm")).not.toHaveAttribute("aria-disabled");
   });
 });

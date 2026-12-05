@@ -314,7 +314,7 @@ export function Overlay({
               <span className="bg-line rounded-pill block h-1 w-9" />
             </div>
           )}
-          <div className="flex items-start gap-3 px-5 pt-4 pb-3 sm:px-6">
+          <div className="flex items-start gap-3 px-5 pt-4 pb-1.5 sm:px-6">
             <div className="min-w-0 flex-1 pt-2">
               <h2 id={titleId} className="text-h3 [overflow-wrap:anywhere]">
                 {title}

@@ -4,12 +4,14 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextArea, TextField } from "@/components/ui/TextField";
+import { networkErrorMessage } from "@/features/auth/network";
 import { ADMIN_REASON } from "@/lib/shop-admin";
 
 /*
  * The admin "reason" dialog (P2-12 shops, P2-13 customers): a reason of 10–500 characters kept in the admin's own
  * table (never in audit meta), optionally a value typed to confirm a destructive step. The server checks it all
- * again; a refusal comes back as a Problem shown on its field.
+ * again; a refusal comes back as a Problem shown on its field. A send that never reaches the server (offline) shows
+ * the network message on the dialog's field and keeps what was typed (P2-C close QA).
  */
 
 /** A refused submit: the message and the field it belongs to (the code field, else the reason). */
@@ -82,6 +84,9 @@ export function ReasonDialog({
       }
       setReason("");
       setTyped("");
+    } catch {
+      setError({ message: networkErrorMessage(), on: withoutReason ? "code" : "reason" });
+      setTries((n) => n + 1);
     } finally {
       setBusy(false);
     }

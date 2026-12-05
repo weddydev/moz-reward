@@ -12,10 +12,12 @@ import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { type Column, Table } from "@/components/ui/Table";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { networkErrorMessage, withNetworkGuard } from "@/features/auth/network";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { codePoints, CREDIT_NOTE_REASON, creditReasonProblem } from "@/lib/credit-notes";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { parsePounds } from "../billing-view";
+import { STEP_UP_CODE_HINT } from "../StepUpDialog";
 import { issueCreditNoteAction, stepUpForCreditNoteAction } from "./credit-note-actions";
 
 /**
@@ -143,7 +145,8 @@ function CreditNoteDialog({
     }
     setBusy(true);
     try {
-      const refused = await submit({ amountPence: pence, reason });
+      const sent = await withNetworkGuard(() => submit({ amountPence: pence, reason }));
+      const refused: Problem = sent.ok ? sent.value : { message: sent.message, on: "amount" };
       if (refused) {
         setError(refused);
         setTries((n) => n + 1);
@@ -266,6 +269,9 @@ function CreditStepUpDialog({
       setCode("");
       setError(undefined);
       await onConfirmed();
+    } catch {
+      setError(networkErrorMessage());
+      setTries((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -316,7 +322,8 @@ function CreditStepUpDialog({
         >
           <TextField
             ref={field}
-            label="Code from your authenticator app"
+            label="Authenticator code"
+            hint={STEP_UP_CODE_HINT}
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}

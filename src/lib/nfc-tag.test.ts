@@ -4,6 +4,8 @@ import {
   isTagPublicId,
   newTagPublicId,
   parseShopCodes,
+  TAG_BATCH_INPUT,
+  TAG_BATCH_MESSAGES,
   tagIdLabel,
   tagLabel,
   tagUrl,
@@ -65,5 +67,30 @@ describe("[P2-14] batch shop list", () => {
 
   it("is empty for blank input (zero shops is a validation error upstream)", () => {
     expect(parseShopCodes("  \n ,, ")).toEqual({ codes: [], invalid: [], duplicates: [] });
+  });
+});
+
+describe("[P2-14] new batch input messages (P2-C close QA)", () => {
+  const tagsError = (tagsPerShop: unknown): string | undefined => {
+    const res = TAG_BATCH_INPUT.safeParse({ shops: "ABC123", tagsPerShop });
+    return res.success
+      ? undefined
+      : res.error.issues.find((i) => i.path[0] === "tagsPerShop")?.message;
+  };
+
+  it("[P2-14] too many, too few, fractions and non-numbers get the same plain message", () => {
+    for (const bad of [99999, 51, 0, -3, 2.5, "abc", ""]) {
+      expect(tagsError(bad), String(bad)).toBe(TAG_BATCH_MESSAGES.tagsPerShop);
+    }
+    expect(TAG_BATCH_MESSAGES.tagsPerShop).toBe("Enter a whole number of tags from 1 to 50.");
+  });
+
+  it("[P2-14] 1 to 50 are accepted, and an over-long shop list says so plainly", () => {
+    expect(tagsError(1)).toBeUndefined();
+    expect(tagsError("50")).toBeUndefined();
+    const long = TAG_BATCH_INPUT.safeParse({ shops: "A".repeat(2001), tagsPerShop: 1 });
+    expect(long.success ? undefined : long.error.issues[0]?.message).toBe(
+      TAG_BATCH_MESSAGES.shopsTooLong,
+    );
   });
 });

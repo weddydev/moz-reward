@@ -62,6 +62,36 @@ public /t/[id] and its not-found; Audit, System, admin-invite on WebKit/iPhone.
 | D12 | Audit copy: "UK dates" → "Days in UK time"; Entity column shows table names → readable labels; Action select drops the "Admin reads:" group prefix. |
 | D13 | Team self Manage dialog "signs them out" → "signs you out"; CreditNotes "PDF (preparing)" link before ready → plain/disabled; 2FA "Off" chips → warning tone; Team emails break mid-word at 320. |
 
+## QA — findings
+
+Scoped QA (qa-engineer) on `2aa38e9c`: production build, Chromium 320/1440, WebKit/iPhone. 1 HIGH, 4 MEDIUM, LOWs.
+
+| ID | Finding | Fix | Status |
+|---|---|---|---|
+| Q1 HIGH | Offline submit: no feedback + unhandled rejection "Failed to fetch" (Team invite, Shop suspend, Customers search, Customer block, Audit export step-up at 320). | The shared admin dialogs (StepUpDialog, ReasonDialog, ConfirmDialog, CreditNotes' own step-up) catch a call that never reaches the server and show `networkErrorMessage()` on their field; TeamBoard `run`, ShopActions View as, CustomersLookup, OpenRecovery (find shop + open), the credit note form guard their calls (`withNetworkGuard`). Busy states always end. Tests: `network-errors.test.tsx`, a case per component (15), plus a no-unhandled-rejection check after every case. | DONE (this commit) |
+| Q2 MEDIUM | `/admin/qr-nfc`: Tags per shop 99999 showed Zod's "Too big: expected number to be <=50". | `TAG_BATCH_MESSAGES` in `src/lib/nfc-tag.ts`: one plain message for too many/few/fraction/non-number, one for an over-long shop list. Unit test in `nfc-tag.test.ts`. | DONE (this commit) |
+| Q3 MEDIUM | Step-up code label truncated at 320/390 ("Code from your authentic…"). | Label "Authenticator code" + help text `STEP_UP_CODE_HINT` in StepUpDialog, CreditNotes and ActivationDialogs (no E2E or unit selector used the old label). | DONE (this commit) |
+| Q4 MEDIUM | `.overlay-body` (scrolls, so clips) cut the auto-focused first field's focus ring at every width. | `padding-top: 6px` (the ring reaches 5px: outline 3px out + 2px) and the header's bottom padding 12px → 6px (`Overlay.tsx` pb-1.5), so the resting layout is unchanged. The Molten reference has no dialog and the parity harness covers no overlay part (`parity-parts.ts`); no @visual snapshot shows a dialog. Lock on `src/app/globals.css` held by lane B until landing. | DONE (this commit) |
+| Q5 MEDIUM | Used/invalid admin-invite link: "Ask the shop owner to send you a new one". | One neutral wording for every closed invite, on the page and in the server's `INVITE_MESSAGES.closed`: "Ask the person who invited you for a new one." The closed state carries nothing about its invite on purpose (an unknown token can't be told apart), so no team-specific wording. Unit test `src/features/staff/invite-closed.test.tsx`. | DONE (this commit) |
+
+### QA — LOW (→ FOLLOWUPS at the close's progress commit)
+
+| ID | Finding |
+|---|---|
+| Q6 | Touch targets under 44 px: back links "← Shops" / "← Customers"; Plans "Credit note" and "PDF (preparing)"; enrol "Can't scan?". |
+| Q7 | Kit "Request a replacement" (KitBoard.tsx): a double tap sends twice (one request created, two toasts). |
+| Q8 | Session expiry during the audit export shows "Please sign in to continue." with no sign-in link. |
+| Q9 | Enrol: a wrong code doesn't mark the code field invalid. |
+| Q10 | Manage dialog: the 2FA-reset help text is smaller than other help text. |
+| Q11 | (Seen while fixing Q5) `/staff/security` without two-step verification still says "ask the shop owner to send you a new one"; staff-side step-up labels (StaffBoard.tsx ×2, CustomerExport.tsx) keep the long "Code from your authenticator app" label: check at 320. |
+
+### QA — NOT VERIFIED
+
+- The worker was not started: job-driven results (tag batch generation, DSAR export, erasure) not seen end to end.
+- WebKit/iPhone covered only Audit, System and admin-invite.
+- No latency or CLS verdict.
+- `S3_PRIVATE_BUCKET` missing from this laptop's `.env.local` (KI-98): private-bucket paths not exercised locally.
+
 ## Close state notes
 
 - Completeness OK. The close's progress commit removes the met CARRIED_LATER rows C-57, C-90, C-103, C-104, C-115,
@@ -73,7 +103,7 @@ public /t/[id] and its not-found; Audit, System, admin-invite on WebKit/iPhone.
   this laptop from ~06:38 UTC (KI-132; lane B user badeshah@). The smoke script was local-only (scratchpad): to
   rewrite. The signed-in admin walk needs demo credentials that live only in the human's terminal (RUNBOOK) → NOT
   VERIFIED. Sentry NOT VERIFIED (human dashboard).
-- Remaining: (D1 done, KI-318; D2, D3 done); QA (qa-engineer) on P2-C screens incl. QR & NFC and Audit/System/admin-invite on
-  WebKit/iPhone; `gate:task`; landing via the slot; staging deploy + smoke inside `pnpm parallel staging freeze`;
+- Remaining: (D1 done, KI-318; D2, D3 done; QA done on 2aa38e9c, its HIGH + MEDIUMs fixed, "QA — findings" above);
+  `gate:task`; landing via the slot; staging deploy + smoke inside `pnpm parallel staging freeze`;
   Sentry; the close's progress commit (FOLLOWUPS LOWs above, CARRIED_LATER cleanup, HUMAN_TASKS review, PHASES tick);
   docker tidy.

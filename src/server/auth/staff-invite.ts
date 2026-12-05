@@ -57,7 +57,7 @@ export const PASSWORD_MIN = 12;
 export const PASSWORD_MAX = 128;
 
 export const INVITE_MESSAGES = {
-  closed: "This invite link no longer works. Ask the shop owner to send a new one.",
+  closed: "This invite link no longer works. Ask the person who invited you for a new one.",
   wrongAccount:
     "This invite can't be used with this account. Sign out, then open the link from your email again.",
   verifyEmailFirst: "Sign in with an email link first, so we know this address is yours.",

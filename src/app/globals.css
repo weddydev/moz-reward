@@ -432,9 +432,13 @@
       transform var(--dur-quiet) var(--ease-out),
       opacity var(--dur-quiet) var(--ease-out);
   }
+  /* The body scrolls, so it clips: 6px above the content leave room for the focus ring of an auto-focused first
+     field (outline 3px out + 2px wide, :focus-visible above); the header gives the same 6px back (Overlay.tsx
+     pb-1.5), so the resting layout doesn't move (P2-C close QA). */
   .overlay-body {
     flex: 1 1 auto;
     min-height: 0;
+    padding-top: 6px;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
