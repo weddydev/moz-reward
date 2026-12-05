@@ -1,4 +1,5 @@
 import "server-only";
+import { parseShopId } from "@/lib/brand";
 import { closureRedeemUntil } from "@/lib/shop-admin";
 import { londonDate } from "@/lib/time";
 import type { TenantScope } from "@/server/authz/scope";
@@ -30,8 +31,10 @@ export async function sendShopClosingNotices(
     );
     return { skipped: "not-admin" };
   }
+  const shopId = parseShopId(payload.shopId);
+  if (!shopId) return { skipped: "not-closed" };
   // admin-scope: the one shop this admin closed, read before its members are notified
-  const shop = await transaction(scope, (tx) => readShopForAction(scope, tx, payload.shopId));
+  const shop = await transaction(scope, (tx) => readShopForAction(scope, tx, shopId));
   if (shop?.status !== "closed" || !shop.closedAt) return { skipped: "not-closed" };
   const notice = {
     type: "shop_closing" as const,

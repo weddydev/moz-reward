@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { normaliseShopCode } from "@/lib/codes";
 import { newId } from "@/lib/id";
 import { londonDate } from "@/lib/time";
 import { storeStepUpGrant } from "@/server/auth/step-up";
@@ -794,8 +795,8 @@ describe("[P2-12] the shops list and a shop's page (step D, plan §4)", () => {
     expect(await page({ region: "M" })).toEqual(["Bright Nails", "Cobble Bakery"]);
     expect(await page({ region: "SW" })).toEqual(["Amber Barbers", "Dune Deli"]);
     expect(await page({ namePattern: "%deli%" })).toEqual(["Dune Deli"]);
-    const code = made[0]?.shopCode ?? "";
-    expect(await page({ namePattern: `%${code}%`, code })).toEqual(["Cobble Bakery"]);
+    const code = normaliseShopCode(made[0]?.shopCode ?? "");
+    expect(await page({ namePattern: `%${code ?? ""}%`, code })).toEqual(["Cobble Bakery"]);
     expect(await page({ status: "closed" })).toEqual([]);
 
     // Keyset: after Bright Nails come the two names after it, by name then id.

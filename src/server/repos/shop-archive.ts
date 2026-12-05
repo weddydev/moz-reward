@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { parseShopId, type ShopId } from "@/lib/brand";
 import type { SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { shops } from "@/server/db/schema/core";
@@ -17,7 +18,7 @@ export async function shopsDueForArchive(
   scope: SystemScope,
   tx: Transaction,
   q: { now: Date; limit: number },
-): Promise<string[]> {
+): Promise<ShopId[]> {
   const rows = await withScope(
     scope,
     (db) =>
@@ -36,7 +37,7 @@ export async function shopsDueForArchive(
         .limit(q.limit),
     tx,
   );
-  return rows.map((r) => String(r.id));
+  return rows.map((r) => r.id);
 }
 
 /**
@@ -47,21 +48,19 @@ export async function shopsDueForArchive(
 export async function deleteReceiptsAndArchive(
   scope: SystemScope,
   tx: Transaction,
-  shopId: string,
+  shopId: ShopId,
 ): Promise<{ receipts: number; shopCode: string } | null> {
   return withScope(
     scope,
     async (db) => {
       const removed = await db
         .delete(receipts)
-        .where(eq(receipts.shopId, shopId as never))
+        .where(eq(receipts.shopId, shopId))
         .returning({ id: receipts.id });
       const [stamped] = await db
         .update(shops)
         .set({ archivedAt: sql`now()` })
-        .where(
-          and(eq(shops.id, shopId as never), eq(shops.status, "closed"), isNull(shops.archivedAt)),
-        )
+        .where(and(eq(shops.id, shopId), eq(shops.status, "closed"), isNull(shops.archivedAt)))
         .returning({ shopCode: shops.shopCode });
       return stamped ? { receipts: removed.length, shopCode: String(stamped.shopCode) } : null;
     },
@@ -79,6 +78,8 @@ export async function shopFilesRefused(
   tx: Transaction,
   q: { shopId: string; kind: "closed" | "past-closure" },
 ): Promise<boolean> {
+  const shopId = parseShopId(q.shopId);
+  if (!shopId) return true; // not a shop id: write nothing
   const [row] = await withScope(
     scope,
     (db) =>
@@ -87,7 +88,7 @@ export async function shopFilesRefused(
         .from(shops)
         .where(
           and(
-            eq(shops.id, q.shopId as never),
+            eq(shops.id, shopId),
             q.kind === "closed"
               ? or(eq(shops.status, "closed"), isNotNull(shops.archivedAt))
               : or(
