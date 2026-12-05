@@ -2,7 +2,7 @@
 
 For the two developers on call (best effort, business hours; ARCHITECTURE §11). Each procedure says **when** to use it, **steps**, and **how you know it worked**. Steps marked *(P0-15)* need the VPS and staging stack, which P0-15 builds; until then they are the plan, not yet rehearsed. Every phase extends this file for what it added.
 
-Sections: [1 Alerts](#1-alerts-what-each-email-means) · [2 System page](#2-reading-the-system-page) · [3 Health endpoints](#3-health-endpoints) · [4 Deploy](#4-deploy) · [5 Rollback](#5-rollback) · [6 Restore and outbox replay](#6-restore-and-outbox-replay) · [7 Redis loss](#7-redis-loss) · [8 Worker down](#8-worker-down) · [9 Key leak](#9-key-leak) · [10 Email outage or quota](#10-email-provider-outage-or-quota) · [11 Free-tier quota exhausted](#11-free-tier-quota-exhausted) · [12 Disk full](#12-disk-nearly-full) · [13 Tunnel down](#13-cloudflare-tunnel-down) · [14 VPS rebuild](#14-full-vps-rebuild) · [15 Logs](#15-logs) · [18 Data key](#18-rotate-the-data-encryption-key-data_encryption_key) · [20 Integrity issues](#20-integrity-issues-reconciliation-triage) · [21 Stuck outbox or receipts](#21-stuck-outbox-rows-or-receipt-pdfs) · [22 SSE storms](#22-sse-reconnect-storms) · [23 AI review help](#23-ai-review-help-off-switch-and-daily-cap)
+Sections: [1 Alerts](#1-alerts-what-each-email-means) · [2 System page](#2-reading-the-system-page) · [3 Health endpoints](#3-health-endpoints) · [4 Deploy](#4-deploy) · [5 Rollback](#5-rollback) · [6 Restore and outbox replay](#6-restore-and-outbox-replay) · [7 Redis loss](#7-redis-loss) · [8 Worker down](#8-worker-down) · [9 Key leak](#9-key-leak) · [10 Email outage or quota](#10-email-provider-outage-or-quota) · [11 Free-tier quota exhausted](#11-free-tier-quota-exhausted) · [12 Disk full](#12-disk-nearly-full) · [13 Tunnel down](#13-cloudflare-tunnel-down) · [14 VPS rebuild](#14-full-vps-rebuild) · [15 Logs](#15-logs) · [18 Data key](#18-rotate-the-data-encryption-key-data_encryption_key) · [20 Integrity issues](#20-integrity-issues-reconciliation-triage) · [21 Stuck outbox or receipts](#21-stuck-outbox-rows-or-receipt-pdfs) · [22 SSE storms](#22-sse-reconnect-storms) · [23 Review help](#23-review-help-on-off-and-the-daily-number)
 
 Ground rules: rotate or contain first, investigate second. Never paste a secret into chat, a ticket or a log. Record what happened in `progress/SESSION_LOG.md` (and a DECISIONS entry if you changed how something works).
 
@@ -25,7 +25,6 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 | `dsar.failed` | *(P2-13)* A customer's data export failed: over 200 MB (`too_large`), its job died (`timed_out`), or the requester is no longer an admin owner/support. Detail: `requestId`, `failure`. | Admin → Customers → Data requests: answer it by hand before its due date (one calendar month). |
 | `recovery.failed` | *(P2-13)* An approved account recovery failed its last check at completion (e.g. the new address was taken during the hold, the account was blocked). Detail: `recoveryId`, `failure`. The login email did not change. | Admin → Customers → the customer: contact them, open a new recovery if still wanted. |
 | `erasure.refused` | *(P2-13)* An erasure an admin owner queued was refused by its job: the account became a shop's only active owner (`sole_owner`) or an admin (`admin`) after it was queued. Nothing was erased; the deletion request stays open. | Ask the shop to transfer ownership (or close it), then "Erase now" again before the due date. |
-| `ai.cap_reached` | *(P3-02)* AI review help reached its daily spend cap. Calls are refused until UK midnight and the worker has switched the `ai_review_help` flag off. Customers can still type their own review. Detail: `day`. | §23. |
 | `codes.exhausted` | Five random public codes in a row were taken (shop code, member ID…); nothing was created and the caller saw an error. Detail: `kind`, `attempts`. | One alert is chance-level impossible at today's size (30⁶ ≈ 729 M codes): look for a bug in the generator or a unique index on the wrong column; if the code space is genuinely filling up, lengthen the code (DECISIONS). |
 | `health.db` | Postgres did not answer the monitor within 2 s. | `docker compose ps postgres`, its logs; disk (§12). |
 | `health.redis` | redis-queue did not answer. Jobs, rate limits and alert dedup are affected; requests needing limits fail closed (503). | §7. |
@@ -200,7 +199,6 @@ Rotate first, investigate second. Inventory and rotation consequences: SECURITY 
 | Sentry (5,000 errors/month) | Sentry drops events over quota; errors stay in the host logs; our per-process cap (30 per 10 min) limits a crash loop; browser errors have their own budget (20 per 10 min, `SENTRY_BROWSER_DAILY_CAP` per day) | Fix the noisy error first; lower `SENTRY_ERROR_SAMPLE_RATE` if needed; never pay without a DECISIONS entry + human approval |
 | R2 (10 GB) | Overage is billed per GB — backups must **never** stop | Prune old uploads/derivatives; accept a small bill; record it |
 | GitHub Actions | Scheduled workflows pause at 80%; push CI continues | `pnpm ci:usage`; postpone scheduled runs |
-| Gemini (from P3) | Spend cap may overshoot ≈ 10 min; app daily cap + kill switch | §23 |
 
 ## 12. Disk nearly full
 
@@ -427,25 +425,19 @@ and pages poll every 15 s instead.
 4. **Worked when:** connection count steady, no 503 bursts on `/api/sse/*`, a staff approval reaches a customer's
    phone live again (Demo step 2).
 
-## 23. AI review help: off switch and daily cap
+## 23. Review help: on, off and the daily number
 
-*(P3-02)* "Help me write it" in the review sheet calls Google's Gemini API from the web containers. Reviews never
-depend on it: when it is off the button is hidden, and when a call fails the customer types their own words.
+*(P3-02, P3-02b)* "Help me write it" in the review sheet writes a short draft on our own server from the customer's
+stars, phrases and note. Nothing is sent to any outside service and nothing costs money. Reviews never depend on it:
+when it is off the button is hidden, and when a draft can't be made the customer types their own words.
 
-**Turning it on:** not possible yet, on purpose. No screen changes the flag or the cap until the admin owner's card on
-`/admin/content` exists (C-205), and H-60 and H-09 come first. Don't set the flag in the database.
-`FLAG_AI_REVIEW_HELP=true` does nothing.
+**Turning it on or off:** the admin owner uses the "Review help" card on `/admin/content` (audited as
+`feature_flag.set`). A moderator sees the card read-only. `FLAG_AI_REVIEW_HELP=false` in an environment forces it off
+whatever the card says; `true` does nothing. Production stays off until launch (P5).
 
-**Turning it off:**
-1. With the card: the admin owner switches it off there.
-2. Without the card, or if the key may have leaked: delete the key in Google AI Studio. Every call fails from then on.
-3. To hide the button too, delete the GitHub secret `AI_API_KEY_STAGING` or `AI_API_KEY_PRODUCTION` and deploy that
-   environment again (§4). Without the secret the deploy succeeds and the feature is off.
-4. **Worked when:** a review by an 18+ member shows no "Help me write it" (after step 2 alone: no draft arrives).
+**Drafts per customer per day:** the same card (admin owner only, audited as `content.review_help_daily_update`),
+1–20, 5 when none is stored. Counted per London day in redis-queue; the count is kept 48 h.
 
-**`ai.cap_reached`:**
-1. Nothing is urgent: calls stay refused until UK midnight, whatever the flag or the cap says.
-2. Check the spend in Google AI Studio. Far above the cap → delete the key (step 2 above) and investigate.
-3. The flag stays off until the admin owner turns it on again; that, or a higher cap, works from UK midnight. A cap of 0
-   counts as reached on the first call.
-4. The audit log has one `feature_flag.set` row with `reason: daily_cap_reached` if the flag was on.
+**Customers see "Review help is off right now" while the flag is on:** redis-queue can't be reached, so the day's
+count fails closed (log line "Review help counter unavailable"). Fix redis-queue (`health.redis`); nothing else to do.
+

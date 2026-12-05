@@ -267,7 +267,11 @@ export const AUDIT_CATALOG = {
   "job.retry_stuck": entry("Retry didn't report back", "failed_job", "system"),
   "keys.reencrypt": entry("Data re-encrypted under a new key", null, "security"),
   "feature_flag.set": entry("Feature flag set", "feature_flag", "security"),
-  "ai_help.cap_set": entry("AI help daily cap set", "content_setting", "security"),
+  "content.review_help_daily_update": entry(
+    "Review help drafts per customer per day changed",
+    "content_setting",
+    "security",
+  ),
   "content.award_cap_update": entry(
     "Platform cap per award changed",
     "content_setting",

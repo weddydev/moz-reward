@@ -71,7 +71,6 @@ describe("[P3-03] review-incentive guard", () => {
       "server/repos/dsar.ts",
       "server/repos/feedback-inbox.ts",
       "server/repos/feedback.ts",
-      "server/review-help/prompt.ts",
       "server/services/feedback.ts",
       "server/services/review-help.ts",
     ]);

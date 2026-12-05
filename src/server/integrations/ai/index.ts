@@ -1,23 +1,10 @@
 import "server-only";
-import { env } from "@/server/env";
-import type { ReviewDraft } from "@/server/review-help/prompt";
-import { assertFakeAllowed } from "../fake-support";
-import { fakeAssistant } from "./fake";
-import { gemini } from "./gemini";
-import type { DraftAnswer, ReviewAssistant } from "./types";
+import { draftWriter } from "./draft-writer";
+import type { DraftAnswer, ReviewDraft } from "./types";
 
-export { fakeAi } from "./fake";
-export { worstCaseMicros } from "./gemini";
-export { AiUnavailableError } from "./types";
-
-/** Tests never reach the real provider, whatever key is set. */
-function assistant(): ReviewAssistant {
-  const { APP_ENV, AI_API_KEY } = env();
-  if (APP_ENV !== "test" && AI_API_KEY && AI_API_KEY !== "fake") return gemini(AI_API_KEY);
-  assertFakeAllowed("AI");
-  return fakeAssistant;
-}
-
-/** One draft from the provider. Call it only through `withAiBudget`. */
+/**
+ * Review help's drafts (P3-02b, DECISIONS 5 Dec "H-63/H-64"): written on our own server by `draftWriter`; nothing is
+ * sent anywhere. A paid model could be added later as one more `ReviewAssistant` adapter chosen here.
+ */
 export const draftReview = async (request: ReviewDraft): Promise<DraftAnswer> =>
-  assistant().draft(request);
+  draftWriter.draft(request);

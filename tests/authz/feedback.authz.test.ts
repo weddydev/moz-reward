@@ -6,13 +6,7 @@ import { newId } from "@/lib/id";
 import type { ActionResult } from "@/server/actionTemplate";
 import { currentPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
-import {
-  contentSettings,
-  customerProfiles,
-  featureFlags,
-  feedback,
-  memberships,
-} from "@/server/db/schema";
+import { customerProfiles, featureFlags, feedback, memberships } from "@/server/db/schema";
 import type * as EnvModule from "@/server/env";
 import { env } from "@/server/env";
 import { limiterRedis } from "@/server/security/rate-limit";
@@ -62,14 +56,11 @@ authzMatrix("sendFeedbackAction", {
   },
 });
 
-/** P3-02. The same accounts get AI help, once the profile says 18+. */
+/** P3-02. The same accounts get review help, once the profile says 18+. */
 beforeAll(async () => {
   await db().insert(featureFlags).values({ key: "ai_review_help", enabled: true, description: "" });
-  await db()
-    .insert(contentSettings)
-    .values({ key: "ai_daily_cap_pence", value: 200, description: "" });
-  // An earlier test file may have reached the cap today.
-  const old = await limiterRedis().keys(`${env().REDIS_KEY_PREFIX}ai:*`);
+  // An earlier test file may have used up today's drafts.
+  const old = await limiterRedis().keys(`${env().REDIS_KEY_PREFIX}review-help:*`);
   if (old.length > 0) await limiterRedis().del(...old);
 });
 async function draft(

@@ -27,7 +27,7 @@ Use the **latest stable** version of each at project start; record exact version
 | Images | `sharp` in the worker | Re-encode to AVIF/WebP, strip EXIF |
 | PDF | Server-rendered (e.g. `@react-pdf/renderer`) in the worker | Receipts, invoices, posters |
 | Share images | Satori/`@vercel/og`-style rendering | PNG cards |
-| AI review help | Gemini Flash-class model via the **paid** pay-as-you-go API (never the free tier: UK users may only use paid services, and paid terms exclude product-improvement use of prompts) | Server-only, behind a provider interface and a feature flag (off until the key exists); project spend cap + app daily cap + kill switch (§10) |
+| Review help | Built-in draft writer on our own server (no outside AI service; DECISIONS 5 Dec "H-63/H-64") | Server-only, behind the `ReviewAssistant` interface (a paid model could be one more adapter) and a feature flag the admin owner turns on; per-customer daily count (§10) |
 | Bot protection | Cloudflare Turnstile | Forms and sign-in |
 | Analytics | Self-hosted Umami (own database in the production Postgres) | No advertising trackers |
 | Errors | Sentry Developer (free): one owner account, alert rules forward to both developers; sample rates keep errors under ~4,000/month | PII scrubbing on; quota alert at 70% |
@@ -87,7 +87,7 @@ Use the **latest stable** version of each at project start; record exact version
 - Money stored as integer pence; points as integers; times as `timestamptz` (UTC), business rules computed in `Europe/London` via `src/lib/time.ts`.
 - IDs: UUIDv7 primary keys; public short codes (shop code, member ID, claim codes) generated with crypto-random Crockford base32 and uniqueness retry.
 - Errors: typed `AppError(code, message, status)`; user-facing messages friendly; no stack traces to clients.
-- Feature flags: `feature_flags` table + env overrides (Google Business replies, AI help, game rewards).
+- Feature flags: `feature_flags` table + env overrides (Google Business replies, review help, game rewards).
 - Conventional Commits; one commit per task. Once CI exists: with GitHub Pro/Team, branch `t/<task-id>`, one squash-merged PR per task, `main` protected by required CI; on GitHub Free, the committed pre-push hook + CI on every push (ENGINEERING, `GITHUB_MODE`).
 
 ## 4. Data model
@@ -239,7 +239,7 @@ All jobs idempotent, with retries + exponential backoff and a dead-letter queue 
 
 The human creates accounts; you write the integration and document the exact env vars in `.env.example`.
 
-**Free tiers are the launch plan.** The only recurring paid items are the VPS, Gemini usage (capped) and, if chosen, GitHub Pro. Every quota has an alert at 70% (the health job checks usage counters or the provider's usage API; where a provider gives no API, its own usage alert email goes to both developers). When a quota runs out the system degrades gracefully, as documented below; no user action fails with a 500.
+**Free tiers are the launch plan.** The only recurring paid items are the VPS and, if chosen, GitHub Pro. Every quota has an alert at 70% (the health job checks usage counters or the provider's usage API; where a provider gives no API, its own usage alert email goes to both developers). When a quota runs out the system degrades gracefully, as documented below; no user action fails with a 500.
 
 | Service | Purpose | Plan at launch | Limit we watch | When the quota runs out |
 |---|---|---|---|---|
@@ -248,7 +248,6 @@ The human creates accounts; you write the integration and document the exact env
 | Cloudflare R2 | Uploads bucket + backup bucket (separate scoped tokens) | Free tier: 10 GB-month, 1M Class A, 10M Class B, zero egress | Storage ≥ 70% of 10 GB (uploads + backups together) | Overage is billed per GB; the alert lets us prune or accept a small bill — never stop backups |
 | Resend (primary) / Brevo (failover) | Email | Free: Resend 100/day, 3,000/month; Brevo 300/day | Combined daily cap (≈ 400/day): alert at 70% (≈ 280/day) | Drop order below |
 | Google Cloud | OAuth (staging and production clients); Business Profile API only if the optional feature is enabled | Free | — | — |
-| Gemini API | Review help | Paid pay-as-you-go (never the free tier) | Project monthly spend cap (≈ 10-min lag, may overshoot) + our own app daily cap + kill-switch flag (the real control) | Feature hides "Help me write it"; the customer writes their own text |
 | Sentry | Errors (web + worker) | Developer (free): one user, 5,000 errors/month, 30-day retention | Sample rates keep errors under ~4,000/month; quota alert at 70% | Errors still logged on the host (§11); Sentry drops events over quota |
 | UptimeRobot | Uptime and keyword monitors | Free: 50 monitors, 5-min interval | — | — |
 | Umami | Analytics | Self-hosted (§9) | — | — |
@@ -263,8 +262,8 @@ The human creates accounts; you write the integration and document the exact env
 - Near the cap, mail is shed in this order: weekly owner email first (dropped for that week) → plan reminders (dropped; the dashboard banner still shows them) → data-request notices, staff invites and shop-account mail are queued to the next day, never dropped (data requests have a one-month legal deadline) → auth/security mail (sign-in, lockout, recovery) and ops alerts are **never** dropped or delayed.
 - Resend → Brevo failover and the drop order are both tested.
 
-- Cost: a cost model (VPS at renewal price, Gemini spend, optional GitHub Pro, R2 overage, and the cost of each scale-path step) is maintained in P5-12.
-- Every metered provider (Gemini, R2) has a budget alert to both developers.
+- Cost: a cost model (VPS at renewal price, optional GitHub Pro, R2 overage, and the cost of each scale-path step) is maintained in P5-12.
+- Every metered provider (R2) has a budget alert to both developers.
 - Grafana Cloud free may be added later for dashboards; it must never become a dependency.
 
 ## 11. Observability

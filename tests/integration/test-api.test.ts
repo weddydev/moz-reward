@@ -131,11 +131,9 @@ describe("[P0-17] test-only seeding API", () => {
     expect((await call(route, { label: "x".repeat(100) }, "user")).status).toBe(400);
   });
 
-  it("exposes recorded push payloads and lets tests script and reset the fakes", async () => {
+  it("exposes recorded push payloads and lets tests reset the fakes", async () => {
     const route = await import("@/app/api/test/[action]/route");
     const { sendPush } = await import("@/server/integrations/push");
-    const { draftReview } = await import("@/server/integrations/ai");
-    const draft = { stars: 3, chips: ["Clean"], note: "" };
     const fetchGet = (action: string) => get(route, action);
 
     expect((await call(route, {}, "reset-fakes")).status).toBe(200);
@@ -143,13 +141,8 @@ describe("[P0-17] test-only seeding API", () => {
     const pushes = (await (await fetchGet("push")).json()) as { payload: { title: string } }[];
     expect(pushes.map((p) => p.payload.title)).toEqual(["Points credited"]);
 
-    expect((await call(route, { ai: { mode: "error" } }, "fakes")).status).toBe(200);
-    await expect(draftReview(draft)).rejects.toThrow("http-503");
-    expect((await call(route, { ai: { mode: "nonsense" } }, "fakes")).status).toBe(400);
-
     expect((await call(route, {}, "reset-fakes")).status).toBe(200);
     expect(await (await fetchGet("push")).json()).toEqual([]);
-    await expect(draftReview(draft)).resolves.toHaveProperty("text", "Clean");
     expect((await fetchGet("unknown")).status).toBe(404);
   });
 });

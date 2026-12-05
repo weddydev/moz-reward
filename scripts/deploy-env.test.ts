@@ -83,16 +83,20 @@ describe("[P0-15] deploy env files", () => {
     expect(staging.get("BACKUPS_ENABLED")).toBe("true");
   });
 
-  it("[P3-02] AI_API_KEY reaches the web container only, and a missing secret deploys without it", () => {
+  it("[P3-02b] no AI provider key anywhere: not in any container, the workflow or .env.example", () => {
     for (const env of ["staging", "production"] as const) {
       for (const role of ROLES[env].filter((r) => r !== "origin-tls"))
         expect(
-          keysOf(buildEnv(env, role, CONFIG, fullSecrets())).includes("AI_API_KEY"),
+          keysOf(buildEnv(env, role, CONFIG, { ...fullSecrets(), AI_API_KEY: "a-key" })),
           role,
-        ).toBe(role === "web");
-      // GitHub gives an unset secret as an empty string.
-      const unset = buildEnv(env, "web", CONFIG, { ...fullSecrets(), AI_API_KEY: "" });
-      expect(keysOf(unset)).not.toContain("AI_API_KEY");
+        ).not.toContain("AI_API_KEY");
+    }
+    for (const file of [
+      path.join(".github", "workflows", "deploy.yml"),
+      ".env.example",
+      path.join("infra", "deploy", "staging.env"),
+    ]) {
+      expect(readFileSync(path.join(root, file), "utf8"), file).not.toMatch(/AI_API_KEY/);
     }
   });
 

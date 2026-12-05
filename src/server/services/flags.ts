@@ -1,18 +1,14 @@
 import "server-only";
-import { AI_CAP_DEFAULT_PENCE } from "@/lib/ai-cap";
 import { type AdminScope, publicScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { env } from "@/server/env";
-import { AppError } from "@/server/errors";
-import { insertAiCapIfMissing } from "@/server/repos/ai-cap";
 import { findFlagEnabled, upsertFlag } from "@/server/repos/flags";
 
 /**
- * Known flags (ARCHITECTURE §3). Env override: FLAG_<KEY>=true|false wins over the DB. `ai_review_help` spends money,
- * so the environment can only force it off, and it is off while `AI_API_KEY` is unset (P3-02).
+ * Known flags (ARCHITECTURE §3). Env override: FLAG_<KEY>=true|false wins over the DB. `ai_review_help` (review help,
+ * P3-02b; the key keeps its first name) is turned on only from the admin card: the environment can only force it off.
  */
 export const FLAGS = {
-  ai_review_help: "AI help when writing a review",
+  ai_review_help: "Review help: a suggested draft from what the customer chose and wrote",
   google_business_replies: "Reply to Google reviews via Business Profile API",
   game_rewards: "Shop rewards for Stack the Gold scores",
 } as const;
@@ -32,9 +28,7 @@ export function envOverride(
 
 const FLAG_READ = publicScope("feature flags are global configuration, readable by every request");
 
-/** The worker has no AI key, so there `ai_review_help` always reads as off (its stored row may still be on). */
 export async function isEnabled(key: FlagKey): Promise<boolean> {
-  if (key === "ai_review_help" && !env().AI_API_KEY) return false;
   const forced = envOverride(key);
   if (forced !== undefined) return forced;
   return (await findFlagEnabled(FLAG_READ, key)) ?? false;
@@ -49,15 +43,6 @@ export async function setFlag(
   input: { key: FlagKey; enabled: boolean },
   tx?: Transaction,
 ): Promise<{ key: FlagKey; enabled: boolean }> {
-  if (input.key === "ai_review_help" && input.enabled) {
-    if (!env().AI_API_KEY)
-      throw new AppError(
-        "CONFLICT",
-        "AI review help needs its API key before it can be turned on.",
-      );
-    // Production is never seeded, so the default cap is stored here; a cap already stored stays.
-    await insertAiCapIfMissing(scope, AI_CAP_DEFAULT_PENCE, tx);
-  }
   await upsertFlag(scope, { ...input, description: FLAGS[input.key] }, tx);
   return { key: input.key, enabled: input.enabled };
 }

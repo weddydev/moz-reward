@@ -19,7 +19,7 @@ export const FEEDBACK_MESSAGES = {
 
 const uuid = z.uuid().transform((id) => id.toLowerCase());
 
-/** The review itself, as sent to the shop and to AI review help. */
+/** The review itself, as sent to the shop and to review help. */
 export const REVIEW_INPUT = {
   shopId: uuid,
   stars: z.number().int().min(1).max(5),

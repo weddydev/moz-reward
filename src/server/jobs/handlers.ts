@@ -28,7 +28,6 @@ import {
   sendRecoveryNoticeMail,
 } from "./account-recovery-job";
 import { sendAdminInviteMail, sendAdminOwnerAlert, sendAdminTeamNotice } from "./admin-team-mail";
-import { switchOffAiHelp } from "./ai-cap-job";
 import { sendApplicationReceived } from "./application-received";
 import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
 import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
@@ -110,7 +109,6 @@ export const HANDLERS: Handlers = {
       return deliverPrivateOffer(JOBS_SCOPE, { offerId, shopId: scope.shopId });
     },
     "feedback-received": ({ feedbackId }, _job, { scope }) => alertLowRating(scope, feedbackId),
-    "ai-cap-reached": ({ day }) => switchOffAiHelp(day),
     "account-recovery-approved": ({ recoveryId }, _job, { scope }) =>
       sendRecoveryApprovedNotices(scope, recoveryId),
   },

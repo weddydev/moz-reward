@@ -68,7 +68,7 @@ export function ReviewHelp({
       return false;
     }
     onDraft(answer.draft);
-    setStatus("The draft is in your note. Change anything you like.");
+    setStatus("Suggested wording, edit it to make it yours.");
     return true;
   }
 
@@ -103,8 +103,7 @@ export function ReviewHelp({
         {status}
       </p>
       <p className="text-small text-ink-2">
-        Google’s AI gets your rating, phrases and note to write a draft. We try to take out names
-        and contact details first.
+        The draft is suggested from your stars, phrases and note. Nothing leaves Moz Rewards.
       </p>
     </div>
   );

@@ -284,13 +284,8 @@ describe("[P0-02] server env", () => {
     }
   });
 
-  it("[P3-02] the fake AI provider is refused outside local/test; a blank key is no key", () => {
-    expect(parseServerEnv({ ...base, AI_API_KEY: "fake" }).AI_API_KEY).toBe("fake");
-    expect(parseServerEnv({ ...base, AI_API_KEY: "  " }).AI_API_KEY).toBeUndefined();
-    const staging = serverEnvSchema.safeParse({ ...base, APP_ENV: "staging", AI_API_KEY: "fake" });
-    expect(staging.error?.issues.map((i) => i.path[0])).toContain("AI_API_KEY");
-    const real = serverEnvSchema.safeParse({ ...base, APP_ENV: "staging", AI_API_KEY: "a-key" });
-    expect(real.error?.issues.map((i) => i.path[0])).not.toContain("AI_API_KEY");
+  it("[P3-02b] there is no AI provider key: review help needs none", () => {
+    expect(parseServerEnv({ ...base, AI_API_KEY: "a-key" })).not.toHaveProperty("AI_API_KEY");
   });
 
   it("treats a blank optional variable as unset (copied .env.example lines are empty)", () => {

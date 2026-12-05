@@ -81,7 +81,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Magic link request | 5 / hour / email, 20 / hour / IP |
 | Staff/admin login | 10 / 15 min / IP, backoff per account |
 | Points request | 5 / day / customer / shop, 1 pending |
-| AI review help | 5 / day / user |
+| Review help | 5 / day / user (admin owner sets 1–20; per London day, fails closed) · route 20 / h / user |
 | Reveal seller number | 20 / day / user |
 | Create listing | 3 active, 10 / day |
 | Offer claim | 20 / day / user |
@@ -123,7 +123,6 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
   | `EMAIL_API_KEY`, `EMAIL_FALLBACK_API_KEY` | human, in Resend / Brevo (H-04) | GitHub secret → host env file · password manager | Sending-only scope |
   | `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | human, in R2 (H-08), bucket-scoped | same | One token per bucket |
   | `GOOGLE_CLIENT_SECRET` | human, Google Cloud (H-28), separate staging/production clients | same | |
-  | `AI_API_KEY` (optional) | human, Google AI Studio (H-09, after H-60), one per environment | GitHub secret → host env file of the **web** containers only · password manager | Without it AI review help is off; the value `fake` is refused outside local/test; spend limited by the app's daily cap and the project spend cap |
   | `TURNSTILE_SECRET_KEY` | human, Cloudflare (H-20) | same | Cloudflare's public test secrets are refused outside local/test |
   | `SENTRY_DSN` | Sentry project (P0-13) | same | Low sensitivity (write-only), still not committed |
   | `HEALTH_TOKEN` | `openssl rand -base64 32` (P0-13) | same | Unlocks only the per-check detail of `/api/health/ready`; rotation needs the deploy scripts updated too |
@@ -149,8 +148,8 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 ## 9. Third parties and AI
 
 - [ ] All third-party API keys server-side only; least-privilege scopes (Google OAuth: `openid email profile`).
-- [ ] AI review help: input = stars, chip labels, user note (≤ 500 chars). System prompt forbids inventing details. Output ≤ 60 words, plain text, filtered for URLs/emails/phone numbers. The note is redacted first (names, emails, phones, postcodes, member IDs), as best effort: a name can get through. No user, shop or request id is sent; prompts and drafts are never logged by us, nor stored unless the customer sends the draft as private feedback (then it is kept as the note, 24 months). The server requires the 18+ flag. Provider can be swapped via interface.
-- [ ] AI provider is the **paid** Gemini API only (never the free tier: free-tier prompts may be used to improve Google's products, and UK users may only use paid services). Google keeps paid prompts for a limited period and may store them in any country (PROCESSOR_REGISTER §1). Key in the web containers only; feature flag off until H-60 is decided and the key exists; project spend cap plus our own app-level daily cap and a kill-switch flag (the real control).
+- [ ] Review help (P3-02b): the draft is written on our server from the stars, the chosen chip labels and the user note (≤ 500 chars); nothing is sent to any outside service. Output ≤ 60 words (chip sentences dropped first; the note and "N out of 5" are never cut), plain text, filtered on the whole draft for markup, URLs, emails, phone numbers and control/bidi/zero-width characters. No branch on the rating except the number itself. Drafts are never logged by us, nor stored unless the customer sends the draft as private feedback (then it is kept as the note, 24 months). The server requires the 18+ flag. A paid model could be added later as one `ReviewAssistant` adapter, with its own review.
+- [ ] Review help is turned on only by the admin owner on `/admin/content` (audited; the environment can force it off, never on). Per-customer daily count in one Redis script (INCR, EXPIRE 48 h, London day), after the flag, membership and 18+ checks; Redis down → refused. The number is owner-only (RLS) and 1–20 (zod and a DB trigger); missing or invalid → 5.
 - [ ] Web Push payloads contain no personal data beyond the message text.
 - [ ] Analytics: no advertising trackers, IP anonymised, no session replay on authenticated pages.
 

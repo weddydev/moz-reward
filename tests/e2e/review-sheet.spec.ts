@@ -66,7 +66,7 @@ for (const stars of [1, 5]) {
     await sheet.getByRole("radio", { name: stars === 1 ? "1 star" : "5 stars" }).click();
     await sheet.getByRole("button", { name: "Quick service" }).click();
     await sheet.getByLabel("Add a note (optional)").fill("In and out in five minutes.");
-    // Not confirmed 18+: no AI help, whether or not another spec has turned the flag on.
+    // Not confirmed 18+: no review help, whether or not another spec has turned the flag on.
     await expect(sheet.getByTestId("review-help")).toHaveCount(0);
     const google = sheet.getByRole("button", { name: "Post on Google" });
     const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
@@ -205,7 +205,7 @@ async function openSheet(page: Page, userId: string) {
 }
 
 for (const stars of [1, 5]) {
-  test(`[P3-02] [J5] ${String(stars)} star: AI help by keyboard, undo, then send while a draft is slow`, async ({
+  test(`[P3-02b] [J5] ${String(stars)} star: review help by keyboard, undo, then send while a draft is slow`, async ({
     page,
     signInAs,
     shoot,
@@ -223,8 +223,15 @@ for (const stars of [1, 5]) {
     await note.fill("The tea was cold.");
     await button.focus();
     await page.keyboard.press("Enter");
-    await expect(note).toHaveValue("Long wait. The tea was cold.", { timeout: SERVER_MS });
-    await expect(help.getByRole("status")).toContainText("The draft is in your note.");
+    await expect(note).toHaveValue(
+      `${String(stars)} out of 5. The wait was long. The tea was cold.`,
+      { timeout: SERVER_MS },
+    );
+    await expect(help.getByRole("status")).toHaveText(
+      "Suggested wording, edit it to make it yours.",
+    );
+    await expect(help).toContainText("Nothing leaves Moz Rewards.");
+    await expect(help).not.toContainText(/\bAI\b/);
     const undo = help.getByRole("button", { name: "Undo the draft" });
     await expect(undo).toBeFocused();
     await shoot(`review-help-${String(stars)}-star`, { fullPage: false });
@@ -261,10 +268,10 @@ for (const stars of [1, 5]) {
   });
 }
 
-test.describe("AI provider down", () => {
+test.describe("Review help unavailable", () => {
   test.use({ guardAllow: [/503/] });
 
-  test("[P3-02] [J5] AI provider down, reduced motion: the note stays and both choices work", async ({
+  test("[P3-02b] [J5] no draft (service unavailable), reduced motion: the note stays and both choices work", async ({
     page,
     signInAs,
     shoot,
@@ -274,8 +281,21 @@ test.describe("AI provider down", () => {
     const { userId } = await signInAs("customer", { profile: true });
     const { shop, sheet, help } = await openSheet(page, userId);
     await sheet.getByRole("radio", { name: "2 stars" }).click();
-    // The fake provider fails for this note only.
-    const words = "AI provider down";
+    // The route answers as it does when the day's counter can't be reached (fails closed).
+    await page.route("**/api/me/review-help", (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: false,
+          error: {
+            code: "UNAVAILABLE",
+            message: "We couldn't write a draft. You can type your own.",
+          },
+        }),
+      }),
+    );
+    const words = "The flat white was lovely";
     await sheet.getByLabel("Add a note (optional)").fill(words);
     await help.getByRole("button", { name: "Help me write it" }).click();
     await expect(help.getByRole("status")).toHaveText(

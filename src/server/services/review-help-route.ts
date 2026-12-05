@@ -8,7 +8,7 @@ import { draftOwnReview } from "./review-help";
 /**
  * `POST /api/me/review-help` (P3-02). A route, not a server action: Next.js runs a page's server actions one at a
  * time, so "Send to the shop privately" would wait for a slow draft. Not transactional: no database connection is held
- * while the AI provider answers.
+ * while the draft is written.
  */
 export const draftReviewRoute = defineRoute({
   name: "reviews.draft",

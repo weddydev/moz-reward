@@ -14,7 +14,7 @@ export type Reviewer = {
 };
 
 /**
- * What AI review help checks about the caller (P3-02); null when they aren't a current member of the shop. Takes no
+ * What review help checks about the caller (P3-02); null when they aren't a current member of the shop. Takes no
  * lock: the provider is called afterwards, and an approval for this member must not wait for it.
  */
 export async function readOwnReviewer(

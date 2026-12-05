@@ -11,7 +11,7 @@
 | Children's data | Customers may be 13–17; the service is "likely to be accessed by children", so the Children's code applies and requires a DPIA |
 | Systematic monitoring | Visits, spend and progress are recorded per customer per shop; fraud rules watch awards, devices and game scores |
 | Invisible processing | Device signals are read without the person doing anything |
-| New technology | An AI model drafts review text |
+| New technology | None: review help writes drafts on our server from the customer's own choices (P3-02b) |
 | Scale | Launch tier: 200 shops and 50,000 members |
 | Combining data | One account spans many shops; the platform sees across them even though a shop does not |
 
@@ -42,7 +42,7 @@
 | Age | A tick for 13+; birth year used once to set an 18+ flag | No date of birth is stored |
 | Location | Used for one search, never stored | Minimised |
 | Device signals | Rules could run on account data alone, but multi-account farming and staff collusion are not detectable without a device link | Kept for fraud and security only, hashed, 90 days |
-| AI help | Optional; the customer can always type their own text | Minimal input; personal data removed as far as possible (best effort) |
+| Review help | Optional; the customer can always type their own text | Nothing leaves our server; the draft uses only what the customer chose and wrote |
 | Marketing | Push and in-app only, opt-in per shop, limits and quiet hours | No email marketing at all |
 | Analytics | Self-hosted, no advertising identifiers, IP anonymised | No third party |
 
@@ -72,16 +72,14 @@ Likelihood (L) and severity (S) are Low, Medium or High **before** safeguards. "
 | C6 | Streaks and the game push a child to keep coming back or to hand over more data | M | L | The game is free, has no purchases or stakes, and is never required; streaks need a real purchase approved by staff; no feature asks for extra data as a condition | P1-06, P4-06 | Low |
 | C7 | The birth year is used for something else | L | M | It sets the 18+ flag and its date and nothing else; never shown to shops, never a segment | P1-04, P4-03 | Low |
 
-### C. AI review help
+### C. Review help (P3-02b: built-in draft writer)
 
 | ID | Risk to people | L | S | Safeguard | Built in | Residual |
 |---|---|---|---|---|---|---|
-| A1 | Personal data in the customer's note is sent to the AI provider | M | M | Emails, phones, member IDs, postcodes and names are replaced before sending, as best effort: a name can get through, for example a staff name that opens a sentence or isn't capitalised normally, or the customer's own name when it is also an ordinary word (Will, May). Only stars, phrases and the redacted note leave the server, with no account or shop identifier; a test inspects the request. A line by the button says what is sent | P3-02 | Low to medium; solicitor to confirm |
-| A2 | The provider uses the text to train its models | L | M | Paid service only, whose terms exclude product-improvement use; the app cannot tell a paid key from a free-tier one, and on the free tier Google could use the notes to improve its products, so billing is checked by hand when the key is created (H-09) | P3-02 | Low |
-| A3 | The draft invents an experience or pushes a higher rating | M | M | The prompt allows only the customer's own stars, phrases and note; the draft never selects stars; the customer edits before posting; every rating shows identical actions | P3-01, P3-02 | Low |
-| A4 | The customer does not know AI was involved | L | L | The button is labelled and the line by it names Google's AI; an `ai_used` flag is stored with private feedback | P3-02 | Low |
-| A5 | Google keeps the text for a limited period, for misuse checks, security and legal duties, and may store it in any country | M | L | Minimal input (A1); nothing is sent unless the customer presses the button. Length of the period, transfer basis and contracting entity: solicitor to confirm (question 11 in the README) | P3-02 | Open until confirmed |
-| A6 | A person under 18 uses the feature, which Google's terms don't allow | M | M | The server refuses anyone not confirmed as 18 or over, the same for every rating. Whether an app open to 13-year-olds may use the service at all is undecided (H-60); the feature stays off until it is | P3-02 | Open until H-60 |
+| A1 | Personal data in the customer's note reaches a third party | L | M | Nothing is sent anywhere: the draft is written on our server from the stars, the chosen phrases and the note. No provider, no key, no network call (unit test) | P3-02b | Low |
+| A3 | The draft invents an experience or pushes a higher rating | L | M | Every sentence comes from a chosen phrase, the note or "N out of 5" (unit test over every phrase subset and rating); drafts for ratings 1–5 differ only in N; the note is never cut; the draft never selects stars; the customer edits before posting; every rating shows identical actions | P3-01, P3-02b | Low |
+| A4 | The customer takes the draft for their own words without noticing | L | L | The draft is marked "Suggested wording, edit it to make it yours"; the line by the button says where it comes from; an `ai_used` flag is stored with private feedback; Undo brings their own words back | P3-02b | Low |
+| A6 | A person under 18 uses the feature | L | L | The server still refuses anyone not confirmed as 18 or over, the same for every rating (kept from P3-02; until P4 sets the flag, only seeded adults see the button) | P3-02 | Low |
 
 ### D. Marketing notifications
 
