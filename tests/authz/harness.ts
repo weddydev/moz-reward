@@ -95,7 +95,7 @@ async function principalFor(userId: string, mfaVerified = true) {
  * A viewing admin's principal: a fresh session row and an open view of `shopId` from it (P2-12). Called again when
  * an earlier case (a sign-out or revoke action) ended the view, so every viewing case really runs under a view.
  */
-async function viewingPrincipal(userId: string, role: "owner" | "support", shopId: string) {
+async function viewingPrincipal(userId: string, role: "owner" | "support", shopId: ShopId) {
   const [session] = await db()
     .insert(sessions)
     .values({ userId, token: `authz_${newId()}`, expiresAt: new Date(Date.now() + 3_600_000) })
