@@ -18,6 +18,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-06 | Hostinger KVM 4 VPS `72.61.17.208`, deploy key | 12 Nov 2026 | — |
 | H-07 | Domain `mozrewards.com` on Cloudflare | 12 Nov 2026 | — |
 | H-08 | Backups bucket (on Backblaze B2; R2 couldn't be enabled) | 13 Nov 2026 | H-08b (upload buckets, P2) |
+| H-09 | Gemini paid key | dropped 5 Dec 2026 (H-60) | H-63 (Anthropic key) |
 | H-10 | Sentry account (free plan), dev DSN | 8 Nov 2026 | — |
 | H-11 | Production VPS | merged into H-06, 9 Nov 2026 | — |
 | H-16 | Reference images in `design/reference/` | 8 Nov 2026 | — |
@@ -56,10 +57,15 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-37 | Sound and haptics listen check (desktop Chrome, iPhone, Android) | 3 Dec 2026 | — |
 | H-57 | Shop plan prices confirmed: Monthly £19 / month, Lifetime £299 one-time (as shown on `/join`) | 3 Dec 2026 | — |
 | H-58 | Night mode setup | no longer needed, 3 Dec 2026 (PX-02 removed night mode) | — |
+| H-60 | AI review help and under-18s: decided | 5 Dec 2026 | H-63 (Anthropic key) |
+| H-62 | Google reviews from our dashboard: answered | 5 Dec 2026 | C-207 (P3-A close) |
 
 ## Log
 
 | ID | Task | Done by | Date |
+| H-62 | Answered by the human at `/resume` on 5 Dec, differently from the question asked: the customer gives the rating and words in our app, and "Post on Google" should carry the same values to Google, leaving one button there. Claude checked: Google's review link accepts only the place id; no supported way exists to pre-set stars or text (DECISIONS 2026-12-05 "H-62"). Built as close as Google allows: words copied, the sheet names the stars to tap (C-207). Shop replies to Google reviews from the dashboard were not asked for: not built. | talha.syed (human) | 5 Dec 2026 |
+| H-60 | Decided by the human at `/resume` on 5 Dec: "I want the functionality, under the rules and Google's terms; do what you want and make it on." Claude checked both Google routes (Gemini API terms, effective 23 Mar 2026; Google Cloud Service Specific Terms §20(d)): neither allows an app likely to be used by under-18s, so Gemini is out; AI help moves to Anthropic Claude, whose terms allow it with safeguards (DECISIONS 2026-12-05 "H-60"). H-09 (Gemini key) dropped; H-63 (Anthropic key) opened. | talha.syed (human) | 5 Dec 2026 |
+| H-09 | Gemini paid key: **no longer needed** (H-60, 5 Dec): replaced by H-63. | — | 5 Dec 2026 |
 | H-58 | Night mode setup: **no longer needed** — PX-02 (3 Dec, human-approved) removed night mode; autopilot is the overnight mode. The Mac part had been done (folder trusted); the WSL part was never needed. Keeping the WSL laptop awake for autopilot gets a new task in lane B's H- range. | Claude (PX-02) | 3 Dec 2026 |
 | H-57 | Plan prices: the human confirmed at `/resume` on 3 Dec the prices `/join` shows (Monthly £19 / month, Lifetime £299 one-time, `PLANS` in `src/lib/registration-fields.ts`); no code change. VAT inclusion wasn't stated. | talha.syed (human) | 3 Dec 2026 |
 | H-37 | Sound and haptics listen check on desktop Chrome, an iPhone (Safari) and an Android phone (Chrome), per the steps below: the human confirmed it done at `/resume` on 3 Dec, nothing reported as wrong. | talha.syed (human) | 3 Dec 2026 |
@@ -114,6 +120,20 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+
+### H-60 — AI review help and under-18s
+The terms: https://aistudio.google.com/docs/terms (age requirements). Choose one:
+1. **Keep Gemini, with a written OK.** Ask Google (Google Cloud sales or support) or the client's solicitor (with H-23): "Our UK loyalty app accepts members aged 13 and over. One optional feature sends a customer's review notes to the Gemini API, and our server allows it only for customers who confirmed they are 18 or over. Do the API terms allow this?" Save the written answer in the password manager.
+2. **Use another provider** whose terms allow an app open to 13-year-olds. A new paid provider needs your approval and an entry in `docs/compliance/PROCESSOR_REGISTER.md`; Claude can compare providers if you ask.
+3. **Leave the feature off.** Nothing else depends on it.
+
+Tell Claude "H-60: option 1, 2 or 3" and who gave the OK. **Claude's part:** record it in DECISIONS, update the register and DPIA, and only then go on with H-09 and the flag.
+
+### H-09 — Gemini (paid tier)
+**Do H-60 first.** Create no key until it is decided.
+1. aistudio.google.com → project `Moz Rewards` → set up billing (pay-as-you-go) → **confirm the project is on the paid tier** (the app accepts any key; on the free tier Google may use customers' notes to improve its products) → set a **project spend cap** (Billing → spend cap) → create an API key.
+2. Dev key → `.env.local` as `AI_API_KEY`; staging/production key (one each) → GitHub secrets `AI_API_KEY_STAGING` and `AI_API_KEY_PRODUCTION` yourself; the next deploy passes it to the web containers only. The feature stays off (flag) until the key exists; the app also enforces its own daily cap.
 
 _Moved here unchanged from HUMAN_TASKS.md (23 Nov 2026). Dates and targets in them are historical._
 
