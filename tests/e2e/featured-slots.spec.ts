@@ -90,7 +90,8 @@ test.describe("[P3-13] featured slots", () => {
     }).toPass({ timeout: 45_000 });
     await expect(row).toHaveAttribute("data-phase", "running");
     await expect(row).toContainText("Running");
-    await expect(row.getByTestId("featured-payment")).toContainText("Not recorded");
+    // The table says "Not recorded"; the phone card (below md) says "Payment not recorded".
+    await expect(row.getByTestId("featured-payment")).toContainText(/not recorded/i);
 
     // A visitor (own context, no session): the Featured block has the shop's offer, labelled.
     const visitor = await newClientContext(browser, baseURL ?? "");
