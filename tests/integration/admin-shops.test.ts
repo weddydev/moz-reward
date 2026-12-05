@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { newId } from "@/lib/id";
 import { londonDate } from "@/lib/time";
 import { storeStepUpGrant } from "@/server/auth/step-up";
 import { type AdminScope, mintAdminScope, mintShopScope, systemScope } from "@/server/authz/scope";
@@ -11,6 +12,7 @@ import {
   outbox,
   payments,
   plans,
+  pointRequests,
   receipts,
   rewards,
   shops,
@@ -29,6 +31,7 @@ import {
   restoreShop,
   suspendShop,
 } from "@/server/services/admin-shops";
+import { expirePointRequests, REQUEST_TTL_MS } from "@/server/services/point-request-jobs";
 import { removeShopFiles, runShopsArchive, shopFilePrefixes } from "@/server/services/shop-archive";
 import { landingCacheKey } from "@/server/services/shop-landing";
 import {
@@ -593,6 +596,59 @@ describe("[P2-12] close", () => {
       );
     expect(await pgCode(() => notice(w.support))).toBe(DENIED);
     expect(await pgCode(() => notice(w.owner))).toBeUndefined();
+  });
+});
+
+describe("[P2-12] customer requests open at a closure or suspension (P2-C close M3)", () => {
+  const JOBS = systemScope("test: points-request expiry");
+
+  /** An open request from the world's member, sent a minute ago (written as the table owner). */
+  async function openRequest(status: "pending" | "awaiting_owner" = "pending") {
+    const requestedAt = new Date(Date.now() - 60_000);
+    const [row] = await db()
+      .insert(pointRequests)
+      .values({
+        membershipId: w.member.id,
+        userId: w.customer.id,
+        shopId: w.shop.id,
+        idempotencyKey: newId(),
+        requestedAt,
+        status,
+        ...(status === "awaiting_owner" ? { amountPence: 1250, awardGold: 13 } : {}),
+      })
+      .returning({ id: pointRequests.id });
+    if (!row) throw new Error("no request");
+    return { id: row.id, requestedAt };
+  }
+  const requestRow = async (id: string) =>
+    (await db().select().from(pointRequests).where(eq(pointRequests.id, id)))[0];
+
+  async function expiresAsNormal(req: { id: string; requestedAt: Date }) {
+    // Still open just before its 24 h; expired at 24 h, with the customer's one notice.
+    await expirePointRequests(JOBS, new Date(req.requestedAt.getTime() + REQUEST_TTL_MS - 1_000));
+    expect((await requestRow(req.id))?.status).not.toBe("expired");
+    await expirePointRequests(JOBS, new Date(req.requestedAt.getTime() + REQUEST_TTL_MS));
+    expect(await requestRow(req.id)).toMatchObject({ status: "expired" });
+    const notices = (await noticesFor("request_expired", w.customer.id)).filter(
+      (n) => (n.payload as { requestId?: string }).requestId === req.id,
+    );
+    expect(notices).toHaveLength(1);
+  }
+
+  it("a closure leaves them open, and they expire as normal at 24 h", async () => {
+    const pending = await openRequest();
+    await closeAs(w.owner);
+    expect((await shopRow()).status).toBe("closed");
+    expect((await requestRow(pending.id))?.status).toBe("pending");
+    await expiresAsNormal(pending);
+  });
+
+  it("a suspension leaves them open, and they expire as normal at 24 h (PRODUCT §15)", async () => {
+    const waiting = await openRequest("awaiting_owner");
+    await suspendShop(w.support, { shopId: w.shop.id, reason: REASON, ip: IP });
+    expect((await shopRow()).status).toBe("suspended");
+    expect((await requestRow(waiting.id))?.status).toBe("awaiting_owner");
+    await expiresAsNormal(waiting);
   });
 });
 
