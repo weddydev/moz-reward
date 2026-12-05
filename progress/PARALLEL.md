@@ -5,7 +5,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 Mode: parallel
 Landing: free
 Main: green
-Staging: frozen by talha.syed since 2026-12-05 15:46 — P3-A close smoke
+Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot
 
 ## Lanes
