@@ -334,6 +334,10 @@ export const JOBS = {
     "integrity-check-requested": defineJob(z.object({}).strict(), { runAs: "tenant" }),
     /** P3-06: every 10 minutes, one reminder per saved offer that ends soon. */
     "offer-reminders": defineJob(z.object({}).strict()),
+    /** P3-10: daily at 06:00 UK, birthday drafts (7 days ahead) into each shop's Suggestions inbox. */
+    "suggestions-birthday": defineJob(z.object({}).strict()),
+    /** P3-10: daily at 06:30 UK, win-back drafts (shop threshold 30/60/90 days) into each shop's Suggestions inbox. */
+    "suggestions-winback": defineJob(z.object({}).strict()),
     /** P2-10: daily plan states (expiring → grace → restricted, renewals back to active) and reminders 14/7/1. */
     "plan-states": defineJob(z.object({}).strict()),
     /**

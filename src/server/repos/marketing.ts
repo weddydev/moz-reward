@@ -11,8 +11,11 @@ import { withScope } from "./_base";
  * consent rule is part of each INSERT … SELECT, so nobody is picked first and checked later.
  */
 
-/** `m` is a current member who accepts marketing from the shop and hasn't muted it (18+ confirmed if `adultsOnly`). */
-const consents = (adultsOnly: boolean): SQL => sql`
+/**
+ * `m` is a current member who accepts marketing from the shop and hasn't muted it (18+ confirmed if `adultsOnly`). Also
+ * the P3-10 suggestion jobs' pick.
+ */
+export const memberAcceptsMarketing = (adultsOnly: boolean): SQL => sql`
   m.left_at IS NULL AND m.marketing_opt_in AND NOT m.muted
   AND NOT EXISTS (SELECT 1 FROM customer_profiles e WHERE e.user_id = m.user_id AND e.erased_at IS NOT NULL)
   ${
@@ -44,7 +47,7 @@ export async function insertMarketingNotifications(
           FROM unnest(${sql.param(recipients.map((r) => r.id))}::uuid[],
                       ${sql.param(recipients.map((r) => r.userId))}::uuid[]) AS r(id, user_id)
           JOIN memberships m ON m.user_id = r.user_id AND m.shop_id = ${row.shopId}::uuid
-         WHERE ${consents(row.adultsOnly)}
+         WHERE ${memberAcceptsMarketing(row.adultsOnly)}
         RETURNING id, user_id`),
     tx,
   );
@@ -119,7 +122,7 @@ export async function insertPrivateRecipients(
           SELECT m.id, m.user_id FROM memberships m
            WHERE m.shop_id = ${d.shopId}::uuid
              AND (${page.after}::uuid IS NULL OR m.id > ${page.after}::uuid)
-             AND ${consents(d.ageRestricted)} AND ${target}
+             AND ${memberAcceptsMarketing(d.ageRestricted)} AND ${target}
            ORDER BY m.id LIMIT ${page.limit}
         ), sent AS (
           INSERT INTO private_offers (offer_id, membership_id, shop_id, created_at)

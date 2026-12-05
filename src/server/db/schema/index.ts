@@ -22,3 +22,4 @@ export * from "./offer-claims";
 export * from "./customer-admin";
 export * from "./feedback";
 export * from "./admin-team";
+export * from "./suggestions";

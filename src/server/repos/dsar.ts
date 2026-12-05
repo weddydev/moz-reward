@@ -449,6 +449,19 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
         LEFT JOIN public.receipts r ON r.id = f.receipt_id
        WHERE f.membership_id IN (${myMemberships(userId)}) ORDER BY f.created_at, f.id`,
   },
+  {
+    // P3-10: the birthday and win-back drafts a shop's inbox held for the customer, and what the owner did with each
+    // (a sent one is also in private_offers).
+    category: "suggestions",
+    tables: ["suggestions"],
+    columns: ["shop", "kind", "for_date", "status", "offer", "made_at", "decided_at"],
+    query: (userId) => sql`
+      SELECT coalesce(s.trading_name, s.name) AS shop, g.kind, g.cycle AS for_date, g.status, g.title AS offer,
+             g.created_at AS made_at, g.decided_at
+        FROM public.suggestions g
+        JOIN public.shops s ON s.id = g.shop_id
+       WHERE g.membership_id IN (${myMemberships(userId)}) ORDER BY g.created_at, g.id`,
+  },
 ];
 
 /**
@@ -495,6 +508,8 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   private_offer_targets:
     "a shop's instruction for whom a private offer goes (a segment or one membership id); every private offer the customer received is in private_offers",
   shop_closures: "shop opening calendar",
+  suggestion_settings:
+    "a shop's Suggestions settings (win-back threshold, offer templates), not about a customer",
   shop_gallery: "shop gallery pictures",
   shop_hours: "shop opening hours",
   shop_receipt_counters: "shop receipt numbering",
