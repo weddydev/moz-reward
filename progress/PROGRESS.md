@@ -12,9 +12,9 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 ### Lane A · talha.syed
 - **Last updated:** 2026-12-05 18:15 IST, talha.syed (P3-02b landed)
 - **Now:** **P3-02b landed** as `b089234c` (CI 47517692803 green on `8fc3f915`; gate:task P3-02b passed on `e0f151bf`; security review PASS, LOWs fixed or in FOLLOWUPS). Review help is the built-in draft writer: nothing leaves the server, no AI key, per-customer count per London day (owner sets 1–20, default 5), admin card on `/admin/content` (C-205 closed). Migration 0090. Gate task IDs now take a letter (KI-210).
-- **Next:** (1) after the deploy of `b089234c`: staging smoke, admin owner turns review help on from the card, one draft made (SESSION_LOG). (2) Main CI for the merge green → `pnpm parallel done P3-02b` (releases the `deploy.yml` / `.env.example` locks). (3) Next queue item: P3-13. (4) KI-48 perf-job root cause (one-hour time-box).
+- **Next:** (1) after the deploy of `b089234c`: staging smoke (frozen), then tell the human H-65 is ready (switch on from the card + one draft; their admin-owner session). (2) Done: `pnpm parallel done P3-02b` (claim, slot, locks released). (3) Next queue item: P3-13. (4) KI-48 perf-job root cause (one-hour time-box).
 - **Half-done:** none in code. Staging switch-on not done yet.
-- **Not yet tested:** main CI for `b089234c` (running); staging review help on + one draft — NOT VERIFIED.
+- **Not yet tested:** main CI 47520418408 for `ec535538` (running), then the deploy; staging review help on + one draft (H-65) — NOT VERIFIED.
 - **Watch:** lane B's `wip/P2-C-close` adds 0090–0094: it now renumbers after main (`pnpm parallel:migrations`). Confirmed flakes from CI 47517692803 in FOLLOWUPS (admin invite, P1-12 staff limit). `wip/P3-02b` can go once main CI is green; `wip/dbg-P3-02b` added to H-61.
 
 ### Lane B · Badshah
