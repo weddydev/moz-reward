@@ -29,6 +29,7 @@ const input = (shopId: string, over: Partial<Parameters<typeof sendFeedback>[1]>
   chips: ["friendly-staff"],
   note: "Lovely visit",
   receiptId: null,
+  aiUsed: false,
   idempotencyKey: newId(),
   ...over,
 });

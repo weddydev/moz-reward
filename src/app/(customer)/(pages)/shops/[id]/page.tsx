@@ -16,6 +16,7 @@ import { readOwnReceipts } from "@/server/repos/receipts";
 import { findJoinableShopCode } from "@/server/repos/shops";
 import { readOwnVault } from "@/server/repos/vault";
 import { loadSavedIds, loadShopOffers } from "@/server/services/offers-feed";
+import { offersReviewHelp } from "@/server/services/review-help";
 import { loadShopLanding } from "@/server/services/shop-landing";
 import type { Metadata } from "next";
 
@@ -87,6 +88,7 @@ export default async function ShopPage({
             <RateVisit
               shop={{ id: shopId, name: shop.name, placeId: landing.shop.googlePlaceId }}
               userId={scope.userId}
+              aiHelp={await offersReviewHelp(scope, shopId)}
               autoOpen={query.rate === "1"}
             />
           ) : null

@@ -9,7 +9,14 @@ export async function insertOwnFeedback(
   scope: CustomerScope,
   row: Pick<
     typeof feedback.$inferInsert,
-    "shopId" | "membershipId" | "stars" | "chips" | "note" | "receiptId" | "idempotencyKey"
+    | "shopId"
+    | "membershipId"
+    | "stars"
+    | "chips"
+    | "note"
+    | "aiUsed"
+    | "receiptId"
+    | "idempotencyKey"
   >,
   tx: Transaction,
 ): Promise<void> {

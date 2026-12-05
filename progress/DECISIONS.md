@@ -1827,3 +1827,23 @@ Consequence / revisit when: P4-04 builds the moderation queue; the client wants 
 Decision: (1) Export: new category `feedback` (shop, receipt number, stars, chip labels, note, sent at); a private offer's flag is the `flagged_for_review_at` column of `private_offers`. The flag is about the shop's sending, not a suspicion of the customer, so it isn't withheld like an open fraud flag. (2) Erasure sets the feedback `note` to null; stars, chips and date stay (chips are preset labels). A flag goes with its private offer. (3) Feedback is deleted 24 months after it was sent, whatever its rating (drizzle/0082; the worker can't delete it sooner).
 Why: COMPLIANCE §2.6–2.7 and the P3 header rule; the simplest reading of them.
 Consequence / revisit when: the next migration replacing `customer_erase` or `retention_delete_guard` starts from 0082's bodies; P4-04 gives flags an outcome (does an open one need withholding?).
+
+## 2026-12-05 — P3-02 plan: AI review help lands switched off; the cap is a Redis latch plus a worker job
+Decision: (1) The feature is built with the fake provider and stays off on staging and production until H-60 (Gemini's terms and our 13+ members) is decided; the server also requires the 18+ flag, which no screen sets before P4. (2) One Redis script reserves each call's worst-case cost; reaching the cap refuses calls until midnight and the worker switches the flag off. (3) `FLAG_AI_REVIEW_HELP` can only force off, no key means off, and the model and its price are constants in code. (4) The cap is an owner-only content setting (0–2000 pence); turning the flag on writes the £2 default.
+Why: the security design check of 5 Dec (1 BLOCK for live use, 4 HIGH); `docs/phases/P3-02-plan.md` §8 maps every finding to a test.
+Consequence / revisit when: H-60 is decided; P4 builds the 18+ confirm step; the model or its price changes (a code change).
+
+## 2026-12-05 — P3-02 AI spend budget: the cut-off runs once per day
+Decision: (1) The worker switches `ai_review_help` off once for each UK day the cap was reached; a replayed job does nothing, so it can't undo an owner who turned the flag back on. (2) A cap of 0 counts as reached on the first call, so raising it takes effect the next day.
+Why: the outbox delivers at least once, and the plan (§3) keeps calls refused until midnight whatever the settings say.
+Consequence / revisit when: the owner card (step F) must say that a change made after the cap was reached works from midnight.
+
+## 2026-12-05 — P3-02 AI provider: gemini-3.5-flash-lite through generateContent
+Decision: (1) The model is `gemini-3.5-flash-lite`, $0.30 in and $2.50 out per million tokens, thinking included (aistudio.google.com/docs/pricing, read 5 Dec 2026). The plan's candidate, `gemini-3.1-flash-lite`, shuts down on 7 May 2027 (docs/deprecations). (2) We call `generateContent`, which Google now labels legacy, because its successor stores every request unless told not to. (3) Temperature isn't set: Google has dropped it for newer models. (4) In a note, capitalised words in mid-sentence are treated as names, except weekdays and words all in capitals, so "AWFUL" stays.
+Why: plan §6 asked for the model, price and request fields to be confirmed before pinning; COMPLIANCE §1 (no criticism lost).
+Consequence / revisit when: Google announces a shutdown date for the model or for `generateContent`; the live smoke runs (after H-60 and H-09).
+
+## 2026-12-05 — P3-02 step F: the draft is a route; one button writes and undoes
+Decision: (1) "Help me write it" calls `POST /api/me/review-help`, not a server action: Next.js runs a page's server actions one at a time, so "Send to the shop privately" would wait up to 8 s behind a slow draft. (2) Once a draft is in the note the same button reads "Undo the draft", so a second draft needs the undo first. (3) A draft that arrives after the customer changed their rating, phrases or note is dropped; it still counts towards the 5. (4) `ai_used` is true while a draft, edited or not, is in the note; clearing the note and typing again makes it the customer's own. (5) A successful draft throws sparks but no coins: coins beside a review could look like a reward.
+Why: COMPLIANCE §1 and the brief (a slow or failed draft never blocks either choice); simplest behaviour that never loses the customer's words.
+Consequence / revisit when: the owner card is C-205 (P3-A close).

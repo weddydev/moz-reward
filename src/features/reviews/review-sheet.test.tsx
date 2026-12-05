@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import ts from "typescript";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FEEDBACK_QUEUE_KEY } from "./feedback-queue";
@@ -16,11 +16,12 @@ const writeText = vi.fn();
 const openTab = vi.fn();
 let online = true;
 
-const sheet = (placeId: string | null = SHOP.placeId) =>
+const sheet = (placeId: string | null = SHOP.placeId, aiHelp = false) =>
   render(
     <ReviewSheet
       shop={{ ...SHOP, placeId }}
       userId="u1"
+      aiHelp={aiHelp}
       receiptId={null}
       open
       onClose={() => undefined}
@@ -67,6 +68,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const NOTE = "Add a note (optional)";
+const write = (value: string) => {
+  fireEvent.change(screen.getByLabelText(NOTE), { target: { value } });
+};
+const help = () => screen.getByTestId("review-help");
+const says = (line: string) =>
+  waitFor(() => {
+    expect(help()).toHaveTextContent(line);
+  });
+const fetchDraft = vi.fn<typeof fetch>();
+const answer = (body: object, status = 200) => Response.json(body, { status });
+
 describe("[P3-01] COMPLIANCE §1: no review gating", () => {
   it.each([
     ["with a Place ID", SHOP.placeId],
@@ -87,6 +100,7 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
   it("[P3-01] nothing in the review code branches on the rating, only on whether there is one", () => {
     const files = [
       "src/features/reviews/ReviewSheet.tsx",
+      "src/features/reviews/ReviewHelp.tsx",
       "src/features/reviews/RateVisit.tsx",
       "src/features/reviews/FeedbackSender.tsx",
       "src/features/reviews/feedback-queue.ts",
@@ -95,6 +109,16 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
       "src/lib/feedback.ts",
       "src/server/services/feedback.ts",
       "src/server/repos/feedback.ts",
+      "src/app/api/me/review-help/route.ts",
+      "src/server/services/review-help-route.ts",
+      "src/server/services/review-help.ts",
+      "src/server/services/ai-budget.ts",
+      "src/server/repos/review-help.ts",
+      "src/server/review-help/redact.ts",
+      "src/server/review-help/prompt.ts",
+      "src/server/review-help/filter.ts",
+      "src/server/integrations/ai/index.ts",
+      "src/server/integrations/ai/gemini.ts",
     ];
     const found: string[] = [];
     const named = (n: ts.Node): boolean =>
@@ -122,6 +146,7 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
         const text = condition?.getText().replace(/\s+/g, " ") ?? "";
         const neutral = text
           .replaceAll("rating === 0", "")
+          .replaceAll("review.stars === 0", "")
           .replaceAll("shown.current === rating", "");
         if (condition && named(condition) && /\b(rating|stars)\b/i.test(neutral))
           found.push(`${file}: ${text}`);
@@ -130,6 +155,40 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
       visit(source);
     }
     expect(found).toEqual([]);
+  });
+
+  it("[P3-02] AI help is byte-identical for ratings 1 to 5: ready, writing, drafted and failed", async () => {
+    vi.stubGlobal("fetch", fetchDraft);
+    const seen: string[][] = [];
+    for (const n of [1, 2, 3, 4, 5]) {
+      const states: string[] = [];
+      const { unmount } = sheet(SHOP.placeId, true);
+      rate(n);
+      const snap = () => {
+        states.push(help().outerHTML + screen.getByTestId("review-actions").outerHTML);
+      };
+      snap();
+      write("Cold tea");
+      snap();
+      for (const res of [
+        answer({ error: { message: "No." } }, 503),
+        answer({ data: { draft: "Cold." } }),
+      ]) {
+        let done!: (r: Response) => void;
+        fetchDraft.mockReturnValueOnce(new Promise((resolve) => (done = resolve)));
+        await press("Help me write it");
+        snap();
+        done(res);
+        await waitFor(() => {
+          expect(help()).not.toHaveTextContent("Writing");
+        });
+        snap();
+      }
+      unmount();
+      seen.push(states);
+    }
+    expect(new Set(seen.map((s) => s.join("\n"))).size).toBe(1);
+    expect(new Set(seen[0]).size).toBe(5); // "writing" comes twice
   });
 
   it("[P3-01] before a rating the actions can't be reached", () => {
@@ -207,5 +266,127 @@ describe("[P3-01] Send to the shop privately", () => {
     expect(action).toHaveBeenCalledTimes(1);
     expect(action).toHaveBeenCalledWith(saved.input);
     expect(localStorage.getItem(FEEDBACK_QUEUE_KEY)).toBeNull();
+  });
+});
+
+describe("[P3-02] Help me write it", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchDraft);
+    fetchDraft
+      .mockReset()
+      .mockImplementation(() =>
+        Promise.resolve(answer({ data: { draft: "The tea was cold. <b>Sorry</b>" } })),
+      );
+  });
+  const button = () => screen.getByRole("button", { name: "Help me write it" });
+  const draft = async () => {
+    await press("Help me write it");
+    await says("The draft is in your note");
+  };
+  const sent = () => (action.mock.calls.at(-1)?.[0] ?? {}) as { note: string; aiUsed: boolean };
+
+  it("[P3-02] isn't there without the flag or the 18+ confirmation", () => {
+    sheet();
+    rate(5);
+    expect(screen.queryByTestId("review-help")).toBeNull();
+  });
+
+  it("[P3-02] needs a rating and a chip or a note that isn't blank", () => {
+    sheet(SHOP.placeId, true);
+    write("Cold tea");
+    expect(button()).toBeDisabled();
+    rate(3);
+    expect(button()).toBeEnabled();
+    write("  ");
+    expect(button()).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Clean" }));
+    expect(button()).toBeEnabled();
+  });
+
+  it("[P3-02] the draft is plain text in the note; undo brings the customer's own words back", async () => {
+    sheet(SHOP.placeId, true);
+    rate(1);
+    write("Cold tea");
+    await draft();
+    expect(screen.getByLabelText(NOTE)).toHaveValue("The tea was cold. <b>Sorry</b>");
+    expect(screen.getByRole("radio", { name: "1 star" })).toBeChecked();
+    write("The tea was cold, sorry.");
+    await press("Undo the draft");
+    expect(screen.getByLabelText(NOTE)).toHaveValue("Cold tea");
+    expect(help()).toHaveTextContent("Your own words are back.");
+    expect(button()).toBeEnabled();
+  });
+
+  it("[P3-02] Post on Google copies the draft and stores nothing", async () => {
+    sheet(SHOP.placeId, true);
+    rate(1);
+    write("Cold tea");
+    await draft();
+    await press("Post on Google");
+    expect(writeText).toHaveBeenCalledWith("The tea was cold. <b>Sorry</b>");
+    expect(action).not.toHaveBeenCalled();
+    expect(fetchDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["used, then edited", true, ["The tea was cold!"]],
+    ["cleared, then typed by hand", false, ["", "My own"]],
+    ["cleared", false, [""]],
+  ])("[P3-02] a draft %s: aiUsed is %s", async (_, aiUsed, typed) => {
+    sheet(SHOP.placeId, true);
+    rate(2);
+    write("Cold tea");
+    await draft();
+    typed.forEach(write);
+    await press("Send to the shop privately");
+    expect(sent()).toMatchObject({ note: typed.at(-1), aiUsed });
+  });
+
+  it("[P3-02] a draft undone, or never asked for: aiUsed is false", async () => {
+    for (const undone of [true, false]) {
+      const { unmount } = sheet(SHOP.placeId, true);
+      rate(2);
+      write("Cold tea");
+      if (undone) {
+        await draft();
+        await press("Undo the draft");
+      }
+      await press("Send to the shop privately");
+      expect(sent()).toMatchObject({ note: "Cold tea", aiUsed: false });
+      unmount();
+    }
+  });
+
+  it("[P3-02] while a draft is slow both choices work, and newer words are kept", async () => {
+    let done!: (r: Response) => void;
+    fetchDraft.mockReturnValue(new Promise((resolve) => (done = resolve)));
+    sheet(SHOP.placeId, true);
+    rate(1);
+    write("Cold tea");
+    await press("Help me write it");
+    write("Cold tea and cake");
+    await press("Post on Google");
+    expect(openTab).toHaveBeenCalled();
+    await press("Send to the shop privately");
+    expect(sent()).toMatchObject({ note: "Cold tea and cake", aiUsed: false });
+    done(answer({ data: { draft: "Late." } }));
+    await says("we left it as it is");
+    expect(screen.getByLabelText(NOTE)).toHaveValue("Cold tea and cake");
+  });
+
+  it.each([
+    ["refused", () => Promise.resolve(answer({ error: { message: "Used up." } }, 429)), "Used up."],
+    ["no answer", () => Promise.reject(new TypeError("offline")), "You can type your own."],
+    ["not JSON", () => Promise.resolve(new Response("<html>", { status: 502 })), "You can type"],
+  ])("[P3-02] a failed draft (%s) leaves the note and both choices", async (_, res, line) => {
+    fetchDraft.mockImplementation(res);
+    sheet(SHOP.placeId, true);
+    rate(1);
+    write("Cold tea");
+    await press("Help me write it");
+    await says(line);
+    expect(screen.getByLabelText(NOTE)).toHaveValue("Cold tea");
+    for (const name of ["Post on Google", "Send to the shop privately"])
+      expect(screen.getByRole("button", { name })).toBeEnabled();
   });
 });

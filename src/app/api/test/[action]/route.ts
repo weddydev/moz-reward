@@ -43,6 +43,7 @@ import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
 import { makeYesterdayDrop, runOfferBannerJobs, seedOffers } from "@/server/testing/offers";
 import { relayShopRealtime } from "@/server/testing/realtime";
 import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
+import { allowReviewHelp } from "@/server/testing/review-help";
 import { runTagBatchJobs } from "@/server/testing/tag-batches";
 import { testApiAllowed } from "@/server/testing/test-api";
 import { processSubmittedUploads } from "@/server/testing/uploads";
@@ -294,6 +295,8 @@ const dsarReadyInput = z.object({ email: z.email() }).strict();
 const recoveryJobsInput = z.object({ userId: z.uuid() }).strict();
 /** P2-14: the worker's `pdf:tag-batch` for one batch (tags written, stub sheet; no worker in E2E). */
 const tagBatchJobsInput = z.object({ batchId: z.uuid() }).strict();
+/** P3-02: AI review help on (flag and cap) with this customer confirmed 18+. */
+const reviewHelpInput = z.object({ userId: z.uuid() }).strict();
 /** P3-04: yesterday's Daily Drop for the shop, made by its owner through the service (E2E can't move the clock). */
 const offerDropYesterdayInput = z.object({ shopId: z.uuid(), userId: z.uuid() }).strict();
 
@@ -397,6 +400,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = receiptPdfsInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ results: await runOfferBannerJobs(parsed.data.shopId) });
+    }
+    case "review-help": {
+      const parsed = reviewHelpInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      await allowReviewHelp(parsed.data.userId);
+      return NextResponse.json({ ok: true });
     }
     case "offer-drop-yesterday": {
       const parsed = offerDropYesterdayInput.safeParse(body);

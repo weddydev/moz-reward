@@ -29,3 +29,6 @@ export const reviewText = (note: string, chipIds: readonly string[]): string =>
 
 export const googleReviewUrl = (placeId: string): string =>
   `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
+
+/** Every failed draft says the same, for every rating (P3-02). */
+export const NO_DRAFT = "We couldn't write a draft. You can type your own.";

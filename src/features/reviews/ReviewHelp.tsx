@@ -1,0 +1,111 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { NO_DRAFT } from "@/lib/feedback";
+
+type Review = { shopId: string; stars: number; chips: readonly string[]; note: string };
+
+/** A route, not an action: "Send to the shop privately" must not wait for it (see the route). */
+async function askForDraft(body: string): Promise<{ draft: string } | { problem: string }> {
+  try {
+    const res = await fetch("/api/me/review-help", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    const answer = (await res.json()) as {
+      data?: { draft: string };
+      error?: { message: string };
+    };
+    return answer.data ?? { problem: answer.error?.message ?? NO_DRAFT };
+  } catch {
+    return { problem: NO_DRAFT };
+  }
+}
+
+/**
+ * "Help me write it" under the note (P3-02, PRODUCT §7). COMPLIANCE §1: the same for every rating. The draft replaces
+ * the note, and the same button then brings the customer's own words back.
+ */
+export function ReviewHelp({
+  review,
+  drafted,
+  onDraft,
+  onUndo,
+}: {
+  review: Review;
+  /** A draft took the note's place. */
+  drafted: boolean;
+  onDraft: (draft: string) => void;
+  onUndo: () => void;
+}): React.JSX.Element {
+  const [writing, setWriting] = useState(false);
+  const [status, setStatus] = useState("");
+  const body = JSON.stringify(review);
+  const latest = useRef(body);
+  useEffect(() => {
+    latest.current = body;
+    // Gone (the sheet turned into the modal): a draft still on its way is dropped.
+    return () => {
+      latest.current = "";
+    };
+  }, [body]);
+
+  async function help(): Promise<boolean> {
+    setWriting(true);
+    setStatus("Writing a draft…");
+    const answer = await askForDraft(body);
+    setWriting(false);
+    if ("problem" in answer) {
+      setStatus(answer.problem);
+      return false;
+    }
+    if (latest.current !== body) {
+      setStatus("You changed your review, so we left it as it is.");
+      return false;
+    }
+    onDraft(answer.draft);
+    setStatus("The draft is in your note. Change anything you like.");
+    return true;
+  }
+
+  return (
+    <div className="flex flex-col gap-2" data-testid="review-help">
+      <Button
+        variant="orbit"
+        size={46}
+        block
+        loading={writing}
+        // Sparks, no coins: help with a review must not look like a reward for one.
+        celebrate={drafted ? false : { coins: 0 }}
+        disabled={
+          !drafted && (review.stars === 0 || (review.chips.length === 0 && !review.note.trim()))
+        }
+        onClick={() => {
+          if (!drafted) return help();
+          onUndo();
+          setStatus("Your own words are back.");
+          return true;
+        }}
+      >
+        {drafted ? (
+          "Undo the draft"
+        ) : (
+          <>
+            Help me write it <span aria-hidden="true">✦</span>
+          </>
+        )}
+      </Button>
+      <p role="status" className="text-small text-ink-2 empty:hidden">
+        {status}
+      </p>
+      <p className="text-small text-ink-2">
+        Google’s AI gets your rating, phrases and note to write a draft. We try to take out names
+        and contact details first.
+      </p>
+    </div>
+  );
+}

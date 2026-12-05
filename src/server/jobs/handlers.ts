@@ -26,6 +26,7 @@ import {
   sendRecoveryConfirmMail,
   sendRecoveryNoticeMail,
 } from "./account-recovery-job";
+import { switchOffAiHelp } from "./ai-cap-job";
 import { sendApplicationReceived } from "./application-received";
 import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
 import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
@@ -104,6 +105,7 @@ export const HANDLERS: Handlers = {
       if (scope.kind !== "shop") throw new Error("private-offer: not a shop team's send");
       return deliverPrivateOffer(JOBS_SCOPE, { offerId, shopId: scope.shopId });
     },
+    "ai-cap-reached": ({ day }) => switchOffAiHelp(day),
     "account-recovery-approved": ({ recoveryId }, _job, { scope }) =>
       sendRecoveryApprovedNotices(scope, recoveryId),
   },

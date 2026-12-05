@@ -66,6 +66,8 @@ for (const stars of [1, 5]) {
     await sheet.getByRole("radio", { name: stars === 1 ? "1 star" : "5 stars" }).click();
     await sheet.getByRole("button", { name: "Quick service" }).click();
     await sheet.getByLabel("Add a note (optional)").fill("In and out in five minutes.");
+    // Not confirmed 18+: no AI help, whether or not another spec has turned the flag on.
+    await expect(sheet.getByTestId("review-help")).toHaveCount(0);
     const google = sheet.getByRole("button", { name: "Post on Google" });
     const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
     // Live resizes on Chromium only: Linux WebKit switches the sheet to the modal seconds late (KI-104). WebKit
@@ -133,4 +135,109 @@ test("[P3-01] [J5] from a receipt, clipboard refused: copy field and link; Esc c
   await shoot("review-copy-field", { fullPage: false });
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
+});
+
+async function openSheet(page: Page, userId: string) {
+  const allowed = await page.request.post("/api/test/review-help", {
+    data: { userId },
+    headers: testApiHeaders(),
+  });
+  expect(allowed.status()).toBe(200);
+  const shop = await seedShop(page, userId);
+  await page.goto(`/shops/${shop.shopId}?rate=1`);
+  const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+  return { shop, sheet, help: sheet.getByTestId("review-help") };
+}
+
+for (const stars of [1, 5]) {
+  test(`[P3-02] [J5] ${String(stars)} star: AI help by keyboard, undo, then send while a draft is slow`, async ({
+    page,
+    signInAs,
+    shoot,
+    browserName,
+  }) => {
+    test.setTimeout(90_000);
+    const { userId } = await signInAs("customer", { profile: true });
+    const { shop, sheet, help } = await openSheet(page, userId);
+    const note = sheet.getByLabel("Add a note (optional)");
+    const button = help.getByRole("button", { name: "Help me write it" });
+    await expect(button).toBeDisabled();
+    await sheet.getByRole("radio", { name: stars === 1 ? "1 star" : "5 stars" }).click();
+    await expect(button).toBeDisabled();
+    await sheet.getByRole("button", { name: "Long wait" }).click();
+    await note.fill("The tea was cold.");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(note).toHaveValue("Long wait. The tea was cold.", { timeout: SERVER_MS });
+    await expect(help.getByRole("status")).toContainText("The draft is in your note.");
+    const undo = help.getByRole("button", { name: "Undo the draft" });
+    await expect(undo).toBeFocused();
+    await shoot(`review-help-${String(stars)}-star`, { fullPage: false });
+    const loaded = page.viewportSize();
+    const sizes =
+      browserName === "chromium" || !loaded ? SIZES : [[loaded.width, loaded.height] as const];
+    for (const [width, height] of sizes) {
+      if (browserName === "chromium") await page.setViewportSize({ width, height });
+      // Past 1024 px the sheet is swapped for the modal (and back), so the button may be replaced mid-scroll.
+      await expect(async () => {
+        await undo.scrollIntoViewIfNeeded();
+        await expect(undo).toBeInViewport({ ratio: 1 });
+      }).toPass(SETTLE);
+      await shoot(`review-help-${String(stars)}-star-${String(width)}`, { fullPage: false });
+    }
+    await undo.focus();
+    await page.keyboard.press("Enter");
+    await expect(note).toHaveValue("The tea was cold.");
+    await expect(button).toBeFocused();
+
+    // A draft that never answers holds up neither choice (server actions would queue behind it).
+    let asked = false;
+    await page.route("**/api/me/review-help", () => {
+      asked = true;
+    });
+    await button.click();
+    await expect.poll(() => asked).toBe(true);
+    await sheet.getByRole("button", { name: "Send to the shop privately" }).click();
+    await expect(sheet.getByTestId("review-actions").getByRole("status")).toHaveText(
+      `Sent to ${shop.name}. Thank you.`,
+      { timeout: SERVER_MS },
+    );
+    await expect(help.getByRole("status")).toHaveText("Writing a draft…");
+  });
+}
+
+test.describe("AI provider down", () => {
+  test.use({ guardAllow: [/503/] });
+
+  test("[P3-02] [J5] AI provider down, reduced motion: the note stays and both choices work", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    await stubGoogle(page, "allowed");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const { userId } = await signInAs("customer", { profile: true });
+    const { shop, sheet, help } = await openSheet(page, userId);
+    await sheet.getByRole("radio", { name: "2 stars" }).click();
+    // The fake provider fails for this note only.
+    const words = "AI provider down";
+    await sheet.getByLabel("Add a note (optional)").fill(words);
+    await help.getByRole("button", { name: "Help me write it" }).click();
+    await expect(help.getByRole("status")).toHaveText(
+      "We couldn't write a draft. You can type your own.",
+      { timeout: SERVER_MS },
+    );
+    await shoot("review-help-down", { fullPage: false });
+    await expect(sheet.getByLabel("Add a note (optional)")).toHaveValue(words);
+    const popup = page.waitForEvent("popup");
+    await sheet.getByRole("button", { name: "Post on Google" }).click();
+    await (await popup).close();
+    await expect(page.locator("html")).toHaveAttribute("data-copied", words);
+    await sheet.getByRole("button", { name: "Send to the shop privately" }).click();
+    await expect(sheet.getByTestId("review-actions").getByRole("status")).toHaveText(
+      `Sent to ${shop.name}. Thank you.`,
+      { timeout: SERVER_MS },
+    );
+  });
 });

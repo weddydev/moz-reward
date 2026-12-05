@@ -214,6 +214,7 @@ async function richCustomer() {
         stars: 2,
         chips: [{ id: "long-wait", label: "Long wait" }],
         note: "Waited twenty minutes.",
+        aiUsed: true,
         receiptId: visit.receiptId,
         idempotencyKey: newId(),
       },
@@ -553,6 +554,7 @@ describe("[P2-13] the export job", () => {
         stars: 2,
         what_stood_out: "Long wait",
         note: "Waited twenty minutes.",
+        ai_help_used: true,
         sent_at: expect.any(String) as string,
       },
     ]);

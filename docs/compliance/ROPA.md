@@ -1,6 +1,6 @@
 # Record of processing activities (ROPA)
 
-**Status: Draft — requires legal review (H-23). Not legal advice.** UK GDPR Art. 30. Last updated 10 Nov 2026.
+**Status: Draft — requires legal review (H-23). Not legal advice.** UK GDPR Art. 30. Last updated 5 Dec 2026.
 
 ## Controller details
 
@@ -37,7 +37,7 @@
 | 11 | Service messages (approval, rejection, expiry, redeem, security, programme changes) | Customers | Inbox items; push text with no personal data beyond the message | Contract | P and S | Browser push services; Resend / Brevo for sign-in and security mail only | 12 months |
 | 12 | Push subscriptions | Customers, staff | Push address and keys issued by the browser, browser name, last seen | Consent (browser permission) | P | Browser push services | Until removed ⚠ |
 | 13 | Private feedback to a shop | Customers | Star rating, chosen phrases, note, shop's reply, whether the Google button was pressed | Contract | P; S for feedback it receives | — | 24 months |
-| 14 | AI help writing a review | Customers who press the button | Stars, chosen phrases and the note with names, emails, phones, member IDs and postcodes removed; a flag that AI was used | Contract (optional feature) | P | Google (Gemini, paid service) | Not stored by us beyond the flag; provider retention per its terms |
+| 14 | AI help writing a review (built, switched off) | Customers confirmed 18 or over who press the button | Stars, chosen phrases and the note with names, emails, phones, member IDs and postcodes removed as far as possible (best effort); a flag on private feedback that AI was used; a daily count of uses per account | Contract (optional feature) | P | Google (Gemini, paid service) | Prompt and draft: not stored by us, unless the customer sends the draft as private feedback (then it is kept as the note, 24 months). Flag: 24 months, with the feedback. Daily count: 48 h. Google keeps prompts and drafts for a limited period its terms don't state, and may store them in any country ⚠ solicitor to confirm |
 | 15 | Offers: claims, saved offers, private offers | Customers | Offer claimed, claim code, saved list, accept or skip of a private offer | Contract; consent for private offers and reminders | P for the feed; S for its offers | — | Claims and private offers 24 months after the offer ends (G3, proposed); saved offers 30 days after it ends |
 | 16 | "Near me" search | Customers and visitors | Location or postcode, used for one search | Consent on tap | P | postcodes.io (postcode only) | Never stored or logged |
 | 17 | Birthday treats | Customers who gave a birthday and opted in | Birthday day and month; a draft offer shown to the shop 7 days before | Consent | S | — | Account life; drafts ⚠ |

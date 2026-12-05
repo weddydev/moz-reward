@@ -58,7 +58,8 @@ const APP_SECRETS = {
 
 /** Secrets per role. `stagingRequired` keys are written on staging only and never on production. */
 const SECRET_KEYS = {
-  web: APP_SECRETS,
+  // Only the web calls the AI provider. Without the secret, AI review help stays off (P3-02).
+  web: { ...APP_SECRETS, optional: [...APP_SECRETS.optional, "AI_API_KEY"] },
   // The staging release seeds demo accounts in the worker container (C-38).
   worker: { ...APP_SECRETS, stagingRequired: ["DEMO_EMAIL_BASE"] },
   // Bcrypt of the staging basic-auth password, hashed in the job (never the password itself).

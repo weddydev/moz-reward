@@ -143,6 +143,14 @@ export const serverEnvSchema = z
     S3_PRIVATE_SECRET_ACCESS_KEY: optional,
 
     TURNSTILE_SECRET_KEY: optional,
+    /**
+     * P3-02: the AI review help key, web process only. Unset = the feature can't be switched on. `fake` selects the
+     * fake provider and is refused outside local/test.
+     */
+    AI_API_KEY: z
+      .string()
+      .optional()
+      .transform((v) => v?.trim() || undefined),
     SENTRY_DSN: optionalSentryDsn,
     LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
     /**
@@ -305,6 +313,13 @@ export const serverEnvSchema = z
         code: "custom",
         path: ["TURNSTILE_SECRET_KEY"],
         message: "required outside local/test (bot checks on sign-in)",
+      });
+    }
+    if (!isLocalEnv && e.AI_API_KEY === "fake") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["AI_API_KEY"],
+        message: "the fake AI provider is for local/test only",
       });
     }
     // Sign-in links must not travel over SMTP without enforced TLS: deployed environments use the HTTPS APIs.

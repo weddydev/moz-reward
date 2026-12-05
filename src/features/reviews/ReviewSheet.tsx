@@ -19,6 +19,7 @@ import {
   readFeedbackQueue,
   writeFeedbackQueue,
 } from "./feedback-queue";
+import { ReviewHelp } from "./ReviewHelp";
 
 const [GOOGLE, PRIVATE] = RATING_CHOICES;
 
@@ -52,12 +53,15 @@ function saveForLater(userId: string, input: FeedbackInput): boolean {
 export default function ReviewSheet({
   shop,
   userId,
+  aiHelp,
   receiptId,
   open,
   onClose,
 }: {
   shop: ReviewShop;
   userId: string;
+  /** AI help is on and the customer is 18+ (P3-02). */
+  aiHelp: boolean;
   /** The receipt it was opened from. */
   receiptId: string | null;
   open: boolean;
@@ -70,6 +74,8 @@ export default function ReviewSheet({
   const [stars, setStars] = useState(0);
   const [chips, setChips] = useState<string[]>([]);
   const [note, setNote] = useState("");
+  /** The customer's own words, while an AI draft has their place in the note. */
+  const [ownWords, setOwnWords] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [status, setStatus] = useState("");
   /** What the customer finishes by hand: words the phone wouldn't copy, a page it wouldn't open. */
@@ -96,7 +102,15 @@ export default function ReviewSheet({
   async function sendPrivately(): Promise<void> {
     if (inFlight.current) return;
     inFlight.current = true;
-    const input = { shopId: shop.id, stars, chips, note, receiptId, idempotencyKey: key };
+    const input: FeedbackInput = {
+      shopId: shop.id,
+      stars,
+      chips,
+      note,
+      aiUsed: ownWords !== null && note.trim() !== "",
+      receiptId,
+      idempotencyKey: key,
+    };
     const later = (): void => {
       const saved = saveForLater(userId, input);
       setSent(saved);
@@ -198,15 +212,33 @@ export default function ReviewSheet({
             </ChipGroup>
           </div>
         </div>
-        <TextArea
-          label="Add a note (optional)"
-          value={note}
-          maxLength={NOTE_MAX}
-          hint={`${String(note.length)}/${String(NOTE_MAX)}`}
-          onChange={(e) => {
-            setNote(e.target.value);
-          }}
-        />
+        <div className="flex flex-col gap-3">
+          <TextArea
+            label="Add a note (optional)"
+            value={note}
+            maxLength={NOTE_MAX}
+            hint={`${String(note.length)}/${String(NOTE_MAX)}`}
+            onChange={(e) => {
+              // The draft was cleared: what is typed now is the customer's own.
+              if (!note.trim()) setOwnWords(null);
+              setNote(e.target.value);
+            }}
+          />
+          {aiHelp ? (
+            <ReviewHelp
+              review={{ shopId: shop.id, stars, chips, note }}
+              drafted={ownWords !== null}
+              onDraft={(draft) => {
+                setOwnWords(note);
+                setNote(draft);
+              }}
+              onUndo={() => {
+                setNote(ownWords ?? "");
+                setOwnWords(null);
+              }}
+            />
+          ) : null}
+        </div>
       </div>
     </Overlay>
   );
