@@ -43,9 +43,11 @@ test.describe("[P2-15] admin Audit log", () => {
     await filters.getByLabel("Action").selectOption("admin.read");
     await filters.getByRole("button", { name: "Apply" }).click();
     await expect(page).toHaveURL(/[?&]action=admin\.read(&|$)/);
-    const rows = page.locator('tr[data-action="admin.read"]');
+    const rows = page.locator('[data-testid="audit-row"][data-action="admin.read"]');
     await expect(rows.first()).toBeVisible();
-    await expect(page.locator("tr[data-action]:not([data-action='admin.read'])")).toHaveCount(0);
+    await expect(
+      page.locator("[data-testid='audit-row']:not([data-action='admin.read'])"),
+    ).toHaveCount(0);
     // Other specs' owners read pages too (one shared E2E database): narrow to this owner's own reads.
     await page.goto(`/admin/audit?action=admin.read&actorId=${owner.userId}`);
     await expect(rows.first()).toBeVisible();

@@ -114,7 +114,7 @@ test.describe("[P2-15] System page: failed jobs and integrity", () => {
     await expect(worker).toHaveAttribute("data-stale", "false");
     await expect(worker).toHaveText(/^Worker running · last seen /);
     const table = page.getByTestId("failed-jobs");
-    const row = (name: string) => table.getByRole("row").filter({ hasText: name });
+    const row = (name: string) => table.getByTestId("failed-job-row").filter({ hasText: name });
     // KI-20: click only once React owns the buttons.
     await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");
 
