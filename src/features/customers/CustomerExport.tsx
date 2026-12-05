@@ -191,7 +191,7 @@ export function CustomerExport({
             >
               <TextField
                 ref={codeField}
-                label="Code from your authenticator app"
+                label="Authenticator code"
                 hint="To keep your customers' details safe, confirm it's you first."
                 value={code}
                 onChange={(e) => {

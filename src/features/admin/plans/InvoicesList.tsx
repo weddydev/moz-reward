@@ -15,7 +15,7 @@ export function InvoicesList({ invoices }: { invoices: InvoiceRowView[] }): Reac
   const link = (r: InvoiceRowView): React.JSX.Element => (
     <a
       href={`/api/admin/invoices/${r.id}`}
-      className="text-small inline-flex items-center gap-1 font-semibold underline underline-offset-2"
+      className="hit-44 text-small inline-flex items-center gap-1 font-semibold underline underline-offset-2"
       aria-label={`Download invoice ${r.number} (PDF)`}
       data-testid="invoice-download"
     >

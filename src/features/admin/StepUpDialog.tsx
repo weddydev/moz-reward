@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextField } from "@/components/ui/TextField";
 import { thrownErrorMessage } from "@/features/auth/network";
+import { signInAgainHref } from "@/features/auth/SignInAgain";
 import type { ActionResult } from "@/server/actionTemplate";
 
 /*
@@ -49,6 +51,9 @@ export function StepUpDialog({
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [blocked, setBlocked] = useState<string | null>(null);
+  /** The session ended while the dialog was open: no code can help, so it says so with a way back (P2-C QA Q8). */
+  const [signedOut, setSignedOut] = useState<string | null>(null);
+  const path = usePathname();
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
@@ -60,6 +65,7 @@ export function StepUpDialog({
       const res = await verify(code);
       if (!res.ok) {
         if (res.error.code === "FORBIDDEN") setBlocked(res.error.message);
+        else if (res.error.code === "UNAUTHENTICATED") setSignedOut(res.error.message);
         else setError(res.error.fieldErrors?.["code"]?.[0] ?? res.error.message);
         setTries((n) => n + 1);
         return;
@@ -88,7 +94,14 @@ export function StepUpDialog({
       description={description}
       initialFocus={field}
       footer={
-        blocked ? (
+        signedOut ? (
+          <Link
+            href={signInAgainHref("/staff/sign-in", path)}
+            className={buttonClasses({ block: true })}
+          >
+            Sign in
+          </Link>
+        ) : blocked ? (
           <Link href="/staff/security" className={buttonClasses({ block: true })}>
             Open Security settings
           </Link>
@@ -108,7 +121,11 @@ export function StepUpDialog({
         )
       }
     >
-      {blocked ? (
+      {signedOut ? (
+        <p role="alert" className="text-body" data-testid={`${testId}-signed-out`}>
+          {signedOut}
+        </p>
+      ) : blocked ? (
         <p role="alert" className="text-body" data-testid={`${testId}-blocked`}>
           {blocked}
         </p>

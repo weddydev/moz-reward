@@ -73,6 +73,7 @@ export function Table<Row>({
   loading = false,
   loadingRows = 5,
   rowAttrs,
+  captionHidden = false,
 }: {
   caption: string;
   columns: ReadonlyArray<Column<Row>>;
@@ -86,6 +87,8 @@ export function Table<Row>({
   loadingRows?: number;
   /** Data attributes for a row (state hooks for CSS and tests, e.g. `data-arrived`). */
   rowAttrs?: (row: Row) => Readonly<Record<`data-${string}`, string | undefined>>;
+  /** The card around the table already titles it: the caption stays for screen readers only (no repeat on screen). */
+  captionHidden?: boolean;
 }): React.JSX.Element {
   const hydrated = useHydrated();
   const [density, setDensity] = useState<Density>("comfortable");
@@ -116,22 +119,35 @@ export function Table<Row>({
 
   const action = onRowClick;
   const fixedLayout = columns.some((c) => c.width !== undefined);
+  // Density only matters with rows to compare; the bar keeps one height (min-h-13) whether the toggle shows or not.
+  const canCompact = rows.length > 1;
   return (
     <div className="border-line bg-surface min-w-0 overflow-hidden rounded-md border">
-      <div className="border-line flex items-center justify-between gap-3 border-b px-4 py-2">
-        <p className="text-small min-w-0 font-semibold [overflow-wrap:anywhere]">{caption}</p>
-        <button
-          type="button"
-          aria-pressed={compact}
-          disabled={!hydrated}
-          onClick={() => {
-            setDensity((d) => (d === "compact" ? "comfortable" : "compact"));
-          }}
-          className="pressable hit-44 text-caption text-ink-2 h-9 shrink-0 rounded-sm px-3 font-semibold"
+      {captionHidden && !canCompact ? null : (
+        <div
+          data-table-bar=""
+          className="border-line flex min-h-13 items-center justify-between gap-3 border-b px-4 py-2"
         >
-          Compact rows
-        </button>
-      </div>
+          {captionHidden ? (
+            <span />
+          ) : (
+            <p className="text-small min-w-0 font-semibold [overflow-wrap:anywhere]">{caption}</p>
+          )}
+          {canCompact ? (
+            <button
+              type="button"
+              aria-pressed={compact}
+              disabled={!hydrated}
+              onClick={() => {
+                setDensity((d) => (d === "compact" ? "comfortable" : "compact"));
+              }}
+              className="pressable hit-44 text-caption text-ink-2 h-9 shrink-0 rounded-sm px-3 font-semibold"
+            >
+              Compact rows
+            </button>
+          ) : null}
+        </div>
+      )}
       <div className="relative">
         <div
           ref={scroller}

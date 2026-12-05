@@ -7,7 +7,7 @@ import { SidePanel } from "@/components/ui/SidePanel";
 import { type Column, Table } from "@/components/ui/Table";
 import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
-import { metaValue } from "./view";
+import { entityLabel, metaValue } from "./view";
 
 /** One Audit log row as the page sends it (dates already formatted on the server, meta already masked). */
 export type AuditTableRow = {
@@ -51,7 +51,7 @@ const COLUMNS: ReadonlyArray<Column<AuditTableRow>> = [
     header: "Entity",
     cell: (r) => (
       <span className="flex flex-col">
-        <span>{r.entity}</span>
+        <span>{entityLabel(r.entity)}</span>
         {r.entityId ? (
           <span className="text-small text-ink-2 font-mono [overflow-wrap:anywhere]">
             {r.entityId}
@@ -123,7 +123,9 @@ export function AuditLogTable({ rows }: { rows: readonly AuditTableRow[] }): Rea
                     {r.actorName} ({r.actorRole}) · {r.when}
                   </span>
                   <span className="text-small text-ink-2 font-mono [overflow-wrap:anywhere]">
-                    {r.entityId ? `${r.entity} · ${r.entityId}` : r.entity}
+                    {r.entityId
+                      ? `${entityLabel(r.entity)} · ${r.entityId}`
+                      : entityLabel(r.entity)}
                   </span>
                 </button>
               </Card>

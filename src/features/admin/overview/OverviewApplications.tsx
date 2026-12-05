@@ -45,6 +45,7 @@ export function OverviewApplications({
     return (
       <Table
         caption="Newest applications waiting for review"
+        captionHidden
         columns={COLUMNS}
         rows={rows}
         rowKey={(r) => r.id}

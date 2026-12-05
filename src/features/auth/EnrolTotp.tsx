@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import QRCode from "qrcode";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { TextField } from "@/components/ui/TextField";
 import { PORTAL_HOME } from "@/features/portal/routes";
 import { browserQueueStorage, clearQueue } from "@/features/shop/request-queue";
@@ -30,6 +30,15 @@ export function EnrolTotp({
   const [savedCodes, setSavedCodes] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A code the server refused (or too short): shown on the code field itself, which takes focus (P2-16). */
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [codeTries, setCodeTries] = useState(0);
+  const codeField = useRef<HTMLInputElement>(null);
+  const badCode = (message: string): void => {
+    setCodeError(message);
+    setCodeTries((n) => n + 1);
+    codeField.current?.focus();
+  };
 
   async function start(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -66,11 +75,12 @@ export function EnrolTotp({
     e.preventDefault();
     const code = formValue(e.currentTarget, "code");
     if (code.replace(/\s/g, "").length < 6) {
-      setError("Please enter the 6-digit code.");
+      badCode("Please enter the 6-digit code.");
       return;
     }
     setBusy(true);
     setError(null);
+    setCodeError(null);
     const call = await withNetworkGuard(() =>
       authClient.twoFactor.verifyTotp({ code: code.replace(/\s/g, "") }),
     );
@@ -81,7 +91,7 @@ export function EnrolTotp({
     }
     if (call.value.error) {
       setBusy(false);
-      setError("That code didn't work. Check the time on your phone and try again.");
+      badCode("That code didn't work. Check the time on your phone and try again.");
       return;
     }
     if (afterEnrol) {
@@ -121,7 +131,7 @@ export function EnrolTotp({
           aria-describedby={error ? ids.error : undefined}
         />
         {error ? (
-          <p id={ids.error} role="alert" className="text-danger text-sm">
+          <p id={ids.error} role="alert" className="text-danger text-small">
             {error}
           </p>
         ) : null}
@@ -147,14 +157,16 @@ export function EnrolTotp({
         alt="QR code for your authenticator app"
         className="self-center rounded-md"
       />
-      <details className="text-sm">
-        <summary className="cursor-pointer font-semibold">Can&apos;t scan? Enter this key</summary>
+      <details className="text-small">
+        <summary className="hit-44 cursor-pointer font-semibold">
+          Can&apos;t scan? Enter this key
+        </summary>
         <code className="bg-surface-2 mt-2 block rounded-sm p-2 break-all">{enrolment.secret}</code>
       </details>
       <div>
-        <p className="text-sm font-semibold">Backup codes (each works once)</p>
+        <p className="text-small font-semibold">Backup codes (each works once)</p>
         <ul
-          className="bg-surface-2 mt-2 grid grid-cols-2 gap-1 rounded-md p-3 font-mono text-sm tabular-nums"
+          className="bg-surface-2 text-small mt-2 grid grid-cols-2 gap-1 rounded-md p-3 font-mono tabular-nums"
           data-testid="backup-codes"
         >
           {enrolment.backupCodes.map((c) => (
@@ -186,6 +198,7 @@ export function EnrolTotp({
         noValidate
       >
         <TextField
+          ref={codeField}
           id={ids.code}
           label="6-digit code"
           autoComplete="one-time-code"
@@ -194,10 +207,15 @@ export function EnrolTotp({
           maxLength={7}
           required
           name="code"
+          error={codeError ?? undefined}
+          errorKey={codeTries}
+          onChange={() => {
+            setCodeError(null);
+          }}
           aria-describedby={error ? ids.error : undefined}
         />
         {error ? (
-          <p id={ids.error} role="alert" className="text-danger text-sm">
+          <p id={ids.error} role="alert" className="text-danger text-small">
             {error}
           </p>
         ) : null}

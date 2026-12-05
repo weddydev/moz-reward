@@ -23,6 +23,31 @@ export function ageText(sec: number | null): string {
   return `${String(Math.floor(hours / 24))} days`;
 }
 
+/** An age said as a time ago: under 5 s is "just now" (never "0 s ago"); no time at all is "never". */
+export function agoText(sec: number | null): string {
+  if (sec === null) return "never";
+  if (sec < 5) return "just now";
+  return `${ageText(sec)} ago`;
+}
+
+/** Plain names for the alerts the monitor raises (System page); an unknown kind shows as it is. */
+const ALERT_LABELS: Readonly<Record<string, string>> = {
+  "health.db": "Database not answering",
+  "health.redis": "Redis not answering",
+  "health.scheduler": "Scheduler late",
+  "health.queue_lag": "Queue lag",
+  "outbox.stale": "Outbox behind",
+  "health.partitions": "Partitions running out",
+  "health.sweep": "Sweep late or slow",
+  "health.failed_jobs": "Failed jobs",
+  "health.disk": "Disk filling up",
+  "health.backup": "Backups late",
+  "health.origin_firewall": "Origin firewall refresh",
+  "quota.email": "Email quota",
+  "quota.sentry": "Sentry quota",
+};
+export const alertLabel = (kind: string): string => ALERT_LABELS[kind] ?? kind;
+
 export function bytesText(bytes: number | null): string {
   if (bytes === null) return "unknown";
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
@@ -76,8 +101,8 @@ function originFirewallStatus(
     label: "Origin firewall",
     ok: !failed && !late,
     detail: failed
-      ? `last refresh failed ${ageText(ageOf(f.lastFailedAt, now))} ago`
-      : `last refresh ${ageText(okAge)}${okAge === null ? "" : " ago"}`,
+      ? `last refresh failed ${agoText(ageOf(f.lastFailedAt, now))}`
+      : `last refresh ${agoText(okAge)}`,
   };
 }
 
@@ -102,7 +127,7 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
   const schedulerAge = ageOf(s.scheduler.lastRunAt, now);
   return {
     takenAt: formatDateTime(new Date(s.takenAt)),
-    takenAgo: ageText(takenAge),
+    takenAgo: agoText(takenAge),
     stale: takenAge * 1000 > 3 * 60_000,
     status: [
       {
@@ -125,7 +150,7 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
       {
         label: "Scheduler",
         ok: schedulerAge !== null && schedulerAge <= THRESHOLDS.schedulerStaleSec,
-        detail: `last heartbeat ${ageText(schedulerAge)}${schedulerAge === null ? "" : " ago"}`,
+        detail: `last heartbeat ${agoText(schedulerAge)}`,
       },
       ...(s.originFirewall.enabled
         ? [originFirewallStatus(s.originFirewall, now), originCertStatus(s.originFirewall, now)]
@@ -146,9 +171,9 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
       ? {
           enabled: true,
           rows: [
-            { label: "Last nightly dump", value: ageText(ageOf(s.backups.lastDumpAt, now)) },
-            { label: "Last WAL archive", value: ageText(ageOf(s.backups.lastWalAt, now)) },
-            { label: "Last base backup", value: ageText(ageOf(s.backups.lastBaseAt, now)) },
+            { label: "Last nightly dump", value: agoText(ageOf(s.backups.lastDumpAt, now)) },
+            { label: "Last WAL archive", value: agoText(ageOf(s.backups.lastWalAt, now)) },
+            { label: "Last base backup", value: agoText(ageOf(s.backups.lastBaseAt, now)) },
             ...(s.backups.archiveOff === true
               ? [{ label: "WAL archiving", value: "off (archive-off lever)" }]
               : []),
@@ -161,7 +186,7 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
             },
             {
               label: "Last restore drill",
-              value: ageText(ageOf(s.backups.lastRestoreDrillAt, now)),
+              value: agoText(ageOf(s.backups.lastRestoreDrillAt, now)),
             },
           ],
         }
@@ -178,6 +203,6 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
       s.sse.connections === null
         ? "Not counted yet (comes with live updates)"
         : String(s.sse.connections),
-    alerts: evaluateHealth(s, new Date(s.takenAt)).map((a) => a.kind),
+    alerts: evaluateHealth(s, new Date(s.takenAt)).map((a) => alertLabel(a.kind)),
   };
 }

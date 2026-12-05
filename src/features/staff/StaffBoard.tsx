@@ -570,7 +570,7 @@ function InviteDialog({
           </>
         ) : (
           <TextField
-            label="Code from your authenticator app"
+            label="Authenticator code"
             hint="Making someone an owner gives them full control, so confirm it's you."
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -766,7 +766,7 @@ function CodeDialog({
       >
         <TextField
           ref={field}
-          label="Code from your authenticator app"
+          label="Authenticator code"
           hint="Confirm it's you before changing who owns the shop."
           inputMode="numeric"
           autoComplete="one-time-code"
