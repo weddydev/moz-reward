@@ -47,9 +47,10 @@ export function FailedJobsTable({
       key: "job",
       header: "Job",
       cell: (r) => (
-        <span className="flex flex-col gap-1">
-          <span className="font-semibold break-all">{r.job}</span>
-          <span className="text-small text-ink-2 break-words">{r.error}</span>
+        // A floor on the column: at 320 the table scrolls sideways rather than breaking the name every few letters.
+        <span className="flex min-w-48 flex-col gap-1">
+          <span className="font-semibold [overflow-wrap:anywhere]">{r.job}</span>
+          <span className="text-small text-ink-2 [overflow-wrap:anywhere]">{r.error}</span>
           {r.note ? <span className="text-small text-ink-2">{r.note}</span> : null}
         </span>
       ),

@@ -35,6 +35,8 @@ const READ = systemScope("job email:admin-team: read the recipient's address at 
 export async function sendAdminInviteMail(
   scope: TenantScope,
   inviteId: string,
+  /** The inviter's first name (the worker reads it on its system pool; E2E's test hook, which has none, injects). */
+  deps: { inviterName?: (userId: string) => Promise<string> } = {},
 ): Promise<"sent" | "skipped"> {
   if (scope.kind !== "admin" || scope.role !== "owner") {
     log().warn(
@@ -67,7 +69,7 @@ export async function sendAdminInviteMail(
     if (!row) throw new AppError("NOT_FOUND"); // closed in between: the retry finds it closed and stops
     const url = inviteUrl(env().APP_URL, token);
     if (template === "admin-second-factor-reset") return { url };
-    const inviter = await userName(scope.userId);
+    const inviter = await (deps.inviterName ?? userName)(scope.userId);
     return { url, role: row.role, inviterName: inviter };
   });
   return "sent";

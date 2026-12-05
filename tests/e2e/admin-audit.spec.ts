@@ -46,6 +46,9 @@ test.describe("[P2-15] admin Audit log", () => {
     const rows = page.locator('tr[data-action="admin.read"]');
     await expect(rows.first()).toBeVisible();
     await expect(page.locator("tr[data-action]:not([data-action='admin.read'])")).toHaveCount(0);
+    // Other specs' owners read pages too (one shared E2E database): narrow to this owner's own reads.
+    await page.goto(`/admin/audit?action=admin.read&actorId=${owner.userId}`);
+    await expect(rows.first()).toBeVisible();
 
     await rows.first().click();
     const panel = page.getByRole("dialog", { name: "Admin read" });
@@ -79,7 +82,9 @@ test.describe("[P2-15] admin Audit log", () => {
     expect(file.suggestedFilename()).toMatch(
       /^moz-rewards-audit-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/,
     );
-    const path = await file.path();
+    // saveAs, not path(): the gate's browsers run in the Linux container, where path() isn't available.
+    const path = test.info().outputPath("audit-export.csv");
+    await file.saveAs(path);
     const csv = (await readFile(path, "utf8")).replace(/^﻿/, "");
     const lines = csv.trimEnd().split("\r\n");
     expect(lines[0]).toBe("at,actor_id,actor_role,action,entity,entity_id,meta");

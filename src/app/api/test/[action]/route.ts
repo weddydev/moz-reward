@@ -13,6 +13,7 @@ import { deliverRealtime } from "@/server/realtime/publish";
 import { deleteUserSessions } from "@/server/repos/sessions";
 import { MEMBER_QR_LIFETIME_MS, memberQrKeys, signMemberQr } from "@/server/security/member-qr";
 import { customerMemberId, runAccountRecoveryJobs } from "@/server/testing/account-recovery";
+import { runAdminInviteMail, seedFailedJobs } from "@/server/testing/admin-team";
 import { runApplicationJobs, sendPendingApplicationMail } from "@/server/testing/applications";
 import { countAuditRows } from "@/server/testing/audit";
 import { makeReadyDsarExport } from "@/server/testing/dsar";
@@ -303,6 +304,25 @@ const applicationJobsInput = z.object({ applicationId: z.uuid() }).strict();
 const dsarReadyInput = z.object({ email: z.email() }).strict();
 /** P2-13 step G3b: the worker's `account-recovery-*` jobs queued for this customer's recoveries. */
 const recoveryJobsInput = z.object({ userId: z.uuid() }).strict();
+/** P2-15: the worker's `email:admin-invite` for the open admin invites to one address (no worker in E2E). */
+const adminInviteMailInput = z.object({ email: z.email() }).strict();
+/** P2-15: dead letters for the System page (`erased`: the payload an erasure leaves). */
+const failedJobsInput = z
+  .object({
+    jobs: z
+      .array(
+        z
+          .object({
+            jobName: z.string().regex(/^[a-z0-9-]{1,60}$/),
+            error: z.string().min(1).max(200),
+            erased: z.boolean().optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(10),
+  })
+  .strict();
 /** P2-14: the worker's `pdf:tag-batch` for one batch (tags written, stub sheet; no worker in E2E). */
 const tagBatchJobsInput = z.object({ batchId: z.uuid() }).strict();
 /** P3-02: AI review help on (flag and cap) with this customer confirmed 18+. */
@@ -447,6 +467,18 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = recoveryJobsInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ ran: await runAccountRecoveryJobs(parsed.data.userId) });
+    }
+    case "admin-invite-mail": {
+      // P2-15 step F: the worker's `email:admin-invite` for one address's invites (no worker or system pool).
+      const parsed = adminInviteMailInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ sent: await runAdminInviteMail(parsed.data.email) });
+    }
+    case "failed-jobs": {
+      // P2-15 step F: dead letters to retry and discard on the System page.
+      const parsed = failedJobsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ ids: await seedFailedJobs(parsed.data.jobs) });
     }
     case "customer-exports": {
       // P2-03: the worker's export result for the shop's pending exports (no worker or system pool in E2E).

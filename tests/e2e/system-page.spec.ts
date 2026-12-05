@@ -13,6 +13,13 @@ async function seedSnapshot(page: Page): Promise<void> {
   expect(res.status()).toBe(200);
 }
 
+async function noHorizontalScroll(page: Page): Promise<void> {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
 test("[P0-13] signed out: /admin/system sends you to staff sign-in and back", async ({ page }) => {
   await page.goto("/admin/system");
   await expect(page).toHaveURL(/\/staff\/sign-in\?returnTo=%2Fadmin%2Fsystem$/);
@@ -67,4 +74,83 @@ test("[P0-13] AC3: the admin owner sees status, queues, outbox, backups and quot
     await page.setViewportSize({ width: 320, height: 720 });
     await shoot("system-page-320", { fullPage: true });
   }
+});
+
+test.describe("[P2-15] System page: failed jobs and integrity", () => {
+  test("the owner retries one dead letter, discards another, can only discard an erased one, and queues a reconciliation", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    await signInAs("admin_owner");
+    await seedSnapshot(page);
+    const tag = String(Date.now() % 1_000_000_000);
+    const names = {
+      retry: `e2e-retry-${tag}`,
+      discard: `e2e-discard-${tag}`,
+      erased: `e2e-erased-${tag}`,
+    };
+    const res = await page.request.post("/api/test/failed-jobs", {
+      headers: testApiHeaders(),
+      data: {
+        jobs: [
+          { jobName: names.retry, error: "Error: smtp refused" },
+          { jobName: names.discard, error: "Error: template missing" },
+          { jobName: names.erased, error: "Error: smtp refused", erased: true },
+        ],
+      },
+    });
+    expect(res.status()).toBe(200);
+
+    await page.goto("/admin/system");
+    await expect(page.getByRole("heading", { level: 1, name: "System" })).toBeVisible();
+    const worker = page.getByTestId("worker-row");
+    await expect(worker).toHaveAttribute("data-stale", "false");
+    await expect(worker).toHaveText(/^Worker running · last seen /);
+    const table = page.getByTestId("failed-jobs");
+    const row = (name: string) => table.getByRole("row").filter({ hasText: name });
+    // KI-20: click only once React owns the buttons.
+    await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");
+
+    // Erased data: discard only, with the reason beside it.
+    await expect(row(names.erased)).toContainText("Data erased: discard only");
+    await expect(row(names.erased).getByTestId("failed-job-retry")).toHaveCount(0);
+    await expect(row(names.erased).getByTestId("failed-job-discard")).toBeVisible();
+
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+      await expect(row(names.retry)).toBeVisible();
+      await noHorizontalScroll(page);
+      await shoot(`system-${String(width)}`, { fullPage: true });
+    }
+
+    // Retry: the row says "Retrying" and offers nothing more until the worker reports back.
+    await row(names.retry).getByTestId("failed-job-retry").click();
+    await expect(
+      page
+        .getByRole("region", { name: "Notifications" })
+        .getByText(`Retrying email:${names.retry}.`),
+    ).toBeVisible();
+    await expect(row(names.retry).getByTestId("failed-job-status")).toHaveText("Retrying");
+    await expect(row(names.retry).getByTestId("failed-job-discard")).toHaveCount(0);
+
+    // Discard: final.
+    await row(names.discard).getByTestId("failed-job-discard").click();
+    await expect(
+      page
+        .getByRole("region", { name: "Notifications" })
+        .getByText(`email:${names.discard} discarded.`),
+    ).toBeVisible();
+    await expect(row(names.discard).getByTestId("failed-job-status")).toHaveText("Discarded");
+    await expect(row(names.discard).getByTestId("failed-job-retry")).toHaveCount(0);
+
+    // Integrity: the run is queued for the worker.
+    await expect(page.getByRole("heading", { level: 2, name: "Data integrity" })).toBeVisible();
+    await page.getByTestId("integrity-run").click();
+    await expect(
+      page
+        .getByRole("region", { name: "Notifications" })
+        .getByText("Reconciliation queued. Reload in a few minutes to see its results."),
+    ).toBeVisible();
+  });
 });
