@@ -101,6 +101,17 @@ for (const stars of [1, 5]) {
       "data-copied",
       "In and out in five minutes.",
     );
+    // C-207: Google's link carries neither stars nor words, so the sheet names what is left there.
+    await expect(sheet.getByRole("status")).toHaveText(
+      `Your words are copied. On Google, choose ${String(stars)} out of 5 stars, paste, then Post.`,
+    );
+    for (const [width, height] of sizes) {
+      if (browserName === "chromium") await page.setViewportSize({ width, height });
+      await expect(sheet.getByRole("status")).toBeInViewport({ ratio: 1, ...SETTLE });
+      await shoot(`review-google-steps-${String(stars)}-star-${String(width)}`, {
+        fullPage: false,
+      });
+    }
     await toShop.click();
     await expect(sheet.getByRole("status")).toHaveText(`Sent to ${shop.name}. Thank you.`, {
       timeout: SERVER_MS,
@@ -132,6 +143,9 @@ test("[P3-01] [J5] from a receipt, clipboard refused: copy field and link; Esc c
   await sheet.getByRole("button", { name: "Post on Google" }).click();
   await expect(sheet.getByLabel("Your review")).toHaveValue("Good tea.");
   await expect(sheet.getByRole("link", { name: "Open Google" })).toBeVisible();
+  await expect(sheet.getByRole("status")).toHaveText(
+    "Copy your words, then open Google: choose 3 out of 5 stars, paste, then Post.",
+  );
   await shoot("review-copy-field", { fullPage: false });
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
