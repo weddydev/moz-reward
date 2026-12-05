@@ -28,6 +28,12 @@ const SENSITIVE_KEYS = [
   '"set-cookie"',
   "authorization",
   "memberId",
+  // P3-07 (security design MUST 5): a push subscription's endpoint works like a bearer token for that device, and its
+  // keys encrypt to it; neither is ever logged.
+  "endpoint",
+  "keys",
+  "p256dh",
+  "auth",
 ] as const;
 
 /** `key`, `*.key`, `*.*.key`: pino needs explicit paths; three levels covers request/user/payload shapes. */
@@ -83,6 +89,11 @@ const ERROR_VALUE_FIELDS = new Set([
   "config",
   "headers",
   "body",
+  // P3-07 (MUST 5): `WebPushError` carries the subscription's endpoint (and the push service's headers and body).
+  "endpoint",
+  "keys",
+  "p256dh",
+  "auth",
 ]);
 const MAX_CAUSE_DEPTH = 3;
 

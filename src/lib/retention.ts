@@ -23,6 +23,9 @@ export const PURGE_RULE_KEYS = [
   "privateOfferTargets",
   "feedback",
   "suggestions",
+  "pushSubscriptions",
+  "pushDeliveries",
+  "marketingPushLedger",
 ] as const;
 export type PurgeRuleKey = (typeof PURGE_RULE_KEYS)[number];
 
@@ -61,7 +64,7 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   "Device signals": {
     by: "retention",
     rules: ["deviceSignals"],
-    // Push subscriptions' device data (P3-07) and marketplace device hashes (P4) join when their tables arrive.
+    // Push subscriptions (P3-07) have their own row below; marketplace device hashes (P4) join when they arrive.
   },
   "Fraud flags": { by: "retention", rules: ["fraudFlags"] },
   "Rejected shop applications": { by: "retention", rules: ["rejectedApplications"] },
@@ -98,5 +101,14 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   "Offer claims and private offers": {
     by: "retention",
     rules: ["offerClaims", "privateOffers", "privateOfferTargets"],
+  },
+  // P3-07 (MUST 16): subscriptions also go with their session (foreign key) and at once on erasure.
+  "Push subscriptions and push records": {
+    by: "retention",
+    rules: ["pushSubscriptions", "pushDeliveries", "marketingPushLedger"],
+  },
+  "Notification preferences": {
+    by: "kept",
+    note: "the customer's own settings while the account exists; deleted on erasure (0099 trigger); category changes are consent records, kept pseudonymous like marketing consents",
   },
 };

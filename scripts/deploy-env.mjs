@@ -32,7 +32,8 @@ const APP_CONFIG = [
 const CONFIG_KEYS = {
   web: APP_CONFIG,
   // Only the worker runs the health monitor (health.origin_firewall, health.backup).
-  worker: [...APP_CONFIG, "ORIGIN_FIREWALL_ENABLED", "BACKUPS_ENABLED"],
+  // VAPID_SUBJECT (P3-07): only the worker sends Web Push.
+  worker: [...APP_CONFIG, "ORIGIN_FIREWALL_ENABLED", "BACKUPS_ENABLED", "VAPID_SUBJECT"],
   caddy: ["APP_HOST", "BASIC_AUTH_USER", "UMAMI_HOST", "MAINTENANCE"],
   cloudflared: [],
   umami: [],
@@ -59,8 +60,14 @@ const APP_SECRETS = {
 /** Secrets per role. `stagingRequired` keys are written on staging only and never on production. */
 const SECRET_KEYS = {
   web: APP_SECRETS,
-  // The staging release seeds demo accounts in the worker container (C-38).
-  worker: { ...APP_SECRETS, stagingRequired: ["DEMO_EMAIL_BASE"] },
+  // The staging release seeds demo accounts in the worker container (C-38). The VAPID pair (P3-07, SECURITY §7):
+  // the worker alone signs Web Push; the web process subscribes with the public key built into the client and its
+  // boot refuses the private key (src/server/boot.ts `vapidKeyProblem`).
+  worker: {
+    ...APP_SECRETS,
+    required: [...APP_SECRETS.required, "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY"],
+    stagingRequired: ["DEMO_EMAIL_BASE"],
+  },
   // Bcrypt of the staging basic-auth password, hashed in the job (never the password itself).
   caddy: { required: [], optional: [], stagingRequired: ["BASIC_AUTH_HASH"] },
   cloudflared: { required: ["TUNNEL_TOKEN"], optional: [], stagingRequired: [] },

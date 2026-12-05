@@ -123,6 +123,13 @@ SELECT 'CREATE ROLE moz_admin_overview' WHERE NOT EXISTS (SELECT FROM pg_roles W
 ALTER ROLE moz_admin_overview WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_admin_overview TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the push subscription move (drizzle/0099, P3-07 security design MUST 6): moves a browser's subscription to
+-- the signed-in user only when the browser proves it is the same one (equal keys). NOLOGIN; push_subscriptions and the
+-- session columns it checks.
+SELECT 'CREATE ROLE moz_push' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_push') \gexec
+ALTER ROLE moz_push WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_push TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)

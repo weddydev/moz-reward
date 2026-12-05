@@ -68,6 +68,28 @@ describe("[P0-15] deploy env files", () => {
     );
   });
 
+  it("[P3-07] the VAPID pair and subject reach the worker only; the web process never gets the private key", () => {
+    const withSubject = new Map([...CONFIG, ["VAPID_SUBJECT", "https://staging.example.com"]]);
+    const worker = keysOf(buildEnv("staging", "worker", withSubject, fullSecrets()));
+    expect(worker).toEqual(
+      expect.arrayContaining(["VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "VAPID_SUBJECT"]),
+    );
+    const web = keysOf(buildEnv("staging", "web", withSubject, fullSecrets()));
+    for (const k of ["VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "VAPID_SUBJECT"])
+      expect(web).not.toContain(k);
+    const { VAPID_PRIVATE_KEY: _drop, ...without } = fullSecrets();
+    expect(() => buildEnv("production", "worker", withSubject, without)).toThrow(
+      "VAPID_PRIVATE_KEY_PRODUCTION is not set",
+    );
+  });
+
+  it("[P3-07] the image build gets the environment's VAPID public key", () => {
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    expect(workflow).toMatch(
+      /^ +NEXT_PUBLIC_VAPID_PUBLIC_KEY=\$\{\{ secrets\[format\('NEXT_PUBLIC_VAPID_PUBLIC_KEY_\{0\}'/m,
+    );
+  });
+
   it("[P0-15] BACKUPS_ENABLED reaches the worker (it runs the health monitor) and no other role; staging sets it", () => {
     const withFlag = parseConfig("APP_URL=https://staging.example.com\nBACKUPS_ENABLED=true");
     expect(buildEnv("staging", "worker", withFlag, fullSecrets())).toMatch(

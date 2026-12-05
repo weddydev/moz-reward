@@ -11,8 +11,8 @@ import { type MarketingType, NOTIFICATION_TYPES, type NotificationPayload } from
 
 /**
  * The marketing consent gate (P3-06; COMPLIANCE §3, PRODUCT §9): the one way a marketing notice is written. In-app
- * only, from jobs only (a shop could otherwise probe one person's consent), and never by email. P3-07 adds push,
- * categories, quiet hours and the cross-shop cap here.
+ * only, from jobs only (a shop could otherwise probe one person's consent), and never by email. P3-07: the global
+ * category (MUST 9) is part of the insert's consent predicate; push, quiet hours and the cross-shop cap join in step B.
  */
 export async function marketingAllowed(
   scope: SystemScope,
@@ -22,6 +22,10 @@ export async function marketingAllowed(
 ): Promise<boolean> {
   const gate = await shopPlanGate(scope, tx, shopId);
   return gate !== null && planAllows("push-marketing", effectiveStatusOf(gate, now));
+}
+
+function unclassed(type: string): never {
+  throw new Error(`notifyMarketing: "${type}" has no marketing category (class table)`);
 }
 
 /**
@@ -44,7 +48,14 @@ export async function notifyMarketing<T extends MarketingType>(
     scope,
     tx,
     [...new Set(userIds)].map((userId) => ({ id: newId(), userId })),
-    { shopId: input.shopId, type: input.type, payload, adultsOnly: input.adultsOnly },
+    {
+      shopId: input.shopId,
+      type: input.type,
+      // Every marketing type names its category (class table); the guard keeps the type checker honest.
+      category: NOTIFICATION_TYPES[input.type].marketingCategory ?? unclassed(input.type),
+      payload,
+      adultsOnly: input.adultsOnly,
+    },
   );
   if (sent.length === 0) return 0;
   const only = sent.length === 1 ? sent[0] : undefined;

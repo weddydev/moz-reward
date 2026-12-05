@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { formatEnvError } from "@/lib/env";
+import { asBase64, isVapidPrivateKey, isVapidPublicKey, vapidPublicKeyOf } from "@/lib/vapid-keys";
 import { parseAdminAllowlist } from "@/server/security/admin-allowlist";
 import { FieldCryptoError, parseKeyring } from "@/server/security/field-crypto";
 
@@ -143,6 +144,26 @@ export const serverEnvSchema = z
     S3_PRIVATE_SECRET_ACCESS_KEY: optional,
 
     TURNSTILE_SECRET_KEY: optional,
+    /**
+     * Web Push (P3-07, security design MUST 1; SECURITY §7). The private key signs pushes and lives in the worker's
+     * env only (the web process subscribes with the public key built into the client; its boot refuses the private
+     * key, `vapidKeyProblem` in src/server/boot.ts, which also requires all three on a staging/production worker).
+     * base64url: the private key is 32 bytes, the public key the 65-byte point that must be the private key's.
+     */
+    VAPID_PRIVATE_KEY: optional.refine(
+      (v) => v === undefined || isVapidPrivateKey(v),
+      "must be base64url of exactly 32 bytes",
+    ),
+    VAPID_PUBLIC_KEY: optional.refine(
+      (v) => v === undefined || isVapidPublicKey(v),
+      "must be base64url of a 65-byte uncompressed P-256 point",
+    ),
+    /** The push services' contact for us (VAPID `sub`): `mailto:` or `https:`, never example.co.uk outside local/test. */
+    VAPID_SUBJECT: optional.refine(
+      (v) =>
+        v === undefined || (URL.canParse(v) && ["mailto:", "https:"].includes(new URL(v).protocol)),
+      "must be a mailto: or https: URL",
+    ),
     SENTRY_DSN: optionalSentryDsn,
     LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
     /**
@@ -222,6 +243,8 @@ export const serverEnvSchema = z
       ["BLIND_INDEX_KEY", e.BLIND_INDEX_KEY],
       ["MEMBER_QR_SIGNING_KEY", e.MEMBER_QR_SIGNING_KEY],
       ["HEALTH_TOKEN", e.HEALTH_TOKEN ?? ""],
+      // Compared as bytes: the VAPID key is base64url, the others standard base64.
+      ["VAPID_PRIVATE_KEY", e.VAPID_PRIVATE_KEY ? asBase64(e.VAPID_PRIVATE_KEY) : ""],
     ] as const;
     for (let i = 0; i < secrets.length; i++) {
       for (let j = i + 1; j < secrets.length; j++) {
@@ -231,6 +254,43 @@ export const serverEnvSchema = z
           ctx.addIssue({ code: "custom", path: [b], message: `must differ from ${a}` });
         }
       }
+    }
+    // P3-07 (MUST 1): a set private key comes with its own public key and a subject; the pair must match.
+    if (e.VAPID_PRIVATE_KEY && isVapidPrivateKey(e.VAPID_PRIVATE_KEY)) {
+      const derived = vapidPublicKeyOf(e.VAPID_PRIVATE_KEY);
+      if (derived === null) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["VAPID_PRIVATE_KEY"],
+          message: "is not a valid P-256 private key",
+        });
+      } else if (!e.VAPID_PUBLIC_KEY) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["VAPID_PUBLIC_KEY"],
+          message: "required when VAPID_PRIVATE_KEY is set",
+        });
+      } else if (isVapidPublicKey(e.VAPID_PUBLIC_KEY) && derived !== e.VAPID_PUBLIC_KEY) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["VAPID_PUBLIC_KEY"],
+          message: "does not belong to VAPID_PRIVATE_KEY",
+        });
+      }
+      if (!e.VAPID_SUBJECT) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["VAPID_SUBJECT"],
+          message: "required when VAPID_PRIVATE_KEY is set",
+        });
+      }
+    }
+    if (!isLocalEnv && e.VAPID_SUBJECT && /example\.co\.uk/i.test(e.VAPID_SUBJECT)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["VAPID_SUBJECT"],
+        message: "must be our own contact outside local/test (not the example address)",
+      });
     }
     if (e.S3_PRIVATE_BUCKET && e.S3_PRIVATE_BUCKET === e.S3_BUCKET) {
       ctx.addIssue({
@@ -455,6 +515,23 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
           code: "custom",
           path: ["ADMIN_IP_ALLOWLIST"],
           message: "set but empty: remove the variable for no restriction, or list the addresses",
+          input: "",
+        },
+      ]),
+      source,
+    );
+  }
+  // P3-07 (MUST 1): the browser's key (inlined at build) must be the server's public key, where both are set here.
+  // NEXT_PUBLIC_* stays undeclared in this schema (clientEnv owns it); only its agreement is checked.
+  const browserKey = source.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  if (browserKey && parsed.data.VAPID_PUBLIC_KEY && browserKey !== parsed.data.VAPID_PUBLIC_KEY) {
+    throw formatEnvError(
+      "server",
+      new z.ZodError([
+        {
+          code: "custom",
+          path: ["NEXT_PUBLIC_VAPID_PUBLIC_KEY"],
+          message: "must equal VAPID_PUBLIC_KEY (browsers would subscribe with another key)",
           input: "",
         },
       ]),

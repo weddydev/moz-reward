@@ -7,6 +7,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isDirectRun } from "../src/lib/is-direct-run";
+import { generateVapidKeys } from "../src/lib/vapid-keys";
 
 /** Variables that `.env.example` leaves empty and the local stack needs as random 32-byte base64 values. */
 export const GENERATED_SECRETS = [
@@ -18,6 +19,13 @@ export const GENERATED_SECRETS = [
 
 export const randomSecret = (): string => randomBytes(32).toString("base64");
 
+/** P3-07: the local Web Push key pair; the public half goes into both the server and the browser variable. */
+export const VAPID_LINES = [
+  "VAPID_PRIVATE_KEY",
+  "VAPID_PUBLIC_KEY",
+  "NEXT_PUBLIC_VAPID_PUBLIC_KEY",
+] as const;
+
 /**
  * Fills each GENERATED_SECRETS line (`NAME=` followed by optional spaces and a `#` comment) with a new value,
  * keeping the comment. Returns the new text and the names filled. Lines that already have a value are kept.
@@ -25,14 +33,23 @@ export const randomSecret = (): string => randomBytes(32).toString("base64");
 export function fillSecrets(
   example: string,
   generate: () => string = randomSecret,
+  vapid: { publicKey: string; privateKey: string } = generateVapidKeys(),
 ): { text: string; filled: string[] } {
   const filled: string[] = [];
+  const valueFor = (name: string): string | null => {
+    if ((GENERATED_SECRETS as readonly string[]).includes(name)) return generate();
+    if (name === "VAPID_PRIVATE_KEY") return vapid.privateKey;
+    if (name === "VAPID_PUBLIC_KEY" || name === "NEXT_PUBLIC_VAPID_PUBLIC_KEY")
+      return vapid.publicKey;
+    return null;
+  };
   const text = example.replace(
     /^([A-Z0-9_]+)=([ \t]*)(#.*)?$/gm,
     (line, name: string, gap: string, comment?: string) => {
-      if (!(GENERATED_SECRETS as readonly string[]).includes(name)) return line;
+      const value = valueFor(name);
+      if (value === null) return line;
       filled.push(name);
-      return `${name}=${generate()}${comment ? `${gap || " "}${comment}` : ""}`;
+      return `${name}=${value}${comment ? `${gap || " "}${comment}` : ""}`;
     },
   );
   return { text, filled };

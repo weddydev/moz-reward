@@ -135,4 +135,16 @@ describe("[P0-13] security review 6: no token in stack frames, logentry, tags or
     expect(text).toContain("confirm?token=[redacted]");
     expect(event.tags).toEqual({ where: "x", note: "[redacted]" });
   });
+
+  it("[P3-07] a push subscription's endpoint and keys are dropped from extra data (MUST 5)", () => {
+    const event = scrubEvent({
+      extra: {
+        endpoint: "https://fcm.googleapis.com/fcm/send/canary-endpoint",
+        keys: { p256dh: "BCanary", auth: "canaryAuth" },
+        statusCode: 410,
+      },
+    });
+    expect(JSON.stringify(event)).not.toMatch(/canary-endpoint|BCanary|canaryAuth/);
+    expect(event.extra).toMatchObject({ statusCode: 410 });
+  });
 });

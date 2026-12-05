@@ -182,7 +182,7 @@ Rotate first, investigate second. Inventory and rotation consequences: SECURITY 
 1. Identify the secret and every environment that used it (each environment has its own values).
 2. Generate the new value as in the inventory (`openssl rand -base64 32|48`, or the provider's console for Resend/Brevo/R2/Google/Turnstile/Sentry).
 3. Update the GitHub secret and the password manager; redeploy (§4) so the deploy job rewrites the host env file. Revoke the old value at the provider.
-4. Consequences: `AUTH_SECRET` signs everyone out; `MEMBER_QR_SIGNING_KEY` invalidates saved QR codes; `DATA_ENCRYPTION_KEY` is never rotated in place: follow §18; `BLIND_INDEX_KEY` rotation rebuilds lookup indexes; database passwords need the P0-15 bootstrap re-run; `HEALTH_TOKEN` needs the deploy scripts updated.
+4. Consequences: `AUTH_SECRET` signs everyone out; `MEMBER_QR_SIGNING_KEY` invalidates saved QR codes; `DATA_ENCRYPTION_KEY` is never rotated in place: follow §18; `BLIND_INDEX_KEY` rotation rebuilds lookup indexes; database passwords need the P0-15 bootstrap re-run; `HEALTH_TOKEN` needs the deploy scripts updated; the VAPID pair follows §24 (every device re-subscribes).
 5. Investigate: how it leaked (gitleaks history, logs, a laptop), what it could reach (audit log, provider logs). Personal data exposed → COMPLIANCE §2 breach steps (72 h to the ICO if reportable).
 6. **Worked when:** the old value is refused at the provider and the app is healthy on the new one.
 
@@ -441,3 +441,24 @@ whatever the card says; `true` does nothing. Production stays off until launch (
 **Customers see "Review help is off right now" while the flag is on:** redis-queue can't be reached, so the day's
 count fails closed (log line "Review help counter unavailable"). Fix redis-queue (`health.redis`); nothing else to do.
 
+## 24. VAPID keys (Web Push): rotate or recover
+
+*(P3-07, SECURITY §7)* Each environment has its own pair: `VAPID_PRIVATE_KEY_<ENV>` and `VAPID_PUBLIC_KEY_<ENV>`
+(worker env only) and `NEXT_PUBLIC_VAPID_PUBLIC_KEY_<ENV>` (the image build arg; the same public key). The private key
+exists only in the GitHub secret and the host's worker env file (root, 0600): GitHub secrets can't be read back, so a
+lost or leaked key is never recovered, it is replaced.
+
+**Rotate (leak, or a key that is lost):**
+1. Claude generates a new pair and sets the three secrets of that environment from a local file without printing them
+   (`generateVapidKeys` in `src/lib/vapid-keys.ts`; `gh secret set NAME < file`, then delete the file).
+2. Redeploy (§4): the image is rebuilt with the new public key and the worker's env file gets the new pair. The worker
+   refuses to boot if the pair doesn't match or a key is missing (`vapidKeyProblem`, env schema), so a half-done
+   rotation fails loudly instead of sending with the wrong key.
+3. Every existing subscription was made with the old public key: push services answer 403 for them. The app re-subscribes
+   each device on its next signed-in visit (the client compares `subscription.options.applicationServerKey` with the
+   current key); until then those devices get the inbox only. A 403 never deletes a subscription (security design MUST 4),
+   so nothing is lost.
+4. **Worked when:** the worker boots, a test push reaches a device that has visited since, and no 403 alert repeats for it.
+
+**403 alerts from every push service at once** (no rotation in progress): the deployed public and private keys don't
+match (e.g. one secret updated by hand). Re-run the rotation above for that environment.
