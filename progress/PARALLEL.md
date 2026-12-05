@@ -36,3 +36,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | pnpm-lock.yaml | A | P3-07 | 2026-12-05 23:08 |
 | .github/workflows/ | A | P3-07 | 2026-12-05 23:08 |
 | playwright.config.ts | B | P2-16 | 2026-12-05 19:06 |
+| CLAUDE.md | A | autopilot usage-limit rule | 2026-12-06 00:45 |
