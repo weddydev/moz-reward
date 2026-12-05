@@ -57,6 +57,7 @@ export function BottomNav({
   const bar = items.filter((r) => r.mobile);
   const rest = items.filter((r) => !r.mobile);
   const hasMore = chrome.portal !== "customer";
+  const moreCount = rest.reduce((n, r) => n + (chrome.counts[r.path] ?? 0), 0);
   const moreActive = rest.some((r) => r.path === active);
   // A tap pours the gold at once; the committed route takes over when the URL changes (dockPlacement), and the
   // tap is dropped then, so Back to the tapping page settles the gold on it (useDockPending).
@@ -137,6 +138,7 @@ export function BottomNav({
           >
             <Icon icon={Ellipsis} />
             <span data-nav-label>More</span>
+            <NavCount n={moreCount} />
           </button>
         ) : null}
       </Dock>
@@ -165,6 +167,9 @@ export function BottomNav({
                   >
                     <Icon icon={navIcon(r.icon)} />
                     {r.label}
+                    <span className="ml-auto flex">
+                      <NavCount n={chrome.counts[r.path]} />
+                    </span>
                   </TransitionLink>
                 </li>
               ))}

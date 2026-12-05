@@ -4,6 +4,7 @@ import { chipsById, FEEDBACK_CHIPS, NOTE_MAX } from "@/lib/feedback";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
+import { writeOutbox } from "@/server/jobs/outbox";
 import { insertOwnFeedback } from "@/server/repos/feedback";
 import { lockOwnMembershipForRequest } from "@/server/repos/point-requests";
 import { isOwnReceipt } from "@/server/repos/receipts";
@@ -50,7 +51,7 @@ export async function sendFeedback(
   const { membershipId } = member;
   if (receiptId && !(await isOwnReceipt(scope, { receiptId, membershipId }, tx)))
     throw new AppError("FORBIDDEN", FEEDBACK_MESSAGES.receipt);
-  await insertOwnFeedback(
+  const feedbackId = await insertOwnFeedback(
     scope,
     {
       shopId,
@@ -64,5 +65,8 @@ export async function sendFeedback(
     },
     tx,
   );
+  // The same job for every rating (COMPLIANCE §1).
+  if (feedbackId)
+    await writeOutbox(scope, tx, "notifications", "feedback-received", { feedbackId });
   return { sent: true };
 }

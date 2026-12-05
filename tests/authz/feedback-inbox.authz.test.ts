@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
-import { replyToFeedbackAction } from "@/features/feedback/actions";
+import { markFeedbackAlertsReadAction, replyToFeedbackAction } from "@/features/feedback/actions";
 import { newId } from "@/lib/id";
 import { runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -14,6 +14,11 @@ authzMatrix("replyToFeedbackAction", {
   allow: ["staff_own_shop", "owner_own_shop"],
   allowCodes: ["NOT_FOUND"],
   run: (w) => replyToFeedbackAction({ shopId: w.shopA.id, feedbackId: newId(), body: "Thank you" }),
+});
+
+authzMatrix("markFeedbackAlertsReadAction", {
+  allow: ["staff_own_shop", "owner_own_shop"],
+  run: (w) => markFeedbackAlertsReadAction({ shopId: w.shopA.id }),
 });
 
 it("[P3-03] shop B's owner can't reply to shop A's feedback, naming either shop", async () => {

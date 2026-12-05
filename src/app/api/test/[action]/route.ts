@@ -39,6 +39,7 @@ import {
   setShopStatus,
   userPointRequests,
 } from "@/server/testing/factories";
+import { runFeedbackJobs } from "@/server/testing/feedback";
 import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
 import { makeYesterdayDrop, runOfferBannerJobs, seedOffers } from "@/server/testing/offers";
 import { relayShopRealtime } from "@/server/testing/realtime";
@@ -448,6 +449,11 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = relayRealtimeInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ delivered: await relayShopRealtime(parsed.data.shopId) });
+    }
+    case "feedback-jobs": {
+      const parsed = relayRealtimeInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ ran: await runFeedbackJobs(parsed.data.shopId) });
     }
     case "approve-visit": {
       const parsed = approveVisitInput.safeParse(body);

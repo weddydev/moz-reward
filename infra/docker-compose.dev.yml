@@ -84,6 +84,8 @@ services:
       - "127.0.0.1:8025:8025"
     environment:
       MP_MAX_MESSAGES: 5000
+      # A slow reverse DNS lookup held the SMTP greeting past the app's 10 s timeout (KI-207).
+      MP_SMTP_DISABLE_RDNS: "true"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 2s

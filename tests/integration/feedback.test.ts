@@ -108,14 +108,39 @@ describe("[P3-01] private feedback", () => {
     ).toBe("FORBIDDEN");
   });
 
-  it("[P3-01] a rating earns nothing: no ledger, claim or outbox row, for 1 star or 5", async () => {
+  it("[P3-01] a rating earns nothing (no ledger or claim row), and 1 star queues the same job as 5", async () => {
     const shop = await makeShop({ status: "active" });
     const m = await member(shop.id);
-    const count = async () =>
-      Promise.all([db().$count(ledgerEntries), db().$count(offerClaims), db().$count(outbox)]);
+    const count = async () => Promise.all([db().$count(ledgerEntries), db().$count(offerClaims)]);
     const before = await count();
-    for (const stars of [1, 5])
-      await transaction(m.scope, (tx) => sendFeedback(m.scope, input(shop.id, { stars }), tx));
+    const jobs = [];
+    for (const stars of [1, 5]) {
+      const seen = new Set((await db().select({ id: outbox.id }).from(outbox)).map((r) => r.id));
+      const body = input(shop.id, { stars });
+      const send = () => transaction(m.scope, (tx) => sendFeedback(m.scope, body, tx));
+      await send();
+      await send(); // a retry queues nothing
+      const [stored] = await db()
+        .select({ id: feedback.id })
+        .from(feedback)
+        .where(eq(feedback.idempotencyKey, body.idempotencyKey));
+      const added = (await db().select().from(outbox)).filter((r) => !seen.has(r.id));
+      jobs.push(
+        added.map((r) => ({
+          job: `${r.queue}:${r.jobName}`,
+          payload: JSON.stringify(r.payload).replace(stored?.id ?? "none", "<feedback>"),
+          by: r.scopeUserId,
+        })),
+      );
+    }
+    expect(jobs[0]).toEqual([
+      {
+        job: "notifications:feedback-received",
+        payload: '{"v":1,"data":{"feedbackId":"<feedback>"}}',
+        by: m.scope.userId,
+      },
+    ]);
+    expect(jobs[1]).toEqual(jobs[0]);
     expect(await count()).toEqual(before);
   });
 

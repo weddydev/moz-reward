@@ -4,6 +4,10 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## Local gate and containers
 
+**KI-207 · `No email to … arrived in Mailpit within 10000ms` in one or two integration tests, with no email code changed** — 5 Dec (CI 47447966222 on ef9fc88f: `magic-link.test.ts` and `staff.test.ts`).
+- Cause: Mailpit looks up the client's host name before its SMTP greeting. With a DNS server that doesn't answer, the greeting took 10.04 s here, and our SMTP timeout is 10 s. Both mails failed to send in the CI log (`smtp: ETIMEDOUT` for the sign-in mail, "password-added notice not sent" for the staff one). That the runner's DNS stalled is inferred, not seen.
+- Fix: `MP_SMTP_DISABLE_RDNS` in `infra/docker-compose.dev.yml` (greeting 0.02 s with the same dead DNS; unit test in `scripts/services.test.ts`). If it comes back with the setting on, the cause is another one.
+
 **KI-206 · E2E at 1280 px (`chromium`): a click near the left edge hangs to the test timeout, "`nav.rail` … intercepts pointer events"** — 4 Dec (P3-01 gate, `review-sheet.spec`, every run in the Linux container). Playwright's pointer rests at the top left, over the customer rail, which opens on hover to 220 px and covers the target (here x = 218); CI's Chromium runs only pixel7 and desktop1440, so it never saw it. Fix: `page.mouse.move(width - 1, 1)` before the click (10/10).
 
 **KI-313 · Landing: `git pull --rebase` after the `--no-ff` merge flattens it (the wip commits get new SHAs with no CI verdict, the pre-push hook would refuse)** — 4 Dec (P2-13 landing). A plain rebase drops merge commits and replays every branch commit, even when origin/main hasn't moved. Fix: before pushing a landing, `git fetch` and push if origin/main is unchanged; if it moved, `git pull --rebase=merges` (keeps the merge), or reset to origin/main and redo the merge + progress commit (parallel.md D4).

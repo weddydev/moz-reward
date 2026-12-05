@@ -198,6 +198,11 @@ export const NOTIFICATION_TYPES = {
     category: "marketing",
     payload: z.object({ shopId: id, offerId: id, endsAt: z.iso.datetime() }).strict(),
   }),
+  /** P3-03 (PRODUCT §7): to the shop's team, a customer left 1 or 2 stars privately (the rating stays on the row). */
+  feedback_alert: defineNotificationType({
+    category: "transactional",
+    payload: z.object({ shopId: id, feedbackId: id }).strict(),
+  }),
   /** P3-03 (PRODUCT §7): to the customer, the shop replied to their private feedback (the text stays on the reply). */
   feedback_reply: defineNotificationType({
     category: "transactional",

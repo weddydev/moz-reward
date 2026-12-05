@@ -2,8 +2,9 @@ import "server-only";
 import type { Portal } from "@/features/portal/routes";
 import type { ShellProps } from "@/features/portal/shell/types";
 import { portalLinks } from "@/features/portal/switcher";
-import { ALL_SHOP_ROLES, type Principal, requireShopRole } from "@/server/authz";
+import { ALL_SHOP_ROLES, type Principal, requireCustomer, requireShopRole } from "@/server/authz";
 import { log, serializeError } from "@/server/log";
+import { countFeedbackAlerts } from "@/server/repos/notifications";
 import { countAwaitingOwner } from "@/server/repos/point-requests";
 import { type ShopSummary, shopSummary } from "@/server/repos/shops";
 import { REQUEST_TTL_MS } from "@/server/services/point-request-jobs";
@@ -32,8 +33,9 @@ async function memberShops(principal: Principal): Promise<ShopSummary[]> {
 
 /**
  * The nav counts (route path → number): an owner sees how many requests wait for them on Requests (P1-12
- * "dashboard badge", code review M3). Kept live by the layout's shop stream (`router.refresh()` re-renders the
- * layout). A read that fails shows no count; the page is unaffected.
+ * "dashboard badge", code review M3), and everyone their own unread low-rating alerts on Feedback (P3-03). Kept live
+ * by the layout's shop stream (`router.refresh()` re-renders the layout). A read that fails shows no count; the page
+ * is unaffected.
  */
 async function navCounts(
   portal: Portal,
@@ -41,19 +43,39 @@ async function navCounts(
 ): Promise<Record<string, number>> {
   const { principal, shopId } = gate;
   // An admin's read-only view shows no counts (the shell reads no shop data under a view, P2-12 [17]).
-  if (portal !== "shop" || gate.role !== "owner" || !principal || !shopId || gate.viewAs) return {};
+  if (portal !== "shop" || !principal || !shopId || gate.viewAs) return {};
+  const [awaiting, alerts] = await Promise.all([
+    gate.role === "owner" ? awaitingOwner(principal, shopId) : 0,
+    feedbackAlerts(principal, shopId),
+  ]);
+  return {
+    ...(awaiting > 0 ? { "/dashboard/requests": awaiting } : {}),
+    ...(alerts > 0 ? { "/dashboard/feedback": alerts } : {}),
+  };
+}
+
+async function awaitingOwner(principal: Principal, shopId: string): Promise<number> {
   try {
     const scope = await requireShopRole(shopId, ["owner"], principal);
-    const n = await countAwaitingOwner(scope, {
+    return await countAwaitingOwner(scope, {
       requestedAfter: new Date(Date.now() - REQUEST_TTL_MS),
     });
-    return n > 0 ? { "/dashboard/requests": n } : {};
   } catch (err) {
     log().warn(
       { err: serializeError(err), shopId },
       "portal shell: awaiting-owner count unavailable",
     );
-    return {};
+    return 0;
+  }
+}
+
+/** The caller's unread low-rating alerts at a shop; 0 when they can't be read. */
+export async function feedbackAlerts(principal: Principal, shopId: string): Promise<number> {
+  try {
+    return await countFeedbackAlerts(await requireCustomer(principal), shopId);
+  } catch (err) {
+    log().warn({ err: serializeError(err), shopId }, "portal shell: feedback alerts unavailable");
+    return 0;
   }
 }
 
