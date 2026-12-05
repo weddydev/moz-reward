@@ -1,4 +1,5 @@
 import "server-only";
+import { parseShopId } from "@/lib/brand";
 import type { Principal } from "@/server/authz/policies";
 import type { AdminScope } from "@/server/authz/scope";
 import { AppError } from "@/server/errors";
@@ -24,7 +25,9 @@ export async function startViewAs(
   if (!(VIEW_AS_ROLES as readonly string[]).includes(scope.role)) throw new AppError("FORBIDDEN");
   if (principal.shopRoles.length > 0) throw new AppError("FORBIDDEN", VIEW_AS_MESSAGES.member);
   if (!principal.sessionId) throw new AppError("REAUTH_REQUIRED");
-  const row = await openViewSession(scope, { shopId, authSessionId: principal.sessionId });
+  const id = parseShopId(shopId);
+  if (!id) throw new AppError("NOT_FOUND", VIEW_AS_MESSAGES.gone);
+  const row = await openViewSession(scope, { shopId: id, authSessionId: principal.sessionId });
   if (!row) throw new AppError("NOT_FOUND", VIEW_AS_MESSAGES.gone);
   return { viewSessionId: row.id, expiresAt: row.expiresAt };
 }
