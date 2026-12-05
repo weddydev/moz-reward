@@ -3,6 +3,7 @@
  * report. Pure, so the labels, the tick spacing and the empty states are unit-tested; the page renders.
  */
 import type { AnalyticsDay, AnalyticsRange, AnalyticsReport } from "@/lib/dashboard/analytics";
+import { formatIsoDay, formatIsoDayMonth, formatIsoWeekdayDay } from "@/lib/format-date";
 
 export type AnalyticsKpiKey = "visits" | "repeat" | "gold" | "redeemed" | "joins" | "claims";
 
@@ -22,31 +23,11 @@ const count = new Intl.NumberFormat("en-GB");
 /** "−120", never "-120": the typographic minus, as elsewhere in the app's numbers. */
 export const fmt = (n: number): string => count.format(n).replace("-", "−");
 
-const DAY_MONTH = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
-const LONG = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
-const YEAR = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-const noon = (date: string): Date => new Date(`${date}T12:00:00Z`);
-
-/** "7 Nov" (axis) and "Sat 7 Nov" (a bar's title and the screen-reader table). */
-export const dayMonth = (date: string): string => DAY_MONTH.format(noon(date));
-export const longDay = (date: string): string => LONG.format(noon(date)).replace(",", "");
+/** "7 Nov" (axis) and "Sat 7 Nov" (a bar's title and the screen-reader table); fixed names, never ICU's "Sept". */
+export const dayMonth = formatIsoDayMonth;
+export const longDay = formatIsoWeekdayDay;
 /** "7 Nov 2026" (UK copy, CLAUDE.md §5). */
-export const fullDate = (date: string): string => YEAR.format(noon(date));
+export const fullDate = formatIsoDay;
 
 /**
  * Which days get an axis label: about `max` evenly spaced, always the first and the last, so 7 days label every

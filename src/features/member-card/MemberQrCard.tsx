@@ -204,7 +204,10 @@ export function MemberQrCard({
         back={<Back view={view} memberId={memberId} token={held?.payload.token ?? null} />}
       />
       <p className="text-small text-ink-2 mt-3 text-center">
-        Tap or click the card to show your QR code. Staff can also type your member ID.
+        {/* "Tap" on a touch screen, "Click" with a mouse or trackpad (the hidden one is display: none, so not read). */}
+        <span className="pointer-fine:hidden">Tap</span>
+        <span className="hidden pointer-fine:inline">Click</span> the card to show your QR code.
+        Staff can also type your member ID.
       </p>
     </section>
   );

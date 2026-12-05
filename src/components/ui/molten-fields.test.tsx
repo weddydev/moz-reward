@@ -614,3 +614,21 @@ describe("[P2-16] Select option groups", () => {
     expect(screen.getByRole("option", { name: "Shop closed" })).toBeInTheDocument();
   });
 });
+
+describe("[P2-16] Tabs: a scroll cue when the row is wider than the screen", () => {
+  it("[P2-16] marks the side with more tabs (end, both, start) and none when they fit", () => {
+    render(<TabsHarness />);
+    const sc = screen.getByRole("tablist").parentElement as HTMLElement;
+    expect(sc.dataset["overflow"]).toBe("none");
+    Object.defineProperty(sc, "scrollWidth", { configurable: true, value: 600 });
+    Object.defineProperty(sc, "clientWidth", { configurable: true, value: 300 });
+    fireEvent.scroll(sc);
+    expect(sc.dataset["overflow"]).toBe("end");
+    sc.scrollLeft = 150;
+    fireEvent.scroll(sc);
+    expect(sc.dataset["overflow"]).toBe("both");
+    sc.scrollLeft = 300;
+    fireEvent.scroll(sc);
+    expect(sc.dataset["overflow"]).toBe("start");
+  });
+});
