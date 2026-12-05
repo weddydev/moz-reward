@@ -807,7 +807,10 @@ describe("[P2-13] erasure: who may erase, and what is refused", () => {
         "FORBIDDEN",
       );
     }
-    expect((await appError(() => eraseNow(owner, c.user.id, "ZZZZZZ"))).code).toBe("VALIDATION");
+    expect(await appError(() => eraseNow(owner, c.user.id, "ZZZZZZ"))).toMatchObject({
+      code: "VALIDATION",
+      message: ERASURE_MESSAGES.memberId,
+    });
     expect((await appError(() => eraseNow(owner, c.user.id, c.profile.memberId, false))).code).toBe(
       "MFA_REQUIRED",
     );
@@ -1068,7 +1071,11 @@ describe("[P2-13] erasure: who may erase, and what is refused", () => {
     const user = await makeUser({ password: null });
     const requestId = await deletionRequest(user.id);
     const owner = await admin("owner");
-    expect((await appError(() => eraseNow(owner, user.id, "ABCDEF"))).code).toBe("VALIDATION");
+    // The refusal names the field the dialog shows for this account: the email address (design review D6).
+    expect(await appError(() => eraseNow(owner, user.id, "ABCDEF"))).toMatchObject({
+      code: "VALIDATION",
+      message: ERASURE_MESSAGES.email,
+    });
     expect(await eraseNow(owner, user.id, ` ${user.email.toUpperCase()} `)).toEqual({
       queued: true,
       requestId,

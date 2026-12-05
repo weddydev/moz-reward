@@ -35,6 +35,7 @@ export function ReasonDialog({
   confirmCode,
   confirmLabel,
   max = ADMIN_REASON.max,
+  confirmHint,
   onClose,
   submit,
 }: {
@@ -52,6 +53,8 @@ export function ReasonDialog({
   confirmLabel?: string;
   /** The reason's longest length when the action allows fewer than the usual 500 (removing an offer: 300). */
   max?: number;
+  /** Help text under the typed field: what to type, so the label itself stays short enough for a 320px dialog. */
+  confirmHint?: string;
   onClose: () => void;
   /** The problem to show, or null when it worked. */
   submit: (reason: string, confirmCode?: string) => Promise<Problem>;
@@ -145,6 +148,7 @@ export function ReasonDialog({
         {confirmCode !== undefined ? (
           <TextField
             label={confirmLabel ?? `Type ${confirmCode} to confirm`}
+            hint={confirmHint}
             autoComplete="off"
             autoCapitalize={typedIsCode ? "characters" : "none"}
             spellCheck={false}

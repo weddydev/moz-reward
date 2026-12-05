@@ -178,7 +178,7 @@ test.describe("[P2-13] admin customers", () => {
     await typed.fill("someone.else@example.com");
     await go.click();
     await expect(page.getByRole("dialog", { name: /^Erase / })).toContainText(
-      "Type the customer's member ID to confirm",
+      "Type the customer's email address to confirm.",
     );
     await shoot("customer-erase-dialog", { fullPage: false });
     await typed.fill(c.email.toUpperCase());

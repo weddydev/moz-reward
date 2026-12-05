@@ -201,9 +201,12 @@ function EraseDialog({
       withoutReason
       confirmCode={confirmWith.value}
       confirmLabel={
+        confirmWith.kind === "member" ? "Member ID to confirm" : "Email address to confirm"
+      }
+      confirmHint={
         confirmWith.kind === "member"
-          ? `Type the member ID ${confirmWith.value} to confirm`
-          : "Type their email address to confirm (it's on this page)"
+          ? `Type their member ID, ${confirmWith.value}.`
+          : "Type their email address, as shown on this page."
       }
       onClose={onClose}
       submit={(_reason, typed) => submit(typed ?? "")}
