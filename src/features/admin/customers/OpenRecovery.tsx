@@ -3,10 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
 import { RadioGroup } from "@/components/ui/Radio";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { withNetworkGuard } from "@/features/auth/network";
 import { findRecoveryShopsAction, openRecoveryAction, type RecoveryShopOption } from "./actions";
 
 /**
@@ -59,7 +60,8 @@ export function OpenRecovery(): React.JSX.Element {
     }
     setSearching(true);
     try {
-      const res = await findRecoveryShopsAction({ q: shopQuery });
+      const sent = await withNetworkGuard(() => findRecoveryShopsAction({ q: shopQuery }));
+      const res = sent.ok ? sent.value : { ok: false as const, error: { message: sent.message } };
       if (!res.ok) {
         setErrors((e) => ({ ...e, shopId: res.error.message }));
         setTries((n) => n + 1);
@@ -76,7 +78,13 @@ export function OpenRecovery(): React.JSX.Element {
   async function send(): Promise<void> {
     setBusy(true);
     try {
-      const res = await openRecoveryAction({ ...values, shopId });
+      const sent = await withNetworkGuard(() => openRecoveryAction({ ...values, shopId }));
+      if (!sent.ok) {
+        setErrors({ form: sent.message });
+        setTries((n) => n + 1);
+        return;
+      }
+      const res = sent.value;
       if (!res.ok) {
         const f = res.error.fieldErrors ?? {};
         const next: Errors = {
@@ -113,7 +121,7 @@ export function OpenRecovery(): React.JSX.Element {
       >
         Move an account to a new email
       </Button>
-      <Modal
+      <ResponsiveDialog
         open={open}
         onClose={() => {
           setOpen(false);
@@ -245,7 +253,7 @@ export function OpenRecovery(): React.JSX.Element {
             data-testid="recovery-new-email"
           />
         </form>
-      </Modal>
+      </ResponsiveDialog>
     </>
   );
 }

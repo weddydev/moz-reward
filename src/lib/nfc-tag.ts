@@ -70,11 +70,21 @@ export function parseShopCodes(text: string): ShopCodeList {
   return { codes, invalid, duplicates };
 }
 
+/** What the new-batch form says about a refused field, in plain words (never Zod's own text; P2-C close QA). */
+export const TAG_BATCH_MESSAGES = {
+  shopsTooLong: "That list is too long. Paste at most 100 shop codes.",
+  tagsPerShop: `Enter a whole number of tags from 1 to ${String(BATCH_LIMITS.maxTagsPerShop)}.`,
+} as const;
+
 /** The admin's new batch (P2-14): shop codes as typed (parsed by `parseShopCodes`) and tags per shop. */
 export const TAG_BATCH_INPUT = z
   .object({
-    shops: z.string().max(2000),
-    tagsPerShop: z.coerce.number().int().min(1).max(BATCH_LIMITS.maxTagsPerShop),
+    shops: z.string().max(2000, TAG_BATCH_MESSAGES.shopsTooLong),
+    tagsPerShop: z.coerce
+      .number({ error: TAG_BATCH_MESSAGES.tagsPerShop })
+      .int(TAG_BATCH_MESSAGES.tagsPerShop)
+      .min(1, TAG_BATCH_MESSAGES.tagsPerShop)
+      .max(BATCH_LIMITS.maxTagsPerShop, TAG_BATCH_MESSAGES.tagsPerShop),
   })
   .strict();
 

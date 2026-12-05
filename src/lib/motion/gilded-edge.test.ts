@@ -12,7 +12,6 @@ describe("[PD-02] gilded edge geometry (reference draw())", () => {
     const rho = R - EDGE.offset;
     const k = rho * Math.SQRT1_2;
     const m = R - k;
-    expect(g.viewBox).toBe("0 0 400 300");
     // Top line: from the arc midpoint over the arc to (R, o), then out to x = clamp(R+60, R+220, W·.42) = 168.
     expect(g.top).toBe(
       `M${String(m)} ${String(m)} A${String(rho)} ${String(rho)} 0 0 1 ${String(R)} 1.2 H168`,

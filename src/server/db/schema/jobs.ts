@@ -71,6 +71,17 @@ export const jobHeartbeats = pgTable("job_heartbeats", {
 });
 
 /**
+ * Where a long scan stopped (P2-C close, code review M4): the worker's own bookkeeping, so the next run carries on
+ * instead of starting again (`retention:inactive-scan` = the last account the inactive-account review looked at).
+ */
+export const jobCursors = pgTable("job_cursors", {
+  name: text().primaryKey(),
+  afterAt: tz(),
+  afterId: uuid(),
+  ...timestamps(),
+});
+
+/**
  * Latest health snapshot (P0-13): one row, written by the worker's health monitor every minute, read by the
  * admin System page (admin owner only, RLS). Ids, counts and timings only — never personal data.
  */

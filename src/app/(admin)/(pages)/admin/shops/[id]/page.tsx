@@ -8,6 +8,7 @@ import { KpiCard } from "@/components/ui/KpiCard";
 import { poundsText } from "@/features/admin/billing-view";
 import { ShopActions } from "@/features/admin/shops/ShopActions";
 import { SHOP_STATUS } from "@/features/admin/shops/view";
+import { categoryLabel } from "@/features/landing/view";
 import { formatDay } from "@/lib/billing";
 import { formatDate } from "@/lib/format-date";
 import { adminShopActionProblem, closureRedeemUntil } from "@/lib/shop-admin";
@@ -143,7 +144,7 @@ export default async function AdminShopPage({
               ) : null}
               <div>
                 <dt className="text-small text-ink-2">Category</dt>
-                <dd className="text-body">{p.category}</dd>
+                <dd className="text-body">{categoryLabel(p.category)}</dd>
               </div>
               <div>
                 <dt className="text-small text-ink-2">Address</dt>

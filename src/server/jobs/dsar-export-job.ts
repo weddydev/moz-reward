@@ -1,12 +1,13 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { strToU8, type Zippable, zipSync } from "fflate";
+import { strToU8 } from "fflate";
 import type { AuditAction } from "@/lib/audit-catalog";
 import { DSAR_DOWNLOAD_PATH, DSAR_FILE_DAYS, dsarCsv } from "@/lib/dsar";
 import { systemScope, type SystemScope, type TenantScope } from "@/server/authz/scope";
 import { sendTemplateFromJob } from "@/server/emails/send";
 import { env } from "@/server/env";
 import { privateStorage } from "@/server/integrations/storage";
+import { type ZipEntry, zipEntries } from "@/server/jobs/dsar-zip";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { log } from "@/server/log";
 import { notify } from "@/server/notifications/notify";
@@ -108,45 +109,42 @@ const ABOUT = (madeAt: Date, missing: number): string =>
     "",
   ].join("\r\n");
 
-/** The zip for one user: data.json, one CSV per category, about.txt and files/. Null when over the cap. */
+/**
+ * The zip for one user: data.json, one CSV per category, about.txt and files/. Null when over the cap. Streamed
+ * (P2-C close M5): one stored file is held at a time and the archive stays in chunks, never one copied buffer.
+ */
 async function buildZip(
   userId: string,
   madeAt: Date,
   maxBytes: number,
-): Promise<{ body: Buffer; files: number } | null> {
+): Promise<{ chunks: Uint8Array[]; bytes: number; files: number } | null> {
   const openPhone = (uid: string, sealed: { ciphertext: string; keyId: string }): string =>
     openField(fieldKeyring(), sealed, profilePhoneContext(uid));
   const data = await readDsarData(JOB_SCOPE, userId, openPhone);
-  const entries: Zippable = {};
-  let raw = 0;
-  const add = (path: string, bytes: Uint8Array, level: 0 | 6): boolean => {
-    raw += bytes.length;
-    if (raw > maxBytes) return false;
-    entries[path] = [bytes, { level }];
-    return true;
-  };
-  const json = JSON.stringify({ madeAt: madeAt.toISOString(), data }, null, 2);
-  if (!add("data.json", strToU8(json), 6)) return null;
-  for (const source of DSAR_SOURCES) {
-    const csv = dsarCsv(source.columns, data[source.category] ?? []);
-    if (!add(`${source.category}.csv`, strToU8(csv), 6)) return null;
-  }
+  const stored = await readDsarFiles(JOB_SCOPE, userId);
   let missing = 0;
   let files = 0;
-  for (const f of await readDsarFiles(JOB_SCOPE, userId)) {
-    const stored = await privateStorage.get(f.key);
-    if (!stored) {
-      missing += 1;
-      continue;
+  async function* entries(): AsyncGenerator<ZipEntry> {
+    const json = JSON.stringify({ madeAt: madeAt.toISOString(), data }, null, 2);
+    yield { path: "data.json", bytes: strToU8(json), level: 6 };
+    for (const source of DSAR_SOURCES) {
+      const csv = dsarCsv(source.columns, data[source.category] ?? []);
+      yield { path: `${source.category}.csv`, bytes: strToU8(csv), level: 6 };
     }
-    // PDFs and WebP/AVIF are already compressed: stored as they are.
-    if (!add(f.path, new Uint8Array(stored.body), 0)) return null;
-    files += 1;
+    for (const f of stored) {
+      const object = await privateStorage.get(f.key);
+      if (!object) {
+        missing += 1;
+        continue;
+      }
+      files += 1;
+      // PDFs and WebP/AVIF are already compressed: stored as they are.
+      yield { path: f.path, bytes: object.body, level: 0 };
+    }
+    yield { path: "about.txt", bytes: strToU8(ABOUT(madeAt, missing)), level: 6 };
   }
-  add("about.txt", strToU8(ABOUT(madeAt, missing)), 6);
-  const zipped = zipSync(entries);
-  if (zipped.length > maxBytes) return null;
-  return { body: Buffer.from(zipped), files };
+  const zipped = await zipEntries(entries(), maxBytes);
+  return zipped ? { ...zipped, files } : null;
 }
 
 export async function runDsarExportJob(
@@ -187,7 +185,7 @@ export async function runDsarExportJob(
   const zip = await buildZip(row.userId, madeAt, opts.maxBytes ?? DSAR_MAX_BYTES);
   if (!zip) return fail(sys, requestId, "too_large");
   const key = dsarFileKey(row);
-  await privateStorage.put(key, zip.body, "application/zip");
+  await privateStorage.put(key, zip.chunks, "application/zip");
 
   const finishedAt = await transaction(sys, async (tx) => {
     const at = await finishDsarExport(sys, tx, requestId, key);
@@ -204,7 +202,7 @@ export async function runDsarExportJob(
       action: "data_request.ready",
       entity: "data_request",
       entityId: requestId,
-      meta: { bytes: zip.body.length, files: zip.files },
+      meta: { bytes: zip.bytes, files: zip.files },
     });
     return at;
   });
@@ -220,7 +218,7 @@ export async function runDsarExportJob(
     await markDsarSwept(sys, requestId);
     return { requestId, skipped: "erased-after" };
   }
-  return { requestId, bytes: zip.body.length, files: zip.files };
+  return { requestId, bytes: zip.bytes, files: zip.files };
 }
 
 const sha256Hex = (token: string): string =>

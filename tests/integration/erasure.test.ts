@@ -15,6 +15,7 @@ import {
 import { testOwnerDb as db } from "@/server/db/client";
 import {
   accountBlocks,
+  adminInvites,
   accountRecoveries,
   accounts,
   auditLogs,
@@ -53,6 +54,7 @@ import { runCustomerEraseJob, sendDeletionConfirmedMail } from "@/server/jobs/er
 import { transaction, withScope } from "@/server/repos/_base";
 import { readOwnFeedback } from "@/server/repos/feedback";
 import { acceptInviteRow } from "@/server/repos/staff";
+import { inviteTokenHash } from "@/server/security/invite-token";
 import {
   ADMIN_CUSTOMER_MESSAGES,
   blockCustomer,
@@ -805,7 +807,10 @@ describe("[P2-13] erasure: who may erase, and what is refused", () => {
         "FORBIDDEN",
       );
     }
-    expect((await appError(() => eraseNow(owner, c.user.id, "ZZZZZZ"))).code).toBe("VALIDATION");
+    expect(await appError(() => eraseNow(owner, c.user.id, "ZZZZZZ"))).toMatchObject({
+      code: "VALIDATION",
+      message: ERASURE_MESSAGES.memberId,
+    });
     expect((await appError(() => eraseNow(owner, c.user.id, c.profile.memberId, false))).code).toBe(
       "MFA_REQUIRED",
     );
@@ -1013,11 +1018,64 @@ describe("[P2-13] erasure: who may erase, and what is refused", () => {
     ).toBe("NOT_FOUND");
   });
 
+  it("[P2-C close] admin invites to the erased address: the open one is revoked, both lose the address", async () => {
+    const { user, profile } = await plainCustomer();
+    const inviter = await admin("owner");
+    const [open] = await db()
+      .insert(adminInvites)
+      .values({
+        id: newId(),
+        email: user.email.toLowerCase(),
+        role: "support",
+        tokenHash: inviteTokenHash(newId()),
+        expiresAt: new Date(Date.now() + 3_600_000),
+        invitedBy: inviter.userId,
+      })
+      .returning({ id: adminInvites.id });
+    const [expired] = await db()
+      .insert(adminInvites)
+      .values({
+        id: newId(),
+        email: user.email.toLowerCase(),
+        role: "finance",
+        tokenHash: inviteTokenHash(newId()),
+        expiresAt: new Date(Date.now() - 3_600_000),
+        invitedBy: inviter.userId,
+        revokedAt: new Date(Date.now() - 60_000),
+      })
+      .returning({ id: adminInvites.id });
+    const requestId = await deletionRequest(user.id);
+    const owner = await admin("owner");
+    await eraseNow(owner, user.id, profile.memberId);
+    const result = await runCustomerEraseJob({ requestId }, owner);
+    expect("counts" in result && result.counts).toMatchObject({ adminInvites: 2 });
+
+    const rows = await db()
+      .select()
+      .from(adminInvites)
+      .where(inArray(adminInvites.id, [open?.id ?? "", expired?.id ?? ""]));
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.email).toBe(`erased+${row.id}@erased.invalid`);
+      expect(row.revokedAt).toBeInstanceOf(Date);
+      expect(row.acceptedAt).toBeNull();
+    }
+    const stillNamed = await db()
+      .select({ id: adminInvites.id })
+      .from(adminInvites)
+      .where(sql`lower(${adminInvites.email}) = ${user.email.toLowerCase()}`);
+    expect(stillNamed).toEqual([]);
+  });
+
   it("an account that never joined a shop (no member ID) is confirmed by typing its email address", async () => {
     const user = await makeUser({ password: null });
     const requestId = await deletionRequest(user.id);
     const owner = await admin("owner");
-    expect((await appError(() => eraseNow(owner, user.id, "ABCDEF"))).code).toBe("VALIDATION");
+    // The refusal names the field the dialog shows for this account: the email address (design review D6).
+    expect(await appError(() => eraseNow(owner, user.id, "ABCDEF"))).toMatchObject({
+      code: "VALIDATION",
+      message: ERASURE_MESSAGES.email,
+    });
     expect(await eraseNow(owner, user.id, ` ${user.email.toUpperCase()} `)).toEqual({
       queued: true,
       requestId,

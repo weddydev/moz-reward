@@ -220,6 +220,10 @@ export const adminTasks = pgTable(
     index("admin_tasks_shop_id_idx").on(t.shopId),
     index("admin_tasks_nfc_tag_id_idx").on(t.nfcTagId),
     index("admin_tasks_replacement_tag_id_idx").on(t.replacementTagId),
+    /** P2-C close M1: a spare tag is on its way for one open request at a time. */
+    uniqueIndex("admin_tasks_open_replacement_uq")
+      .on(t.replacementTagId)
+      .where(sql`${t.status} = 'open'`),
     index("admin_tasks_requested_by_idx").on(t.requestedBy),
     index("admin_tasks_closed_by_idx").on(t.closedBy),
     check(

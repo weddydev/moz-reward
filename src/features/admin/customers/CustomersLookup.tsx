@@ -12,6 +12,7 @@ import { Select } from "@/components/ui/Select";
 import { type Column, Table } from "@/components/ui/Table";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { withNetworkGuard } from "@/features/auth/network";
 import { formatDate } from "@/lib/format-date";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { searchCustomersAction } from "./actions";
@@ -72,7 +73,14 @@ export function CustomersLookup(): React.JSX.Element {
   async function run(on: { q: string; filter: CustomerFilter | "" }, after: Cursor | null) {
     setBusy(after ? "more" : "search");
     try {
-      const res = await searchCustomersAction({ q: on.q, filter: on.filter, after });
+      const sent = await withNetworkGuard(() =>
+        searchCustomersAction({ q: on.q, filter: on.filter, after }),
+      );
+      if (!sent.ok) {
+        toast(sent.message, "error");
+        return;
+      }
+      const res = sent.value;
       if (!res.ok) {
         toast(res.error.message, "error");
         return;

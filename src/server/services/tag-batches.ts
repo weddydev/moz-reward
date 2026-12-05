@@ -4,6 +4,7 @@ import { requireAdminRole } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
 import type { AdminScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
+import { PG, pgError } from "@/server/db/pg-error";
 import { AppError, isAppError } from "@/server/errors";
 import {
   presignTagSheetDownload,
@@ -70,6 +71,8 @@ export async function readQrNfcPage(scope: AdminScope): Promise<QrNfcPage> {
       listSpareTags(scope, tx, shopIds),
       listBatches(scope, tx, 50),
     ]);
+    // A spare already on its way for an open request isn't offered to another (P2-C close M1).
+    const sent = new Set(tasks.flatMap((t) => (t.replacementTagId ? [t.replacementTagId] : [])));
     const linked = new Map(
       (await listLinkedLabels(scope, tx, tasks)).map((l) => [l.taskId, l.label] as const),
     );
@@ -85,7 +88,7 @@ export async function readQrNfcPage(scope: AdminScope): Promise<QrNfcPage> {
         requestedAt: t.requestedAt,
         sentTagLabel: linked.get(t.id) ?? null,
         spares: spares
-          .filter((s) => s.shopId === t.shopId)
+          .filter((s) => s.shopId === t.shopId && !sent.has(s.id))
           .map((s) => ({ id: s.id, label: tagLabel(s), status: s.status })),
       })),
     };
@@ -278,7 +281,7 @@ async function openTask(
 
 /**
  * "Mark sent": the spare tag being posted (one of the same shop's generated/shipped tags) becomes `shipped` and is
- * linked to the task, and the old tag becomes `replacement_sent`. Once per task.
+ * linked to the task, and the old tag becomes `replacement_sent`. Once per task, and a spare goes to one open request at a time.
  * admin-scope: an audited admin write of one shop's tags and one task.
  */
 export async function sendReplacement(
@@ -297,7 +300,15 @@ export async function sendReplacement(
       to: "shipped",
     });
     if (!spare) throw new AppError("VALIDATION", "Pick a spare tag of this shop.");
-    await linkReplacementTag(scope, tx, task.id, input.tagId);
+    try {
+      await linkReplacementTag(scope, tx, task.id, input.tagId);
+    } catch (err) {
+      // P2-C close M1: one spare, one open request (guard + admin_tasks_open_replacement_uq).
+      const pg = pgError(err);
+      if (pg.code === PG.UNIQUE_VIOLATION && pg.constraint === "admin_tasks_open_replacement_uq")
+        throw new AppError("VALIDATION", "That tag is already on its way for another request.");
+      throw err;
+    }
     const old = await moveTag(scope, tx, {
       tagId: task.nfcTagId,
       shopId: task.shopId,

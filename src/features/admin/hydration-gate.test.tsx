@@ -14,6 +14,13 @@ vi.mock("./applications/actions", () => ({
   rejectApplicationAction: vi.fn(),
   stepUpForActivationAction: vi.fn(),
 }));
+// jsdom has no matchMedia; the activation dialogs ask it whether to be a sheet or a modal (P2-C close D3).
+vi.stubGlobal("matchMedia", (query: string) => ({
+  matches: false,
+  media: query,
+  addEventListener: () => undefined,
+  removeEventListener: () => undefined,
+}));
 
 const forms = (): React.JSX.Element => (
   <>

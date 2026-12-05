@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
+import { networkErrorMessage } from "@/features/auth/network";
 
 /**
  * A yes/no step on the admin customer page (P2-13): what will happen, one button to go ahead. A refusal from the
- * server is shown in the dialog, which stays open.
+ * server is shown in the dialog, which stays open; so is the network message when the call never reaches it.
  */
 export function ConfirmDialog({
   open,
@@ -32,7 +33,7 @@ export function ConfirmDialog({
   const [problem, setProblem] = useState<string | null>(null);
 
   return (
-    <Modal
+    <ResponsiveDialog
       open={open}
       onClose={() => {
         setProblem(null);
@@ -49,7 +50,9 @@ export function ConfirmDialog({
           onClick={() => {
             setBusy(true);
             void run()
-              .then(setProblem)
+              .then(setProblem, () => {
+                setProblem(networkErrorMessage());
+              })
               .finally(() => {
                 setBusy(false);
               });
@@ -65,6 +68,6 @@ export function ConfirmDialog({
           {problem}
         </p>
       ) : null}
-    </Modal>
+    </ResponsiveDialog>
   );
 }

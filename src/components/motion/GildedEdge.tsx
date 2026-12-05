@@ -7,6 +7,8 @@ import { currentTier } from "@/lib/motion/tier";
 /**
  * The gilded edge (DESIGN v2 §6.2; PD-02): rendered as the last child of a card that doesn't clip, it draws the
  * reference's gem, line and echo from the card's own size and corner radius (`gildedEdge`), redraws on resize,
+ * draws in the card's own pixels (no viewBox: a redraw that hasn't come yet can't scale the gem off its corner;
+ * P2-C close D1, KI-318),
  * starts at a random point of the 8 s glint-and-glide cycle, sleeps off screen, and replays at once when a
  * fine pointer enters the card (not under reduced motion or the lite tier). Decorative: aria-hidden.
  */
@@ -99,7 +101,6 @@ export function GildedEdge(): React.JSX.Element {
       className="m-seam"
       aria-hidden="true"
       focusable="false"
-      viewBox={g?.viewBox}
       style={phase ? ({ "--sd": phase } as React.CSSProperties) : undefined}
       data-gilded-edge=""
     >
@@ -123,8 +124,8 @@ export function GildedEdge(): React.JSX.Element {
           <path d={g.left} {...line(`url(#${id}v)`, 2)} />
           <path d={g.top} className="sm-shine" {...line(EDGE.shine, 2)} />
           <path d={g.left} className="sm-shine" {...line(EDGE.shine, 2)} />
-          <path d={g.echoH} {...line(`url(#${id}hr)`, 1.6)} />
-          <path d={g.echoV} {...line(`url(#${id}vr)`, 1.6)} />
+          <path d={g.echoH} className="sm-echo" {...line(`url(#${id}hr)`, 1.6)} />
+          <path d={g.echoV} className="sm-echo" {...line(`url(#${id}vr)`, 1.6)} />
           <g className="sm-gem">
             {g.facets.map((d, i) => (
               <path key={d} d={d} style={{ fill: EDGE.facetFills[i] }} />

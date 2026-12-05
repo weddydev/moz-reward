@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
-import { Modal } from "@/components/ui/Modal";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextField } from "@/components/ui/TextField";
+import { networkErrorMessage } from "@/features/auth/network";
 import type { ActionResult } from "@/server/actionTemplate";
 
 /*
@@ -13,9 +14,14 @@ import type { ActionResult } from "@/server/actionTemplate";
  * current code from their authenticator app; the server's step-up action turns it into one single-use grant for
  * that one shop, request or account, then `onConfirmed` re-sends the action that needed it. An admin without an
  * authenticator gets a link to Security settings instead of the field (FORBIDDEN from the step-up action).
+ * A call that never reaches the server (offline) shows the network message on the code field, never an unhandled
+ * rejection or a stuck button (P2-C close QA).
  */
 
 const digits = (v: string): string => v.replace(/\D/g, "").slice(0, 6);
+
+/** Help under the short "Authenticator code" label, which must fit a 320px dialog in full (P2-C close QA). */
+export const STEP_UP_CODE_HINT = "The 6-digit code your authenticator app shows now.";
 
 export function StepUpDialog({
   open,
@@ -61,13 +67,16 @@ export function StepUpDialog({
       setCode("");
       setError(undefined);
       await onConfirmed();
+    } catch {
+      setError(networkErrorMessage());
+      setTries((n) => n + 1);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open={open}
       onClose={() => {
         setCode("");
@@ -112,7 +121,8 @@ export function StepUpDialog({
         >
           <TextField
             ref={field}
-            label="Code from your authenticator app"
+            label="Authenticator code"
+            hint={STEP_UP_CODE_HINT}
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
@@ -127,6 +137,6 @@ export function StepUpDialog({
           />
         </form>
       )}
-    </Modal>
+    </ResponsiveDialog>
   );
 }

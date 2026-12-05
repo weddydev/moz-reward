@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "users_inactive_scan_idx" ON "users" USING btree (coalesce("last_sign_in_at", "created_at"),"id") WHERE "users"."inactive_flagged_at" IS NULL AND "users"."erased_at" IS NULL;

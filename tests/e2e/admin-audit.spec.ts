@@ -38,17 +38,22 @@ test.describe("[P2-15] admin Audit log", () => {
 
     // The first visit is itself an admin.read; the second finds it.
     await page.goto("/admin/audit");
-    await expect(page.getByRole("heading", { level: 1, name: "Audit log" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Audit log" })).toBeVisible({
+      timeout: 15_000,
+    });
     const filters = page.getByTestId("audit-filters");
     await filters.getByLabel("Action").selectOption("admin.read");
     await filters.getByRole("button", { name: "Apply" }).click();
     await expect(page).toHaveURL(/[?&]action=admin\.read(&|$)/);
-    const rows = page.locator('tr[data-action="admin.read"]');
+    const rows = page.locator('[data-testid="audit-row"][data-action="admin.read"]');
     await expect(rows.first()).toBeVisible();
-    await expect(page.locator("tr[data-action]:not([data-action='admin.read'])")).toHaveCount(0);
+    await expect(
+      page.locator("[data-testid='audit-row']:not([data-action='admin.read'])"),
+    ).toHaveCount(0);
     // Other specs' owners read pages too (one shared E2E database): narrow to this owner's own reads.
     await page.goto(`/admin/audit?action=admin.read&actorId=${owner.userId}`);
-    await expect(rows.first()).toBeVisible();
+    // The page streams in hidden under its loading.tsx; Linux WebKit can hold the reveal frame for 6 s (KI-322).
+    await expect(rows.first()).toBeVisible({ timeout: 15_000 });
 
     await rows.first().click();
     const panel = page.getByRole("dialog", { name: "Admin read" });
@@ -58,12 +63,12 @@ test.describe("[P2-15] admin Audit log", () => {
 
     // A filter that matches nothing shows the empty state.
     await page.goto(`/admin/audit?action=admin.read&entityId=no-such-entity`);
-    await expect(page.getByTestId("audit-empty")).toBeVisible();
+    await expect(page.getByTestId("audit-empty")).toBeVisible({ timeout: 15_000 });
 
     for (const width of [320, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await page.goto("/admin/audit?action=admin.read");
-      await expect(rows.first()).toBeVisible();
+      await expect(rows.first()).toBeVisible({ timeout: 15_000 });
       await noHorizontalScroll(page);
       await shoot(`audit-${String(width)}`, { fullPage: true });
     }

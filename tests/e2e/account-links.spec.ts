@@ -26,7 +26,10 @@ async function shootWidths(
   shoot: (name: string, opts?: { fullPage?: boolean }) => Promise<string>,
   name: string,
 ): Promise<void> {
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // A page under a loading.tsx streams in hidden, and React reveals it on the next animation frame; text
+  // assertions before this pass on the hidden copy. Linux WebKit can go 6 s without a frame after a load
+  // (KI-10), so the first visible wait gets 15 s (KI-322, CI 47523849208: Me's h1 "not found" in 5 s).
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 15_000 });
   const before = page.viewportSize();
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });

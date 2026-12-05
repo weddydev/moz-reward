@@ -1,5 +1,8 @@
 import { type Page } from "@playwright/test";
 import { expect, test } from "./support/test";
+import { EDGE } from "../../src/lib/motion/gilded-edge";
+
+const EDGE_INSET = EDGE.offset;
 
 /**
  * PD-02 on the production build: the Molten surfaces, gilded edge and living background on /dev/molten (the
@@ -64,17 +67,60 @@ test("[PD-02] no layout shift on /dev/molten (fonts, edges drawn after hydration
 
 test("[PD-02] the gilded edge follows its card when it resizes (no drift)", async ({ page }) => {
   await openMolten(page);
-  const before = await seam(page).getAttribute("viewBox");
+  const echoBefore = await seam(page).locator(".sm-echo").first().getAttribute("d");
   const gemBefore = await seam(page).locator(".sm-gem path").first().getAttribute("d");
   await card(page).evaluate((el) => {
     (el as HTMLElement).style.width = "320px";
   });
-  // The edge measures clientWidth (inside the 1 px gold border), like the reference: 320 − 2.
-  await expect(seam(page)).toHaveAttribute("viewBox", /^0 0 318 /);
-  expect(await seam(page).getAttribute("viewBox")).not.toBe(before);
+  // The edge measures clientWidth (inside the 1 px gold border), like the reference: the bottom-right echo is
+  // redrawn on the new corner, and its right-side line then sits the 1 px border + the 1.2 px inset in from the
+  // card's right edge (path geometry, no stroke).
+  await expect
+    .poll(() => seam(page).locator(".sm-echo").first().getAttribute("d"), { timeout: 15_000 })
+    .not.toBe(echoBefore);
+  const gap = await card(page).evaluate((el) => {
+    // The second echo runs down the right side.
+    const echo = el.querySelectorAll("svg.m-seam .sm-echo")[1]?.getBoundingClientRect();
+    return echo ? el.getBoundingClientRect().right - echo.right : Number.NaN;
+  });
+  expect(gap).toBeCloseTo(1 + EDGE_INSET, 1);
   // No drift: the gem stays on the corner arc (same corner radius → the very same gem path).
   const gem = await seam(page).locator(".sm-gem path").first().getAttribute("d");
   expect(gem).toBe(gemBefore);
+});
+
+test("[PD-02] the gem stays on its card's corner in the very frame the card resizes (before the redraw)", async ({
+  page,
+}) => {
+  // P2-C close D1: Linux WebKit shot a page after a live resize before the edge's ResizeObserver redraw, and a
+  // viewBox from the old size, scaled into the new box, moved the gem off its corner (onto the title or the left
+  // side). The edge draws in the card's own pixels, so a redraw that hasn't come yet can't move the gem.
+  await openMolten(page);
+  const off = await card(page).evaluate((el) => {
+    const host = el as HTMLElement;
+    const read = (): { dx: number; dy: number } => {
+      const gem = host.querySelector("svg.m-seam .sm-gem")?.getBoundingClientRect();
+      const box = host.getBoundingClientRect();
+      return gem
+        ? { dx: gem.x + gem.width / 2 - box.x, dy: gem.y + gem.height / 2 - box.y }
+        : { dx: Number.NaN, dy: Number.NaN };
+    };
+    const before = read();
+    // Same task: layout runs, the ResizeObserver (and React) haven't yet.
+    host.style.width = "320px";
+    host.style.height = "520px";
+    const after = read();
+    return { before, after };
+  });
+  // The gem's centre sits on the corner arc's midpoint, a few px in from the top-left corner, before and after.
+  for (const at of [off.before, off.after]) {
+    expect(at.dx).toBeGreaterThan(0);
+    expect(at.dx).toBeLessThan(16);
+    expect(at.dy).toBeGreaterThan(0);
+    expect(at.dy).toBeLessThan(16);
+  }
+  expect(Math.abs(off.after.dx - off.before.dx)).toBeLessThanOrEqual(1);
+  expect(Math.abs(off.after.dy - off.before.dy)).toBeLessThanOrEqual(1);
 });
 
 test("[PD-02] reduced motion: the gilded edge and the glows hold still", async ({ page }) => {

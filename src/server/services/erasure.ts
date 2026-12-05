@@ -20,7 +20,9 @@ import { audit } from "@/server/services/audit";
 
 export const ERASURE_MESSAGES = {
   noRequest: "Open a deletion request for this customer first.",
-  memberId: "Type the customer's member ID to confirm (their email address if they have none).",
+  /** The refusal names the field the erase dialog shows: the member ID, or the email for an account without one. */
+  memberId: "Type the customer's member ID to confirm.",
+  email: "Type the customer's email address to confirm.",
   soleOwner:
     "This customer is the only owner of a shop. Transfer ownership or close the shop first.",
   stepUp: "Confirm with your authenticator app to erase this account.",
@@ -79,7 +81,7 @@ export async function eraseCustomerNow(
     const matches = account.profile
       ? typed.toUpperCase() === account.profile.memberId
       : typed.toLowerCase() === account.email.toLowerCase();
-    if (!matches) return { refused: "member_id" } as const;
+    if (!matches) return { refused: account.profile ? "member_id" : "email" } as const;
     await writeOutbox(scope, tx, "exports", "customer-erase", { requestId: request.id });
     await audit(tx, {
       actor: scope,
@@ -100,10 +102,9 @@ export async function eraseCustomerNow(
   });
   if ("refused" in result) {
     if (result.refused === "no_request") throw new AppError("CONFLICT", ERASURE_MESSAGES.noRequest);
-    if (result.refused === "member_id") {
-      throw new AppError("VALIDATION", ERASURE_MESSAGES.memberId, {
-        memberId: [ERASURE_MESSAGES.memberId],
-      });
+    if (result.refused === "member_id" || result.refused === "email") {
+      const message = ERASURE_MESSAGES[result.refused === "email" ? "email" : "memberId"];
+      throw new AppError("VALIDATION", message, { memberId: [message] });
     }
     throw blockerError(result.refused);
   }

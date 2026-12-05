@@ -652,6 +652,41 @@
       "when": 1796475205640,
       "tag": "0092_p3_13_featured_validate",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1796486020690,
+      "tag": "0093_p2_c_close_erasure_admin_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1796486023220,
+      "tag": "0094_p2_c_close_data_requests_finished",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1796486026391,
+      "tag": "0095_p2_c_close_spare_tag_once",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796486032620,
+      "tag": "0096_p2_c_close_inactive_scan",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1796486036196,
+      "tag": "0097_p2_c_close_job_cursors_updated_at",
+      "breakpoints": true
     }
   ]
 }

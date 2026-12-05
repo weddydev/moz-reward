@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SidePanel } from "@/components/ui/SidePanel";
 import { type Column, Table } from "@/components/ui/Table";
+import { useHydrated } from "@/lib/use-hydrated";
+import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { metaValue } from "./view";
 
 /** One Audit log row as the page sends it (dates already formatted on the server, meta already masked). */
@@ -63,32 +66,71 @@ const COLUMNS: ReadonlyArray<Column<AuditTableRow>> = [
 /**
  * The Audit log's table (P2-15 plan §3, §10): newest first; a row opens a side panel with its details and its meta,
  * scrubbed again and with typed text masked on the server (design check MEDIUM 2). The IP hash is never sent.
+ * Below lg each entry is a card that opens the same panel (P2-C close D2).
  */
 export function AuditLogTable({ rows }: { rows: readonly AuditTableRow[] }): React.JSX.Element {
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   const [open, setOpen] = useState<AuditTableRow | null>(null);
   const [shown, setShown] = useState<AuditTableRow | null>(null);
+  const show = (r: AuditTableRow): void => {
+    setShown(r);
+    setOpen(r);
+  };
+  const label = (r: AuditTableRow): string => `Open ${r.label}, ${r.when}`;
+  const empty = (
+    <div data-testid="audit-empty">
+      <EmptyState title="No entries match" message="Try a wider date range or fewer filters." />
+    </div>
+  );
   return (
     <>
-      <Table
-        caption="Audit log entries, newest first"
-        columns={COLUMNS}
-        rows={rows}
-        rowKey={(r) => r.id}
-        onRowClick={(r) => {
-          setShown(r);
-          setOpen(r);
-        }}
-        rowLabel={(r) => `Open ${r.label}, ${r.when}`}
-        rowAttrs={(r) => ({ "data-action": r.action })}
-        empty={
-          <div data-testid="audit-empty">
-            <EmptyState
-              title="No entries match"
-              message="Try a wider date range or fewer filters."
-            />
-          </div>
-        }
-      />
+      {desktop ? (
+        <Table
+          caption="Audit log entries, newest first"
+          columns={COLUMNS}
+          rows={rows}
+          rowKey={(r) => r.id}
+          onRowClick={show}
+          rowLabel={label}
+          rowAttrs={(r) => ({ "data-testid": "audit-row", "data-action": r.action })}
+          empty={empty}
+        />
+      ) : rows.length === 0 ? (
+        <Card>{empty}</Card>
+      ) : (
+        // The server can't know the width, so a desktop gets these cards until React swaps in the table: inert
+        // until hydrated, so an early click waits for the live layout instead of being lost (KI-321).
+        <ul
+          aria-label="Audit log entries, newest first"
+          className="flex flex-col gap-3"
+          inert={!hydrated}
+          data-hydrating={hydrated ? undefined : ""}
+        >
+          {rows.map((r) => (
+            <li key={r.id} data-testid="audit-row" data-action={r.action}>
+              <Card>
+                <button
+                  type="button"
+                  className="pressable flex w-full flex-col gap-1 rounded-[24px] p-4 text-left"
+                  aria-label={label(r)}
+                  onClick={() => {
+                    show(r);
+                  }}
+                >
+                  <span className="font-semibold">{r.label}</span>
+                  <span className="text-small text-ink-2 [overflow-wrap:anywhere]">
+                    {r.actorName} ({r.actorRole}) · {r.when}
+                  </span>
+                  <span className="text-small text-ink-2 font-mono [overflow-wrap:anywhere]">
+                    {r.entityId ? `${r.entity} · ${r.entityId}` : r.entity}
+                  </span>
+                </button>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
       <SidePanel
         open={open !== null}
         onClose={() => {

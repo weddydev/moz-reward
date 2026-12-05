@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
-import { Modal } from "@/components/ui/Modal";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { networkErrorMessage } from "@/features/auth/network";
 import { REJECTION_REASON } from "@/lib/billing";
 import { rejectApplicationAction, stepUpForActivationAction } from "./actions";
+import { STEP_UP_CODE_HINT } from "../StepUpDialog";
 
 /** Six digits from an authenticator app, as typed. */
 const digits = (v: string): string => v.replace(/\D/g, "").slice(0, 6);
@@ -60,7 +61,7 @@ export function StepUpDialog({
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open={open}
       onClose={() => {
         setCode("");
@@ -103,7 +104,8 @@ export function StepUpDialog({
         >
           <TextField
             ref={field}
-            label="Code from your authenticator app"
+            label="Authenticator code"
+            hint={STEP_UP_CODE_HINT}
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
@@ -118,7 +120,7 @@ export function StepUpDialog({
           />
         </form>
       )}
-    </Modal>
+    </ResponsiveDialog>
   );
 }
 
@@ -164,7 +166,7 @@ export function RejectDialog({
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open={open}
       onClose={() => {
         setError(undefined);
@@ -217,6 +219,6 @@ export function RejectDialog({
           {length} / {REJECTION_REASON.max}
         </span>
       </form>
-    </Modal>
+    </ResponsiveDialog>
   );
 }

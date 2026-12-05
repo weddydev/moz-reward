@@ -28,8 +28,11 @@ export const EDGE = {
   cycleMs: 8000,
 } as const;
 
+/**
+ * Paths in the card's own CSS pixels (origin at its padding box's top-left; the SVG has no viewBox, P2-C close D1):
+ * until a resize's redraw comes, the gem and the top-left lines stay on their corner and only the echo waits.
+ */
 export type EdgeGeometry = {
-  viewBox: string;
   top: string;
   left: string;
   echoH: string;
@@ -89,5 +92,5 @@ export function gildedEdge(width: number, height: number, radius: number): EdgeG
   const gs = EDGE.glint;
   const n = (v: number): string => String(v);
   const glint = `M${n(gx)} ${n(gy - gs)} Q${n(gx + 0.8)} ${n(gy - 0.8)} ${n(gx + gs)} ${n(gy)} Q${n(gx + 0.8)} ${n(gy + 0.8)} ${n(gx)} ${n(gy + gs)} Q${n(gx - 0.8)} ${n(gy + 0.8)} ${n(gx - gs)} ${n(gy)} Q${n(gx - 0.8)} ${n(gy - 0.8)} ${n(gx)} ${n(gy - gs)} Z`;
-  return { viewBox: `0 0 ${String(W)} ${String(H)}`, top, left, echoH, echoV, facets, rim, glint };
+  return { top, left, echoH, echoV, facets, rim, glint };
 }

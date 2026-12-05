@@ -4,7 +4,7 @@ import type { ShopCode, ShopId } from "@/lib/brand";
 import { tagLabel } from "@/lib/nfc-tag";
 import type { AdminScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { nfcTagBatches, nfcTags, shops, users } from "@/server/db/schema";
+import { adminTasks, nfcTagBatches, nfcTags, shops, users } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { withScope } from "./_base";
 
@@ -268,6 +268,9 @@ export async function markBatchTags(
             eq(nfcTags.batchId, input.batchId),
             input.shopId ? eq(nfcTags.shopId, input.shopId) : undefined,
             inArray(nfcTags.status, FROM[input.to]),
+            // P2-C close M2: a spare already sent for an open replacement request moves only with it.
+            sql`NOT EXISTS (SELECT 1 FROM ${adminTasks} a
+                             WHERE a.replacement_tag_id = ${nfcTags.id} AND a.status = 'open')`,
           ),
         )
         .returning({ id: nfcTags.id }),

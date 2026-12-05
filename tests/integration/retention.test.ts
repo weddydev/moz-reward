@@ -22,7 +22,7 @@ import {
 import { timedSweep } from "@/server/jobs/handlers";
 import { dropExpiredAuditPartitions, partitionMonthsAhead } from "@/server/repos/partitions";
 import { dropExpiredNotificationPartitions } from "@/server/repos/retention";
-import { runRetention } from "@/server/services/retention-job";
+import { flagInactiveAccounts, runRetention } from "@/server/services/retention-job";
 import {
   makeAdmin,
   makeCustomerProfile,
@@ -655,6 +655,42 @@ describe("[P2-13] C-103 fraud flag closing time", () => {
   });
 });
 
+describe("[P2-13] data request finishing time (P2-C close, security review 1)", () => {
+  it("is stamped by the guard when a request leaves pending, so a backdated time can't make it purgeable at once", async () => {
+    const user = await makeUser();
+    const approver = await makeUser();
+    await makeAdmin(approver.id, "support");
+    const id = newId();
+    await db().execute(sql`
+      INSERT INTO data_requests (id, user_id, kind, source, requested_by, status)
+      VALUES (${id}::uuid, ${user.id}::uuid, 'export', 'admin', ${approver.id}::uuid, 'pending')`);
+    const finishedAt = async () =>
+      (
+        await db().execute<{ f: Date | string | null }>(
+          sql`SELECT finished_at AS f FROM data_requests WHERE id = ${id}::uuid`,
+        )
+      )[0]?.f ?? null;
+    // As the worker: finished with a time 30 months back.
+    await dbAs("system").execute(sql`
+      UPDATE data_requests SET status = 'failed', failure = 'test', finished_at = now() - interval '30 months'
+       WHERE id = ${id}::uuid`);
+    const stamped = await finishedAt();
+    expect(stamped).not.toBeNull();
+    expect(Math.abs(new Date(stamped ?? 0).getTime() - Date.now())).toBeLessThan(60_000);
+    // And it stays fixed afterwards.
+    expect(
+      await pgCode(() =>
+        dbAs("system").execute(
+          sql`UPDATE data_requests SET finished_at = now() - interval '30 months' WHERE id = ${id}::uuid`,
+        ),
+      ),
+    ).toBe(DENIED);
+    await runRetention(SCOPE);
+    const left = await db().execute(sql`SELECT 1 FROM data_requests WHERE id = ${id}::uuid`);
+    expect(left).toHaveLength(1);
+  });
+});
+
 describe("[P2-13] C-90 notifications go by whole months", () => {
   it("drops months whose end is on or before the floor, never a later month or a DEFAULT partition", async () => {
     const floor = sql.raw(`date_trunc('month', (now() AT TIME ZONE 'UTC') - interval '12 months')`);
@@ -825,6 +861,65 @@ describe("[P2-13] retention purge: an interrupted run resumes", () => {
       const r = await runRetention(SCOPE, { clock: () => tick++, budgetMs: k });
       expect(r.budgetHit, `budget ${String(k)}`).toBe(1);
     }
+  });
+});
+
+describe("[P2-13] inactive accounts: the scan keeps its place between runs (P2-C close M4)", () => {
+  it("a run that stops part-way through the flag phase is carried on by the next, reaching accounts beyond it", async () => {
+    await db().execute(sql`DELETE FROM job_cursors`);
+    // Three stale accounts at the very front of the scan: two that are never flagged (no customer profile), then a
+    // customer who is due.
+    const front = [await makeUser(), await makeUser()];
+    const { user: due } = await member();
+    for (const [i, u] of [...front, due].entries())
+      await db().execute(
+        sql`UPDATE users SET last_sign_in_at = now() - make_interval(years => ${300 - i}) WHERE id = ${u.id}::uuid`,
+      );
+    const flaggedAt = async () =>
+      (await db().select({ f: users.inactiveFlaggedAt }).from(users).where(eq(users.id, due.id)))[0]
+        ?.f ?? null;
+    /** A budget of exactly one page. */
+    const onePage = () => {
+      let used = false;
+      return () => {
+        if (used) return false;
+        used = true;
+        return true;
+      };
+    };
+    expect(await flagInactiveAccounts(SCOPE, { batch: 1, inBudget: onePage() })).toBe(0);
+    expect(await flaggedAt()).toBeNull();
+    expect(await flagInactiveAccounts(SCOPE, { batch: 1, inBudget: onePage() })).toBe(0);
+    expect(await flaggedAt()).toBeNull();
+    // Restarting from the first account every run (the old scan) would never get here.
+    expect(await flagInactiveAccounts(SCOPE, { batch: 1, inBudget: onePage() })).toBe(1);
+    expect(await flaggedAt()).not.toBeNull();
+  });
+
+  it("a whole run gets round from a saved place: accounts before it are reached too", async () => {
+    const { user: early } = await member();
+    const { user: late } = await member();
+    await db().execute(
+      sql`UPDATE users SET last_sign_in_at = now() - interval '280 years' WHERE id = ${early.id}::uuid`,
+    );
+    await db().execute(
+      sql`UPDATE users SET last_sign_in_at = now() - interval '30 months' WHERE id = ${late.id}::uuid`,
+    );
+    // The last run stopped just past `early`.
+    await db().execute(sql`
+      INSERT INTO job_cursors (name, after_at, after_id)
+      VALUES ('retention:inactive-scan', now() - interval '279 years', ${newId()}::uuid)
+      ON CONFLICT (name) DO UPDATE SET after_at = EXCLUDED.after_at, after_id = EXCLUDED.after_id`);
+    await runRetention(SCOPE);
+    const flagged = await db()
+      .select({ id: users.id, f: users.inactiveFlaggedAt })
+      .from(users)
+      .where(inArray(users.id, [early.id, late.id]));
+    expect(flagged.every((r) => r.f !== null)).toBe(true);
+    const [cursor] = await db().execute<{ n: number }>(
+      sql`SELECT count(*)::int AS n FROM job_cursors WHERE after_at IS NOT NULL`,
+    );
+    expect(cursor?.n).toBe(0);
   });
 });
 

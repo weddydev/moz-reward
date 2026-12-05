@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   cardKept,
   type CardToken,
+  coalesce,
   HIDE_BEFORE_EXPIRY_MS,
   qrView,
   REFRESH_AFTER_MS,
@@ -98,5 +99,71 @@ describe("[P1-14] member QR view (offline and expiry rules)", () => {
     expect(cardKept(card, receivedAt, receivedAt + 23 * 60 * MIN)).toBe(true);
     expect(cardKept(card, receivedAt, receivedAt + 24 * 60 * MIN)).toBe(false);
     expect(cardKept(card, receivedAt, receivedAt - 1)).toBe(false);
+  });
+});
+
+describe("[P1-14] coalesce (the card's load: one fetch at a time, none dropped; KI-320)", () => {
+  function deferredRuns(): { run: () => Promise<void>; finish: () => void; starts: () => number } {
+    let started = 0;
+    const pending: (() => void)[] = [];
+    return {
+      run: () => {
+        started += 1;
+        return new Promise<void>((resolve) => pending.push(resolve));
+      },
+      finish: () => pending.shift()?.(),
+      starts: () => started,
+    };
+  }
+  const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+  it("a call while a run is going runs once more after it (the worker took over mid-fetch)", async () => {
+    const d = deferredRuns();
+    const load = coalesce(d.run);
+    const first = load();
+    const second = load();
+    expect(d.starts()).toBe(1);
+    d.finish();
+    await settle();
+    expect(d.starts()).toBe(2);
+    d.finish();
+    await Promise.all([first, second]);
+    expect(d.starts()).toBe(2);
+  });
+
+  it("several calls during one run collapse into one rerun, never two at once", async () => {
+    const d = deferredRuns();
+    const load = coalesce(d.run);
+    const all = [load(), load(), load(), load()];
+    expect(d.starts()).toBe(1);
+    d.finish();
+    await settle();
+    expect(d.starts()).toBe(2);
+    d.finish();
+    await Promise.all(all);
+    expect(d.starts()).toBe(2);
+  });
+
+  it("a call after a run has finished starts a new one", async () => {
+    const d = deferredRuns();
+    const load = coalesce(d.run);
+    const first = load();
+    d.finish();
+    await first;
+    const next = load();
+    expect(d.starts()).toBe(2);
+    d.finish();
+    await next;
+  });
+
+  it("a run that throws rejects its callers and the next call runs again", async () => {
+    let calls = 0;
+    const load = coalesce(() => {
+      calls += 1;
+      return calls === 1 ? Promise.reject(new Error("boom")) : Promise.resolve();
+    });
+    await expect(load()).rejects.toThrow("boom");
+    await load();
+    expect(calls).toBe(2);
   });
 });

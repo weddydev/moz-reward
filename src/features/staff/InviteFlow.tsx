@@ -80,8 +80,9 @@ export function InviteFlow({
   if (state.kind === "closed") {
     return (
       <div className="flex flex-col gap-3" data-testid="invite-closed">
+        {/* One wording for shop and admin invites: a closed link says nothing about the invite (P2-C close QA). */}
         <p className="text-body">
-          This invite link no longer works. Ask the shop owner to send you a new one.
+          This invite link no longer works. Ask the person who invited you for a new one.
         </p>
         <Link className={secondaryButtonClass} href="/">
           Go to Moz Rewards

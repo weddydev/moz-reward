@@ -89,3 +89,37 @@ export function cardKept(
 ): boolean {
   return now >= receivedAt && now - receivedAt < card.cacheUntil - card.serverNow;
 }
+
+/**
+ * One run at a time, none dropped: a call while a run is going doesn't start a second beside it; it makes that
+ * run go once more when it finishes (calls in the meantime collapse into that one rerun). The card's load: when
+ * the worker takes over mid-fetch, the refetch that puts the card in the worker's cache must still happen
+ * (KI-320). A run that throws rejects its callers and clears the queue; the next call starts afresh.
+ */
+export function coalesce(run: () => Promise<void>): () => Promise<void> {
+  let running: Promise<void> | null = null;
+  let again = false;
+  const takeAgain = (): boolean => {
+    const asked = again;
+    again = false;
+    return asked;
+  };
+  return () => {
+    if (running) {
+      again = true;
+      return running;
+    }
+    const current = (async () => {
+      try {
+        do {
+          await run();
+        } while (takeAgain());
+      } finally {
+        again = false;
+        running = null;
+      }
+    })();
+    running = current;
+    return current;
+  };
+}

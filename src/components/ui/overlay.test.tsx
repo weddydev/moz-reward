@@ -357,6 +357,59 @@ describe.each(Object.keys(KINDS) as Kind[])("[P1-18] %s overlay fallback focus",
     }
   });
 
+  it("[P2-02] an exit that never reports finished (a frame-starved browser) still closes, after a guard", async () => {
+    // CI 47515456720 (webkit, requests.spec): Linux WebKit drew no frame for > 5 s, so the panel's exit transition
+    // never finished and the dialog sat in "closing" (KI-10). The close may not depend on frames alone.
+    const proto = HTMLElement.prototype as { getAnimations?: () => Animation[] };
+    const had = proto.getAnimations;
+    proto.getAnimations = () => [{ finished: new Promise<Animation>(() => {}) } as Animation];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      render(<Harness kind={kind} />);
+      openWith();
+      key("Escape");
+      await settle();
+      expect(dialogs()[0]?.dataset.state).toBe("closing"); // the exit is given its time first
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+        await Promise.resolve();
+      });
+      expect(dialogs()).toHaveLength(0);
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open" }));
+      expect(__scrollLockCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      if (had) proto.getAnimations = had;
+      else Reflect.deleteProperty(proto, "getAnimations");
+    }
+  });
+
+  it("[P2-02] reopened mid-exit: the guard of the old exit doesn't close the new open", async () => {
+    const proto = HTMLElement.prototype as { getAnimations?: () => Animation[] };
+    const had = proto.getAnimations;
+    proto.getAnimations = () => [{ finished: new Promise<Animation>(() => {}) } as Animation];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      render(<Harness kind={kind} />);
+      openWith();
+      key("Escape");
+      await settle();
+      expect(dialogs()[0]?.dataset.state).toBe("closing");
+      fireEvent.click(screen.getByRole("button", { name: "Open", hidden: true }));
+      await settle();
+      await act(async () => {
+        vi.advanceTimersByTime(5000);
+        await Promise.resolve();
+      });
+      expect(dialogs()).toHaveLength(1);
+      expect(dialogs()[0]?.dataset.state).toBe("open");
+    } finally {
+      vi.useRealTimers();
+      if (had) proto.getAnimations = had;
+      else Reflect.deleteProperty(proto, "getAnimations");
+    }
+  });
+
   it("[P1-18] unmounted while still open (a route change): `fallbackFocus` is not called", async () => {
     const Overlay = KINDS[kind];
     const fallback = vi.fn(() => document.getElementById("page-title"));

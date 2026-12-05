@@ -54,6 +54,12 @@ function lostFocus(dialog: HTMLDialogElement | null): boolean {
 }
 /** A backdrop press this soon after opening is the tail of a double-click on the trigger, not a dismissal. */
 const BACKDROP_GUARD_MS = 300;
+/**
+ * How long past its exit transitions' own end a close waits for them to report `finished` before it closes anyway
+ * (KI-10): a browser that draws no frame (Linux WebKit under load, CI 47515456720) never finishes a transition, and
+ * a dialog left in "closing" blocks the page. The exits are 160–220 ms, so this never cuts a drawn one short.
+ */
+const EXIT_GUARD_MS = 750;
 
 /**
  * The one overlay engine behind Modal, SidePanel and BottomSheet (P0-09 AC 2, 3, 11). A modal `<dialog>` in a
@@ -161,7 +167,8 @@ export function Overlay({
     }
   }, [phase, hydrated, initialFocus]);
 
-  // Close: let the exit transitions finish (a drag hands over its current position), then leave the top layer.
+  // Close: let the exit transitions finish (a drag hands over its current position), then leave the top layer;
+  // a guard timer closes it anyway when no frame comes to finish them (EXIT_GUARD_MS).
   useLayoutEffect(() => {
     if (phase !== "closing") return;
     const panel = panelRef.current;
@@ -172,11 +179,24 @@ export function Overlay({
     const animations = [panel, backdrop].flatMap((el) =>
       el && typeof el.getAnimations === "function" ? el.getAnimations() : [],
     );
-    void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
-      if (!cancelled) finish();
-    });
+    const exitEnd = Math.max(
+      0,
+      ...animations.map((a) => {
+        const end = Number(a.effect?.getComputedTiming().endTime ?? 0);
+        return Number.isFinite(end) ? end : 0;
+      }),
+    );
+    const done = (): void => {
+      if (cancelled) return;
+      cancelled = true;
+      clearTimeout(guard);
+      finish();
+    };
+    const guard = setTimeout(done, exitEnd + EXIT_GUARD_MS);
+    void Promise.allSettled(animations.map((a) => a.finished)).then(done);
     return () => {
       cancelled = true;
+      clearTimeout(guard);
     };
   }, [phase, finish]);
 
@@ -294,7 +314,7 @@ export function Overlay({
               <span className="bg-line rounded-pill block h-1 w-9" />
             </div>
           )}
-          <div className="flex items-start gap-3 px-5 pt-4 pb-3 sm:px-6">
+          <div className="flex items-start gap-3 px-5 pt-4 pb-1.5 sm:px-6">
             <div className="min-w-0 flex-1 pt-2">
               <h2 id={titleId} className="text-h3 [overflow-wrap:anywhere]">
                 {title}

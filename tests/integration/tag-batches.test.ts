@@ -588,6 +588,104 @@ describe("[P2-14] replacement requests (C-129)", () => {
     expect((await task(u.taskId))?.status).toBe("open");
   });
 
+  /** Two open requests from one shop and one spare (P2-C close M1, M2). */
+  async function requestedTwice() {
+    const support = await admin("support");
+    const shop = await makeShop();
+    const owner = await makeUser();
+    await makeStaff(shop.id, owner.id, "owner");
+    const ownerScope = mintShopScope({ userId: owner.id, shopId: shop.id, role: "owner" });
+    const olds = [await makeNfcTag(shop.id), await makeNfcTag(shop.id)];
+    for (const old of olds)
+      expect(await requestTagReplacement(ownerScope, old.id, IP)).toBe("requested");
+    const tasks = await db()
+      .select({ id: adminTasks.id, nfcTagId: adminTasks.nfcTagId })
+      .from(adminTasks)
+      .where(
+        and(
+          inArray(
+            adminTasks.nfcTagId,
+            olds.map((o) => o.id),
+          ),
+          eq(adminTasks.status, "open"),
+        ),
+      );
+    const { batchId } = await createTagBatch(support, { shops: shop.shopCode, tagsPerShop: 1 }, IP);
+    await renderTagBatchJob({ batchId }, support);
+    const [spare] = await batchTags(batchId);
+    const first = tasks.find((t) => t.nfcTagId === olds[0]?.id);
+    const second = tasks.find((t) => t.nfcTagId === olds[1]?.id);
+    if (!first || !second || !spare) throw new Error("setup");
+    return { support, shop, olds, first: first.id, second: second.id, spare, batchId };
+  }
+
+  it("[P2-C close M1] one spare can't go to two open requests: the second is refused, writing nothing", async () => {
+    const w = await requestedTwice();
+    await sendReplacement(w.support, { taskId: w.first, tagId: w.spare.id }, IP);
+    // The page no longer offers the sent spare to the other request.
+    const page = await readQrNfcPage(w.support);
+    expect(page.tasks.find((t) => t.id === w.second)?.spares).toEqual([]);
+    const refused = await sendReplacement(
+      w.support,
+      { taskId: w.second, tagId: w.spare.id },
+      IP,
+    ).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    expect(isAppError(refused) && refused.code).toBe("VALIDATION");
+    expect(isAppError(refused) && refused.message).toBe(
+      "That tag is already on its way for another request.",
+    );
+    expect((await task(w.second))?.replacementTagId).toBeNull();
+    expect((await tag(w.olds[1]?.id ?? ""))?.status).toBe("replacement_requested");
+    // The first request still completes.
+    await completeReplacement(w.support, { taskId: w.first }, IP);
+    expect((await task(w.first))?.status).toBe("done");
+  });
+
+  it("[P2-C close M1] the same spare sent to two open requests at once: one wins, the other is refused", async () => {
+    const w = await requestedTwice();
+    const other = await admin("owner");
+    const results = await Promise.allSettled([
+      sendReplacement(w.support, { taskId: w.first, tagId: w.spare.id }, IP),
+      sendReplacement(other, { taskId: w.second, tagId: w.spare.id }, IP),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const failed = results.find((r) => r.status === "rejected");
+    expect(isAppError(failed?.reason) && failed.reason.code).toBe("VALIDATION");
+    const linked = [await task(w.first), await task(w.second)].filter(
+      (t) => t?.replacementTagId === w.spare.id,
+    );
+    expect(linked).toHaveLength(1);
+    // The guard and the index refuse a direct second link too.
+    const loser = linked[0]?.id === w.first ? w.second : w.first;
+    expect(
+      await pgCode(() =>
+        transaction(w.support, (tx) =>
+          tx
+            .update(adminTasks)
+            .set({ replacementTagId: w.spare.id })
+            .where(eq(adminTasks.id, loser)),
+        ),
+      ),
+    ).toBe("23505");
+  });
+
+  it("[P2-C close M2] Mark active leaves a spare sent for an open request alone, and the request still completes", async () => {
+    const w = await requestedTwice();
+    await sendReplacement(w.support, { taskId: w.first, tagId: w.spare.id }, IP);
+    expect(
+      await markTagBatch(w.support, { batchId: w.batchId, shopId: null, to: "active" }, IP),
+    ).toEqual({
+      moved: 0,
+    });
+    expect((await tag(w.spare.id))?.status).toBe("shipped");
+    await completeReplacement(w.support, { taskId: w.first }, IP);
+    expect(await tag(w.spare.id)).toMatchObject({ status: "active" });
+    expect((await task(w.first))?.status).toBe("done");
+  });
+
   it("two admins completing the same request at once: one closes it, the other is told it's closed", async () => {
     const w = await requested();
     await sendReplacement(w.support, { taskId: w.taskId, tagId: w.spare.id }, IP);

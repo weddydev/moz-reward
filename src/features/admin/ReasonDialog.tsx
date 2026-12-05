@@ -2,14 +2,16 @@
 
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextArea, TextField } from "@/components/ui/TextField";
+import { networkErrorMessage } from "@/features/auth/network";
 import { ADMIN_REASON } from "@/lib/shop-admin";
 
 /*
  * The admin "reason" dialog (P2-12 shops, P2-13 customers): a reason of 10–500 characters kept in the admin's own
  * table (never in audit meta), optionally a value typed to confirm a destructive step. The server checks it all
- * again; a refusal comes back as a Problem shown on its field.
+ * again; a refusal comes back as a Problem shown on its field. A send that never reaches the server (offline) shows
+ * the network message on the dialog's field and keeps what was typed (P2-C close QA).
  */
 
 /** A refused submit: the message and the field it belongs to (the code field, else the reason). */
@@ -35,6 +37,7 @@ export function ReasonDialog({
   confirmCode,
   confirmLabel,
   max = ADMIN_REASON.max,
+  confirmHint,
   onClose,
   submit,
 }: {
@@ -52,6 +55,8 @@ export function ReasonDialog({
   confirmLabel?: string;
   /** The reason's longest length when the action allows fewer than the usual 500 (removing an offer: 300). */
   max?: number;
+  /** Help text under the typed field: what to type, so the label itself stays short enough for a 320px dialog. */
+  confirmHint?: string;
   onClose: () => void;
   /** The problem to show, or null when it worked. */
   submit: (reason: string, confirmCode?: string) => Promise<Problem>;
@@ -79,13 +84,16 @@ export function ReasonDialog({
       }
       setReason("");
       setTyped("");
+    } catch {
+      setError({ message: networkErrorMessage(), on: withoutReason ? "code" : "reason" });
+      setTries((n) => n + 1);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open={open}
       onClose={() => {
         setError(null);
@@ -145,6 +153,7 @@ export function ReasonDialog({
         {confirmCode !== undefined ? (
           <TextField
             label={confirmLabel ?? `Type ${confirmCode} to confirm`}
+            hint={confirmHint}
             autoComplete="off"
             autoCapitalize={typedIsCode ? "characters" : "none"}
             spellCheck={false}
@@ -160,6 +169,6 @@ export function ReasonDialog({
           />
         ) : null}
       </form>
-    </Modal>
+    </ResponsiveDialog>
   );
 }

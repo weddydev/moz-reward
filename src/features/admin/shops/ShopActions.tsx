@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { toast } from "@/components/ui/Toast";
+import { withNetworkGuard } from "@/features/auth/network";
 import {
   closeShopAction,
   restoreShopAction,
@@ -56,10 +57,11 @@ export function ShopActions({
 
   const viewAs = async (): Promise<void> => {
     setViewing(true);
-    const res = await startViewAsAction({ shopId });
-    if (!res.ok) {
+    const sent = await withNetworkGuard(() => startViewAsAction({ shopId }));
+    const problem = !sent.ok ? sent.message : !sent.value.ok ? sent.value.error.message : null;
+    if (problem !== null) {
       setViewing(false);
-      toast(res.error.message, "error");
+      toast(problem, "error");
       return;
     }
     // A full load, as the banner's Exit: the shop shell and its gate start fresh in the view.
