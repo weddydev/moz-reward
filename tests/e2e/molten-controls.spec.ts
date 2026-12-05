@@ -208,20 +208,22 @@ test("[PD-04] reduced motion: the press still works, the heart just fills, the t
   ).toBe(true);
 });
 
-test("[PD-04] /dev/molten and /dev/ui at 320, 390 and 1440: no horizontal scroll (screens for inspection)", async ({
-  page,
-  shoot,
-}) => {
-  // Both engines (design review M7): Chromium in the gate, WebKit on CI and the Mac.
-  test.fixme(
-    process.env.CI !== undefined && test.info().project.name === "webkit",
-    "C-83: Linux WebKit (CI only) reports 44 px horizontal overflow on /dev/ui at 320; passes on the Mac's WebKit",
-  );
-  test.skip(
-    !["chromium", "webkit"].includes(test.info().project.name),
-    "inspection screens: one project per engine",
-  );
-  for (const path of ["/dev/molten", "/dev/ui"]) {
+// One test per page (C-83, KI-327): both pages in one test ran past its 30 s on Linux WebKit, where each resize and
+// shot waits seconds for a frame (KI-10); the 44 px overflow it was quarantined for no longer occurs (spec-repeat
+// 47560991205: 8 of 10 passed every check, the other 2 ran out of time, none overflowed).
+for (const path of ["/dev/molten", "/dev/ui"]) {
+  test(`[PD-04] ${path} at 320, 390 and 1440: no horizontal scroll (screens for inspection)`, async ({
+    page,
+    shoot,
+  }) => {
+    // Both engines (design review M7): Chromium in the gate, WebKit on CI and the Mac.
+    test.skip(
+      !["chromium", "webkit"].includes(test.info().project.name),
+      "inspection screens: one project per engine",
+    );
+    // Three resizes and two to four shots can't be split further without repeating the page load; Linux WebKit
+    // starves frames after each resize (KI-10), so the page gets 60 s.
+    test.setTimeout(60_000);
     await open(page, path);
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
@@ -273,5 +275,5 @@ test("[PD-04] /dev/molten and /dev/ui at 320, 390 and 1440: no horizontal scroll
         await shoot(`ui-buttons-${String(width)}`, { fullPage: false });
       }
     }
-  }
-});
+  });
+}
