@@ -1,5 +1,5 @@
 /**
- * P3-10 Suggestions inbox (PRODUCT §10, §14; rules `src/lib/suggestions.ts`). Migration 0093 adds the guard, RLS,
+ * P3-10 Suggestions inbox (PRODUCT §10, §14; rules `src/lib/suggestions.ts`). Migration 0098 adds the guard, RLS,
  * column grants, the erasure trigger and the retention guard. The jobs (moz_worker) draft suggestions; the shop's team
  * reads them; only the owner sends, edits and sends, or skips one, through the service. A suggestion holds the draft
  * it was made with: a later template change doesn't touch it.

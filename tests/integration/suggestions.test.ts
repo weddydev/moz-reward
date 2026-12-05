@@ -49,7 +49,7 @@ import {
 } from "@/server/testing/factories";
 
 /**
- * P3-10 step A: the Suggestions inbox's jobs, services and walls (PRODUCT §10, §14; COMPLIANCE §1, §3; migration 0093).
+ * P3-10 step A: the Suggestions inbox's jobs, services and walls (PRODUCT §10, §14; COMPLIANCE §1, §3; migration 0098).
  * The jobs run for one shop (`{ shopId }`) with an injected clock; decisions are stamped with the database's now, so
  * the clocks that matter for the 60-day rule are near real time.
  */

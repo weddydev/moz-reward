@@ -21,7 +21,7 @@ import { memberAcceptsMarketing } from "./marketing";
 import { memberCards } from "./point-requests";
 
 /**
- * P3-10 Suggestions (migration 0093; rules `src/lib/suggestions.ts`). The jobs (moz_worker) draft and close
+ * P3-10 Suggestions (migration 0098; rules `src/lib/suggestions.ts`). The jobs (moz_worker) draft and close
  * suggestions; the consent rule is part of each INSERT … SELECT (as every marketing pick, `repos/marketing.ts`). The
  * shop's team reads its own; the owner decides one under its row lock.
  */
@@ -373,7 +373,7 @@ export const INBOX_ROWS_MAX = 100;
 
 /**
  * The Suggestions page's rows (P3-10 step B): the open drafts (oldest first: a birthday's draft is made 7 days ahead,
- * so the first is the soonest), or the decided ones, the latest decision first. The team reads them (0093).
+ * so the first is the soonest), or the decided ones, the latest decision first. The team reads them (0098).
  */
 export async function listInboxSuggestions(
   scope: ShopReadScope,
@@ -471,7 +471,7 @@ export async function readSuggestionMember(
         .limit(1),
     tx,
   );
-  // An erased member's suggestions are deleted with the erasure (0093), so an open one names a person.
+  // An erased member's suggestions are deleted with the erasure (0098), so an open one names a person.
   return row ? { ...row, erased: false } : null;
 }
 
