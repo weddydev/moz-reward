@@ -43,8 +43,8 @@ export function SystemView({ view }: { view: View }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-small text-ink-2">
-        Snapshot from {view.takenAt} ({view.takenAgo} ago). The worker refreshes it every minute;
-        reload for the latest.
+        Snapshot from {view.takenAt} ({view.takenAgo}). The worker refreshes it every minute; reload
+        for the latest.
       </p>
       {view.stale ? (
         <p role="alert" className="m-note font-semibold">
@@ -123,9 +123,7 @@ export function SystemView({ view }: { view: View }): React.JSX.Element {
             <Stat label="Database size" value={view.dbSize} />
             <Stat label="Live connections (SSE)" value={view.sse} />
             {view.backups.enabled ? (
-              view.backups.rows.map((r) => (
-                <Stat key={r.label} label={r.label} value={`${r.value} ago`} />
-              ))
+              view.backups.rows.map((r) => <Stat key={r.label} label={r.label} value={r.value} />)
             ) : (
               <Stat label="Backups" value="Not set up yet (comes with staging)" />
             )}

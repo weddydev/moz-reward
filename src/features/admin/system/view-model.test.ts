@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { HealthSnapshot } from "@/server/ops/health-rules";
 import { healthSnapshotSchema } from "@/server/ops/health-rules";
-import { ageText, bytesText, quotaView, systemView } from "./view-model";
+import { agoText, ageText, bytesText, quotaView, systemView } from "./view-model";
 
 const NOW = new Date("2026-11-10T12:00:00Z");
 const ago = (sec: number): string => new Date(NOW.getTime() - sec * 1000).toISOString();
@@ -47,6 +47,10 @@ describe("[P0-13] System page view model", () => {
     expect(ageText(3 * 3600 + 300)).toBe("3 h 5 min");
     expect(ageText(2 * 86400 + 10)).toBe("2 days");
     expect(ageText(null)).toBe("never");
+    expect(agoText(0)).toBe("just now");
+    expect(agoText(4)).toBe("just now");
+    expect(agoText(35)).toBe("35 s ago");
+    expect(agoText(null)).toBe("never");
     expect(bytesText(52_428_800)).toBe("50 MB");
     expect(bytesText(3 * 1024 ** 3)).toBe("3.0 GB");
     expect(bytesText(null)).toBe("unknown");
@@ -62,7 +66,7 @@ describe("[P0-13] System page view model", () => {
   it("status rows, lagging queues and a fresh snapshot", () => {
     const v = systemView(snapshot(), NOW);
     expect(v.stale).toBe(false);
-    expect(v.takenAgo).toBe("35 s");
+    expect(v.takenAgo).toBe("35 s ago");
     expect(v.status.map((s) => [s.label, s.ok])).toEqual([
       ["Database", true],
       ["Redis (queue)", true],
@@ -71,7 +75,7 @@ describe("[P0-13] System page view model", () => {
     ]);
     expect(v.queues[0]).toMatchObject({ name: "email", lag: "75 s", lagging: true });
     expect(v.backups).toEqual({ enabled: false, rows: [] });
-    expect(v.alerts).toEqual(["health.queue_lag", "quota.email"]);
+    expect(v.alerts).toEqual(["Queue lag", "Email quota"]);
   });
 
   it("[P0-15] enabled backups list dump, WAL, base, storage and drill; the archive-off lever shows only while on", () => {
@@ -89,11 +93,11 @@ describe("[P0-13] System page view model", () => {
         (r) => `${r.label}: ${r.value}`,
       );
     expect(rows(false)).toEqual([
-      "Last nightly dump: 1 h",
-      "Last WAL archive: 40 s",
-      "Last base backup: 2 days",
+      "Last nightly dump: 1 h ago",
+      "Last WAL archive: 40 s ago",
+      "Last base backup: 2 days ago",
       "Backup storage: 1.23 of 2 GB",
-      "Last restore drill: 24 h",
+      "Last restore drill: 24 h ago",
     ]);
     expect(rows(true)).toContain("WAL archiving: off (archive-off lever)");
   });

@@ -93,7 +93,7 @@ export default async function AdminShopPage({
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
       <Link
         href="/admin/shops"
-        className="text-small inline-flex items-center gap-1 self-start font-semibold underline-offset-2 hover:underline"
+        className="hit-44 text-small inline-flex items-center gap-1 self-start font-semibold underline-offset-2 hover:underline"
       >
         <Icon icon={ArrowLeft} size={16} />
         Shops
@@ -118,16 +118,19 @@ export default async function AdminShopPage({
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-label={`Last ${String(SHOP_KPI_DAYS)} days`} data-testid="shop-kpis">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <KpiCard label="Members" value={NUMBER.format(page.kpis.members)} />
+              <KpiCard gilded label="Members" value={NUMBER.format(page.kpis.members)} />
               <KpiCard
+                gilded
                 label={`Visits, ${String(SHOP_KPI_DAYS)} days`}
                 value={NUMBER.format(page.kpis.visits)}
               />
               <KpiCard
+                gilded
                 label={`Gold, ${String(SHOP_KPI_DAYS)} days`}
                 value={NUMBER.format(page.kpis.gold)}
               />
               <KpiCard
+                gilded
                 label={`Redeemed, ${String(SHOP_KPI_DAYS)} days`}
                 value={NUMBER.format(page.kpis.redeemed)}
               />
