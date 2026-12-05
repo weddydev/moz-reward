@@ -362,7 +362,10 @@ describe("[P3-02] Help me write it", () => {
   const button = () => screen.getByRole("button", { name: "Help me write it" });
   const draft = async () => {
     await press("Help me write it");
-    await says("Suggested wording, edit it to make it yours.");
+    await says("The draft is in your note.");
+    expect(screen.getByTestId("review-help-mark")).toHaveTextContent(
+      "Suggested wording, edit it to make it yours.",
+    );
   };
   const sent = () => (action.mock.calls.at(-1)?.[0] ?? {}) as { note: string; aiUsed: boolean };
 

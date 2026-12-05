@@ -68,7 +68,7 @@ export function ReviewHelp({
       return false;
     }
     onDraft(answer.draft);
-    setStatus("Suggested wording, edit it to make it yours.");
+    setStatus("The draft is in your note.");
     return true;
   }
 
@@ -102,6 +102,12 @@ export function ReviewHelp({
       <p role="status" className="text-small text-ink-2 empty:hidden">
         {status}
       </p>
+      {drafted ? (
+        // Stays while the draft is in the note, whichever layout shows it (P3-02b).
+        <p className="text-small text-ink font-semibold" data-testid="review-help-mark">
+          Suggested wording, edit it to make it yours.
+        </p>
+      ) : null}
       <p className="text-small text-ink-2">
         The draft is suggested from your stars, phrases and note. Nothing leaves Moz Rewards.
       </p>

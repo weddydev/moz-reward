@@ -227,7 +227,8 @@ for (const stars of [1, 5]) {
       `${String(stars)} out of 5. The wait was long. The tea was cold.`,
       { timeout: SERVER_MS },
     );
-    await expect(help.getByRole("status")).toHaveText(
+    await expect(help.getByRole("status")).toHaveText("The draft is in your note.");
+    await expect(help.getByTestId("review-help-mark")).toHaveText(
       "Suggested wording, edit it to make it yours.",
     );
     await expect(help).toContainText("Nothing leaves Moz Rewards.");
@@ -251,6 +252,7 @@ for (const stars of [1, 5]) {
     await page.keyboard.press("Enter");
     await expect(note).toHaveValue("The tea was cold.");
     await expect(button).toBeFocused();
+    await expect(help.getByTestId("review-help-mark")).toHaveCount(0);
 
     // A draft that never answers holds up neither choice (server actions would queue behind it).
     let asked = false;

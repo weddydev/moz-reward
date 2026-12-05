@@ -149,8 +149,8 @@ export function ReviewHelpCard({
           }}
         >
           <TextField
-            label="Drafts per customer a day"
-            hint="1 to 20. Counted per UK day."
+            label="Drafts a day"
+            hint="Per customer, 1 to 20. Counted per UK day."
             inputMode="numeric"
             autoComplete="off"
             disabled={!hydrated}
