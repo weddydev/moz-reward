@@ -38,24 +38,28 @@ export default async function MePage({
           {DSAR_ME_REFUSALS[refusal]}
         </p>
       ) : null}
-      {notices.recovery || notices.dataExport ? (
-        <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start">
-          {notices.recovery ? (
-            <RecoveryNotice
-              recoveryId={notices.recovery.recoveryId}
-              newEmailMasked={notices.recovery.newEmailMasked}
-              changesAt={formatDateTime(notices.recovery.changesAt)}
-            />
-          ) : null}
-          {notices.dataExport ? (
-            <DataExportNotice
-              requestId={notices.dataExport.requestId}
-              availableUntil={formatDateTime(notices.dataExport.availableUntil)}
-              downloadsLeft={notices.dataExport.downloadsLeft}
-            />
-          ) : null}
-        </div>
-      ) : null}
+      {/* Always rendered (hidden while empty), so the recovery notice keeps its place, and its "Change
+          stopped", across the refresh that follows a stop (KI-319). */}
+      <div className="flex flex-col gap-6 empty:hidden lg:grid lg:grid-cols-2 lg:items-start">
+        <RecoveryNotice
+          recovery={
+            notices.recovery
+              ? {
+                  recoveryId: notices.recovery.recoveryId,
+                  newEmailMasked: notices.recovery.newEmailMasked,
+                  changesAt: formatDateTime(notices.recovery.changesAt),
+                }
+              : null
+          }
+        />
+        {notices.dataExport ? (
+          <DataExportNotice
+            requestId={notices.dataExport.requestId}
+            availableUntil={formatDateTime(notices.dataExport.availableUntil)}
+            downloadsLeft={notices.dataExport.downloadsLeft}
+          />
+        ) : null}
+      </div>
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start">
         {card ? (
           <MemberQrCard

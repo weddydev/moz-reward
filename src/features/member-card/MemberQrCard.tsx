@@ -1,12 +1,13 @@
 "use client";
 
 import { WifiOff } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { MemberCard } from "@/components/ui/MemberCard";
 import { type CardPayload, fetchCard, registerCardWorker } from "./card-cache";
 import { qrPath } from "./qr-path";
 import {
+  coalesce,
   HIDE_BEFORE_EXPIRY_MS,
   OFFLINE_NOTE,
   qrView,
@@ -54,32 +55,32 @@ export function useMemberQr(): {
   const [missing, setMissing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const heldRef = useRef<Held>(null);
-  const busy = useRef(false);
-
-  const load = useCallback(async (): Promise<void> => {
-    if (busy.current) return;
-    busy.current = true;
-    try {
-      const r = await fetchCard();
-      if (r.kind === "card") {
-        heldRef.current = { payload: r.payload, receivedAt: r.receivedAt };
-        setHeld(heldRef.current);
-        setMissing(false);
-      } else if (r.kind === "none" || r.kind === "signed-out") {
-        heldRef.current = null;
-        setHeld(null);
-        setMissing(true);
-      }
-      // "unavailable": keep what is shown; the view hides an expired QR on its own.
-    } finally {
-      busy.current = false;
-      setNow(Date.now());
-    }
-  }, []);
+  // One fetch at a time; a load asked for during one (the worker taking over mid-fetch) runs right after it.
+  const load = useMemo(
+    () =>
+      coalesce(async (): Promise<void> => {
+        try {
+          const r = await fetchCard();
+          if (r.kind === "card") {
+            heldRef.current = { payload: r.payload, receivedAt: r.receivedAt };
+            setHeld(heldRef.current);
+            setMissing(false);
+          } else if (r.kind === "none" || r.kind === "signed-out") {
+            heldRef.current = null;
+            setHeld(null);
+            setMissing(true);
+          }
+          // "unavailable": keep what is shown; the view hides an expired QR on its own.
+        } finally {
+          setNow(Date.now());
+        }
+      }),
+    [],
+  );
 
   // First load, and the worker for the offline card. On a first visit the worker takes over after the card's
-  // first fetch, so that fetch never reached its cache: fetch once more when it takes control, so one online
-  // visit is enough for the offline card.
+  // first fetch started, so that fetch never reached its cache: fetch once more when it takes control (after the
+  // first one if it is still going: coalesce, KI-320), so one online visit is enough for the offline card.
   useEffect(() => {
     void load();
     void registerCardWorker();

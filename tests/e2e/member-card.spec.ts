@@ -56,7 +56,14 @@ async function openOnline(page: Page): Promise<Card> {
       const tok = await (await caches.open("moz-card-token")).match("/api/me/member-qr");
       return shell && tok ? ((await tok.json()) as Card) : null;
     });
-  await expect.poll(cached, { timeout: 15_000 }).not.toBeNull();
+  // Which half is missing, if one is (the shell from the worker's install, the card from the refetch after it
+  // took over: KI-320).
+  const held = (): Promise<{ shell: boolean; card: boolean }> =>
+    page.evaluate(async () => ({
+      shell: Boolean(await (await caches.open("moz-shell-v1")).match("/offline")),
+      card: Boolean(await (await caches.open("moz-card-token")).match("/api/me/member-qr")),
+    }));
+  await expect.poll(held, { timeout: 15_000 }).toEqual({ shell: true, card: true });
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await page.waitForLoadState("networkidle");
   return (await cached()) as Card;

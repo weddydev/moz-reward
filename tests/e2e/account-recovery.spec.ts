@@ -249,6 +249,9 @@ test.describe("[P2-13] account recovery with two admins", () => {
     await page.getByTestId("me-recovery-cancel").click();
     await expect(page.getByTestId("me-recovery-stopped")).toBeVisible();
     await expect.poll(() => refreshes > 0 && rscOpen.size === 0, { timeout: 15_000 }).toBe(true);
+    // The refresh no longer has a pending recovery; the confirmation stays anyway (it used to vanish with the
+    // notice, so a slow assertion missed it: KI-319).
+    await expect(page.getByTestId("me-recovery-stopped")).toBeVisible();
     await page.reload();
     await expect(page.getByTestId("me-recovery-notice")).toHaveCount(0);
     await expectStopped(r.owner, r.userId, r.oldEmail);
