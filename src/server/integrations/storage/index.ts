@@ -1,4 +1,5 @@
 import "server-only";
+import { Readable } from "node:stream";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -16,7 +17,11 @@ import { env } from "@/server/env";
 export type StoredObject = { body: Buffer; contentType: string | undefined };
 
 export interface StorageProvider {
-  put(key: string, body: Buffer, contentType: string): Promise<void>;
+  /**
+   * `body` may be chunks (P2-C close M5: the DSAR zip): they are streamed with their total length, never copied
+   * into one buffer.
+   */
+  put(key: string, body: Buffer | readonly Uint8Array[], contentType: string): Promise<void>;
   get(key: string): Promise<StoredObject | null>;
   delete(key: string): Promise<void>;
   /** Deletes every object under `prefix` (which must end in `/`); returns how many were deleted. */
@@ -78,8 +83,14 @@ function provider(which: "public" | "private"): StorageProvider {
     async put(key, body, contentType) {
       assertKey(key);
       const { client, bucket } = s3(which);
+      const payload = Buffer.isBuffer(body)
+        ? { Body: body }
+        : {
+            Body: Readable.from(body, { objectMode: false }),
+            ContentLength: body.reduce((n, c) => n + c.length, 0),
+          };
       await client.send(
-        new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
+        new PutObjectCommand({ Bucket: bucket, Key: key, ...payload, ContentType: contentType }),
         { abortSignal: signal() },
       );
     },
