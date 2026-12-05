@@ -1862,3 +1862,10 @@ Left off: step D UI (plan §4).
 - P3-02b design check (security-reviewer): OK to build with HIGH-1 (per-user daily count lives in the budget script) + MEDIUM 2–4, written into the brief `067ba74f`. Staging: 0 `ai-cap-reached` outbox rows.
 - P3-02b step A `32fd89a1`: draft writer + 9 unit tests (512 chip subsets × 5 ratings × 3 notes); `check-test-titles` accepts `[Pn-nnx]`; KI-128 hit again (worktree `.env.local`).
 - 16:30 IST: human: Sentry clean for `815277c9` → **P3-A closed** (PHASES ticked, C-207 row closed), `parallel done "P3-A close"`. Next lane A: P3-02b step B.
+
+## 2026-12-05 (18:15 IST) — lane A — P3-02b closed
+- Merged as `b089234c`. CI 47517692803 green on `8fc3f915` (two confirmed flakes elsewhere, in FOLLOWUPS); `gate:task P3-02b` passed on `e0f151bf` (unit 3466, int 5161, E2E 15/15).
+- Security review (task diff): PASS, no BLOCK/HIGH/MEDIUM; LOWs fixed (SECURITY wording, stale mock, migration note) or FOLLOWUPS (phone filter vs "5.").
+- WebKit card failure (KI-52) fixed with `trackRsc`; spec-repeat 47517036408 / 47517039379 10/10 each. New KIs: 210 (gate IDs with a letter), 211 (global settings in parallel projects), 212 (busy button swallows a click).
+- Screens inspected: sheet with draft 390 + 1440 (label "Suggested wording…" persists), admin card 320 + 1440.
+- Staging switch-on and one draft: NOT VERIFIED yet (after the deploy).

@@ -10,12 +10,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-05 16:30 IST, talha.syed (P3-A closed: human Sentry clean for `815277c9`; P3-02b step A pushed)
-- **Now:** **Landed** `wip/process-guard` (KI-209) and `wip/P3-A-close` (C-207) on main as `815277c9` (CI 47503417318 / 47503627157 green); main CI 47505686949 green; Deploy 47507576030 → staging `815277c9`; staging smoke (frozen) OK; CLAUDE.md unlocked. **P3-02b claimed**: design check done (OK with HIGH-1 + MEDIUM 2–4, folded into the brief `067ba74f`; card cap = option (b) `review_help_daily_per_user` 1–20, DECISIONS at build). Step A on `wip/P3-02b` HEAD `32fd89a1` (worktree `../moz-P3-02b`, `.env.local` symlinked per KI-128): `draft-writer.ts` + tests, filter no longer cuts words, test-title tag allows `[P3-02b]`, guard list +2.
-- **Next:** **P3-A closed** 5 Dec (Sentry clean, human; C-207 row closed). (1) P3-02b step B: wire `draftWriter` into `review-help.ts`; per-user daily counter (HIGH-1) replacing `withAiBudget`; delete gemini/prompt/redact/ai-budget/ai-cap job + `AI_API_KEY` (lock `.env.example`, `.github/workflows/deploy.yml` first); migration dropping `ai_daily_cap_pence` + adding the per-user cap; flags MEDIUM-2; copy without "AI"; compliance docs; C-205 card; then gate, security review, screenshots, staging flag on. (2) KI-48 perf-job root cause (one-hour time-box).
-- **Half-done:** P3-02b: step A only (writer not wired in; Gemini still the live adapter in code).
-- **Not yet tested:** CI 47507135310 on `wip/P3-02b` `32fd89a1`, NOT VERIFIED (running).
-- **Watch:** P3-02b migration: number it 0095+ (lane B's `wip/P2-C-close` adds 0090–0094) or `pnpm parallel:migrations` after lane B lands; lock `.github/workflows/deploy.yml` before editing (merge-steward CLEAR 16:15). LOW-6 checked: staging has 0 `ai-cap-reached` outbox rows ever (safe to remove). `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private`. `wip/P3-01`, `wip/P3-02`, `wip/P3-03`, `wip/process-guard`, `wip/P3-A-close` can go (H-61 pattern).
+- **Last updated:** 2026-12-05 18:15 IST, talha.syed (P3-02b landed)
+- **Now:** **P3-02b landed** as `b089234c` (CI 47517692803 green on `8fc3f915`; gate:task P3-02b passed on `e0f151bf`; security review PASS, LOWs fixed or in FOLLOWUPS). Review help is the built-in draft writer: nothing leaves the server, no AI key, per-customer count per London day (owner sets 1–20, default 5), admin card on `/admin/content` (C-205 closed). Migration 0090. Gate task IDs now take a letter (KI-210).
+- **Next:** (1) after the deploy of `b089234c`: staging smoke, admin owner turns review help on from the card, one draft made (SESSION_LOG). (2) Main CI for the merge green → `pnpm parallel done P3-02b` (releases the `deploy.yml` / `.env.example` locks). (3) Next queue item: P3-13. (4) KI-48 perf-job root cause (one-hour time-box).
+- **Half-done:** none in code. Staging switch-on not done yet.
+- **Not yet tested:** main CI for `b089234c` (running); staging review help on + one draft — NOT VERIFIED.
+- **Watch:** lane B's `wip/P2-C-close` adds 0090–0094: it now renumbers after main (`pnpm parallel:migrations`). Confirmed flakes from CI 47517692803 in FOLLOWUPS (admin invite, P1-12 staff limit). `wip/P3-02b` can go once main CI is green; `wip/dbg-P3-02b` added to H-61.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-05 10:09 UTC, Syedbadeshah76 (autopilot run end; P2-C close in progress)
@@ -68,7 +68,6 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-202 | P3-05 | P3-13 | `featured_slots` admin writes, max-3 lock, payment columns | integration |
 | C-301 | P2-13 security review MEDIUM 1 (offers half) | P3-C close | `offers_guard` sets `ended_at := now()` on live→ended and freezes `ended_at`/`removed_at` afterwards; narrow moz_worker's UPDATE on `offers` to the columns its jobs need (a backdated `ended_at` lets the retention purge delete claims, codes and private offers early) | integration: backdated `ended_at` refused |
 | C-206 | P3-03 | P3-07 | The customer's `feedback_reply` notice opens `/shops/<shopId>#feedback-<feedbackId>` (the reply in view), with the customer notice inbox | E2E |
-| C-205 | P3-02 step F (P2-15 not on main yet) | P3-02b (H-60, 5 Dec: the card is where the feature is turned on) | "AI review help" card on `/admin/content` (`docs/phases/P3-02-plan.md` §4): flag toggle and daily cap for the admin owner (`setAiDailyCapAction`), read-only for a moderator. The card says that a cap of 0 counts as reached on the first call, and that raising the cap after it was reached works from the next day | E2E (owner sets both, moderator reads) + screenshots at 320 and 1440 |
 
 ## Blockers
 - Human: none blocking; new 🟢 H-57 (plan prices). (H-48 human part done; staging deploys again). Now: H-45 (UptimeRobot staging monitors, after the `e9aa786` deploy), H-42 tail (delete the old `moz-backups` B2 key). Needed later: at the P0 close H-29 (`backup:verify`), H-13 (real devices), H-23 (drafts to the solicitor), H-14 (send demo notes).
