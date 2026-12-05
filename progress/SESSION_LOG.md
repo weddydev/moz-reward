@@ -1822,3 +1822,10 @@ Left off: step D UI (plan §4).
 - Feedback inbox with filters, replies and the average rating; low-rating alert in the app for the whole team; members see their feedback and the reply on the shop page.
 - C-206 (reply notice opens the feedback) carried to P3-07. KI-207 (Mailpit's reverse DNS made test emails late) found and fixed.
 - Next: claim the P3-A close, push `wip/P3-A-close` (fix batch `3c6b54ad`, stacked on P3-03); QA and the fix's security check are running.
+
+## 2026-12-05 11:13 (IST) — lane A — autopilot run: P3-01, P3-02, P3-03 landed; P3-A close fix batch landed
+- Landed: P3-01 `57c411de` (CI 47401219323), P3-02 `43f536ef` (CI 47447966222, AI help off), P3-03 `8b7bf050` (CI 47476482504).
+- P3-A close reviews (code, security, design): no BLOCK or HIGH; MEDIUMs fixed (erasure lock, migration 0085; cross-shop RLS tests; sign-out queue; retention with a reply; reply styling). QA: 1 major (focus after a private send), fixed.
+- Main red (CI 47478725568, feedback-inbox.spec:170) fixed by 03fed4c9 (KI-104); spec-repeat 47481786838 iphone14 ×10 green.
+- Fix batch merged as `9d5fde3c`: CI 47482733642 green on `b6d7f815` (attempt 2; attempt 1 red only in perf `gilded-gate`, KI-48); `gate:task P3-A P3-01 P3-03` PASS on `1d902d27`.
+- Claim kept, slot freed. Next: main CI on the merge green → `pnpm parallel main green` → staging smoke in a freeze, Sentry, docker:tidy, tick, `pnpm parallel done "P3-A close"`; then P3-13. Priority: KI-48 perf-runner root cause.

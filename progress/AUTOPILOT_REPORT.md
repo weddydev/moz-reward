@@ -20,14 +20,18 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-04 · started 23:30 · ended <running>
+Run: 2026-12-04 · started 23:30 · ended 2026-12-05 11:40 (soft stop, moved by the human from 09:30), with restarts after the usage limits at 04:30 and 09:30 as the human asked
 ### Summary
-P3-01, P3-02 and P3-03 landed on main; the P3-A close is in progress. Main's CI for the P3-03 merge is running.
-At 23:30 the human asked for the run to continue after the usage limit reset (about 4:30 AM): a one-off exception to "no automatic restart".
+P3-01, P3-02 (AI help off) and P3-03 landed on main. The P3-A close is claimed and its fix batch is landed as `9d5fde3c` (CI 47482733642 green on `b6d7f815`): review MEDIUMs, the QA major and the main-red fix (KI-104).
+Still open in the close: main's CI on the merge, then `pnpm parallel main green`, the staging smoke in a freeze, the Sentry check and the tick. Then P3-13.
+Before more landings: root-cause the perf-budget job's slow-runner failures (KI-48), which held up four landings.
 ### Done
 - P3-01 — merge `57c411de`, CI 47401219323
 - P3-02 — merge `43f536ef`, CI 47447966222; AI help is off everywhere
 - P3-03 — merge `8b7bf050`, CI 47476482504
+- P3-A close fix batch — merge `9d5fde3c`, CI 47482733642 (close itself still open)
+### Awaiting sign-off
+- none
 ### Parked (needs you)
 - P3-02 going live — Google's AI terms bar apps likely to be accessed by under-18s, and ours accepts 13+ — decide in H-60 (HUMAN_TASKS); H-09, the Gemini key, waits for it. Built and landed with the flag off
 ### Decisions to review

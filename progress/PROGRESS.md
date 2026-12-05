@@ -10,12 +10,13 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-05 09:56 IST, talha.syed (P3-03 landed, autopilot)
-- **Now:** **P3-03 closed 5 Dec** (merge `8b7bf050`, CI 47476482504 green on `ea1af94d`; feedback inbox, replies, low-rating alert, "Your feedback" on the shop page). **The P3-A close is in progress:** the fix batch is commit `3c6b54ad` on local branch `wip/P3-A-close`, stacked on P3-03, **not pushed yet**; it is claimed and pushed after this landing. QA and a security check of the fix are running.
-- **Next:** claim the P3-A close, rebase `wip/P3-A-close` onto main and push it; finish the close (QA, security check of the fix, the rest of `/subphase-complete`), then land it via the slot.
-- **Half-done:** the P3-A close (fix batch `3c6b54ad` local only; QA and security check running).
-- **Not yet tested:** main's CI and the staging deploy for the P3-03 merge, NOT VERIFIED; the live AI provider (waits for H-60, then H-09).
-- **Watch:** migration 0084 (`0084_p3_03_feedback_replies`) is on main now: lane B's `wip/P2-15` also has an 0084, so it runs `pnpm parallel:migrations` after its rebase. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. Worktree `../moz-main` has old staged progress edits (not touched); `../moz-P3-B-close` can be removed. `wip/P3-01`, `wip/P3-02` and `wip/P3-03` can go once main's CI is green.
+- **Last updated:** 2026-12-05 11:13 IST, talha.syed (P3-A close fix batch landed; autopilot soft stop)
+- **Now:** P3-01, P3-02 (AI help off) and P3-03 landed on 5 Dec. **The P3-A close is in progress, claimed.** Its fix batch is landed: merge `9d5fde3c` (CI 47482733642 green on `b6d7f815`; `gate:task P3-A P3-01 P3-03` PASS on `1d902d27`). Review MEDIUMs fixed (erasure lock, migration 0085; cross-shop RLS tests; sign-out queue; retention with a reply; reply styling); QA major fixed (focus after a send); main-red fix KI-104 (spec-repeat 47481786838 feedback-inbox iphone14 ×10 green).
+- **Next (P3-A close):** main's CI on this merge green, then `pnpm parallel main green`; the staging deploy and a staging smoke (journeys 1, 2, 5 and the feedback area) inside `pnpm parallel staging freeze`; Sentry for the release; `pnpm docker:tidy`; the close's progress commit with the tick; `pnpm parallel done "P3-A close"`. Then P3-13.
+- **Priority before more landings:** the perf-budget job's `gilded-gate` [PD-09] and `wipe` [PD-08] slow-runner failures (KI-48). They held up four landings on 4–5 Dec (re-runs needed on P3-01, P3-02, P3-03's step D and the close), and main fails them at the same rate. Root-cause the runner sensitivity (e.g. calibrate the long-task budget against a measured baseline, or run that job on a steadier runner) within the one-hour infrastructure time-box. Never just widen the limit.
+- **Half-done:** the P3-A close (claimed; landing slot freed; staging smoke, Sentry check and tick open). `wip/P3-A-close` pushed HEAD `b6d7f815`, merged.
+- **Not yet tested:** main CI on this merge, NOT VERIFIED; the staging deploys of P3-03 and the fix batch, NOT VERIFIED; the live AI provider (waits for H-60, then H-09).
+- **Watch:** lane B's `wip/P2-15` also adds migrations from 0084 (main now has 0084 and 0085): whoever lands second runs `pnpm parallel:migrations`. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. `wip/P3-01`, `wip/P3-02`, `wip/P3-03` and `wip/P3-A-close` can go once main's CI is green.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-05 03:44 UTC, Syedbadeshah76 (autopilot run; P2-15 steps B–E done, step F next)
