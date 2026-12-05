@@ -1,6 +1,6 @@
 {
-  "id": "9c58f59e-8ce9-4219-8804-9b6c67f41aa0",
-  "prevId": "4657999d-c051-44a0-8815-a0f21251ba6c",
+  "id": "8b6156fe-1473-4770-bafc-219ca90f8185",
+  "prevId": "5b612057-2b58-4e0a-a370-c5fd44753b5e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4998,6 +4998,21 @@
               "asc": true,
               "nulls": "last"
             },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ledger_entries_created_idx": {
+          "name": "ledger_entries_created_idx",
+          "columns": [
             {
               "expression": "created_at",
               "isExpression": false,
@@ -10519,6 +10534,98 @@
         "feedback_note": {
           "name": "feedback_note",
           "value": "\"feedback\".\"note\" IS NULL OR char_length(\"feedback\".\"note\") BETWEEN 1 AND 500"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.feedback_replies": {
+      "name": "feedback_replies",
+      "schema": "",
+      "columns": {
+        "feedback_id": {
+          "name": "feedback_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "replied_by": {
+          "name": "replied_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "feedback_replies_shop_idx": {
+          "name": "feedback_replies_shop_idx",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "feedback_replies_feedback_id_feedback_id_fk": {
+          "name": "feedback_replies_feedback_id_feedback_id_fk",
+          "tableFrom": "feedback_replies",
+          "columnsFrom": [
+            "feedback_id"
+          ],
+          "tableTo": "feedback",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "feedback_replies_shop_id_shops_id_fk": {
+          "name": "feedback_replies_shop_id_shops_id_fk",
+          "tableFrom": "feedback_replies",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "tableTo": "shops",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "feedback_replies_body": {
+          "name": "feedback_replies_body",
+          "value": "\"feedback_replies\".\"body\" IS NULL OR char_length(\"feedback_replies\".\"body\") BETWEEN 1 AND 500"
         }
       },
       "isRLSEnabled": false

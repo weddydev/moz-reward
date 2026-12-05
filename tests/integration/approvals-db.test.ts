@@ -236,7 +236,7 @@ describe("[P1-12] approvals: the database walls on point_requests", () => {
   it("an invalid award_cap value falls back to the default, never to no cap", async () => {
     const r = await request(w.member);
     const bad = { pence: "lots", gold: -1 };
-    // P2-15 (0087): the database now refuses such a write; one stored before that still means the default.
+    // P2-15 (0088): the database now refuses such a write; one stored before that still means the default.
     expect(
       await pgCode(() => db().insert(contentSettings).values({ key: "award_cap", value: bad })),
     ).toBe(CHECK);

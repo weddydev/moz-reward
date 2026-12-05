@@ -11,7 +11,7 @@ import type { Transaction } from "@/server/db/client";
 import { withScope } from "./_base";
 
 /**
- * The Audit log (P2-15, plan docs/phases/P2-15-plan.md §3; migration 0085). Full rows are readable by the web role
+ * The Audit log (P2-15, plan docs/phases/P2-15-plan.md §3; migration 0086). Full rows are readable by the web role
  * only for an active admin owner (RLS `audit_logs_owner_read`, design check MEDIUM 1); every read here runs inside the
  * caller's audited transaction (the page's `admin.read`, the export's REPEATABLE READ snapshot). Pages are keyed on
  * (at, id) newest first; `at` travels as text with its microseconds, so two rows in one millisecond never collide.

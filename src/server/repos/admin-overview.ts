@@ -6,7 +6,7 @@ import type { Transaction } from "@/server/db/client";
 import { withScope } from "./_base";
 
 /**
- * The admin Overview's numbers (P2-15 plan §6; design check LOW 2): one call of the definer `admin_overview()` (0087,
+ * The admin Overview's numbers (P2-15 plan §6; design check LOW 2): one call of the definer `admin_overview()` (0088,
  * owner `moz_admin_overview`: aggregates only, column grants without personal columns, NULL for every section the
  * caller's admin role may not see). An answer of the wrong shape throws: the page shows its error state, never
  * partial numbers.

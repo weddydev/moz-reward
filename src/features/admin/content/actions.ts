@@ -12,7 +12,7 @@ import { awardCapStepUp, setAwardCap } from "@/server/services/award-cap";
 /**
  * The platform cap per award on Content settings (C-97; P2-15 plan §1, §5, §7; design check LOW 1). Admin owner only:
  * the admin gate (requireAdminRole: MFA session, IP allowlist C-24), the service's check, RLS (0029) and the trigger
- * (0087). The card asks for the step-up first (`stepUpForAwardCapAction`, bound to the exact new values), then saves.
+ * (0088). The card asks for the step-up first (`stepUpForAwardCapAction`, bound to the exact new values), then saves.
  * The service holds the 10-an-hour limit (plan §7); the limit here only stops a flood. All fail closed.
  */
 

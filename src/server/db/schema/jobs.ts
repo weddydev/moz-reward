@@ -22,7 +22,7 @@ import { id, timestamps, tz } from "./_columns";
 /**
  * A dead letter's state (P2-15 step D, plan §4): `failed` (the worker wrote it), `retrying` (an admin owner asked for a
  * retry; the worker re-runs the BullMQ job), `succeeded` (the retried job completed), `discarded` (an admin owner
- * closed it). Only `failed` rows can be retried or discarded (`failed_job_request`, migration 0086).
+ * closed it). Only `failed` rows can be retried or discarded (`failed_job_request`, migration 0087).
  */
 export const FAILED_JOB_STATUSES = ["failed", "retrying", "succeeded", "discarded"] as const;
 export type FailedJobStatus = (typeof FAILED_JOB_STATUSES)[number];
