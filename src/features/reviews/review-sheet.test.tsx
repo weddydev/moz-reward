@@ -245,6 +245,46 @@ describe("[P3-01] Send to the shop privately", () => {
     expect(screen.getByRole("button", { name: "Post on Google" })).toBeEnabled();
   });
 
+  it.each([
+    ["with a Place ID", SHOP.placeId],
+    ["without a Place ID", null],
+  ])(
+    "[P3-01] after a send, focus moves from the disabled button to the status line, for every rating (%s)",
+    async (_name, placeId) => {
+      for (const n of [1, 2, 3, 4, 5]) {
+        const { unmount } = sheet(placeId);
+        rate(n);
+        const button = screen.getByRole("button", { name: "Send to the shop privately" });
+        button.focus();
+        await press("Send to the shop privately");
+        expect(button).toBeDisabled();
+        const status = screen.getByRole("status");
+        await waitFor(() => {
+          expect(document.activeElement).toBe(status);
+        });
+        expect(status).toHaveAttribute("tabindex", "-1");
+        unmount();
+      }
+    },
+  );
+
+  it("[P3-01] a send that finishes after the customer moved on leaves their focus alone", async () => {
+    sheet();
+    rate(3);
+    screen.getByRole("button", { name: "Send to the shop privately" }).focus();
+    let resolve: (v: unknown) => void = () => undefined;
+    action.mockReturnValue(new Promise((r) => (resolve = r)));
+    await press("Send to the shop privately");
+    const note = screen.getByLabelText(NOTE);
+    note.focus();
+    await act(async () => {
+      resolve({ ok: true, data: { sent: true } });
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Sent to Brew & Bloom. Thank you.");
+    expect(document.activeElement).toBe(note);
+  });
+
   it("[P3-01] offline: saved with its key and sent once when back online; Google is off with a message", async () => {
     online = false;
     sheet();

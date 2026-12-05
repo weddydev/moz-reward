@@ -489,6 +489,38 @@ describe("[P0-09] overlay edge cases", () => {
     box.remove();
   });
 
+  it("[P3-01] focus on a non-stop after the last stop (a focused status line): Tab wraps to the first, Shift+Tab doesn't", () => {
+    const box = document.createElement("div");
+    box.innerHTML = `<button>First</button><button>Last</button><button disabled>Sent</button><p tabindex="-1">Sent.</p>`;
+    document.body.append(box);
+    const [first] = tabbables(box);
+    const status = box.querySelector("p");
+    status?.focus();
+    const tab = new KeyboardEvent("keydown", { key: "Tab", cancelable: true });
+    trapTab(tab, box);
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(first);
+    status?.focus();
+    const back = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, cancelable: true });
+    trapTab(back, box);
+    // The browser moves back to "Last" on its own.
+    expect(back.defaultPrevented).toBe(false);
+    box.remove();
+  });
+
+  it("[P3-01] focus on a non-stop before the first stop: Shift+Tab wraps to the last", () => {
+    const box = document.createElement("div");
+    box.innerHTML = `<h2 tabindex="-1">Title</h2><button>First</button><button>Last</button>`;
+    document.body.append(box);
+    const last = tabbables(box).at(-1);
+    box.querySelector("h2")?.focus();
+    const back = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, cancelable: true });
+    trapTab(back, box);
+    expect(back.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(last);
+    box.remove();
+  });
+
   it("a radio group is one Tab stop; inert and hidden content is skipped", () => {
     const box = document.createElement("div");
     box.innerHTML = `

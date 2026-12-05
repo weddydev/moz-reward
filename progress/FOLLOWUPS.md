@@ -227,3 +227,14 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P3-C close] P3-A close review LOW: `molten.css` `.m-rate-actions button` comment says both labels wrap; only one does.
 - [P3-C close] P3-A close review LOW: the review sheet's privacy line says "phrases"; use "what you picked".
 - [P3-C close] P3-A close review LOW (optional): the shop's logo coin beside the review sheet's title, as in m06/d06.
+- [P3-C close] P3-A close QA minor: after reconnecting, the review sheet still says "You're offline… will be sent when you're back online" while the toast says it was sent.
+- [P3-C close] P3-A close QA minor: an expired session on "Send to the shop privately" shows only "Please sign in to continue.", with no sign-in link, nothing queued, and the note lost.
+- [P3-C close] P3-A close QA minor: no pending state on "Send to the shop privately" while a send is in flight (~2.3 s on Slow 3G); a double tap still stores one row.
+- [P3-C close] P3-A close QA minor: the reply form shows the raw zod message "Too big: expected string to have <=500 characters".
+- [P3-C close] P3-A close QA minor: after the 5th AI help use the button stays enabled and returns 429; at 320 the limit message is below the fold.
+- [P3-C close] P3-A close QA minor: axe target-size on the review sheet's "Open Google" at 320 after clipboard refusal (86×21; `hit-44` likely makes it a false positive, confirm).
+- [P3-C close] P3-A close QA minor: the review note field's floating label covers scrolled text at 1440, and the field lacks `dir="auto"`.
+- [P3-C close] P3-A close QA minor: a refresh with `?rate=1` reopens the review sheet but loses the half-written note.
+- [P3-C close] P3-A close QA minor: Back with the review sheet open leaves the page instead of closing the sheet.
+- [P3-C close] P3-A close security LOW (3c6b54ad): nothing pins moz_rls's privileges on `users`. Add a test like `tests/integration/member-cards.test.ts:120`: exactly SELECT on id, blocked_at, erased_at; UPDATE on id only; no table-level privileges.
+- [P3-C close] P3-A close security LOW (3c6b54ad): `feedback-inbox.test.ts`: the reply-first race test doesn't run the real `replyToFeedback` (audit and notify); no 42501 cases for deactivated staff or view-as.

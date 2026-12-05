@@ -51,12 +51,17 @@ export function trapTab(event: KeyboardEvent, root: HTMLElement): void {
     return;
   }
   const inside = active instanceof HTMLElement && active !== root && root.contains(active);
+  // Focus on something that isn't a Tab stop (a status line given focus after its button disabled itself, P3-A):
+  // past the last stop, or before the first, the browser would leave the dialog, so wrap like from the end itself.
+  const follows = (a: Node, b: Node) => (a.compareDocumentPosition(b) & 4) !== 0;
+  const atEnd = inside && !items.includes(active) && !items.some((el) => follows(active, el));
+  const atStart = inside && !items.includes(active) && !items.some((el) => follows(el, active));
   if (event.shiftKey) {
-    if (!inside || active === first) {
+    if (!inside || active === first || atStart) {
       event.preventDefault();
       last.focus();
     }
-  } else if (!inside || active === last) {
+  } else if (!inside || active === last || atEnd) {
     event.preventDefault();
     first.focus();
   }

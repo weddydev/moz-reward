@@ -137,6 +137,43 @@ test("[P3-01] [J5] from a receipt, clipboard refused: copy field and link; Esc c
   await expect(sheet).toBeHidden();
 });
 
+for (const [from, to] of [
+  ["1 star", "2 stars"],
+  ["4 stars", "5 stars"],
+] as const) {
+  test(`[P3-01] [J5] keyboard, ${to}: after a send focus stays in the sheet and Tab cycles inside`, async ({
+    page,
+    signInAs,
+  }) => {
+    test.setTimeout(60_000);
+    const { userId } = await signInAs("customer", { profile: true });
+    const shop = await seedShop(page, userId);
+    await page.goto(`/s/${shop.shopCode}`);
+    await hydrated(page);
+    await page.getByTestId("landing-rate").focus();
+    await page.keyboard.press("Enter");
+    const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+    await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+    await sheet.getByRole("radio", { name: from }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(sheet.getByRole("radio", { name: to })).toBeChecked();
+    const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
+    await toShop.focus();
+    await page.keyboard.press("Enter");
+    const status = sheet.getByRole("status");
+    await expect(status).toHaveText(`Sent to ${shop.name}. Thank you.`, { timeout: SERVER_MS });
+    await expect(toShop).toBeDisabled();
+    await expect(status).toBeFocused();
+    const focusInside = () => sheet.evaluate((el) => el.contains(document.activeElement));
+    for (const key of ["Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
+      await page.keyboard.press(key);
+      expect(await focusInside()).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+  });
+}
+
 async function openSheet(page: Page, userId: string) {
   const allowed = await page.request.post("/api/test/review-help", {
     data: { userId },
