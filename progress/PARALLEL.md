@@ -23,7 +23,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P3-11, P3-12, P3
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| P3-A close | A | wip/P3-A-close | 2026-12-05 09:58 | src/features/reviews/ src/features/feedback/ src/features/auth/SignOutButton.tsx feedback feedback_replies |
 | P2-C close | B | wip/P2-C-close | 2026-12-05 06:39 | admin console (reviews/QA/progress) |
 | P3-02b | A | wip/P3-02b | 2026-12-05 15:14 | src/server/integrations/ai/ src/server/services/ai-budget.ts src/server/services/flags.ts src/features/reviews/ admin/content review-help |
 
