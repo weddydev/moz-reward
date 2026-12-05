@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, gte } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mintCustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -109,7 +109,12 @@ describe("[P1-04] data-key rotation and the re-encryption job", () => {
     expect(await keyIdCounts()).toEqual({ [FIELD]: { [OLD_ID]: 5, [NEW_ID]: 1 } });
     for (const c of all) expect((await readAs(c.userId))?.phoneE164).toBe(c.phone);
 
-    const startedAt = new Date(Date.now() - 1000);
+    // The database's clock, which stamps audit_logs.at (KI-323): a host-clock start can sit after the first
+    // batches' audits under load and the count then comes up short.
+    const [clock] = await db().execute<{ t: string }>(
+      sql`SELECT (clock_timestamp() - interval '1 second')::text AS t`,
+    );
+    const startedAt = new Date(clock!.t);
     const first = await reencryptAll({ ring: rotated(), batchSize: 2 });
     expect(first).toEqual({
       current: NEW_ID,
