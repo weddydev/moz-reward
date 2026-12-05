@@ -56,6 +56,7 @@ const joinAddress = (parts: (string | null)[]): string =>
 export async function activateApplication(
   scope: AdminScope,
   raw: ActivationInput & { sessionId: string | undefined; ip: string },
+  now: Date = new Date(),
 ): Promise<ActivationResult> {
   requireRole(scope, ACTIVATORS);
   const { sessionId, ip, ...rest } = raw;
@@ -64,7 +65,7 @@ export async function activateApplication(
   const input = parsed.data;
 
   // Checked before any write; the database repeats the money rules (payments_guard, plans CHECKs).
-  const today = londonDate(new Date());
+  const today = londonDate(now);
   const datesProblem = activationDatesProblem(input.plan, input.startsOn, input.expiresOn, today);
   if (datesProblem) throw field("expiresOn", datesProblem);
   const paidProblem = paidOnProblem(input.payment.paidOn, today);

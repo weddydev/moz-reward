@@ -305,6 +305,23 @@ describe("[P2-15] failed jobs: the owner's request (definer, audit, outbox)", ()
       .where(and(eq(auditLogs.action, "admin.read"), eq(auditLogs.actorId, owner.userId)));
     expect(reads).toEqual([{ entity: "system", meta: { reason: "system" } }]);
   });
+
+  it("[P2-16] Older shows only when an older row exists: exactly one full page has no cursor, one more row has", async () => {
+    const owner = await admin("owner");
+    await db().delete(failedJobs); // this worker's database: the count below must be exact
+    const base = Date.now() - 60 * HOUR;
+    for (let i = 0; i < 50; i++) await deadLetter({ failedAt: new Date(base + i * 1000) });
+    const full = await readSystemPage(owner, undefined);
+    expect(full.failedJobs).toHaveLength(50);
+    expect(full.olderCursor).toBeNull();
+    await deadLetter({ failedAt: new Date(base - 1000) });
+    const more = await readSystemPage(owner, undefined);
+    expect(more.failedJobs).toHaveLength(50);
+    expect(more.olderCursor).not.toBeNull();
+    const older = await readSystemPage(owner, more.olderCursor ?? undefined);
+    expect(older.failedJobs).toHaveLength(1);
+    expect(older.olderCursor).toBeNull();
+  });
 });
 
 describe("[P2-15] failed jobs: the worker's side (M6, L6)", () => {

@@ -276,3 +276,61 @@ describe("[P1-10] realtime hub", () => {
     expect(sub.channels.size).toBe(0);
   });
 });
+
+describe("[P2-16] realtime hub: ready only after SUBSCRIBE is confirmed", () => {
+  /** A subscriber whose SUBSCRIBE answers only when the test says so; until then the channel gets nothing. */
+  class SlowSubscriber extends FakeSubscriber {
+    pending: (() => void)[] = [];
+    failNext = false;
+    override subscribe(channel: string): Promise<unknown> {
+      if (this.failNext) {
+        this.failNext = false;
+        return Promise.reject(new Error("subscribe failed"));
+      }
+      return new Promise((resolve) => {
+        this.pending.push(() => {
+          this.channels.add(channel);
+          resolve(1);
+        });
+      });
+    }
+    confirm(): void {
+      for (const done of this.pending.splice(0)) done();
+    }
+    override deliver(channel: string, event: unknown): void {
+      if (this.channels.has(channel)) super.deliver(channel, event); // Redis drops what no one subscribed to
+    }
+  }
+
+  it("[P2-16] `ready` waits for the SUBSCRIBE; a hint published right after `ready` reaches the stream", async () => {
+    const sub = new SlowSubscriber();
+    const { hub } = makeHub({ subscriber: () => sub });
+    const r = read(openS(hub, userConn("s1")));
+    const second = read(openS(hub, userConn("s2"))); // same channel, same SUBSCRIBE
+    await flush();
+    expect(r.text()).not.toContain("event: ready\n");
+    expect(sub.pending).toHaveLength(1);
+    sub.confirm();
+    await flush();
+    for (const x of [r, second]) expect(x.text()).toContain("event: ready\n");
+    sub.deliver(`t:rt:user:${U1}`, { type: "points_credited", data: { shopId: SHOP } });
+    await flush();
+    for (const x of [r, second]) expect(x.text()).toContain("event: points_credited\n");
+  });
+
+  it("[P2-16] a failed SUBSCRIBE says `degraded` to that stream, and the next stream asks again", async () => {
+    const sub = new SlowSubscriber();
+    sub.failNext = true;
+    const { hub } = makeHub({ subscriber: () => sub });
+    const r = read(openS(hub, userConn("s1")));
+    await flush();
+    expect(r.text()).toContain("event: degraded\n");
+    expect(r.text()).not.toContain("event: ready\n");
+    const next = read(openS(hub, userConn("s2")));
+    await flush();
+    expect(sub.pending).toHaveLength(1);
+    sub.confirm();
+    await flush();
+    expect(next.text()).toContain("event: ready\n");
+  });
+});
