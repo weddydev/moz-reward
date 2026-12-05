@@ -1,8 +1,19 @@
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
+import type { APIRequestContext } from "@playwright/test";
 
 /** P3-03 on the production build: a low private rating reaches the shop's team. */
 test.use({ realtime: true });
 const SERVER_MS = 15_000;
+
+async function seed<T>(
+  request: APIRequestContext,
+  path: string,
+  data: Record<string, unknown>,
+): Promise<T> {
+  const res = await request.post(`/api/test/${path}`, { data, headers: testApiHeaders() });
+  expect(res.status(), path).toBe(200);
+  return (await res.json()) as T;
+}
 
 test("[P3-03] 1 star badges Feedback on the owner's open dashboard; opening the page clears it", async ({
   page,
@@ -12,11 +23,8 @@ test("[P3-03] 1 star badges Feedback on the owner's open dashboard; opening the 
   shoot,
 }) => {
   test.setTimeout(90_000);
-  const post = async (path: string, data: Record<string, unknown>, request = page.request) => {
-    const res = await request.post(`/api/test/${path}`, { data, headers: testApiHeaders() });
-    expect(res.status(), path).toBe(200);
-    return (await res.json()) as { userId: string; shopId: string; shopCode: string };
-  };
+  const post = (path: string, data: Record<string, unknown>, request = page.request) =>
+    seed<{ userId: string; shopId: string; shopCode: string }>(request, path, data);
   const context = await newClientContext(browser, baseURL ?? "");
   try {
     const member = await context.newPage();
@@ -65,6 +73,130 @@ test("[P3-03] 1 star badges Feedback on the owner's open dashboard; opening the 
     await sheet.getByRole("link", { name: "Feedback (1 awaiting you)" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Feedback" })).toBeVisible();
     await expect(page.getByTestId("nav-count")).toHaveCount(0, { timeout: SERVER_MS });
+  } finally {
+    await context.close();
+  }
+});
+
+test("[P3-03] the team filters and pages its feedback, and replies once; a colleague who was slower sees that reply", async ({
+  page,
+  browser,
+  baseURL,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(120_000);
+  const NOTE = "Cold coffee 😕 <script>alert(1)</script>\nالقهوة باردة";
+  const REPLY = "Sorry about that, Aisha. We've fixed the machine.";
+  const context = await newClientContext(browser, baseURL ?? "");
+  try {
+    const { userId } = await seed<{ userId: string }>(context.request, "session", {
+      role: "customer",
+      profile: true,
+    });
+    const { shopId } = await seed<{ shopId: string }>(page.request, "shop", {
+      status: "active",
+      name: "Brew & Bloom Café",
+      memberUserId: userId,
+    });
+    await signInAs("owner", { shopId });
+    await page.goto("/dashboard/feedback");
+    await expect(page.getByText("No ratings yet")).toBeVisible();
+    await expect(page.getByText("No feedback yet")).toBeVisible();
+
+    await seed(page.request, "feedback", { shopId, userId, stars: 5, count: 29 });
+    await seed(page.request, "feedback", { shopId, userId, stars: 1, note: NOTE });
+    await page.reload();
+    // (29 × 5 + 1) / 30 = 4.87
+    await expect(page.getByTestId("feedback-average")).toHaveText("4.9out of 5, from 30 ratings");
+    const rows = page.getByTestId("feedback-row");
+    await expect(rows).toHaveCount(25);
+    await page.getByRole("link", { name: "Show older feedback" }).click();
+    await expect(rows).toHaveCount(5, { timeout: SERVER_MS });
+    await page.getByRole("link", { name: "Back to the newest" }).click();
+    await expect(rows).toHaveCount(25, { timeout: SERVER_MS });
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await shoot(`feedback-inbox-${String(width)}`, { fullPage: false });
+    }
+
+    await page.getByLabel("Rating", { exact: true }).selectOption("2 stars");
+    await expect(page.getByText("No feedback fits these filters.")).toBeVisible({
+      timeout: SERVER_MS,
+    });
+    await page.getByLabel("Rating", { exact: true }).selectOption("1 star");
+    await expect(rows).toHaveCount(1, { timeout: SERVER_MS });
+    await page.getByLabel("Reply", { exact: true }).selectOption("Not replied");
+    await expect(page).toHaveURL(/\?stars=1&replied=no$/, { timeout: SERVER_MS });
+    await rows.getByRole("link").focus();
+    await page.keyboard.press("Enter");
+    const detail = page.getByTestId("feedback-detail");
+    await expect(detail).toContainText("<script>alert(1)</script>", { timeout: SERVER_MS });
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await shoot(`feedback-detail-${String(width)}`);
+    }
+
+    // A colleague opens the same feedback before the owner's reply.
+    await seed(context.request, "session", { role: "staff", shopId });
+    const colleague = await context.newPage();
+    await colleague.goto(page.url());
+    await colleague.getByLabel("Your reply").fill("We'll look into it.");
+
+    await page.getByLabel("Your reply").fill(REPLY);
+    await page.getByRole("button", { name: "Send reply" }).focus();
+    await page.keyboard.press("Enter");
+    const reply = page.getByTestId("feedback-reply");
+    await expect(reply).toContainText(REPLY, { timeout: SERVER_MS });
+    await expect(reply.getByRole("heading", { name: "Reply" })).toBeFocused();
+    await expect(reply.getByRole("button")).toHaveCount(0);
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await shoot(`feedback-replied-${String(width)}`);
+    }
+
+    await colleague.getByRole("button", { name: "Send reply" }).click();
+    await expect(colleague.getByTestId("feedback-reply")).toContainText(REPLY, {
+      timeout: SERVER_MS,
+    });
+    await expect(colleague.getByRole("button", { name: "Send reply" })).toHaveCount(0);
+
+    await page.goto("/dashboard");
+    const latest = page.getByTestId("overview-feedback");
+    await expect(latest.getByRole("listitem")).toHaveCount(3);
+    await shoot("feedback-overview-1440");
+  } finally {
+    await context.close();
+  }
+});
+
+test("[P3-03] a lapsed plan keeps feedback readable and pauses the reply", async ({
+  page,
+  browser,
+  baseURL,
+  signInAs,
+  shoot,
+}) => {
+  const context = await newClientContext(browser, baseURL ?? "");
+  try {
+    const { userId } = await seed<{ userId: string }>(context.request, "session", {
+      role: "customer",
+      profile: true,
+    });
+    const { shopId } = await seed<{ shopId: string }>(page.request, "shop", {
+      status: "active",
+      memberUserId: userId,
+    });
+    await seed(page.request, "shop-plan", { shopId, type: "monthly", expiresInDays: -10 });
+    const feedback = { shopId, userId, stars: 2, note: "Long wait." };
+    const { ids } = await seed<{ ids: string[] }>(page.request, "feedback", feedback);
+    await signInAs("owner", { shopId });
+    await page.goto(`/dashboard/feedback/${ids[0] ?? ""}`);
+    await expect(page.getByTestId("feedback-detail")).toContainText("Long wait.");
+    await expect(page.getByTestId("plan-lock")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send reply" })).toBeDisabled();
+    await page.setViewportSize({ width: 320, height: 900 });
+    await shoot("feedback-locked-320");
   } finally {
     await context.close();
   }

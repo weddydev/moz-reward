@@ -24,6 +24,8 @@ import {
   planBanner,
 } from "@/features/dashboard/overview";
 import { VisitsChart } from "@/features/dashboard/VisitsChart";
+import { FeedbackSummary } from "@/features/feedback/FeedbackList";
+import { INBOX_PATH } from "@/features/feedback/inbox";
 import { RequestsQueue } from "@/features/requests/RequestsQueue";
 import { queueRows } from "@/features/requests/view";
 import { cx } from "@/lib/cx";
@@ -33,6 +35,7 @@ import { readDailyTotals } from "@/server/repos/dashboard";
 import { listProgrammeVersions } from "@/server/repos/loyalty";
 import { listTeamOpenRequests } from "@/server/repos/point-requests";
 import { shopSummary } from "@/server/repos/shops";
+import { listFeedback } from "@/server/services/feedback-inbox";
 import { readPlanView } from "@/server/services/plan-guard";
 import { REQUEST_TTL_MS } from "@/server/services/point-request-jobs";
 import type { LucideIcon } from "lucide-react";
@@ -42,6 +45,7 @@ export const metadata: Metadata = { title: "Overview" };
 
 /** Rows of the live queue shown here; the rest are one tap away on Requests. */
 const OVERVIEW_QUEUE_ROWS = 5;
+const OVERVIEW_FEEDBACK_ROWS = 3;
 
 const KPI_ICONS: Record<KpiKey, LucideIcon> = {
   visits: Footprints,
@@ -62,13 +66,14 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
   const now = new Date();
   const days = londonDays(now);
   const range = { from: days[0]?.start ?? now, to: days.at(-1)?.end ?? now };
-  const [shop, totals, requests, versions, planView] = await Promise.all([
+  const [shop, totals, requests, versions, planView, feedback] = await Promise.all([
     shopSummary(scope),
     readDailyTotals(scope, range),
     listTeamOpenRequests(scope, { requestedAfter: new Date(now.getTime() - REQUEST_TTL_MS) }),
     listProgrammeVersions(scope),
     // P2-10: the owner's banner reads the effective status (dates at `now`) and the plan; staff never get it.
     role === "owner" ? readPlanView(scope, now) : null,
+    listFeedback(scope, { limit: OVERVIEW_FEEDBACK_ROWS }),
   ]);
   const view = overviewView({ days, totals, now });
   const rows = queueRows(requests, { versions, role, now });
@@ -201,12 +206,27 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
             icon={MessageSquareText}
             title="Latest feedback"
             text="What your customers are saying."
-            link={{ href: "/dashboard/feedback", label: "View all feedback" }}
+            link={{ href: INBOX_PATH, label: "View all feedback" }}
           />
-          <Waiting
-            title="No feedback yet"
-            text="Private feedback from your members will show here."
-          />
+          {feedback.rows.length > 0 ? (
+            <ul className="flex flex-col gap-2">
+              {feedback.rows.map((row) => (
+                <li key={row.id}>
+                  <TransitionLink
+                    href={`${INBOX_PATH}/${row.id}`}
+                    className="bg-surface-2 flex flex-col gap-1 rounded-xl px-4 py-3"
+                  >
+                    <FeedbackSummary row={row} />
+                  </TransitionLink>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Waiting
+              title="No feedback yet"
+              text="Private feedback from your members will show here."
+            />
+          )}
         </Card>
       </div>
     </div>

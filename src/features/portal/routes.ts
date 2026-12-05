@@ -236,6 +236,14 @@ export const SHOP_ROUTES: readonly ShopRoute[] = [
   },
   {
     portal: "shop",
+    path: "/dashboard/feedback/[id]",
+    label: "Customer feedback",
+    icon: "MessageSquare",
+    roles: SHOP_ALL,
+    nav: "hidden",
+  },
+  {
+    portal: "shop",
     path: "/dashboard/analytics",
     label: "Analytics",
     icon: "ChartLine",

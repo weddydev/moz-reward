@@ -1,5 +1,6 @@
 import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { newId } from "@/lib/id";
 import { isLowRating } from "@/lib/low-rating";
 import { testOwnerDb as db } from "@/server/db/client";
 import { feedback, notifications, outbox, shopStaff } from "@/server/db/schema";
@@ -61,4 +62,22 @@ export async function runFeedbackJobs(shopId: string): Promise<number> {
       event: { type: "notification", data: {} },
     });
   return jobs.length;
+}
+
+/** `count` pieces of one member's private feedback, a minute apart, the newest now. Their ids, newest first. */
+export async function seedFeedback(
+  membershipId: string,
+  shopId: string,
+  { count, ...row }: { count: number; stars: number; note?: string | undefined },
+): Promise<string[]> {
+  const rows = Array.from({ length: count }, (_, i) => ({
+    ...row,
+    id: newId(),
+    shopId,
+    membershipId,
+    idempotencyKey: newId(),
+    createdAt: new Date(Date.now() - i * 60_000),
+  }));
+  await db().insert(feedback).values(rows);
+  return rows.map((r) => r.id);
 }

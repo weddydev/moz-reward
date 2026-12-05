@@ -1,0 +1,87 @@
+import { Badge } from "@/components/ui/Badge";
+import { Card } from "@/components/ui/Card";
+import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
+import { formatDateTime } from "@/lib/format-date";
+import type { InboxRow } from "@/server/repos/feedback-inbox";
+import { customerLabel, visitText } from "./inbox";
+import { ReplyForm } from "./ReplyForm";
+import { Stars } from "./Stars";
+
+const REPLY_TITLE = "feedback-reply-title";
+const WORDS = "text-body [overflow-wrap:anywhere] whitespace-pre-wrap";
+
+/** One piece of feedback and the shop's reply. Nothing here may reward the customer or lead to it (COMPLIANCE §1). */
+export function FeedbackDetail({
+  shopId,
+  row,
+  planLock,
+  planLink,
+}: {
+  shopId: string;
+  row: InboxRow;
+  /** Why replies are paused, or null. */
+  planLock: string | null;
+  planLink: boolean;
+}): React.JSX.Element {
+  const former = row.customerName === null;
+  return (
+    <>
+      <Card className="flex flex-col gap-4 p-5" data-testid="feedback-detail">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h1 className="text-h1 [overflow-wrap:anywhere]" dir="auto">
+            {customerLabel(row)}
+          </h1>
+          <Stars stars={row.stars} />
+        </div>
+        <p className="text-small text-ink-2">
+          {formatDateTime(row.createdAt)} · {visitText(row)}
+        </p>
+        {row.chips.length > 0 ? (
+          <ul aria-label="What they chose" className="flex flex-wrap gap-2">
+            {row.chips.map((c) => (
+              <li key={c.id}>
+                <Badge>{c.label}</Badge>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {row.note ? (
+          <p dir="auto" className={WORDS}>
+            {row.note}
+          </p>
+        ) : (
+          <p className="text-body text-ink-2">No note.</p>
+        )}
+      </Card>
+      <Card className="flex flex-col gap-3 p-5" data-testid="feedback-reply">
+        <h2 id={REPLY_TITLE} tabIndex={-1} className="text-h2 self-start">
+          Reply
+        </h2>
+        {row.reply ? (
+          <>
+            {row.reply.body ? (
+              <p dir="auto" className={WORDS}>
+                {row.reply.body}
+              </p>
+            ) : (
+              <p className="text-body text-ink-2">This reply was removed with the account.</p>
+            )}
+            <p className="text-small text-ink-2">Sent {formatDateTime(row.reply.at)}</p>
+          </>
+        ) : former || row.customerLeft ? (
+          <p className="text-body text-ink-2">
+            {former ? "This member deleted their account" : "This customer has left"}, so they
+            can&apos;t get a reply.
+          </p>
+        ) : (
+          <>
+            <PlanLockNotice reason={planLock} link={planLink} />
+            <PlanLock reason={planLock}>
+              <ReplyForm shopId={shopId} feedbackId={row.id} titleId={REPLY_TITLE} />
+            </PlanLock>
+          </>
+        )}
+      </Card>
+    </>
+  );
+}

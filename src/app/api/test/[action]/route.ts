@@ -39,7 +39,7 @@ import {
   setShopStatus,
   userPointRequests,
 } from "@/server/testing/factories";
-import { runFeedbackJobs } from "@/server/testing/feedback";
+import { runFeedbackJobs, seedFeedback } from "@/server/testing/feedback";
 import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
 import { makeYesterdayDrop, runOfferBannerJobs, seedOffers } from "@/server/testing/offers";
 import { relayShopRealtime } from "@/server/testing/realtime";
@@ -265,6 +265,15 @@ const expireRedeemCodesInput = z.object({ shopId: z.uuid() }).strict();
 const receiptPdfsInput = z.object({ shopId: z.uuid() }).strict();
 /** P1-12: deliver the realtime hints a shop's actions queued (the worker's publish job; no worker in E2E). */
 const relayRealtimeInput = z.object({ shopId: z.uuid() }).strict();
+const seedFeedbackInput = z
+  .object({
+    shopId: z.uuid(),
+    userId: z.uuid(),
+    stars: z.number().int().min(1).max(5),
+    note: z.string().optional(),
+    count: z.number().int().min(1).max(60).default(1),
+  })
+  .strict();
 /**
  * P1-15: one approved visit for an existing member (the owner approves a real request through the service),
  * left unseen so the member's app celebrates it. Its realtime hints wait in the outbox for `relay-realtime`.
@@ -454,6 +463,14 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = relayRealtimeInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ ran: await runFeedbackJobs(parsed.data.shopId) });
+    }
+    case "feedback": {
+      const parsed = seedFeedbackInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      const { shopId, userId, ...row } = parsed.data;
+      const membership = await currentMembership(shopId, userId);
+      if (!membership) return invalid();
+      return NextResponse.json({ ids: await seedFeedback(membership.id, shopId, row) });
     }
     case "approve-visit": {
       const parsed = approveVisitInput.safeParse(body);

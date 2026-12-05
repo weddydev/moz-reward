@@ -76,7 +76,18 @@ test.describe("[P0-12] portal pages", () => {
     });
     expect(offer.ok()).toBe(true);
     const { offerId } = (await offer.json()) as { offerId: string };
+    // P3-03: one piece of feedback (the heading is its author's first name).
+    const feedback = await request.post("/api/test/feedback", {
+      data: { shopId, userId, stars: 4 },
+      headers: testApiHeaders(),
+    });
+    expect(feedback.ok()).toBe(true);
+    const { ids } = (await feedback.json()) as { ids: string[] };
     await expectPages(page, SHOP_ROUTES, {
+      "/dashboard/feedback/[id]": {
+        url: `/dashboard/feedback/${ids[0] ?? ""}`,
+        heading: "Aisha",
+      },
       // makeCustomerProfile's default name.
       "/dashboard/customers/[id]": {
         url: `/dashboard/customers/${membershipId}`,
@@ -150,14 +161,15 @@ test.describe("[P0-12] portal pages", () => {
     });
   });
 
-  test("COMPLIANCE §1: the Feedback placeholder carries no call to action; Offers never mention reviews", async ({
+  test("COMPLIANCE §1: Feedback has no way to an offer or a reward; Offers never mention reviews", async ({
     page,
     signInAs,
   }) => {
     await signInAs("owner");
     await page.goto("/dashboard/feedback");
+    await expect(page.getByText("No ratings yet")).toBeVisible();
     await expect(page.locator("main a, main button")).toHaveCount(0);
-    await expect(page.locator("main")).not.toContainText(/review|google|star/i);
+    await expect(page.locator("main")).not.toContainText(/offer|reward|gold/i);
     // P3-04 made Offers a real page (its actions are offers.spec's); no offer is tied to a review or a rating.
     // Word-bounded, as the page says "start".
     await page.goto("/dashboard/offers");
