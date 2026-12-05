@@ -188,32 +188,30 @@ test.describe("[P0-09] overlays", () => {
 
   test("[P0-09] motion: transform + opacity only, ≤ 300ms; reduced motion only fades", async ({
     page,
-  }, testInfo) => {
-    // QUARANTINED on pixel7 (12 Nov 2026, PROGRESS + CARRIED C-40; blocks the P0 phase gate): once in CI
-    // 43206412851 (Linux), closing a panel recorded two `transform` transitionstarts. Cause not found in the
-    // 20-minute limit: 80/80 passes on Windows (20 alone, 60 on 4 workers), and nothing in Overlay.tsx,
-    // use-sheet-drag.ts or the overlay CSS restarts an exit transition. A failure now prints the event log.
-    test.fixme(
-      testInfo.project.name === "pixel7",
-      "quarantined: double transform transitionstart on close (C-40)",
-    );
+  }) => {
+    // C-40 / KI-326: one transition is counted by its `transitionrun` (fired once, when the browser creates it),
+    // never by `transitionstart`. Chromium moves a composited transition's start time when the compositor
+    // starts it, so a transition already reported as started drops back to its before phase and starts again:
+    // `transitionend` (elapsed 0) then a second `transitionstart`, with no new `transitionrun` (5 Dec 2026,
+    // pixel7, 3 in 35 local runs; CI 43206412851). A failure prints the panel's events since it opened.
     // Nine open/close rounds, each waiting for real transitions: ~24 s alone on Linux WebKit, where every
     // dialog's first frame is late (measured 12 Nov 2026), and past the default 30 s beside another worker.
     test.setTimeout(90_000);
     type Rec = {
       __started: string[];
       __closing: string[];
-      __log: string[];
+      __log?: string[];
       __ended: boolean;
       __rec?: boolean;
     };
-    /** Records which properties start a transition on an overlay panel from now on (+ every event, for a failure). */
+    /** Records which properties get a new transition on an overlay panel from now on (+ every event, for a failure). */
     const record = (): Promise<void> =>
       page.evaluate(() => {
         const w = window as unknown as Rec;
         w.__started = [];
         w.__closing = [];
-        w.__log = [];
+        // The log runs across rounds, so a failure on a close also shows how that panel opened.
+        w.__log = [...(w.__log ?? []).slice(-24), "-- record"];
         w.__ended = false;
         if (w.__rec) return;
         w.__rec = true;
@@ -229,7 +227,7 @@ test.describe("[P0-09] overlays", () => {
               (a) => (a as CSSTransition).transitionProperty,
             );
             w.__closing.push(...props);
-            w.__log.push(
+            w.__log?.push(
               `closing ${dialog.dataset.kind ?? "?"}: transitions [${props.join(", ")}] ` +
                 `at ${String(Math.round(performance.now()))}ms`,
             );
@@ -253,11 +251,11 @@ test.describe("[P0-09] overlays", () => {
               if (!onPanel(e)) return;
               const t = e as TransitionEvent;
               const dialog = (t.target as Element).closest("dialog");
-              w.__log.push(
+              w.__log?.push(
                 `${type} ${t.propertyName} ${dialog?.dataset.kind ?? "?"}/${dialog?.dataset.state ?? "?"} ` +
                   `at ${String(Math.round(performance.now()))}ms elapsed ${String(t.elapsedTime)}s`,
               );
-              if (type === "transitionstart") w.__started.push(t.propertyName);
+              if (type === "transitionrun") w.__started.push(t.propertyName);
               if (type === "transitionend" || type === "transitioncancel") w.__ended = true;
             },
             true,
@@ -270,17 +268,23 @@ test.describe("[P0-09] overlays", () => {
       page.evaluate(() => (window as unknown as Rec).__closing);
     const events = (): Promise<string> =>
       page.evaluate(
-        () => `panel transition events:\n${(window as unknown as Rec).__log.join("\n")}`,
+        () => `panel transition events:\n${((window as unknown as Rec).__log ?? []).join("\n")}`,
       );
     // Wait for the panel's transition to end, not for a fixed time: Linux WebKit paints the first frame of a
     // just-opened dialog late (measured 12 Nov 2026: `transitionstart` 390–1380 ms after `transitionrun`,
     // CI 43181605309), so a 400 ms wait read the list before the event had fired.
+    // Ended = an end/cancel event came AND no transition is left on the panel (the early `transitionend` of
+    // KI-326 comes while the transition still runs), so nothing of this round leaks into the next one's list.
     const settle = async (): Promise<void> => {
       // 15 s, the end-state limit (KI-10): a cold Linux WebKit load can hold an open's transitionend past 5 s
       // (spec-repeat 47742244049, KI-221). A panel that pops with no transition still fails here, naming the
       // cause, well inside the test's 90 s.
       await page.waitForFunction(
-        () => (window as unknown as { __ended: boolean }).__ended,
+        () =>
+          (window as unknown as { __ended: boolean }).__ended &&
+          [...document.querySelectorAll(".overlay-panel")].every(
+            (p) => p.getAnimations().length === 0,
+          ),
         undefined,
         { timeout: 15_000 },
       );
@@ -320,7 +324,7 @@ test.describe("[P0-09] overlays", () => {
       await record();
       await trigger(page, demo).click();
       await settle();
-      expect(await started(), `${demo} opens with a fade`).toEqual(["opacity"]);
+      expect(await started(), `${demo} opens with a fade; ${await events()}`).toEqual(["opacity"]);
       await record();
       await page.getByRole("button", { name: "Close" }).click();
       await expect(page.locator("dialog")).toHaveCount(0);
