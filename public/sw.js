@@ -1,14 +1,18 @@
 // @ts-check
 /// <reference lib="webworker" />
 /**
- * Moz Rewards service worker (P1-14 skeleton; P5-02 extends this same file and URL, P3-07 adds push).
+ * Moz Rewards service worker (P1-14 skeleton; P5-02 extends this same file and URL; P3-07 push).
  *
- * It does exactly two things (security design check 26 Nov, H1/H2):
+ * It does exactly three things (security design check 26 Nov, H1/H2; P3-07 design MUST 13):
  *  1. The offline member card: it keeps the public offline shell (`/offline`, fetched signed out, so the cached
  *     HTML holds no account data) with the `/_next/static/` files that page names, and the last response of
  *     `GET /api/me/member-qr` (one entry; the card payload: token, member ID, first name).
  *     The manifest and its two icons are kept with the shell (public files a browser asks for offline too).
  *  2. When a page navigation fails because there is no network, it answers with that shell.
+ *  3. Web Push (P3-07): every push shows one notification (a generic one when the message is unreadable), with our
+ *     own fixed icons, `tag` = the notification id (a re-sent push replaces, never doubles). No image or action URL is
+ *     ever taken from a message. A click opens the message's path only when it resolves to this origin
+ *     (`clickTarget`), else the inbox. "signed-out" also ends this browser's push subscription.
  * Nothing else is cached or intercepted: only same-origin GETs are looked at, never a POST (server actions,
  * forms), and an HTTP error or redirect from the network always passes through untouched.
  *
@@ -26,6 +30,9 @@ const RECEIVED = "x-moz-received-at";
 const SHELL_REFRESH_MS = 10 * 60_000;
 const KEEP = new Set([SHELL_CACHE, CARD_CACHE]);
 const MANIFEST_FILES = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+const PUSH_ICON = "/icons/icon-192.png";
+const PUSH_FALLBACK_PATH = "/notifications";
+const PUSH_GENERIC = { title: "Moz Rewards", body: "You have a new notification." };
 
 /** Bumped by "signed-out": a card fetch that began before it never writes the cache (design check H1). */
 let generation = 0;
@@ -56,12 +63,40 @@ sw.addEventListener("message", (/** @type {ExtendableMessageEvent} */ event) => 
   const reply = () => event.ports[0] && event.ports[0].postMessage({ ok: true });
   if (type === "signed-out") {
     generation += 1;
-    event.waitUntil(caches.delete(CARD_CACHE).then(reply, reply));
+    event.waitUntil(
+      Promise.all([caches.delete(CARD_CACHE), endPushSubscription()]).then(reply, reply),
+    );
   } else if (type === "refresh-shell") {
     if (Date.now() - shellFetchedAt > SHELL_REFRESH_MS) {
       event.waitUntil(refreshShell().catch(() => undefined));
     }
   }
+});
+
+sw.addEventListener("push", (/** @type {PushEvent} */ event) => {
+  const msg = readPush(event.data);
+  event.waitUntil(
+    sw.registration.showNotification(msg ? msg.title : PUSH_GENERIC.title, {
+      body: msg ? msg.body : PUSH_GENERIC.body,
+      icon: PUSH_ICON,
+      badge: PUSH_ICON,
+      tag: msg ? msg.id : "moz-generic",
+      data: { path: msg ? msg.path : PUSH_FALLBACK_PATH },
+    }),
+  );
+});
+
+sw.addEventListener("notificationclick", (/** @type {NotificationEvent} */ event) => {
+  event.notification.close();
+  const data = event.notification.data;
+  const target = clickTarget(data && data.path, sw.location.origin);
+  event.waitUntil(
+    (async () => {
+      const windows = await sw.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const w of windows) if (w.url === target) return w.focus();
+      return sw.clients.openWindow(target);
+    })(),
+  );
 });
 
 sw.addEventListener("fetch", (/** @type {FetchEvent} */ event) => {
@@ -217,4 +252,63 @@ function offline() {
     status: 503,
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
+}
+
+/**
+ * The push message `{ v, id, title, body, path }` (src/server/notifications/push-payload.ts), or null when it can't be
+ * read: the caller then shows the generic notification (the browser punishes a push that shows none).
+ */
+function readPush(/** @type {PushMessageData | null} */ data) {
+  try {
+    const m = data ? data.json() : null;
+    if (
+      m &&
+      typeof m.id === "string" &&
+      typeof m.title === "string" &&
+      typeof m.body === "string" &&
+      m.title.length > 0
+    ) {
+      return {
+        id: m.id.slice(0, 64),
+        title: m.title.slice(0, 120),
+        body: m.body.slice(0, 400),
+        path: typeof m.path === "string" ? m.path : PUSH_FALLBACK_PATH,
+      };
+    }
+  } catch {
+    // Not JSON: the generic notification.
+  }
+  return null;
+}
+
+/**
+ * Where a notification click goes: the path when it starts with one "/" (never "//" or "/\\") and resolves to this
+ * origin, else the inbox. Pure (unit-tested with "//evil", "/\\evil", "https://evil", "javascript:").
+ */
+function clickTarget(/** @type {unknown} */ path, /** @type {string} */ origin) {
+  const fallback = new URL(PUSH_FALLBACK_PATH, origin).href;
+  if (
+    typeof path !== "string" ||
+    !path.startsWith("/") ||
+    path.startsWith("//") ||
+    path.startsWith("/\\")
+  ) {
+    return fallback;
+  }
+  try {
+    const url = new URL(path, origin);
+    return url.origin === origin ? url.href : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Sign-out on this browser ends its push subscription too (the server already dropped it with the session). */
+async function endPushSubscription() {
+  try {
+    const sub = await sw.registration.pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+  } catch {
+    // No push support or permission: nothing to end.
+  }
 }

@@ -148,6 +148,8 @@ export async function runPrivateOfferJobs(shopId: string): Promise<number> {
       ageRestricted: offers.ageRestricted,
       membershipId: privateOfferTargets.membershipId,
       segment: sql<OfferSegment | null>`${privateOfferTargets.segment}`,
+      origin: sql<"birthday" | "winback" | null>`(SELECT s.kind FROM suggestions s
+                                                  WHERE s.offer_id = ${offers.id} LIMIT 1)`,
     })
     .from(outbox)
     .innerJoin(offers, sql`${offers.id}::text = ${outbox.payload}->'data'->>'offerId'`)
@@ -173,6 +175,7 @@ export async function runPrivateOfferJobs(shopId: string): Promise<number> {
       offerId: job.offerId,
       shopId,
       ageRestricted: job.ageRestricted,
+      origin: job.origin,
       target,
     };
     const rows = await asWorker((tx) =>

@@ -242,6 +242,20 @@ export const NOTIFICATION_TYPES = {
     marketingCategory: "offers",
     payload: z.object({ shopId: id, offerId: id }).strict(),
   }),
+  /**
+   * P3-07 (P3-10 suggestions, DECISIONS 4 Dec "P3 brief review" (5)): a shop sent this member the birthday or win-back
+   * offer it was suggested; a private offer in all but its category ("rewards", not "offers").
+   */
+  birthday_offer: defineNotificationType({
+    category: "marketing",
+    marketingCategory: "rewards",
+    payload: z.object({ shopId: id, offerId: id }).strict(),
+  }),
+  winback_offer: defineNotificationType({
+    category: "marketing",
+    marketingCategory: "rewards",
+    payload: z.object({ shopId: id, offerId: id }).strict(),
+  }),
   /** P3-06 (PRODUCT §8): a saved offer ends soon. */
   offer_reminder: defineNotificationType({
     category: "marketing",
@@ -292,6 +306,8 @@ export const NOTIFICATION_TYPES = {
 /** The marketing types: `notifyMarketing()` only (a unit test keeps this equal to the categories above). */
 export const MARKETING_TYPES = [
   "private_offer",
+  "birthday_offer",
+  "winback_offer",
   "offer_reminder",
 ] as const satisfies readonly NotificationType[];
 export type MarketingType = (typeof MARKETING_TYPES)[number];

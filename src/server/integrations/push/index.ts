@@ -1,39 +1,158 @@
 import "server-only";
-import { processState, assertFakeAllowed } from "../fake-support";
+import { Agent } from "node:https";
+import { getVapidHeaders, type RequestOptions, sendNotification, WebPushError } from "web-push";
+import { env } from "@/server/env";
+import type { PushSendOutcome } from "@/server/notifications/push-status";
+import { assertFakeAllowed, processState } from "../fake-support";
 
-export type PushSubscriptionTarget = { endpoint: string; keys?: { p256dh: string; auth: string } };
-export type PushPayload = { title: string; body: string; url?: string; tag?: string };
-export type RecordedPush = { subscription: PushSubscriptionTarget; payload: PushPayload };
+/**
+ * Web Push transport (P3-07; security design MUSTs 3–5). The dispatcher (src/server/jobs/push-dispatch.ts)
+ * decides who gets what; this only encrypts and posts one message and reports the push service's answer. It never
+ * throws with the endpoint in hand and never logs it (MUST 5: the endpoint works like a bearer token).
+ *
+ * Every `web-push` option is set explicitly (SECURITY §14; inventory in DECISIONS 6 Dec "P3-07 step B"):
+ * - `timeout` 10 s; `TTL`, `urgency` and `topic` from the caller (TTL per class, topic = hashed notification id);
+ * - `contentEncoding` aes128gcm (RFC 8291);
+ * - VAPID: our own `Authorization` header from `getVapidHeaders` with an explicit 12 h JWT expiry, and
+ *   `vapidDetails: null` so no global `setVapidDetails` can apply; no GCM key;
+ * - a dedicated `https.Agent` and no `proxy`, so no proxy or agent is picked up from the environment;
+ * - redirects are never followed (the library's `https.request` doesn't): a 30x is a failure (push-status.ts).
+ */
+export type PushTarget = { endpoint: string; p256dh: string; auth: string };
+export type PushUrgency = "low" | "normal" | "high";
+export type PushSendOptions = { ttl: number; urgency: PushUrgency; topic: string };
 
-export interface PushProvider {
-  send(subscription: PushSubscriptionTarget, payload: PushPayload): Promise<void>;
+export interface PushTransport {
+  send(target: PushTarget, body: string, options: PushSendOptions): Promise<PushSendOutcome>;
 }
 
-const recorded = processState<RecordedPush[]>("push", () => []);
+export const PUSH_TIMEOUT_MS = 10_000;
+export const VAPID_JWT_TTL_S = 12 * 3_600;
 
-/** Fake push sink (TESTING §9): records payloads so tests can assert on them via `/api/test/push`. */
+type VapidKeys = { subject: string; publicKey: string; privateKey: string };
+type Sender = (
+  subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
+  payload: string,
+  options: RequestOptions,
+) => Promise<{ statusCode: number }>;
+
+const agent = new Agent({ keepAlive: true, maxSockets: 32 });
+
+function header(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value) && typeof value[0] === "string") return value[0];
+  return null;
+}
+
+/** The real transport. `send`, `now` and `keys` are injectable so a unit test can check every option. */
+export function webPushTransport(
+  deps: { send?: Sender; now?: () => Date; keys?: () => VapidKeys } = {},
+): PushTransport {
+  const post: Sender = deps.send ?? sendNotification;
+  const now = deps.now ?? (() => new Date());
+  const keys =
+    deps.keys ??
+    (() => {
+      const e = env();
+      if (!e.VAPID_PRIVATE_KEY || !e.VAPID_PUBLIC_KEY || !e.VAPID_SUBJECT)
+        throw new Error("Web Push is not configured (VAPID keys)");
+      return {
+        subject: e.VAPID_SUBJECT,
+        publicKey: e.VAPID_PUBLIC_KEY,
+        privateKey: e.VAPID_PRIVATE_KEY,
+      };
+    });
+  return {
+    async send(target, body, options) {
+      const k = keys();
+      const expiration = Math.floor(now().getTime() / 1000) + VAPID_JWT_TTL_S;
+      const { Authorization } = getVapidHeaders(
+        new URL(target.endpoint).origin,
+        k.subject,
+        k.publicKey,
+        k.privateKey,
+        "aes128gcm",
+        expiration,
+      );
+      const requestOptions = {
+        headers: { Authorization },
+        vapidDetails: null,
+        TTL: options.ttl,
+        urgency: options.urgency,
+        topic: options.topic,
+        contentEncoding: "aes128gcm",
+        timeout: PUSH_TIMEOUT_MS,
+        agent,
+      } as unknown as RequestOptions;
+      try {
+        const res = await post(
+          { endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } },
+          body,
+          requestOptions,
+        );
+        return { kind: "ok", status: res.statusCode };
+      } catch (err) {
+        // WebPushError carries the endpoint: keep only the status and Retry-After.
+        if (err instanceof WebPushError)
+          return {
+            kind: "status",
+            status: err.statusCode,
+            retryAfter: header((err.headers as Record<string, unknown>)["retry-after"]),
+          };
+        return { kind: "network" };
+      }
+    },
+  };
+}
+
+export type RecordedPush = {
+  subscription: { endpoint: string };
+  payload: unknown;
+  options: PushSendOptions;
+};
+
+type FakeState = {
+  recorded: RecordedPush[];
+  respond: ((target: PushTarget) => PushSendOutcome | Promise<PushSendOutcome>) | null;
+};
+const fake = processState<FakeState>("push", () => ({ recorded: [], respond: null }));
+
+/**
+ * Fake push sink (TESTING §9): records each message (decoded) and answers 201, or what a test scripted, so tests can
+ * assert on payloads via `/api/test/push` and drive every push-service status. local/test only.
+ */
 export const fakePushSink = {
-  list: (): RecordedPush[] => structuredClone(recorded),
+  list: (): RecordedPush[] => structuredClone(fake.recorded),
   reset: (): void => {
-    recorded.length = 0;
+    fake.recorded.length = 0;
+    fake.respond = null;
+  },
+  /** Scripts the push service's answer per target (null: 201 for everyone). */
+  respondWith: (fn: FakeState["respond"]): void => {
+    fake.respond = fn;
   },
 };
 
-const fakeProvider: PushProvider = {
-  async send(subscription, payload) {
-    recorded.push(structuredClone({ subscription, payload }));
+export const fakePushTransport: PushTransport = {
+  async send(target, body, options) {
+    const outcome = fake.respond ? await fake.respond(target) : null;
+    fake.recorded.push(
+      structuredClone({
+        subscription: { endpoint: target.endpoint },
+        payload: JSON.parse(body) as unknown,
+        options,
+      }),
+    );
+    return outcome ?? { kind: "ok", status: 201 };
   },
 };
 
-/** Real Web Push (VAPID) arrives with the notifications task; until then only the fake exists. */
-function resolveProvider(): PushProvider {
-  assertFakeAllowed("Push");
-  return fakeProvider;
-}
-
-export async function sendPush(
-  subscription: PushSubscriptionTarget,
-  payload: PushPayload,
-): Promise<void> {
-  await resolveProvider().send(subscription, payload);
+/** local/test: the fake; everywhere else the real transport (the worker's boot requires the VAPID keys there). */
+export function pushTransport(): PushTransport {
+  const appEnv = env().APP_ENV;
+  if (appEnv === "local" || appEnv === "test") {
+    assertFakeAllowed("Push");
+    return fakePushTransport;
+  }
+  return webPushTransport();
 }

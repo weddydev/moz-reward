@@ -1,0 +1,126 @@
+import { createECDH, randomBytes } from "node:crypto";
+import { Agent } from "node:https";
+import { describe, expect, it } from "vitest";
+import { WebPushError } from "web-push";
+import { generateVapidKeys } from "@/lib/vapid-keys";
+import { PUSH_TIMEOUT_MS, VAPID_JWT_TTL_S, webPushTransport } from "./index";
+
+/**
+ * P3-07 (security design MUST 3): every `web-push` option is set explicitly, and the push service's answer is reduced
+ * to a status (a 30x is a failure; the endpoint never leaves the transport).
+ */
+const vapid = generateVapidKeys();
+const keys = () => ({ subject: "https://moz.test", ...vapid });
+const browser = () => {
+  const ecdh = createECDH("prime256v1");
+  ecdh.generateKeys();
+  return {
+    endpoint: "https://fcm.googleapis.com/fcm/send/abc",
+    p256dh: ecdh.getPublicKey().toString("base64url"),
+    auth: randomBytes(16).toString("base64url"),
+  };
+};
+// The library checks the JWT expiry against the real clock (≤ 24 h ahead), so the test clock is the real one.
+const now = new Date();
+const opts = { ttl: 3_600, urgency: "low" as const, topic: "a".repeat(32) };
+
+describe("[P3-07] web-push options inventory (MUST 3)", () => {
+  it("sets timeout, TTL, urgency, topic, aes128gcm, our own VAPID header (12 h expiry), a dedicated agent, no proxy", async () => {
+    const calls: Array<{ options: Record<string, unknown>; payload: string }> = [];
+    const transport = webPushTransport({
+      keys,
+      now: () => now,
+      send: async (_sub, payload, options) => {
+        calls.push({ options: options as Record<string, unknown>, payload });
+        return { statusCode: 201 };
+      },
+    });
+    expect(await transport.send(browser(), '{"id":"x"}', opts)).toEqual({
+      kind: "ok",
+      status: 201,
+    });
+    const [call] = calls;
+    expect(Object.keys(call?.options ?? {}).sort()).toEqual(
+      [
+        "agent",
+        "contentEncoding",
+        "headers",
+        "timeout",
+        "topic",
+        "TTL",
+        "urgency",
+        "vapidDetails",
+      ].sort(),
+    );
+    expect(call?.options).toMatchObject({
+      TTL: 3_600,
+      urgency: "low",
+      topic: opts.topic,
+      contentEncoding: "aes128gcm",
+      timeout: PUSH_TIMEOUT_MS,
+      vapidDetails: null,
+    });
+    expect(call?.options.agent).toBeInstanceOf(Agent);
+    expect(call?.options).not.toHaveProperty("proxy");
+    // VAPID JWT: audience = the push service's origin, expiry exactly 12 h ahead.
+    const auth = String((call?.options.headers as Record<string, string>).Authorization);
+    const jwt = /^vapid t=([^,]+), k=(.+)$/.exec(auth);
+    expect(jwt?.[2]).toBe(vapid.publicKey);
+    const claims = JSON.parse(
+      Buffer.from(jwt?.[1]?.split(".")[1] ?? "", "base64url").toString(),
+    ) as { aud: string; exp: number; sub: string };
+    expect(claims).toEqual({
+      aud: "https://fcm.googleapis.com",
+      exp: Math.floor(now.getTime() / 1000) + VAPID_JWT_TTL_S,
+      sub: "https://moz.test",
+    });
+  });
+
+  it("the real library accepts the options as they are (no unknown option, encrypts the body)", async () => {
+    const { generateRequestDetails } = await import("web-push");
+    const seen: unknown[] = [];
+    const transport = webPushTransport({
+      keys,
+      now: () => now,
+      send: async (sub, payload, options) => {
+        seen.push(generateRequestDetails(sub, payload, options));
+        return { statusCode: 201 };
+      },
+    });
+    await transport.send(browser(), '{"id":"x"}', opts);
+    expect(seen[0]).toMatchObject({
+      method: "POST",
+      headers: {
+        TTL: 3_600,
+        Urgency: "low",
+        Topic: opts.topic,
+        "Content-Encoding": "aes128gcm",
+      },
+      timeout: PUSH_TIMEOUT_MS,
+    });
+    expect(seen[0]).not.toHaveProperty("proxy");
+  });
+
+  it("a 30x is a status (never followed), a push error keeps only status and Retry-After, a socket error is network", async () => {
+    const failing = (err: Error) =>
+      webPushTransport({
+        keys,
+        now: () => now,
+        send: () => Promise.reject(err),
+      });
+    const b = browser();
+    expect(
+      await failing(
+        new WebPushError("moved", 301, { location: "https://evil.example" }, "", b.endpoint),
+      ).send(b, "{}", opts),
+    ).toEqual({ kind: "status", status: 301, retryAfter: null });
+    const limited = await failing(
+      new WebPushError("slow down", 429, { "retry-after": "30" }, "", b.endpoint),
+    ).send(b, "{}", opts);
+    expect(limited).toEqual({ kind: "status", status: 429, retryAfter: "30" });
+    expect(JSON.stringify(limited)).not.toContain(b.endpoint);
+    expect(await failing(new Error("Socket timeout")).send(b, "{}", opts)).toEqual({
+      kind: "network",
+    });
+  });
+});

@@ -6,7 +6,8 @@
  * - `push_subscriptions`: one browser's subscription. The endpoint is personal data that works like a bearer token
  *   (MUST 5): never logged, never in a job payload (jobs carry ids), never exported (only its host). Tied to the
  *   session that made it (MUST 7): signing out, a revoked or deleted session removes it by the foreign key.
- * - `push_deliveries`: one push of one notification to one subscription, committed before the send (MUST 10).
+ * - `push_deliveries`: one push of one notification to one subscription, committed before the send (MUST 10); each
+ *   attempt claims it with a short lease (`claimed_until`, 0100).
  * - `marketing_push_ledger`: the cross-shop cap's count, one row per (user, notification), however many devices.
  * - `notification_preferences`: the customer's global marketing categories (all on until turned off).
  * - `notification_category_consents`: every category change, append-only, like `marketing_consents` (MUST 15).
@@ -78,6 +79,11 @@ export const pushDeliveries = pgTable(
     attempts: smallint().notNull().default(0),
     createdAt: tz().defaultNow().notNull(),
     sentAt: tz(),
+    /**
+     * P3-07 step B (0100): while a send of this delivery is in flight (a short lease), so a second job for the same
+     * notification can't send it at the same time; cleared when the attempt settles.
+     */
+    claimedUntil: tz(),
   },
   (t) => [
     uniqueIndex("push_deliveries_notification_subscription_uq").on(
@@ -92,6 +98,7 @@ export const pushDeliveries = pgTable(
       sql`${t.status} IN ('pending', 'sent', 'failed', 'gone', 'dropped') AND ${t.attempts} BETWEEN 0 AND 5
           AND (${t.sentAt} IS NULL OR ${t.status} = 'sent')`,
     ),
+    check("push_deliveries_claim", sql`${t.claimedUntil} IS NULL OR ${t.status} = 'pending'`),
   ],
 );
 

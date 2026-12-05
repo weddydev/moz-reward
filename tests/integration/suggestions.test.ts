@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { DEFAULT_TEMPLATES } from "@/lib/suggestions";
@@ -120,7 +120,13 @@ const notices = (userId: string) =>
   db()
     .select()
     .from(notifications)
-    .where(and(eq(notifications.userId, userId), eq(notifications.type, "private_offer")));
+    // P3-07: a suggestion's offer is its own type (birthday_offer / winback_offer, category "rewards").
+    .where(
+      and(
+        eq(notifications.userId, userId),
+        inArray(notifications.type, ["birthday_offer", "winback_offer"]),
+      ),
+    );
 
 /** The owner sends, then the private offer job delivers (as the worker runs it). */
 async function send(

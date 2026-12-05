@@ -101,6 +101,14 @@ const NOTIFICATION_EMAIL = z
   .object({ notificationId: z.uuid(), userId: z.uuid(), createdAt: z.iso.datetime() })
   .strict();
 
+/**
+ * P3-07: push one `notify()` / `notifyMarketing()` call's notifications to the recipients' own devices. Ids and their
+ * shared creation time (the partition key) only: never an endpoint (security design MUST 5).
+ */
+const PUSH = z
+  .object({ notificationIds: z.array(z.uuid()).min(1).max(100), createdAt: z.iso.datetime() })
+  .strict();
+
 /** P1-12: render one receipt's PDF (ids only; the row is read under the producing scope). */
 const RECEIPT_PDF = z.object({ receiptId: z.uuid() }).strict();
 const KIT_PDF = z.object({ kind: z.enum(KIT_KINDS) }).strict();
@@ -125,6 +133,12 @@ export const JOBS = {
      */
     publish: defineJob(PUBLISH, { runAs: "tenant" }),
     "publish-system": defineJob(PUBLISH),
+    /**
+     * P3-07: the push channel (src/server/jobs/push-dispatch.ts). `push` from request scopes (the handler
+     * pushes only what that scope may write), `push-system` from jobs.
+     */
+    push: defineJob(PUSH, { runAs: "tenant" }),
+    "push-system": defineJob(PUSH),
     /** C-58: one in-app notice per current member after a programme save that changes rewards/milestones. */
     /**
      * P2-12: the closure notice to each current member of a shop an admin owner closed, in bounded pages (deduped

@@ -43,7 +43,7 @@ import {
  */
 const SYSTEM = systemScope("notification consent tests");
 const payloadFor = (type: MarketingType, shopId: string) =>
-  type === "private_offer"
+  type !== "offer_reminder"
     ? { shopId, offerId: newId() }
     : { shopId, offerId: newId(), endsAt: new Date(Date.now() + 86_400_000).toISOString() };
 

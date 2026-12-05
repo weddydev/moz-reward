@@ -86,6 +86,9 @@ export async function readDelivery(
         ageRestricted: offers.ageRestricted,
         membershipId: privateOfferTargets.membershipId,
         segment: sql<OfferSegment | null>`${privateOfferTargets.segment}`,
+        // P3-07: a P3-10 suggestion's offer names its kind (the suggestion row points at the offer it sent).
+        origin: sql<"birthday" | "winback" | null>`(SELECT s.kind FROM suggestions s
+                                                    WHERE s.offer_id = ${offers.id} LIMIT 1)`,
       })
       .from(privateOfferTargets)
       .innerJoin(offers, eq(offers.id, privateOfferTargets.offerId))
@@ -100,9 +103,9 @@ export async function readDelivery(
       .limit(1),
   );
   if (!row) return null;
-  const { ageRestricted, membershipId, segment } = row;
+  const { ageRestricted, membershipId, segment, origin } = row;
   const target = membershipId ? { membershipId } : segment ? { segment } : null;
-  return target && { ...input, ageRestricted, target };
+  return target && { ...input, ageRestricted, origin, target };
 }
 
 export type PrivateOfferStatus = "sent" | "accepted" | "skipped";

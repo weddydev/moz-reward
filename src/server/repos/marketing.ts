@@ -75,6 +75,8 @@ export async function transactionalPushRecipients(
 }
 
 export type MarketingRow = {
+  /** Set by the caller (ms precision): the push job names the rows by it (the partition key). */
+  createdAt: Date;
   shopId: string;
   type: string;
   /** The type's global category (class table): off → no inbox row and no push (MUST 9). */
@@ -94,8 +96,9 @@ export async function insertMarketingNotifications(
     scope,
     (q) =>
       q.execute<{ id: string; user_id: string }>(sql`
-        INSERT INTO notifications (id, user_id, shop_id, type, category, payload)
-        SELECT r.id, m.user_id, m.shop_id, ${row.type}, 'marketing', ${JSON.stringify(row.payload)}::jsonb
+        INSERT INTO notifications (id, user_id, shop_id, type, category, payload, created_at)
+        SELECT r.id, m.user_id, m.shop_id, ${row.type}, 'marketing', ${JSON.stringify(row.payload)}::jsonb,
+               ${row.createdAt.toISOString()}::timestamptz
           FROM unnest(${sql.param(recipients.map((r) => r.id))}::uuid[],
                       ${sql.param(recipients.map((r) => r.userId))}::uuid[]) AS r(id, user_id)
           JOIN memberships m ON m.user_id = r.user_id AND m.shop_id = ${row.shopId}::uuid
@@ -131,8 +134,17 @@ export type PrivateOfferDelivery = {
   offerId: string;
   shopId: string;
   ageRestricted: boolean;
+  /**
+   * P3-07: where the offer came from. A P3-10 suggestion's birthday or win-back offer is "rewards" (its own notice
+   * type), any other private offer "offers" (DECISIONS 4 Dec "P3 brief review" (5)).
+   */
+  origin: "birthday" | "winback" | null;
   target: { membershipId: string } | { segment: OfferSegment };
 };
+
+/** The global category a private offer's recipients must have on (its notice type's, class table). */
+export const privateOfferCategory = (origin: PrivateOfferDelivery["origin"]): MarketingCategory =>
+  origin === null ? "offers" : "rewards";
 
 /** One send at a time per shop, so parallel sends can't pass the cap together. */
 export async function lockPrivateOffers(
@@ -191,7 +203,7 @@ export function privateRecipientsSql(
           SELECT m.id, m.user_id FROM memberships m
            WHERE m.shop_id = ${d.shopId}::uuid
              AND (${page.after}::uuid IS NULL OR m.id > ${page.after}::uuid)
-             AND ${memberAcceptsMarketing(d.ageRestricted, "offers")} AND ${target}
+             AND ${memberAcceptsMarketing(d.ageRestricted, privateOfferCategory(d.origin))} AND ${target}
            ORDER BY m.id LIMIT ${page.limit}
         ), sent AS (
           INSERT INTO private_offers (offer_id, membership_id, shop_id, created_at)

@@ -107,6 +107,9 @@ describe("[P1-10] notification types", () => {
     }
     expect(NOTIFICATION_TYPES.private_offer.marketingCategory).toBe("offers");
     expect(NOTIFICATION_TYPES.offer_reminder.marketingCategory).toBe("reminders");
+    // P3-07 step B: birthday and win-back offers are "rewards" (DECISIONS 4 Dec "P3 brief review" (5)).
+    expect(NOTIFICATION_TYPES.birthday_offer.marketingCategory).toBe("rewards");
+    expect(NOTIFICATION_TYPES.winback_offer.marketingCategory).toBe("rewards");
   });
 
   it("[P3-07] an unclassed or misclassed kind is refused when it is defined", () => {

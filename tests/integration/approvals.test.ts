@@ -151,7 +151,14 @@ const hintsFor = async (shopId: string) =>
     await db()
       .select({ payload: outbox.payload })
       .from(outbox)
-      .where(and(eq(outbox.queue, "notifications"), eq(outbox.scopeShopId, shopId)))
+      .where(
+        and(
+          eq(outbox.queue, "notifications"),
+          // Realtime hints only (P3-07 adds the push job to the same queue).
+          inArray(outbox.jobName, ["publish", "publish-system"]),
+          eq(outbox.scopeShopId, shopId),
+        ),
+      )
   ).map(
     (r) =>
       (r.payload as { data: { event: { type: string; data: Record<string, unknown> } } }).data

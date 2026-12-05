@@ -14,11 +14,12 @@ import {
 } from "./types";
 
 /**
- * The notification dispatch interface (P1-10, ARCHITECTURE §7). Two channels in P1: **in-app** (a row plus a
- * realtime `notification` hint) and **email** (budget-list types only; template from P2-11). Nothing is sent
- * inline: the row and every outbox row are written in the caller's transaction, so a rolled-back change leaves
- * no notification, no email and no realtime event; the relay delivers after commit. P3-07 adds push, preferences
- * and the inbox behind this same interface.
+ * The notification dispatch interface (P1-10, ARCHITECTURE §7). Channels: **in-app** (a row plus a realtime
+ * `notification` hint), **email** (budget-list types only; template from P2-11) and, from P3-07, **push** (one
+ * `notifications:push` job per call; consent, mute or the shop's Settings switch, and the recipient's live devices are
+ * checked when it runs: src/server/jobs/push-dispatch.ts). Nothing is sent inline: the row and every outbox
+ * row are written in the caller's transaction, so a rolled-back change leaves no notification, email, push or
+ * realtime event; the relay delivers after commit.
  */
 export type NotifyInput<T extends NotificationType> = {
   type: T;
@@ -83,6 +84,13 @@ export async function notify<T extends NotificationType>(
     rows.map((r) => ({ kind: "user" as const, id: r.userId })),
     { type: "notification", data: only ? { notificationId: only.id } : {} },
   );
+  // P3-07: the push channel, one job per call (ids and their shared creation time; consent is checked when it runs).
+  const push = {
+    notificationIds: rows.map((r) => r.id),
+    createdAt: (input.dedupe?.createdAt ?? now).toISOString(),
+  };
+  if (scope.kind === "system") await writeOutbox(scope, tx, "notifications", "push-system", push);
+  else await writeOutbox(scope, tx, "notifications", "push", push);
   if (def.email !== null) {
     for (const row of rows) {
       const job = {

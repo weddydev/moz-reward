@@ -133,11 +133,15 @@ describe("[P0-17] test-only seeding API", () => {
 
   it("exposes recorded push payloads and lets tests reset the fakes", async () => {
     const route = await import("@/app/api/test/[action]/route");
-    const { sendPush } = await import("@/server/integrations/push");
+    const { fakePushTransport } = await import("@/server/integrations/push");
     const fetchGet = (action: string) => get(route, action);
 
     expect((await call(route, {}, "reset-fakes")).status).toBe(200);
-    await sendPush({ endpoint: "e1" }, { title: "Points credited", body: "+20" });
+    await fakePushTransport.send(
+      { endpoint: "e1", p256dh: "k", auth: "a" },
+      JSON.stringify({ id: "n1", title: "Points credited", body: "+20", path: "/wallet" }),
+      { ttl: 60, urgency: "normal", topic: "t" },
+    );
     const pushes = (await (await fetchGet("push")).json()) as { payload: { title: string } }[];
     expect(pushes.map((p) => p.payload.title)).toEqual(["Points credited"]);
 

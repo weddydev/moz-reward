@@ -3,6 +3,7 @@ import { newId } from "@/lib/id";
 import { planAllows } from "@/lib/plan-state";
 import type { SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
+import { writeOutbox } from "@/server/jobs/outbox";
 import { MAX_TARGETS, publishRealtime } from "@/server/realtime/publish";
 import { insertMarketingNotifications } from "@/server/repos/marketing";
 import { shopPlanGate } from "@/server/repos/plan-states";
@@ -12,7 +13,8 @@ import { type MarketingType, NOTIFICATION_TYPES, type NotificationPayload } from
 /**
  * The marketing consent gate (P3-06; COMPLIANCE §3, PRODUCT §9): the one way a marketing notice is written. In-app
  * only, from jobs only (a shop could otherwise probe one person's consent), and never by email. P3-07: the global
- * category (MUST 9) is part of the insert's consent predicate; push, quiet hours and the cross-shop cap join in step B.
+ * category (MUST 9) is part of the insert's consent predicate. Push (P3-07 step B): one `notifications:push-system` job
+ * per call, which re-checks consent and holds quiet hours and the cross-shop cap when it runs (push-dispatch.ts).
  */
 export async function marketingAllowed(
   scope: SystemScope,
@@ -44,11 +46,14 @@ export async function notifyMarketing<T extends MarketingType>(
     throw new Error(`notifyMarketing: at most ${String(MAX_TARGETS)} recipients per call`);
   const payload = NOTIFICATION_TYPES[input.type].payload.parse(input.payload);
   if (!(await marketingAllowed(scope, tx, input.shopId, now))) return 0;
+  // The real clock, not `now`: the row's partition and the push job's key (`now` may be a test's clock).
+  const createdAt = new Date();
   const sent = await insertMarketingNotifications(
     scope,
     tx,
     [...new Set(userIds)].map((userId) => ({ id: newId(), userId })),
     {
+      createdAt,
       shopId: input.shopId,
       type: input.type,
       // Every marketing type names its category (class table); the guard keeps the type checker honest.
@@ -65,5 +70,9 @@ export async function notifyMarketing<T extends MarketingType>(
     sent.map((r) => ({ kind: "user" as const, id: r.userId })),
     { type: "notification", data: only ? { notificationId: only.id } : {} },
   );
+  await writeOutbox(scope, tx, "notifications", "push-system", {
+    notificationIds: sent.map((r) => r.id),
+    createdAt: createdAt.toISOString(),
+  });
   return sent.length;
 }
