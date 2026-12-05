@@ -1,5 +1,7 @@
 import "server-only";
-import type { ReviewDraft } from "@/server/review-help/prompt";
+
+/** What the customer gave (P3-02): the stars, the labels of the chosen chips and their note. */
+export type ReviewDraft = { stars: number; chips: readonly string[]; note: string };
 
 /** `text` is empty when the provider gave no usable answer; `costMicros` (micro-pounds) is missing when unknown. */
 export type DraftAnswer = { text: string; costMicros?: number | undefined };
