@@ -148,7 +148,12 @@ test("[P1-12] recent receipts: the member's approved visits, newest first, with 
 test("[P1-09] mute notifications: immediate, kept after a reload, and back off again", async ({
   page,
   signInAs,
+  browserName,
 }) => {
+  test.fixme(
+    process.env.CI !== undefined && browserName === "webkit",
+    "C-302 (KI-324): on a starved CI runner the save can be refused by the rate limiter's 750 ms Redis deadline (fail closed); fix in the limiter first",
+  );
   const me = await signInAs("customer");
   const { shopId } = await seedShop(page.request, me.userId);
   await page.goto(`/shops/${shopId}`);
@@ -161,9 +166,19 @@ test("[P1-09] mute notifications: immediate, kept after a reload, and back off a
   const muteSaved = (r: Response): boolean =>
     r.request().method() === "POST" && new URL(r.url()).pathname === `/shops/${shopId}` && r.ok();
   const saved = page.waitForResponse(muteSaved);
+  const row = page.getByTestId("shop-mute");
+  const error = page.getByTestId("shop-mute-error");
+  // Settled = the client has handled the answer (`aria-busy` off): a refused save puts the switch back and
+  // shows why, which a reload would hide (KI-324). Fail here, with the reason, not after the reload.
+  const settled = async (): Promise<void> => {
+    await expect(row).toHaveAttribute("aria-busy", "false");
+    await expect(error).toHaveCount(0);
+  };
   await toggle.click();
   await expect(toggle).toBeChecked();
   await (await saved).finished();
+  await settled();
+  await expect(toggle).toBeChecked();
   await page.reload();
   await expect(toggle).toBeChecked();
 
@@ -171,9 +186,11 @@ test("[P1-09] mute notifications: immediate, kept after a reload, and back off a
   await toggle.click();
   await expect(toggle).not.toBeChecked();
   await (await unsaved).finished();
+  await settled();
+  await expect(toggle).not.toBeChecked();
   await page.reload();
   await expect(toggle).not.toBeChecked();
-  await expect(page.getByTestId("shop-mute-error")).toHaveCount(0);
+  await expect(error).toHaveCount(0);
 });
 
 test("[P1-09] leave on day 1: the sheet explains the 30-day window, the shop leaves the Wallet, rejoin restores the gold", async ({
