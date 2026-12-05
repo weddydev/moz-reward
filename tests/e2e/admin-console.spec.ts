@@ -142,3 +142,16 @@ test.describe("[P2-15] platform cap per award (C-97)", () => {
     await expect(card.getByTestId("award-cap-save")).toHaveCount(0);
   });
 });
+
+test.describe("[P3-02b] review help card (C-205)", () => {
+  test("a moderator sees the switch and the number read-only", async ({ page, signInAs }) => {
+    await signInAs("admin_moderator");
+    await page.goto("/admin/content");
+    const card = page.getByTestId("review-help-card");
+    await expect(card.getByTestId("review-help-state")).toHaveText(/^(on|off)$/);
+    await expect(card.getByTestId("review-help-daily")).toContainText("per customer a day");
+    await expect(card.getByTestId("review-help-read-only")).toBeVisible();
+    await expect(card.getByRole("switch")).toHaveCount(0);
+    await expect(card.getByTestId("review-help-save")).toHaveCount(0);
+  });
+});
