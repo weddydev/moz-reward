@@ -1852,6 +1852,6 @@ Left off: step D UI (plan §4).
 ## 2026-12-05 (10:00 UTC) — lane B — P2-C close: reviews, fix batch part 1, autopilot run end
 - Main red fixed `603667d3` (parseItem P3-02b + system-page spec KI-316), main CI 47495142696 green; feedback-detail unit test KI-317 `d66b0f19`.
 - Code review APPROVE WITH FIXES (code-review done 6e660399), design review pass with fixes; fixes M1–M5, P2-15 M-1, data_requests guard, D4, D5, D6 on `wip/P2-C-close`; findings list `docs/phases/P2-C-close.md`.
-- CI 47502687416 red on db-foundation (job_cursors: no updated_at trigger, not in the grants map) → migration 0094 + map entry `4681c192`; local db-foundation 17/0, `pnpm check` green; CI 47507122660 NOT VERIFIED.
-- Left off: CI 47507122660, rebase onto main, then D3, D2, D1/QA, gate:task, landing, staging smoke (fail2ban ban ~06:38 UTC, KI-132; check lifted first).
+- CI 47502687416 red on db-foundation (job_cursors: no updated_at trigger, not in the grants map) → migration 0094 + map entry `4681c192`, rebased onto main as `65e30157` (KNOWN_ISSUES conflict: kept KI-209 and KI-317); local db-foundation 17/0, `pnpm check` green; CI 47507856602 NOT VERIFIED.
+- Left off: CI 47507856602, then D3, D2, D1/QA, gate:task, landing, staging smoke (fail2ban ban ~06:38 UTC, KI-132; check lifted first).
 

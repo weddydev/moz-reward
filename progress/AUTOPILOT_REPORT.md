@@ -84,7 +84,7 @@ Main CI on the P3-04 merge is still running.
 ## Lane B · Badshah
 Run: 2026-12-04 · started 10:28 UTC · ended 2026-12-05 10:00 UTC (soft stop 10:30, moved by the human for this run)
 ### Summary
-P2-13 (`bf7367f`) and P2-15 (`6e660399`, CI 47487588165) landed. Lane B unblocked main (red from lane A's parseItem + a lane B spec flake; green 47495142696) and ran the P2-C close: reviews done (code APPROVE WITH FIXES, design pass with fixes), first fix batch on `wip/P2-C-close` at `4681c192` (CI 47507122660 running, NOT VERIFIED). Left for the close: D1–D3, QA, gate, landing, staging smoke + Sentry (need you), progress commit.
+P2-13 (`bf7367f`) and P2-15 (`6e660399`, CI 47487588165) landed. Lane B unblocked main (red from lane A's parseItem + a lane B spec flake; green 47495142696) and ran the P2-C close: reviews done (code APPROVE WITH FIXES, design pass with fixes), first fix batch on `wip/P2-C-close` at `65e30157` (CI 47507856602 running, NOT VERIFIED). Left for the close: D1–D3, QA, gate, landing, staging smoke + Sentry (need you), progress commit.
 ### Done
 - P2-13 step G3a — `dcacdc4` (after rebase), CI 47321267764 green before the rebase
 - P2-13 step G3b — `2d9ca06` (after rebase)
@@ -99,7 +99,7 @@ P2-13 (`bf7367f`) and P2-15 (`6e660399`, CI 47487588165) landed. Lane B unblocke
 - P2-15 — merge `6e660399`, CI 47487588165
 - P2-15 landed `6e660399` (CI 47487588165)
 - main-red fix `603667d3` (parseItem P3-02b for lane A + system-page spec KI-316), main green 47495142696
-- P2-C close: claim, reviews (code APPROVE WITH FIXES, design pass with fixes), fix batch part 1 (7 MEDIUMs) + D4/D5/D6; job_cursors trigger + grants `4681c192` (CI 47507122660)
+- P2-C close: claim, reviews (code APPROVE WITH FIXES, design pass with fixes), fix batch part 1 (7 MEDIUMs) + D4/D5/D6; job_cursors trigger + grants `65e30157` (CI 47507856602)
 ### Parked (needs you)
 - none
 ### Decisions to review
