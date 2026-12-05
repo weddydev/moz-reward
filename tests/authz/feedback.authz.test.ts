@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { beforeAll, expect, it, vi } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 import { POST as reviewHelpRoute } from "@/app/api/me/review-help/route";
 import { sendFeedbackAction } from "@/features/reviews/actions";
 import { newId } from "@/lib/id";
@@ -7,16 +7,10 @@ import type { ActionResult } from "@/server/actionTemplate";
 import { currentPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
 import { customerProfiles, featureFlags, feedback, memberships } from "@/server/db/schema";
-import type * as EnvModule from "@/server/env";
 import { env } from "@/server/env";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { makeCustomerProfile, makeMembership, makeUser } from "@/server/testing/factories";
 import { authzMatrix, type Role, world } from "./harness";
-
-vi.mock("@/server/env", async (importOriginal) => {
-  const actual = await importOriginal<typeof EnvModule>();
-  return { ...actual, env: () => ({ ...actual.env(), AI_API_KEY: "fake" }) };
-});
 
 /** P3-01. Any signed-in account sends feedback on its own current membership only. */
 const SIGNED_IN: Role[] = [

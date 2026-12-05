@@ -228,12 +228,13 @@ test.describe("[P3-02b] review help (one flag for the whole run, so in order)", 
     }
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "false");
-    await expect(page.getByText("Review help is off.")).toBeVisible({ timeout: SERVER_MS });
+    // The toast and its live-region copy carry the same words.
+    await expect(page.getByText("Review help is off.").first()).toBeVisible({ timeout: SERVER_MS });
     await page.reload();
     await expect(state).toHaveText("off");
     await expect(toggle).toBeEnabled();
     await toggle.click();
-    await expect(page.getByText("Review help is on.")).toBeVisible({ timeout: SERVER_MS });
+    await expect(page.getByText("Review help is on.").first()).toBeVisible({ timeout: SERVER_MS });
     await page.reload();
     await expect(state).toHaveText("on");
 

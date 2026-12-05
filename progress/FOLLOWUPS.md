@@ -248,3 +248,4 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P2-C close] LOW (P2-15 security review L-6): `readSystemPage` lacks an authzMatrix row in `tests/authz/system.authz.test.ts`.
 - [P2-C close] LOW (P2-15 security review L-7): `deps.inviterName` seam in `src/server/jobs/admin-team-mail.ts`: restrict it to `src/server/testing` via lint or `@internal`.
 - [P2-C close] LOW (P2-15 security review L-8): `seedFailedJobs` in `src/server/testing/admin-team.ts` maps ids by jobName, so duplicate job names collide.
+- [P3-14] From the P3-02b security review (LOW): the outer `filterDraft` on the joined draft can merge "5." of "N out of 5." with a note that starts with 6+ digits into a phone match, leaving "N out of" (cosmetic, same for every rating). Put a line break between N and the note, or skip the outer filter for the built-in writer (`src/server/services/review-help.ts`).

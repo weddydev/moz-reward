@@ -9,6 +9,8 @@ DROP POLICY IF EXISTS content_settings_ai_cap_insert ON content_settings;--> sta
 DROP POLICY IF EXISTS content_settings_ai_cap_update ON content_settings;--> statement-breakpoint
 DROP POLICY IF EXISTS content_settings_ai_cap_delete ON content_settings;--> statement-breakpoint
 -- contract: no code of this release reads the row; old code rolled back reads a missing cap as 0, so it refuses (fails closed).
+-- Under FORCE RLS this matches no row as moz_owner (KI-309); it relies on none existing: the row was only written when the
+-- flag was switched on, which needed a key no environment ever had, and no seed writes it.
 DELETE FROM content_settings WHERE key = 'ai_daily_cap_pence';--> statement-breakpoint
 CREATE POLICY content_settings_review_help_daily_insert ON content_settings AS RESTRICTIVE FOR INSERT TO moz_app
   WITH CHECK (key <> 'review_help_daily_per_user' OR (SELECT app_admin_role()) = 'owner');--> statement-breakpoint
