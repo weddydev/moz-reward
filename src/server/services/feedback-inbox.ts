@@ -4,6 +4,7 @@ import type { ShopReadScope, ShopScope } from "@/server/authz/scope";
 import { AppError } from "@/server/errors";
 import { notify } from "@/server/notifications/notify";
 import { transaction } from "@/server/repos/_base";
+import { lockFeedbackAccount } from "@/server/repos/feedback";
 import {
   type InboxCursor,
   type InboxQuery,
@@ -43,6 +44,9 @@ export async function replyToFeedback(
     const author = await readFeedbackAuthor(scope, feedbackId, tx);
     if (!author) throw new AppError("NOT_FOUND");
     if (!author.canReceiveReply) throw new AppError("CONFLICT", REPLY_MESSAGES.gone);
+    // An erasure under way finishes first (and this is refused), or waits for this reply and empties it.
+    if (!(await lockFeedbackAccount(scope, author.userId, tx)))
+      throw new AppError("CONFLICT", REPLY_MESSAGES.gone);
     if (!(await insertReply(scope, { feedbackId, body }, tx)))
       throw new AppError("CONFLICT", REPLY_MESSAGES.again);
     await audit(tx, {

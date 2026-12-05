@@ -92,7 +92,8 @@ export function EnrolTotp({
       }
       return;
     }
-    // Start a fresh, MFA-verified session. A sign-out clears this phone's offline-queued requests (P1-C close).
+    // Start a fresh, MFA-verified session. A sign-out clears this phone's offline-queued requests and feedback
+    // (P1-C, P3-A closes).
     const out = await authClient.signOut();
     if (!out.error) clearQueue(browserQueueStorage());
     router.push(`/staff/sign-in?enrolled=1&returnTo=${encodeURIComponent(returnTo)}`);

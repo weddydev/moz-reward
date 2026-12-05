@@ -20,7 +20,9 @@ describe("[P3-03] the customer's own feedback", () => {
     const { container } = show();
     expect(screen.getByText(ROW.note ?? "")).toHaveAttribute("dir", "auto");
     expect(screen.getByText(ROW.reply?.body ?? "")).toHaveAttribute("dir", "auto");
-    expect(screen.getByText("Brew & Bloom replied · 4 Dec 2026")).toBeInTheDocument();
+    expect(screen.getByTestId("own-feedback-reply")).toHaveTextContent(
+      /^Brew & Bloom replied · 4 Dec 2026/,
+    );
     expect(container.querySelector("script, img[src]")).toBeNull();
   });
 
@@ -35,6 +37,15 @@ describe("[P3-03] the customer's own feedback", () => {
       return html;
     });
     expect(new Set(views).size).toBe(1);
+  });
+
+  it("[P3-03] the shop's reply is a neutral quote, not the warning notice; its date never breaks (P3-A close)", () => {
+    show();
+    const panel = screen.getByTestId("own-feedback-reply");
+    expect(panel).not.toHaveClass("m-note");
+    expect(panel).toHaveClass("bg-surface-2", "rounded-md");
+    expect(panel.className).not.toMatch(/warning/);
+    expect(screen.getByText("4 Dec 2026")).toHaveClass("whitespace-nowrap");
   });
 
   it("[P3-03] no reply and no note: only the rating and its date", () => {

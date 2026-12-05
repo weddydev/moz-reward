@@ -7,6 +7,7 @@ import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import {
   auditLogs,
   feedback,
+  feedbackReplies,
   fraudFlags,
   ledgerEntries,
   offerClaims,
@@ -587,6 +588,45 @@ describe("[P3-01] private feedback goes after 24 months", () => {
     expect(result.feedback).toBeGreaterThanOrEqual(2);
     for (const id of gone) expect(await exists("feedback", id)).toBe(false);
     for (const id of stays) expect(await exists("feedback", id)).toBe(true);
+  });
+});
+
+describe("[P3-03] a reply goes with its feedback (P3-A close)", () => {
+  it("[P3-03] the feedback rule, as the worker, takes a 25-month-old reply with its feedback; a 23-month one stays", async () => {
+    const { m } = await member();
+    const staff = await makeUser();
+    await makeStaff(m.shopId, staff.id, "owner");
+    const withReply = async (at: ReturnType<typeof past>): Promise<string> => {
+      const id = newId();
+      await db().insert(feedback).values({
+        id,
+        shopId: m.shopId,
+        membershipId: m.id,
+        stars: 2,
+        note: "Slow service.",
+        idempotencyKey: newId(),
+      });
+      await db().execute(sql`UPDATE feedback SET created_at = ${at} WHERE id = ${id}::uuid`);
+      await db().insert(feedbackReplies).values({
+        feedbackId: id,
+        shopId: m.shopId,
+        body: "Sorry, we'll do better.",
+        repliedBy: staff.id,
+      });
+      await db().execute(
+        sql`UPDATE feedback_replies SET created_at = ${at} WHERE feedback_id = ${id}::uuid`,
+      );
+      return id;
+    };
+    const old = await withReply(sql.raw("now() - interval '25 months'"));
+    const young = await withReply(sql.raw("now() - interval '23 months'"));
+    const replies = async (id: string) =>
+      db().$count(feedbackReplies, eq(feedbackReplies.feedbackId, id));
+
+    const result = await runRetention(SCOPE);
+    expect(result.feedback).toBeGreaterThanOrEqual(1);
+    expect([await exists("feedback", old), await replies(old)]).toEqual([false, 0]);
+    expect([await exists("feedback", young), await replies(young)]).toEqual([true, 1]);
   });
 });
 

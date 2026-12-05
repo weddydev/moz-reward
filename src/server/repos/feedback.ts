@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import type { FeedbackChip } from "@/lib/feedback";
-import type { CustomerScope, SystemScope } from "@/server/authz/scope";
+import type { CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { feedback, feedbackReplies, memberships } from "@/server/db/schema";
 import { ownedBy, withScope } from "./_base";
@@ -77,6 +77,27 @@ export async function insertOwnFeedback(
     tx,
   );
   return added?.id ?? null;
+}
+
+/**
+ * Locks the feedback author's account against erasure (KEY SHARE on their users row, definer `lock_feedback_account`,
+ * owned by moz_rls) and says whether it is still open. Called before a note or a reply is written, so erasure either
+ * waits for it and empties it, or ends first and the write is refused.
+ */
+export async function lockFeedbackAccount(
+  scope: CustomerScope | ShopScope,
+  userId: string,
+  tx: Transaction,
+): Promise<boolean> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ open: boolean }>(
+        sql`SELECT public.lock_feedback_account(${userId}::uuid) AS open`,
+      ),
+    tx,
+  );
+  return [...rows][0]?.open === true;
 }
 
 /** One piece of feedback for the worker, if `authorId` wrote it. */

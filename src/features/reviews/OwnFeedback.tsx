@@ -38,9 +38,15 @@ export function OwnFeedback({
               </p>
             ) : null}
             {row.reply ? (
-              <div className="m-note flex-col" data-testid="own-feedback-reply">
+              // A quote, not a notice: `.m-note`'s warning tint would make a kind reply read like an alert (P3-A
+              // close). The gold rule is the reference's quote mark.
+              <div
+                className="bg-surface-2 flex flex-col gap-1 rounded-md px-4 py-3 shadow-[inset_3px_0_0_var(--gold-deep)]"
+                data-testid="own-feedback-reply"
+              >
                 <p className="text-small font-semibold">
-                  {shopName} replied · {formatDate(row.reply.at)}
+                  {shopName} replied ·{" "}
+                  <span className="whitespace-nowrap">{formatDate(row.reply.at)}</span>
                 </p>
                 <p dir="auto" className={WORDS}>
                   {row.reply.body}

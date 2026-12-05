@@ -2,7 +2,8 @@ import type { QueueStorage } from "@/features/shop/request-queue";
 
 /**
  * Private feedback written with no signal (P3-01): kept on this phone with its idempotency key and sent once it is
- * back online. It belongs to the account that wrote it; signing out or another account signing in discards it.
+ * back online. It belongs to the account that wrote it; another account signing in discards it, and a sign-out that
+ * worked clears it (`clearFeedbackQueue`, through `clearQueue` in `SignOutButton` and `EnrolTotp`).
  */
 export type FeedbackInput = {
   shopId: string;
@@ -59,4 +60,9 @@ export function writeFeedbackQueue(
   } catch {
     return false;
   }
+}
+
+/** Empties this phone's saved feedback (sign-out). */
+export function clearFeedbackQueue(storage: QueueStorage | null): void {
+  writeFeedbackQueue(storage, []);
 }
