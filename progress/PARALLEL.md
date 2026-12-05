@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: free
+Landing: P3-A close by talha.syed since 2026-12-05 11:12
 Main: RED by talha.syed — CI 47478725568: feedback-inbox.spec:170 Overview latest feedback 0 items on iphone14, 3/5 alone; fix rides the P3-A close
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot
