@@ -36,9 +36,12 @@ const UNAVAILABLE_NO_PIN = "We can't look up postcodes right now. Try again in a
 export function LocationCard({
   shopId,
   initial,
+  locked = false,
 }: {
   shopId: string;
   initial: LocationView;
+  /** The plan pauses edits (PlanLock disables the fields; the map is not a native control, so it's told). */
+  locked?: boolean;
 }): React.JSX.Element {
   const [form, setForm] = useState({
     addressLine1: initial.addressLine1,
@@ -185,6 +188,7 @@ export function LocationCard({
             clearError("pin");
           }}
           testId="settings-pin-map"
+          disabled={locked}
         />
       ) : (
         <p className="text-body text-ink-2" data-testid="settings-pin-empty">

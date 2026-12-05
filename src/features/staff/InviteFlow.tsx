@@ -224,7 +224,7 @@ function JoinButton({
         {busy ? "Joining…" : label}
       </button>
       {error ? (
-        <p role="alert" className="text-danger text-sm">
+        <p role="alert" className="text-danger text-small">
           {error}
         </p>
       ) : null}
@@ -333,7 +333,7 @@ function AccountForm({
         error={errors["confirm"]}
       />
       {errors["form"] ? (
-        <p id={ids.error} role="alert" className="text-danger text-sm">
+        <p id={ids.error} role="alert" className="text-danger text-small">
           {errors["form"]}
         </p>
       ) : null}

@@ -322,7 +322,7 @@ export function CustomersBoard({
         }}
       >
         <div
-          className="flex flex-col gap-3 transition-opacity"
+          className="duration-quiet flex flex-col gap-3 transition-opacity ease-out"
           style={{ opacity: switching ? 0.6 : 1 }}
           aria-busy={switching || busy}
           data-testid="customers-board"

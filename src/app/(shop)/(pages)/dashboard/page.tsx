@@ -344,7 +344,7 @@ function PlanNotice({ banner }: { banner: PlanBanner }): React.JSX.Element {
       data-testid="plan-banner"
       data-tone={banner.tone}
       className={cx(
-        "flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-3 rounded-md border p-4 sm:flex-row sm:items-center sm:justify-between",
         banner.tone === "danger"
           ? "border-danger bg-warning-tint"
           : "border-warning bg-warning-tint",

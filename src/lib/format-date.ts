@@ -34,6 +34,30 @@ export function formatIsoDay(isoDate: string): string {
   return formatDate(new Date(`${isoDate}T12:00:00Z`));
 }
 
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const isoParts = (isoDate: string): { d: number; m: string; w: string } => {
+  const at = new Date(`${isoDate}T12:00:00Z`);
+  return {
+    d: at.getUTCDate(),
+    m: MONTHS[at.getUTCMonth()] ?? "",
+    w: WEEKDAYS[at.getUTCDay()] ?? "",
+  };
+};
+/** A UK calendar day `YYYY-MM-DD` as `7 Nov` (a chart's axis, P2-16). */
+export function formatIsoDayMonth(isoDate: string): string {
+  const p = isoParts(isoDate);
+  return `${String(p.d)} ${p.m}`;
+}
+/** A UK calendar day `YYYY-MM-DD` as its weekday, `Sat` (the Overview chart's axis, P2-16). */
+export function formatIsoWeekday(isoDate: string): string {
+  return isoParts(isoDate).w;
+}
+/** A UK calendar day `YYYY-MM-DD` as `Sat 7 Nov` (a chart bar's title, P2-16). */
+export function formatIsoWeekdayDay(isoDate: string): string {
+  const p = isoParts(isoDate);
+  return `${p.w} ${String(p.d)} ${p.m}`;
+}
+
 /** `Nov 2026` (UK time): the member card's "since" line (P1-14). */
 export function formatMonthYear(date: Date): string {
   const p = londonParts(date);

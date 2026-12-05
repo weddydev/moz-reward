@@ -307,7 +307,10 @@ function Thumb({
         ? "aspect-video w-full max-w-md rounded-xl"
         : "aspect-[4/3] w-full rounded-xl";
   return (
-    <div className={`bg-surface-2 border-line relative overflow-hidden border ${box}`}>
+    // No border around the monogram coin: inside a 1 px border the 96 px coin would lose its rim and shadow.
+    <div
+      className={`relative overflow-hidden ${url || !monogram ? "bg-surface-2 border-line border" : ""} ${box}`}
+    >
       {url ? (
         // Uploaded photos are already sized variants on the CDN (ARCHITECTURE §8).
         // eslint-disable-next-line @next/next/no-img-element
