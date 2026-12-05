@@ -393,6 +393,34 @@ test.describe("[PD-07] floating dock", () => {
     await expect(overview).toHaveAttribute("aria-current", "page");
     await goldSettlesOn(bar, overview, "x");
   });
+
+  test("[PD-07] a screenshot after a live resize shows the gold on the current item", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    // P2-C close D1: Linux WebKit drew the shot after `setViewportSize` before the dock's ResizeObserver re-placed
+    // the gold, so it sat on the item it would cover at the old width (Market, with Me current). `shoot` waits for
+    // that delivery; the read right after the shot is one evaluate, so nothing re-places the gold in between.
+    test.skip(!isPhone(page), "the dock is the phone navigation");
+    await signInAs("customer");
+    await page.goto("/me");
+    const bar = dock(page);
+    const me = bar.getByRole("link", { name: "Me" });
+    await expect(me).toHaveAttribute("aria-current", "page");
+    await goldSettlesOn(bar, me, "x");
+    const width = page.viewportSize()?.width ?? 390;
+    for (const w of [width === 320 ? 390 : 320, width]) {
+      await page.setViewportSize({ width: w, height: 844 });
+      await shoot(`dock-after-resize-${String(w)}`, { fullPage: false });
+      const off = await bar.evaluate((el) => {
+        const blob = el.querySelector(".m-blob")?.getBoundingClientRect();
+        const item = el.querySelector("[aria-current]")?.getBoundingClientRect();
+        return blob && item ? blob.x + blob.width / 2 - (item.x + item.width / 2) : Number.NaN;
+      });
+      expect(Math.abs(off), `the gold on Me at ${String(w)} px`).toBeLessThanOrEqual(1);
+    }
+  });
 });
 
 test.describe("[PD-07] customer rail", () => {

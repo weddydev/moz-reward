@@ -229,6 +229,39 @@ type Fixtures = {
   >;
 };
 
+/**
+ * How long `shoot` waits for the page to answer a viewport change before shooting anyway (KI-318): the first resize
+ * after a load waited 5.4–7.6 s for a rendering update on Linux WebKit (container probe, iphone14), later ones
+ * ~0.7 s; Chromium answers within a frame. The end-state limit, as other frame-driven waits (KI-10).
+ */
+const RESIZE_SETTLE_MS = 15_000;
+
+/**
+ * After a live `setViewportSize`, Linux WebKit paints a screenshot from the new layout before the next rendering
+ * update runs the page's ResizeObservers (KI-10), so the dock's gold and anything else placed from an observer
+ * still sits where the old width put it (P2-C close D1, KI-318). A ResizeObserver made now is delivered in the
+ * same broadcast as the page's own, after them; one frame later React has committed what they set. Capped: a shot
+ * is evidence to inspect, not a test step, so a starved browser only delays it. The time waited is added to the
+ * test's own budget, so the wait never turns a journey with a few shots into a timeout.
+ */
+async function resizeObserved(page: Page): Promise<void> {
+  await page.evaluate(
+    (cap) =>
+      new Promise<void>((done) => {
+        const timer = setTimeout(done, cap);
+        const ro = new ResizeObserver(() => {
+          ro.disconnect();
+          requestAnimationFrame(() => {
+            clearTimeout(timer);
+            done();
+          });
+        });
+        ro.observe(document.documentElement);
+      }),
+    RESIZE_SETTLE_MS,
+  );
+}
+
 /** Browsers refuse a screenshot over 32,767 px on either side (WebKit, Chromium); see `shoot`. */
 const SCREENSHOT_MAX_PX = 32_767;
 /** Segment height (CSS px) when a page is taller than the limit even at CSS scale. */
@@ -375,7 +408,18 @@ export const test = base.extend<Fixtures & Options>({
   },
 
   shoot: async ({ page }, provide, testInfo) => {
+    // The viewport the page's ResizeObservers have answered: the project's at the start.
+    const sizeOf = (): string => JSON.stringify(page.viewportSize());
+    let settled = sizeOf();
     await provide(async (name, opts = {}) => {
+      const now = sizeOf();
+      if (now !== settled) {
+        const t0 = Date.now();
+        await resizeObserved(page);
+        if (testInfo.timeout > 0) testInfo.setTimeout(testInfo.timeout + (Date.now() - t0));
+        settled = now;
+      }
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       const dir = path.join(".artifacts", "screens", taskIdFrom(testInfo));
       mkdirSync(dir, { recursive: true });
       const file = path.join(dir, `${name}--${testInfo.project.name}.png`);
