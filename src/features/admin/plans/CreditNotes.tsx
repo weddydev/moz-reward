@@ -12,7 +12,7 @@ import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { type Column, Table } from "@/components/ui/Table";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
-import { networkErrorMessage, withNetworkGuard } from "@/features/auth/network";
+import { isNetworkError, networkErrorMessage, thrownErrorMessage } from "@/features/auth/network";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { codePoints, CREDIT_NOTE_REASON, creditReasonProblem } from "@/lib/credit-notes";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
@@ -42,6 +42,18 @@ export type CreditNoteRowView = {
 type Problem = { message: string; on: "amount" | "reason" } | null;
 
 /** The "Credit note" button on an invoice row; opens the issue dialog. */
+/**
+ * A credit note request that got no answer (P2-C close security review S2): offline, it never left, so "try again"
+ * is right; otherwise the server may have issued it, so the admin checks the list before a second one.
+ */
+export const CREDIT_NOTE_UNCONFIRMED =
+  "We couldn't confirm whether the credit note was issued. Check Credit notes on this page before you try again.";
+
+function issueLostMessage(err: unknown): string {
+  if (typeof navigator !== "undefined" && !navigator.onLine) return networkErrorMessage();
+  return isNetworkError(err) ? CREDIT_NOTE_UNCONFIRMED : thrownErrorMessage(err);
+}
+
 export function CreditNoteButton({ invoice }: { invoice: CreditableInvoice }): React.JSX.Element {
   const router = useRouter();
   const [dialog, setDialog] = useState<"form" | "step-up" | null>(null);
@@ -145,8 +157,12 @@ function CreditNoteDialog({
     }
     setBusy(true);
     try {
-      const sent = await withNetworkGuard(() => submit({ amountPence: pence, reason }));
-      const refused: Problem = sent.ok ? sent.value : { message: sent.message, on: "amount" };
+      let refused: Problem;
+      try {
+        refused = await submit({ amountPence: pence, reason });
+      } catch (err) {
+        refused = { message: issueLostMessage(err), on: "amount" };
+      }
       if (refused) {
         setError(refused);
         setTries((n) => n + 1);
@@ -258,6 +274,7 @@ function CreditStepUpDialog({
 
   async function confirm(): Promise<void> {
     setBusy(true);
+    let confirming = false;
     try {
       const res = await stepUpForCreditNoteAction({ invoiceId, code });
       if (!res.ok) {
@@ -268,9 +285,11 @@ function CreditStepUpDialog({
       }
       setCode("");
       setError(undefined);
+      confirming = true;
       await onConfirmed();
-    } catch {
-      setError(networkErrorMessage());
+    } catch (err) {
+      // The code check got no answer: say so. The issue itself got none: it may have committed (S2).
+      setError(confirming ? issueLostMessage(err) : thrownErrorMessage(err));
       setTries((n) => n + 1);
     } finally {
       setBusy(false);

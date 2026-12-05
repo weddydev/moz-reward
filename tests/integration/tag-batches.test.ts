@@ -12,6 +12,7 @@ import { isAppError } from "@/server/errors";
 import { privateStorage, tagSheetKey } from "@/server/integrations/storage";
 import { renderTagBatchJob } from "@/server/jobs/tag-batch-job";
 import { PER_PAGE, sheetCell, CELL, QR_PT } from "@/server/jobs/tag-sheet-pdf";
+import type * as SentryModule from "@/server/observability/sentry";
 import { transaction } from "@/server/repos/_base";
 import { readShopTags, resolveTagShopCode } from "@/server/repos/nfc-tags";
 import { insertBatch } from "@/server/repos/tag-batches";
@@ -29,6 +30,18 @@ import { makeAdmin, makeShop, makeStaff, makeUser } from "@/server/testing/facto
 import { makeNfcTag } from "@/server/testing/kit";
 import { crop, decodeQr, renderPdfPage } from "../support/pdf-render";
 import { ensureBucket } from "../support/storage";
+
+/** The job's "skipped" warning to Sentry (P2-16), recorded instead of sent. */
+const skipped = vi.hoisted(() => ({ calls: [] as unknown[][] }));
+vi.mock("@/server/observability/sentry", async (importOriginal) => {
+  const real = await importOriginal<typeof SentryModule>();
+  return {
+    ...real,
+    captureJobSkipped: (...args: unknown[]) => {
+      skipped.calls.push(args);
+    },
+  };
+});
 
 vi.mock("next/headers", () => ({
   headers: () => Promise.resolve(new Headers()),
@@ -354,15 +367,63 @@ describe("[P2-14] batches: the job, the sheet and marking", () => {
     expect(ms).toBeLessThan(60_000);
   }, 120_000);
 
-  it("a removed admin's job, or one by a moderator, writes nothing", async () => {
+  it("[P2-16] a removed admin's job, or one by a moderator, writes nothing and warns (it stays Generating…)", async () => {
     const support = await admin("support");
     const shop = await makeShop();
     const { batchId } = await createTagBatch(support, { shops: shop.shopCode, tagsPerShop: 1 }, IP);
+    skipped.calls = [];
     expect(await renderTagBatchJob({ batchId }, await admin("moderator"))).toEqual({
       batchId,
       skipped: "not-visible",
     });
     expect(await batchTags(batchId)).toHaveLength(0);
+    expect(skipped.calls).toEqual([
+      [
+        expect.stringContaining("Tag batch skipped"),
+        { queue: "pdf", job: "tag-batch", ids: { batchId } },
+      ],
+    ]);
+  });
+
+  it("[P2-16] the sheet download reads the batch without its lock: a running job doesn't hold it up", async () => {
+    const support = await admin("support");
+    const shop = await makeShop();
+    const { batchId } = await createTagBatch(support, { shops: shop.shopCode, tagsPerShop: 1 }, IP);
+    const principal = await loadPrincipal({
+      userId: support.userId,
+      mfaVerified: true,
+      sessionCreatedAt: new Date(),
+    });
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let locked!: () => void;
+    const isLocked = new Promise<void>((r) => (locked = r));
+    // The job's transaction, holding the batch row.
+    const job = db().transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM nfc_tag_batches WHERE id = ${batchId} FOR UPDATE`);
+      locked();
+      await held;
+    });
+    await isLocked;
+    try {
+      const answer = await runAsPrincipal(principal, () =>
+        Promise.race([
+          downloadTagSheet(
+            new Request(`http://localhost:3100/api/admin/tag-batches/${batchId}/sheet`),
+            batchId,
+          ).then((r) => r.status),
+          new Promise<string>((r) =>
+            setTimeout(() => {
+              r("waited on the lock");
+            }, 3_000),
+          ),
+        ]),
+      );
+      expect(answer).toBe(409);
+    } finally {
+      release();
+      await job;
+    }
   });
 
   it("marks one shop's tags shipped, then the whole batch active; only tags in an expected state move; audited", async () => {

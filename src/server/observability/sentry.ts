@@ -108,6 +108,22 @@ export function captureJobFailure(err: unknown, ctx: { queue: string; job: strin
   });
 }
 
+/**
+ * A job that stopped without doing its work and won't on a retry (P2-16: a tag batch whose creator lost the role
+ * stays "Generating…"): a warning in Sentry, so a person looks. Ids only in the context, never personal data.
+ */
+export function captureJobSkipped(
+  message: string,
+  ctx: { queue: string; job: string; ids: Record<string, string> },
+): void {
+  if (!Sentry.isInitialized()) return;
+  Sentry.withScope((scope) => {
+    scope.setTag("where", `job ${ctx.queue}:${ctx.job}`);
+    scope.setContext("job", ctx.ids);
+    Sentry.captureMessage(message, "warning");
+  });
+}
+
 /** P1-17: a reconciliation run found new issues: a warning in Sentry with the counts per check (ids stay in the table). */
 export function captureIntegrityIssues(counts: Record<string, number>): void {
   if (!Sentry.isInitialized()) return;

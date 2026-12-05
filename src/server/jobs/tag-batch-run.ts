@@ -4,6 +4,7 @@ import type { AdminScope, TenantScope } from "@/server/authz/scope";
 import { env } from "@/server/env";
 import { privateStorage, tagSheetKey } from "@/server/integrations/storage";
 import { log } from "@/server/log";
+import { captureJobSkipped } from "@/server/observability/sentry";
 import { transaction } from "@/server/repos/_base";
 import {
   batchSheetRows,
@@ -21,6 +22,19 @@ export type TagSheetRenderer = (input: TagSheetInput) => Promise<Buffer>;
 export type TagBatchResult =
   | { batchId: string; written: number; tags: number; bytes: number }
   | { batchId: string; skipped: "not-visible" | "ready" };
+
+/**
+ * The batch stays "Generating…" when its creator lost owner/support before the job ran: a retry can't fix that, so
+ * it is a warning in the logs and Sentry for a person to act on (P2-C close code review L1).
+ */
+function notVisible(batchId: string, why: string): void {
+  log().warn({ batchId }, `tag batch skipped: ${why}`);
+  captureJobSkipped("Tag batch skipped: its creator can't produce it", {
+    queue: "pdf",
+    job: "tag-batch",
+    ids: { batchId },
+  });
+}
 
 /**
  * `pdf:tag-batch` (P2-14, docs/phases/P2-14-plan.md §3): makes a batch's tags and its printable sheet. Runs under
@@ -44,7 +58,7 @@ export async function runTagBatch(
   newId: () => string = newTagPublicId,
 ): Promise<TagBatchResult> {
   if (scope.kind !== "admin" || (scope.role !== "owner" && scope.role !== "support")) {
-    log().info({ batchId, scope: scope.kind }, "tag batch skipped: not an admin owner/support");
+    notVisible(batchId, "not an admin owner/support");
     return { batchId, skipped: "not-visible" };
   }
   const admin: AdminScope = scope;
@@ -67,7 +81,7 @@ export async function runTagBatch(
     return { batch, written: tags.length };
   });
   if (!step1) {
-    log().info({ batchId }, "tag batch skipped: not visible to its producer");
+    notVisible(batchId, "not visible to its producer");
     return { batchId, skipped: "not-visible" };
   }
   if (step1.written < 0) return { batchId, skipped: "ready" };

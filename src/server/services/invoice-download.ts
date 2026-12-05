@@ -74,7 +74,9 @@ async function firstRegenRequest(invoiceId: string): Promise<boolean> {
 type Found = { key: string; number: string; ready: boolean } | null;
 
 /**
- * The scoped read, the audit row and (admin, no PDF) the regeneration request, in one transaction.
+ * The scoped read, then (outside any transaction, P2-16) the storage check and, for an admin with no PDF, the
+ * regeneration slot in Redis, then the audit row and the regeneration request in one transaction: a slow storage
+ * or Redis call never holds a database connection or its snapshot open.
  * admin-scope: an audited download of one invoice by id (owner/finance), not a cross-shop listing.
  */
 async function readForDownload(
@@ -82,14 +84,14 @@ async function readForDownload(
   invoiceId: string,
   ip: string,
 ): Promise<Found> {
-  const regen = scope.kind === "admin" ? () => firstRegenRequest(invoiceId) : null;
-  return transaction(scope, async (tx) => {
-    const row = await readInvoice(scope, invoiceId, tx);
-    // RLS lets a shop owner read only their own shop's invoices; the route's shop must match too.
-    if (!row || (scope.kind === "shop" && row.shopId !== scope.shopId)) return null;
-    // Only the key this invoice's file can have: a stored key that differs is never followed.
-    const key = invoicePdfKey(row);
-    const ready = row.pdfKey === key && (await privateStorage.exists(key));
+  const row = await transaction(scope, (tx) => readInvoice(scope, invoiceId, tx));
+  // RLS lets a shop owner read only their own shop's invoices; the route's shop must match too.
+  if (!row || (scope.kind === "shop" && row.shopId !== scope.shopId)) return null;
+  // Only the key this invoice's file can have: a stored key that differs is never followed.
+  const key = invoicePdfKey(row);
+  const ready = row.pdfKey === key && (await privateStorage.exists(key));
+  const regen = !ready && scope.kind === "admin" && (await firstRegenRequest(row.id));
+  await transaction(scope, async (tx) => {
     await audit(tx, {
       actor: scope,
       action: ready ? "invoice.download" : "invoice.download_not_ready",
@@ -98,12 +100,12 @@ async function readForDownload(
       meta: { shopId: row.shopId, number: row.number },
       ip,
     });
-    if (!ready && regen && (await regen())) {
+    if (regen) {
       await writeOutbox(scope, tx, "pdf", "invoice", { invoiceId: row.id });
       log().info({ invoiceId: row.id, shopId: row.shopId }, "invoice pdf regeneration requested");
     }
-    return { key, number: row.number, ready };
   });
+  return { key, number: row.number, ready };
 }
 
 export async function downloadInvoicePdf(

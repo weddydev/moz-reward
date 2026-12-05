@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextField } from "@/components/ui/TextField";
-import { networkErrorMessage } from "@/features/auth/network";
+import { thrownErrorMessage } from "@/features/auth/network";
 import type { ActionResult } from "@/server/actionTemplate";
 
 /*
@@ -67,8 +67,9 @@ export function StepUpDialog({
       setCode("");
       setError(undefined);
       await onConfirmed();
-    } catch {
-      setError(networkErrorMessage());
+    } catch (err) {
+      // verify() or onConfirmed() threw: a lost request says so; a bug is reported, not called a network error.
+      setError(thrownErrorMessage(err));
       setTries((n) => n + 1);
     } finally {
       setBusy(false);
