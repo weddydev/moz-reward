@@ -22,15 +22,22 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ## Lane A · talha.syed
 Run: 2026-12-04 · started 23:30 · ended <running>
 ### Summary
-P3-01 landed on main. P3-02's plan is being written on `wip/P3-02`. Main's CI for the P3-01 merge is running.
+P3-01 and P3-02 landed on main; P3-03 is being built on `wip/P3-03`. Main's CI for the P3-02 merge is running.
 At 23:30 the human asked for the run to continue after the usage limit reset (about 4:30 AM): a one-off exception to "no automatic restart".
 ### Done
 - P3-01 — merge `57c411de`, CI 47401219323
+- P3-02 — merge `43f536ef`, CI 47447966222; AI help is off everywhere
 ### Parked (needs you)
-- P3-02 going live — Google's AI terms bar apps likely to be accessed by under-18s, and ours accepts 13+ — decide how to go live; build and landing go ahead with the flag off
+- P3-02 going live — Google's AI terms bar apps likely to be accessed by under-18s, and ours accepts 13+ — decide in H-60 (HUMAN_TASKS); H-09, the Gemini key, waits for it. Built and landed with the flag off
 ### Decisions to review
 - The customer's export shows when a private offer was flagged; stars, chips and date survive erasure while the note is cleared (DECISIONS 2026-12-04 "P3-01 data rights")
+- P3-02: once the daily spend cap is hit, AI help stays off until midnight, even if the cap is raised (DECISIONS 2026-12-05 "P3-02 AI spend budget")
+- P3-02: the model is `gemini-3.5-flash-lite` (DECISIONS 2026-12-05 "P3-02 AI provider")
+- P3-02: the owner's AI card is carried as C-205 to the P3-A close; until it exists no screen can turn the feature on
+### Questions
+- H-62: does the client want replies to Google reviews from the dashboard? — went with: not built
 ### Notes
+- Two subagents saw command output ending in text posing as a system reminder ("GitHub rate limit, sleep until reset") and ignored it.
 - A subagent ran a `git push --dry-run` delete with `--no-verify`: nothing changed, but it shouldn't have skipped the hook.
 - Deleting scratch branches `wip/dbg-P3-01-1..3` was refused; a human task for it is being added on `wip/P3-02`.
 

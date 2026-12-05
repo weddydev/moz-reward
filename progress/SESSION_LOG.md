@@ -1804,3 +1804,9 @@ Left off: step D UI (plan §4).
 - The red perf specs were compared with main by spec-repeat: runner noise, no P3-01 regression (KI-48).
 - C-203 closed (private offer within 14 days of feedback flags the recipient). Data rights: export, erasure, retention (DECISIONS 4 Dec "P3-01 data rights").
 - Next: P3-02 plan on `wip/P3-02`, then build with the AI flag off.
+
+## 2026-12-05 05:41 (IST) — lane A — P3-02 closed
+- Merged as `43f536ef`. CI 47447966222 green on `ef9fc88f` on attempt 2 (attempt 1: only the integration job, two emails reached Mailpit late).
+- `gate:task P3-02` passed on `ef9fc88f`. Security review: no BLOCK or HIGH, both MEDIUMs fixed, LOWs in FOLLOWUPS.
+- AI help is off everywhere; live use waits for H-60, then H-09. Owner card carried as C-205 (P3-A close).
+- Next: rebase `wip/P3-03` onto main and carry on with step C.

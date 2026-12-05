@@ -10,12 +10,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-05 01:17 IST, talha.syed (P3-01 landed, autopilot)
-- **Now:** **P3-01 closed 5 Dec** (merge `57c411de`, CI 47401219323 green on `c108b606`; C-203 closed). P3-02 (AI review help): plan being written on `wip/P3-02` (worktree `../moz-P3-02`, stacked on P3-01's `c108b606`, which is on main now).
-- **Next:** P3-02: finish the plan, build with the AI flag off, gate, land. Live use waits for a human decision on Google's under-18 terms (`progress/AUTOPILOT_REPORT.md`, lane A, Parked).
-- **Half-done:** the P3-02 plan (docs only).
-- **Not yet tested:** main's CI and the staging deploy for the P3-01 merge, NOT VERIFIED.
-- **Watch:** migrations 0081 and 0082 are on main now: lane B's `wip/P2-15` also has an 0081, so it runs `pnpm parallel:migrations` after its rebase. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. Worktree `../moz-main` has old staged progress edits (not touched); `../moz-P3-B-close` can be removed. `wip/P3-01` can go once main's CI is green.
+- **Last updated:** 2026-12-05 05:41 IST, talha.syed (P3-02 landed, autopilot)
+- **Now:** **P3-02 closed 5 Dec** (merge `43f536ef`, CI 47447966222 green on `ef9fc88f`; AI help is off everywhere). P3-03 (feedback inbox, replies, low-rating alert) in progress on `wip/P3-03`, pushed HEAD `9534e92f`: steps A and B done, step C being built.
+- **Next:** P3-03: rebase `wip/P3-03` onto main (it is stacked on P3-02, which is on main now), then steps C to F (`docs/phases/P3-03-plan.md` on the branch).
+- **Half-done:** P3-03 step C (low-rating alert and the Feedback badge).
+- **Not yet tested:** main's CI and the staging deploy for the P3-02 merge, NOT VERIFIED; the live AI provider (waits for H-60, then H-09).
+- **Watch:** migrations 0081 to 0083 are on main now: lane B's `wip/P2-15` also has an 0081, so it runs `pnpm parallel:migrations` after its rebase. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. Worktree `../moz-main` has old staged progress edits (not touched); `../moz-P3-B-close` can be removed. `wip/P3-01` can go once main's CI is green.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-04 17:05 UTC, Syedbadeshah76 (autopilot run; P2-15 plan revised, step B started)
