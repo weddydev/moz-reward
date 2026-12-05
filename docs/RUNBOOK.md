@@ -255,6 +255,9 @@ release runs the same check. **Before a demo**, reset by hand: `sudo systemctl s
 then `sudo journalctl -u moz-seed-reset -n 20` ends with `seed-reset staging: done`. Failure → the journal names the step;
 a failed check means a password-only sign-in path exists: stop the demo prep and fix it first.
 **Worked when:** each account signs in and lands in its own portal. The presenter's step-by-step demo script is `docs/DEMO_GUIDE.md`.
+**Seed changes reach staging only through a reset:** a plain `pnpm db:seed` (every release) inserts the demo shops with
+`onConflictDoNothing`, so shops that already exist keep their old rows (e.g. Brew & Bloom without the photos a later
+seed added). After a release that changes the demo data, run the reset above before the next demo.
 
 ## 17. Shop-code lookups (`/s/<code>`)
 **Our limit is the real control (P1-02, C-15):** 60 lookups per minute per client IP (the address Caddy saw, never a

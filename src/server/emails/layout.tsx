@@ -194,8 +194,9 @@ export function Facts(props: { rows: readonly (readonly [string, string])[] }): 
         <Text
           key={label}
           style={{
-            fontSize: 15,
-            lineHeight: "22px",
+            // The body size (16 px, as Para): 15 px was off the type scale (P2-B close design review).
+            fontSize: 16,
+            lineHeight: "24px",
             margin: "0 0 4px",
             color: EMAIL_COLOURS.text,
             backgroundColor: EMAIL_COLOURS.card,
