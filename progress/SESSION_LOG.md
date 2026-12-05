@@ -1848,3 +1848,10 @@ Left off: step D UI (plan §4).
 - `gate:task P3-01` PASS on `86249fd5`: unit 3491/0, int 5173/0, db:release-check, build, check:bundle, SAST, E2E P3-01 15/0. Screenshots `review-google-steps-*` 320/390/1440 inspected.
 - `wip/process-guard` rebased onto main `7c9f919d` → `57903a98` (KNOWN_ISSUES: kept KI-314–316 and KI-209). CI 47503417318 / 47503627157 running.
 - H-63/H-64 dropped (human: nothing paid): review help → built-in draft writer, P3-02b brief rewritten, DECISIONS "H-63/H-64".
+
+## 2026-12-05 (10:00 UTC) — lane B — P2-C close: reviews, fix batch part 1, autopilot run end
+- Main red fixed `603667d3` (parseItem P3-02b + system-page spec KI-316), main CI 47495142696 green; feedback-detail unit test KI-317 `d66b0f19`.
+- Code review APPROVE WITH FIXES (code-review done 6e660399), design review pass with fixes; fixes M1–M5, P2-15 M-1, data_requests guard, D4, D5, D6 on `wip/P2-C-close`; findings list `docs/phases/P2-C-close.md`.
+- CI 47502687416 red on db-foundation (job_cursors: no updated_at trigger, not in the grants map) → migration 0094 + map entry `4681c192`; local db-foundation 17/0, `pnpm check` green; CI 47507122660 NOT VERIFIED.
+- Left off: CI 47507122660, rebase onto main, then D3, D2, D1/QA, gate:task, landing, staging smoke (fail2ban ban ~06:38 UTC, KI-132; check lifted first).
+

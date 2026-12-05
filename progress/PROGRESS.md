@@ -18,12 +18,14 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. `wip/P3-01`, `wip/P3-02`, `wip/P3-03` can go (H-61 pattern).
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-05 06:40 UTC, Syedbadeshah76 (autopilot run; P2-15 landed)
-- **Now:** **P2-15 closed 5 Dec**, merged as **`6e660399`** (CI 47487588165 green on `72541eb1`): admin team (invites, roles, last-owner lock, 2FA reset), audit log viewer + CSV export, System page (failed jobs, worker health, integrity), award cap C-97, Overview. C-97 and C-123 closed. Security review MEDIUM M-1 (erasure leaves `admin_invites` addresses) queued in FOLLOWUPS for the P2-C close batch; LOWs L-1..L-8 in FOLLOWUPS.
-- **Next:** **P2-C close** (`pnpm parallel next`; not started): claim, `wip/P2-C-close`, reviews of P2-C commits by task ID, the MEDIUM batch (M-1 + P2-13's `data_requests_guard`), staging smoke in a freeze, QA.
-- **Half-done:** nothing.
-- **Not yet tested:** main CI on the merge `6e660399`, NOT VERIFIED; staging deploy of migrations 0086–0089 not checked.
-- **Leftover:** remote branches `origin/wip/P2-13-f2` and scratch `origin/wip/dbg-P2-13-1` — human task **H-80** (unchanged); `origin/wip/P2-13` and `origin/wip/P2-15` can be deleted after main CI is green.
+- **Last updated:** 2026-12-05 10:00 UTC, Syedbadeshah76 (autopilot run end; P2-C close in progress)
+- **Now:** **P2-C close in progress** on `wip/P2-C-close`, pushed HEAD **`4681c192`**; claim 5f2ca1d3. Done: completeness (8 met CARRIED_LATER rows C-57, C-90, C-103, C-104, C-115, C-116, C-134, C-135 to remove in the close's progress commit); main-red fixed (`603667d3`: parseItem P3-02b, system-page spec KI-316; main CI 47495142696 green); code review APPROVE WITH FIXES (code-review done 6e660399) + design review pass with fixes; fix batch: 7 server/data MEDIUMs + D4, D5, D6 done, plus job_cursors' updated_at trigger + reviewed grants (migration 0094, the red db-foundation cause of CI 47502687416). Findings list: `docs/phases/P2-C-close.md`.
+- **Next:** (1) branch CI 47507122660 on `4681c192`: green, or fix what it names; (2) rebase onto main (1+ lane A code commits behind); (3) D3 bottom sheets, D2 phone card lists, D1 iPhone overlay check (QA); (4) QA (qa-engineer) on P2-C screens incl. QR & NFC (no screenshots yet) and Audit/System/admin-invite on WebKit/iPhone; (5) `gate:task`, land the fix batch via the slot; (6) staging: deploy of P2-15+ on main, smoke inside `pnpm parallel staging freeze` (smoke script to rewrite), Sentry; (7) close progress commit (FOLLOWUPS LOWs from P2-C-close.md, CARRIED_LATER cleanup, HUMAN_TASKS review, PHASES tick), docker tidy.
+- **Half-done:** D1, D2, D3 open; QA, gate, landing, staging smoke and the close's progress commit not started.
+- **Not yet tested:** CI 47507122660 on `4681c192` (running at handoff), NOT VERIFIED; D6 E2E wording; D4/D6 screenshots at 320. Local: db-foundation integration 17/0 and `pnpm check` on the 0094 fix.
+- **Watch:** this laptop's IP was banned by staging fail2ban ~06:38 UTC after an agent guessed SSH user names (KI-132; lane B user is badeshah@): check it has lifted before any SSH. Lane B fixed lane A's red-main cause parseItem (DECISIONS 5 Dec) and lane A's unit test feedback-detail (KI-317, `d66b0f19`): lane A to review.
+- **Leftover:** remote branches `origin/wip/P2-13-f2` and scratch `origin/wip/dbg-P2-13-1`: human task **H-80** (unchanged); `origin/wip/P2-13` and `origin/wip/P2-15` can be deleted (both landed).
+
 ## Status
 - **Phase:** **P2 in progress.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-B · Onboarding and billing closed 3 Dec** (lane A); P2-C in progress (lane B). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.

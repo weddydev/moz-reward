@@ -82,9 +82,9 @@ Main CI on the P3-04 merge is still running.
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-04 · started 10:28 UTC · ended <running>
+Run: 2026-12-04 · started 10:28 UTC · ended 2026-12-05 10:00 UTC (soft stop 10:30, moved by the human for this run)
 ### Summary
-P2-13 landed on main as `bf7367f` (CI 47373061898). P2-15 (admin team, audit log, System page, Overview, award cap C-97) landed on main as `6e660399` (CI 47487588165 green on `72541eb1`); main CI on the merge NOT VERIFIED at the time of writing. Security review: 0 BLOCK/HIGH; MEDIUM M-1 queued for the P2-C close batch. Next in lane B: the P2-C close.
+P2-13 (`bf7367f`) and P2-15 (`6e660399`, CI 47487588165) landed. Lane B unblocked main (red from lane A's parseItem + a lane B spec flake; green 47495142696) and ran the P2-C close: reviews done (code APPROVE WITH FIXES, design pass with fixes), first fix batch on `wip/P2-C-close` at `4681c192` (CI 47507122660 running, NOT VERIFIED). Left for the close: D1–D3, QA, gate, landing, staging smoke + Sentry (need you), progress commit.
 ### Done
 - P2-13 step G3a — `dcacdc4` (after rebase), CI 47321267764 green before the rebase
 - P2-13 step G3b — `2d9ca06` (after rebase)
@@ -97,6 +97,9 @@ P2-13 landed on main as `bf7367f` (CI 47373061898). P2-15 (admin team, audit log
 - P2-15 step D — `2e5d29ef` on `wip/P2-15` (System page: failed jobs, worker health, integrity)
 - P2-15 step E — `1383360f` on `wip/P2-15` (award cap C-97 and Overview)
 - P2-15 — merge `6e660399`, CI 47487588165
+- P2-15 landed `6e660399` (CI 47487588165)
+- main-red fix `603667d3` (parseItem P3-02b for lane A + system-page spec KI-316), main green 47495142696
+- P2-C close: claim, reviews (code APPROVE WITH FIXES, design pass with fixes), fix batch part 1 (7 MEDIUMs) + D4/D5/D6; job_cursors trigger + grants `4681c192` (CI 47507122660)
 ### Parked (needs you)
 - none
 ### Decisions to review
@@ -110,12 +113,17 @@ P2-13 landed on main as `bf7367f` (CI 47373061898). P2-15 (admin team, audit log
 - P2-15 E: the award cap's wall is a trigger (not a CHECK, old rows stay readable); cap changes audited as security, step-up first — DECISIONS 2026-12-05 "P2-15 step E: award cap (C-97) and Overview choices"
 - `ai_help.cap_set` catalogue label/category chosen by merge-steward (security, not sensitive) — lane B may revise (`fdf5ae02`)
 - E2E: last-owner refusal proven in integration, not E2E (DECISIONS "P2-15 E2E")
+- Lane B fixed lane A's parseItem (P3-02b) and feedback-detail unit test (KI-317) to unblock pushes — lane A please review
+- P2-C fix batch committed one commit per finding (deadline) instead of one commit (DECISIONS 5 Dec)
 - `feedback.replied` catalogue: label "Feedback replied to", category membership, not sensitive (merge-steward)
 ### Questions
 - Delete leftover branches wip/P2-13-f2 and wip/dbg-P2-13-1? Approved 4 Dec; human task H-80.
+- Staging smoke + Sentry for P2-C need you: demo admin sign-in on staging (credentials only in your terminal) and Sentry dashboard.
 ### Awaiting sign-off
 - none
 ### Notes
 - Run paused 23:00–00:45 UTC by the 5-hour usage limit; resumed by the human.
 - Soft stop moved to 10:30 for this run only (human, 5 Dec).
 - Run paused again 05:15–05:54 UTC by the 5-hour usage limit.
+- **Incident:** an agent guessed SSH user names on the staging VPS and got this laptop banned by fail2ban (~06:38 UTC). Agents are now told never to; check the ban has lifted (KI-132).
+- Not yet: staging deploy of P2-15+ (migrations 0086–0089) and the P2-C smoke. Next: the rest of the P2-C close (PROGRESS lane B).
