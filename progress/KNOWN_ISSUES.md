@@ -133,12 +133,13 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 - **Cancelled during `e2e:confirm-flakes`** (7 Dec, CI 47710125950, `wip/P3-12`, shard 3/4): the heaviest every-page shard ran its tests in 41.9 min (256 tests, 2 flaky retries; 40.3 min / job 43 min on the push before, 47705330928), so the 5× re-run of a 120 s journey had ~3 min left. Every-page shards on recent runs: 22–42 min, the heaviest ~42 on main too (47648499856): not a task's doing. The flakes passed spec-repeat ×10 → `gh run rerun <id> --failed`. Lasting fix (lock-required `.github/workflows/ci.yml`): a 5th shard or a longer limit.
 **KI-11 · WebKit: first mouse event after `scrollIntoViewIfNeeded` scrolls the page back (~39 px); the press lands on the wrong element**
 - Fix: re-measure the target's box until the pointer is really over it, then press (slider drag, PD-06).
+- And check the point is inside the viewport first (C-105, 5 Dec, P2-16): the test scrolled the slider's *tile* into view, not the input, and a press point outside the viewport has nothing under it (`elementFromPoint` null), so "pointer over the input" never held (4/10 on Linux WebKit, spec-repeat 47560999345; the most likely cause, as a pass doesn't log which branch ran). `pointerOverSlider` now scrolls the input itself into view when the point is outside and names what is under the point on a failure: 10/10 (47563000578), quarantine lifted (T-12).
 
 **KI-12 · WebKit (headless) shows the back face of a 3D-flipped element / renders no 3D**
 - Cause: headless WebKit flattens 3D; `backface-visibility` alone isn't enough.
 - Fix: hide the face turned away with `visibility` driven by state at the 90° point (member card, PD-06). Real Safari evidence = H-13.
 
-**KI-13 · WebKit-only flake that survives two fix attempts** — quarantine per TESTING §7 (`test.fixme("C-xx")` + CARRIED row targeting the phase gate / owner task), carry on. Open: **C-78** WebKit slider track press (CI only, → PD-11); **C-105** WebKit slider drag "pointer over the input" (CI only, → P1-18, T-12).
+**KI-13 · WebKit-only flake that survives two fix attempts** — quarantine per TESTING §7 (`test.fixme("C-xx")` + CARRIED row targeting the phase gate / owner task), carry on. Open: **C-78** WebKit slider track press (CI only, → PD-11). (C-105 slider drag: fixed 5 Dec, KI-11.)
 
 **KI-43 · "Cannot take screenshot larger than 32767 pixels on any dimension" (WebKit, `shoot`)** — 23 Nov, CI 45155151040.
 - Cause: `/dev/ui` at 320 px grew past 32,767 **CSS** px (OfferCard added in PD-08), so the CSS-scale fallback for phones no longer fits.
