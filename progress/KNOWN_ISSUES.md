@@ -37,6 +37,7 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 - 5 Dec (P3-A close, lane A): perf job of CI 47481323853 (`wip/P3-A-close` 1dc7cdbe, no landing or gate change) red, 70–78 ms page script on `/s/<code>?src=qr` (`<= 65`/`<= 68`), pixel7 + desktop1440; main's last four perf jobs green. Same slow-runner pattern; judged on the next push's fresh runner.
 - 5 Dec (P2-C close, lane B): perf job of CI 47492734884 (`wip/P2-C-close` ffb2c1ae, a scripts/ + spec-only change) red, desktop1440 108 ms then 75–85 ms ×5 in confirm-flakes, gauge pixel7 54.6 fps / p95 33.3 (slow runner); the failed job re-run on a fresh runner (attempt 2) was green.
 - 5 Dec (P3-02b, lane A): perf job of CI 47510711257 (`wip/P3-02b` 2b2da395, no landing change) red, desktop1440 74.6 then 86.7 ms page script on `/s/<code>?src=qr` (`<= 68`); judged on the next push's fresh runner.
+- 5 Dec (P2-C close flakes, lane B): perf job of CI 47549773050 (`wip/P2-C-close-flake` 7bde6e61, spec-only + aria-busy change) red, desktop1440 85.5 ms (`<= 68`); re-run on a fresh runner green.
 
 **KI-01 · `page.goto` hangs 30–60 s in the Linux container (Mac), in bursts every 1.5–2.5 min; passes alone and on CI** — C-76, fixed 23 Nov.
 - Cause: Docker Desktop hangs every new connect to `host.docker.internal` for ~68 s after ~3,100 connects in ~30 s (browsers open fresh connections per test context).

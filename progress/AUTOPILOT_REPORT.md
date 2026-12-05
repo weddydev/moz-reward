@@ -48,7 +48,7 @@ Next in the lane: P3-07 (notifications).
 ## Lane B · Badshah
 Run: 2026-12-05 · started 10:54 UTC · (running)
 ### Summary
-P2-C close fix batch landed on main (merge `81b5f550`, CI 47541284120 green on `cca50010`): D1–D3, QA HIGH + 4 MEDIUMs, five CI flakes root-caused (KI-319..323), security review of the fix range APPROVE. Left for the close: main CI on the merge, staging deploy + smoke (frozen), the confirmed flake [P1-09] mute notifications, Sentry (H-81), PHASES tick.
+P2-C close fix batch landed on main (merge `81b5f550`, CI 47541284120 green on `cca50010`): D1–D3, QA HIGH + 4 MEDIUMs, five CI flakes root-caused (KI-319..323), security review of the fix range APPROVE. Then main CI green, staging smoke passed, close flakes landed (merge `eda3953a`: KI-324 quarantined + C-302, KI-325 fixed). Left for the close: Sentry (H-81, human), then the PHASES tick.
 ### Done
 - D3 admin dialogs → `ResponsiveDialog` — `20221ab1`; D2 phone card lists — `3597cb7b`; test IDs `4e9602e0`, gallery `d074e3fa`
 - D1 gem/dock after a live resize (KI-318) — `845f55db`; phone E2E after D2/D3 — `1e286fd8`
@@ -56,6 +56,8 @@ P2-C close fix batch landed on main (merge `81b5f550`, CI 47541284120 green on `
 - QA fix batch (Q1 HIGH offline admin actions, Q2–Q5) — `c83e8150`; security review of the fix range APPROVE — `9acd2903`
 - CI flakes KI-319/320 — `962c9a85`; WebKit KI-321/322 — `58ff5aae`; key-rotation KI-323 — `c77eba44`; migrations renumbered — `cca50010`
 - Landed: merge `81b5f550` (CI 47541284120 green on `cca50010`)
+- Staging smoke passed on `604dd7c6` inside a freeze (main CI 47547809216 green)
+- Close flakes landed: merge `eda3953a` (KI-324 quarantine + C-302, KI-325 J2; CI 47549773050 green on `7bde6e61`)
 ### Parked (needs you)
 - none
 ### Decisions to review
@@ -65,7 +67,9 @@ P2-C close fix batch landed on main (merge `81b5f550`, CI 47541284120 green on `
 - Key-rotation `startedAt` comes from the database's clock (KI-323)
 - One closed-invite wording for shop and admin invites: "Ask the person who invited you for a new one."
 ### Questions
-- none
+- KI-324 limiter deadline approach (C-302 → P2-16): recommended letting an already-arrived reply win (750 ms and fail-closed stay), or one retry. Default taken: quarantine on CI WebKit + C-302, no change to the limiter.
+### Awaiting sign-off
+- H-81 Sentry check (human) before the P2-C close tick in PHASES + `pnpm parallel done "P2-C close"`.
 ### Previous run
 Run: 2026-12-04 · started 10:28 UTC · ended 2026-12-05 10:00 UTC (soft stop 10:30, moved by the human for this run)
 #### Summary

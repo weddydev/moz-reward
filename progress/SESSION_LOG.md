@@ -1896,3 +1896,9 @@ Left off: step D UI (plan §4).
 - Red CI 47538578098 (`account-recovery.spec` `me-recovery-stopped`): not P3-10. The cancel definer writes only `account_recoveries`/`users`; the trigger fires only on `erased_at` NULL → set; the failure snapshot shows the notice gone (cancel succeeded); lane B saw it on `4e37ab8a` (no P3-10) as KI-319, fixed in `81b5f550`. KI-215 removed. spec-repeat 47541481444 on main 10/10.
 - CI 47541193725 red: `key-rotation.test.ts` regex `/\+44|7400/` matched random key id `k7400d9c840` → exact-value check (KI-216).
 - Criteria, edge cases, J8 and screenshots (inbox 320/1440, home preview 1440) walked with evidence; no CARRIED rows targeted P3-10.
+
+## 2026-12-05 (18:15 UTC) — lane B — P2-C close flakes landed, staging smoke passed
+- Main CI 47547809216 green on `604dd7c6` (includes fix batch merge `81b5f550`); staging smoke on `604dd7c6` inside a freeze passed (health 200, admin 307 → sign-in, invite closed wording, /t 404, /s 200, /api/test 404, migrations 0093–0097, 0 error lines in 30 min).
+- Flakes: KI-324 "[P1-09] mute notifications" quarantined on CI WebKit (limiter deadline under a stalled loop) + C-302 → P2-16; KI-325 J2 fixed (spec-repeat 47549113358 45/45).
+- CI 47549773050 green on `7bde6e61` (perf job attempt 1 red on KI-48, 85.5 ms desktop1440; re-run on a fresh runner green).
+- Merged as `eda3953a`. Left: H-81 Sentry (human) → PHASES tick + `pnpm parallel done "P2-C close"`; KI-324 approach is a human decision.
