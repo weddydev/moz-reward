@@ -22,6 +22,7 @@ export const PURGE_RULE_KEYS = [
   "privateOffers",
   "privateOfferTargets",
   "feedback",
+  "suggestions",
 ] as const;
 export type PurgeRuleKey = (typeof PURGE_RULE_KEYS)[number];
 
@@ -45,6 +46,7 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
     rules: ["closedRequests", "expiryWarnings"],
   },
   "Private feedback": { by: "retention", rules: ["feedback"] },
+  Suggestions: { by: "retention", rules: ["suggestions"] },
   "Game sessions": { by: "later", task: "P4-06", note: "game sessions arrive with Stack the Gold" },
   "Marketplace listings": {
     by: "later",

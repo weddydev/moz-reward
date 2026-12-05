@@ -187,6 +187,10 @@ export const AUDIT_CATALOG = {
   "offer.claimed": entry("Offer claimed", "offer", "offer"),
   "offer.claim_code_created": entry("Offer claim code created", "offer", "offer"),
   "offer.claim_confirmed": entry("Offer claim confirmed", "offer", "offer"),
+  "suggestion.sent": entry("Suggestion sent", "suggestion", "offer"),
+  "suggestion.closed": entry("Suggestion closed unsent", "suggestion", "offer"),
+  "suggestion.skipped": entry("Suggestion skipped", "suggestion", "offer"),
+  "suggestion.settings_saved": entry("Suggestions settings saved", "shop", "offer"),
 
   // Memberships
   "membership.join": entry("Joined a shop", "membership", "membership"),

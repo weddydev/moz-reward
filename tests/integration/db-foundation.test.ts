@@ -155,6 +155,8 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     private_offer_flags: "S", // P3-01: admin owner and moderator read; the worker writes
     private_offer_targets: "I", // P3-06: what the team asked to send; read by the worker only
     saved_offers: "ISD", // P3-05: the customer's own bookmarks (RLS); never updated
+    suggestions: "S", // P3-10: team + view-as read; the owner decides by column grant (guard); only the jobs insert
+    suggestion_settings: "IS", // P3-10: team + view-as read; the owner inserts and updates by column grant
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {

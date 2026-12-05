@@ -106,6 +106,20 @@ export const SWEEPS = {
     maxRunSec: 120,
     audit: { entity: "saved_offers", changes: ["reminded"] },
   },
+  /** P3-10: daily at 06:00 UK time; birthday drafts for every shop that can create offers. */
+  "suggestions-birthday": {
+    everySec: 86_400,
+    graceSec: 2 * 3_600,
+    maxRunSec: 10 * 60,
+    audit: { entity: "suggestions", changes: ["created", "expired", "withdrawn"] },
+  },
+  /** P3-10: daily at 06:30 UK time; win-back drafts by each shop's threshold. */
+  "suggestions-winback": {
+    everySec: 86_400,
+    graceSec: 2 * 3_600,
+    maxRunSec: 10 * 60,
+    audit: { entity: "suggestions", changes: ["created", "expired", "withdrawn"] },
+  },
   /**
    * P2-13 step F: daily at 04:15 UK time; keyset batches of 1,000 under a 10-minute budget (the next run carries
    * on), so a run that reaches the budget also shows as slow. One audit row with every category's count.

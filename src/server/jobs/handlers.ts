@@ -19,6 +19,10 @@ import { runPointsExpiry } from "@/server/services/points-expiry-job";
 import { deliverPrivateOffer } from "@/server/services/private-offers";
 import { runRetention } from "@/server/services/retention-job";
 import { sendQueuedInvite } from "@/server/services/staff-invite-mail";
+import {
+  createBirthdaySuggestions,
+  createWinbackSuggestions,
+} from "@/server/services/suggestions-job";
 import { runTopSpendersRefresh } from "@/server/services/top-spenders-job";
 import {
   runAccountRecoveries,
@@ -183,6 +187,10 @@ export const HANDLERS: Handlers = {
       (await ensureAuditPartitions(JOBS_SCOPE, PARTITION_MONTHS_AHEAD)),
     "requests-expire": () => timedSweep("requests-expire", () => expirePointRequests(JOBS_SCOPE)),
     "offer-reminders": () => timedSweep("offer-reminders", () => remindSavedOffers(JOBS_SCOPE)),
+    "suggestions-birthday": () =>
+      timedSweep("suggestions-birthday", () => createBirthdaySuggestions(JOBS_SCOPE)),
+    "suggestions-winback": () =>
+      timedSweep("suggestions-winback", () => createWinbackSuggestions(JOBS_SCOPE)),
     "requests-remind": () => timedSweep("requests-remind", () => remindPointRequests(JOBS_SCOPE)),
     "points-expiry": () => timedSweep("points-expiry", () => runPointsExpiry(JOBS_SCOPE)),
     "integrity-check": () => timedSweep("integrity-check", () => runIntegrityCheck(JOBS_SCOPE)),

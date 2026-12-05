@@ -86,6 +86,10 @@ export const PURGE_RULES = {
   feedback: (n: number) => sql`DELETE FROM public.feedback t USING (
       SELECT id FROM public.feedback WHERE created_at < now() - interval '24 months'
        ORDER BY created_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** P3-10: a shop's birthday and win-back drafts, 12 months after they were made, whatever was done with them. */
+  suggestions: (n: number) => sql`DELETE FROM public.suggestions t USING (
+      SELECT id FROM public.suggestions WHERE created_at < now() - interval '12 months'
+       ORDER BY created_at LIMIT ${n}) d WHERE t.id = d.id`,
   /** Device signals [18]: a session's IP address and user agent, 90 days after it began (the session may live on). */
   deviceSignals: (
     n: number,
