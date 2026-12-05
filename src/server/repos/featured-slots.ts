@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import type { ShopCode, ShopId } from "@/lib/brand";
+import { newId } from "@/lib/id";
 import type { AdminScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { featuredSlots, plans, shops } from "@/server/db/schema";
@@ -234,20 +235,18 @@ export async function insertSlot(
   tx: Transaction,
   v: { shopId: string; startsAt: Date; endsAt: Date; requestId: string },
 ): Promise<string> {
-  const [row] = await withScope(
+  // Raw SQL: the web's INSERT grant names only these columns (a drizzle insert lists every column, 0091).
+  const result = await withScope(
     scope,
     (q) =>
-      q
-        .insert(featuredSlots)
-        .values({
-          shopId: v.shopId as ShopId,
-          startsAt: v.startsAt,
-          endsAt: v.endsAt,
-          requestId: v.requestId,
-        })
-        .returning({ id: featuredSlots.id }),
+      q.execute<{ id: string }>(sql`
+        INSERT INTO featured_slots (id, shop_id, starts_at, ends_at, request_id)
+        VALUES (${newId()}::uuid, ${v.shopId}::uuid, ${v.startsAt.toISOString()}::timestamptz, ${v.endsAt.toISOString()}::timestamptz,
+                ${v.requestId}::uuid)
+        RETURNING id`),
     tx,
   );
+  const [row] = [...result];
   if (!row) throw new AppError("FORBIDDEN");
   return row.id;
 }

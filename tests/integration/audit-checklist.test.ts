@@ -112,6 +112,10 @@ const CHECKLIST: Partial<Record<AuditAction, Proof>> = {
     ACTIVATION,
     "[P2-09] renewal extends a live plan from its expiry and an expired plan from today; one payment and invoice each",
   ),
+  "featured_slot.payment": T(
+    "featured-slots.test.ts",
+    "[P3-13] a slot's payment is recorded once and audited without its reference",
+  ),
   "credit_note.issue": T(
     "credit-notes.test.ts",
     "[P2-12] finance issues a credit note: gap-free number, the invoice's customer, today's supplier, PDF job, audit",

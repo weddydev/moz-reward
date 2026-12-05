@@ -209,15 +209,18 @@ export async function seedOffers(shopId: string, list: readonly SeedOffer[]): Pr
       await db().insert(privateOffers).values({ offerId: id, membershipId: m.id, shopId });
     }
   }
-  if (list.some((o) => o.featured))
-    await db()
-      .insert(featuredSlots)
-      .values({
-        id: newId(),
-        shopId,
-        startsAt: now,
-        endsAt: new Date(now.getTime() + 3_600_000),
-      });
+  if (list.some((o) => o.featured)) {
+    const endsAt = new Date(now.getTime() + 3_600_000);
+    // 0091's guard allows 3 slots at an instant, and every project's run seeds one into the same database: keep the
+    // newest 2 that share this hour (other tests only need some featured card) so this booking always fits.
+    await db().execute(sql`
+      DELETE FROM featured_slots WHERE id IN (
+        SELECT id FROM featured_slots
+         WHERE cancelled_at IS NULL AND starts_at < ${endsAt.toISOString()}::timestamptz
+           AND ends_at > ${now.toISOString()}::timestamptz
+         ORDER BY starts_at DESC, id DESC OFFSET 2)`);
+    await db().insert(featuredSlots).values({ id: newId(), shopId, startsAt: now, endsAt });
+  }
   await bumpOffersFeed();
   return ids;
 }

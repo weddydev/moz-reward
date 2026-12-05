@@ -245,9 +245,17 @@ describe("[P3-05] featured, today's offer, saved", () => {
       await live(shop.id, { startsAt: at(-2 * DAY) });
       const newest = await live(shop.id);
       const over = i === 0; // the first slot has ended
-      await db()
-        .insert(featuredSlots)
-        .values({ shopId: shop.id, startsAt: at(-10 * DAY + i * MIN), endsAt: over ? T : at(DAY) });
+      // The feed's own cap of 3, behind the database's (0091's guard refuses a 4th slot at an instant): the guard is
+      // off for this one insert only, inside its own transaction (DDL is transactional; no other session sees it off).
+      await db().transaction(async (tx) => {
+        await tx.execute(sql`ALTER TABLE featured_slots DISABLE TRIGGER featured_slots_guard`);
+        await tx.insert(featuredSlots).values({
+          shopId: shop.id,
+          startsAt: at(-10 * DAY + i * MIN),
+          endsAt: over ? T : at(DAY),
+        });
+        await tx.execute(sql`ALTER TABLE featured_slots ENABLE TRIGGER featured_slots_guard`);
+      });
       if (!over && want.length < 3) want.push(newest);
     }
     expect(idsOf(await loadFeatured(null, T))).toEqual(want);

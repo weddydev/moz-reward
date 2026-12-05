@@ -16,7 +16,6 @@ import type { UploadVariant } from "@/lib/uploads";
 import type { CustomerScope, PublicScope } from "@/server/authz/scope";
 import {
   customerProfiles,
-  featuredSlots,
   memberships,
   offers,
   savedOffers,
@@ -198,19 +197,14 @@ export const readFeed = (scope: FeedScope, filter: FeedFilter): Promise<FeedRow[
 export async function readFeatured(scope: FeedScope, now: Date): Promise<FeedRow[]> {
   const at = now.toISOString();
   return withScope(scope, async (q) => {
+    // Running slots through the definer (0091, P3-13): the web reads no slot row itself, so a slot's payment
+    // columns stay admin owner/finance's. The shop's state is checked here again (C-138).
     const slots = await q
-      .select({ shopId: featuredSlots.shopId })
-      .from(featuredSlots)
-      .innerJoin(shops, eq(shops.id, featuredSlots.shopId))
-      .where(
-        and(
-          isNull(featuredSlots.cancelledAt),
-          sql`${featuredSlots.startsAt} <= ${at}::timestamptz AND ${featuredSlots.endsAt} > ${at}::timestamptz`,
-          inArray(shops.status, statusesFor("featured")),
-        ),
-      )
-      .orderBy(featuredSlots.startsAt, featuredSlots.id)
-      .limit(FEATURED_MAX * 4);
+      .select({ shopId: sql<string>`slot.shop_id` })
+      .from(sql`public.offer_feed_featured(${at}::timestamptz, ${FEATURED_MAX * 4}::int) AS slot`)
+      .innerJoin(shops, sql`${shops.id} = slot.shop_id`)
+      .where(inArray(shops.status, statusesFor("featured")))
+      .orderBy(sql`slot.starts_at`, sql`slot.slot_id`);
     const out: FeedRow[] = [];
     for (const shopId of new Set(slots.map((s) => s.shopId))) {
       if (out.length === FEATURED_MAX) break;

@@ -11,6 +11,10 @@
 --   status, C-142). Touching ends share no instant: the end is exclusive.
 -- * A slot's shop, request id and creation time never change; a cancelled or ended slot never changes; cancelling is
 --   one-way.
+-- * The web no longer reads slot rows as a visitor or customer (featured_slots_public_read goes): moz_app holds
+--   table SELECT, so that policy would show a live slot's payment columns to anyone. The feed reads running slots
+--   through offer_feed_featured() (moz_rls: id, shop, window, cancelled only). While a release still runs the old
+--   feed query its Featured block is empty; nothing else changes.
 -- * The new CHECKs are NOT VALID here (lint rule for an existing table); 0092 validates them (every existing row has
 --   NULL in the new columns, so nothing can fail). The starts_at index is drizzle/concurrent/0091_featured_slots_starts_at_idx.sql.
 SET lock_timeout = '5s';--> statement-breakpoint
@@ -117,4 +121,33 @@ END;
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.featured_slots_guard() FROM PUBLIC;--> statement-breakpoint
 CREATE TRIGGER featured_slots_guard BEFORE INSERT OR UPDATE ON featured_slots
-  FOR EACH ROW EXECUTE FUNCTION public.featured_slots_guard();
+  FOR EACH ROW EXECUTE FUNCTION public.featured_slots_guard();--> statement-breakpoint
+
+-- ── the feed's read: running slots through a definer, never the payment columns ─────────────────────────────
+DROP POLICY featured_slots_public_read ON featured_slots;--> statement-breakpoint
+GRANT SELECT (id, shop_id, starts_at, ends_at, cancelled_at) ON featured_slots TO moz_rls;--> statement-breakpoint
+CREATE POLICY featured_slots_rls_feed ON featured_slots AS PERMISSIVE FOR SELECT TO moz_rls USING (true);--> statement-breakpoint
+CREATE FUNCTION public.offer_feed_featured(p_at timestamptz, p_limit integer)
+RETURNS TABLE (slot_id uuid, shop_id uuid, starts_at timestamptz)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+  IF public.app_scope() IS NULL OR public.app_scope() NOT IN ('public', 'customer') THEN
+    RAISE EXCEPTION 'offer_feed_featured: visitors and customers only' USING ERRCODE = '42501';
+  END IF;
+  IF p_at IS NULL OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 50 THEN
+    RAISE EXCEPTION 'offer_feed_featured: invalid arguments' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY
+    SELECT f.id, f.shop_id, f.starts_at
+      FROM public.featured_slots f JOIN public.shops s ON s.id = f.shop_id
+     WHERE f.cancelled_at IS NULL AND f.starts_at <= p_at AND f.ends_at > p_at
+       AND s.status IN ('active', 'expiring', 'grace')
+     ORDER BY f.starts_at, f.id
+     LIMIT p_limit;
+END;
+$$;--> statement-breakpoint
+GRANT CREATE ON SCHEMA public TO moz_rls;--> statement-breakpoint
+ALTER FUNCTION public.offer_feed_featured(timestamptz, integer) OWNER TO moz_rls;--> statement-breakpoint
+REVOKE CREATE ON SCHEMA public FROM moz_rls;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.offer_feed_featured(timestamptz, integer) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION public.offer_feed_featured(timestamptz, integer) TO moz_app;
