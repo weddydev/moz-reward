@@ -42,6 +42,12 @@ test.describe("[P2-15] admin Audit log", () => {
       timeout: 15_000,
     });
     const filters = page.getByTestId("audit-filters");
+    // [P2-16] Below md the extra filters fold behind "Filters (n)" (D10).
+    const more = filters.getByRole("button", { name: /^Filters/ });
+    if (await more.isVisible()) {
+      await more.click();
+      await expect(more).toHaveAttribute("aria-expanded", "true");
+    }
     await filters.getByLabel("Action").selectOption("admin.read");
     await filters.getByRole("button", { name: "Apply" }).click();
     await expect(page).toHaveURL(/[?&]action=admin\.read(&|$)/);

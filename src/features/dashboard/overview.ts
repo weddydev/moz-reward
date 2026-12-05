@@ -11,7 +11,7 @@ import {
   sumSince,
   weekStartDate,
 } from "@/lib/dashboard/kpis";
-import { formatIsoDay } from "@/lib/format-date";
+import { formatIsoDay, formatIsoWeekday, formatIsoWeekdayDay } from "@/lib/format-date";
 import { PLAN_WINDOWS } from "@/lib/plan-state";
 import { addDays, daysBetween } from "@/lib/time";
 
@@ -36,14 +36,6 @@ export type OverviewView = { kpis: KpiView[]; chart: ChartBar[]; weekVisits: num
 const count = new Intl.NumberFormat("en-GB");
 /** "−120", never "-120": the typographic minus, as elsewhere in the app's numbers. */
 const fmt = (n: number): string => count.format(n).replace("-", "−");
-
-const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
-const DAY_MONTH = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
 
 function vsYesterday(series: readonly number[]): KpiChange | undefined {
   const today = series.at(-1) ?? 0;
@@ -101,12 +93,11 @@ export function overviewView(input: {
       },
     ],
     chart: days.map((d, i) => {
-      const at = new Date(`${d.date}T12:00:00Z`);
       const value = visits[i] ?? 0;
       return {
         date: d.date,
-        label: WEEKDAY.format(at),
-        title: `${DAY_MONTH.format(at).replace(",", "")}: ${fmt(value)} ${value === 1 ? "visit" : "visits"}`,
+        label: formatIsoWeekday(d.date),
+        title: `${formatIsoWeekdayDay(d.date)}: ${fmt(value)} ${value === 1 ? "visit" : "visits"}`,
         value,
         today: i === days.length - 1,
       };

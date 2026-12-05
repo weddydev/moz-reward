@@ -40,7 +40,7 @@ export function RangeTabs({
       }}
     >
       <div
-        className="flex flex-col gap-5 transition-opacity"
+        className="duration-quiet flex flex-col gap-5 transition-opacity ease-out"
         style={{ opacity: switching ? 0.6 : 1 }}
         aria-busy={switching}
         data-testid="analytics-board"

@@ -67,6 +67,7 @@ export default async function ShopSettingsPage(): Promise<React.JSX.Element> {
           />
           <LocationCard
             shopId={shopId}
+            locked={editLock !== null}
             initial={{
               addressLine1: shop.addressLine1 ?? "",
               addressLine2: shop.addressLine2 ?? "",

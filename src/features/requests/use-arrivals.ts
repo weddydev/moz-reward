@@ -26,7 +26,14 @@ export function useArrivals(
       return;
     }
     const fresh = freshArrivals(before.rows, rows, shown);
-    setArrived(new Set(fresh));
+    // Earlier arrivals still on the list keep their mark, so a second arrival doesn't cut the first one's 1.2 s
+    // glow short (P2-A close code review); a row that left drops out. Only a new key (tab) or going quiet clears.
+    const present = new Set(rows.map((r) => r.id));
+    setArrived((prev) => {
+      const kept = [...prev].filter((id) => present.has(id));
+      if (fresh.length === 0 && kept.length === prev.size) return prev;
+      return new Set([...kept, ...fresh]);
+    });
     if (fresh.length > 0 && document.hasFocus()) play("tick");
   }, [rows, key, live, shown]);
   return arrived;

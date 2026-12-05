@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CustomerDataActions } from "./CustomerDataActions";
 
 vi.mock("@/components/ui/Toast", () => ({ toast: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => undefined }),
+  usePathname: () => "/admin/customers",
+}));
 vi.mock("./actions", () => ({
   eraseCustomerAction: vi.fn(),
   openDataRequestAction: vi.fn(),

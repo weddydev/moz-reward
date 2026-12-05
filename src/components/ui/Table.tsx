@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cx } from "@/lib/cx";
+import { type Overflow, overflowSides } from "@/lib/overflow-sides";
 import { useHydrated } from "@/lib/use-hydrated";
 import { Skeleton } from "./Skeleton";
 
@@ -21,19 +22,7 @@ export type Column<Row> = {
 };
 
 export type Density = "comfortable" | "compact";
-/** Which sides of the scroll region have more content: drives the edge shadows (C-13). */
-export type Overflow = "none" | "start" | "end" | "both";
-
-/** Pure, so the hint rule is unit-tested without layout: 1px slack absorbs sub-pixel scroll positions. */
-export function overflowSides(
-  scrollLeft: number,
-  scrollWidth: number,
-  clientWidth: number,
-): Overflow {
-  const start = scrollLeft > 1;
-  const end = scrollLeft + clientWidth < scrollWidth - 1;
-  return start && end ? "both" : start ? "start" : end ? "end" : "none";
-}
+export { type Overflow, overflowSides } from "@/lib/overflow-sides";
 
 /** Grabbing text in a row shouldn't open it, and nor should a click on a control of its own inside a cell. */
 function isOwnRowClick(e: React.MouseEvent<HTMLTableRowElement>): boolean {
@@ -255,7 +244,9 @@ export function Table<Row>({
                             data-row-action=""
                             disabled={!hydrated}
                             aria-label={rowLabel?.(row)}
-                            className="hit-44 text-left font-semibold [overflow-wrap:break-word] hover:underline"
+                            // Block and full width: an inline button sizes to its content, so a long name
+                            // ran past the cell into the next column instead of truncating (P2-A close QA).
+                            className="hit-44 block w-full min-w-0 text-left font-semibold [overflow-wrap:break-word] hover:underline"
                           >
                             {c.cell(row)}
                           </button>
