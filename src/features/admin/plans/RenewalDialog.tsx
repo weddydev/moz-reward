@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import { networkErrorMessage } from "@/features/auth/network";
@@ -99,7 +99,7 @@ export function RenewalDialog({
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open
       onClose={onClose}
       title={`Record a renewal for ${plan.shop}`}
@@ -195,6 +195,6 @@ export function RenewalDialog({
           </p>
         ) : null}
       </form>
-    </Modal>
+    </ResponsiveDialog>
   );
 }

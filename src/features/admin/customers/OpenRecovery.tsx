@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
 import { RadioGroup } from "@/components/ui/Radio";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { findRecoveryShopsAction, openRecoveryAction, type RecoveryShopOption } from "./actions";
@@ -113,7 +113,7 @@ export function OpenRecovery(): React.JSX.Element {
       >
         Move an account to a new email
       </Button>
-      <Modal
+      <ResponsiveDialog
         open={open}
         onClose={() => {
           setOpen(false);
@@ -245,7 +245,7 @@ export function OpenRecovery(): React.JSX.Element {
             data-testid="recovery-new-email"
           />
         </form>
-      </Modal>
+      </ResponsiveDialog>
     </>
   );
 }

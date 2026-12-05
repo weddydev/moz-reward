@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
-import { Modal } from "@/components/ui/Modal";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { Select } from "@/components/ui/Select";
 import { type Column, Table } from "@/components/ui/Table";
 import { TextField } from "@/components/ui/TextField";
@@ -565,7 +565,7 @@ function InviteDialog({
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open={open}
       onClose={() => {
         setError(undefined);
@@ -623,7 +623,7 @@ function InviteDialog({
           data-testid="team-invite-role"
         />
       </form>
-    </Modal>
+    </ResponsiveDialog>
   );
 }
 
@@ -662,7 +662,7 @@ function ManageDialog({
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open={open}
       onClose={() => {
         setProblem(null);
@@ -749,6 +749,6 @@ function ManageDialog({
           ) : null}
         </div>
       ) : null}
-    </Modal>
+    </ResponsiveDialog>
   );
 }

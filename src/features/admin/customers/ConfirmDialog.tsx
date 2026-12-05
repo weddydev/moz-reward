@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 
 /**
  * A yes/no step on the admin customer page (P2-13): what will happen, one button to go ahead. A refusal from the
@@ -32,7 +32,7 @@ export function ConfirmDialog({
   const [problem, setProblem] = useState<string | null>(null);
 
   return (
-    <Modal
+    <ResponsiveDialog
       open={open}
       onClose={() => {
         setProblem(null);
@@ -65,6 +65,6 @@ export function ConfirmDialog({
           {problem}
         </p>
       ) : null}
-    </Modal>
+    </ResponsiveDialog>
   );
 }

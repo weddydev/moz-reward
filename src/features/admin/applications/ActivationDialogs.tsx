@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
-import { Modal } from "@/components/ui/Modal";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { networkErrorMessage } from "@/features/auth/network";
 import { REJECTION_REASON } from "@/lib/billing";
@@ -60,7 +60,7 @@ export function StepUpDialog({
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open={open}
       onClose={() => {
         setCode("");
@@ -118,7 +118,7 @@ export function StepUpDialog({
           />
         </form>
       )}
-    </Modal>
+    </ResponsiveDialog>
   );
 }
 
@@ -164,7 +164,7 @@ export function RejectDialog({
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open={open}
       onClose={() => {
         setError(undefined);
@@ -217,6 +217,6 @@ export function RejectDialog({
           {length} / {REJECTION_REASON.max}
         </span>
       </form>
-    </Modal>
+    </ResponsiveDialog>
   );
 }

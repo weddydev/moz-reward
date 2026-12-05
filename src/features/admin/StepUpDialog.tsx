@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
-import { Modal } from "@/components/ui/Modal";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextField } from "@/components/ui/TextField";
 import type { ActionResult } from "@/server/actionTemplate";
 
@@ -67,7 +67,7 @@ export function StepUpDialog({
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open={open}
       onClose={() => {
         setCode("");
@@ -127,6 +127,6 @@ export function StepUpDialog({
           />
         </form>
       )}
-    </Modal>
+    </ResponsiveDialog>
   );
 }

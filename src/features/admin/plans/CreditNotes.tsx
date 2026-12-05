@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
-import { Modal } from "@/components/ui/Modal";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { type Column, Table } from "@/components/ui/Table";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
@@ -157,7 +157,7 @@ function CreditNoteDialog({
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open={open}
       onClose={() => {
         setError(null);
@@ -228,7 +228,7 @@ function CreditNoteDialog({
           </span>
         </div>
       </form>
-    </Modal>
+    </ResponsiveDialog>
   );
 }
 
@@ -272,7 +272,7 @@ function CreditStepUpDialog({
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open={open}
       onClose={() => {
         setCode("");
@@ -331,7 +331,7 @@ function CreditStepUpDialog({
           />
         </form>
       )}
-    </Modal>
+    </ResponsiveDialog>
   );
 }
 

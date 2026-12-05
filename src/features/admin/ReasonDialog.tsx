@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { ADMIN_REASON } from "@/lib/shop-admin";
 
@@ -88,7 +88,7 @@ export function ReasonDialog({
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open={open}
       onClose={() => {
         setError(null);
@@ -164,6 +164,6 @@ export function ReasonDialog({
           />
         ) : null}
       </form>
-    </Modal>
+    </ResponsiveDialog>
   );
 }
