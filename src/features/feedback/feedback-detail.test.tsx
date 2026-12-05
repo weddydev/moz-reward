@@ -5,7 +5,9 @@ import type { InboxRow } from "@/server/repos/feedback-inbox";
 
 const reply = vi.fn();
 const refresh = vi.fn();
+const coins = vi.fn();
 vi.mock("./actions", () => ({ replyToFeedbackAction: reply }));
+vi.mock("@/lib/motion/press", () => ({ celebrate: coins, ripple: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 const { FeedbackDetail } = await import("./FeedbackDetail");
@@ -36,6 +38,7 @@ describe("[P3-03] a piece of feedback", () => {
   beforeEach(() => {
     reply.mockReset();
     refresh.mockReset();
+    coins.mockReset();
   });
 
   it("[P3-03] shows the customer's words as text", () => {
@@ -91,6 +94,7 @@ describe("[P3-03] a piece of feedback", () => {
     });
     expect(reply).toHaveBeenCalledWith({ shopId: "shop", feedbackId: ROW.id, body: "Thank you" });
     expect(screen.getByRole("heading", { name: "Reply" })).toHaveFocus();
+    expect(coins).not.toHaveBeenCalled();
   });
 
   it("[P3-03] an empty reply is never sent", () => {

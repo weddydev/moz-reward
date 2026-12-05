@@ -54,7 +54,11 @@ export function FeedbackDetail({
         )}
       </Card>
       <Card className="flex flex-col gap-3 p-5" data-testid="feedback-reply">
-        <h2 id={REPLY_TITLE} tabIndex={-1} className="text-h2 self-start">
+        <h2
+          id={REPLY_TITLE}
+          tabIndex={-1}
+          className="text-h2 self-start shadow-none! outline-none!"
+        >
           Reply
         </h2>
         {row.reply ? (

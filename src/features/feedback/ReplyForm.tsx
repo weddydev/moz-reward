@@ -70,7 +70,7 @@ export function ReplyForm({
         error={problem.text || undefined}
         errorKey={problem.tries}
       />
-      <Button type="submit" size={46} loading={busy} className="self-start">
+      <Button type="submit" size={46} celebrate={false} loading={busy} className="self-start">
         Send reply
       </Button>
     </form>

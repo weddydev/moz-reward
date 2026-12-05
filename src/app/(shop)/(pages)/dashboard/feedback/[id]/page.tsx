@@ -28,7 +28,7 @@ export default async function FeedbackDetailPage({
   const row = rows[0];
   if (!row) notFound();
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-8">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
       {/* As tall as the shell's floating Scan button (from lg). */}
       <nav aria-label="Breadcrumb" className="flex items-center lg:min-h-14">
         <TransitionLink
@@ -39,12 +39,14 @@ export default async function FeedbackDetailPage({
           Feedback
         </TransitionLink>
       </nav>
-      <FeedbackDetail
-        shopId={shopId}
-        row={row}
-        planLock={planView?.locks.edit ?? null}
-        planLink={role === "owner"}
-      />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <FeedbackDetail
+          shopId={shopId}
+          row={row}
+          planLock={planView?.locks.edit ?? null}
+          planLink={role === "owner"}
+        />
+      </div>
     </div>
   );
 }

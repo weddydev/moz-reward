@@ -103,6 +103,13 @@ test("[P3-03] the team filters and pages its feedback, and replies once; a colle
     await page.goto("/dashboard/feedback");
     await expect(page.getByText("No ratings yet")).toBeVisible();
     await expect(page.getByText("No feedback yet")).toBeVisible();
+    const both = async (name: string, fullPage = true): Promise<void> => {
+      for (const width of [320, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await shoot(`${name}-${String(width)}`, { fullPage });
+      }
+    };
+    await both("feedback-empty", false);
 
     await seed(page.request, "feedback", { shopId, userId, stars: 5, count: 29 });
     await seed(page.request, "feedback", { shopId, userId, stars: 1, note: NOTE });
@@ -113,29 +120,26 @@ test("[P3-03] the team filters and pages its feedback, and replies once; a colle
     await expect(rows).toHaveCount(25);
     await page.getByRole("link", { name: "Show older feedback" }).click();
     await expect(rows).toHaveCount(5, { timeout: SERVER_MS });
+    await both("feedback-older");
     await page.getByRole("link", { name: "Back to the newest" }).click();
     await expect(rows).toHaveCount(25, { timeout: SERVER_MS });
-    for (const width of [320, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      await shoot(`feedback-inbox-${String(width)}`, { fullPage: false });
-    }
+    await both("feedback-inbox", false);
 
     await page.getByLabel("Rating", { exact: true }).selectOption("2 stars");
     await expect(page.getByText("No feedback fits these filters.")).toBeVisible({
       timeout: SERVER_MS,
     });
+    await both("feedback-no-match", false);
     await page.getByLabel("Rating", { exact: true }).selectOption("1 star");
     await expect(rows).toHaveCount(1, { timeout: SERVER_MS });
     await page.getByLabel("Reply", { exact: true }).selectOption("Not replied");
     await expect(page).toHaveURL(/\?stars=1&replied=no$/, { timeout: SERVER_MS });
+    await both("feedback-filtered", false);
     await rows.getByRole("link").focus();
     await page.keyboard.press("Enter");
     const detail = page.getByTestId("feedback-detail");
     await expect(detail).toContainText("<script>alert(1)</script>", { timeout: SERVER_MS });
-    for (const width of [320, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      await shoot(`feedback-detail-${String(width)}`);
-    }
+    await both("feedback-detail");
 
     // A colleague opens the same feedback before the owner's reply.
     await seed(context.request, "session", { role: "staff", shopId });
@@ -150,10 +154,10 @@ test("[P3-03] the team filters and pages its feedback, and replies once; a colle
     await expect(reply).toContainText(REPLY, { timeout: SERVER_MS });
     await expect(reply.getByRole("heading", { name: "Reply" })).toBeFocused();
     await expect(reply.getByRole("button")).toHaveCount(0);
-    for (const width of [320, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      await shoot(`feedback-replied-${String(width)}`);
-    }
+    await both("feedback-replied");
+    await page.goto("/dashboard/feedback");
+    await expect(rows.first()).toContainText("Replied");
+    await both("feedback-inbox-replied", false);
 
     await colleague.getByRole("button", { name: "Send reply" }).click();
     await expect(colleague.getByTestId("feedback-reply")).toContainText(REPLY, {
@@ -164,7 +168,7 @@ test("[P3-03] the team filters and pages its feedback, and replies once; a colle
     await page.goto("/dashboard");
     const latest = page.getByTestId("overview-feedback");
     await expect(latest.getByRole("listitem")).toHaveCount(3);
-    await shoot("feedback-overview-1440");
+    await both("feedback-overview");
   } finally {
     await context.close();
   }
@@ -195,8 +199,10 @@ test("[P3-03] a lapsed plan keeps feedback readable and pauses the reply", async
     await expect(page.getByTestId("feedback-detail")).toContainText("Long wait.");
     await expect(page.getByTestId("plan-lock")).toBeVisible();
     await expect(page.getByRole("button", { name: "Send reply" })).toBeDisabled();
-    await page.setViewportSize({ width: 320, height: 900 });
-    await shoot("feedback-locked-320");
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await shoot(`feedback-locked-${String(width)}`);
+    }
   } finally {
     await context.close();
   }
