@@ -73,6 +73,24 @@ export async function lockBatch(
   return row ?? null;
 }
 
+/**
+ * The batch, read without a lock (P2-16): the sheet download only looks at its status and key, so it never waits
+ * behind a job that holds the row.
+ * admin-scope: an admin owner/support reads the one batch whose sheet they download.
+ */
+export async function readBatch(
+  scope: AdminScope,
+  tx: Transaction,
+  batchId: string,
+): Promise<BatchRow | null> {
+  const [row] = await withScope(
+    scope,
+    (q) => q.select().from(nfcTagBatches).where(eq(nfcTagBatches.id, batchId)),
+    tx,
+  );
+  return row ?? null;
+}
+
 /** admin-scope: the producing admin's job counts the tags of the one batch it renders. */
 export async function countBatchTags(
   scope: AdminScope,
