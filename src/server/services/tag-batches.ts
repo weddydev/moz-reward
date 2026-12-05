@@ -28,6 +28,7 @@ import {
   insertBatch,
   listBatches,
   lockBatch,
+  readBatch,
   markBatchTags,
   type MarkTarget,
   readTagLabels,
@@ -236,7 +237,7 @@ export async function downloadTagSheet(request: Request, batchId: string): Promi
     if (!UUID.test(batchId)) throw new AppError("NOT_FOUND");
     const id = batchId.toLowerCase();
     const key = await transaction(scope, async (tx) => {
-      const batch = await lockBatch(scope, tx, id);
+      const batch = await readBatch(scope, tx, id);
       if (!batch) throw new AppError("NOT_FOUND");
       const ready = batch.status === "ready" && batch.sheetKey === tagSheetKey(id);
       await audit(tx, {
