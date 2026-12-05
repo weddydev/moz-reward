@@ -231,6 +231,47 @@ describe("[P3-01] Post on Google", () => {
     await press("Post on Google");
     expect(screen.getByRole("link", { name: "Open Google" })).toBeVisible();
   });
+
+  // C-207 (H-62): Google's link carries neither stars nor words, so the sheet says what is left there.
+  it.each([
+    [
+      "words copied",
+      "Cold coffee",
+      true,
+      "Your words are copied. On Google, choose N out of 5 stars, paste, then Post.",
+    ],
+    ["no words", "", true, "On Google, choose N out of 5 stars, then Post."],
+    [
+      "clipboard refused",
+      "Cold coffee",
+      false,
+      "Copy your words, then open Google: choose N out of 5 stars, paste, then Post.",
+    ],
+  ])(
+    "[P3-01] C-207 %s: the stars to choose on Google, the same for ratings 1 to 5 but N",
+    async (_name, words, allowed, line) => {
+      if (!allowed) writeText.mockRejectedValue(new Error("denied"));
+      const seen: string[] = [];
+      for (const n of [1, 2, 3, 4, 5]) {
+        const { unmount } = sheet();
+        rate(n);
+        write(words);
+        await press("Post on Google");
+        expect(screen.getByRole("status")).toHaveTextContent(
+          line.replace("N out of 5", `${String(n)} out of 5`),
+        );
+        seen.push(
+          screen
+            .getByTestId("review-actions")
+            .outerHTML.replace(`${String(n)} out of 5`, "N out of 5")
+            // React's generated field ids differ per mount, not per rating.
+            .replaceAll(/_r_\w+_/g, "id"),
+        );
+        unmount();
+      }
+      expect(new Set(seen).size).toBe(1);
+    },
+  );
 });
 
 describe("[P3-01] Send to the shop privately", () => {

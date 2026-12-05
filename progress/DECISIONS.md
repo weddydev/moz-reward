@@ -1922,3 +1922,7 @@ Decision: the human (5 Dec) won't pay for an AI key ("if we are not getting it f
 Why: £0 and the customer's words never leave Moz Rewards; the `ReviewAssistant` interface stays, so a real model is one adapter away if the client ever pays for one. H-63 and H-64 dropped (HUMAN_TASKS_DONE).
 ## 2026-12-05 — Bash guard hook for hook bypasses and branch deletes (KI-209)
 Decision: a PreToolUse hook (`scripts/lib/guard-bash.mjs`, wired in `.claude/settings.json`) refuses `--no-verify`/`commit -n`/`core.hooksPath`/`HUSKY=0` and every spelling of a remote branch delete, instead of relying on prefix deny rules and prompt wording. Human asked on 5 Dec to root-cause and fix the autopilot slips. Branch deletes stay the human's part (H-38 pattern); a human-approved one-off bypass is typed by the human.
+
+## 2026-12-05 — C-207 wording: "choose N out of 5 stars"
+Decision: the line after "Post on Google" says "choose N out of 5 stars" (copied: "Your words are copied. On Google, choose N out of 5 stars, paste, then Post."; no words: "On Google, choose N out of 5 stars, then Post."; clipboard refused: "Copy your words, then open Google: choose N out of 5 stars, paste, then Post."). Instead of: "tap N stars" from the C-207 row, which needs "1 star" vs "2 stars", a branch on the rating that COMPLIANCE §1's AST test forbids in review code.
+Why: one template, only the number differs, reads right for 1 to 5. Code: `googleSteps` in `src/lib/feedback.ts`.

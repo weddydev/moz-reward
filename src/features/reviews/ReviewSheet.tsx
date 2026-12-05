@@ -8,7 +8,7 @@ import { RATING_CHOICES, type RatingChoice, RatingChoices } from "@/components/u
 import { StarRating } from "@/components/ui/StarRating";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { browserQueueStorage } from "@/features/shop/request-queue";
-import { FEEDBACK_CHIPS, googleReviewUrl, NOTE_MAX, reviewText } from "@/lib/feedback";
+import { FEEDBACK_CHIPS, googleReviewUrl, googleSteps, NOTE_MAX, reviewText } from "@/lib/feedback";
 import { newId } from "@/lib/id";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { useOnline } from "@/lib/use-online";
@@ -97,17 +97,13 @@ export default function ReviewSheet({
     const copied = text === "" || (await copy(text));
     if (!copied) {
       setByHand({ text });
-      setStatus("Copy your words, then open Google and paste them.");
+      setStatus(googleSteps(stars, "copy-yourself"));
       return;
     }
     const tab = window.open(googleReviewUrl(placeId), "_blank");
     if (tab) tab.opener = null;
     setByHand(tab ? null : { text: null });
-    setStatus(
-      text
-        ? "Your review is copied. Just paste it on Google."
-        : "Write your review on Google when it opens.",
-    );
+    setStatus(googleSteps(stars, text ? "copied" : "none"));
   }
 
   async function sendPrivately(): Promise<void> {

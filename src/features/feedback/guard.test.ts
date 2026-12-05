@@ -62,6 +62,7 @@ describe("[P3-03] review-incentive guard", () => {
       .filter((f) => !/^(lib\/motion|server\/testing|features\/(dev|feedback|reviews))\//.test(f))
       .sort();
     expect(readers).toEqual([
+      "lib/feedback.ts", // C-207: the sheet's "choose N out of 5 stars" line
       "lib/low-rating.ts",
       "server/db/schema/feedback.ts",
       "server/jobs/feedback-alert-job.ts",
