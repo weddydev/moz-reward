@@ -1866,7 +1866,7 @@ Consequence / revisit when: any new table holding words about a customer, writte
 ## 2026-12-05 — H-60: AI review help moves to Anthropic Claude
 Decision: replace Gemini with Anthropic's Claude API (task P3-02b); feature turned on in staging once the key exists (H-63), production at launch. Instead of: Gemini with an 18+ gate (Google bars any app "likely to be accessed by individuals under the age of 18": Gemini API terms, effective 23 Mar 2026; Google Cloud Service Specific Terms §20(d) for Vertex), or raising the app's minimum age to 18 (a product change).
 Why: the human (5 Dec) wants the feature on and within the rules and Google's terms, and said "do what you want". Anthropic allows API products used by minors with safeguards (AI disclosure, safety measures); ours is 18+ only. New paid provider approved by that answer; processor register, DPIA and privacy notice change in P3-02b. Undo: re-add a Gemini adapter only if the app becomes 18+.
-Open: model choice (Opus 5.5 low effort, the default, vs Haiku 5.5) asked at P3-02b start.
+Open: model choice (Opus 5.5 low effort, the default, vs Haiku 5.5) is HUMAN_TASKS H-64; the human replies later.
 
 ## 2026-12-05 — H-62: "Post on Google" carries what Google allows
 Decision: the customer's words are copied (as now) and the sheet names the stars to tap on Google (C-207), the same template for every rating. Instead of: pre-filling stars or text in Google's form, which Google doesn't support (its review link takes only the place id; the old `rating` parameter is gone) and which an unofficial trick would break silently or breach Google's terms. Posting for the customer is impossible: Google's Business Profile API lets owners reply to reviews, never write them.
