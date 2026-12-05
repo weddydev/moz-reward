@@ -106,14 +106,19 @@ redis.call('ZREM', KEYS[2], ARGV[1])
 return 1
 `;
 
-const keysFor = (shopId: string, staffId: string): string[] => {
-  const p = `${env().REDIS_KEY_PREFIX}redeem:`;
-  return [
-    `${p}staff:${shopId}:${staffId}:spent`,
-    `${p}shop:${shopId}:spent`,
-    `${p}shop:${shopId}:told`,
-  ];
-};
+const prefix = (): string => `${env().REDIS_KEY_PREFIX}redeem:`;
+
+/** The shop's "told the owners" flag (set by the first refusal once the shop's budget runs out). */
+export const toldKey = (shopId: string): string => `${prefix()}shop:${shopId}:told`;
+
+const keysFor = (shopId: string, staffId: string): string[] => [
+  `${prefix()}staff:${shopId}:${staffId}:spent`,
+  `${prefix()}shop:${shopId}:spent`,
+  toldKey(shopId),
+];
+
+/** How long a failed "codes paused" notice waits before a refusal tries it again. */
+export const TOLD_RETRY_MS = 60_000;
 
 const seconds = (ms: number): number => Math.max(1, Math.ceil(ms / 1000));
 
@@ -165,12 +170,14 @@ export async function reserveRedeemAttempt(opts: {
 }
 
 /**
- * The owners' "codes paused" notice didn't commit: clear the shop's "told" flag, so the next refusal is the
- * first again and the notice is tried again (P1-16 security review LOW 1). Best effort, like the release.
+ * The owners' "codes paused" notice didn't commit: shorten the shop's "told" flag to `TOLD_RETRY_MS`, so the
+ * first refusal after that is the first again and the notice is tried again (P1-16 security review LOW 1), while
+ * the refusals in between don't each retry the audit + notify transaction against a degraded database (P2-16, P1
+ * close security review LOW 3). Best effort, like the release.
  */
 export async function forgetShopRefusal(shopId: string, redis?: Redis): Promise<void> {
   try {
-    await (redis ?? limiterRedis()).del(keysFor(shopId, "-")[2] as string);
+    await (redis ?? limiterRedis()).set(toldKey(shopId), "1", "PX", TOLD_RETRY_MS);
   } catch (err) {
     log().error({ err }, "redeem guard: could not clear the shop's told flag");
   }

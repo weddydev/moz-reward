@@ -2100,3 +2100,7 @@ Code: `drizzle/0111_p3_13_offers_admin_read_no_drafts.sql`, `src/server/repos/{o
 ## 2026-12-07 — Gilded Gate long task 69.3 ms accepted for one run only (human)
 Decision: CI 47743952361 (`wip/fix-main-overlays`, `0ff98cb5`) measured `gilded-gate.spec` "[PD-09] adds no long task while it plays" at 69.3 ms against `GATE_SCRIPT_MS = 68` (KI-48); the human accepted 69.3 ms for this case only. `GATE_SCRIPT_MS` stays 68 for every other run. In the end the job's re-run (attempt 2) was green, so no exception was used.
 Why: a spec-only overlays fix can't move the gate's script time; KI-48's 65–81 ms runner noise. Not a general widening (human, 7 Dec).
+## 2026-12-05 — P2-16 step A: server follow-ups batch
+Decision: (1) The redeem guessing guard keeps refusing before it knows the code is right: from 233 live codes in one shop a team member's share refuses every confirm, from 700 the shop's budget does (pinned by `redeem-guard.test.ts`). Not reachable without that many unredeemed rewards at one shop; a weight that ignores the code's own correctness is what keeps the 1-in-a-million bound. (2) A failed "codes paused" notice shortens the shop's `told` flag to 60 s instead of deleting it, so a degraded database isn't hit by every later refusal.
+Why: P1-16 security review LOW 4 asked for the ceiling to be pinned, not changed; P1 close security review LOW 3.
+Consequence / revisit when: a shop gets near 200 live codes (raise the budget with the code length, SECURITY §6).
