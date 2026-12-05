@@ -150,7 +150,11 @@ describe("[P1-04] data-key rotation and the re-encryption job", () => {
     for (const a of audits) {
       expect(a).toMatchObject({ actorRole: "system", entity: "customer_profiles", actorId: null });
       expect(a.meta).toMatchObject({ column: "phone_enc", toKeyId: NEW_ID });
-      expect(JSON.stringify(a.meta)).not.toMatch(/\+44|7400/);
+      // No phone in the audit, in full or as its national digits. Not a bare "7400": the random key ids
+      // (`k` + 10 hex) contain it by chance (KI-216).
+      const text = JSON.stringify(a.meta);
+      expect(text).not.toContain("+44");
+      for (const c of all) expect(text).not.toContain(c.phone.slice(3));
     }
 
     const second = await reencryptAll({ ring: rotated(), batchSize: 2 });
