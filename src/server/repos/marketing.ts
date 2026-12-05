@@ -109,15 +109,32 @@ export async function insertPrivateRecipients(
   d: PrivateOfferDelivery,
   page: { after: string | null; limit: number; now: Date },
 ): Promise<{ userIds: string[]; last: string | null }> {
+  const rows = await withScope(
+    scope,
+    (q) => q.execute<{ id: string; user_id: string; sent: boolean }>(privateRecipientsSql(d, page)),
+    tx,
+  );
+  const all = [...rows];
+  return {
+    userIds: all.filter((r) => r.sent).map((r) => r.user_id),
+    last: all.length === page.limit ? (all.at(-1)?.id ?? null) : null,
+  };
+}
+
+/**
+ * The delivery's statement for one page (exported so the E2E test API runs the job's own SQL as `moz_worker`: the web
+ * process has no worker pool, P0-20). Rows: each member of the page, and whether they received it.
+ */
+export function privateRecipientsSql(
+  d: PrivateOfferDelivery,
+  page: { after: string | null; limit: number; now: Date },
+): SQL {
   const at = sql`${page.now.toISOString()}::timestamptz`;
   const target =
     "segment" in d.target
       ? inSegment(d.target.segment, d.shopId, page.now)
       : sql`m.id = ${d.target.membershipId}::uuid`;
-  const rows = await withScope(
-    scope,
-    (q) =>
-      q.execute<{ id: string; user_id: string; sent: boolean }>(sql`
+  return sql`
         WITH page AS MATERIALIZED (
           SELECT m.id, m.user_id FROM memberships m
            WHERE m.shop_id = ${d.shopId}::uuid
@@ -138,12 +155,5 @@ export async function insertPrivateRecipients(
                            AND f.created_at >= ${at} - interval '14 days')
         )
         SELECT p.id, p.user_id, s.membership_id IS NOT NULL AS sent
-          FROM page p LEFT JOIN sent s ON s.membership_id = p.id ORDER BY p.id`),
-    tx,
-  );
-  const all = [...rows];
-  return {
-    userIds: all.filter((r) => r.sent).map((r) => r.user_id),
-    last: all.length === page.limit ? (all.at(-1)?.id ?? null) : null,
-  };
+          FROM page p LEFT JOIN sent s ON s.membership_id = p.id ORDER BY p.id`;
 }

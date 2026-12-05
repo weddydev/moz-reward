@@ -29,6 +29,8 @@ import { deliverPrivateOffer } from "@/server/services/private-offers";
 import { runRetention } from "@/server/services/retention-job";
 import {
   listOpenSuggestions,
+  loadSuggestionsInbox,
+  loadSuggestionsPreview,
   saveSuggestionSettings,
   sendSuggestion,
   skipSuggestion,
@@ -568,6 +570,52 @@ describe("[P3-10] walls", () => {
     );
     await expect(reopen).rejects.toThrow();
     expect(await one(m.membershipId)).toMatchObject({ status: "skipped" });
+  });
+});
+
+describe("[P3-10] the inbox page and Overview's preview (step B)", () => {
+  it("lists open drafts with the member's name and ID, decided ones latest first; staff read the same; counts per kind", async () => {
+    const [shop, other] = await Promise.all([makeShop(), makeShop()]);
+    const [owner, staff, otherOwner] = await Promise.all([
+      team(shop.id),
+      team(shop.id, "staff"),
+      team(other.id),
+    ]);
+    const soon = await member(shop.id, { birthday: dayMonth(londonDay(2)) });
+    const later = await member(shop.id, { birthday: dayMonth(londonDay(6)) });
+    const lapsed = await member(shop.id, { birthday: null, lastVisitAt: daysAgo(80) });
+    const skipped = await member(shop.id, { birthday: dayMonth(londonDay(4)) });
+    await member(other.id);
+    await birthdays(shop.id);
+    await winbacks(shop.id);
+    await birthdays(other.id);
+    await skip(owner, (await one(skipped.membershipId)).id);
+    const sent = await send(owner, (await one(soon.membershipId)).id);
+    expect(sent.status).toBe("sent");
+
+    const inbox = await loadSuggestionsInbox(staff);
+    expect(inbox.open.map((r) => r.membershipId).sort()).toEqual(
+      [later.membershipId, lapsed.membershipId].sort(),
+    );
+    const named = inbox.open.find((r) => r.membershipId === later.membershipId);
+    expect(named?.member?.name).toBe("Aisha Khan");
+    expect(named?.member?.memberId).toEqual(expect.any(String));
+    expect(inbox.open.find((r) => r.kind === "winback")?.lastVisitAt).toBeInstanceOf(Date);
+    // Latest decision first: the send came after the skip.
+    expect(inbox.recent.map((r) => [r.membershipId, r.status])).toEqual([
+      [soon.membershipId, "sent"],
+      [skipped.membershipId, "skipped"],
+    ]);
+    expect(inbox.settings.winbackDays).toBe(60);
+    expect(await loadSuggestionsPreview(owner)).toEqual({
+      counts: { birthday: 1, winback: 1 },
+      winbackDays: 60,
+    });
+    // Another shop sees only its own.
+    const theirs = await loadSuggestionsInbox(otherOwner);
+    expect(theirs.open).toHaveLength(1);
+    expect(theirs.recent).toHaveLength(0);
+    expect((await loadSuggestionsPreview(otherOwner)).counts).toEqual({ birthday: 1, winback: 0 });
   });
 });
 
