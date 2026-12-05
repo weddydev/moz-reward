@@ -175,8 +175,12 @@ test.describe("[P3-02b] review help card (C-205)", () => {
     await field.fill("21");
     await card.getByTestId("review-help-save").click();
     await expect(card).toContainText("Enter a whole number from 1 to 20.");
-    // Other projects save their own number at the same time: this page's own answer is the evidence.
-    const perUser = 6 + Math.floor(Math.random() * 15);
+    // Other projects save at the same time (KI-211): each has its own pair of numbers, so none can find "its" number
+    // already stored by another; the second of the pair is for a value an earlier run of this project left.
+    const PROJECTS = ["chromium", "webkit", "pixel7", "iphone14", "desktop1440"];
+    const base = 6 + Math.max(0, PROJECTS.indexOf(test.info().project.name));
+    const shown = (await card.getByTestId("review-help-daily").textContent()) ?? "";
+    const perUser = shown.startsWith(`${String(base)} `) ? base + 7 : base;
     await field.fill(String(perUser));
     await card.getByTestId("review-help-save").click();
     await expect(
