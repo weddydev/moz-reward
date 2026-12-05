@@ -266,6 +266,7 @@ export const AUDIT_CATALOG = {
   "job.retry_stuck": entry("Retry didn't report back", "failed_job", "system"),
   "keys.reencrypt": entry("Data re-encrypted under a new key", null, "security"),
   "feature_flag.set": entry("Feature flag set", "feature_flag", "security"),
+  "ai_help.cap_set": entry("AI help daily cap set", "content_setting", "security"),
 } as const satisfies Record<string, AuditCatalogEntry>;
 
 export type AuditAction = keyof typeof AUDIT_CATALOG;
