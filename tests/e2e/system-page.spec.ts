@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test, testApiHeaders } from "./support/test";
 import type { Page } from "@playwright/test";
 
@@ -82,9 +83,14 @@ test.describe("[P2-15] System page: failed jobs and integrity", () => {
     signInAs,
     shoot,
   }) => {
+    // A long journey (two full-page shots, three actions): WebKit iphone14 under a CI shard's load ran out of the
+    // default 30 s at the last click (CI 47489866766, KI-316).
+    test.setTimeout(90_000);
     await signInAs("admin_owner");
     await seedSnapshot(page);
-    const tag = String(Date.now() % 1_000_000_000);
+    // Unique per test run: parallel workers (two projects, or --repeat-each) can start in the same millisecond, and
+    // `Date.now()` names then listed each job twice (strict-mode violation, CI 47489866766 confirm-flakes; KI-316).
+    const tag = randomUUID().slice(0, 13);
     const names = {
       retry: `e2e-retry-${tag}`,
       discard: `e2e-discard-${tag}`,
