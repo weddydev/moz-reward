@@ -107,3 +107,10 @@ Scoped QA (qa-engineer) on `2aa38e9c`: production build, Chromium 320/1440, WebK
   `gate:task`; landing via the slot; staging deploy + smoke inside `pnpm parallel staging freeze`;
   Sentry; the close's progress commit (FOLLOWUPS LOWs above, CARRIED_LATER cleanup, HUMAN_TASKS review, PHASES tick);
   docker tidy.
+
+## Security review of the close fix range `65e30157..87b110b3` — APPROVE (LOWs → FOLLOWUPS at the close's progress commit)
+| ID | Finding |
+|---|---|
+| S1 | StepUpDialog.tsx:70 / CreditNotes.tsx:272: the catch around `onConfirmed()` labels any error (not only network) "couldn't reach Moz Rewards" → report non-network errors to Sentry first. |
+| S2 | CreditNotes.tsx:148: a lost response on credit-note issue says "try again" though the server may have committed it → "check the list before retrying" or a client idempotency key. |
+| S3 | network-errors.test.tsx:184,301,416,426: assert `onConfirmed` is never called when `verify` throws. |
