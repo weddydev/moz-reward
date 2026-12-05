@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: free
+Landing: P2-C close main-red fixes by Badshah since 2026-12-05 07:39
 Main: RED by Badshah — CI 47489866766: P2-15 system-page.spec WebKit iphone14 (lane B, fixing on wip/P2-C-close); check job: parallel.test rejects lane A's P3-02b queue item (a40d4d62)
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot
