@@ -13,12 +13,14 @@ import {
   nextFor,
   parseItem,
   parseParallel,
+  phaseTasks,
   removeRows,
   requirements,
   setKey,
   type StewardFacts,
   stewardFindings,
   subphaseTasks,
+  ticked,
   unmet,
   verdict,
 } from "./lib/parallel";
@@ -215,6 +217,25 @@ describe("[PX-01] queue items and their requirements", () => {
     expect(parseItem("P2 close")).toMatchObject({ kind: "phase-close", id: "P2" });
     expect(parseItem("P3 brief")).toMatchObject({ kind: "brief", phase: "P3" });
     expect(parseItem("PX-01")).toMatchObject({ kind: "process" });
+  });
+
+  it("a task ID may carry a lowercase letter suffix (P3-02b) and round-trips through PHASES.md", () => {
+    expect(parseItem("P3-02b")).toMatchObject({ kind: "task", id: "P3-02b", phase: "P3" });
+    expect(parseItem("PX-01")).toMatchObject({ kind: "process", id: "PX-01" });
+    expect(parseItem("P3-02B")).toMatchObject({ kind: "process" });
+    const md =
+      "## P3\n\n**P3-A · AI**\n\n- [x] P3-02 · AI review help\n- [ ] P3-02b · AI help on Claude\n";
+    expect(phaseTasks(md).map((t) => t.id)).toEqual(["P3-02", "P3-02b"]);
+    expect(
+      subphaseTasks(md)
+        .get("P3-A")
+        ?.map((t) => t.id),
+    ).toEqual(["P3-02", "P3-02b"]);
+    expect(ticked(md, "P3-02b")).toBe(false);
+    expect(ticked(md.replace("[ ] P3-02b", "[x] P3-02b"), "P3-02b")).toBe(true);
+    const file = "### P3-02b · AI help on Claude\n\n**Depends on:** P3-02a, P3-02.\n";
+    const ctx = { phasesMd: md, phaseFiles: new Map([["P3", file]]), queuedBriefs: [] };
+    expect(requirements(parseItem("P3-02b"), ctx).sort()).toEqual(["P3-02", "P3-02a"]);
   });
 
   it("reads the Depends on line of a task section, and nothing for an unknown task", () => {
