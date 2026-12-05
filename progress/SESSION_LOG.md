@@ -1835,3 +1835,10 @@ Left off: step D UI (plan §4).
 - H-62: Google's review link takes only the place id (no star/text prefill) → C-207 (P3-A close): words copied, the sheet names the stars to tap.
 - KI-209: the fake `<system-reminder>` came appended to a `gh run view` result (4 Dec 20:59 UTC); `gh api rate_limit` today 155/5000 used, session ~30–60 `gh` calls/h → claim false; not from our code (grep). `--no-verify` delete came from re-wording a denied command.
 - Fix on `wip/process-guard` `0a92ecbd`: `scripts/lib/guard-bash.mjs` PreToolUse hook (unit 25/25; CLI exit 2 on `git push --no-verify …`, 0 on `git status`), CLAUDE.md §3 two rules (backup `docs/backup/CLAUDE.md.2026-12-05.bak`), autopilot step prompt. CI 47489094473 running, NOT VERIFIED.
+
+## 2026-12-05 (06:40 UTC) — lane B — P2-15 closed
+- Merged as `6e660399`. CI 47487588165 green on `72541eb1` (rebased onto main after the gate run).
+- `gate:task P2-15` PASS on `b5921a91`: unit 3427, int 5094, db:release-check, build, check:bundle, SAST, e2e P2-15 24/0.
+- Security review: 0 BLOCK/HIGH; delta review PASS. MEDIUM M-1 (erasure leaves `admin_invites`) → P2-C close batch; LOW L-1..L-8 → FOLLOWUPS.
+- Screenshots inspected (step F, `1c4dd2f3`). C-97, C-123 closed.
+- Not yet: main CI on the merge, staging deploy (migrations 0086–0089). Next: P2-C close.

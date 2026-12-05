@@ -155,7 +155,7 @@ Details: [`docs/phases/P2.md`](phases/P2.md)
 - [x] P2-12 · Admin shops: list, detail, suspend, close, view-as-shop (3 Dec, lane B; C-99, C-109, C-120, C-133, C-144 closed)
 - [x] P2-13 · Admin customers: lookup, recovery, data requests, blocking
 - [x] P2-14 · Admin QR & NFC batches
-- [ ] P2-15 · Admin team, audit log, overview, system page
+- [x] P2-15 · Admin team, audit log, overview, system page (5 Dec, lane B; C-97, C-123 closed)
 - [ ] P2-16 · Phase hardening
 - [ ] P2-C closed with `/subphase-complete`
 - [ ] P2 closed with `/phase-complete`

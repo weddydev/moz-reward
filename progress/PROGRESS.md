@@ -18,12 +18,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** lane B's `wip/P2-15` adds migrations from 0084 (main has 0084, 0085): whoever lands second runs `pnpm parallel:migrations`. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. `wip/P3-01`, `wip/P3-02`, `wip/P3-03` and `wip/P3-A-close` can go once main's CI is green (H-61 pattern).
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-05 03:44 UTC, Syedbadeshah76 (autopilot run; P2-15 steps B–E done, step F next)
-- **Now:** **P2-15 in progress** on `wip/P2-15`, pushed HEAD **`1383360f`**, rebased onto main `03a8d82d`. Done: **A** plan + security design check (`aa98a777`, `74455b57`). **B1** admin team server `68929ba8` (was `58fbd34` before the rebases) + DSAR/rotation fix `aadb0e97`; **B2** Team page `07c22fc2`. **C** audit log viewer + CSV export `e1e918ca`, fix `3897769e` (export in FILE_ROUTES with the file CSP and the WebKit download allowance; refusal reasons covered). **D** System page (failed jobs, worker health, integrity) `2e5d29ef`. **E** award cap C-97 + Overview `1383360f`. Migrations renumbered after lane A's P3-01/P3-02 (`cc903ef7`): now `0084_p2_15_admin_team`, `0085_p2_15_audit_log`, `0086_p2_15_system`, `0087_p2_15_overview` + `drizzle/concurrent/0087_ledger_entries_created_idx.sql`. `fdf5ae02` catalogues main's `ai_help.cap_set` audit action (label/category chosen by merge-steward: security, not sensitive; lane B may revise).
-- **Next:** step **F**: check CI 47474862246 on `1383360f` → E2E specs (invite → enrolment, last owner, audit export, failed-job retry, admin console) → screenshots 320/1440 (invite page also 390), all inspected → `pnpm gate:task` → `security-reviewer` on the full task diff against every plan §14 row → land via the slot (`merge-steward` "land"). Lane A's `wip/P3-03` also adds 0084: whoever lands second runs `pnpm parallel:migrations`.
-- **Half-done:** nothing uncommitted; step F not started.
-- **Not yet tested:** CI 47474862246 on `1383360f` running, NOT VERIFIED (47460186614 on `fdf5ae02` green; 47426119188 earlier red only from the perf job = KI-48 slow-runner flake, noted in KI-48). Step D's System page E2E assertions never run yet; 320 screenshots of Overview and the cap card not inspected; full invitee journey E2E not written.
-- **Leftover:** remote branches `origin/wip/P2-13-f2` and scratch `origin/wip/dbg-P2-13-1` — human task **H-80**; `origin/wip/P2-13` can go.
+- **Last updated:** 2026-12-05 06:40 UTC, Syedbadeshah76 (autopilot run; P2-15 landed)
+- **Now:** **P2-15 closed 5 Dec**, merged as **`6e660399`** (CI 47487588165 green on `72541eb1`): admin team (invites, roles, last-owner lock, 2FA reset), audit log viewer + CSV export, System page (failed jobs, worker health, integrity), award cap C-97, Overview. C-97 and C-123 closed. Security review MEDIUM M-1 (erasure leaves `admin_invites` addresses) queued in FOLLOWUPS for the P2-C close batch; LOWs L-1..L-8 in FOLLOWUPS.
+- **Next:** **P2-C close** (`pnpm parallel next`; not started): claim, `wip/P2-C-close`, reviews of P2-C commits by task ID, the MEDIUM batch (M-1 + P2-13's `data_requests_guard`), staging smoke in a freeze, QA.
+- **Half-done:** nothing.
+- **Not yet tested:** main CI on the merge `6e660399`, NOT VERIFIED; staging deploy of migrations 0086–0089 not checked.
+- **Leftover:** remote branches `origin/wip/P2-13-f2` and scratch `origin/wip/dbg-P2-13-1` — human task **H-80** (unchanged); `origin/wip/P2-13` and `origin/wip/P2-15` can be deleted after main CI is green.
 ## Status
 - **Phase:** **P2 in progress.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-B · Onboarding and billing closed 3 Dec** (lane A); P2-C in progress (lane B). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
@@ -44,7 +44,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Next (top 3)
 1. Lane A: P3-01 (P3-B closed 4 Dec).
-2. Lane B: P2-15 (P2-13 landed 4 Dec).
+2. Lane B: P2-C close (P2-15 landed 5 Dec).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
 ## CARRIED (a task can't be ticked while a row targets it)
@@ -54,7 +54,6 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-16 | B-CR-12 | passkey UI task | Passkey re-sign-in over a stale session | E2E |
 | C-39 | P0-10 review | first P1 task that puts a menu, select or popover inside a Modal/SidePanel/BottomSheet | `Popover` portals to `<body>`, so inside a `showModal()` dialog it renders under the top layer and is inert: portal into the open dialog (or the top layer) and re-check placement | E2E: popover opened inside a modal is visible and clickable |
 | C-114 | P2-02 (KI-96, T-13) | P2-16 (phase gate) | scan.spec J4 camera-frame tests (jsQR worker, BarcodeDetector, request waiting) quarantined on webkit + iphone14: the Linux WebKit canvas-stream mock camera gives the video no frame; replace or fix the mock source, remove `quarantineCameraFrames`; plus H-13 real-iPhone scan | spec-repeat webkit + iphone14 ×10 green for the three tests |
-| C-123 | P2-04 design check MEDIUM 6 | P2-15 | Admin invites reuse the C-07 binding: an admin without TOTP can't enrol (the gate needs a staff invite); admin team invites must give the same invite-bound enrolment | integration + E2E |
 | C-130 | P2-A close (CI 46258011949, scheduled 46414736770, spec-repeat 46824617872) | P2-16 (phase gate) | `[P1-15] the celebration plays under 4× CPU throttling with no long task over 65 ms @perf` quarantined on pixel7 and (main CI 46847944830) desktop1440 (T-14): LoAF on CI shows one 47–88 ms task, React's throttled Suspense reveal committing the moment, 31–62 ms forced style + layout from the Overlay's layout-effect `showModal()` on /dev/motion (KI-133). Make the mount commit ≤ 50 ms (or measure where moments play), remove the fixme | spec-repeat pixel7 + desktop1440 perf ×15 green, LoAF max ≤ 50 ms |
 | C-136 | P2-09 security re-review MEDIUM (3 Dec) | P2-B close | A support re-send of the owner invite mails the shop's real plan: support can't read `plans`, so a lifetime shop's mail says "monthly" (repos/billing.ts:897, jobs/billing-mail.ts `invite.plan ?? "monthly"`). Narrow definer read of the plan type, or fail, never a default | integration: support re-sends for a lifetime shop |
 | C-72 | P1-09 | P3-11 | Referral bonuses are never re-earned after leaving and rejoining | integration |
