@@ -126,7 +126,7 @@ export default async function AdminAuditPage({
           </div>
         </form>
         <p className="text-small text-ink-2 mt-3">
-          UK dates, up to {AUDIT_MAX_VIEW_DAYS} days at once.
+          Days in UK time, up to {AUDIT_MAX_VIEW_DAYS} days at once.
         </p>
       </Card>
 

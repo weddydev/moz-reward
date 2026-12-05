@@ -3,7 +3,7 @@ import { formatDateTime } from "@/lib/format-date";
 import type { IntegrityCheck } from "@/server/db/schema/integrity";
 import type { FailedJobStatus } from "@/server/db/schema/jobs";
 import { type HealthSnapshot, THRESHOLDS } from "@/server/ops/health-rules";
-import { ageText } from "./view-model";
+import { agoText } from "./view-model";
 
 /**
  * The System page's P2-15 sections (plan §4, step D), pure so the wording and thresholds are unit-tested: the worker
@@ -32,13 +32,13 @@ export function workerView(s: HealthSnapshot | null, now: Date): WorkerView {
   return {
     stale,
     text: stale
-      ? `Worker last seen ${formatDateTime(new Date(seen))} (${ageText(age)} ago)`
-      : `Worker running · last seen ${ageText(age)} ago`,
+      ? `Worker last seen ${formatDateTime(new Date(seen))} (${agoText(age)})`
+      : `Worker running · last seen ${agoText(age)}`,
   };
 }
 
 export const FAILED_JOB_STATUS: Record<FailedJobStatus, { label: string; tone: BadgeTone }> = {
-  failed: { label: "Failed", tone: "warning" },
+  failed: { label: "Failed", tone: "danger" },
   retrying: { label: "Retrying", tone: "business" },
   succeeded: { label: "Succeeded", tone: "open" },
   discarded: { label: "Discarded", tone: "neutral" },
@@ -129,6 +129,6 @@ export function integrityView(
     lastRun:
       lastRunAt === null
         ? "No run recorded yet"
-        : `${formatDateTime(new Date(lastRunAt))} (${ageText(age)} ago)`,
+        : `${formatDateTime(new Date(lastRunAt))} (${agoText(age)})`,
   };
 }

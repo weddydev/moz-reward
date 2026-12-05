@@ -79,6 +79,7 @@ describe("[P2-15] System page: failed job rows", () => {
     expect(failedJobView({ ...row, status: "failed" })).toMatchObject({
       job: "email:magic-link",
       statusLabel: "Failed",
+      tone: "danger",
       canRetry: true,
       canDiscard: true,
       note: null,

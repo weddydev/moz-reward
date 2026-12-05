@@ -590,3 +590,27 @@ describe("[PD-06] StarRating", () => {
     expect(star(5)).toHaveAttribute("aria-checked", "true");
   });
 });
+
+describe("[P2-16] Select option groups", () => {
+  it("[P2-16] consecutive options of one group share an <optgroup>; ungrouped ones stay at the top level", () => {
+    const { container } = render(
+      <Select
+        label="Action"
+        defaultValue=""
+        options={[
+          { value: "", label: "Any action" },
+          { value: "a", label: "Signed in", group: "Sign-ins" },
+          { value: "b", label: "Signed out", group: "Sign-ins" },
+          { value: "c", label: "Shop closed", group: "Shops" },
+        ]}
+      />,
+    );
+    const groups = [...container.querySelectorAll("optgroup")];
+    expect(groups.map((g) => [g.label, g.querySelectorAll("option").length])).toEqual([
+      ["Sign-ins", 2],
+      ["Shops", 1],
+    ]);
+    expect(container.querySelector("select > option")?.textContent).toBe("Any action");
+    expect(screen.getByRole("option", { name: "Shop closed" })).toBeInTheDocument();
+  });
+});

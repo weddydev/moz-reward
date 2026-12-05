@@ -12,9 +12,9 @@ import {
 
 /** The Audit log page's words and option lists (P2-15 plan §3, §10). Pure, so it is unit-tested. */
 
-export type Option = { value: string; label: string };
+export type Option = { value: string; label: string; group?: string };
 
-/** Every catalogue action, grouped by category (category order, then label): "Sign-ins: Signed in". */
+/** Every catalogue action, grouped by category (category order, then label); the select shows one <optgroup> each. */
 export function actionOptions(): Option[] {
   const order = Object.keys(AUDIT_CATEGORIES);
   return Object.entries(AUDIT_CATALOG as Record<string, AuditCatalogEntry>)
@@ -24,11 +24,19 @@ export function actionOptions(): Option[] {
         order.indexOf(a.e.category) - order.indexOf(b.e.category) ||
         a.e.label.localeCompare(b.e.label, "en-GB"),
     )
-    .map(({ value, e }) => ({ value, label: `${AUDIT_CATEGORIES[e.category]}: ${e.label}` }));
+    .map(({ value, e }) => ({ value, label: e.label, group: AUDIT_CATEGORIES[e.category] }));
+}
+
+const KNOWN_ENTITIES = new Set(AUDIT_ENTITIES);
+/** A table name read as words ("shop_memberships" → "Shop memberships"); a name outside the catalogue shows as stored. */
+export function entityLabel(entity: string): string {
+  if (!KNOWN_ENTITIES.has(entity)) return entity;
+  const words = entity.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export const entityOptions = (): Option[] =>
-  AUDIT_ENTITIES.map((e) => ({ value: e, label: e.replace(/_/g, " ") }));
+  AUDIT_ENTITIES.map((e) => ({ value: e, label: entityLabel(e) }));
 
 export const NOTE_TEXT: Record<AuditFilterNote, string> = {
   actor: "The actor wasn't a user id, so it was left out.",

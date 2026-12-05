@@ -96,7 +96,7 @@ export default async function AdminCustomerPage({
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
       <Link
         href="/admin/customers"
-        className="text-small inline-flex items-center gap-1 self-start font-semibold underline-offset-2 hover:underline"
+        className="hit-44 text-small inline-flex items-center gap-1 self-start font-semibold underline-offset-2 hover:underline"
       >
         <Icon icon={ArrowLeft} size={16} />
         Customers

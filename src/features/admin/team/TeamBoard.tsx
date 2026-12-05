@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { Select } from "@/components/ui/Select";
+import { SoftBreaks } from "@/components/ui/SoftBreaks";
 import { type Column, Table } from "@/components/ui/Table";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
@@ -250,7 +251,7 @@ function MemberName({ m, wrap = false }: { m: TeamMemberView; wrap?: boolean }):
         ) : null}
       </span>
       <span className={`text-ink-2 ${fit}`} title={wrap ? undefined : m.email}>
-        {m.email}
+        {wrap ? <SoftBreaks text={m.email} /> : m.email}
       </span>
     </div>
   );
@@ -518,7 +519,9 @@ function InvitesCard({
               className="border-line flex flex-col gap-2 border-b pb-3 last:border-b-0 last:pb-0"
               {...rowAttrs(i)}
             >
-              <span className="font-semibold [overflow-wrap:anywhere]">{i.email}</span>
+              <span className="font-semibold">
+                <SoftBreaks text={i.email} />
+              </span>
               <span className="text-small text-ink-2">
                 {i.roleLabel} · {i.kindLabel} · {i.invited}
               </span>
@@ -703,7 +706,11 @@ function ManageDialog({
                 if (isRole(e.target.value)) setRole(e.target.value);
                 setProblem(null);
               }}
-              hint="A role change signs them out everywhere."
+              hint={
+                member.self
+                  ? "A role change signs you out everywhere."
+                  : "A role change signs them out everywhere."
+              }
               data-testid="team-role-select"
             />
             <Button
@@ -731,7 +738,7 @@ function ManageDialog({
                 >
                   Reset two-step verification
                 </Button>
-                <span className="text-caption text-ink-2">
+                <span className="text-small text-ink-2">
                   For a lost phone: their app and passkeys stop working and they get a link to set
                   them up again.
                 </span>

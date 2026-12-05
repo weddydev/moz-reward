@@ -103,10 +103,15 @@ test.describe("[P2-12] credit notes", () => {
     await expect(noteRow).toHaveCount(1);
     await expect(noteRow).toContainText(invoiceNumber);
     await expect(noteRow).toContainText("£5.00");
-    await expect(noteRow.getByTestId("credit-note-download")).toContainText("PDF (preparing)");
+    // [P2-16] Before the worker made the PDF there is no link, only words.
+    const preparing = noteRow.getByTestId("credit-note-preparing");
+    await expect(preparing).toHaveText("PDF being prepared");
+    await expect(noteRow.getByTestId("credit-note-download")).toHaveCount(0);
     // Asking for the PDF before the worker made it: "being prepared" (the route also asks for it again).
-    const href = await noteRow.getByTestId("credit-note-download").getAttribute("href");
-    expect((await page.request.get(href ?? "", { maxRedirects: 0 })).status()).toBe(409);
+    const id = (await preparing.getAttribute("data-id")) ?? "";
+    expect(
+      (await page.request.get(`/api/admin/credit-notes/${id}`, { maxRedirects: 0 })).status(),
+    ).toBe(409);
 
     const before = page.viewportSize();
     for (const width of [320, 390, 1440]) {
