@@ -180,8 +180,9 @@ export function CustomerExport({
       <Button
         variant="ghost"
         size={46}
-        // A ghost button's label sits 10 px in; stepping back by it lines the label up with the text above.
-        className="-ml-2.5"
+        // A ghost button's label sits 20 px in (`.m-btn.m-sm`); stepping back by it lines the label up with the
+        // text above.
+        className="-ml-5"
         icon={<Icon icon={Download} size={18} />}
         onClick={start}
         disabled={members === 0}

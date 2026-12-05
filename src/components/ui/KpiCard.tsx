@@ -33,14 +33,18 @@ export function KpiCard({
             <Icon icon={icon} size={18} />
           </span>
         ) : null}
-        <p className="text-small text-ink-2 min-w-0 [overflow-wrap:anywhere]">{label}</p>
+        {/* Two lines tall whatever the label (centred when it's one): the values of one row stay level when a
+            neighbour's label wraps ("Rewards redeemed"; P2-A close design review). */}
+        <p className="text-small text-ink-2 flex min-h-[3em] min-w-0 items-center [overflow-wrap:anywhere]">
+          {label}
+        </p>
       </div>
       {/* A long value (e.g. £1,234,567.89 in a two-column grid at 320px) wraps instead of overflowing, but
           only after a thousands separator: a number is never split inside a digit group. */}
-      {/* mt-auto: a two-line label doesn't push this card's value below its neighbours' (P2-A close design review).
-          `@container`: the value and sparkline sit side by side only when the card is wide enough for both, so the
-          cards of one row lay out alike ("2" and "200" both put the sparkline under the value at 390 px). */}
-      <div className="@container mt-auto flex flex-col gap-2">
+      {/* `@container`: the value and sparkline sit side by side only when the card is wide enough for both, so the
+          cards of one row lay out alike ("2" and "200" both put the sparkline under the value at 390 px). The
+          note sits at the card's foot (mt-auto), so a two-line note doesn't lift its card's value. */}
+      <div className="@container flex flex-1 flex-col gap-2">
         <div className="flex flex-col items-start gap-2 @[11rem]:flex-row @[11rem]:items-end @[11rem]:justify-between @[11rem]:gap-x-3">
           <p className="text-h1 tabular min-w-0 [word-break:keep-all]">
             {breakAfterSeparators(value)}
@@ -50,7 +54,7 @@ export function KpiCard({
         {change ? (
           <p
             className={cx(
-              "text-caption flex items-center gap-1 font-semibold",
+              "text-caption mt-auto flex items-center gap-1 font-semibold",
               change.direction === "down"
                 ? "text-danger"
                 : change.direction === "up"
