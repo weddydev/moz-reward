@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { type Column, Table } from "@/components/ui/Table";
 import { TextField } from "@/components/ui/TextField";
+import { categoryLabel } from "@/features/landing/view";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { SHOP_STATUS, SHOP_STATUS_FILTERS } from "./view";
@@ -86,7 +87,7 @@ export function ShopsBoard({
       width: "12%",
       cell: (r) => <span className="font-mono">{r.shopCode}</span>,
     },
-    { key: "category", header: "Category", width: "18%", cell: (r) => r.category },
+    { key: "category", header: "Category", width: "18%", cell: (r) => categoryLabel(r.category) },
     { key: "place", header: "Town", width: "20%", cell: (r) => r.place },
     {
       key: "status",
@@ -169,7 +170,7 @@ export function ShopsBoard({
               defaultValue={form.category}
               options={[
                 { value: "", label: "Any category" },
-                ...categories.map((c) => ({ value: c, label: c })),
+                ...categories.map((c) => ({ value: c, label: categoryLabel(c) })),
               ]}
               data-testid="shops-category"
             />
@@ -207,7 +208,8 @@ export function ShopsBoard({
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="font-semibold [overflow-wrap:anywhere]">{r.name}</span>
                     <span className="text-small text-ink-2 [overflow-wrap:anywhere]">
-                      <span className="font-mono">{r.shopCode}</span> · {r.category} · {r.place}
+                      <span className="font-mono">{r.shopCode}</span> · {categoryLabel(r.category)}{" "}
+                      · {r.place}
                     </span>
                   </div>
                   <Badge tone={SHOP_STATUS[r.status].tone} className="shrink-0">
