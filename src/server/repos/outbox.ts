@@ -170,10 +170,15 @@ export async function outboxJobFacts(
   };
 }
 
+/**
+ * The job ran. A dead-lettered job an admin owner retried (P2-15 step D) completes here too: its row leaves the
+ * failed state, so it is never completed and failed at once (backup check "outbox").
+ */
 export async function markOutboxCompleted(scope: SystemScope, id: string): Promise<void> {
   await poolFor(scope)
     .update(outbox)
     .set({
+      failedAt: null,
       completedAt: sql`coalesce(${outbox.completedAt}, now())`,
       dispatchedAt: sql`coalesce(${outbox.dispatchedAt}, now())`,
     })

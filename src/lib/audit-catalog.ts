@@ -258,6 +258,12 @@ export const AUDIT_CATALOG = {
   "system.sweep": entry("System sweep", "outbox", "system", S),
   "system.replay": entry("Outbox replayed", "outbox", "system"),
   "integrity.run_requested": entry("Reconciliation run requested", "integrity_issues", "system"),
+  "job.retry": entry("Failed job retried", "failed_job", "system"),
+  "job.discard": entry("Failed job discarded", "failed_job", "system"),
+  "job.retry_succeeded": entry("Retried job succeeded", "failed_job", "system"),
+  "job.retry_failed_again": entry("Retried job failed again", "failed_job", "system"),
+  "job.retry_unavailable": entry("Retry not possible (job data expired)", "failed_job", "system"),
+  "job.retry_stuck": entry("Retry didn't report back", "failed_job", "system"),
   "keys.reencrypt": entry("Data re-encrypted under a new key", null, "security"),
   "feature_flag.set": entry("Feature flag set", "feature_flag", "security"),
 } as const satisfies Record<string, AuditCatalogEntry>;

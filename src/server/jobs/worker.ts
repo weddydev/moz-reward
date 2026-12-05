@@ -3,6 +3,7 @@ import { DelayedError, type Job, UnrecoverableError, Worker } from "bullmq";
 import { systemScope, type TenantScope, tenantScopeFromOutbox } from "@/server/authz/scope";
 import { log as appLog } from "@/server/log";
 import { captureJobFailure } from "@/server/observability/sentry";
+import { markRetrySucceeded } from "@/server/repos/failed-jobs";
 import { recordFailedJob } from "@/server/repos/jobs";
 import {
   markOutboxCompleted,
@@ -261,6 +262,36 @@ export function jobProcessor(
   };
 }
 
+/** Marks a retried dead letter `succeeded` (injectable so tests can count the writes). */
+export type RecordRetrySuccess = (queue: string, jobId: string) => Promise<unknown>;
+
+const recordRetrySuccess: RecordRetrySuccess = (queue, jobId) =>
+  markRetrySucceeded(DLQ_SCOPE, queue, jobId);
+
+/**
+ * `completed` hook (P2-15 step D): a job an admin owner retried from the System page that now completed turns its
+ * `retrying` row into `succeeded` (audited `job.retry_succeeded`). Only a job that failed before (BullMQ kept its
+ * stack trace) can be one, so the others cost no query. Never throws.
+ */
+export function onJobCompleted(
+  queue: string,
+  record: RecordRetrySuccess = recordRetrySuccess,
+): (job: Pick<Job, "id" | "name" | "stacktrace">) => Promise<void> {
+  return async (job) => {
+    if (!job.id || (job.stacktrace?.length ?? 0) === 0) return;
+    try {
+      await record(queue, job.id);
+    } catch (err) {
+      log("job.retry_success_not_recorded", {
+        queue,
+        job: job.name,
+        id: job.id,
+        error: errorText(err),
+      });
+    }
+  };
+}
+
 /** The registry's jobs and handlers for one queue. */
 export function registryProcessor(queue: QueueName): Processor {
   const handlers = HANDLERS[queue] as Record<string, Entry["handler"]>;
@@ -283,6 +314,7 @@ export function createQueueWorker(
     lockDuration?: number;
     stalledInterval?: number;
     recordFailure?: RecordFailure;
+    recordRetrySuccess?: RecordRetrySuccess;
   },
 ): { worker: Worker; connection: Redis } {
   const connection = opts.connection ?? createRedis("worker");
@@ -297,6 +329,10 @@ export function createQueueWorker(
   const backstop = onJobFailed(queue, record);
   worker.on("failed", (job, err) => {
     void backstop(job, err);
+  });
+  const retried = onJobCompleted(queue, opts.recordRetrySuccess);
+  worker.on("completed", (job) => {
+    void retried(job);
   });
   worker.on("error", (err) => {
     // While Redis is down this fires several times a second per queue: one line per kind per 30 s.

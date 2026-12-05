@@ -108,6 +108,15 @@ const KIT_PDF = z.object({ kind: z.enum(KIT_KINDS) }).strict();
 /** P1-12: the same-device rule for one approved award (ids only; the parties are read under the approver's scope). */
 const AWARD_CHECK = z.object({ receiptId: z.uuid(), requestId: z.uuid() }).strict();
 
+/** P2-15 step D: one dead letter's retry or discard (ids and the request's retry count only). */
+const FAILED_JOB_ACTION = z
+  .object({
+    failedJobId: z.uuid(),
+    action: z.enum(["retry", "discard"]),
+    retryCount: z.number().int().min(0),
+  })
+  .strict();
+
 export const JOBS = {
   notifications: {
     /**
@@ -334,6 +343,13 @@ export const JOBS = {
      * so a shop renewed in grace or restricted is stored as active at once, not the next morning.
      */
     "plan-state-shop": defineJob(z.object({ shopId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P2-15 step D: an admin owner's retry or discard of one dead letter (System page), queued with the row's change.
+     * The worker re-checks the owner's scope and acts only on the matching `retrying` / `discarded` row (replay-safe).
+     */
+    "failed-job-action": defineJob(FAILED_JOB_ACTION, { runAs: "tenant" }),
+    /** P2-15 step D: hourly, dead letters `retrying` for over 6 h go back to `failed` ("Retry didn't report back"). */
+    "failed-jobs-stuck": defineJob(z.object({}).strict()),
   },
   exports: {
     /** P2-03: an owner's customer list CSV (the export id only; shop and requester come from the row). */

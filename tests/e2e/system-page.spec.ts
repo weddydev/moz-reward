@@ -56,6 +56,12 @@ test("[P0-13] AC3: the admin owner sees status, queues, outbox, backups and quot
   await expect(page.getByText("Emails sent today")).toBeVisible();
   await expect(page.getByText(/of 400 \(\d+%\)|Not counted yet/).first()).toBeVisible();
   await expect(page.getByText("Not set up yet (comes with staging)")).toBeVisible();
+  // P2-15 step D: the worker row (the seeded snapshot is fresh), failed jobs and the integrity card.
+  await expect(page.getByTestId("worker-row")).toHaveAttribute("data-stale", "false");
+  await expect(page.getByTestId("worker-row")).toHaveText(/^Worker running · last seen /);
+  await expect(page.getByRole("region", { name: "Failed jobs" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Data integrity" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run reconciliation now" })).toBeVisible();
   await shoot("system-page", { fullPage: true });
   if (test.info().project.name === "chromium") {
     await page.setViewportSize({ width: 320, height: 720 });

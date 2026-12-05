@@ -111,6 +111,12 @@ SELECT 'CREATE ROLE moz_audit_customer' WHERE NOT EXISTS (SELECT FROM pg_roles W
 ALTER ROLE moz_audit_customer WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_audit_customer TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the System page's failed-job definers (drizzle/0085, P2-15 step D): the admin owner's dead-letter list and
+-- retry / discard request. NOLOGIN; column SELECT and UPDATE on failed_jobs only.
+SELECT 'CREATE ROLE moz_ops_admin' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_ops_admin') \gexec
+ALTER ROLE moz_ops_admin WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_ops_admin TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)

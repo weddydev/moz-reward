@@ -6,6 +6,7 @@ import { sendLoyaltyChangeNotices } from "@/server/notifications/loyalty-notice"
 import { deliverAlertEmail } from "@/server/ops/alerts";
 import { type SweepName, SWEEPS, sweepHeartbeat } from "@/server/ops/sweeps";
 import { deliverRealtime } from "@/server/realtime/publish";
+import { returnStuckRetries } from "@/server/repos/failed-jobs";
 import { recordHeartbeat, touchHeartbeat } from "@/server/repos/jobs";
 import { ensureNotificationPartitions } from "@/server/repos/notifications";
 import { ensureAuditPartitions } from "@/server/repos/partitions";
@@ -33,6 +34,7 @@ import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from ".
 import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
 import { runDsarExportJob, sendDsarReadyMail, sweepDsarExports } from "./dsar-export-job";
 import { runCustomerEraseJob, sendDeletionConfirmedMail } from "./erasure-job";
+import { runFailedJobAction } from "./failed-job-action";
 import { alertLowRating } from "./feedback-alert-job";
 import { checkAwardDevice } from "./fraud-award-check";
 import { deliverNotificationEmail } from "./notification-email";
@@ -211,6 +213,14 @@ export const HANDLERS: Handlers = {
         throw new Error("plan-state-shop: not an admin owner's or finance's renewal");
       await runPlanStates(JOBS_SCOPE, new Date(), { shopId });
     },
+    "failed-job-action": (payload, _job, { scope }) => {
+      // Only an admin owner may retry or discard (the service checked it; this re-checks the queued scope).
+      if (scope.kind !== "admin" || scope.role !== "owner")
+        throw new Error("failed-job-action: not an admin owner's request");
+      return runFailedJobAction(JOBS_SCOPE, payload);
+    },
+    "failed-jobs-stuck": () =>
+      timedSweep("failed-jobs-stuck", () => returnStuckRetries(JOBS_SCOPE)),
     "integrity-check-requested": async (_payload, _job, { scope }) => {
       // Only an admin owner may start a run (the action checked it; this re-checks the queued scope).
       if (scope.kind !== "admin" || scope.role !== "owner")

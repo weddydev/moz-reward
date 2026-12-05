@@ -1,0 +1,109 @@
+import "server-only";
+import type { AdminScope } from "@/server/authz/scope";
+import type { IntegrityCheck } from "@/server/db/schema";
+import { AppError } from "@/server/errors";
+import { writeOutbox } from "@/server/jobs/outbox";
+import { adminRead, transaction } from "@/server/repos/_base";
+import {
+  type FailedJobAction,
+  type FailedJobRow,
+  readFailedJobsPage,
+  requestFailedJob,
+} from "@/server/repos/failed-jobs";
+import { type OpenIssue, openIssuesForAdmin } from "@/server/repos/integrity";
+import { audit } from "./audit";
+
+/**
+ * The admin System page's own data (P2-15 step D, plan §4; PRODUCT §2: admin owner only): the dead letters with
+ * retry / discard, and the open data-integrity issues. The health snapshot stays the P0-13 read (`readOpsSnapshot`).
+ */
+
+export const SYSTEM_MESSAGES = {
+  notFound: "This failed job is no longer listed. Reload the page.",
+  erased: "This job's data was erased; discard it.",
+  alreadyRetried: "This job was already retried.",
+  alreadyDiscarded: "This job was already discarded.",
+} as const;
+
+function requireOwner(scope: AdminScope): void {
+  if (scope.role !== "owner") throw new AppError("FORBIDDEN");
+}
+
+export type SystemPageData = {
+  failedJobs: FailedJobRow[];
+  /** The cursor of the next (older) page, or null on the last page. */
+  olderCursor: string | null;
+  integrity: { counts: Partial<Record<IntegrityCheck, number>>; oldest: OpenIssue[] };
+};
+
+/** `<failedAt ISO>_<id>`; anything else is the first page (a tampered cursor never errors). */
+export function decodeFailedJobsCursor(raw: string | undefined): { at: Date; id: string } | null {
+  if (!raw || raw.length > 80) return null;
+  const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z)_([0-9a-f-]{36})$/.exec(raw);
+  if (!m?.[1] || !m[2]) return null;
+  const at = new Date(m[1]);
+  return Number.isNaN(at.getTime()) ? null : { at, id: m[2] };
+}
+
+export const encodeFailedJobsCursor = (row: { failedAt: Date; id: string }): string =>
+  `${row.failedAt.toISOString()}_${row.id}`;
+
+/** The System page's failed jobs (50 a page, newest first) and integrity card, in one `admin.read`. */
+// admin-scope: the platform's own operations data (no shop data), owner only; audited by adminRead
+export async function readSystemPage(
+  scope: AdminScope,
+  cursor: string | undefined,
+): Promise<SystemPageData> {
+  requireOwner(scope);
+  const before = decodeFailedJobsCursor(cursor);
+  return adminRead(scope, { entity: "system", reason: "system" }, async (tx) => {
+    const failedJobs = await readFailedJobsPage(scope, tx, before);
+    const integrity = await openIssuesForAdmin(scope, tx);
+    const last = failedJobs.at(-1);
+    return {
+      failedJobs,
+      olderCursor: last && failedJobs.length >= 50 ? encodeFailedJobsCursor(last) : null,
+      integrity,
+    };
+  });
+}
+
+/**
+ * An admin owner's retry or discard of one dead letter: the definer moves the row (retry only from `failed`, never an
+ * erased payload; discard only from `failed`), and in the same transaction its audit row and the worker's outbox row
+ * (`scheduled:failed-job-action`, carrying the new retry count, so a replay is a no-op).
+ */
+// admin-scope: an audited retry / discard of one platform dead letter, owner only (definer)
+export async function requestFailedJobAction(
+  scope: AdminScope,
+  input: { failedJobId: string; action: FailedJobAction; ip: string },
+): Promise<{ status: "retrying" | "discarded" }> {
+  requireOwner(scope);
+  return transaction(scope, async (tx) => {
+    const res = await requestFailedJob(scope, tx, input.failedJobId, input.action);
+    if (res.outcome === "not_found") throw new AppError("NOT_FOUND", SYSTEM_MESSAGES.notFound);
+    if (res.outcome !== "ok") {
+      const message =
+        res.outcome === "erased"
+          ? SYSTEM_MESSAGES.erased
+          : res.status === "discarded"
+            ? SYSTEM_MESSAGES.alreadyDiscarded
+            : SYSTEM_MESSAGES.alreadyRetried;
+      throw new AppError("CONFLICT", message);
+    }
+    await writeOutbox(scope, tx, "scheduled", "failed-job-action", {
+      failedJobId: input.failedJobId,
+      action: input.action,
+      retryCount: res.retryCount,
+    });
+    await audit(tx, {
+      actor: scope,
+      action: input.action === "retry" ? "job.retry" : "job.discard",
+      entity: "failed_job",
+      entityId: input.failedJobId,
+      meta: { queue: res.queue, job: res.jobName, retryCount: res.retryCount },
+      ip: input.ip,
+    });
+    return { status: input.action === "retry" ? "retrying" : "discarded" };
+  });
+}
