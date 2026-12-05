@@ -4,7 +4,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 
 Mode: parallel
 Landing: free
-Main: RED by talha.syed — CI 47478725568: feedback-inbox.spec:170 Overview latest feedback 0 items on iphone14, 3/5 alone; fix rides the P3-A close
+Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot
 
