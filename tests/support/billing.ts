@@ -80,7 +80,7 @@ export function activation(
 export async function activate(
   scope: AdminScope,
   input: ActivationInput,
-  opts: { grant?: boolean; sessionId?: string } = {},
+  opts: { grant?: boolean; sessionId?: string; now?: Date } = {},
 ) {
   const sessionId = opts.sessionId ?? `sess-${newId()}`;
   if (opts.grant !== false) {
@@ -91,7 +91,7 @@ export async function activate(
       purpose: "shop-activate",
     });
   }
-  return activateApplication(scope, { ...input, sessionId, ip: IP });
+  return activateApplication(scope, { ...input, sessionId, ip: IP }, opts.now);
 }
 
 export const SETTINGS = {

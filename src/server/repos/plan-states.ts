@@ -33,12 +33,20 @@ export type PlanCandidate = {
  * The next page of shops in a dated state with a monthly plan that is near or past its expiry
  * (`expires_on ≤ horizon`) or whose stored state isn't `active` (a renewal to undo), after `afterId`, locked
  * (FOR UPDATE OF shops: an admin suspend on the same shop waits, and the job writes back what it decided on).
- * `onlyShopId` narrows it to one shop (the run a renewal queues).
+ * `onlyShopId` narrows it to one shop (the run a renewal queues). A shop already `restricted` whose expiry is before
+ * `settledBefore` (today − the grace days) is left out (P2-16): its dates can't move it and no reminder is due, so a
+ * growing tail of long-restricted shops can't take every page and starve the higher ids.
  */
 export async function lockPlanCandidates(
   scope: SystemScope,
   tx: Transaction,
-  v: { afterId: string; horizon: string; limit: number; onlyShopId?: string },
+  v: {
+    afterId: string;
+    horizon: string;
+    settledBefore: string;
+    limit: number;
+    onlyShopId?: string;
+  },
 ): Promise<PlanCandidate[]> {
   const rows = await withScope(
     scope,
@@ -60,6 +68,7 @@ export async function lockPlanCandidates(
             inArray(shops.status, [...DATED]),
             eq(plans.type, "monthly"),
             sql`(${plans.expiresOn} <= ${v.horizon}::date OR ${shops.status} <> 'active')`,
+            sql`NOT (${shops.status} = 'restricted' AND ${plans.expiresOn} < ${v.settledBefore}::date)`,
           ),
         )
         .orderBy(asc(shops.id))

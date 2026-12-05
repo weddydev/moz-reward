@@ -104,6 +104,8 @@ export function createHub(deps: HubDeps): Hub {
     });
   const streams = new Map<number, Stream>(); // insertion order = oldest first
   const channels = new Map<string, Set<Stream>>();
+  /** Each channel's SUBSCRIBE: resolves true once Redis confirmed it, false when it failed (P2-16). */
+  const subscribed = new Map<string, Promise<boolean>>();
   let sub: Subscriber | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let degraded = false;
@@ -187,6 +189,7 @@ export function createHub(deps: HubDeps): Hub {
     set?.delete(st);
     if (set && set.size === 0) {
       channels.delete(st.channelName);
+      subscribed.delete(st.channelName);
       sub?.unsubscribe(st.channelName).catch((err: unknown) => {
         warn({ err }, "realtime unsubscribe failed");
       });
@@ -269,9 +272,18 @@ export function createHub(deps: HubDeps): Hub {
             if (!set) {
               set = new Set();
               channels.set(name, set);
-              s.subscribe(name).catch((err: unknown) => {
-                warn({ err }, "realtime subscribe failed");
-              });
+            }
+            let confirmed = subscribed.get(name);
+            if (!confirmed) {
+              confirmed = s.subscribe(name).then(
+                () => true,
+                (err: unknown) => {
+                  warn({ err }, "realtime subscribe failed");
+                  subscribed.delete(name); // the next stream on this channel asks again
+                  return false;
+                },
+              );
+              subscribed.set(name, confirmed);
             }
             set.add(st);
             const self = st;
@@ -288,7 +300,16 @@ export function createHub(deps: HubDeps): Hub {
               },
               { once: true },
             );
-            send(st, frame(degraded ? "degraded" : "ready", {}));
+            // `ready` only once Redis has confirmed the channel's SUBSCRIBE: a hint published before that would be
+            // lost, and a first open has no refetch to cover it (P2-16, found on KI-325). Redis already down →
+            // `degraded` at once (the client polls; the subscriber's own `ready` follows the reconnect). A failed
+            // SUBSCRIBE → `degraded` for this stream, so its client polls rather than waits for hints.
+            if (degraded) send(st, frame("degraded", {}));
+            else
+              void confirmed.then((ok) => {
+                if (self.closed || degraded) return; // gone, or `lost()` already said degraded
+                send(self, frame(ok ? "ready" : "degraded", {}));
+              });
             ensureTimer();
             const mine = [...streams.values()].filter((x) => x.userId === conn.userId);
             enforceCap(mine, deps.caps.perUser);
