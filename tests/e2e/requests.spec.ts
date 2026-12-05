@@ -162,9 +162,22 @@ test("[P1-12] J2: a request reaches the team live; staff approve it with items; 
     await expect(page.getByTestId("requests-empty")).toBeVisible();
     await expect(page.getByTestId("request-row")).toHaveCount(0);
 
-    // The member's phone: the pending state goes and the receipt shows, without a reload.
+    // The member's phone: the pending state goes and the receipt shows, without a reload. Two steps, so a
+    // failure says which one (KI-325): the approval's hint reaches the member's stream, then the refresh it
+    // starts (a full render of the shop page) lands. Both get the approval's budget: the member's page sat idle
+    // while the team page loaded, resized and approved, and under a full CI shard Linux WebKit can take seconds
+    // to run it again (KI-10).
+    const memberStream = member.page.getByTestId("realtime");
+    await expect(memberStream).toHaveAttribute("data-realtime", "open", { timeout: DECIDE_MS });
+    const eventsBefore = Number(await memberStream.getAttribute("data-realtime-events"));
     expect(await relay(page.request, shopId)).toBeGreaterThanOrEqual(1);
-    await expect(member.page.getByTestId("request-pending")).toHaveCount(0);
+    await expect
+      .poll(async () => Number(await memberStream.getAttribute("data-realtime-events")), {
+        message: "the approval's hint reaches the member's stream",
+        timeout: DECIDE_MS,
+      })
+      .toBeGreaterThan(eventsBefore);
+    await expect(member.page.getByTestId("request-pending")).toHaveCount(0, { timeout: DECIDE_MS });
     const receipts = member.page
       .getByTestId("shop-receipts")
       .getByRole("list", { name: "Recent receipts" })

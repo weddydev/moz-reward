@@ -35,6 +35,9 @@ export function MembershipControls({
   const [muted, setMuted] = useState(initialMuted);
   const [muteError, setMuteError] = useState<string | null>(null);
   const muteSeq = useRef(0);
+  // True while the latest mute save is in flight (`aria-busy`): the row is settled only once its answer is in,
+  // switch and any error included (P2-C close, KI-324: a reload before that tested nothing).
+  const [muteSaving, setMuteSaving] = useState(false);
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
@@ -43,8 +46,10 @@ export function MembershipControls({
     const seq = ++muteSeq.current;
     setMuted(next);
     setMuteError(null);
+    setMuteSaving(true);
     const res = await withNetworkGuard(() => setShopMutedAction({ shopId, muted: next }));
     if (seq !== muteSeq.current) return; // a later toggle owns the switch now
+    setMuteSaving(false);
     const message = !res.ok ? res.message : !res.value.ok ? res.value.error.message : null;
     if (message) {
       setMuted(!next);
@@ -78,7 +83,7 @@ export function MembershipControls({
   const Overlay = desktop ? Modal : BottomSheet;
   return (
     <>
-      <div className="flex flex-col gap-1" data-testid="shop-mute">
+      <div className="flex flex-col gap-1" data-testid="shop-mute" aria-busy={muteSaving}>
         <Switch
           checked={muted}
           onCheckedChange={(next) => void toggleMute(next)}
