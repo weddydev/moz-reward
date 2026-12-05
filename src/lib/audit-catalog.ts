@@ -189,6 +189,7 @@ export const AUDIT_CATALOG = {
   "membership.leave": entry("Left a shop", "shop", "membership"),
   "membership.mute": entry("Shop notifications muted", "shop", "membership"),
   "membership.unmute": entry("Shop notifications unmuted", "shop", "membership"),
+  "feedback.replied": entry("Feedback replied to", "feedback", "membership"),
 
   // Customers (shop side) and customer accounts (admin)
   "customer.export_requested": entry(
