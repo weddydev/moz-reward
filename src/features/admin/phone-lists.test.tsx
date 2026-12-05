@@ -73,6 +73,8 @@ describe("admin lists are cards on phones, tables from lg (P2-C close D2)", () =
       />,
     );
     expect(screen.queryByRole("table")).toBeNull();
+    // The section keeps its visible title and region name on a phone, as the table caption gives them from lg.
+    expect(screen.getByRole("region", { name: "Failed jobs" })).toBeTruthy();
     const cards = screen.getAllByTestId("failed-job-row");
     expect(cards).toHaveLength(2);
     const first = within(cards[0] as HTMLElement);
@@ -94,6 +96,7 @@ describe("admin lists are cards on phones, tables from lg (P2-C close D2)", () =
     viewport(false);
     render(<FailedJobsTable rows={[]} olderHref={null} />);
     expect(screen.getByText("No failed jobs. Nothing to retry.")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Failed jobs" })).toBeTruthy();
   });
 
   it("[P2-15] Audit log: a phone card opens the entry's side panel", () => {

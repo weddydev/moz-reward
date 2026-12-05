@@ -129,31 +129,40 @@ export function FailedJobsTable({
           rowAttrs={() => ({ "data-testid": "failed-job-row" })}
           empty={empty}
         />
-      ) : rows.length === 0 ? (
-        <Card>{empty}</Card>
       ) : (
-        <ul aria-label="Failed jobs" className="flex flex-col gap-3">
-          {rows.map((r) => (
-            <li key={r.id} data-testid="failed-job-row">
-              <Card className="flex flex-col gap-3 p-4">
-                <div className="flex items-start gap-3">
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="font-semibold [overflow-wrap:anywhere]">{r.job}</span>
-                    <span className="text-small text-ink-2 [overflow-wrap:anywhere]">
-                      {r.error}
-                    </span>
-                    {r.note ? <span className="text-small text-ink-2">{r.note}</span> : null}
-                    <span className="text-small text-ink-2 tabular-nums">
-                      Failed {r.failedAt} · {attempts(r)} attempts
-                    </span>
-                  </div>
-                  <span className="shrink-0">{status(r)}</span>
-                </div>
-                {r.canDiscard ? actions(r) : null}
-              </Card>
-            </li>
-          ))}
-        </ul>
+        // The table's caption names the section from lg; on a phone the same visible title and region name do,
+        // so the cards (or the empty card) never sit untitled on the page (P2-C close D2).
+        <section aria-labelledby="failed-jobs-title" className="flex flex-col gap-2">
+          <p id="failed-jobs-title" className="text-small font-semibold">
+            Failed jobs
+          </p>
+          {rows.length === 0 ? (
+            <Card>{empty}</Card>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {rows.map((r) => (
+                <li key={r.id} data-testid="failed-job-row">
+                  <Card className="flex flex-col gap-3 p-4">
+                    <div className="flex items-start gap-3">
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <span className="font-semibold [overflow-wrap:anywhere]">{r.job}</span>
+                        <span className="text-small text-ink-2 [overflow-wrap:anywhere]">
+                          {r.error}
+                        </span>
+                        {r.note ? <span className="text-small text-ink-2">{r.note}</span> : null}
+                        <span className="text-small text-ink-2 tabular-nums">
+                          Failed {r.failedAt} · {attempts(r)} attempts
+                        </span>
+                      </div>
+                      <span className="shrink-0">{status(r)}</span>
+                    </div>
+                    {r.canDiscard ? actions(r) : null}
+                  </Card>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
       {olderHref ? (
         <a

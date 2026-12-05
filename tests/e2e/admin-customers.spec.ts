@@ -204,6 +204,7 @@ test.describe("[P2-13] admin customers", () => {
     page,
     signInAs,
     shoot,
+    browserName,
   }) => {
     await signInAs("admin_support");
     await page.goto("/admin/customers");
@@ -212,7 +213,16 @@ test.describe("[P2-13] admin customers", () => {
     await expect(dialog).toBeVisible();
     await page.getByTestId("recovery-open-submit").click();
     await expect(dialog).toContainText("Enter the 6-character member ID.");
-    await shootWidths(page, shoot, "customer-recovery-open", [320, 1440]);
+    // The open dialog is a sheet below lg and a modal from lg (D3): live resizes on Chromium only, since Linux
+    // WebKit switches the sheet to the modal seconds late and the next click then never found it "stable" (KI-104,
+    // CI 47512323858 iphone14). WebKit shoots the size it loaded at (iphone14: the sheet; webkit: the modal).
+    if (browserName === "chromium") {
+      await shootWidths(page, shoot, "customer-recovery-open", [320, 1440]);
+    } else {
+      await shoot(`customer-recovery-open-${String(page.viewportSize()?.width ?? 0)}`, {
+        fullPage: true,
+      });
+    }
 
     await page.getByTestId("recovery-shop-search").fill("x");
     await page.getByTestId("recovery-shop-find").click();
