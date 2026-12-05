@@ -33,6 +33,7 @@ const toastMock = vi.hoisted(() => vi.fn());
 vi.mock("@/components/ui/Toast", () => ({ toast: toastMock }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
+  usePathname: () => "/admin/audit",
 }));
 vi.mock("./audit/actions", () => ({ stepUpForAuditExportAction: vi.fn() }));
 vi.mock("./content/actions", () => ({
@@ -485,6 +486,34 @@ describe("[P2-12] admin actions say so when offline (P2-C close QA)", () => {
     expect(screen.queryByText(UNREACHABLE)).toBeNull();
     expect(reported).toHaveBeenCalledWith(bug);
     vi.unstubAllGlobals();
+  });
+
+  it("[P2-16] a session that ended during a step-up offers a Sign in link back to this page", async () => {
+    render(
+      <StepUpDialog
+        open
+        description="Confirm"
+        confirm="Confirm"
+        testId="gone-step-up"
+        verify={() =>
+          Promise.resolve({
+            ok: false,
+            error: { code: "UNAUTHENTICATED", message: "Please sign in to continue." },
+          })
+        }
+        onClose={() => undefined}
+        onConfirmed={() => Promise.resolve()}
+      />,
+    );
+    await stepUp("gone-step-up");
+    expect(await screen.findByTestId("gone-step-up-signed-out")).toHaveTextContent(
+      "Please sign in to continue.",
+    );
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/staff/sign-in?returnTo=%2Fadmin%2Faudit",
+    );
+    expect(screen.queryByTestId("gone-step-up-confirm")).toBeNull();
   });
 
   it("[P2-13] a step-up whose follow-up send is lost shows the message in the code dialog", async () => {

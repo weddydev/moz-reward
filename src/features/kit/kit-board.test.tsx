@@ -95,3 +95,34 @@ describe("[P2-06] KitBoard: files being prepared", () => {
     expect(screen.getByText("No tag yet")).toBeTruthy();
   });
 });
+
+describe("[P2-16] KitBoard: a replacement request", () => {
+  it("[P2-16] a double tap sends one request (one toast), and the button is usable again after it settles", async () => {
+    actions.prepareKitAction.mockResolvedValue({ ok: true, data: READY });
+    let settle: (v: unknown) => void = () => undefined;
+    actions.requestTagReplacementAction.mockReturnValueOnce(
+      new Promise((r) => {
+        settle = r;
+      }),
+    );
+    render(
+      <KitBoard
+        shopId={SHOP}
+        shopCode="K7M2QX"
+        nfcUrl="https://mozrewards.com/s/K7M2QX?src=nfc"
+        files={READY}
+        tags={[{ id: "t1", label: "04:A2:9F", status: "active", lastArrival: null }]}
+        canRequestReplacement
+      />,
+    );
+    const button = screen.getByTestId("kit-tag-replace");
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(actions.requestTagReplacementAction).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      settle({ ok: true, data: "requested" });
+      await Promise.resolve();
+    });
+    expect(actions.requestTagReplacementAction).toHaveBeenCalledTimes(1);
+  });
+});

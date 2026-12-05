@@ -83,7 +83,7 @@ export function CreditNoteButton({ invoice }: { invoice: CreditableInvoice }): R
     <>
       <button
         type="button"
-        className="text-small inline-flex items-center gap-1 font-semibold underline underline-offset-2"
+        className="hit-44 text-small inline-flex items-center gap-1 font-semibold underline underline-offset-2"
         aria-label={`Issue a credit note against invoice ${invoice.number}`}
         onClick={() => {
           setDialog("form");
@@ -364,17 +364,23 @@ function CreditStepUpDialog({
 /** The latest credit notes with their PDFs (admin owner/finance); a PDF still being made says so. */
 export function CreditNotesList({ notes }: { notes: CreditNoteRowView[] }): React.JSX.Element {
   const desktop = useMediaQuery(DESKTOP_QUERY);
-  const link = (r: CreditNoteRowView): React.JSX.Element => (
-    <a
-      href={`/api/admin/credit-notes/${r.id}`}
-      className="text-small inline-flex items-center gap-1 font-semibold underline underline-offset-2"
-      aria-label={`Download credit note ${r.number} (PDF)`}
-      data-testid="credit-note-download"
-    >
-      <Icon icon={Download} size={16} />
-      {r.pdfReady ? "PDF" : "PDF (preparing)"}
-    </a>
-  );
+  // Until the PDF exists there is nothing to download: plain words, not a link that answers "not ready yet".
+  const link = (r: CreditNoteRowView): React.JSX.Element =>
+    r.pdfReady ? (
+      <a
+        href={`/api/admin/credit-notes/${r.id}`}
+        className="hit-44 text-small inline-flex items-center gap-1 font-semibold underline underline-offset-2"
+        aria-label={`Download credit note ${r.number} (PDF)`}
+        data-testid="credit-note-download"
+      >
+        <Icon icon={Download} size={16} />
+        PDF
+      </a>
+    ) : (
+      <span className="text-small text-ink-2" data-testid="credit-note-preparing" data-id={r.id}>
+        PDF being prepared
+      </span>
+    );
   const columns: ReadonlyArray<Column<CreditNoteRowView>> = [
     {
       key: "number",
