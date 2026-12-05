@@ -1,5 +1,5 @@
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
-import type { APIRequestContext, Browser, BrowserContext, Page } from "@playwright/test";
+import type { APIRequestContext, Browser, BrowserContext, Page, Request } from "@playwright/test";
 
 // P2-10 journey 11 (TESTING §5 #11) on the production build: the shop's plan expiry is moved against the real
 // clock (`/api/test/shop-plan`, the test clock) so its state goes active → expiring → grace → restricted. Every
@@ -63,6 +63,30 @@ async function memberDevice(
   return { context, page: await context.newPage(), userId };
 }
 
+/**
+ * KI-52: a `goto` while a server action's POST is still open (its response streams the revalidated page after the
+ * result the UI shows) or a router refresh is still loading cancels it, and WebKit raises "TypeError: Load failed"
+ * (spec-repeat 47583757124: the redeem confirm's POST to /dashboard/requests, cancelled by the next `goto`).
+ * `settled()` waits until no action POST (`Next-Action` header) and no refresh (an `_rsc=` request that isn't a
+ * prefetch) is left open. Attach it before the first action so every request is seen.
+ */
+function trackServerWork(page: Page): { settled: () => Promise<void> } {
+  const open = new Set<Request>();
+  page.on("request", (r) => {
+    const headers = r.headers();
+    const action = r.method() === "POST" && headers["next-action"] !== undefined;
+    const refresh = r.url().includes("_rsc=") && !headers["next-router-prefetch"];
+    if (action || refresh) open.add(r);
+  });
+  page.on("requestfinished", (r) => open.delete(r));
+  page.on("requestfailed", (r) => open.delete(r));
+  return {
+    settled: async () => {
+      await expect.poll(() => open.size, { timeout: SERVER_MS }).toBe(0);
+    },
+  };
+}
+
 async function hydrated(page: Page): Promise<void> {
   await page.waitForFunction(
     () =>
@@ -102,6 +126,7 @@ test("[P2-10][J11] plan expiry → grace → restricted follows PRODUCT §15: ba
   shoot,
 }) => {
   test.setTimeout(180_000);
+  const server = trackServerWork(page);
   const member = await memberDevice(browser, baseURL ?? "");
   try {
     // A shop with the sample programme: the member's reward is ready (one approved visit filled the ingot) and one
@@ -186,6 +211,7 @@ test("[P2-10][J11] plan expiry → grace → restricted follows PRODUCT §15: ba
     });
     await profileSave.click();
     await expect(toasts(page)).toContainText(LAPSED, { timeout: SERVER_MS });
+    await server.settled();
 
     // Staff: the invite is paused (disabled with the reason; React ignores a click on a disabled-prop button, so
     // the server's refusal of `inviteStaffAction` is proven in tests/integration/plan-guard.test.ts). Removing
@@ -205,6 +231,8 @@ test("[P2-10][J11] plan expiry → grace → restricted follows PRODUCT §15: ba
       timeout: SERVER_MS,
     });
     await page.getByTestId("approve-printed").getByTestId("approve-done").click();
+    // The approve's action POST and the refresh it queues finish before the next `goto` (KI-52).
+    await server.settled();
 
     // …and redeeming a reward: the member shows a code, the owner confirms it.
     await member.page.goto(`/vault/${shopId}`);
@@ -229,6 +257,8 @@ test("[P2-10][J11] plan expiry → grace → restricted follows PRODUCT §15: ba
     await expect(page.getByTestId("redeem-confirmed")).toContainText("Redeemed:", {
       timeout: SERVER_MS,
     });
+    // "Redeemed:" shows from the action's result while its POST still streams the revalidated page (KI-52).
+    await server.settled();
 
     // A renewal (the expiry 30 days on): active at once, banner and lock gone.
     const renewed = await movePlan(page.request, shopId, 30);
