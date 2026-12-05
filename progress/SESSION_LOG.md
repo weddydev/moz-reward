@@ -1889,3 +1889,10 @@ Left off: step D UI (plan §4).
 - Flakes root-caused: KI-319, KI-320 (`962c9a85`), KI-321, KI-322 WebKit (`58ff5aae`), KI-323 key-rotation clock (`c77eba44`).
 - CARRIED_LATER C-57, C-90, C-103, C-104, C-115, C-116, C-134, C-135 met and removed; H-81 (Sentry) added.
 - NOT VERIFIED: main CI on the merge, staging deploy + smoke, Sentry.
+
+## 2026-12-05 (22:55 IST) — lane A — P3-10 closed
+- Merged as `a0c188a3`; CI 47545421133 green on `93976d3c` (rebased onto lane B's P2-C close, migration 0093 → 0098, `db:reset` + `moz_test` re-created).
+- `gate:task` PASS on `93976d3c`: unit 3571/0, int 5334/0, build, bundle, SAST, task E2E (Linux Chromium) 3/0. First run on `3caa7fdf`: one `alerts.test.ts` timeout, 14/14 alone (FOLLOWUPS).
+- Red CI 47538578098 (`account-recovery.spec` `me-recovery-stopped`): not P3-10. The cancel definer writes only `account_recoveries`/`users`; the trigger fires only on `erased_at` NULL → set; the failure snapshot shows the notice gone (cancel succeeded); lane B saw it on `4e37ab8a` (no P3-10) as KI-319, fixed in `81b5f550`. KI-215 removed. spec-repeat 47541481444 on main 10/10.
+- CI 47541193725 red: `key-rotation.test.ts` regex `/\+44|7400/` matched random key id `k7400d9c840` → exact-value check (KI-216).
+- Criteria, edge cases, J8 and screenshots (inbox 320/1440, home preview 1440) walked with evidence; no CARRIED rows targeted P3-10.

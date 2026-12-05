@@ -10,12 +10,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-05 20:55 IST, talha.syed (P3-13 closed and landed; autopilot)
-- **Now:** **P3-13 closed** (Featured slots, admin): merge `234daf71` on main, CI 47532849609 green on `fc773340`; `gate:task` passed on `fc773340`. C-142 and C-202 met and removed.
-- **Next:** (1) P3-10 Suggestions inbox (birthdays, win-back; depends on P3-06, on main): `pnpm parallel claim P3-10`, read its section in `docs/phases/P3.md`. (2) Main CI on the `234daf71` merge: green, or `pnpm parallel main red`. (3) Delete `wip/P3-13` (remote + local) once main's CI for the merge is green. (4) Still open from P3-02b: after the deploy of `b089234c`, staging smoke (frozen) then tell the human H-65 is ready. KI-48 perf-job root cause (one-hour time-box).
+- **Last updated:** 2026-12-05 22:55 IST, talha.syed (P3-10 closed and landed; autopilot)
+- **Now:** **P3-10 closed** (Suggestions inbox: birthdays, win-back): merge `a0c188a3` on main, CI 47545421133 green on `93976d3c`; `gate:task` passed on `93976d3c` (unit 3571, int 5334, task E2E 3/0). Migration renumbered 0093 → 0098 after lane B's P2-C close. The red CI 47538578098 (`account-recovery.spec`) was lane B's KI-319, fixed in their merge `81b5f550`, not P3-10 (KI-215 removed); CI 47541193725's key-rotation failure was a random key id holding "7400" (KI-216, test fixed).
+- **Next:** (1) P3-07 (notifications): `pnpm parallel claim P3-07`, read its section in `docs/phases/P3.md` (C-87, C-126, C-140, C-206 target it). (2) Main CI on the `a0c188a3` merge: green, or `pnpm parallel main red`. (3) Delete `wip/P3-10` (remote + local) once main's CI for the merge is green; `wip/P3-13` likewise if still there. (4) Still open from P3-02b: staging smoke (frozen) after the deploy, then tell the human H-65 is ready. KI-48 perf-job root cause (one-hour time-box).
 - **Half-done:** nothing; nothing uncommitted.
-- **Not yet tested:** main CI for merge `234daf71` (running); staging review help (H-65) — NOT VERIFIED.
-- **Watch:** lane B's `wip/P2-C-close` adds migrations 0091–0095 and edits `ReasonDialog.tsx` (P3-13 added a `max` prop): lane B lands second, so it rebases, takes main's drizzle/meta and runs `pnpm parallel:migrations` (KI-144). Local services: run `pnpm services:up` from this checkout, not a removed worktree (KI-213). Confirmed flakes from CI 47517692803 in FOLLOWUPS. `wip/P3-02b` can go once main CI is green; `wip/dbg-P3-02b` in H-61.
+- **Not yet tested:** main CI for merge `a0c188a3` (running); staging review help (H-65) — NOT VERIFIED.
+- **Watch:** P3-10's erasure delete is a trigger on `customer_profiles` (`erased_at` set), not inside `customer_erase` (lane B replaced it in 0093): a future `customer_erase` change that stops setting `erased_at` breaks it (covered by `suggestions.test.ts` "erasure deletes…"). Local services: `pnpm services:up` from this checkout (KI-213). Local `alerts.test.ts` timeout once (FOLLOWUPS).
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-05 16:58 UTC, Syedbadeshah76 (autopilot; P2-C close fix batch landed)
@@ -45,7 +45,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Lane A: P3-10 (P3-13 closed 5 Dec).
+1. Lane A: P3-07 (P3-10 closed 5 Dec).
 2. Lane B: P2-C close (P2-15 landed 5 Dec).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 

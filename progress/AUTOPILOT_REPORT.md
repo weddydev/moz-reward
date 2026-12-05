@@ -22,16 +22,21 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ## Lane A · talha.syed
 Run: 2026-12-05 · started 18:35 · (running), with a restart after the usage limit at 19:40 as the human asked
 ### Summary
-P3-13 (Featured slots, admin) landed on main. Main CI on the merge is still running.
-Next in the lane: P3-10 (Suggestions inbox).
+P3-13 (Featured slots, admin) and P3-10 (Suggestions inbox) landed on main. Main CI on the P3-10 merge is still running.
+Next in the lane: P3-07 (notifications).
 ### Done
 - P3-13 — merge `234daf71`, CI 47532849609
+- P3-10 — merge `a0c188a3`, CI 47545421133
 ### Parked (needs you)
 - none
 ### Decisions to review
 - P3-13: a slot's payment is recorded by hand on the slot row (amount, date, method, reference), recorded once, with no `payments` row and no invoice — instead of a `payments` row + invoice like plans — undo: move the payment columns to `payments` and issue an invoice (DECISIONS 2026-12-05 "P3-13: Featured slots (admin)")
 - P3-13: the feed reads running slots only through the `offer_feed_featured()` definer (public read policy on `featured_slots` dropped, a MEDIUM found and fixed) and re-checks each slot's window at render — instead of a public read policy — undo: restore the policy in a new migration (same DECISIONS entry)
 - P3-13: migration 0091 was edited in place before it reached main (adds `ends_at` to `offer_feed_featured()`) — instead of a follow-up migration — undo: none needed once on main (same DECISIONS entry)
+- P3-10: COMPLIANCE §2.6 "Suggestions" keeps a suggestion 12 months after it was made (retention job; worker can't delete sooner) — a default, solicitor to confirm — undo: change the interval in the retention guard + `src/lib/retention.ts` (DECISIONS 2026-12-05 "P3-10 … step A")
+- P3-10: the "Recently dealt with" list says a Send was "Not sent" because the member no longer accepts offers, which tells the owner they opted out or muted (MEDIUM, kept: the criteria want an unsent outcome shown plainly) — instead of a neutral "Not sent" — undo: drop the reason in `src/features/suggestions/view.ts` (DECISIONS 2026-12-05 "P3-10 … step B")
+- P3-10: erasure deletes a customer's suggestions by a trigger on `customer_profiles` (`erased_at` set) — instead of inside `customer_erase` (MEDIUM; lane B's 0093 also replaced `customer_erase`) — undo: fold the delete into the next `customer_erase` replacement and drop the trigger (DECISIONS 2026-12-05 "P3-10 … step A")
+- P3-10: the birthday job drafts birthdays from tomorrow to 7 days ahead (not only day 7), and drafts run 14 days from Send by default — instead of day 7 only / another validity — undo: `src/lib/suggestions.ts` window and defaults (DECISIONS 2026-12-05 "P3-10 … step A")
 ### Questions
 - none
 ### Awaiting sign-off
