@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
+import type { ShopCode, ShopId } from "@/lib/brand";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
 import type { AdminScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -30,7 +31,7 @@ export type AdminShopFilters = {
   category: string | null;
   /** Already-escaped `%…%` pattern for names, or null; `code` matches the shop code exactly. */
   namePattern: string | null;
-  code: string | null;
+  code: ShopCode | null;
 };
 
 export type AdminShopCursor = { name: string; id: string };
@@ -62,7 +63,7 @@ export async function listAdminShops(
       ? or(
           f.namePattern ? ilike(shops.name, f.namePattern) : undefined,
           f.namePattern ? ilike(shops.tradingName, f.namePattern) : undefined,
-          f.code ? eq(shops.shopCode, f.code as never) : undefined,
+          f.code ? eq(shops.shopCode, f.code) : undefined,
         )
       : undefined;
   const rows = await withScope(
@@ -127,10 +128,10 @@ export async function listShopCategories(scope: AdminScope, tx: Transaction): Pr
 export async function readShopForAction(
   scope: AdminScope,
   tx: Transaction,
-  shopId: string,
+  shopId: ShopId,
   lock = false,
 ): Promise<{
-  id: string;
+  id: ShopId;
   name: string;
   shopCode: string;
   status: ShopStatus;
@@ -149,12 +150,12 @@ export async function readShopForAction(
           closedAt: shops.closedAt,
         })
         .from(shops)
-        .where(eq(shops.id, shopId as never));
+        .where(eq(shops.id, shopId));
       return lock ? q.for("update") : q;
     },
     tx,
   );
-  return row ? { ...row, id: String(row.id), shopCode: String(row.shopCode) } : null;
+  return row ? { ...row, shopCode: String(row.shopCode) } : null;
 }
 
 /**
@@ -164,7 +165,7 @@ export async function readShopForAction(
 export async function setShopStatusFrom(
   scope: AdminScope,
   tx: Transaction,
-  v: { shopId: string; from: ShopStatus; to: ShopStatus },
+  v: { shopId: ShopId; from: ShopStatus; to: ShopStatus },
 ): Promise<{ closedAt: Date | null } | null> {
   // admin-scope: one shop, by id, inside the action's audited transaction
   const [row] = await withScope(
@@ -173,7 +174,7 @@ export async function setShopStatusFrom(
       db
         .update(shops)
         .set({ status: v.to, updatedAt: sql`now()` })
-        .where(and(eq(shops.id, v.shopId as never), eq(shops.status, v.from)))
+        .where(and(eq(shops.id, v.shopId), eq(shops.status, v.from)))
         .returning({ closedAt: shops.closedAt }),
     tx,
   );
@@ -294,7 +295,7 @@ export async function activeOwnerIds(
         .from(shopStaff)
         .where(
           and(
-            eq(shopStaff.shopId, shopId as never),
+            eq(shopStaff.shopId, shopId),
             eq(shopStaff.role, "owner"),
             eq(shopStaff.active, true),
           ),
@@ -320,7 +321,7 @@ export async function currentMemberIdsPage(
         .from(memberships)
         .where(
           and(
-            eq(memberships.shopId, q.shopId as never),
+            eq(memberships.shopId, q.shopId),
             isNull(memberships.leftAt),
             q.after ? sql`${memberships.userId} > ${q.after}::uuid` : undefined,
           ),
@@ -352,7 +353,7 @@ export type AdminShopProfile = {
 export async function readAdminShopProfile(
   scope: AdminScope,
   tx: Transaction,
-  shopId: string,
+  shopId: ShopId,
 ): Promise<AdminShopProfile | null> {
   // admin-scope: the one shop the detail page names, inside the caller's audited adminRead
   const [row] = await withScope(
@@ -376,7 +377,7 @@ export async function readAdminShopProfile(
           archivedAt: shops.archivedAt,
         })
         .from(shops)
-        .where(eq(shops.id, shopId as never))
+        .where(eq(shops.id, shopId))
         .limit(1),
     tx,
   );
@@ -418,7 +419,7 @@ export async function listShopStaffForAdmin(
         })
         .from(shopStaff)
         .innerJoin(users, eq(users.id, shopStaff.userId))
-        .where(eq(shopStaff.shopId, shopId as never))
+        .where(eq(shopStaff.shopId, shopId))
         .orderBy(asc(shopStaff.role), desc(shopStaff.active), asc(users.name))
         .limit(100),
     tx,

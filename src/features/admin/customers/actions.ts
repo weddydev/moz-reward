@@ -1,6 +1,6 @@
 "use server";
 
-import { normaliseCode, SHOP_CODE_LENGTH } from "@/lib/codes";
+import { normaliseShopCode } from "@/lib/codes";
 import { defineAction } from "@/server/actionTemplate";
 import { NO_AUTHENTICATOR_MESSAGE, stepUpWithTotp } from "@/server/auth/step-up";
 import { requireAdminRole } from "@/server/authz";
@@ -122,7 +122,7 @@ export const findRecoveryShopsAction = defineAction({
         region: null,
         category: null,
         namePattern: `%${escapeLike(q)}%`,
-        code: normaliseCode(q, SHOP_CODE_LENGTH),
+        code: normaliseShopCode(q),
       },
       after: null,
     });

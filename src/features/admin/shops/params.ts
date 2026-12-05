@@ -1,4 +1,4 @@
-import { normaliseCode, SHOP_CODE_LENGTH } from "@/lib/codes";
+import { normaliseShopCode } from "@/lib/codes";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
 import type { AdminShopCursor, AdminShopFilters } from "@/server/repos/admin-shops";
 import { escapeLike } from "@/server/services/customer-search";
@@ -46,7 +46,7 @@ export function parseShopsQuery(query: Record<string, Param>): ShopsQuery {
       region,
       category,
       namePattern: q ? `%${escapeLike(q)}%` : null,
-      code: q ? normaliseCode(q, SHOP_CODE_LENGTH) : null,
+      code: q ? normaliseShopCode(q) : null,
     },
     form: {
       status: status ?? "",

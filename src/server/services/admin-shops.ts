@@ -1,4 +1,5 @@
 import "server-only";
+import { parseShopId } from "@/lib/brand";
 import { normaliseCode, SHOP_CODE_LENGTH } from "@/lib/codes";
 import { newId } from "@/lib/id";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
@@ -86,7 +87,9 @@ function cleanReason(reason: string): string {
   return trimmed;
 }
 
-async function lockedShop(scope: AdminScope, tx: Transaction, shopId: string) {
+async function lockedShop(scope: AdminScope, tx: Transaction, raw: string) {
+  const shopId = parseShopId(raw);
+  if (!shopId) throw new AppError("NOT_FOUND");
   // admin-scope: the one shop this action changes, locked for the action's transaction
   const shop = await readShopForAction(scope, tx, shopId, true);
   if (!shop) throw new AppError("NOT_FOUND");
@@ -302,10 +305,12 @@ export type AdminShopDetail = {
 /** One shop's admin page; an unknown id is NOT_FOUND. */
 export async function readAdminShopDetail(
   scope: AdminScope,
-  shopId: string,
+  raw: string,
   now: Date = new Date(),
 ): Promise<AdminShopDetail> {
   requireRole(scope, SHOP_READERS);
+  const shopId = parseShopId(raw);
+  if (!shopId) throw new AppError("NOT_FOUND");
   const billingReader = SHOP_BILLING_READERS.includes(scope.role);
   const page = await adminRead(
     scope,
