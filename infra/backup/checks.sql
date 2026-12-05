@@ -76,7 +76,7 @@ SELECT pg_temp.backup_check('definer-functions',
          -- account recovery definers and moz_erasure only the erasure and its pre-check (P2-13); moz_admin_team only
          -- the admin team definers (and the audit log's actor names) and moz_admin_2fa_reset only the admin
          -- second-factor reset; moz_audit_customer only the customer page's audit history; moz_ops_admin only the
-         -- System page's failed-job definers (P2-15).
+         -- System page's failed-job definers and moz_admin_overview only the Overview's aggregates (P2-15).
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
            OR (pg_get_userbyid(proowner) = 'moz_partitions'
                AND proname IN ('ensure_notifications_partitions', 'drop_expired_notifications_partitions',
@@ -108,7 +108,8 @@ SELECT pg_temp.backup_check('definer-functions',
            OR (pg_get_userbyid(proowner) = 'moz_admin_2fa_reset' AND proname = 'admin_reset_second_factor')
            OR (pg_get_userbyid(proowner) = 'moz_audit_customer' AND proname = 'admin_customer_audit')
            OR (pg_get_userbyid(proowner) = 'moz_ops_admin'
-               AND proname IN ('failed_jobs_page', 'failed_job_request')))) = 0,
+               AND proname IN ('failed_jobs_page', 'failed_job_request'))
+           OR (pg_get_userbyid(proowner) = 'moz_admin_overview' AND proname = 'admin_overview'))) = 0,
          count(*) || ' SECURITY DEFINER functions, owners: ' || string_agg(DISTINCT pg_get_userbyid(proowner), ', '))
   FROM pg_proc
  WHERE pronamespace = 'public'::regnamespace AND prosecdef;

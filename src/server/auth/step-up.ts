@@ -41,6 +41,7 @@ export const STEP_UP_PURPOSES = [
   "admin-remove",
   "admin-2fa-reset",
   "audit-export",
+  "award-cap",
 ] as const;
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
 
@@ -118,8 +119,19 @@ export type AuditExportStepUpTarget = {
   filtersHash: string;
   purpose: "audit-export";
 };
+/**
+ * P2-15 (plan §5, design check LOW 1): an admin owner's change of the platform award cap, a money control, bound to
+ * the exact new values (`awardCapTarget` from `src/lib/award-cap.ts`: `award-cap:<pence>:<gold>`).
+ */
+export type AwardCapStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  capTarget: string;
+  purpose: "award-cap";
+};
 export type StepUpTarget =
   | AdminTeamStepUpTarget
+  | AwardCapStepUpTarget
   | AuditExportStepUpTarget
   | ShopStepUpTarget
   | ActivationStepUpTarget
@@ -132,17 +144,19 @@ export type StepUpTarget =
 const targetId = (t: StepUpTarget): string =>
   "teamTarget" in t
     ? t.teamTarget
-    : "filtersHash" in t
-      ? `export:${t.filtersHash}`
-      : "shopId" in t
-        ? t.shopId
-        : "applicationId" in t
-          ? t.applicationId
-          : "recoveryId" in t
-            ? t.recoveryId
-            : "customerId" in t
-              ? t.customerId
-              : t.invoiceId;
+    : "capTarget" in t
+      ? t.capTarget
+      : "filtersHash" in t
+        ? `export:${t.filtersHash}`
+        : "shopId" in t
+          ? t.shopId
+          : "applicationId" in t
+            ? t.applicationId
+            : "recoveryId" in t
+              ? t.recoveryId
+              : "customerId" in t
+                ? t.customerId
+                : t.invoiceId;
 
 const grantKey = (t: StepUpTarget): string =>
   limiterKey(`stepup:${t.sessionId}:${t.userId}:${targetId(t)}:${t.purpose}`);

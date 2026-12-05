@@ -117,6 +117,12 @@ SELECT 'CREATE ROLE moz_ops_admin' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE 
 ALTER ROLE moz_ops_admin WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_ops_admin TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the admin Overview's definer (drizzle/0087, P2-15 step E): aggregates only. NOLOGIN; column SELECT on the
+-- counted columns (no personal column) and one SELECT policy per table it reads.
+SELECT 'CREATE ROLE moz_admin_overview' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_admin_overview') \gexec
+ALTER ROLE moz_admin_overview WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_admin_overview TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)

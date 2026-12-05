@@ -267,6 +267,11 @@ export const AUDIT_CATALOG = {
   "keys.reencrypt": entry("Data re-encrypted under a new key", null, "security"),
   "feature_flag.set": entry("Feature flag set", "feature_flag", "security"),
   "ai_help.cap_set": entry("AI help daily cap set", "content_setting", "security"),
+  "content.award_cap_update": entry(
+    "Platform cap per award changed",
+    "content_setting",
+    "security",
+  ),
 } as const satisfies Record<string, AuditCatalogEntry>;
 
 export type AuditAction = keyof typeof AUDIT_CATALOG;
@@ -291,6 +296,7 @@ const VARYING_ENTITIES = [
   "invoice",
   "nfc_tag",
   "offer",
+  "overview",
   "plan",
   "shop",
   "user",

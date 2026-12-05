@@ -1,0 +1,160 @@
+import { describe, expect, it } from "vitest";
+import { maskForRole, type OverviewAggregates, type OverviewRole } from "@/lib/admin-overview";
+import { overviewView } from "./view";
+
+const ROLES: OverviewRole[] = ["owner", "support", "moderator", "finance"];
+
+/** Every section filled, as if a definer had leaked them all: the view must still drop what the role can't see. */
+const full = (): OverviewAggregates => ({
+  kpis: {
+    shopsActive: 12,
+    shopsRestricted: 2,
+    shopsSuspended: 1,
+    members: 4321,
+    visits7d: 70,
+    gold7d: 1500,
+    applicationsWaiting: 3,
+  },
+  activity: Array.from({ length: 30 }, (_, i) => ({
+    date: `2026-11-${String(i + 1).padStart(2, "0")}`,
+    visits: i + 1,
+  })),
+  regions: { top: [{ area: "NW", shops: 5 }], other: 2 },
+  plansExpiring: 4,
+  dataRequestsDue: 5,
+  dataRequestsOverdue: 6,
+  recoveriesWaiting: 7,
+  failedJobs: 8,
+  integrityOpen: 9,
+});
+
+const apps = [
+  {
+    id: "a1",
+    businessName: "Brew & Bloom Café",
+    town: "Camden",
+    plan: "monthly",
+    createdAt: new Date("2026-12-01T10:00:00Z"),
+  },
+];
+
+const view = (role: OverviewRole, worker = { stale: true, text: "Worker last seen 5 Dec" }) =>
+  overviewView({ role, aggregates: full(), applications: apps, worker });
+
+const alertKeys = (role: OverviewRole): string[] => (view(role).alerts ?? []).map((a) => a.key);
+
+describe("admin Overview view model (P2-15 plan §6, design check LOW 2)", () => {
+  it("[P2-15] every role gets the KPI row, the 30-day chart and the regions", () => {
+    for (const role of ROLES) {
+      const v = view(role);
+      expect(v.kpis.map((k) => k.key)).toEqual([
+        "shops-active",
+        "shops-held",
+        "members",
+        "visits",
+        "gold",
+        "applications",
+      ]);
+      expect(v.kpis.find((k) => k.key === "members")?.value).toBe("4,321");
+      expect(v.kpis.find((k) => k.key === "visits")?.trend).toEqual([24, 25, 26, 27, 28, 29, 30]);
+      expect(v.activity.points).toHaveLength(30);
+      expect(v.activity.total).toBe("465");
+      expect(v.regions.rows.map((r) => r.area)).toEqual(["NW", "Other"]);
+    }
+  });
+
+  it("[P2-15] owner: every alert kind (system ones first) and the applications", () => {
+    expect(alertKeys("owner")).toEqual([
+      "worker",
+      "failed-jobs",
+      "integrity",
+      "data-overdue",
+      "data-due",
+      "recoveries",
+      "plans",
+    ]);
+    expect(view("owner").applications).toEqual([
+      {
+        id: "a1",
+        business: "Brew & Bloom Café",
+        town: "Camden",
+        plan: "Monthly",
+        applied: "1 Dec 2026",
+      },
+    ]);
+  });
+
+  it("[P2-15] support: data requests and recoveries only, plus applications; no system or plan alert", () => {
+    expect(alertKeys("support")).toEqual(["data-overdue", "data-due", "recoveries"]);
+    expect(view("support").applications).toHaveLength(1);
+  });
+
+  it("[P2-15] finance: expiring plans only, plus applications", () => {
+    expect(alertKeys("finance")).toEqual(["plans"]);
+    expect(view("finance").applications).toHaveLength(1);
+  });
+
+  it("[P2-15] moderator: no alert card (fraud and moderation join in P4) and no applications", () => {
+    const v = view("moderator");
+    expect(v.alerts).toBeNull();
+    expect(v.applications).toBeNull();
+    expect(JSON.stringify(v)).not.toContain("Brew & Bloom");
+  });
+
+  it("[P2-15] masking drops each hidden section to NULL before the view (the definer's rule again)", () => {
+    expect(maskForRole("moderator", full())).toMatchObject({
+      plansExpiring: null,
+      dataRequestsDue: null,
+      dataRequestsOverdue: null,
+      recoveriesWaiting: null,
+      failedJobs: null,
+      integrityOpen: null,
+    });
+    expect(maskForRole("finance", full())).toMatchObject({ plansExpiring: 4, failedJobs: null });
+    expect(maskForRole("support", full())).toMatchObject({
+      plansExpiring: null,
+      recoveriesWaiting: 7,
+      integrityOpen: null,
+    });
+    expect(maskForRole("owner", full())).toEqual(full());
+  });
+
+  it("[P2-15] empty platform: zeros, no alert rows, an empty chart and no regions (empty states)", () => {
+    const empty: OverviewAggregates = {
+      ...full(),
+      kpis: { ...full().kpis, shopsActive: 0, members: 0, visits7d: 0, gold7d: 0 },
+      activity: full().activity.map((d) => ({ ...d, visits: 0 })),
+      regions: { top: [], other: 0 },
+      plansExpiring: 0,
+      dataRequestsDue: 0,
+      dataRequestsOverdue: 0,
+      recoveriesWaiting: 0,
+      failedJobs: 0,
+      integrityOpen: 0,
+    };
+    const v = overviewView({
+      role: "owner",
+      aggregates: empty,
+      applications: [],
+      worker: { stale: false, text: "Worker running" },
+    });
+    expect(v.alerts).toEqual([]);
+    expect(v.applications).toEqual([]);
+    expect(v.activity.empty).toBe(true);
+    expect(v.regions.empty).toBe(true);
+  });
+
+  it("[P2-15] one of a kind reads singular", () => {
+    const one: OverviewAggregates = {
+      ...full(),
+      failedJobs: 1,
+      recoveriesWaiting: 1,
+      plansExpiring: 1,
+    };
+    const v = overviewView({ role: "owner", aggregates: one, applications: [], worker: null });
+    const text = (key: string) => v.alerts?.find((a) => a.key === key)?.text;
+    expect(text("failed-jobs")).toBe("1 failed job to retry or discard");
+    expect(text("recoveries")).toBe("1 account recovery waits for a second admin");
+    expect(text("plans")).toBe("1 plan expires in the next 14 days");
+  });
+});

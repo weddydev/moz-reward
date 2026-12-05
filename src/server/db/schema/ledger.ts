@@ -83,6 +83,8 @@ export const ledgerEntries = pgTable(
     index("ledger_entries_membership_created_idx").on(t.membershipId, t.createdAt),
     index("ledger_entries_membership_tx_idx").on(t.membershipId, t.txId),
     index("ledger_entries_shop_created_idx").on(t.shopId, t.createdAt),
+    /** P2-15: the admin Overview's platform-wide 30-day activity (a range on created_at alone). */
+    index("ledger_entries_created_idx").on(t.createdAt),
     index("ledger_entries_request_idx").on(t.requestId),
     index("ledger_entries_receipt_idx").on(t.receiptId),
     // P2-03 Top 10% by spend: the shop's reversals, subtracted from the gross spend (built CONCURRENTLY, 0040).
