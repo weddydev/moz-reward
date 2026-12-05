@@ -151,20 +151,6 @@ async function startCamera(page: Page): Promise<void> {
     .toBeGreaterThan(0);
 }
 
-/**
- * QUARANTINED on webkit + iphone14 (29 Nov 2026, PROGRESS + CARRIED C-114 + TEMPORARY T-13; blocks the P2 phase
- * gate): on Linux WebKit the mocked camera (a canvas `captureStream`) often gives the <video> no frame at all
- * (readyState 0, track live, page visible and focused), so these tests time out at "the camera's first frame".
- * Locally it is certain at 1440 and intermittent at 390; a mounted canvas and a drawImage from the first tick
- * didn't help (KI-96). The scanner itself never needs a frame to stay usable; Chromium runs every one of these.
- */
-function quarantineCameraFrames(project: string): void {
-  test.fixme(
-    project === "webkit" || project === "iphone14",
-    "quarantined: Linux WebKit canvas-stream camera gives no frame (C-114)",
-  );
-}
-
 async function noHorizontalScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -178,8 +164,7 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
   baseURL,
   signInAs,
   shoot,
-}, testInfo) => {
-  quarantineCameraFrames(testInfo.project.name);
+}) => {
   test.setTimeout(120_000);
   const member = await customer(browser, baseURL ?? "");
   try {
@@ -268,8 +253,7 @@ test("[P2-02] J4: with BarcodeDetector no worker loads; shop, forged and expired
   baseURL,
   signInAs,
   shoot,
-}, testInfo) => {
-  quarantineCameraFrames(testInfo.project.name);
+}) => {
   test.setTimeout(90_000);
   const member = await customer(browser, baseURL ?? "");
   try {
@@ -369,8 +353,7 @@ test("[P2-02] J4: a member with a request waiting is sent to that request's appr
   browser,
   baseURL,
   signInAs,
-}, testInfo) => {
-  quarantineCameraFrames(testInfo.project.name);
+}) => {
   test.setTimeout(90_000);
   const member = await customer(browser, baseURL ?? "");
   try {
