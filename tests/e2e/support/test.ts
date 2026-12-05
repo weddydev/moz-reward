@@ -31,6 +31,8 @@ export function testApiHeaders(): Record<string, string> {
 export type GuardProblem = {
   kind: "pageerror" | "console" | "requestfailed" | "http5xx" | "axe";
   text: string;
+  /** When and on which page it came, plus what preceded a bare WebKit "Load failed" (KI-52); shown, never matched. */
+  where?: string;
 };
 
 /** The accessibility bar every page meets (DESIGN/ENGINEERING §1): WCAG 2.2 AA, serious + critical. */
@@ -294,16 +296,43 @@ const RESOURCE_ECHO = /^Failed to load resource: the server responded with a sta
 const WEBKIT_CANCELLED_PREFETCH =
   /^pageerror: .*(?:[?&]_rsc=\S*|\/api\/sse\/(?:me|shop\/[0-9a-f-]{36})|\/api\/me\/(?:member-qr|celebration)) due to access control checks\.$/;
 
+/** How far back the page's navigations and cancelled loads are listed under a bare "Load failed" (KI-52). */
+const LOAD_FAILED_LOOKBACK_MS = 3000;
+const LOAD_FAILED = /^(?:TypeError: )?Load failed$/;
+
 function watch(page: Page, problems: GuardProblem[]): void {
-  page.on("pageerror", (err) => problems.push({ kind: "pageerror", text: err.message }));
+  const t0 = Date.now();
+  const secs = (t: number): string => `${((t - t0) / 1000).toFixed(1)} s`;
+  const path = (url: string): string => url.replace(/^https?:\/\/[^/]+/, "").slice(0, 120);
+  // KI-52: WebKit reports a fetch a page load cancelled as a bare "Load failed" (no URL, no stack). The navigations
+  // and the loads that failed or were cancelled just before it name the culprit in the guard's message.
+  const recent: { t: number; line: string }[] = [];
+  const note = (line: string): void => {
+    recent.push({ t: Date.now(), line });
+    if (recent.length > 40) recent.shift();
+  };
+  const where = (text: string): string => {
+    const now = Date.now();
+    const at = `at ${secs(now)} on ${path(page.url())}`;
+    if (!LOAD_FAILED.test(text)) return at;
+    const before = recent.filter((r) => now - r.t <= LOAD_FAILED_LOOKBACK_MS);
+    return [at, ...before.map((r) => `${secs(r.t)} ${r.line}`)].join("\n      ");
+  };
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) note(`navigated to ${path(frame.url())}`);
+  });
+  page.on("pageerror", (err) =>
+    problems.push({ kind: "pageerror", text: err.message, where: where(err.message) }),
+  );
   page.on("console", (msg) => {
     const text = msg.text();
     if (RESOURCE_ECHO.test(text)) return;
     if (msg.type() === "error" || (msg.type() === "warning" && HYDRATION.test(text)))
-      problems.push({ kind: "console", text });
+      problems.push({ kind: "console", text, where: where(text) });
   });
   page.on("requestfailed", (req) => {
     const reason = req.failure()?.errorText ?? "failed";
+    note(`${req.resourceType()} ${req.method()} ${path(req.url())} failed: ${reason}`);
     // Navigations/aborts the browser cancels on purpose are not failures.
     if (/ERR_ABORTED|cancelled|NS_BINDING_ABORTED/i.test(reason)) return;
     problems.push({ kind: "requestfailed", text: `${req.method()} ${req.url()} ${reason}` });
@@ -371,7 +400,7 @@ export const test = base.extend<Fixtures & Options>({
           contentType: "application/json",
         });
         throw new Error(
-          `Console/network guard: ${unexpected.length} problem(s)\n${unexpected.map((p) => `  - ${p.kind}: ${p.text}`).join("\n")}`,
+          `Console/network guard: ${unexpected.length} problem(s)\n${unexpected.map((p) => `  - ${p.kind}: ${p.text}${p.where ? `\n      (${p.where})` : ""}`).join("\n")}`,
         );
       }
     },
