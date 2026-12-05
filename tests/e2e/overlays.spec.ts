@@ -197,17 +197,48 @@ test.describe("[P0-09] overlays", () => {
     // Nine open/close rounds, each waiting for real transitions: ~24 s alone on Linux WebKit, where every
     // dialog's first frame is late (measured 12 Nov 2026), and past the default 30 s beside another worker.
     test.setTimeout(90_000);
-    type Rec = { __started: string[]; __log?: string[]; __ended: boolean; __rec?: boolean };
+    // A close is checked on the transitions the panel holds when it turns "closing", not on its events (KI-327):
+    // with no frame drawn (Linux WebKit, KI-10) the Overlay's exit guard removes the dialog 750 ms past the exit's
+    // end, and a `transitionrun` still queued for the next frame then goes to a detached panel, never to the
+    // document's listener (CI 47566961125, iphone14: the reduced-motion panel's close listed nothing).
+    type Rec = {
+      __started: string[];
+      __closing: string[];
+      __log?: string[];
+      __ended: boolean;
+      __rec?: boolean;
+    };
     /** Records which properties get a new transition on an overlay panel from now on (+ every event, for a failure). */
     const record = (): Promise<void> =>
       page.evaluate(() => {
         const w = window as unknown as Rec;
         w.__started = [];
+        w.__closing = [];
         // The log runs across rounds, so a failure on a close also shows how that panel opened.
         w.__log = [...(w.__log ?? []).slice(-24), "-- record"];
         w.__ended = false;
         if (w.__rec) return;
         w.__rec = true;
+        // The Overlay's commit of "closing" sets the exit's styles and reads its transitions in a layout effect;
+        // this runs right after (a microtask), before any frame, so it sees every transition the close created.
+        new MutationObserver((records) => {
+          for (const r of records) {
+            const dialog = r.target as HTMLElement;
+            if (dialog.tagName !== "DIALOG" || dialog.dataset.state !== "closing") continue;
+            const panel = dialog.querySelector(".overlay-panel");
+            const props = (panel?.getAnimations() ?? []).flatMap((a) =>
+              a instanceof CSSTransition ? [a.transitionProperty] : [],
+            );
+            w.__closing.push(...props);
+            w.__log?.push(
+              `closing ${dialog.dataset.kind ?? "?"} holds [${props.join(", ")}] at ${String(Math.round(performance.now()))}ms`,
+            );
+          }
+        }).observe(document.documentElement, {
+          subtree: true,
+          attributes: true,
+          attributeFilter: ["data-state"],
+        });
         const onPanel = (e: Event): boolean =>
           (e.target as Element).classList.contains("overlay-panel");
         for (const type of [
@@ -234,6 +265,8 @@ test.describe("[P0-09] overlays", () => {
       });
     const started = (): Promise<string[]> =>
       page.evaluate(() => (window as unknown as Rec).__started);
+    const closing = (): Promise<string[]> =>
+      page.evaluate(() => (window as unknown as Rec).__closing);
     const events = (): Promise<string> =>
       page.evaluate(
         () => `panel transition events:\n${((window as unknown as Rec).__log ?? []).join("\n")}`,
@@ -266,7 +299,7 @@ test.describe("[P0-09] overlays", () => {
       await record();
       await page.getByRole("button", { name: "Close" }).click();
       await expect(page.locator("dialog")).toHaveCount(0);
-      expect(await started(), await events()).toEqual(["transform"]);
+      expect(await closing(), await events()).toEqual(["transform"]);
     }
 
     for (const demo of ["modal", "panel", "sheet"] as const) {
@@ -295,7 +328,7 @@ test.describe("[P0-09] overlays", () => {
       await record();
       await page.getByRole("button", { name: "Close" }).click();
       await expect(page.locator("dialog")).toHaveCount(0);
-      expect(await started(), `${demo} closes with a fade; ${await events()}`).toEqual(["opacity"]);
+      expect(await closing(), `${demo} closes with a fade; ${await events()}`).toEqual(["opacity"]);
       await trigger(page, demo).click();
       // While entering: no transform anywhere on the panel, only an opacity fade.
       const enter = await panelOf(page).evaluate((el) => ({
