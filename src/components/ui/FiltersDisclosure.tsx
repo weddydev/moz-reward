@@ -24,22 +24,26 @@ export function FiltersDisclosure({
   const id = useId();
   return (
     <>
-      <Button
-        type="button"
-        variant="ghost"
-        size={46}
-        celebrate={false}
-        className="-ml-2.5 justify-self-start md:hidden"
-        icon={<Icon icon={SlidersHorizontal} size={16} />}
-        aria-expanded={open}
-        aria-controls={id}
-        disabled={!hydrated}
-        onClick={() => {
-          setOpen((o) => !o);
-        }}
-      >
-        {active > 0 ? `Filters (${String(active)})` : "Filters"}
-      </Button>
+      {/* The wrapper hides it from md: `.m-btn` sets its own display outside Tailwind's layers, so a
+          `md:hidden` on the button itself loses. */}
+      <div className="justify-self-start md:hidden">
+        <Button
+          type="button"
+          variant="ghost"
+          size={46}
+          celebrate={false}
+          className="-ml-5"
+          icon={<Icon icon={SlidersHorizontal} size={16} />}
+          aria-expanded={open}
+          aria-controls={id}
+          disabled={!hydrated}
+          onClick={() => {
+            setOpen((o) => !o);
+          }}
+        >
+          {active > 0 ? `Filters (${String(active)})` : "Filters"}
+        </Button>
+      </div>
       <div id={id} className={open ? "contents" : "max-md:hidden md:contents"}>
         {children}
       </div>
