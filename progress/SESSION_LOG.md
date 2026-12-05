@@ -1880,3 +1880,12 @@ Left off: step D UI (plan §4).
 - `gate:task` on `fc773340`: PASS (unit 3490, int 5256/0, release-check, build, sast, E2E P3-13 3/3 Linux Chromium; no @perf specs). Two earlier runs red in unrelated suites from local services (MinIO mounted from a removed worktree, a leftover pitr dir, a DNS stall → `smtp: EDNS`): KI-213.
 - Criteria walk: concurrency (two admins, 4th slot → one wins), 1-minute overlap refused, touching ends allowed, C-142 plan states, C-202 admin writes + max-3 guard + payment columns, authz matrix (support, moderator, shop roles FORBIDDEN), audit of create/edit/cancel/payment, suspended mid-slot hidden (C-138), DST, cancel frees room: all in `tests/integration/featured-slots.test.ts`, `tests/authz/featured.authz.test.ts`, `tests/integration/offers-feed.test.ts`, E2E `tests/e2e/featured-slots.spec.ts`.
 - Screens inspected: /admin/featured 320 + 1440 (+ booking dialog 1440). C-142 and C-202 removed.
+
+## 2026-12-05 (16:58 UTC) — lane B — P2-C close fix batch landed
+- Merged as `81b5f550`. CI 47541284120 green on `cca50010` (one "Confirmed flake": "[P1-09] mute notifications: immediate, kept after a reload, and back off again" → FOLLOWUPS, fix or quarantine before the tick).
+- `gate:task` PASS on `47c34d64` (unit 3518, int 5170).
+- Reviews: code APPROVE WITH FIXES (code-review done 6e660399; M1–M5 + M6/M7 security MEDIUMs fixed); design pass with fixes (D1–D6 fixed, D7–D13 → FOLLOWUPS).
+- QA (qa-engineer on `2aa38e9c`): 1 HIGH + 4 MEDIUM fixed (`c83e8150`), 6 LOWs (Q6–Q11) → FOLLOWUPS; security review of the fix range APPROVE (S1–S3 LOWs → FOLLOWUPS).
+- Flakes root-caused: KI-319, KI-320 (`962c9a85`), KI-321, KI-322 WebKit (`58ff5aae`), KI-323 key-rotation clock (`c77eba44`).
+- CARRIED_LATER C-57, C-90, C-103, C-104, C-115, C-116, C-134, C-135 met and removed; H-81 (Sentry) added.
+- NOT VERIFIED: main CI on the merge, staging deploy + smoke, Sentry.

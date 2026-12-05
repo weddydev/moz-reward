@@ -41,10 +41,31 @@ Next in the lane: P3-10 (Suggestions inbox).
 - A read of the local env files (to check the SMTP host) was refused by the permission classifier; not retried, not needed.
 
 ## Lane B · Badshah
-Run: 2026-12-04 · started 10:28 UTC · ended 2026-12-05 10:00 UTC (soft stop 10:30, moved by the human for this run)
+Run: 2026-12-05 · started 10:54 UTC · (running)
 ### Summary
-P2-13 (`bf7367f`) and P2-15 (`6e660399`, CI 47487588165) landed. Lane B unblocked main (red from lane A's parseItem + a lane B spec flake; green 47495142696) and ran the P2-C close: reviews done (code APPROVE WITH FIXES, design pass with fixes), first fix batch on `wip/P2-C-close` at `65e30157` (CI 47507856602 running, NOT VERIFIED). Left for the close: D1–D3, QA, gate, landing, staging smoke + Sentry (need you), progress commit.
+P2-C close fix batch landed on main (merge `81b5f550`, CI 47541284120 green on `cca50010`): D1–D3, QA HIGH + 4 MEDIUMs, five CI flakes root-caused (KI-319..323), security review of the fix range APPROVE. Left for the close: main CI on the merge, staging deploy + smoke (frozen), the confirmed flake [P1-09] mute notifications, Sentry (H-81), PHASES tick.
 ### Done
+- D3 admin dialogs → `ResponsiveDialog` — `20221ab1`; D2 phone card lists — `3597cb7b`; test IDs `4e9602e0`, gallery `d074e3fa`
+- D1 gem/dock after a live resize (KI-318) — `845f55db`; phone E2E after D2/D3 — `1e286fd8`
+- Overlay guard timer + settings journey budget — `defb8470`
+- QA fix batch (Q1 HIGH offline admin actions, Q2–Q5) — `c83e8150`; security review of the fix range APPROVE — `9acd2903`
+- CI flakes KI-319/320 — `962c9a85`; WebKit KI-321/322 — `58ff5aae`; key-rotation KI-323 — `c77eba44`; migrations renumbered — `cca50010`
+- Landed: merge `81b5f550` (CI 47541284120 green on `cca50010`)
+### Parked (needs you)
+- none
+### Decisions to review
+- `ResponsiveDialog` switches sheet↔modal at the lg breakpoint, like the shop portal (DESIGN says md)
+- Audit and Failed jobs card lists are inert until hydrated
+- Overlay closes on a guard timer when no frame finishes its exit animation
+- Key-rotation `startedAt` comes from the database's clock (KI-323)
+- One closed-invite wording for shop and admin invites: "Ask the person who invited you for a new one."
+### Questions
+- none
+### Previous run
+Run: 2026-12-04 · started 10:28 UTC · ended 2026-12-05 10:00 UTC (soft stop 10:30, moved by the human for this run)
+#### Summary
+P2-13 (`bf7367f`) and P2-15 (`6e660399`, CI 47487588165) landed. Lane B unblocked main (red from lane A's parseItem + a lane B spec flake; green 47495142696) and ran the P2-C close: reviews done (code APPROVE WITH FIXES, design pass with fixes), first fix batch on `wip/P2-C-close` at `65e30157` (CI 47507856602 running, NOT VERIFIED). Left for the close: D1–D3, QA, gate, landing, staging smoke + Sentry (need you), progress commit.
+#### Done
 - P2-13 step G3a — `dcacdc4` (after rebase), CI 47321267764 green before the rebase
 - P2-13 step G3b — `2d9ca06` (after rebase)
 - P2-13 step H1 — `2465b8a` (saved offers erased and purged, C-200)
@@ -59,9 +80,9 @@ P2-13 (`bf7367f`) and P2-15 (`6e660399`, CI 47487588165) landed. Lane B unblocke
 - P2-15 landed `6e660399` (CI 47487588165)
 - main-red fix `603667d3` (parseItem P3-02b for lane A + system-page spec KI-316), main green 47495142696
 - P2-C close: claim, reviews (code APPROVE WITH FIXES, design pass with fixes), fix batch part 1 (7 MEDIUMs) + D4/D5/D6; job_cursors trigger + grants `65e30157` (CI 47507856602)
-### Parked (needs you)
+#### Parked (needs you)
 - none
-### Decisions to review
+#### Decisions to review
 - One shared fragment-reading form for the three emailed-link pages; Me reads its notices from the customer's own rows (not the inbox, P3-07); no "ask for a copy of my data" button on Me yet (P5-01) — undo: DECISIONS 2026-12-04 "P2-13 step G3a"
 - H1: saved offers kept 30 days; demo-seed definer risk accepted; `/join` duplicate answer kept — undo: DECISIONS 2026-12-04 "P2-13 step H1"
 - H2: claims and private offers retained 24 months (solicitor check, H-23); `private_offer_targets` left out of the DSAR export; claims kept pseudonymous on erasure — undo: DECISIONS 2026-12-04 "P2-13 step H2"
@@ -75,12 +96,12 @@ P2-13 (`bf7367f`) and P2-15 (`6e660399`, CI 47487588165) landed. Lane B unblocke
 - Lane B fixed lane A's parseItem (P3-02b) and feedback-detail unit test (KI-317) to unblock pushes — lane A please review
 - P2-C fix batch committed one commit per finding (deadline) instead of one commit (DECISIONS 5 Dec)
 - `feedback.replied` catalogue: label "Feedback replied to", category membership, not sensitive (merge-steward)
-### Questions
+#### Questions
 - Delete leftover branches wip/P2-13-f2 and wip/dbg-P2-13-1? Approved 4 Dec; human task H-80.
 - Staging smoke + Sentry for P2-C need you: demo admin sign-in on staging (credentials only in your terminal) and Sentry dashboard.
-### Awaiting sign-off
+#### Awaiting sign-off
 - none
-### Notes
+#### Notes
 - Run paused 23:00–00:45 UTC by the 5-hour usage limit; resumed by the human.
 - Soft stop moved to 10:30 for this run only (human, 5 Dec).
 - Run paused again 05:15–05:54 UTC by the 5-hour usage limit.
