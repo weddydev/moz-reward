@@ -273,17 +273,17 @@ test.describe("[P0-09] overlays", () => {
     // Wait for the panel's transition to end, not for a fixed time: Linux WebKit paints the first frame of a
     // just-opened dialog late (measured 12 Nov 2026: `transitionstart` 390–1380 ms after `transitionrun`,
     // CI 43181605309), so a 400 ms wait read the list before the event had fired.
-    // Ended = an end/cancel event came AND no transition is left on the panel (the early `transitionend` of
-    // KI-326 comes while the transition still runs), so nothing of this round leaks into the next one's list.
+    // Ended = an end/cancel event came AND no transition on the panel is still running (the early `transitionend`
+    // of KI-326 comes while its transition still runs), so nothing of this round leaks into the next one's list.
     const settle = async (): Promise<void> => {
-      // 15 s, the end-state limit (KI-10): a cold Linux WebKit load can hold an open's transitionend past 5 s
-      // (spec-repeat 47742244049, KI-221). A panel that pops with no transition still fails here, naming the
-      // cause, well inside the test's 90 s.
+      // 15 s, the KI-10 end-state limit (Linux WebKit can draw no frame for seconds after a load; a cold load held
+      // an open's transitionend past 5 s, spec-repeat 47742244049, KI-221): a panel that pops with no transition
+      // still fails here, naming the cause, not as a test timeout.
       await page.waitForFunction(
         () =>
           (window as unknown as { __ended: boolean }).__ended &&
-          [...document.querySelectorAll(".overlay-panel")].every(
-            (p) => p.getAnimations().length === 0,
+          [...document.querySelectorAll(".overlay-panel")].every((p) =>
+            p.getAnimations().every((a) => a.playState !== "running"),
           ),
         undefined,
         { timeout: 15_000 },
