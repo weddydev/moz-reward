@@ -70,4 +70,20 @@ describe("[P2-12] admin Shops list reads categories as labels (DESIGN §14, desi
   });
 });
 
+describe("[P2-12] admin Shops links are 44px touch targets with a visible affordance at rest (DESIGN §13, D4)", () => {
+  it("[P2-12] the pager links and Clear filters carry hit-44 and an underline at rest", () => {
+    media(false);
+    const { unmount } = render(board());
+    for (const link of [screen.getByText("Back to the start"), screen.getByTestId("shops-next")]) {
+      expect(link.className).toMatch(/\bhit-44\b/);
+      expect(link.className).toMatch(/(^|\s)underline(\s|$)/);
+    }
+    unmount();
+    render(board([], { ...FORM, q: "nothing" }));
+    const clear = screen.getByTestId("shops-clear");
+    expect(clear.className).toMatch(/\bhit-44\b/);
+    expect(clear.className).toMatch(/(^|\s)underline(\s|$)/);
+  });
+});
+
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));

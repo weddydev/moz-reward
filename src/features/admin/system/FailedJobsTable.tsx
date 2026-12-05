@@ -119,7 +119,10 @@ export function FailedJobsTable({
         empty={<p className="text-small text-ink-2 p-4">No failed jobs. Nothing to retry.</p>}
       />
       {olderHref ? (
-        <a className="text-small self-end font-semibold underline" href={olderHref}>
+        <a
+          className="text-small pressable hit-44 self-end font-semibold underline underline-offset-2"
+          href={olderHref}
+        >
           Older failed jobs
         </a>
       ) : null}

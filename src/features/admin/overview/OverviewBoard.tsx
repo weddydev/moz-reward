@@ -1,6 +1,7 @@
 import {
   Activity,
   AlertTriangle,
+  ChevronRight,
   ClipboardList,
   Coins,
   Footprints,
@@ -65,7 +66,7 @@ function SectionTitle({
       {link ? (
         <Link
           href={link.href}
-          className="text-small text-gold-deep font-semibold underline underline-offset-2"
+          className="text-small text-gold-deep pressable hit-44 shrink-0 font-semibold underline underline-offset-2"
         >
           {link.label}
         </Link>
@@ -116,16 +117,19 @@ export function OverviewBoard({ view }: { view: OverviewView }): React.JSX.Eleme
                     <li key={a.key} data-alert={a.key} data-tone={a.tone}>
                       <Link
                         href={a.href}
-                        className="text-small flex items-start gap-2 py-2 underline-offset-2 hover:underline"
+                        className="text-small flex min-h-11 items-center gap-2 py-2 underline-offset-2 hover:underline"
                       >
                         <span
                           aria-hidden="true"
                           className={cx(
-                            "mt-1.5 size-2 shrink-0 rounded-full",
+                            "size-2 shrink-0 rounded-full",
                             a.tone === "danger" ? "bg-danger" : "bg-gold",
                           )}
                         />
-                        <span className={cx(a.tone === "danger" && "font-semibold")}>{a.text}</span>
+                        <span className={cx("flex-1", a.tone === "danger" && "font-semibold")}>
+                          {a.text}
+                        </span>
+                        <Icon icon={ChevronRight} size={16} className="text-ink-2 shrink-0" />
                       </Link>
                     </li>
                   ))}

@@ -104,7 +104,7 @@ export function ShopsBoard({
       action={
         <Link
           href="/admin/shops"
-          className="text-small font-semibold underline"
+          className="text-small pressable hit-44 font-semibold underline underline-offset-2"
           data-testid="shops-clear"
         >
           Clear filters
@@ -226,7 +226,10 @@ export function ShopsBoard({
       {nextHref || paged ? (
         <nav aria-label="Pages" className="flex flex-wrap justify-between gap-2">
           {paged ? (
-            <Link href={firstHref} className="text-small font-semibold underline">
+            <Link
+              href={firstHref}
+              className="text-small pressable hit-44 font-semibold underline underline-offset-2"
+            >
               Back to the start
             </Link>
           ) : (
@@ -235,7 +238,7 @@ export function ShopsBoard({
           {nextHref ? (
             <Link
               href={nextHref}
-              className="text-small font-semibold underline"
+              className="text-small pressable hit-44 font-semibold underline underline-offset-2"
               data-testid="shops-next"
             >
               Next 50 shops

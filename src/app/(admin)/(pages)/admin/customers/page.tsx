@@ -28,7 +28,7 @@ export default async function AdminCustomersPage(): Promise<React.JSX.Element> {
         <OpenRecovery />
         <Link
           href="/admin/customers/requests"
-          className="text-small font-semibold underline-offset-2 hover:underline"
+          className="text-small pressable hit-44 inline-flex min-h-[46px] items-center font-semibold underline underline-offset-2"
           data-testid="customer-requests-link"
         >
           Data requests by due date
