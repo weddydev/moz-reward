@@ -1,6 +1,6 @@
 import { TOTP } from "otpauth";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 
 /**
  * P2-15 step E on the production build (plan docs/phases/P2-15-plan.md §5, §6, §10, §11 E2E): the admin Overview
@@ -9,6 +9,29 @@ import type { Page } from "@playwright/test";
  * Screenshots 320 and 1440 (.artifacts/screens/P2-15). Every server-side rule: tests/integration/admin-overview.test.ts
  * and award-cap.test.ts; who may do what: tests/authz/overview.authz.test.ts and content.authz.test.ts.
  */
+
+/**
+ * KI-52: a `goto` while the router's refresh after a server action is still streaming cancels it, and WebKit logs
+ * "Failed to fetch RSC payload". `refreshed()` waits for a new refresh (an `_rsc=` request that isn't a prefetch)
+ * to start (the router queues it behind the action) and for no `_rsc=` request to be left open.
+ */
+function trackRsc(page: Page): { mark: () => number; refreshed: (mark: number) => Promise<void> } {
+  const open = new Set<Request>();
+  let started = 0;
+  page.on("request", (r) => {
+    if (!r.url().includes("_rsc=")) return;
+    open.add(r);
+    if (!r.headers()["next-router-prefetch"]) started += 1;
+  });
+  page.on("requestfinished", (r) => open.delete(r));
+  page.on("requestfailed", (r) => open.delete(r));
+  return {
+    mark: () => started,
+    refreshed: async (mark) => {
+      await expect.poll(() => started > mark && open.size === 0, { timeout: 15_000 }).toBe(true);
+    },
+  };
+}
 
 async function noHorizontalScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(
@@ -161,10 +184,13 @@ test.describe("[P3-02b] review help card (C-205)", () => {
     // KI-20: act only once React owns the controls.
     await expect(page.locator("[data-hydrating]")).toHaveCount(0);
     await expect(toggle).toBeEnabled();
+    const rsc = trackRsc(page);
     if ((await toggle.getAttribute("aria-checked")) !== "true") {
+      const before = rsc.mark();
       await toggle.click();
       // The toast and its live-region copy carry the same words.
       await expect(page.getByText("Review help is on.").first()).toBeVisible({ timeout: 15_000 });
+      await rsc.refreshed(before);
     }
     await page.reload();
     await expect(card.getByTestId("review-help-state")).toHaveText("on");
@@ -182,10 +208,12 @@ test.describe("[P3-02b] review help card (C-205)", () => {
     const shown = (await card.getByTestId("review-help-daily").textContent()) ?? "";
     const perUser = shown.startsWith(`${String(base)} `) ? base + 7 : base;
     await field.fill(String(perUser));
+    const beforeSave = rsc.mark();
     await card.getByTestId("review-help-save").click();
     await expect(
       page.getByText(`Review help set to ${String(perUser)} drafts per customer a day.`).first(),
     ).toBeVisible({ timeout: 15_000 });
+    await rsc.refreshed(beforeSave);
 
     for (const width of [320, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
