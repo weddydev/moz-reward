@@ -328,6 +328,8 @@ describe("[P0-04] scheduler", () => {
       "retention",
       "shops-archive",
       "staff-invites-sweep",
+      "suggestions-birthday",
+      "suggestions-winback",
       "top-spenders",
       "uploads-sweep",
     ]);
@@ -348,6 +350,8 @@ describe("[P0-04] scheduler", () => {
       retention: "15 4 * * *", // P2-13: daily
       "shops-archive": "45 3 * * *", // P2-12: daily
       "staff-invites-sweep": "47 * * * *", // P2-04: hourly
+      "suggestions-birthday": "0 6 * * *", // P3-10: daily
+      "suggestions-winback": "30 6 * * *", // P3-10: daily
       "top-spenders": "30 3 * * *", // P2-03: daily
       "uploads-sweep": "53 * * * *", // P2-05: hourly
     };
@@ -377,6 +381,8 @@ describe("[P0-04] scheduler", () => {
       "retention",
       "shops-archive",
       "staff-invites-sweep",
+      "suggestions-birthday",
+      "suggestions-winback",
       "top-spenders",
       "uploads-sweep",
     ]);
@@ -400,6 +406,8 @@ describe("[P0-04] scheduler", () => {
       "retention",
       "shops-archive",
       "staff-invites-sweep",
+      "suggestions-birthday",
+      "suggestions-winback",
       "top-spenders",
       "uploads-sweep",
     ]);

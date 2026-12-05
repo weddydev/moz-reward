@@ -50,6 +50,13 @@ import {
 import { relayShopRealtime } from "@/server/testing/realtime";
 import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
 import { allowReviewHelp } from "@/server/testing/review-help";
+import {
+  makeSuggestionMember,
+  muteMember,
+  privateOffersHeld,
+  runPrivateOfferJobs,
+  runSuggestionJobs,
+} from "@/server/testing/suggestions";
 import { runTagBatchJobs } from "@/server/testing/tag-batches";
 import { testApiAllowed } from "@/server/testing/test-api";
 import { processSubmittedUploads } from "@/server/testing/uploads";
@@ -348,6 +355,20 @@ const offersInput = z
 type Ctx = { params: Promise<{ action: string }> };
 const invalid = (): Response => NextResponse.json({ error: "invalid input" }, { status: 400 });
 
+/** P3-10 (journey 8): a member with a name, birthday, consent answer and visits (`makeSuggestionMember`). */
+const suggestionMemberInput = z
+  .object({
+    shopId: z.uuid(),
+    userId: z.uuid().optional(),
+    name: z.string().min(1).max(80),
+    birthdayInDays: z.number().int().min(0).max(366).nullable(),
+    optIn: z.boolean().nullable(),
+    joinedDaysAgo: z.number().int().min(0).max(3650),
+    lastVisitDaysAgo: z.number().int().min(0).max(3650).nullable(),
+  })
+  .strict();
+const shopUserInput = z.object({ shopId: z.uuid(), userId: z.uuid() }).strict();
+
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   if (!testApiAllowed(req)) return notFound();
   const { action } = await ctx.params;
@@ -493,6 +514,36 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = relayRealtimeInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ delivered: await relayShopRealtime(parsed.data.shopId) });
+    }
+    case "suggestion-member": {
+      const parsed = suggestionMemberInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json(await makeSuggestionMember(parsed.data));
+    }
+    case "suggestion-jobs": {
+      // P3-10: the 06:00 / 06:30 suggestion runs for one shop (the jobs' own SQL as moz_worker; no worker in E2E).
+      const parsed = relayRealtimeInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json(await runSuggestionJobs(parsed.data.shopId));
+    }
+    case "private-offer-jobs": {
+      // P3-10: the worker's `notifications:private-offer` for the shop's queued sends (no worker in E2E).
+      const parsed = relayRealtimeInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ sent: await runPrivateOfferJobs(parsed.data.shopId) });
+    }
+    case "mute-member": {
+      const parsed = shopUserInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      await muteMember(parsed.data.shopId, parsed.data.userId);
+      return NextResponse.json({ ok: true });
+    }
+    case "private-offers-held": {
+      const parsed = shopUserInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({
+        count: await privateOffersHeld(parsed.data.shopId, parsed.data.userId),
+      });
     }
     case "feedback-jobs": {
       const parsed = relayRealtimeInput.safeParse(body);

@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Cake,
   ChartColumn,
   Coins,
   Footprints,
@@ -7,6 +8,7 @@ import {
   MessageSquareText,
   ScanLine,
   Sparkles,
+  Target,
   TicketPercent,
   TriangleAlert,
   UserPlus,
@@ -28,6 +30,7 @@ import { FeedbackSummary } from "@/features/feedback/FeedbackList";
 import { INBOX_PATH } from "@/features/feedback/inbox";
 import { RequestsQueue } from "@/features/requests/RequestsQueue";
 import { queueRows } from "@/features/requests/view";
+import { previewLines, SUGGESTIONS_PATH } from "@/features/suggestions/view";
 import { cx } from "@/lib/cx";
 import { londonDays } from "@/lib/dashboard/kpis";
 import { gateShopRoute } from "@/server/portal/gate";
@@ -38,6 +41,7 @@ import { shopSummary } from "@/server/repos/shops";
 import { listFeedback } from "@/server/services/feedback-inbox";
 import { readPlanView } from "@/server/services/plan-guard";
 import { REQUEST_TTL_MS } from "@/server/services/point-request-jobs";
+import { loadSuggestionsPreview } from "@/server/services/suggestions";
 import type { LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -57,8 +61,8 @@ const KPI_ICONS: Record<KpiKey, LucideIcon> = {
 /**
  * The shop dashboard's Overview (P2-01, PRODUCT §14, DESIGN §15 screen 15): Scan member QR, the four KPIs with
  * 7-day sparklines, the live request queue (the top 5, approve/reject in place; the layout's shop stream
- * refreshes it), suggestions, happy hour, the weekly visits chart and the latest feedback (P3 fills the empty
- * ones). Owner and staff share the page; the plan banner is the owner's, decided here on the server, so a staff
+ * refreshes it), the suggestions waiting (P3-10: drafts per kind, each with a Review link), happy hour, the weekly
+ * visits chart and the latest feedback. Owner and staff share the page; the plan banner is the owner's, decided here on the server, so a staff
  * render never carries the plan state (DECISIONS 28 Nov "P2-01 dashboard KPIs").
  */
 export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
@@ -66,7 +70,7 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
   const now = new Date();
   const days = londonDays(now);
   const range = { from: days[0]?.start ?? now, to: days.at(-1)?.end ?? now };
-  const [shop, totals, requests, versions, planView, feedback] = await Promise.all([
+  const [shop, totals, requests, versions, planView, feedback, suggestions] = await Promise.all([
     shopSummary(scope),
     readDailyTotals(scope, range),
     listTeamOpenRequests(scope, { requestedAfter: new Date(now.getTime() - REQUEST_TTL_MS) }),
@@ -74,7 +78,9 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
     // P2-10: the owner's banner reads the effective status (dates at `now`) and the plan; staff never get it.
     role === "owner" ? readPlanView(scope, now) : null,
     listFeedback(scope, { limit: OVERVIEW_FEEDBACK_ROWS }),
+    loadSuggestionsPreview(scope),
   ]);
+  const suggestionLines = previewLines(suggestions.counts, suggestions.winbackDays);
   const view = overviewView({ days, totals, now });
   const rows = queueRows(requests, { versions, role, now });
   const banner = planView
@@ -168,12 +174,52 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
               icon={Sparkles}
               title="Suggestions"
               text="Ideas to bring members back."
-              link={{ href: "/dashboard/suggestions", label: "Open suggestions" }}
+              link={{ href: SUGGESTIONS_PATH, label: "Open suggestions" }}
             />
-            <Waiting
-              title="No suggestions yet"
-              text="Birthday and win-back ideas for your members will show here."
-            />
+            {suggestionLines.length > 0 ? (
+              <ul className="flex flex-col" data-testid="overview-suggestion-lines">
+                {suggestionLines.map((line) => (
+                  <li
+                    key={line.kind}
+                    className="border-line flex items-center gap-3 border-t py-3 first:border-t-0"
+                    data-kind={line.kind}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cx(
+                        "grid size-11 shrink-0 place-items-center rounded-full",
+                        line.kind === "birthday"
+                          ? "bg-champagne text-gold-deep"
+                          : "bg-surface-2 text-ink",
+                      )}
+                    >
+                      <Icon icon={line.kind === "birthday" ? Cake : Target} size={20} />
+                    </span>
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <p className="text-body font-semibold">{line.title}</p>
+                      <p className="text-small text-ink-2">{line.text}</p>
+                    </div>
+                    <TransitionLink
+                      href={line.href}
+                      className={buttonClasses({
+                        variant: "orbit",
+                        size: 46,
+                        className: "shrink-0",
+                      })}
+                      aria-label={`Review: ${line.title}`}
+                    >
+                      Review
+                      <Icon icon={ArrowRight} size={16} />
+                    </TransitionLink>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Waiting
+                title="No suggestions yet"
+                text="Birthday and win-back ideas for your members will show here."
+              />
+            )}
           </Card>
           <Card className="flex flex-col gap-2 p-4" data-testid="overview-happy-hour">
             <SectionHeader
@@ -233,7 +279,7 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
   );
 }
 
-/** A card's empty line until its feature arrives (P3): compact, so the phone Overview stays short (screen 15). */
+/** A card's empty line (compact, so the phone Overview stays short, screen 15). */
 function Waiting({ title, text }: { title: string; text: string }): React.JSX.Element {
   return (
     <div className="bg-surface-2 flex flex-col gap-0.5 rounded-xl px-4 py-3">

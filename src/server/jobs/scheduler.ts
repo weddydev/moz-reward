@@ -77,6 +77,21 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "*/10 * * * *",
     data: {},
   }),
+  // P3-10 (PRODUCT §10, ARCHITECTURE §6): Suggestions inbox drafts, birthdays at 06:00 and win-back at 06:30 UK time.
+  defineSchedule({
+    id: "suggestions-birthday",
+    queue: "scheduled",
+    name: "suggestions-birthday",
+    pattern: "0 6 * * *",
+    data: {},
+  }),
+  defineSchedule({
+    id: "suggestions-winback",
+    queue: "scheduled",
+    name: "suggestions-winback",
+    pattern: "30 6 * * *",
+    data: {},
+  }),
   // P2-10 (PRODUCT §15): daily at 07:00 UK time: plan states and renewal reminders (the mail lands in the morning).
   defineSchedule({
     id: "plan-states",

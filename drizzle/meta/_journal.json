@@ -687,6 +687,13 @@
       "when": 1796486036196,
       "tag": "0097_p2_c_close_job_cursors_updated_at",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796489780709,
+      "tag": "0098_p3_10_suggestions",
+      "breakpoints": true
     }
   ]
 }

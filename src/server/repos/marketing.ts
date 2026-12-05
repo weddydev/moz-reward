@@ -11,8 +11,11 @@ import { withScope } from "./_base";
  * consent rule is part of each INSERT … SELECT, so nobody is picked first and checked later.
  */
 
-/** `m` is a current member who accepts marketing from the shop and hasn't muted it (18+ confirmed if `adultsOnly`). */
-const consents = (adultsOnly: boolean): SQL => sql`
+/**
+ * `m` is a current member who accepts marketing from the shop and hasn't muted it (18+ confirmed if `adultsOnly`). Also
+ * the P3-10 suggestion jobs' pick.
+ */
+export const memberAcceptsMarketing = (adultsOnly: boolean): SQL => sql`
   m.left_at IS NULL AND m.marketing_opt_in AND NOT m.muted
   AND NOT EXISTS (SELECT 1 FROM customer_profiles e WHERE e.user_id = m.user_id AND e.erased_at IS NOT NULL)
   ${
@@ -44,7 +47,7 @@ export async function insertMarketingNotifications(
           FROM unnest(${sql.param(recipients.map((r) => r.id))}::uuid[],
                       ${sql.param(recipients.map((r) => r.userId))}::uuid[]) AS r(id, user_id)
           JOIN memberships m ON m.user_id = r.user_id AND m.shop_id = ${row.shopId}::uuid
-         WHERE ${consents(row.adultsOnly)}
+         WHERE ${memberAcceptsMarketing(row.adultsOnly)}
         RETURNING id, user_id`),
     tx,
   );
@@ -106,20 +109,37 @@ export async function insertPrivateRecipients(
   d: PrivateOfferDelivery,
   page: { after: string | null; limit: number; now: Date },
 ): Promise<{ userIds: string[]; last: string | null }> {
+  const rows = await withScope(
+    scope,
+    (q) => q.execute<{ id: string; user_id: string; sent: boolean }>(privateRecipientsSql(d, page)),
+    tx,
+  );
+  const all = [...rows];
+  return {
+    userIds: all.filter((r) => r.sent).map((r) => r.user_id),
+    last: all.length === page.limit ? (all.at(-1)?.id ?? null) : null,
+  };
+}
+
+/**
+ * The delivery's statement for one page (exported so the E2E test API runs the job's own SQL as `moz_worker`: the web
+ * process has no worker pool, P0-20). Rows: each member of the page, and whether they received it.
+ */
+export function privateRecipientsSql(
+  d: PrivateOfferDelivery,
+  page: { after: string | null; limit: number; now: Date },
+): SQL {
   const at = sql`${page.now.toISOString()}::timestamptz`;
   const target =
     "segment" in d.target
       ? inSegment(d.target.segment, d.shopId, page.now)
       : sql`m.id = ${d.target.membershipId}::uuid`;
-  const rows = await withScope(
-    scope,
-    (q) =>
-      q.execute<{ id: string; user_id: string; sent: boolean }>(sql`
+  return sql`
         WITH page AS MATERIALIZED (
           SELECT m.id, m.user_id FROM memberships m
            WHERE m.shop_id = ${d.shopId}::uuid
              AND (${page.after}::uuid IS NULL OR m.id > ${page.after}::uuid)
-             AND ${consents(d.ageRestricted)} AND ${target}
+             AND ${memberAcceptsMarketing(d.ageRestricted)} AND ${target}
            ORDER BY m.id LIMIT ${page.limit}
         ), sent AS (
           INSERT INTO private_offers (offer_id, membership_id, shop_id, created_at)
@@ -135,12 +155,5 @@ export async function insertPrivateRecipients(
                            AND f.created_at >= ${at} - interval '14 days')
         )
         SELECT p.id, p.user_id, s.membership_id IS NOT NULL AS sent
-          FROM page p LEFT JOIN sent s ON s.membership_id = p.id ORDER BY p.id`),
-    tx,
-  );
-  const all = [...rows];
-  return {
-    userIds: all.filter((r) => r.sent).map((r) => r.user_id),
-    last: all.length === page.limit ? (all.at(-1)?.id ?? null) : null,
-  };
+          FROM page p LEFT JOIN sent s ON s.membership_id = p.id ORDER BY p.id`;
 }
