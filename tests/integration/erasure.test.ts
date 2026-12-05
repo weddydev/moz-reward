@@ -51,6 +51,7 @@ import { privateStorage } from "@/server/integrations/storage";
 import { dsarFileKey, runDsarExportJob, sendDsarReadyMail } from "@/server/jobs/dsar-export-job";
 import { runCustomerEraseJob, sendDeletionConfirmedMail } from "@/server/jobs/erasure-job";
 import { transaction, withScope } from "@/server/repos/_base";
+import { readOwnFeedback } from "@/server/repos/feedback";
 import { acceptInviteRow } from "@/server/repos/staff";
 import {
   ADMIN_CUSTOMER_MESSAGES,
@@ -638,6 +639,8 @@ describe("[P2-13] erasure: the one routine", () => {
         .from(feedbackReplies)
         .where(eq(feedbackReplies.shopId, w.shop.id)),
     ).toEqual([{ body: null }]);
+    const [own] = await readOwnFeedback(mintCustomerScope({ userId: w.user.id }), w.shop.id);
+    expect(own).toMatchObject({ note: null, reply: null });
 
     // The account and profile: anonymised in place.
     const [u] = await db().select().from(users).where(eq(users.id, w.user.id));

@@ -201,3 +201,66 @@ test("[P3-03] a lapsed plan keeps feedback readable and pauses the reply", async
     await context.close();
   }
 });
+
+test("[P3-03] the customer sees their own feedback, and the shop's reply as it arrives", async ({
+  page,
+  browser,
+  baseURL,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(90_000);
+  const NOTE = "Cold coffee 😕 <script>alert(1)</script>\nالقهوة باردة";
+  const REPLY = "Sorry about that, Aisha. <b>The machine</b> is fixed.";
+  const context = await newClientContext(browser, baseURL ?? "");
+  try {
+    const { userId } = await signInAs("customer", { profile: true });
+    const { shopId } = await seed<{ shopId: string }>(page.request, "shop", {
+      status: "active",
+      name: "Brew & Bloom Café",
+      details: true,
+      programme: "sample",
+      memberUserId: userId,
+    });
+    await page.goto(`/shops/${shopId}`);
+    await expect(page.getByTestId("shop-rate")).toBeVisible();
+    const card = page.getByTestId("own-feedback");
+    await expect(card).toHaveCount(0);
+
+    const { ids } = await seed<{ ids: string[] }>(page.request, "feedback", {
+      shopId,
+      userId,
+      stars: 1,
+      note: NOTE,
+    });
+    await seed(page.request, "feedback", { shopId, userId, stars: 5 });
+    await page.reload();
+    await expect(card.getByRole("listitem")).toHaveCount(2);
+    await expect(card).toContainText("<script>alert(1)</script>");
+    await expect(page.getByTestId("own-feedback-reply")).toHaveCount(0);
+    await expect(page.getByTestId("realtime")).toHaveAttribute("data-realtime", "open");
+
+    await seed(context.request, "session", { role: "owner", shopId });
+    const owner = await context.newPage();
+    await owner.goto(`/dashboard/feedback/${ids[0] ?? ""}`);
+    await owner.getByLabel("Your reply").fill(REPLY);
+    await owner.getByRole("button", { name: "Send reply" }).click();
+    await expect(owner.getByTestId("feedback-reply")).toContainText(REPLY, { timeout: SERVER_MS });
+    await seed(context.request, "relay-realtime", { shopId });
+
+    const first = card.getByRole("listitem").first();
+    await expect(first).toContainText(REPLY, { timeout: SERVER_MS });
+    await expect(first).toContainText("Brew & Bloom Café replied");
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await shoot(`own-feedback-${String(width)}`);
+    }
+
+    // Where the reply notice leads, without motion.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`/shops/${shopId}#feedback-${ids[0] ?? ""}`);
+    await expect(first.getByText(REPLY)).toBeInViewport({ timeout: SERVER_MS });
+  } finally {
+    await context.close();
+  }
+});

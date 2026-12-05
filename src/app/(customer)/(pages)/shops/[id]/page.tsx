@@ -1,6 +1,7 @@
 import { JoinCta } from "@/features/join/JoinCta";
 import { ShopOffers } from "@/features/offers-feed/ShopOffers";
 import { PortalNotFound } from "@/features/portal/StatePage";
+import { OwnFeedback } from "@/features/reviews/OwnFeedback";
 import { RateVisit } from "@/features/reviews/RateVisit";
 import { MemberShopPage } from "@/features/shop/MemberShopPage";
 import { receiptRow } from "@/features/shop/view";
@@ -9,6 +10,7 @@ import { parseShopId } from "@/lib/brand";
 import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketing-consent";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";
+import { readOwnFeedback } from "@/server/repos/feedback";
 import { readOwnMemberShop } from "@/server/repos/memberships";
 import { readOwnOpenRequest } from "@/server/repos/point-requests";
 import { ownMemberCard } from "@/server/repos/profiles";
@@ -47,13 +49,14 @@ export default async function ShopPage({
   if (!shopId) return <PortalNotFound portal="customer" />;
   const scope = await requireCustomer(principal);
   const now = new Date();
-  const [shop, member, vault, open, receipts, offerCards] = await Promise.all([
+  const [shop, member, vault, open, receipts, offerCards, feedback] = await Promise.all([
     readOwnMemberShop(scope, shopId),
     ownMemberCard(scope),
     readOwnVault(scope, shopId),
     readOwnOpenRequest(scope, shopId),
     readOwnReceipts(scope, shopId),
     loadShopOffers(scope, shopId, now),
+    readOwnFeedback(scope, shopId),
   ]);
   const offers =
     offerCards.length > 0 ? (
@@ -93,6 +96,7 @@ export default async function ShopPage({
             />
           ) : null
         }
+        feedback={feedback.length > 0 ? <OwnFeedback shopName={shop.name} rows={feedback} /> : null}
         now={now}
       />
     );

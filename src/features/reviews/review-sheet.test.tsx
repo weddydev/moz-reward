@@ -102,6 +102,7 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
       "src/features/reviews/ReviewSheet.tsx",
       "src/features/reviews/ReviewHelp.tsx",
       "src/features/reviews/RateVisit.tsx",
+      "src/features/reviews/OwnFeedback.tsx",
       "src/features/reviews/FeedbackSender.tsx",
       "src/features/reviews/feedback-queue.ts",
       "src/features/reviews/actions.ts",

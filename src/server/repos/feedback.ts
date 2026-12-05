@@ -1,9 +1,54 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import type { FeedbackChip } from "@/lib/feedback";
 import type { CustomerScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { feedback, memberships } from "@/server/db/schema";
-import { withScope } from "./_base";
+import { feedback, feedbackReplies, memberships } from "@/server/db/schema";
+import { ownedBy, withScope } from "./_base";
+
+/** Pieces of feedback the customer's shop page lists. */
+export const OWN_FEEDBACK_SHOWN = 5;
+
+export type OwnFeedback = {
+  id: string;
+  stars: number;
+  chips: FeedbackChip[];
+  note: string | null;
+  createdAt: Date;
+  reply: { body: string; at: Date } | null;
+};
+
+/** The caller's own feedback to one shop with its replies, the latest sent or answered first. */
+export async function readOwnFeedback(
+  scope: CustomerScope,
+  shopId: string,
+): Promise<OwnFeedback[]> {
+  const rows = await withScope(scope, (q) =>
+    q
+      .select({
+        id: feedback.id,
+        stars: feedback.stars,
+        chips: feedback.chips,
+        note: feedback.note,
+        createdAt: feedback.createdAt,
+        replyBody: feedbackReplies.body,
+        replyAt: feedbackReplies.createdAt,
+      })
+      .from(feedback)
+      .innerJoin(memberships, eq(memberships.id, feedback.membershipId))
+      .leftJoin(feedbackReplies, eq(feedbackReplies.feedbackId, feedback.id))
+      .where(ownedBy(memberships.userId, scope, eq(feedback.shopId, shopId)))
+      .orderBy(
+        sql`greatest(${feedback.createdAt}, ${feedbackReplies.createdAt}) DESC`,
+        sql`${feedback.id} DESC`,
+      )
+      .limit(OWN_FEEDBACK_SHOWN),
+  );
+  return rows.map(({ replyBody, replyAt, ...row }) => ({
+    ...row,
+    reply: replyBody && replyAt ? { body: replyBody, at: replyAt } : null,
+  }));
+}
 
 /** Stores the caller's feedback and returns its id; the same key again stores nothing (null). The membership's lock is the caller's. */
 export async function insertOwnFeedback(

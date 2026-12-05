@@ -62,6 +62,7 @@ export function MemberShopPage({
   receipts = [],
   offers = null,
   rate = null,
+  feedback = null,
 }: {
   shop: { shopId: string; name: string; logoUrl: string | null; muted: boolean };
   /** The shop's public profile (cached landing data); null while the shop is suspended or closed. */
@@ -87,6 +88,8 @@ export function MemberShopPage({
   offers?: React.ReactNode;
   /** P3-01: the "Rate your visit" row; null for a non-member or a shop that is away. */
   rate?: React.ReactNode;
+  /** P3-03: the member's private feedback and the shop's replies; null when they sent none. */
+  feedback?: React.ReactNode;
 }): React.JSX.Element {
   const today = londonDate(now);
   const status = details ? statusLabel(openStatus(details, now), today) : null;
@@ -264,6 +267,7 @@ export function MemberShopPage({
 
         <div className="flex flex-col gap-6">
           {rate}
+          {feedback}
           {details ? <DetailsCard details={details} today={today} /> : null}
           {member ? (
             <Card className="flex flex-col gap-4 p-5" data-testid="shop-settings">

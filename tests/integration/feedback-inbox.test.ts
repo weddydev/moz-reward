@@ -14,6 +14,7 @@ import {
 } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { withScope } from "@/server/repos/_base";
+import { OWN_FEEDBACK_SHOWN, readOwnFeedback } from "@/server/repos/feedback";
 import { type InboxCursor, readRatingSummary } from "@/server/repos/feedback-inbox";
 import { listFeedback, REPLY_MESSAGES, replyToFeedback } from "@/server/services/feedback-inbox";
 import {
@@ -272,5 +273,57 @@ describe("[P3-03] feedback replies: the database's own wall", () => {
     expect(await read(mine.scope)).toEqual([{ body: "See you soon" }]);
     expect(await read(theirs.scope)).toEqual([]);
     expect(await read((await shopWithOwner()).owner)).toEqual([]);
+  });
+});
+
+describe("[P3-03] the customer's own feedback", () => {
+  it("[P3-03] every rating reads the same: the customer's own words and the shop's reply, for that shop only", async () => {
+    const { shop, owner } = await shopWithOwner();
+    const other = await shopWithOwner();
+    const [mine, theirs] = [await customer(shop.id), await customer(shop.id)];
+    const elsewhere = await makeMembership(mine.userId, other.shop.id);
+    const ids = new Map<number, string>();
+    for (const stars of [1, 2, 3, 4, 5]) {
+      const id = await write(shop.id, mine.membershipId, { stars, note: "<i>Hi</i>" });
+      await reply(owner, id, "Thanks <b>you</b>");
+      ids.set(stars, id);
+    }
+    const theirId = await write(shop.id, theirs.membershipId, { note: "Theirs" });
+    const elsewhereId = await write(other.shop.id, elsewhere.id);
+    const rows = await readOwnFeedback(mine.scope, shop.id);
+    expect(new Map(rows.map((r) => [r.stars, r.id]))).toEqual(ids);
+    for (const r of rows)
+      expect(r).toEqual({
+        id: r.id,
+        stars: r.stars,
+        chips: [],
+        note: "<i>Hi</i>",
+        createdAt: expect.any(Date) as Date,
+        reply: { body: "Thanks <b>you</b>", at: expect.any(Date) as Date },
+      });
+    const seen = async (scope: Parameters<typeof readOwnFeedback>[0], shopId: string) =>
+      (await readOwnFeedback(scope, shopId)).map((r) => [r.id, r.reply]);
+    expect(await seen(theirs.scope, shop.id)).toEqual([[theirId, null]]);
+    expect(await seen(mine.scope, other.shop.id)).toEqual([[elsewhereId, null]]);
+    expect(await seen(theirs.scope, other.shop.id)).toEqual([]);
+    // The shop's owner, signed in as a customer, sees none of their members' feedback.
+    expect(await seen(mintCustomerScope({ userId: owner.userId }), shop.id)).toEqual([]);
+  });
+
+  it("[P3-03] the newest first, a new reply bringing old feedback back to the top", async () => {
+    const { shop, owner } = await shopWithOwner();
+    const c = await customer(shop.id);
+    const ids: string[] = [];
+    for (let day = 0; day < OWN_FEEDBACK_SHOWN + 2; day++)
+      ids.push(
+        await write(shop.id, c.membershipId, {
+          createdAt: new Date(Date.now() - (day + 1) * DAY),
+        }),
+      );
+    const shown = async () => (await readOwnFeedback(c.scope, shop.id)).map((r) => r.id);
+    expect(await shown()).toEqual(ids.slice(0, OWN_FEEDBACK_SHOWN));
+    const oldest = ids.at(-1) ?? "";
+    await reply(owner, oldest);
+    expect(await shown()).toEqual([oldest, ...ids.slice(0, OWN_FEEDBACK_SHOWN - 1)]);
   });
 });
