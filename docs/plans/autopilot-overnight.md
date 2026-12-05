@@ -24,8 +24,10 @@ outside autopilot is that night mode is removed completely.
    `/compact`; Claude Code's automatic compaction (on by default; `/config` "Auto-compact") shrinks the chat
    when it fills. After a compaction the orchestrator re-reads its lane block and `pnpm parallel status`
    before going on. Start-up check: warn if `autoCompactEnabled` is false in `~/.claude.json`.
-3. **Usage limit = stop.** When the 5-hour (or weekly) limit hits, the run just ends (no automatic restart,
-   human's choice). To keep that cheap, autopilot pushes the task's `wip/` branch after every step (early
+3. **Usage limit = restart 5 minutes after the reset** (human, 6 Dec 2026; was "stop", human's choice of
+   3 Dec). Start-up sets a one-shot timer in the chat for the next reset + 5 minutes; each restart resumes the
+   cut-off step and sets the next timer (`.claude/commands/autopilot.md` "Usage-limit restarts"). A weekly
+   limit still just ends the run. To keep that cheap, autopilot pushes the task's `wip/` branch after every step (early
    checkpoint rule, CLAUDE.md §4, still waits for the previous push's CI verdict before the next push where the
    rule asks it to). The human resumes in a new chat with `/resume`.
 4. **Decisions.** A decision normally the human's, with no security, compliance, money/paid-service or real
@@ -45,7 +47,7 @@ outside autopilot is that night mode is removed completely.
    each lane edits only its own): Summary, Done (task, commit), Parked (why, what's needed), Decisions to
    review, Questions (with the default taken), Awaiting sign-off. `/resume` shows the caller's section first and
    records the human's answers (a changed decision → CARRIED row or FOLLOWUPS line).
-9. **Off.** "autopilot off" / Esc, the soft stop, a usage limit, or nothing ready in the lane.
+9. **Off.** "autopilot off" / Esc, the soft stop, a weekly usage limit, or nothing ready in the lane (a 5-hour limit restarts, item 3).
 
 ## 3. Files touched
 CLAUDE.md (autopilot paragraph rewritten; night paragraph, §7 and §8 lines removed — lock + same-day backup

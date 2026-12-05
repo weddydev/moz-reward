@@ -14,7 +14,8 @@ Autopilot is **off by default** (CLAUDE.md §1 "Autopilot mode"). It is on from 
 2. **Auto-compaction check:** `node -e 'const c=require(require("os").homedir()+"/.claude.json");process.stdout.write(String(c.autoCompactEnabled))'`. Prints `false` → warn the human in one line ("Auto-compact is off: the run will stop when the context fills; `/config` → Auto-compact on") and go on.
 3. **Keep the machine awake:** on macOS start `caffeinate -dims` in the background (Bash `run_in_background`) and note its shell; stop it at every Off event. Windows/WSL: the laptop's own sleep setting (a human task), nothing to start.
 4. **Soft stop:** lane A (talha.syed) **09:30**, lane B (Badshah) **07:15**, the laptop's local clock, the next one after start-up. Outside parallel mode: 09:30 for talha.syed, 07:15 for Badshah.
-5. **Report:** open `progress/AUTOPILOT_REPORT.md`; if your section's "Run" line isn't today's or yesterday's run, reset your section from the template at its top (keep the other lane's section as it is). Report edits ride on your progress commits on main.
+5. **Usage-limit timer (human, 6 Dec 2026):** find when the current 5-hour usage limit resets: the time the human gives, else the "resets <time>" in the latest limit message in this chat (a cut-off subagent's error), else estimate it as 5 hours after this window's first request (the window starts at the first request after the last reset). Create a one-shot `CronCreate` job in this chat for **reset + 5 minutes** with the prompt `/resume autopilot — usage limit reset at <time>; continue the lane <id> run, resume cut-off subagents, set the next timer` (an off-minute is fine; quote the job's actual next-run time). Tell the human in one line: the reset time, the timer time, and that the Mac must stay awake, lid open, on power, with this chat open (the job lives only in this Claude session). See **Usage-limit restarts** below.
+6. **Report:** open `progress/AUTOPILOT_REPORT.md`; if your section's "Run" line isn't today's or yesterday's run, reset your section from the template at its top (keep the other lane's section as it is). Report edits ride on your progress commits on main.
 
 ## The loop (the orchestrator, this session)
 
@@ -50,7 +51,14 @@ Autopilot is **off by default** (CLAUDE.md §1 "Autopilot mode"). It is on from 
 
 - The human says "autopilot off" or presses Esc.
 - **Soft stop** reached: finish to a clean point, full `/checkpoint`, `pnpm clear:check` passing (quote its verdict), report section finished (Summary written), `caffeinate` stopped, then stop with the usual last line (CLAUDE.md §1; parallel mode: parallel.md section F). The human opens a new chat and runs `/resume`.
-- **Usage limit** (5-hour or weekly): the run just ends, no automatic restart. That's cheap because every step's work is already pushed; the human resumes in a new chat with `/resume`.
+- **Usage limit: not an Off event any more (human, 6 Dec 2026).** See **Usage-limit restarts**. Only a **weekly** limit, or a reset after the soft stop, ends the run; then it just ends (every step's work is already pushed) and the human resumes with `/resume`.
+
+## Usage-limit restarts (human, 6 Dec 2026)
+
+- **The timer is always set.** From start-up (step 5) to the Off event there is always one pending one-shot timer for the next reset + 5 minutes. When a cut-off subagent's error names a newer reset time, replace the timer (`CronDelete` the old one, `CronCreate` the new one). Never more than one restart timer.
+- **When the timer fires:** do `/resume`'s light checks in this chat (fetch; your lane block; wip branch HEAD equals the pushed one; uncommitted work left by a cut-off step stays and is finished, not discarded). Resume a subagent the limit cut off with `SendMessage` (its work is kept), else spawn the step again with the usual prompt. Then **set the next timer straight away**: the new window started with this restart, so the next reset is about 5 hours from now (replace it with the exact time as soon as a limit message gives one).
+- **If the timer fires while the run is still going** (the estimate was early, or the limit never hit): carry on the loop, and set the next timer from the next estimate. A restart never runs two writing subagents at once.
+- **Before every restart and at the soft stop:** `caffeinate` still running (start it again if not). At an Off event, delete any pending restart timer (`CronList`, `CronDelete`).
 - **Nothing ready** in your lane (`pnpm parallel next` says idle, or every remaining item is parked): checkpoint, finish the report, stop.
 
 Every stop ends with the CLAUDE.md §1 "what to do with the context" line.
