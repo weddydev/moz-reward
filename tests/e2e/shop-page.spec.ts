@@ -197,12 +197,10 @@ test("[P1-09] leave on day 1: the sheet explains the 30-day window, the shop lea
   page,
   signInAs,
   shoot,
-  browserName,
 }) => {
-  test.fixme(
-    process.env.CI !== undefined && browserName === "webkit",
-    "C-83: Linux WebKit (CI only, iphone14) fails on retry after the PD-11 restyle (KI-52 family suspected); passes on the Mac's WebKit",
-  );
+  // A journey of six loads, two sheets, two shots, a leave and a rejoin: on Linux WebKit (iphone14) it ran past
+  // 30 s in 3 of 10 (spec-repeat 47560993913, each failure a timeout at a different step; KI-10, C-83).
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 390, height: 844 });
   const me = await signInAs("customer");
   const { shopId, shopCode } = await seedShop(page.request, me.userId);

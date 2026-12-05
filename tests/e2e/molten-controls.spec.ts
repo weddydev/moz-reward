@@ -208,46 +208,60 @@ test("[PD-04] reduced motion: the press still works, the heart just fills, the t
   ).toBe(true);
 });
 
-test("[PD-04] /dev/molten and /dev/ui at 320, 390 and 1440: no horizontal scroll (screens for inspection)", async ({
-  page,
-  shoot,
-}) => {
-  // Both engines (design review M7): Chromium in the gate, WebKit on CI and the Mac.
-  test.fixme(
-    process.env.CI !== undefined && test.info().project.name === "webkit",
-    "C-83: Linux WebKit (CI only) reports 44 px horizontal overflow on /dev/ui at 320; passes on the Mac's WebKit",
-  );
-  test.skip(
-    !["chromium", "webkit"].includes(test.info().project.name),
-    "inspection screens: one project per engine",
-  );
-  for (const path of ["/dev/molten", "/dev/ui"]) {
+// One test per page (C-83, KI-10): both pages in one test ran past its 30 s on Linux WebKit, where each resize and
+// shot waits seconds for a frame (spec-repeat 47560991205: 2 of 10 timed out).
+for (const path of ["/dev/molten", "/dev/ui"]) {
+  test(`[PD-04] ${path} at 320, 390 and 1440: no horizontal scroll (screens for inspection)`, async ({
+    page,
+    shoot,
+  }) => {
+    // Both engines (design review M7): Chromium in the gate, WebKit on CI and the Mac.
+    test.skip(
+      !["chromium", "webkit"].includes(test.info().project.name),
+      "inspection screens: one project per engine",
+    );
+    // Three resizes and two to four shots can't be split further without repeating the page load; Linux WebKit
+    // starves frames after each resize (KI-10), so the page gets 60 s.
+    test.setTimeout(60_000);
     await open(page, path);
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      // On failure, name what sticks out past the viewport (C-83: only Linux WebKit overflowed, by 44 px).
+      const overflowNow = (): Promise<number> =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+      // The settled layout counts (KI-10, C-83): a LiquidChoice's blob is placed in px by a ResizeObserver,
+      // which Linux WebKit runs seconds after a resize, so its blob stuck out 44 px at 320 until then.
+      await expect
+        .poll(overflowNow, { timeout: 15_000 })
+        .toBeLessThanOrEqual(0)
+        .catch(() => undefined);
+      const overflow = await overflowNow();
+      // On failure, name what sticks out past the viewport and isn't clipped.
       const culprits =
         overflow > 0
           ? await page.evaluate(() => {
               const vw = document.documentElement.clientWidth;
+              const clips = (el: Element): boolean => {
+                const cs = getComputedStyle(el);
+                return cs.overflowX !== "visible" || /paint|strict|content/.test(cs.contain);
+              };
+              // Only what is not clipped by an ancestor can widen the page.
+              const unclipped = (el: Element): boolean => {
+                for (let a = el.parentElement; a && a !== document.body; a = a.parentElement)
+                  if (clips(a)) return false;
+                return true;
+              };
+              const name = (el: Element | null): string =>
+                el
+                  ? `${el.tagName.toLowerCase()}.${(el.getAttribute("class") ?? "").trim().split(/\s+/).slice(0, 4).join(".")}`
+                  : "-";
               return [...document.querySelectorAll("body *")]
-                .filter((el) => el.getBoundingClientRect().right > vw + 0.5)
-                .filter(
-                  (el) =>
-                    !el.parentElement || el.parentElement.getBoundingClientRect().right <= vw + 0.5,
-                )
+                .filter((el) => el.getBoundingClientRect().right > vw + 0.5 && unclipped(el))
                 .slice(0, 8)
                 .map((el) => {
                   const r = el.getBoundingClientRect();
-                  const id = el.id ? `#${el.id}` : "";
-                  const cls =
-                    typeof el.className === "string"
-                      ? `.${el.className.trim().split(/\s+/).slice(0, 3).join(".")}`
-                      : "";
-                  return `${el.tagName.toLowerCase()}${id}${cls} right ${String(Math.round(r.right))} width ${String(Math.round(r.width))}`;
+                  return `${name(el)} in ${name(el.parentElement)} right ${String(Math.round(r.right))} width ${String(Math.round(r.width))} ${getComputedStyle(el).position}`;
                 })
                 .join("\n");
             })
@@ -273,5 +287,5 @@ test("[PD-04] /dev/molten and /dev/ui at 320, 390 and 1440: no horizontal scroll
         await shoot(`ui-buttons-${String(width)}`, { fullPage: false });
       }
     }
-  }
-});
+  });
+}
