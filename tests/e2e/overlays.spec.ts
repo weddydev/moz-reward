@@ -188,15 +188,11 @@ test.describe("[P0-09] overlays", () => {
 
   test("[P0-09] motion: transform + opacity only, ≤ 300ms; reduced motion only fades", async ({
     page,
-  }, testInfo) => {
+  }) => {
     // QUARANTINED on pixel7 (12 Nov 2026, PROGRESS + CARRIED C-40; blocks the P0 phase gate): once in CI
     // 43206412851 (Linux), closing a panel recorded two `transform` transitionstarts. Cause not found in the
     // 20-minute limit: 80/80 passes on Windows (20 alone, 60 on 4 workers), and nothing in Overlay.tsx,
     // use-sheet-drag.ts or the overlay CSS restarts an exit transition. A failure now prints the event log.
-    test.fixme(
-      testInfo.project.name === "pixel7",
-      "quarantined: double transform transitionstart on close (C-40)",
-    );
     // Nine open/close rounds, each waiting for real transitions: ~24 s alone on Linux WebKit, where every
     // dialog's first frame is late (measured 12 Nov 2026), and past the default 30 s beside another worker.
     test.setTimeout(90_000);
