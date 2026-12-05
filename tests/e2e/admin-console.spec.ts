@@ -144,6 +144,55 @@ test.describe("[P2-15] platform cap per award (C-97)", () => {
 });
 
 test.describe("[P3-02b] review help card (C-205)", () => {
+  // One flag for the whole run, read by every review-sheet spec in every project: the E2E only ever switches it on and
+  // keeps the number at 6 or more, so no other spec can see it change under it. Switching off, rolling back a failed
+  // save and form errors: src/features/admin/content/review-help-card.test.tsx; every server rule:
+  // tests/integration/review-help-daily.test.ts.
+  test("the owner switches review help on and sets drafts per customer a day", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    test.setTimeout(90_000);
+    await signInAs("admin_owner");
+    await page.goto("/admin/content");
+    const card = page.getByTestId("review-help-card");
+    const toggle = card.getByRole("switch", { name: "Review help on" });
+    // KI-20: act only once React owns the controls.
+    await expect(page.locator("[data-hydrating]")).toHaveCount(0);
+    await expect(toggle).toBeEnabled();
+    if ((await toggle.getAttribute("aria-checked")) !== "true") {
+      await toggle.click();
+      // The toast and its live-region copy carry the same words.
+      await expect(page.getByText("Review help is on.").first()).toBeVisible({ timeout: 15_000 });
+    }
+    await page.reload();
+    await expect(card.getByTestId("review-help-state")).toHaveText("on");
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+
+    const field = card.getByTestId("review-help-per-user");
+    await expect(field).toBeEnabled();
+    await field.fill("21");
+    await card.getByTestId("review-help-save").click();
+    await expect(card).toContainText("Enter a whole number from 1 to 20.");
+    // Other projects save their own number at the same time: this page's own answer is the evidence.
+    const perUser = 6 + Math.floor(Math.random() * 15);
+    await field.fill(String(perUser));
+    await card.getByTestId("review-help-save").click();
+    await expect(
+      page.getByText(`Review help set to ${String(perUser)} drafts per customer a day.`).first(),
+    ).toBeVisible({ timeout: 15_000 });
+
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+      await page.goto("/admin/content");
+      await expect(card.getByTestId("review-help-daily")).toContainText("per customer a day");
+      await noHorizontalScroll(page);
+      await card.scrollIntoViewIfNeeded();
+      await shoot(`content-review-help-${String(width)}`, { fullPage: true });
+    }
+  });
+
   test("a moderator sees the switch and the number read-only", async ({ page, signInAs }) => {
     await signInAs("admin_moderator");
     await page.goto("/admin/content");

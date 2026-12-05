@@ -204,175 +204,114 @@ async function openSheet(page: Page, userId: string) {
   return { shop, sheet, help: sheet.getByTestId("review-help") };
 }
 
-test.describe("[P3-02b] review help (one flag for the whole run, so in order)", () => {
-  // The admin owner's switch changes the flag every review-sheet spec reads: these never overlap.
-  test.describe.configure({ mode: "serial" });
+for (const stars of [1, 5]) {
+  test(`[P3-02b] [J5] ${String(stars)} star: review help by keyboard, undo, then send while a draft is slow`, async ({
+    page,
+    signInAs,
+    shoot,
+    browserName,
+  }) => {
+    test.setTimeout(90_000);
+    const { userId } = await signInAs("customer", { profile: true });
+    const { shop, sheet, help } = await openSheet(page, userId);
+    const note = sheet.getByLabel("Add a note (optional)");
+    const button = help.getByRole("button", { name: "Help me write it" });
+    await expect(button).toBeDisabled();
+    await sheet.getByRole("radio", { name: stars === 1 ? "1 star" : "5 stars" }).click();
+    await expect(button).toBeDisabled();
+    await sheet.getByRole("button", { name: "Long wait" }).click();
+    await note.fill("The tea was cold.");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(note).toHaveValue(
+      `${String(stars)} out of 5. The wait was long. The tea was cold.`,
+      { timeout: SERVER_MS },
+    );
+    await expect(help.getByRole("status")).toHaveText(
+      "Suggested wording, edit it to make it yours.",
+    );
+    await expect(help).toContainText("Nothing leaves Moz Rewards.");
+    await expect(help).not.toContainText(/\bAI\b/);
+    const undo = help.getByRole("button", { name: "Undo the draft" });
+    await expect(undo).toBeFocused();
+    await shoot(`review-help-${String(stars)}-star`, { fullPage: false });
+    const loaded = page.viewportSize();
+    const sizes =
+      browserName === "chromium" || !loaded ? SIZES : [[loaded.width, loaded.height] as const];
+    for (const [width, height] of sizes) {
+      if (browserName === "chromium") await page.setViewportSize({ width, height });
+      // Past 1024 px the sheet is swapped for the modal (and back), so the button may be replaced mid-scroll.
+      await expect(async () => {
+        await undo.scrollIntoViewIfNeeded();
+        await expect(undo).toBeInViewport({ ratio: 1 });
+      }).toPass(SETTLE);
+      await shoot(`review-help-${String(stars)}-star-${String(width)}`, { fullPage: false });
+    }
+    await undo.focus();
+    await page.keyboard.press("Enter");
+    await expect(note).toHaveValue("The tea was cold.");
+    await expect(button).toBeFocused();
 
-  test("[P3-02b] the admin owner switches review help off and on and sets drafts per customer a day (C-205)", async ({
+    // A draft that never answers holds up neither choice (server actions would queue behind it).
+    let asked = false;
+    await page.route("**/api/me/review-help", () => {
+      asked = true;
+    });
+    await button.click();
+    await expect.poll(() => asked).toBe(true);
+    await sheet.getByRole("button", { name: "Send to the shop privately" }).click();
+    await expect(sheet.getByTestId("review-actions").getByRole("status")).toHaveText(
+      `Sent to ${shop.name}. Thank you.`,
+      { timeout: SERVER_MS },
+    );
+    await expect(help.getByRole("status")).toHaveText("Writing a draft…");
+  });
+}
+
+test.describe("Review help unavailable", () => {
+  test.use({ guardAllow: [/503/] });
+
+  test("[P3-02b] [J5] no draft (service unavailable), reduced motion: the note stays and both choices work", async ({
     page,
     signInAs,
     shoot,
   }) => {
-    test.setTimeout(90_000);
-    await signInAs("admin_owner");
-    await page.goto("/admin/content");
-    const card = page.getByTestId("review-help-card");
-    const state = card.getByTestId("review-help-state");
-    const toggle = card.getByRole("switch", { name: "Review help on" });
-    // KI-20: act only once React owns the controls.
-    await expect(page.locator("[data-hydrating]")).toHaveCount(0);
-    await expect(toggle).toBeEnabled();
-    if ((await toggle.getAttribute("aria-checked")) !== "true") {
-      await toggle.click();
-      await expect(state).toHaveText("on", { timeout: SERVER_MS });
-    }
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-checked", "false");
-    // The toast and its live-region copy carry the same words.
-    await expect(page.getByText("Review help is off.").first()).toBeVisible({ timeout: SERVER_MS });
-    await page.reload();
-    await expect(state).toHaveText("off");
-    await expect(toggle).toBeEnabled();
-    await toggle.click();
-    await expect(page.getByText("Review help is on.").first()).toBeVisible({ timeout: SERVER_MS });
-    await page.reload();
-    await expect(state).toHaveText("on");
-
-    const field = card.getByTestId("review-help-per-user");
-    await expect(field).toBeEnabled();
-    await field.fill("21");
-    await card.getByTestId("review-help-save").click();
-    await expect(card).toContainText("Enter a whole number from 1 to 20.");
-    // A fresh value per run (the E2E database is shared); never below what one help spec uses.
-    const perUser = 6 + Math.floor(Math.random() * 15);
-    await field.fill(String(perUser));
-    await card.getByTestId("review-help-save").click();
-    await expect(card.getByTestId("review-help-daily")).toHaveText(
-      `${String(perUser)} drafts per customer a day`,
+    await stubGoogle(page, "allowed");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const { userId } = await signInAs("customer", { profile: true });
+    const { shop, sheet, help } = await openSheet(page, userId);
+    await sheet.getByRole("radio", { name: "2 stars" }).click();
+    // The route answers as it does when the day's counter can't be reached (fails closed).
+    await page.route("**/api/me/review-help", (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: false,
+          error: {
+            code: "UNAVAILABLE",
+            message: "We couldn't write a draft. You can type your own.",
+          },
+        }),
+      }),
+    );
+    const words = "The flat white was lovely";
+    await sheet.getByLabel("Add a note (optional)").fill(words);
+    await help.getByRole("button", { name: "Help me write it" }).click();
+    await expect(help.getByRole("status")).toHaveText(
+      "We couldn't write a draft. You can type your own.",
       { timeout: SERVER_MS },
     );
-    for (const width of [320, 1440]) {
-      await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
-      await page.goto("/admin/content");
-      await expect(card.getByTestId("review-help-daily")).toBeVisible();
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow).toBeLessThanOrEqual(0);
-      await card.scrollIntoViewIfNeeded();
-      await shoot(`content-review-help-${String(width)}`, { fullPage: true });
-    }
-  });
-
-  for (const stars of [1, 5]) {
-    test(`[P3-02b] [J5] ${String(stars)} star: review help by keyboard, undo, then send while a draft is slow`, async ({
-      page,
-      signInAs,
-      shoot,
-      browserName,
-    }) => {
-      test.setTimeout(90_000);
-      const { userId } = await signInAs("customer", { profile: true });
-      const { shop, sheet, help } = await openSheet(page, userId);
-      const note = sheet.getByLabel("Add a note (optional)");
-      const button = help.getByRole("button", { name: "Help me write it" });
-      await expect(button).toBeDisabled();
-      await sheet.getByRole("radio", { name: stars === 1 ? "1 star" : "5 stars" }).click();
-      await expect(button).toBeDisabled();
-      await sheet.getByRole("button", { name: "Long wait" }).click();
-      await note.fill("The tea was cold.");
-      await button.focus();
-      await page.keyboard.press("Enter");
-      await expect(note).toHaveValue(
-        `${String(stars)} out of 5. The wait was long. The tea was cold.`,
-        { timeout: SERVER_MS },
-      );
-      await expect(help.getByRole("status")).toHaveText(
-        "Suggested wording, edit it to make it yours.",
-      );
-      await expect(help).toContainText("Nothing leaves Moz Rewards.");
-      await expect(help).not.toContainText(/\bAI\b/);
-      const undo = help.getByRole("button", { name: "Undo the draft" });
-      await expect(undo).toBeFocused();
-      await shoot(`review-help-${String(stars)}-star`, { fullPage: false });
-      const loaded = page.viewportSize();
-      const sizes =
-        browserName === "chromium" || !loaded ? SIZES : [[loaded.width, loaded.height] as const];
-      for (const [width, height] of sizes) {
-        if (browserName === "chromium") await page.setViewportSize({ width, height });
-        // Past 1024 px the sheet is swapped for the modal (and back), so the button may be replaced mid-scroll.
-        await expect(async () => {
-          await undo.scrollIntoViewIfNeeded();
-          await expect(undo).toBeInViewport({ ratio: 1 });
-        }).toPass(SETTLE);
-        await shoot(`review-help-${String(stars)}-star-${String(width)}`, { fullPage: false });
-      }
-      await undo.focus();
-      await page.keyboard.press("Enter");
-      await expect(note).toHaveValue("The tea was cold.");
-      await expect(button).toBeFocused();
-
-      // A draft that never answers holds up neither choice (server actions would queue behind it).
-      let asked = false;
-      await page.route("**/api/me/review-help", () => {
-        asked = true;
-      });
-      await button.click();
-      await expect.poll(() => asked).toBe(true);
-      await sheet.getByRole("button", { name: "Send to the shop privately" }).click();
-      await expect(sheet.getByTestId("review-actions").getByRole("status")).toHaveText(
-        `Sent to ${shop.name}. Thank you.`,
-        { timeout: SERVER_MS },
-      );
-      await expect(help.getByRole("status")).toHaveText("Writing a draft…");
-    });
-  }
-
-  test.describe("Review help unavailable", () => {
-    test.use({ guardAllow: [/503/] });
-
-    test("[P3-02b] [J5] no draft (service unavailable), reduced motion: the note stays and both choices work", async ({
-      page,
-      signInAs,
-      shoot,
-    }) => {
-      await stubGoogle(page, "allowed");
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      const { userId } = await signInAs("customer", { profile: true });
-      const { shop, sheet, help } = await openSheet(page, userId);
-      await sheet.getByRole("radio", { name: "2 stars" }).click();
-      // The route answers as it does when the day's counter can't be reached (fails closed).
-      await page.route("**/api/me/review-help", (route) =>
-        route.fulfill({
-          status: 503,
-          contentType: "application/json",
-          body: JSON.stringify({
-            ok: false,
-            error: {
-              code: "UNAVAILABLE",
-              message: "We couldn't write a draft. You can type your own.",
-            },
-          }),
-        }),
-      );
-      const words = "The flat white was lovely";
-      await sheet.getByLabel("Add a note (optional)").fill(words);
-      await help.getByRole("button", { name: "Help me write it" }).click();
-      await expect(help.getByRole("status")).toHaveText(
-        "We couldn't write a draft. You can type your own.",
-        { timeout: SERVER_MS },
-      );
-      await shoot("review-help-down", { fullPage: false });
-      await expect(sheet.getByLabel("Add a note (optional)")).toHaveValue(words);
-      const popup = page.waitForEvent("popup");
-      await sheet.getByRole("button", { name: "Post on Google" }).click();
-      await (await popup).close();
-      await expect(page.locator("html")).toHaveAttribute("data-copied", words);
-      await sheet.getByRole("button", { name: "Send to the shop privately" }).click();
-      await expect(sheet.getByTestId("review-actions").getByRole("status")).toHaveText(
-        `Sent to ${shop.name}. Thank you.`,
-        { timeout: SERVER_MS },
-      );
-    });
+    await shoot("review-help-down", { fullPage: false });
+    await expect(sheet.getByLabel("Add a note (optional)")).toHaveValue(words);
+    const popup = page.waitForEvent("popup");
+    await sheet.getByRole("button", { name: "Post on Google" }).click();
+    await (await popup).close();
+    await expect(page.locator("html")).toHaveAttribute("data-copied", words);
+    await sheet.getByRole("button", { name: "Send to the shop privately" }).click();
+    await expect(sheet.getByTestId("review-actions").getByRole("status")).toHaveText(
+      `Sent to ${shop.name}. Thank you.`,
+      { timeout: SERVER_MS },
+    );
   });
 });

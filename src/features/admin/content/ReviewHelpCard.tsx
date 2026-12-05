@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { networkErrorMessage } from "@/features/auth/network";
 import { setFeatureFlag } from "@/features/flags/actions";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { REVIEW_HELP_DAILY_MESSAGE, textToReviewHelpDaily } from "@/lib/review-help";
@@ -59,15 +60,22 @@ export function ReviewHelpCard({
   async function toggle(on: boolean): Promise<void> {
     setSwitching(true);
     setEnabled(on);
-    const res = await setFeatureFlag({ key: "ai_review_help", enabled: on });
-    setSwitching(false);
-    if (!res.ok) {
+    try {
+      const res = await setFeatureFlag({ key: "ai_review_help", enabled: on });
+      if (!res.ok) {
+        setEnabled(!on);
+        toast(res.error.message, "error");
+        return;
+      }
+      toast(on ? "Review help is on." : "Review help is off.", "success");
+      router.refresh();
+    } catch {
+      // Offline or a server error: the switch goes back to what is stored.
       setEnabled(!on);
-      toast(res.error.message, "error");
-      return;
+      toast(networkErrorMessage(), "error");
+    } finally {
+      setSwitching(false);
     }
-    toast(on ? "Review help is on." : "Review help is off.", "success");
-    router.refresh();
   }
 
   async function save(): Promise<void> {
@@ -83,20 +91,27 @@ export function ReviewHelpCard({
       return;
     }
     setSaving(true);
-    const res = await setReviewHelpDailyAction({ perUser });
-    setSaving(false);
-    if (res.ok) {
-      toast(`Review help set to ${perDay(res.data.to)}.`, "success");
-      router.refresh();
-      return;
-    }
-    const field = res.error.fieldErrors?.["perUser"]?.[0];
-    if (field) {
-      setError(field);
+    try {
+      const res = await setReviewHelpDailyAction({ perUser });
+      if (res.ok) {
+        toast(`Review help set to ${perDay(res.data.to)}.`, "success");
+        router.refresh();
+        return;
+      }
+      const field = res.error.fieldErrors?.["perUser"]?.[0];
+      if (field) {
+        setError(field);
+        setTries((n) => n + 1);
+        return;
+      }
+      toast(res.error.message, "error");
+    } catch {
+      // Offline or a server error: the field keeps its value for a retry.
+      setError(networkErrorMessage());
       setTries((n) => n + 1);
-      return;
+    } finally {
+      setSaving(false);
     }
-    toast(res.error.message, "error");
   }
 
   return (

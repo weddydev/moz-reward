@@ -122,6 +122,8 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## Tests in general
 
+**KI-211 · An E2E that changes a global setting (feature flag, content setting) sees another value (`Expected "9 drafts…" Received "14 drafts…"`), or breaks a spec that reads it** — 5 Dec (lane A, P3-02b gate). Cause: `test.describe.configure({ mode: "serial" })` orders tests within one project only; the gate's three Chromium projects (and CI's) run the same spec at once against one server and database, so each project's copy writes the global value in parallel. Fix: an E2E never moves a global setting to a state another spec can't live with (review help: only switched on, the number ≥ 6) and checks its own page's answer (the toast), not the stored value; the off path and failures are component tests with mocked actions (`review-help-card.test.tsx`).
+
 **KI-200 · `getByTestId` finds nothing on a `<Badge>` though TypeScript accepted the `data-testid`** — P2-10, 3 Dec. `Badge` (src/components/ui/Badge.tsx) renders only its own props, and JSX allows any `data-*` attribute on a component without forwarding it (the Settings plan badge's test id had never reached the DOM). **Fix:** put the test id on a wrapper element, or check that the component spreads its rest props first.
 
 **KI-109 · A test reading an AVIF/GIF/TIFF/SVG with sharp fails "Input buffer contains unsupported image format"; or a sharp test is very slow** — P2-05, 30 Nov.
