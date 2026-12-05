@@ -4,7 +4,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 
 Mode: parallel
 Landing: free
-Main: RED by talha.syed — CI 47452528295: motion.spec [P0-10] suspends flake on iphone14 (KI-10); failed job re-running
+Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot
 
