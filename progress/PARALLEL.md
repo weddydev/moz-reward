@@ -4,7 +4,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 
 Mode: parallel
 Landing: free
-Main: green
+Main: RED by Badshah — CI 47489866766: P2-15 system-page.spec WebKit iphone14 (lane B, fixing on wip/P2-C-close); check job: parallel.test rejects lane A's P3-02b queue item (a40d4d62)
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot
 
