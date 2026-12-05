@@ -34,7 +34,7 @@ import { writeStamp, workingTreeHash } from "./lib/gate-stamp";
 import { isDirectRun } from "../src/lib/is-direct-run";
 
 // Phase tasks (P1-10), design-phase tasks (PD-01, phase PD), security items (S-03), journeys (J2).
-export const TASK_ID = /\b((?:P\d|PD|PX|S)-\d{2}|J\d{1,2})\b/g;
+export const TASK_ID = /\b((?:P\d|PD|PX|S)-\d{2}[a-z]?|J\d{1,2})\b/g;
 
 /** Splits the `check` script ("pnpm a && pnpm b …") into its pnpm script names. */
 export function checkParts(checkScript: string): string[] {
@@ -47,7 +47,7 @@ export function checkParts(checkScript: string): string[] {
 
 /** The first unticked task line in PHASES.md (`- [ ] P0-14 · …`). */
 export function nextUntickedTask(phasesMd: string): string | null {
-  return /^- \[ \] ((?:P\d|PD|S)-\d{2})\b/m.exec(phasesMd)?.[1] ?? null;
+  return /^- \[ \] ((?:P\d|PD|S)-\d{2}[a-z]?)\b/m.exec(phasesMd)?.[1] ?? null;
 }
 
 export function resolveTaskIds(
@@ -56,12 +56,12 @@ export function resolveTaskIds(
   phasesMd: string,
   branch = "",
 ): { ids: string[]; source: string } {
-  const fromArgs = args.filter((a) => /^((?:P\d|PD|PX|S)-\d{2}|J\d{1,2})$/.test(a));
+  const fromArgs = args.filter((a) => /^((?:P\d|PD|PX|S)-\d{2}[a-z]?|J\d{1,2})$/.test(a));
   if (fromArgs.length > 0) return { ids: fromArgs, source: "arguments" };
   const fromCommits = [...new Set([...unpushedMessages.matchAll(TASK_ID)].map((m) => m[1] ?? ""))];
   if (fromCommits.length > 0) return { ids: fromCommits, source: "unpushed commits" };
   // A task branch names its task (`wip/P2-12`): in parallel mode the next unticked task can be the other lane's.
-  const fromBranch = /^(?:wip|t)\/((?:P\d|PD|PX|S)-\d{2})$/.exec(branch)?.[1];
+  const fromBranch = /^(?:wip|t)\/((?:P\d|PD|PX|S)-\d{2}[a-z]?)$/.exec(branch)?.[1];
   if (fromBranch) return { ids: [fromBranch], source: `branch ${branch}` };
   const next = nextUntickedTask(phasesMd);
   return next

@@ -38,8 +38,8 @@ export function ReviewHelpCard({
 
   const description = (
     <>
-      Customers confirmed 18 or over can ask for a suggested draft built from their own stars,
-      phrases and note. Nothing is sent outside Moz Rewards. Now:{" "}
+      Customers confirmed 18 or over can ask for a suggested draft built only from what they chose
+      and wrote. Nothing is sent outside Moz Rewards. Now:{" "}
       <strong data-testid="review-help-state">{enabled ? "on" : "off"}</strong>,{" "}
       <strong data-testid="review-help-daily">{perDay(card.perUser)}</strong>
       {card.stored ? "" : " (the default)"}.
@@ -119,7 +119,7 @@ export function ReviewHelpCard({
       <div className="flex flex-col gap-4">
         <Switch
           label="Review help on"
-          description="Shows “Help me write it” in the review sheet, the same for every rating."
+          description="Shows “Help me write it” in the review sheet, identical whatever the score."
           checked={enabled}
           disabled={switching}
           onCheckedChange={(on) => void toggle(on)}

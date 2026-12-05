@@ -4,6 +4,8 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## Local gate and containers
 
+**KI-210 · `gate:task` runs another task's E2E (`task P2-16 — from next unticked task in PHASES.md`) on a lettered task's branch (`wip/P3-02b`)** — 5 Dec (lane A, P3-02b). Cause: the task-ID patterns in `scripts/gate-task.ts` (arguments, commit messages, `wip/` branch, PHASES) took `Pn-nn` only, so `P3-02b` matched nowhere and the gate fell back to the first unticked PHASES line; the pre-push hook resolves IDs the same way. Fix: every pattern takes an optional lowercase letter (`P3-02b`); test in `scripts/gate.test.ts`. Check the gate's first line names the task you mean.
+
 **KI-207 · `No email to … arrived in Mailpit within 10000ms` in one or two integration tests, with no email code changed** — 5 Dec (CI 47447966222 on ef9fc88f: `magic-link.test.ts` and `staff.test.ts`).
 - Cause: Mailpit looks up the client's host name before its SMTP greeting. With a DNS server that doesn't answer, the greeting took 10.04 s here, and our SMTP timeout is 10 s. Both mails failed to send in the CI log (`smtp: ETIMEDOUT` for the sign-in mail, "password-added notice not sent" for the staff one). That the runner's DNS stalled is inferred, not seen.
 - Fix: `MP_SMTP_DISABLE_RDNS` in `infra/docker-compose.dev.yml` (greeting 0.02 s with the same dead DNS; unit test in `scripts/services.test.ts`). If it comes back with the setting on, the cause is another one.

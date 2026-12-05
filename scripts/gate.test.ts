@@ -129,6 +129,21 @@ describe("[P0-14] gate:task inputs", () => {
     expect(resolveTaskIds([], "feat(PD-01): harness", phases).ids).toEqual(["PD-01"]);
   });
 
+  it("[P3-02b] knows lettered task IDs (P3-02b) in arguments, commits and branches", () => {
+    const phases = "- [x] P3-02 · AI help\n- [ ] P3-02b · Review help\n- [ ] P3-13 · Next";
+    expect(nextUntickedTask(phases)).toBe("P3-02b");
+    expect(resolveTaskIds(["P3-02b"], "", phases)).toEqual({
+      ids: ["P3-02b"],
+      source: "arguments",
+    });
+    expect(resolveTaskIds([], "feat(x): y (P3-02b step C)", phases).ids).toEqual(["P3-02b"]);
+    expect(resolveTaskIds([], "", phases, "wip/P3-02b").ids).toEqual(["P3-02b"]);
+    expect(resolveTaskIds([], "fix: P3-02bx", phases).source).not.toBe("unpushed commits");
+    const re = new RegExp(grepFor(["P3-02b"]));
+    expect(re.test("[P3-02b] review help")).toBe(true);
+    expect(re.test("[P3-02] AI help")).toBe(false);
+  });
+
   it("greps only exact title tags", () => {
     const re = new RegExp(grepFor(["P0-14", "J2"]));
     expect(re.test("[P0-14] production parity › x")).toBe(true);
