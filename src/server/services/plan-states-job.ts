@@ -52,6 +52,7 @@ export async function runPlanStates(
   const batch = opts.batch ?? PLAN_BATCH;
   const today = londonDate(now);
   const horizon = addDays(today, PLAN_WINDOWS.expiringDays);
+  const settledBefore = addDays(today, -PLAN_WINDOWS.graceDays);
   const noticeAt = londonDayStart(now);
   const run: PlanStatesRun = {
     checked: 0,
@@ -74,6 +75,7 @@ export async function runPlanStates(
       const rows = await lockPlanCandidates(scope, tx, {
         afterId: after,
         horizon,
+        settledBefore,
         limit: batch,
         ...(opts.shopId ? { onlyShopId: opts.shopId } : {}),
       });

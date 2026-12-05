@@ -99,9 +99,12 @@ export async function scanAward(
     tx,
   );
   if (!requestId) {
-    // A concurrent retry with the same key committed first.
+    // A concurrent retry with the same key committed first, or (P2-16) the customer's own request did: each
+    // statement here reads what committed meanwhile, so the winner is handed back rather than a 23505 → 500.
     const first = await scanByKey(scope, input.idempotencyKey, tx);
     if (first) return { outcome: "already_recorded", requestId: first };
+    const winner = await openRequestOf(scope, member.membershipId, tx);
+    if (winner) return { outcome: "open_request", requestId: winner };
     throw new AppError("CONFLICT");
   }
   return approveRequest(
