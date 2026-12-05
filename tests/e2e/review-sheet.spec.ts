@@ -137,6 +137,46 @@ test("[P3-01] [J5] from a receipt, clipboard refused: copy field and link; Esc c
   await expect(sheet).toBeHidden();
 });
 
+// The stars are one Tab stop ("1 star" before a rating); each arrow press moves the rating by one.
+for (const [presses, to] of [
+  [1, "2 stars"],
+  [4, "5 stars"],
+] as const) {
+  test(`[P3-01] [J5] keyboard, ${to}: after a send focus stays in the sheet and Tab cycles inside`, async ({
+    page,
+    signInAs,
+  }) => {
+    test.setTimeout(60_000);
+    const { userId } = await signInAs("customer", { profile: true });
+    const shop = await seedShop(page, userId);
+    await page.goto(`/s/${shop.shopCode}`);
+    await hydrated(page);
+    await page.getByTestId("landing-rate").focus();
+    await page.keyboard.press("Enter");
+    const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+    await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+    const firstStar = sheet.getByRole("radio", { name: "1 star" });
+    await expect(firstStar).toBeEnabled(); // hydrated
+    await firstStar.focus();
+    for (let i = 0; i < presses; i++) await page.keyboard.press("ArrowRight");
+    await expect(sheet.getByRole("radio", { name: to })).toBeChecked();
+    const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
+    await toShop.focus();
+    await page.keyboard.press("Enter");
+    const status = sheet.getByRole("status");
+    await expect(status).toHaveText(`Sent to ${shop.name}. Thank you.`, { timeout: SERVER_MS });
+    await expect(toShop).toBeDisabled();
+    await expect(status).toBeFocused();
+    const focusInside = () => sheet.evaluate((el) => el.contains(document.activeElement));
+    for (const key of ["Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
+      await page.keyboard.press(key);
+      expect(await focusInside()).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+  });
+}
+
 async function openSheet(page: Page, userId: string) {
   const allowed = await page.request.post("/api/test/review-help", {
     data: { userId },

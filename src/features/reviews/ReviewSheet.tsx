@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Chip, ChipGroup } from "@/components/ui/Chip";
 import { Modal } from "@/components/ui/Modal";
@@ -80,6 +80,17 @@ export default function ReviewSheet({
   const [status, setStatus] = useState("");
   /** What the customer finishes by hand: words the phone wouldn't copy, a page it wouldn't open. */
   const [byHand, setByHand] = useState<{ text: string | null } | null>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+
+  // A sent "Send to the shop privately" disables itself, which drops keyboard focus to <body>, outside the trap: the
+  // status line that says what happened takes it, as ReplyForm's heading does (P3-A QA). Focus the customer moved
+  // elsewhere while it was sending stays where it is.
+  useEffect(() => {
+    if (!sent) return;
+    const active = document.activeElement;
+    if (!active || active === document.body || (active as HTMLButtonElement).disabled)
+      statusRef.current?.focus({ preventScroll: true });
+  }, [sent]);
 
   async function postOnGoogle(placeId: string): Promise<void> {
     const text = reviewText(note, chips);
@@ -179,7 +190,12 @@ export default function ReviewSheet({
               </a>
             </div>
           ) : null}
-          <p role="status" className="text-small text-ink-2 text-center empty:hidden">
+          <p
+            ref={statusRef}
+            role="status"
+            tabIndex={-1}
+            className="text-small text-ink-2 text-center shadow-none! outline-none! empty:hidden"
+          >
             {status}
           </p>
           {shop.placeId && !online ? (

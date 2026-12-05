@@ -5,7 +5,7 @@ import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
-import { insertOwnFeedback } from "@/server/repos/feedback";
+import { insertOwnFeedback, lockFeedbackAccount } from "@/server/repos/feedback";
 import { lockOwnMembershipForRequest } from "@/server/repos/point-requests";
 import { isOwnReceipt } from "@/server/repos/receipts";
 import { TAKES_REQUESTS } from "./point-requests";
@@ -14,6 +14,7 @@ export const FEEDBACK_MESSAGES = {
   notMember: "Join this shop to send it feedback.",
   shopAway: "This shop isn't taking feedback right now.",
   receipt: "That receipt isn't yours. Open it again and try once more.",
+  erased: "Your account is being deleted, so this can't be sent.",
 } as const;
 
 const uuid = z.uuid().transform((id) => id.toLowerCase());
@@ -44,6 +45,9 @@ export async function sendFeedback(
   tx: Transaction,
 ): Promise<{ sent: true }> {
   const { shopId, stars, receiptId, idempotencyKey } = input;
+  // Erasure can't end between this and the commit, and a note written after it is refused.
+  if (!(await lockFeedbackAccount(scope, scope.userId, tx)))
+    throw new AppError("CONFLICT", FEEDBACK_MESSAGES.erased);
   const member = await lockOwnMembershipForRequest(scope, shopId, tx);
   if (!member) throw new AppError("FORBIDDEN", FEEDBACK_MESSAGES.notMember);
   if (!TAKES_REQUESTS.has(member.shopStatus))

@@ -101,7 +101,7 @@ test("[P3-03] the team filters and pages its feedback, and replies once; a colle
     });
     await signInAs("owner", { shopId });
     await page.goto("/dashboard/feedback");
-    await expect(page.getByText("No ratings yet")).toBeVisible();
+    await expect(page.getByText("No ratings yet")).toBeVisible({ timeout: SERVER_MS });
     await expect(page.getByText("No feedback yet")).toBeVisible();
     const both = async (name: string, fullPage = true): Promise<void> => {
       for (const width of [320, 1440]) {
@@ -115,7 +115,9 @@ test("[P3-03] the team filters and pages its feedback, and replies once; a colle
     await seed(page.request, "feedback", { shopId, userId, stars: 1, note: NOTE });
     await page.reload();
     // (29 × 5 + 1) / 30 = 4.87
-    await expect(page.getByTestId("feedback-average")).toHaveText("4.9out of 5, from 30 ratings");
+    await expect(page.getByTestId("feedback-average")).toHaveText("4.9out of 5, from 30 ratings", {
+      timeout: SERVER_MS,
+    });
     const rows = page.getByTestId("feedback-row");
     await expect(rows).toHaveCount(25);
     await page.getByRole("link", { name: "Show older feedback" }).click();
@@ -156,7 +158,7 @@ test("[P3-03] the team filters and pages its feedback, and replies once; a colle
     await expect(reply.getByRole("button")).toHaveCount(0);
     await both("feedback-replied");
     await page.goto("/dashboard/feedback");
-    await expect(rows.first()).toContainText("Replied");
+    await expect(rows.first()).toContainText("Replied", { timeout: SERVER_MS });
     await both("feedback-inbox-replied", false);
 
     await colleague.getByRole("button", { name: "Send reply" }).click();
@@ -167,7 +169,9 @@ test("[P3-03] the team filters and pages its feedback, and replies once; a colle
 
     await page.goto("/dashboard");
     const latest = page.getByTestId("overview-feedback");
-    await expect(latest.getByRole("listitem")).toHaveCount(3);
+    // After a navigation the page streams in behind the route's Loading fallback, and Linux WebKit reveals it on a
+    // rendering update it can hold back for seconds after `both()`'s live resize (KI-104, KI-10): the 15 s limit.
+    await expect(latest.getByRole("listitem")).toHaveCount(3, { timeout: SERVER_MS });
     await both("feedback-overview");
   } finally {
     await context.close();
@@ -196,7 +200,9 @@ test("[P3-03] a lapsed plan keeps feedback readable and pauses the reply", async
     const { ids } = await seed<{ ids: string[] }>(page.request, "feedback", feedback);
     await signInAs("owner", { shopId });
     await page.goto(`/dashboard/feedback/${ids[0] ?? ""}`);
-    await expect(page.getByTestId("feedback-detail")).toContainText("Long wait.");
+    await expect(page.getByTestId("feedback-detail")).toContainText("Long wait.", {
+      timeout: SERVER_MS,
+    });
     await expect(page.getByTestId("plan-lock")).toBeVisible();
     await expect(page.getByRole("button", { name: "Send reply" })).toBeDisabled();
     for (const width of [320, 1440]) {
@@ -229,7 +235,7 @@ test("[P3-03] the customer sees their own feedback, and the shop's reply as it a
       memberUserId: userId,
     });
     await page.goto(`/shops/${shopId}`);
-    await expect(page.getByTestId("shop-rate")).toBeVisible();
+    await expect(page.getByTestId("shop-rate")).toBeVisible({ timeout: SERVER_MS });
     const card = page.getByTestId("own-feedback");
     await expect(card).toHaveCount(0);
 
@@ -241,7 +247,7 @@ test("[P3-03] the customer sees their own feedback, and the shop's reply as it a
     });
     await seed(page.request, "feedback", { shopId, userId, stars: 5 });
     await page.reload();
-    await expect(card.getByRole("listitem")).toHaveCount(2);
+    await expect(card.getByRole("listitem")).toHaveCount(2, { timeout: SERVER_MS });
     await expect(card).toContainText("<script>alert(1)</script>");
     await expect(page.getByTestId("own-feedback-reply")).toHaveCount(0);
     await expect(page.getByTestId("realtime")).toHaveAttribute("data-realtime", "open");

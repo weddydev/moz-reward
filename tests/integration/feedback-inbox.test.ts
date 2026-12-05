@@ -1,7 +1,14 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
-import { mintCustomerScope, mintShopScope, type ShopScope } from "@/server/authz/scope";
+import {
+  type AdminScope,
+  mintAdminScope,
+  mintCustomerScope,
+  mintShopScope,
+  type ShopScope,
+  systemScope,
+} from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
   auditLogs,
@@ -11,19 +18,27 @@ import {
   memberships,
   notifications,
   shops,
+  shopStaff,
+  users,
 } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
-import { withScope } from "@/server/repos/_base";
-import { OWN_FEEDBACK_SHOWN, readOwnFeedback } from "@/server/repos/feedback";
-import { type InboxCursor, readRatingSummary } from "@/server/repos/feedback-inbox";
+import { transaction, withScope } from "@/server/repos/_base";
+import { eraseCustomerRow } from "@/server/repos/erasure";
+import { lockFeedbackAccount, OWN_FEEDBACK_SHOWN, readOwnFeedback } from "@/server/repos/feedback";
+import { type InboxCursor, insertReply, readRatingSummary } from "@/server/repos/feedback-inbox";
+import { openCustomerDataRequest } from "@/server/services/data-requests";
+import { FEEDBACK_MESSAGES, sendFeedback } from "@/server/services/feedback";
 import { listFeedback, REPLY_MESSAGES, replyToFeedback } from "@/server/services/feedback-inbox";
 import {
+  makeAdmin,
   makeCustomerProfile,
   makeMembership,
+  makeProgramme,
   makeShop,
   makeStaff,
   makeUser,
 } from "@/server/testing/factories";
+import { approvedVisit } from "@/server/testing/visits";
 
 /** P3-03: the shop's inbox and its one reply (PRODUCT §7, COMPLIANCE §1). */
 const DAY = 86_400_000;
@@ -325,5 +340,189 @@ describe("[P3-03] the customer's own feedback", () => {
     const oldest = ids.at(-1) ?? "";
     await reply(owner, oldest);
     expect(await shown()).toEqual([oldest, ...ids.slice(0, OWN_FEEDBACK_SHOWN - 1)]);
+  });
+});
+
+/** The erasure job's transaction, held open after `customer_erase` until `release()` (users row locked FOR UPDATE). */
+async function erasureHeldOpen(userId: string) {
+  const support = await adminScope("support");
+  const opened = await openCustomerDataRequest(support, {
+    userId,
+    kind: "deletion",
+    ip: "127.0.0.1",
+  });
+  const system = systemScope("test: erasure racing a feedback write");
+  let release = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  let started = () => {};
+  const ready = new Promise<void>((r) => (started = r));
+  const done = transaction(system, async (tx) => {
+    const out = await eraseCustomerRow(system, tx, opened.request.id);
+    started();
+    await gate;
+    return out;
+  });
+  await ready;
+  return { release, done };
+}
+
+async function adminScope(role: AdminScope["role"]): Promise<AdminScope> {
+  const u = await makeUser();
+  await makeAdmin(u.id, role);
+  return mintAdminScope({ userId: u.id, role });
+}
+
+/** Waits until `n` backends of this database wait on a lock (2 s at most). */
+async function lockWaiters(n: number): Promise<number> {
+  let seen = 0;
+  for (let i = 0; i < 200; i += 1) {
+    const rows = await db().execute<{ n: number }>(
+      sql`SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+    );
+    seen = [...rows][0]?.n ?? 0;
+    if (seen >= n) break;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  return seen;
+}
+
+describe("[P3-03] erasure and a reply or a note at the same moment (P3-A close, M1)", () => {
+  it("[P3-03] erasure first: a reply and a send wait for it, then are refused, and nothing names the erased", async () => {
+    const { shop, owner } = await shopWithOwner();
+    const c = await customer(shop.id);
+    const id = await write(shop.id, c.membershipId, { note: "Cold coffee" });
+    const erasure = await erasureHeldOpen(c.userId);
+    const replying = refusal(reply(owner, id, "Sorry, Aisha"));
+    const sending = refusal(
+      transaction(c.scope, (tx) =>
+        sendFeedback(
+          c.scope,
+          {
+            shopId: shop.id,
+            stars: 2,
+            chips: [],
+            note: "Aisha here, still cold",
+            aiUsed: false,
+            receiptId: null,
+            idempotencyKey: newId(),
+          },
+          tx,
+        ),
+      ),
+    );
+    expect(await lockWaiters(2)).toBeGreaterThanOrEqual(2);
+    erasure.release();
+    expect(await erasure.done).toMatchObject({ outcome: "erased" });
+    expect(await replying).toBe(`CONFLICT: ${REPLY_MESSAGES.gone}`);
+    expect(await sending).toBe(`CONFLICT: ${FEEDBACK_MESSAGES.erased}`);
+    expect(
+      await db().select().from(feedbackReplies).where(eq(feedbackReplies.feedbackId, id)),
+    ).toEqual([]);
+    const notes = await db()
+      .select({ note: feedback.note })
+      .from(feedback)
+      .where(eq(feedback.membershipId, c.membershipId));
+    expect(notes).toEqual([{ note: null }]);
+    expect(await db().$count(notifications, eq(notifications.userId, c.userId))).toBe(0);
+  });
+
+  it("[P3-03] the reply first: erasure waits for its commit, then empties it and its notice", async () => {
+    const { shop, owner } = await shopWithOwner();
+    const c = await customer(shop.id);
+    const id = await write(shop.id, c.membershipId);
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    let locked = () => {};
+    const ready = new Promise<void>((r) => (locked = r));
+    // The reply's own steps, held open after its lock and insert.
+    const replying = transaction(owner, async (tx) => {
+      expect(await lockFeedbackAccount(owner, c.userId, tx)).toBe(true);
+      expect(await insertReply(owner, { feedbackId: id, body: "Thanks, Aisha" }, tx)).toBe(true);
+      locked();
+      await gate;
+    });
+    await ready;
+    const support = await adminScope("support");
+    const opened = await openCustomerDataRequest(support, {
+      userId: c.userId,
+      kind: "deletion",
+      ip: "127.0.0.1",
+    });
+    const system = systemScope("test: erasure after a held reply");
+    const erasing = transaction(system, (tx) => eraseCustomerRow(system, tx, opened.request.id));
+    expect(await lockWaiters(1)).toBeGreaterThanOrEqual(1);
+    release();
+    await replying;
+    expect(await erasing).toMatchObject({ outcome: "erased", counts: { feedbackReplies: 1 } });
+    const [row] = await db()
+      .select()
+      .from(feedbackReplies)
+      .where(eq(feedbackReplies.feedbackId, id));
+    expect(row?.body).toBeNull();
+  });
+
+  it("[P3-03] the account lock is only for one's own account or a member of one's own shop", async () => {
+    const { shop, owner } = await shopWithOwner();
+    const other = await shopWithOwner();
+    const [a, b] = [await customer(shop.id), await customer(shop.id)];
+    const lock = (scope: Parameters<typeof lockFeedbackAccount>[0], userId: string) =>
+      transaction(scope, (tx) => lockFeedbackAccount(scope, userId, tx));
+    expect(await lock(a.scope, a.userId)).toBe(true);
+    expect(await lock(owner, a.userId)).toBe(true);
+    await expect(lock(a.scope, b.userId)).rejects.toMatchObject({ cause: { code: "42501" } });
+    await expect(lock(other.owner, a.userId)).rejects.toMatchObject({ cause: { code: "42501" } });
+    await db().update(users).set({ erasedAt: new Date() }).where(eq(users.id, b.userId));
+    expect(await lock(owner, b.userId)).toBe(false);
+    // moz_rls (the definer's owner) may lock a users row, never change it.
+    for (const q of [
+      sql`UPDATE users SET id = id WHERE id = ${a.userId}::uuid`,
+      sql`UPDATE users SET erased_at = now() WHERE id = ${a.userId}::uuid`,
+    ])
+      await expect(
+        db().transaction(async (tx) => {
+          await tx.execute(sql`SET LOCAL ROLE moz_rls`);
+          await tx.execute(q);
+        }),
+      ).rejects.toMatchObject({ cause: { code: "42501" } });
+  });
+});
+
+describe("[P3-03] feedback across shops, at the database (P3-A close, M2; SECURITY §3)", () => {
+  it("[P3-03] a raw SELECT with no WHERE shows shop A's feedback to no other shop, former staff or customer", async () => {
+    const a = await shopWithOwner();
+    const b = await shopWithOwner();
+    const c = await customer(a.shop.id);
+    await write(a.shop.id, c.membershipId, { note: "For shop A only" });
+    const formerUser = await makeUser();
+    await makeStaff(a.shop.id, formerUser.id, "staff");
+    await db()
+      .update(shopStaff)
+      .set({ active: false })
+      .where(and(eq(shopStaff.shopId, a.shop.id), eq(shopStaff.userId, formerUser.id)));
+    const former = mintShopScope({ userId: formerUser.id, shopId: a.shop.id, role: "staff" });
+    const stranger = await customer(b.shop.id, "Sam Stranger");
+    for (const scope of [b.owner, former, stranger.scope]) {
+      const rows = await withScope(scope, async (tx) => [
+        ...(await tx.execute<{ shop_id: string }>(sql`SELECT * FROM feedback`)),
+      ]);
+      expect(rows.filter((r) => r.shop_id === a.shop.id)).toEqual([]);
+    }
+  });
+
+  it("[P3-03] a raw INSERT naming another customer's membership or another member's receipt is refused (42501)", async () => {
+    const { shop } = await shopWithOwner();
+    await makeProgramme(shop.id);
+    const [x, y] = [await customer(shop.id), await customer(shop.id, "Yusuf Other")];
+    const visit = await approvedVisit({ id: y.membershipId, userId: y.userId, shopId: shop.id });
+    const insert = (membershipId: string, receiptId: string | null) =>
+      withScope(x.scope, (tx) =>
+        tx.execute(sql`INSERT INTO feedback (id, shop_id, membership_id, stars, idempotency_key, receipt_id)
+                       VALUES (${newId()}::uuid, ${shop.id}::uuid, ${membershipId}::uuid, 5, ${newId()}, ${receiptId}::uuid)`),
+      );
+    const refused = { cause: { code: "42501" } };
+    await expect(insert(y.membershipId, null)).rejects.toMatchObject(refused);
+    await expect(insert(x.membershipId, visit.receiptId)).rejects.toMatchObject(refused);
+    await insert(x.membershipId, null);
   });
 });
