@@ -34,7 +34,7 @@ import { audit } from "./audit";
 /*
  * The admin Team page (P2-15; PRODUCT §2 + §16; plan docs/phases/P2-15-plan.md §1–2, §7–9). Admin owner only: the
  * actions' requireAdminRole(['owner']), the check here, then RLS (`admin_invites_owner`, owner-only admin_members
- * updates) and the 0083 walls. Every change writes its audit row in its own transaction, mails through the outbox
+ * updates) and the 0084 walls. Every change writes its audit row in its own transaction, mails through the outbox
  * (ids only; an invite's link token is minted when the job mails it) and, except revoking an invite, uses up a
  * TOTP step-up bound to its own purpose and the exact target, last inside the transaction (design check MEDIUM 3):
  * no grant, nothing kept.
