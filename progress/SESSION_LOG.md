@@ -1902,3 +1902,6 @@ Left off: step D UI (plan §4).
 - Flakes: KI-324 "[P1-09] mute notifications" quarantined on CI WebKit (limiter deadline under a stalled loop) + C-302 → P2-16; KI-325 J2 fixed (spec-repeat 47549113358 45/45).
 - CI 47549773050 green on `7bde6e61` (perf job attempt 1 red on KI-48, 85.5 ms desktop1440; re-run on a fresh runner green).
 - Merged as `eda3953a`. Left: H-81 Sentry (human) → PHASES tick + `pnpm parallel done "P2-C close"`; KI-324 approach is a human decision.
+
+## 2026-12-05 (19:27 UTC; 6 Dec 00:57 IST) — lane B — P2-C closed
+- P2-C closed 6 Dec: Sentry clean for 604dd7c6 (human); main CI 47547809216 + 47552679681 green; staging smoke passed.

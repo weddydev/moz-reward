@@ -157,7 +157,7 @@ Details: [`docs/phases/P2.md`](phases/P2.md)
 - [x] P2-14 · Admin QR & NFC batches
 - [x] P2-15 · Admin team, audit log, overview, system page (5 Dec, lane B; C-97, C-123 closed)
 - [ ] P2-16 · Phase hardening
-- [ ] P2-C closed with `/subphase-complete`
+- [x] P2-C closed with `/subphase-complete` (6 Dec 2026, lane B; Sentry clean, human)
 - [ ] P2 closed with `/phase-complete`
 - [ ] P2 definition of done met and demo delivered
 

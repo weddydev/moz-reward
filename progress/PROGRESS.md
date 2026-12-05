@@ -18,17 +18,17 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** P3-10's erasure delete is a trigger on `customer_profiles` (`erased_at` set), not inside `customer_erase` (lane B replaced it in 0093): a future `customer_erase` change that stops setting `erased_at` breaks it (covered by `suggestions.test.ts` "erasure deletes…"). Local services: `pnpm services:up` from this checkout (KI-213). Local `alerts.test.ts` timeout once (FOLLOWUPS).
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-05 18:15 UTC, Syedbadeshah76 (autopilot; P2-C close flakes landed)
-- **Now:** **P2-C close — everything done except Sentry (H-81, human).** Fix batch merge `81b5f550` (main CI 47547809216 green on `604dd7c6`); flakes merge **`eda3953a`** (KI-324 quarantine + C-302, KI-325 J2; CI 47549773050 green on `7bde6e61`); staging smoke passed on `604dd7c6` inside a freeze (health 200, admin routes 307 → staff sign-in, invite closed page new wording, /t 404, /s 200, /api/test 404, migrations 0093–0097 applied, 0 error log lines in 30 min). Claim kept; slot released. Findings: `docs/phases/P2-C-close.md`.
-- **Next:** (1) H-81 Sentry check (human) → then tick P2-C close in PHASES + `pnpm parallel done "P2-C close"`; (2) meanwhile lane B's next item per `pnpm parallel next` (P2-16). **Decision needed (human):** KI-324 limiter deadline approach (recommended: let an already-arrived reply win; or one retry), C-302.
-- **Half-done:** nothing uncommitted; only the P2-C close tick (after H-81) is open.
-- **Not yet tested:** main CI on merge `eda3953a` NOT VERIFIED (running at push); Sentry NOT VERIFIED (H-81).
+- **Last updated:** 2026-12-05 19:27 UTC (6 Dec 00:57 IST), Syedbadeshah76 (autopilot; P2-C closed)
+- **Now:** **P2-C closed 6 Dec** (Sentry clean for staging `604dd7c6`, H-81 human; main CI 47547809216 + 47552679681 green; staging smoke passed; findings `docs/phases/P2-C-close.md`). **P2-16 in progress** on `wip/P2-16` (plan `docs/plans/P2-16.md` on that branch): steps A + B built, push of `941f6fcf` in progress (CI NOT VERIFIED); F1 design check done: its CHANGE items still to be written into the plan.
+- **Next:** (1) P2-16 steps C, D, E, then F1 build (CHANGE items into the plan first), per the plan. (2) **Decisions needed (human):** H-82 KI-324/C-302 limiter deadline (recommended "a": an already-arrived Redis reply wins; 750 ms and fail-closed stay; also security-reviewer's view; F2 parked until then); H-83 staging load-test exemption + Cloudflare skip rule (step N needs it). Both are listed in the plan's human section.
+- **Half-done:** P2-16 (steps A + B on `wip/P2-16` at `941f6fcf`, nothing uncommitted).
+- **Not yet tested:** CI on `wip/P2-16` `941f6fcf` NOT VERIFIED (push running).
 - **Watch:** this laptop's `.env.local` lacks `S3_PRIVATE_BUCKET=moz-rewards-private` (KI-98; human task H-56, Claude may not read `.env*`). Lane A: the new `src/features/admin/featured/SlotDialog.tsx` + `PaymentDialog.tsx` still use `Modal` (D3 moved every other admin dialog to `ResponsiveDialog`; FOLLOWUPS line) — lane A please move them. Lane B fixed lane A's parseItem (DECISIONS 5 Dec) and feedback-detail unit test (KI-317): lane A to review.
-- **Leftover:** remote branches for the human to delete (H-80): `wip/P2-13-f2`, `wip/dbg-P2-13-1`, `wip/P2-C-close`, `wip/P2-C-close-flake` (after main CI on `eda3953a` is green), `wip/dbg-P2-C-J2`; `origin/wip/P2-13` and `origin/wip/P2-15` can be deleted (both landed).
+- **Leftover:** remote branches for the human to delete (H-80): `wip/P2-13-f2`, `wip/dbg-P2-13-1`, `wip/P2-C-close`, `wip/P2-C-close-flake` (main CI on `eda3953a` green), `wip/dbg-P2-C-J2`; `origin/wip/P2-13` and `origin/wip/P2-15` can be deleted (both landed).
 
 ## Status
 - **Phase:** **P2 in progress.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
-- **Current sub-phase:** **P2-B · Onboarding and billing closed 3 Dec** (lane A); P2-C in progress (lane B). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
+- **Current sub-phase:** **P2-B · Onboarding and billing closed 3 Dec** (lane A); **P2-C closed 6 Dec** (lane B). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
 - **Last updated:** 2026-12-03 20:45 IST, talha.syed (P2-B close fix batch landed)
@@ -46,7 +46,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Next (top 3)
 1. Lane A: P3-07 (P3-10 closed 5 Dec).
-2. Lane B: P2-C close (P2-15 landed 5 Dec).
+2. Lane B: P2-16 (P2-C closed 6 Dec).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
 ## CARRIED (a task can't be ticked while a row targets it)
