@@ -1869,3 +1869,8 @@ Left off: step D UI (plan §4).
 - WebKit card failure (KI-52) fixed with `trackRsc`; spec-repeat 47517036408 / 47517039379 10/10 each. New KIs: 210 (gate IDs with a letter), 211 (global settings in parallel projects), 212 (busy button swallows a click).
 - Screens inspected: sheet with draft 390 + 1440 (label "Suggested wording…" persists), admin card 320 + 1440.
 - Staging switch-on and one draft: NOT VERIFIED yet (after the deploy).
+
+## 2026-12-05 (18:35 IST) — lane A — P3-13 started; checkpoint
+- Claimed P3-13 (`58f60cfb`); `wip/P3-13` pushed at `f5b2ab8a`: rules + 16 unit tests, migrations 0091/0092 + concurrent index, repo, service, audit entries. `pnpm check` green (unit 3482).
+- Autopilot was switched on for this session and then stopped by the human (restart jobs and caffeinate stopped; no steps ran in it). Human asked to stop and continue in a new session.
+- Not yet: actions, integration/authz tests, UI, feed render check, E2E. CI 47522784554 queued.
