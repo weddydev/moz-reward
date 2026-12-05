@@ -41,7 +41,12 @@ import {
 } from "@/server/testing/factories";
 import { runFeedbackJobs, seedFeedback } from "@/server/testing/feedback";
 import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
-import { makeYesterdayDrop, runOfferBannerJobs, seedOffers } from "@/server/testing/offers";
+import {
+  makeFeaturedRoom,
+  makeYesterdayDrop,
+  runOfferBannerJobs,
+  seedOffers,
+} from "@/server/testing/offers";
 import { relayShopRealtime } from "@/server/testing/realtime";
 import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
 import { allowReviewHelp } from "@/server/testing/review-help";
@@ -429,6 +434,16 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = offerDropYesterdayInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json(await makeYesterdayDrop(parsed.data.shopId, parsed.data.userId));
+    }
+    case "featured-room": {
+      // P3-13: room under the max-3 rule for one booking through the admin page (featured-slots.spec).
+      const parsed = z
+        .object({ hours: z.number().int().min(1).max(24) })
+        .strict()
+        .safeParse(body);
+      if (!parsed.success) return invalid();
+      await makeFeaturedRoom(parsed.data.hours);
+      return NextResponse.json({ ok: true });
     }
     case "offers": {
       const parsed = offersInput.safeParse(body);

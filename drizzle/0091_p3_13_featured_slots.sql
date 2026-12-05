@@ -128,7 +128,7 @@ DROP POLICY featured_slots_public_read ON featured_slots;--> statement-breakpoin
 GRANT SELECT (id, shop_id, starts_at, ends_at, cancelled_at) ON featured_slots TO moz_rls;--> statement-breakpoint
 CREATE POLICY featured_slots_rls_feed ON featured_slots AS PERMISSIVE FOR SELECT TO moz_rls USING (true);--> statement-breakpoint
 CREATE FUNCTION public.offer_feed_featured(p_at timestamptz, p_limit integer)
-RETURNS TABLE (slot_id uuid, shop_id uuid, starts_at timestamptz)
+RETURNS TABLE (slot_id uuid, shop_id uuid, starts_at timestamptz, ends_at timestamptz)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF public.app_scope() IS NULL OR public.app_scope() NOT IN ('public', 'customer') THEN
@@ -138,7 +138,7 @@ BEGIN
     RAISE EXCEPTION 'offer_feed_featured: invalid arguments' USING ERRCODE = '22023';
   END IF;
   RETURN QUERY
-    SELECT f.id, f.shop_id, f.starts_at
+    SELECT f.id, f.shop_id, f.starts_at, f.ends_at
       FROM public.featured_slots f JOIN public.shops s ON s.id = f.shop_id
      WHERE f.cancelled_at IS NULL AND f.starts_at <= p_at AND f.ends_at > p_at
        AND s.status IN ('active', 'expiring', 'grace')

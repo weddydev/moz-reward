@@ -90,7 +90,7 @@ describe("[P3-05] only running offers, also from the cache", () => {
     expect(idsOf((await loadFeed(null, ALL, T)).cards)).toEqual([first]);
     await vi.waitFor(async () => {
       expect(
-        (await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v2:*`)).length,
+        (await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`)).length,
       ).toBeGreaterThan(0);
     });
     await db().update(offers).set({ status: "ended", endedAt: T }).where(eq(offers.id, first));
@@ -160,6 +160,8 @@ describe("[P3-05] who sees what, on every surface", () => {
     featured: idsOf(await loadFeatured(viewer, T)).includes(id),
     near: idsOf((await loadNearMe(viewer, { lat: 51.5, lng: -0.1 }, ALL, T)).cards).includes(id),
     detail: (await loadOfferDetail(viewer, id, T)) !== null,
+    // P3-13: the offer page's Featured label (the shop is in a running slot).
+    label: (await loadOfferDetail(viewer, id, T))?.featured === true,
     shop: idsOf(await loadShopOffers(viewer, shopId, T)).includes(id),
   });
   const all = (v: boolean) => ({
@@ -169,6 +171,7 @@ describe("[P3-05] who sees what, on every surface", () => {
     featured: v,
     near: v,
     detail: v,
+    label: v,
     shop: v,
   });
   /** A Daily Drop today in a featured shop at the near-me point: it can show on all seven surfaces. */
@@ -222,6 +225,7 @@ describe("[P3-05] who sees what, on every surface", () => {
         expect(await surfaces(viewer, shopId, id), status).toEqual({
           ...all(listed),
           featured: status === "active",
+          label: status === "active",
         });
       }
     }
@@ -259,6 +263,33 @@ describe("[P3-05] featured, today's offer, saved", () => {
       if (!over && want.length < 3) want.push(newest);
     }
     expect(idsOf(await loadFeatured(null, T))).toEqual(want);
+  });
+
+  it("[P3-13] a Featured card carries its slot and leaves at the slot's end, even from the cache; the offer page labels it only inside the slot", async () => {
+    const shop = await makeShop();
+    const id = await live(shop.id);
+    const slotEnds = at(MIN);
+    await db()
+      .insert(featuredSlots)
+      .values({ shopId: shop.id, startsAt: at(-DAY), endsAt: slotEnds });
+    const [card] = await loadFeatured(null, T);
+    expect(card?.id).toBe(id);
+    expect(card?.slot).toEqual({
+      startsAt: at(-DAY).toISOString(),
+      endsAt: slotEnds.toISOString(),
+    });
+    expect((await loadOfferDetail(null, id, T))?.featured).toBe(true);
+    // Warm cache (no bump), the slot's end: the offer still runs, but its card leaves the Featured block.
+    expect(await loadFeatured(null, slotEnds)).toEqual([]);
+    expect((await loadFeed(null, ALL, slotEnds)).cards.map((c) => c.id)).toContain(id);
+    expect((await loadOfferDetail(null, id, slotEnds))?.featured).toBe(false);
+    expect((await loadOfferDetail(await customer(), id, slotEnds))?.featured).toBe(false);
+    // A slot that hasn't started labels nothing either.
+    await db().delete(featuredSlots);
+    await db()
+      .insert(featuredSlots)
+      .values({ shopId: shop.id, startsAt: at(MIN), endsAt: at(DAY) });
+    expect((await loadOfferDetail(null, id, T))?.featured).toBe(false);
   });
 
   it("[P3-05] the landing shows today's Drop first, else the newest offer, else nothing", async () => {

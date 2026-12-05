@@ -73,6 +73,12 @@ export type OfferCard = {
   banner: FeedBanner | null;
 };
 
+/**
+ * A card of the Featured block with its shop's slot (P3-13): the page checks the slot's window at every render, so a
+ * cached card leaves the block at the slot's end, not at the next cache refresh.
+ */
+export type FeaturedCard = OfferCard & { slot: { startsAt: string; endsAt: string } };
+
 export type FeedPage = { cards: OfferCard[]; next: FeedCursor | null };
 
 /** Running at `nowMs` (checked again wherever a card is shown: cached data may be up to 60 s old). */

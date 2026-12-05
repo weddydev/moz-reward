@@ -66,8 +66,11 @@ function windowError(problem: NonNullable<WindowProblem>): AppError {
   return new AppError("VALIDATION", problem.message, { [problem.field]: [problem.message] });
 }
 
-/** The admin's words for what the guard trigger refused, or null for any other error. */
-function guardError(err: unknown): AppError | null {
+/**
+ * The admin's words for what the guard trigger refused, or null for any other error. The service checks the same
+ * rules first under the same lock, so this is the wall's answer if they ever drift (exported for its test).
+ */
+export function guardError(err: unknown): AppError | null {
   const { code, constraint } = pgError(err);
   if (code !== PG.CHECK_VIOLATION) return null;
   if (constraint === "featured_slots_max") return new AppError("CONFLICT", FEATURED_MESSAGES.full);
@@ -129,47 +132,40 @@ export async function createSlot(
   const problem = slotWindowProblem(input, now);
   if (problem) throw windowError(problem);
 
-  try {
-    return await withGuardWords(() =>
-      transaction(scope, async (tx) => {
-        await lockSlots(scope, tx);
-        const shop = await slotShopByCode(scope, tx, code);
-        if (!shop)
-          throw new AppError("VALIDATION", FEATURED_MESSAGES.noShop, {
-            shopCode: [FEATURED_MESSAGES.noShop],
-          });
-        assertFeaturable(shop.gate, now);
-        await assertRoom(scope, tx, { shopId: shop.id, ...input });
-        const slotId = await insertSlot(scope, tx, {
-          shopId: shop.id,
-          startsAt: input.startsAt,
-          endsAt: input.endsAt,
-          requestId: input.requestId,
-        });
-        await audit(tx, {
-          actor: scope,
-          action: "featured_slot.create",
-          entity: "featured_slot",
-          entityId: slotId,
-          meta: {
-            shopId: shop.id,
-            startsAt: input.startsAt.toISOString(),
-            endsAt: input.endsAt.toISOString(),
-          },
-          ip,
-        });
-        return { slotId, shopCode: shop.shopCode };
-      }),
-    );
-  } catch (err) {
-    // A concurrent twin of the same form committed first: answer with its slot.
-    const { code: pg, constraint } = pgError(err);
-    if (pg === PG.UNIQUE_VIOLATION && constraint === "featured_slots_request_id_key") {
-      const twin = await slotByRequest(scope, input.requestId);
+  return withGuardWords(() =>
+    transaction(scope, async (tx) => {
+      await lockSlots(scope, tx);
+      // A twin of this form (a double submit) that took the lock first has committed by now: answer with its slot.
+      const twin = await slotByRequest(scope, input.requestId, tx);
       if (twin) return { slotId: twin.id, shopCode: twin.shopCode };
-    }
-    throw err;
-  }
+      const shop = await slotShopByCode(scope, tx, code);
+      if (!shop)
+        throw new AppError("VALIDATION", FEATURED_MESSAGES.noShop, {
+          shopCode: [FEATURED_MESSAGES.noShop],
+        });
+      assertFeaturable(shop.gate, now);
+      await assertRoom(scope, tx, { shopId: shop.id, ...input });
+      const slotId = await insertSlot(scope, tx, {
+        shopId: shop.id,
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        requestId: input.requestId,
+      });
+      await audit(tx, {
+        actor: scope,
+        action: "featured_slot.create",
+        entity: "featured_slot",
+        entityId: slotId,
+        meta: {
+          shopId: shop.id,
+          startsAt: input.startsAt.toISOString(),
+          endsAt: input.endsAt.toISOString(),
+        },
+        ip,
+      });
+      return { slotId, shopCode: shop.shopCode };
+    }),
+  );
 }
 
 /** The slot, or why it can't change any more. */

@@ -212,15 +212,40 @@ export async function seedOffers(shopId: string, list: readonly SeedOffer[]): Pr
   if (list.some((o) => o.featured)) {
     const endsAt = new Date(now.getTime() + 3_600_000);
     // 0091's guard allows 3 slots at an instant, and every project's run seeds one into the same database: keep the
-    // newest 2 that share this hour (other tests only need some featured card) so this booking always fits.
-    await db().execute(sql`
-      DELETE FROM featured_slots WHERE id IN (
-        SELECT id FROM featured_slots
-         WHERE cancelled_at IS NULL AND starts_at < ${endsAt.toISOString()}::timestamptz
-           AND ends_at > ${now.toISOString()}::timestamptz
-         ORDER BY starts_at DESC, id DESC OFFSET 2)`);
+    // newest 2 that share this hour (other tests only need some featured card) so this booking always fits. A slot
+    // booked through the admin page (it has a request id: featured-slots.spec, P3-13) is kept and counts first.
+    await trimFeatured(now, endsAt, 2);
     await db().insert(featuredSlots).values({ id: newId(), shopId, startsAt: now, endsAt });
   }
   await bumpOffersFeed();
   return ids;
+}
+
+/**
+ * Seeded slots (no request id) sharing `[from, to)` are deleted until `keep` slots are left there; slots booked through
+ * the admin page stay, unless they are leftovers of an earlier run (older than 10 minutes).
+ */
+async function trimFeatured(from: Date, to: Date, keep: number): Promise<void> {
+  await db().execute(sql`
+    DELETE FROM featured_slots WHERE id IN (
+      SELECT id FROM featured_slots
+       WHERE cancelled_at IS NULL AND starts_at < ${to.toISOString()}::timestamptz
+         AND ends_at > ${from.toISOString()}::timestamptz
+       ORDER BY (request_id IS NOT NULL AND created_at > now() - interval '10 minutes') DESC, starts_at DESC, id DESC
+      OFFSET ${keep})
+    AND (request_id IS NULL OR created_at <= now() - interval '10 minutes')`);
+}
+
+/**
+ * `/api/test/featured-room` (P3-13): room for one booking through the admin page in the next `hours`. Seeded slots
+ * of other specs are trimmed to 1 (they only need some featured card), so the booking fits under the max-3 rule.
+ */
+export async function makeFeaturedRoom(hours: number): Promise<void> {
+  const now = new Date();
+  await trimFeatured(
+    new Date(now.getTime() - 60_000),
+    new Date(now.getTime() + hours * 3_600_000),
+    1,
+  );
+  await bumpOffersFeed();
 }

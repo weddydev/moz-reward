@@ -13,6 +13,7 @@ import {
   cancelSlot,
   createSlot,
   editSlot,
+  guardError,
   PAYMENT_MESSAGES,
   readFeaturedPage,
   recordSlotPayment,
@@ -217,6 +218,27 @@ describe("[P3-13] booking: max 3 at any instant, one slot per shop", () => {
     expect(await messageOf(() => book(owner, { code: "ZZZZZZ" }, win(0, 2)))).toBe(
       FEATURED_MESSAGES.noShop,
     );
+  });
+});
+
+describe("[P3-13] booking edges", () => {
+  it("[P3-13] a double submit of one form at the same moment books once and both answers name that slot", async () => {
+    const shop = await shopCode();
+    const input = { shopCode: shop.code, ...win(0, 2), requestId: newId() };
+    const [a, b] = await Promise.all([createSlot(owner, input, IP), createSlot(owner, input, IP)]);
+    expect(b).toEqual(a);
+    expect(await db().select().from(featuredSlots)).toHaveLength(1);
+    expect(await auditsOf(a.slotId)).toHaveLength(1);
+  });
+
+  it("[P3-13] a malformed shop code is refused on its field; moving a slot to its own window changes nothing", async () => {
+    expect(await messageOf(() => book(owner, { code: "!!" }, win(0, 2)))).toBe(
+      FEATURED_MESSAGES.noShop,
+    );
+    const b = base();
+    const { slotId } = await book(owner, await shopCode(), win(0, 2, b));
+    await editSlot(owner, { slotId, ...win(0, 2, b) }, IP);
+    expect((await auditsOf(slotId)).map((a) => a.action)).toEqual(["featured_slot.create"]);
   });
 });
 
@@ -490,6 +512,47 @@ describe("[P3-13] migration 0091's guard and walls, straight against the databas
       code: "23514",
       constraint: "featured_slots_shop_state",
     });
+  });
+
+  it("[P3-13] the guard's refusals reach the admin in words; any other database error passes through", async () => {
+    const errOf = async (run: () => Promise<unknown>): Promise<unknown> => {
+      try {
+        await run();
+      } catch (err) {
+        return err;
+      }
+      throw new Error("expected a refusal");
+    };
+    const b = base();
+    const shops = [await shopCode(), await shopCode(), await shopCode(), await shopCode()];
+    for (const s of shops.slice(0, 3))
+      await insert(owner, s.id, win(0, 2, b).startsAt, win(0, 2, b).endsAt);
+    const full = guardError(
+      await errOf(() =>
+        insert(owner, shops[3]?.id ?? "", win(1, 3, b).startsAt, win(1, 3, b).endsAt),
+      ),
+    );
+    expect(full).toMatchObject({ code: "CONFLICT", message: FEATURED_MESSAGES.full });
+    const twice = guardError(
+      await errOf(() => insert(owner, shops[0]?.id ?? "", iso(b + HOUR), iso(b + 5 * HOUR))),
+    );
+    expect(twice).toMatchObject({ code: "CONFLICT", message: FEATURED_MESSAGES.shopOverlap });
+    const closed = await shopCode("closed");
+    const state = guardError(
+      await errOf(() => insert(owner, closed.id, win(20, 22, b).startsAt, win(20, 22, b).endsAt)),
+    );
+    expect(state).toMatchObject({
+      code: "VALIDATION",
+      message: FEATURED_MESSAGES.notAllowed("not active"),
+    });
+    // A table CHECK of its own (the end before the start) is not the guard's.
+    const plain = await shopCode();
+    const other = await errOf(() =>
+      insert(owner, plain.id, win(32, 30, b).startsAt, win(32, 30, b).endsAt),
+    );
+    expect(other).toBeTruthy();
+    expect(guardError(other)).toBeNull();
+    expect(guardError(new Error("boom"))).toBeNull();
   });
 
   it("[P3-13] two direct inserts racing for the 4th place: the guard's lock lets exactly one in", async () => {

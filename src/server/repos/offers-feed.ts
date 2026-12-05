@@ -16,6 +16,7 @@ import type { UploadVariant } from "@/lib/uploads";
 import type { CustomerScope, PublicScope } from "@/server/authz/scope";
 import {
   customerProfiles,
+  featuredSlots,
   memberships,
   offers,
   savedOffers,
@@ -193,26 +194,61 @@ async function select(q: Executor, scope: FeedScope, f: FeedFilter): Promise<Fee
 export const readFeed = (scope: FeedScope, filter: FeedFilter): Promise<FeedRow[]> =>
   withScope(scope, (q) => select(q, scope, filter));
 
-/** The Featured block: the newest visible offer of each shop in a running slot, at most 3, oldest slot first. */
-export async function readFeatured(scope: FeedScope, now: Date): Promise<FeedRow[]> {
+export type FeaturedRow = FeedRow & { slot: { startsAt: Date; endsAt: Date } };
+
+/** Running slots through the definer (0091, P3-13), each shop once, in a state that may be featured (C-138). */
+const runningSlots = (q: Executor, at: string, shopId?: string) =>
+  // The web reads no slot row itself, so a slot's payment columns stay admin owner/finance's.
+  q
+    .select({
+      shopId: sql<string>`slot.shop_id`,
+      startsAt: sql`slot.starts_at`.mapWith(featuredSlots.startsAt),
+      endsAt: sql`slot.ends_at`.mapWith(featuredSlots.endsAt),
+    })
+    .from(sql`public.offer_feed_featured(${at}::timestamptz, ${FEATURED_MAX * 4}::int) AS slot`)
+    .innerJoin(shops, sql`${shops.id} = slot.shop_id`)
+    .where(
+      and(
+        inArray(shops.status, statusesFor("featured")),
+        shopId ? sql`slot.shop_id = ${shopId}` : undefined,
+      ),
+    )
+    .orderBy(sql`slot.starts_at`, sql`slot.slot_id`);
+
+const windowOf = (s: { startsAt: Date; endsAt: Date }) => ({
+  startsAt: s.startsAt,
+  endsAt: s.endsAt,
+});
+
+/**
+ * The Featured block: the newest visible offer of each shop in a running slot, at most 3, oldest slot first, each
+ * with its slot's window (the page re-checks it at render).
+ */
+export async function readFeatured(scope: FeedScope, now: Date): Promise<FeaturedRow[]> {
   const at = now.toISOString();
   return withScope(scope, async (q) => {
-    // Running slots through the definer (0091, P3-13): the web reads no slot row itself, so a slot's payment
-    // columns stay admin owner/finance's. The shop's state is checked here again (C-138).
-    const slots = await q
-      .select({ shopId: sql<string>`slot.shop_id` })
-      .from(sql`public.offer_feed_featured(${at}::timestamptz, ${FEATURED_MAX * 4}::int) AS slot`)
-      .innerJoin(shops, sql`${shops.id} = slot.shop_id`)
-      .where(inArray(shops.status, statusesFor("featured")))
-      .orderBy(sql`slot.starts_at`, sql`slot.slot_id`);
-    const out: FeedRow[] = [];
-    for (const shopId of new Set(slots.map((s) => s.shopId))) {
+    const slots = await runningSlots(q, at);
+    const out: FeaturedRow[] = [];
+    const seen = new Set<string>();
+    for (const s of slots) {
       if (out.length === FEATURED_MAX) break;
-      const [row] = await select(q, scope, { now, shopId, limit: 1 });
-      if (row) out.push(row);
+      if (seen.has(s.shopId)) continue;
+      seen.add(s.shopId);
+      const [row] = await select(q, scope, { now, shopId: s.shopId, limit: 1 });
+      if (row) out.push({ ...row, slot: windowOf(s) });
     }
     return out;
   });
+}
+
+/** The shop's running slot (the offer page's Featured label), or null. */
+export async function readFeaturedSlot(
+  scope: FeedScope,
+  shopId: string,
+  now: Date,
+): Promise<{ startsAt: Date; endsAt: Date } | null> {
+  const [slot] = await withScope(scope, (q) => runningSlots(q, now.toISOString(), shopId));
+  return slot ? windowOf(slot) : null;
 }
 
 /** Which of these offers the customer bookmarked. */
