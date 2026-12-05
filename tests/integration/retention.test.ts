@@ -655,6 +655,42 @@ describe("[P2-13] C-103 fraud flag closing time", () => {
   });
 });
 
+describe("[P2-13] data request finishing time (P2-C close, security review 1)", () => {
+  it("is stamped by the guard when a request leaves pending, so a backdated time can't make it purgeable at once", async () => {
+    const user = await makeUser();
+    const approver = await makeUser();
+    await makeAdmin(approver.id, "support");
+    const id = newId();
+    await db().execute(sql`
+      INSERT INTO data_requests (id, user_id, kind, source, requested_by, status)
+      VALUES (${id}::uuid, ${user.id}::uuid, 'export', 'admin', ${approver.id}::uuid, 'pending')`);
+    const finishedAt = async () =>
+      (
+        await db().execute<{ f: Date | string | null }>(
+          sql`SELECT finished_at AS f FROM data_requests WHERE id = ${id}::uuid`,
+        )
+      )[0]?.f ?? null;
+    // As the worker: finished with a time 30 months back.
+    await dbAs("system").execute(sql`
+      UPDATE data_requests SET status = 'failed', failure = 'test', finished_at = now() - interval '30 months'
+       WHERE id = ${id}::uuid`);
+    const stamped = await finishedAt();
+    expect(stamped).not.toBeNull();
+    expect(Math.abs(new Date(stamped ?? 0).getTime() - Date.now())).toBeLessThan(60_000);
+    // And it stays fixed afterwards.
+    expect(
+      await pgCode(() =>
+        dbAs("system").execute(
+          sql`UPDATE data_requests SET finished_at = now() - interval '30 months' WHERE id = ${id}::uuid`,
+        ),
+      ),
+    ).toBe(DENIED);
+    await runRetention(SCOPE);
+    const left = await db().execute(sql`SELECT 1 FROM data_requests WHERE id = ${id}::uuid`);
+    expect(left).toHaveLength(1);
+  });
+});
+
 describe("[P2-13] C-90 notifications go by whole months", () => {
   it("drops months whose end is on or before the floor, never a later month or a DEFAULT partition", async () => {
     const floor = sql.raw(`date_trunc('month', (now() AT TIME ZONE 'UTC') - interval '12 months')`);
