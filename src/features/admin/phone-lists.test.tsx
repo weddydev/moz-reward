@@ -63,8 +63,8 @@ const entry: AuditTableRow = {
   meta: {},
 };
 
-describe("[P2-C close D2] admin lists are cards on phones, tables from lg", () => {
-  it("[P2-C close D2] Failed jobs: a phone shows a card per job with Retry and Discard in view, no table", () => {
+describe("admin lists are cards on phones, tables from lg (P2-C close D2)", () => {
+  it("[P2-15] Failed jobs: a phone shows a card per job with Retry and Discard in view, no table", () => {
     viewport(false);
     render(
       <FailedJobsTable
@@ -83,20 +83,20 @@ describe("[P2-C close D2] admin lists are cards on phones, tables from lg", () =
     expect(within(cards[1] as HTMLElement).queryByTestId("failed-job-retry")).toBeNull();
   });
 
-  it("[P2-C close D2] Failed jobs: from lg it is the table, rows carrying the same test id", () => {
+  it("[P2-15] Failed jobs: from lg it is the table, rows carrying the same test id", () => {
     viewport(true);
     render(<FailedJobsTable rows={[job({})]} olderHref={null} />);
     expect(screen.getByRole("table")).toBeTruthy();
     expect(screen.getByTestId("failed-job-row").tagName).toBe("TR");
   });
 
-  it("[P2-C close D2] Failed jobs: no jobs shows the empty message on a phone too", () => {
+  it("[P2-15] Failed jobs: no jobs shows the empty message on a phone too", () => {
     viewport(false);
     render(<FailedJobsTable rows={[]} olderHref={null} />);
     expect(screen.getByText("No failed jobs. Nothing to retry.")).toBeTruthy();
   });
 
-  it("[P2-C close D2] Audit log: a phone card opens the entry's side panel", () => {
+  it("[P2-15] Audit log: a phone card opens the entry's side panel", () => {
     viewport(false);
     render(<AuditLogTable rows={[entry]} />);
     expect(screen.queryByRole("table")).toBeNull();
@@ -108,7 +108,7 @@ describe("[P2-C close D2] admin lists are cards on phones, tables from lg", () =
     expect(screen.getByRole("dialog", { name: "Admin read" })).toBeTruthy();
   });
 
-  it("[P2-C close D2] Audit log: from lg the table rows carry the row test id and action", () => {
+  it("[P2-15] Audit log: from lg the table rows carry the row test id and action", () => {
     viewport(true);
     render(<AuditLogTable rows={[entry]} />);
     const row = screen.getByTestId("audit-row");
@@ -116,13 +116,13 @@ describe("[P2-C close D2] admin lists are cards on phones, tables from lg", () =
     expect(row.getAttribute("data-action")).toBe("admin.read");
   });
 
-  it("[P2-C close D2] Audit log: no entries shows the empty state on a phone", () => {
+  it("[P2-15] Audit log: no entries shows the empty state on a phone", () => {
     viewport(false);
     render(<AuditLogTable rows={[]} />);
     expect(screen.getByTestId("audit-empty")).toBeTruthy();
   });
 
-  it("[P2-C close D2] Overview: a phone shows each application as a card linking to its review", () => {
+  it("[P2-11] Overview: a phone shows each application as a card linking to its review", () => {
     viewport(false);
     render(
       <OverviewApplications
@@ -137,7 +137,7 @@ describe("[P2-C close D2] admin lists are cards on phones, tables from lg", () =
     expect(link.textContent).toContain("Leeds");
   });
 
-  it("[P2-C close D2] Overview: from lg it is the table", () => {
+  it("[P2-11] Overview: from lg it is the table", () => {
     viewport(true);
     render(
       <OverviewApplications

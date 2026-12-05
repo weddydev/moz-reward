@@ -28,7 +28,7 @@ function viewport(desktop: boolean): void {
   }));
 }
 
-describe("[P2-C close D3] ResponsiveDialog", () => {
+describe("[P2-15] ResponsiveDialog: admin dialogs on phones (P2-C close D3)", () => {
   it("is a bottom sheet on a phone (below the lg breakpoint)", () => {
     viewport(false);
     render(
