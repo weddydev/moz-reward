@@ -46,6 +46,10 @@ export const users = pgTable(
   (t) => [
     uniqueIndex("users_email_lower_uq").on(sql`lower(${t.email})`),
     check("users_email_lowercase", sql`${t.email} = lower(${t.email})`),
+    /** P2-C close M4: the inactive-account scan walks only stale, unflagged, unerased accounts, in this order. */
+    index("users_inactive_scan_idx")
+      .on(sql`coalesce(${t.lastSignInAt}, ${t.createdAt})`, t.id)
+      .where(sql`${t.inactiveFlaggedAt} IS NULL AND ${t.erasedAt} IS NULL`),
   ],
 );
 

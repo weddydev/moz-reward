@@ -6,6 +6,9 @@ import {
   dropExpiredNotificationPartitions,
   flagInactiveBatch,
   purgeBatch,
+  readInactiveCursor,
+  saveInactiveCursor,
+  type ScanCursor,
   unflagActiveBatch,
 } from "@/server/repos/retention";
 
@@ -76,14 +79,8 @@ export async function runRetention(
   if (!inBudget()) return result;
   result.auditMonths = await dropExpiredAuditPartitions(scope, MAX_PARTITION_DROPS);
 
-  let afterId: string | null = null;
-  for (;;) {
-    if (!inBudget()) return result;
-    const page = await flagInactiveBatch(scope, afterId, batch);
-    result.inactiveFlagged += page.flagged;
-    if (page.lastId === null) break;
-    afterId = page.lastId;
-  }
+  result.inactiveFlagged = await flagInactiveAccounts(scope, { batch, inBudget });
+  if (result.budgetHit) return result;
   for (;;) {
     if (!inBudget()) return result;
     const n = await unflagActiveBatch(scope, batch);
@@ -91,4 +88,37 @@ export async function runRetention(
     if (n < batch) break;
   }
   return result;
+}
+
+/**
+ * The inactive-account review flags (P2-C close, code review M4). The scan keeps its place between runs
+ * (`job_cursors`): a run carries on from where the last one stopped to the end of the stale accounts, then from the
+ * start up to that place, so every stale account is reached even when each run's budget runs out part-way. A run
+ * that gets round saves no place (the next one starts at the beginning). Returns how many it flagged.
+ */
+export async function flagInactiveAccounts(
+  scope: SystemScope,
+  opts: { batch: number; inBudget: () => boolean },
+): Promise<number> {
+  const start = await readInactiveCursor(scope);
+  const passes: { from: ScanCursor; until: ScanCursor }[] = start
+    ? [
+        { from: start, until: null },
+        { from: null, until: start },
+      ]
+    : [{ from: null, until: null }];
+  let flagged = 0;
+  for (const pass of passes) {
+    let after = pass.from;
+    for (;;) {
+      if (!opts.inBudget()) return flagged;
+      const page = await flagInactiveBatch(scope, after, opts.batch, pass.until);
+      flagged += page.flagged;
+      if (page.last === null) break;
+      after = page.last;
+      await saveInactiveCursor(scope, after);
+    }
+  }
+  await saveInactiveCursor(scope, null);
+  return flagged;
 }

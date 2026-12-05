@@ -136,38 +136,76 @@ const RECENT_LEDGER = sql`EXISTS (
      AND le.type IN ('earn', 'redeem', 'bonus_streak', 'bonus_referral', 'bonus_game'))`;
 
 /**
+ * Where the inactive-account scan stopped (P2-C close, code review M4): the last account looked at, as the scan's
+ * order `(coalesce(last_sign_in_at, created_at), id)`. The time stays text so it round-trips with its microseconds
+ * (a JS Date would cut them and the keyset would see the same account again).
+ */
+export type ScanCursor = { at: string; id: string } | null;
+
+const INACTIVE_SCAN = "retention:inactive-scan";
+
+export async function readInactiveCursor(scope: SystemScope): Promise<ScanCursor> {
+  const rows = await withScope(scope, (q) =>
+    q.execute<{ at: string | null; id: string | null }>(sql`
+      SELECT after_at::text AS at, after_id::text AS id FROM public.job_cursors WHERE name = ${INACTIVE_SCAN}`),
+  );
+  const row = [...rows][0];
+  return row?.at && row.id ? { at: row.at, id: row.id } : null;
+}
+
+export async function saveInactiveCursor(scope: SystemScope, cursor: ScanCursor): Promise<void> {
+  await withScope(scope, (q) =>
+    q.execute(sql`
+      INSERT INTO public.job_cursors (name, after_at, after_id)
+      VALUES (${INACTIVE_SCAN}, ${cursor?.at ?? null}::timestamptz, ${cursor?.id ?? null}::uuid)
+      ON CONFLICT (name) DO UPDATE SET after_at = EXCLUDED.after_at, after_id = EXCLUDED.after_id,
+                                       updated_at = now()`),
+  );
+}
+
+const SEEN = sql`coalesce(u.last_sign_in_at, u.created_at)`;
+
+/**
  * Flags, for admin review, customer accounts with no sign-in and no ledger activity for 24 months (COMPLIANCE §2.6:
- * reviewed, never deleted automatically). Keyset over user ids from `afterId`; returns how many were flagged and
- * the last id looked at (null when the scan is done).
+ * reviewed, never deleted automatically). Pages over the stale, unflagged, unerased accounts only (partial index
+ * users_inactive_scan_idx, P2-C close M4), in `(seen, id)` order after `after` and up to `until` (inclusive) when
+ * given; returns how many were flagged and the last account looked at (null when the range is done).
  */
 export async function flagInactiveBatch(
   scope: SystemScope,
-  afterId: string | null,
+  after: ScanCursor,
   limit: number,
-): Promise<{ flagged: number; lastId: string | null }> {
-  const after = afterId ?? "00000000-0000-0000-0000-000000000000";
+  until: ScanCursor = null,
+): Promise<{ flagged: number; last: ScanCursor }> {
+  const from = after ?? { at: "-infinity", id: "00000000-0000-0000-0000-000000000000" };
+  const upTo = until
+    ? sql`AND (${SEEN}, u.id) <= (${until.at}::timestamptz, ${until.id}::uuid)`
+    : sql``;
   const rows = await withScope(scope, (q) =>
-    q.execute<{ last_id: string | null; flagged: number }>(sql`
+    q.execute<{ last_at: string | null; last_id: string | null; flagged: number }>(sql`
       WITH page AS (
-        SELECT u.id FROM public.users u
-         WHERE u.id > ${after}::uuid
-         ORDER BY u.id LIMIT ${limit}
+        SELECT u.id, ${SEEN} AS seen FROM public.users u
+         WHERE u.inactive_flagged_at IS NULL AND u.erased_at IS NULL
+           AND ${SEEN} < now() - interval '24 months'
+           AND (${SEEN}, u.id) > (${from.at}::timestamptz, ${from.id}::uuid) ${upTo}
+         ORDER BY ${SEEN}, u.id LIMIT ${limit}
       ), due AS (
         SELECT u.id FROM public.users u JOIN page p ON p.id = u.id
-         WHERE u.inactive_flagged_at IS NULL AND u.erased_at IS NULL
-           AND coalesce(u.last_sign_in_at, u.created_at) < now() - interval '24 months'
-           AND EXISTS (SELECT 1 FROM public.customer_profiles cp WHERE cp.user_id = u.id)
+         WHERE EXISTS (SELECT 1 FROM public.customer_profiles cp WHERE cp.user_id = u.id)
            AND NOT EXISTS (SELECT 1 FROM public.admin_members a WHERE a.user_id = u.id)
            AND NOT EXISTS (SELECT 1 FROM public.shop_staff s WHERE s.user_id = u.id AND s.active)
            AND NOT ${RECENT_LEDGER}
       ), flagged AS (
         UPDATE public.users t SET inactive_flagged_at = now() FROM due WHERE t.id = due.id RETURNING 1
+      ), last AS (
+        SELECT seen, id FROM page ORDER BY seen DESC, id DESC LIMIT 1
       )
-      SELECT (SELECT id::text FROM page ORDER BY id DESC LIMIT 1) AS last_id, (SELECT count(*)::int FROM flagged) AS flagged`),
+      SELECT (SELECT seen::text FROM last) AS last_at, (SELECT id::text FROM last) AS last_id,
+             (SELECT count(*)::int FROM flagged) AS flagged`),
   );
   const row = [...rows][0];
-  const lastId = row?.last_id ?? null;
-  return { flagged: row?.flagged ?? 0, lastId };
+  const last = row?.last_at && row.last_id ? { at: row.last_at, id: row.last_id } : null;
+  return { flagged: row?.flagged ?? 0, last };
 }
 
 /**
