@@ -22,12 +22,15 @@ export function PinMap({
   onMove,
   label,
   testId = "pin-map",
+  disabled = false,
 }: {
   centre: LngLat;
   onMove: (centre: LngLat) => void;
   /** The map's accessible name, e.g. "Your shop's location". */
   label: string;
   testId?: string;
+  /** True while the plan pauses edits (PlanLock): the map shows the saved pin and doesn't move. */
+  disabled?: boolean;
 }): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -69,7 +72,7 @@ export function PinMap({
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>): void {
     // One pointer at a time: a second finger never makes the map jump.
-    if (drag.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (disabled || drag.current || (e.pointerType === "mouse" && e.button !== 0)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
     setDragging(true);
@@ -99,7 +102,7 @@ export function PinMap({
       ArrowDown: [0, -step],
     };
     const m = move[e.key];
-    if (!m) return;
+    if (disabled || !m) return;
     e.preventDefault();
     onMove(roundLngLat(panBy(centre, z, m[0], m[1])));
   }
@@ -111,10 +114,11 @@ export function PinMap({
         role="application"
         aria-roledescription="map"
         aria-label={label}
-        aria-describedby={hintId}
-        tabIndex={0}
+        aria-describedby={disabled ? undefined : hintId}
+        aria-disabled={disabled || undefined}
+        tabIndex={disabled ? undefined : 0}
         className="bg-surface-2 border-line relative h-60 touch-none overflow-hidden rounded-2xl border select-none focus-visible:outline-2 focus-visible:outline-offset-2 sm:h-72"
-        style={{ cursor: dragging ? "grabbing" : "grab" }}
+        style={{ cursor: disabled ? "default" : dragging ? "grabbing" : "grab" }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(e) => {
@@ -176,9 +180,11 @@ export function PinMap({
           {MAP_TILES.attribution}
         </a>
       </div>
-      <p id={hintId} className="text-small text-ink-2">
-        Drag the map, or use the arrow keys, until the pin is on your front door.
-      </p>
+      {disabled ? null : (
+        <p id={hintId} className="text-small text-ink-2">
+          Drag the map, or use the arrow keys, until the pin is on your front door.
+        </p>
+      )}
     </div>
   );
 }

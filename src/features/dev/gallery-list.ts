@@ -70,6 +70,9 @@ export const GALLERY_PARTS = [
 export const NOT_A_GALLERY_PART: Readonly<Record<string, string>> = {
   Overlay: "the base of Modal, SidePanel and BottomSheet (shown as those)",
   ResponsiveDialog: "BottomSheet below lg, Modal from lg (shown as those)",
+  SoftBreaks: "a text helper (wrap points in an address or link), nothing to see on its own",
+  FiltersDisclosure:
+    "the phone fold of a long admin filter form (on /admin/shops and /admin/audit below md)",
   NoPrefetchScope:
     "a context with no look of its own (an admin's view as shop turns link prefetch off)",
   CoverArt:

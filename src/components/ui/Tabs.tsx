@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react
 import { cx } from "@/lib/cx";
 import { anim, reducedMotionNow } from "@/lib/motion/anim";
 import { springEasing, TABS } from "@/lib/motion/controls";
+import { overflowSides } from "@/lib/overflow-sides";
 import { useHydrated } from "@/lib/use-hydrated";
 
 export type TabItem<T extends string> = { value: T; label: string; count?: number };
@@ -53,6 +54,27 @@ export function Tabs<T extends string>({
     items.findIndex((t) => t.value === value),
   );
   const shown = useRef(index);
+
+  // A row of tabs wider than the screen fades at the side that has more (P2-A close design review): set on the
+  // element (data-overflow), not in state, so scrolling never re-renders the tabs.
+  useEffect(() => {
+    const sc = scroller.current;
+    if (!sc) return;
+    const measure = (): void => {
+      sc.dataset["overflow"] = overflowSides(sc.scrollLeft, sc.scrollWidth, sc.clientWidth);
+    };
+    measure();
+    sc.addEventListener("scroll", measure, { passive: true });
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    observer?.observe(sc);
+    // The row itself too: a count arriving widens a tab without resizing the scroller.
+    if (sc.firstElementChild) observer?.observe(sc.firstElementChild);
+    return () => {
+      sc.removeEventListener("scroll", measure);
+      observer?.disconnect();
+    };
+  }, [items.length]);
 
   // The motion follows the value, not the click: a parent that refuses a change gets none.
   useBrowserLayoutEffect(() => {
@@ -134,7 +156,15 @@ export function Tabs<T extends string>({
 
   return (
     <div className={cx("m-tabs", className)}>
-      <div ref={scroller} className="m-seg-scroll">
+      <div
+        ref={scroller}
+        className={cx(
+          "m-seg-scroll",
+          "data-[overflow=end]:[mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]",
+          "data-[overflow=start]:[mask-image:linear-gradient(to_left,black_calc(100%-40px),transparent)]",
+          "data-[overflow=both]:[mask-image:linear-gradient(to_right,transparent,black_40px,black_calc(100%-40px),transparent)]",
+        )}
+      >
         <div
           role="tablist"
           aria-label={label}

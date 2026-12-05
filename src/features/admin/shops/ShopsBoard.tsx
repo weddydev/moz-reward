@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { FiltersDisclosure } from "@/components/ui/FiltersDisclosure";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { type Column, Table } from "@/components/ui/Table";
@@ -132,48 +133,52 @@ export function ShopsBoard({
               hint="Name or shop code"
               data-testid="shops-search"
             />
-            <Select
-              label="Status"
-              name="status"
-              defaultValue={form.status}
-              options={[
-                { value: "", label: "Any status" },
-                ...SHOP_STATUS_FILTERS.map((s) => ({ value: s, label: SHOP_STATUS[s].label })),
-              ]}
-              data-testid="shops-status"
-            />
-            {canFilterPlan ? (
+            <FiltersDisclosure
+              active={[form.status, form.plan, form.region, form.category].filter(Boolean).length}
+            >
               <Select
-                label="Plan"
-                name="plan"
-                defaultValue={form.plan}
+                label="Status"
+                name="status"
+                defaultValue={form.status}
                 options={[
-                  { value: "", label: "Any plan" },
-                  { value: "monthly", label: "Monthly" },
-                  { value: "lifetime", label: "Lifetime" },
+                  { value: "", label: "Any status" },
+                  ...SHOP_STATUS_FILTERS.map((s) => ({ value: s, label: SHOP_STATUS[s].label })),
                 ]}
-                data-testid="shops-plan"
+                data-testid="shops-status"
               />
-            ) : null}
-            <TextField
-              label="Postcode area"
-              name="region"
-              defaultValue={form.region}
-              maxLength={2}
-              autoCapitalize="characters"
-              hint="e.g. M or SW"
-              data-testid="shops-region"
-            />
-            <Select
-              label="Category"
-              name="category"
-              defaultValue={form.category}
-              options={[
-                { value: "", label: "Any category" },
-                ...categories.map((c) => ({ value: c, label: categoryLabel(c) })),
-              ]}
-              data-testid="shops-category"
-            />
+              {canFilterPlan ? (
+                <Select
+                  label="Plan"
+                  name="plan"
+                  defaultValue={form.plan}
+                  options={[
+                    { value: "", label: "Any plan" },
+                    { value: "monthly", label: "Monthly" },
+                    { value: "lifetime", label: "Lifetime" },
+                  ]}
+                  data-testid="shops-plan"
+                />
+              ) : null}
+              <TextField
+                label="Postcode area"
+                name="region"
+                defaultValue={form.region}
+                maxLength={2}
+                autoCapitalize="characters"
+                hint="e.g. M or SW"
+                data-testid="shops-region"
+              />
+              <Select
+                label="Category"
+                name="category"
+                defaultValue={form.category}
+                options={[
+                  { value: "", label: "Any category" },
+                  ...categories.map((c) => ({ value: c, label: categoryLabel(c) })),
+                ]}
+                data-testid="shops-category"
+              />
+            </FiltersDisclosure>
             {/* Level with the fields (58px) rather than with their hints below. */}
             <div className="lg:mt-1.5">
               <Button type="submit" size={46} celebrate={false} block data-testid="shops-apply">

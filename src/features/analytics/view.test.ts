@@ -21,6 +21,20 @@ describe("[P2-07] analytics view", () => {
     expect(tickIndexes(1)).toEqual([0]);
   });
 
+  it("[P2-16] September days read `Sep`, never ICU's `Sept` (heading, titles)", () => {
+    const { days } = analyticsWindow(new Date("2026-09-10T10:00:00Z"), 7);
+    const report = analyticsReport({
+      days,
+      daily: new Map([["2026-09-04", day({ visits: 2 })]]),
+      membersAtStart: 0,
+      range: { visitors: 0, returning: 0 },
+    });
+    const v = analyticsView(report, 7);
+    expect(v.heading).toBe("Last 7 days: 4 Sep 2026 to 10 Sep 2026, UK time.");
+    expect(v.visits.points[0]?.title).toBe("Fri 4 Sep: 2 visits");
+    expect(JSON.stringify(v)).not.toContain("Sept");
+  });
+
   it("[P2-07] KPIs, titles and the heading in UK copy", () => {
     const { days } = analyticsWindow(new Date("2026-11-30T10:00:00Z"), 7);
     const report = analyticsReport({

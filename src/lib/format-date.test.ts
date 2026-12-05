@@ -38,3 +38,13 @@ describe("[P1-14] formatMonthYear: the member card's since line", () => {
     expect(formatMonthYear(new Date("2026-05-31T23:30:00Z"))).toBe("Jun 2026");
   });
 });
+
+describe("[P2-16] UK calendar days for charts: fixed month and weekday names (never ICU's `Sept`)", () => {
+  it("[P2-16] gives `4 Sep`, `Fri 4 Sep` and `4 Sep 2026` for a September day", async () => {
+    const { formatIsoDay, formatIsoDayMonth, formatIsoWeekdayDay } = await import("./format-date");
+    expect(formatIsoDayMonth("2026-09-04")).toBe("4 Sep");
+    expect(formatIsoWeekdayDay("2026-09-04")).toBe("Fri 4 Sep");
+    expect(formatIsoDay("2026-09-04")).toBe("4 Sep 2026");
+    expect(formatIsoWeekdayDay("2026-03-29")).toBe("Sun 29 Mar");
+  });
+});

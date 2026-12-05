@@ -86,6 +86,20 @@ describe("[P2-05] PinMap: the map moves under a fixed pin", () => {
     expect(onMove).toHaveBeenCalledTimes(1);
   });
 
+  it("[P2-16] a locked map (plan paused) neither drags nor takes arrow keys, and drops its drag hint", () => {
+    const onMove = vi.fn();
+    render(<PinMap centre={CENTRE} onMove={onMove} label="Map" disabled />);
+    const map = screen.getByRole("application", { name: "Map" });
+    fireEvent.pointerDown(map, { pointerId: 1, clientX: 100, clientY: 100, pointerType: "touch" });
+    fireEvent.pointerMove(map, { pointerId: 1, clientX: 40, clientY: 100 });
+    fireEvent.pointerUp(map, { pointerId: 1 });
+    fireEvent.keyDown(map, { key: "ArrowRight" });
+    expect(onMove).not.toHaveBeenCalled();
+    expect(map).toHaveAttribute("aria-disabled", "true");
+    expect(map).not.toHaveAttribute("tabindex");
+    expect(screen.queryByText(/Drag the map/)).toBeNull();
+  });
+
   it("[P2-05] tiles come only from the OSM origin and the attribution links to OSM's copyright page", () => {
     render(<PinMap centre={CENTRE} onMove={() => undefined} label="Map" />);
     const map = screen.getByRole("application", { name: "Map" });

@@ -25,7 +25,7 @@ export function KpiCard({
   gilded?: boolean;
 }): React.JSX.Element {
   return (
-    <Card gilded={gilded} className="flex min-w-0 flex-col gap-2 p-4">
+    <Card gilded={gilded} className="flex h-full min-w-0 flex-col gap-2 p-4">
       <div className="flex min-w-0 items-center gap-3">
         {icon ? (
           // Phones put two KPIs side by side: the tile would squeeze the label to three lines, so it shows from sm.
@@ -37,32 +37,37 @@ export function KpiCard({
       </div>
       {/* A long value (e.g. £1,234,567.89 in a two-column grid at 320px) wraps instead of overflowing, but
           only after a thousands separator: a number is never split inside a digit group. */}
-      <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-        <p className="text-h1 tabular min-w-0 [word-break:keep-all]">
-          {breakAfterSeparators(value)}
-        </p>
-        {trend && trend.length > 1 ? <Sparkline values={trend} /> : null}
+      {/* mt-auto: a two-line label doesn't push this card's value below its neighbours' (P2-A close design review).
+          `@container`: the value and sparkline sit side by side only when the card is wide enough for both, so the
+          cards of one row lay out alike ("2" and "200" both put the sparkline under the value at 390 px). */}
+      <div className="@container mt-auto flex flex-col gap-2">
+        <div className="flex flex-col items-start gap-2 @[11rem]:flex-row @[11rem]:items-end @[11rem]:justify-between @[11rem]:gap-x-3">
+          <p className="text-h1 tabular min-w-0 [word-break:keep-all]">
+            {breakAfterSeparators(value)}
+          </p>
+          {trend && trend.length > 1 ? <Sparkline values={trend} /> : null}
+        </div>
+        {change ? (
+          <p
+            className={cx(
+              "text-caption flex items-center gap-1 font-semibold",
+              change.direction === "down"
+                ? "text-danger"
+                : change.direction === "up"
+                  ? "text-success"
+                  : "text-ink-2",
+            )}
+          >
+            {change.direction === "up" ? (
+              <TrendingUp aria-hidden="true" size={14} strokeWidth={1.5} />
+            ) : null}
+            {change.direction === "down" ? (
+              <TrendingDown aria-hidden="true" size={14} strokeWidth={1.5} />
+            ) : null}
+            {change.text}
+          </p>
+        ) : null}
       </div>
-      {change ? (
-        <p
-          className={cx(
-            "text-caption flex items-center gap-1 font-semibold",
-            change.direction === "down"
-              ? "text-danger"
-              : change.direction === "up"
-                ? "text-success"
-                : "text-ink-2",
-          )}
-        >
-          {change.direction === "up" ? (
-            <TrendingUp aria-hidden="true" size={14} strokeWidth={1.5} />
-          ) : null}
-          {change.direction === "down" ? (
-            <TrendingDown aria-hidden="true" size={14} strokeWidth={1.5} />
-          ) : null}
-          {change.text}
-        </p>
-      ) : null}
     </Card>
   );
 }
