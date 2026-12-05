@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, type SQL, sql } from "drizzle-orm";
 import { newId } from "@/lib/id";
 import {
   type BirthdayMatch,
@@ -16,8 +16,9 @@ import { LONDON_TZ } from "@/lib/time";
 import type { ShopReadScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { memberships, shops, suggestions, suggestionSettings } from "@/server/db/schema";
-import { inShop, withScope } from "./_base";
+import { inShop, transaction, withScope } from "./_base";
 import { memberAcceptsMarketing } from "./marketing";
+import { memberCards } from "./point-requests";
 
 /**
  * P3-10 Suggestions (migration 0093; rules `src/lib/suggestions.ts`). The jobs (moz_worker) draft and close
@@ -156,24 +157,44 @@ const INSERT_COLUMNS = sql`(id, shop_id, membership_id, kind, cycle, title, desc
  * Drafts the next page (by membership id) of birthday suggestions: members of the shop who accept its marketing and
  * whose birthday falls on one of `matches`. One per member and cycle (a re-run inserts nothing).
  */
+export type BirthdayPage = {
+  shopId: string;
+  matches: readonly (BirthdayMatch & { expiresAt: Date })[];
+  after: string | null;
+  limit: number;
+  now: Date;
+};
+
 export async function insertBirthdaySuggestions(
   scope: SystemScope,
   tx: Transaction,
-  input: {
-    shopId: string;
-    matches: readonly (BirthdayMatch & { expiresAt: Date })[];
-    after: string | null;
-    limit: number;
-    now: Date;
-  },
+  input: BirthdayPage,
 ): Promise<{ inserted: number; last: string | null }> {
+  const rows = await withScope(
+    scope,
+    (q) => q.execute<{ id: string; inserted: boolean }>(birthdayInsertSql(input)),
+    tx,
+  );
+  return pageResult([...rows], input.limit);
+}
+
+const pageResult = (
+  all: readonly { id: string; inserted: boolean }[],
+  limit: number,
+): { inserted: number; last: string | null } => ({
+  inserted: all.filter((r) => r.inserted).length,
+  last: all.length === limit ? (all.at(-1)?.id ?? null) : null,
+});
+
+/**
+ * The birthday run's statement for one page (exported so the E2E test API runs the job's own SQL as `moz_worker`:
+ * the web process has no worker pool, P0-20).
+ */
+export function birthdayInsertSql(input: BirthdayPage): SQL {
   const { shopId, matches, after, limit, now } = input;
   const at = sql`${now.toISOString()}::timestamptz`;
   const ids = Array.from({ length: limit }, () => newId());
-  const rows = await withScope(
-    scope,
-    (q) =>
-      q.execute<{ id: string; inserted: boolean }>(sql`
+  return sql`
         WITH bd AS (
           SELECT * FROM jsonb_to_recordset(${JSON.stringify(
             matches.map((x) => ({
@@ -203,14 +224,7 @@ export async function insertBirthdaySuggestions(
           RETURNING membership_id
         )
         SELECT c.id, EXISTS (SELECT 1 FROM ins WHERE ins.membership_id = c.id) AS inserted
-          FROM cand c ORDER BY c.id`),
-    tx,
-  );
-  const all = [...rows];
-  return {
-    inserted: all.filter((r) => r.inserted).length,
-    last: all.length === limit ? (all.at(-1)?.id ?? null) : null,
-  };
+          FROM cand c ORDER BY c.id`;
 }
 
 /**
@@ -218,25 +232,34 @@ export async function insertBirthdaySuggestions(
  * was before `dueBefore`, with no open win-back and none sent or skipped since `repeatFrom`. The cycle is the visit's
  * London date, so a re-run inserts nothing.
  */
+export type WinbackPage = {
+  shopId: string;
+  dueBefore: Date;
+  repeatFrom: Date;
+  after: string | null;
+  limit: number;
+  now: Date;
+};
+
 export async function insertWinbackSuggestions(
   scope: SystemScope,
   tx: Transaction,
-  input: {
-    shopId: string;
-    dueBefore: Date;
-    repeatFrom: Date;
-    after: string | null;
-    limit: number;
-    now: Date;
-  },
+  input: WinbackPage,
 ): Promise<{ inserted: number; last: string | null }> {
+  const rows = await withScope(
+    scope,
+    (q) => q.execute<{ id: string; inserted: boolean }>(winbackInsertSql(input)),
+    tx,
+  );
+  return pageResult([...rows], input.limit);
+}
+
+/** The win-back run's statement for one page (exported for the E2E test API, as `birthdayInsertSql`). */
+export function winbackInsertSql(input: WinbackPage): SQL {
   const { shopId, after, limit, now } = input;
   const at = sql`${now.toISOString()}::timestamptz`;
   const ids = Array.from({ length: limit }, () => newId());
-  const rows = await withScope(
-    scope,
-    (q) =>
-      q.execute<{ id: string; inserted: boolean }>(sql`
+  return sql`
         WITH cand AS MATERIALIZED (
           SELECT m.id, (coalesce(m.last_visit_at, m.joined_at) AT TIME ZONE ${LONDON_TZ})::date AS cycle,
                  row_number() OVER (ORDER BY m.id) AS rn
@@ -262,14 +285,7 @@ export async function insertWinbackSuggestions(
           RETURNING membership_id
         )
         SELECT c.id, EXISTS (SELECT 1 FROM ins WHERE ins.membership_id = c.id) AS inserted
-          FROM cand c ORDER BY c.id`),
-    tx,
-  );
-  const all = [...rows];
-  return {
-    inserted: all.filter((r) => r.inserted).length,
-    last: all.length === limit ? (all.at(-1)?.id ?? null) : null,
-  };
+          FROM cand c ORDER BY c.id`;
 }
 
 // ── the shop ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -343,6 +359,74 @@ export async function listShopSuggestions(
     tx,
   );
   return rows.map(toRow);
+}
+
+/** A row of the Suggestions page: the suggestion and the member it names (name and member ID, as on Requests). */
+export type InboxSuggestion = SuggestionRow & {
+  member: { name: string; memberId: string } | null;
+  lastVisitAt: Date | null;
+  joinedAt: Date;
+};
+
+/** At most this many rows per list (`memberCards` reads ≤ 100 members at once). */
+export const INBOX_ROWS_MAX = 100;
+
+/**
+ * The Suggestions page's rows (P3-10 step B): the open drafts (oldest first: a birthday's draft is made 7 days ahead,
+ * so the first is the soonest), or the decided ones, the latest decision first. The team reads them (0093).
+ */
+export async function listInboxSuggestions(
+  scope: ShopReadScope,
+  filter: { decided: boolean; limit: number },
+): Promise<InboxSuggestion[]> {
+  const limit = Math.min(Math.max(1, Math.trunc(filter.limit)), INBOX_ROWS_MAX);
+  return transaction(scope, async (tx) => {
+    const rows = await tx
+      .select({
+        ...rowColumns,
+        userId: memberships.userId,
+        lastVisitAt: memberships.lastVisitAt,
+        joinedAt: memberships.joinedAt,
+      })
+      .from(suggestions)
+      .innerJoin(memberships, eq(memberships.id, suggestions.membershipId))
+      .where(
+        inShop(
+          suggestions.shopId,
+          scope,
+          filter.decided ? ne(suggestions.status, "open") : eq(suggestions.status, "open"),
+        ),
+      )
+      .orderBy(
+        ...(filter.decided
+          ? [desc(suggestions.decidedAt), desc(suggestions.id)]
+          : [asc(suggestions.createdAt), asc(suggestions.id)]),
+      )
+      .limit(limit);
+    const cards = await memberCards(scope, tx, [...new Set(rows.map((r) => r.userId))]);
+    return rows.map(({ userId, lastVisitAt, joinedAt, ...r }) => ({
+      ...toRow(r),
+      member: cards.get(userId) ?? null,
+      lastVisitAt,
+      joinedAt,
+    }));
+  });
+}
+
+/** How many drafts wait, per kind (Overview's preview). */
+export async function countOpenSuggestions(
+  scope: ShopReadScope,
+): Promise<Record<SuggestionKind, number>> {
+  const rows = await withScope(scope, (q) =>
+    q
+      .select({ kind: suggestions.kind, count: sql<number>`count(*)::int` })
+      .from(suggestions)
+      .where(inShop(suggestions.shopId, scope, eq(suggestions.status, "open")))
+      .groupBy(suggestions.kind),
+  );
+  const out: Record<SuggestionKind, number> = { birthday: 0, winback: 0 };
+  for (const r of rows) out[r.kind] = r.count;
+  return out;
 }
 
 /** The scoped shop's suggestion, locked for the owner's decision; null when it isn't theirs to decide. */

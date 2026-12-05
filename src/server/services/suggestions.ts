@@ -13,7 +13,11 @@ import type { ShopReadScope, ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
 import {
+  countOpenSuggestions,
   decideShopSuggestion,
+  INBOX_ROWS_MAX,
+  type InboxSuggestion,
+  listInboxSuggestions,
   listShopSuggestions,
   lockShopSuggestion,
   readSuggestionMember,
@@ -41,6 +45,34 @@ const ownerOnly = (scope: ShopScope): void => {
 /** The inbox's open drafts (the team and an admin's view-as read; nobody else sees them). */
 export function listOpenSuggestions(scope: ShopReadScope, limit = 100): Promise<SuggestionRow[]> {
   return listShopSuggestions(scope, { statuses: ["open"], limit });
+}
+
+/** Decided suggestions the page lists under the inbox (what was sent, skipped or closed unsent, and why). */
+export const RECENT_DECISIONS = 10;
+
+/** The Suggestions page (P3-10 step B): the open drafts, the latest decisions and the owner's settings. */
+export async function loadSuggestionsInbox(scope: ShopReadScope): Promise<{
+  open: InboxSuggestion[];
+  recent: InboxSuggestion[];
+  settings: ShopSuggestionSettings;
+}> {
+  const [open, recent, settings] = await Promise.all([
+    listInboxSuggestions(scope, { decided: false, limit: INBOX_ROWS_MAX }),
+    listInboxSuggestions(scope, { decided: true, limit: RECENT_DECISIONS }),
+    readSuggestionSettings(scope, scope.shopId),
+  ]);
+  return { open, recent, settings };
+}
+
+/** Overview's preview: drafts waiting per kind, and the win-back threshold its text names. */
+export async function loadSuggestionsPreview(
+  scope: ShopReadScope,
+): Promise<{ counts: Record<SuggestionKind, number>; winbackDays: WinbackThreshold }> {
+  const [counts, { winbackDays }] = await Promise.all([
+    countOpenSuggestions(scope),
+    readSuggestionSettings(scope, scope.shopId),
+  ]);
+  return { counts, winbackDays };
 }
 
 export function readShopSuggestionSettings(scope: ShopReadScope): Promise<ShopSuggestionSettings> {
