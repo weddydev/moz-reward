@@ -379,9 +379,9 @@ function MemberRow({
           </span>
         ) : null}
       </div>
-      {/* Ghost buttons only: the row steps back by their 10 px padding so the first label lines up with the card's
-          text, on every wrapped line too (P2-A close design review). */}
-      <div className="-ml-2.5 flex flex-wrap gap-2">
+      {/* Ghost buttons only: the row steps back by their 20 px padding (`.m-btn.m-sm`), so the first label lines
+          up with the card's text, on every wrapped line too (P2-A close design review). */}
+      <div className="-ml-5 flex flex-wrap gap-2">
         {m.role === "staff" ? (
           <Button
             variant="ghost"
