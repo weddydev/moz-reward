@@ -1855,3 +1855,9 @@ Left off: step D UI (plan §4).
 - CI 47502687416 red on db-foundation (job_cursors: no updated_at trigger, not in the grants map) → migration 0094 + map entry `4681c192`, rebased onto main as `65e30157` (KNOWN_ISSUES conflict: kept KI-209 and KI-317); local db-foundation 17/0, `pnpm check` green; CI 47507856602 NOT VERIFIED.
 - Left off: CI 47507856602, then D3, D2, D1/QA, gate:task, landing, staging smoke (fail2ban ban ~06:38 UTC, KI-132; check lifted first).
 
+
+## 2026-12-05 (16:10 IST) — lane A — process guard + C-207 landed; P3-A smoke; P3-02b design check + step A
+- Landed `wip/process-guard` (CI 47503417318 green on 57903a98) and `wip/P3-A-close` C-207 (CI 47503627157 green on 86249fd5) → main `815277c9`; main CI 47505686949 green; Deploy 47507576030 green → staging `815277c9`.
+- Staging smoke (frozen, inside web-1-1): health ready/worker 200; `/s/BREW22` (+`?src=qr`) 200, unknown 404; `/api/test/shop` 404; customer routes 307 → `/sign-in`; `/admin/feedback`, `/dashboard/feedback[/id]` 307 → `/staff/sign-in`; POST `/api/me/review-help` without session 403; C-207 copy in the deployed chunk; 0 level ≥ 50 logs (web-1, web-2, worker, 1 h). Sentry: human. Docker tidy: nothing under its rules.
+- P3-02b design check (security-reviewer): OK to build with HIGH-1 (per-user daily count lives in the budget script) + MEDIUM 2–4, written into the brief `067ba74f`. Staging: 0 `ai-cap-reached` outbox rows.
+- P3-02b step A `32fd89a1`: draft writer + 9 unit tests (512 chip subsets × 5 ratings × 3 notes); `check-test-titles` accepts `[Pn-nnx]`; KI-128 hit again (worktree `.env.local`).
