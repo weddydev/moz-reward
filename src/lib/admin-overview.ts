@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /**
  * The admin Overview (screen 19; PRODUCT §16; P2-15 plan §6, design check LOW 2): which admin role sees which
- * section, and the shape of `admin_overview()`'s answer (0088). The definer already returns NULL for a section the
+ * section, and the shape of `admin_overview()`'s answer (0089). The definer already returns NULL for a section the
  * caller's role may not see; the page's view model drops them by this table too, so a client component only ever
  * receives what its role may see.
  */

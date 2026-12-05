@@ -35,7 +35,7 @@ export async function readAwardCapSetting(
 
 /**
  * Stores the cap (row locked first) and returns the cap that was in force before, for the audit row. RLS refuses
- * every role but the admin owner (0029) and the trigger refuses a value `award_cap()` wouldn't use (0088).
+ * every role but the admin owner (0029) and the trigger refuses a value `award_cap()` wouldn't use (0089).
  * admin-scope: a write of a global setting (no shop rows), audited by the calling service in the same transaction.
  */
 export async function upsertAwardCap(

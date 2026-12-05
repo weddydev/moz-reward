@@ -3,7 +3,7 @@ import { z } from "zod";
 /**
  * The platform cap per award (PRODUCT §5, C-97; P2-15 plan §5): what one approval may carry at most, in pence spent
  * and gold. Shared by the admin card's form and the service. The bounds are exactly `award_cap()`'s (0029), and the
- * database refuses anything else too (trigger `content_settings_award_cap_valid`, 0088), so a bad write can never make
+ * database refuses anything else too (trigger `content_settings_award_cap_valid`, 0089), so a bad write can never make
  * the cap silently fall back to the default.
  */
 export const AWARD_CAP_BOUNDS = {

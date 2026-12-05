@@ -7,7 +7,7 @@ import { adminInvites, adminMembers, passkeys, twoFactors, users } from "@/serve
 import { poolFor, withScope } from "./_base";
 
 /**
- * Admin team (P2-15; plan docs/phases/P2-15-plan.md §2; migration 0085). The owner's side runs in the admin scope:
+ * Admin team (P2-15; plan docs/phases/P2-15-plan.md §2; migration 0086). The owner's side runs in the admin scope:
  * RLS lets only an active admin owner read and write `admin_invites` (guard: a web insert is a 72 h `join` invite,
  * never for an active admin) and change `role` / `active` of an active `admin_members` row; the member list comes from
  * `admin_team()`, the reset from `admin_reset_second_factor` (its own definer role). The invitee's side calls the
@@ -283,7 +283,7 @@ export async function revokeReenrolInvitesFor(
 export type LockedAdmin = { userId: string; role: AdminTeamRole; active: boolean };
 
 /**
- * Locks one admin's row (FOR UPDATE) for a role change or removal. The team's own lock (the one the 0085 triggers
+ * Locks one admin's row (FOR UPDATE) for a role change or removal. The team's own lock (the one the 0086 triggers
  * take) comes first, so a change that locks a row here can't deadlock with another owner's change: the last-owner
  * trigger is still the wall, this only keeps the lock order the same everywhere.
  */

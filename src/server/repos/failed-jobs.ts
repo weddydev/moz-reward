@@ -9,7 +9,7 @@ import { recordAudit } from "@/server/services/audit";
 import { transaction, withScope } from "./_base";
 
 /**
- * Dead letters on the admin System page (P2-15 step D, plan §4; migration 0087). `failed_jobs` has no web grant: the
+ * Dead letters on the admin System page (P2-15 step D, plan §4; migration 0088). `failed_jobs` has no web grant: the
  * admin owner reads and changes it only through the moz_ops_admin definers `failed_jobs_page` and
  * `failed_job_request`. The worker's side (system scope, moz_worker) acts on a `retrying` row only when its
  * `retry_count` matches the request (design check MEDIUM 6), and records each outcome as a system audit row (LOW 6).

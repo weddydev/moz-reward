@@ -14,7 +14,7 @@ import { audit } from "./audit";
  * §7, §9; design check LOW 1). The admin owner edits it after a fresh TOTP step-up bound to the exact new values; a
  * moderator sees it read-only; every other role has no page. Walls, outermost first: the action's
  * requireAdminRole(['owner']), the check here, 10 changes an hour per owner (fails closed), RLS (0029's RESTRICTIVE
- * policies: only the owner writes the key) and the trigger (0088: a value `award_cap()` wouldn't use is refused).
+ * policies: only the owner writes the key) and the trigger (0089: a value `award_cap()` wouldn't use is refused).
  * The audit row (old and new pence and gold) is written in the same transaction, and the step-up grant is used up
  * last inside it: no grant, nothing kept.
  */

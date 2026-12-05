@@ -14,7 +14,7 @@ import { makeAdmin } from "../fixtures/factories";
 import type { Redis } from "ioredis";
 
 /**
- * The admin Overview (P2-15 plan §6, §11; design check LOW 2): `admin_overview()` (0088) on a known fixture, the
+ * The admin Overview (P2-15 plan §6, §11; design check LOW 2): `admin_overview()` (0089) on a known fixture, the
  * sections each role gets (NULL from the definer otherwise), the definer's grants (aggregates only, no personal
  * column), one `admin.read` per view, the 60 s cache per role and the live read when the cache is down.
  */

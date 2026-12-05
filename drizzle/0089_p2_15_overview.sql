@@ -7,7 +7,7 @@
 --   phones, member postcodes; a shop's postcode leaves only as its area), plus one SELECT policy per table it
 --   touches (the tables keep FORCE RLS). Sections a role may not see come back NULL (LOW 2): plans expiring for the
 --   admin owner and finance; data requests and recoveries for the owner and support; failed jobs and integrity
---   issues for the owner. The ledger's created_at index is drizzle/concurrent/0088_ledger_entries_created_idx.sql.
+--   issues for the owner. The ledger's created_at index is drizzle/concurrent/0089_ledger_entries_created_idx.sql.
 SET lock_timeout = '5s';--> statement-breakpoint
 -- ── Award cap: the database's own wall against a value award_cap() would ignore.
 CREATE OR REPLACE FUNCTION public.content_settings_award_cap_guard()
