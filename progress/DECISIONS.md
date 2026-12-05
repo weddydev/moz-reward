@@ -1956,3 +1956,8 @@ Decision: (1) The inbox groups drafts by kind (birthdays soonest first, win-back
 Why: PRODUCT §10/§14 name the actions and the preview but not the layout, the outcome display or how E2E reaches the jobs; these are the simplest choices that show every outcome plainly and test the real consent SQL end to end.
 Consequence / revisit when: the client wants older decisions paged, or the Overview heading to read "Suggestions inbox" (then update the owner shell baselines).
 
+
+## 2026-12-05 — P2-16 step A: server follow-ups batch
+Decision: (1) The redeem guessing guard keeps refusing before it knows the code is right: from 233 live codes in one shop a team member's share refuses every confirm, from 700 the shop's budget does (pinned by `redeem-guard.test.ts`). Not reachable without that many unredeemed rewards at one shop; a weight that ignores the code's own correctness is what keeps the 1-in-a-million bound. (2) A failed "codes paused" notice shortens the shop's `told` flag to 60 s instead of deleting it, so a degraded database isn't hit by every later refusal.
+Why: P1-16 security review LOW 4 asked for the ceiling to be pinned, not changed; P1 close security review LOW 3.
+Consequence / revisit when: a shop gets near 200 live codes (raise the budget with the code length, SECURITY §6).
