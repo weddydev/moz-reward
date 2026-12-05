@@ -96,7 +96,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     customer_profiles: "ISUD",
     shops: "ISU", // no DELETE: shops close by status
     shop_staff: "S", // P2-04: rows only from the invite accept definer; UPDATE by column grant (role, active, limit, phone permission)
-    admin_members: "ISUD",
+    admin_members: "S", // P2-15: rows only from admin_invite_accept; UPDATE (role, active) by column grant (guard)
     memberships: "ISU", // no DELETE: a member leaves (left_at)
     audit_logs: "IS", // append-only
     feature_flags: "ISUD",
@@ -128,6 +128,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     data_requests: "I", // P2-13: SELECT by column grant (no file key, link hash or requester); an admin owner/support or the customer opens one (pending only, guard); the worker runs it
     account_recoveries: "", // P2-13: admin owner/support + the customer read state columns (column grant); written only by the recovery definers and the worker
     erasure_notices: "", // P2-13: an erased account's old address until its confirmation is sent; the erasure definer writes, the worker reads and deletes
+    admin_invites: "ISU", // P2-15: an admin owner invites (`join`, guard), re-sends and revokes; nobody deletes one
     staff_invites: "ISU", // P2-04: the shop's owner invites, re-sends and revokes (guard); nobody deletes one
     top_spender_snapshots: "", // P2-03: nightly top-spender ids; read only inside the directory definers (moz_rls), written by the worker
     uploads: "ISU", // P2-05: the team issues, submits and attaches (0044 guard); the worker processes and sweeps; nobody deletes

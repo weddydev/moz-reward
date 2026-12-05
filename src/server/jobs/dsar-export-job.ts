@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { strToU8, type Zippable, zipSync } from "fflate";
+import type { AuditAction } from "@/lib/audit-catalog";
 import { DSAR_DOWNLOAD_PATH, DSAR_FILE_DAYS, dsarCsv } from "@/lib/dsar";
 import { systemScope, type SystemScope, type TenantScope } from "@/server/authz/scope";
 import { sendTemplateFromJob } from "@/server/emails/send";
@@ -61,7 +62,7 @@ export type DsarExportResult =
 
 async function auditSystem(
   scope: SystemScope,
-  entry: { action: string; entityId: string; meta?: Record<string, unknown> },
+  entry: { action: AuditAction; entityId: string; meta?: Record<string, unknown> },
 ): Promise<void> {
   await withScope(scope, (q) => audit(q, { actor: scope, entity: "data_request", ...entry }));
 }

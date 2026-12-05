@@ -93,6 +93,36 @@ SELECT 'CREATE ROLE moz_erasure' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE ro
 ALTER ROLE moz_erasure WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_erasure TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the admin team definers (drizzle/0086, P2-15): the team list, the admin invitee side (preview, credential
+-- and enrolment marks, accept) and the last-owner lock. NOLOGIN; invite columns, admin_members and identity reads.
+SELECT 'CREATE ROLE moz_admin_team' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_admin_team') \gexec
+ALTER ROLE moz_admin_team WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_admin_team TO moz_owner WITH ADMIN OPTION;
+
+-- Owner of the admin second-factor reset (drizzle/0086, P2-15): an admin owner resets another admin's TOTP,
+-- passkeys, trust-device records and sessions, and adds the re-enrolment invite. NOLOGIN; EXECUTE moz_app only.
+SELECT 'CREATE ROLE moz_admin_2fa_reset' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_admin_2fa_reset') \gexec
+ALTER ROLE moz_admin_2fa_reset WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_admin_2fa_reset TO moz_owner WITH ADMIN OPTION;
+
+-- Owner of the customer page's audit history (drizzle/0087, P2-15 design check MEDIUM 1): one account's own `user`
+-- rows, newest 20, without meta, for an admin owner or support. NOLOGIN; column SELECT on audit_logs only.
+SELECT 'CREATE ROLE moz_audit_customer' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_audit_customer') \gexec
+ALTER ROLE moz_audit_customer WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_audit_customer TO moz_owner WITH ADMIN OPTION;
+
+-- Owner of the System page's failed-job definers (drizzle/0088, P2-15 step D): the admin owner's dead-letter list and
+-- retry / discard request. NOLOGIN; column SELECT and UPDATE on failed_jobs only.
+SELECT 'CREATE ROLE moz_ops_admin' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_ops_admin') \gexec
+ALTER ROLE moz_ops_admin WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_ops_admin TO moz_owner WITH ADMIN OPTION;
+
+-- Owner of the admin Overview's definer (drizzle/0089, P2-15 step E): aggregates only. NOLOGIN; column SELECT on the
+-- counted columns (no personal column) and one SELECT policy per table it reads.
+SELECT 'CREATE ROLE moz_admin_overview' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_admin_overview') \gexec
+ALTER ROLE moz_admin_overview WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_admin_overview TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)

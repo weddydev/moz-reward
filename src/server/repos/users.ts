@@ -16,3 +16,17 @@ export async function userEmailById(scope: SystemScope, userId: string): Promise
     .limit(1);
   return row?.email ?? null;
 }
+
+/** The first word of the user's name (an invite's "Sam invited you"), or null when there is none. */
+export async function readUserFirstName(
+  scope: SystemScope,
+  userId: string,
+): Promise<string | null> {
+  const [row] = await poolFor(scope)
+    .select({ name: users.name })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  const first = row?.name.trim().split(/\s+/)[0];
+  return first ? first : null;
+}

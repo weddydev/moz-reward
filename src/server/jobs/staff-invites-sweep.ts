@@ -10,6 +10,8 @@ const SWEEP_BATCH = 100;
  * longer sign in by email link or Google (a password makes an account privileged). For each such invite, once
  * nothing still needs the password (no team row at any shop, no admin row, no other open invite), the password,
  * authenticator and passkeys are removed and the account's sessions end. Every invite is looked at once.
+ * P2-15 (design check MEDIUM 5): admin invites too, with one "still needed" check over both invite tables and both
+ * teams (repos/staff.ts `sweepInviteCredential`); an admin invite's removal is audited `admin.invite_credential_swept`.
  */
 export async function sweepStaffInvites(
   scope: SystemScope,

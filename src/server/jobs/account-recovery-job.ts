@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
+import type { AuditAction } from "@/lib/audit-catalog";
 import {
   maskEmail,
   RECOVERY_CANCEL_PATH,
@@ -184,7 +185,7 @@ export async function sendEmailChangedMail(
 async function auditSystem(
   tx: Parameters<typeof audit>[0],
   scope: SystemScope,
-  entry: { action: string; userId: string; meta: Record<string, unknown> },
+  entry: { action: AuditAction; userId: string; meta: Record<string, unknown> },
 ): Promise<void> {
   await audit(tx, {
     actor: scope,

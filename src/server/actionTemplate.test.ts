@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import type { AuditAction } from "@/lib/audit-catalog";
 import { mintShopScope } from "./authz/scope";
 import { AppError } from "./errors";
 import type { HandlerTools } from "./actionTemplate";
@@ -89,7 +90,7 @@ function sample(over: Record<string, unknown> = {}) {
     },
     rateLimit: { max: 5, windowSec: 60, failMode: "closed" },
     audit: ({ shopId }: { shopId: string }) => ({
-      action: "shop.rename",
+      action: "shop.rename" as AuditAction,
       entity: "shop",
       entityId: shopId,
     }),

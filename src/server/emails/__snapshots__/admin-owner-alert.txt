@@ -1,0 +1,12 @@
+Subject: An admin's two-step verification was reset
+
+MOZ REWARDS
+
+
+An admin's two-step verification was reset
+
+An admin owner reset another admin's two-step verification and sent them a link to set it up again.
+
+If you weren't expecting it, check the Team page and the audit log.
+
+You're an owner of the Moz Rewards admin team. Moz Rewards, United Kingdom · app.moz-rewards.example https://app.moz-rewards.example

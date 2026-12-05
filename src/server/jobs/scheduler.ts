@@ -158,6 +158,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "53 * * * *",
     data: {},
   }),
+  // P2-15 step D: dead letters `retrying` for over 6 h go back to `failed` (hourly, at :29).
+  defineSchedule({
+    id: "failed-jobs-stuck",
+    queue: "scheduled",
+    name: "failed-jobs-stuck",
+    pattern: "29 * * * *",
+    data: {},
+  }),
   // P2-13 step F (COMPLIANCE §2.6): the retention purge, daily at 04:15 UK time (after the integrity check).
   defineSchedule({
     id: "retention",

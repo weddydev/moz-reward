@@ -3,13 +3,7 @@ import { and, asc, desc, eq, ilike, isNotNull, isNull, or, type SQL, sql } from 
 import type { AdminScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { users } from "@/server/db/schema/auth";
-import {
-  adminMembers,
-  auditLogs,
-  customerProfiles,
-  memberships,
-  shops,
-} from "@/server/db/schema/core";
+import { adminMembers, customerProfiles, memberships, shops } from "@/server/db/schema/core";
 import { accountBlocks, accountRecoveries, dataRequests } from "@/server/db/schema/customer-admin";
 import { withScope } from "./_base";
 
@@ -339,24 +333,29 @@ export async function listAdminCustomerBlocks(
 
 export type AdminCustomerAuditRow = { action: string; actorRole: string; at: Date };
 
-/** The last 20 audit rows about the account (action, who by role, when; never meta). */
+/**
+ * The last 20 audit rows about the account (action, who by role, when; never meta), through the meta-free definer
+ * `admin_customer_audit` (P2-15 design check MEDIUM 1: full audit rows are the admin owner's only).
+ */
 export async function listAdminCustomerAudit(
   scope: AdminScope,
   tx: Transaction,
   userId: string,
 ): Promise<AdminCustomerAuditRow[]> {
   // admin-scope: runs inside the caller's audited adminRead, for the one account named
-  return withScope(
+  const rows = await withScope(
     scope,
     (db) =>
-      db
-        .select({ action: auditLogs.action, actorRole: auditLogs.actorRole, at: auditLogs.at })
-        .from(auditLogs)
-        .where(and(eq(auditLogs.entity, "user"), eq(auditLogs.entityId, userId)))
-        .orderBy(desc(auditLogs.at))
-        .limit(20),
+      db.execute<{ action: string; actor_role: string; at: Date | string }>(
+        sql`SELECT * FROM public.admin_customer_audit(${userId}::uuid)`,
+      ),
     tx,
   );
+  return [...rows].map((r) => ({
+    action: r.action,
+    actorRole: r.actor_role,
+    at: r.at instanceof Date ? r.at : new Date(r.at),
+  }));
 }
 
 export type PendingDataRequestItem = {

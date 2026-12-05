@@ -2,7 +2,8 @@ import "server-only";
 import { and, asc, count, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { ProgrammeVersion } from "@/lib/loyalty/programme";
 import type { LedgerRowForReplay } from "@/lib/loyalty/replay";
-import type { SystemScope } from "@/server/authz/scope";
+import type { AdminScope, SystemScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
 import {
   type IntegrityCheck,
   integrityIssues,
@@ -378,4 +379,43 @@ export async function openIssueSummary(
       );
     return { counts, oldest };
   });
+}
+
+/**
+ * The System page's integrity card (P2-15 step D): open issues per check and the `limit` oldest of all, read by an
+ * admin (RLS `integrity_issues_admin_read`). Ids and numbers only.
+ */
+// admin-scope: platform integrity issues (ids and numbers, no personal data); the System page wraps it in adminRead
+export async function openIssuesForAdmin(
+  scope: AdminScope,
+  tx: Transaction,
+  limit = 10,
+): Promise<{ counts: Partial<Record<IntegrityCheck, number>>; oldest: OpenIssue[] }> {
+  return withScope(
+    scope,
+    async (q) => {
+      const rows = await q
+        .select({ check: integrityIssues.check, n: count() })
+        .from(integrityIssues)
+        .where(isNull(integrityIssues.resolvedAt))
+        .groupBy(integrityIssues.check);
+      const counts: Partial<Record<IntegrityCheck, number>> = {};
+      for (const r of rows) counts[r.check] = r.n;
+      const oldest = await q
+        .select({
+          check: integrityIssues.check,
+          entity: integrityIssues.entity,
+          entityId: integrityIssues.entityId,
+          shopId: integrityIssues.shopId,
+          detectedAt: integrityIssues.detectedAt,
+          details: integrityIssues.details,
+        })
+        .from(integrityIssues)
+        .where(isNull(integrityIssues.resolvedAt))
+        .orderBy(asc(integrityIssues.detectedAt), asc(integrityIssues.id))
+        .limit(limit);
+      return { counts, oldest };
+    },
+    tx,
+  );
 }

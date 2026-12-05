@@ -50,6 +50,8 @@ describe("[P0-06] sessions rotate on privilege change (SECURITY §2)", () => {
   });
 
   it("admin grant, role change, deactivation and removal end the user's sessions", async () => {
+    // Another active owner stays, so deactivating this one never trips the last-owner wall (P2-15 H1).
+    await makeAdmin((await makeUser()).id, "owner");
     const user = await makeUser();
     await addSession(user.id);
     await makeAdmin(user.id, "support");

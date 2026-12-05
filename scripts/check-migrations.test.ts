@@ -108,6 +108,29 @@ describe("[P0-14] locking rules (from migration 0007)", () => {
     expect(checkMigration("0007_x.sql", sql)).toEqual([]);
   });
 
+  it("[P2-15] lets a partitioned parent's index build in the migration only with its marker and a lock timeout", () => {
+    const stmt = 'CREATE INDEX "audit_logs_at_idx" ON "audit_logs" USING btree ("at","id");';
+    const marker =
+      "-- partitioned-index: audit_logs — CONCURRENTLY is refused on a partitioned table\n";
+    expect(checkMigration("0082_x.sql", `${LOCK}${stmt}`).join("\n")).toMatch(
+      /drizzle\/concurrent/,
+    );
+    expect(checkMigration("0082_x.sql", `${LOCK}${marker}${stmt}`)).toEqual([]);
+    expect(checkMigration("0082_x.sql", `${marker}${stmt}`).join("\n")).toMatch(
+      /without "SET lock_timeout/,
+    );
+    // The marker names one table: another table's index is still flagged.
+    expect(
+      checkMigration("0082_x.sql", `${LOCK}${marker}CREATE INDEX "u_x" ON "users" ("x");`).join(
+        "\n",
+      ),
+    ).toMatch(/drizzle\/concurrent/);
+    // A marker without a reason doesn't count.
+    expect(
+      checkMigration("0082_x.sql", `${LOCK}-- partitioned-index: audit_logs\n${stmt}`).join("\n"),
+    ).toMatch(/drizzle\/concurrent/);
+  });
+
   it("leaves migrations applied before the rules (0001–0006) to the destructive check only", () => {
     expect(checkMigration("0006_x.sql", 'ALTER TABLE "users" ADD COLUMN "x" text;')).toEqual([]);
   });

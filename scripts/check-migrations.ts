@@ -39,7 +39,7 @@ export function checkMigration(name: string, sql: string): string[] {
       `${name}: ${found.join(", ")} without a "-- contract: <why it is safe>" line (expand → migrate → contract).`,
     );
   }
-  if (migrationNumber(name) > LOCK_RULES_FROM - 1) problems.push(...checkLocking(name, body));
+  if (migrationNumber(name) > LOCK_RULES_FROM - 1) problems.push(...checkLocking(name, body, sql));
   if (migrationNumber(name) >= OWNER_RULES_FROM) problems.push(...checkOwnerChanges(name, body));
   return problems;
 }
@@ -108,7 +108,17 @@ const statements = (body: string): string[] =>
  * `SET lock_timeout` in the migration, so a blocked migration fails fast instead of queueing every query
  * behind it. A new FOREIGN KEY or CHECK on an existing table must be added NOT VALID (validated later).
  */
-export function checkLocking(name: string, body: string): string[] {
+/**
+ * A partitioned parent's index (P2-15, `audit_logs`): Postgres refuses CREATE INDEX CONCURRENTLY on a partitioned
+ * table, so it is built in the transactional migration (under the lock timeout) when the migration names the table
+ * with a reason: `-- partitioned-index: <table> — <why>`.
+ */
+const PARTITIONED_INDEX = /^--[ \t]*partitioned-index:[ \t]*"?(\w+)"?[ \t]+\S.{9,}$/gim;
+
+export function checkLocking(name: string, body: string, sql: string = body): string[] {
+  const partitioned = new Set(
+    [...sql.matchAll(PARTITIONED_INDEX)].map((m) => (m[1] ?? "").toLowerCase()),
+  );
   const created = new Set([...body.matchAll(CREATED)].map((m) => (m[1] ?? "").toLowerCase()));
   const existing = (table: string | undefined): boolean =>
     table !== undefined && !created.has(table.toLowerCase());
@@ -119,7 +129,7 @@ export function checkLocking(name: string, body: string): string[] {
     const indexed = INDEXED.exec(stmt)?.[1];
     const dropIndex = /^\s*DROP\s+INDEX\b(?!\s+CONCURRENTLY)/i.test(stmt);
     if (existing(altered) || existing(indexed) || dropIndex) locking = true;
-    if (existing(indexed)) {
+    if (existing(indexed) && !partitioned.has((indexed ?? "").toLowerCase())) {
       problems.push(
         `${name}: CREATE INDEX on existing table "${indexed}" blocks writes while it builds; put it in drizzle/concurrent/ as CREATE INDEX CONCURRENTLY IF NOT EXISTS (non-transactional helper, DECISIONS 2026-11-10).`,
       );

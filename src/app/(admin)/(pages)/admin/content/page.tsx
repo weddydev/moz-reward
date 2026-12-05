@@ -1,15 +1,30 @@
-import { PlaceholderPage } from "@/features/portal/PlaceholderPage";
+import { AwardCapCard } from "@/features/admin/content/AwardCapCard";
 import { gateAdminRoute } from "@/server/portal/gate";
+import { readAwardCapCard } from "@/server/services/award-cap";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Content settings" };
+export const dynamic = "force-dynamic";
 
+/**
+ * Admin Content settings (PRODUCT §16): admin owner and moderator (the shared gate answers every other role before
+ * anything streams). First card: the platform cap per award (C-97, P2-15 plan §5), editable by the owner after a
+ * step-up, read-only for a moderator. Categories, keywords, templates and game settings join with their phases. The
+ * main landmark is the admin shell's.
+ */
 export default async function AdminContentPage(): Promise<React.JSX.Element> {
-  await gateAdminRoute("/admin/content");
+  const { scope } = await gateAdminRoute("/admin/content");
+  const card = await readAwardCapCard(scope);
   return (
-    <PlaceholderPage
-      title="Content settings"
-      message="Categories, keywords and templates will show here."
-    />
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 lg:py-8">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-h1">Content settings</h1>
+        <p className="text-body text-ink-2">Platform-wide settings every shop works within.</p>
+      </div>
+      <AwardCapCard
+        cap={{ pence: card.pence, gold: card.gold, stored: card.stored }}
+        editable={card.editable}
+      />
+    </div>
   );
 }

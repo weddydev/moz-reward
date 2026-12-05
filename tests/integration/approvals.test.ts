@@ -665,6 +665,10 @@ describe("[P1-12] reject", () => {
     await approve(pound.staff, { requestId: r.id, amountPence: 2_500 });
     await reject(pound.owner, { requestId: r.id, reason: "other", note: "   " });
     expect(await requestRow(r.id)).toMatchObject({ status: "rejected", rejectNote: null });
+    // P2-15 audit checklist: one "point_request.reject" row, the reason code only (the note never).
+    expect(
+      (await auditOf(r.id)).filter((a) => a.action === "point_request.reject").map((a) => a.meta),
+    ).toEqual([{ reason: "other", hasNote: false }]);
   });
 });
 

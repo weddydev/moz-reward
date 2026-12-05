@@ -119,6 +119,13 @@ export const SWEEPS = {
       changes: [...PURGE_RULE_KEYS, "notificationMonths", "inactiveFlagged", "inactiveCleared"],
     },
   },
+  /** P2-15 step D: hourly; dead letters an admin owner retried that never reported back (a handful at most). */
+  "failed-jobs-stuck": {
+    everySec: 3_600,
+    graceSec: 3_600,
+    maxRunSec: 60,
+    audit: { entity: "failed_jobs", changes: ["stuck"] },
+  },
   /** P1-11: every 5 minutes. */
   "requests-expire": {
     everySec: 300,

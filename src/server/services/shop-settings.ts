@@ -459,7 +459,7 @@ export async function removeShopPhoto(
     if (uploadId) await releaseShopUploads(scope, [uploadId], tx);
     await audit(tx, {
       actor: scope,
-      action: `shop.settings.${input.which}-remove`,
+      action: input.which === "logo" ? "shop.settings.logo-remove" : "shop.settings.cover-remove",
       entity: "shops",
       entityId: scope.shopId,
       meta: { uploadId },

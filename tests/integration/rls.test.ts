@@ -845,6 +845,18 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "account_recovery_ineligible", // P2-13: who can be recovered (called by the other recovery definers)
       "account_recovery_open", // P2-13: the three proofs, then the request
       "admin_block_user", // P2-13: block + session revoke (moz_account_block)
+      "admin_customer_audit", // P2-15 M1: the customer page's meta-free history (moz_audit_customer)
+      "admin_email_is_active_admin", // P2-15: the admin invite guard's "already an admin" (moz_admin_team)
+      "admin_invite_accept", // P2-15: the admin invitee's accept, moz_auth only (moz_admin_team)
+      "admin_invite_mark_credential", // P2-15 (moz_admin_team)
+      "admin_invite_mark_enrolled", // P2-15 C-123 (moz_admin_team)
+      "admin_invite_preview", // P2-15 (moz_admin_team)
+      "admin_lock_other_owners", // P2-15 H1: the last-owner trigger's lock (moz_admin_team)
+      "admin_members_cascading", // P2-15 (moz_admin_team)
+      "admin_overview", // P2-15 L2: the Overview's aggregates, NULL sections per role (moz_admin_overview)
+      "admin_reset_second_factor", // P2-15 H2: moz_app only (moz_admin_2fa_reset)
+      "admin_team", // P2-15: the Team page's member list, admin owner only (moz_admin_team)
+      "admin_team_has_email", // P2-15: the Invite form's friendly message (moz_admin_team)
       "admin_unblock_user", // P2-13 (moz_account_block)
       "admin_view_sessions_end_on_signout", // P2-12 [9]: a deleted auth session ends its view (moz_viewas_end)
       "admin_view_start_allowed", // P2-12 [10]: own live session, no shop membership (guard helper)
@@ -856,6 +868,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "app_shop_role",
       "app_staff_award_limit",
       "app_viewas_shop_id", // P2-12 [1]: the open view's shop, re-checked per statement
+      "audit_actor_names", // P2-15 L5: the Audit log's actor names, owner only, ≤ 50 ids (moz_admin_team)
       "customer_erase", // P2-13: the erasure, worker only (moz_erasure)
       "customer_erasure_blocker", // P2-13: who can be erased, the admin's pre-check (moz_erasure)
       "customer_segment_offers", // P3-05: the calling customer's own segment offers (moz_rls, 0067)
@@ -866,6 +879,8 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "dsar_take_download", // P2-13: one download of a ready DSAR export (moz_data_request)
       "ensure_audit_partitions", // P2-13 F2: audit months ahead, worker only (moz_partitions)
       "ensure_notifications_partitions",
+      "failed_job_request", // P2-15 M6: an admin owner's retry / discard of one dead letter (moz_ops_admin)
+      "failed_jobs_page", // P2-15: the System page's dead letters, admin owner only (moz_ops_admin)
       "forfeit_own_left_progress",
       "lock_claim_offer", // P3-06: the confirming team's lock on a claim's offer, true while it's live (moz_rls, 0068)
       "lock_feedback_account", // P3-A close: KEY SHARE on a feedback author's users row against erasure (moz_rls, 0085)

@@ -1,4 +1,11 @@
 import "server-only";
+import {
+  adminInvite,
+  adminOwnerAlert,
+  adminRemoved,
+  adminRoleChanged,
+  adminSecondFactorReset,
+} from "./templates/admin-team";
 import { opsAlert } from "./templates/ops";
 import {
   accountEmailChanged,
@@ -46,6 +53,11 @@ export const EMAIL_TEMPLATES = {
   "data-export-ready": dataExportReady,
   "deletion-confirmed": deletionConfirmed,
   "ops-alert": opsAlert,
+  "admin-invite": adminInvite,
+  "admin-second-factor-reset": adminSecondFactorReset,
+  "admin-role-changed": adminRoleChanged,
+  "admin-removed": adminRemoved,
+  "admin-owner-alert": adminOwnerAlert,
 } as const satisfies Record<EmailTemplateId, EmailTemplateDef>;
 
 export type { EmailTemplateId } from "./ids";

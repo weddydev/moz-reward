@@ -21,5 +21,10 @@ export const EMAIL_TEMPLATE_IDS = [
   "data-export-ready",
   "deletion-confirmed",
   "ops-alert",
+  "admin-invite",
+  "admin-second-factor-reset",
+  "admin-role-changed",
+  "admin-removed",
+  "admin-owner-alert",
 ] as const;
 export type EmailTemplateId = (typeof EMAIL_TEMPLATE_IDS)[number];

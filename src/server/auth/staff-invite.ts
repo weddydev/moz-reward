@@ -1,25 +1,28 @@
 import "server-only";
+import type { AdminInviteKind, AdminTeamRole } from "@/lib/admin-team";
 import { newId } from "@/lib/id";
 import { isInviteTokenShaped } from "@/lib/staff-invite";
 import { authScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
 import { sendTemplate } from "@/server/emails/send";
 import { AppError } from "@/server/errors";
 import { checkBreachedPassword } from "@/server/integrations/breach";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
+import { type AdminAcceptStatus, acceptAdminInviteRow } from "@/server/repos/admin-team";
 import {
   type AcceptStatus,
   acceptInviteRow,
   accountForEmail,
   addInvitePassword,
   createInviteAccount,
-  type InvitePreview,
-  previewInvite,
   type ShopRole,
 } from "@/server/repos/staff";
 import { inviteTokenHash } from "@/server/security/invite-token";
 import { ipLimit, limitOrThrow } from "@/server/security/rate-limit";
 import { recordAudit } from "@/server/services/audit";
+import { offList } from "./admin-ip";
+import { type HeldInvite, lookupInvite } from "./invite-lookup";
 import { hashPassword } from "./password";
 import type { AuthSession } from "./session";
 
@@ -35,6 +38,10 @@ import type { AuthSession } from "./session";
  *   proved the address by email link or Google just now (design check HIGH 3), and a notice email goes out;
  * - an account with a password (staff elsewhere) → sign in with password + authenticator, then join;
  * - an admin account → refused, the same answer as any unusable invite.
+ *
+ * P2-15 (C-123, design check L4): admin invites share this page, its steps and its token format. A `join` invite works
+ * for any account that isn't an active admin (a removed admin re-joins); a re-enrolment invite only for the active
+ * admin it names, after a second-factor reset (sign in with the password, enrol, accept).
  */
 
 const SCOPE = authScope("staff invite: the invitee's side (preview, account, enrolment, accept)");
@@ -58,9 +65,13 @@ export const INVITE_MESSAGES = {
   breached: "This password has appeared in a data breach. Please choose a different one.",
   needsSignIn: "Sign in with your password and authenticator app to accept.",
   noTotp: "Turn on two-step verification first.",
+  ipNotAllowed: "Admin invites can only be accepted from an approved network. Ask the admin owner.",
 } as const;
 
-export type InviteView = { shopName: string; role: ShopRole; email: string };
+/** What the invite page shows: a shop's team (P2-04), or the admin team (P2-15, `join` or a re-enrolment). */
+export type InviteView =
+  | { team: "shop"; shopName: string; role: ShopRole; email: string }
+  | { team: "admin"; inviteKind: AdminInviteKind; role: AdminTeamRole; email: string };
 
 export type InvitePageState =
   | { kind: "closed" }
@@ -77,21 +88,54 @@ async function limitIp(ip: string): Promise<void> {
   if (check) await limitOrThrow({ ...check, onError: "closed" });
 }
 
-async function openInvite(token: string): Promise<{ hash: string; preview: InvitePreview }> {
+/** The held token's open invite, or NOT_FOUND with the "no longer works" answer. */
+async function openInvite(token: string): Promise<HeldInvite & { email: string }> {
   if (!isInviteTokenShaped(token)) throw new AppError("NOT_FOUND", INVITE_MESSAGES.closed);
-  const hash = inviteTokenHash(token);
-  const preview = await previewInvite(SCOPE, hash);
-  if (preview.status !== "open" || !preview.email || !preview.shopName || !preview.role) {
+  const held = await lookupInvite(SCOPE, inviteTokenHash(token));
+  if (!held || held.preview.status !== "open" || !held.preview.email || !held.preview.role) {
     throw new AppError("NOT_FOUND", INVITE_MESSAGES.closed);
   }
-  return { hash, preview };
+  if (held.source === "staff" && !held.preview.shopName) {
+    throw new AppError("NOT_FOUND", INVITE_MESSAGES.closed);
+  }
+  return { ...held, email: held.preview.email };
 }
 
-const viewOf = (p: InvitePreview): InviteView => ({
-  shopName: p.shopName ?? "",
-  role: p.role ?? "staff",
-  email: p.email ?? "",
-});
+function viewOf(held: HeldInvite): InviteView {
+  if (held.source === "admin") {
+    return {
+      team: "admin",
+      inviteKind: held.preview.kind ?? "join",
+      role: held.preview.role ?? "support",
+      email: held.preview.email ?? "",
+    };
+  }
+  return {
+    team: "shop",
+    shopName: held.preview.shopName ?? "",
+    role: held.preview.role ?? "staff",
+    email: held.preview.email ?? "",
+  };
+}
+
+/** The team's name for notices ("You accepted an invite to join …"). */
+const teamName = (held: HeldInvite): string =>
+  held.source === "admin" ? "the Moz Rewards admin team" : (held.preview.shopName ?? "the shop");
+
+type Account = NonNullable<Awaited<ReturnType<typeof accountForEmail>>>;
+
+/**
+ * Whether this account may not use this invite at all (design check L4, by invite kind): a staff invite never for an
+ * admin; an admin `join` invite not for an active admin (a removed admin re-joins); a re-enrolment invite only for its
+ * target, who must be an active admin.
+ */
+function unusableFor(held: HeldInvite, account: Account | null): boolean {
+  if (held.source === "staff") return account?.isAdmin === true;
+  if (held.preview.kind === "reenrol") {
+    return !account || account.userId !== held.preview.targetUserId || !account.isActiveAdmin;
+  }
+  return account?.isActiveAdmin === true;
+}
 
 const sameUser = (session: AuthSession | null, userId: string): boolean =>
   session?.user.id === userId;
@@ -108,11 +152,11 @@ export async function readInvitePage(input: {
 }): Promise<InvitePageState> {
   await limitIp(input.ip);
   if (!input.token || !isInviteTokenShaped(input.token)) return { kind: "closed" };
-  const preview = await previewInvite(SCOPE, inviteTokenHash(input.token));
-  if (preview.status !== "open" || !preview.email) return { kind: "closed" };
-  const view = viewOf(preview);
-  const account = await accountForEmail(SCOPE, preview.email);
-  if (account?.isAdmin) return { kind: "closed" };
+  const held = await lookupInvite(SCOPE, inviteTokenHash(input.token));
+  if (!held || held.preview.status !== "open" || !held.preview.email) return { kind: "closed" };
+  const view = viewOf(held);
+  const account = await accountForEmail(SCOPE, held.preview.email);
+  if (unusableFor(held, account)) return { kind: "closed" };
   const { session } = input;
   if (session && (!account || !sameUser(session, account.userId))) {
     return { kind: "other-account", signedInAs: session.user.email, ...view };
@@ -139,6 +183,7 @@ function checkPassword(password: string): void {
 /**
  * Creates the account (or gives the signed-in customer a password). The browser then signs in with it: a
  * password-only session, which may do nothing but enrol the authenticator under this invite (mfa.ts + C-07 gate).
+ * A re-enrolment invite never gives a password (its admin already has one).
  */
 export async function startInviteAccount(input: {
   token: string;
@@ -149,11 +194,15 @@ export async function startInviteAccount(input: {
   now?: number;
 }): Promise<{ next: "sign-in"; email: string }> {
   await limitIp(input.ip);
-  const { hash, preview } = await openInvite(input.token);
-  const email = preview.email ?? "";
+  const held = await openInvite(input.token);
+  const { email } = held;
   checkPassword(input.password);
   const account = await accountForEmail(SCOPE, email);
-  if (account?.isAdmin || account?.hasPassword) {
+  if (
+    unusableFor(held, account) ||
+    account?.hasPassword ||
+    (held.source === "admin" && held.preview.kind === "reenrol")
+  ) {
     throw new AppError("FORBIDDEN", INVITE_MESSAGES.wrongAccount);
   }
   if (account) {
@@ -175,15 +224,17 @@ export async function startInviteAccount(input: {
   }
   const passwordHash = await hashPassword(input.password);
   const name = input.name.trim();
+  const team = held.source === "admin" ? "admin" : "shop";
   try {
     if (account) {
       await addInvitePassword(SCOPE, {
         userId: account.userId,
         name,
         passwordHash,
-        tokenHash: hash,
-        inviteId: preview.inviteId ?? "",
+        tokenHash: held.hash,
+        inviteId: held.preview.inviteId ?? "",
         ip: input.ip,
+        team,
       });
     } else {
       await createInviteAccount(SCOPE, {
@@ -191,9 +242,10 @@ export async function startInviteAccount(input: {
         email,
         name,
         passwordHash,
-        tokenHash: hash,
-        inviteId: preview.inviteId ?? "",
+        tokenHash: held.hash,
+        inviteId: held.preview.inviteId ?? "",
         ip: input.ip,
+        team,
       });
     }
   } catch (err) {
@@ -203,7 +255,7 @@ export async function startInviteAccount(input: {
     );
     throw new AppError("CONFLICT", INVITE_MESSAGES.closed);
   }
-  if (account) void notifyPasswordAdded(email, preview.shopName ?? "the shop");
+  if (account) void notifyPasswordAdded(email, teamName(held));
   // The browser signs in next with the password it just sent (the HTTP endpoint, with its lockout and limits),
   // then enrols its authenticator under this invite.
   return { next: "sign-in", email };
@@ -220,30 +272,53 @@ async function notifyPasswordAdded(email: string, shopName: string): Promise<voi
   }
 }
 
-export const ACCEPT_MESSAGES: Partial<Record<AcceptStatus, string>> = {
+export const ACCEPT_MESSAGES: Partial<Record<AcceptStatus | AdminAcceptStatus, string>> = {
   wrong_account: INVITE_MESSAGES.wrongAccount,
   needs_sign_in: INVITE_MESSAGES.needsSignIn,
   no_totp: INVITE_MESSAGES.noTotp,
 };
 
+export type AcceptResult =
+  | { team: "shop"; status: "accepted" | "already_member"; shopId: string }
+  | { team: "admin"; status: "accepted" | "already_member"; kind: AdminInviteKind };
+
+function refusal(status: string): never {
+  const message =
+    status === "ip_not_allowed"
+      ? INVITE_MESSAGES.ipNotAllowed
+      : (ACCEPT_MESSAGES[status as AcceptStatus] ?? INVITE_MESSAGES.closed);
+  if (status === "needs_sign_in") throw new AppError("REAUTH_REQUIRED", message);
+  if (status === "no_totp") throw new AppError("MFA_REQUIRED", message);
+  if (status === "wrong_account" || status === "ip_not_allowed") {
+    throw new AppError("FORBIDDEN", message);
+  }
+  throw new AppError("NOT_FOUND", message);
+}
+
 /**
- * Joins the shop. The definer re-checks everything under the invite's lock; the audit row is written in the same
- * transaction (design check MEDIUM 7). On success every session of the account has ended (0006).
+ * Joins the team the invite is for. The definer re-checks everything under the invite's lock; the audit row is
+ * written in the same transaction (design check MEDIUM 7). On a shop or admin `join` every session of the account
+ * has ended (0006). An admin invite is accepted only from inside the admin IP allowlist when one is set (C-24, design
+ * check L4; `headers` are the request's, null outside one), and every refusal of one is audited (L6).
  */
-export async function acceptStaffInvite(input: {
+export async function acceptInvite(input: {
   token: string;
   session: AuthSession | null;
   ip: string;
-}): Promise<{ status: "accepted" | "already_member"; shopId: string }> {
+  headers?: Headers | null;
+}): Promise<AcceptResult> {
   await limitIp(input.ip);
   if (!input.session) throw new AppError("UNAUTHENTICATED", INVITE_MESSAGES.needsSignIn);
   if (!isInviteTokenShaped(input.token)) throw new AppError("NOT_FOUND", INVITE_MESSAGES.closed);
   const session = input.session;
+  const hash = inviteTokenHash(input.token);
+  const held = await lookupInvite(SCOPE, hash);
+  if (held?.source === "admin") return acceptAdmin(held, session, input);
   const result = await transaction(SCOPE, async (tx) => {
     const r = await acceptInviteRow(
       SCOPE,
       {
-        tokenHash: inviteTokenHash(input.token),
+        tokenHash: hash,
         userId: session.user.id,
         sessionId: session.session.id,
         mfa: session.session.mfaVerified === true,
@@ -269,11 +344,66 @@ export async function acceptStaffInvite(input: {
     return r;
   });
   if ((result.status === "accepted" || result.status === "already_member") && result.shopId) {
-    return { status: result.status, shopId: result.shopId };
+    return { team: "shop", status: result.status, shopId: result.shopId };
   }
-  const message = ACCEPT_MESSAGES[result.status] ?? INVITE_MESSAGES.closed;
-  if (result.status === "needs_sign_in") throw new AppError("REAUTH_REQUIRED", message);
-  if (result.status === "no_totp") throw new AppError("MFA_REQUIRED", message);
-  if (result.status === "wrong_account") throw new AppError("FORBIDDEN", message);
-  throw new AppError("NOT_FOUND", message);
+  return refusal(result.status);
+}
+
+/** P2-04's name for the accept; staff and admin invites share it (P2-15). */
+export const acceptStaffInvite = acceptInvite;
+
+async function acceptAdmin(
+  held: Extract<HeldInvite, { source: "admin" }>,
+  session: AuthSession,
+  input: { ip: string; headers?: Headers | null },
+): Promise<AcceptResult> {
+  const refused = (tx: Transaction, status: string): Promise<void> =>
+    recordAudit(tx, {
+      actorId: session.user.id,
+      actorRole: "invitee",
+      action: "admin.invite_accept_refused",
+      entity: "admin_invite",
+      entityId: held.preview.inviteId,
+      meta: { status, kind: held.preview.kind },
+      ip: input.ip,
+    });
+  if (offList(input.headers ?? null)) {
+    await transaction(SCOPE, (tx) => refused(tx, "ip_not_allowed"));
+    return refusal("ip_not_allowed");
+  }
+  const result = await transaction(SCOPE, async (tx) => {
+    const r = await acceptAdminInviteRow(
+      SCOPE,
+      {
+        tokenHash: held.hash,
+        userId: session.user.id,
+        sessionId: session.session.id,
+        mfa: session.session.mfaVerified === true,
+      },
+      tx,
+    );
+    if (r.status === "accepted") {
+      await recordAudit(tx, {
+        actorId: session.user.id,
+        actorRole: "invitee",
+        action: "admin.invite_accepted",
+        entity: "admin_invite",
+        entityId: r.inviteId,
+        meta: {
+          role: r.role,
+          kind: r.kind,
+          reactivated: r.reactivated,
+          viaEnrolment: session.session.mfaVerified !== true,
+        },
+        ip: input.ip,
+      });
+    } else if (r.status !== "already_member") {
+      await refused(tx, r.status);
+    }
+    return r;
+  });
+  if (result.status === "accepted" || result.status === "already_member") {
+    return { team: "admin", status: result.status, kind: result.kind ?? "join" };
+  }
+  return refusal(result.status);
 }

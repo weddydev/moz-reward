@@ -10,12 +10,23 @@ import {
   index,
   integer,
   jsonb,
+  pgEnum,
   pgTable,
   smallint,
   text,
   uniqueIndex,
+  uuid,
 } from "drizzle-orm/pg-core";
 import { id, timestamps, tz } from "./_columns";
+
+/**
+ * A dead letter's state (P2-15 step D, plan §4): `failed` (the worker wrote it), `retrying` (an admin owner asked for a
+ * retry; the worker re-runs the BullMQ job), `succeeded` (the retried job completed), `discarded` (an admin owner
+ * closed it). Only `failed` rows can be retried or discarded (`failed_job_request`, migration 0088).
+ */
+export const FAILED_JOB_STATUSES = ["failed", "retrying", "succeeded", "discarded"] as const;
+export type FailedJobStatus = (typeof FAILED_JOB_STATUSES)[number];
+export const failedJobStatus = pgEnum("failed_job_status", FAILED_JOB_STATUSES);
 
 export const failedJobs = pgTable(
   "failed_jobs",
@@ -29,8 +40,17 @@ export const failedJobs = pgTable(
     error: text().notNull(),
     attempts: integer().notNull(),
     failedAt: tz().notNull().defaultNow(),
-    /** Set when an admin retries or dismisses the job. */
+    /** Set when a retried job succeeds or an admin owner discards it. */
     resolvedAt: tz(),
+    status: failedJobStatus().notNull().default("failed"),
+    /** Retries an admin owner asked for; kept when the job fails again (the worker's replay guard, M6). */
+    retryCount: integer().notNull().default(0),
+    /** When the current retry was asked for (rows `retrying` over 6 h go back to `failed`). */
+    retryingSince: tz(),
+    /** The admin owner who last retried or discarded it (no foreign key: the row outlives team changes). */
+    resolvedBy: uuid(),
+    /** Why a retry ended without running ("Job data expired; discard it", "Retry didn't report back"). */
+    resolutionNote: text(),
     ...timestamps(),
   },
   (t) => [

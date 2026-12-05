@@ -456,6 +456,8 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
  * is in neither list.
  */
 export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
+  admin_invites:
+    "admin team invites by email (P2-15); an admin account is refused a customer export, and an accepted invite is an admin_members row",
   admin_members: "admin accounts are refused a customer export (they are staff of Moz Rewards)",
   admin_tasks: "internal work items about shops (NFC tags), not about a customer",
   admin_view_sessions: "admin support sessions viewing a shop; no customer data",

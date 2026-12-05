@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import type { AuditAction } from "@/lib/audit-catalog";
 import { newId } from "@/lib/id";
 import { mintShopScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -46,7 +47,7 @@ describe("[P0-05] audit() writer", () => {
     const id = newId();
     await audit(db(), {
       actor: mintShopScope({ userId: user.id, shopId: shop.id, role: "owner" }),
-      action: "test.points_approved",
+      action: "test.points_approved" as AuditAction,
       entity: "point_request",
       entityId: id,
       meta: {
@@ -62,7 +63,7 @@ describe("[P0-05] audit() writer", () => {
     expect(row).toMatchObject({
       actorId: user.id,
       actorRole: "shop:owner",
-      action: "test.points_approved",
+      action: "test.points_approved" as AuditAction,
       entity: "point_request",
       meta: {
         amountPence: 450,
@@ -81,7 +82,7 @@ describe("[P0-05] audit() writer", () => {
     const id = newId();
     await audit(db(), {
       actor: systemScope("test: audit"),
-      action: "test.system",
+      action: "test.system" as AuditAction,
       entity: "test",
       entityId: id,
     });

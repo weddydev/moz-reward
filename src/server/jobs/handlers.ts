@@ -6,6 +6,7 @@ import { sendLoyaltyChangeNotices } from "@/server/notifications/loyalty-notice"
 import { deliverAlertEmail } from "@/server/ops/alerts";
 import { type SweepName, SWEEPS, sweepHeartbeat } from "@/server/ops/sweeps";
 import { deliverRealtime } from "@/server/realtime/publish";
+import { returnStuckRetries } from "@/server/repos/failed-jobs";
 import { recordHeartbeat, touchHeartbeat } from "@/server/repos/jobs";
 import { ensureNotificationPartitions } from "@/server/repos/notifications";
 import { ensureAuditPartitions } from "@/server/repos/partitions";
@@ -26,12 +27,14 @@ import {
   sendRecoveryConfirmMail,
   sendRecoveryNoticeMail,
 } from "./account-recovery-job";
+import { sendAdminInviteMail, sendAdminOwnerAlert, sendAdminTeamNotice } from "./admin-team-mail";
 import { switchOffAiHelp } from "./ai-cap-job";
 import { sendApplicationReceived } from "./application-received";
 import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
 import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
 import { runDsarExportJob, sendDsarReadyMail, sweepDsarExports } from "./dsar-export-job";
 import { runCustomerEraseJob, sendDeletionConfirmedMail } from "./erasure-job";
+import { runFailedJobAction } from "./failed-job-action";
 import { alertLowRating } from "./feedback-alert-job";
 import { checkAwardDevice } from "./fraud-award-check";
 import { deliverNotificationEmail } from "./notification-email";
@@ -122,6 +125,16 @@ export const HANDLERS: Handlers = {
       return sendQueuedInvite(scope, inviteId);
     },
     "application-received": ({ applicationId }) => sendApplicationReceived(applicationId),
+    // P2-15: the admin invite / re-enrolment link (fresh token at send) as the owner who queued it; notices by id.
+    "admin-invite": async ({ inviteId }, _job, { scope }) => {
+      await sendAdminInviteMail(scope, inviteId);
+    },
+    "admin-team-notice": async (payload) => {
+      await sendAdminTeamNotice(payload);
+    },
+    "admin-owner-alert": async (payload) => {
+      await sendAdminOwnerAlert(payload);
+    },
     // P2-09: the activation mail (fresh invite token) and the rejection mail run as the deciding admin.
     "shop-activated": ({ inviteId }, _job, { scope }) => sendShopActivated(scope, inviteId),
     "application-rejected": ({ applicationId }, _job, { scope }) =>
@@ -200,6 +213,14 @@ export const HANDLERS: Handlers = {
         throw new Error("plan-state-shop: not an admin owner's or finance's renewal");
       await runPlanStates(JOBS_SCOPE, new Date(), { shopId });
     },
+    "failed-job-action": (payload, _job, { scope }) => {
+      // Only an admin owner may retry or discard (the service checked it; this re-checks the queued scope).
+      if (scope.kind !== "admin" || scope.role !== "owner")
+        throw new Error("failed-job-action: not an admin owner's request");
+      return runFailedJobAction(JOBS_SCOPE, payload);
+    },
+    "failed-jobs-stuck": () =>
+      timedSweep("failed-jobs-stuck", () => returnStuckRetries(JOBS_SCOPE)),
     "integrity-check-requested": async (_payload, _job, { scope }) => {
       // Only an admin owner may start a run (the action checked it; this re-checks the queued scope).
       if (scope.kind !== "admin" || scope.role !== "owner")

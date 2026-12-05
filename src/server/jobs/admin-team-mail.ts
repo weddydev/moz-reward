@@ -1,0 +1,119 @@
+import "server-only";
+import type { AdminTeamRole } from "@/lib/admin-team";
+import { inviteUrl } from "@/lib/staff-invite";
+import { systemScope, type TenantScope } from "@/server/authz/scope";
+import { sendTemplateFromJob } from "@/server/emails/send";
+import { env } from "@/server/env";
+import { AppError } from "@/server/errors";
+import { log } from "@/server/log";
+import { transaction } from "@/server/repos/_base";
+import {
+  readAdminInvite,
+  readOtherOwnerEmails,
+  rotateAdminInviteToken,
+} from "@/server/repos/admin-team";
+import { readUserFirstName, userEmailById } from "@/server/repos/users";
+import { newInviteToken } from "@/server/security/invite-token";
+import { audit } from "@/server/services/audit";
+
+/*
+ * The admin team's mail jobs (P2-15; plan §2, design check MEDIUM 9). Kept apart from services/admin-team.ts on
+ * purpose: the worker imports this, and admin-team.ts reaches the identity layer (step-up), a native module the
+ * worker bundle must not load (worker-process test). Every payload holds ids only; addresses are read at send time
+ * and an invite's link token is minted here, when it is mailed (never in the outbox or Redis).
+ */
+
+const READ = systemScope("job email:admin-team: read the recipient's address at send time");
+
+/**
+ * Job `email:admin-invite`: the invite (`join`) or the re-enrolment link after a second-factor reset (`reenrol`).
+ * Runs as the owner who queued it (RLS: an active admin owner). Still open → a fresh token (the one stored when it
+ * was queued was never mailed; the old link dies), audited, then the mail. Closed, or the producer no longer an
+ * owner → nothing to send.
+ */
+// admin-scope: the one admin team invite this job was queued for, read and re-sent (audited) as the queuing owner
+export async function sendAdminInviteMail(
+  scope: TenantScope,
+  inviteId: string,
+  /** The inviter's first name (the worker reads it on its system pool; E2E's test hook, which has none, injects). */
+  deps: { inviterName?: (userId: string) => Promise<string> } = {},
+): Promise<"sent" | "skipped"> {
+  if (scope.kind !== "admin" || scope.role !== "owner") {
+    log().warn(
+      { inviteId, scope: scope.kind },
+      "admin invite mail skipped: producer is not an admin owner",
+    );
+    return "skipped";
+  }
+  const existing = await transaction(scope, (tx) => readAdminInvite(scope, inviteId, tx));
+  if (!existing || existing.acceptedAt || existing.revokedAt) {
+    log().info({ inviteId }, "admin invite mail skipped: no longer open");
+    return "skipped";
+  }
+  const template = existing.kind === "reenrol" ? "admin-second-factor-reset" : "admin-invite";
+  await sendTemplateFromJob(template, existing.email, async () => {
+    const { token, hash } = newInviteToken();
+    const row = await transaction(scope, async (tx) => {
+      const rotated = await rotateAdminInviteToken(scope, inviteId, hash, tx);
+      if (rotated) {
+        await audit(tx, {
+          actor: scope,
+          action: "admin.invite_sent",
+          entity: "admin_invite",
+          entityId: rotated.id,
+          meta: { kind: rotated.kind, sendCount: rotated.sendCount },
+        });
+      }
+      return rotated;
+    });
+    if (!row) throw new AppError("NOT_FOUND"); // closed in between: the retry finds it closed and stops
+    const url = inviteUrl(env().APP_URL, token);
+    if (template === "admin-second-factor-reset") return { url };
+    const inviter = await (deps.inviterName ?? userName)(scope.userId);
+    return { url, role: row.role, inviterName: inviter };
+  });
+  return "sent";
+}
+
+/** The inviter's first name for the invite mail ("Sam invited you…"); "An admin owner" without one. */
+async function userName(userId: string): Promise<string> {
+  const first = await readUserFirstName(READ, userId);
+  return first ?? "An admin owner";
+}
+
+export type AdminTeamNotice =
+  | { userId: string; notice: "role-changed"; role: AdminTeamRole }
+  | {
+      userId: string;
+      notice: "removed";
+    };
+
+/** Job `email:admin-team-notice`: tells the admin a role change or removal is about (MEDIUM 9). */
+export async function sendAdminTeamNotice(payload: AdminTeamNotice): Promise<"sent" | "skipped"> {
+  const email = await userEmailById(READ, payload.userId);
+  if (!email) {
+    log().info({ userId: payload.userId }, "admin team notice skipped: account gone");
+    return "skipped";
+  }
+  if (payload.notice === "role-changed") {
+    await sendTemplateFromJob("admin-role-changed", email, { role: payload.role });
+  } else {
+    await sendTemplateFromJob("admin-removed", email, {});
+  }
+  return "sent";
+}
+
+/**
+ * Job `email:admin-owner-alert`: an owner was invited, or a second factor was reset; every other active owner is
+ * told (MEDIUM 9). One mail per owner; a retry after a partial send may repeat a notice (harmless, never lost).
+ */
+export async function sendAdminOwnerAlert(payload: {
+  event: "owner_invited" | "second_factor_reset";
+  exceptUserId: string;
+}): Promise<number> {
+  const owners = await readOtherOwnerEmails(READ, payload.exceptUserId);
+  for (const email of owners) {
+    await sendTemplateFromJob("admin-owner-alert", email, { event: payload.event });
+  }
+  return owners.length;
+}

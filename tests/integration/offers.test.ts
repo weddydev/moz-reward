@@ -366,6 +366,12 @@ describe("[P3-04] shop offer validity (server-side, injected clock)", () => {
     const r = await row(d.offerId);
     expect(r.startsAt?.toISOString()).toBe(T.toISOString());
     expect(await messageOf(() => pub(T))).toBe(OFFER_MESSAGES.alreadyLive);
+    // P2-15 audit checklist: one "offer.publish" row by the publishing owner.
+    const published = await db()
+      .select({ actorId: auditLogs.actorId })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "offer.publish"), eq(auditLogs.entityId, d.offerId)));
+    expect(published).toEqual([{ actorId: t.owner.userId }]);
   });
 
   it("[P3-04] a banner must be this shop's ready offer banner, attached on first use", async () => {

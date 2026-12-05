@@ -1,0 +1,316 @@
+/**
+ * The audit catalogue (P2-15, plan docs/phases/P2-15-plan.md §3; SECURITY §12): every action the code writes to
+ * `audit_logs`, with its label for the Audit log page, the entity it names, its category, whether SECURITY §12 lists
+ * it (`sensitive`: the checklist test `tests/integration/audit-checklist.test.ts` proves each one writes its row) and
+ * which meta keys hold typed text (`freeText`: masked by the viewer, replaced by a placeholder in the CSV export,
+ * design check MEDIUM 2).
+ *
+ * `AuditAction` (the keys) is the type of every audit writer's `action`, and the static test
+ * (`audit-catalog.test.ts`) fails when an audit entry in `src/` passes an action that isn't a literal (design check
+ * LOW 5) or a catalogue entry has no use, so the Audit log's action filter always lists exactly what can be found.
+ */
+
+export const AUDIT_CATEGORIES = {
+  "sign-in": "Sign-ins",
+  "role-change": "Role changes",
+  approval: "Approvals and rejections",
+  reversal: "Reversals",
+  redemption: "Redemptions",
+  offer: "Offers",
+  billing: "Plans and payments",
+  "data-export": "Data exports",
+  "view-as": "View as shop",
+  "admin-read": "Admin reads",
+  system: "System sweeps and jobs",
+  "admin-team": "Admin team",
+  account: "Customer accounts",
+  "shop-team": "Shop teams",
+  shop: "Shops and settings",
+  membership: "Memberships",
+  tags: "Tags and kits",
+  security: "Security and flags",
+} as const;
+export type AuditCategory = keyof typeof AUDIT_CATEGORIES;
+
+export type AuditCatalogEntry = {
+  label: string;
+  /** The entity the row names; null when it varies by call (admin reads, view-as pages, key rotation). */
+  entity: string | null;
+  category: AuditCategory;
+  /** Listed in SECURITY §12: the checklist test proves the row is written. */
+  sensitive: boolean;
+  /** Meta keys that hold text a person typed (masked at read, placeholder in the export). */
+  freeText: readonly string[];
+};
+
+const entry = (
+  label: string,
+  entity: string | null,
+  category: AuditCategory,
+  opts: { sensitive?: boolean; freeText?: readonly string[] } = {},
+): AuditCatalogEntry => ({
+  label,
+  entity,
+  category,
+  sensitive: opts.sensitive ?? false,
+  freeText: opts.freeText ?? [],
+});
+const S = { sensitive: true } as const;
+
+export const AUDIT_CATALOG = {
+  // Sign-ins (SECURITY §12: staff and admin, success and failure)
+  "auth.sign_in": entry("Signed in", "session", "sign-in", S),
+  "auth.sign_in_failed": entry("Sign-in failed", "user", "sign-in", S),
+  "auth.lockout": entry("Account locked after failed sign-ins", "user", "sign-in", S),
+
+  // Admin team (P2-15)
+  "admin.invite": entry("Admin invited", "admin_invite", "admin-team", S),
+  "admin.invite_sent": entry("Admin invite emailed", "admin_invite", "admin-team"),
+  "admin.invite_resent": entry("Admin invite re-sent", "admin_invite", "admin-team"),
+  "admin.invite_revoked": entry("Admin invite revoked", "admin_invite", "admin-team"),
+  "admin.invite_enrolled": entry(
+    "Authenticator set up under an admin invite",
+    "admin_invite",
+    "admin-team",
+  ),
+  "admin.invite_accepted": entry("Admin invite accepted", "admin_invite", "admin-team"),
+  "admin.invite_accept_refused": entry("Admin invite accept refused", "admin_invite", "admin-team"),
+  "admin.invite_credential_swept": entry(
+    "Unused admin invite password removed",
+    "user",
+    "admin-team",
+  ),
+  "admin.role_changed": entry("Admin role changed", "admin_member", "role-change", S),
+  "admin.removed": entry("Admin removed", "admin_member", "admin-team", S),
+  "admin.second_factor_reset": entry(
+    "Admin two-step verification reset",
+    "admin_member",
+    "admin-team",
+    S,
+  ),
+  "recovery.cancelled": entry("Account recovery cancelled (opener removed)", "user", "admin-team"),
+  "admin.read": entry("Admin read", null, "admin-read", S),
+  "audit.export": entry("Audit log exported", "audit_logs", "data-export", S),
+
+  // Applications, plans and billing
+  "application.activate": entry(
+    "Application approved and shop activated",
+    "application",
+    "approval",
+    S,
+  ),
+  "application.reject": entry("Application rejected", "application", "approval", S),
+  "application.note": entry("Application note added", "application", "shop"),
+  "plan.transition": entry("Plan state changed", "shop", "billing", S),
+  "plan.renew": entry("Plan renewed", "plan", "billing", S),
+  "payment.record": entry("Payment recorded", "payment", "billing", S),
+  "invoice.issue": entry("Invoice issued", "invoice", "billing", S),
+  "invoice.download": entry("Invoice downloaded", "invoice", "billing"),
+  "invoice.download_not_ready": entry("Invoice download asked before ready", "invoice", "billing"),
+  "invoice_settings.save": entry("Invoice settings saved", "invoice_settings", "billing"),
+  "credit_note.issue": entry("Credit note issued", "credit_note", "billing", S),
+  "credit_note.download": entry("Credit note downloaded", "credit_note", "billing"),
+  "credit_note.download_not_ready": entry(
+    "Credit note download asked before ready",
+    "credit_note",
+    "billing",
+  ),
+
+  // Shops (admin) and shop settings
+  "shop.suspend": entry("Shop suspended", "shop", "shop", { freeText: ["reason"] }),
+  "shop.restore": entry("Shop restored", "shop", "shop", { freeText: ["reason"] }),
+  "shop.close": entry("Shop closed", "shop", "shop", { freeText: ["reason"] }),
+  "shop.archive": entry("Shop archived", "shop", "shop"),
+  "shop.owner_invite_sent": entry("Shop owner invite emailed", "staff_invite", "shop-team"),
+  "shop.owner_invite_resend": entry("Shop owner invite re-sent", "staff_invite", "shop-team"),
+  "shop.settings.profile": entry("Shop profile saved", "shops", "shop"),
+  "shop.settings.location": entry("Shop location saved", "shops", "shop"),
+  "shop.settings.business": entry("Shop business details saved", "shops", "shop"),
+  "shop.settings.quick-picks": entry("Quick picks saved", "shops", "shop"),
+  "shop.settings.hours": entry("Opening hours saved", "shop_hours", "shop"),
+  "shop.settings.closures": entry("Closures saved", "shop_closures", "shop"),
+  "shop.settings.notifications": entry("Shop notifications saved", "shops", "shop"),
+  "shop.settings.gallery-order": entry("Gallery reordered", "shop_gallery", "shop"),
+  "shop.settings.gallery-remove": entry("Gallery photo removed", "shop_gallery", "shop"),
+  "shop.settings.logo-remove": entry("Logo removed", "shops", "shop"),
+  "shop.settings.cover-remove": entry("Cover photo removed", "shops", "shop"),
+  "loyalty_programme.save": entry("Loyalty programme saved", "shop", "shop"),
+
+  // Shop teams
+  "staff.invite": entry("Staff invited", "staff_invite", "shop-team"),
+  "staff.invite_resent": entry("Staff invite re-sent", "staff_invite", "shop-team"),
+  "staff.invite_sent_later": entry("Staff invite emailed", "staff_invite", "shop-team"),
+  "staff.invite_revoked": entry("Staff invite revoked", "staff_invite", "shop-team"),
+  "staff.invite_accepted": entry("Staff invite accepted", "staff_invite", "shop-team"),
+  "staff.invite_password_set": entry("Password set under a staff invite", "user", "shop-team"),
+  "staff.invite_credential_removed": entry(
+    "Unused staff invite password removed",
+    "user",
+    "shop-team",
+  ),
+  "staff.role_changed": entry("Staff role changed", "shop_staff", "role-change", S),
+  "staff.ownership_transferred": entry(
+    "Shop ownership transferred",
+    "shop_staff",
+    "role-change",
+    S,
+  ),
+  "staff.updated": entry("Staff permissions changed", "shop_staff", "shop-team"),
+  "staff.deactivated": entry("Staff removed", "shop_staff", "shop-team"),
+
+  // Requests, approvals, reversals, redemptions
+  "point_request.approve": entry("Points request approved", "point_request", "approval", S),
+  "point_request.reject": entry("Points request rejected", "point_request", "approval", S),
+  "point_request.route_to_owner": entry(
+    "Points request sent to the owner",
+    "point_request",
+    "approval",
+  ),
+  "ledger.reverse": entry("Award reversed", "receipt", "reversal", S),
+  "redemption.code_created": entry("Reward code created", "reward", "redemption"),
+  "redemption.confirmed": entry("Reward redeemed", "reward", "redemption", S),
+  "redemption.budget_exhausted": entry("Wrong-code budget used up", "shop", "redemption"),
+  "fraud_flag.raise": entry("Fraud flag raised", "receipt", "security"),
+
+  // Offers
+  "offer.create": entry("Offer created", "offer", "offer"),
+  "offer.update": entry("Offer updated", "offer", "offer"),
+  "offer.publish": entry("Offer published", "offer", "offer", S),
+  "offer.end_early": entry("Offer ended early", "offer", "offer"),
+  "offer.delete_draft": entry("Offer draft deleted", "offer", "offer"),
+  "offer.removed": entry("Offer removed", "offer", "offer"),
+  "offer.private_sent": entry("Private offer sent", "offer", "offer"),
+  "offer.claimed": entry("Offer claimed", "offer", "offer"),
+  "offer.claim_code_created": entry("Offer claim code created", "offer", "offer"),
+  "offer.claim_confirmed": entry("Offer claim confirmed", "offer", "offer"),
+
+  // Memberships
+  "membership.join": entry("Joined a shop", "membership", "membership"),
+  "membership.leave": entry("Left a shop", "shop", "membership"),
+  "membership.mute": entry("Shop notifications muted", "shop", "membership"),
+  "membership.unmute": entry("Shop notifications unmuted", "shop", "membership"),
+  "feedback.replied": entry("Feedback replied to", "feedback", "membership"),
+
+  // Customers (shop side) and customer accounts (admin)
+  "customer.export_requested": entry(
+    "Customer list export requested",
+    "customer_export",
+    "data-export",
+    S,
+  ),
+  "customer.export_ready": entry("Customer list export ready", "customer_export", "data-export"),
+  "customer.export_failed": entry("Customer list export failed", "customer_export", "data-export"),
+  "customer.export_downloaded": entry(
+    "Customer list downloaded",
+    "customer_export",
+    "data-export",
+    S,
+  ),
+  "customer.phone_search": entry("Customers searched by phone", "shop", "account"),
+  "customer.note_saved": entry("Customer note saved", "membership", "account"),
+  "customer.note_removed": entry("Customer note removed", "membership", "account"),
+  "customer.search": entry("Customer search (admin)", "user", "account"),
+  "customer.search_refused": entry("Customer search refused", "user", "account"),
+  "customer.block": entry("Customer account blocked", "user", "account", S),
+  "customer.unblock": entry("Customer account unblocked", "user", "account"),
+  "customer.recovery_open": entry("Account recovery opened", "user", "account"),
+  "customer.recovery_refused": entry("Account recovery refused", "user", "account"),
+  "customer.recovery_email_confirmed": entry(
+    "Recovery email confirmed",
+    "account_recovery",
+    "account",
+  ),
+  "customer.recovery_approve": entry("Account recovery approved", "user", "account"),
+  "customer.recovery_approve_refused": entry(
+    "Account recovery approval refused",
+    "user",
+    "account",
+  ),
+  "customer.recovery_cancel": entry("Account recovery cancelled", "user", "account"),
+  "customer.recovery_complete": entry("Account recovery completed", "user", "account"),
+  "customer.recovery_failed": entry("Account recovery failed", "user", "account"),
+  "customer.erase_requested": entry("Erasure requested", "user", "account"),
+  "customer.erase_refused": entry("Erasure refused", "user", "account"),
+  "customer.erase": entry("Customer account erased", "user", "account", S),
+  "data_request.opened": entry("Data request opened", "data_request", "data-export"),
+  "data_request.ready": entry("Data export ready", "data_request", "data-export"),
+  "data_request.failed": entry("Data export failed", "data_request", "data-export"),
+  "data_request.cancelled": entry("Data request cancelled", "data_request", "data-export"),
+  "data_request.downloaded": entry("Data export downloaded", "data_request", "data-export", S),
+
+  // View as shop (SECURITY §12)
+  "view_as.start": entry("View as shop started", "shop", "view-as", S),
+  "view_as.page": entry("Page viewed as shop", null, "view-as", S),
+  "view_as.end": entry("View as shop ended", "shop", "view-as", S),
+
+  // Tags and kits
+  "nfc_tag_batch.created": entry("Tag batch created", "nfc_tag_batch", "tags"),
+  "nfc_tag_batch.tags_written": entry("Tag batch written", "nfc_tag_batch", "tags"),
+  "nfc_tag_batch.sheet_downloaded": entry("Tag sheet downloaded", "nfc_tag_batch", "tags"),
+  "nfc_tag_batch.sheet_not_ready": entry("Tag sheet asked before ready", "nfc_tag_batch", "tags"),
+  "nfc_tag_batch.marked_shipped": entry("Tag batch marked shipped", "nfc_tag_batch", "tags"),
+  "nfc_tag_batch.marked_active": entry("Tag batch marked active", "nfc_tag_batch", "tags"),
+  "nfc_tag.replacement_requested": entry("Tag replacement requested", "nfc_tag", "tags"),
+  "nfc_tag.replacement_sent": entry("Replacement tag sent", "nfc_tag", "tags"),
+  "nfc_tag.replaced": entry("Tag replaced", "nfc_tag", "tags"),
+  "nfc_tag.replacement_cancelled": entry("Tag replacement cancelled", "nfc_tag", "tags"),
+
+  // System and security
+  "system.sweep": entry("System sweep", "outbox", "system", S),
+  "system.replay": entry("Outbox replayed", "outbox", "system"),
+  "integrity.run_requested": entry("Reconciliation run requested", "integrity_issues", "system"),
+  "job.retry": entry("Failed job retried", "failed_job", "system"),
+  "job.discard": entry("Failed job discarded", "failed_job", "system"),
+  "job.retry_succeeded": entry("Retried job succeeded", "failed_job", "system"),
+  "job.retry_failed_again": entry("Retried job failed again", "failed_job", "system"),
+  "job.retry_unavailable": entry("Retry not possible (job data expired)", "failed_job", "system"),
+  "job.retry_stuck": entry("Retry didn't report back", "failed_job", "system"),
+  "keys.reencrypt": entry("Data re-encrypted under a new key", null, "security"),
+  "feature_flag.set": entry("Feature flag set", "feature_flag", "security"),
+  "ai_help.cap_set": entry("AI help daily cap set", "content_setting", "security"),
+  "content.award_cap_update": entry(
+    "Platform cap per award changed",
+    "content_setting",
+    "security",
+  ),
+} as const satisfies Record<string, AuditCatalogEntry>;
+
+export type AuditAction = keyof typeof AUDIT_CATALOG;
+
+export const AUDIT_ACTIONS = Object.keys(AUDIT_CATALOG) as AuditAction[];
+
+export const isAuditAction = (value: string): value is AuditAction =>
+  Object.prototype.hasOwnProperty.call(AUDIT_CATALOG, value);
+
+/** The catalogue entry, or a neutral one for a historical action no longer written. */
+export function auditEntry(action: string): AuditCatalogEntry {
+  return isAuditAction(action) ? AUDIT_CATALOG[action] : entry(action, null, "system");
+}
+
+/** Entities named by calls whose entity varies (`admin.read`, `view_as.page`, `keys.reencrypt`). */
+const VARYING_ENTITIES = [
+  "admin_member",
+  "application",
+  "credit_note",
+  "customers",
+  "data_request",
+  "invoice",
+  "nfc_tag",
+  "offer",
+  "overview",
+  "plan",
+  "shop",
+  "user",
+  "audit_logs",
+  "system",
+] as const;
+
+/** Every entity the Audit log's entity filter offers, sorted. */
+export const AUDIT_ENTITIES: readonly string[] = [
+  ...new Set([
+    ...Object.values(AUDIT_CATALOG as Record<string, AuditCatalogEntry>).flatMap((e) =>
+      e.entity ? [e.entity] : [],
+    ),
+    ...VARYING_ENTITIES,
+  ]),
+].sort();

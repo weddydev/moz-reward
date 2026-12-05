@@ -151,6 +151,28 @@ export function readSnapshot<T>(scope: SystemScope, fn: (q: Executor) => Promise
 }
 
 /**
+ * An admin export's consistent read (P2-15 audit CSV, design check LOW 5): one `REPEATABLE READ, READ ONLY`
+ * transaction under the admin scope's RLS settings, so a count and the rows streamed after it come from one snapshot
+ * (a row committed meanwhile is in neither) and the database refuses any write. The caller audits the export in its
+ * own transaction.
+ */
+export function adminSnapshot<T>(
+  scope: AdminScope,
+  fn: (tx: Transaction) => Promise<T>,
+): Promise<T> {
+  return insideTransaction.run(true, () =>
+    dbAs(roleFor(scope)).transaction(
+      async (tx) => {
+        await applySettings(tx, scope);
+        txScopes.set(tx, scope);
+        return fn(tx);
+      },
+      { isolationLevel: "repeatable read", accessMode: "read only" },
+    ),
+  );
+}
+
+/**
  * Cross-shop admin read (SECURITY §3): runs `fn` under the admin scope (RLS `app_is_admin()` checks an active
  * admin_members row) and writes one `admin.read` audit row in the same transaction, so a read that returns
  * data is always on record. Admin repositories read other shops' rows only through this.

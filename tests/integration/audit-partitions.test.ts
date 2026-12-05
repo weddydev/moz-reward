@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import type { AuditAction } from "@/lib/audit-catalog";
 import { newId } from "@/lib/id";
 import { systemScope } from "@/server/authz/scope";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
@@ -66,7 +67,7 @@ describe("[P2-13] audit_logs partitioned by month (step F2)", () => {
   });
 
   it("keeps rows written through the parent, by every writing role, readable through the parent", async () => {
-    const marker = `test.partition_${newId().slice(-8)}`;
+    const marker = `test.partition_${newId().slice(-8)}` as AuditAction;
     await auditAs(SCOPE, { action: marker, entity: "test", meta: { n: 1 } });
     const [row] = await db().execute<{ at: Date; part: string }>(sql`
       SELECT at, tableoid::regclass::text AS part FROM audit_logs WHERE action = ${marker}`);

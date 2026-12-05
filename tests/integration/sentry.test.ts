@@ -3,6 +3,7 @@ import { Writable } from "node:stream";
 import * as Sentry from "@sentry/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import type { AuditAction } from "@/lib/audit-catalog";
 import { defineAction } from "@/server/actionTemplate";
 import { logBetterAuth } from "@/server/auth/logger";
 import { requireAdminRole } from "@/server/authz";
@@ -101,7 +102,7 @@ describe("[P0-13] AC1: errors reach Sentry with the request id and no PII", () =
       name: "test.sentryExplodes",
       input: z.object({}).strict(),
       authorize: (_i, p) => requireAdminRole(["owner"], p),
-      audit: () => ({ action: "test.sentry", entity: "none" }),
+      audit: () => ({ action: "test.sentry" as AuditAction, entity: "none" }),
       handler: () => Promise.reject(new TypeError("cannot read x of undefined")),
     });
     const res = await runAsPrincipal(admin, () => explodes({}));

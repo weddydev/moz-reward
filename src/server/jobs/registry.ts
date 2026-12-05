@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { ADMIN_TEAM_ROLES } from "@/lib/admin-team";
 import { KIT_KINDS } from "@/lib/kit";
 import { REALTIME_EVENTS } from "@/lib/realtime/events";
 import { LOCKOUT_REASONS } from "@/server/emails/lockout-reasons";
@@ -107,6 +108,15 @@ const KIT_PDF = z.object({ kind: z.enum(KIT_KINDS) }).strict();
 /** P1-12: the same-device rule for one approved award (ids only; the parties are read under the approver's scope). */
 const AWARD_CHECK = z.object({ receiptId: z.uuid(), requestId: z.uuid() }).strict();
 
+/** P2-15 step D: one dead letter's retry or discard (ids and the request's retry count only). */
+const FAILED_JOB_ACTION = z
+  .object({
+    failedJobId: z.uuid(),
+    action: z.enum(["retry", "discard"]),
+    retryCount: z.number().int().min(0),
+  })
+  .strict();
+
 export const JOBS = {
   notifications: {
     /**
@@ -153,6 +163,35 @@ export const JOBS = {
      * it sends). Produced by the inviting owner's request, so it runs under that owner's scope.
      */
     "staff-invite": defineJob(z.object({ inviteId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P2-15: an admin invite (`join`) or the re-enrolment link after a second-factor reset (ids only; the job mints
+     * the token it mails). Produced by the inviting or resetting admin owner, so it runs under that owner's scope.
+     */
+    "admin-invite": defineJob(z.object({ inviteId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P2-15 (design check MEDIUM 9): "your admin role changed" / "you were removed" to that admin (the address is read
+     * at send). Produced by the changing owner.
+     */
+    "admin-team-notice": defineJob(
+      z.discriminatedUnion("notice", [
+        z
+          .object({
+            userId: z.uuid(),
+            notice: z.literal("role-changed"),
+            role: z.enum(ADMIN_TEAM_ROLES),
+          })
+          .strict(),
+        z.object({ userId: z.uuid(), notice: z.literal("removed") }).strict(),
+      ]),
+      { runAs: "tenant" },
+    ),
+    /** P2-15 (MEDIUM 9): every other active admin owner is told an owner was invited or a second factor was reset. */
+    "admin-owner-alert": defineJob(
+      z
+        .object({ event: z.enum(["owner_invited", "second_factor_reset"]), exceptUserId: z.uuid() })
+        .strict(),
+      { runAs: "tenant" },
+    ),
     /** P2-13: a ready DSAR export's mail (the request id only; the job mints the link token when it sends). */
     "data-export-ready": defineJob(z.object({ requestId: z.uuid() }).strict()),
     /**
@@ -304,6 +343,13 @@ export const JOBS = {
      * so a shop renewed in grace or restricted is stored as active at once, not the next morning.
      */
     "plan-state-shop": defineJob(z.object({ shopId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P2-15 step D: an admin owner's retry or discard of one dead letter (System page), queued with the row's change.
+     * The worker re-checks the owner's scope and acts only on the matching `retrying` / `discarded` row (replay-safe).
+     */
+    "failed-job-action": defineJob(FAILED_JOB_ACTION, { runAs: "tenant" }),
+    /** P2-15 step D: hourly, dead letters `retrying` for over 6 h go back to `failed` ("Retry didn't report back"). */
+    "failed-jobs-stuck": defineJob(z.object({}).strict()),
   },
   exports: {
     /** P2-03: an owner's customer list CSV (the export id only; shop and requester come from the row). */

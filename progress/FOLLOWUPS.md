@@ -238,3 +238,4 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P3-C close] P3-A close QA minor: Back with the review sheet open leaves the page instead of closing the sheet.
 - [P3-C close] P3-A close security LOW (3c6b54ad): nothing pins moz_rls's privileges on `users`. Add a test like `tests/integration/member-cards.test.ts:120`: exactly SELECT on id, blocked_at, erased_at; UPDATE on id only; no table-level privileges.
 - [P3-C close] P3-A close security LOW (3c6b54ad): `feedback-inbox.test.ts`: the reply-first race test doesn't run the real `replyToFeedback` (audit and notify); no 42501 cases for deactivated staff or view-as.
+- [P2-15 B2] LOW: after an admin re-enrolment the staff sign-in page says "You've joined the team" (`joined=1`, `inviteDonePath`); a re-enrolment-specific notice ("Two-step verification is set up again") would read better. Owner: P2-15 step F or the P2-C close.

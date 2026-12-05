@@ -315,6 +315,7 @@ describe("[P0-04] scheduler", () => {
       "account-recoveries",
       "customer-exports-sweep",
       "dsar-exports-sweep",
+      "failed-jobs-stuck",
       "heartbeat",
       "integrity-check",
       "offer-reminders",
@@ -334,6 +335,7 @@ describe("[P0-04] scheduler", () => {
       "account-recoveries": "7,22,37,52 * * * *", // P2-13: every 15 minutes
       "customer-exports-sweep": "41 * * * *", // P2-03: hourly
       "dsar-exports-sweep": "43 * * * *", // P2-13: hourly
+      "failed-jobs-stuck": "29 * * * *", // P2-15: hourly
       heartbeat: "* * * * *",
       "integrity-check": "0 4 * * *", // P1-17: daily
       "offer-reminders": "*/10 * * * *", // P3-06
@@ -361,6 +363,7 @@ describe("[P0-04] scheduler", () => {
       "account-recoveries",
       "customer-exports-sweep",
       "dsar-exports-sweep",
+      "failed-jobs-stuck",
       "heartbeat",
       "integrity-check",
       "offer-reminders",
@@ -384,6 +387,7 @@ describe("[P0-04] scheduler", () => {
       "account-recoveries",
       "customer-exports-sweep",
       "dsar-exports-sweep",
+      "failed-jobs-stuck",
       "heartbeat",
       "integrity-check",
       "offer-reminders",

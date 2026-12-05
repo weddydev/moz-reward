@@ -18,3 +18,16 @@ export const inviteUrl = (appUrl: string, token: string): string => {
 
 /** Days an invite stays open (resend starts the 7 days again). */
 export const INVITE_DAYS = 7;
+
+/**
+ * Where the invite page sends someone once the invite is accepted. Joining a shop or the admin team ends every
+ * session (a role change), so they sign in again with the password and the code. A finished admin re-enrolment
+ * changes no role, but its session came from the invite-bound enrolment and isn't MFA-verified, so the admin
+ * console would refuse it: it signs in again too, never straight to /admin (P2-15).
+ */
+export function inviteDonePath(
+  accepted: { team: "shop" } | { team: "admin"; kind: "join" | "reenrol" },
+): string {
+  const home = accepted.team === "admin" ? "/admin" : "/dashboard";
+  return `/staff/sign-in?joined=1&returnTo=${encodeURIComponent(home)}`;
+}

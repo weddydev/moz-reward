@@ -124,6 +124,7 @@ describe("[P0-05] security headers (SECURITY §5)", () => {
       `/api/shops/${shop}/analytics`,
       "/api/data-export",
       "/api/me/data-export",
+      "/api/admin/audit/export",
     ])
       expect(csp(path), path).toBe(FILE_CSP);
     // Near misses and pages keep the page CSP.
@@ -134,6 +135,7 @@ describe("[P0-05] security headers (SECURITY §5)", () => {
       `/api/shops/${shop}/analytics/x`,
       "/api/data-export/x",
       "/api/me/data-exports",
+      "/api/admin/audit/export/x",
       "/dashboard/analytics",
       "/dashboard/settings",
       "/api/uploads",
