@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SidePanel } from "@/components/ui/SidePanel";
 import { type Column, Table } from "@/components/ui/Table";
+import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { metaValue } from "./view";
 
@@ -69,6 +70,7 @@ const COLUMNS: ReadonlyArray<Column<AuditTableRow>> = [
  */
 export function AuditLogTable({ rows }: { rows: readonly AuditTableRow[] }): React.JSX.Element {
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   const [open, setOpen] = useState<AuditTableRow | null>(null);
   const [shown, setShown] = useState<AuditTableRow | null>(null);
   const show = (r: AuditTableRow): void => {
@@ -97,7 +99,14 @@ export function AuditLogTable({ rows }: { rows: readonly AuditTableRow[] }): Rea
       ) : rows.length === 0 ? (
         <Card>{empty}</Card>
       ) : (
-        <ul aria-label="Audit log entries, newest first" className="flex flex-col gap-3">
+        // The server can't know the width, so a desktop gets these cards until React swaps in the table: inert
+        // until hydrated, so an early click waits for the live layout instead of being lost (KI-321).
+        <ul
+          aria-label="Audit log entries, newest first"
+          className="flex flex-col gap-3"
+          inert={!hydrated}
+          data-hydrating={hydrated ? undefined : ""}
+        >
           {rows.map((r) => (
             <li key={r.id} data-testid="audit-row" data-action={r.action}>
               <Card>

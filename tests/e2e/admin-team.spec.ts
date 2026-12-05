@@ -223,7 +223,8 @@ test.describe("[P2-15] admin Team page", () => {
 
     // The audit log finds the invite by its actor and action.
     await page.goto(`/admin/audit?actorId=${owner.userId}&action=admin.invite`);
-    // A table row from lg, a card below it (P2-C close D2): the test id is on both.
+    // A table row from lg, a card below it (P2-C close D2): the test id is on both. The server sends the cards at
+    // every width; they stay inert until hydrated, so the click waits for the live layout (KI-321).
     const rows = page.locator('[data-testid="audit-row"][data-action="admin.invite"]');
     await expect(rows).toHaveCount(1);
     await rows.first().click();

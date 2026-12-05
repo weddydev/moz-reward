@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AuditLogTable, type AuditTableRow } from "./audit/AuditLogTable";
 import { OverviewApplications } from "./overview/OverviewApplications";
@@ -150,5 +151,39 @@ describe("admin lists are cards on phones, tables from lg (P2-C close D2)", () =
       />,
     );
     expect(screen.getByRole("table")).toBeTruthy();
+  });
+
+  /**
+   * KI-321 (CI 47523849208, desktop WebKit, admin-team.spec): the server can't know the width, so it sends the
+   * phone cards; on a desktop the table replaces them once React runs. A click on a card before then had no
+   * handler and was lost. The card lists stay inert and marked `data-hydrating` until React owns them, so a
+   * click waits (Playwright retries a target that can't receive the pointer) and lands on the live layout.
+   */
+  it("[P2-15] Audit log and Failed jobs: the server's card lists are inert and marked until hydrated", () => {
+    viewport(false);
+    const html = renderToString(
+      <>
+        <AuditLogTable rows={[entry]} />
+        <FailedJobsTable rows={[job({})]} olderHref={null} />
+      </>,
+    );
+    const lists = html.match(/<ul[^>]*>/g) ?? [];
+    expect(lists).toHaveLength(2);
+    for (const ul of lists) {
+      expect(ul).toContain('inert=""');
+      expect(ul).toContain('data-hydrating=""');
+    }
+  });
+
+  it("[P2-15] Audit log and Failed jobs: once hydrated the card lists take clicks and carry no marker", () => {
+    viewport(false);
+    render(
+      <>
+        <AuditLogTable rows={[entry]} />
+        <FailedJobsTable rows={[job({})]} olderHref={null} />
+      </>,
+    );
+    expect(document.querySelector("[data-hydrating]")).toBeNull();
+    expect(document.querySelector("[inert]")).toBeNull();
   });
 });

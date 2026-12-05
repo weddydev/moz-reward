@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { type Column, Table } from "@/components/ui/Table";
 import { toast } from "@/components/ui/Toast";
 import { networkErrorMessage } from "@/features/auth/network";
+import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { failedJobAction } from "./actions";
 import type { FailedJobView } from "./ops-view";
@@ -26,6 +27,7 @@ export function FailedJobsTable({
 }): React.JSX.Element {
   const router = useRouter();
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   const [busy, setBusy] = useState<string | null>(null);
 
   const act = async (row: FailedJobView, action: "retry" | "discard"): Promise<void> => {
@@ -139,7 +141,13 @@ export function FailedJobsTable({
           {rows.length === 0 ? (
             <Card>{empty}</Card>
           ) : (
-            <ul className="flex flex-col gap-3">
+            // Server-rendered for every width: inert until hydrated, so Retry or Discard is never tapped before
+            // React owns it, or on a desktop before the table replaces the cards (KI-321).
+            <ul
+              className="flex flex-col gap-3"
+              inert={!hydrated}
+              data-hydrating={hydrated ? undefined : ""}
+            >
               {rows.map((r) => (
                 <li key={r.id} data-testid="failed-job-row">
                   <Card className="flex flex-col gap-3 p-4">
