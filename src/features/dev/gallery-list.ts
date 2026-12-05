@@ -69,6 +69,7 @@ export const GALLERY_PARTS = [
 /** Component exports that have no block of their own, and why. */
 export const NOT_A_GALLERY_PART: Readonly<Record<string, string>> = {
   Overlay: "the base of Modal, SidePanel and BottomSheet (shown as those)",
+  ResponsiveDialog: "BottomSheet below lg, Modal from lg (shown as those)",
   NoPrefetchScope:
     "a context with no look of its own (an admin's view as shop turns link prefetch off)",
   CoverArt:
