@@ -334,7 +334,7 @@ Warm, short, confident. Examples: "Collect gold with every visit." · "1 more vi
 | 3 | Wallet | Customer | Greeting, summary strip, game card, shop cards list, bottom nav | Rail, header with chips, 3-col shop grid, right column rewards/game/activity |
 | 4 | Shop page | Customer | Cover, Vault card, Request points, offers carousel, rate, receipts, details | Wide cover; 2 columns: Vault + receipts / offers + rate + details |
 | 5 | Gold Vault | Customer | Big ingot, horizontal milestones, streak, tiers, vault shelf, rewards | Ingot left; vertical milestone timeline right; shelf + rewards band |
-| 6 | Rate your visit | Customer | Bottom sheet: stars, chips, note, AI help, two equal buttons | Centred modal: stars + chips left, note + AI right, two equal buttons |
+| 6 | Rate your visit | Customer | Bottom sheet: stars, chips, note, review help, two equal buttons | Centred modal: stars + chips left, note + review help right, two equal buttons |
 | 7 | Offers feed | Customer | Search, All/Near me, chips, Today's Drops carousel, offer cards | Filter column, Drops strip, magazine grid with one featured card |
 | 8 | Offer detail | Customer | Banner, title, shop row, validity, Claim, claim code card, terms | Banner left, details + claim right, more offers row |
 | 9 | Marketplace | Customer | Search, + Sell, category icons, 2-col grid, safety banner | Category/filter column, 4-col grid |

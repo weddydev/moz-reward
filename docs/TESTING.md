@@ -39,7 +39,7 @@ Must always pass. Unhappy paths in brackets are part of the journey.
 2. Request points → staff approves in a second browser context → customer sees points credited live → ledger + receipt correct. [Double tap; approval while customer offline → celebration on next open; server error on approve shows retry and no double award; self-award refused.]
 3. Ingot fills → reward unlocked → redeem code → staff confirms. [Expired code; code from another shop; second code voids the first.]
 4. Member QR scan award at the counter (mocked camera stream). [Forged token; expired token; camera denied → manual entry.]
-5. Rate visit with 1 star and 5 stars → identical actions → private feedback reaches shop. [Clipboard denied; AI provider down.]
+5. Rate visit with 1 star and 5 stars → identical actions → private feedback reaches shop. [Clipboard denied; review help unavailable.]
 6. Create Daily Drop → second the same UK day blocked → appears in Offers near me → claim → staff confirms. [Expired offer hidden; second claim by the same customer refused.]
 7. Happy hour active → award uses multiplier by server `requested_at` (request before end, approve after).
 8. Birthday and win-back suggestions → owner sends one, skips one → only the sent one reaches the customer. [Muted shop or no marketing opt-in receives nothing.]
@@ -140,7 +140,7 @@ Every integration sits behind an interface with a fake used in local and test en
 | Email | Mailpit (assert via its API); secondary provider exercised through the same interface |
 | Object storage | MinIO (S3-compatible) in Docker |
 | Web Push | Fake push sink recording payloads |
-| AI review help | Fake provider with scripted responses + failure modes |
+| Review help | The real built-in writer (deterministic, no network); failures simulated by spying on it or by `page.route` in E2E |
 | Postcodes | Fixture-backed fake |
 | Google OAuth | Stubbed token and JWKS endpoints so the full callback runs in CI (incl. an unverified-email case); ID-token sign-in stays disabled and is asserted refused |
 | Turnstile | Official test keys locally/test only; staging and production fail closed without a real secret |

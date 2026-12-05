@@ -122,7 +122,12 @@ describe("[P3-03] a piece of feedback", () => {
       ok: false,
       error: { code: "PLAN_RESTRICTED", message: "Your plan has lapsed." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+    // The button stays busy until the transition ends, a little after the message shows (CI 47510711257).
+    const button = screen.getByRole("button", { name: "Send reply" });
+    await waitFor(() => {
+      expect(button).not.toHaveAttribute("aria-busy");
+    });
+    fireEvent.click(button);
     expect(await screen.findByText("Your plan has lapsed.")).toBeInTheDocument();
     expect(screen.getByLabelText("Your reply")).toHaveValue("Sorry");
     expect(refresh).not.toHaveBeenCalled();

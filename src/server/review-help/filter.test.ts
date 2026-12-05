@@ -26,9 +26,9 @@ describe("[P3-02] what a draft may contain", () => {
     },
   );
 
-  it("is cut to 60 words after everything else is removed", () => {
+  it("[P3-02b] keeps every word that is left, however many: the writer keeps the 60-word limit, never the filter", () => {
     const draft = filterDraft(`https://evil.co 😀 👍 🎉 a@b.co 07700 900123 ${words(90)}`);
-    expect(draft).toBe(`😀 ${words(59)}`);
+    expect(draft).toBe(`😀 ${words(90)}`);
   });
 
   it("always fits the note", () => {

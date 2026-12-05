@@ -6,7 +6,6 @@ import { addDays, londonDate, londonWeekStart } from "@/lib/time";
 import { getAuth } from "@/server/auth/auth";
 import { beginStaffLogin } from "@/server/auth/staff-login";
 import { authScope } from "@/server/authz/scope";
-import { fakeAi } from "@/server/integrations/ai";
 import { fakePushSink } from "@/server/integrations/push";
 import { realtimeHub } from "@/server/realtime/process-hub";
 import { deliverRealtime } from "@/server/realtime/publish";
@@ -134,17 +133,6 @@ async function enrolTotp(userId: string): Promise<string> {
   await deleteUserSessions(authScope("test API: drop TOTP setup sessions"), userId);
   return totp.secret.base32;
 }
-
-const fakesInput = z
-  .object({
-    ai: z
-      .discriminatedUnion("mode", [
-        z.object({ mode: z.literal("ok"), text: z.string().max(2000) }).strict(),
-        z.object({ mode: z.enum(["error", "timeout", "empty"]) }).strict(),
-      ])
-      .optional(),
-  })
-  .strict();
 
 /** Moves a user's sessions back in time (role limits, idle expiry) for the P0-19 conformance spec. */
 const ageInput = z
@@ -325,7 +313,7 @@ const failedJobsInput = z
   .strict();
 /** P2-14: the worker's `pdf:tag-batch` for one batch (tags written, stub sheet; no worker in E2E). */
 const tagBatchJobsInput = z.object({ batchId: z.uuid() }).strict();
-/** P3-02: AI review help on (flag and cap) with this customer confirmed 18+. */
+/** P3-02: review help on with this customer confirmed 18+. */
 const reviewHelpInput = z.object({ userId: z.uuid() }).strict();
 /** P3-04: yesterday's Daily Drop for the shop, made by its owner through the service (E2E can't move the clock). */
 const offerDropYesterdayInput = z.object({ shopId: z.uuid(), userId: z.uuid() }).strict();
@@ -567,12 +555,6 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       await ageUserSessions(parsed.data.userId, parsed.data);
       return NextResponse.json({ ok: true });
     }
-    case "fakes": {
-      const parsed = fakesInput.safeParse(body);
-      if (!parsed.success) return invalid();
-      if (parsed.data.ai) fakeAi.script(parsed.data.ai);
-      return NextResponse.json({ ok: true });
-    }
     case "shop": {
       const parsed = shopInput.safeParse(body);
       if (!parsed.success) return invalid();
@@ -684,7 +666,6 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     }
     case "reset-fakes":
       fakePushSink.reset();
-      fakeAi.reset();
       return NextResponse.json({ ok: true });
     default:
       return notFound();

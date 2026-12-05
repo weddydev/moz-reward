@@ -33,7 +33,7 @@ These are the points where we chose a default and need a decision. Each links to
 8. **Fraud flags in a data request.** When may a fraud flag be withheld from the person it is about ([DSAR_AND_ERASURE.md](DSAR_AND_ERASURE.md) §3)? The export also shows the reasons administrators gave for blocking the account, a fraud block's too (the block form tells the administrator so); should those reasons be withheld while a fraud matter is open?
 9. **Transfers.** Confirm the transfer basis for each United States provider from its signed agreement ([PROCESSOR_REGISTER.md](PROCESSOR_REGISTER.md)).
 10. **Registration and officer.** The client must pay the ICO data protection fee before launch. Is a data protection officer required, given regular monitoring of customers' visits across many shops?
-11. **AI review help.** Google's Gemini API terms let Google keep prompts for an unstated "limited period" and store them in any country ([PROCESSOR_REGISTER.md](PROCESSOR_REGISTER.md) §1). Which Google company is the contracting party, what is the transfer basis, and is the wording by the button enough notice? May an app open to 13-year-olds use the service for its confirmed adults only (H-60)?
+11. **Review help.** Drafts are written on our own server from the customer's stars, phrases and note; nothing is sent to any provider (P3-02b). Is the line by the button ("suggested from your stars, phrases and note; nothing leaves Moz Rewards") and the "Suggested wording, edit it to make it yours" label enough notice that the text is a suggestion?
 
 ## What the client must do (not the developers)
 

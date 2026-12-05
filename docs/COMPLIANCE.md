@@ -11,7 +11,7 @@ These are product rules the code must enforce. They are not legal advice; the cl
   - Star rating is never a customer segment, filter for offers, or offer audience.
   - Any private offer sent to a customer within 14 days of that customer's feedback is flagged to the moderation queue (the offer still sends; moderation reviews the pattern).
 - The only rating-dependent behaviour allowed: alerting the shop to low ratings so it can resolve problems. Resolution is never conditional on changing a review.
-- AI review help only rephrases the customer's own chips and note; never invents experiences; never defaults to 5 stars; the customer edits before posting.
+- Review help only puts the customer's own chips and note into a draft, on our server (no outside AI service); never invents experiences; never defaults to 5 stars; the same for every rating; the customer edits before posting.
 - Shops cannot delete or hide private feedback.
 - We do not publish shop star ratings in the app at launch. If ever added: publish a fake-review policy, show all ratings including negative and recent ones, take reasonable steps against fake reviews.
 - Add a test asserting that the review sheet renders identical actions for ratings 1–5.
@@ -43,7 +43,7 @@ The ROPA lists every purpose. Lawful basis per purpose (draft, solicitor to conf
 | Transactional messages | Contract | Platform / shop |
 | Fraud and abuse prevention, device signals | Legitimate interests (LIA in DPIA) | Platform |
 | Security, audit and application logs | Legitimate interests; legal obligation where it applies | Platform |
-| Private feedback, AI review help | Contract (feature the customer chooses) | Platform; shop for feedback it receives |
+| Private feedback, review help | Contract (feature the customer chooses) | Platform; shop for feedback it receives |
 | Marketplace listings, reveal logs, reports | Contract; legitimate interests (safety) for reveal logs | Platform |
 | Game and leaderboard | Contract; consent for leaderboard display (opt-in) | Platform |
 | 18+ flag (birth year), 13+ declaration | Legitimate interests (child safety) | Platform |
@@ -66,14 +66,14 @@ Processors to register:
 | Resend, Brevo | Email (primary, failover) | Transactional and auth mail only; marketing is never emailed (§3) |
 | Sentry | Error monitoring | PII scrubbing on; choose the EU data region at sign-up where offered |
 | UptimeRobot | Uptime monitoring | Receives public URLs and the developers' contact details only; no customer data |
-| Google | OAuth sign-in; Gemini API (review help); Business Profile API only if that optional feature is enabled | Gemini on **paid** services only: UK users may only use paid services, and paid terms do not use prompts or responses to improve Google's products. Minimal input (stars, chips, note) |
+| Google | OAuth sign-in; Business Profile API only if that optional feature is enabled | Review help sends nothing to Google or any other provider (drafts are written on our server, P3-02b) |
 | GitHub | Code and CI only | No production personal data; staging and test data are synthetic |
 
 Umami analytics is self-hosted on our VPS, so it adds no processor. postcodes.io receives postcodes only and OpenStreetMap's tile servers receive map tile requests from the owner's Settings page; both are noted as third parties, not processors.
 
 ### 2.4 DPIA
 
-A DPIA is completed **before Phase 1 goes live** to real customers. It covers at least: fraud monitoring and device signals, children and age checks, AI review help, marketing notifications, marketplace reveal logs. It is updated when a feature changes the risk.
+A DPIA is completed **before Phase 1 goes live** to real customers. It covers at least: fraud monitoring and device signals, children and age checks, review help, marketing notifications, marketplace reveal logs. It is updated when a feature changes the risk.
 
 ### 2.5 Complaints (Data (Use and Access) Act 2025)
 

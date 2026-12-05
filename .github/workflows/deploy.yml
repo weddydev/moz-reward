@@ -185,8 +185,6 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets[format('GOOGLE_CLIENT_ID_{0}', needs.resolve.outputs.suffix)] }}
           GOOGLE_CLIENT_SECRET: ${{ secrets[format('GOOGLE_CLIENT_SECRET_{0}', needs.resolve.outputs.suffix)] }}
           SENTRY_DSN: ${{ secrets[format('SENTRY_DSN_{0}', needs.resolve.outputs.suffix)] }}
-          # Optional, web container only: unset = AI review help off (H-60, H-09).
-          AI_API_KEY: ${{ secrets[format('AI_API_KEY_{0}', needs.resolve.outputs.suffix)] }}
           DEMO_EMAIL_BASE: ${{ secrets[format('DEMO_EMAIL_BASE_{0}', needs.resolve.outputs.suffix)] }}
           TUNNEL_TOKEN: ${{ secrets[format('CLOUDFLARE_TUNNEL_TOKEN_{0}', needs.resolve.outputs.suffix)] }}
           APP_SECRET: ${{ secrets[format('UMAMI_APP_SECRET_{0}', needs.resolve.outputs.suffix)] }}

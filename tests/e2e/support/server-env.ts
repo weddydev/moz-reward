@@ -44,7 +44,6 @@ export function e2eServerEnv(): Record<string, string> {
     EMAIL_PROVIDER: "smtp",
     SMTP_HOST: process.env.SMTP_HOST ?? "localhost",
     // P3-02: AI review help can be on (the fake provider; the flag itself is off until a spec turns it on).
-    AI_API_KEY: "fake",
     REDIS_KEY_PREFIX: "e2e:",
     // As behind Caddy: the client IP is the right-most X-Forwarded-For hop, which every test sets to its own
     // address (support/test.ts), so per-IP limits run as on staging instead of being skipped for "local".

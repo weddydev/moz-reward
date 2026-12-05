@@ -60,7 +60,7 @@ export default function ReviewSheet({
 }: {
   shop: ReviewShop;
   userId: string;
-  /** AI help is on and the customer is 18+ (P3-02). */
+  /** Review help is on and the customer is 18+ (P3-02). */
   aiHelp: boolean;
   /** The receipt it was opened from. */
   receiptId: string | null;
@@ -74,7 +74,7 @@ export default function ReviewSheet({
   const [stars, setStars] = useState(0);
   const [chips, setChips] = useState<string[]>([]);
   const [note, setNote] = useState("");
-  /** The customer's own words, while an AI draft has their place in the note. */
+  /** The customer's own words, while a suggested draft has their place in the note. */
   const [ownWords, setOwnWords] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [status, setStatus] = useState("");

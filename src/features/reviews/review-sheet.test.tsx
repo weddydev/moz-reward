@@ -113,13 +113,12 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
       "src/app/api/me/review-help/route.ts",
       "src/server/services/review-help-route.ts",
       "src/server/services/review-help.ts",
-      "src/server/services/ai-budget.ts",
+      "src/server/services/review-help-limit.ts",
+      "src/server/services/review-help-daily.ts",
       "src/server/repos/review-help.ts",
-      "src/server/review-help/redact.ts",
-      "src/server/review-help/prompt.ts",
       "src/server/review-help/filter.ts",
       "src/server/integrations/ai/index.ts",
-      "src/server/integrations/ai/gemini.ts",
+      "src/server/integrations/ai/draft-writer.ts",
     ];
     const found: string[] = [];
     const named = (n: ts.Node): boolean =>
@@ -158,7 +157,7 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
     expect(found).toEqual([]);
   });
 
-  it("[P3-02] AI help is byte-identical for ratings 1 to 5: ready, writing, drafted and failed", async () => {
+  it("[P3-02] review help is byte-identical for ratings 1 to 5: ready, writing, drafted and failed", async () => {
     vi.stubGlobal("fetch", fetchDraft);
     const seen: string[][] = [];
     for (const n of [1, 2, 3, 4, 5]) {
@@ -363,7 +362,10 @@ describe("[P3-02] Help me write it", () => {
   const button = () => screen.getByRole("button", { name: "Help me write it" });
   const draft = async () => {
     await press("Help me write it");
-    await says("The draft is in your note");
+    await says("The draft is in your note.");
+    expect(screen.getByTestId("review-help-mark")).toHaveTextContent(
+      "Suggested wording, edit it to make it yours.",
+    );
   };
   const sent = () => (action.mock.calls.at(-1)?.[0] ?? {}) as { note: string; aiUsed: boolean };
 

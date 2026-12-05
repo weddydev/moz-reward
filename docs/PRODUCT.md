@@ -105,7 +105,7 @@ Nudges: Wallet label "1 more visit" when next approval would complete the ingot 
 
 Flow:
 1. Stars 1–5 + experience chips (configurable list in admin: Friendly staff, Great coffee, Quick service, Cosy space, Clean, Value for money, Long wait, Order wrong, Too noisy) + optional note.
-2. Optional **AI help** ("Help me write it ✦"): generates a short draft (≤ 60 words) using only the user's stars, chips and note; user can edit. Plain, specific, no superlatives not supported by input, no invented details. Rate limit 5/day/user.
+2. Optional **review help** ("Help me write it ✦"): a short suggested draft (≤ 60 words) written on our own server using only the user's stars, chips and note (no outside AI service; DECISIONS 5 Dec "H-63/H-64"); user can edit. Plain, specific, no superlatives not supported by input, no invented details. Rate limit 5/day/user (the admin owner may set 1–20).
 3. Two equal buttons for every rating: **Post on Google** (copies text to clipboard, opens `https://search.google.com/local/writereview?placeid={placeId}`) and **Send to the shop privately** (stores feedback; shop notified). User may do both. Hide Google button if shop has no Place ID.
 4. Rating ≤ 2 → shop gets an immediate alert. Shops can reply; they cannot hide or delete feedback.
 

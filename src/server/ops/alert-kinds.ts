@@ -35,8 +35,6 @@ export const ALERT_KINDS = [
   "recovery.failed",
   /** P2-13: an erasure the admin queued was refused by its job (e.g. the account became a shop's only owner). */
   "erasure.refused",
-  /** P3-02: AI review help reached its daily cap; calls are refused until UK midnight and its flag is off. */
-  "ai.cap_reached",
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",
 ] as const;

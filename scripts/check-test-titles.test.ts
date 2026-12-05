@@ -19,6 +19,11 @@ describe("[P0-17] test title checker", () => {
     ]);
   });
 
+  it("[P3-02b] accepts a lettered follow-on task ID and nothing looser", () => {
+    expect(untaggedTests("d.test.ts", `it("[P3-02b] drafts", () => {});`)).toEqual([]);
+    expect(untaggedTests("e.test.ts", `it("[P3-02bc] drafts", () => {});`)).toHaveLength(1);
+  });
+
   it("ignores hooks and configuration calls", () => {
     const src = `test.beforeEach(() => {}); test.use({ guardAllow: [] }); describe("[P0-01] x", () => { it("y", () => {}); });`;
     expect(untaggedTests("c.spec.ts", src)).toEqual([]);
