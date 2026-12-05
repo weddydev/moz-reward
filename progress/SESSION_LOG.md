@@ -1816,3 +1816,9 @@ Left off: step D UI (plan §4).
 - Migrations renumbered after P3-01/P3-02 to 0084–0087 (+ concurrent `0087_ledger_entries_created_idx`); `fdf5ae02` catalogues main's `ai_help.cap_set`.
 - CI 47460186614 on `fdf5ae02` green; 47474862246 on `1383360f` running, NOT VERIFIED; 47426119188 red only from perf = KI-48 flake.
 - Next: step F — check CI 47474862246, E2E specs, screenshots 320/1440 (+390 invite), `gate:task`, `security-reviewer` vs plan §14, land via the slot (second to land vs `wip/P3-03` runs `pnpm parallel:migrations`).
+
+## 2026-12-05 09:56 (IST) — lane A — P3-03 closed
+- Merged as `8b7bf050`. CI 47476482504 green on `ea1af94d`; `gate:task P3-03` passed on `ea1af94d`.
+- Feedback inbox with filters, replies and the average rating; low-rating alert in the app for the whole team; members see their feedback and the reply on the shop page.
+- C-206 (reply notice opens the feedback) carried to P3-07. KI-207 (Mailpit's reverse DNS made test emails late) found and fixed.
+- Next: claim the P3-A close, push `wip/P3-A-close` (fix batch `3c6b54ad`, stacked on P3-03); QA and the fix's security check are running.

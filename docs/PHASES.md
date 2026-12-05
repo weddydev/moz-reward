@@ -168,7 +168,7 @@ Details: [`docs/phases/P3.md`](phases/P3.md)
 
 - [x] P3-01 · Rate your visit (customer)
 - [x] P3-02 · AI review help
-- [ ] P3-03 · Feedback inbox, replies, low-rating alerts, Google summary
+- [x] P3-03 · Feedback inbox, replies, low-rating alerts, Google summary
 - [ ] P3-A closed with `/subphase-complete`
 
 **P3-B · Offers**

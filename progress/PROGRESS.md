@@ -10,12 +10,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-05 05:41 IST, talha.syed (P3-02 landed, autopilot)
-- **Now:** **P3-02 closed 5 Dec** (merge `43f536ef`, CI 47447966222 green on `ef9fc88f`; AI help is off everywhere). P3-03 (feedback inbox, replies, low-rating alert) in progress on `wip/P3-03`, pushed HEAD `9534e92f`: steps A and B done, step C being built.
-- **Next:** P3-03: rebase `wip/P3-03` onto main (it is stacked on P3-02, which is on main now), then steps C to F (`docs/phases/P3-03-plan.md` on the branch).
-- **Half-done:** P3-03 step C (low-rating alert and the Feedback badge).
-- **Not yet tested:** main's CI and the staging deploy for the P3-02 merge, NOT VERIFIED; the live AI provider (waits for H-60, then H-09).
-- **Watch:** migrations 0081 to 0083 are on main now: lane B's `wip/P2-15` also has an 0081, so it runs `pnpm parallel:migrations` after its rebase. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. Worktree `../moz-main` has old staged progress edits (not touched); `../moz-P3-B-close` can be removed. `wip/P3-01` can go once main's CI is green.
+- **Last updated:** 2026-12-05 09:56 IST, talha.syed (P3-03 landed, autopilot)
+- **Now:** **P3-03 closed 5 Dec** (merge `8b7bf050`, CI 47476482504 green on `ea1af94d`; feedback inbox, replies, low-rating alert, "Your feedback" on the shop page). **The P3-A close is in progress:** the fix batch is commit `3c6b54ad` on local branch `wip/P3-A-close`, stacked on P3-03, **not pushed yet**; it is claimed and pushed after this landing. QA and a security check of the fix are running.
+- **Next:** claim the P3-A close, rebase `wip/P3-A-close` onto main and push it; finish the close (QA, security check of the fix, the rest of `/subphase-complete`), then land it via the slot.
+- **Half-done:** the P3-A close (fix batch `3c6b54ad` local only; QA and security check running).
+- **Not yet tested:** main's CI and the staging deploy for the P3-03 merge, NOT VERIFIED; the live AI provider (waits for H-60, then H-09).
+- **Watch:** migration 0084 (`0084_p3_03_feedback_replies`) is on main now: lane B's `wip/P2-15` also has an 0084, so it runs `pnpm parallel:migrations` after its rebase. `db:release-check` needs `S3_PRIVATE_BUCKET=moz-rewards-private` in the shell. Worktree `../moz-main` has old staged progress edits (not touched); `../moz-P3-B-close` can be removed. `wip/P3-01`, `wip/P3-02` and `wip/P3-03` can go once main's CI is green.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-05 03:44 UTC, Syedbadeshah76 (autopilot run; P2-15 steps B–E done, step F next)
@@ -66,6 +66,7 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 | C-142 | P2-10 | P3-13 | Admin Featured slots refuse a restricted, suspended or closed shop (`featured`) | integration |
 | C-202 | P3-05 | P3-13 | `featured_slots` admin writes, max-3 lock, payment columns | integration |
 | C-301 | P2-13 security review MEDIUM 1 (offers half) | P3-C close | `offers_guard` sets `ended_at := now()` on live→ended and freezes `ended_at`/`removed_at` afterwards; narrow moz_worker's UPDATE on `offers` to the columns its jobs need (a backdated `ended_at` lets the retention purge delete claims, codes and private offers early) | integration: backdated `ended_at` refused |
+| C-206 | P3-03 | P3-07 | The customer's `feedback_reply` notice opens `/shops/<shopId>#feedback-<feedbackId>` (the reply in view), with the customer notice inbox | E2E |
 
 ## Blockers
 - Human: none blocking; new 🟢 H-57 (plan prices). (H-48 human part done; staging deploys again). Now: H-45 (UptimeRobot staging monitors, after the `e9aa786` deploy), H-42 tail (delete the old `moz-backups` B2 key). Needed later: at the P0 close H-29 (`backup:verify`), H-13 (real devices), H-23 (drafts to the solicitor), H-14 (send demo notes).
