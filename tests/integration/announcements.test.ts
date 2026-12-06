@@ -297,27 +297,18 @@ describe("[P3-08] the shop's cap: 2 notices per rolling 7 days", () => {
     // An offer's notification (step B): its notice row goes in with its slot.
     const offerId = await makeOffer(shop.id, { notify: true });
     const sendAt = new Date();
-    await transaction(scope, async (tx) => {
+    const first = await transaction(scope, async (tx) => {
       await insertOfferNotice(scope, tx, { offerId, sendAt });
-      await takeNoticeSlot(scope, tx, {
+      return takeNoticeSlot(scope, tx, {
         shopId: shop.id,
         kind: "offer",
         refId: offerId,
         at: sendAt,
       });
     });
+    expect(first).toEqual({ ok: true });
     expect((await loadAnnouncements(scope)).quota.left).toBe(1);
-    await transaction(SYSTEM, (tx) =>
-      takeNoticeSlot(SYSTEM, tx, {
-        shopId: shop.id,
-        kind: "happy_hour",
-        refId: crypto.randomUUID(),
-        at: new Date(),
-      }),
-    );
-    expect((await appError(() => schedule(scope))).code).toBe("CONFLICT");
-    // The happy-hour start notice is refused the same way once two are used.
-    const third = await appError(() =>
+    const happyHour = (): Promise<unknown> =>
       transaction(SYSTEM, (tx) =>
         takeNoticeSlot(SYSTEM, tx, {
           shopId: shop.id,
@@ -325,9 +316,18 @@ describe("[P3-08] the shop's cap: 2 notices per rolling 7 days", () => {
           refId: crypto.randomUUID(),
           at: new Date(),
         }),
-      ),
-    );
-    expect(third.code).toBe("CONFLICT");
+      );
+    expect(await happyHour()).toEqual({ ok: true });
+    expect((await appError(() => schedule(scope))).code).toBe("CONFLICT");
+    // P3-C close M3: a third notice of any kind gets no slot and learns when the first frees (the caller decides:
+    // an announcement refuses, an offer publishes "not notified"); nothing is written.
+    expect(await happyHour()).toEqual({
+      ok: false,
+      freesAt: new Date(sendAt.getTime() + 7 * 24 * 60 * 60 * 1000),
+    });
+    expect(
+      await db().select().from(shopNotices).where(eq(shopNotices.shopId, shop.id)),
+    ).toHaveLength(2);
   });
 
   it("the database cap holds even for a writer that skips the service (2 parallel raw inserts → 1 of them refused)", async () => {
