@@ -1,3 +1,4 @@
+import { PushRebind } from "@/features/notifications/PushRebind";
 import { PortalShell } from "@/features/portal/PortalShell";
 import { navFor } from "@/features/portal/routes";
 import { ShopRealtime } from "@/features/realtime/ShopRealtime";
@@ -24,6 +25,8 @@ export default async function ShopLayout({
       </PortalShell>
       {/* No realtime stream in an admin's read-only view (P2-12): the SSE route is the team's only. */}
       {gate.shopId && !gate.viewAs ? <ShopRealtime key={gate.shopId} shopId={gate.shopId} /> : null}
+      {/* P3-07: the team's own push subscription follows the current session too (MUST 7). */}
+      {gate.principal && !gate.viewAs ? <PushRebind /> : null}
     </>
   );
 }

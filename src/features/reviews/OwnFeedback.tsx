@@ -2,6 +2,7 @@ import { Card } from "@/components/ui/Card";
 import { Stars } from "@/features/feedback/Stars";
 import { formatDate } from "@/lib/format-date";
 import type { OwnFeedback as Row } from "@/server/repos/feedback";
+import { FeedbackHashScroll } from "./FeedbackHashScroll";
 
 const WORDS = "text-body [overflow-wrap:anywhere] whitespace-pre-wrap";
 
@@ -15,6 +16,7 @@ export function OwnFeedback({
 }): React.JSX.Element {
   return (
     <Card className="flex flex-col gap-1 p-5" data-testid="own-feedback">
+      <FeedbackHashScroll />
       <h2 className="text-h2">Your feedback</h2>
       <p className="text-small text-ink-2">Sent privately to {shopName}.</p>
       <ul aria-label="Your feedback" className="flex flex-col">

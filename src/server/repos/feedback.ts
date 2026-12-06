@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { FeedbackChip } from "@/lib/feedback";
 import type { CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -48,6 +48,26 @@ export async function readOwnFeedback(
     ...row,
     reply: replyBody && replyAt ? { body: replyBody, at: replyAt } : null,
   }));
+}
+
+/**
+ * The shop's reply text for some of the caller's own feedback (the inbox's `feedback_reply` notices, C-206): read from
+ * `feedback_replies` through the caller's own memberships, so another member's feedback id finds nothing.
+ */
+export async function readOwnReplyBodies(
+  scope: CustomerScope,
+  feedbackIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (feedbackIds.length === 0) return new Map();
+  const rows = await withScope(scope, (q) =>
+    q
+      .select({ id: feedbackReplies.feedbackId, body: feedbackReplies.body })
+      .from(feedbackReplies)
+      .innerJoin(feedback, eq(feedback.id, feedbackReplies.feedbackId))
+      .innerJoin(memberships, eq(memberships.id, feedback.membershipId))
+      .where(ownedBy(memberships.userId, scope, inArray(feedback.id, [...feedbackIds]))),
+  );
+  return new Map(rows.flatMap((r) => (r.body ? [[r.id, r.body] as const] : [])));
 }
 
 /** Stores the caller's feedback and returns its id; the same key again stores nothing (null). The membership's lock is the caller's. */

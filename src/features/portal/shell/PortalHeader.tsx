@@ -38,6 +38,7 @@ export function PortalHeader({ chrome }: { chrome: ShellProps }): React.JSX.Elem
                   <TransitionLink
                     href="/notifications"
                     aria-label="Notifications"
+                    aria-current={pathname.startsWith("/notifications") ? "page" : undefined}
                     className={iconLink}
                   >
                     <Icon icon={Bell} />

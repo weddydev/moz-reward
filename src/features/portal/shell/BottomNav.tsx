@@ -118,7 +118,7 @@ export function BottomNav({
             >
               <DockGlyph name={r.icon} />
               <span data-nav-label>{label}</span>
-              <NavCount n={chrome.counts[r.path]} />
+              <NavCount n={chrome.counts[r.path]} path={r.path} />
             </TransitionLink>
           );
         })}
@@ -168,7 +168,7 @@ export function BottomNav({
                     <Icon icon={navIcon(r.icon)} />
                     {r.label}
                     <span className="ml-auto flex">
-                      <NavCount n={chrome.counts[r.path]} />
+                      <NavCount n={chrome.counts[r.path]} path={r.path} />
                     </span>
                   </TransitionLink>
                 </li>

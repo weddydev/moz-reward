@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { usePauseOffscreen } from "@/components/motion/usePauseOffscreen";
+import { bellLabel, unreadBadge } from "@/lib/notification-inbox";
 import { totalText } from "./view";
 
 /**
@@ -23,7 +24,7 @@ export function WalletHeader({
   name: string | null;
   gold: number;
   shops: number;
-  /** Unread notifications for the badge (P3-07 supplies the count; C-87). */
+  /** Unread notifications for the badge (C-87): none at 0, "99+" above 99. */
   unread?: number;
   /** The summary row: under the total on phones, beside it from 1280px. */
   children?: React.ReactNode;
@@ -57,12 +58,11 @@ export function WalletHeader({
 
 /** The reference's bell: rings on hover and keyboard focus; an ember badge with a ping when there is news. */
 function WalletBell({ unread }: { unread: number }): React.JSX.Element {
-  const label =
-    unread > 0 ? `Notifications, ${unread.toLocaleString("en-GB")} new` : "Notifications";
+  const badge = unreadBadge(unread);
   return (
     <TransitionLink
       href="/notifications"
-      aria-label={label}
+      aria-label={bellLabel(unread)}
       className="m-bell pressable"
       data-testid="wallet-bell"
     >
@@ -70,7 +70,11 @@ function WalletBell({ unread }: { unread: number }): React.JSX.Element {
         <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
         <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
       </svg>
-      {unread > 0 ? <i aria-hidden="true">{unread > 99 ? "99+" : unread}</i> : null}
+      {badge ? (
+        <i aria-hidden="true" data-testid="wallet-bell-badge">
+          {badge}
+        </i>
+      ) : null}
     </TransitionLink>
   );
 }

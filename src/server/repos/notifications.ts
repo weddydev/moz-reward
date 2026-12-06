@@ -1,5 +1,7 @@
 import "server-only";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import type { ShopId } from "@/lib/brand";
+import { INBOX_PAGE_MAX } from "@/lib/notification-inbox";
 import type { AdminScope, CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { memberships, notifications, shops, shopStaff } from "@/server/db/schema";
@@ -137,6 +139,149 @@ export async function currentMemberPage(
     tx,
   );
   return rows.map((r) => r.userId);
+}
+
+/** Keyset cursor of the inbox (MUST 14): the row's `created_at` exactly as Postgres printed it, and its id. */
+export type InboxCursor = { at: string; id: string };
+
+export type InboxRow = {
+  id: string;
+  shopId: string | null;
+  type: string;
+  payload: Record<string, unknown>;
+  readAt: Date | null;
+  createdAt: Date;
+};
+
+const inboxColumns = {
+  id: notifications.id,
+  shopId: notifications.shopId,
+  type: notifications.type,
+  payload: notifications.payload,
+  readAt: notifications.readAt,
+  createdAt: notifications.createdAt,
+};
+
+/**
+ * One page of the caller's own inbox, newest first (P3-07, MUST 14): `user_id = scope.userId` on top of RLS, the
+ * types of one filter (null = all), keyset by (created_at, id), at most `INBOX_PAGE_MAX` rows.
+ */
+export async function listOwnInbox(
+  scope: CustomerScope,
+  query: { types: readonly string[] | null; before: InboxCursor | null; limit: number },
+): Promise<{ rows: InboxRow[]; next: InboxCursor | null }> {
+  const limit = Math.min(Math.max(1, Math.trunc(query.limit)), INBOX_PAGE_MAX);
+  const { before, types } = query;
+  if (types !== null && types.length === 0) return { rows: [], next: null };
+  const found = await withScope(scope, (q) =>
+    q
+      .select({ ...inboxColumns, at: sql<string>`${notifications.createdAt}::text` })
+      .from(notifications)
+      .where(
+        ownedBy(
+          notifications.userId,
+          scope,
+          types ? inArray(notifications.type, [...types]) : undefined,
+          before
+            ? sql`(${notifications.createdAt}, ${notifications.id}) < (${before.at}::timestamptz, ${before.id}::uuid)`
+            : undefined,
+        ),
+      )
+      .orderBy(sql`${notifications.createdAt} DESC`, sql`${notifications.id} DESC`)
+      .limit(limit + 1),
+  );
+  const page = found.slice(0, limit);
+  const last = page.at(-1);
+  return {
+    rows: page.map(({ at: _at, ...row }) => row),
+    next: found.length > limit && last ? { at: last.at, id: last.id } : null,
+  };
+}
+
+/** One of the caller's own notifications; null for an unknown id and for anyone else's (the same answer). */
+export async function readOwnNotification(
+  scope: CustomerScope,
+  id: string,
+): Promise<InboxRow | null> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select(inboxColumns)
+      .from(notifications)
+      .where(ownedBy(notifications.userId, scope, eq(notifications.id, id)))
+      .limit(1),
+  );
+  return row ?? null;
+}
+
+/** The caller's own unread notifications counted per type (the bell, the nav count and the filter chips). */
+export async function countOwnUnreadByType(
+  scope: CustomerScope,
+): Promise<Array<{ type: string; n: number }>> {
+  return withScope(scope, (q) =>
+    q
+      .select({ type: notifications.type, n: sql<number>`count(*)::int` })
+      .from(notifications)
+      .where(ownedBy(notifications.userId, scope, isNull(notifications.readAt)))
+      .groupBy(notifications.type),
+  );
+}
+
+/**
+ * Marks one of the caller's own notifications read: "read" now, "already" when it was, "missing" when no such row is
+ * theirs (an unknown id and another user's id answer the same).
+ */
+export async function markOwnNotificationRead(
+  scope: CustomerScope,
+  id: string,
+): Promise<"read" | "already" | "missing"> {
+  return withScope(scope, async (q) => {
+    const updated = await q
+      .update(notifications)
+      .set({ readAt: sql`now()` })
+      .where(
+        ownedBy(
+          notifications.userId,
+          scope,
+          eq(notifications.id, id),
+          isNull(notifications.readAt),
+        ),
+      )
+      .returning({ id: notifications.id });
+    if (updated.length > 0) return "read";
+    const [seen] = await q
+      .select({ id: notifications.id })
+      .from(notifications)
+      .where(ownedBy(notifications.userId, scope, eq(notifications.id, id)))
+      .limit(1);
+    return seen ? "already" : "missing";
+  });
+}
+
+/** "Mark all read": only the caller's own unread rows (MUST 14); how many changed. */
+export async function markAllOwnNotificationsRead(scope: CustomerScope): Promise<number> {
+  const rows = await withScope(scope, (q) =>
+    q
+      .update(notifications)
+      .set({ readAt: sql`now()` })
+      .where(ownedBy(notifications.userId, scope, isNull(notifications.readAt)))
+      .returning({ id: notifications.id }),
+  );
+  return rows.length;
+}
+
+/** Public names of the shops the inbox rows mention (`shops_public`: any shop past registration). */
+export async function inboxShopNames(
+  scope: CustomerScope,
+  shopIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (shopIds.length === 0) return new Map();
+  const rows = await withScope(scope, (q) =>
+    q
+      .select({ id: shops.id, name: shops.name, tradingName: shops.tradingName })
+      .from(shops)
+      .where(inArray(shops.id, [...shopIds] as ShopId[])),
+  );
+  return new Map(rows.map((r) => [r.id, r.tradingName ?? r.name]));
 }
 
 /** The recipient's own notifications, newest first (the inbox UI arrives with P3-07). */

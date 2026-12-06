@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { ShopCard } from "@/components/ui/ShopCard";
+import { PushExplainer } from "@/features/notifications/PushExplainer";
 import { RewardsReady } from "@/features/rewards/RewardsReady";
 import type { ReadyRewardView } from "@/features/rewards/view";
 import { PullToRefresh } from "./PullToRefresh";
@@ -30,11 +31,14 @@ export function WalletPage({
   view,
   greeting,
   rewards = [],
+  unread = 0,
 }: {
   view: WalletView;
   greeting: { part: string; name: string | null };
   /** P1-16 (C-65): the rewards ready at every current shop, each with Redeem. */
   rewards?: readonly ReadyRewardView[];
+  /** P3-07 (C-87): the caller's unread notifications, for the bell's badge. */
+  unread?: number;
 }): React.JSX.Element {
   const { cards, summary } = view;
   return (
@@ -53,6 +57,7 @@ export function WalletPage({
                 name={greeting.name}
                 gold={summary.gold}
                 shops={summary.shops}
+                unread={unread}
               >
                 {/* No shops yet: no "0 / 0" tiles, like the total panel (P1-B close QA L2); the empty state speaks. */}
                 {cards.length > 0 ? (
@@ -94,6 +99,8 @@ export function WalletPage({
                 />
               </section>
             )}
+            {/* P3-07: after the first points; last in the column, so appearing after hydration moves nothing. */}
+            <PushExplainer hasPoints={summary.gold > 0 || view.activity.length > 0} />
           </div>
 
           <aside className="hidden flex-col gap-6 lg:flex" aria-label="Rewards and activity">

@@ -109,7 +109,7 @@ export function SideNav({
               >
                 {Molten ? <Molten className="m-side-icon" /> : <Icon icon={navIcon(r.icon)} />}
                 {r.label}
-                <NavCount n={chrome.counts[r.path]} />
+                <NavCount n={chrome.counts[r.path]} path={r.path} />
               </TransitionLink>
             </li>
           );

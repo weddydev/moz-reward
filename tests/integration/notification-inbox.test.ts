@@ -1,0 +1,306 @@
+import { and, desc, eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { encodeCursor } from "@/features/requests/tabs";
+import { newId } from "@/lib/id";
+import { INBOX_PAGE_MAX } from "@/lib/notification-inbox";
+import { mintCustomerScope } from "@/server/authz/scope";
+import { testOwnerDb as db } from "@/server/db/client";
+import {
+  feedback,
+  feedbackReplies,
+  marketingConsents,
+  memberships,
+  notifications,
+} from "@/server/db/schema";
+import { AppError } from "@/server/errors";
+import { INBOX_GROUP, inboxTypesFor } from "@/server/notifications/inbox";
+import { NOTIFICATION_TYPES, type NotificationType } from "@/server/notifications/types";
+import { transaction } from "@/server/repos/_base";
+import { listOwnInbox } from "@/server/repos/notifications";
+import { setShopMarketing } from "@/server/services/membership";
+import {
+  countInboxUnread,
+  loadInbox,
+  loadInboxItem,
+  markAllNotificationsRead,
+  markNotificationRead,
+  parseInboxSearch,
+} from "@/server/services/notification-inbox";
+import { makeMembership, makeShop, makeUser } from "@/server/testing/factories";
+import { sampleNotificationPayloads } from "@/server/testing/notification-samples";
+
+/**
+ * P3-07 step C: the customer's inbox (security design MUST 14) and the settings' opt-in switch (MUST 15). Every query is
+ * the caller's own rows; another user's id is the same "not found" as an unknown one; mark all read changes only the
+ * caller's unread rows; the cursor is (created_at, id), so equal times neither skip nor repeat a row.
+ */
+/** A time in this month's partition (the test database keeps the current month and the ones ahead). */
+const MONTH_START = (() => {
+  const now = new Date();
+  return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 1);
+})();
+const inMonth = (ms: number): Date => new Date(Math.min(MONTH_START + ms, Date.now()));
+
+async function seed(
+  userId: string,
+  shopId: string,
+  rows: Array<{
+    type: NotificationType;
+    at: Date;
+    read?: boolean;
+    payload?: Record<string, unknown>;
+  }>,
+): Promise<string[]> {
+  const samples = sampleNotificationPayloads(shopId);
+  const values = rows.map((r) => ({
+    id: newId(),
+    userId,
+    shopId,
+    type: r.type,
+    category: NOTIFICATION_TYPES[r.type].category,
+    payload: r.payload ?? samples[r.type],
+    createdAt: r.at,
+    readAt: r.read ? r.at : null,
+  }));
+  await db().insert(notifications).values(values);
+  return values.map((v) => v.id);
+}
+
+describe("[P3-07] notification inbox", () => {
+  it("[P3-07] every registry type sits under one chip or only under All; the chips' type lists don't overlap", () => {
+    expect(Object.keys(INBOX_GROUP).sort()).toEqual(Object.keys(NOTIFICATION_TYPES).sort());
+    const offers = inboxTypesFor("offers") ?? [];
+    const rewards = inboxTypesFor("rewards") ?? [];
+    const shopsList = inboxTypesFor("shops") ?? [];
+    expect(inboxTypesFor("all")).toBeNull();
+    expect(new Set([...offers, ...rewards, ...shopsList]).size).toBe(
+      offers.length + rewards.length + shopsList.length,
+    );
+    expect(offers).toContain("private_offer");
+    expect(rewards).toContain("request_approved");
+    expect(shopsList).toContain("feedback_reply");
+  });
+
+  it("[P3-07] pages by (created_at, id): rows with the same time are neither skipped nor repeated; the limit stops at 50", async () => {
+    const shop = await makeShop();
+    const me = await makeUser();
+    await makeMembership(me.id, shop.id);
+    const same = inMonth(60 * 60_000);
+    const ids = await seed(
+      me.id,
+      shop.id,
+      Array.from({ length: 7 }, (_, i) => ({
+        type: "request_approved" as const,
+        at: i < 5 ? same : inMonth(60 * 60_000 - i * 60_000),
+      })),
+    );
+    const scope = mintCustomerScope({ userId: me.id });
+    const seen: string[] = [];
+    let before = null;
+    for (let i = 0; i < 5; i++) {
+      const page = await listOwnInbox(scope, { types: null, before, limit: 2 });
+      seen.push(...page.rows.map((r) => r.id));
+      before = page.next;
+      if (!before) break;
+    }
+    expect(seen).toHaveLength(7);
+    expect(new Set(seen)).toEqual(new Set(ids));
+    // Over-asking is clamped; asking for nothing still returns a page.
+    const many = Array.from({ length: INBOX_PAGE_MAX + 5 }, () => ({
+      type: "reward_redeemed" as const,
+      at: inMonth(0),
+    }));
+    await seed(me.id, shop.id, many);
+    expect(
+      (await listOwnInbox(scope, { types: null, before: null, limit: 500 })).rows,
+    ).toHaveLength(INBOX_PAGE_MAX);
+    expect((await listOwnInbox(scope, { types: null, before: null, limit: 0 })).rows).toHaveLength(
+      1,
+    );
+  });
+
+  it("[P3-07] filters show their chip's types; unread counts per chip; only the caller's rows", async () => {
+    const shop = await makeShop({ name: "Brew & Bloom Café" });
+    const [me, other] = [await makeUser(), await makeUser()];
+    await makeMembership(me.id, shop.id);
+    await makeMembership(other.id, shop.id);
+    const now = Date.now();
+    await seed(me.id, shop.id, [
+      { type: "private_offer", at: new Date(now - 1_000) },
+      { type: "request_approved", at: new Date(now - 2_000) },
+      { type: "request_approved", at: new Date(now - 3_000), read: true },
+      { type: "feedback_reply", at: new Date(now - 4_000) },
+      { type: "data_export_ready", at: new Date(now - 5_000) },
+    ]);
+    await seed(other.id, shop.id, [{ type: "private_offer", at: new Date(now) }]);
+    const scope = mintCustomerScope({ userId: me.id });
+    expect(await countInboxUnread(scope)).toEqual({ all: 4, offers: 1, rewards: 1, shops: 1 });
+    const all = await loadInbox(scope, { filter: "all", before: null });
+    expect(all.items.map((i) => i.type)).toEqual([
+      "private_offer",
+      "request_approved",
+      "request_approved",
+      "feedback_reply",
+      "data_export_ready",
+    ]);
+    expect(all.items.map((i) => i.unread)).toEqual([true, true, false, true, true]);
+    expect(all.items[0]).toMatchObject({
+      title: "An offer for you",
+      body: "Brew & Bloom Café sent you a private offer.",
+      shopName: "Brew & Bloom Café",
+      group: "offers",
+    });
+    const rewards = await loadInbox(scope, { filter: "rewards", before: null });
+    expect(rewards.items.map((i) => i.type)).toEqual(["request_approved", "request_approved"]);
+    expect((await loadInbox(scope, { filter: "offers", before: null })).items).toHaveLength(1);
+    expect(rewards.next).toBeNull();
+  });
+
+  it("[P3-07] another user's notification id gets the same not-found as an unknown id, for reading and marking", async () => {
+    const shop = await makeShop();
+    const [me, other] = [await makeUser(), await makeUser()];
+    const [theirs] = await seed(other.id, shop.id, [{ type: "request_approved", at: new Date() }]);
+    const [mine] = await seed(me.id, shop.id, [{ type: "request_approved", at: new Date() }]);
+    const scope = mintCustomerScope({ userId: me.id });
+    expect(await loadInboxItem(scope, theirs ?? "")).toBeNull();
+    expect(await loadInboxItem(scope, newId())).toBeNull();
+    const refused = async (id: string) =>
+      markNotificationRead(scope, id).then(
+        () => null,
+        (e: unknown) => (e instanceof AppError ? `${e.code}: ${e.message}` : String(e)),
+      );
+    const a = await refused(theirs ?? "");
+    expect(a).toMatch(/^NOT_FOUND/);
+    expect(await refused(newId())).toBe(a);
+    const [row] = await db()
+      .select()
+      .from(notifications)
+      .where(eq(notifications.id, theirs ?? ""));
+    expect(row?.readAt).toBeNull();
+    expect(await markNotificationRead(scope, mine ?? "")).toEqual({ read: true });
+    expect(await markNotificationRead(scope, mine ?? "")).toEqual({ read: false });
+  });
+
+  it("[P3-07] mark all read changes only the caller's unread rows; read rows keep their time", async () => {
+    const shop = await makeShop();
+    const [me, other] = [await makeUser(), await makeUser()];
+    const old = inMonth(0);
+    await seed(me.id, shop.id, [
+      { type: "request_approved", at: new Date() },
+      { type: "private_offer", at: new Date() },
+      { type: "reward_redeemed", at: old, read: true },
+    ]);
+    await seed(other.id, shop.id, [{ type: "request_approved", at: new Date() }]);
+    const scope = mintCustomerScope({ userId: me.id });
+    expect(await markAllNotificationsRead(scope)).toEqual({ marked: 2 });
+    expect(await markAllNotificationsRead(scope)).toEqual({ marked: 0 });
+    expect((await countInboxUnread(scope)).all).toBe(0);
+    const rows = await db().select().from(notifications).where(eq(notifications.userId, me.id));
+    expect(rows.find((r) => r.type === "reward_redeemed")?.readAt?.toISOString()).toBe(
+      old.toISOString(),
+    );
+    const [theirs] = await db()
+      .select()
+      .from(notifications)
+      .where(eq(notifications.userId, other.id));
+    expect(theirs?.readAt).toBeNull();
+  });
+
+  it("[P3-07] C-206: a reply notice shows the shop's reply as plain text and opens that feedback on the shop page", async () => {
+    const shop = await makeShop({ name: "Brew & Bloom Café" });
+    const [me, other] = [await makeUser(), await makeUser()];
+    const mine = await makeMembership(me.id, shop.id);
+    const theirs = await makeMembership(other.id, shop.id);
+    const fbMine = newId();
+    const fbTheirs = newId();
+    await db()
+      .insert(feedback)
+      .values([
+        { id: fbMine, shopId: shop.id, membershipId: mine.id, stars: 2, idempotencyKey: newId() },
+        {
+          id: fbTheirs,
+          shopId: shop.id,
+          membershipId: theirs.id,
+          stars: 4,
+          idempotencyKey: newId(),
+        },
+      ]);
+    const repliedBy = (await makeUser()).id;
+    await db()
+      .insert(feedbackReplies)
+      .values([
+        {
+          feedbackId: fbMine,
+          shopId: shop.id,
+          repliedBy,
+          body: "Sorry\u202E about that \u0007Aisha.\r\nWe've fixed it.",
+        },
+        { feedbackId: fbTheirs, shopId: shop.id, repliedBy, body: "Someone else's reply" },
+      ]);
+    await seed(me.id, shop.id, [
+      { type: "feedback_reply", at: new Date(), payload: { shopId: shop.id, feedbackId: fbMine } },
+      {
+        type: "feedback_reply",
+        at: new Date(Date.now() - 1000),
+        payload: { shopId: shop.id, feedbackId: fbTheirs },
+      },
+    ]);
+    const { items } = await loadInbox(mintCustomerScope({ userId: me.id }), {
+      filter: "shops",
+      before: null,
+    });
+    expect(items[0]).toMatchObject({
+      title: "New reply",
+      body: "Sorry about that Aisha.\nWe've fixed it.",
+      path: `/shops/${shop.id}#feedback-${fbMine}`,
+    });
+    // Someone else's feedback id in a payload never shows their reply.
+    expect(items[1]?.body).toBe("Brew & Bloom Café replied to your feedback.");
+  });
+
+  it("[P3-07] the URL's query is checked: filters are the enum, the cursor and id well-formed, the rest dropped", () => {
+    const id = newId();
+    const cursor = encodeCursor({ at: "2026-12-01 10:00:00.123456+00", id });
+    expect(parseInboxSearch({ filter: "rewards", before: cursor, id })).toEqual({
+      filter: "rewards",
+      before: { at: "2026-12-01 10:00:00.123456+00", id },
+      id,
+    });
+    expect(parseInboxSearch({ filter: "1' OR 1=1", before: "!!", id: "not-a-uuid" })).toEqual({
+      filter: "all",
+      before: null,
+      id: null,
+    });
+    expect(parseInboxSearch({ filter: ["shops", "offers"], id: id.toUpperCase() })).toEqual({
+      filter: "shops",
+      before: null,
+      id,
+    });
+  });
+});
+
+describe("[P3-07] the settings' offers-and-news switch (MUST 15)", () => {
+  it("[P3-07] a change writes the opt-in and its consent record (source settings); the same answer again writes nothing; a non-member is refused", async () => {
+    const shop = await makeShop({ name: "Brew & Bloom Café" });
+    const me = await makeUser();
+    const m = await makeMembership(me.id, shop.id, { marketingOptIn: false });
+    const scope = mintCustomerScope({ userId: me.id });
+    const set = (optedIn: boolean, shopId = shop.id) =>
+      transaction(scope, (tx) => setShopMarketing(scope, shopId, optedIn, tx));
+    expect(await set(true)).toEqual({ optedIn: true, changed: true });
+    expect(await set(true)).toEqual({ optedIn: true, changed: false });
+    const [row] = await db().select().from(memberships).where(eq(memberships.id, m.id));
+    expect(row?.marketingOptIn).toBe(true);
+    const records = await db()
+      .select()
+      .from(marketingConsents)
+      .where(
+        and(eq(marketingConsents.membershipId, m.id), eq(marketingConsents.source, "settings")),
+      )
+      .orderBy(desc(marketingConsents.createdAt));
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ optedIn: true, userId: me.id, shopId: shop.id });
+    expect(records[0]?.wordingHash).toMatch(/^[0-9a-f]{64}$/);
+    await expect(set(false, (await makeShop()).id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});

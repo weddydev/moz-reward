@@ -92,7 +92,8 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Upload URL requests | Per-user limit on presigned URLs; per-user storage quota (P4) |
 | Offer banner render (P3-04) | 30 / 10 min / user, fails closed (503); with banner uploads, ≤ 50 offer banners no offer uses / shop / 24 h (`LIMIT_REACHED`); the open-upload cap applies too |
 | Push subscribe / unsubscribe (P3-07) | 20 / 10 min / user each, fail closed (503 + `Retry-After`); ≤ 10 subscriptions per user (oldest dropped, under a per-user lock); endpoints only on the push services' hosts (security design MUST 2) |
-| Notification preference writes (P3-07) | 30 / min / user, fail closed (503 + `Retry-After`) — the preferences screen's actions (step C) |
+| Notification preference writes (P3-07) | 30 / min / user, fail closed (503 + `Retry-After`) — the settings screen's category and per-shop opt-in switches (mute keeps its P1-09 limit, 60 / h) |
+| Notification inbox writes (P3-07) | 120 / min / user, fail closed (503 + `Retry-After`) — opening a row (mark read) and Mark all read; only the caller's own rows |
 | Redeem / claim code confirm | Per staff member and per shop attempt limit; backoff on repeated misses |
 | Public shop lookup `/s/[code]` | 60 / min / IP (our Redis limiter; 429 with `Retry-After`); Cloudflare free rate-limit rule only as a backstop |
 | Public offers pages `/offers*` (P3-05) | 300 / min / IP, prefetches included, fails open (429 with `Retry-After`) |

@@ -198,6 +198,28 @@ export const pushTopic = (notificationId: string): string =>
 const bytes = (s: string): number => Buffer.byteLength(s, "utf8");
 
 /**
+ * One notification's title, body and same-origin path from its type's copy (the push message and the inbox row, P3-07),
+ * or null when its type is unknown or its payload doesn't match the type. Control and format characters are stripped.
+ */
+export function notificationContent(
+  row: { type: string; payload: unknown },
+  ctx: PushContext,
+  origin: string,
+): PushContent | null {
+  if (!Object.hasOwn(NOTIFICATION_TYPES, row.type)) return null;
+  const type = row.type as NotificationType;
+  const parsed = NOTIFICATION_TYPES[type].payload.safeParse(row.payload);
+  if (!parsed.success) return null;
+  const clean = { shopName: ctx.shopName?.replace(UNSAFE, "").trim() || null };
+  const copy = (PUSH_COPY[type] as Copy<NotificationType>)(parsed.data, clean);
+  return {
+    title: copy.title.replace(UNSAFE, ""),
+    body: copy.body.replace(UNSAFE, ""),
+    path: safePushPath(copy.path, origin),
+  };
+}
+
+/**
  * The message for one notification, or null when its type is unknown or its payload doesn't match the type (nothing
  * is sent then).
  */
@@ -206,15 +228,11 @@ export function buildPushPayload(
   ctx: PushContext,
   origin: string,
 ): string | null {
-  if (!Object.hasOwn(NOTIFICATION_TYPES, row.type)) return null;
-  const type = row.type as NotificationType;
-  const parsed = NOTIFICATION_TYPES[type].payload.safeParse(row.payload);
-  if (!parsed.success) return null;
-  const clean = { shopName: ctx.shopName?.replace(UNSAFE, "").trim() || null };
-  const copy = (PUSH_COPY[type] as Copy<NotificationType>)(parsed.data, clean);
-  let title = cutGraphemes(copy.title.replace(UNSAFE, ""), TITLE_MAX);
-  let body = cutGraphemes(copy.body.replace(UNSAFE, ""), BODY_MAX);
-  const path = safePushPath(copy.path, origin);
+  const copy = notificationContent(row, ctx, origin);
+  if (!copy) return null;
+  let title = cutGraphemes(copy.title, TITLE_MAX);
+  let body = cutGraphemes(copy.body, BODY_MAX);
+  const { path } = copy;
   const encode = () => JSON.stringify({ v: 1, id: row.id, title, body, path });
   let out = encode();
   while (bytes(out) > PUSH_PAYLOAD_MAX_BYTES && (body.length > 1 || title.length > 1)) {
