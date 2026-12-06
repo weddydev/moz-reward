@@ -148,12 +148,7 @@ test("[P1-12] recent receipts: the member's approved visits, newest first, with 
 test("[P1-09] mute notifications: immediate, kept after a reload, and back off again", async ({
   page,
   signInAs,
-  browserName,
 }) => {
-  test.fixme(
-    process.env.CI !== undefined && browserName === "webkit",
-    "C-302 (KI-324): on a starved CI runner the save can be refused by the rate limiter's 750 ms Redis deadline (fail closed); fix in the limiter first",
-  );
   const me = await signInAs("customer");
   const { shopId } = await seedShop(page.request, me.userId);
   await page.goto(`/shops/${shopId}`);
