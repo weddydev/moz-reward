@@ -218,11 +218,22 @@ describe("[P2-16] the deadline tolerates a stalled event loop (C-302, KI-324)", 
   });
 
   it("a Redis that never answers is refused at about 750 ms (closed), not at the 10 s backstop", async () => {
-    // A server that accepts and never replies (CLIENT PAUSE would stall every test worker on the shared Redis).
+    // A server that completes ioredis's handshake (HELLO refused → RESP2, then +OK) and goes silent at the EVAL:
+    // a hang on a live connection, not a command waiting in the offline queue. (CLIENT PAUSE would stall every
+    // test worker on the shared Redis.)
     const sockets: Socket[] = [];
     const server = createServer((s) => {
       sockets.push(s);
-      s.on("data", () => undefined);
+      let silent = false;
+      s.on("data", (d: Buffer) => {
+        for (const cmd of d.toString().split(/(?=^\*\d+\r\n)/m)) {
+          if (silent) return;
+          const name = /^\*\d+\r\n\$\d+\r\n(\w+)/.exec(cmd)?.[1]?.toLowerCase();
+          if (!name) continue;
+          if (name === "eval") silent = true;
+          else s.write(name === "hello" ? "-ERR unknown command 'hello'\r\n" : "+OK\r\n");
+        }
+      });
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     const { port } = server.address() as AddressInfo;
@@ -235,6 +246,12 @@ describe("[P2-16] the deadline tolerates a stalled event loop (C-302, KI-324)", 
       connectTimeout: 2_000,
     });
     try {
+      await new Promise<void>((r) =>
+        hung.once("ready", () => {
+          r();
+        }),
+      );
+      expect(hung.status).toBe("ready");
       const started = Date.now();
       const r = await createLimiter(hung)({ key: key(), max: 3, windowSec: 60, onError: "closed" });
       const took = Date.now() - started;
