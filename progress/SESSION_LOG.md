@@ -1944,3 +1944,11 @@ Left off: step D UI (plan §4).
 - `8255eb7c`: C-141 test — a closed shop's member gets only `shop_closing` (no announcement, no push); "not-sent told once" pinned to exactly one notice.
 - `pnpm gate:task` PASS on `8255eb7c` (unit 3771/0, int 5614/0, E2E P3-08 3/0); CI 47633675813 green on `8255eb7c` (CI 47622692266 green on `f32f209b`).
 - Merged to main `e22a78c6` through the landing slot.
+
+## 2026-12-06 (10:40 UTC) — lane B — checkpoint: P2-16 F2 + G done, C-114 re-quarantined, on `wip/P2-16`
+- Rebased twice by merge-steward (main `039f252c`, then `f1cae81a` P3-08); pushed HEAD `73aa9fb6`, CI 47639391811 running.
+- F2: rate-limit unit 15/15, integration 12/12 (stalled loop 1.2 s → admitted, red before; silent server → refused ~750 ms); security design check + diff review APPROVE.
+- G part 2: gate-staging + gate tests 40/40; `gate:phase --part bogus` refused; `--part staging` here → 4 × NOT VERIFIED "needs STAGING_URL", tree unchanged PASS.
+- scan J4 worker: baseline spec-repeat 47628631313 webkit 10/20 red; resize fix 10/20 + 4/20; probe 47632668740/47632672229 (1 presented frame); requestFrame 5/20 + 9/20 → quarantined (C-114, T-13). Slider 47630661470 ×20 green (C-105).
+- Perf: CI 47628593862 gilded-gate @perf 4/4 red (KI-48 slow runner); spec-repeat branch 9/10, main 10/10.
+
