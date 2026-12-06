@@ -14,15 +14,13 @@ const NAME = "Aisha Khan"; // makeCustomerProfile's default name
 const DECIDE_MS = 15_000;
 /** Steps that wait on drawn camera frames: CI's Linux WebKit can draw none for seconds (KI-10, KI-95). */
 const FRAMES_MS = 15_000;
-/** The first check after a navigation that follows a live resize (KI-104): Linux WebKit can reveal it late. */
-const SERVER_MS = 15_000;
 const toasts = (page: Page) => page.getByRole("region", { name: "Notifications" });
 
 type Camera = { decoder: "worker" | "native"; deny?: boolean };
 
 /**
  * The mocked camera, before any page script runs. `window.__scanImage` (a QR as a data URL) is drawn on a white
- * canvas 20 times a second; the stream is that canvas. With `native`, a stub `BarcodeDetector` answers
+ * canvas 20 times a second; the stream is that canvas, each drawing pushed as a frame (`requestFrame`). With `native`, a stub `BarcodeDetector` answers
  * `window.__scanText` instead, so the native path runs on every engine without a real detector.
  */
 async function fakeCamera(page: Page, camera: Camera): Promise<void> {
@@ -54,6 +52,12 @@ async function fakeCamera(page: Page, camera: Camera): Promise<void> {
       canvas.width = 640;
       canvas.height = 480;
       const g = canvas.getContext("2d");
+      // Frames are pulled, not left to the browser: Linux WebKit's `captureStream(20)` from a canvas outside the
+      // document sometimes delivers its first (white) frame and never another, so the QR never reaches the
+      // decoder while the page renders normally (C-114, KI-96; probe 6 Dec: 1 presented frame, ~270 draws).
+      const stream = canvas.captureStream(0);
+      const track = stream.getVideoTracks()[0] as
+        (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
       const img = new Image();
       let shown: string | null = null;
       setInterval(() => {
@@ -64,19 +68,10 @@ async function fakeCamera(page: Page, camera: Camera): Promise<void> {
           shown = w.__scanImage;
           if (shown) img.src = shown;
         }
-        const d = ((window as unknown as { __camDiag?: Record<string, number> }).__camDiag ??= {
-          ticks: 0,
-          withImage: 0,
-          imgIncomplete: 0,
-        });
-        d.ticks = (d.ticks ?? 0) + 1;
-        if (shown && !img.complete) d.imgIncomplete = (d.imgIncomplete ?? 0) + 1;
-        if (shown && img.complete) {
-          g.drawImage(img, 170, 90, 300, 300);
-          d.withImage = (d.withImage ?? 0) + 1;
-        }
+        if (shown && img.complete) g.drawImage(img, 170, 90, 300, 300);
+        track?.requestFrame?.();
       }, 50);
-      return Promise.resolve(canvas.captureStream(20));
+      return Promise.resolve(stream);
     };
     Object.defineProperty(MediaDevices.prototype, "getUserMedia", {
       value: getUserMedia,
@@ -173,7 +168,6 @@ async function noHorizontalScroll(page: Page): Promise<void> {
 test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same QR can't award twice", async ({
   page,
   browser,
-  browserName,
   baseURL,
   signInAs,
   shoot,
@@ -195,29 +189,14 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     );
     // The decoder loads only once the camera starts (and only because BarcodeDetector is missing).
     expect(workers).toEqual([]);
-    // Live resizes on Chromium only: after one, Linux WebKit can hold back rendering updates for seconds, and the
-    // camera's canvas stream then delivers no new frame, so the QR is never decoded (KI-104, KI-96). WebKit
-    // checks the size it loaded at.
-    const chromium = browserName === "chromium";
-    for (const width of chromium ? [390, 320, 1440] : [390]) {
-      if (chromium) await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+    for (const width of [390, 320, 1440]) {
+      await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await noHorizontalScroll(page);
       await shoot(`scan-idle-${String(width)}`);
     }
-    if (chromium) await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 390, height: 844 });
 
     await startCamera(page);
-    // DBG probe: count frames the <video> presents.
-    await page.locator("video").evaluate((v: HTMLVideoElement) => {
-      const w = window as unknown as { __vfc: number };
-      w.__vfc = 0;
-      const on = (): void => {
-        w.__vfc += 1;
-        v.requestVideoFrameCallback(on);
-      };
-      if ("requestVideoFrameCallback" in v) v.requestVideoFrameCallback(on);
-      else w.__vfc = -1;
-    });
     await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-decoder", "worker");
     await expect.poll(() => workers.length).toBe(1);
     // A canvas stream has no torch: the toggle stays hidden.
@@ -226,50 +205,7 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     const { token } = await member.card();
     await showQr(page, token);
     const form = page.getByTestId("approve-form");
-    const probe = () =>
-      page.locator("video").evaluate(async (v: HTMLVideoElement) => {
-        const w = window as unknown as { __vfc: number; __camDiag?: Record<string, number> };
-        const c = document.createElement("canvas");
-        c.width = v.videoWidth || 1;
-        c.height = v.videoHeight || 1;
-        const g = c.getContext("2d");
-        g?.drawImage(v, 0, 0, c.width, c.height);
-        const px = g?.getImageData(0, 0, c.width, c.height).data;
-        let dark = 0;
-        if (px) for (let i = 0; i < px.length; i += 4) if ((px[i] ?? 255) < 80) dark += 1;
-        let raf = 0;
-        const t0 = performance.now();
-        await new Promise<void>((done) => {
-          const f = (): void => {
-            raf += 1;
-            if (performance.now() - t0 < 2000) requestAnimationFrame(f);
-            else done();
-          };
-          requestAnimationFrame(f);
-          setTimeout(done, 2500);
-        });
-        const view = document.querySelector('[data-testid="scanner-view"]');
-        return JSON.stringify({
-          vfc: w.__vfc,
-          cam: w.__camDiag,
-          rs: v.readyState,
-          t: Math.round(v.currentTime * 10) / 10,
-          paused: v.paused,
-          size: `${String(v.videoWidth)}x${String(v.videoHeight)}`,
-          dark,
-          raf2s: raf,
-          state: view?.getAttribute("data-state"),
-          msg: document.querySelector('[data-testid="scanner-message"]')?.textContent,
-          opacity: getComputedStyle(v).opacity,
-          vis: getComputedStyle(v).visibility,
-        });
-      });
-    try {
-      await expect(form).toBeVisible({ timeout: FRAMES_MS });
-      console.warn(`DBG-PASS ${await probe()}`);
-    } catch (err) {
-      throw new Error(`DBG-FAIL ${await probe()}\n${String(err)}`);
-    }
+    await expect(form).toBeVisible({ timeout: FRAMES_MS });
     const dialog = page.getByRole("dialog", { name: "Award gold" });
     await expect(dialog).toContainText(NAME);
     await expect(form.getByTestId("approve-member")).toContainText("5 visits");
@@ -278,11 +214,8 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     await expect(form.getByTestId("approve-gold-value")).toHaveText("+100 gold");
     await noHorizontalScroll(page);
     await shoot("scan-award-390", { fullPage: false });
-    // A resize with the dialog open: Chromium only (KI-104).
-    if (chromium) {
-      await page.setViewportSize({ width: 320, height: 700 });
-      await shoot("scan-award-320", { fullPage: false });
-    }
+    await page.setViewportSize({ width: 320, height: 700 });
+    await shoot("scan-award-320", { fullPage: false });
     await recordAnimations(page);
     await form.getByTestId("approve-submit").click();
     await expect(toasts(page)).toContainText(`Approved: +100 gold for ${NAME}. Receipt 1.`, {
@@ -297,7 +230,7 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     const prints = await started(page, ".m-receipt");
     expect(prints.map((a) => [a.source, a.timing.duration])).toEqual([["script", 400]]);
     expect(await started(page, ".m-receipt-stamp")).toEqual([]);
-    await shoot(`scan-receipt-printed-${chromium ? "320" : "390"}`, { fullPage: false });
+    await shoot("scan-receipt-printed-320", { fullPage: false });
     await printed.getByTestId("approve-done").click();
     await expect(printed).toHaveCount(0);
 
@@ -313,7 +246,7 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/dashboard/requests?tab=approved");
     const row = page.getByTestId("request-row");
-    await expect(row).toHaveCount(1, { timeout: SERVER_MS });
+    await expect(row).toHaveCount(1);
     await expect(row).toContainText(NAME);
     await expect(row).toContainText("+100 gold");
   } finally {
