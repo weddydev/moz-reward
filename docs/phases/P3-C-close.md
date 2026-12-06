@@ -42,6 +42,18 @@ commit (not fixed, unless the line is already being changed).
 | D4 | `InboxView.tsx:242, 299-341`: opening a row in the desktop panel leaves focus on the list, nothing announced. | Detail `<h2>` `tabIndex={-1}`, focus on `selected.id` change after a click (not first load). | OPEN |
 | D5 | `dashboard/announcements/page.tsx:63`: at 1440 the composer gets the narrow column (2fr vs 3fr). | `lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]` (or phone preview beside the form, d17). | DONE (3fr/2fr) |
 
+## QA (qa-engineer, 6 Dec, production build, Chromium + WebKit 320/390/1440 + iPhone 14; screenshots `.artifacts/screens/P3-C-close/`)
+
+| ID | Sev | Finding | Fix asked | Status |
+|---|---|---|---|---|
+| Q1 | MAJOR | Desktop (md+) shows no unread count anywhere: the Wallet bell is `md:hidden` and `features/portal/shell/CustomerRail.tsx` never renders `NavCount`, though `server/portal/shell.ts` computes `counts["/notifications"]` (shots `wallet-99plus-1440--chromium.png`). | Render `<NavCount n={chrome.counts[r.path]} path={r.path} />` on CustomerRail items as SideNav does; E2E at 1440. | OPEN |
+| Q2 | MAJOR | Wallet bell badge fails AA: white 10px/800 on `--ember` ≈ 2.6:1 (axe serious, `i[data-testid="wallet-bell-badge"]`); `.m-bell i` (`src/styles/molten.css:3296`) copies the reference's `#fff`; `.m-nav-count` already uses obsidian (DECISIONS 26 Nov). C-87 test ends at count 0. | Obsidian text as `.m-nav-count` (molten.css is LOCK_REQUIRED: `pnpm parallel lock src/styles/molten.css`); axe check with a count > 0; DECISIONS line (deviation from the reference). | OPEN |
+| Q3 | MINOR | 320: an 80-char shop name squeezes the row title into ~100px beside the time, 9 lines, mid-word breaks (`[overflow-wrap:anywhere]`). | `break-word` + line-clamp, or time under the title below `sm`. | OPEN (fix with D1, same rows) |
+| Q4 | MINOR | Opening a row offline clears its dot silently (optimistic `markRead` in `InboxView.tsx`, no revert); dot returns on reload. | Revert / keep the dot when `withNetworkGuard` fails. | OPEN (same file as D1/D4) |
+| Q5 | MINOR | Stale Cancel in a second tab: correct refusal toast, but the row stays "Scheduled" and quota unchanged. | `router.refresh()` after a refused cancel; wording "This one was already cancelled." | FOLLOWUPS |
+| Q6 | MINOR | At "0 of 2 left" Send now is still offered; refused only on submit. | Note or disable Send now at 0 left. | FOLLOWUPS |
+| QN | NOT VERIFIED | iOS Add-to-Home-Screen guide and push explainer: the local E2E build has no `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (`readPushState` → "unsupported" before the iOS check; KI-218). | Re-check with a VAPID pair in the shell (KI-218), or on staging with H-67. | OPEN |
+
 ## LOW → FOLLOWUPS (in the close's progress commit)
 
 Code: L4 `notification-inbox.ts:4` imports the cursor codec from `features/requests/tabs` (ENGINEERING §3; move to `src/lib`) · L5 `offer-notices.ts:182` `sendShopOfferNotice` takes a tx + `FOR UPDATE` only to read `shopId` · L6 `integrations/push/index.ts:73,91` `as unknown as RequestOptions`; VAPID JWT + TLS per send (cache per origin) · L7 `repos/notifications.ts:217` `countOwnUnreadByType` uncapped group-by per page render (partial index `WHERE read_at IS NULL` or cap 100) · L8 `announcements.test.ts:592` C-141 asserts `fakePushSink` empty but no push job runs (vacuous) · L9 `announcements.test.ts:633` title says "opting out or muting", only muting tested · L10 `announcements.ts:258-290` a `sending` row of a shop that closes mid-send walks every page writing nothing (mark `sent` early) · L11 `ops/sweeps.ts:102`, `jobs/scheduler.ts:72` P3-08 entries split the P3-06 `offer-reminders` doc comments · L12 `push-subscriptions.ts:38,54-60` `moved` dead field · L13 `announcements.ts:149` cancel allowed once `sendAt <= now` before the sweep (refuse, CONFLICT `alreadySent`; = security L6).
@@ -50,4 +62,4 @@ Design: D6 inbox rows repeat the shop name; titles Manrope vs Fraunces in m13/d1
 
 ## Still to do in this close
 
-QA (`qa-engineer`: inbox, preferences/settings, push explainer, announcements compose/history/cancel, offer notify switch; 320/390/1440, Chromium + WebKit), main CI + staging deploy + smoke inside `pnpm parallel staging freeze`, Sentry, seed a notice for H-67, H-65 smoke, fix batch (M1–M3, S1, D1–D5, S2 per the human's answer) in one commit + one gate run, land via the slot.
+QA done (above); main CI + staging deploy + smoke inside `pnpm parallel staging freeze`, Sentry, seed a notice for H-67, H-65 smoke, fix batch (M1–M3, S1, D1–D5, S2 per the human's answer) in one commit + one gate run, land via the slot.
