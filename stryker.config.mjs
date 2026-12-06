@@ -19,6 +19,16 @@ const config = {
     // whose ~280 static mutants re-run every test each (a ~6 h run); its rules are pinned by programme.test.ts.
     "src/lib/loyalty/redeem.ts",
     "src/lib/loyalty/replay.ts",
+    // P2 (P2-16 step G): plan state machine, billing rules (invoice numbering, VAT split, date windows), credit
+    // notes, the admin console's shop/customer rules, retention, DSAR and the admin team's role rules.
+    "src/lib/plan-state.ts",
+    "src/lib/billing.ts",
+    "src/lib/credit-notes.ts",
+    "src/lib/shop-admin.ts",
+    "src/lib/customer-admin.ts",
+    "src/lib/retention.ts",
+    "src/lib/dsar.ts",
+    "src/lib/admin-team.ts",
   ],
   coverageAnalysis: "perTest",
   // Static mutants (module-level constants: message tables, limits) re-run every related test, integration
