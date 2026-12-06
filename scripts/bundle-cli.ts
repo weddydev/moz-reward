@@ -23,6 +23,8 @@ export const CLI_ENTRIES = {
   relay: "scripts/relay.ts",
   "keys-reencrypt": "scripts/keys-reencrypt.ts",
   "integrity-check": "scripts/integrity-check.ts",
+  /** P2-16: queue backlog for the staging k6 smoke's queue-lag check (gate:phase --part staging). */
+  "queue-lag": "scripts/queue-lag.ts",
   migrate: "src/server/db/migrate.ts",
   seed: "src/server/db/seed.ts",
   "demo-credentials": "scripts/demo-credentials.ts",
