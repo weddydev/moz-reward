@@ -1979,3 +1979,10 @@ Left off: step D UI (plan §4).
 Done: H-69 Sentry for staging `4f169229`: no new errors (human at `/resume`); PHASES P3-C ticked; H-69 → HUMAN_TASKS_DONE.
 Carried: H-67 real-device push + QN iOS guide → C-208 (P3-14), human's choice; H-66 needed-by moved to the P3 close.
 Left off: P3-09 (claim next session). Human: H-65, H-66, H-67, H-68.
+
+## 2026-12-06 (14:10 UTC) — lane B — P2-16 step H (load seed) built
+Done: merge-steward rebased `wip/P2-16` onto `4f169229` (CI 47651066317 green); step H `ee3dc8ab`: load seed + CLI-only minted sessions + CLI (worker/web containers), DECISIONS "P2-16 H build", KI-329/330.
+Verified: int load-seed 23/23; unit 14/14; E2E load-seed 2/2 (chromium, production build); scale full size 1/1 (~45 s); CLI refuses off staging (exit 2).
+Reviews: security-reviewer CHANGES (HIGH vacuous refusal tests, 3 MEDIUM) → fixed → APPROVE.
+Next: CI on `ee3dc8ab` (C-106 third perf run), then step I (`tests/load/launch.js`, `sse-hold.ts`, queue-lag sampler; tiny local dry run).
+
