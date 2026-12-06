@@ -181,7 +181,7 @@ Details: [`docs/phases/P3.md`](phases/P3.md)
 
 **P3-C · Notifications and announcements**
 
-- [ ] P3-07 · Notifications: inbox, Web Push, email, preferences
+- [x] P3-07 · Notifications: inbox, Web Push, email, preferences
 - [ ] P3-08 · Announcements
 - [ ] P3-C closed with `/subphase-complete`
 

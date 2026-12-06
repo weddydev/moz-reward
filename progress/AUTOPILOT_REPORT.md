@@ -20,15 +20,17 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-05 · started 18:35 · (running), with a restart after the usage limit at 19:40 as the human asked
+Run: 2026-12-05 · started 18:35 · (running), with restarts after the usage limits at 19:40, 00:40 and 05:40 as the human asked; soft stop moved to 12:00 for this session by the human
 ### Summary
-P3-13 (Featured slots, admin) and P3-10 (Suggestions inbox) landed on main. Main CI on the P3-10 merge is still running.
-Next in the lane: P3-07 (notifications).
+P3-13 (Featured slots, admin), P3-10 (Suggestions inbox) and P3-07 (Notifications: inbox, Web Push, preferences) landed on main. Main CI on the P3-07 merge is running.
+Next in the lane: P3-08 (Announcements).
 ### Done
 - P3-13 — merge `234daf71`, CI 47532849609
 - P3-10 — merge `a0c188a3`, CI 47545421133
+- P3-07 — merge `056a4605`, CI 47592835444
 ### Parked (needs you)
-- none
+- H-66 — VAPID keys exist only as GitHub secrets — add the "Moz Rewards: VAPID keys (Web Push)" note to the password manager (HUMAN_TASKS H-66) — 2 min
+- H-67 — real-device push check (Android Chrome + installed iOS PWA) — Claude tells you when staging runs P3-07 and seeds a notice; then follow HUMAN_TASKS H-67 — NOT VERIFIED until then
 ### Decisions to review
 - P3-13: a slot's payment is recorded by hand on the slot row (amount, date, method, reference), recorded once, with no `payments` row and no invoice — instead of a `payments` row + invoice like plans — undo: move the payment columns to `payments` and issue an invoice (DECISIONS 2026-12-05 "P3-13: Featured slots (admin)")
 - P3-13: the feed reads running slots only through the `offer_feed_featured()` definer (public read policy on `featured_slots` dropped, a MEDIUM found and fixed) and re-checks each slot's window at render — instead of a public read policy — undo: restore the policy in a new migration (same DECISIONS entry)
@@ -37,6 +39,10 @@ Next in the lane: P3-07 (notifications).
 - P3-10: the "Recently dealt with" list says a Send was "Not sent" because the member no longer accepts offers, which tells the owner they opted out or muted (MEDIUM, kept: the criteria want an unsent outcome shown plainly) — instead of a neutral "Not sent" — undo: drop the reason in `src/features/suggestions/view.ts` (DECISIONS 2026-12-05 "P3-10 … step B")
 - P3-10: erasure deletes a customer's suggestions by a trigger on `customer_profiles` (`erased_at` set) — instead of inside `customer_erase` (MEDIUM; lane B's 0093 also replaced `customer_erase`) — undo: fold the delete into the next `customer_erase` replacement and drop the trigger (DECISIONS 2026-12-05 "P3-10 … step A")
 - P3-10: the birthday job drafts birthdays from tomorrow to 7 days ahead (not only day 7), and drafts run 14 days from Send by default — instead of day 7 only / another validity — undo: `src/lib/suggestions.ts` window and defaults (DECISIONS 2026-12-05 "P3-10 … step A")
+- P3-07: a browser's endpoint moves to another account only when it sends the stored keys (same browser), else 409 — instead of the brief's "moved to the new user" — undo: drop the key check in `push_subscription_move` (DECISIONS 2026-12-05 "P3-07 … step A" (1))
+- P3-07: subscriptions are tied to the session that bound them (sign-out/revocation/expiry removes them); a page load only re-binds the user's own row, never moves a device — instead of "signing out removes the subscription" — undo: drop the session FK (DECISIONS 2026-12-05 "P3-07 … step A" (2), 2026-12-06 "P3-07 close: a load's re-bind …")
+- P3-07: push is at-least-once (a crash between send and settle re-sends after the 2-min lease; SW tag + Topic replace the duplicate) — instead of exactly-once — undo: n/a (DECISIONS 2026-12-06 "P3-07 step B" (5))
+- P3-07: the cross-shop cap counts a push at planning time even if later dropped or refused (errs safe: fewer pushes) — instead of counting only sends — undo: count in the send loop (DECISIONS 2026-12-06 "P3-07 close: review fixes …" (5))
 ### Questions
 - none
 ### Awaiting sign-off

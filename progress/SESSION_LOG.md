@@ -1911,3 +1911,10 @@ Left off: step D UI (plan §4).
 - A: 15 server FOLLOWUPS lines, CI 47554484480 green. B: 35 UI lines, CI 47559900390 green on `941f6fcf`.
 - C: C-40 (KI-326), C-83, C-105 fixed at cause, CI WebKit/pixel7 quarantines lifted; spec-repeat green; CI 47566961125 on `798d9d6c` NOT VERIFIED (running).
 - Left off: step D (C-114 camera) in progress on the main checkout; then E, F1 build, G–L. F2 parked on H-82, N on H-83, R2 on H-08b; H-82..H-87 added to HUMAN_TASKS.
+
+## 2026-12-06 (07:17 IST) — lane A — P3-07 closed (Notifications: inbox, Web Push, preferences)
+- Review fixes, test first: A+B (exhausted attempts → failed, settle matches its claim, 15 s send deadline, build arg from `VAPID_PUBLIC_KEY_<ENV>`, cap-at-planning recorded as intended) `b03ec8b0`; step C (re-bind never moves a device between accounts, key change replaces the own row, real cursor times = lane B's P2-16 code, uuid-only reply ids, MUST 15 test) `4911ba08`.
+- WebKit inbox/bell specs (CI 47587776569, KI-52) fixed with `trackRsc`; spec-repeat 47590474076 (webkit 8×) + 47590501127 (iphone14 8×) green. Push-flow replay endpoints unique per run (gate 409 across projects).
+- `gate:task` PASS on `4026e6f0`: unit 3746, int 5519, task E2E 15/0, sast, build. CI 47592835444 green on `4026e6f0`; merged `056a4605`.
+- Criteria + C-87, C-126, C-140, C-206 met with evidence (push-dispatch, notification-consent, push-subscriptions, notifications.spec); screenshots inbox 320/390/1440 + explainer inspected.
+- NOT VERIFIED: real push on Android Chrome / installed iOS PWA (H-67).
