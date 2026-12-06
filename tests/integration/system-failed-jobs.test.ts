@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import type { AdminRole } from "@/server/authz/policies";
@@ -17,6 +17,8 @@ import {
   returnStuckRetries,
 } from "@/server/repos/failed-jobs";
 import {
+  decodeFailedJobsCursor,
+  encodeFailedJobsCursor,
   readSystemPage,
   requestFailedJobAction,
   SYSTEM_MESSAGES,
@@ -462,5 +464,45 @@ describe("[P2-15] failed jobs: the worker's side (M6, L6)", () => {
       ["job.retry_stuck", "system"],
     ]);
     expect(await auditsFor(fresh)).toEqual([]);
+  });
+});
+
+describe("[P3-07] the System page's failed-jobs cursor", () => {
+  it("[P3-07] a cursor round-trips; a missing, over-long, malformed or impossible one is the first page", () => {
+    const row = { failedAt: new Date("2026-12-06T10:11:12.345Z"), id: newId() };
+    const raw = encodeFailedJobsCursor(row);
+    expect(decodeFailedJobsCursor(raw)).toEqual({ at: row.failedAt, id: row.id });
+    for (const bad of [
+      undefined,
+      "",
+      `${raw}${"x".repeat(80)}`,
+      "tampered",
+      `2026-12-06T10:11:12Z_${"g".repeat(36)}`,
+      `2026-13-45T25:61:61Z_${row.id}`,
+    ]) {
+      expect(decodeFailedJobsCursor(bad)).toBeNull();
+    }
+  });
+
+  it("[P3-07] 51 dead letters page 50 then 1: the older cursor continues where the first page stopped", async () => {
+    const owner = await admin("owner");
+    // Far in the future so they are the newest rows in this worker's database; removed again afterwards.
+    const base = Date.UTC(2099, 0, 1);
+    const ids: string[] = [];
+    try {
+      for (let i = 0; i < 51; i++)
+        ids.push(await deadLetter({ failedAt: new Date(base + i * 1_000) }));
+      const newestFirst = [...ids].reverse();
+      const first = await readSystemPage(owner, undefined);
+      expect(first.failedJobs.map((r) => r.id)).toEqual(newestFirst.slice(0, 50));
+      expect(first.olderCursor).toBe(
+        encodeFailedJobsCursor({ failedAt: new Date(base + 1_000), id: ids[1] ?? "" }),
+      );
+      const second = await readSystemPage(owner, first.olderCursor ?? undefined);
+      expect(second.failedJobs[0]?.id).toBe(ids[0]);
+      expect(second.failedJobs.map((r) => r.id)).not.toContain(ids[1]);
+    } finally {
+      await db().delete(failedJobs).where(inArray(failedJobs.id, ids));
+    }
   });
 });

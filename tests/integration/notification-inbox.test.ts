@@ -182,6 +182,73 @@ describe("[P3-07] notification inbox", () => {
     expect(await markNotificationRead(scope, mine ?? "")).toEqual({ read: false });
   });
 
+  it("[P3-07] the detail panel loads the caller's own notice with its copy; reading it writes nothing", async () => {
+    const shop = await makeShop({ name: "Corner Deli" });
+    const me = await makeUser();
+    await makeMembership(me.id, shop.id);
+    const [mine] = await seed(me.id, shop.id, [{ type: "private_offer", at: new Date() }]);
+    const scope = mintCustomerScope({ userId: me.id });
+    const item = await loadInboxItem(scope, mine ?? "");
+    expect(item).toMatchObject({
+      id: mine,
+      type: "private_offer",
+      group: "offers",
+      shopName: "Corner Deli",
+      title: "An offer for you",
+      body: "Corner Deli sent you a private offer.",
+      unread: true,
+    });
+    expect(item?.path).toMatch(/^\//);
+    // Opening the panel is a render: only the actions mark a notice read.
+    expect((await countInboxUnread(scope)).all).toBe(1);
+  });
+
+  it("[P3-07] loadInbox hands back an encoded cursor that the URL parser accepts and that continues the list", async () => {
+    const shop = await makeShop();
+    const me = await makeUser();
+    await makeMembership(me.id, shop.id);
+    const now = Date.now();
+    const ids = await seed(me.id, shop.id, [
+      { type: "request_approved", at: new Date(now - 1_000) },
+      { type: "request_approved", at: new Date(now - 2_000) },
+      { type: "request_approved", at: new Date(now - 3_000) },
+    ]);
+    const scope = mintCustomerScope({ userId: me.id });
+    const first = await loadInbox(scope, { filter: "all", before: null, limit: 2 });
+    expect(first.items.map((i) => i.id)).toEqual(ids.slice(0, 2));
+    expect(first.next).toEqual(expect.any(String));
+    // The cursor makes the round trip through the page's query string (?before=…).
+    const { before } = parseInboxSearch({ filter: "all", before: first.next ?? "" });
+    expect(before).not.toBeNull();
+    const second = await loadInbox(scope, { filter: "all", before, limit: 2 });
+    expect(second.items.map((i) => i.id)).toEqual(ids.slice(2));
+    expect(second.next).toBeNull();
+    expect(second.unread.all).toBe(3);
+  });
+
+  it("[P3-07] a notice without a shop shows no shop name and still loads in the list and the panel", async () => {
+    const shop = await makeShop();
+    const me = await makeUser();
+    const id = newId();
+    await db()
+      .insert(notifications)
+      .values({
+        id,
+        userId: me.id,
+        shopId: null,
+        type: "data_export_ready",
+        category: NOTIFICATION_TYPES.data_export_ready.category,
+        payload: sampleNotificationPayloads(shop.id).data_export_ready,
+        createdAt: new Date(),
+      });
+    const scope = mintCustomerScope({ userId: me.id });
+    const list = await loadInbox(scope, { filter: "all", before: null });
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]).toMatchObject({ id, shopName: null, unread: true });
+    expect(list.items[0]?.title).toEqual(expect.any(String));
+    expect(await loadInboxItem(scope, id)).toEqual(list.items[0]);
+  });
+
   it("[P3-07] mark all read changes only the caller's unread rows; read rows keep their time", async () => {
     const shop = await makeShop();
     const [me, other] = [await makeUser(), await makeUser()];

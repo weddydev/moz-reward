@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import * as photoRoute from "@/app/api/shops/[shopId]/receipts/[receiptId]/photo/route";
 import { scanAwardAction } from "@/features/requests/actions";
 import { newId } from "@/lib/id";
+import { type UploadVariant, variantPrefixOf } from "@/lib/uploads";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { mintShopScope, type ShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -13,7 +14,7 @@ import { runImageJob } from "@/server/jobs/images-job";
 import { transaction } from "@/server/repos/_base";
 import { memberQrKeys, signMemberQr } from "@/server/security/member-qr";
 import { approveRequest, RECEIPT_PHOTO_UNUSABLE } from "@/server/services/approvals";
-import { PHOTO_NOT_READY_RETRY_SEC } from "@/server/services/receipt-photo";
+import { PHOTO_NOT_READY_RETRY_SEC, pickPhotoVariant } from "@/server/services/receipt-photo";
 import { issueUpload, submitUpload } from "@/server/services/uploads";
 import {
   makeCustomerProfile,
@@ -290,5 +291,49 @@ describe("[P2-05] C-96 receipt photo on the approve form", () => {
     expect((await receiptRow(result.receiptId))?.photoUploadId).toBeNull();
     expect((await getPhoto(w.principals.owner, w.shop.id, result.receiptId)).status).toBe(404);
     expect((await getPhoto(w.principals.owner, w.shop.id, "not-a-uuid")).status).toBe(404);
+  });
+});
+
+describe("[P3-07] C-96 the photo variant the route serves", () => {
+  const photo = (variants: UploadVariant[] | null) => ({
+    id: newId(),
+    shopId: newId(),
+    purpose: "receipt" as const,
+    variants,
+  });
+  const v = (p: { id: string; shopId: string }, format: "avif" | "webp", width: number) => ({
+    format,
+    width,
+    height: width,
+    key: `${variantPrefixOf({ ...p, purpose: "receipt" })}${String(width)}.${format}`,
+  });
+
+  it("[P3-07] the largest variant in the best format the browser takes; AVIF only when it says so", () => {
+    const p = photo(null);
+    const variants = [v(p, "webp", 400), v(p, "webp", 800), v(p, "avif", 400), v(p, "avif", 800)];
+    const withVariants = { ...p, variants };
+    expect(pickPhotoVariant(withVariants, "image/avif,image/webp,*/*")).toEqual({
+      key: variants[3]?.key,
+      type: "image/avif",
+    });
+    expect(pickPhotoVariant(withVariants, "image/webp,*/*")).toEqual({
+      key: variants[1]?.key,
+      type: "image/webp",
+    });
+    // No Accept header: the safe default, WebP.
+    expect(pickPhotoVariant(withVariants, null)).toEqual({
+      key: variants[1]?.key,
+      type: "image/webp",
+    });
+  });
+
+  it("[P3-07] nothing to serve: no variants, only AVIF for a browser without it, or keys outside this upload's prefix", () => {
+    const p = photo(null);
+    expect(pickPhotoVariant(p, "image/avif")).toBeNull();
+    expect(pickPhotoVariant({ ...p, variants: [v(p, "avif", 800)] }, "image/webp")).toBeNull();
+    // A stored key that points at another upload (or another shop) is never followed.
+    const other = photo(null);
+    const foreign = [v(other, "webp", 800), { ...v(p, "webp", 400), key: "public/logo.webp" }];
+    expect(pickPhotoVariant({ ...p, variants: foreign }, "image/webp")).toBeNull();
   });
 });
