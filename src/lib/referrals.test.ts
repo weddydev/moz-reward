@@ -11,7 +11,6 @@ import {
   REFERRAL_FLAG_RULES,
   referralBonus,
   referralCapWindow,
-  referralLink,
   REFERRER_MONTHLY_CAP,
   referrerOutcome,
 } from "./referrals";
@@ -39,12 +38,6 @@ describe("[P3-11] invite codes", () => {
     expect(normaliseReferralCode("ABCDEFGH0O")).toBeNull(); // 0 and O are never emitted
     expect(normaliseReferralCode("<script>12")).toBeNull();
     expect(normaliseReferralCode("A".repeat(65))).toBeNull();
-  });
-
-  it("build the shop's landing link carrying the code", () => {
-    expect(referralLink("https://moz.example", "ABC234", "ABCDEFGH23")).toBe(
-      "https://moz.example/s/ABC234?ref=ABCDEFGH23",
-    );
   });
 });
 

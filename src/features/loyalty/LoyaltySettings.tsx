@@ -129,8 +129,11 @@ export function LoyaltySettings({
   happyHours,
   rewardPicture,
   planLock = null,
+  referral = null,
 }: {
   shopId: string;
+  /** P3-11: the Refer a friend card (its own form), under Happy hour. */
+  referral?: React.ReactNode;
   /** The latest version's picture (C-61), or null. */
   rewardPicture: RewardPicture | null;
   /** P2-10: why the plan pauses changes (the form is disabled), or null. */
@@ -515,6 +518,7 @@ export function LoyaltySettings({
             happyHours={happyHours}
             planLock={planLock}
           />
+          {referral}
         </div>
 
         <aside className="flex flex-col gap-6 lg:sticky lg:top-6">

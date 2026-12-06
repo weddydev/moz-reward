@@ -21,6 +21,7 @@ export function sampleNotificationPayloads(shopId: string): {
       receiptNumber: 41,
       gold: 120,
     },
+    referral_bonus: { shopId, referralId: newId(), gold: 50 },
     request_rejected: { shopId, requestId: newId(), reason: "no_purchase" },
     request_awaiting_owner: { shopId, requestId: newId(), gold: 900 },
     award_reversed: {

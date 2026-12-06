@@ -295,3 +295,4 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P3-14] P3-C close QA Q5: a stale Cancel in a second tab shows the right refusal toast but the row stays "Scheduled" and the quota unchanged: `router.refresh()` after a refused cancel; wording "This one was already cancelled."
 - [P3-14] P3-C close QA Q6: at "0 of 2 left" Send now is still offered and refused only on submit: note or disable it at 0 left.
 - [P3-14] KI-52: `trackRsc` is copied in 5 specs (admin-console, applications, notifications, settings, happy-hour): move it to `tests/e2e/support/rsc.ts` and import it (support change → full 5-project E2E).
+- [P3-14] P3-11 step C: a friend's first-visit celebration counts the visit's gold ("+100 gold") while the pour also carries the referral bonus; consider a "+50 friend bonus" line in `CelebrationMoment` (the notice already names it).

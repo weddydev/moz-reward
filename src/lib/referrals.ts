@@ -11,14 +11,20 @@
  *   is not capped.
  */
 import { CODE_ALPHABET, generateCode, normaliseCode } from "./codes";
+import { isReferralBonus } from "./referral-invite";
 import { londonMonthStart } from "./time";
+
+export {
+  isReferralBonus,
+  REFERRAL_BONUS_INVALID,
+  REFERRAL_BONUS_MAX,
+  REFERRAL_BONUS_MIN,
+  referralLink,
+} from "./referral-invite";
 
 export const REFERRAL_CODE_LENGTH = 10;
 /** PRODUCT §10: "Cap 10 referral bonuses per referrer per month". */
 export const REFERRER_MONTHLY_CAP = 10;
-/** The shop's bonus (gold each), when referrals are on. */
-export const REFERRAL_BONUS_MIN = 1;
-export const REFERRAL_BONUS_MAX = 1000;
 
 export const REFERRAL_STATUSES = ["pending", "eligible", "rewarded", "lapsed", "rejected"] as const;
 export type ReferralStatus = (typeof REFERRAL_STATUSES)[number];
@@ -81,9 +87,6 @@ export const normaliseReferralCode = (input: string): string | null =>
 /** The SQL CHECK's character class, from the same alphabet (migration 0108 spells it out; a test compares). */
 export const REFERRAL_CODE_PATTERN = `^[${CODE_ALPHABET}]{${String(REFERRAL_CODE_LENGTH)}}$`;
 
-export const isReferralBonus = (n: number): boolean =>
-  Number.isInteger(n) && n >= REFERRAL_BONUS_MIN && n <= REFERRAL_BONUS_MAX;
-
 /** The UK calendar month `now` falls in: [start, next month's start). */
 export function referralCapWindow(now: Date): { from: Date; to: Date } {
   const from = londonMonthStart(now);
@@ -118,11 +121,4 @@ export function referralBonus(
     refereeGold: bonusGold,
     referrerGold: outcome === "paid" ? bonusGold : 0,
   };
-}
-
-/** The invite link a member shares: the shop's landing page carrying their code. */
-export function referralLink(origin: string, shopCode: string, code: string): string {
-  const url = new URL(`/s/${encodeURIComponent(shopCode)}`, origin);
-  url.searchParams.set("ref", code);
-  return url.toString();
 }

@@ -1,6 +1,7 @@
 import { JoinCta } from "@/features/join/JoinCta";
 import { ShopOffers } from "@/features/offers-feed/ShopOffers";
 import { PortalNotFound } from "@/features/portal/StatePage";
+import { InviteCard } from "@/features/referrals/InviteCard";
 import { OwnFeedback } from "@/features/reviews/OwnFeedback";
 import { RateVisit } from "@/features/reviews/RateVisit";
 import { MemberShopPage } from "@/features/shop/MemberShopPage";
@@ -9,12 +10,14 @@ import { vaultView } from "@/features/vault/view";
 import { parseShopId } from "@/lib/brand";
 import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketing-consent";
 import { requireCustomer } from "@/server/authz";
+import { env } from "@/server/env";
 import { gateCustomerRoute } from "@/server/portal/gate";
 import { readOwnFeedback } from "@/server/repos/feedback";
 import { readOwnMemberShop } from "@/server/repos/memberships";
 import { readOwnOpenRequest } from "@/server/repos/point-requests";
 import { ownMemberCard } from "@/server/repos/profiles";
 import { readOwnReceipts } from "@/server/repos/receipts";
+import { readOwnReferralCode, readReferralBonus } from "@/server/repos/referrals";
 import { findJoinableShopCode } from "@/server/repos/shops";
 import { readOwnVault } from "@/server/repos/vault";
 import { loadSavedIds, loadShopOffers } from "@/server/services/offers-feed";
@@ -65,7 +68,11 @@ export default async function ShopPage({
 
   if (shop) {
     if (!member) return <PortalNotFound portal="customer" />;
-    const landing = await loadShopLanding(shop.shopCode);
+    const [landing, referralBonus, inviteCode] = await Promise.all([
+      loadShopLanding(shop.shopCode),
+      readReferralBonus(scope, shopId),
+      readOwnReferralCode(scope, shopId),
+    ]);
     const vaultData = vault ? vaultView(vault, now) : null;
     // P1-11: the button shows where the server would take a request (live shop, programme in force); an open
     // request shows its pending state wherever it is, until it is decided, expires or the member leaves.
@@ -97,6 +104,19 @@ export default async function ShopPage({
           ) : null
         }
         feedback={feedback.length > 0 ? <OwnFeedback shopName={shop.name} rows={feedback} /> : null}
+        invite={
+          // P3-11: while the shop is live and has referrals on.
+          landing.kind === "live" && referralBonus !== null ? (
+            <InviteCard
+              shopId={shopId}
+              shopName={shop.name}
+              shopCode={shop.shopCode}
+              origin={env().APP_URL}
+              bonusGold={referralBonus}
+              code={inviteCode}
+            />
+          ) : null
+        }
         now={now}
       />
     );

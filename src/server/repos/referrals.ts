@@ -68,6 +68,31 @@ async function ownCurrentMembership(
 }
 
 /**
+ * The caller's invite code for `shopId` if they already have one (a read: the shop page renders it without writing),
+ * or null when they have none yet or aren't a current member.
+ */
+export async function readOwnReferralCode(
+  scope: CustomerScope,
+  shopId: string,
+): Promise<string | null> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({ code: referralCodes.code })
+      .from(referralCodes)
+      .innerJoin(memberships, eq(memberships.id, referralCodes.membershipId))
+      .where(
+        and(
+          ownedBy(memberships.userId, scope),
+          eq(memberships.shopId, shopId),
+          isNull(memberships.leftAt),
+        ),
+      )
+      .limit(1),
+  );
+  return row?.code ?? null;
+}
+
+/**
  * The caller's invite code for `shopId`, created on first use (one per membership: the unique indexes decide, a
  * parallel call finds the other's code). Null when they aren't a current member.
  */

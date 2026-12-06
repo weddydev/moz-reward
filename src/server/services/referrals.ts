@@ -8,8 +8,7 @@ import {
   attributionFlag,
   isReferralBonus,
   normaliseReferralCode,
-  REFERRAL_BONUS_MAX,
-  REFERRAL_BONUS_MIN,
+  REFERRAL_BONUS_INVALID,
   referralBonus,
   referralCapWindow,
   type ReferrerOutcome,
@@ -19,6 +18,7 @@ import type { CustomerScope, ShopReadScope, ShopScope } from "@/server/authz/sco
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
+import { notify } from "@/server/notifications/notify";
 import { publishRealtime } from "@/server/realtime/publish";
 import {
   insertLedgerRows,
@@ -93,7 +93,7 @@ export function ownInviteCode(
   return ownReferralCode(scope, shopId, tx);
 }
 
-export const REFERRAL_BONUS_INVALID = `Enter a whole number of gold from ${String(REFERRAL_BONUS_MIN)} to ${String(REFERRAL_BONUS_MAX)}, or turn referrals off.`;
+export { REFERRAL_BONUS_INVALID };
 
 export type ReferralSettings = { bonusGold: number | null };
 
@@ -321,6 +321,13 @@ export async function payReferralBonus(
     })),
   ];
   const referrerRewardIds = await insertRewards(scope, unlocked, tx);
+  // P3-11 step C: the referrer hears that their friend's first visit paid them (in-app, push as any transactional
+  // notice: mute and quiet hours apply). A capped or left referrer gets no notice: there is nothing to tell.
+  await notify(scope, tx, [referrer.userId], {
+    type: "referral_bonus",
+    shopId: scope.shopId,
+    payload: { shopId: scope.shopId, referralId: plan.referralId, gold: plan.referrerGold },
+  });
   const target = [{ kind: "user" as const, id: referrer.userId }];
   await publishRealtime(scope, tx, target, {
     type: "points_credited",

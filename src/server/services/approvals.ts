@@ -439,6 +439,7 @@ async function decide(
       receiptId,
       receiptNumber: number,
       gold,
+      ...(referralGold > 0 ? { referralGold } : {}),
     },
   });
   const member = { kind: "user" as const, id: membership.userId };

@@ -16,6 +16,7 @@ import {
   integrityIssues,
   ledgerEntries,
   memberships,
+  notifications,
   outbox,
   pointRequests,
   referralSettings,
@@ -158,6 +159,16 @@ const referralRows = (membershipId: string) =>
     .where(
       and(eq(ledgerEntries.membershipId, membershipId), eq(ledgerEntries.type, "bonus_referral")),
     );
+
+/** The notices a user got of one type, oldest first (payloads only). */
+const noticesOf = async (userId: string, type: string) =>
+  (
+    await db()
+      .select({ payload: notifications.payload })
+      .from(notifications)
+      .where(and(eq(notifications.userId, userId), eq(notifications.type, type)))
+      .orderBy(notifications.createdAt)
+  ).map((n) => n.payload);
 
 const progressOf = async (id: string) => {
   const [row] = await db()
@@ -324,6 +335,16 @@ describe("[P3-11] the bonus at the friend's first approved purchase", () => {
     expect(second.referralGold).toBe(0);
     expect(await referralRows(friend.id)).toHaveLength(1);
     expect(await referralRows(referrer.id)).toHaveLength(1);
+
+    // Step C: the friend's approval notice names the bonus (first visit only); the referrer hears once.
+    const approvals = await noticesOf(friend.userId, "request_approved");
+    expect(approvals.map((p) => [p.requestId, p.gold, p.referralGold])).toEqual([
+      [first.requestId, VISIT_GOLD, BONUS],
+      [second.requestId, VISIT_GOLD, undefined],
+    ]);
+    expect(await noticesOf(referrer.userId, "referral_bonus")).toEqual([
+      { shopId: w.shop.id, referralId: id, gold: BONUS },
+    ]);
   });
 
   it("two approvals at once → one bonus pair: one request approved twice, two scan awards for the friend", async () => {
@@ -378,6 +399,13 @@ describe("[P3-11] the bonus at the friend's first approved purchase", () => {
     expect(await referralRows(eleventh.id)).toHaveLength(1);
     expect(await referralRows(referrer.id)).toHaveLength(1);
     expect(await progressOf(referrer.id)).toEqual({ progress: BONUS, visits: 0 });
+    // Only the paid one is announced to the referrer; the capped friend's notice still names their bonus.
+    expect(await noticesOf(referrer.userId, "referral_bonus")).toEqual([
+      { shopId: w.shop.id, referralId: id10, gold: BONUS },
+    ]);
+    expect(await noticesOf(eleventh.userId, "request_approved")).toEqual([
+      expect.objectContaining({ referralGold: BONUS }),
+    ]);
   });
 
   it("two friends of a referrer at 9 paid, approved at once → one more paid, the other capped", async () => {

@@ -51,9 +51,17 @@ const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
     body: "A points request has been waiting for 30 minutes.",
     path: "/dashboard/requests",
   }),
+  // P3-11: a friend's first approved visit also names the referral bonus that came with it.
   request_approved: (p, c) => ({
     title: "Points added",
-    body: `${shop(c)} added ${gold(p.gold)}.`,
+    body: p.referralGold
+      ? `${shop(c)} added ${gold(p.gold)}, plus ${gold(p.referralGold)} for joining with a friend's invite.`
+      : `${shop(c)} added ${gold(p.gold)}.`,
+    path: `/shops/${p.shopId}`,
+  }),
+  referral_bonus: (p, c) => ({
+    title: "Friend bonus",
+    body: `A friend you invited made their first visit${at(c)}. You got ${gold(p.gold)}.`,
     path: `/shops/${p.shopId}`,
   }),
   request_rejected: (p, c) => ({

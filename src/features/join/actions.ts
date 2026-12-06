@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { INVITE_REF_MAX } from "@/lib/referral-invite";
 import { defineAction } from "@/server/actionTemplate";
 import { requireCustomer } from "@/server/authz";
 import { AppError, isAppError } from "@/server/errors";
@@ -68,6 +69,8 @@ export const joinShopAction = defineAction({
       consentVersion: z.string().min(1).max(32),
       consentShopName: z.string().max(200),
       profile: profileInput.nullable(),
+      /** P3-11: the landing page's `?ref=` (an invite code, unchecked here: the join attributes or flags it). */
+      referralCode: z.string().max(INVITE_REF_MAX).nullable().default(null),
     })
     .strict(),
   authorize: (_input, p) => requireCustomer(p),
