@@ -7,6 +7,7 @@ import { log, serializeError } from "@/server/log";
 import { countFeedbackAlerts } from "@/server/repos/notifications";
 import { countAwaitingOwner } from "@/server/repos/point-requests";
 import { type ShopSummary, shopSummary } from "@/server/repos/shops";
+import { countInboxUnread } from "@/server/services/notification-inbox";
 import { REQUEST_TTL_MS } from "@/server/services/point-request-jobs";
 
 /**
@@ -33,7 +34,8 @@ async function memberShops(principal: Principal): Promise<ShopSummary[]> {
 
 /**
  * The nav counts (route path → number): an owner sees how many requests wait for them on Requests (P1-12
- * "dashboard badge", code review M3), and everyone their own unread low-rating alerts on Feedback (P3-03). Kept live
+ * "dashboard badge", code review M3), and everyone their own unread low-rating alerts on Feedback (P3-03); a customer
+ * their unread notifications on Notifications (P3-07). Kept live
  * by the layout's shop stream (`router.refresh()` re-renders the layout). A read that fails shows no count; the page
  * is unaffected.
  */
@@ -42,6 +44,11 @@ async function navCounts(
   gate: { principal: Principal | null; shopId?: string; role?: string; viewAs?: unknown },
 ): Promise<Record<string, number>> {
   const { principal, shopId } = gate;
+  // P3-07: the customer rail's Notifications item counts the unread notices (the Wallet bell shows the same number).
+  if (portal === "customer" && principal) {
+    const unread = await unreadNotifications(principal);
+    return unread > 0 ? { "/notifications": unread } : {};
+  }
   // An admin's read-only view shows no counts (the shell reads no shop data under a view, P2-12 [17]).
   if (portal !== "shop" || !principal || !shopId || gate.viewAs) return {};
   const [awaiting, alerts] = await Promise.all([
@@ -65,6 +72,16 @@ async function awaitingOwner(principal: Principal, shopId: string): Promise<numb
       { err: serializeError(err), shopId },
       "portal shell: awaiting-owner count unavailable",
     );
+    return 0;
+  }
+}
+
+/** The caller's unread notifications; 0 when they can't be read. */
+async function unreadNotifications(principal: Principal): Promise<number> {
+  try {
+    return (await countInboxUnread(await requireCustomer(principal))).all;
+  } catch (err) {
+    log().warn({ err: serializeError(err) }, "portal shell: unread notifications unavailable");
     return 0;
   }
 }

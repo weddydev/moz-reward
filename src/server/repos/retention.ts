@@ -90,6 +90,21 @@ export const PURGE_RULES = {
   suggestions: (n: number) => sql`DELETE FROM public.suggestions t USING (
       SELECT id FROM public.suggestions WHERE created_at < now() - interval '12 months'
        ORDER BY created_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /**
+   * P3-07 (MUST 16): a push subscription unused (no re-bind, no successful push) for 90 days. Its session's own purge
+   * (30 days after expiry) and erasure already remove it sooner by the foreign key; deliveries go with it.
+   */
+  pushSubscriptions: (n: number) => sql`DELETE FROM public.push_subscriptions t USING (
+      SELECT id FROM public.push_subscriptions WHERE last_used_at < now() - interval '90 days'
+       ORDER BY last_used_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** P3-07: one push's delivery row, 30 days after it was made (push_retention_guard repeats the cutoff). */
+  pushDeliveries: (n: number) => sql`DELETE FROM public.push_deliveries t USING (
+      SELECT id FROM public.push_deliveries WHERE created_at < now() - interval '30 days'
+       ORDER BY created_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** P3-07: the cross-shop cap's count (a rolling 7 days), 30 days after the push. */
+  marketingPushLedger: (n: number) => sql`DELETE FROM public.marketing_push_ledger t USING (
+      SELECT user_id, notification_id FROM public.marketing_push_ledger WHERE sent_at < now() - interval '30 days'
+       ORDER BY sent_at LIMIT ${n}) d WHERE t.user_id = d.user_id AND t.notification_id = d.notification_id`,
   /** Device signals [18]: a session's IP address and user agent, 90 days after it began (the session may live on). */
   deviceSignals: (
     n: number,

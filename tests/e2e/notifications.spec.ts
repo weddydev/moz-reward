@@ -1,0 +1,410 @@
+import { createECDH, randomBytes } from "node:crypto";
+import { expect, newClientContext, test, testApiHeaders } from "./support/test";
+import type { APIRequestContext, Page, Request } from "@playwright/test";
+
+/**
+ * P3-07 on the production build: the notification inbox (filters, unread dots, Mark all read, the desktop detail
+ * panel, 404 for another user's id), the Wallet bell's count (C-87), a shop's reply opening in view (C-206), and the
+ * push flow: no permission prompt on load, the explainer only after points, "Not now" remembered, turning push on from
+ * a press, and the subscribe server action refusing a cross-origin POST (security design MUST 8).
+ */
+const SERVER_MS = 15_000;
+
+async function seed<T>(
+  request: APIRequestContext,
+  path: string,
+  data: Record<string, unknown>,
+): Promise<T> {
+  const res = await request.post(`/api/test/${path}`, { data, headers: testApiHeaders() });
+  expect(res.status(), path).toBe(200);
+  return (await res.json()) as T;
+}
+
+type Item = { type: string; minutesAgo: number; read?: boolean };
+const inbox = (request: APIRequestContext, userId: string, shopId: string, items: Item[]) =>
+  seed<{ ids: string[] }>(request, "inbox", { userId, shopId, items });
+
+/** A shop the customer belongs to; `visits` approved visits give them points (and one "Points added" notice each). */
+async function memberShop(page: Page, userId: string, visits = 0): Promise<string> {
+  const { shopId } = await seed<{ shopId: string }>(page.request, "shop", {
+    status: "active",
+    name: "Brew & Bloom Café",
+    programme: true,
+    memberUserId: userId,
+    visits,
+  });
+  return shopId;
+}
+
+/**
+ * Next's RSC requests that aren't prefetches (a `router.refresh()` or a client navigation). Mark all read refreshes the
+ * page after its action; a full `reload`/`goto` that cuts that refresh short makes WebKit log "Load failed" and fall
+ * back to a browser navigation that interrupts ours (KI-52; CI 47587776569). `settled(since)` waits until a request
+ * started after `since` and none is still open.
+ */
+function trackRsc(page: Page): {
+  started: () => number;
+  settled: (since: number) => Promise<void>;
+} {
+  const open = new Set<Request>();
+  let started = 0;
+  page.on("request", (r) => {
+    if (!r.url().includes("_rsc=") || r.headers()["next-router-prefetch"]) return;
+    open.add(r);
+    started += 1;
+  });
+  page.on("requestfinished", (r) => open.delete(r));
+  page.on("requestfailed", (r) => open.delete(r));
+  return {
+    started: () => started,
+    settled: async (since) => {
+      await expect
+        .poll(() => started > since && open.size === 0, { timeout: SERVER_MS })
+        .toBe(true);
+    },
+  };
+}
+
+const rows = (page: Page) => page.getByTestId("inbox-list").getByTestId("inbox-row");
+const dots = (page: Page) => page.getByTestId("inbox-list").getByTestId("inbox-unread-dot");
+
+test("[P3-07] the inbox filters, shows unread dots, opens a row in the desktop panel and marks all read", async ({
+  page,
+  signInAs,
+  createUser,
+  shoot,
+}) => {
+  test.setTimeout(120_000);
+  const rsc = trackRsc(page);
+  const me = await signInAs("customer", { profile: true });
+  const shopId = await memberShop(page, me.userId);
+  await inbox(page.request, me.userId, shopId, [
+    { type: "private_offer", minutesAgo: 5 },
+    { type: "request_approved", minutesAgo: 40 },
+    { type: "points_expiry_warning", minutesAgo: 120, read: true },
+    { type: "shop_closing", minutesAgo: 60 * 26 },
+    { type: "loyalty_change_notice", minutesAgo: 60 * 24 * 3 },
+    { type: "data_export_ready", minutesAgo: 60 * 24 * 10 },
+  ]);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/notifications");
+  await expect(page.getByRole("heading", { level: 1, name: "Notifications" })).toBeVisible();
+  await expect(rows(page)).toHaveCount(6);
+  await expect(dots(page)).toHaveCount(5);
+  await expect(page.getByTestId("inbox-filter-all")).toHaveText("All(5 unread)");
+  await expect(page.getByTestId("inbox-filter-all")).toHaveAttribute("aria-current", "page");
+  await expect(rows(page).first()).toContainText("An offer for you");
+  await expect(rows(page).first()).toContainText("Brew & Bloom Café sent you a private offer.");
+  // The mobile header's bell is the current item here (FOLLOWUPS, P1-B close QA L3).
+  await expect(
+    page.getByRole("banner").getByRole("link", { name: "Notifications" }),
+  ).toHaveAttribute("aria-current", "page");
+  await shoot("inbox-390");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await shoot("inbox-320");
+
+  await page.getByTestId("inbox-filter-offers").click();
+  await expect(page).toHaveURL(/\/notifications\?filter=offers$/);
+  await expect(rows(page)).toHaveCount(1);
+  await page.getByTestId("inbox-filter-rewards").click();
+  await expect(page).toHaveURL(/filter=rewards$/);
+  await expect(rows(page)).toHaveCount(2);
+  await page.getByTestId("inbox-filter-shops").click();
+  await expect(rows(page)).toHaveCount(2);
+  await page.getByTestId("inbox-filter-all").click();
+  await expect(rows(page)).toHaveCount(6);
+
+  // Desktop: the list in the middle, the opened row on the right; opening it reads it.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const detail = page.getByTestId("inbox-detail");
+  await expect(detail).toContainText("Choose a notification");
+  await rows(page).nth(1).click();
+  await expect(page).toHaveURL(/\/notifications\?id=[0-9a-f-]{36}$/);
+  await expect(detail.getByTestId("inbox-detail-title")).toHaveText("Points added");
+  await expect(detail).toContainText("Brew & Bloom Café added 120 gold.");
+  await expect(detail.getByTestId("inbox-detail-open")).toHaveAttribute("href", `/shops/${shopId}`);
+  await expect(rows(page).nth(1)).toHaveAttribute("aria-current", "true");
+  await expect(dots(page)).toHaveCount(4, { timeout: SERVER_MS });
+  await expect(page.getByTestId("inbox-filter-all")).toHaveText("All(4 unread)", {
+    timeout: SERVER_MS,
+  });
+  await shoot("inbox-1440", { fullPage: false });
+
+  const refreshes = rsc.started();
+  await page.getByTestId("inbox-mark-all").click();
+  await expect(dots(page)).toHaveCount(0);
+  await expect(page.getByTestId("inbox-mark-all")).toHaveCount(0, { timeout: SERVER_MS });
+  await rsc.settled(refreshes);
+  await page.reload();
+  await expect(rows(page)).toHaveCount(6);
+  await expect(dots(page)).toHaveCount(0);
+  await expect(page.getByTestId("inbox-filter-all")).toHaveText("All");
+
+  // Another user's notification and an unknown id get the same 404 (MUST 14).
+  const other = await createUser("inbox-other");
+  const [theirs] = (
+    await inbox(page.request, other.userId, shopId, [{ type: "request_approved", minutesAgo: 1 }])
+  ).ids;
+  // The page streams (the portal's loading boundary), so the not-found page arrives inside a 200 like every portal page.
+  for (const id of [theirs ?? "", "0193d1c4-0000-7000-8000-000000000000"]) {
+    await page.goto(`/notifications?id=${id}`);
+    await expect(page.getByRole("heading", { name: "We can't find that page" })).toBeVisible();
+    await expect(page.getByTestId("inbox-detail")).toHaveCount(0);
+    expect(await page.content()).not.toContain("Points added");
+  }
+});
+
+test("[P3-07] C-87: the Wallet bell at 390 counts unread notifications, says 99+ above 99 and nothing at 0", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(90_000);
+  const me = await signInAs("customer", { profile: true });
+  const shopId = await memberShop(page, me.userId);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/wallet");
+  const bell = page.getByTestId("wallet-bell");
+  await expect(bell).toHaveAttribute("aria-label", "Notifications");
+  await expect(page.getByTestId("wallet-bell-badge")).toHaveCount(0);
+
+  await inbox(page.request, me.userId, shopId, [
+    { type: "request_approved", minutesAgo: 1 },
+    { type: "private_offer", minutesAgo: 2 },
+    { type: "shop_closing", minutesAgo: 3, read: true },
+    { type: "reward_redeemed", minutesAgo: 4 },
+  ]);
+  await page.reload();
+  await expect(bell).toHaveAttribute("aria-label", "Notifications, 3 new");
+  await expect(page.getByTestId("wallet-bell-badge")).toHaveText("3");
+  await shoot("wallet-bell-390", { fullPage: false });
+
+  await inbox(
+    page.request,
+    me.userId,
+    shopId,
+    Array.from({ length: 100 }, (_, i) => ({ type: "reward_redeemed", minutesAgo: 10 + i })),
+  );
+  await page.reload();
+  await expect(bell).toHaveAttribute("aria-label", "Notifications, 103 new");
+  await expect(page.getByTestId("wallet-bell-badge")).toHaveText("99+");
+
+  const rsc = trackRsc(page);
+  await bell.click();
+  await expect(page).toHaveURL(/\/notifications$/);
+  const refreshes = rsc.started();
+  await page.getByTestId("inbox-mark-all").click();
+  await expect(page.getByTestId("inbox-mark-all")).toHaveCount(0, { timeout: SERVER_MS });
+  await rsc.settled(refreshes);
+  await page.goto("/wallet");
+  await expect(bell).toHaveAttribute("aria-label", "Notifications");
+  await expect(page.getByTestId("wallet-bell-badge")).toHaveCount(0);
+});
+
+test("[P3-07] C-206: the shop's reply shows in the inbox as text and opens that feedback, in view, on the shop page", async ({
+  page,
+  browser,
+  baseURL,
+  signInAs,
+}) => {
+  test.setTimeout(120_000);
+  const REPLY = "Sorry about the wait, Aisha. We've added a second barista.";
+  const context = await newClientContext(browser, baseURL ?? "");
+  try {
+    const member = await context.newPage();
+    const { userId } = await seed<{ userId: string }>(context.request, "session", {
+      role: "customer",
+      profile: true,
+    });
+    const { shopId } = await seed<{ shopId: string }>(page.request, "shop", {
+      status: "active",
+      name: "Brew & Bloom Café",
+      details: true,
+      programme: "sample",
+      memberUserId: userId,
+      visits: 2,
+    });
+    const { ids } = await seed<{ ids: string[] }>(page.request, "feedback", {
+      shopId,
+      userId,
+      stars: 2,
+      note: "Long wait at lunchtime.",
+      count: 1,
+    });
+    const feedbackId = ids[0] ?? "";
+    await signInAs("owner", { shopId });
+    await page.goto(`/dashboard/feedback/${feedbackId}`);
+    await page.getByLabel("Your reply").fill(REPLY);
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(page.getByTestId("feedback-reply")).toContainText(REPLY, { timeout: SERVER_MS });
+
+    await member.setViewportSize({ width: 390, height: 844 });
+    await member.goto("/notifications");
+    const row = member.getByTestId("inbox-row").filter({ hasText: "New reply" });
+    await expect(row).toContainText(REPLY);
+    await row.click();
+    await expect(member).toHaveURL(new RegExp(`/shops/${shopId}#feedback-${feedbackId}$`), {
+      timeout: SERVER_MS,
+    });
+    const reply = member.locator(`#feedback-${feedbackId}`).getByTestId("own-feedback-reply");
+    await expect(reply).toContainText(REPLY);
+    await expect(reply).toBeInViewport();
+  } finally {
+    await context.close();
+  }
+});
+
+/** Counts permission prompts; also lets a test stand in for the push service (no network push service in CI). */
+async function watchPermission(page: Page, fake?: { p256dh: string; auth: string }): Promise<void> {
+  await page.addInitScript((sub) => {
+    const w = window as unknown as { __asks: number; __sub: unknown };
+    w.__asks = 0;
+    if (!("Notification" in window)) return;
+    let permission: NotificationPermission = "default";
+    Object.defineProperty(Notification, "permission", {
+      get: () => permission,
+      configurable: true,
+    });
+    Notification.requestPermission = () => {
+      w.__asks += 1;
+      permission = "granted";
+      return Promise.resolve(permission);
+    };
+    if (!sub || !("PushManager" in window)) return;
+    w.__sub = null;
+    const make = (key: ArrayBuffer) => {
+      const endpoint = `https://fcm.googleapis.com/fcm/send/e2e-${Math.random().toString(36).slice(2)}`;
+      const s = {
+        endpoint,
+        options: { applicationServerKey: key, userVisibleOnly: true },
+        toJSON: () => ({ endpoint, expirationTime: null, keys: sub }),
+        unsubscribe: () => {
+          w.__sub = null;
+          return Promise.resolve(true);
+        },
+      };
+      return s;
+    };
+    PushManager.prototype.getSubscription = () =>
+      Promise.resolve(w.__sub as PushSubscription | null);
+    PushManager.prototype.subscribe = (opts?: PushSubscriptionOptionsInit) => {
+      const key = opts?.applicationServerKey as Uint8Array;
+      w.__sub = make(
+        key.buffer.slice(key.byteOffset, key.byteOffset + key.byteLength) as ArrayBuffer,
+      );
+      return Promise.resolve(w.__sub as PushSubscription);
+    };
+  }, fake ?? null);
+}
+
+const asks = (page: Page) => page.evaluate(() => (window as unknown as { __asks: number }).__asks);
+
+test("[P3-07] no page asks for notification permission on load", async ({ page, signInAs }) => {
+  test.setTimeout(90_000);
+  await watchPermission(page);
+  const me = await signInAs("customer", { profile: true });
+  await memberShop(page, me.userId, 1);
+  for (const path of ["/wallet", "/notifications", "/notifications/settings", "/me"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeAttached();
+    await page.waitForLoadState("networkidle");
+    expect(await asks(page), path).toBe(0);
+  }
+});
+
+test.describe("[P3-07] the push flow", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("[P3-07] explainer after points, Not now remembered, turned on from a press; a cross-origin POST to subscribe is refused (MUST 8)", async ({
+    page,
+    browserName,
+    signInAs,
+    shoot,
+    baseURL,
+  }) => {
+    test.skip(browserName !== "chromium", "push service stand-in needs Chromium's PushManager");
+    test.setTimeout(120_000);
+    const ecdh = createECDH("prime256v1");
+    ecdh.generateKeys();
+    await watchPermission(page, {
+      p256dh: ecdh.getPublicKey().toString("base64url"),
+      auth: randomBytes(16).toString("base64url"),
+    });
+    const me = await signInAs("customer", { profile: true });
+    await memberShop(page, me.userId, 1);
+
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/wallet");
+      const explainer = page.getByTestId("push-explainer");
+      await expect(explainer).toBeVisible();
+      await explainer.scrollIntoViewIfNeeded();
+      await shoot(`push-explainer-${String(width)}`, { fullPage: false });
+    }
+    expect(await asks(page)).toBe(0);
+    await page.getByTestId("push-not-now").click();
+    await expect(page.getByTestId("push-explainer")).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId("wallet-header")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByTestId("push-explainer")).toHaveCount(0);
+    expect(await asks(page)).toBe(0);
+
+    // Settings: still one press away; the browser asks only then.
+    await page.goto("/notifications/settings");
+    const device = page.getByTestId("push-device");
+    await expect(device).toHaveAttribute("data-state", "off");
+    expect(await asks(page)).toBe(0);
+    const action = page.waitForRequest(
+      (r) =>
+        r.method() === "POST" &&
+        Boolean(r.headers()["next-action"]) &&
+        r.postData()?.includes("fcm.googleapis.com") === true,
+    );
+    await page.getByTestId("push-turn-on").click();
+    await expect(device).toHaveAttribute("data-state", "on", { timeout: SERVER_MS });
+    expect(await asks(page)).toBe(1);
+    const count = async () =>
+      (
+        await seed<{ count: number }>(page.request, "push-subscription-count", {
+          userId: me.userId,
+        })
+      ).count;
+    expect(await count()).toBe(1);
+    await shoot("push-settings-on-1440");
+
+    // MUST 8: the same server action posted from another origin is refused; from this origin it is taken.
+    const sent = await action;
+    const headers = sent.headers();
+    const replay = (origin: string, endpoint: string) =>
+      page.request.post(sent.url(), {
+        headers: {
+          "next-action": headers["next-action"] ?? "",
+          "next-router-state-tree": headers["next-router-state-tree"] ?? "",
+          "content-type": headers["content-type"] ?? "text/plain;charset=UTF-8",
+          accept: "text/x-component",
+          origin,
+        },
+        data: (sent.postData() ?? "").replace(
+          /https:\/\/fcm\.googleapis\.com\/fcm\/send\/[\w-]+/,
+          endpoint,
+        ),
+        maxRedirects: 0,
+      });
+    // Endpoints unique per run: the projects share one database, and another user's stored endpoint is a 409 (MUST 6).
+    const run = randomBytes(6).toString("hex");
+    const forged = await replay(
+      "https://evil.example",
+      `https://fcm.googleapis.com/fcm/send/e2e-forged-${run}`,
+    );
+    expect(forged.status()).toBeGreaterThanOrEqual(400);
+    expect(await count()).toBe(1);
+    const own = await replay(
+      new URL(baseURL ?? "").origin,
+      `https://fcm.googleapis.com/fcm/send/e2e-own-${run}`,
+    );
+    expect(own.status()).toBe(200);
+    expect(await count()).toBe(2);
+  });
+});

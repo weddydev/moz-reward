@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { bootOrExit, redisPairProblem, webStorageKeyProblem } from "./boot";
+import { bootOrExit, redisPairProblem, vapidKeyProblem, webStorageKeyProblem } from "./boot";
 
 describe("[P0-19] boot fails closed (QA-6: invalid env exits instead of serving 500s)", () => {
   it("logs the reason and exits 1 when a check fails", async () => {
@@ -75,5 +75,21 @@ describe("[P2-05] only the worker holds the public bucket's write key", () => {
     expect(
       webStorageKeyProblem("worker", { S3_ACCESS_KEY_ID: "k", S3_PRIVATE_BUCKET: "p" }),
     ).toBeNull();
+  });
+});
+
+describe("[P3-07] only the worker holds the VAPID signing key", () => {
+  const pair = { VAPID_PRIVATE_KEY: "k", VAPID_PUBLIC_KEY: "p", VAPID_SUBJECT: "https://x.test" };
+  it("the web process refuses the private key; the public key alone is fine", () => {
+    expect(vapidKeyProblem("web", pair)).toMatch(/web process must not hold/);
+    expect(vapidKeyProblem("web", { VAPID_PUBLIC_KEY: "p" })).toBeNull();
+    expect(vapidKeyProblem("web", {})).toBeNull();
+  });
+
+  it("the worker needs the pair and the subject, naming what is missing (names only)", () => {
+    expect(vapidKeyProblem("worker", pair)).toBeNull();
+    const problem = vapidKeyProblem("worker", { VAPID_PUBLIC_KEY: "p" });
+    expect(problem).toMatch(/^VAPID_PRIVATE_KEY, VAPID_SUBJECT not set/);
+    expect(problem).not.toContain("p,");
   });
 });

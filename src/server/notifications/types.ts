@@ -1,7 +1,11 @@
 import "server-only";
 import { z } from "zod";
+import { MARKETING_CATEGORIES, type MarketingCategory } from "@/lib/notification-preferences";
 import { REVERSAL_REASONS } from "@/server/db/schema/ledger";
-import type { NotificationCategory } from "@/server/db/schema/notifications";
+import {
+  NOTIFICATION_CATEGORIES,
+  type NotificationCategory,
+} from "@/server/db/schema/notifications";
 import { REJECT_REASONS } from "@/server/db/schema/requests";
 import { EMAIL_TEMPLATE_IDS, type EmailTemplateId } from "@/server/emails/ids";
 
@@ -20,8 +24,29 @@ export const EMAIL_AUDIENCES = ["shop_owners", "shop_team"] as const;
 export type EmailAudience = (typeof EMAIL_AUDIENCES)[number];
 export type NotificationEmail = { template: EmailTemplateId; audience: EmailAudience };
 
+/**
+ * C-126 (P2-05): the shop Settings switch that lets a shop-team notice also go by push (off: inbox and badge only).
+ */
+export const TEAM_PUSH_SETTINGS = [
+  "notify_requests",
+  "notify_owner_approvals",
+  "notify_feedback",
+] as const;
+export type TeamPushSetting = (typeof TEAM_PUSH_SETTINGS)[number];
+
+/**
+ * The class table (P3-07; PRODUCT §9, COMPLIANCE §3, this file's header rule): every type is `transactional` (ignores
+ * opt-in and categories; push respects mute, or for a shop team its Settings switch) or `marketing` (opted-in, unmuted
+ * members, its global category on, the shop's plan allowing marketing; never email). A marketing type names its
+ * category (DECISIONS 4 Dec "P3 brief review" (5)); a team notice names its Settings switch. `defineNotificationType`
+ * refuses a type that doesn't fit, so an unclassed kind can't be added.
+ */
 export type NotificationTypeDef<S extends z.ZodType = z.ZodType> = {
   category: NotificationCategory;
+  /** Marketing only: the customer's global category that must be on. */
+  marketingCategory: MarketingCategory | null;
+  /** Transactional shop-team notices only: the shop Settings switch their push follows (C-126). */
+  teamPush: TeamPushSetting | null;
   /** The email template and its audience, or null for in-app only. */
   email: NotificationEmail | null;
   payload: S;
@@ -29,9 +54,30 @@ export type NotificationTypeDef<S extends z.ZodType = z.ZodType> = {
 
 export function defineNotificationType<S extends z.ZodType>(def: {
   category: NotificationCategory;
+  marketingCategory?: MarketingCategory;
+  teamPush?: TeamPushSetting;
   email?: NotificationEmail | null;
   payload: S;
 }): NotificationTypeDef<S> {
+  if (!(NOTIFICATION_CATEGORIES as readonly string[]).includes(def.category)) {
+    throw new Error(`Notification class "${def.category}" is neither transactional nor marketing`);
+  }
+  const marketingCategory = def.marketingCategory ?? null;
+  if ((def.category === "marketing") !== (marketingCategory !== null)) {
+    throw new Error(
+      "A marketing notification names its category, and only marketing does (PRODUCT §9)",
+    );
+  }
+  if (
+    marketingCategory !== null &&
+    !(MARKETING_CATEGORIES as readonly string[]).includes(marketingCategory)
+  ) {
+    throw new Error(`Marketing category "${marketingCategory}" is unknown`);
+  }
+  const teamPush = def.teamPush ?? null;
+  if (teamPush !== null && def.category !== "transactional") {
+    throw new Error("Only a transactional shop-team notice follows a team push setting");
+  }
   const email = def.email ?? null;
   if (email !== null) {
     if (!(EMAIL_TEMPLATE_IDS as readonly string[]).includes(email.template)) {
@@ -46,7 +92,7 @@ export function defineNotificationType<S extends z.ZodType>(def: {
   if (def.category === "marketing" && email !== null) {
     throw new Error("Marketing is never emailed (COMPLIANCE §3)");
   }
-  return { category: def.category, email, payload: def.payload };
+  return { category: def.category, marketingCategory, teamPush, email, payload: def.payload };
 }
 
 const id = z.uuid();
@@ -70,6 +116,7 @@ export const NOTIFICATION_TYPES = {
   /** P1-11: to the shop's team, once, when a request has waited 30 min (PRODUCT §19 "shop reminder"). */
   request_reminder: defineNotificationType({
     category: "transactional",
+    teamPush: "notify_requests",
     payload: z.object({ shopId: id, requestId: id, requestedAt: z.iso.datetime() }).strict(),
   }),
   /** P1-12 (PRODUCT §5, §9): to the customer, their request was approved (gold and receipt number). */
@@ -93,6 +140,7 @@ export const NOTIFICATION_TYPES = {
   /** P1-12: to the shop's owners, a staff member's over-limit award waits for them (push from P3-07). */
   request_awaiting_owner: defineNotificationType({
     category: "transactional",
+    teamPush: "notify_owner_approvals",
     payload: z.object({ shopId: id, requestId: id, gold: z.number().int().min(1) }).strict(),
   }),
   /** P1-12 (PRODUCT §5 "Reversal"): to the customer, an award was reversed; any shortfall offsets future gold. */
@@ -191,16 +239,33 @@ export const NOTIFICATION_TYPES = {
   /** P3-06 (PRODUCT §8): a shop sent this member a private offer (Accept or Skip). */
   private_offer: defineNotificationType({
     category: "marketing",
+    marketingCategory: "offers",
+    payload: z.object({ shopId: id, offerId: id }).strict(),
+  }),
+  /**
+   * P3-07 (P3-10 suggestions, DECISIONS 4 Dec "P3 brief review" (5)): a shop sent this member the birthday or win-back
+   * offer it was suggested; a private offer in all but its category ("rewards", not "offers").
+   */
+  birthday_offer: defineNotificationType({
+    category: "marketing",
+    marketingCategory: "rewards",
+    payload: z.object({ shopId: id, offerId: id }).strict(),
+  }),
+  winback_offer: defineNotificationType({
+    category: "marketing",
+    marketingCategory: "rewards",
     payload: z.object({ shopId: id, offerId: id }).strict(),
   }),
   /** P3-06 (PRODUCT §8): a saved offer ends soon. */
   offer_reminder: defineNotificationType({
     category: "marketing",
+    marketingCategory: "reminders",
     payload: z.object({ shopId: id, offerId: id, endsAt: z.iso.datetime() }).strict(),
   }),
   /** P3-03 (PRODUCT §7): to the shop's team, a customer left 1 or 2 stars privately (the rating stays on the row). */
   feedback_alert: defineNotificationType({
     category: "transactional",
+    teamPush: "notify_feedback",
     payload: z.object({ shopId: id, feedbackId: id }).strict(),
   }),
   /** P3-03 (PRODUCT §7): to the customer, the shop replied to their private feedback (the text stays on the reply). */
@@ -241,6 +306,8 @@ export const NOTIFICATION_TYPES = {
 /** The marketing types: `notifyMarketing()` only (a unit test keeps this equal to the categories above). */
 export const MARKETING_TYPES = [
   "private_offer",
+  "birthday_offer",
+  "winback_offer",
   "offer_reminder",
 ] as const satisfies readonly NotificationType[];
 export type MarketingType = (typeof MARKETING_TYPES)[number];

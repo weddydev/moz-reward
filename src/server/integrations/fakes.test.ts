@@ -7,27 +7,37 @@ afterEach(() => {
 });
 
 describe("[P0-17] fake push sink", () => {
+  const target = { endpoint: "https://push.example/abc", p256dh: "k", auth: "a" };
+  const options = { ttl: 60, urgency: "normal" as const, topic: "t" };
+
   it("records every payload and clears on reset", async () => {
-    const { sendPush, fakePushSink } = await import("./push");
+    const { fakePushTransport, fakePushSink } = await import("./push");
     fakePushSink.reset();
-    await sendPush(
-      { endpoint: "https://push.example/abc" },
-      { title: "Points credited", body: "+20 gold", url: "/wallet" },
-    );
+    const body = { id: "n1", title: "Points credited", body: "+20 gold", path: "/wallet" };
+    expect(await fakePushTransport.send(target, JSON.stringify(body), options)).toEqual({
+      kind: "ok",
+      status: 201,
+    });
     expect(fakePushSink.list()).toEqual([
-      {
-        subscription: { endpoint: "https://push.example/abc" },
-        payload: { title: "Points credited", body: "+20 gold", url: "/wallet" },
-      },
+      { subscription: { endpoint: target.endpoint }, payload: body, options },
     ]);
     fakePushSink.reset();
     expect(fakePushSink.list()).toEqual([]);
   });
 
+  it("answers what a test scripted (P3-07 status handling)", async () => {
+    const { fakePushTransport, fakePushSink } = await import("./push");
+    fakePushSink.reset();
+    fakePushSink.respondWith(() => ({ kind: "status", status: 410, retryAfter: null }));
+    expect(await fakePushTransport.send(target, "{}", options)).toMatchObject({ status: 410 });
+    fakePushSink.reset();
+    expect(await fakePushTransport.send(target, "{}", options)).toMatchObject({ status: 201 });
+  });
+
   it("keeps one sink across module reloads (route handlers and actions share it)", async () => {
     const first = await import("./push");
     first.fakePushSink.reset();
-    await first.sendPush({ endpoint: "e1" }, { title: "a", body: "b" });
+    await first.fakePushTransport.send(target, "{}", options);
     vi.resetModules();
     const second = await import("./push");
     expect(second.fakePushSink.list()).toHaveLength(1);
@@ -61,13 +71,14 @@ describe("[P0-17] fixture Places provider", () => {
 });
 
 describe("[P0-17] fakes fail closed outside local/test", () => {
-  it.each(["push", "places"] as const)("%s refuses to use a fake in staging", async (name) => {
+  it("places refuses to use a fake in staging", async () => {
     stubDeployedEnv("staging");
-    const calls = {
-      push: async () =>
-        (await import("./push")).sendPush({ endpoint: "e" }, { title: "t", body: "b" }),
-      places: async () => (await import("./places")).searchPlaces("brew"),
-    };
-    await expect(calls[name]()).rejects.toThrow(/not configured/);
+    await expect((await import("./places")).searchPlaces("brew")).rejects.toThrow(/not configured/);
+  });
+
+  it("push never uses the fake in staging (P3-07: the real Web Push transport)", async () => {
+    stubDeployedEnv("staging");
+    const { pushTransport, fakePushTransport } = await import("./push");
+    expect(pushTransport()).not.toBe(fakePushTransport);
   });
 });

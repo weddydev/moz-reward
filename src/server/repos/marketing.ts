@@ -1,9 +1,11 @@
 import "server-only";
 import { type SQL, sql } from "drizzle-orm";
+import type { MarketingCategory } from "@/lib/notification-preferences";
 import type { OfferSegment } from "@/lib/offers/rules";
 import { londonMonthStart } from "@/lib/time";
 import type { SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
+import type { TeamPushSetting } from "@/server/notifications/types";
 import { withScope } from "./_base";
 
 /**
@@ -12,21 +14,73 @@ import { withScope } from "./_base";
  */
 
 /**
- * `m` is a current member who accepts marketing from the shop and hasn't muted it (18+ confirmed if `adultsOnly`). Also
- * the P3-10 suggestion jobs' pick.
+ * The consent predicate (P3-07 MUST 9; the SQL twin of `mayNotify` in src/lib/notification-consent.ts, which the
+ * integration matrix test holds it to): `m` is a current member who accepts marketing from the shop and hasn't muted
+ * it, whose global `category` is on (no preferences row = on; null = no category check, e.g. the P3-10 suggestion
+ * jobs' pick of whom to draft for) and, if `adultsOnly`, has confirmed 18+. The shop's plan (C-140) is the shop-level
+ * half, `marketingAllowed`, checked by every marketing sender before this runs.
  */
-export const memberAcceptsMarketing = (adultsOnly: boolean): SQL => sql`
+export const memberAcceptsMarketing = (
+  adultsOnly: boolean,
+  category: MarketingCategory | null = null,
+): SQL => sql`
   m.left_at IS NULL AND m.marketing_opt_in AND NOT m.muted
   AND NOT EXISTS (SELECT 1 FROM customer_profiles e WHERE e.user_id = m.user_id AND e.erased_at IS NOT NULL)
   ${
     adultsOnly
       ? sql`AND EXISTS (SELECT 1 FROM customer_profiles a WHERE a.user_id = m.user_id AND a.is_adult_confirmed)`
       : sql``
+  }
+  ${
+    category === null
+      ? sql``
+      : sql`AND coalesce((SELECT CASE ${category}::text WHEN 'offers' THEN np.offers WHEN 'rewards' THEN np.rewards
+                                  ELSE np.reminders END
+                            FROM notification_preferences np WHERE np.user_id = m.user_id), true)`
   }`;
 
+/**
+ * Transactional push, the other half of MUST 9 (C-126): of `userIds`, those this notice may reach by push. A customer
+ * notice skips a member who muted the shop (inbox only); a shop-team notice goes only while the shop's Settings switch
+ * is on; an erased account gets nothing. The notice's inbox row is written whatever this says.
+ */
+export async function transactionalPushRecipients(
+  scope: SystemScope,
+  tx: Transaction,
+  input: { userIds: readonly string[]; shopId: string | null; teamPush: TeamPushSetting | null },
+): Promise<string[]> {
+  if (input.userIds.length === 0) return [];
+  const setting =
+    input.teamPush === null
+      ? sql`true`
+      : sql`EXISTS (SELECT 1 FROM shops s WHERE s.id = ${input.shopId}::uuid AND CASE ${input.teamPush}::text
+              WHEN 'notify_requests' THEN s.notify_requests WHEN 'notify_owner_approvals' THEN s.notify_owner_approvals
+              ELSE s.notify_feedback END)`;
+  const mute =
+    input.teamPush !== null || input.shopId === null
+      ? sql`true`
+      : sql`NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.shop_id = ${input.shopId}::uuid
+                          AND m.muted)`;
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ id: string }>(sql`
+        SELECT u.id FROM unnest(${sql.param([...new Set(input.userIds)])}::uuid[]) AS u(id)
+         WHERE NOT EXISTS (SELECT 1 FROM customer_profiles e WHERE e.user_id = u.id AND e.erased_at IS NOT NULL)
+           AND ${setting} AND ${mute}
+         ORDER BY u.id`),
+    tx,
+  );
+  return [...rows].map((r) => r.id);
+}
+
 export type MarketingRow = {
+  /** Set by the caller (ms precision): the push job names the rows by it (the partition key). */
+  createdAt: Date;
   shopId: string;
   type: string;
+  /** The type's global category (class table): off → no inbox row and no push (MUST 9). */
+  category: MarketingCategory;
   payload: Record<string, unknown>;
   adultsOnly: boolean;
 };
@@ -42,12 +96,13 @@ export async function insertMarketingNotifications(
     scope,
     (q) =>
       q.execute<{ id: string; user_id: string }>(sql`
-        INSERT INTO notifications (id, user_id, shop_id, type, category, payload)
-        SELECT r.id, m.user_id, m.shop_id, ${row.type}, 'marketing', ${JSON.stringify(row.payload)}::jsonb
+        INSERT INTO notifications (id, user_id, shop_id, type, category, payload, created_at)
+        SELECT r.id, m.user_id, m.shop_id, ${row.type}, 'marketing', ${JSON.stringify(row.payload)}::jsonb,
+               ${row.createdAt.toISOString()}::timestamptz
           FROM unnest(${sql.param(recipients.map((r) => r.id))}::uuid[],
                       ${sql.param(recipients.map((r) => r.userId))}::uuid[]) AS r(id, user_id)
           JOIN memberships m ON m.user_id = r.user_id AND m.shop_id = ${row.shopId}::uuid
-         WHERE ${memberAcceptsMarketing(row.adultsOnly)}
+         WHERE ${memberAcceptsMarketing(row.adultsOnly, row.category)}
         RETURNING id, user_id`),
     tx,
   );
@@ -79,8 +134,17 @@ export type PrivateOfferDelivery = {
   offerId: string;
   shopId: string;
   ageRestricted: boolean;
+  /**
+   * P3-07: where the offer came from. A P3-10 suggestion's birthday or win-back offer is "rewards" (its own notice
+   * type), any other private offer "offers" (DECISIONS 4 Dec "P3 brief review" (5)).
+   */
+  origin: "birthday" | "winback" | null;
   target: { membershipId: string } | { segment: OfferSegment };
 };
+
+/** The global category a private offer's recipients must have on (its notice type's, class table). */
+export const privateOfferCategory = (origin: PrivateOfferDelivery["origin"]): MarketingCategory =>
+  origin === null ? "offers" : "rewards";
 
 /** One send at a time per shop, so parallel sends can't pass the cap together. */
 export async function lockPrivateOffers(
@@ -139,7 +203,7 @@ export function privateRecipientsSql(
           SELECT m.id, m.user_id FROM memberships m
            WHERE m.shop_id = ${d.shopId}::uuid
              AND (${page.after}::uuid IS NULL OR m.id > ${page.after}::uuid)
-             AND ${memberAcceptsMarketing(d.ageRestricted)} AND ${target}
+             AND ${memberAcceptsMarketing(d.ageRestricted, privateOfferCategory(d.origin))} AND ${target}
            ORDER BY m.id LIMIT ${page.limit}
         ), sent AS (
           INSERT INTO private_offers (offer_id, membership_id, shop_id, created_at)

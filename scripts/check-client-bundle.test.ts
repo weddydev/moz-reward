@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   containsWord,
@@ -13,6 +14,18 @@ describe("[P0-02] client bundle check", () => {
       "A_URL=x\n# E2E_BASE_URL=https://x\nNEXT_PUBLIC_KEY=\n# comment only\nB=1 # c\n",
     );
     expect(names).toEqual(["A_URL", "E2E_BASE_URL", "B"]);
+  });
+
+  it("[P3-07] the VAPID private key, server public key and subject are checked; the browser's public key is not", () => {
+    const names = serverVariableNames(readFileSync(".env.example", "utf8"));
+    expect(names).toEqual(
+      expect.arrayContaining(["VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "VAPID_SUBJECT"]),
+    );
+    expect(names).not.toContain("NEXT_PUBLIC_VAPID_PUBLIC_KEY");
+    // The browser variable's name doesn't trip the server name inside it (whole words only).
+    expect(
+      findHits([{ file: "c.js", content: '"NEXT_PUBLIC_VAPID_PUBLIC_KEY"' }], ["VAPID_PUBLIC_KEY"]),
+    ).toEqual([]);
   });
 
   it("flags a server variable name in a browser file, as a whole word only", () => {

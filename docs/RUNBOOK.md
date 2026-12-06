@@ -25,6 +25,7 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 | `dsar.failed` | *(P2-13)* A customer's data export failed: over 200 MB (`too_large`), its job died (`timed_out`), or the requester is no longer an admin owner/support. Detail: `requestId`, `failure`. | Admin → Customers → Data requests: answer it by hand before its due date (one calendar month). |
 | `recovery.failed` | *(P2-13)* An approved account recovery failed its last check at completion (e.g. the new address was taken during the hold, the account was blocked). Detail: `recoveryId`, `failure`. The login email did not change. | Admin → Customers → the customer: contact them, open a new recovery if still wanted. |
 | `erasure.refused` | *(P2-13)* An erasure an admin owner queued was refused by its job: the account became a shop's only active owner (`sole_owner`) or an admin (`admin`) after it was queued. Nothing was erased; the deletion request stays open. | Ask the shop to transfer ownership (or close it), then "Erase now" again before the due date. |
+| `push.refused` | *(P3-07)* A push service refused pushes with 400, 403 or 413, or answered with a redirect (counts by status per fan-out job; never an endpoint). Nothing is retried and no device is removed. A 403 from every service means our VAPID key pair is wrong (or was rotated without the public key). | 403: check the worker's `VAPID_PRIVATE_KEY`/`VAPID_PUBLIC_KEY` pair (the image is built with the same `VAPID_PUBLIC_KEY_<ENV>`; RUNBOOK §24). 413: a payload over the limit is a bug (the builder caps it at 3,072 bytes). 400/30x: look at the push service's status page. |
 | `codes.exhausted` | Five random public codes in a row were taken (shop code, member ID…); nothing was created and the caller saw an error. Detail: `kind`, `attempts`. | One alert is chance-level impossible at today's size (30⁶ ≈ 729 M codes): look for a bug in the generator or a unique index on the wrong column; if the code space is genuinely filling up, lengthen the code (DECISIONS). |
 | `health.db` | Postgres did not answer the monitor within 2 s. | `docker compose ps postgres`, its logs; disk (§12). |
 | `health.redis` | redis-queue did not answer. Jobs, rate limits and alert dedup are affected; requests needing limits fail closed (503). | §7. |
@@ -182,7 +183,7 @@ Rotate first, investigate second. Inventory and rotation consequences: SECURITY 
 1. Identify the secret and every environment that used it (each environment has its own values).
 2. Generate the new value as in the inventory (`openssl rand -base64 32|48`, or the provider's console for Resend/Brevo/R2/Google/Turnstile/Sentry).
 3. Update the GitHub secret and the password manager; redeploy (§4) so the deploy job rewrites the host env file. Revoke the old value at the provider.
-4. Consequences: `AUTH_SECRET` signs everyone out; `MEMBER_QR_SIGNING_KEY` invalidates saved QR codes; `DATA_ENCRYPTION_KEY` is never rotated in place: follow §18; `BLIND_INDEX_KEY` rotation rebuilds lookup indexes; database passwords need the P0-15 bootstrap re-run; `HEALTH_TOKEN` needs the deploy scripts updated.
+4. Consequences: `AUTH_SECRET` signs everyone out; `MEMBER_QR_SIGNING_KEY` invalidates saved QR codes; `DATA_ENCRYPTION_KEY` is never rotated in place: follow §18; `BLIND_INDEX_KEY` rotation rebuilds lookup indexes; database passwords need the P0-15 bootstrap re-run; `HEALTH_TOKEN` needs the deploy scripts updated; the VAPID pair follows §24 (every device re-subscribes).
 5. Investigate: how it leaked (gitleaks history, logs, a laptop), what it could reach (audit log, provider logs). Personal data exposed → COMPLIANCE §2 breach steps (72 h to the ICO if reportable).
 6. **Worked when:** the old value is refused at the provider and the app is healthy on the new one.
 
@@ -441,3 +442,25 @@ whatever the card says; `true` does nothing. Production stays off until launch (
 **Customers see "Review help is off right now" while the flag is on:** redis-queue can't be reached, so the day's
 count fails closed (log line "Review help counter unavailable"). Fix redis-queue (`health.redis`); nothing else to do.
 
+## 24. VAPID keys (Web Push): rotate or recover
+
+*(P3-07, SECURITY §7)* Each environment has its own pair: `VAPID_PRIVATE_KEY_<ENV>` and `VAPID_PUBLIC_KEY_<ENV>`
+(worker env; the deploy job also builds the image with `VAPID_PUBLIC_KEY_<ENV>` as `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, so the
+browser's key can't drift from the worker's pair). The private key
+exists only in the GitHub secret and the host's worker env file (root, 0600): GitHub secrets can't be read back, so a
+lost or leaked key is never recovered, it is replaced.
+
+**Rotate (leak, or a key that is lost):**
+1. Claude generates a new pair and sets the two secrets of that environment from a local file without printing them
+   (`generateVapidKeys` in `src/lib/vapid-keys.ts`; `gh secret set NAME < file`, then delete the file).
+2. Redeploy (§4): the image is rebuilt with the new public key and the worker's env file gets the new pair. The worker
+   refuses to boot if the pair doesn't match or a key is missing (`vapidKeyProblem`, env schema), so a half-done
+   rotation fails loudly instead of sending with the wrong key.
+3. Every existing subscription was made with the old public key: push services answer 403 for them. The app re-subscribes
+   each device on its next signed-in visit (the client compares `subscription.options.applicationServerKey` with the
+   current key); until then those devices get the inbox only. A 403 never deletes a subscription (security design MUST 4),
+   so nothing is lost.
+4. **Worked when:** the worker boots, a test push reaches a device that has visited since, and no 403 alert repeats for it.
+
+**403 alerts from every push service at once** (no rotation in progress): the deployed public and private keys don't
+match (e.g. one secret updated by hand). Re-run the rotation above for that environment.

@@ -40,6 +40,8 @@ export async function runBootChecks(): Promise<void> {
   }
   const storageKeys = webStorageKeyProblem(kind, e);
   if (storageKeys) throw new Error(storageKeys);
+  const vapid = vapidKeyProblem(kind, e);
+  if (vapid) throw new Error(vapid);
   const sql = postgres(e.DATABASE_URL, { max: 1, prepare: false, onnotice: () => {} });
   try {
     const [setting] = await sql<{ max_connections: string }[]>`SHOW max_connections`;
@@ -102,7 +104,8 @@ export function redisPairProblem(queue: RedisFacts, cache: RedisFacts): string |
  * DSAR download, P2-13), moz_account_recovery (account recovery, P2-13), moz_erasure (the erasure, P2-13),
  * moz_admin_team (the admin team definers, P2-15), moz_admin_2fa_reset (the admin second-factor reset, P2-15),
  * moz_audit_customer (the customer page's meta-free audit history, P2-15), moz_ops_admin (the System page's
- * failed-job list and retry / discard, P2-15) and moz_admin_overview (the admin Overview's aggregates, P2-15). They
+ * failed-job list and retry / discard, P2-15), moz_admin_overview (the admin Overview's aggregates, P2-15) and
+ * moz_push (the push subscription move, P3-07). They
  * must stay NOLOGIN (C-32), and no login may be a member of one.
  * `infra/backup/checks.sql` "definer-functions" pins which function each may own.
  */
@@ -123,6 +126,7 @@ export const DEFINER_OWNERS = [
   "moz_audit_customer",
   "moz_ops_admin",
   "moz_admin_overview",
+  "moz_push",
 ] as const;
 export type DefinerOwner = (typeof DEFINER_OWNERS)[number];
 
@@ -316,5 +320,30 @@ export function webStorageKeyProblem(
     return "S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY are set: the web process must not hold the public bucket's write key (worker.env only, P2-05)";
   if (e.S3_PRIVATE_BUCKET && !e.S3_PRIVATE_ACCESS_KEY_ID)
     return "S3_PRIVATE_ACCESS_KEY_ID is not set: the web process reaches the private bucket with its own key (P2-05)";
+  return null;
+}
+
+/**
+ * P3-07 (security design MUST 1): on staging and production only the worker signs Web Push. The web process must not
+ * hold the private key (it subscribes with the public key built into the client); the worker needs the key pair and
+ * the subject (the env schema already checks their format, the pair and the secret-equality list).
+ */
+export function vapidKeyProblem(
+  kind: string,
+  e: {
+    VAPID_PRIVATE_KEY?: string | undefined;
+    VAPID_PUBLIC_KEY?: string | undefined;
+    VAPID_SUBJECT?: string | undefined;
+  },
+): string | null {
+  if (kind === "web" && e.VAPID_PRIVATE_KEY)
+    return "VAPID_PRIVATE_KEY is set: the web process must not hold the Web Push signing key (worker.env only, P3-07)";
+  if (kind === "worker") {
+    const missing = (["VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "VAPID_SUBJECT"] as const).filter(
+      (k) => !e[k],
+    );
+    if (missing.length > 0)
+      return `${missing.join(", ")} not set: the worker signs Web Push (P3-07, RUNBOOK "VAPID keys")`;
+  }
   return null;
 }

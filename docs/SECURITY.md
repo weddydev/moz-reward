@@ -91,6 +91,9 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | SSE connections | Per-user and per-shop open-stream caps (ARCHITECTURE §7) |
 | Upload URL requests | Per-user limit on presigned URLs; per-user storage quota (P4) |
 | Offer banner render (P3-04) | 30 / 10 min / user, fails closed (503); with banner uploads, ≤ 50 offer banners no offer uses / shop / 24 h (`LIMIT_REACHED`); the open-upload cap applies too |
+| Push subscribe / unsubscribe (P3-07) | 20 / 10 min / user each, fail closed (503 + `Retry-After`); ≤ 10 subscriptions per user (oldest dropped, under a per-user lock); endpoints only on the push services' hosts (security design MUST 2) |
+| Notification preference writes (P3-07) | 30 / min / user, fail closed (503 + `Retry-After`) — the settings screen's category and per-shop opt-in switches (mute keeps its P1-09 limit, 60 / h) |
+| Notification inbox writes (P3-07) | 120 / min / user, fail closed (503 + `Retry-After`) — opening a row (mark read) and Mark all read; only the caller's own rows |
 | Redeem / claim code confirm | Per staff member and per shop attempt limit; backoff on repeated misses |
 | Public shop lookup `/s/[code]` | 60 / min / IP (our Redis limiter; 429 with `Retry-After`); Cloudflare free rate-limit rule only as a backstop |
 | Public offers pages `/offers*` (P3-05) | 300 / min / IP, prefetches included, fails open (429 with `Retry-After`) |
@@ -126,6 +129,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
   | `TURNSTILE_SECRET_KEY` | human, Cloudflare (H-20) | same | Cloudflare's public test secrets are refused outside local/test |
   | `SENTRY_DSN` | Sentry project (P0-13) | same | Low sensitivity (write-only), still not committed |
   | `HEALTH_TOKEN` | `openssl rand -base64 32` (P0-13) | same | Unlocks only the per-check detail of `/api/health/ready`; rotation needs the deploy scripts updated too |
+  | `VAPID_PRIVATE_KEY` / `VAPID_PUBLIC_KEY` (+ `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, the same public key) | Claude (P3-07): P-256 pair (`generateVapidKeys`), set with `gh secret set` from a file it deletes, never printed | GitHub secret → **worker** env file only (the web boot refuses the private key) · the public key also as the image build arg | Base64url; boot checks the pair and refuses a private key equal to another secret; not readable back from GitHub, so a lost key is rotated, never recovered (RUNBOOK §24); rotation makes every device re-subscribe on its next visit |
   | Backup OpenPGP **private** key | human (H-26) | password manager only, never on the VPS | The public key is not a secret |
 
   Rules that make the list hold: `.env*` except `.env.example` is git-ignored and gitleaks runs on every commit and in CI; a developer's `.env.local` holds only values `pnpm setup:env` generated (or dev-only provider keys); the deploy job writes the host env files from GitHub secrets and never echoes them (`::add-mask::`, no `set -x`); `docker inspect`/logs never print env values (pino redaction, SECURITY §12). A suspected leak follows the key-leak runbook (P0-13 RUNBOOK.md): rotate first, then investigate.

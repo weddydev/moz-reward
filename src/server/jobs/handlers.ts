@@ -41,6 +41,7 @@ import { runFailedJobAction } from "./failed-job-action";
 import { alertLowRating } from "./feedback-alert-job";
 import { checkAwardDevice } from "./fraud-award-check";
 import { deliverNotificationEmail } from "./notification-email";
+import { deliverPush } from "./push-dispatch";
 import { HEARTBEAT_NAME, type JobDef, type JOBS, type JobRunAs, type QueueName } from "./registry";
 import { sweepOutbox } from "./relay";
 import { sweepStaffInvites } from "./staff-invites-sweep";
@@ -104,6 +105,9 @@ export const HANDLERS: Handlers = {
   notifications: {
     publish: (payload) => deliverRealtime(payload),
     "publish-system": (payload) => deliverRealtime(payload),
+    // P3-07: consent, quiet hours, the cross-shop cap and the fan-out, at send time.
+    push: (payload, _job, { scope }) => deliverPush(payload, scope),
+    "push-system": (payload) => deliverPush(payload, null),
     "loyalty-change-notice": (payload, _job, { scope }) => sendLoyaltyChangeNotices(payload, scope),
     "shop-closing": async (payload, _job, { scope }) =>
       (await import("@/server/notifications/shop-closing")).sendShopClosingNotices(payload, scope),

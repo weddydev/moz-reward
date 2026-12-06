@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { generateVapidKeys } from "@/lib/vapid-keys";
 import { parseServerEnv, serverEnvSchema } from "./env";
 
 const base = {
@@ -394,5 +395,108 @@ describe("[P0-02] server env", () => {
     }
     // No uploads bucket yet (staging before H-08b): nothing to serve, so no CDN origin is needed.
     expect(parseServerEnv(prod).S3_PUBLIC_BASE_URL).toBeUndefined();
+  });
+});
+
+describe("[P3-07] VAPID keys (security design MUST 1)", () => {
+  const pair = generateVapidKeys();
+  const other = generateVapidKeys();
+  const vapid = {
+    VAPID_PRIVATE_KEY: pair.privateKey,
+    VAPID_PUBLIC_KEY: pair.publicKey,
+    VAPID_SUBJECT: "mailto:hello@example.co.uk",
+  };
+  const deployed = {
+    ...base,
+    NODE_ENV: "production",
+    APP_ENV: "staging",
+    APP_URL: "https://staging.mozrewards.com",
+    EMAIL_PROVIDER: "resend",
+    EMAIL_API_KEY: "k",
+    EMAIL_FALLBACK_PROVIDER: "brevo",
+    EMAIL_FALLBACK_API_KEY: "k2",
+    TURNSTILE_SECRET_KEY: "0x4AAAAAAA-test-only-secret",
+    TRUSTED_PROXY: "cloudflare",
+    REDIS_URL: "rediss://:strong-password@redis.internal:6380",
+    REDIS_CACHE_URL: "rediss://:other-password@redis-cache.internal:6380",
+    REDIS_KEY_PREFIX: "stg:",
+    ALERT_EMAILS: "dev-a@mozrewards.com",
+  };
+  const noValues = (run: () => unknown) => {
+    try {
+      run();
+    } catch (e) {
+      expect(String(e)).not.toContain(pair.privateKey);
+      expect(String(e)).not.toContain(pair.privateKey.slice(0, 12));
+    }
+  };
+
+  it("accepts a matching pair with a subject, and no keys at all (local without push)", () => {
+    expect(parseServerEnv({ ...base, ...vapid }).VAPID_PUBLIC_KEY).toBe(pair.publicKey);
+    expect(parseServerEnv(base).VAPID_PRIVATE_KEY).toBeUndefined();
+    expect(
+      parseServerEnv({ ...deployed, ...vapid, VAPID_SUBJECT: "https://staging.mozrewards.com" })
+        .VAPID_SUBJECT,
+    ).toBe("https://staging.mozrewards.com");
+  });
+
+  it("refuses a malformed key, naming the variable only", () => {
+    for (const [name, value] of [
+      ["VAPID_PRIVATE_KEY", Buffer.alloc(32, 7).toString("base64")], // base64 with padding, not base64url
+      ["VAPID_PRIVATE_KEY", Buffer.alloc(31, 7).toString("base64url")],
+      ["VAPID_PRIVATE_KEY", `${pair.privateKey}!`],
+      ["VAPID_PUBLIC_KEY", Buffer.alloc(65, 5).toString("base64url")], // no 0x04 prefix
+      ["VAPID_PUBLIC_KEY", pair.publicKey.slice(0, 40)],
+    ] as const) {
+      const run = () => parseServerEnv({ ...base, ...vapid, [name]: value });
+      expect(run, name).toThrow(new RegExp(`- ${name}: must be`));
+      noValues(run);
+    }
+    // All-zero scalar: right length, not a P-256 key.
+    expect(() =>
+      parseServerEnv({
+        ...base,
+        ...vapid,
+        VAPID_PRIVATE_KEY: Buffer.alloc(32).toString("base64url"),
+      }),
+    ).toThrow(/VAPID_PRIVATE_KEY: is not a valid P-256 private key/);
+  });
+
+  it("refuses a mismatched pair, a missing half or subject, and a browser key that differs", () => {
+    const mismatched = () =>
+      parseServerEnv({ ...base, ...vapid, VAPID_PUBLIC_KEY: other.publicKey });
+    expect(mismatched).toThrow(/VAPID_PUBLIC_KEY: does not belong to VAPID_PRIVATE_KEY/);
+    noValues(mismatched);
+    const { VAPID_PUBLIC_KEY: _p, ...noPublic } = vapid;
+    expect(() => parseServerEnv({ ...base, ...noPublic })).toThrow(
+      /VAPID_PUBLIC_KEY: required when VAPID_PRIVATE_KEY is set/,
+    );
+    const { VAPID_SUBJECT: _s, ...noSubject } = vapid;
+    expect(() => parseServerEnv({ ...base, ...noSubject })).toThrow(
+      /VAPID_SUBJECT: required when VAPID_PRIVATE_KEY is set/,
+    );
+    expect(() =>
+      parseServerEnv({ ...base, ...vapid, NEXT_PUBLIC_VAPID_PUBLIC_KEY: other.publicKey }),
+    ).toThrow(/NEXT_PUBLIC_VAPID_PUBLIC_KEY: must equal VAPID_PUBLIC_KEY/);
+    expect(
+      parseServerEnv({ ...base, ...vapid, NEXT_PUBLIC_VAPID_PUBLIC_KEY: pair.publicKey }).APP_ENV,
+    ).toBe("local");
+  });
+
+  it("refuses a private key equal to another secret (compared as bytes)", () => {
+    const same = Buffer.from(pair.privateKey, "base64url").toString("base64");
+    const run = () => parseServerEnv({ ...base, ...vapid, MEMBER_QR_SIGNING_KEY: same });
+    expect(run).toThrow(/VAPID_PRIVATE_KEY: must differ from MEMBER_QR_SIGNING_KEY/);
+    noValues(run);
+  });
+
+  it("subject: mailto: or https: only, and never the example address outside local/test", () => {
+    for (const subject of ["http://mozrewards.com", "hello@mozrewards.com", "ftp://x"])
+      expect(() => parseServerEnv({ ...base, ...vapid, VAPID_SUBJECT: subject }), subject).toThrow(
+        /VAPID_SUBJECT: must be a mailto: or https: URL/,
+      );
+    expect(() => parseServerEnv({ ...deployed, ...vapid })).toThrow(
+      /VAPID_SUBJECT: must be our own contact outside local\/test/,
+    );
   });
 });

@@ -154,6 +154,30 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
        WHERE c.user_id = ${userId}::uuid ORDER BY c.created_at, c.id`,
   },
   {
+    // P3-07 (MUST 15): every global category change, with its wording version.
+    category: "notification_categories",
+    tables: ["notification_category_consents", "notification_preferences"],
+    columns: ["category", "enabled", "wording_version", "at", "current"],
+    query: (userId) => sql`
+      SELECT k.category, k.enabled, k.wording_version, k.created_at AS at,
+             coalesce((SELECT CASE k.category WHEN 'offers' THEN p.offers WHEN 'rewards' THEN p.rewards
+                                ELSE p.reminders END
+                         FROM public.notification_preferences p WHERE p.user_id = k.user_id), true) AS current
+        FROM public.notification_category_consents k
+       WHERE k.user_id = ${userId}::uuid ORDER BY k.created_at, k.id`,
+  },
+  {
+    // P3-07 (MUST 5): the devices that get push, by push service only (never the endpoint or its keys).
+    category: "push_devices",
+    tables: ["push_subscriptions"],
+    columns: ["push_service", "added_at", "last_used_at"],
+    query: (userId) => sql`
+      SELECT split_part(split_part(ps.endpoint, '://', 2), '/', 1) AS push_service,
+             ps.created_at AS added_at, ps.last_used_at
+        FROM public.push_subscriptions ps
+       WHERE ps.user_id = ${userId}::uuid ORDER BY ps.created_at, ps.id`,
+  },
+  {
     category: "ledger",
     tables: ["ledger_entries"],
     columns: [
@@ -502,6 +526,10 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
     "shop offers and Daily Drops (shop content; created_by names shop staff, never a customer)",
   ops_snapshot: "platform health snapshot",
   outbox: "transient job queue (ids only), delivered or cleared",
+  push_deliveries:
+    "per-device send bookkeeping for a notification (ids, status, attempts; 30 days); every notification itself is in notifications",
+  marketing_push_ledger:
+    "the cross-shop marketing-push cap's count (ids and a time; 30 days); the notifications themselves are in notifications",
   payments: "shop billing records",
   plan_reminders: "shop plan reminders",
   plans: "shop subscription plans (billing)",

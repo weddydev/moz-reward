@@ -1,6 +1,7 @@
 import { Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { createLogger } from "./log";
+import { WebPushError } from "web-push";
+import { createLogger, serializeError } from "./log";
 
 function capture(): {
   stream: Writable;
@@ -136,5 +137,46 @@ describe("[P0-07] error objects are scrubbed too (review MEDIUM: DB errors carry
       err: { type: "Error", cause: { sqlState: "23505" } },
     });
     expect(JSON.stringify(line)).not.toMatch(/"params"|"detail"/);
+  });
+});
+
+describe("[P3-07] push endpoints and keys never reach a log line (security design MUST 5)", () => {
+  const endpoint = "https://fcm.googleapis.com/fcm/send/canary-endpoint-c4n4ry";
+  const keys = { p256dh: "BCanaryP256dhKey000000000000000000", auth: "canaryAuthSecret" };
+
+  it("a real WebPushError is serialised without its endpoint, headers or body", () => {
+    const err = new WebPushError(
+      "Received unexpected response code",
+      410,
+      { "retry-after": "1" },
+      `gone: ${endpoint}`,
+      endpoint,
+    );
+    const out = serializeError(err) as Record<string, unknown>;
+    expect(JSON.stringify(out)).not.toContain("canary-endpoint");
+    expect(out).toMatchObject({ type: "WebPushError", statusCode: 410 });
+    expect(Object.keys(out)).not.toEqual(expect.arrayContaining(["endpoint"]));
+
+    const sink = capture();
+    const logger = createLogger({ destination: sink.stream, level: "info" });
+    logger.error({ err: Object.assign(err, { cause: err }) }, "push failed");
+    expect(sink.raw()).not.toContain("canary-endpoint");
+  });
+
+  it("endpoint, keys, p256dh and auth are redacted by key at any depth", () => {
+    const sink = capture();
+    const logger = createLogger({ destination: sink.stream, level: "info" });
+    logger.info(
+      {
+        endpoint,
+        keys,
+        sub: { endpoint, keys },
+        job: { sub: { p256dh: keys.p256dh, auth: keys.auth } },
+      },
+      "x",
+    );
+    const raw = sink.raw();
+    for (const canary of ["canary-endpoint", "BCanaryP256dh", "canaryAuthSecret"])
+      expect(raw).not.toContain(canary);
   });
 });

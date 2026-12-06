@@ -95,6 +95,16 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
     mobile: true,
   },
   {
+    // P3-07: notification settings (push on this device, kinds of offers, each shop's consent and mute, sounds).
+    portal: "customer",
+    path: "/notifications/settings",
+    label: "Notification settings",
+    icon: "Bell",
+    access: "signed-in",
+    nav: "hidden",
+    navParent: "/notifications",
+  },
+  {
     // P3-06: saved offers, claims and private offers, inside the Offers area.
     portal: "customer",
     path: "/offers/saved",

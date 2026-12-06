@@ -138,6 +138,7 @@ jobs:
             APP_ENV=${{ needs.resolve.outputs.env }}
             APT_REFRESH=${{ env.APT_DAY }}
             NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ secrets[format('NEXT_PUBLIC_TURNSTILE_SITE_KEY_{0}', needs.resolve.outputs.suffix)] }}
+            NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ secrets[format('VAPID_PUBLIC_KEY_{0}', needs.resolve.outputs.suffix)] }}
           cache-from: type=gha,scope=image
       - name: Trivy + slim runtime on the image being shipped (production)
         if: needs.resolve.outputs.env == 'production'
@@ -181,6 +182,9 @@ jobs:
           EMAIL_API_KEY: ${{ secrets[format('EMAIL_API_KEY_{0}', needs.resolve.outputs.suffix)] }}
           EMAIL_FALLBACK_API_KEY: ${{ secrets[format('EMAIL_FALLBACK_API_KEY_{0}', needs.resolve.outputs.suffix)] }}
           TURNSTILE_SECRET_KEY: ${{ secrets[format('TURNSTILE_SECRET_KEY_{0}', needs.resolve.outputs.suffix)] }}
+          # P3-07: the Web Push key pair (worker only; the public half also goes into the build above).
+          VAPID_PRIVATE_KEY: ${{ secrets[format('VAPID_PRIVATE_KEY_{0}', needs.resolve.outputs.suffix)] }}
+          VAPID_PUBLIC_KEY: ${{ secrets[format('VAPID_PUBLIC_KEY_{0}', needs.resolve.outputs.suffix)] }}
           ALERT_EMAILS: ${{ secrets[format('ALERT_EMAILS_{0}', needs.resolve.outputs.suffix)] }}
           GOOGLE_CLIENT_ID: ${{ secrets[format('GOOGLE_CLIENT_ID_{0}', needs.resolve.outputs.suffix)] }}
           GOOGLE_CLIENT_SECRET: ${{ secrets[format('GOOGLE_CLIENT_SECRET_{0}', needs.resolve.outputs.suffix)] }}

@@ -7,6 +7,7 @@ import { getAuth } from "@/server/auth/auth";
 import { beginStaffLogin } from "@/server/auth/staff-login";
 import { authScope } from "@/server/authz/scope";
 import { fakePushSink } from "@/server/integrations/push";
+import { NOTIFICATION_TYPES, type NotificationType } from "@/server/notifications/types";
 import { realtimeHub } from "@/server/realtime/process-hub";
 import { deliverRealtime } from "@/server/realtime/publish";
 import { deleteUserSessions } from "@/server/repos/sessions";
@@ -41,6 +42,7 @@ import {
 } from "@/server/testing/factories";
 import { runFeedbackJobs, seedFeedback } from "@/server/testing/feedback";
 import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
+import { pushSubscriptionCount, seedInbox } from "@/server/testing/notifications";
 import {
   makeFeaturedRoom,
   makeYesterdayDrop,
@@ -352,6 +354,32 @@ const offersInput = z
   })
   .strict();
 
+/** P3-07: notices in a customer's inbox (sample payloads per type), and their push subscriptions. */
+const inboxInput = z
+  .object({
+    userId: z.uuid(),
+    shopId: z.uuid(),
+    items: z
+      .array(
+        z
+          .object({
+            type: z.enum(
+              Object.keys(NOTIFICATION_TYPES) as [NotificationType, ...NotificationType[]],
+            ),
+            minutesAgo: z
+              .number()
+              .int()
+              .min(0)
+              .max(60 * 24 * 25),
+            read: z.boolean().default(false),
+          })
+          .strict(),
+      )
+      .max(150),
+  })
+  .strict();
+const userOnlyInput = z.object({ userId: z.uuid() }).strict();
+
 type Ctx = { params: Promise<{ action: string }> };
 const invalid = (): Response => NextResponse.json({ error: "invalid input" }, { status: 400 });
 
@@ -544,6 +572,17 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       return NextResponse.json({
         count: await privateOffersHeld(parsed.data.shopId, parsed.data.userId),
       });
+    }
+    case "inbox": {
+      const parsed = inboxInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      const { userId, shopId, items } = parsed.data;
+      return NextResponse.json({ ids: await seedInbox(userId, shopId, items) });
+    }
+    case "push-subscription-count": {
+      const parsed = userOnlyInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ count: await pushSubscriptionCount(parsed.data.userId) });
     }
     case "feedback-jobs": {
       const parsed = relayRealtimeInput.safeParse(body);

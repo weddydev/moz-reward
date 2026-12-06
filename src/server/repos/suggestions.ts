@@ -211,7 +211,7 @@ export function birthdayInsertSql(input: BirthdayPage): SQL {
             JOIN bd b ON b.day = p.birthday_day AND b.month = p.birthday_month
            WHERE m.shop_id = ${shopId}::uuid
              AND (${after}::uuid IS NULL OR m.id > ${after}::uuid)
-             AND ${memberAcceptsMarketing(false)}
+             AND ${memberAcceptsMarketing(false, "rewards")}
            ORDER BY m.id LIMIT ${limit}
         ), ins AS (
           INSERT INTO suggestions ${INSERT_COLUMNS}
@@ -267,7 +267,7 @@ export function winbackInsertSql(input: WinbackPage): SQL {
            WHERE m.shop_id = ${shopId}::uuid
              AND (${after}::uuid IS NULL OR m.id > ${after}::uuid)
              AND coalesce(m.last_visit_at, m.joined_at) < ${input.dueBefore.toISOString()}::timestamptz
-             AND ${memberAcceptsMarketing(false)}
+             AND ${memberAcceptsMarketing(false, "rewards")}
              AND NOT EXISTS (
                SELECT 1 FROM suggestions s
                 WHERE s.membership_id = m.id AND s.kind = 'winback'

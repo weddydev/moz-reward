@@ -18,6 +18,11 @@ const BANNED_EXACT = new Set([
   "refresh_token",
   "id_token",
   "backup_codes",
+  // P3-07 (MUST 5): a push subscription's endpoint works like a bearer token for the device; its keys encrypt to it.
+  "endpoint",
+  "p256dh",
+  "auth",
+  "keys",
 ]);
 const BANNED_SUFFIX = ["_hash", "_enc", "_key", "_key_id", "_token", "_secret"];
 

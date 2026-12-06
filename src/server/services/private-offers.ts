@@ -108,7 +108,13 @@ export async function deliverPrivateOffer(
         tx,
         got.userIds,
         {
-          type: "private_offer",
+          // P3-07: a suggestion's birthday or win-back offer is its own type (category "rewards").
+          type:
+            delivery.origin === "birthday"
+              ? "birthday_offer"
+              : delivery.origin === "winback"
+                ? "winback_offer"
+                : "private_offer",
           shopId: input.shopId,
           payload: input,
           adultsOnly: delivery.ageRestricted,

@@ -7,6 +7,7 @@ import { recordConsentChange } from "@/server/repos/consents";
 import {
   leaveOwnMembership,
   lockOwnCurrentMembership,
+  setOwnMembershipMarketing,
   setOwnMembershipMuted,
 } from "@/server/repos/memberships";
 import { cancelOwnOpenRequests } from "@/server/repos/point-requests";
@@ -78,4 +79,32 @@ export async function setShopMuted(
   if (!(await setOwnMembershipMuted(scope, shopId, muted, tx)))
     throw new AppError("NOT_FOUND", NOT_A_MEMBER);
   return { muted };
+}
+
+/**
+ * A shop's "offers and news" switch in the notification settings (P3-07; COMPLIANCE §3, MUST 15): the opt-in and its
+ * consent record (source `settings`, the wording the switch shows) in the caller's transaction. Unchanged → nothing
+ * written, so a double tap records nothing. Every sender checks it at send time (MUST 9).
+ */
+export async function setShopMarketing(
+  scope: CustomerScope,
+  shopId: string,
+  optedIn: boolean,
+  tx: Transaction,
+): Promise<{ optedIn: boolean; changed: boolean }> {
+  const outcome = await setOwnMembershipMarketing(scope, shopId, optedIn, tx);
+  if (outcome.kind === "not-member") throw new AppError("NOT_FOUND", NOT_A_MEMBER);
+  if (outcome.kind === "unchanged") return { optedIn, changed: false };
+  await recordConsentChange(
+    scope,
+    {
+      membershipId: outcome.membershipId,
+      shopId,
+      optedIn,
+      source: "settings",
+      shopName: outcome.shopName,
+    },
+    tx,
+  );
+  return { optedIn, changed: true };
 }

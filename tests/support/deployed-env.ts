@@ -27,6 +27,8 @@ export function stubDeployedEnv(appEnv: "staging" | "production"): void {
   vi.stubEnv("S3_ENDPOINT", "https://test-account.r2.cloudflarestorage.com");
   vi.stubEnv("S3_FORCE_PATH_STYLE", "false");
   vi.stubEnv("S3_PUBLIC_BASE_URL", `https://cdn.${domain}`);
+  // P3-07: the VAPID contact is our own outside local/test (a laptop's .env.local keeps the example address).
+  vi.stubEnv("VAPID_SUBJECT", `https://${domain}`);
   // A deployment without an admin IP allowlist (a developer's .env.local may carry a blank one, which a
   // deployed environment refuses).
   vi.stubEnv("ADMIN_IP_ALLOWLIST", undefined);

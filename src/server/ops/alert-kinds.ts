@@ -35,6 +35,8 @@ export const ALERT_KINDS = [
   "recovery.failed",
   /** P2-13: an erasure the admin queued was refused by its job (e.g. the account became a shop's only owner). */
   "erasure.refused",
+  /** P3-07: a push service refused our pushes (400/403/413, a redirect): no retry, devices kept. 403 = VAPID key. */
+  "push.refused",
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",
 ] as const;

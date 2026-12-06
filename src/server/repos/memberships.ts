@@ -248,3 +248,84 @@ export async function setOwnMembershipMuted(
   );
   return rows.length > 0;
 }
+
+export type MarketingOutcome =
+  | { kind: "not-member" }
+  | { kind: "unchanged" }
+  | { kind: "changed"; membershipId: string; shopName: string };
+
+/**
+ * A shop's marketing opt-in from the notification settings (P3-07; COMPLIANCE §3): the caller's own current
+ * membership, locked, then changed only when it differs. The caller records the consent change in the same
+ * transaction (the deferred trigger from 0020 refuses the commit otherwise).
+ */
+export async function setOwnMembershipMarketing(
+  scope: CustomerScope,
+  shopId: string,
+  optedIn: boolean,
+  tx: Transaction,
+): Promise<MarketingOutcome> {
+  return withScope(
+    scope,
+    async (q) => {
+      const [row] = await q
+        .select({
+          id: memberships.id,
+          marketingOptIn: memberships.marketingOptIn,
+          name: shops.name,
+          tradingName: shops.tradingName,
+        })
+        .from(memberships)
+        .innerJoin(shops, eq(shops.id, memberships.shopId))
+        .where(
+          and(
+            ownedBy(memberships.userId, scope),
+            eq(memberships.shopId, shopId),
+            isNull(memberships.leftAt),
+          ),
+        )
+        .limit(1)
+        .for("update", { of: memberships });
+      if (!row) return { kind: "not-member" };
+      if (row.marketingOptIn === optedIn) return { kind: "unchanged" };
+      await q
+        .update(memberships)
+        .set({ marketingOptIn: optedIn })
+        .where(eq(memberships.id, row.id));
+      return { kind: "changed", membershipId: row.id, shopName: row.tradingName ?? row.name };
+    },
+    tx,
+  );
+}
+
+export type NotificationShop = {
+  shopId: string;
+  name: string;
+  marketingOptIn: boolean;
+  muted: boolean;
+};
+
+/** The caller's current shops with their opt-in and mute (the notification settings, P3-07), by name. */
+export async function listOwnNotificationShops(scope: CustomerScope): Promise<NotificationShop[]> {
+  const rows = await withScope(scope, (q) =>
+    q
+      .select({
+        shopId: memberships.shopId,
+        name: shops.name,
+        tradingName: shops.tradingName,
+        marketingOptIn: memberships.marketingOptIn,
+        muted: memberships.muted,
+      })
+      .from(memberships)
+      .innerJoin(shops, eq(shops.id, memberships.shopId))
+      .where(and(ownedBy(memberships.userId, scope), isNull(memberships.leftAt))),
+  );
+  return rows
+    .map((r) => ({
+      shopId: r.shopId,
+      name: r.tradingName ?? r.name,
+      marketingOptIn: r.marketingOptIn === true,
+      muted: r.muted,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "en-GB"));
+}

@@ -891,6 +891,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "offer_feed_near", // P3-05: listed shops near a point, ids and metres only (moz_rls, 0067)
       "offer_feed_search", // P3-05: live offers matching an escaped pattern, ids only (moz_rls, 0067)
       "owner_invite_plan",
+      "push_subscription_move", // P3-07 MUST 6: the same browser's subscription to the signed-in user (moz_push)
       "record_backup_heartbeat",
       "record_backup_metric",
       "record_host_heartbeat",

@@ -40,6 +40,11 @@ import {
   rewards,
   savedOffers,
   sessions,
+  pushSubscriptions,
+  pushDeliveries,
+  marketingPushLedger,
+  notificationPreferences,
+  notificationCategoryConsents,
   shopStaff,
   staffInvites,
   twoFactors,
@@ -431,6 +436,51 @@ async function everything() {
       failedAt: new Date(),
     });
 
+  // P3-07 (MUST 7, 16), added last: joining a team above revokes the user's sessions (0006), and with them any
+  // subscription. A push subscription on a live session, a delivery and a cap row, and a category turned off
+  // (with its consent record, which stays: pseudonymous like marketing consents).
+  const pushEndpoint = `https://fcm.googleapis.com/fcm/send/zelda-device${tag()}`;
+  const [pushSession] = await db()
+    .insert(sessions)
+    .values({
+      userId: user.id,
+      token: `push_${newId()}`,
+      expiresAt: new Date(Date.now() + 3_600_000),
+    })
+    .returning({ id: sessions.id });
+  const [pushSub] = await db()
+    .insert(pushSubscriptions)
+    .values({
+      userId: user.id,
+      sessionId: pushSession?.id ?? "",
+      endpoint: pushEndpoint,
+      p256dh: `B${"a".repeat(86)}`,
+      auth: "b".repeat(22),
+    })
+    .returning({ id: pushSubscriptions.id });
+  const pushNotificationId = newId();
+  await db()
+    .insert(pushDeliveries)
+    .values({
+      notificationId: pushNotificationId,
+      subscriptionId: pushSub?.id ?? "",
+      userId: user.id,
+    });
+  await db()
+    .insert(marketingPushLedger)
+    .values({ userId: user.id, notificationId: pushNotificationId, shopId: shop.id });
+  await db().transaction(async (tx) => {
+    await tx.insert(notificationPreferences).values({ userId: user.id, rewards: false });
+    await tx.insert(notificationCategoryConsents).values({
+      userId: user.id,
+      category: "rewards",
+      enabled: false,
+      wordingVersion: "2026-12-05",
+      wordingHash: "c".repeat(64),
+      actorId: user.id,
+    });
+  });
+
   return {
     user,
     profile,
@@ -457,6 +507,7 @@ async function everything() {
     savedOfferId,
     claim,
     privateOfferId,
+    pushEndpoint,
   };
 }
 
@@ -528,9 +579,17 @@ describe("[P2-13] erasure: the one routine", () => {
       .where(eq(receipts.membershipId, w.member.id));
 
     // Before: every needle is somewhere (the scan can see them).
-    const needles = [w.email, w.name, w.phone, w.national, w.phoneHash, w.recoveryEmail];
+    const needles = [
+      w.email,
+      w.name,
+      w.phone,
+      w.national,
+      w.phoneHash,
+      w.recoveryEmail,
+      w.pushEndpoint,
+    ];
     const before = await piiHits(needles);
-    for (const n of [w.email, w.name, w.phoneHash, w.recoveryEmail])
+    for (const n of [w.email, w.name, w.phoneHash, w.recoveryEmail, w.pushEndpoint])
       expect(
         before.some((h) => h.endsWith(`∋ ${n}`)),
         n,
@@ -595,6 +654,20 @@ describe("[P2-13] erasure: the one routine", () => {
 
     // The scan: nothing left anywhere.
     expect(await piiHits(needles)).toEqual([]);
+    // P3-07 (MUST 7, 16): no subscription, delivery, cap row or preferences row is left; the consent record stays.
+    for (const t of [
+      pushSubscriptions,
+      pushDeliveries,
+      marketingPushLedger,
+      notificationPreferences,
+    ] as const)
+      expect(await db().select().from(t).where(eq(t.userId, w.user.id)), "push rows").toEqual([]);
+    expect(
+      await db()
+        .select({ enabled: notificationCategoryConsents.enabled })
+        .from(notificationCategoryConsents)
+        .where(eq(notificationCategoryConsents.userId, w.user.id)),
+    ).toEqual([{ enabled: false }]);
     // C-200: their saved offers are gone; the shop's offer itself stays.
     expect(await db().select().from(savedOffers).where(eq(savedOffers.userId, w.user.id))).toEqual(
       [],

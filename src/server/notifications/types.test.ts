@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineNotificationType, MARKETING_TYPES, NOTIFICATION_TYPES } from "./types";
+import { MARKETING_CATEGORIES } from "@/lib/notification-preferences";
+import {
+  defineNotificationType,
+  MARKETING_TYPES,
+  NOTIFICATION_TYPES,
+  TEAM_PUSH_SETTINGS,
+} from "./types";
 
 describe("[P1-10] notification types", () => {
   it("every P1 type is transactional and in-app only (no email outside the budget list)", () => {
@@ -68,6 +74,7 @@ describe("[P1-10] notification types", () => {
     expect(() =>
       defineNotificationType({
         category: "marketing",
+        marketingCategory: "offers",
         email: { template: "plan-reminder", audience: "shop_owners" },
         payload: z.object({}),
       }),
@@ -84,5 +91,50 @@ describe("[P1-10] notification types", () => {
     expect(schema.safeParse(ok).success).toBe(true);
     expect(schema.safeParse({ ...ok, shopName: "Moz Café" }).success).toBe(false);
     expect(schema.safeParse({ ...ok, email: "a@b.co" }).success).toBe(false);
+  });
+
+  it("[P3-07] the class table: every type is transactional or marketing; marketing names its category, team notices their switch", () => {
+    for (const [name, def] of Object.entries(NOTIFICATION_TYPES)) {
+      expect(["transactional", "marketing"], name).toContain(def.category);
+      if (def.category === "marketing") {
+        expect(MARKETING_CATEGORIES, name).toContain(def.marketingCategory);
+        expect(def.email, name).toBeNull();
+        expect(def.teamPush, name).toBeNull();
+      } else {
+        expect(def.marketingCategory, name).toBeNull();
+      }
+      if (def.teamPush !== null) expect(TEAM_PUSH_SETTINGS, name).toContain(def.teamPush);
+    }
+    expect(NOTIFICATION_TYPES.private_offer.marketingCategory).toBe("offers");
+    expect(NOTIFICATION_TYPES.offer_reminder.marketingCategory).toBe("reminders");
+    // P3-07 step B: birthday and win-back offers are "rewards" (DECISIONS 4 Dec "P3 brief review" (5)).
+    expect(NOTIFICATION_TYPES.birthday_offer.marketingCategory).toBe("rewards");
+    expect(NOTIFICATION_TYPES.winback_offer.marketingCategory).toBe("rewards");
+  });
+
+  it("[P3-07] an unclassed or misclassed kind is refused when it is defined", () => {
+    const payload = z.object({});
+    expect(() =>
+      // @ts-expect-error -- not a class
+      defineNotificationType({ category: "promotional", payload }),
+    ).toThrow(/neither transactional nor marketing/);
+    expect(() => defineNotificationType({ category: "marketing", payload })).toThrow(
+      /names its category/,
+    );
+    expect(() =>
+      defineNotificationType({ category: "transactional", marketingCategory: "offers", payload }),
+    ).toThrow(/names its category/);
+    expect(() =>
+      // @ts-expect-error -- not a category
+      defineNotificationType({ category: "marketing", marketingCategory: "news", payload }),
+    ).toThrow(/unknown/);
+    expect(() =>
+      defineNotificationType({
+        category: "marketing",
+        marketingCategory: "offers",
+        teamPush: "notify_requests",
+        payload,
+      }),
+    ).toThrow(/team push/);
   });
 });

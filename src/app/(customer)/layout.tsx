@@ -1,3 +1,4 @@
+import { PushRebind } from "@/features/notifications/PushRebind";
 import { PortalShell } from "@/features/portal/PortalShell";
 import { navFor } from "@/features/portal/routes";
 import { CustomerRealtime } from "@/features/realtime/CustomerRealtime";
@@ -25,6 +26,8 @@ export default async function CustomerLayout({
       {/* P1-11: sends "Request points" taps queued while offline, with their keys, once back online. */}
       {gate.principal ? <QueuedRequestSender userId={gate.principal.userId} /> : null}
       {gate.principal ? <FeedbackSender userId={gate.principal.userId} /> : null}
+      {/* P3-07: ties this browser's push subscription to the current session (MUST 7). */}
+      {gate.principal ? <PushRebind /> : null}
       <PortalShell nav={navFor("customer", gate.role ?? null)} chrome={chrome}>
         {children}
       </PortalShell>
