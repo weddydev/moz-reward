@@ -21,6 +21,7 @@ import {
   claimPushDelivery,
   deletePushSubscription,
   dropPushDeliveries,
+  failExhaustedPushDeliveries,
   heldPushDeliveriesUntil,
   insertPushDeliveries,
   lockPushCap,
@@ -251,6 +252,11 @@ export async function deliverPush(
   const refused = new Map<string, number>();
   let retryAt: Date | null = null;
   let after: string | null = null;
+  // A worker that died holding a delivery's last attempt: that delivery has failed (it can't be claimed again).
+  result.failed += await failExhaustedPushDeliveries(SCOPE, {
+    notificationIds: rows.map((r) => r.id),
+    now: clock(),
+  });
   for (;;) {
     const now = clock();
     holdForQuietHours(now);
@@ -327,10 +333,16 @@ export async function deliverPush(
           { ttl: msg.ttl, urgency: msg.urgency, topic: msg.topic },
         );
         const answered = clock();
-        const action = classifyPushOutcome(outcome, d.attempts + 1, answered);
+        const attempt = d.attempts + 1;
+        const action = classifyPushOutcome(outcome, attempt, answered);
         switch (action.action) {
           case "sent":
-            await settlePushDelivery(SCOPE, { id: d.id, status: "sent", sentAt: answered });
+            await settlePushDelivery(SCOPE, {
+              id: d.id,
+              attempts: attempt,
+              status: "sent",
+              sentAt: answered,
+            });
             await touchPushSubscription(SCOPE, d.subscriptionId, answered);
             result.sent += 1;
             return;
@@ -339,12 +351,12 @@ export async function deliverPush(
             result.gone += 1;
             return;
           case "retry":
-            await settlePushDelivery(SCOPE, { id: d.id, status: "pending" });
+            await settlePushDelivery(SCOPE, { id: d.id, attempts: attempt, status: "pending" });
             result.retrying += 1;
             if (retryAt === null || action.at > retryAt) retryAt = action.at;
             return;
           case "failed":
-            await settlePushDelivery(SCOPE, { id: d.id, status: "failed" });
+            await settlePushDelivery(SCOPE, { id: d.id, attempts: attempt, status: "failed" });
             result.failed += 1;
             if (action.alert) refused.set(action.reason, (refused.get(action.reason) ?? 0) + 1);
             return;

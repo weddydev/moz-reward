@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
 import { newId } from "@/lib/id";
 import type { MarketingCategory } from "@/lib/notification-preferences";
@@ -8,6 +8,7 @@ import type { Transaction } from "@/server/db/client";
 import { pushDeliveries, pushSubscriptions, shops } from "@/server/db/schema";
 import type { NotificationCategory } from "@/server/db/schema/notifications";
 import type { PushDeliveryStatus } from "@/server/db/schema/push";
+import { MAX_PUSH_ATTEMPTS } from "@/server/notifications/push-status";
 import { withScope } from "./_base";
 import { memberAcceptsMarketing } from "./marketing";
 
@@ -224,10 +225,15 @@ export type PendingDelivery = {
   live: boolean;
 };
 
-/** The next page (by id) of this job's pending deliveries no other attempt holds right now. */
+/** The next page (by id) of this job's pending deliveries no other attempt holds right now and with an attempt left. */
 export async function pendingPushDeliveries(
   scope: SystemScope,
-  input: { notificationIds: readonly string[]; after: string | null; limit: number; now: Date },
+  input: {
+    notificationIds: readonly string[];
+    after: string | null;
+    limit: number;
+    now: Date;
+  },
 ): Promise<PendingDelivery[]> {
   const at = sql`${input.now.toISOString()}::timestamptz`;
   const rows = await withScope(scope, (q) =>
@@ -249,6 +255,7 @@ export async function pendingPushDeliveries(
         JOIN sessions ss ON ss.id = s.session_id
        WHERE d.notification_id = ANY(${sql.param([...input.notificationIds])}::uuid[])
          AND d.status = 'pending' AND (d.claimed_until IS NULL OR d.claimed_until <= ${at})
+         AND d.attempts < ${MAX_PUSH_ATTEMPTS}
          AND (${input.after}::uuid IS NULL OR d.id > ${input.after}::uuid)
        ORDER BY d.id LIMIT ${input.limit}`),
   );
@@ -263,6 +270,26 @@ export async function pendingPushDeliveries(
     auth: r.auth,
     live: r.live,
   }));
+}
+
+/**
+ * Deliveries whose last allowed attempt never settled (the worker died after claiming it) become `failed` once that
+ * attempt's lease is over: another claim would break the attempts limit, and leaving them pending would hold the job.
+ * Returns how many.
+ */
+export async function failExhaustedPushDeliveries(
+  scope: SystemScope,
+  input: { notificationIds: readonly string[]; now: Date },
+): Promise<number> {
+  const at = sql`${input.now.toISOString()}::timestamptz`;
+  const rows = await withScope(scope, (q) =>
+    q.execute<{ id: string }>(sql`
+      UPDATE push_deliveries SET status = 'failed', claimed_until = NULL
+       WHERE notification_id = ANY(${sql.param([...input.notificationIds])}::uuid[]) AND status = 'pending'
+         AND attempts >= ${MAX_PUSH_ATTEMPTS} AND (claimed_until IS NULL OR claimed_until <= ${at})
+      RETURNING id`),
+  );
+  return [...rows].length;
 }
 
 /** The earliest moment a lease held by another attempt on this job's deliveries ends (null: none held). */
@@ -280,7 +307,10 @@ export async function heldPushDeliveriesUntil(
   return row?.until ? new Date(row.until) : null;
 }
 
-/** Claims one attempt (attempts + 1, a lease) if nobody else did; false when another attempt got there first. */
+/**
+ * Claims one attempt (attempts + 1, a lease) if nobody else did; false when another attempt got there first, or the
+ * delivery has no attempt left.
+ */
 export async function claimPushDelivery(
   scope: SystemScope,
   input: { id: string; attempts: number; until: Date },
@@ -294,6 +324,7 @@ export async function claimPushDelivery(
           eq(pushDeliveries.id, input.id),
           eq(pushDeliveries.status, "pending"),
           eq(pushDeliveries.attempts, input.attempts),
+          lt(pushDeliveries.attempts, MAX_PUSH_ATTEMPTS),
         ),
       )
       .returning({ id: pushDeliveries.id }),
@@ -301,17 +332,34 @@ export async function claimPushDelivery(
   return rows.length === 1;
 }
 
-/** Settles an attempt: sent, failed, dropped, or back to pending for a retry (the lease ends either way). */
+/**
+ * Settles an attempt: sent, failed, dropped, or back to pending for a retry (the lease ends either way). Only the
+ * attempt that holds the latest claim settles (`attempts` = the number it claimed): a slow attempt whose lease ran out
+ * and was claimed again changes nothing. True when it settled.
+ */
 export async function settlePushDelivery(
   scope: SystemScope,
-  input: { id: string; status: Exclude<PushDeliveryStatus, "gone">; sentAt?: Date },
-): Promise<void> {
-  await withScope(scope, (q) =>
+  input: {
+    id: string;
+    attempts: number;
+    status: Exclude<PushDeliveryStatus, "gone">;
+    sentAt?: Date;
+  },
+): Promise<boolean> {
+  const rows = await withScope(scope, (q) =>
     q
       .update(pushDeliveries)
       .set({ status: input.status, claimedUntil: null, sentAt: input.sentAt ?? null })
-      .where(eq(pushDeliveries.id, input.id)),
+      .where(
+        and(
+          eq(pushDeliveries.id, input.id),
+          eq(pushDeliveries.status, "pending"),
+          eq(pushDeliveries.attempts, input.attempts),
+        ),
+      )
+      .returning({ id: pushDeliveries.id }),
   );
+  return rows.length === 1;
 }
 
 export async function dropPushDeliveries(

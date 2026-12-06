@@ -11,11 +11,15 @@ import { assertFakeAllowed, processState } from "../fake-support";
  * throws with the endpoint in hand and never logs it (MUST 5: the endpoint works like a bearer token).
  *
  * Every `web-push` option is set explicitly (SECURITY §14; inventory in DECISIONS 6 Dec "P3-07 step B"):
- * - `timeout` 10 s; `TTL`, `urgency` and `topic` from the caller (TTL per class, topic = hashed notification id);
+ * - `timeout` 10 s (socket idleness only), plus our own overall deadline of 15 s per send: a push service that drips
+ *   bytes can't outlast it, so an attempt always settles well inside the dispatcher's 2-minute lease (no second send
+ *   meanwhile); at the deadline the send's own agent is destroyed (its socket with it) and the answer is `network`;
+ * - `TTL`, `urgency` and `topic` from the caller (TTL per class, topic = hashed notification id);
  * - `contentEncoding` aes128gcm (RFC 8291);
  * - VAPID: our own `Authorization` header from `getVapidHeaders` with an explicit 12 h JWT expiry, and
  *   `vapidDetails: null` so no global `setVapidDetails` can apply; no GCM key;
- * - a dedicated `https.Agent` and no `proxy`, so no proxy or agent is picked up from the environment;
+ * - a dedicated `https.Agent` per send (no keep-alive, so the deadline can tear down exactly that request) and no
+ *   `proxy`, so no proxy or agent is picked up from the environment;
  * - redirects are never followed (the library's `https.request` doesn't): a 30x is a failure (push-status.ts).
  */
 export type PushTarget = { endpoint: string; p256dh: string; auth: string };
@@ -27,6 +31,8 @@ export interface PushTransport {
 }
 
 export const PUSH_TIMEOUT_MS = 10_000;
+/** One send's overall limit (connect, write, answer): shorter than the dispatcher's lease (PUSH_LEASE_MS, 2 min). */
+export const PUSH_DEADLINE_MS = 15_000;
 export const VAPID_JWT_TTL_S = 12 * 3_600;
 
 type VapidKeys = { subject: string; publicKey: string; privateKey: string };
@@ -35,8 +41,6 @@ type Sender = (
   payload: string,
   options: RequestOptions,
 ) => Promise<{ statusCode: number }>;
-
-const agent = new Agent({ keepAlive: true, maxSockets: 32 });
 
 function header(value: unknown): string | null {
   if (typeof value === "string") return value;
@@ -74,6 +78,7 @@ export function webPushTransport(
         "aes128gcm",
         expiration,
       );
+      const agent = new Agent({ keepAlive: false, maxSockets: 1 });
       const requestOptions = {
         headers: { Authorization },
         vapidDetails: null,
@@ -84,12 +89,25 @@ export function webPushTransport(
         timeout: PUSH_TIMEOUT_MS,
         agent,
       } as unknown as RequestOptions;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<"deadline">((resolve) => {
+        timer = setTimeout(() => {
+          resolve("deadline");
+        }, PUSH_DEADLINE_MS);
+      });
       try {
-        const res = await post(
-          { endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } },
-          body,
-          requestOptions,
-        );
+        const res = await Promise.race([
+          post(
+            { endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } },
+            body,
+            requestOptions,
+          ),
+          deadline,
+        ]);
+        if (res === "deadline") {
+          agent.destroy(); // its one socket goes, so the late request can't complete
+          return { kind: "network" };
+        }
         return { kind: "ok", status: res.statusCode };
       } catch (err) {
         // WebPushError carries the endpoint: keep only the status and Retry-After.
@@ -100,6 +118,8 @@ export function webPushTransport(
             retryAfter: header((err.headers as Record<string, unknown>)["retry-after"]),
           };
         return { kind: "network" };
+      } finally {
+        clearTimeout(timer);
       }
     },
   };

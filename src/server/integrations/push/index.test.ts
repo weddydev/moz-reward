@@ -1,9 +1,9 @@
 import { createECDH, randomBytes } from "node:crypto";
 import { Agent } from "node:https";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebPushError } from "web-push";
 import { generateVapidKeys } from "@/lib/vapid-keys";
-import { PUSH_TIMEOUT_MS, VAPID_JWT_TTL_S, webPushTransport } from "./index";
+import { PUSH_DEADLINE_MS, PUSH_TIMEOUT_MS, VAPID_JWT_TTL_S, webPushTransport } from "./index";
 
 /**
  * P3-07 (security design MUST 3): every `web-push` option is set explicitly, and the push service's answer is reduced
@@ -122,5 +122,44 @@ describe("[P3-07] web-push options inventory (MUST 3)", () => {
     expect(await failing(new Error("Socket timeout")).send(b, "{}", opts)).toEqual({
       kind: "network",
     });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("a push service that never answers: network within the overall deadline, its request torn down (review #3)", async () => {
+    // Only timers are faked: the library checks the JWT expiry against the real clock.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let agent: Agent | null = null;
+    const transport = webPushTransport({
+      keys,
+      now: () => now,
+      send: (_sub, _payload, options) => {
+        agent = (options as { agent: Agent }).agent;
+        return new Promise(() => undefined);
+      },
+    });
+    const outcome = transport.send(browser(), "{}", opts);
+    expect(agent).toBeInstanceOf(Agent);
+    const destroy = vi.spyOn(agent as unknown as Agent, "destroy");
+    await vi.advanceTimersByTimeAsync(PUSH_DEADLINE_MS - 1);
+    expect(destroy).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await outcome).toEqual({ kind: "network" });
+    expect(destroy).toHaveBeenCalledOnce();
+    // Well inside the dispatcher's 2-minute lease, so no second attempt can claim the delivery meanwhile.
+    expect(PUSH_DEADLINE_MS).toBeLessThanOrEqual(15_000);
+  });
+
+  it("an answer before the deadline clears the timer (no stray teardown)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const transport = webPushTransport({
+      keys,
+      now: () => now,
+      send: async () => ({ statusCode: 201 }),
+    });
+    expect(await transport.send(browser(), "{}", opts)).toEqual({ kind: "ok", status: 201 });
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -34,6 +34,7 @@ import {
   type NotificationType,
 } from "@/server/notifications/types";
 import { transaction } from "@/server/repos/_base";
+import { claimPushDelivery, settlePushDelivery } from "@/server/repos/push-dispatch";
 import type * as AlertModule from "@/server/security/alert";
 import { setNotificationCategory } from "@/server/services/notification-preferences";
 import { deliverPrivateOffer } from "@/server/services/private-offers";
@@ -654,6 +655,81 @@ describe("[P3-07] push service answers (MUST 4)", () => {
       sent: 0,
     });
     expect(fakePushSink.list()).toHaveLength(1);
+  });
+
+  it("a crash after the 5th attempt's claim: the re-run marks it failed, the other devices get theirs, the job ends (review #1)", async () => {
+    const shop = await makeShop();
+    const userId = await member(shop.id);
+    await device(userId);
+    await device(userId);
+    await device(userId);
+    let sends = 0;
+    fakePushSink.respondWith(() => {
+      sends += 1;
+      if (sends === 1) throw new Error("worker died");
+      return { kind: "ok", status: 201 };
+    });
+    const { job, ids } = await transactionalNotice(shop.id, [userId]);
+    await expect(run(job, NOON, { pageSize: 1 })).rejects.toThrow("worker died");
+    // The crashed delivery had used its 5th attempt (four earlier 503s): pending, attempts 5, lease running.
+    const [crashed] = (await deliveriesOf(ids[0] ?? "")).filter((d) => d.attempts === 1);
+    if (!crashed) throw new Error("no crashed delivery");
+    await db().update(pushDeliveries).set({ attempts: 5 }).where(eq(pushDeliveries.id, crashed.id));
+    fakePushSink.respondWith(null);
+    fakePushSink.reset();
+    const res = await run(job, new Date(NOON.getTime() + PUSH_LEASE_MS + 1_000), { pageSize: 1 });
+    expect(res).toMatchObject({ sent: 2, failed: 1, deferredUntil: null });
+    const after = await deliveriesOf(ids[0] ?? "");
+    expect(after.find((d) => d.id === crashed.id)).toMatchObject({
+      status: "failed",
+      attempts: 5,
+      claimedUntil: null,
+    });
+    expect(after.filter((d) => d.status === "sent")).toHaveLength(2);
+    expect(fakePushSink.list()).toHaveLength(2);
+    expect(await run(job, new Date(NOON.getTime() + PUSH_LEASE_MS + 2_000))).toMatchObject({
+      sent: 0,
+      deferredUntil: null,
+    });
+  });
+
+  it("a late settle after its lease ended doesn't overwrite the newer claim (review #2)", async () => {
+    const shop = await makeShop();
+    const userId = await member(shop.id);
+    const phone = await device(userId);
+    const { ids } = await transactionalNotice(shop.id, [userId]);
+    const id = newId();
+    await db()
+      .insert(pushDeliveries)
+      .values({ id, notificationId: ids[0] ?? "", subscriptionId: phone.id, userId });
+    const lease = new Date(NOON.getTime() + PUSH_LEASE_MS);
+    expect(await claimPushDelivery(SYSTEM, { id, attempts: 0, until: lease })).toBe(true);
+    // The first attempt's lease ends; a second attempt claims.
+    expect(
+      await claimPushDelivery(SYSTEM, { id, attempts: 1, until: new Date(lease.getTime() + 1) }),
+    ).toBe(true);
+    // The slow first attempt settles now: no change.
+    await settlePushDelivery(SYSTEM, { id, attempts: 1, status: "pending" });
+    expect(await deliveriesOf(ids[0] ?? "")).toMatchObject([
+      { status: "pending", attempts: 2, claimedUntil: new Date(lease.getTime() + 1) },
+    ]);
+    // The newer claim's settle is the one that counts.
+    await settlePushDelivery(SYSTEM, { id, attempts: 2, status: "sent", sentAt: lease });
+    expect(await deliveriesOf(ids[0] ?? "")).toMatchObject([
+      { status: "sent", attempts: 2, claimedUntil: null },
+    ]);
+  });
+
+  it("an exhausted delivery can't be claimed again (no CHECK violation)", async () => {
+    const shop = await makeShop();
+    const userId = await member(shop.id);
+    const phone = await device(userId);
+    const { ids } = await transactionalNotice(shop.id, [userId]);
+    const id = newId();
+    await db()
+      .insert(pushDeliveries)
+      .values({ id, notificationId: ids[0] ?? "", subscriptionId: phone.id, userId, attempts: 5 });
+    expect(await claimPushDelivery(SYSTEM, { id, attempts: 5, until: NOON })).toBe(false);
   });
 });
 

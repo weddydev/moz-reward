@@ -138,7 +138,7 @@ jobs:
             APP_ENV=${{ needs.resolve.outputs.env }}
             APT_REFRESH=${{ env.APT_DAY }}
             NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ secrets[format('NEXT_PUBLIC_TURNSTILE_SITE_KEY_{0}', needs.resolve.outputs.suffix)] }}
-            NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ secrets[format('NEXT_PUBLIC_VAPID_PUBLIC_KEY_{0}', needs.resolve.outputs.suffix)] }}
+            NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ secrets[format('VAPID_PUBLIC_KEY_{0}', needs.resolve.outputs.suffix)] }}
           cache-from: type=gha,scope=image
       - name: Trivy + slim runtime on the image being shipped (production)
         if: needs.resolve.outputs.env == 'production'

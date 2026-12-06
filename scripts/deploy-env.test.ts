@@ -83,11 +83,13 @@ describe("[P0-15] deploy env files", () => {
     );
   });
 
-  it("[P3-07] the image build gets the environment's VAPID public key", () => {
+  it("[P3-07] the image build gets the environment's VAPID public key from the worker's own secret (review #4)", () => {
     const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    // One secret per public key: the browser's key can't drift from the pair the worker signs with.
     expect(workflow).toMatch(
-      /^ +NEXT_PUBLIC_VAPID_PUBLIC_KEY=\$\{\{ secrets\[format\('NEXT_PUBLIC_VAPID_PUBLIC_KEY_\{0\}'/m,
+      /^ +NEXT_PUBLIC_VAPID_PUBLIC_KEY=\$\{\{ secrets\[format\('VAPID_PUBLIC_KEY_\{0\}'/m,
     );
+    expect(workflow).not.toContain("NEXT_PUBLIC_VAPID_PUBLIC_KEY_");
   });
 
   it("[P0-15] BACKUPS_ENABLED reaches the worker (it runs the health monitor) and no other role; staging sets it", () => {
