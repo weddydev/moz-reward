@@ -288,6 +288,13 @@ export const JOBS = {
     "staff-lockout": defineJob(
       z.object({ userId: z.uuid(), reason: z.enum(LOCKOUT_REASONS) }).strict(),
     ),
+    /**
+     * P3-12: one owner's weekly email for one shop and week (ids and the Monday only), queued by the Monday job with
+     * its `weekly_owner_emails` row. The send re-reads the row, the shop and the owner; the KPIs are read at send time.
+     */
+    "weekly-owner": defineJob(
+      z.object({ shopId: z.uuid(), userId: z.uuid(), weekOf: z.iso.date() }).strict(),
+    ),
     /** P0-13 (C-22): a deduplicated security/ops alert raised in a web process, emailed to both developers. */
     "ops-alert": defineJob(
       z
@@ -396,6 +403,8 @@ export const JOBS = {
     "suggestions-winback": defineJob(z.object({}).strict()),
     /** P3-12: on the 1st at 09:00 UK, last UK month's recap (Me + one marketing push) for each customer with a visit. */
     "monthly-recap": defineJob(z.object({}).strict()),
+    /** P3-12: Mondays at 09:00 UK, one weekly email per owner of each eligible shop (fan-out to `email:weekly-owner`). */
+    "weekly-owner-email": defineJob(z.object({}).strict()),
     /** P2-10: daily plan states (expiring → grace → restricted, renewals back to active) and reminders 14/7/1. */
     "plan-states": defineJob(z.object({}).strict()),
     /**

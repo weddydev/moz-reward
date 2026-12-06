@@ -108,6 +108,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "0 9 1 * *",
     data: {},
   }),
+  // P3-12 (PRODUCT §10): the weekly owner email, Mondays at 09:00 UK time, for the week that just ended.
+  defineSchedule({
+    id: "weekly-owner-email",
+    queue: "scheduled",
+    name: "weekly-owner-email",
+    pattern: "0 9 * * 1",
+    data: {},
+  }),
   // P2-10 (PRODUCT §15): daily at 07:00 UK time: plan states and renewal reminders (the mail lands in the morning).
   defineSchedule({
     id: "plan-states",

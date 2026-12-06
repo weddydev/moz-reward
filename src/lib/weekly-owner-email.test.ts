@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   WEEKLY_EMAIL_HOUR,
+  WEEKLY_EMAIL_STATES,
+  weeklyEmailDays,
   weeklyEmailDeferUntil,
+  weeklyEmailDue,
+  weeklyEmailRangeLabel,
   weeklyEmailShopEligible,
   weeklyEmailStale,
   weeklyEmailWeek,
+  weeklyEmailWeekOf,
 } from "./weekly-owner-email";
 
 describe("[P3-12] weekly owner email: the KPI week in UK time", () => {
@@ -81,5 +86,64 @@ describe("[P3-12] weekly owner email: deferral and expiry (ARCHITECTURE §10)", 
     const { expiresAt } = weeklyEmailWeek(new Date("2026-12-07T09:00:00Z"));
     expect(weeklyEmailStale(expiresAt, new Date("2026-12-14T08:59:59Z"))).toBe(false);
     expect(weeklyEmailStale(expiresAt, new Date("2026-12-14T09:00:00Z"))).toBe(true);
+  });
+});
+
+describe("[P3-12] weekly owner email: when a run fans out", () => {
+  it("due from Monday 09:00 UK; a run before 09:00 on Monday sends nothing yet", () => {
+    expect(weeklyEmailDue(new Date("2026-12-07T08:59:59Z"))).toBe(false);
+    expect(weeklyEmailDue(new Date("2026-12-07T09:00:00Z"))).toBe(true);
+    // A restart later in the week still fans out the week (each mail once, by its record).
+    expect(weeklyEmailDue(new Date("2026-12-13T23:59:59Z"))).toBe(true);
+    // Monday 00:00:00 is a new week whose batch isn't due until 09:00.
+    expect(weeklyEmailDue(new Date("2026-12-14T00:00:00Z"))).toBe(false);
+  });
+
+  it("09:00 BST after the spring change and 09:00 GMT after the autumn change", () => {
+    expect(weeklyEmailDue(new Date("2026-03-30T07:59:59Z"))).toBe(false);
+    expect(weeklyEmailDue(new Date("2026-03-30T08:00:00Z"))).toBe(true);
+    expect(weeklyEmailDue(new Date("2026-10-26T08:59:59Z"))).toBe(false);
+    expect(weeklyEmailDue(new Date("2026-10-26T09:00:00Z"))).toBe(true);
+  });
+
+  it("the states list matches the eligibility rule", () => {
+    expect([...WEEKLY_EMAIL_STATES].sort()).toEqual(["active", "expiring", "grace", "restricted"]);
+  });
+});
+
+describe("[P3-12] weekly owner email: the week as owners read it", () => {
+  it("Monday to Sunday, UK English dates", () => {
+    expect(weeklyEmailRangeLabel("2026-11-30")).toBe("30 Nov – 6 Dec 2026");
+    expect(weeklyEmailRangeLabel("2026-11-02")).toBe("2 Nov – 8 Nov 2026");
+    // Across the clock change and across a new year.
+    expect(weeklyEmailRangeLabel("2026-10-19")).toBe("19 Oct – 25 Oct 2026");
+    expect(weeklyEmailRangeLabel("2026-12-28")).toBe("28 Dec 2026 – 3 Jan 2027");
+  });
+});
+
+describe("[P3-12] weekly owner email: a send's week comes from its record", () => {
+  it("weeklyEmailWeekOf(weekOf) is the week the Monday run reported", () => {
+    for (const at of ["2026-12-07T09:00:00Z", "2026-03-30T08:00:00Z", "2026-10-26T09:00:00Z"]) {
+      const w = weeklyEmailWeek(new Date(at));
+      expect(weeklyEmailWeekOf(w.weekOf)).toEqual(w);
+    }
+  });
+
+  it("the seven UK days cover [from, to) exactly; the autumn Sunday is 25 hours", () => {
+    const w = weeklyEmailWeekOf("2026-10-19");
+    const days = weeklyEmailDays(w);
+    expect(days.map((d) => d.date)).toEqual([
+      "2026-10-19",
+      "2026-10-20",
+      "2026-10-21",
+      "2026-10-22",
+      "2026-10-23",
+      "2026-10-24",
+      "2026-10-25",
+    ]);
+    expect(days[0]?.start).toEqual(w.from);
+    expect(days[6]?.end).toEqual(w.to);
+    expect((days[6]?.end.getTime() ?? 0) - (days[6]?.start.getTime() ?? 0)).toBe(25 * 3_600_000);
+    for (let i = 1; i < 7; i++) expect(days[i]?.start).toEqual(days[i - 1]?.end);
   });
 });

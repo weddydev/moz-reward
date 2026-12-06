@@ -37,8 +37,15 @@ describe("[P2-11] the template registry stays inside the email budget (ARCHITECT
 
   it("customer loyalty events and marketing have no template (in-app + push only)", () => {
     const forbidden =
-      /request-expired|expiry-warning|points-expiry|reversal|reversed|programme|loyalty|offer|announcement|marketing|weekly/;
+      /request-expired|expiry-warning|points-expiry|reversal|reversed|programme|loyalty|offer|announcement|marketing/;
     for (const id of EMAIL_TEMPLATE_IDS) expect(id).not.toMatch(forbidden);
+  });
+
+  it("[P3-12] the only weekly mail is the owner email, on its own budget kind (shed first near the cap)", () => {
+    const weekly = EMAIL_TEMPLATE_IDS.filter((id) => /weekly/.test(id));
+    expect(weekly).toEqual(["weekly-owner"]);
+    expect(EMAIL_TEMPLATES["weekly-owner"].budget).toBe("weekly_owner_email");
+    expect(BUDGET_CLASS.weekly_owner_email).toBe("weekly");
   });
 
   it("the React-free id list (ids.ts) is exactly the registry", () => {

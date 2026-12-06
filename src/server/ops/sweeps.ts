@@ -138,6 +138,16 @@ export const SWEEPS = {
     audit: { entity: "monthly_recaps", changes: ["created", "pushed"] },
   },
   /**
+   * P3-12: Mondays at 09:00 UK time (7 days apart); pages of 200 shops, one insert and their outbox rows each, so
+   * thousands of owners are queued in seconds. The mails themselves go through the email queue and its budget.
+   */
+  "weekly-owner-email": {
+    everySec: 7 * 86_400,
+    graceSec: 6 * 3_600,
+    maxRunSec: 10 * 60,
+    audit: { entity: "weekly_owner_emails", changes: ["queued"] },
+  },
+  /**
    * P2-13 step F: daily at 04:15 UK time; keyset batches of 1,000 under a 10-minute budget (the next run carries
    * on), so a run that reaches the budget also shows as slow. One audit row with every category's count.
    */

@@ -162,6 +162,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     push_subscriptions: "SD", // P3-07: the customer's own devices (RLS); INSERT and re-bind UPDATE by column grant; a move only by push_subscription_move
     push_deliveries: "", // P3-07: worker-only send records (RLS forced)
     marketing_push_ledger: "", // P3-07: worker-only marketing push cap ledger (RLS forced)
+    weekly_owner_emails: "", // P3-12: worker-only weekly owner email send records (RLS forced)
     notification_preferences: "S", // P3-07: the customer's own categories; INSERT/UPDATE by column grant, each with a consent record (deferred trigger)
     notification_category_consents: "S", // P3-07: append-only consent records; INSERT by column grant
     announcements: "IS", // P3-08: team + view-as read; the owner inserts; cancel by column grant (guard)

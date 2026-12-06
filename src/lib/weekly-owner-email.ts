@@ -1,4 +1,6 @@
+import { formatIsoDay } from "./format-date";
 import { addDays, addLondonDays, londonDate, londonInstant, londonWeekStart } from "./time";
+import type { DayBucket } from "./dashboard/kpis";
 import type { ShopStatus } from "./loyalty/redeem";
 
 /**
@@ -28,21 +30,32 @@ export type WeeklyEmailWeek = {
   expiresAt: Date;
 };
 
-/** The last full UK week (Mon–Sun) before `now`, as the job running at `now` reports it. */
-export function weeklyEmailWeek(now: Date): WeeklyEmailWeek {
-  const thisMonday = londonWeekStart(now);
-  const weekOf = addDays(thisMonday, -7);
-  const dueAt = atLondonHour(thisMonday, WEEKLY_EMAIL_HOUR);
+/** The week starting on the Monday `weekOf` (a send re-derives its week from its record, never from its clock). */
+export function weeklyEmailWeekOf(weekOf: string): WeeklyEmailWeek {
+  const nextMonday = addDays(weekOf, 7);
+  const dueAt = atLondonHour(nextMonday, WEEKLY_EMAIL_HOUR);
   return {
     weekOf,
     from: londonMidnight(weekOf),
-    to: londonMidnight(thisMonday),
+    to: londonMidnight(nextMonday),
     dueAt,
     expiresAt: addLondonDays(dueAt, 7),
   };
 }
 
-const WEEKLY_EMAIL_STATES: ReadonlySet<ShopStatus> = new Set([
+/** The last full UK week (Mon–Sun) before `now`, as the job running at `now` reports it. */
+export const weeklyEmailWeek = (now: Date): WeeklyEmailWeek =>
+  weeklyEmailWeekOf(addDays(londonWeekStart(now), -7));
+
+/** The week's seven UK days, each `[start, end)` (23 or 25 hours across a clock change), for the KPI report. */
+export const weeklyEmailDays = (week: WeeklyEmailWeek): DayBucket[] =>
+  Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(week.weekOf, i);
+    return { date, start: londonMidnight(date), end: londonMidnight(addDays(date, 1)) };
+  });
+
+/** The shop states whose owners get the weekly email (not pending, suspended or closed). */
+export const WEEKLY_EMAIL_STATES: ReadonlySet<ShopStatus> = new Set([
   "active",
   "expiring",
   "grace",
@@ -62,3 +75,20 @@ export const weeklyEmailDeferUntil = (now: Date): Date =>
 /** True once the next Monday's batch is due: the mail for this week is dropped, not sent late. */
 export const weeklyEmailStale = (expiresAt: Date, now: Date): boolean =>
   now.getTime() >= expiresAt.getTime();
+
+/**
+ * True while the batch for the last full week is due: from Monday 09:00 UK until the next Monday 09:00 (a restart
+ * later in the week fans out what is missing; each mail is recorded once). Before 09:00 on a Monday nothing is due.
+ */
+export function weeklyEmailDue(now: Date): boolean {
+  const w = weeklyEmailWeek(now);
+  return now.getTime() >= w.dueAt.getTime() && !weeklyEmailStale(w.expiresAt, now);
+}
+
+/** "30 Nov – 6 Dec 2026" (the year on both sides only when the week spans a new year). */
+export function weeklyEmailRangeLabel(weekOf: string): string {
+  const first = formatIsoDay(weekOf);
+  const last = formatIsoDay(addDays(weekOf, 6));
+  const year = last.slice(-4);
+  return first.endsWith(year) ? `${first.slice(0, -5)} – ${last}` : `${first} – ${last}`;
+}

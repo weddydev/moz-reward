@@ -613,6 +613,8 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   two_factors:
     "authenticator secret and backup codes only (secrets); whether it is on is in profile.two_factor_enabled",
   verifications: "short-lived sign-in link tokens (secrets, ≤ 24 h)",
+  weekly_owner_emails:
+    "a shop owner's weekly summary send records (shop, week, sent time; ids only, 90 days), not about a customer",
 };
 
 /** The zip path of a receipt's PDF. */
