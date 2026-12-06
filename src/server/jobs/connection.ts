@@ -12,7 +12,8 @@ import { env } from "@/server/env";
  * fail fast with a command deadline, so a request never hangs when Redis is down. Keys are namespaced by
  * REDIS_KEY_PREFIX (per test worker).
  */
-export type ConnectionRole = "producer" | "worker" | "limiter" | "cache" | "subscriber";
+export type ConnectionRole =
+  "producer" | "worker" | "limiter" | "ratelimit" | "cache" | "subscriber";
 
 /** Local/test default for the cache instance (infra/docker-compose.dev.yml); required elsewhere (env.ts). */
 const LOCAL_CACHE_URL = "redis://:moz@localhost:6380";
@@ -31,14 +32,18 @@ export function createRedis(role: ConnectionRole): Redis {
       connectTimeout: 2_000,
     });
   }
-  if (role === "limiter" || role === "cache") {
+  if (role === "limiter" || role === "ratelimit" || role === "cache") {
     // On the request path: commands queue briefly while the connection comes up (the first request after
     // start-up must not be refused), but every command has a hard deadline so a request never hangs.
+    // `ratelimit` is the sliding-window limiter's own connection: its 750 ms verdict deadline is its own
+    // (LIMIT_DEADLINE_MS, rate-limit.ts: a reply that arrived during a stalled event loop wins, C-302), so the
+    // 10 s here only bounds queued commands when Redis hangs; a stall longer than 10 s still loses to it
+    // (DECISIONS 6 Dec "limiter deadline"). `limiter` (guards, grants, markers) keeps its 750 ms command timeout.
     return new Redis(role === "cache" ? cacheUrl() : env().REDIS_URL, {
       connectionName: `moz:${role}`,
       maxRetriesPerRequest: 1,
       enableOfflineQueue: true,
-      commandTimeout: role === "cache" ? 250 : 750,
+      commandTimeout: role === "cache" ? 250 : role === "ratelimit" ? 10_000 : 750,
       connectTimeout: 2_000,
     });
   }

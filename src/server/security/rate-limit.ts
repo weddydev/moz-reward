@@ -48,49 +48,110 @@ return {ok, count, tonumber(oldest)}
 
 export type Limiter = (opts: LimitOptions) => Promise<LimitResult>;
 
-export function createLimiter(redis: Redis): Limiter {
+/**
+ * The limiter's own deadline for a verdict (C-302, KI-324; H-82 option a). Not ioredis's `commandTimeout`: that
+ * timer runs in the event loop's timers phase, before the poll phase reads a reply that arrived while the loop was
+ * stalled, so a healthy Redis lost to a busy server and fail-closed actions refused. Here the timer only defers the
+ * verdict by one turn (`setImmediate`, after the poll phase): a reply already in the socket wins; Redis that has
+ * not answered still gets the caller's `onError` verdict at ~750 ms. The connection's own 10 s `commandTimeout`
+ * is a backstop that bounds queued commands when Redis hangs (jobs/connection.ts).
+ */
+export const LIMIT_DEADLINE_MS = 750;
+
+type Settled<T> =
+  { kind: "reply"; value: T } | { kind: "error"; err: unknown } | { kind: "deadline" };
+
+/** `p`'s outcome, or "deadline" once `ms` has passed and one more loop turn brought no reply. Never rejects. */
+function withDeadline<T>(p: Promise<T>, ms: number): Promise<Settled<T>> {
+  return new Promise((resolve) => {
+    let done = false;
+    let immediate: NodeJS.Immediate | undefined;
+    const finish = (s: Settled<T>): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (immediate) clearImmediate(immediate);
+      resolve(s);
+    };
+    const timer = setTimeout(() => {
+      immediate = setImmediate(() => {
+        finish({ kind: "deadline" });
+      });
+    }, ms);
+    // Both handlers attached: a rejection after the verdict is never an unhandled rejection.
+    p.then(
+      (value) => {
+        finish({ kind: "reply", value });
+      },
+      (err: unknown) => {
+        finish({ kind: "error", err });
+      },
+    );
+  });
+}
+
+export function createLimiter(redis: Redis, deadlineMs = LIMIT_DEADLINE_MS): Limiter {
   return async ({ key, max, windowSec, now = Date.now(), onError }) => {
     const windowMs = windowSec * 1000;
-    try {
-      const [ok, count, oldest] = (await redis.eval(
-        SCRIPT,
-        1,
-        `${env().REDIS_KEY_PREFIX}rl:${key}`,
-        now,
-        windowMs,
-        max,
-        `${String(now)}:${randomUUID()}`,
-      )) as [number, number, number];
+    const zkey = `${env().REDIS_KEY_PREFIX}rl:${key}`;
+    const member = `${String(now)}:${randomUUID()}`;
+    const scope = key.split(":")[0];
+    const reply = redis.eval(SCRIPT, 1, zkey, now, windowMs, max, member) as Promise<
+      [number, number, number]
+    >;
+    const settled = await withDeadline(reply, deadlineMs);
+    if (settled.kind === "reply") {
+      const [ok, count, oldest] = settled.value;
       return {
         ok: ok === 1,
         remaining: Math.max(0, max - count),
         resetAt: new Date(oldest + windowMs),
       };
-    } catch (err) {
-      log().error({ err, limiterKey: key.split(":")[0], onError }, "rate limiter unavailable");
-      return {
-        ok: onError === "open",
-        remaining: 0,
-        resetAt: new Date(now + windowMs),
-        degraded: true,
-      };
     }
+    if (settled.kind === "error") {
+      log().error(
+        { err: settled.err, limiterKey: scope, onError, reason: "redis" },
+        "rate limiter unavailable",
+      );
+    } else {
+      log().error(
+        { limiterKey: scope, onError, reason: "deadline", deadlineMs },
+        "rate limiter unavailable",
+      );
+      // The command may still run late. A refused attempt must not be recorded (a lockout never grows from
+      // blocked tries): if the late write admitted it, take its unique member back out. Admitted ("open")
+      // attempts stay counted.
+      if (onError === "closed")
+        reply.then(
+          ([ok]) => {
+            if (ok === 1) redis.zrem(zkey, member).catch(() => undefined);
+          },
+          () => undefined,
+        );
+    }
+    return {
+      ok: onError === "open",
+      remaining: 0,
+      resetAt: new Date(now + windowMs),
+      degraded: true,
+    };
   };
 }
 
 const state = ((
-  globalThis as { __mozLimiter?: { redis?: Redis; limiter?: Limiter } }
+  globalThis as { __mozLimiter?: { redis?: Redis; ratelimit?: Redis; limiter?: Limiter } }
 ).__mozLimiter ??= {});
 
-/** The limiter's connection (`limiter` role: short queue while connecting, 750 ms command deadline). */
+/** The `limiter` connection for guards, grants and markers (short queue while connecting, 750 ms command deadline). */
 export function limiterRedis(): Redis {
   state.redis ??= createRedis("limiter");
   return state.redis;
 }
 
-/** Shared limiter on the limiter connection. */
+/** Shared limiter on its own `ratelimit` connection (verdict at LIMIT_DEADLINE_MS; 10 s command backstop). */
 export const limit: Limiter = (opts) => {
-  state.limiter ??= createLimiter(limiterRedis());
+  state.ratelimit ??= createRedis("ratelimit");
+  state.limiter ??= createLimiter(state.ratelimit);
   return state.limiter(opts);
 };
 
@@ -98,8 +159,9 @@ export const limit: Limiter = (opts) => {
 export const limiterKey = (key: string): string => `${env().REDIS_KEY_PREFIX}rl:${key}`;
 
 export async function closeLimiter(): Promise<void> {
-  await state.redis?.quit();
+  await Promise.all([state.redis?.quit(), state.ratelimit?.quit()]);
   delete state.redis;
+  delete state.ratelimit;
   delete state.limiter;
 }
 
