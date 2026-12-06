@@ -35,12 +35,17 @@ Running: P3-11 Refer a friend claimed (`wip/P3-11`), then P3-12.
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-06 · started 22:05 IST (16:35 UTC) · (running; soft stop 07:15 IST; restart timer 01:53 IST after the 01:50 usage-limit reset)
+Run: 2026-12-06 · started 21:48 IST (16:18 UTC) · (running; soft stop 07:15 IST; restart timer 01:53 IST after the 01:50 usage-limit reset)
 ### Summary
-P2-16 continuing: step J (`gate:phase --part local`) running in the background since 21:30 IST; step L (RUNBOOK §25–30) and FOLLOWUPS 41 written in worktree `../moz-P2-16-L` (local commits 04d63e9a, 335eaff6); step K's `/join` mail ceiling written, tests not yet run (nothing heavy beside the gate).
+P2-16: step L (RUNBOOK §25–30) and K batch part 1 committed on `wip/P2-16` (`40f000d8`). The first phase-gate run was stopped (my worktree `node_modules` symlink broke `next build`, KI-145); the gate re-runs on `40f000d8` since 17:05 UTC.
 ### Done
+- P2-16 L — RUNBOOK for P2 — `04d63e9a` (wip/P2-16)
+- P2-16 K part 1 — /join mail ceiling, IPv6 /48 limiter bucket + redis memory alert, tag batch regenerate + status read — `40f000d8` (wip/P2-16), CI 47676721065
 ### Parked (needs you)
 ### Decisions to review
+- `/join` confirmation mails capped at 50 per UK day; over it the mail is skipped (application kept) — instead of no cap — undo: raise `APPLICATION_MAIL_DAILY_CEILING` (DECISIONS 6 Dec "P2-16 K: `/join` confirmation mail ceiling")
+- Tag batch "Regenerate" makes the clicking admin the batch's producer (`created_by`); the original maker stays in the audit log — instead of a separate column — (DECISIONS 6 Dec, P2-16 K tag batch)
+- IPv6 /48 bucket applies to every per-IP limit (10× the /64 limit) — carrier/office users behind one /48 share it (DECISIONS 6 Dec, P2-16 K limiter)
 ### Questions
 ### Awaiting sign-off
 - none

@@ -2004,3 +2004,11 @@ Done: P3-09 Happy hour gold merged as `8be78d37` (wip HEAD `327b9cf4`); three te
 Tests: spec-repeat webkit ×10 47671735069 + iphone14 ×10 47671731935 green; gate:task PASS on `327b9cf4` (unit 3804, int 5678, E2E 12/12); CI 47672904099 green, no flaky tests.
 Left off: main CI on the merge; then P3-11 (claim via `pnpm parallel next`).
 Notes: Bash guard refuses remote branch deletes: `wip/dbg-P3-09` + `wip/P3-09` added to H-68.
+
+## 2026-12-06 17:10 — P2-16 — lane B autopilot: L done, K batch part 1, gate re-run
+Done: RUNBOOK §25–30 (L); FOLLOWUPS 41 by DECISIONS; K batch: /join mail ceiling, IPv6 /48 limiter bucket + redis memory alert, tag batch regenerate + status read (migration 0106).
+Commits: 04d63e9a, 335eaff6, 40f000d8 (wip/P2-16)
+Tests: K: typecheck/lint green, unit 168/168, int 286/286, authz 3862/3862, release-check 7/7, E2E 6/6; CI 47669084858 green on 66386a6c; CI 47676721065 on 40f000d8 queued.
+Left off: gate:phase --part local running on 40f000d8; then K part 2, rebase + parallel:migrations (0106 clash).
+Notes: first gate run stopped: node_modules relinked via a worktree symlink broke next build (KI-145 updated).
+
