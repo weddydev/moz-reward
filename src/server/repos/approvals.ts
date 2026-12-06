@@ -369,11 +369,12 @@ export async function rejectTeamRequest(
 
 export type LedgerRow = {
   membershipId: string;
-  type: "earn" | "bonus_streak" | "reversal";
+  type: "earn" | "bonus_streak" | "bonus_referral" | "reversal";
   points: number;
   programVersion: number | null;
-  requestId: string;
-  receiptId: string;
+  /** Null only on a referrer's bonus-only row (P3-11). */
+  requestId: string | null;
+  receiptId: string | null;
   idempotencyKey: string;
   ref: Record<string, string | number | boolean>;
 };
@@ -502,7 +503,8 @@ export type NewReward = {
   milestonePercent: number | null;
   rewardsVersion: number;
   isMystery: boolean;
-  requestId: string;
+  /** Null only for a reward a referrer's bonus-only award unlocked (P3-11). */
+  requestId: string | null;
 };
 
 /** Unlocks rewards beside this transaction's earn row; returns their ids in order. */

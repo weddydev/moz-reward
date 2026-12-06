@@ -1,12 +1,13 @@
 import "server-only";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, count, eq, gt, gte, isNull, sql } from "drizzle-orm";
 import {
   ATTRIBUTION_OUTCOMES,
   type AttributionOutcome,
   generateReferralCode,
   type ReferralStatus,
+  type ReferrerOutcome,
 } from "@/lib/referrals";
-import type { CustomerScope, ShopReadScope, SystemScope } from "@/server/authz/scope";
+import type { CustomerScope, ShopReadScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { memberships, referralCodes, referralSettings, referrals } from "@/server/db/schema";
 import { inShop, ownedBy, withScope } from "./_base";
@@ -243,4 +244,193 @@ export async function readRewardedReferral(
       .limit(1),
   );
   return row?.receiptId ? { shopId: row.shopId, receiptId: row.receiptId } : null;
+}
+
+/**
+ * Serialises a shop's referral setting against its approvals until the transaction ends: the owner's save takes the
+ * lock exclusive, an approval that pays or lapses a referral takes it shared before it reads the setting, so the
+ * bonus an approval reads is still the setting in force when the referrals guard checks it at the update.
+ */
+export async function lockReferralSetting(
+  scope: ShopScope,
+  mode: "save" | "approval",
+  tx: Transaction,
+): Promise<void> {
+  const key = `referral_settings:${scope.shopId}`;
+  await withScope(
+    scope,
+    (q) =>
+      q.execute(
+        mode === "save"
+          ? sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`
+          : sql`SELECT pg_advisory_xact_lock_shared(hashtextextended(${key}, 0))`,
+      ),
+    tx,
+  );
+}
+
+/** Sets the scoped shop's referral bonus (owner; RLS and the CHECK are the walls). Returns the previous value. */
+export async function upsertReferralBonus(
+  scope: ShopScope,
+  bonusGold: number | null,
+  tx: Transaction,
+): Promise<{ previous: number | null }> {
+  const previous = await readReferralBonus(scope, scope.shopId, tx);
+  await withScope(
+    scope,
+    (q) =>
+      q
+        .insert(referralSettings)
+        .values({ shopId: scope.shopId, bonusGold })
+        .onConflictDoUpdate({
+          target: referralSettings.shopId,
+          set: { bonusGold, updatedAt: sql`now()` },
+        }),
+    tx,
+  );
+  return { previous };
+}
+
+export type RefereeReferral = { id: string; status: ReferralStatus; referrerMembershipId: string };
+
+/**
+ * The friend's referral, locked (FOR UPDATE) for the approval deciding it. The caller already holds the friend's
+ * membership lock, so two approvals of one friend take it in turn and the second sees the first one's outcome.
+ */
+export async function lockRefereeReferral(
+  scope: ShopScope,
+  refereeMembershipId: string,
+  tx: Transaction,
+): Promise<RefereeReferral | null> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({
+          id: referrals.id,
+          status: referrals.status,
+          referrerMembershipId: referrals.referrerMembershipId,
+        })
+        .from(referrals)
+        .where(
+          inShop(referrals.shopId, scope, eq(referrals.refereeMembershipId, refereeMembershipId)),
+        )
+        .limit(1)
+        .for("update"),
+    tx,
+  );
+  return row ?? null;
+}
+
+/**
+ * The referrer's paid bonuses at this shop since `from` (the UK month's start): the cap's count. Read after the
+ * referrer's membership lock, so concurrent approvals for two friends of one referrer count each other.
+ */
+export async function countPaidReferrerBonuses(
+  scope: ShopScope,
+  referrerMembershipId: string,
+  from: Date,
+  tx: Transaction,
+): Promise<number> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({ n: count() })
+        .from(referrals)
+        .where(
+          inShop(
+            referrals.shopId,
+            scope,
+            eq(referrals.referrerMembershipId, referrerMembershipId),
+            eq(referrals.status, "rewarded"),
+            gt(referrals.referrerGold, 0),
+            gte(referrals.decidedAt, from),
+          ),
+        ),
+    tx,
+  );
+  return row?.n ?? 0;
+}
+
+export type ReferralDecision =
+  | {
+      status: "rewarded";
+      refereeGold: number;
+      referrerGold: number;
+      referrerOutcome: ReferrerOutcome;
+      requestId: string;
+      receiptId: string;
+    }
+  | { status: "lapsed"; requestId: string };
+
+/**
+ * Closes an eligible referral at the approval of the friend's request, as the approving team member, now (the
+ * referrals guard checks the request, the setting, the referrer and the cap again).
+ */
+export async function closeReferral(
+  scope: ShopScope,
+  referralId: string,
+  decision: ReferralDecision,
+  tx: Transaction,
+): Promise<void> {
+  const fields =
+    decision.status === "rewarded"
+      ? {
+          refereeGold: decision.refereeGold,
+          referrerGold: decision.referrerGold,
+          referrerOutcome: decision.referrerOutcome,
+          receiptId: decision.receiptId,
+        }
+      : {};
+  const updated = await withScope(
+    scope,
+    (q) =>
+      q
+        .update(referrals)
+        .set({
+          status: decision.status,
+          requestId: decision.requestId,
+          decidedBy: scope.userId,
+          decidedAt: sql`now()`,
+          ...fields,
+        })
+        .where(
+          inShop(
+            referrals.shopId,
+            scope,
+            eq(referrals.id, referralId),
+            eq(referrals.status, "eligible"),
+          ),
+        )
+        .returning({ id: referrals.id }),
+    tx,
+  );
+  if (updated.length !== 1) throw new Error("closeReferral: the referral was not eligible");
+}
+
+/** The rewarded referral whose qualifying award was this receipt, or null (the reversal's flag). */
+export async function referralQualifiedBy(
+  scope: ShopScope,
+  receiptId: string,
+  tx: Transaction,
+): Promise<string | null> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({ id: referrals.id })
+        .from(referrals)
+        .where(
+          inShop(
+            referrals.shopId,
+            scope,
+            eq(referrals.receiptId, receiptId),
+            eq(referrals.status, "rewarded"),
+          ),
+        )
+        .limit(1),
+    tx,
+  );
+  return row?.id ?? null;
 }

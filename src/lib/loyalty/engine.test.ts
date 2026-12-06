@@ -9,6 +9,7 @@ import {
   type Multiplier,
   applyAward,
   applyReversal,
+  bonusAward,
   calculateAward,
   computeExpiry,
   estimateVisitsToNext,
@@ -356,6 +357,17 @@ describe("[P1-06] applyAward: progress, ingots and milestones", () => {
     const kept = applyAward(gold.state, award(100), stricter, after(2));
     expect(kept.state.tier).toBe("gold");
     expect(kept.tierRaised).toBe(false);
+  });
+});
+
+describe("[P3-11] bonusAward: a gold-only award", () => {
+  it("adds the gold like an award (shortfall first, milestones) and leaves the streak as it was", () => {
+    const streak = { weeks: 3, lastWeekStart: "2025-12-29" };
+    const bonus = bonusAward(points(300), streak);
+    expect(bonus).toMatchObject({ earned: 300, total: 300, streakBonus: 0, multipliers: [] });
+    const out = applyAward(state({ shortfall: points(50), streak }), bonus, V1, T0);
+    expect(out.state).toMatchObject({ progress: 250, shortfall: 0, streak });
+    expect(out.milestones.map((m) => m.percent)).toEqual([25]);
   });
 });
 

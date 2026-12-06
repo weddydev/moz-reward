@@ -65,6 +65,20 @@ export const initialMemberState = (joinedAt: Date): MemberState => ({
   streak: { weeks: 0, lastWeekStart: null },
 });
 
+/**
+ * A gold-only award (P3-11 referral bonus; the integrity replay): `gold` added as one award, no visit, no
+ * multipliers, the member's streak unchanged. `version` 0: `applyAward` reads the terms by date, not by it.
+ */
+export const bonusAward = (gold: Points, streak: StreakState): Award => ({
+  version: 0,
+  base: gold,
+  multipliers: [],
+  earned: gold,
+  streakBonus: points(0),
+  total: gold,
+  streak,
+});
+
 /** An active multiplier (happy hour, a promotion…), judged by the caller at `requestedAt`. */
 export type Multiplier = { source: string; percent: number };
 

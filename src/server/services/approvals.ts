@@ -51,14 +51,17 @@ import { attachReceiptPhoto } from "@/server/repos/uploads";
 import { audit } from "@/server/services/audit";
 import { assertPlanAllows } from "@/server/services/plan-guard";
 import { REQUEST_TTL_MS } from "./point-request-jobs";
+import { flagReversedReferral, payReferralBonus, planReferralBonus } from "./referrals";
 
 /**
  * Approve, reject, owner approval and reversal (P1-12, PRODUCT §5, §6, §11; ENGINEERING §7). One transaction
  * each, as the shop's team. Every rule is checked here first (a friendly answer) and again by 0029's guards (the
  * wall, DECISIONS 26 Nov). The order inside the transaction follows the guards and the lock order:
  *   the request (plain read) → lock the membership → lock the request and re-check it → the caller's staff row
- *   (live: deactivated, limit changed) → the engine → the request's decision → ledger rows → the membership's
- *   new state → rewards → the receipt counter → the receipt → notifications and realtime hints (outbox) → audit.
+ *   (live: deactivated, limit changed) → the engine → (P3-11) the friend's referral, the setting's shared lock and
+ *   the referrer's membership → the request's decision → ledger rows → the referral's close and its bonus rows → the
+ *   membership's new state → rewards → the receipt counter → the receipt → notifications and realtime hints
+ *   (outbox) → audit.
  * The database's `now()` is read once and is the instant of everything written (approval time, ingot start).
  * Nothing leaves the transaction except through the outbox, so a rolled-back approval sends nothing.
  */
@@ -108,9 +111,11 @@ export type ApproveResult =
       requestId: string;
       receiptId: string;
       receiptNumber: number;
-      /** Gold on the ledger: earned + streak bonus. */
+      /** Gold the visit earned: earned + streak bonus (the request's award). */
       gold: number;
       bonusGold: number;
+      /** P3-11: the friend's referral bonus paid with this approval (0 when none). */
+      referralGold: number;
       rewardIds: string[];
       /** The receipt just written, as the dashboard prints it (C-107, DESIGN §8.5). No customer data. */
       receipt: CelebrationReceipt;
@@ -281,8 +286,17 @@ async function decide(
     return { outcome: "awaiting_owner", requestId: request.id, gold };
   }
 
+  // P3-11: the friend's first approved purchase pays the referral (the setting in force now). Its bonus joins this
+  // award (one award on the ledger and in the engine); the platform cap and the staff limit judged the visit alone.
+  const referral = await planReferralBonus(scope, { refereeMembershipId: membership.id, now }, tx);
+  const referralGold = referral?.status === "rewarded" ? referral.refereeGold : 0;
   const before = memberState(membership);
-  const outcome = applyAward(before, award, versions, now);
+  const outcome = applyAward(
+    before,
+    { ...award, total: points(award.total + referralGold) },
+    versions,
+    now,
+  );
   // P1-15: the celebration pours from this ingot's level before the award to the level after it (in the next
   // ingot when one filled). The engine has already refused an award without programme terms.
   const snapshot = {
@@ -326,6 +340,16 @@ async function decide(
     });
   }
   await insertLedgerRows(scope, ledger, tx);
+  const referrerRewardIds = referral
+    ? (
+        await payReferralBonus(
+          scope,
+          referral,
+          { refereeMembershipId: membership.id, requestId: request.id, receiptId, versions, now },
+          tx,
+        )
+      ).referrerRewardIds
+    : [];
 
   await updateMembershipLoyalty(
     scope,
@@ -445,6 +469,15 @@ async function decide(
       version: award.version,
       rewards: rewardIds.length,
       routed: request.status === "awaiting_owner",
+      ...(referral
+        ? {
+            referralId: referral.referralId,
+            referral: referral.status === "rewarded" ? referral.referrerOutcome : "lapsed",
+            referralGold,
+            referrerGold: referral.status === "rewarded" ? referral.referrerGold : 0,
+            referrerRewards: referrerRewardIds.length,
+          }
+        : {}),
     },
   });
 
@@ -455,6 +488,7 @@ async function decide(
     receiptNumber: number,
     gold,
     bonusGold: award.streakBonus,
+    referralGold,
     rewardIds,
     receipt: receiptView({ id: receiptId, number, data }),
   };
@@ -571,6 +605,9 @@ export async function reverseAward(
     tx,
   );
 
+  // P3-11: a referral's qualifying award reversed → its bonuses stay, the referral goes to review.
+  const referralFlagged = await flagReversedReferral(scope, seen.id, tx);
+
   // A member who has left gets no notifications from the shop (RLS refuses the row): the reversal still
   // stands, and they see it in their history if they rejoin (DECISIONS 27 Nov, P1-18).
   if (!membership.leftAt)
@@ -598,6 +635,7 @@ export async function reverseAward(
       fromProgress: outcome.fromProgress,
       toShortfall: outcome.toShortfall,
       reason: input.reason,
+      ...(referralFlagged ? { referralFlagged } : {}),
     },
   });
   return {
