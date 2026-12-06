@@ -28,6 +28,7 @@ import { SEGMENT_LABELS } from "@/features/customers/view";
 import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
 import type { OfferBodyData } from "@/features/offers-feed/OfferBody";
 import { waitForUpload } from "@/features/uploads/upload-client";
+import { formatDayTime } from "@/lib/announcements";
 import { reducedMotionNow } from "@/lib/motion/anim";
 import {
   dropEndsAt,
@@ -87,6 +88,14 @@ const AUDIENCE_HINTS: Readonly<Record<OfferAudience, string>> = {
   segment: "Only the group of members you choose below.",
 };
 
+/** The publish toast's second sentence when members will be told (now, or at a later start; UK time). */
+function noticeToast(sendAt: Date | string, now: Date): string {
+  const at = new Date(sendAt);
+  return at.getTime() - now.getTime() > 60_000
+    ? `Members will be told when it starts (${formatDayTime(at)}).`
+    : "Telling your members now.";
+}
+
 /**
  * Create or edit an offer (P3-04, DESIGN §15 screen 17, reference d17; plan §5): the type (shop offer or Daily
  * Drop), details with counters, validity in UK time, audience, 18+, claims and stock, the banner builder, and the
@@ -104,6 +113,7 @@ export function OfferEditor({
   canManage,
   dropTakenToday,
   locks,
+  noticeLine = null,
 }: {
   shopId: string;
   shop: OfferShop;
@@ -115,6 +125,8 @@ export function OfferEditor({
   canManage: boolean;
   dropTakenToday: boolean;
   locks: { offer: string | null; drop: string | null };
+  /** P3-08: a published offer's notification, in a line (the choice is made at publish only). */
+  noticeLine?: string | null;
 }): React.JSX.Element {
   const router = useRouter();
   // The editor's segment can hydrate after the root's `data-hydrated`; text typed before that would be put back by
@@ -253,10 +265,21 @@ export function OfferEditor({
         setTries((n) => n + 1);
         return;
       }
-      toast(
-        intent === "draft" ? "Draft saved." : intent === "publish" ? "Published." : "Saved.",
-        "success",
-      );
+      const notice = res.data.notice;
+      if (notice?.notice === "not_notified") toast(notice.message, "info");
+      else
+        toast(
+          intent === "draft"
+            ? "Draft saved."
+            : intent === "publish"
+              ? notice
+                ? `Published. ${noticeToast(notice.sendAt, new Date())}`
+                : "Published."
+              : notice
+                ? `Saved. ${noticeToast(notice.sendAt, new Date())}`
+                : "Saved.",
+          "success",
+        );
       const tab: OfferTab =
         intent === "draft"
           ? "drafts"
@@ -497,6 +520,22 @@ export function OfferEditor({
                     {ageLocked ? <LockedNote>{OFFER_MESSAGES.ageLocked}</LockedNote> : null}
                     {errors["ageRestricted"] ? (
                       <ErrorLine>{errors["ageRestricted"]}</ErrorLine>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-col gap-1" data-testid="offer-notify">
+                    {isDraft ? (
+                      <Switch
+                        checked={draft.notify}
+                        onCheckedChange={(v) => {
+                          set("notify", v);
+                        }}
+                        label="Tell your members"
+                        description="A push and an inbox notice when it starts, to members who get offers from you. It uses one of your 2 notices a week; if both are used, it still publishes."
+                      />
+                    ) : noticeLine ? (
+                      <p className="text-small text-ink-2" data-testid="offer-notice-line">
+                        {noticeLine}
+                      </p>
                     ) : null}
                   </div>
                   <div className="flex flex-col gap-4">

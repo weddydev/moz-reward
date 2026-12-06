@@ -32,6 +32,7 @@ import {
 import {
   createOffer,
   endOfferEarly,
+  loadOfferEditor,
   type OfferInput,
   publishOffer,
   updateOffer,
@@ -318,6 +319,25 @@ describe("[P3-08] an offer's notification at publish (P3-04 notify)", () => {
   });
 });
 
+describe("[P3-08] the offer editor says what happened to the notification", () => {
+  it("a draft: nothing; sent: who was told; not asked: nothing; cap full: not told", async () => {
+    const t = await team();
+    await member(t.shopId);
+    const draft = await publish(t.owner, { publish: false });
+    expect((await loadOfferEditor(t.owner, draft.offerId, T)).noticeLine).toBeNull();
+    const sent = await publish(t.owner);
+    await sendOfferNotice(SYSTEM, sent.offerId, T);
+    expect((await loadOfferEditor(t.owner, sent.offerId, T)).noticeLine).toMatch(
+      /^Told 1 member on /,
+    );
+    const quiet = await publish(t.owner, { notify: false });
+    expect((await loadOfferEditor(t.owner, quiet.offerId, T)).noticeLine).toBeNull();
+    await publish(t.owner);
+    const full = await publish(t.owner);
+    expect((await loadOfferEditor(t.staff, full.offerId, T)).noticeLine).toMatch(/weren't told/);
+  });
+});
+
 describe("[P3-08] the cap counts offer notifications (2 per shop per rolling 7 days)", () => {
   it("cap full: the offer still publishes, 'published, not notified', nobody is told", async () => {
     const t = await team();
@@ -403,8 +423,61 @@ describe("[P3-08] a later start: the notice goes at the start (minute sweep)", (
     await announce(t.owner, new Date(T.getTime() + 11 * DAY));
     const full = await edit(later);
     expect(full.notice).toMatchObject({ notice: "not_notified" });
+    expect(full.notice && "message" in full.notice ? full.notice.message : "").toMatch(
+      /^Saved\. Members won't be told/,
+    );
     expect(await noticeOf(r.offerId)).toBeNull();
     expect((await slotsOf(t.shopId)).filter((s) => s.kind === "offer")).toEqual([]);
+  });
+
+  it("a moved start on an offer without a notice takes none", async () => {
+    const t = await team();
+    const start = new Date(T.getTime() + 2 * DAY);
+    const r = await publish(t.owner, {
+      notify: false,
+      startsAt: start,
+      endsAt: addLondonDays(start, 7),
+    });
+    const moved = new Date(start.getTime() + DAY);
+    const res = await transaction(t.owner, (tx) =>
+      updateOffer(
+        t.owner,
+        {
+          ...fields({
+            notify: false,
+            startsAt: moved,
+            endsAt: addLondonDays(moved, 7),
+            bannerUploadId: r.bannerUploadId,
+          }),
+          offerId: r.offerId,
+          ip: IP,
+        },
+        tx,
+        T,
+      ),
+    );
+    expect(res.notice).toBeUndefined();
+    expect(await slotsOf(t.shopId)).toEqual([]);
+  });
+
+  it("an offer that stops running mid-send stops the send there (sent to those reached)", async () => {
+    const t = await team();
+    await member(t.shopId);
+    const r = await publish(t.owner);
+    // A first page went out (the worker's state), then the owner ended it.
+    await withScope(SYSTEM, (q) =>
+      q.update(offerNotices).set({ status: "sending" }).where(eq(offerNotices.offerId, r.offerId)),
+    );
+    await transaction(t.owner, (tx) =>
+      endOfferEarly(t.owner, { offerId: r.offerId, ip: IP }, tx, new Date(T.getTime() + MIN)),
+    );
+    expect(await sendOfferNotice(SYSTEM, r.offerId, new Date(T.getTime() + 2 * MIN))).toEqual({
+      status: "sent",
+      recipients: 0,
+    });
+    expect(await recipientsOf(r.offerId)).toEqual([]);
+    // Its slot stays: it went out.
+    expect(await slotsOf(t.shopId)).toHaveLength(1);
   });
 
   it("ended early before its start: the notice goes and its slot frees", async () => {

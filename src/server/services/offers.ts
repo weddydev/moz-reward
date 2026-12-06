@@ -1,4 +1,5 @@
 import "server-only";
+import { offerNoticeLine } from "@/lib/announcements";
 import { newId } from "@/lib/id";
 import { BANNER_SPEC, type BannerSpec } from "@/lib/offers/banner-spec";
 import {
@@ -22,6 +23,7 @@ import type { Transaction } from "@/server/db/client";
 import { PG, pgError } from "@/server/db/pg-error";
 import { AppError } from "@/server/errors";
 import { publicImageUrl } from "@/server/images/cdn";
+import { readOfferNotice } from "@/server/repos/offer-notices";
 import {
   attachOfferBanner,
   canManageOffers,
@@ -486,6 +488,8 @@ export type OfferEditor = {
   canManage: boolean;
   dropTakenToday: boolean;
   shop: OfferShop;
+  /** P3-08: what happened to a published offer's notification, in a line (null: a draft, or none asked for). */
+  noticeLine: string | null;
 };
 
 /**
@@ -505,8 +509,13 @@ export async function loadOfferEditor(
     readOfferShop(scope),
   ]);
   const offer = row ? ((await viewsOf(scope, [row], now))[0] ?? null) : null;
+  const noticeLine =
+    row && row.status !== "draft"
+      ? offerNoticeLine(row.notify, await readOfferNotice(scope, row.id))
+      : null;
   return {
     offer,
+    noticeLine,
     canManage,
     dropTakenToday: drops.some((d) => d.status !== "draft" && d.localDate === today),
     shop: shop ?? { name: "", logoUrl: null, town: null, category: "other" },

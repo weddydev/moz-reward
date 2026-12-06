@@ -188,6 +188,9 @@ describe("[P3-08] an offer's notification: the owner's messages", () => {
     expect(OFFER_NOTICE_MESSAGES.notNotified(null)).toBe(
       "Published, not notified: you've used both notices for this week.",
     );
+    expect(OFFER_NOTICE_MESSAGES.movedNotNotified(sendAt)).toBe(
+      "Saved. Members won't be told: both notices are used in the week of the new start (the next one frees on 9 Dec, 14:05).",
+    );
   });
 
   it("shows nothing when the owner didn't ask, and each state of the notice when they did", () => {

@@ -36,7 +36,7 @@ import {
   shopNoticeTimes,
   updateAnnouncementSend,
 } from "@/server/repos/announcements";
-import { readOffer } from "@/server/repos/offers";
+import { listOffers, readOffer } from "@/server/repos/offers";
 import { planOwnerIds, shopPlanGate } from "@/server/repos/plan-states";
 import { audit } from "./audit";
 import { assertPlanAllows, effectiveStatusOf } from "./plan-guard";
@@ -185,19 +185,32 @@ export type AnnouncementsView = {
   quota: NoticeQuota;
   /** "1 of 2 left; next frees 9 Dec, 14:05". */
   quotaLabel: string;
+  /** The shop's offers running now (newest first): what a new announcement may link to. */
+  offers: { id: string; title: string }[];
 };
 
-/** The Announcements page: history and the quota for a send now (the plan lock comes from `readPlanView`). */
+/** Offers the page reads to find the running ones (the Offers page's own limit). */
+const OFFER_ROWS = 100;
+
+/** The Announcements page: history, the quota for a send now, linkable offers (the plan lock: `readPlanView`). */
 export async function loadAnnouncements(
   scope: ShopReadScope,
   now: Date = new Date(),
 ): Promise<AnnouncementsView> {
-  const [history, times] = await Promise.all([
+  const [history, times, offers] = await Promise.all([
     listShopAnnouncements(scope, HISTORY_ROWS),
     shopNoticeTimes(scope, scope.shopId, { from: now, to: now }),
+    listOffers(scope, OFFER_ROWS),
   ]);
   const quota = noticeQuota(times, now);
-  return { history, quota, quotaLabel: quotaLabel(quota) };
+  return {
+    history,
+    quota,
+    quotaLabel: quotaLabel(quota),
+    offers: offers
+      .filter((o) => offerPhase(o, now) === "running")
+      .map((o) => ({ id: o.id, title: o.title })),
+  };
 }
 
 // ── the send job ────────────────────────────────────────────────────────────────────────────────────────────

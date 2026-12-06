@@ -72,6 +72,11 @@ export const OFFER_NOTICE_MESSAGES = {
     freesAt
       ? `Published, not notified: you've used both notices for this week. The next one frees on ${formatDayTime(freesAt)}; you can link this offer in an announcement then.`
       : "Published, not notified: you've used both notices for this week.",
+  /** After a moved start when the week of the new start is full: saved, the notice is dropped. */
+  movedNotNotified: (freesAt: Date | null): string =>
+    freesAt
+      ? `Saved. Members won't be told: both notices are used in the week of the new start (the next one frees on ${formatDayTime(freesAt)}).`
+      : "Saved. Members won't be told: both notices are used in the week of the new start.",
 } as const;
 
 export type OfferNoticeView = {

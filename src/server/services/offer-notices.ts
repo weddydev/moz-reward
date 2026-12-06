@@ -49,6 +49,7 @@ export async function planOfferNotice(
   tx: Transaction,
   offer: OfferRecord,
   now: Date,
+  on: "publish" | "move" = "publish",
 ): Promise<OfferNoticeOutcome | null> {
   if (!offer.notify || offer.status !== "live" || (offer.audience as string) === "private")
     return null;
@@ -58,7 +59,9 @@ export async function planOfferNotice(
   if (!noticeFits(times, sendAt)) {
     return {
       notice: "not_notified",
-      message: OFFER_NOTICE_MESSAGES.notNotified(noticeQuota(times, sendAt).freesAt),
+      message: (on === "move"
+        ? OFFER_NOTICE_MESSAGES.movedNotNotified
+        : OFFER_NOTICE_MESSAGES.notNotified)(noticeQuota(times, sendAt).freesAt),
     };
   }
   // The row goes in before its slot only because the ledger's guard reads it (as an announcement).
@@ -83,7 +86,7 @@ export async function moveOfferNotice(
   now: Date,
 ): Promise<OfferNoticeOutcome | null> {
   if (!(await deleteScheduledOfferNotice(scope, tx, offer.id))) return null;
-  return planOfferNotice(scope, tx, offer, now);
+  return planOfferNotice(scope, tx, offer, now, "move");
 }
 
 /** The offer ended before its notice went: the notice goes and its slot frees. */
