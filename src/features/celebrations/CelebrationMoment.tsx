@@ -198,6 +198,8 @@ export default function CelebrationMoment({
   return (
     <Overlay
       open={open}
+      // The moment mounts its whole tree in one commit; the dialog's document-wide restyle waits a frame (C-130).
+      openOnFrame
       onClose={close}
       fallbackFocus={pageHeading}
       title="Gold added"
