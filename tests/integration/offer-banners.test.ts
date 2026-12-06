@@ -17,7 +17,7 @@ import { storage } from "@/server/integrations/storage";
 import { renderBanner, runBannerJob, sweepUploads } from "@/server/jobs/images-job";
 import { runBannerJobWith } from "@/server/jobs/images-pipeline";
 import { transaction, withScope } from "@/server/repos/_base";
-import { limiterRedis } from "@/server/security/rate-limit";
+import { ratelimitRedis } from "@/server/security/rate-limit";
 import {
   issueUpload,
   LOOSE_BANNERS_MAX,
@@ -334,7 +334,8 @@ describe("[P3-04] render and banner limits (step C security review)", () => {
       mfaVerified: true, // owners sign in with their authenticator
       sessionCreatedAt: new Date(),
     });
-    vi.spyOn(limiterRedis(), "eval").mockRejectedValueOnce(new Error("redis down"));
+    // The action's own limiter is down (it has its own `ratelimit` connection since P2-16 F2).
+    vi.spyOn(ratelimitRedis(), "eval").mockRejectedValueOnce(new Error("redis down"));
     expect(
       await runAsPrincipal(p, () => renderBannerAction({ shopId: fresh.shopId, spec: SPEC })),
     ).toMatchObject({ ok: false, error: { code: "UNAVAILABLE" } });
