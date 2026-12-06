@@ -538,12 +538,35 @@ test("[PD-06] slider keyboard: arrows step 10, Home/End and Page keys jump; each
  * really over the input there and the box is where it was measured (C-77, C-78): Linux WebKit scrolls the page
  * back (39 px) at the first mouse event after `scrollIntoViewIfNeeded`, so a box read before that sends a press
  * onto the wrapper above the input and the value never moves. A point outside the viewport hits nothing
- * (`elementFromPoint` is null there), so the input itself is brought into view first (C-105, KI-11).
+ * (`elementFromPoint` is null there), so the input itself is brought into view first (C-105, KI-11). The tile
+ * is hovered first, so its hover lift doesn't move the input between the measure and the check.
  */
 async function pointerOverSlider(
   page: Page,
   value: number,
 ): Promise<{ x: number; y: number; width: number; height: number }> {
+  // The tile lifts 4 px on hover (`.m-placed[data-lift]:hover`, a 0.5 s spring on `translate`), so the first move
+  // onto it shifted the input away from the box just measured. On a busy Linux WebKit one round below takes
+  // ~2.5 s and the lift has finished by its check, so that first round always failed and the 5 s poll had no
+  // time left for a second (CI 47586179067, KI-11). Hover the tile first and let the lift settle.
+  const tile = sliderTile(page);
+  const tileBox = await tile.boundingBox();
+  if (!tileBox) throw new Error("no slider tile box");
+  await page.mouse.move(tileBox.x + tileBox.width / 2, tileBox.y + tileBox.height / 2);
+  await expect
+    .poll(
+      () =>
+        tile.evaluate(
+          (t) =>
+            t.matches(":hover") &&
+            t
+              .getAnimations()
+              .every((a) => !(a instanceof CSSTransition) || a.playState !== "running"),
+        ),
+      // A starved Linux WebKit may advance the transition only seconds later (KI-10).
+      { timeout: 10_000, message: "the slider tile is hovered and its lift has settled" },
+    )
+    .toBe(true);
   let measured: { x: number; y: number; width: number; height: number } | null = null;
   await expect
     .poll(
