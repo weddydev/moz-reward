@@ -189,7 +189,7 @@ Details: [`docs/phases/P3.md`](phases/P3.md)
 
 - [x] P3-09 · Happy hour gold
 - [x] P3-10 · Suggestions inbox: birthdays and win-back
-- [ ] P3-11 · Refer a friend
+- [x] P3-11 · Refer a friend
 - [ ] P3-12 · Share cards, monthly recap, weekly owner email
 - [x] P3-13 · Featured slots (admin)
 - [ ] P3-14 · Phase hardening

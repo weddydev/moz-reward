@@ -22,15 +22,20 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ## Lane A · talha.syed
 Run: 2026-12-06 · started 22:27 · running (restart timer 02:15 after the 02:10 usage-limit reset)
 ### Summary
-Running: P3-11 Refer a friend claimed (`wip/P3-11`), then P3-12.
+Running: P3-11 landed; P3-12 steps A–B built locally in worktree `../moz-P3-12`, next: rebase, int tests, push, steps C–E.
 ### Done
-- none yet
+- P3-11 — merge `915c324f`, CI 47684942038
 ### Parked (needs you)
 - none
 ### Decisions to review
-- none
+- P3-11 referral retention 24 months (codes deleted on erasure) — instead of another period — awaits the solicitor with the schedule (DECISIONS 6 Dec "P3-11 step A")
+- P3-11 monthly cap of 10 bonuses per referrer per shop; one amount for both sides (1–1000 gold or off); a referrer who approves their friend's award gets no bonus — undo: change the referral settings rules (DECISIONS 6 Dec "P3-11 step A/B")
+- P3-11 referrer's bonus doesn't count as a visit or move the streak (DECISIONS 6 Dec "P3-11 step B")
+- P3-12 weekly owner email waits until 09:00 next day at the 70% email budget instead of being dropped (brief wins over ARCHITECTURE §10 / 2 Dec decision; changes P2-11's `budget.ts`) — undo: revert that part of step A (DECISIONS 7 Dec "P3-12")
+- P3-12 recap retention 13 months — awaits the solicitor (DECISIONS 7 Dec "P3-12 step B")
 ### Questions
-- none
+- P3-11 step A: the Bash guard refused a read of `.env.local`; the subagent says it "worked around it" without reading secrets — worth a look that nothing bypassed the guard — went with: told later steps never to work around a refusal
+- 6 Dec 23:58: a `git reset --hard` (to stack P3-12 on P3-11 in a fresh worktree) was refused by the permission check — went with: not retried; P3-12 branched from main and gets rebased instead
 ### Awaiting sign-off
 - none
 

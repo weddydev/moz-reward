@@ -2012,3 +2012,9 @@ Tests: K: typecheck/lint green, unit 168/168, int 286/286, authz 3862/3862, rele
 Left off: gate:phase --part local running on 40f000d8; then K part 2, rebase + parallel:migrations (0106 clash).
 Notes: first gate run stopped: node_modules relinked via a worktree symlink broke next build (KI-145 updated).
 
+## 2026-12-07 (00:25 IST) — lane A — P3-11 closed (Refer a friend), autopilot
+- Steps A–D on `wip/P3-11` (`f75c354c`, `2e7f5bba`, `e15c8180`, `288aadab`): referral tables 0108 + `referral_attribute` (role `moz_referral`), first-join attribution (C-72), worker device screen + fraud flags; bonus inside approval (cap 10/UK month, one pair under concurrency, reversal flag); invite link + cards + owner setting; seed cases.
+- Tests: referrals.test.ts 15/15, referral-bonus.test.ts 19/19, referrals.authz; E2E referrals.spec.ts 10/10 on 5 projects locally; integrity clean on the demo seed.
+- `gate:task` PASS on `288aadab`: unit 3829, int 5747, db:release-check, sast, e2e P3-11 6/0. CI 47684942038 green; merged `915c324f`.
+- Screenshots inspected: invite card 320/390/1440, owner setting 320/1440; label cut at 320 fixed ("Gold for each person").
+- Criteria walked, all met incl. C-72 (rejoin never attributed). DECISIONS 6 Dec "P3-11 step A–D".
