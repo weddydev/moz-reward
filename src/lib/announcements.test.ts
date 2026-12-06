@@ -4,6 +4,8 @@ import {
   checkSendTime,
   noticeFits,
   noticeQuota,
+  OFFER_NOTICE_MESSAGES,
+  offerNoticeLine,
   parseUkSendTime,
   quotaLabel,
   SHOP_NOTICE_WINDOW_MS,
@@ -173,5 +175,48 @@ describe("[P3-08] UK send times", () => {
       ok: false,
       message: ANNOUNCEMENT_MESSAGES.tooFar,
     });
+  });
+});
+
+describe("[P3-08] an offer's notification: the owner's messages", () => {
+  const sendAt = at("2026-12-09T14:05:00Z");
+
+  it("says published, not notified, and when a slot frees (UK time)", () => {
+    expect(OFFER_NOTICE_MESSAGES.notNotified(sendAt)).toBe(
+      "Published, not notified: you've used both notices for this week. The next one frees on 9 Dec, 14:05; you can link this offer in an announcement then.",
+    );
+    expect(OFFER_NOTICE_MESSAGES.notNotified(null)).toBe(
+      "Published, not notified: you've used both notices for this week.",
+    );
+  });
+
+  it("shows nothing when the owner didn't ask, and each state of the notice when they did", () => {
+    const notice = { status: "scheduled" as const, sendAt, sentAt: null, recipientCount: 0 };
+    expect(offerNoticeLine(false, notice)).toBeNull();
+    expect(offerNoticeLine(true, null)).toMatch(/weren't told: both of this week's notices/);
+    expect(offerNoticeLine(true, notice)).toBe(
+      "Members who get offers from you will be told when it starts (9 Dec, 14:05).",
+    );
+    expect(offerNoticeLine(true, { ...notice, status: "sending" })).toBe("Telling members now.");
+    expect(
+      offerNoticeLine(true, { ...notice, status: "sent", sentAt: sendAt, recipientCount: 1 }),
+    ).toBe("Told 1 member on 9 Dec, 14:05.");
+    expect(
+      offerNoticeLine(true, { ...notice, status: "sent", sentAt: sendAt, recipientCount: 1200 }),
+    ).toBe("Told 1,200 members on 9 Dec, 14:05.");
+    expect(offerNoticeLine(true, { ...notice, status: "not_sent" })).toMatch(/wasn't running/);
+  });
+
+  it("shows the UK wall time across the October change (BST → GMT)", () => {
+    const notice = {
+      status: "scheduled" as const,
+      sendAt: at("2026-10-25T00:30:00Z"),
+      sentAt: null,
+      recipientCount: 0,
+    };
+    expect(offerNoticeLine(true, notice)).toContain("25 Oct, 01:30");
+    expect(offerNoticeLine(true, { ...notice, sendAt: at("2026-10-25T01:30:00Z") })).toContain(
+      "25 Oct, 01:30",
+    );
   });
 });

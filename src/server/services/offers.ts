@@ -40,6 +40,12 @@ import {
   updateOfferRow,
 } from "@/server/repos/offers";
 import { audit } from "./audit";
+import {
+  dropOfferNotice,
+  moveOfferNotice,
+  type OfferNoticeOutcome,
+  planOfferNotice,
+} from "./offer-notices";
 import { assertPlanAllows } from "./plan-guard";
 
 /**
@@ -69,7 +75,15 @@ export type OfferInput = {
   notify: boolean;
 };
 
-export type OfferResult = { offerId: string; status: OfferRecord["status"] };
+export type OfferResult = {
+  offerId: string;
+  status: OfferRecord["status"];
+  /** P3-08: the offer's notification on this write (publish, or a moved start), when it asked for one. */
+  notice?: OfferNoticeOutcome;
+};
+
+const withNotice = (r: OfferResult, notice: OfferNoticeOutcome | null): OfferResult =>
+  notice ? { ...r, notice } : r;
 
 const planActionOf = (kind: OfferKind): PlanAction =>
   kind === "daily_drop" ? "daily-drop" : "offer-create";
@@ -170,15 +184,21 @@ export async function createOffer(
   await attachBanner(scope, fields.bannerUploadId, tx);
   let offer = await insertOffer(scope, { id: newId(), kind: input.kind, ...fields }, tx);
   if (input.publish) offer = await publishLocked(scope, offer, tx, now);
+  const notice = input.publish ? await planOfferNotice(scope, tx, offer, now) : null;
   await audit(tx, {
     actor: scope,
     action: "offer.create",
     entity: "offer",
     entityId: offer.id,
-    meta: { kind: offer.kind, status: offer.status, localDate: offer.localDate },
+    meta: {
+      kind: offer.kind,
+      status: offer.status,
+      localDate: offer.localDate,
+      ...(notice ? { notice: notice.notice } : {}),
+    },
     ip: input.ip,
   });
-  return { offerId: offer.id, status: offer.status };
+  return withNotice({ offerId: offer.id, status: offer.status }, notice);
 }
 
 export async function publishOffer(
@@ -193,15 +213,20 @@ export async function publishOffer(
   await assertPlanAllows(scope, tx, planActionOf(offer.kind), now);
   if (offer.status !== "draft") throw new AppError("VALIDATION", OFFER_MESSAGES.alreadyLive);
   const live = await publishLocked(scope, offer, tx, now);
+  const notice = await planOfferNotice(scope, tx, live, now);
   await audit(tx, {
     actor: scope,
     action: "offer.publish",
     entity: "offer",
     entityId: live.id,
-    meta: { kind: live.kind, localDate: live.localDate },
+    meta: {
+      kind: live.kind,
+      localDate: live.localDate,
+      ...(notice ? { notice: notice.notice } : {}),
+    },
     ip: input.ip,
   });
-  return { offerId: live.id, status: live.status };
+  return withNotice({ offerId: live.id, status: live.status }, notice);
 }
 
 /** The columns an edit of a live offer may change, after the live-edit rules (plan §2). */
@@ -227,8 +252,8 @@ function liveFields(offer: OfferRecord, input: OfferInput, now: Date): Partial<O
     ageRestricted: input.ageRestricted,
     claimsPerCustomer: input.claimsPerCustomer,
     stockLimit: input.stockLimit,
-    notify: input.notify,
   };
+  // `notify` acts at publish only (P3-08 step B): a live offer keeps the choice it was published with.
   if (offer.kind === "daily_drop") return set; // its times are fixed (start at publish, end at UK midnight)
   const { startsAt, endsAt } = offer;
   if (!startsAt || !endsAt)
@@ -295,6 +320,11 @@ export async function updateOffer(
     await attachBanner(scope, set.bannerUploadId, tx);
   }
   const after = await updateOfferRow(scope, offer.id, set, tx);
+  // A live offer's later start moved: its scheduled notification moves with it.
+  const moved =
+    offer.status === "live" && after.startsAt?.getTime() !== offer.startsAt?.getTime()
+      ? await moveOfferNotice(scope, tx, after, now)
+      : null;
   const changes = changesOf(offer, after);
   if (Object.keys(changes).length > 0) {
     await audit(tx, {
@@ -302,11 +332,11 @@ export async function updateOffer(
       action: "offer.update",
       entity: "offer",
       entityId: offer.id,
-      meta: { status: offer.status, changes },
+      meta: { status: offer.status, changes, ...(moved ? { notice: moved.notice } : {}) },
       ip: input.ip,
     });
   }
-  return { offerId: after.id, status: after.status };
+  return withNotice({ offerId: after.id, status: after.status }, moved);
 }
 
 /** End early: a live offer (scheduled or running) stops now. Allowed in every plan state (it removes exposure). */
@@ -324,12 +354,13 @@ export async function endOfferEarly(
     throw new AppError("VALIDATION", OFFER_MESSAGES.notLive);
   }
   const ended = await updateOfferRow(scope, offer.id, { status: "ended", endedAt: now }, tx);
+  const noticeDropped = await dropOfferNotice(scope, tx, offer.id);
   await audit(tx, {
     actor: scope,
     action: "offer.end_early",
     entity: "offer",
     entityId: offer.id,
-    meta: { kind: offer.kind, phase },
+    meta: { kind: offer.kind, phase, ...(noticeDropped ? { noticeDropped } : {}) },
     ip: input.ip,
   });
   return { offerId: ended.id, status: ended.status };

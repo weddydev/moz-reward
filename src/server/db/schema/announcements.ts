@@ -12,6 +12,7 @@ import { check, index, integer, pgTable, text, uniqueIndex, uuid } from "drizzle
 import {
   ANNOUNCEMENT_LIMITS as L,
   ANNOUNCEMENT_STATUSES,
+  OFFER_NOTICE_STATUSES,
   SHOP_NOTICE_KINDS,
 } from "@/lib/announcements";
 import { id, timestamps, tz } from "./_columns";
@@ -87,5 +88,42 @@ export const shopNotices = pgTable(
     uniqueIndex("shop_notices_ref_uq").on(t.kind, t.refId),
     index("shop_notices_shop_idx").on(t.shopId, t.countsAt),
     check("shop_notices_kind", sql`${t.kind} IN ('announcement', 'offer', 'happy_hour')`),
+  ],
+);
+
+/**
+ * An offer's notification (P3-04 `notify`, P3-08 step B; migration 0102): one per offer, created at publish together
+ * with its `shop_notices` slot (counts at the offer's start). The minute sweep (or the publish's own job, when it
+ * starts at once) sends it in pages behind `send_cursor`, like an announcement. No customer data.
+ */
+export const offerNotices = pgTable(
+  "offer_notices",
+  {
+    offerId: uuid()
+      .primaryKey()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    shopId: uuid()
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    /** The offer's start when it was published (or its moved start): the slot's `counts_at`. */
+    sendAt: tz().notNull(),
+    status: text({ enum: OFFER_NOTICE_STATUSES }).notNull().default("scheduled"),
+    recipientCount: integer().notNull().default(0),
+    /** As `announcements.send_cursor`: no foreign key, so a deleted membership can't reset it. */
+    sendCursor: uuid(),
+    sentAt: tz(),
+    ...timestamps(),
+  },
+  (t) => [
+    index("offer_notices_shop_idx").on(t.shopId),
+    index("offer_notices_due_idx")
+      .on(t.sendAt)
+      .where(sql`${t.status} IN ('scheduled', 'sending')`),
+    check(
+      "offer_notices_status_shape",
+      sql`${t.status} IN ('scheduled', 'sending', 'sent', 'not_sent')
+          AND (${t.status} = 'sent') = (${t.sentAt} IS NOT NULL)
+          AND ${t.recipientCount} >= 0`,
+    ),
   ],
 );

@@ -126,6 +126,11 @@ const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
     body: "A scheduled announcement wasn't sent: your plan doesn't allow announcements right now.",
     path: "/dashboard/announcements",
   }),
+  offer_new: (p, c) => ({
+    title: "New offer",
+    body: `${shop(c)} has a new offer for you.`,
+    path: `/offers/${p.offerId}`,
+  }),
   private_offer: (p, c) => ({
     title: "An offer for you",
     body: `${shop(c)} sent you a private offer.`,

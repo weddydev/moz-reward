@@ -110,7 +110,7 @@ export async function insertMarketingNotifications(
 }
 
 /** The Customers page's segment rules (0040/0041, 0067) for the shop's member `m`. */
-function inSegment(segment: OfferSegment, shopId: string, now: Date): SQL {
+export function inSegment(segment: OfferSegment, shopId: string, now: Date): SQL {
   const at = sql`${now.toISOString()}::timestamptz`;
   switch (segment) {
     case "lapsed":

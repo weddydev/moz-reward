@@ -30,7 +30,6 @@ import { notifyMarketing } from "@/server/notifications/marketing";
 import { notify } from "@/server/notifications/notify";
 import { PUSH_PAYLOAD_MAX_BYTES, pushTopic } from "@/server/notifications/push-payload";
 import {
-  MARKETING_TYPES,
   NOTIFICATION_TYPES,
   type MarketingType,
   type NotificationType,
@@ -789,11 +788,17 @@ describe("[P3-07] payload canary over every type (MUST 12)", () => {
     });
     await db().insert(notifications).values(rows);
     // Up to 100 per job, as notify() writes them.
-    const res = await run(
-      { notificationIds: rows.map((r) => r.id), createdAt: createdAt.toISOString() },
-      NOON,
-    );
-    expect(res.sent).toBe(types.length);
+    const job = { notificationIds: rows.map((r) => r.id), createdAt: createdAt.toISOString() };
+    const res = await run(job, NOON);
+    // More marketing types than the cross-shop cap (5 per 7 days): the rest are capped; with the ledger cleared, a
+    // re-run sends only those, so every type is checked once.
+    const marketing = rows.filter((r) => r.category === "marketing").length;
+    const over = Math.max(0, marketing - 5);
+    expect(res).toMatchObject({ sent: types.length - over, capped: over });
+    await db().delete(marketingPushLedger).where(eq(marketingPushLedger.userId, user.id));
+    const pushed = new Set(fakePushSink.list().map((p) => (p.payload as { id: string }).id));
+    const capped = rows.filter((r) => !pushed.has(r.id)).map((r) => r.id);
+    expect(await run({ ...job, notificationIds: capped }, NOON)).toMatchObject({ sent: over });
     const sent = fakePushSink.list();
     expect(sent).toHaveLength(types.length);
     expect(new Set(sent.map((p) => (p.payload as { id: string }).id))).toEqual(
@@ -814,7 +819,6 @@ describe("[P3-07] payload canary over every type (MUST 12)", () => {
       expect(Buffer.byteLength(JSON.stringify(p.payload), "utf8")).toBeLessThanOrEqual(
         PUSH_PAYLOAD_MAX_BYTES,
       );
-    expect(MARKETING_TYPES.length).toBeLessThanOrEqual(5); // all under one user's cap in this test
   });
 });
 

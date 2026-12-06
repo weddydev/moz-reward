@@ -52,6 +52,7 @@ export function sampleNotificationPayloads(shopId: string): {
       body: "Join us from 7pm for live jazz and half-price cakes.",
     },
     announcement_not_sent: { shopId, announcementId: newId() },
+    offer_new: { shopId, offerId: newId() },
     private_offer: { shopId, offerId: newId() },
     birthday_offer: { shopId, offerId: newId() },
     winback_offer: { shopId, offerId: newId() },

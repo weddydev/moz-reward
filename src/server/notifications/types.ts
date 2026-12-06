@@ -292,6 +292,15 @@ export const NOTIFICATION_TYPES = {
     category: "transactional",
     payload: z.object({ shopId: id, announcementId: id }).strict(),
   }),
+  /**
+   * P3-08 step B (P3-04 `notify`): a shop's new offer, to its opted-in members (a segment offer: those in the segment
+   * at the send), sent through the shop's notice cap when the offer starts. Category "offers".
+   */
+  offer_new: defineNotificationType({
+    category: "marketing",
+    marketingCategory: "offers",
+    payload: z.object({ shopId: id, offerId: id }).strict(),
+  }),
   /** P3-06 (PRODUCT §8): a saved offer ends soon. */
   offer_reminder: defineNotificationType({
     category: "marketing",
@@ -342,6 +351,7 @@ export const NOTIFICATION_TYPES = {
 /** The marketing types: `notifyMarketing()` only (a unit test keeps this equal to the categories above). */
 export const MARKETING_TYPES = [
   "announcement",
+  "offer_new",
   "private_offer",
   "birthday_offer",
   "winback_offer",

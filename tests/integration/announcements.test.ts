@@ -3,7 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ANNOUNCEMENT_MESSAGES as M } from "@/lib/announcements";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
-import { londonWall } from "@/lib/time";
+import { londonInstant, londonWall } from "@/lib/time";
 import {
   mintCustomerScope,
   mintShopScope,
@@ -17,6 +17,7 @@ import {
   marketingPushLedger,
   memberships,
   notifications,
+  offerNotices,
   outbox,
   pushSubscriptions,
   sessions,
@@ -28,6 +29,7 @@ import { fakePushSink, fakePushTransport } from "@/server/integrations/push";
 import { JobDeferral } from "@/server/jobs/defer";
 import { deliverPush, type PushJob } from "@/server/jobs/push-dispatch";
 import { transaction } from "@/server/repos/_base";
+import { insertOfferNotice } from "@/server/repos/offer-notices";
 import {
   cancelAnnouncement,
   loadAnnouncements,
@@ -288,10 +290,18 @@ describe("[P3-08] the shop's cap: 2 notices per rolling 7 days", () => {
   it("offer notifications and happy-hour start notices count toward it (one ledger)", async () => {
     const shop = await makeShop();
     const scope = await owner(shop.id);
-    const offerId = await makeOffer(shop.id);
-    await transaction(scope, (tx) =>
-      takeNoticeSlot(scope, tx, { shopId: shop.id, kind: "offer", refId: offerId, at: new Date() }),
-    );
+    // An offer's notification (step B): its notice row goes in with its slot.
+    const offerId = await makeOffer(shop.id, { notify: true });
+    const sendAt = new Date();
+    await transaction(scope, async (tx) => {
+      await insertOfferNotice(scope, tx, { offerId, sendAt });
+      await takeNoticeSlot(scope, tx, {
+        shopId: shop.id,
+        kind: "offer",
+        refId: offerId,
+        at: sendAt,
+      });
+    });
     expect((await loadAnnouncements(scope)).quota.left).toBe(1);
     await transaction(SYSTEM, (tx) =>
       takeNoticeSlot(SYSTEM, tx, {
@@ -318,8 +328,8 @@ describe("[P3-08] the shop's cap: 2 notices per rolling 7 days", () => {
 
   it("the database cap holds even for a writer that skips the service (2 parallel raw inserts → 1 of them refused)", async () => {
     const shop = await makeShop();
-    const offer1 = await makeOffer(shop.id);
-    const offer2 = await makeOffer(shop.id);
+    const offer1 = await makeOffer(shop.id, { notify: true });
+    const offer2 = await makeOffer(shop.id, { notify: true });
     await db().insert(shopNotices).values({
       shopId: shop.id,
       kind: "happy_hour",
@@ -327,11 +337,11 @@ describe("[P3-08] the shop's cap: 2 notices per rolling 7 days", () => {
       countsAt: new Date(),
     });
     const raw = (refId: string) =>
-      transaction(SYSTEM, (tx) =>
-        tx
-          .insert(shopNotices)
-          .values({ shopId: shop.id, kind: "offer", refId, countsAt: new Date() }),
-      );
+      transaction(SYSTEM, async (tx) => {
+        const countsAt = new Date();
+        await tx.insert(offerNotices).values({ offerId: refId, shopId: shop.id, sendAt: countsAt });
+        await tx.insert(shopNotices).values({ shopId: shop.id, kind: "offer", refId, countsAt });
+      });
     const results = await Promise.allSettled([raw(offer1), raw(offer2)]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const refused = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
@@ -614,10 +624,8 @@ describe("[P3-08] push: quiet hours and the cross-shop cap (P3-07's dispatcher)"
     };
   };
 
-  it("an announcement sent at 22:30 UK pushes at 08:00, not before, and counts toward the member's cap", async () => {
-    const shop = await makeShop({ name: "Brew & Bloom" });
-    const scope = await owner(shop.id);
-    const userId = await member(shop.id);
+  /** One signed-in browser of the user with a push subscription. */
+  async function subscribe(userId: string): Promise<void> {
     const [session] = await db()
       .insert(sessions)
       .values({
@@ -634,8 +642,10 @@ describe("[P3-08] push: quiet hours and the cross-shop cap (P3-07's dispatcher)"
         endpoint: `https://fcm.googleapis.com/fcm/send/${randomBytes(18).toString("base64url")}`,
         ...keys(),
       });
-    const { announcementId } = await schedule(scope);
-    await sendAnnouncement(SYSTEM, announcementId);
+  }
+
+  /** The announcement's inbox rows and the one push job the outbox holds for them. */
+  async function pushJobOf(announcementId: string): Promise<{ ids: string[]; job: PushJob }> {
     const ids = (
       await db()
         .select({ id: notifications.id })
@@ -651,7 +661,17 @@ describe("[P3-08] push: quiet hours and the cross-shop cap (P3-07's dispatcher)"
           sql`${outbox.payload}->'data'->'notificationIds' ?| ${sql.param(ids)}::text[]`,
         ),
       );
-    const job = (row?.payload as { data: PushJob }).data;
+    return { ids, job: (row?.payload as { data: PushJob }).data };
+  }
+
+  it("an announcement sent at 22:30 UK pushes at 08:00, not before, and counts toward the member's cap", async () => {
+    const shop = await makeShop({ name: "Brew & Bloom" });
+    const scope = await owner(shop.id);
+    const userId = await member(shop.id);
+    await subscribe(userId);
+    const { announcementId } = await schedule(scope);
+    await sendAnnouncement(SYSTEM, announcementId);
+    const { ids, job } = await pushJobOf(announcementId);
     const deps = { transport: fakePushTransport, origin: "https://moz.test" };
     const night = new Date("2026-12-07T22:30:00Z");
     const deferred = await deliverPush(job, null, { ...deps, now: () => night }).catch(
@@ -681,5 +701,48 @@ describe("[P3-08] push: quiet hours and the cross-shop cap (P3-07's dispatcher)"
         ),
       );
     expect(capRows).toHaveLength(1);
+  });
+
+  it("held to 08:00, its push drops the link when the linked offer ended overnight (opens the shop instead)", async () => {
+    const shop = await makeShop({ name: "Brew & Bloom" });
+    const scope = await owner(shop.id);
+    const userId = await member(shop.id);
+    await subscribe(userId);
+    // Tomorrow 22:30 UK the push is held; the offer ends at 00:30; it is released at 08:00 the day after.
+    const tomorrow = londonWall(Date.now() + DAY);
+    const day = new Date(tomorrow).toISOString().slice(0, 10);
+    const night = new Date(londonInstant(Date.parse(`${day}T22:30:00Z`)));
+    const morning = new Date(londonInstant(Date.parse(`${day}T08:00:00Z`)) + DAY);
+    const offerId = await makeOffer(shop.id, {
+      startsAt: new Date(Date.now() - HOUR),
+      endsAt: new Date(night.getTime() + 2 * HOUR),
+    });
+    const { announcementId } = await schedule(scope, { offerId });
+    await sendAnnouncement(SYSTEM, announcementId);
+    const { job } = await pushJobOf(announcementId);
+    const deps = { transport: fakePushTransport, origin: "https://moz.test" };
+    await expect(deliverPush(job, null, { ...deps, now: () => night })).rejects.toBeInstanceOf(
+      JobDeferral,
+    );
+    expect(await deliverPush(job, null, { ...deps, now: () => morning })).toMatchObject({
+      sent: 1,
+    });
+    const msg = fakePushSink.list()[0]?.payload as Record<string, string>;
+    expect(msg.path).toBe(`/shops/${shop.id}`);
+    // Still live at the release: the push opens the offer.
+    fakePushSink.reset();
+    const live = await makeOffer(shop.id, {
+      startsAt: new Date(Date.now() - HOUR),
+      endsAt: new Date(morning.getTime() + DAY),
+    });
+    const second = await schedule(scope, { offerId: live });
+    await sendAnnouncement(SYSTEM, second.announcementId);
+    const again = await pushJobOf(second.announcementId);
+    expect(await deliverPush(again.job, null, { ...deps, now: () => morning })).toMatchObject({
+      sent: 1,
+    });
+    expect((fakePushSink.list()[0]?.payload as Record<string, string>).path).toBe(
+      `/offers/${live}`,
+    );
   });
 });

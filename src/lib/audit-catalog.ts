@@ -181,6 +181,7 @@ export const AUDIT_CATALOG = {
   "offer.update": entry("Offer updated", "offer", "offer"),
   "offer.publish": entry("Offer published", "offer", "offer", S),
   "offer.end_early": entry("Offer ended early", "offer", "offer"),
+  "offer.notice_not_sent": entry("Offer notification not sent", "offer", "offer"),
   "offer.delete_draft": entry("Offer draft deleted", "offer", "offer"),
   "offer.removed": entry("Offer removed", "offer", "offer"),
   "offer.private_sent": entry("Private offer sent", "offer", "offer"),

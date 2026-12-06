@@ -17,6 +17,7 @@ import {
 import { transaction } from "@/server/repos/_base";
 import { transactionalPushRecipients } from "@/server/repos/marketing";
 import {
+  type AnnouncementContent,
   admitToPushCap,
   announcementContentById,
   claimPushDelivery,
@@ -116,7 +117,11 @@ function contentEnd(row: PushNotificationRow, offer: OfferContent | undefined): 
   return ends.length === 0 ? null : new Date(Math.min(...ends.map((d) => d.getTime())));
 }
 
-type Verdicts = { allowed: Set<string>; offers: Map<string, OfferContent> };
+type Verdicts = {
+  allowed: Set<string>;
+  offers: Map<string, OfferContent>;
+  announcements: Map<string, AnnouncementContent>;
+};
 
 /**
  * The rows (by notification id) that may still be pushed now: MUST 9's predicate at send time, grouped by shop and type
@@ -140,6 +145,7 @@ async function consented(
       .filter((r) => r.category === "marketing")
       .map(announcementIdOf)
       .filter((id): id is string => id !== null),
+    now,
   );
   const groups = new Map<string, PushNotificationRow[]>();
   for (const row of rows) {
@@ -197,7 +203,21 @@ async function consented(
       for (const r of members) if (ok.has(r.userId)) allowed.add(r.id);
     }
   }
-  return { allowed, offers };
+  return { allowed, offers, announcements };
+}
+
+/**
+ * The row as its push should show it now: an announcement whose linked offer has stopped running since it was written
+ * (e.g. overnight while held to 08:00) goes without the link, so it opens the shop (brief P3-08 edge case).
+ */
+function asPushedNow(
+  row: PushNotificationRow,
+  announcements: ReadonlyMap<string, AnnouncementContent>,
+): PushNotificationRow {
+  const id = announcementIdOf(row);
+  if (id === null || !("offerId" in row.payload) || announcements.get(id)?.offerLive) return row;
+  const { offerId: _gone, ...payload } = row.payload;
+  return { ...row, payload };
 }
 
 /** Runs `fn` over `items`, at most `limit` at a time. */
@@ -299,7 +319,9 @@ export async function deliverPush(
     const inPage = [...new Set(page.map((d) => d.notificationId))]
       .map((id) => byId.get(id))
       .filter((r): r is PushNotificationRow => r !== undefined);
-    const { allowed, offers } = await transaction(SCOPE, (tx) => consented(tx, inPage, now));
+    const { allowed, offers, announcements } = await transaction(SCOPE, (tx) =>
+      consented(tx, inPage, now),
+    );
     const messages = new Map<
       string,
       { body: string; ttl: number; urgency: PushUrgency; topic: string } | null
@@ -307,7 +329,7 @@ export async function deliverPush(
     for (const row of inPage) {
       const body = allowed.has(row.id)
         ? buildPushPayload(
-            row,
+            asPushedNow(row, announcements),
             { shopName: row.shopId ? (shopNames.get(row.shopId) ?? null) : null },
             origin,
           )

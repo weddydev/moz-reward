@@ -538,6 +538,8 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   private_offer_targets:
     "a shop's instruction for whom a private offer goes (a segment or one membership id); every private offer the customer received is in private_offers",
   shop_closures: "shop opening calendar",
+  offer_notices:
+    "an offer's notification (send time, status, recipient count), not about a customer; what each customer received is in notifications",
   shop_notices:
     "the shop's notice-cap ledger (announcement, offer and happy-hour notice ids and times), not about a customer",
   suggestion_settings:

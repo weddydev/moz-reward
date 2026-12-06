@@ -151,6 +151,11 @@ export const JOBS = {
      * the job acts only on that shop's announcement.
      */
     announcement: defineJob(z.object({ announcementId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P3-08 step B: an offer published with `notify` that starts at once (a later start goes by the minute sweep).
+     * Produced by the publishing manager's request; acts only on that shop's offer.
+     */
+    offer_new: defineJob(z.object({ offerId: z.uuid() }).strict(), { runAs: "tenant" }),
     /** P3-06: gives a private offer to the consenting members of its target (ids only; the target is a row). */
     "private-offer": defineJob(z.object({ offerId: z.uuid() }).strict(), { runAs: "tenant" }),
     /** P3-03: private feedback arrived, whatever its rating. The job reads the row to decide on an alert. */
@@ -351,7 +356,10 @@ export const JOBS = {
      * the worker checks that scope again, then runs the same reconciliation as the nightly job.
      */
     "integrity-check-requested": defineJob(z.object({}).strict(), { runAs: "tenant" }),
-    /** P3-08: every minute, each announcement due by now goes out (push + inbox; consent checked at send time). */
+    /**
+     * P3-08: every minute, each announcement and offer notification due by now goes out (push + inbox; consent checked
+     * at send time).
+     */
     "announcements-send": defineJob(z.object({}).strict()),
     /** P3-06: every 10 minutes, one reminder per saved offer that ends soon. */
     "offer-reminders": defineJob(z.object({}).strict()),

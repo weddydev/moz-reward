@@ -57,6 +57,49 @@ export const ANNOUNCEMENT_MESSAGES = {
   notScheduled: "Only a scheduled announcement can be cancelled.",
 } as const;
 
+/**
+ * An offer's notification (P3-04 `notify`, sent through the shop's cap; DECISIONS 6 Dec "P3-08 step B"): chosen at
+ * publish, it goes when the offer starts (at once, or at a later start). scheduled → sending → sent; scheduled →
+ * not_sent (the offer wasn't running at its start, or the plan no longer allowed it). Moving a later start moves it;
+ * ending the offer before it goes removes it. No row while `notify` is on means the cap was full at publish.
+ */
+export const OFFER_NOTICE_STATUSES = ["scheduled", "sending", "sent", "not_sent"] as const;
+export type OfferNoticeStatus = (typeof OFFER_NOTICE_STATUSES)[number];
+
+export const OFFER_NOTICE_MESSAGES = {
+  /** After publish (or a moved start) when the cap is full: the offer is live, nobody is told. */
+  notNotified: (freesAt: Date | null): string =>
+    freesAt
+      ? `Published, not notified: you've used both notices for this week. The next one frees on ${formatDayTime(freesAt)}; you can link this offer in an announcement then.`
+      : "Published, not notified: you've used both notices for this week.",
+} as const;
+
+export type OfferNoticeView = {
+  status: OfferNoticeStatus;
+  sendAt: Date;
+  sentAt: Date | null;
+  recipientCount: number;
+} | null;
+
+/** The editor's line about a live offer's notification (null: the owner didn't ask for one). */
+export function offerNoticeLine(notify: boolean, notice: OfferNoticeView): string | null {
+  if (!notify) return null;
+  if (!notice)
+    return "Members weren't told: both of this week's notices were used when it was published.";
+  switch (notice.status) {
+    case "scheduled":
+      return `Members who get offers from you will be told when it starts (${formatDayTime(notice.sendAt)}).`;
+    case "sending":
+      return "Telling members now.";
+    case "sent": {
+      const n = notice.recipientCount;
+      return `Told ${n.toLocaleString("en-GB")} ${n === 1 ? "member" : "members"} on ${formatDayTime(notice.sentAt ?? notice.sendAt)}.`;
+    }
+    case "not_sent":
+      return "Members weren't told: the offer wasn't running when the notice was due.";
+  }
+}
+
 /** `9 Dec, 14:05` (UK time): when a slot frees. */
 export function formatDayTime(at: Date): string {
   const [day = "", month = ""] = formatDate(at).split(" ");

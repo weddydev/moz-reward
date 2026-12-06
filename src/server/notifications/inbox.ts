@@ -10,6 +10,7 @@ import type { NotificationType } from "./types";
 export const INBOX_GROUP: { readonly [T in NotificationType]: InboxGroup | null } = {
   announcement: "shops",
   announcement_not_sent: "shops",
+  offer_new: "offers",
   private_offer: "offers",
   offer_reminder: "offers",
   offer_claim_confirmed: "offers",
