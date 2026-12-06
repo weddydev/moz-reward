@@ -52,6 +52,7 @@ import {
   seedOffers,
 } from "@/server/testing/offers";
 import { relayShopRealtime } from "@/server/testing/realtime";
+import { seedRecap, userRewards } from "@/server/testing/recaps";
 import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
 import { runReferralScreens, setReferralBonus } from "@/server/testing/referrals";
 import { allowReviewHelp } from "@/server/testing/review-help";
@@ -408,6 +409,20 @@ const suggestionMemberInput = z
   })
   .strict();
 const shopUserInput = z.object({ shopId: z.uuid(), userId: z.uuid() }).strict();
+/** P3-12: a monthly recap for the customer, as `scheduled:monthly-recap` writes it (`seedRecap`). */
+const recapInput = z
+  .object({
+    userId: z.uuid(),
+    month: z
+      .string()
+      .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+      .optional(),
+    visits: z.number().int().min(1).max(1000),
+    gold: z.number().int().min(0).max(1_000_000),
+    ingots: z.number().int().min(0).max(1000),
+    favouriteShopName: z.string().min(1).max(120),
+  })
+  .strict();
 
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   if (!testApiAllowed(req)) return notFound();
@@ -577,6 +592,17 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = relayRealtimeInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ screened: await runReferralScreens(parsed.data.shopId) });
+    }
+    case "monthly-recap": {
+      const parsed = recapInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ month: await seedRecap(parsed.data) });
+    }
+    case "user-rewards": {
+      // P3-12: the subjects of the customer's reward and ingot share cards.
+      const parsed = userOnlyInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ rewards: await userRewards(parsed.data.userId) });
     }
     case "mute-member": {
       const parsed = shopUserInput.safeParse(body);

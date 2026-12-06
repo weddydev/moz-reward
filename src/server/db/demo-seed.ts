@@ -6,6 +6,7 @@ import { type MemberId, type ShopCode, type ShopId, parseShopId } from "@/lib/br
 import { normaliseMemberId, normaliseShopCode } from "@/lib/codes";
 import type { LngLat } from "@/lib/geo";
 import { TEMPLATES } from "@/lib/loyalty/programme";
+import { recapRunMonth } from "@/lib/recap";
 import { REFERRAL_FLAG_RULES } from "@/lib/referrals";
 import type { QuickPick } from "@/lib/requests";
 import { hashPassword } from "@/server/auth/password";
@@ -20,6 +21,7 @@ import {
   ledgerEntries,
   loyaltyPrograms,
   memberships,
+  monthlyRecaps,
   referralSettings,
   referrals,
   shopStaff,
@@ -404,6 +406,8 @@ export type DemoSeedResult = {
   programmes: number;
   /** P3-11: referral rows (the demo customer's two invited friends). */
   referrals: number;
+  /** P3-12: monthly recaps (the demo customer's recap for last UK month). */
+  recaps: number;
 };
 
 /**
@@ -446,6 +450,7 @@ export async function runDemoSeed(
       memberships: 0,
       programmes: 0,
       referrals: 0,
+      recaps: 0,
     };
 
     const insertedShops = await tx
@@ -604,6 +609,7 @@ export async function runDemoSeed(
       .returning({ id: loyaltyPrograms.id });
     result.programmes = programmes.length;
     result.referrals = await seedReferrals(tx, config.emailBase);
+    result.recaps = await seedRecap(tx);
     return result;
   });
 }
@@ -700,6 +706,36 @@ async function seedReferrals(tx: SeedTx, emailBase: string): Promise<number> {
     }
   }
   return inserted;
+}
+
+/** P3-12: the demo customer's recap numbers (a demo snapshot, like the opening balances; PRODUCT §10). */
+const DEMO_RECAP = { visits: 6, gold: 180, ingots: 1 } as const;
+
+/**
+ * P3-12: the demo customer's monthly recap for last UK calendar month (the month the 1st-of-the-month job would have
+ * recapped when the seed runs), favourite shop Brew & Bloom, so Me shows the recap card and its Share. A recap is a
+ * snapshot the job writes once and nobody changes, so this is a fixed demo row (not derived from the ledger: the seed
+ * writes no visits); a re-run in the same month adds nothing (`monthly_recaps_user_month_uq`), a later month adds that
+ * month's, and `--reset` removes it with the profile (cascade). The weekly owner email needs no seed row: every demo
+ * shop is active with `weekly_email` on (the column's default; an owner's later change is kept), so Brew & Bloom's
+ * owner gets the Monday mail. Returns the recaps inserted.
+ */
+async function seedRecap(tx: SeedTx): Promise<number> {
+  const customer = ACCOUNTS.find((a) => a.key === "customer");
+  if (!customer) throw new Error("demo seed: no customer account");
+  const brew = DEMO_SHOPS[0];
+  const rows = await tx
+    .insert(monthlyRecaps)
+    .values({
+      userId: customer.id,
+      month: recapRunMonth(new Date()).month,
+      ...DEMO_RECAP,
+      favouriteShopId: brew.id,
+      favouriteShopName: brew.name,
+    })
+    .onConflictDoNothing({ target: [monthlyRecaps.userId, monthlyRecaps.month] })
+    .returning({ id: monthlyRecaps.id });
+  return rows.length;
 }
 
 /**
