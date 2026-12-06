@@ -1992,3 +1992,9 @@ Tests: gate:task PASS (unit 3804, int 5678, E2E 12/12); AC: unit `happy-hour.tes
 Left off: read CI on `b5600b35`; green → push to main, closing progress commit, `pnpm parallel done P3-09`.
 Notes: overflow check right after a live resize needs `expect.poll` (KI-318 note).
 
+
+## 2026-12-06 (15:38 UTC) — lane B — P2-16 step I (launch-tier load test) built
+Done: `66386a6c` on `wip/P2-16`: `pnpm test:load:launch` (k6 launch.js mix + scan spike, sse-hold 1,000 streams + delivery probes, queue lag sampler, clock guard); smoke.js reads the H token file correctly; gate k6Step reads queue lag from stderr too; sessions mint scan-shop members first. DECISIONS "P2-16 I", KI-331.
+Verified: unit 31/31 (+ gate-staging 17/17), int load-seed 25/25, `pnpm check` green; local dry run (200 shops, 1,000 sessions, 3 req/s 90 s, 30 SSE): 14 flows 0 failed, 30/30 streams 0 reconnects, delivery p95 998/1,021 ms 0 lost, queue lag 0; smoke 2 VUs 15 s green. CI 47655164200 on `ee3dc8ab` green → C-106 perf ×3.
+Not verified: CI 47669084858 on `66386a6c` (queued); full-scale launch run (step N, staging).
+Next: step J (`gate:phase --part local`, background) with L beside it.
