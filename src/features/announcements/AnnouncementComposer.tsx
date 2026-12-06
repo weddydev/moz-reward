@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
+import { Switch } from "@/components/ui/Switch";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { callAction } from "@/features/offers/call-action";
@@ -36,7 +37,7 @@ export function AnnouncementComposer({
 }: {
   shopId: string;
   shopName: string;
-  offers: ReadonlyArray<{ id: string; title: string }>;
+  offers: ReadonlyArray<{ id: string; title: string; ageRestricted: boolean }>;
   quotaLabel: string;
   /** A send now has no slot left (a later time may). */
   noneLeft: boolean;
@@ -47,6 +48,7 @@ export function AnnouncementComposer({
   const router = useRouter();
   const [, start] = useTransition();
   const [fields, setFields] = useState(EMPTY);
+  const [adultsOnly, setAdultsOnly] = useState(false);
   const [when, setWhen] = useState<When>("now");
   const [at, setAt] = useState(schedule);
   const [busy, setBusy] = useState(false);
@@ -62,6 +64,9 @@ export function AnnouncementComposer({
       setErrors((errs) => (errs[key] ? { ...errs, [key]: undefined } : errs));
     };
 
+  // P3-C close S2: a linked 18+ offer makes the announcement 18+ (the database sets it too).
+  const linkedAdult = offers.find((o) => o.id === fields.offerId)?.ageRestricted ?? false;
+
   const submit = async (): Promise<void> => {
     if (busy || locked) return;
     setBusy(true);
@@ -71,6 +76,7 @@ export function AnnouncementComposer({
         title: fields.title,
         body: fields.body,
         offerId: fields.offerId || null,
+        adultsOnly: adultsOnly || linkedAdult,
         when: when === "now" ? { kind: "now" } : { kind: "at", day: at.day, time: at.time },
       }),
     );
@@ -78,6 +84,7 @@ export function AnnouncementComposer({
     if (res.ok) {
       setErrors({});
       setFields(EMPTY);
+      setAdultsOnly(false);
       toast(
         when === "now"
           ? "Sending to your members now."
@@ -142,6 +149,17 @@ export function AnnouncementComposer({
           error={errors["offerId"]}
           errorKey={tries}
           data-testid="announcement-offer"
+        />
+        <Switch
+          checked={adultsOnly || linkedAdult}
+          onCheckedChange={setAdultsOnly}
+          disabled={linkedAdult}
+          label="18+ only"
+          description={
+            linkedAdult
+              ? "The linked offer is 18+, so only members who confirmed they're 18 or over get this."
+              : "For alcohol and other age-restricted news. Only members who confirmed they're 18 or over get it."
+          }
         />
         <SegmentedControl<When>
           label="When"

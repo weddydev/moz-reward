@@ -6,7 +6,7 @@ import { BANNER_SPEC } from "@/lib/offers/banner-spec";
 import { dropDay, dropEndsAt, OFFER_MESSAGES, repostSource } from "@/lib/offers/rules";
 import { addLondonDays, londonDate } from "@/lib/time";
 import { mintShopScope, type ShopScope } from "@/server/authz/scope";
-import { testOwnerDb as db } from "@/server/db/client";
+import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, offers, shopStaff, uploads } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
 import { transaction, withScope } from "@/server/repos/_base";
@@ -585,6 +585,102 @@ describe("[P3-04] editing a live offer", () => {
         .returning({ id: offers.id }),
     );
     expect(n).toHaveLength(0);
+  });
+});
+
+describe("[P2-13] C-301: an offer's end can't be backdated or moved once set", () => {
+  const DAY = 24 * 60 * MIN;
+  const ROLLBACK = new Error("rollback");
+
+  async function live() {
+    const t = await team();
+    const o = await create(t.owner, { bannerUploadId: await banner(t.owner) });
+    return { t, id: o.offerId };
+  }
+
+  /**
+   * Runs `stmt` as a role that isn't the table's owner (moz_rls, given `grants` on offers for this transaction
+   * only); the transaction always rolls back. Returns the RETURNING rows, or the refusal's message.
+   */
+  async function asNonOwner(
+    grants: string,
+    stmt: ReturnType<typeof sql>,
+  ): Promise<{ rows?: Record<string, unknown>[]; error?: string }> {
+    let rows: Record<string, unknown>[] = [];
+    try {
+      await db().transaction(async (tx) => {
+        await tx.execute(sql.raw(`GRANT ${grants} ON offers TO moz_rls`));
+        await tx.execute(sql`SET LOCAL ROLE moz_rls`);
+        rows = [...(await tx.execute(stmt))];
+        throw ROLLBACK;
+      });
+    } catch (err) {
+      if (err === ROLLBACK) return { rows };
+      const e = err as { message?: string; cause?: { message?: string } };
+      return { error: e.cause?.message ?? e.message ?? String(err) };
+    }
+    return { rows };
+  }
+
+  it("[P2-13] C-301 ending with a backdated ended_at stores the time it really ended (the purge clock can't be wound back)", async () => {
+    const { t, id } = await live();
+    const before = Date.now() - 5_000;
+    await withScope(t.owner, (q) =>
+      q
+        .update(offers)
+        .set({ status: "ended", endedAt: new Date(Date.now() - 31 * DAY) })
+        .where(eq(offers.id, id)),
+    );
+    const r = await row(id);
+    expect(r.status).toBe("ended");
+    expect(r.endedAt?.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it("[P2-13] C-301 a removal's backdated removed_at is raised to now for any non-owner role", async () => {
+    const { id } = await live();
+    const before = Date.now() - 5_000;
+    const res = await asNonOwner(
+      "SELECT (id, removed_at), UPDATE (status, removed_at, removed_reason)",
+      sql`UPDATE offers SET status = 'removed', removed_at = now() - interval '31 days',
+            removed_reason = 'Breaks the rules' WHERE id = ${id}::uuid RETURNING removed_at`,
+    );
+    expect(res.error).toBeUndefined();
+    expect(new Date(res.rows?.[0]?.removed_at as string).getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it("[P2-13] C-301 once ended or removed, ended_at and removed_at are frozen for every role but the owner", async () => {
+    const { t, id } = await live();
+    await transaction(t.owner, (tx) => endOfferEarly(t.owner, { offerId: id, ip: IP }, tx, T));
+    const moveEnd = await asNonOwner(
+      "SELECT (id), UPDATE (ended_at)",
+      sql`UPDATE offers SET ended_at = now() - interval '31 days' WHERE id = ${id}::uuid`,
+    );
+    expect(moveEnd.error).toMatch(/end time is fixed/);
+    await db().execute(sql`
+      UPDATE offers SET status = 'removed', removed_at = now(), removed_reason = 'Breaks the rules'
+      WHERE id = ${id}::uuid`);
+    const moveRemoval = await asNonOwner(
+      "SELECT (id), UPDATE (removed_at)",
+      sql`UPDATE offers SET removed_at = now() - interval '31 days' WHERE id = ${id}::uuid`,
+    );
+    expect(moveRemoval.error).toMatch(/end time is fixed/);
+  });
+
+  it("[P2-13] C-301 the worker can read offers but never write them (it bypasses RLS)", async () => {
+    const [p] = await db().execute<{ sel: boolean; ins: boolean; upd: boolean; del: boolean }>(sql`
+      SELECT has_table_privilege('moz_worker', 'public.offers', 'SELECT') AS sel,
+             has_table_privilege('moz_worker', 'public.offers', 'INSERT') AS ins,
+             has_any_column_privilege('moz_worker', 'public.offers', 'UPDATE') AS upd,
+             has_table_privilege('moz_worker', 'public.offers', 'DELETE') AS del`);
+    expect(p).toEqual({ sel: true, ins: false, upd: false, del: false });
+    const { id } = await live();
+    expect(
+      await codeOf(() =>
+        dbAs("system").execute(
+          sql`UPDATE offers SET ended_at = now() - interval '31 days', status = 'ended' WHERE id = ${id}::uuid`,
+        ),
+      ),
+    ).toBe("42501");
   });
 });
 

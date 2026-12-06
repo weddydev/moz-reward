@@ -86,6 +86,10 @@ test("[P3-08] compose, schedule, cancel and send now; staff read-only; a restric
     `Brew & Bloom ${tag}: Join us from 7pm for live jazz.`,
   );
   await form.getByTestId("announcement-offer").selectOption({ label: offerTitle });
+  // P3-C close S2: the owner can make it 18+ only.
+  const adultsOnly = form.getByRole("switch", { name: "18+ only" });
+  await adultsOnly.click();
+  await expect(adultsOnly).toBeChecked();
   await form.getByRole("radio", { name: "Schedule" }).click();
   const day = form.getByTestId("announcement-day");
   const time = form.getByTestId("announcement-time");
@@ -106,6 +110,7 @@ test("[P3-08] compose, schedule, cancel and send now; staff read-only; a restric
   await expect(rows).toHaveCount(1, { timeout: SERVER_MS });
   await expect(rows.first()).toHaveAttribute("data-status", "scheduled");
   await expect(rows.first()).toContainText("links to an offer");
+  await expect(rows.first()).toContainText("18+ only");
   await expect(page.getByTestId("announcement-quota")).toContainText("1 of 2 left");
   await atSizes(page, (w) => shoot(`history-scheduled-${String(w)}`));
   await page.setViewportSize({ width: 1440, height: 900 });

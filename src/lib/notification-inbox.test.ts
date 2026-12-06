@@ -7,6 +7,8 @@ import {
   parseInboxFilter,
   plainReplyText,
   unreadBadge,
+  INBOX_PATH,
+  opensInInbox,
 } from "./notification-inbox";
 
 describe("[P3-07] notification inbox rules", () => {
@@ -77,5 +79,24 @@ describe("[P3-07] notification inbox rules", () => {
     expect(inboxTime(new Date("2026-12-05T17:30:00Z"), now)).toBe("17:30");
     expect(inboxTime(new Date("2026-12-02T18:18:00Z"), now)).toBe("Wed 18:18");
     expect(inboxTime(new Date("2026-11-27T10:00:00Z"), now)).toBe("27 Nov 2026");
+  });
+});
+
+describe("[P3-07] P3-C close D1: which rows open in the inbox on phones", () => {
+  const item = (type: string, path: string) => ({ type, path });
+  it("[P3-07] a shop's announcement opens in the inbox (its body is long), linked to an offer or not", () => {
+    expect(opensInInbox(item("announcement", "/shops/0193d1c4-0000-7000-8000-000000000000"))).toBe(
+      true,
+    );
+    expect(opensInInbox(item("announcement", "/offers/0193d1c4-0000-7000-8000-000000000001"))).toBe(
+      true,
+    );
+  });
+  it("[P3-07] a row with nowhere else to go opens in the inbox; the rest go to their page", () => {
+    expect(opensInInbox(item("data_export_ready", INBOX_PATH))).toBe(true);
+    expect(
+      opensInInbox(item("request_approved", "/shops/0193d1c4-0000-7000-8000-000000000000")),
+    ).toBe(false);
+    expect(opensInInbox(item("private_offer", "/wallet/offers"))).toBe(false);
   });
 });

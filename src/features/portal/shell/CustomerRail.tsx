@@ -12,13 +12,14 @@ import { navIcon } from "../nav-icons";
 import { activeRoute, type PortalRoute } from "../routes";
 import { plainClick } from "./dock-placement";
 import { NAV_LABEL } from "./labels";
+import { NavCount } from "./NavCount";
 import { PortalSwitcher } from "./PortalSwitcher";
 import { Wordmark } from "./Wordmark";
 import type { ShellProps } from "./types";
 
 const itemClass = (active: boolean): string =>
   cx(
-    "rail-item text-small flex min-h-11 items-center gap-4 rounded-md px-[18px] font-semibold",
+    "rail-item text-small relative flex min-h-11 items-center gap-4 rounded-md px-[18px] font-semibold",
     active ? "text-ink" : "text-ink-2",
   );
 
@@ -129,6 +130,7 @@ export function CustomerRail({
                 >
                   {Molten ? <Molten className="rail-icon" /> : <Icon icon={navIcon(r.icon)} />}
                   <span className="rail-label">{r.label}</span>
+                  <NavCount n={chrome.counts[r.path]} path={r.path} />
                 </TransitionLink>
               </li>
             );

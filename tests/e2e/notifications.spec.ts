@@ -1,5 +1,6 @@
 import { createECDH, randomBytes } from "node:crypto";
-import { expect, newClientContext, test, testApiHeaders } from "./support/test";
+import AxeBuilder from "@axe-core/playwright";
+import { AXE_TAGS, expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { APIRequestContext, Page, Request } from "@playwright/test";
 
 /**
@@ -200,6 +201,199 @@ test("[P3-07] C-87: the Wallet bell at 390 counts unread notifications, says 99+
   await page.goto("/wallet");
   await expect(bell).toHaveAttribute("aria-label", "Notifications");
   await expect(page.getByTestId("wallet-bell-badge")).toHaveCount(0);
+});
+
+test("[P3-07] P3-C close Q1/Q2: the desktop rail shows the unread count, and both counts pass axe", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(90_000);
+  const me = await signInAs("customer", { profile: true });
+  const shopId = await memberShop(page, me.userId);
+  await inbox(page.request, me.userId, shopId, [
+    { type: "request_approved", minutesAgo: 1 },
+    { type: "private_offer", minutesAgo: 2 },
+    { type: "reward_redeemed", minutesAgo: 3 },
+  ]);
+  const scan = async (selector: string): Promise<void> => {
+    const axe = await new AxeBuilder({ page }).include(selector).withTags(AXE_TAGS).analyze();
+    expect(
+      axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
+    ).toEqual([]);
+  };
+
+  // Desktop (Q1): the Wallet bell is phone-only, so the rail's Notifications item carries the count.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/wallet");
+  const rail = page.locator('[data-portal-nav="side"]');
+  const item = rail.getByRole("link", { name: /^Notifications/ });
+  await expect(item).toHaveAccessibleName("Notifications (3 new)");
+  await expect(item.getByTestId("nav-count")).toHaveText("3");
+  await expect(item.getByTestId("nav-count")).toBeVisible();
+  await expect(rail.getByTestId("nav-count")).toHaveCount(1);
+  await scan('[data-portal-nav="side"]');
+  await shoot("rail-count-1440", { fullPage: false });
+
+  // Phone (Q2): the bell's pill has obsidian figures on ember (white was ~2.6:1).
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/wallet");
+  await expect(page.getByTestId("wallet-bell-badge")).toHaveText("3");
+  await scan('[data-testid="wallet-bell"]');
+});
+
+test.describe("[P3-07] P3-C close: the inbox on phones and keyboards", () => {
+  // Q4 below makes the mark-read action fail on purpose: the failed POST and the browser's echo of it.
+  // (One pattern: a second array item would be read as fixture options.)
+  test.use({
+    guardAllow: [
+      /^(?:requestfailed: POST \S+\/notifications\?id=\S+ |console: Failed to load resource: (?:net::ERR_FAILED|.*notifications\?id=))/,
+    ],
+  });
+
+  test("[P3-07] P3-C close D1/D4/Q3/Q4: an announcement opens in the inbox on a phone, focus moves to it, long names wrap, an offline open keeps its dot", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    test.setTimeout(120_000);
+    const me = await signInAs("customer", { profile: true });
+    const shopId = await memberShop(page, me.userId);
+    const longName = `The Old Bakehouse & Garden Kitchen of St Mary's Lane, Little Chalfont ${Date.now() % 1e6}`;
+    const { shopId: longShop } = await seed<{ shopId: string }>(page.request, "shop", {
+      status: "active",
+      name: longName.padEnd(80, "x"),
+      programme: true,
+      memberUserId: me.userId,
+    });
+    await inbox(page.request, me.userId, longShop, [{ type: "shop_closing", minutesAgo: 30 }]);
+    await inbox(page.request, me.userId, shopId, [
+      { type: "announcement", minutesAgo: 1 },
+      { type: "request_approved", minutesAgo: 2 },
+    ]);
+
+    // Q3 at 320: the time goes under the title, so an 80-character shop name keeps the row's width.
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto("/notifications");
+    await expect(rows(page)).toHaveCount(3);
+    const closing = rows(page).filter({ hasText: "has closed" });
+    // Rows rise in on load (a transform), so read the boxes until they settle.
+    const layout = async (): Promise<{ below: boolean; width: number }> => {
+      const title = await closing.getByTestId("inbox-row-title").boundingBox();
+      const time = await closing.getByTestId("inbox-row-time").boundingBox();
+      if (!title || !time) return { below: false, width: 0 };
+      return { below: time.y >= title.y + title.height - 1, width: Math.round(title.width) };
+    };
+    // The row's whole text column (~176px at 320), was ~100 beside the time.
+    await expect.poll(layout).toMatchObject({ below: true });
+    expect((await layout()).width).toBeGreaterThan(150);
+    await shoot("inbox-long-name-320");
+
+    // D1 on a phone: a shop's announcement opens here, whole, with its Open button; other rows still go to their page.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const announcement = rows(page).filter({ hasText: "Live music on Friday" });
+    await expect(rows(page).filter({ hasText: "Points added" })).toHaveAttribute(
+      "href",
+      `/shops/${shopId}`,
+    );
+    await expect(dots(page)).toHaveCount(3);
+    await announcement.click();
+    await expect(page).toHaveURL(/\/notifications\?id=[0-9a-f-]{36}$/);
+    const detail = page.getByTestId("inbox-detail");
+    await expect(detail.getByTestId("inbox-detail-title")).toHaveText("Live music on Friday");
+    await expect(detail).toContainText("Join us from 7pm for live jazz and half-price cakes.");
+    await expect(detail.getByTestId("inbox-detail-open")).toBeVisible();
+    // D4: focus is on the opened notification's title.
+    await expect(detail.getByTestId("inbox-detail-title")).toBeFocused();
+    await expect(dots(page)).toHaveCount(2, { timeout: SERVER_MS });
+    await shoot("inbox-announcement-390");
+
+    // D4 on desktop: opening a row from the list moves focus to the panel's title.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await rows(page).filter({ hasText: "has closed" }).click();
+    await expect(detail.getByTestId("inbox-detail-title")).toHaveText(/has closed$/);
+    await expect(detail.getByTestId("inbox-detail-title")).toBeFocused();
+    await expect(dots(page)).toHaveCount(1, { timeout: SERVER_MS });
+
+    // Q4: a read that isn't saved (the connection drops as the row opens) gives the dot back, as a reload would show.
+    // Only the mark-read action fails: going offline outright makes Next fall back to a full page load.
+    await page.route("**/notifications?*", (route) =>
+      route.request().method() === "POST" ? route.abort("failed") : route.continue(),
+    );
+    const points = rows(page).filter({ hasText: "Points added" });
+    await points.click();
+    await expect(detail.getByTestId("inbox-detail-title")).toHaveText("Points added");
+    await expect(points.getByTestId("inbox-unread-dot")).toHaveCount(1);
+    await expect(dots(page)).toHaveCount(1);
+    await page.unroute("**/notifications?*");
+  });
+});
+
+test("[P3-07] P3-C close D3: notification settings stack on a phone and sit in two columns from 1024px, in one order", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  const me = await signInAs("customer", { profile: true });
+  await memberShop(page, me.userId);
+  const ids = [
+    "push-device",
+    "notification-in-app",
+    "notification-categories",
+    "notification-shops",
+  ];
+  const boxes = async () => {
+    const out = [];
+    for (const id of ids) {
+      const box = await page.getByTestId(id).boundingBox();
+      out.push(box ?? { x: -1, y: -1, width: 0, height: 0 });
+    }
+    return out;
+  };
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/notifications/settings");
+  await expect(page.getByTestId("notification-shops")).toContainText("Brew & Bloom Café");
+  // Phone: one column, device settings first (the same order a keyboard and a screen reader take).
+  await expect
+    .poll(async () => {
+      const [push, inApp, kinds, shops] = await boxes();
+      return Boolean(
+        push &&
+        inApp &&
+        kinds &&
+        shops &&
+        push.y < inApp.y &&
+        inApp.y < kinds.y &&
+        kinds.y < shops.y &&
+        push.x === kinds.x,
+      );
+    })
+    .toBe(true);
+  await shoot("notification-settings-390");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await shoot("notification-settings-320");
+
+  // Desktop: "On this device" + "In the app" on the left, "Kinds of offers" + "Your shops" on the right.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect
+    .poll(async () => {
+      const [push, inApp, kinds, shops] = await boxes();
+      return Boolean(
+        push &&
+        inApp &&
+        kinds &&
+        shops &&
+        push.x + push.width <= kinds.x &&
+        Math.abs(push.y - kinds.y) < 2 &&
+        inApp.y > push.y &&
+        inApp.x === push.x &&
+        shops.y > kinds.y &&
+        shops.x === kinds.x,
+      );
+    })
+    .toBe(true);
+  await shoot("notification-settings-1440", { fullPage: false });
 });
 
 test("[P3-07] C-206: the shop's reply shows in the inbox as text and opens that feedback, in view, on the shop page", async ({

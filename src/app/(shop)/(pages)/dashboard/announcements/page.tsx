@@ -62,7 +62,7 @@ export default async function ShopAnnouncementsPage(): Promise<React.JSX.Element
         </div>
       ) : null}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
         {canSend ? (
           <Card className="flex min-w-0 flex-col gap-4 p-4 lg:p-5">
             <div className="flex items-start gap-3">
@@ -157,6 +157,7 @@ function HistoryRow({
         <p className="text-small text-ink-2">
           {historyLine(row, now)}
           {row.offerId ? " · links to an offer" : ""}
+          {row.adultsOnly ? " · 18+ only" : ""}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">

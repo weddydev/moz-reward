@@ -120,7 +120,7 @@ export async function announcementContentById(
     scope,
     (q) =>
       q.execute<{ id: string; adults_only: boolean; offer_live: boolean }>(sql`
-        SELECT a.id, coalesce(o.age_restricted, false) AS adults_only,
+        SELECT a.id, (a.adults_only OR coalesce(o.age_restricted, false)) AS adults_only,
                coalesce(o.status = 'live' AND o.removed_at IS NULL AND o.ended_at IS NULL
                         AND o.starts_at <= ${at}::timestamptz AND o.ends_at > ${at}::timestamptz, false)
                  AS offer_live

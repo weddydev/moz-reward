@@ -26,6 +26,14 @@ export type InboxItem = {
   unread: boolean;
 };
 
+/**
+ * Whether a row opens in the inbox's own detail on a phone instead of going to its page (P3-C close D1): a shop's
+ * announcement (up to 300 characters, clamped to 2 lines in the list; the detail shows it whole with its Open button),
+ * and a row with nowhere else to go. Desktop always opens rows in the panel.
+ */
+export const opensInInbox = (item: Pick<InboxItem, "type" | "path">): boolean =>
+  item.type === "announcement" || item.path === INBOX_PATH;
+
 export type UnreadCounts = Record<InboxFilter, number>;
 
 /** Rows per page, and the most any query may ask for (MUST 14). */

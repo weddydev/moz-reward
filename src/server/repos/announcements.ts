@@ -23,6 +23,7 @@ export type AnnouncementRow = {
   title: string;
   body: string;
   offerId: string | null;
+  adultsOnly: boolean;
   sendAt: Date;
   status: AnnouncementStatus;
   recipientCount: number;
@@ -38,6 +39,7 @@ const ROW = {
   title: announcements.title,
   body: announcements.body,
   offerId: announcements.offerId,
+  adultsOnly: announcements.adultsOnly,
   sendAt: announcements.sendAt,
   status: announcements.status,
   recipientCount: announcements.recipientCount,
@@ -119,7 +121,14 @@ export async function deleteAnnouncementNotice(
 export async function insertAnnouncement(
   scope: ShopScope,
   tx: Transaction,
-  row: { id: string; title: string; body: string; offerId: string | null; sendAt: Date },
+  row: {
+    id: string;
+    title: string;
+    body: string;
+    offerId: string | null;
+    adultsOnly: boolean;
+    sendAt: Date;
+  },
 ): Promise<void> {
   await withScope(
     scope,

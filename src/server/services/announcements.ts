@@ -18,7 +18,6 @@ import { AppError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { notifyMarketing } from "@/server/notifications/marketing";
 import { notify } from "@/server/notifications/notify";
-import { transaction } from "@/server/repos/_base";
 import {
   type AnnouncementRow,
   announcementOfShop,
@@ -39,6 +38,13 @@ import {
 import { listOffers, readOffer } from "@/server/repos/offers";
 import { planOwnerIds, shopPlanGate } from "@/server/repos/plan-states";
 import { audit } from "./audit";
+import {
+  NOTICE_PAGE,
+  type NoticeSweepRun,
+  pageProgress,
+  sendInPages,
+  sweepNotices,
+} from "./notice-sweep";
 import { assertPlanAllows, effectiveStatusOf } from "./plan-guard";
 
 /**
@@ -60,6 +66,8 @@ export type ScheduleInput = {
   title: string;
   body: string;
   offerId: string | null;
+  /** Only members who confirmed they're 18+ (P3-C close S2); a linked 18+ offer turns it on whatever this says. */
+  adultsOnly: boolean;
   when: SendWhen;
   ip: string;
 };
@@ -73,10 +81,14 @@ function sendTimeOf(when: SendWhen, now: Date): Date {
   return checked.at;
 }
 
+/** A notice slot: taken, or refused with when the next one frees (null: none frees by time). */
+export type NoticeSlot = { ok: true } | { ok: false; freesAt: Date | null };
+
 /**
- * Takes one slot of the shop's notice cap at `at` for this notice, or refuses (CONFLICT, saying when one frees). The
- * caller's transaction holds the shop's notice lock until it commits. Used by announcements now, and by an offer's
- * notification (P3-04 `notify`) and a happy-hour start notice (P3-09) through the same ledger.
+ * Takes one slot of the shop's notice cap at `at` for this notice, or says when one frees (P3-C close M3: the caller
+ * decides, an announcement refuses, an offer publishes "not notified"). The caller's transaction holds the shop's
+ * notice lock until it commits. Used by announcements, an offer's notification (P3-04 `notify`) and a happy-hour start
+ * notice (P3-09) through the same ledger.
  */
 export async function takeNoticeSlot(
   scope: ShopScope | SystemScope,
@@ -87,19 +99,18 @@ export async function takeNoticeSlot(
     refId: string;
     at: Date;
   },
-): Promise<void> {
+): Promise<NoticeSlot> {
   await lockShopNotices(scope, tx, notice.shopId);
   const times = await shopNoticeTimes(scope, notice.shopId, { from: notice.at, to: notice.at }, tx);
-  if (!noticeFits(times, notice.at)) {
-    const message = M.capReached(noticeQuota(times, notice.at).freesAt);
-    throw new AppError("CONFLICT", message, { when: [message] });
-  }
+  if (!noticeFits(times, notice.at))
+    return { ok: false, freesAt: noticeQuota(times, notice.at).freesAt };
   await insertShopNotice(scope, tx, {
     shopId: notice.shopId,
     kind: notice.kind,
     refId: notice.refId,
     countsAt: notice.at,
   });
+  return { ok: true };
 }
 
 /** Compose and schedule (or send now). One transaction: plan wall, owner, link, cap, row, slot, audit. */
@@ -112,11 +123,13 @@ export async function scheduleAnnouncement(
   ownerOnly(scope);
   await assertPlanAllows(scope, tx, "announcement", now);
   const sendAt = sendTimeOf(input.when, now);
+  let adultsOnly = input.adultsOnly;
   if (input.offerId !== null) {
     // Another shop's offer reads as none (RLS + inShop); a draft, scheduled, ended or removed offer isn't live.
     const offer = await readOffer(scope, input.offerId, tx);
     if (!offer || offerPhase(offer, now) !== "running")
       throw new AppError("VALIDATION", M.offerGone, { offerId: [M.offerGone] });
+    adultsOnly ||= offer.ageRestricted;
   }
   const id = newId();
   // The row goes in before its slot only because the ledger's guard reads it; a refused slot rolls both back.
@@ -125,14 +138,19 @@ export async function scheduleAnnouncement(
     title: input.title,
     body: input.body,
     offerId: input.offerId,
+    adultsOnly,
     sendAt,
   });
-  await takeNoticeSlot(scope, tx, {
+  const slot = await takeNoticeSlot(scope, tx, {
     shopId: scope.shopId,
     kind: "announcement",
     refId: id,
     at: sendAt,
   });
+  if (!slot.ok) {
+    const message = M.capReached(slot.freesAt);
+    throw new AppError("CONFLICT", message, { when: [message] });
+  }
   await audit(tx, {
     actor: scope,
     action: "announcement.scheduled",
@@ -142,6 +160,7 @@ export async function scheduleAnnouncement(
       sendAt: sendAt.toISOString(),
       now: input.when.kind === "now",
       offerId: input.offerId,
+      adultsOnly,
     },
     ip: input.ip,
   });
@@ -186,7 +205,7 @@ export type AnnouncementsView = {
   /** "1 of 2 left; next frees 9 Dec, 14:05". */
   quotaLabel: string;
   /** The shop's offers running now (newest first): what a new announcement may link to. */
-  offers: { id: string; title: string }[];
+  offers: { id: string; title: string; ageRestricted: boolean }[];
 };
 
 /** Offers the page reads to find the running ones (the Offers page's own limit). */
@@ -209,14 +228,11 @@ export async function loadAnnouncements(
     quotaLabel: quotaLabel(quota),
     offers: offers
       .filter((o) => offerPhase(o, now) === "running")
-      .map((o) => ({ id: o.id, title: o.title })),
+      .map((o) => ({ id: o.id, title: o.title, ageRestricted: o.ageRestricted })),
   };
 }
 
 // ── the send job ────────────────────────────────────────────────────────────────────────────────────────────
-
-/** Members per transaction (one notice call, one realtime hint, one push job). */
-const PAGE = 100;
 
 export type SendResult = { status: AnnouncementStatus | "missing"; recipients: number };
 
@@ -232,55 +248,45 @@ export async function sendAnnouncement(
   announcementId: string,
   now: Date = new Date(),
 ): Promise<SendResult> {
-  let recipients = 0;
-  for (;;) {
-    const step = await transaction(scope, async (tx) => {
-      const a = await lockAnnouncementForSend(scope, tx, announcementId);
-      if (!a) return { done: true, status: "missing" as const };
-      if ((a.status !== "scheduled" && a.status !== "sending") || a.sendAt > now)
-        return { done: true, status: a.status };
-      if (a.status === "scheduled" && !(await announceAllowed(scope, tx, a.shopId, now))) {
-        await notSent(scope, tx, a);
-        return { done: true, status: "not_sent" as const };
-      }
-      const link = a.offerId ? await readLinkedOffer(scope, tx, a.offerId, a.shopId, now) : null;
-      const adultsOnly = link?.adultsOnly ?? false;
-      const page = await announcementRecipientsPage(scope, tx, {
-        shopId: a.shopId,
-        after: a.sendCursor,
-        adultsOnly,
-        limit: PAGE,
-      });
-      const sent = await notifyMarketing(
-        scope,
-        tx,
-        page.map((p) => p.userId),
-        {
-          type: "announcement",
-          shopId: a.shopId,
-          payload: {
-            shopId: a.shopId,
-            announcementId: a.id,
-            ...(a.offerId && link?.live ? { offerId: a.offerId } : {}),
-            title: a.title,
-            body: a.body,
-          },
-          adultsOnly,
-        },
-        now,
-      );
-      const finished = page.length < PAGE;
-      await updateAnnouncementSend(scope, tx, a.id, {
-        status: finished ? "sent" : "sending",
-        sendCursor: page.at(-1)?.membershipId ?? a.sendCursor,
-        addRecipients: sent,
-        ...(finished ? { sentAt: now } : {}),
-      });
-      return { done: finished, status: finished ? ("sent" as const) : ("sending" as const), sent };
+  return sendInPages(scope, async (tx) => {
+    const a = await lockAnnouncementForSend(scope, tx, announcementId);
+    if (!a) return { done: true, status: "missing" as const };
+    if ((a.status !== "scheduled" && a.status !== "sending") || a.sendAt > now)
+      return { done: true, status: a.status };
+    if (a.status === "scheduled" && !(await announceAllowed(scope, tx, a.shopId, now))) {
+      await notSent(scope, tx, a);
+      return { done: true, status: "not_sent" as const };
+    }
+    const link = a.offerId ? await readLinkedOffer(scope, tx, a.offerId, a.shopId, now) : null;
+    const adultsOnly = a.adultsOnly || (link?.adultsOnly ?? false);
+    const page = await announcementRecipientsPage(scope, tx, {
+      shopId: a.shopId,
+      after: a.sendCursor,
+      adultsOnly,
+      limit: NOTICE_PAGE,
     });
-    recipients += "sent" in step ? step.sent : 0;
-    if (step.done) return { status: step.status, recipients };
-  }
+    const sent = await notifyMarketing(
+      scope,
+      tx,
+      page.map((p) => p.userId),
+      {
+        type: "announcement",
+        shopId: a.shopId,
+        payload: {
+          shopId: a.shopId,
+          announcementId: a.id,
+          ...(a.offerId && link?.live ? { offerId: a.offerId } : {}),
+          title: a.title,
+          body: a.body,
+        },
+        adultsOnly,
+      },
+      now,
+    );
+    const progress = pageProgress(page, a.sendCursor, sent, now);
+    await updateAnnouncementSend(scope, tx, a.id, progress.write);
+    return progress.step;
+  });
 }
 
 async function announceAllowed(
@@ -331,13 +337,7 @@ const SWEEP_BATCH = 20;
 export async function sendDueAnnouncements(
   scope: SystemScope,
   now: Date = new Date(),
-): Promise<{ sent: number; notSent: number; recipients: number }> {
-  const run = { sent: 0, notSent: 0, recipients: 0 };
-  for (const id of await dueAnnouncementIds(scope, now, SWEEP_BATCH)) {
-    const r = await sendAnnouncement(scope, id, now);
-    if (r.status === "sent") run.sent += 1;
-    if (r.status === "not_sent") run.notSent += 1;
-    run.recipients += r.recipients;
-  }
-  return run;
+): Promise<NoticeSweepRun> {
+  const ids = await dueAnnouncementIds(scope, now, SWEEP_BATCH);
+  return sweepNotices("announcement", ids, (id) => sendAnnouncement(scope, id, now));
 }

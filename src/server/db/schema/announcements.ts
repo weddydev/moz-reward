@@ -8,7 +8,16 @@
  * Every writer takes the shop's notice lock first (`lockShopNotices`).
  */
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import {
   ANNOUNCEMENT_LIMITS as L,
   ANNOUNCEMENT_STATUSES,
@@ -34,6 +43,11 @@ export const announcements = pgTable(
     body: text().notNull(),
     /** One of this shop's live offers when composed; sent without the link if it has ended by the send. */
     offerId: uuid().references(() => offers.id, { onDelete: "set null" }),
+    /**
+     * Only members who confirmed they're 18 or over get it (P3-C close S2, COMPLIANCE §7): the owner's choice, and
+     * always on when the linked offer is 18+. Fixed once written.
+     */
+    adultsOnly: boolean().notNull().default(false),
     /** When it goes out (UTC; picked in UK time, or the moment of "Send now"). */
     sendAt: tz().notNull(),
     status: text({ enum: ANNOUNCEMENT_STATUSES }).notNull().default("scheduled"),

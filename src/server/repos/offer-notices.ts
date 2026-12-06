@@ -67,29 +67,30 @@ export async function readOfferNotice(
 }
 
 /**
- * Removes a scheduled notice and frees its slot (the start moved, or the offer ended before it went). The slot goes
- * first, while the notice is still scheduled (RLS reads it). False: nothing scheduled to remove.
+ * Removes a scheduled notice and frees its slot (the start moved, or the offer ended before it went). False: nothing
+ * scheduled to remove. One statement (P3-C close M1): the notice's delete waits on a send job's row lock and, once
+ * that job has moved it to sending, matches nothing, so the slot stays with it; the slot's delete runs only for a
+ * notice that went (its RLS check reads the statement's snapshot, where the notice is still scheduled).
  */
 export async function deleteScheduledOfferNotice(
   scope: ShopScope,
   tx: Transaction,
   offerId: string,
 ): Promise<boolean> {
-  await withScope(
-    scope,
-    (q) =>
-      q
-        .delete(shopNotices)
-        .where(and(eq(shopNotices.kind, "offer"), eq(shopNotices.refId, offerId))),
-    tx,
-  );
   const gone = await withScope(
     scope,
     (q) =>
-      q
-        .delete(offerNotices)
-        .where(and(eq(offerNotices.offerId, offerId), eq(offerNotices.status, "scheduled")))
-        .returning({ offerId: offerNotices.offerId }),
+      q.execute<{ offer_id: string }>(sql`
+        WITH gone AS (
+          DELETE FROM offer_notices
+           WHERE offer_id = ${offerId}::uuid AND status = 'scheduled'
+          RETURNING offer_id, shop_id
+        ), slot AS (
+          DELETE FROM shop_notices n USING gone g
+           WHERE n.kind = 'offer' AND n.ref_id = g.offer_id AND n.shop_id = g.shop_id
+          RETURNING n.ref_id
+        )
+        SELECT offer_id FROM gone`),
     tx,
   );
   return gone.length === 1;

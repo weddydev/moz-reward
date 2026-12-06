@@ -12,6 +12,7 @@ import {
 } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
+  announcements,
   auditLogs,
   notifications,
   offerNotices,
@@ -22,6 +23,8 @@ import {
 } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
 import { transaction, withScope } from "@/server/repos/_base";
+import { insertAnnouncement } from "@/server/repos/announcements";
+import { insertOfferNotice } from "@/server/repos/offer-notices";
 import { scheduleAnnouncement } from "@/server/services/announcements";
 import { setNotificationCategory } from "@/server/services/notification-preferences";
 import {
@@ -183,11 +186,36 @@ const announce = (scope: ShopScope, now: Date = T) =>
   transaction(scope, (tx) =>
     scheduleAnnouncement(
       scope,
-      { title: "News", body: "Open late.", offerId: null, when: { kind: "now" }, ip: IP },
+      {
+        title: "News",
+        body: "Open late.",
+        offerId: null,
+        adultsOnly: false,
+        when: { kind: "now" },
+        ip: IP,
+      },
       tx,
       now,
     ),
   );
+
+/**
+ * An announcement whose send time `at` has passed, with its slot (owner connection: one transaction for the deferred
+ * checks; left scheduled, as the cap counts slots and the ledger only takes a scheduled one).
+ */
+async function sentAnnouncement(shopId: string, at: Date): Promise<void> {
+  const id = newId();
+  await db().transaction(async (tx) => {
+    await tx.insert(announcements).values({
+      id,
+      shopId,
+      title: "News",
+      body: "Open late.",
+      sendAt: at,
+    });
+    await tx.insert(shopNotices).values({ shopId, kind: "announcement", refId: id, countsAt: at });
+  });
+}
 
 async function errorOf(
   run: () => Promise<unknown>,
@@ -342,8 +370,9 @@ describe("[P3-08] the cap counts offer notifications (2 per shop per rolling 7 d
   it("cap full: the offer still publishes, 'published, not notified', nobody is told", async () => {
     const t = await team();
     await member(t.shopId);
-    await announce(t.owner, new Date(T.getTime() - 2 * DAY));
-    await announce(t.owner, new Date(T.getTime() - DAY));
+    // Two announcements already due this week: fixture rows (the app can't write a past send time, migration 0104).
+    await sentAnnouncement(t.shopId, new Date(T.getTime() - 2 * DAY));
+    await sentAnnouncement(t.shopId, new Date(T.getTime() - DAY));
     const r = await publish(t.owner);
     expect(r.status).toBe("live");
     expect(r.notice).toEqual({
@@ -491,6 +520,44 @@ describe("[P3-08] a later start: the notice goes at the start (minute sweep)", (
     expect(await slotsOf(t.shopId)).toEqual([]);
   });
 
+  it("[P3-08] P3-C close M1: End early while the worker is sending its notice: the end succeeds, the notice and its slot stay", async () => {
+    const t = await team();
+    const start = new Date(T.getTime() + DAY);
+    const r = await publish(t.owner, { startsAt: start, endsAt: addLondonDays(start, 7) });
+    let release!: () => void;
+    const released = new Promise<void>((res) => (release = res));
+    let locked!: () => void;
+    const isLocked = new Promise<void>((res) => (locked = res));
+    // The send job's step: lock the notice, move it to sending, commit.
+    const worker = db().transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT 1 FROM offer_notices WHERE offer_id = ${r.offerId}::uuid FOR UPDATE`,
+      );
+      locked();
+      await released;
+      await tx.execute(
+        sql`UPDATE offer_notices SET status = 'sending' WHERE offer_id = ${r.offerId}::uuid`,
+      );
+    });
+    await isLocked;
+    const end = transaction(t.owner, (tx) =>
+      endOfferEarly(t.owner, { offerId: r.offerId, ip: IP }, tx, T),
+    );
+    // Wait until End early is blocked on the worker's row lock, then let the worker commit.
+    for (let i = 0; i < 100; i++) {
+      const [w] = await db().execute<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`);
+      if ((w?.n ?? 0) > 0) break;
+      await new Promise((res) => setTimeout(res, 20));
+    }
+    release();
+    await worker;
+    await expect(end).resolves.toBeDefined();
+    expect(await noticeOf(r.offerId)).toMatchObject({ status: "sending" });
+    expect(await slotsOf(t.shopId)).toHaveLength(1);
+  });
+
   it("removed (admin) or ended by its start: not sent, slot freed, on record", async () => {
     const t = await team();
     await member(t.shopId);
@@ -618,5 +685,38 @@ describe("[P3-08] database walls on offer notices (migration 0102)", () => {
     const other = await team();
     const seen = await withScope(other.owner, (q) => q.select().from(offerNotices));
     expect(seen.filter((n) => n.shopId === t.shopId)).toEqual([]);
+  });
+});
+
+describe("[P3-08] P3-C close S1: a new notice's send time is never in the past (migration 0104)", () => {
+  it("[P3-08] an announcement or an offer notice inserted with a past send_at is refused at the database", async () => {
+    const t = await team();
+    const past = new Date(Date.now() - 10 * MIN);
+    const announcement = await errorOf(() =>
+      transaction(t.owner, (tx) =>
+        insertAnnouncement(t.owner, tx, {
+          id: newId(),
+          title: "Tonight",
+          body: "2-for-1 all evening.",
+          offerId: null,
+          adultsOnly: false,
+          sendAt: past,
+        }),
+      ),
+    );
+    expect(announcement.code).toBe("23514");
+    expect(announcement.message).toMatch(/never in the past/);
+    const r = await publish(t.owner);
+    await db().delete(offerNotices).where(eq(offerNotices.offerId, r.offerId));
+    await db()
+      .delete(shopNotices)
+      .where(and(eq(shopNotices.kind, "offer"), eq(shopNotices.refId, r.offerId)));
+    const notice = await errorOf(() =>
+      transaction(t.owner, (tx) =>
+        insertOfferNotice(t.owner, tx, { offerId: r.offerId, sendAt: past }),
+      ),
+    );
+    expect(notice.code).toBe("23514");
+    expect(notice.message).toMatch(/never in the past/);
   });
 });

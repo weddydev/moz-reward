@@ -74,7 +74,7 @@ export type SettingsShop = {
 
 /**
  * The notification settings (P3-07; PRODUCT §9, COMPLIANCE §3): the kinds of offers (global categories), each shop's
- * "offers and news" consent and mute, and sounds. Category and opt-in changes are consent changes, recorded with the
+ * "offers and news" consent and mute. Sounds are `InAppSettings`, beside this device's push (P3-C close D3). Category and opt-in changes are consent changes, recorded with the
  * wording each switch shows (`recordConsentChange`, MUST 15); every sender checks them at send time.
  */
 export function NotificationSettings({
@@ -84,7 +84,6 @@ export function NotificationSettings({
   categories: Record<MarketingCategory, boolean>;
   shops: readonly SettingsShop[];
 }): React.JSX.Element {
-  const sound = useSoundPreference();
   return (
     <>
       <Card className="flex flex-col gap-4 p-5" data-testid="notification-categories">
@@ -150,15 +149,22 @@ export function NotificationSettings({
           </ul>
         )}
       </Card>
-      <Card className="flex flex-col gap-4 p-5">
-        <h2 className="text-h3">In the app</h2>
-        <Switch
-          label="Sounds"
-          description="Soft chimes when gold arrives. Notifications on your phone use its own sound."
-          checked={sound.on}
-          onCheckedChange={sound.setOn}
-        />
-      </Card>
     </>
+  );
+}
+
+/** "In the app": sounds (this device's own setting), shown with the push card (P3-C close D3). */
+export function InAppSettings(): React.JSX.Element {
+  const sound = useSoundPreference();
+  return (
+    <Card className="flex flex-col gap-4 p-5" data-testid="notification-in-app">
+      <h2 className="text-h3">In the app</h2>
+      <Switch
+        label="Sounds"
+        description="Soft chimes when gold arrives. Notifications on your phone use its own sound."
+        checked={sound.on}
+        onCheckedChange={sound.setOn}
+      />
+    </Card>
   );
 }
