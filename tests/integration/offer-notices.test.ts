@@ -491,6 +491,44 @@ describe("[P3-08] a later start: the notice goes at the start (minute sweep)", (
     expect(await slotsOf(t.shopId)).toEqual([]);
   });
 
+  it("[P3-08] P3-C close M1: End early while the worker is sending its notice: the end succeeds, the notice and its slot stay", async () => {
+    const t = await team();
+    const start = new Date(T.getTime() + DAY);
+    const r = await publish(t.owner, { startsAt: start, endsAt: addLondonDays(start, 7) });
+    let release!: () => void;
+    const released = new Promise<void>((res) => (release = res));
+    let locked!: () => void;
+    const isLocked = new Promise<void>((res) => (locked = res));
+    // The send job's step: lock the notice, move it to sending, commit.
+    const worker = db().transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT 1 FROM offer_notices WHERE offer_id = ${r.offerId}::uuid FOR UPDATE`,
+      );
+      locked();
+      await released;
+      await tx.execute(
+        sql`UPDATE offer_notices SET status = 'sending' WHERE offer_id = ${r.offerId}::uuid`,
+      );
+    });
+    await isLocked;
+    const end = transaction(t.owner, (tx) =>
+      endOfferEarly(t.owner, { offerId: r.offerId, ip: IP }, tx, T),
+    );
+    // Wait until End early is blocked on the worker's row lock, then let the worker commit.
+    for (let i = 0; i < 100; i++) {
+      const [w] = await db().execute<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`);
+      if ((w?.n ?? 0) > 0) break;
+      await new Promise((res) => setTimeout(res, 20));
+    }
+    release();
+    await worker;
+    await expect(end).resolves.toBeDefined();
+    expect(await noticeOf(r.offerId)).toMatchObject({ status: "sending" });
+    expect(await slotsOf(t.shopId)).toHaveLength(1);
+  });
+
   it("removed (admin) or ended by its start: not sent, slot freed, on record", async () => {
     const t = await team();
     await member(t.shopId);
