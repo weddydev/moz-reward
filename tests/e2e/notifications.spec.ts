@@ -329,6 +329,73 @@ test.describe("[P3-07] P3-C close: the inbox on phones and keyboards", () => {
   });
 });
 
+test("[P3-07] P3-C close D3: notification settings stack on a phone and sit in two columns from 1024px, in one order", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  const me = await signInAs("customer", { profile: true });
+  await memberShop(page, me.userId);
+  const ids = [
+    "push-device",
+    "notification-in-app",
+    "notification-categories",
+    "notification-shops",
+  ];
+  const boxes = async () => {
+    const out = [];
+    for (const id of ids) {
+      const box = await page.getByTestId(id).boundingBox();
+      out.push(box ?? { x: -1, y: -1, width: 0, height: 0 });
+    }
+    return out;
+  };
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/notifications/settings");
+  await expect(page.getByTestId("notification-shops")).toContainText("Brew & Bloom Café");
+  // Phone: one column, device settings first (the same order a keyboard and a screen reader take).
+  await expect
+    .poll(async () => {
+      const [push, inApp, kinds, shops] = await boxes();
+      return Boolean(
+        push &&
+        inApp &&
+        kinds &&
+        shops &&
+        push.y < inApp.y &&
+        inApp.y < kinds.y &&
+        kinds.y < shops.y &&
+        push.x === kinds.x,
+      );
+    })
+    .toBe(true);
+  await shoot("notification-settings-390");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await shoot("notification-settings-320");
+
+  // Desktop: "On this device" + "In the app" on the left, "Kinds of offers" + "Your shops" on the right.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect
+    .poll(async () => {
+      const [push, inApp, kinds, shops] = await boxes();
+      return Boolean(
+        push &&
+        inApp &&
+        kinds &&
+        shops &&
+        push.x + push.width <= kinds.x &&
+        Math.abs(push.y - kinds.y) < 2 &&
+        inApp.y > push.y &&
+        inApp.x === push.x &&
+        shops.y > kinds.y &&
+        shops.x === kinds.x,
+      );
+    })
+    .toBe(true);
+  await shoot("notification-settings-1440", { fullPage: false });
+});
+
 test("[P3-07] C-206: the shop's reply shows in the inbox as text and opens that feedback, in view, on the shop page", async ({
   page,
   browser,
