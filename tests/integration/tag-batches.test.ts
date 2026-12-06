@@ -6,7 +6,14 @@ import { isTagPublicId, newTagPublicId, tagUrl } from "@/lib/nfc-tag";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { type AdminScope, mintAdminScope, mintShopScope, publicScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { adminTasks, auditLogs, nfcTagBatches, nfcTags, outbox } from "@/server/db/schema";
+import {
+  adminMembers,
+  adminTasks,
+  auditLogs,
+  nfcTagBatches,
+  nfcTags,
+  outbox,
+} from "@/server/db/schema";
 import { env } from "@/server/env";
 import { isAppError } from "@/server/errors";
 import { privateStorage, tagSheetKey } from "@/server/integrations/storage";
@@ -24,6 +31,8 @@ import {
   downloadTagSheet,
   markTagBatch,
   readQrNfcPage,
+  readTagBatchStatuses,
+  regenerateTagBatch,
   sendReplacement,
 } from "@/server/services/tag-batches";
 import { makeAdmin, makeShop, makeStaff, makeUser } from "@/server/testing/factories";
@@ -518,6 +527,249 @@ describe("[P2-14] batches: the job, the sheet and marking", () => {
           .where(eq(nfcTagBatches.id, batchId)),
       ),
     ).toBe("42501");
+  });
+});
+
+// ---------------------------------------------------------------- P2-16 K: Regenerate and the status read
+
+const { regenerateTagBatchAction, tagBatchStatusAction } =
+  await import("@/features/admin/qr-nfc/actions");
+
+/** A batch "generating" since `minutes` ago, made by `producer` (written as the owner: no job, no audit). */
+async function generatingSince(producer: string, minutes: number): Promise<string> {
+  const shop = await makeShop();
+  const at = new Date(Date.now() - minutes * 60_000);
+  const [row] = await db()
+    .insert(nfcTagBatches)
+    .values({
+      shopIds: [shop.id],
+      tagsPerShop: 2,
+      createdBy: producer,
+      createdAt: at,
+      updatedAt: at,
+    })
+    .returning({ id: nfcTagBatches.id });
+  if (!row) throw new Error("generatingSince: no row");
+  return row.id;
+}
+
+/** The batch's `pdf:tag-batch` jobs, with the scope each was written under. */
+const jobsFor = (batchId: string) =>
+  db()
+    .select({ kind: outbox.scopeKind, userId: outbox.scopeUserId, role: outbox.scopeRole })
+    .from(outbox)
+    .where(
+      and(
+        eq(outbox.queue, "pdf"),
+        eq(outbox.jobName, "tag-batch"),
+        sql`${outbox.payload}::text LIKE ${`%${batchId}%`}`,
+      ),
+    );
+
+const producerOf = async (batchId: string) =>
+  (
+    await db()
+      .select({ createdBy: nfcTagBatches.createdBy, status: nfcTagBatches.status })
+      .from(nfcTagBatches)
+      .where(eq(nfcTagBatches.id, batchId))
+  )[0];
+
+const principalOf = (scope: AdminScope) =>
+  loadPrincipal({ userId: scope.userId, mfaVerified: true, sessionCreatedAt: new Date() });
+
+describe("[P2-16] Regenerate a stuck batch (P2-C close code review L1)", () => {
+  it("[P2-16] a batch stuck ≥ 10 min: the clicking admin becomes its producer, one job under their scope, audited with old and new producer; the job then makes it", async () => {
+    const creator = await admin("support");
+    const owner = await admin("owner");
+    const batchId = await generatingSince(creator.userId, 11);
+    // The creator lost the role, so their job was skipped (P2-16 step A): the batch is stuck.
+    await db()
+      .update(adminMembers)
+      .set({ active: false })
+      .where(eq(adminMembers.userId, creator.userId));
+
+    expect(await regenerateTagBatch(owner, { batchId }, IP)).toEqual({ queued: true });
+    expect(await producerOf(batchId)).toEqual({ createdBy: owner.userId, status: "generating" });
+    expect(await jobsFor(batchId)).toEqual([
+      { kind: "admin", userId: owner.userId, role: "owner" },
+    ]);
+    expect(await auditsFor(batchId)).toEqual([
+      {
+        action: "nfc_tag_batch.regenerated",
+        actorId: owner.userId,
+        meta: { oldProducer: creator.userId, newProducer: owner.userId },
+      },
+    ]);
+
+    expect(await renderTagBatchJob({ batchId }, owner)).toMatchObject({ written: 2, tags: 2 });
+    expect((await producerOf(batchId))?.status).toBe("ready");
+  });
+
+  it("[P2-16] a double click (twice in a row, or both at once) queues one job and writes one audit row", async () => {
+    const creator = await admin("support");
+    const support = await admin("support");
+    const inRow = await generatingSince(creator.userId, 30);
+    expect(await regenerateTagBatch(support, { batchId: inRow }, IP)).toEqual({ queued: true });
+    expect(await regenerateTagBatch(support, { batchId: inRow }, IP)).toEqual({ queued: false });
+    expect(await jobsFor(inRow)).toHaveLength(1);
+
+    const atOnce = await generatingSince(creator.userId, 30);
+    const results = await Promise.all([
+      regenerateTagBatch(support, { batchId: atOnce }, IP),
+      regenerateTagBatch(support, { batchId: atOnce }, IP),
+    ]);
+    expect(results.map((r) => r.queued).sort()).toEqual([false, true]);
+    expect(await jobsFor(atOnce)).toHaveLength(1);
+    expect(
+      (await auditsFor(atOnce)).filter((r) => r.action === "nfc_tag_batch.regenerated"),
+    ).toHaveLength(1);
+  });
+
+  it("[P2-16] refuses a batch generating < 10 min (also the admin's own fresh one), a ready batch and an unknown one, writing nothing", async () => {
+    const support = await admin("support");
+    const owner = await admin("owner");
+    const shop = await makeShop();
+
+    const recent = await generatingSince(support.userId, 5);
+    const own = (await createTagBatch(owner, { shops: shop.shopCode, tagsPerShop: 1 }, IP)).batchId;
+    const ready = (await createTagBatch(support, { shops: shop.shopCode, tagsPerShop: 1 }, IP))
+      .batchId;
+    await renderTagBatchJob({ batchId: ready }, support);
+
+    for (const batchId of [recent, own]) {
+      expect(await appCode(() => regenerateTagBatch(owner, { batchId }, IP)), batchId).toBe(
+        "CONFLICT",
+      );
+    }
+    expect(await appCode(() => regenerateTagBatch(owner, { batchId: ready }, IP))).toBe("CONFLICT");
+    expect(await appCode(() => regenerateTagBatch(owner, { batchId: newId() }, IP))).toBe(
+      "NOT_FOUND",
+    );
+    expect((await producerOf(recent))?.createdBy).toBe(support.userId);
+    expect(await jobsFor(recent)).toHaveLength(0);
+    expect(await jobsFor(own)).toHaveLength(1); // its own create job only
+    expect(await jobsFor(ready)).toHaveLength(1);
+    for (const batchId of [recent, own, ready]) {
+      expect(
+        (await auditsFor(batchId)).filter((r) => r.action === "nfc_tag_batch.regenerated"),
+      ).toEqual([]);
+    }
+  });
+
+  it("[P2-16] moderator and finance see no batch to regenerate (RLS), whatever the caller", async () => {
+    const creator = await admin("support");
+    const batchId = await generatingSince(creator.userId, 30);
+    for (const role of ["moderator", "finance"] as const) {
+      const scope = await admin(role);
+      expect(await appCode(() => regenerateTagBatch(scope, { batchId }, IP)), role).toBe(
+        "NOT_FOUND",
+      );
+    }
+    expect((await producerOf(batchId))?.createdBy).toBe(creator.userId);
+    expect(await jobsFor(batchId)).toHaveLength(0);
+  });
+
+  it("[P2-16] the job re-checks the role: a regenerating admin who lost owner/support before it ran writes nothing", async () => {
+    const creator = await admin("support");
+    const support = await admin("support");
+    const batchId = await generatingSince(creator.userId, 30);
+    expect(await regenerateTagBatch(support, { batchId }, IP)).toEqual({ queued: true });
+    await db()
+      .update(adminMembers)
+      .set({ active: false })
+      .where(eq(adminMembers.userId, support.userId));
+    skipped.calls = [];
+    // The worker rebuilds the scope from the outbox row (still "support"); RLS reads the live admin_members row.
+    expect(await renderTagBatchJob({ batchId }, support)).toEqual({
+      batchId,
+      skipped: "not-visible",
+    });
+    expect(await batchTags(batchId)).toHaveLength(0);
+    expect((await producerOf(batchId))?.status).toBe("generating");
+    expect(skipped.calls).toHaveLength(1);
+  });
+
+  it("[P2-16] the database guard: the producer changes only to the admin making the change, only after 10 minutes, nothing else", async () => {
+    const creator = await admin("support");
+    const owner = await admin("owner");
+    const stuck = await generatingSince(creator.userId, 30);
+    const fresh = await generatingSince(creator.userId, 1);
+    const tryUpdate = (batchId: string, set: Partial<typeof nfcTagBatches.$inferInsert>) =>
+      pgCode(() =>
+        transaction(owner, (tx) =>
+          tx.update(nfcTagBatches).set(set).where(eq(nfcTagBatches.id, batchId)),
+        ),
+      );
+    // To someone else, or on a batch generating < 10 min: refused by the guard.
+    expect(await tryUpdate(stuck, { createdBy: creator.userId })).toBe("42501");
+    expect(await tryUpdate(fresh, { createdBy: owner.userId })).toBe("42501");
+    // Any other column: no grant.
+    expect(await tryUpdate(stuck, { tagsPerShop: 3 })).toBe("42501");
+    expect((await producerOf(stuck))?.createdBy).toBe(creator.userId);
+    expect((await producerOf(fresh))?.createdBy).toBe(creator.userId);
+  });
+
+  it("[P2-16] the action: 10 Regenerates an hour per admin, then refused (fail closed)", async () => {
+    const support = await admin("support");
+    const principal = await principalOf(support);
+    for (let i = 0; i < 10; i += 1) {
+      const res = await runAsPrincipal(principal, () =>
+        regenerateTagBatchAction({ batchId: newId() }),
+      );
+      expect(res, String(i)).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    }
+    const limited = await runAsPrincipal(principal, () =>
+      regenerateTagBatchAction({ batchId: newId() }),
+    );
+    expect(limited).toMatchObject({ ok: false, error: { code: "RATE_LIMITED" } });
+  });
+});
+
+describe("[P2-16] the batches' status read (P2-C close code review L2)", () => {
+  it("[P2-16] answers id, status and ready time only, for owner/support, with no audit row", async () => {
+    const support = await admin("support");
+    const shop = await makeShop();
+    const generating = (await createTagBatch(support, { shops: shop.shopCode, tagsPerShop: 1 }, IP))
+      .batchId;
+    const ready = (await createTagBatch(support, { shops: shop.shopCode, tagsPerShop: 1 }, IP))
+      .batchId;
+    await renderTagBatchJob({ batchId: ready }, support);
+
+    const reader = await admin("owner");
+    const answer = await readTagBatchStatuses(reader, {
+      ids: [generating, ready.toUpperCase(), newId()],
+    });
+    expect(answer.sort((a, b) => a.status.localeCompare(b.status))).toEqual([
+      { id: generating, status: "generating", readyAt: null },
+      { id: ready, status: "ready", readyAt: expect.any(Date) as Date },
+    ]);
+    for (const row of answer) expect(Object.keys(row).sort()).toEqual(["id", "readyAt", "status"]);
+    // Operational metadata, not a shop-data read: no admin.read (or any) row for the reader.
+    expect(await db().select().from(auditLogs).where(eq(auditLogs.actorId, reader.userId))).toEqual(
+      [],
+    );
+
+    for (const role of ["moderator", "finance"] as const) {
+      expect(
+        await readTagBatchStatuses(await admin(role), { ids: [generating, ready] }),
+        role,
+      ).toEqual([]);
+    }
+  });
+
+  it("[P2-16] the action takes at most 20 strict uuids and allows 60 calls a minute per admin", async () => {
+    const support = await admin("support");
+    const principal = await principalOf(support);
+    const call = (ids: string[]) => runAsPrincipal(principal, () => tagBatchStatusAction({ ids }));
+    expect(await call(Array.from({ length: 21 }, () => newId()))).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION" },
+    });
+    expect(await call(["' OR 1=1 --"])).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+    for (let i = 0; i < 60; i += 1) {
+      expect(await call([newId()]), String(i)).toEqual({ ok: true, data: [] });
+    }
+    expect(await call([newId()])).toMatchObject({ ok: false, error: { code: "RATE_LIMITED" } });
   });
 });
 

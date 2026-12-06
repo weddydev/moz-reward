@@ -26,9 +26,11 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 | `recovery.failed` | *(P2-13)* An approved account recovery failed its last check at completion (e.g. the new address was taken during the hold, the account was blocked). Detail: `recoveryId`, `failure`. The login email did not change. | Admin → Customers → the customer: contact them, open a new recovery if still wanted. |
 | `erasure.refused` | *(P2-13)* An erasure an admin owner queued was refused by its job: the account became a shop's only active owner (`sole_owner`) or an admin (`admin`) after it was queued. Nothing was erased; the deletion request stays open. | Ask the shop to transfer ownership (or close it), then "Erase now" again before the due date. |
 | `push.refused` | *(P3-07)* A push service refused pushes with 400, 403 or 413, or answered with a redirect (counts by status per fan-out job; never an endpoint). Nothing is retried and no device is removed. A 403 from every service means our VAPID key pair is wrong (or was rotated without the public key). | 403: check the worker's `VAPID_PRIVATE_KEY`/`VAPID_PUBLIC_KEY` pair (the image is built with the same `VAPID_PUBLIC_KEY_<ENV>`; RUNBOOK §24). 413: a payload over the limit is a bug (the builder caps it at 3,072 bytes). 400/30x: look at the push service's status page. |
+| `email.application_ceiling` | *(P2-16)* More than 50 `/join` confirmation mails today (or their counter in redis-queue is unreadable): later applicants today get no "we've received your application" mail. Their applications are saved and reviewed as usual. Sent once a UK day. Detail: `ceiling`, `reason` (`ceiling` / `counter_unavailable`). | `ceiling`: look at today's applications on `/admin/applications`; a flood of junk = someone is using `/join` to send mail (consider the Cloudflare rule, H-46). Real applicants can be emailed by hand. `counter_unavailable`: §7. |
 | `codes.exhausted` | Five random public codes in a row were taken (shop code, member ID…); nothing was created and the caller saw an error. Detail: `kind`, `attempts`. | One alert is chance-level impossible at today's size (30⁶ ≈ 729 M codes): look for a bug in the generator or a unique index on the wrong column; if the code space is genuinely filling up, lengthen the code (DECISIONS). |
 | `health.db` | Postgres did not answer the monitor within 2 s. | `docker compose ps postgres`, its logs; disk (§12). |
 | `health.redis` | redis-queue did not answer. Jobs, rate limits and alert dedup are affected; requests needing limits fail closed (503). | §7. |
+| `health.redis_memory` | *(P2-16)* redis-queue uses ≥ 70% of its `maxmemory` (INFO `used_memory`; staging 192 MB). It is `noeviction`, so when full it refuses writes: jobs, rate limits (fail-closed actions answer 503) and the mail counters stop. Detail: `usedPct`, `usedMemoryBytes`, `maxMemoryBytes`. Never raised while no limit is set (`maxmemory` 0). | §7 "Memory filling up". |
 | `health.scheduler` | No scheduler heartbeat for 3 min (checked once the worker has run 3 min): repeatable jobs aren't running. | §8. |
 | `health.queue_lag` | A queue's oldest waiting job is > 60 s old. Detail names the queue. | §8; System page queue table. |
 | `health.failed_jobs` | Jobs were dead-lettered in the last 10 min. | System page → failed jobs; Sentry (`where: job <queue>:<name>`). |
@@ -44,7 +46,7 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 
 - **Header**: when the snapshot was taken. A yellow banner "more than 3 minutes old" = the worker isn't writing snapshots → §8.
 - **Alerts raised by this snapshot**: the same kinds as §1; the emails for them are deduplicated, the page is not.
-- **Status**: Database, Redis (queue), Redis (cache) and Scheduler. The cache may be down without an outage (the app reads from Postgres, slower).
+- **Status**: Database, Redis (queue) (with its memory as a share of `maxmemory`, amber from 70%), Redis (cache) and Scheduler. The cache may be down without an outage (the app reads from Postgres, slower).
 - **Free-tier quotas**: emails sent today vs `EMAIL_DAILY_CAP`; Sentry errors this month vs `SENTRY_MONTHLY_QUOTA` (amber at 70%).
 - **Outbox and failed jobs**: rows waiting and the oldest wait; dead-lettered jobs (unresolved, and new in the last 10 min).
 - **Host and backups**: disk use, database size, SSE connections (from P1-10), backups (from P0-15).
@@ -166,6 +168,8 @@ lever is set, storage reaches 70% of the environment's B2 share, or the key expi
 2. Restart it. With the AOF intact nothing is lost; BullMQ resumes.
 3. If the data is gone: the outbox sweep re-dispatches rows dispatched > 10 min ago and still open (`outbox.lost` alert) — or run §6 step 4 from the time of the loss. Rate-limit and lockout counters restart from zero (accepted).
 4. **Worked when:** ready 200, `health.redis` stops, outbox waiting drains, System page queues move.
+
+**Memory filling up** (`health.redis_memory`, *P2-16*): rate-limit keys stay here on purpose (on redis-cache an LRU eviction would silently reset a limit), so a flood of distinct limit keys grows this instance. Per-IP limits key IPv6 on its /64 and also on its /48 (10× the allowance), and a refused hit writes nothing, so rotating /64s inside one /48 stops adding keys once that /48 is full. Find what is big: `redis-cli --tls … --user <admin> --bigkeys` and `INFO keyspace`; many `<prefix>rl:*` keys = a spray (they expire with their window; consider the Cloudflare rule, H-46); a long `bull:*:wait` or `failed` list = §8. If it keeps climbing: raise `--maxmemory` in `infra/compose/<env>.yml` within the host's RAM (infra/RESOURCES.md, DECISIONS line) and redeploy. **Worked when:** the System page's Redis (queue) row is back under 70% and the alert stops.
 
 **redis-cache** (cache + pub/sub, `allkeys-lru`): losing it is not an outage — reads fall back to Postgres (slower), SSE fan-out (P1-10) reconnects. Restart it; nothing to restore. While it is down every realtime stream gets `degraded` and the pages poll every 15 s; on recovery the shared subscriber re-subscribes and the streams get `ready` (the pages refetch). The System page's "Live connections (SSE)" reads per-process counts kept here, so it shows "—" meanwhile.
 
@@ -401,6 +405,10 @@ automatically), `health.failed_jobs` (dead-lettered).
    prepared. Please try again in a minute." (404 + `Retry-After`), so each download heals its own file. Many missing at once: check the private bucket (`S3_PRIVATE_*`
    credentials, H-08b) and the `pdf:receipt` failures in Sentry; after the fix, a download re-renders each one.
    `SELECT count(*) FROM receipts WHERE pdf_key IS NULL AND created_at < now() - interval '15 minutes';`
+   **NFC tag batches** (`pdf:tag-batch`, *P2-16*): a batch whose producer lost admin owner/support before its job
+   ran stays "Generating…" (a Sentry warning "Tag batch skipped"). Ten minutes after it started (or was last
+   regenerated), Admin → QR & NFC shows "Regenerate" on it for an admin owner/support: they become its producer and
+   a fresh job is queued, audited (`nfc_tag_batch.regenerated`, old and new producer). 10 an hour per admin.
 5. **Worked when:** the three queries return no rows (or only rows you decided to leave), the System page shows
    outbox waiting 0, and a receipt PDF downloads.
 

@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  BATCH_STATUS_INPUT,
+  BATCH_STATUS_MAX_IDS,
   formatTagId,
+  isStuckBatch,
   isTagPublicId,
   newTagPublicId,
   parseShopCodes,
+  REGENERATE_AFTER_MIN,
+  REGENERATE_BATCH_INPUT,
   TAG_BATCH_INPUT,
   TAG_BATCH_MESSAGES,
   tagIdLabel,
@@ -92,5 +97,38 @@ describe("[P2-14] new batch input messages (P2-C close QA)", () => {
     expect(long.success ? undefined : long.error.issues[0]?.message).toBe(
       TAG_BATCH_MESSAGES.shopsTooLong,
     );
+  });
+});
+
+describe("[P2-16] stuck batches and the status poll input", () => {
+  const now = new Date("2026-12-06T12:00:00Z");
+  const ago = (min: number): Date => new Date(now.getTime() - min * 60_000);
+
+  it("[P2-16] a batch is stuck only while generating and untouched for 10 minutes", () => {
+    expect(REGENERATE_AFTER_MIN).toBe(10);
+    expect(isStuckBatch({ status: "generating", updatedAt: ago(10) }, now)).toBe(true);
+    expect(isStuckBatch({ status: "generating", updatedAt: ago(60) }, now)).toBe(true);
+    expect(isStuckBatch({ status: "generating", updatedAt: ago(9.9) }, now)).toBe(false);
+    expect(isStuckBatch({ status: "ready", updatedAt: ago(60) }, now)).toBe(false);
+  });
+
+  it("[P2-16] Regenerate takes exactly one strict uuid", () => {
+    const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    expect(REGENERATE_BATCH_INPUT.safeParse({ batchId: id }).success).toBe(true);
+    expect(REGENERATE_BATCH_INPUT.safeParse({ batchId: "not-a-uuid" }).success).toBe(false);
+    expect(REGENERATE_BATCH_INPUT.safeParse({ batchId: id, extra: 1 }).success).toBe(false);
+  });
+
+  it("[P2-16] the status poll takes 1 to 20 strict uuids, nothing else", () => {
+    const id = (n: number): string => `0f8fad5b-d9cb-469f-a165-${String(n).padStart(12, "0")}`;
+    const ids = (n: number): string[] => Array.from({ length: n }, (_, i) => id(i));
+    expect(BATCH_STATUS_INPUT.safeParse({ ids: ids(1) }).success).toBe(true);
+    expect(BATCH_STATUS_INPUT.safeParse({ ids: ids(BATCH_STATUS_MAX_IDS) }).success).toBe(true);
+    expect(BATCH_STATUS_INPUT.safeParse({ ids: ids(BATCH_STATUS_MAX_IDS + 1) }).success).toBe(
+      false,
+    );
+    expect(BATCH_STATUS_INPUT.safeParse({ ids: [] }).success).toBe(false);
+    expect(BATCH_STATUS_INPUT.safeParse({ ids: ["1 OR 1=1"] }).success).toBe(false);
+    expect(BATCH_STATUS_INPUT.safeParse({ ids: ids(1), all: true }).success).toBe(false);
   });
 });

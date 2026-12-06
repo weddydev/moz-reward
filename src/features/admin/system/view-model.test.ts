@@ -9,7 +9,7 @@ const ago = (sec: number): string => new Date(NOW.getTime() - sec * 1000).toISOS
 const snapshot = (over: Partial<HealthSnapshot> = {}): HealthSnapshot => ({
   takenAt: ago(35),
   db: { ok: true, ms: 3, sizeBytes: 52_428_800 },
-  redis: { ok: true, ms: 1 },
+  redis: { ok: true, ms: 1, usedMemoryBytes: null, maxMemoryBytes: null },
   cache: { ok: false, ms: 250 },
   scheduler: { lastRunAt: ago(20), uptimeSec: 3600 },
   queues: [{ name: "email", waiting: 2, active: 1, delayed: 0, failed: 0, lagSec: 75 }],
@@ -161,5 +161,41 @@ describe("[P0-13] System page view model", () => {
 
   it("a snapshot older than 3 minutes is stale (the worker may be down)", () => {
     expect(systemView(snapshot({ takenAt: ago(200) }), NOW).stale).toBe(true);
+  });
+});
+
+describe("[P2-16] System page: redis-queue memory in its status row (FOLLOWUPS 40)", () => {
+  const MB = 1024 * 1024;
+  const row = (used: number | null, max: number | null, ok = true) =>
+    systemView(
+      snapshot({ redis: { ok, ms: 2, usedMemoryBytes: used, maxMemoryBytes: max } }),
+      NOW,
+    ).status.find((s) => s.label === "Redis (queue)");
+
+  it("shows memory as a share of maxmemory, amber from 70% with the health.redis_memory alert", () => {
+    expect(row(48 * MB, 192 * MB)).toEqual({
+      label: "Redis (queue)",
+      ok: true,
+      detail: "2 ms · memory 25% of 192 MB",
+    });
+    expect(row(140 * MB, 200 * MB)).toMatchObject({
+      ok: false,
+      detail: "2 ms · memory 70% of 200 MB",
+    });
+    const v = systemView(
+      snapshot({ redis: { ok: true, ms: 2, usedMemoryBytes: 150 * MB, maxMemoryBytes: 192 * MB } }),
+      NOW,
+    );
+    expect(v.alerts).toContain("Redis (queue) memory filling up");
+  });
+
+  it("no limit set (maxmemory 0) or not read: latency only, never amber; down: not answering", () => {
+    expect(row(900 * MB, 0)).toEqual({ label: "Redis (queue)", ok: true, detail: "2 ms" });
+    expect(row(null, null)).toEqual({ label: "Redis (queue)", ok: true, detail: "2 ms" });
+    expect(row(null, null, false)).toEqual({
+      label: "Redis (queue)",
+      ok: false,
+      detail: "not answering",
+    });
   });
 });

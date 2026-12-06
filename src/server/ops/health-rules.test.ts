@@ -3,6 +3,7 @@ import {
   evaluateHealth,
   type HealthSnapshot,
   healthSnapshotSchema,
+  parseRedisMemory,
   THRESHOLDS,
 } from "./health-rules";
 
@@ -13,7 +14,7 @@ function healthy(): HealthSnapshot {
   return {
     takenAt: NOW.toISOString(),
     db: { ok: true, ms: 3, sizeBytes: 50_000_000 },
-    redis: { ok: true, ms: 1 },
+    redis: { ok: true, ms: 1, usedMemoryBytes: null, maxMemoryBytes: null },
     cache: { ok: true, ms: 1 },
     scheduler: { lastRunAt: ago(30), uptimeSec: 3600 },
     queues: [{ name: "email", waiting: 0, active: 0, delayed: 0, failed: 0, lagSec: 0 }],
@@ -58,7 +59,7 @@ describe("[P0-13] health thresholds (ARCHITECTURE §11)", () => {
   it("database or Redis down", () => {
     const s = healthy();
     s.db = { ok: false, ms: 1500, sizeBytes: null };
-    s.redis = { ok: false, ms: 750 };
+    s.redis = { ok: false, ms: 750, usedMemoryBytes: null, maxMemoryBytes: null };
     expect(kinds(s)).toEqual(["health.db", "health.redis"]);
   });
 
@@ -470,5 +471,70 @@ describe("[P1-13] sweep runtime alarms (ARCHITECTURE §4: late or slow scheduled
   it("reads a snapshot stored before P1-13 (no sweeps field)", () => {
     const { sweeps: _drop, ...old } = healthy();
     expect(healthSnapshotSchema.parse(old).sweeps).toEqual([]);
+  });
+});
+
+describe("[P2-16] redis-queue used_memory alert at 70% of maxmemory (FOLLOWUPS 40)", () => {
+  const MB = 1024 * 1024;
+  const at = (used: number | null, max: number | null, ok = true) =>
+    evaluateHealth(
+      { ...healthy(), redis: { ok, ms: 1, usedMemoryBytes: used, maxMemoryBytes: max } },
+      NOW,
+    ).filter((a) => a.kind === "health.redis_memory");
+
+  it("below 70% raises nothing; at and above 70% raises health.redis_memory with the numbers", () => {
+    expect(THRESHOLDS.redisMemoryPct).toBe(70);
+    expect(at(134 * MB, 192 * MB)).toEqual([]); // 69.8%
+    expect(at(0, 192 * MB)).toEqual([]);
+    const seventy = at(70 * MB, 100 * MB);
+    expect(seventy).toHaveLength(1);
+    expect(seventy[0]).toEqual({
+      kind: "health.redis_memory",
+      category: "ops",
+      detail: { usedPct: 70, usedMemoryBytes: 70 * MB, maxMemoryBytes: 100 * MB },
+    });
+    expect(at(190 * MB, 192 * MB)).toHaveLength(1);
+    expect(at(250 * MB, 192 * MB)).toHaveLength(1); // over maxmemory (it refuses writes): still alerts
+  });
+
+  it("maxmemory 0 (no limit set) or an unread value never alerts", () => {
+    expect(at(900 * MB, 0)).toEqual([]);
+    expect(at(900 * MB, null)).toEqual([]);
+    expect(at(null, 192 * MB)).toEqual([]);
+    expect(at(null, null, false).length).toBe(0); // health.redis covers a Redis that doesn't answer
+  });
+
+  it("parseRedisMemory reads used_memory and maxmemory from INFO memory, not their look-alikes", () => {
+    const info = [
+      "# Memory",
+      "used_memory:1048576",
+      "used_memory_human:1.00M",
+      "used_memory_rss:9437184",
+      "used_memory_peak:2097152",
+      "maxmemory:201326592",
+      "maxmemory_human:192.00M",
+      "maxmemory_policy:noeviction",
+      "",
+    ].join("\r\n");
+    expect(parseRedisMemory(info)).toEqual({ usedMemoryBytes: 1048576, maxMemoryBytes: 201326592 });
+    expect(parseRedisMemory("# Memory\r\nused_memory:5\r\nmaxmemory:0\r\n")).toEqual({
+      usedMemoryBytes: 5,
+      maxMemoryBytes: 0,
+    });
+    expect(parseRedisMemory("")).toEqual({ usedMemoryBytes: null, maxMemoryBytes: null });
+    expect(parseRedisMemory("used_memory:abc\r\nmaxmemory:-1\r\n")).toEqual({
+      usedMemoryBytes: null,
+      maxMemoryBytes: null,
+    });
+  });
+
+  it("reads a snapshot stored before P2-16 (no memory fields)", () => {
+    const old = { ...healthy(), redis: { ok: true, ms: 1 } };
+    expect(healthSnapshotSchema.parse(old).redis).toEqual({
+      ok: true,
+      ms: 1,
+      usedMemoryBytes: null,
+      maxMemoryBytes: null,
+    });
   });
 });

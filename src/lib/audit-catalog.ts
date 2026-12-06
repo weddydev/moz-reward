@@ -262,6 +262,7 @@ export const AUDIT_CATALOG = {
   // Tags and kits
   "nfc_tag_batch.created": entry("Tag batch created", "nfc_tag_batch", "tags"),
   "nfc_tag_batch.tags_written": entry("Tag batch written", "nfc_tag_batch", "tags"),
+  "nfc_tag_batch.regenerated": entry("Tag batch regenerated", "nfc_tag_batch", "tags"),
   "nfc_tag_batch.sheet_downloaded": entry("Tag sheet downloaded", "nfc_tag_batch", "tags"),
   "nfc_tag_batch.sheet_not_ready": entry("Tag sheet asked before ready", "nfc_tag_batch", "tags"),
   "nfc_tag_batch.marked_shipped": entry("Tag batch marked shipped", "nfc_tag_batch", "tags"),

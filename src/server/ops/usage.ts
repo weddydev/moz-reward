@@ -1,5 +1,6 @@
 import "server-only";
 import { londonDay } from "@/lib/format-date";
+import { addLondonDays, londonDayStart } from "@/lib/time";
 import { env } from "@/server/env";
 import { log } from "@/server/log";
 import { limiterRedis } from "@/server/security/rate-limit";
@@ -19,6 +20,11 @@ const emailKey = (day: string): string => `${env().REDIS_KEY_PREFIX}usage:email:
 /** P2-11: the weekly owner email's own count today (its ≤ 150/day pace, ARCHITECTURE §10). */
 const weeklyEmailKey = (day: string): string =>
   `${env().REDIS_KEY_PREFIX}usage:email-weekly:${day}`;
+/** P2-16 (F1): `/join` confirmation mails taken today; the key dies at the next 00:00 UK. */
+export const applicationMailKey = (day: string): string =>
+  `${env().REDIS_KEY_PREFIX}usage:email-application:${day}`;
+const onceKey = (name: string, day: string): string =>
+  `${env().REDIS_KEY_PREFIX}usage:once:${name}:${day}`;
 const sentryKey = (month: string): string => `${env().REDIS_KEY_PREFIX}usage:sentry:${month}`;
 const monthOf = (date: Date): string => londonDay(date).slice(0, 7);
 
@@ -65,4 +71,33 @@ export async function readUsage(
 ): Promise<{ emailToday: number; sentryMonth: number }> {
   const [email, sentry] = await redis.mget(emailKey(londonDay(now)), sentryKey(monthOf(now)));
   return { emailToday: Number(email ?? 0), sentryMonth: Number(sentry ?? 0) };
+}
+
+/** 00:00 Europe/London after `now`, in Unix seconds. */
+const nextLondonMidnightSec = (now: Date): number =>
+  Math.floor(addLondonDays(londonDayStart(now), 1).getTime() / 1000);
+
+/**
+ * P2-16 (F1): takes one of today's `/join` confirmation slots and returns how many are taken (this one included).
+ * INCR + EXPIREAT the next 00:00 UK in one MULTI. Throws when redis-queue can't answer (the caller skips the mail).
+ */
+export async function takeApplicationMailSlot(
+  now = new Date(),
+  redis: Redis = limiterRedis(),
+): Promise<number> {
+  const key = applicationMailKey(londonDay(now));
+  const replies = await redis.multi().incr(key).expireat(key, nextLondonMidnightSec(now)).exec();
+  const [err, taken] = replies?.[0] ?? [new Error("no reply"), null];
+  if (err || typeof taken !== "number") throw new Error("application mail counter unavailable");
+  return taken;
+}
+
+/** True only the first time `name` is asked for on a UK day (SET NX until the next 00:00 UK). Throws if Redis is down. */
+export async function firstTimeToday(
+  name: string,
+  now = new Date(),
+  redis: Redis = limiterRedis(),
+): Promise<boolean> {
+  const ttl = Math.max(1, nextLondonMidnightSec(now) - Math.floor(now.getTime() / 1000));
+  return (await redis.set(onceKey(name, londonDay(now)), "1", "EX", ttl, "NX")) === "OK";
 }
