@@ -13,6 +13,7 @@ export const INBOX_GROUP: { readonly [T in NotificationType]: InboxGroup | null 
   offer_new: "offers",
   private_offer: "offers",
   offer_reminder: "offers",
+  happy_hour_started: "offers",
   offer_claim_confirmed: "offers",
   request_approved: "rewards",
   reward_redeemed: "rewards",

@@ -57,6 +57,7 @@ export function sampleNotificationPayloads(shopId: string): {
     birthday_offer: { shopId, offerId: newId() },
     winback_offer: { shopId, offerId: newId() },
     offer_reminder: { shopId, offerId: newId(), endsAt: soon },
+    happy_hour_started: { shopId, noticeId: newId(), percent: 200, until: "17:00", endsAt: soon },
     feedback_alert: { shopId, feedbackId: newId() },
     feedback_reply: { shopId, feedbackId: newId() },
     data_export_ready: { requestId: newId(), availableUntil: soon },

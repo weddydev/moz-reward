@@ -18,6 +18,7 @@ import {
   adminMembers,
   customerProfiles,
   featureFlags,
+  happyHourNotices,
   loyaltyPrograms,
   marketingConsents,
   memberships,
@@ -28,6 +29,7 @@ import {
   sessions,
   shopClosures,
   shopHours,
+  shopNotices,
   shopStaff,
   shops,
   uploads,
@@ -192,6 +194,27 @@ export async function makeProgramme(
       rewardsFrom: at,
       createdBy: newId(),
     });
+}
+
+/**
+ * P3-09: a happy-hour start notice going out now with its `shop_notices` slot (the cap trigger wants the notice row
+ * first, `sending`, counting at its send time). For tests that need a shop's notice quota used by a happy hour.
+ */
+export async function makeHappyHourNotice(shopId: string, at: Date = new Date()): Promise<string> {
+  const id = newId();
+  await db().transaction(async (tx) => {
+    await tx.insert(happyHourNotices).values({
+      id,
+      shopId,
+      startsAt: new Date(at.getTime() - 60_000),
+      endsAt: new Date(at.getTime() + 60 * 60_000),
+      percent: 200,
+      sendAt: at,
+      status: "sending",
+    });
+    await tx.insert(shopNotices).values({ shopId, kind: "happy_hour", refId: id, countsAt: at });
+  });
+  return id;
 }
 
 /** Opening hours (ISO weekday 1–7, "HH:MM") and closure dates for a shop (P1-01/P1-02). */

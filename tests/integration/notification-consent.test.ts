@@ -46,13 +46,21 @@ const SYSTEM = systemScope("notification consent tests");
 const payloadFor = <T extends MarketingType>(type: T, shopId: string): NotificationPayload<T> =>
   (type === "announcement"
     ? { shopId, announcementId: newId(), title: "News", body: "Open late on Friday." }
-    : type !== "offer_reminder"
-      ? { shopId, offerId: newId() }
-      : {
+    : type === "happy_hour_started"
+      ? {
           shopId,
-          offerId: newId(),
-          endsAt: new Date(Date.now() + 86_400_000).toISOString(),
-        }) as NotificationPayload<T>;
+          noticeId: newId(),
+          percent: 200,
+          until: "17:00",
+          endsAt: new Date(Date.now() + 3_600_000).toISOString(),
+        }
+      : type !== "offer_reminder"
+        ? { shopId, offerId: newId() }
+        : {
+            shopId,
+            offerId: newId(),
+            endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+          }) as NotificationPayload<T>;
 
 /** Turns a category off for a user as the customer would: preference and consent record together. */
 async function categoryOff(userId: string, category: MarketingCategory): Promise<void> {

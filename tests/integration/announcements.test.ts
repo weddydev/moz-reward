@@ -31,6 +31,7 @@ import { JobDeferral } from "@/server/jobs/defer";
 import { deliverPush, type PushJob } from "@/server/jobs/push-dispatch";
 import { sendShopClosingNotices } from "@/server/notifications/shop-closing";
 import { transaction } from "@/server/repos/_base";
+import { insertHappyHourNotice } from "@/server/repos/happy-hour-notices";
 import { insertOfferNotice } from "@/server/repos/offer-notices";
 import {
   cancelAnnouncement,
@@ -46,6 +47,7 @@ import { setNotificationCategory } from "@/server/services/notification-preferen
 import {
   makeAdmin,
   makeCustomerProfile,
+  makeHappyHourNotice,
   makeMembership,
   makeOffer,
   makeShop,
@@ -68,6 +70,13 @@ beforeEach(() => {
 afterEach(() => {
   fakePushSink.reset();
 });
+
+/** A test transaction's way out when the cap gives no slot (P3-09 happy-hour helper). */
+class NoSlot extends Error {
+  constructor(readonly slot: unknown) {
+    super("no slot");
+  }
+}
 
 async function owner(shopId: string, role: "owner" | "staff" = "owner"): Promise<ShopScope> {
   const u = await makeUser();
@@ -308,15 +317,34 @@ describe("[P3-08] the shop's cap: 2 notices per rolling 7 days", () => {
     });
     expect(first).toEqual({ ok: true });
     expect((await loadAnnouncements(scope)).quota.left).toBe(1);
+    // P3-09: a happy hour's slot needs its notice row, going out at the slot's time (migration 0106).
     const happyHour = (): Promise<unknown> =>
-      transaction(SYSTEM, (tx) =>
-        takeNoticeSlot(SYSTEM, tx, {
+      transaction(SYSTEM, async (tx) => {
+        const at = new Date();
+        const refId = crypto.randomUUID();
+        await insertHappyHourNotice(SYSTEM, tx, {
+          id: refId,
+          shopId: shop.id,
+          startsAt: new Date(at.getTime() - MIN),
+          endsAt: new Date(at.getTime() + HOUR),
+          percent: 200,
+          sendAt: at,
+          status: "sending",
+          skipReason: null,
+        });
+        const slot = await takeNoticeSlot(SYSTEM, tx, {
           shopId: shop.id,
           kind: "happy_hour",
-          refId: crypto.randomUUID(),
-          at: new Date(),
-        }),
-      );
+          refId,
+          at,
+        });
+        // No slot → no `sending` notice either (the deferred wall would refuse the commit): roll it back.
+        if (!slot.ok) throw new NoSlot(slot);
+        return slot;
+      }).catch((e: unknown) => {
+        if (e instanceof NoSlot) return e.slot;
+        throw e;
+      });
     expect(await happyHour()).toEqual({ ok: true });
     expect((await appError(() => schedule(scope))).code).toBe("CONFLICT");
     // P3-C close M3: a third notice of any kind gets no slot and learns when the first frees (the caller decides:
@@ -334,12 +362,7 @@ describe("[P3-08] the shop's cap: 2 notices per rolling 7 days", () => {
     const shop = await makeShop();
     const offer1 = await makeOffer(shop.id, { notify: true });
     const offer2 = await makeOffer(shop.id, { notify: true });
-    await db().insert(shopNotices).values({
-      shopId: shop.id,
-      kind: "happy_hour",
-      refId: crypto.randomUUID(),
-      countsAt: new Date(),
-    });
+    await makeHappyHourNotice(shop.id);
     const raw = (refId: string) =>
       transaction(SYSTEM, async (tx) => {
         const countsAt = new Date();

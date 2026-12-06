@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { formatDate, formatIsoDay, formatTime } from "@/lib/format-date";
+import { multiplierLabel, timeLabel } from "@/lib/loyalty/happy-hour";
 import { NOTIFICATION_TYPES, type NotificationType } from "./types";
 import type { z } from "zod";
 
@@ -145,6 +146,12 @@ const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
     title: "An offer for you",
     body: `${shop(c)} would love to see you again.`,
     path: `/offers/${p.offerId}`,
+  }),
+  // P3-09: the multiplier and the end the shop set ("5pm"); opens the shop page, where members ask for gold.
+  happy_hour_started: (p, c) => ({
+    title: `Happy hour${at(c)}`,
+    body: `${multiplierLabel(p.percent)} gold until ${timeLabel(p.until)}. Ask for your gold before it ends.`,
+    path: `/shops/${p.shopId}`,
   }),
   offer_reminder: (p, c) => ({
     title: "Offer ending soon",
