@@ -55,79 +55,12 @@ New standing rule: autopilot restarts 5 minutes after each usage-limit reset (`0
 - A read of the local env files (to check the SMTP host) was refused by the permission classifier; not retried, not needed.
 
 ## Lane B · Badshah
-Run: 2026-12-05 · started 10:54 UTC · (running)
+Run: 2026-12-06 · started 22:05 IST (16:35 UTC) · (running; soft stop 07:15 IST; restart timer 01:53 IST after the 01:50 usage-limit reset)
 ### Summary
-P2-C close fix batch landed on main (merge `81b5f550`, CI 47541284120 green on `cca50010`): D1–D3, QA HIGH + 4 MEDIUMs, five CI flakes root-caused (KI-319..323), security review of the fix range APPROVE. Then main CI green, staging smoke passed, close flakes landed (merge `eda3953a`: KI-324 quarantined + C-302, KI-325 fixed). Sentry clean (H-81, human, 6 Dec): **P2-C closed**. Then P2-16 on `wip/P2-16`: plan + F1 design check, steps A–C pushed (`798d9d6c`, CI 47566961125 running); step D in progress.
+P2-16 continuing: step J (`gate:phase --part local`) running in the background since 21:30 IST; step L (RUNBOOK §25–30) and FOLLOWUPS 41 written in worktree `../moz-P2-16-L` (local commits 04d63e9a, 335eaff6); step K's `/join` mail ceiling written, tests not yet run (nothing heavy beside the gate).
 ### Done
-- D3 admin dialogs → `ResponsiveDialog` — `20221ab1`; D2 phone card lists — `3597cb7b`; test IDs `4e9602e0`, gallery `d074e3fa`
-- D1 gem/dock after a live resize (KI-318) — `845f55db`; phone E2E after D2/D3 — `1e286fd8`
-- Overlay guard timer + settings journey budget — `defb8470`
-- QA fix batch (Q1 HIGH offline admin actions, Q2–Q5) — `c83e8150`; security review of the fix range APPROVE — `9acd2903`
-- CI flakes KI-319/320 — `962c9a85`; WebKit KI-321/322 — `58ff5aae`; key-rotation KI-323 — `c77eba44`; migrations renumbered — `cca50010`
-- Landed: merge `81b5f550` (CI 47541284120 green on `cca50010`)
-- Staging smoke passed on `604dd7c6` inside a freeze (main CI 47547809216 green)
-- Close flakes landed: merge `eda3953a` (KI-324 quarantine + C-302, KI-325 J2; CI 47549773050 green on `7bde6e61`)
-- **P2-C closed** 6 Dec: Sentry clean for staging `604dd7c6` (H-81, human); PHASES ticked
-- P2-16 plan + F1 security design check (APPROVE on A; CHANGE items folded) — `4355f4b5` on `wip/P2-16`
-- P2-16 step A (15 server follow-ups) — on `wip/P2-16`, CI 47554484480
-- P2-16 step B (35 UI follow-ups) — `941f6fcf` on `wip/P2-16`, CI 47559900390
-- P2-16 step C (C-40, C-83, C-105 quarantines lifted) — `798d9d6c` on `wip/P2-16`, CI 47566961125 running (NOT VERIFIED)
 ### Parked (needs you)
-- P2-16 F2 (limiter deadline) — needs H-82; N (staging load test) — needs H-83; R2 — needs H-08b
 ### Decisions to review
-- `ResponsiveDialog` switches sheet↔modal at the lg breakpoint, like the shop portal (DESIGN says md)
-- Audit and Failed jobs card lists are inert until hydrated
-- Overlay closes on a guard timer when no frame finishes its exit animation
-- Key-rotation `startedAt` comes from the database's clock (KI-323)
-- One closed-invite wording for shop and admin invites: "Ask the person who invited you for a new one."
 ### Questions
-- H-82: C-302/KI-324 limiter approach — (a, recommended) an already-arrived reply wins, or (b) one retry — went with: F2 parked until you answer
-- H-83: approve the staging load-test IP exemption + Cloudflare skip rule — went with: step N parked until you answer
 ### Awaiting sign-off
 - none
-### Previous run
-Run: 2026-12-04 · started 10:28 UTC · ended 2026-12-05 10:00 UTC (soft stop 10:30, moved by the human for this run)
-#### Summary
-P2-13 (`bf7367f`) and P2-15 (`6e660399`, CI 47487588165) landed. Lane B unblocked main (red from lane A's parseItem + a lane B spec flake; green 47495142696) and ran the P2-C close: reviews done (code APPROVE WITH FIXES, design pass with fixes), first fix batch on `wip/P2-C-close` at `65e30157` (CI 47507856602 running, NOT VERIFIED). Left for the close: D1–D3, QA, gate, landing, staging smoke + Sentry (need you), progress commit.
-#### Done
-- P2-13 step G3a — `dcacdc4` (after rebase), CI 47321267764 green before the rebase
-- P2-13 step G3b — `2d9ca06` (after rebase)
-- P2-13 step H1 — `2465b8a` (saved offers erased and purged, C-200)
-- P2-13 step H2 — `092eba4` (claims and private offers in DSAR, erasure, retention, C-204)
-- P2-13 — merge `bf7367f`, CI 47373061898
-- P2-15 step B1 — `68929ba8` on `wip/P2-15` (admin team server: invites, owner guard, 2FA reset, sweeps)
-- P2-15 step B2 — `07c22fc2` on `wip/P2-15` (admin Team page)
-- P2-15 step C — `e1e918ca` + fix `3897769e` on `wip/P2-15` (audit log viewer and CSV export)
-- P2-15 step D — `2e5d29ef` on `wip/P2-15` (System page: failed jobs, worker health, integrity)
-- P2-15 step E — `1383360f` on `wip/P2-15` (award cap C-97 and Overview)
-- P2-15 — merge `6e660399`, CI 47487588165
-- P2-15 landed `6e660399` (CI 47487588165)
-- main-red fix `603667d3` (parseItem P3-02b for lane A + system-page spec KI-316), main green 47495142696
-- P2-C close: claim, reviews (code APPROVE WITH FIXES, design pass with fixes), fix batch part 1 (7 MEDIUMs) + D4/D5/D6; job_cursors trigger + grants `65e30157` (CI 47507856602)
-#### Parked (needs you)
-- none
-#### Decisions to review
-- One shared fragment-reading form for the three emailed-link pages; Me reads its notices from the customer's own rows (not the inbox, P3-07); no "ask for a copy of my data" button on Me yet (P5-01) — undo: DECISIONS 2026-12-04 "P2-13 step G3a"
-- H1: saved offers kept 30 days; demo-seed definer risk accepted; `/join` duplicate answer kept — undo: DECISIONS 2026-12-04 "P2-13 step H1"
-- H2: claims and private offers retained 24 months (solicitor check, H-23); `private_offer_targets` left out of the DSAR export; claims kept pseudonymous on erasure — undo: DECISIONS 2026-12-04 "P2-13 step H2"
-- P2-15 B: admin team mail goes through the outbox (link minted by the job), last-owner lock taken by a statement-level and a row-level trigger — DECISIONS 2026-12-04 "P2-15 step B: admin team server choices"
-- P2-15 B2: member actions in a per-admin "Manage" dialog (no menu primitive); refusals shown before a step-up code is asked; invites show "Invited <date>", not a send count — DECISIONS 2026-12-04 "P2-15 step B2: admin Team page choices"
-- P2-15 C: `AuditAction` catalogue types every audit writer, a static test refuses uncatalogued actions — DECISIONS 2026-12-04 "P2-15 step C: audit log choices"
-- P2-15 D: `failed_jobs` reached only through two definers owned by a new NOLOGIN `moz_ops_admin` role — DECISIONS 2026-12-04 "P2-15 step D: System page choices"
-- P2-15 E: the award cap's wall is a trigger (not a CHECK, old rows stay readable); cap changes audited as security, step-up first — DECISIONS 2026-12-05 "P2-15 step E: award cap (C-97) and Overview choices"
-- `ai_help.cap_set` catalogue label/category chosen by merge-steward (security, not sensitive) — lane B may revise (`fdf5ae02`)
-- E2E: last-owner refusal proven in integration, not E2E (DECISIONS "P2-15 E2E")
-- Lane B fixed lane A's parseItem (P3-02b) and feedback-detail unit test (KI-317) to unblock pushes — lane A please review
-- P2-C fix batch committed one commit per finding (deadline) instead of one commit (DECISIONS 5 Dec)
-- `feedback.replied` catalogue: label "Feedback replied to", category membership, not sensitive (merge-steward)
-#### Questions
-- Delete leftover branches wip/P2-13-f2 and wip/dbg-P2-13-1? Approved 4 Dec; human task H-80.
-- Staging smoke + Sentry for P2-C need you: demo admin sign-in on staging (credentials only in your terminal) and Sentry dashboard.
-#### Awaiting sign-off
-- none
-#### Notes
-- Run paused 23:00–00:45 UTC by the 5-hour usage limit; resumed by the human.
-- Soft stop moved to 10:30 for this run only (human, 5 Dec).
-- Run paused again 05:15–05:54 UTC by the 5-hour usage limit.
-- **Incident:** an agent guessed SSH user names on the staging VPS and got this laptop banned by fail2ban (~06:38 UTC). Agents are now told never to; check the ban has lifted (KI-132).
-- Not yet: staging deploy of P2-15+ (migrations 0086–0089) and the P2-C smoke. Next: the rest of the P2-C close (PROGRESS lane B).
