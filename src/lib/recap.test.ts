@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildRecap,
   pickFavourite,
+  rankVisitedShops,
   RECAP_RUN_HOUR,
   recapDueAt,
   recapMonthOf,
@@ -138,5 +139,24 @@ describe("[P3-12] monthly recap: favourite shop and totals", () => {
     expect(() => buildRecap("2026-11", [row({ shopId: "a", ingots: Number.NaN })])).toThrow(
       RangeError,
     );
+  });
+});
+
+describe("[P3-12] monthly recap: which shop the push comes from", () => {
+  it("ranks the shops visited in the month in favourite order; shops with 0 visits are left out", () => {
+    const rows = [
+      row({ shopId: "c", visits: 1, gold: 5 }),
+      row({ shopId: "a", visits: 3, gold: 10 }),
+      row({ shopId: "z", visits: 0, gold: 50 }),
+      row({ shopId: "b", visits: 1, gold: 40 }),
+    ];
+    expect(rankVisitedShops(rows).map((r) => r.shopId)).toEqual(["a", "b", "c"]);
+    expect(rankVisitedShops(rows)[0]).toEqual(pickFavourite(rows));
+  });
+
+  it("is empty when no shop had a visit, and never reorders its input", () => {
+    const rows = [row({ shopId: "b", visits: 0 }), row({ shopId: "a", visits: 0 })];
+    expect(rankVisitedShops(rows)).toEqual([]);
+    expect(rows.map((r) => r.shopId)).toEqual(["b", "a"]);
   });
 });

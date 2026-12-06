@@ -319,6 +319,7 @@ describe("[P0-04] scheduler", () => {
       "failed-jobs-stuck",
       "heartbeat",
       "integrity-check",
+      "monthly-recap",
       "offer-reminders",
       "outbox-sweep",
       "partitions-ensure",
@@ -342,6 +343,7 @@ describe("[P0-04] scheduler", () => {
       "failed-jobs-stuck": "29 * * * *", // P2-15: hourly
       heartbeat: "* * * * *",
       "integrity-check": "0 4 * * *", // P1-17: daily
+      "monthly-recap": "0 9 1 * *", // P3-12: monthly, the 1st
       "offer-reminders": "*/10 * * * *", // P3-06
       "outbox-sweep": "* * * * *",
       "partitions-ensure": "17 3 * * *", // P1-10: daily
@@ -373,6 +375,7 @@ describe("[P0-04] scheduler", () => {
       "failed-jobs-stuck",
       "heartbeat",
       "integrity-check",
+      "monthly-recap",
       "offer-reminders",
       "outbox-sweep",
       "partitions-ensure",
@@ -400,6 +403,7 @@ describe("[P0-04] scheduler", () => {
       "failed-jobs-stuck",
       "heartbeat",
       "integrity-check",
+      "monthly-recap",
       "offer-reminders",
       "outbox-sweep",
       "partitions-ensure",

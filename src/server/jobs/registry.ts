@@ -394,6 +394,8 @@ export const JOBS = {
     "suggestions-birthday": defineJob(z.object({}).strict()),
     /** P3-10: daily at 06:30 UK, win-back drafts (shop threshold 30/60/90 days) into each shop's Suggestions inbox. */
     "suggestions-winback": defineJob(z.object({}).strict()),
+    /** P3-12: on the 1st at 09:00 UK, last UK month's recap (Me + one marketing push) for each customer with a visit. */
+    "monthly-recap": defineJob(z.object({}).strict()),
     /** P2-10: daily plan states (expiring → grace → restricted, renewals back to active) and reminders 14/7/1. */
     "plan-states": defineJob(z.object({}).strict()),
     /**

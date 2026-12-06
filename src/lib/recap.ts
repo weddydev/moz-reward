@@ -79,9 +79,12 @@ function wholeCount(n: number, what: string): void {
 
 const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The favourite shop: most visits, then most gold, then shop name, then id. Null when no shop had a visit. */
-export function pickFavourite(rows: readonly RecapShopRow[]): RecapShopRow | null {
-  const ranked = rows
+/**
+ * The shops visited in the month, favourite first: most visits, then most gold, then shop name, then id. The job
+ * sends the recap's push from the first of these whose membership accepts marketing (DECISIONS 7 Dec "P3-12").
+ */
+export function rankVisitedShops(rows: readonly RecapShopRow[]): RecapShopRow[] {
+  return rows
     .filter((r) => r.visits > 0)
     .sort(
       (a, b) =>
@@ -90,7 +93,11 @@ export function pickFavourite(rows: readonly RecapShopRow[]): RecapShopRow | nul
         byName(a.shopName, b.shopName) ||
         byName(a.shopId, b.shopId),
     );
-  return ranked[0] ?? null;
+}
+
+/** The favourite shop: the first of `rankVisitedShops`. Null when no shop had a visit. */
+export function pickFavourite(rows: readonly RecapShopRow[]): RecapShopRow | null {
+  return rankVisitedShops(rows)[0] ?? null;
 }
 
 /** The customer's recap for `month`, or null when they had no visit in it (no recap, no push). */

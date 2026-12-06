@@ -239,6 +239,10 @@ export const HANDLERS: Handlers = {
       timedSweep("suggestions-birthday", () => createBirthdaySuggestions(JOBS_SCOPE)),
     "suggestions-winback": () =>
       timedSweep("suggestions-winback", () => createWinbackSuggestions(JOBS_SCOPE)),
+    "monthly-recap": async () => {
+      const { runMonthlyRecap } = await import("@/server/services/monthly-recap-job");
+      return timedSweep("monthly-recap", () => runMonthlyRecap(JOBS_SCOPE));
+    },
     "requests-remind": () => timedSweep("requests-remind", () => remindPointRequests(JOBS_SCOPE)),
     "points-expiry": () => timedSweep("points-expiry", () => runPointsExpiry(JOBS_SCOPE)),
     "integrity-check": () => timedSweep("integrity-check", () => runIntegrityCheck(JOBS_SCOPE)),

@@ -27,6 +27,7 @@ export const PURGE_RULE_KEYS = [
   "pushSubscriptions",
   "pushDeliveries",
   "marketingPushLedger",
+  "monthlyRecaps",
 ] as const;
 export type PurgeRuleKey = (typeof PURGE_RULE_KEYS)[number];
 
@@ -110,6 +111,8 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
     by: "retention",
     rules: ["pushSubscriptions", "pushDeliveries", "marketingPushLedger"],
   },
+  // P3-12: erasure deletes a customer's recaps at once (0109 trigger); otherwise 13 months after each was made.
+  "Monthly recaps": { by: "retention", rules: ["monthlyRecaps"] },
   "Notification preferences": {
     by: "kept",
     note: "the customer's own settings while the account exists; deleted on erasure (0099 trigger); category changes are consent records, kept pseudonymous like marketing consents",

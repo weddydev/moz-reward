@@ -23,6 +23,7 @@ export * from "./customer-admin";
 export * from "./feedback";
 export * from "./admin-team";
 export * from "./suggestions";
+export * from "./recaps";
 export * from "./push";
 export * from "./announcements";
 export * from "./happy-hours";

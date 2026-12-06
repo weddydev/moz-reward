@@ -128,6 +128,16 @@ export const SWEEPS = {
     audit: { entity: "suggestions", changes: ["created", "expired", "withdrawn"] },
   },
   /**
+   * P3-12: monthly, on the 1st at 09:00 UK time (31 days is the longest gap); chunks of 200 customers, one aggregate
+   * read and one insert each, so 100,000 customers fit well inside 15 min.
+   */
+  "monthly-recap": {
+    everySec: 31 * 86_400,
+    graceSec: 6 * 3_600,
+    maxRunSec: 15 * 60,
+    audit: { entity: "monthly_recaps", changes: ["created", "pushed"] },
+  },
+  /**
    * P2-13 step F: daily at 04:15 UK time; keyset batches of 1,000 under a 10-minute budget (the next run carries
    * on), so a run that reaches the budget also shows as slow. One audit row with every category's count.
    */

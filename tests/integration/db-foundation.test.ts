@@ -158,6 +158,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     job_cursors: "", // P2-C close (M4): the worker's scan bookmark; moz_app has no grants (worker-only, RLS forced)
     suggestions: "S", // P3-10: team + view-as read; the owner decides by column grant (guard); only the jobs insert
     suggestion_settings: "IS", // P3-10: team + view-as read; the owner inserts and updates by column grant
+    monthly_recaps: "S", // P3-12: the customer reads their own (RLS); only the recap job inserts; nobody updates one
     push_subscriptions: "SD", // P3-07: the customer's own devices (RLS); INSERT and re-bind UPDATE by column grant; a move only by push_subscription_move
     push_deliveries: "", // P3-07: worker-only send records (RLS forced)
     marketing_push_ledger: "", // P3-07: worker-only marketing push cap ledger (RLS forced)

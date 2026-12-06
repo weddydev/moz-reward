@@ -276,6 +276,16 @@ export const NOTIFICATION_TYPES = {
     payload: z.object({ shopId: id, offerId: id }).strict(),
   }),
   /**
+   * P3-12 (PRODUCT §10 "Monthly recap"): the customer's recap of last UK month is ready on Me (category "rewards",
+   * DECISIONS 4 Dec). Sent from one shop they visited that month whose membership accepts marketing (the favourite
+   * first); the numbers stay on the recap row, the payload names only the shop and the month.
+   */
+  monthly_recap: defineNotificationType({
+    category: "marketing",
+    marketingCategory: "rewards",
+    payload: z.object({ shopId: id, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }).strict(),
+  }),
+  /**
    * P3-08 (PRODUCT §9, §14): a shop's announcement to its opted-in members (category "offers", DECISIONS 4 Dec "P3 brief
    * review" (5)). The one type whose payload carries free text: the shop's own broadcast title and body, the same for
    * every recipient (no personal data; control characters are stripped before display). `offerId` only while the
@@ -385,6 +395,7 @@ export const MARKETING_TYPES = [
   "winback_offer",
   "offer_reminder",
   "happy_hour_started",
+  "monthly_recap",
 ] as const satisfies readonly NotificationType[];
 export type MarketingType = (typeof MARKETING_TYPES)[number];
 
