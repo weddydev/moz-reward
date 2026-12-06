@@ -1,3 +1,4 @@
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import { Redis } from "ioredis";
 import { afterAll, describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
@@ -188,5 +189,62 @@ describe("[P0-05] sliding-window rate limiter (real Redis)", () => {
       degraded: true,
     });
     down.disconnect();
+  });
+});
+
+describe("[P2-16] the deadline tolerates a stalled event loop (C-302, KI-324)", () => {
+  /** Holds the event loop the way a busy server render does: no timer or socket callback runs meanwhile. */
+  const stall = (ms: number): void => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      // busy
+    }
+  };
+
+  it("a reply that arrived while the loop was stalled past 750 ms wins (fail-closed limit admits)", async () => {
+    // The rate limiter's real connection, so going back to ioredis's 750 ms command timeout fails this test.
+    const conn = createRedis("ratelimit");
+    try {
+      await conn.ping(); // connected: the eval below is written to the socket at once, not queued
+      const pending = createLimiter(conn)({ key: key(), max: 3, windowSec: 60, onError: "closed" });
+      stall(1_200);
+      const r = await pending;
+      expect(r.ok).toBe(true);
+      expect(r.degraded).toBeUndefined();
+      expect(r.remaining).toBe(2);
+    } finally {
+      await conn.quit();
+    }
+  });
+
+  it("a Redis that never answers is refused at about 750 ms (closed), not at the 10 s backstop", async () => {
+    // A server that accepts and never replies (CLIENT PAUSE would stall every test worker on the shared Redis).
+    const sockets: Socket[] = [];
+    const server = createServer((s) => {
+      sockets.push(s);
+      s.on("data", () => undefined);
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const { port } = server.address() as AddressInfo;
+    const hung = new Redis({
+      host: "127.0.0.1",
+      port,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: true,
+      commandTimeout: 10_000,
+      connectTimeout: 2_000,
+    });
+    try {
+      const started = Date.now();
+      const r = await createLimiter(hung)({ key: key(), max: 3, windowSec: 60, onError: "closed" });
+      const took = Date.now() - started;
+      expect(r).toMatchObject({ ok: false, degraded: true });
+      expect(took).toBeGreaterThanOrEqual(740);
+      expect(took).toBeLessThan(2_000);
+    } finally {
+      hung.disconnect();
+      for (const s of sockets) s.destroy();
+      await new Promise((r) => server.close(r));
+    }
   });
 });

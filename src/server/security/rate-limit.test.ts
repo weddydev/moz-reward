@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { humanWait, ipKey, ipLimit } from "./rate-limit";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createLimiter,
+  humanWait,
+  ipKey,
+  ipLimit,
+  LIMIT_DEADLINE_MS,
+  type LimitResult,
+} from "./rate-limit";
+import type { Redis } from "ioredis";
 
 describe("[P0-19] ipLimit: per-IP limit policy (SECURITY §6)", () => {
   const spec = { max: 20, windowSec: 3600 };
@@ -46,5 +54,139 @@ describe("[P0-19] per-IP keys collapse IPv6 to its /64", () => {
     expect(ipLimit("s", "2001:db8:1:2:ffff::9", { max: 5, windowSec: 60 })?.key).toBe(key);
     expect(ipKey("s", "2001:db8:1:3::1")).not.toBe(key);
     expect(ipKey("s", "203.0.113.7")).toBe("s:ip:203.0.113.7");
+  });
+});
+
+describe("[P2-16] the limiter's own 750 ms deadline (C-302, KI-324)", () => {
+  type Reply = [number, number, number];
+  /** A fake limiter connection whose eval the test settles by hand. */
+  function fakeRedis(): {
+    redis: Redis;
+    zrem: ReturnType<typeof vi.fn>;
+    settle: { resolve: (r: Reply) => void; reject: (e: Error) => void };
+  } {
+    const settle = {
+      resolve: (_: Reply): void => undefined,
+      reject: (_: Error): void => undefined,
+    };
+    const zrem = vi.fn(() => Promise.resolve(1));
+    const redis = {
+      eval: () =>
+        new Promise<Reply>((resolve, reject) => {
+          settle.resolve = resolve;
+          settle.reject = reject;
+        }),
+      zrem,
+    } as unknown as Redis;
+    return { redis, zrem, settle };
+  }
+  const opts = { key: "join:ip:x", max: 3, windowSec: 60, now: 1_800_000_000_000 } as const;
+  /** Past the deadline: the timer fires, then the deferred verdict runs one turn later. */
+  const pastDeadline = async (): Promise<void> => {
+    await vi.advanceTimersByTimeAsync(LIMIT_DEADLINE_MS);
+    await vi.runOnlyPendingTimersAsync();
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setImmediate", "clearImmediate"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("no reply by the deadline: closed refuses and open admits, both degraded; no timer is left", async () => {
+    expect(LIMIT_DEADLINE_MS).toBe(750);
+    for (const onError of ["closed", "open"] as const) {
+      const { redis } = fakeRedis();
+      let verdict: LimitResult | null = null;
+      void createLimiter(redis)({ ...opts, onError }).then((r) => (verdict = r));
+      await vi.advanceTimersByTimeAsync(749);
+      expect(verdict).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(verdict).toBeNull(); // the timer fired; the verdict waits one turn for a reply already read
+      await vi.runOnlyPendingTimersAsync();
+      expect(verdict).toEqual({
+        ok: onError === "open",
+        remaining: 0,
+        resetAt: new Date(opts.now + 60_000),
+        degraded: true,
+      });
+      expect(vi.getTimerCount()).toBe(0);
+    }
+  });
+
+  it("a reply before the deadline wins and clears the timer", async () => {
+    const { redis, settle } = fakeRedis();
+    const p = createLimiter(redis)({ ...opts, onError: "closed" });
+    await vi.advanceTimersByTimeAsync(10);
+    settle.resolve([1, 1, opts.now]);
+    expect(await p).toEqual({ ok: true, remaining: 2, resetAt: new Date(opts.now + 60_000) });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a reply that lands once the timer has fired but before the verdict still wins (deferred one turn)", async () => {
+    const { redis, settle } = fakeRedis();
+    const p = createLimiter(redis)({ ...opts, onError: "closed" });
+    // The timer fires (a stalled loop: the reply is already in the socket); the verdict waits one turn.
+    vi.advanceTimersToNextTimer();
+    settle.resolve([1, 1, opts.now]);
+    await vi.runAllTimersAsync();
+    expect((await p).ok).toBe(true);
+    expect((await p).degraded).toBeUndefined();
+  });
+
+  it("a refused attempt whose write lands late is taken back out (blocked attempts are never recorded)", async () => {
+    const closed = fakeRedis();
+    const r = await (async () => {
+      const p = createLimiter(closed.redis)({ ...opts, onError: "closed" });
+      await pastDeadline();
+      return p;
+    })();
+    expect(r.ok).toBe(false);
+    closed.settle.resolve([1, 1, opts.now]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(closed.zrem).toHaveBeenCalledTimes(1);
+    const [zkey, member] = closed.zrem.mock.calls[0] as unknown as [string, string];
+    expect(zkey).toMatch(/rl:join:ip:x$/);
+    expect(member).toMatch(new RegExp(`^${String(opts.now)}:[0-9a-f-]{36}$`));
+
+    // An admitted ("open") attempt stays counted; a late refusal needs no undo.
+    for (const [onError, ok] of [
+      ["open", 1],
+      ["closed", 0],
+    ] as const) {
+      const f = fakeRedis();
+      const p = createLimiter(f.redis)({ ...opts, onError });
+      await pastDeadline();
+      await p;
+      f.settle.resolve([ok, 1, opts.now]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(f.zrem).not.toHaveBeenCalled();
+    }
+  });
+
+  it("an eval that fails before the deadline is degraded as before; one that fails after it is no unhandled rejection", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const early = fakeRedis();
+      const p = createLimiter(early.redis)({ ...opts, onError: "closed" });
+      early.settle.reject(new Error("Connection is closed."));
+      expect(await p).toMatchObject({ ok: false, degraded: true });
+
+      const late = fakeRedis();
+      const q = createLimiter(late.redis)({ ...opts, onError: "closed" });
+      await pastDeadline();
+      await q;
+      late.settle.reject(new Error("Command timed out"));
+      await vi.advanceTimersByTimeAsync(0);
+      await new Promise((r) => {
+        process.nextTick(r);
+      });
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
   });
 });
