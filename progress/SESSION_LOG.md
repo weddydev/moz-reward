@@ -1959,3 +1959,4 @@ Left off: step D UI (plan §4).
 - C-301 `9d836e35` (migration 0103): offers integration 44/44 + related suites 211/211 locally; CI 47637398049 green.
 - `wip/P3-C-fix`: M1 `68471b29`, S1 `a96f1027`, M2 `f86679ab` pushed (CI 47638526177 running); S2 `c4d5426b` (human chose the 18+ switch), D2+D5 `d857acef` local. M2 unit test green; M1/S1/S2 int tests not yet run.
 - Scoped QA hit the weekly usage limit mid-run; resumed after the reset (report pending at checkpoint).
+- QA (production build, Chromium + WebKit 320/390/1440): 2 MAJOR (Q1 no unread count at md+, Q2 bell badge contrast 2.6:1), 4 MINOR, iOS guide NOT VERIFIED (no local VAPID key). S2 `c4d5426b` + D2/D5 pushed; CI 47638526177 red on the cap-full test (past "send now" refused by the S1 floor) → fixture rows, `eafa355a`; announcements + offer-notices 55/55 locally.
