@@ -91,17 +91,14 @@ export async function rebindPushToSession(
   try {
     return await transaction(scope, async (tx) => {
       await lockOwnPushSubscriptions(scope, tx);
-      const replacing =
-        input.previousEndpoint !== undefined && input.previousEndpoint !== input.endpoint;
-      const own = await findOwnPushSubscription(
-        scope,
-        tx,
-        replacing ? (input.previousEndpoint ?? "") : input.endpoint,
-      );
+      // The endpoint being replaced, when the browser reports an older one (the same endpoint again is a plain re-bind).
+      const previous =
+        input.previousEndpoint === input.endpoint ? undefined : input.previousEndpoint;
+      const own = await findOwnPushSubscription(scope, tx, previous ?? input.endpoint);
       if (own === null) return { bound: false };
-      if (replacing) {
+      if (previous !== undefined) {
         // The old row's endpoint is dead (the browser unsubscribed it): the new one takes its place, same account.
-        await deleteOwnPushSubscription(scope, input.previousEndpoint ?? "", tx);
+        await deleteOwnPushSubscription(scope, previous, tx);
         await insertOwnPushSubscription(scope, tx, {
           id: newId(),
           endpoint: input.endpoint,

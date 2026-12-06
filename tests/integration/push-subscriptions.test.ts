@@ -234,6 +234,66 @@ describe("[P3-07] subscribe, re-bind and unsubscribe (MUSTs 6–8)", () => {
     expect(await rowsOf(b.userId)).toEqual([]);
   });
 
+  it("[P3-07] a re-bind without a session binds nothing; a previous endpoint equal to the new one is a plain re-bind", async () => {
+    const a = await account();
+    const s = sub();
+    await subscribeToPush(a.scope, a.sessionId, s);
+    const [first] = await rowsOf(a.userId);
+    // No session id (a signed-out render): nothing to tie the device to, nothing written.
+    expect(await rebindPushToSession(a.scope, null, { ...s, rebind: true })).toEqual({
+      bound: false,
+    });
+    expect(await rowsOf(a.userId)).toEqual([first]);
+    // The browser reports the same endpoint as its previous one: the row is kept and only re-bound (fresh keys).
+    const later = await session(a.userId);
+    const keys = browserKeys();
+    expect(
+      await rebindPushToSession(a.scope, later, {
+        endpoint: s.endpoint,
+        keys,
+        rebind: true,
+        previousEndpoint: s.endpoint,
+      }),
+    ).toEqual({ bound: true });
+    expect(await rowsOf(a.userId)).toMatchObject([{ id: first?.id, sessionId: later, ...keys }]);
+  });
+
+  it("[P3-07] a re-bind whose new endpoint another account holds is refused (409) and rolls back: the caller's old row stays", async () => {
+    const [a, b] = await Promise.all([account(), account()]);
+    const mine = sub();
+    const theirs = sub();
+    await subscribeToPush(a.scope, a.sessionId, mine);
+    await subscribeToPush(b.scope, b.sessionId, theirs);
+    const [aRow] = await rowsOf(a.userId);
+    const [bRow] = await rowsOf(b.userId);
+    await expect(
+      rebindPushToSession(a.scope, a.sessionId, {
+        endpoint: theirs.endpoint,
+        keys: browserKeys(),
+        rebind: true,
+        previousEndpoint: mine.endpoint,
+      }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    // The delete of A's old row ran in the same transaction: the refusal leaves both rows exactly as they were.
+    expect(await rowsOf(a.userId)).toEqual([aRow]);
+    expect(await rowsOf(b.userId)).toEqual([bRow]);
+  });
+
+  it("[P3-07] a re-bind on an expired session is not mapped to a 409: the database's refusal propagates and nothing changes", async () => {
+    const a = await account();
+    const s = sub();
+    await subscribeToPush(a.scope, a.sessionId, s);
+    const [first] = await rowsOf(a.userId);
+    const expired = await session(a.userId, -60_000);
+    const err = await rebindPushToSession(a.scope, expired, { ...s, rebind: true }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).not.toBeNull();
+    expect(err).not.toMatchObject({ code: "CONFLICT" });
+    expect(await rowsOf(a.userId)).toEqual([first]);
+  });
+
   it(`${String(2 * MAX_PUSH_SUBSCRIPTIONS)} parallel subscribes leave the newest ${String(MAX_PUSH_SUBSCRIPTIONS)} (oldest dropped)`, async () => {
     const a = await account();
     const subs = Array.from({ length: 2 * MAX_PUSH_SUBSCRIPTIONS }, sub);
