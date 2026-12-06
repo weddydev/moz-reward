@@ -496,6 +496,13 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
     );
     expect(skipped.status).toBe("not-verified");
     expect(skipped.note).toMatch(/wallet,approve/);
+    // The queue-lag CLI prints with console.warn: its lines arrive on the ssh stderr (P2-16 step I).
+    const onStderr = deps((c) =>
+      c.file === "ssh"
+        ? { code: 0, stdout: "", stderr: "queue-lag: max 7", seconds: 0 }
+        : ok("k6-flows-skipped: none"),
+    );
+    expect((await k6Step(onStderr.deps, k6, opts)).status).toBe("pass");
     expect((await k6Step(run(0, "queue-lag: max 1").deps, k6, opts)).status).toBe("pass");
     expect((await k6Step({ ...run(0, "").deps, env: env({}) }, k6, opts)).status).toBe(
       "not-verified",

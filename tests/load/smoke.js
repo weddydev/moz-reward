@@ -12,9 +12,10 @@
 //   VUS, DURATION                 load shape (default 5 VUs, 20 s)
 //   STAGING_BASIC_AUTH_USER/_PASSWORD  staging's basic-auth login, sent only to BASE_URL's host
 //   SHOP_CODE                     a joinable shop code for `/s/<code>` (else the token file's first customer shop)
-//   LOAD_TOKENS_FILE              JSON from the load seed (step H), read with open() from a read-only mount:
-//                                   { "customers": [{ "cookie": "<name>=<value>", "shopId": "<uuid>", "shopCode": "<code>" }],
-//                                     "staff":     [{ "cookie": "<name>=<value>", "shopId": "<uuid>" }] }
+//   LOAD_TOKENS_FILE              JSON from `load-seed sessions` (step H), read with open() from a read-only mount:
+//                                   { "cookieName": "<name>", "customers": [{ "userId": "<uuid>", "cookie": "<value>" }],
+//                                     "staff": [{ "shopId": "<uuid>", "role": "owner|staff", "cookie": "<value>" }] }
+//                                 A customer's shop comes from the seed's fixed id pattern (lib/load-map.js).
 //   ADMIN_COOKIE_FILE             one line `<name>=<value>`: a signed-in staging admin session (operator-made; the
 //                                 load seed makes no admin accounts, F1). Used by VUs 1–2 only.
 // A flow without its inputs is skipped and named on the `k6-flows-skipped:` line, which the gate reports as
@@ -25,12 +26,25 @@ import encoding from "k6/encoding";
 import exec from "k6/execution";
 import { randomBytes } from "k6/crypto";
 import { Counter } from "k6/metrics";
+import { cookieHeader, customerShop } from "./lib/load-map.js";
+import { actionIdIn, actionOutcome, chunkPaths, flightString } from "./lib/next-actions.js";
 
 const BASE_URL = (__ENV.BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
 const TOKENS = __ENV.LOAD_TOKENS_FILE ? JSON.parse(open(__ENV.LOAD_TOKENS_FILE)) : null;
 const ADMIN_COOKIE = __ENV.ADMIN_COOKIE_FILE ? open(__ENV.ADMIN_COOKIE_FILE).trim() : "";
-const CUSTOMERS = (TOKENS && TOKENS.customers) || [];
-const STAFF = (TOKENS && TOKENS.staff) || [];
+// Each customer with its shop (customers that aren't load customers are dropped: no guessed shop).
+const CUSTOMERS = ((TOKENS && TOKENS.customers) || [])
+  .map((c) => {
+    const shop = customerShop(c.userId);
+    return shop
+      ? { cookie: cookieHeader(TOKENS, c.cookie), shopId: shop.shopId, shopCode: shop.shopCode }
+      : null;
+  })
+  .filter((c) => c !== null);
+const STAFF = ((TOKENS && TOKENS.staff) || []).map((s) => ({
+  shopId: s.shopId,
+  cookie: cookieHeader(TOKENS, s.cookie),
+}));
 const SHOP_CODE = __ENV.SHOP_CODE || (CUSTOMERS[0] && CUSTOMERS[0].shopCode) || "";
 
 const BASIC =
@@ -83,17 +97,11 @@ function uuid() {
 function findAction(path, cookie, exportName) {
   const res = http.get(`${BASE_URL}${path}`, { headers: headers(cookie), tags: { kind: "setup" } });
   if (res.status !== 200) return null;
-  const chunks = new Set();
-  for (const m of String(res.body).matchAll(/(?:\/_next\/)?static\/chunks\/[A-Za-z0-9_.~-]+\.js/g))
-    chunks.add(`/_next/${m[0].replace(/^\/_next\//, "")}`);
-  for (const chunk of chunks) {
+  for (const chunk of chunkPaths(res.body)) {
     const js = http.get(`${BASE_URL}${chunk}`, { headers: headers(""), tags: { kind: "setup" } });
     if (js.status !== 200) continue;
-    // A literal pattern (no regex built from a variable); the export name is compared after the match.
-    for (const m of String(js.body).matchAll(
-      /createServerReference\)\("([0-9a-f]{40,})",[^)]*?"([A-Za-z0-9_$]+)"\)/g,
-    ))
-      if (m[2] === exportName) return m[1];
+    const id = actionIdIn(js.body, exportName);
+    if (id) return id;
   }
   return null;
 }
@@ -110,11 +118,12 @@ function action(path, cookie, id, input, name) {
     tags: { kind: "action", name },
   });
   const body = String(res.body || "");
+  const outcome = actionOutcome(body);
   const ok = check(res, {
     [`${name} 200`]: (r) => r.status === 200,
-    [`${name} answered`]: () => /"ok":(true|false)/.test(body),
+    [`${name} answered`]: () => outcome.kind !== "failed",
   });
-  if (body.includes('"ok":false')) refusals.add(1, { name });
+  if (outcome.kind === "refused") refusals.add(1, { name, code: outcome.code });
   return ok ? body : null;
 }
 
@@ -162,13 +171,13 @@ export default function smoke(ids) {
       { shopId: customer.shopId, idempotencyKey: uuid() },
       "request",
     );
-    const requestId = body && /"requestId":"([0-9a-f-]{36})"/.exec(body);
-    if (staff && ids.approve && requestId && body.includes('"status":"pending"')) {
+    const requestId = body && flightString(body, "requestId");
+    if (staff && ids.approve && requestId && flightString(body, "status") === "pending") {
       action(
         "/dashboard/requests",
         staff.cookie,
         ids.approve,
-        { shopId: customer.shopId, requestId: requestId[1], amountPence: 500 },
+        { shopId: customer.shopId, requestId, amountPence: 500 },
         "approve",
       );
     }
