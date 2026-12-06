@@ -743,6 +743,13 @@
       "when": 1796553400060,
       "tag": "0105_p3_c_announcement_adults_only",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796574789311,
+      "tag": "0106_p2_16_tag_batch_regenerate",
+      "breakpoints": true
     }
   ]
 }

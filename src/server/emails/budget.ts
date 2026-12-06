@@ -9,6 +9,8 @@ import { addLondonDays, londonDayStart } from "@/lib/time";
  *  - `reminder` (plan reminders): dropped from 80 % (the dashboard banner still shows them).
  *  - `deferrable` (data-request notices, staff invites, shop-account mail): queued to the next UK day from 90 %,
  *    again and again if need be; never dropped (data requests have a one-month legal deadline).
+ *    `application_received` (the `/join` confirmation, P2-16 F1) is deferrable too, and also has its own ceiling of
+ *    APPLICATION_MAIL_DAILY_CEILING a UK day, checked by its job (`/join` is an anonymous mail sink).
  *  - `critical` (sign-in links, security notices, ops alerts): never dropped or delayed, even past the cap.
  * Pure: the caller passes today's counts (UK day) and the clock.
  */
@@ -19,6 +21,7 @@ export const EMAIL_BUDGET_KINDS = [
   "staff_invite",
   "shop_account",
   "data_request",
+  "application_received",
   "plan_reminder",
   "weekly_owner_email",
 ] as const;
@@ -33,9 +36,16 @@ export const BUDGET_CLASS: Readonly<Record<EmailBudgetKind, EmailBudgetClass>> =
   staff_invite: "deferrable",
   shop_account: "deferrable",
   data_request: "deferrable",
+  application_received: "deferrable",
   plan_reminder: "reminder",
   weekly_owner_email: "weekly",
 };
+
+/**
+ * P2-16 (F1 verdict): `/join` confirmation mails per UK day, whoever applies. Above it (or with the counter down)
+ * the mail is skipped, logged and alerted once a day; the application itself is always saved.
+ */
+export const APPLICATION_MAIL_DAILY_CEILING = 50;
 
 /** Shares of the combined daily cap at which each sheddable class stops being sent today. */
 export const SHED_AT = { weekly: 0.7, reminder: 0.8, deferrable: 0.9 } as const;

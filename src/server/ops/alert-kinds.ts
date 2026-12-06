@@ -8,6 +8,8 @@ export const ALERT_KINDS = [
   "error.unexpected",
   "health.db",
   "health.redis",
+  /** P2-16 K: redis-queue (noeviction: jobs, rate limits) uses ≥ 70% of its maxmemory; full = writes refused. */
+  "health.redis_memory",
   "health.scheduler",
   "health.queue_lag",
   "health.failed_jobs",
@@ -37,6 +39,8 @@ export const ALERT_KINDS = [
   "erasure.refused",
   /** P3-07: a push service refused our pushes (400/403/413, a redirect): no retry, devices kept. 403 = VAPID key. */
   "push.refused",
+  /** P2-16 (F1): `/join` confirmation mails hit their daily ceiling (or its counter is down); applications kept. */
+  "email.application_ceiling",
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",
 ] as const;

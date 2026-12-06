@@ -101,6 +101,49 @@ describe("[P2-11] sendTemplate applies the budget before anything is rendered or
   });
 });
 
+describe("[P2-16] the admit hook (the /join confirmation's own ceiling)", () => {
+  it("admit false → dropped: nothing rendered, built or sent", async () => {
+    const { sent, deps } = harness(0);
+    const props = vi.fn(() => Promise.resolve(samples["application-received"]));
+    const out = await sendTemplate("application-received", "a@example.test", props, {
+      ...deps,
+      admit: () => Promise.resolve(false),
+    });
+    expect(out.status).toBe("dropped");
+    expect(props).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("admit true → sent; it is asked only once the budget says send (no slot spent on a deferred mail)", async () => {
+    const admit = vi.fn(() => Promise.resolve(true));
+    const ok = harness(359);
+    const out = await sendTemplate(
+      "application-received",
+      "a@example.test",
+      samples["application-received"],
+      {
+        ...ok.deps,
+        admit,
+      },
+    );
+    expect(out.status).toBe("sent");
+    expect(ok.sent).toHaveLength(1);
+    expect(admit).toHaveBeenCalledTimes(1);
+    const late = harness(360);
+    const parked = await sendTemplate(
+      "application-received",
+      "a@example.test",
+      samples["application-received"],
+      {
+        ...late.deps,
+        admit,
+      },
+    );
+    expect(parked.status).toBe("deferred");
+    expect(admit).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("[P2-11] from a job: a deferred mail parks the job (never dropped)", () => {
   it("throws JobDeferral for the next UK day (+ up to 5 min spread)", async () => {
     const { deps } = harness(360);

@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { londonDay } from "@/lib/format-date";
 import { newId } from "@/lib/id";
 import type { ApplicationInput } from "@/lib/registration";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -7,7 +8,8 @@ import { applications, outbox, users } from "@/server/db/schema";
 import type { AppError } from "@/server/errors";
 import { POSTCODE_UNAVAILABLE_FIXTURE } from "@/server/integrations/postcodes";
 import { sendApplicationReceived } from "@/server/jobs/application-received";
-import type { Limiter } from "@/server/security/rate-limit";
+import { applicationMailKey, firstTimeToday, takeApplicationMailSlot } from "@/server/ops/usage";
+import { type Limiter, limiterRedis } from "@/server/security/rate-limit";
 import { TURNSTILE_BYPASS_TOKEN } from "@/server/security/turnstile";
 import { REGISTRATION_LIMITS, submitApplication } from "@/server/services/registration";
 import { makeShop, makeStaff, makeUser } from "@/server/testing/factories";
@@ -309,5 +311,57 @@ describe("[P2-08] refusals write nothing", () => {
     const err = await rejection(submit(input, { limiter: down }));
     expect(err.code).toBe("UNAVAILABLE");
     expect(await rowsFor(input.email)).toHaveLength(0);
+  });
+});
+
+describe("[P2-16] /join confirmations stop at 50 a UK day (F1 verdict; FOLLOWUPS P2-B close L2)", () => {
+  const todayKey = () => applicationMailKey(londonDay(new Date()));
+  beforeEach(async () => {
+    await limiterRedis().del(todayKey());
+  });
+
+  it("the 51st of the day is skipped: no mail, the row unstamped, the application kept, one alert", async () => {
+    await limiterRedis().set(todayKey(), "50", "EX", 3_600);
+    const input = form();
+    await submit(input);
+    const [row] = await rowsFor(input.email);
+    const alertOnce = vi.fn(() => Promise.resolve());
+    await sendApplicationReceived(row?.id ?? "", { ceiling: { alertOnce } });
+    expect(await countEmailsTo(input.email)).toBe(0);
+    const [after] = await rowsFor(input.email);
+    expect(after?.status).toBe("pending");
+    expect(after?.confirmationSentAt).toBeNull();
+    expect(alertOnce).toHaveBeenCalledExactlyOnceWith(expect.any(Date), "ceiling");
+  });
+
+  it("under the ceiling the mail goes and takes one slot", async () => {
+    const input = form();
+    await submit(input);
+    const [row] = await rowsFor(input.email);
+    await sendApplicationReceived(row?.id ?? "");
+    expect(await countEmailsTo(input.email)).toBe(1);
+    expect(await limiterRedis().get(todayKey())).toBe("1");
+  });
+
+  it("a slot counts up and its key dies at the next 00:00 UK (a day across a clock change too)", async () => {
+    // Future dates (an EXPIREAT in the past deletes the key at once): GMT, then the spring-forward day (31 Mar 2030).
+    const cases = [
+      { now: new Date("2030-12-06T23:59:00Z"), midnight: Date.parse("2030-12-07T00:00:00Z") },
+      { now: new Date("2030-03-31T00:30:00Z"), midnight: Date.parse("2030-03-31T23:00:00Z") },
+    ];
+    for (const { now, midnight } of cases) {
+      const key = applicationMailKey(londonDay(now));
+      await limiterRedis().del(key);
+      expect(await takeApplicationMailSlot(now)).toBe(1);
+      expect(await takeApplicationMailSlot(now)).toBe(2);
+      expect(await limiterRedis().expiretime(key)).toBe(midnight / 1000);
+      await limiterRedis().del(key);
+    }
+  });
+
+  it("firstTimeToday is true once per name per UK day", async () => {
+    const name = `test-${newId()}`;
+    expect(await firstTimeToday(name)).toBe(true);
+    expect(await firstTimeToday(name)).toBe(false);
   });
 });

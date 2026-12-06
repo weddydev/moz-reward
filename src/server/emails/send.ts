@@ -29,6 +29,11 @@ export type SendDeps = {
   deliver?: (message: EmailMessage) => Promise<{ via: EmailProviderName }>;
   cap?: number;
   appUrl?: string;
+  /**
+   * A last check after the budget said "send" and before anything is rendered (P2-16: the `/join` confirmation's
+   * own daily ceiling, applied by its job). False → the mail is dropped (nothing to retry).
+   */
+  admit?: (now: Date) => Promise<boolean>;
 };
 
 async function decide(id: EmailTemplateId, deps: SendDeps, now: Date): Promise<BudgetDecision> {
@@ -66,6 +71,10 @@ export async function sendTemplate<T extends EmailTemplateId>(
       "email deferred: over today's email budget",
     );
     return { status: "deferred", until: decision.until };
+  }
+  if (deps.admit && !(await deps.admit(now))) {
+    log().info({ template: id, budget }, "email dropped: not admitted by its own ceiling");
+    return { status: "dropped" };
   }
   const resolved = typeof props === "function" ? await props() : props;
   const message = await renderEmail(id, resolved, deps.appUrl ? { appUrl: deps.appUrl } : {});

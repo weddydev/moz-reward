@@ -52,7 +52,7 @@ _Cross-checked by Claude on 23 Nov 2026 (Mac): staging health answers without a 
 ## Steps (open tasks only)
 
 ### H-46 — Cloudflare rate-limit backstop on `/s/*`
-Cloudflare dashboard → mozrewards.com → Security → WAF → Rate limiting rules → Create: name `moz-shop-lookup`; expression `starts_with(http.request.uri.path, "/s/")`; characteristics **IP**; **50 requests per 10 seconds**; action **Block**, duration 10 s → Deploy. Tell Claude when done (Claude checks it from outside). Details: RUNBOOK §17.
+Cloudflare dashboard → mozrewards.com → Security → WAF → Rate limiting rules → Create: name `moz-shop-lookup`; expression `starts_with(http.request.uri.path, "/s/")`; characteristics **IP**; **50 requests per 10 seconds**; action **Block**, duration 10 s → Deploy. Tell Claude when done (Claude checks it from outside). Details: RUNBOOK §17. Note (P2-16 K): our own limiter now also aggregates IPv6 per /48 (10× the per-/64 allowance), so this rule is only the edge backstop for floods that never should reach the VPS.
 
 ### H-28b — Google OAuth branding (the leftover of H-28)
 Both OAuth clients exist (H-28 in HUMAN_TASKS_DONE.md). Sign-in-only apps (scopes `openid email profile`) are exempt from Google's "Testing" limits; publishing is needed only to show the app name and logo.

@@ -382,7 +382,7 @@ export async function makeOpsSnapshot(now = new Date()): Promise<HealthSnapshot>
   const snapshot: HealthSnapshot = {
     takenAt: now.toISOString(),
     db: { ok: true, ms: 4, sizeBytes: 48 * 1024 * 1024 },
-    redis: { ok: true, ms: 1 },
+    redis: { ok: true, ms: 1, usedMemoryBytes: null, maxMemoryBytes: null },
     cache: { ok: true, ms: 1 },
     scheduler: { lastRunAt: ago(25), uptimeSec: 3600 },
     queues: QUEUE_NAMES.map((name) => ({
