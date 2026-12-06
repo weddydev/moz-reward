@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { NO_HAPPY_HOURS } from "@/lib/loyalty/happy-hour";
 import {
   ingotTerms,
   type ProgrammeRules,
@@ -183,6 +184,7 @@ describe("[P1-05] saving creates a new immutable version", () => {
       const code = await pgCode(() =>
         transaction(owner, (tx) =>
           insertProgrammeVersion(owner, tx, {
+            happyHours: NO_HAPPY_HOURS,
             version: 1,
             rules: { ...BASE, ...patch },
             activeFrom: T0,
@@ -208,6 +210,7 @@ describe("[P1-05] who may read and write (RLS second wall)", () => {
       await pgCode(() =>
         transaction(staff, (tx) =>
           insertProgrammeVersion(staff, tx, {
+            happyHours: NO_HAPPY_HOURS,
             version: 2,
             rules: BASE,
             activeFrom: day(1),

@@ -31,6 +31,7 @@ import { JobDeferral } from "@/server/jobs/defer";
 import { deliverPush, type PushJob } from "@/server/jobs/push-dispatch";
 import { sendShopClosingNotices } from "@/server/notifications/shop-closing";
 import { transaction } from "@/server/repos/_base";
+import { insertHappyHourNotice } from "@/server/repos/happy-hour-notices";
 import { insertOfferNotice } from "@/server/repos/offer-notices";
 import {
   cancelAnnouncement,
@@ -46,6 +47,7 @@ import { setNotificationCategory } from "@/server/services/notification-preferen
 import {
   makeAdmin,
   makeCustomerProfile,
+  makeHappyHourNotice,
   makeMembership,
   makeOffer,
   makeShop,
@@ -68,6 +70,13 @@ beforeEach(() => {
 afterEach(() => {
   fakePushSink.reset();
 });
+
+/** A test transaction's way out when the cap gives no slot (P3-09 happy-hour helper). */
+class NoSlot extends Error {
+  constructor(readonly slot: unknown) {
+    super("no slot");
+  }
+}
 
 async function owner(shopId: string, role: "owner" | "staff" = "owner"): Promise<ShopScope> {
   const u = await makeUser();
@@ -108,8 +117,10 @@ const at = (when: Date): ScheduleInput["when"] => ({ kind: "at", ...ukParts(when
 
 const schedule = (scope: ShopScope, over: Partial<ScheduleInput> = {}, now = new Date()) =>
   transaction(scope, (tx) => scheduleAnnouncement(scope, input(over), tx, now));
-const cancel = (scope: ShopScope, announcementId: string) =>
-  transaction(scope, (tx) => cancelAnnouncement(scope, { announcementId, ip: "203.0.113.9" }, tx));
+const cancel = (scope: ShopScope, announcementId: string, now = new Date()) =>
+  transaction(scope, (tx) =>
+    cancelAnnouncement(scope, { announcementId, ip: "203.0.113.9" }, tx, now),
+  );
 
 async function appError(run: () => Promise<unknown>): Promise<AppError> {
   try {
@@ -308,15 +319,34 @@ describe("[P3-08] the shop's cap: 2 notices per rolling 7 days", () => {
     });
     expect(first).toEqual({ ok: true });
     expect((await loadAnnouncements(scope)).quota.left).toBe(1);
+    // P3-09: a happy hour's slot needs its notice row, going out at the slot's time (migration 0106).
     const happyHour = (): Promise<unknown> =>
-      transaction(SYSTEM, (tx) =>
-        takeNoticeSlot(SYSTEM, tx, {
+      transaction(SYSTEM, async (tx) => {
+        const at = new Date();
+        const refId = crypto.randomUUID();
+        await insertHappyHourNotice(SYSTEM, tx, {
+          id: refId,
+          shopId: shop.id,
+          startsAt: new Date(at.getTime() - MIN),
+          endsAt: new Date(at.getTime() + HOUR),
+          percent: 200,
+          sendAt: at,
+          status: "sending",
+          skipReason: null,
+        });
+        const slot = await takeNoticeSlot(SYSTEM, tx, {
           shopId: shop.id,
           kind: "happy_hour",
-          refId: crypto.randomUUID(),
-          at: new Date(),
-        }),
-      );
+          refId,
+          at,
+        });
+        // No slot → no `sending` notice either (the deferred wall would refuse the commit): roll it back.
+        if (!slot.ok) throw new NoSlot(slot);
+        return slot;
+      }).catch((e: unknown) => {
+        if (e instanceof NoSlot) return e.slot;
+        throw e;
+      });
     expect(await happyHour()).toEqual({ ok: true });
     expect((await appError(() => schedule(scope))).code).toBe("CONFLICT");
     // P3-C close M3: a third notice of any kind gets no slot and learns when the first frees (the caller decides:
@@ -334,12 +364,7 @@ describe("[P3-08] the shop's cap: 2 notices per rolling 7 days", () => {
     const shop = await makeShop();
     const offer1 = await makeOffer(shop.id, { notify: true });
     const offer2 = await makeOffer(shop.id, { notify: true });
-    await db().insert(shopNotices).values({
-      shopId: shop.id,
-      kind: "happy_hour",
-      refId: crypto.randomUUID(),
-      countsAt: new Date(),
-    });
+    await makeHappyHourNotice(shop.id);
     const raw = (refId: string) =>
       transaction(SYSTEM, async (tx) => {
         const countsAt = new Date();
@@ -540,6 +565,46 @@ describe("[P3-08] cancel", () => {
           .where(eq(announcements.id, announcementId)),
       ),
     ).rejects.toThrow();
+  });
+});
+
+describe("[P3-09] P3-C close follow-ups (L10, L13)", () => {
+  it("L13: once its send time has come it can't be cancelled, even before the sweep picks it up", async () => {
+    const shop = await makeShop();
+    const scope = await owner(shop.id);
+    const { announcementId, sendAt } = await schedule(scope, {
+      when: at(new Date(Date.now() + HOUR)),
+    });
+    const err = await appError(() => cancel(scope, announcementId, sendAt));
+    expect(err).toMatchObject({ code: "CONFLICT", message: M.alreadySent });
+    expect(await rowOf(announcementId)).toMatchObject({ status: "scheduled" });
+    expect(await slotsOf(shop.id)).toHaveLength(1);
+  });
+
+  it("L10: a shop restricted mid-send stops at the next page (sent, nobody else told)", async () => {
+    const shop = await makeShop();
+    const scope = await owner(shop.id);
+    await member(shop.id);
+    const { announcementId, sendAt } = await schedule(scope, {
+      when: at(new Date(Date.now() + HOUR)),
+    });
+    // As a send that has done its first pages: `sending`, then the plan wall comes down.
+    await db()
+      .update(announcements)
+      .set({ status: "sending" })
+      .where(eq(announcements.id, announcementId));
+    await db().update(shops).set({ status: "restricted" }).where(eq(shops.id, shop.id));
+    expect(await sendAnnouncement(SYSTEM, announcementId, sendAt)).toEqual({
+      status: "sent",
+      recipients: 0,
+    });
+    // No page was walked: the cursor never moved.
+    expect(await rowOf(announcementId)).toMatchObject({
+      status: "sent",
+      recipientCount: 0,
+      sendCursor: null,
+    });
+    expect(await noticesOf(announcementId)).toHaveLength(0);
   });
 });
 

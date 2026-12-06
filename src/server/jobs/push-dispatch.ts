@@ -110,7 +110,10 @@ const offerIdOf = (row: PushNotificationRow): string | null =>
     ? row.payload.offerId
     : null;
 
-/** When a marketing row's content stops being worth a push (its offer's end; an offer reminder's own `endsAt`). */
+/**
+ * When a marketing row's content stops being worth a push (its offer's end; an offer reminder's or a happy-hour
+ * notice's own `endsAt`).
+ */
 function contentEnd(row: PushNotificationRow, offer: OfferContent | undefined): Date | null {
   const own = typeof row.payload.endsAt === "string" ? new Date(row.payload.endsAt) : null;
   const ends = [offer?.endsAt ?? null, own].filter((d): d is Date => d !== null);
@@ -179,6 +182,13 @@ async function consented(
       byContent.set(key, entry);
     };
     for (const r of group) {
+      // P3-09: a happy-hour start notice is worth a push only until its window ends (held past it by quiet hours or
+      // a retry → dropped; the inbox row stays). No 18+ rule: it names no offer.
+      if (r.type === "happy_hour_started") {
+        const end = contentEnd(r, undefined);
+        if (end !== null && end > now) add(`happy_hour:${String(r.payload.noticeId)}`, false, r);
+        continue;
+      }
       const announcementId = announcementIdOf(r);
       if (announcementId !== null) {
         const a = announcements.get(announcementId);

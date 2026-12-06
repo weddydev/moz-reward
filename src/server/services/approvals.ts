@@ -10,6 +10,7 @@ import {
   calculateAward,
   type MemberState,
 } from "@/lib/loyalty/engine";
+import { happyHourMultipliers } from "@/lib/loyalty/happy-hour";
 import { ingotTerms, type ProgrammeVersion, versionActiveAt } from "@/lib/loyalty/programme";
 import type { ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -187,8 +188,8 @@ async function priceAward(
     versions: input.versions,
     amountPence: amount,
     requestedAt: locked.request.requestedAt,
-    // Happy hour and other multipliers plug in here (P3-05), judged at `requestedAt`.
-    multipliers: [],
+    // P3-09: the happy hour in force at the request's server `requestedAt` (a scan award: its own time).
+    multipliers: happyHourMultipliers(input.versions, locked.request.requestedAt),
     streak: {
       weeks: locked.membership.streakWeeks,
       lastWeekStart: locked.membership.streakLastWeekStart,
@@ -298,6 +299,7 @@ async function decide(
   );
 
   const receiptId = newId();
+  // `base` is the gold before multipliers (P3-09 happy hour), `points` the gold after them.
   const ref = { requestId: request.id, receiptId, version: award.version, base: award.base };
   const ledger: LedgerRow[] = [
     {

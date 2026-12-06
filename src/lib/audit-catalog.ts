@@ -139,6 +139,8 @@ export const AUDIT_CATALOG = {
   "shop.settings.logo-remove": entry("Logo removed", "shops", "shop"),
   "shop.settings.cover-remove": entry("Cover photo removed", "shops", "shop"),
   "loyalty_programme.save": entry("Loyalty programme saved", "shop", "shop"),
+  "loyalty_programme.happy_hours_save": entry("Happy hours saved", "shop", "shop"),
+  "happy_hour.notice_skipped": entry("Happy hour notice not sent", "shop", "offer"),
 
   // Shop teams
   "staff.invite": entry("Staff invited", "staff_invite", "shop-team"),

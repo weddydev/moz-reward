@@ -301,6 +301,24 @@ export const NOTIFICATION_TYPES = {
     marketingCategory: "offers",
     payload: z.object({ shopId: id, offerId: id }).strict(),
   }),
+  /**
+   * P3-09 (PRODUCT §10 "Optional push at start"): a shop's happy hour has started, to its opted-in members (category
+   * "offers"), through the shop's notice cap. `endsAt` is the window's end: a push held past it (quiet hours) is dropped,
+   * and its TTL never outlives it; `until` is the end as the shop set it ("HH:MM", London), `percent` the multiplier.
+   */
+  happy_hour_started: defineNotificationType({
+    category: "marketing",
+    marketingCategory: "offers",
+    payload: z
+      .object({
+        shopId: id,
+        noticeId: id,
+        percent: z.union([z.literal(150), z.literal(200), z.literal(300)]),
+        until: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+        endsAt: z.iso.datetime(),
+      })
+      .strict(),
+  }),
   /** P3-06 (PRODUCT §8): a saved offer ends soon. */
   offer_reminder: defineNotificationType({
     category: "marketing",
@@ -356,6 +374,7 @@ export const MARKETING_TYPES = [
   "birthday_offer",
   "winback_offer",
   "offer_reminder",
+  "happy_hour_started",
 ] as const satisfies readonly NotificationType[];
 export type MarketingType = (typeof MARKETING_TYPES)[number];
 

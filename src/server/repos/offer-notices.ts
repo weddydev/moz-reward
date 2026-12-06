@@ -131,6 +131,21 @@ export async function lockOfferNoticeForSend(
   return row ?? null;
 }
 
+/** The shop a notice belongs to, without a lock (the per-shop send job's ownership check; P3-C close L5). */
+export async function offerNoticeShopId(
+  scope: SystemScope,
+  offerId: string,
+): Promise<string | null> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({ shopId: offerNotices.shopId })
+      .from(offerNotices)
+      .where(eq(offerNotices.offerId, offerId))
+      .limit(1),
+  );
+  return row?.shopId ?? null;
+}
+
 export type NoticeOffer = {
   running: boolean;
   adultsOnly: boolean;

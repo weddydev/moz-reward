@@ -20,14 +20,21 @@ export function Badge({
   icon,
   children,
   className,
+  id,
+  "data-testid": testId,
 }: {
   tone?: BadgeTone;
   icon?: ReactNode;
   children: ReactNode;
-  className?: string;
+  className?: string | undefined;
+  /** For `aria-describedby` on a control whose label is fixed (P3-09 happy hour on a card link). */
+  id?: string | undefined;
+  "data-testid"?: string;
 }): React.JSX.Element {
   return (
     <span
+      id={id}
+      data-testid={testId}
       className={cx(
         "rounded-pill text-caption inline-flex h-6 items-center gap-1 px-2.5 font-semibold whitespace-nowrap",
         TONE[tone],

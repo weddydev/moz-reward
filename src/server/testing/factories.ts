@@ -8,6 +8,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
 import { generateMemberId, generateShopCode, withUniqueCode } from "@/lib/codes";
 import { newId } from "@/lib/id";
+import type { HappyHours } from "@/lib/loyalty/happy-hour";
 import { type ProgrammeRules, TEMPLATES } from "@/lib/loyalty/programme";
 import { addDays, londonDate } from "@/lib/time";
 import { hashPassword } from "@/server/auth/password";
@@ -17,6 +18,7 @@ import {
   adminMembers,
   customerProfiles,
   featureFlags,
+  happyHourNotices,
   loyaltyPrograms,
   marketingConsents,
   memberships,
@@ -27,6 +29,7 @@ import {
   sessions,
   shopClosures,
   shopHours,
+  shopNotices,
   shopStaff,
   shops,
   uploads,
@@ -175,7 +178,8 @@ export const SAMPLE_PROGRAMME: Partial<ProgrammeRules> = {
 export async function makeProgramme(
   shopId: string,
   ingotSize = 1_000,
-  over: Partial<ProgrammeRules> = {},
+  /** P3-09: `happyHours` too (the windows in force from 1 Jan 2026). */
+  over: Partial<ProgrammeRules> & { happyHours?: HappyHours } = {},
 ): Promise<void> {
   const at = new Date("2026-01-01T00:00:00Z");
   await db()
@@ -190,6 +194,27 @@ export async function makeProgramme(
       rewardsFrom: at,
       createdBy: newId(),
     });
+}
+
+/**
+ * P3-09: a happy-hour start notice going out now with its `shop_notices` slot (the cap trigger wants the notice row
+ * first, `sending`, counting at its send time). For tests that need a shop's notice quota used by a happy hour.
+ */
+export async function makeHappyHourNotice(shopId: string, at: Date = new Date()): Promise<string> {
+  const id = newId();
+  await db().transaction(async (tx) => {
+    await tx.insert(happyHourNotices).values({
+      id,
+      shopId,
+      startsAt: new Date(at.getTime() - 60_000),
+      endsAt: new Date(at.getTime() + 60 * 60_000),
+      percent: 200,
+      sendAt: at,
+      status: "sending",
+    });
+    await tx.insert(shopNotices).values({ shopId, kind: "happy_hour", refId: id, countsAt: at });
+  });
+  return id;
 }
 
 /** Opening hours (ISO weekday 1–7, "HH:MM") and closure dates for a shop (P1-01/P1-02). */

@@ -10,6 +10,8 @@
  * A member's current ingot keeps the terms it started under (`ingotTerms`), whatever is saved later.
  */
 
+import type { HappyHours } from "./happy-hour";
+
 export const EARN_MODES = ["per_visit", "per_pound"] as const;
 export type EarnMode = (typeof EARN_MODES)[number];
 
@@ -59,6 +61,12 @@ export type ProgrammeVersion = ProgrammeRules & {
   activeFrom: Date;
   rewardsFrom: Date;
   createdAt: Date;
+  /**
+   * P3-09: the happy-hour windows in force with this version's earn rules (from `activeFrom`). Saved on their own
+   * (`saveHappyHours`) or carried over by a programme save. The repo always sets it; absent (older test fixtures)
+   * reads as none.
+   */
+  happyHours?: HappyHours;
 };
 
 /** Field limits, shared by the server schema and the form's input attributes. */

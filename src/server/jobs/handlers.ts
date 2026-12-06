@@ -13,6 +13,7 @@ import { ensureNotificationPartitions } from "@/server/repos/notifications";
 import { ensureAuditPartitions } from "@/server/repos/partitions";
 import { sendDueAnnouncements, sendShopAnnouncement } from "@/server/services/announcements";
 import { auditAs } from "@/server/services/audit";
+import { runHappyHourNotices } from "@/server/services/happy-hour-notices";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
 import { emptyNoticeSweep, type NoticeSweepRun } from "@/server/services/notice-sweep";
 import { sendDueOfferNotices, sendShopOfferNotice } from "@/server/services/offer-notices";
@@ -221,11 +222,13 @@ export const HANDLERS: Handlers = {
         // P3-C close M2: offer notices go even when the announcements' due read fails.
         const a = await settleNoticeSweep(() => sendDueAnnouncements(JOBS_SCOPE));
         const o = await settleNoticeSweep(() => sendDueOfferNotices(JOBS_SCOPE));
+        // P3-09: happy-hour start notices share the minute (and the shop's cap).
+        const h = await settleNoticeSweep(() => runHappyHourNotices(JOBS_SCOPE));
         return {
-          sent: a.sent + o.sent,
-          notSent: a.notSent + o.notSent,
-          recipients: a.recipients + o.recipients,
-          failed: a.failed + o.failed,
+          sent: a.sent + o.sent + h.sent,
+          notSent: a.notSent + o.notSent + h.notSent,
+          recipients: a.recipients + o.recipients + h.recipients,
+          failed: a.failed + o.failed + h.failed,
         };
       }),
     "suggestions-birthday": () =>

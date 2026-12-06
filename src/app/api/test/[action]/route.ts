@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { happyHoursInput } from "@/features/loyalty/happy-hour-input";
 import { parseShopId } from "@/lib/brand";
 import { normaliseMemberId } from "@/lib/codes";
+import { happyHourProblems } from "@/lib/loyalty/happy-hour";
 import { addDays, londonDate, londonWeekStart } from "@/lib/time";
 import { getAuth } from "@/server/auth/auth";
 import { beginStaffLogin } from "@/server/auth/staff-login";
@@ -220,6 +222,13 @@ const shopInput = z
      * P1-08: "sample" = the DESIGN §15 sample rewards (milestones 25/50 and a mystery at 75).
      */
     programme: z.union([z.boolean(), z.literal("sample"), z.literal("per_pound")]).default(false),
+    /** P3-09: the programme's happy hours (windows checked as the editor's save checks them). Needs a programme. */
+    happyHours: happyHoursInput.optional(),
+    /**
+     * P3-09 (journey 7): one other member ("Member 1"…) per entry, each with one open request asked that many
+     * minutes ago (the server's `requested_at`), so a spec can approve a request asked in a window that has ended.
+     */
+    requestsAgoMinutes: z.array(z.number().int().min(1).max(1_380)).max(6).optional(),
     /** P2-02: the approve form's quick-picks (`shops.quick_picks`). */
     quickPicks: z
       .array(
@@ -676,9 +685,13 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         celebrate,
         quickPicks,
         openRequests,
+        happyHours,
+        requestsAgoMinutes = [],
       } = parsed.data;
       if (visits > 0 && (!memberUserId || !programme)) return invalid();
-      if (openRequests > 0 && !programme) return invalid();
+      if ((openRequests > 0 || requestsAgoMinutes.length > 0) && !programme) return invalid();
+      if (happyHours && (!programme || happyHourProblems(happyHours.windows).length > 0))
+        return invalid();
       const shop = await makeShop({
         status,
         ...(name ? { name } : {}),
@@ -710,16 +723,15 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         );
       }
       if (programme) {
-        await makeProgramme(
-          shop.id,
-          1_000,
-          programme === "sample"
+        await makeProgramme(shop.id, 1_000, {
+          ...(programme === "sample"
             ? SAMPLE_PROGRAMME
             : // P2-02: 2 gold per £1 spent (the live gold preview follows the amount).
               programme === "per_pound"
-              ? { earnMode: "per_pound", earnRate: 2 }
-              : {},
-        );
+              ? { earnMode: "per_pound" as const, earnRate: 2 }
+              : {}),
+          ...(happyHours ? { happyHours } : {}),
+        });
       }
       let membershipId: string | undefined;
       if (memberUserId) {
@@ -739,6 +751,8 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       }
       for (let i = 1; i <= openRequests; i += 1)
         await openRequestFrom(shop.id, `Member ${String(i)}`, (openRequests - i + 1) * 60_000);
+      for (const [i, ago] of requestsAgoMinutes.entries())
+        await openRequestFrom(shop.id, `Member ${String(openRequests + i + 1)}`, ago * 60_000);
       return NextResponse.json({ shopId: shop.id, shopCode: shop.shopCode, membershipId });
     }
     case "shop-status": {

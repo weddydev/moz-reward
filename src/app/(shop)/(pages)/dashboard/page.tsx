@@ -28,11 +28,13 @@ import {
 import { VisitsChart } from "@/features/dashboard/VisitsChart";
 import { FeedbackSummary } from "@/features/feedback/FeedbackList";
 import { INBOX_PATH } from "@/features/feedback/inbox";
+import { HappyHourStatus } from "@/features/happy-hour/HappyHourStatus";
 import { RequestsQueue } from "@/features/requests/RequestsQueue";
 import { queueRows } from "@/features/requests/view";
 import { previewLines, SUGGESTIONS_PATH } from "@/features/suggestions/view";
 import { cx } from "@/lib/cx";
 import { londonDays } from "@/lib/dashboard/kpis";
+import { versionActiveAt } from "@/lib/loyalty/programme";
 import { gateShopRoute } from "@/server/portal/gate";
 import { readDailyTotals } from "@/server/repos/dashboard";
 import { listProgrammeVersions } from "@/server/repos/loyalty";
@@ -228,9 +230,19 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
               title="Happy hour"
               text="Extra gold at quiet times."
             />
-            <Waiting
-              title="No happy hour running"
-              text="When a happy hour is on, its times and bonus show here."
+            <HappyHourStatus
+              happyHours={versionActiveAt(versions, now)?.happyHours ?? null}
+              serverNow={now.toISOString()}
+              empty={
+                <Waiting
+                  title="No happy hours set"
+                  text={
+                    role === "owner"
+                      ? "Add one on the Loyalty programme page: extra gold at quiet times."
+                      : "When the owner sets a happy hour, its times and bonus show here."
+                  }
+                />
+              }
             />
           </Card>
         </div>

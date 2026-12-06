@@ -1,9 +1,19 @@
 import "server-only";
 import {
+  canonicalHappyHours,
+  describeHappyHourChange,
+  HAPPY_HOUR_LIMITS,
+  type HappyHours,
+  happyHourProblems,
+  NO_HAPPY_HOURS,
+  sameHappyHours,
+} from "@/lib/loyalty/happy-hour";
+import {
   describeChanges,
   mainRewardOf,
   type ProgrammeRules,
   rewardsFromFor,
+  rulesOf,
   sameRules,
 } from "@/lib/loyalty/programme";
 import { displayVariant } from "@/lib/uploads";
@@ -106,6 +116,8 @@ export async function saveProgramme(
   const saved = await insertProgrammeVersion(scope, tx, {
     version: (latest?.version ?? 0) + 1,
     rules,
+    // P3-09: the happy hour is saved on its own (`saveHappyHours`); a programme save keeps the latest windows.
+    happyHours: latest?.happyHours ?? NO_HAPPY_HOURS,
     rewardUploadId: uploadId,
     activeFrom,
     rewardsFrom,
@@ -123,5 +135,64 @@ export async function saveProgramme(
     activeFrom: saved.activeFrom,
     rewardsFrom: saved.rewardsFrom,
     changes: describeChanges(latest, rules),
+  };
+}
+
+export const HAPPY_HOUR_NEEDS_PROGRAMME =
+  "Set up your loyalty programme first, then add happy hours." as const;
+
+export type SaveHappyHoursResult =
+  | { kind: "unchanged"; version: number }
+  | { kind: "saved"; version: number; activeFrom: Date; change: string };
+
+/**
+ * Saves the shop's happy hours (P3-09, PRODUCT §10) as a new programme version: the latest version's rules (and its
+ * reward picture) with the new windows, in force from now. Owner only, read-only while restricted (P2-10), stale
+ * forms refused as for `saveProgramme`, identical windows create no version. Windows are checked here (bad times,
+ * end not after start, overlaps on a day, 3 a day); the CHECK of migration 0106 is the second wall on the shape.
+ * A request keeps the multiplier in force at its `requestedAt`, so a pause or an edit never changes one already made.
+ */
+export async function saveHappyHours(
+  scope: ShopScope,
+  input: { baseVersion: number; happyHours: HappyHours },
+  tx: Transaction,
+  now: Date = new Date(),
+): Promise<SaveHappyHoursResult> {
+  if (scope.role !== "owner") throw new AppError("FORBIDDEN");
+  await assertPlanAllows(scope, tx, "dashboard-edit", now);
+  const next = canonicalHappyHours(input.happyHours);
+  if (next.windows.length > HAPPY_HOUR_LIMITS.total) throw new AppError("VALIDATION");
+  const problems = happyHourProblems(next.windows);
+  if (problems.length > 0) {
+    // Field keys follow the canonical order, which is the order the editor shows after a save.
+    const fields: Record<string, string[]> = {};
+    for (const p of problems)
+      (fields[`windows.${String(p.index)}.${p.field}`] ??= []).push(p.message);
+    throw new AppError("VALIDATION", problems[0]?.message, fields);
+  }
+  await lockProgrammeSaves(scope, tx);
+  const versions = await listProgrammeVersions(scope, tx);
+  const latest = versions.at(-1) ?? null;
+  if (!latest) throw new AppError("CONFLICT", HAPPY_HOUR_NEEDS_PROGRAMME);
+  if (latest.version !== input.baseVersion) throw new AppError("CONFLICT", STALE_PROGRAMME);
+  const prev = latest.happyHours ?? NO_HAPPY_HOURS;
+  if (sameHappyHours(prev, next)) return { kind: "unchanged", version: latest.version };
+
+  const rules = rulesOf(latest);
+  const activeFrom = latest.activeFrom.getTime() > now.getTime() ? latest.activeFrom : now;
+  const saved = await insertProgrammeVersion(scope, tx, {
+    version: latest.version + 1,
+    rules,
+    happyHours: next,
+    rewardUploadId: latest.mainRewardUploadId ?? null,
+    activeFrom,
+    // Rewards are the latest version's: in force now, or the pending change's own date (no new notice).
+    rewardsFrom: rewardsFromFor(versions, rules, activeFrom),
+  });
+  return {
+    kind: "saved",
+    version: saved.version,
+    activeFrom: saved.activeFrom,
+    change: describeHappyHourChange(prev, next) ?? "Happy hour changed",
   };
 }

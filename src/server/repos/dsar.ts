@@ -540,6 +540,8 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   shop_closures: "shop opening calendar",
   offer_notices:
     "an offer's notification (send time, status, recipient count), not about a customer; what each customer received is in notifications",
+  happy_hour_notices:
+    "a shop's happy-hour start notice (window, send time, status, recipient count), not about a customer; what each customer received is in notifications",
   shop_notices:
     "the shop's notice-cap ledger (announcement, offer and happy-hour notice ids and times), not about a customer",
   suggestion_settings:

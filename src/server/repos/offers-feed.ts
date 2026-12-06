@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, inArray, isNull, notInArray, type SQL, sql } from "drizzle-orm";
 import type { LngLat } from "@/lib/geo";
+import { canonicalHappyHours, type HappyHours } from "@/lib/loyalty/happy-hour";
 import {
   FEATURED_MAX,
   FEED_CATEGORIES,
@@ -249,6 +250,33 @@ export async function readFeaturedSlot(
 ): Promise<{ startsAt: Date; endsAt: Date } | null> {
   const [slot] = await withScope(scope, (q) => runningSlots(q, now.toISOString(), shopId));
   return slot ? windowOf(slot) : null;
+}
+
+/** At most this many shops per `shop_happy_hours()` call (the definer refuses more). */
+const HAPPY_HOURS_BATCH = 100;
+
+/**
+ * P3-09: the happy hours in force at `now` of these shops (feed badges), through the definer (0106): visitors and
+ * customers read no programme row themselves. Shops without a programme or in a state that shows no offers are
+ * left out.
+ */
+export async function readShopHappyHours(
+  scope: FeedScope,
+  shopIds: readonly string[],
+  now: Date,
+): Promise<Map<string, HappyHours>> {
+  const out = new Map<string, HappyHours>();
+  const ids = [...new Set(shopIds)];
+  for (let i = 0; i < ids.length; i += HAPPY_HOURS_BATCH) {
+    const batch = ids.slice(i, i + HAPPY_HOURS_BATCH);
+    const rows = await withScope(scope, (q) =>
+      q.execute<{ shop_id: string; happy_hours: HappyHours }>(
+        sql`SELECT shop_id, happy_hours FROM public.shop_happy_hours(${`{${batch.join(",")}}`}::uuid[], ${now.toISOString()}::timestamptz)`,
+      ),
+    );
+    for (const r of rows) out.set(r.shop_id, canonicalHappyHours(r.happy_hours));
+  }
+  return out;
 }
 
 /** Which of these offers the customer bookmarked. */

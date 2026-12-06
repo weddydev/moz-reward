@@ -86,6 +86,7 @@ describe("[P1-07] wallet read: fixed query count", () => {
       cards: [],
       summary: { rewardsReady: 0, ingotsCompleted: 0, gold: 0, shops: 0 },
       activity: [],
+      serverNow: NOW.toISOString(), // P3-09: the badges' clock
     });
   });
 });

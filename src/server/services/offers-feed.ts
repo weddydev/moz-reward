@@ -1,6 +1,7 @@
 import "server-only";
 import { inWindow } from "@/lib/featured-slots";
 import type { LngLat } from "@/lib/geo";
+import { hasWindows } from "@/lib/loyalty/happy-hour";
 import {
   FEED_PAGE_SIZE,
   type FeedBanner,
@@ -27,6 +28,7 @@ import {
   readFeaturedSlot,
   readFeed,
   readSavedIds,
+  readShopHappyHours,
   setSaved,
 } from "@/server/repos/offers-feed";
 import { escapeLike } from "./customer-search";
@@ -72,6 +74,27 @@ const toCard = (r: FeedRow): OfferCard => ({
   banner: bannerOf(r.variants),
 });
 
+/**
+ * P3-09: each card with its shop's happy hours in force at `now` (one definer call for the page's shops), before the
+ * cards are cached; only windows that can apply travel (none, or paused, read as null).
+ */
+async function withHappyHours<C extends OfferCard>(
+  viewer: Viewer,
+  cards: C[],
+  now: Date,
+): Promise<C[]> {
+  if (cards.length === 0) return cards;
+  const byShop = await readShopHappyHours(
+    scopeOf(viewer),
+    cards.map((c) => c.shopId),
+    now,
+  );
+  return cards.map((c) => {
+    const h = byShop.get(c.shopId);
+    return { ...c, happyHours: hasWindows(h) ? h : null };
+  });
+}
+
 const running = (cards: OfferCard[], now: Date): OfferCard[] =>
   cards.filter((c) => isRunning(c, now.getTime()));
 
@@ -100,8 +123,10 @@ export async function loadFeed(
   query: FeedQuery,
   now: Date = new Date(),
 ): Promise<FeedPage> {
-  const load = async (): Promise<FeedPage> =>
-    pageOf(await readFeed(scopeOf(viewer), filterOf(query, now)), FEED_PAGE_SIZE);
+  const load = async (): Promise<FeedPage> => {
+    const page = pageOf(await readFeed(scopeOf(viewer), filterOf(query, now)), FEED_PAGE_SIZE);
+    return { ...page, cards: await withHappyHours(viewer, page.cards, now) };
+  };
   const page = viewer
     ? await load()
     : await cachedFeed(
@@ -123,8 +148,9 @@ export async function loadNearMe(
   query: FeedQuery,
   now: Date = new Date(),
 ): Promise<FeedPage> {
+  let page: FeedPage;
   try {
-    return pageOf(
+    page = pageOf(
       await readFeed(scopeOf(viewer), { ...filterOf(query, now), near }),
       FEED_PAGE_SIZE,
     );
@@ -132,6 +158,7 @@ export async function loadNearMe(
     // A driver error carries the bound parameters (the position): only its code may travel further.
     throw new Error(`near me query failed (${pgError(err).code ?? "no code"})`);
   }
+  return { ...page, cards: await withHappyHours(viewer, page.cards, now) };
 }
 
 async function strip(
@@ -140,7 +167,8 @@ async function strip(
   read: () => Promise<FeedRow[]>,
   now: Date,
 ): Promise<OfferCard[]> {
-  const load = async (): Promise<OfferCard[]> => (await read()).map(toCard);
+  const load = async (): Promise<OfferCard[]> =>
+    withHappyHours(viewer, (await read()).map(toCard), now);
   return running(viewer ? await load() : await cachedFeed(key, load), now);
 }
 
@@ -167,7 +195,7 @@ export async function loadFeatured(
   now: Date = new Date(),
 ): Promise<FeaturedCard[]> {
   const load = async (): Promise<FeaturedCard[]> =>
-    (await readFeatured(scopeOf(viewer), now)).map(toFeatured);
+    withHappyHours(viewer, (await readFeatured(scopeOf(viewer), now)).map(toFeatured), now);
   const cards = viewer ? await load() : await cachedFeed({ kind: "featured" }, load);
   return cards.filter((c) => isRunning(c, now.getTime()) && inWindow(c.slot, now.getTime()));
 }
@@ -212,12 +240,13 @@ export async function loadOfferDetail(
 ): Promise<OfferDetail | null> {
   const [row] = await readFeed(scopeOf(viewer), { now, limit: 1, offerId });
   if (!row) return null;
-  const [more, slot] = await Promise.all([
+  const [more, slot, [card]] = await Promise.all([
     readFeed(scopeOf(viewer), { now, limit: 6, shopId: row.shopId, excludeOfferId: row.id }),
     readFeaturedSlot(scopeOf(viewer), row.shopId, now),
+    withHappyHours(viewer, [toCard(row)], now),
   ]);
   return {
-    ...toCard(row),
+    ...(card ?? toCard(row)),
     featured: slot !== null && inWindow(slot, now.getTime()),
     description: row.description,
     terms: row.terms,
@@ -236,7 +265,11 @@ export async function loadSavedOffers(
   now: Date = new Date(),
 ): Promise<OfferCard[]> {
   const rows = await readFeed(scope, { now, limit: SAVED_MAX, saved: true });
-  return rows.sort((a, b) => a.endsAt.getTime() - b.endsAt.getTime()).map(toCard);
+  return withHappyHours(
+    scope,
+    rows.sort((a, b) => a.endsAt.getTime() - b.endsAt.getTime()).map(toCard),
+    now,
+  );
 }
 
 export async function saveOffer(

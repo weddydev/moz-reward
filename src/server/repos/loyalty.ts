@@ -1,5 +1,6 @@
 import "server-only";
 import { asc, sql } from "drizzle-orm";
+import { canonicalHappyHours, type HappyHours } from "@/lib/loyalty/happy-hour";
 import { mainRewardOf, type ProgrammeRules, type ProgrammeVersion } from "@/lib/loyalty/programme";
 import type { AdminScope, ShopReadScope, ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -29,6 +30,7 @@ export const toVersion = (r: Row): ProgrammeVersion => ({
   activeFrom: r.activeFrom,
   rewardsFrom: r.rewardsFrom,
   createdAt: r.createdAt,
+  happyHours: canonicalHappyHours(r.happyHours),
 });
 
 /**
@@ -78,6 +80,8 @@ export async function insertProgrammeVersion(
   v: {
     version: number;
     rules: ProgrammeRules;
+    /** P3-09: the windows in force with this version (carried over from the latest unless the save is theirs). */
+    happyHours: HappyHours;
     rewardUploadId?: string | null;
     activeFrom: Date;
     rewardsFrom: Date;
@@ -101,6 +105,7 @@ export async function insertProgrammeVersion(
           tiers: v.rules.tiers,
           expiryMonths: v.rules.expiryMonths,
           rewardValidDays: v.rules.rewardValidDays,
+          happyHours: canonicalHappyHours(v.happyHours),
           activeFrom: v.activeFrom,
           rewardsFrom: v.rewardsFrom,
           createdBy: scope.userId,
