@@ -1973,4 +1973,5 @@ Left off: step D UI (plan §4).
 - `gate:task` PASS on `a05491d5` (unit 3778, int 5622, build, SAST); task E2E P3-07/P3-08/P3-04 42/45, the 3 failures the push flow without VAPID (KI-218), 8/8 with a throwaway pair (`--rebuild`).
 - New E2E local: Q1/Q2, D1/D4/Q3/Q4 (×3, desktop1440 + pixel7), D3; shots 320/390/1440 inspected.
 - Next: main CI, staging steps in a freeze, tick P3-C.
+- Main CI 47648499856 green on `d8aacd27`; Deploy 47652449156 green → staging `4f169229`. Staging smoke (frozen, from the VPS): health live/ready/worker 200; `/notifications`, `/notifications/settings` 307 → `/sign-in`, `/dashboard/announcements` 307 → `/staff/sign-in`, `/api/test/inbox` 404; 106 migrations, 0104 floor triggers + 0105 `adults_only` present; 0 log lines level ≥ 50 in 15 min (web-1, web-2, worker). Left: H-69 Sentry, H-67 + QN.
 

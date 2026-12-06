@@ -10,12 +10,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-06 IST, talha.syed (P3-C close fix batch landed; staging steps next)
-- **Now:** **P3-C close** claimed. Fix batch merged to main `864eb252` (CI 47643853083 green on `f7668f91`; `a05491d5` docs-only): C-301, M1–M3, S1, S2 (18+ switch), D1–D5, Q1–Q4, D9; LOWs + Q5/Q6 in FOLLOWUPS (P3-09/P3-14). `gate:task` PASS on `a05491d5` (unit 3778, int 5622); task E2E P3-07/08/04 42/45 in the gate + the 3 push-flow specs green with a throwaway VAPID pair (KI-218).
-- **Next:** (1) main CI on `864eb252` green + staging deploy. (2) Inside `pnpm parallel staging freeze`: staging smoke (health, migrations 0103–0105, inbox, settings, announcements), Sentry for the release, seed a notice for H-67, H-65 smoke, QN (iOS guide / push explainer with the staging VAPID key). (3) Tick P3-C in PHASES, `pnpm parallel done "P3-C close"` (releases the molten.css lock), `pnpm docker:tidy`. Then P3-09, P3-11, P3-12.
-- **Half-done:** staging part of the close only. Landing slot held until main CI is green.
-- **Not yet tested:** real-device push H-67, staging review help H-65, QN on staging: NOT VERIFIED. Main CI on `864eb252` running at this commit.
-- **Watch:** `wip/P3-C-fix` and `wip/P3-C-close` both at `a05491d5` (close branch not pushed past `9d836e35`; delete both after main CI green). Worktree `../moz-P3-C-fix` (remove after landing). H-68: remote branch + 2 secret deletes (refused for Claude). Local push E2E needs a VAPID pair in the shell (KI-218).
+- **Last updated:** 2026-12-06 IST, talha.syed (P3-C close: landed, staging smoke passed; waiting on the human)
+- **Now:** **P3-C close** claimed. Fix batch on main (`864eb252`, main CI 47648499856 green on `d8aacd27`, Deploy 47652449156 green → staging `4f169229`). Staging smoke passed in a freeze (details SESSION_LOG). `docker:tidy --apply` done.
+- **Next:** (1) the human: H-69 Sentry for `4f169229`, H-67 real-device push (+ QN iOS guide on the iPhone), H-66 VAPID note. (2) When H-69 says clean: tick P3-C in PHASES, `pnpm parallel done "P3-C close"` (releases the molten.css lock). H-67/QN: if not done by then, a CARRIED row to P3-14 (phase hardening) instead of blocking. (3) Then P3-09 (claim, `wip/P3-09`), P3-11, P3-12.
+- **Half-done:** nothing in code; the close waits only on H-69 (and H-67 or its carry).
+- **Not yet tested:** real-device push H-67, staging review help H-65, QN iOS guide: NOT VERIFIED (need a signed-in browser behind staging basic auth).
+- **Watch:** delete `wip/P3-C-fix` / `wip/P3-C-close` (both merged; remote deletes are refused for Claude → add to H-68). Local push E2E needs a VAPID pair in the shell (KI-218).
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-06 (11:35 UTC), Syedbadeshah76 (checkpoint)
