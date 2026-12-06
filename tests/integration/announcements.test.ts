@@ -5,6 +5,7 @@ import { ANNOUNCEMENT_MESSAGES as M } from "@/lib/announcements";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
 import { londonInstant, londonWall } from "@/lib/time";
 import {
+  mintAdminScope,
   mintCustomerScope,
   mintShopScope,
   systemScope,
@@ -28,6 +29,7 @@ import { AppError } from "@/server/errors";
 import { fakePushSink, fakePushTransport } from "@/server/integrations/push";
 import { JobDeferral } from "@/server/jobs/defer";
 import { deliverPush, type PushJob } from "@/server/jobs/push-dispatch";
+import { sendShopClosingNotices } from "@/server/notifications/shop-closing";
 import { transaction } from "@/server/repos/_base";
 import { insertOfferNotice } from "@/server/repos/offer-notices";
 import {
@@ -42,6 +44,7 @@ import {
 } from "@/server/services/announcements";
 import { setNotificationCategory } from "@/server/services/notification-preferences";
 import {
+  makeAdmin,
   makeCustomerProfile,
   makeMembership,
   makeOffer,
@@ -553,11 +556,41 @@ describe("[P3-08] plan states (C-141)", () => {
         await db()
           .select({ id: notifications.id })
           .from(notifications)
-          .where(eq(notifications.type, "announcement_not_sent"))
-          .then((rows) => rows.length),
-      ).toBeGreaterThanOrEqual(1);
+          .where(
+            and(
+              eq(notifications.type, "announcement_not_sent"),
+              sql`${notifications.payload}->>'announcementId' = ${announcementId}`,
+            ),
+          ),
+      ).toHaveLength(1);
     },
   );
+
+  it("closed: a member gets only the system's closure notice, never the scheduled announcement", async () => {
+    const shop = await makeShop();
+    const scope = await owner(shop.id);
+    const userId = await member(shop.id);
+    const { announcementId, sendAt } = await schedule(scope, {
+      when: at(new Date(Date.now() + HOUR)),
+    });
+    await db()
+      .update(shops)
+      .set({ status: "closed", closedAt: new Date() })
+      .where(eq(shops.id, shop.id));
+    const adminUser = await makeUser();
+    await makeAdmin(adminUser.id, "owner");
+    const admin = mintAdminScope({ userId: adminUser.id, role: "owner" });
+    expect(await sendShopClosingNotices({ shopId: shop.id }, admin)).toEqual({ sent: 1 });
+    await sendDueAnnouncements(SYSTEM, new Date(sendAt.getTime() + MIN));
+    expect(await rowOf(announcementId)).toMatchObject({ status: "not_sent" });
+    expect(
+      await db()
+        .select({ type: notifications.type })
+        .from(notifications)
+        .where(eq(notifications.userId, userId)),
+    ).toEqual([{ type: "shop_closing" }]);
+    expect(fakePushSink.list()).toHaveLength(0);
+  });
 });
 
 describe("[P3-08] the scheduled-send job (injected clock)", () => {
