@@ -25,6 +25,7 @@ import {
   inboxDayGroup,
   inboxHref,
   inboxTime,
+  opensInInbox,
   type UnreadCounts,
 } from "@/lib/notification-inbox";
 import { DESKTOP_QUERY } from "@/lib/use-media-query";
@@ -99,7 +100,16 @@ export function InboxView({
   async function markRead(id: string): Promise<void> {
     setRead((s) => new Set(s).add(id));
     const res = await withNetworkGuard(() => markNotificationReadAction({ id }));
-    if (res.ok && res.value.ok) router.refresh();
+    if (res.ok && res.value.ok) {
+      router.refresh();
+      return;
+    }
+    // Not saved (offline, or refused): the dot comes back, as a reload would show (P3-C close Q4).
+    setRead((s) => {
+      const next = new Set(s);
+      next.delete(id);
+      return next;
+    });
   }
 
   async function markAll(): Promise<void> {
@@ -115,6 +125,16 @@ export function InboxView({
     setAllRead(true);
     router.refresh();
   }
+
+  // A row opened from the list moves focus to its detail, so a screen reader hears it (P3-C close D4); a link
+  // straight to `?id=` (first load) leaves focus where the browser put it.
+  const clicked = useRef<string | null>(null);
+  const detailTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!selected || clicked.current !== selected.id) return;
+    clicked.current = null;
+    detailTitle.current?.focus();
+  }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- once per opened row
 
   // A row opened from a link (`?id=`) is read once it is shown.
   const opened = useRef<string | null>(null);
@@ -222,10 +242,12 @@ export function InboxView({
                   {rows.map((item) => {
                     const unreadRow = isUnread(item);
                     const current = selected?.id === item.id;
+                    const here = inboxHref({ filter, id: item.id });
+                    const inPlace = opensInInbox(item);
                     return (
                       <li key={item.id}>
                         <TransitionLink
-                          href={item.path}
+                          href={inPlace ? here : item.path}
                           prefetch={false}
                           aria-current={current ? "true" : undefined}
                           data-testid="inbox-row"
@@ -236,19 +258,31 @@ export function InboxView({
                             current ? "border-gold bg-champagne" : "m-placed border-line",
                           )}
                           onClick={(e) => {
-                            if (unreadRow) void markRead(item.id);
+                            if (unreadRow) {
+                              opened.current = item.id;
+                              void markRead(item.id);
+                            }
+                            if (inPlace || desktop()) clicked.current = item.id;
                             if (!desktop()) return;
                             e.preventDefault();
-                            router.push(inboxHref({ filter, id: item.id }), { scroll: false });
+                            router.push(here, { scroll: false });
                           }}
                         >
                           <Avatar group={item.group} />
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <span className="flex items-baseline justify-between gap-3">
-                              <span className="text-body min-w-0 font-semibold [overflow-wrap:anywhere]">
+                            {/* Below 640px the time goes under the title, so a long title keeps the row's width
+                                (P3-C close Q3: at 320 an 80-character shop name broke mid-word in ~100px). */}
+                            <span className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+                              <span
+                                className="text-body line-clamp-3 min-w-0 font-semibold [overflow-wrap:break-word]"
+                                data-testid="inbox-row-title"
+                              >
                                 {item.title}
                               </span>
-                              <span className="text-small text-ink-2 tabular shrink-0">
+                              <span
+                                className="text-small text-ink-2 tabular shrink-0"
+                                data-testid="inbox-row-time"
+                              >
                                 {inboxTime(new Date(item.createdAt), at)}
                               </span>
                             </span>
@@ -315,7 +349,12 @@ export function InboxView({
                     </p>
                   </div>
                 </div>
-                <h2 className="text-h2" data-testid="inbox-detail-title">
+                <h2
+                  ref={detailTitle}
+                  tabIndex={-1}
+                  className="text-h2 [overflow-wrap:anywhere] outline-none"
+                  data-testid="inbox-detail-title"
+                >
                   {selected.title}
                 </h2>
                 <p dir="auto" className="text-body [overflow-wrap:anywhere] whitespace-pre-wrap">
