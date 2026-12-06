@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: P3-08 by talha.syed since 2026-12-06 15:25
+Landing: free
 Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot
@@ -24,7 +24,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P3-14, P3-D clos
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
 | P2-16 | B | wip/P2-16 | 2026-12-05 18:17 | staging load test (k6) + seed, gate:phase, tests/load/, scripts/load-*, docs/RUNBOOK.md P2, docs/ARCHITECTURE.md capacity model |
-| P3-08 | A | wip/P3-08 | 2026-12-06 07:19 | announcements (src/features/announcements, announcements table, scheduled send job, shop notice cap, dashboard page, migration) |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
