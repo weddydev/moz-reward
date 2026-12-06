@@ -2002,3 +2002,8 @@ Code: migration 0102, `src/server/{repos,services}/offer-notices.ts`, `src/serve
 Decision: `offers_guard` (migration 0103) raises `ended_at` (live → ended) and `removed_at` (→ removed) to **at least** `now()` (`greatest`, not the CARRIED row's `:= now()`) for every role but the table's owner, and freezes both once set; moz_worker keeps only SELECT on `offers` (it bypasses RLS and no job writes offers). The owner is exempt (it can drop the trigger anyway; test fixtures backdate through it).
 Why: the retention purge counts from `least(ends_at, ended_at, removed_at)`, so a backdated end deleted claims, codes and private offers early (P2-13 security MEDIUM 1). `greatest` because the offer services take an injected clock that tests set months ahead of the database; a later time only keeps data longer, never deletes early.
 Code: `drizzle/0103_p3_c_offers_end_guard.sql`; tests `tests/integration/offers.test.ts` "[P2-13] C-301".
+
+## 2026-12-06 — P3-C close S1: a new notice's send time is never in the past (database floor only)
+Decision: migration 0104 refuses a moz_app insert into `announcements` or `offer_notices` whose `send_at` is more than 2 minutes before `now()` (one shared BEFORE INSERT trigger). The 30-day ceiling stays in the services only.
+Why: security review S1: a past `send_at` counted in a closed window and went out at once, past the 2-per-week cap. A later time never gets past the cap, and the services take an injected clock that tests set ahead of the database's (the DST test schedules 2027), so a DB ceiling would refuse legitimate test clocks.
+Code: `drizzle/0104_p3_c_notice_send_floor.sql`; test `tests/integration/offer-notices.test.ts` "P3-C close S1".

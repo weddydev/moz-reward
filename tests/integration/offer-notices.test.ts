@@ -22,6 +22,8 @@ import {
 } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
 import { transaction, withScope } from "@/server/repos/_base";
+import { insertAnnouncement } from "@/server/repos/announcements";
+import { insertOfferNotice } from "@/server/repos/offer-notices";
 import { scheduleAnnouncement } from "@/server/services/announcements";
 import { setNotificationCategory } from "@/server/services/notification-preferences";
 import {
@@ -656,5 +658,37 @@ describe("[P3-08] database walls on offer notices (migration 0102)", () => {
     const other = await team();
     const seen = await withScope(other.owner, (q) => q.select().from(offerNotices));
     expect(seen.filter((n) => n.shopId === t.shopId)).toEqual([]);
+  });
+});
+
+describe("[P3-08] P3-C close S1: a new notice's send time is never in the past (migration 0104)", () => {
+  it("[P3-08] an announcement or an offer notice inserted with a past send_at is refused at the database", async () => {
+    const t = await team();
+    const past = new Date(Date.now() - 10 * MIN);
+    const announcement = await errorOf(() =>
+      transaction(t.owner, (tx) =>
+        insertAnnouncement(t.owner, tx, {
+          id: newId(),
+          title: "Tonight",
+          body: "2-for-1 all evening.",
+          offerId: null,
+          sendAt: past,
+        }),
+      ),
+    );
+    expect(announcement.code).toBe("23514");
+    expect(announcement.message).toMatch(/never in the past/);
+    const r = await publish(t.owner);
+    await db().delete(offerNotices).where(eq(offerNotices.offerId, r.offerId));
+    await db()
+      .delete(shopNotices)
+      .where(and(eq(shopNotices.kind, "offer"), eq(shopNotices.refId, r.offerId)));
+    const notice = await errorOf(() =>
+      transaction(t.owner, (tx) =>
+        insertOfferNotice(t.owner, tx, { offerId: r.offerId, sendAt: past }),
+      ),
+    );
+    expect(notice.code).toBe("23514");
+    expect(notice.message).toMatch(/never in the past/);
   });
 });
