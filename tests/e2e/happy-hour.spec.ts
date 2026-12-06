@@ -177,6 +177,8 @@ test("[P3-09] owner: windows editor refuses an overlap as you type, allows touch
   signInAs,
   shoot,
 }) => {
+  // Two resizes, two shots, a save and a reload: on iphone14 each resize starves frames for seconds (KI-10).
+  test.setTimeout(60_000);
   const { shopId } = await seedShop(page.request, {});
   await signInAs("owner", { shopId });
   await page.goto("/dashboard/loyalty");
