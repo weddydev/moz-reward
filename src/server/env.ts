@@ -172,6 +172,11 @@ export const serverEnvSchema = z
      */
     DEMO_EMAIL_BASE: optional,
     /**
+     * P2-16 (F1 H): lets `load-seed` write the load-test shops, members and session tokens. Written only into
+     * staging's env by the deploy job for a load-test freeze; a production boot with it set fails.
+     */
+    LOAD_SEED_ALLOWED: z.literal("1").optional(),
+    /**
      * P0-13 (C-22): both developers' addresses for security/ops alerts and health mail, comma-separated.
      * Required outside local/test; locally the default lands in Mailpit.
      */
@@ -399,6 +404,13 @@ export const serverEnvSchema = z
         code: "custom",
         path: ["APP_URL"],
         message: "must use https outside local/test",
+      });
+    }
+    if (e.APP_ENV === "production" && e.LOAD_SEED_ALLOWED !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["LOAD_SEED_ALLOWED"],
+        message: "must not be set in production (load-test seeding is staging-only)",
       });
     }
     if (!isLocalEnv && e.TRUSTED_PROXY === "none") {
