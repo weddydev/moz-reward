@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import {
+  REFUSAL_CODES,
+  actionIdIn,
+  actionOutcome,
+  chunkPaths,
+  flightString,
+} from "../../tests/load/lib/next-actions.js";
+
+/** P2-16 step I: the plain-JS helpers the k6 scripts and sse-hold use to call server actions as a browser does. */
+describe("[P2-16] next-actions (server actions from a load script)", () => {
+  it("[P2-16] lists each JS chunk a page loads once, as an absolute /_next path", () => {
+    const html = `<script src="/_next/static/chunks/abc12.js" async></script>
+      <link rel="preload" href="/_next/static/chunks/abc12.js"/>
+      self.__next_f.push([1,"static/chunks/0x~y-z.js"])
+      <script src="/_next/static/chunks/def.css"></script>`;
+    expect(chunkPaths(html)).toEqual([
+      "/_next/static/chunks/abc12.js",
+      "/_next/static/chunks/0x~y-z.js",
+    ]);
+  });
+
+  it("[P2-16] finds an action's id by its export name (build output shape) and only that name", () => {
+    const js =
+      'x=(0,a.createServerReference)("7f584e63de772c9a605c4015439005d9ca772bca09",p.callServer,void 0,p.findSourceMapURL,"requestPointsAction"),' +
+      'y=(0,a.createServerReference)("7f5ada304e13691f8382ccec1f22d66337a858a854",t.callServer,void 0,t.findSourceMapURL,"sendFeedbackAction")';
+    expect(actionIdIn(js, "sendFeedbackAction")).toBe("7f5ada304e13691f8382ccec1f22d66337a858a854");
+    expect(actionIdIn(js, "requestPointsAction")).toBe(
+      "7f584e63de772c9a605c4015439005d9ca772bca09",
+    );
+    expect(actionIdIn(js, "requestPoints")).toBeNull();
+    expect(actionIdIn("no actions here", "requestPointsAction")).toBeNull();
+  });
+
+  it("[P2-16] reads an action's answer: ok, a business refusal, or a failure", () => {
+    expect(actionOutcome('0:{"a":"$@1"}\n1:{"ok":true,"data":{"requestId":"x"}}')).toEqual({
+      kind: "ok",
+      code: null,
+    });
+    expect(
+      actionOutcome('1:{"ok":false,"error":{"code":"RATE_LIMITED","message":"Too many"}}'),
+    ).toEqual({ kind: "refused", code: "RATE_LIMITED" });
+    for (const code of REFUSAL_CODES)
+      expect(actionOutcome(`1:{"ok":false,"error":{"code":"${code}","message":"m"}}`).kind).toBe(
+        "refused",
+      );
+    // A session or input problem is the script's fault or a real regression: never counted as a refusal.
+    for (const code of ["UNAUTHENTICATED", "FORBIDDEN", "VALIDATION", "INTERNAL", "UNAVAILABLE"])
+      expect(actionOutcome(`1:{"ok":false,"error":{"code":"${code}","message":"m"}}`)).toEqual({
+        kind: "failed",
+        code,
+      });
+    expect(actionOutcome("<html>Bad gateway</html>")).toEqual({ kind: "failed", code: null });
+    expect(actionOutcome("")).toEqual({ kind: "failed", code: null });
+  });
+
+  it("[P2-16] reads one string field from a flight body (uuid-like values only)", () => {
+    const body =
+      '1:{"ok":true,"data":{"requestId":"0193a1b2-0000-7000-8000-00000000abcd","status":"pending"}}';
+    expect(flightString(body, "requestId")).toBe("0193a1b2-0000-7000-8000-00000000abcd");
+    expect(flightString(body, "status")).toBe("pending");
+    expect(flightString(body, "missing")).toBeNull();
+    expect(flightString('1:{"status":"a\\"b"}', "status")).toBeNull();
+  });
+});
