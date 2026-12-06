@@ -5,7 +5,7 @@ import { DataExportNotice } from "@/features/me/DataExportNotice";
 import { RecapCard } from "@/features/me/RecapCard";
 import { RecoveryNotice } from "@/features/me/RecoveryNotice";
 import { MemberQrCard } from "@/features/member-card/MemberQrCard";
-import { formatMemberId } from "@/lib/codes";
+import { formatMemberId } from "@/lib/code-format";
 import { formatDateTime, formatMonthYear } from "@/lib/format-date";
 import { recapShownMonths } from "@/lib/recap";
 import { requireCustomer } from "@/server/authz";

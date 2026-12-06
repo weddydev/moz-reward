@@ -5,7 +5,7 @@
  */
 
 export type Metrics = {
-  /** Largest Contentful Paint, ms (Lighthouse mobile, simulated throttling). */
+  /** Largest Contentful Paint, ms (Lighthouse mobile, devtools throttling at the reference device; median of runs). */
   lcpMs: number;
   /** Cumulative Layout Shift. */
   cls: number;

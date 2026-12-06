@@ -12,15 +12,37 @@ import {
   type Budget,
   type Metrics,
 } from "../../scripts/lib/lighthouse-budgets";
+import { canEmulate, hostCpuScore, median, throttleRate } from "../e2e/support/cpu-throttle";
 import { clientHeaders, expect, test, testApiHeaders } from "../e2e/support/test";
 
-// Lighthouse CI (TESTING §4, DESIGN §12): mobile, simulated throttling, against the production build.
+// Lighthouse CI (TESTING §4, DESIGN §12): mobile, throttled, against the production build.
 // Runs only in the `lighthouse` Playwright project (`pnpm test:lighthouse`, part of `pnpm gate:phase`).
-// Each route: set up its data, audit it once, write the report to .artifacts/lighthouse/, assert the budget
-// (≤ 15% over is a judgment: it passes only for a metric the route lists in `judgment` with its DECISIONS
-// entry; more than 15% over always fails, CLAUDE.md §3).
+// Each route: set up its data, audit it LCP_RUNS times, write the median run's report to .artifacts/lighthouse/,
+// assert the budget (≤ 15% over is a judgment: it passes only for a metric the route lists in `judgment` with its
+// DECISIONS entry; more than 15% over always fails, CLAUDE.md §3).
+//
+// Throttling (P2-16, KI-86, DECISIONS 6 Dec): `devtools` (the page really loads over a slow-4G link on a slowed
+// CPU), not `simulate`: lantern's LCP estimate was bimodal on the same build (1 s or 3–4.7 s, by whether script
+// requests started before the server-rendered LCP paint), and /offers read 3.61 s in every simulated run against
+// ~2 s measured. The CPU slowdown is calibrated like the E2E throttle (tests/e2e/support/cpu-throttle.ts), so 4× is
+// the reference device's 4× on every laptop; LCP is the median of LCP_RUNS runs, CLS the worst.
 
 const OUT = path.join(".artifacts", "lighthouse");
+
+/** Runs per route; the median LCP decides (one slow load on a shared laptop no longer does). */
+const LCP_RUNS = 3;
+
+/**
+ * Lighthouse's own mobile "slow 4G" values for `devtools` throttling (its `throttling.mobileSlow4G`), set
+ * explicitly (ENGINEERING §14); only the CPU slowdown is calibrated per host.
+ */
+const SLOW_4G = {
+  rttMs: 150,
+  throughputKbps: 1638.4,
+  requestLatencyMs: 150 * 3.75,
+  downloadThroughputKbps: 1638.4 * 0.9,
+  uploadThroughputKbps: 750 * 0.9,
+} as const;
 
 type Route = {
   name: string;
@@ -167,6 +189,32 @@ const ROUTES: Route[] = [
       return { path: `/shops/${shopId}`, headers: { cookie } };
     },
   },
+  {
+    // P2-16 AC7: the shop owner's dashboard home (Overview, DESIGN §15 screen 13), on the customer-route budget.
+    name: "dashboard",
+    task: "P2-16",
+    budget: CUSTOMER_BUDGET,
+    setup: async (request) => {
+      const res = await request.post("/api/test/shop", {
+        data: { status: "active", name: "Brew & Bloom Café", details: true, programme: "sample" },
+        headers: testApiHeaders(),
+      });
+      expect(res.ok()).toBe(true);
+      const { shopId } = (await res.json()) as { shopId: string };
+      const session = await request.post("/api/test/session", {
+        data: { role: "owner", shopId },
+        headers: testApiHeaders(),
+      });
+      expect(session.ok()).toBe(true);
+      const cookie = session
+        .headersArray()
+        .filter((h) => h.name.toLowerCase() === "set-cookie")
+        .map((h) => h.value.split(";")[0])
+        .join("; ");
+      expect(cookie).not.toBe("");
+      return { path: "/dashboard", headers: { cookie } };
+    },
+  },
 ];
 
 function freePort(): Promise<number> {
@@ -184,31 +232,60 @@ function freePort(): Promise<number> {
 }
 
 for (const route of ROUTES) {
-  // Tags are literal for the title check: landing is P1-02, wallet-50 is P1-07, join is P2-08, offers is P3-05 (`route.task`).
-  test(`[P1-02][P1-07][P1-18][P2-08][P3-05] Lighthouse mobile: ${route.task} ${route.name} within DESIGN §12 budget`, async ({
+  // Tags are literal for the title check: landing is P1-02, wallet-50 is P1-07, join is P2-08, offers is P3-05,
+  // dashboard is P2-16 (`route.task`).
+  test(`[P1-02][P1-07][P1-18][P2-08][P2-16][P3-05] Lighthouse mobile: ${route.task} ${route.name} within DESIGN §12 budget`, async ({
     request,
     baseURL,
   }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(420_000);
     const { path: routePath, headers = {} } = await route.setup(request);
     const url = new URL(routePath, baseURL).toString();
     const port = await freePort();
     const browser = await chromium.launch({ args: [`--remote-debugging-port=${port}`] });
     try {
+      // The host's speed before any throttling, in a page of its own (the E2E throttle's benchmark). A host slower
+      // than the reference runs unthrottled (1×): it is then a slower device than the reference, so a pass there is
+      // a pass with room to spare and a miss is re-checked on a faster laptop (said in the log line).
+      const probe = await browser.newPage();
+      const cpuScore = await hostCpuScore(probe);
+      await probe.close();
+      if (!canEmulate(4, cpuScore))
+        console.warn(
+          `[lighthouse] host CPU score ${cpuScore.toFixed(0)} is slower than the reference device at 4×: measured at 1×, stricter than the budget means`,
+        );
+      const cpuSlowdownMultiplier = throttleRate(4, cpuScore);
       const { default: lighthouse } = await import("lighthouse");
-      const result = await lighthouse(url, {
-        port,
-        logLevel: "error",
-        output: "html",
-        onlyCategories: ["performance"],
-        // A fresh client IP, as every spec uses: the lookup limit is per IP (P1-02).
-        extraHeaders: { ...clientHeaders(), ...headers },
-      });
-      if (!result) throw new Error("Lighthouse returned no result");
-      const { lhr } = result;
-      expect(lhr.runtimeError, lhr.runtimeError?.message).toBeUndefined();
-      expect(lhr.configSettings.formFactor).toBe("mobile");
-      expect(lhr.configSettings.throttlingMethod).toBe("simulate");
+      const runs = [];
+      for (let i = 0; i < LCP_RUNS; i++) {
+        const result = await lighthouse(url, {
+          port,
+          logLevel: "error",
+          output: "html",
+          onlyCategories: ["performance"],
+          throttlingMethod: "devtools",
+          throttling: { ...SLOW_4G, cpuSlowdownMultiplier },
+          // A fresh client IP, as every spec uses: the lookup limit is per IP (P1-02).
+          extraHeaders: { ...clientHeaders(), ...headers },
+        });
+        if (!result) throw new Error("Lighthouse returned no result");
+        const { lhr } = result;
+        expect(lhr.runtimeError, lhr.runtimeError?.message).toBeUndefined();
+        expect(lhr.configSettings.formFactor).toBe("mobile");
+        expect(lhr.configSettings.throttlingMethod).toBe("devtools");
+        expect(lhr.configSettings.throttling.cpuSlowdownMultiplier).toBe(cpuSlowdownMultiplier);
+        runs.push({
+          result,
+          lcpMs: lhr.audits["largest-contentful-paint"]?.numericValue ?? Number.NaN,
+          cls: lhr.audits["cumulative-layout-shift"]?.numericValue ?? Number.NaN,
+        });
+      }
+      const lcpMs = median(runs.map((r) => r.lcpMs));
+      // The report kept is the run whose LCP is the median (the one the verdict quotes).
+      const kept = runs.reduce((a, b) =>
+        Math.abs(b.lcpMs - lcpMs) < Math.abs(a.lcpMs - lcpMs) ? b : a,
+      );
+      const { lhr } = kept.result;
 
       // Initial JS: the scripts this route's HTML loads (lazy chunks such as Sentry-on-idle excluded).
       const html = await request.get(routePath, { headers: { ...clientHeaders(), ...headers } });
@@ -222,8 +299,8 @@ for (const route of ROUTES) {
         jsGzipBytes += gzipSync(await body.body()).length;
       }
       const metrics = {
-        lcpMs: lhr.audits["largest-contentful-paint"]?.numericValue ?? Number.NaN,
-        cls: lhr.audits["cumulative-layout-shift"]?.numericValue ?? Number.NaN,
+        lcpMs,
+        cls: Math.max(...runs.map((r) => r.cls)),
         jsGzipBytes,
       };
       const verdict = evaluateBudget(metrics, route.budget);
@@ -231,12 +308,19 @@ for (const route of ROUTES) {
       const score = Math.round((lhr.categories.performance?.score ?? 0) * 100);
 
       mkdirSync(OUT, { recursive: true });
-      writeFileSync(path.join(OUT, `${route.name}.html`), result.report as string);
+      writeFileSync(path.join(OUT, `${route.name}.html`), kept.result.report as string);
+      const lcpRuns = runs.map((r) => Math.round(r.lcpMs));
       writeFileSync(
         path.join(OUT, `${route.name}.json`),
-        JSON.stringify({ url: routePath, score, metrics, verdict, scripts }, null, 2),
+        JSON.stringify(
+          { url: routePath, score, metrics, lcpRuns, cpuSlowdownMultiplier, verdict, scripts },
+          null,
+          2,
+        ),
       );
-      console.warn(`[lighthouse] ${line} · score ${score} · ${scripts.length} scripts`);
+      console.warn(
+        `[lighthouse] ${line} · score ${score} · ${scripts.length} scripts · LCP runs ${lcpRuns.join("/")} ms · CPU ${cpuSlowdownMultiplier.toFixed(2)}× (host score ${cpuScore.toFixed(0)})`,
+      );
 
       const unaccepted = verdict.metrics.filter((m) => {
         const ceiling = route.accepted?.[m.metric];

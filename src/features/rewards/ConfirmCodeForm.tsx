@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { SignInAgain } from "@/features/auth/SignInAgain";
 import { confirmClaimAction } from "@/features/offer-claims/actions";
-import { normaliseMemberId } from "@/lib/codes";
+import { normaliseMemberId } from "@/lib/code-format";
 import { haptic } from "@/lib/haptics";
 import { reducedMotionNow } from "@/lib/motion/anim";
 import { useHydrated } from "@/lib/use-hydrated";

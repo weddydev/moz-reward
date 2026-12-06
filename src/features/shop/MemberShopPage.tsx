@@ -24,7 +24,7 @@ import { MemberQrCard } from "@/features/member-card/MemberQrCard";
 import { owedText, type VaultView } from "@/features/vault/view";
 import { AVAILABILITY_TEXT } from "@/features/wallet/view";
 import type { MemberId } from "@/lib/brand";
-import { formatMemberId } from "@/lib/codes";
+import { formatMemberId } from "@/lib/code-format";
 import { formatMonthYear } from "@/lib/format-date";
 import { openStatus } from "@/lib/open-status";
 import { directionsUrl, telHref } from "@/lib/shop-links";
