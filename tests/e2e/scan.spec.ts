@@ -54,6 +54,12 @@ async function fakeCamera(page: Page, camera: Camera): Promise<void> {
       const g = canvas.getContext("2d");
       const img = new Image();
       let shown: string | null = null;
+      // Frames are pushed by hand (`captureStream(0)` + `requestFrame()` after each draw): Linux WebKit's timed
+      // capture (`captureStream(20)`) often sends the first frame only, so the video stayed on the blank frame
+      // drawn before the QR and the decoder never saw it (KI-96, CI 47592797279).
+      const stream = canvas.captureStream(0);
+      const track = stream.getVideoTracks()[0] as
+        (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
       setInterval(() => {
         if (!g) return;
         g.fillStyle = "white";
@@ -63,8 +69,9 @@ async function fakeCamera(page: Page, camera: Camera): Promise<void> {
           if (shown) img.src = shown;
         }
         if (shown && img.complete) g.drawImage(img, 170, 90, 300, 300);
+        track?.requestFrame?.();
       }, 50);
-      return Promise.resolve(canvas.captureStream(20));
+      return Promise.resolve(stream);
     };
     Object.defineProperty(MediaDevices.prototype, "getUserMedia", {
       value: getUserMedia,
