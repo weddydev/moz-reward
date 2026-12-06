@@ -3,6 +3,7 @@ import { sendStaffLockoutEmail } from "@/server/auth/lockout-email";
 import { systemScope, type TenantScope } from "@/server/authz/scope";
 import { log } from "@/server/log";
 import { sendLoyaltyChangeNotices } from "@/server/notifications/loyalty-notice";
+import { reportUnexpected } from "@/server/observability/sentry";
 import { deliverAlertEmail } from "@/server/ops/alerts";
 import { type SweepName, SWEEPS, sweepHeartbeat } from "@/server/ops/sweeps";
 import { deliverRealtime } from "@/server/realtime/publish";
@@ -13,6 +14,7 @@ import { ensureAuditPartitions } from "@/server/repos/partitions";
 import { sendDueAnnouncements, sendShopAnnouncement } from "@/server/services/announcements";
 import { auditAs } from "@/server/services/audit";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
+import { emptyNoticeSweep, type NoticeSweepRun } from "@/server/services/notice-sweep";
 import { sendDueOfferNotices, sendShopOfferNotice } from "@/server/services/offer-notices";
 import { remindSavedOffers } from "@/server/services/offer-reminders-job";
 import { runPlanStates } from "@/server/services/plan-states-job";
@@ -80,6 +82,17 @@ const JOBS_SCOPE = systemScope("scheduled background jobs run without a user");
  * shops as `moz_worker`, so one `system.sweep` audit row names the job and its counts (no personal data). Empty
  * runs write none, as the outbox sweep (DECISIONS P0-20).
  */
+/** One half of the announcements sweep; a failure of its own (the due read) is reported and counted, not thrown. */
+async function settleNoticeSweep(run: () => Promise<NoticeSweepRun>): Promise<NoticeSweepRun> {
+  try {
+    return await run();
+  } catch (err) {
+    log().error({ err }, "announcements sweep: due read failed");
+    reportUnexpected(err, { where: "announcements-send" });
+    return { ...emptyNoticeSweep(), failed: 1 };
+  }
+}
+
 export async function timedSweep<T extends Record<string, number | boolean>>(
   name: SweepName,
   run: () => Promise<T>,
@@ -205,12 +218,14 @@ export const HANDLERS: Handlers = {
     "offer-reminders": () => timedSweep("offer-reminders", () => remindSavedOffers(JOBS_SCOPE)),
     "announcements-send": () =>
       timedSweep("announcements-send", async () => {
-        const a = await sendDueAnnouncements(JOBS_SCOPE);
-        const o = await sendDueOfferNotices(JOBS_SCOPE);
+        // P3-C close M2: offer notices go even when the announcements' due read fails.
+        const a = await settleNoticeSweep(() => sendDueAnnouncements(JOBS_SCOPE));
+        const o = await settleNoticeSweep(() => sendDueOfferNotices(JOBS_SCOPE));
         return {
           sent: a.sent + o.sent,
           notSent: a.notSent + o.notSent,
           recipients: a.recipients + o.recipients,
+          failed: a.failed + o.failed,
         };
       }),
     "suggestions-birthday": () =>

@@ -39,6 +39,7 @@ import {
 import { listOffers, readOffer } from "@/server/repos/offers";
 import { planOwnerIds, shopPlanGate } from "@/server/repos/plan-states";
 import { audit } from "./audit";
+import { type NoticeSweepRun, sweepNotices } from "./notice-sweep";
 import { assertPlanAllows, effectiveStatusOf } from "./plan-guard";
 
 /**
@@ -331,13 +332,7 @@ const SWEEP_BATCH = 20;
 export async function sendDueAnnouncements(
   scope: SystemScope,
   now: Date = new Date(),
-): Promise<{ sent: number; notSent: number; recipients: number }> {
-  const run = { sent: 0, notSent: 0, recipients: 0 };
-  for (const id of await dueAnnouncementIds(scope, now, SWEEP_BATCH)) {
-    const r = await sendAnnouncement(scope, id, now);
-    if (r.status === "sent") run.sent += 1;
-    if (r.status === "not_sent") run.notSent += 1;
-    run.recipients += r.recipients;
-  }
-  return run;
+): Promise<NoticeSweepRun> {
+  const ids = await dueAnnouncementIds(scope, now, SWEEP_BATCH);
+  return sweepNotices("announcement", ids, (id) => sendAnnouncement(scope, id, now));
 }

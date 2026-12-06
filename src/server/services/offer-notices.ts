@@ -26,6 +26,7 @@ import type { OfferRecord } from "@/server/repos/offers";
 import { shopPlanGate } from "@/server/repos/plan-states";
 import { takeNoticeSlot } from "./announcements";
 import { audit } from "./audit";
+import { type NoticeSweepRun, sweepNotices } from "./notice-sweep";
 import { effectiveStatusOf } from "./plan-guard";
 
 /**
@@ -199,13 +200,7 @@ const SWEEP_BATCH = 20;
 export async function sendDueOfferNotices(
   scope: SystemScope,
   now: Date = new Date(),
-): Promise<{ sent: number; notSent: number; recipients: number }> {
-  const run = { sent: 0, notSent: 0, recipients: 0 };
-  for (const id of await dueOfferNoticeIds(scope, now, SWEEP_BATCH)) {
-    const r = await sendOfferNotice(scope, id, now);
-    if (r.status === "sent") run.sent += 1;
-    if (r.status === "not_sent") run.notSent += 1;
-    run.recipients += r.recipients;
-  }
-  return run;
+): Promise<NoticeSweepRun> {
+  const ids = await dueOfferNoticeIds(scope, now, SWEEP_BATCH);
+  return sweepNotices("offer_notice", ids, (id) => sendOfferNotice(scope, id, now));
 }
