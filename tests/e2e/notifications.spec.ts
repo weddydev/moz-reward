@@ -1,5 +1,6 @@
 import { createECDH, randomBytes } from "node:crypto";
-import { expect, newClientContext, test, testApiHeaders } from "./support/test";
+import AxeBuilder from "@axe-core/playwright";
+import { AXE_TAGS, expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { APIRequestContext, Page, Request } from "@playwright/test";
 
 /**
@@ -200,6 +201,45 @@ test("[P3-07] C-87: the Wallet bell at 390 counts unread notifications, says 99+
   await page.goto("/wallet");
   await expect(bell).toHaveAttribute("aria-label", "Notifications");
   await expect(page.getByTestId("wallet-bell-badge")).toHaveCount(0);
+});
+
+test("[P3-07] P3-C close Q1/Q2: the desktop rail shows the unread count, and both counts pass axe", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(90_000);
+  const me = await signInAs("customer", { profile: true });
+  const shopId = await memberShop(page, me.userId);
+  await inbox(page.request, me.userId, shopId, [
+    { type: "request_approved", minutesAgo: 1 },
+    { type: "private_offer", minutesAgo: 2 },
+    { type: "reward_redeemed", minutesAgo: 3 },
+  ]);
+  const scan = async (selector: string): Promise<void> => {
+    const axe = await new AxeBuilder({ page }).include(selector).withTags(AXE_TAGS).analyze();
+    expect(
+      axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
+    ).toEqual([]);
+  };
+
+  // Desktop (Q1): the Wallet bell is phone-only, so the rail's Notifications item carries the count.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/wallet");
+  const rail = page.locator('[data-portal-nav="side"]');
+  const item = rail.getByRole("link", { name: /^Notifications/ });
+  await expect(item).toHaveAccessibleName("Notifications (3 new)");
+  await expect(item.getByTestId("nav-count")).toHaveText("3");
+  await expect(item.getByTestId("nav-count")).toBeVisible();
+  await expect(rail.getByTestId("nav-count")).toHaveCount(1);
+  await scan('[data-portal-nav="side"]');
+  await shoot("rail-count-1440", { fullPage: false });
+
+  // Phone (Q2): the bell's pill has obsidian figures on ember (white was ~2.6:1).
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/wallet");
+  await expect(page.getByTestId("wallet-bell-badge")).toHaveText("3");
+  await scan('[data-testid="wallet-bell"]');
 });
 
 test("[P3-07] C-206: the shop's reply shows in the inbox as text and opens that feedback, in view, on the shop page", async ({
