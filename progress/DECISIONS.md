@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-06 — H-82 limiter deadline (a) and H-83 staging load-test exemption approved (human)
+Decision: H-82 → option (a): the rate limiter's 750 ms deadline runs on its own timer and a Redis reply that has already arrived wins; the 750 ms deadline and fail-closed behaviour stay (C-302 / KI-324, P2-16 step F2). H-83 → approved as proposed: a staging-only `LOAD_TEST_IP` exempt from per-IP limits, with an expiry, refused at boot in production, per-user limits still applied, removed after the run (P2-16 step N).
+Why: the human (talha.syed, 6 Dec, in lane A's session) chose the recommended options; (a) is also the security reviewer's view.
+Consequence / revisit when: lane B builds both in P2-16 (test first; F2 lifts the KI-324 quarantine). H-83's remaining human steps (Cloudflare skip rule on the run's day, Bot Fight Mode check, rule removal) stay open in HUMAN_TASKS.
+
 ## 2026-12-06 — Parallel queues: P3-11 and P3-12 move from lane B to lane A (human-approved)
 Decision: P3-11 (Refer a friend) and P3-12 (Share cards, monthly recap, weekly owner email) leave lane B's queue and go to the end of lane A's, after P3-09. Lane B keeps P2-16, the P2 close, P3-14 (phase hardening), the P3-D close and the P3 close; closes and hardening stay with their lane (parallel-mode plan).
 Why: the human (talha.syed, 6 Dec) balanced the lanes: lane B's admin-console tasks were 2–3× larger and P2-16/P2 close are still ahead of it. Neither task was started (no claim, branch or commit), and their requirements (P1-12, P1-15, P2-11) are on main.

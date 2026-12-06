@@ -62,10 +62,12 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-63 | Anthropic API key for AI review help | dropped 5 Dec 2026 (human: nothing paid) | — |
 | H-64 | Which Claude model writes the drafts | dropped 5 Dec 2026 (no model) | — |
 | H-81 | Sentry checked for the P2-C close release (staging `604dd7c6`): no new errors | 6 Dec 2026 | — |
+| H-82 | C-302 / KI-324 limiter approach: decided (a) | 6 Dec 2026 | — (lane B builds it in P2-16 step F2) |
 
 ## Log
 
 | ID | Task | Done by | Date |
+| H-82 | Decided by the human on 6 Dec (~11:00 IST, in lane A's session): "H-82: a" — option (a), the recommended one and the security reviewer's view: the limiter's 750 ms deadline uses its own timer and a Redis reply that has already arrived wins; 750 ms and fail-closed stay. Lane B's part (P2-16 step F2): test first, build, lift the KI-324 quarantine (C-302). | talha.syed (human) | 6 Dec 2026 |
 | H-81 | The human checked Sentry (Issues, environment `staging`, the P2-C close release, last 24 h) for staging release `604dd7c6` after the smoke had passed, and told Claude "Sentry clean" (6 Dec, ~00:55 IST): no new errors. The last open item of the P2-C close; PHASES ticked the same commit. | Badshah (human) | 6 Dec 2026 |
 | H-62 | Answered by the human at `/resume` on 5 Dec, differently from the question asked: the customer gives the rating and words in our app, and "Post on Google" should carry the same values to Google, leaving one button there. Claude checked: Google's review link accepts only the place id; no supported way exists to pre-set stars or text (DECISIONS 2026-12-05 "H-62"). Built as close as Google allows: words copied, the sheet names the stars to tap (C-207). Shop replies to Google reviews from the dashboard were not asked for: not built. | talha.syed (human) | 5 Dec 2026 |
 | H-63 | **Dropped** by the human on 5 Dec: "I'm not paying anything; if we can't get it free, build something basic." Anthropic's API has no free tier (credits are bought before the first call), and free external AI tiers were not taken up (each needs a terms check for a 13+ app, several may use the text sent, and they can be cut). Review help becomes a built-in draft writer on our own server, no key (DECISIONS 2026-12-05 "H-63/H-64"; P3-02b rewritten). | talha.syed (human) | 5 Dec 2026 |
