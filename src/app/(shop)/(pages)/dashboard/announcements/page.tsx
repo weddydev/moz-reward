@@ -157,6 +157,7 @@ function HistoryRow({
         <p className="text-small text-ink-2">
           {historyLine(row, now)}
           {row.offerId ? " · links to an offer" : ""}
+          {row.adultsOnly ? " · 18+ only" : ""}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">

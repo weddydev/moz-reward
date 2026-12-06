@@ -61,6 +61,8 @@ export type ScheduleInput = {
   title: string;
   body: string;
   offerId: string | null;
+  /** Only members who confirmed they're 18+ (P3-C close S2); a linked 18+ offer turns it on whatever this says. */
+  adultsOnly: boolean;
   when: SendWhen;
   ip: string;
 };
@@ -113,11 +115,13 @@ export async function scheduleAnnouncement(
   ownerOnly(scope);
   await assertPlanAllows(scope, tx, "announcement", now);
   const sendAt = sendTimeOf(input.when, now);
+  let adultsOnly = input.adultsOnly;
   if (input.offerId !== null) {
     // Another shop's offer reads as none (RLS + inShop); a draft, scheduled, ended or removed offer isn't live.
     const offer = await readOffer(scope, input.offerId, tx);
     if (!offer || offerPhase(offer, now) !== "running")
       throw new AppError("VALIDATION", M.offerGone, { offerId: [M.offerGone] });
+    adultsOnly ||= offer.ageRestricted;
   }
   const id = newId();
   // The row goes in before its slot only because the ledger's guard reads it; a refused slot rolls both back.
@@ -126,6 +130,7 @@ export async function scheduleAnnouncement(
     title: input.title,
     body: input.body,
     offerId: input.offerId,
+    adultsOnly,
     sendAt,
   });
   await takeNoticeSlot(scope, tx, {
@@ -143,6 +148,7 @@ export async function scheduleAnnouncement(
       sendAt: sendAt.toISOString(),
       now: input.when.kind === "now",
       offerId: input.offerId,
+      adultsOnly,
     },
     ip: input.ip,
   });
@@ -187,7 +193,7 @@ export type AnnouncementsView = {
   /** "1 of 2 left; next frees 9 Dec, 14:05". */
   quotaLabel: string;
   /** The shop's offers running now (newest first): what a new announcement may link to. */
-  offers: { id: string; title: string }[];
+  offers: { id: string; title: string; ageRestricted: boolean }[];
 };
 
 /** Offers the page reads to find the running ones (the Offers page's own limit). */
@@ -210,7 +216,7 @@ export async function loadAnnouncements(
     quotaLabel: quotaLabel(quota),
     offers: offers
       .filter((o) => offerPhase(o, now) === "running")
-      .map((o) => ({ id: o.id, title: o.title })),
+      .map((o) => ({ id: o.id, title: o.title, ageRestricted: o.ageRestricted })),
   };
 }
 
@@ -245,7 +251,7 @@ export async function sendAnnouncement(
         return { done: true, status: "not_sent" as const };
       }
       const link = a.offerId ? await readLinkedOffer(scope, tx, a.offerId, a.shopId, now) : null;
-      const adultsOnly = link?.adultsOnly ?? false;
+      const adultsOnly = a.adultsOnly || (link?.adultsOnly ?? false);
       const page = await announcementRecipientsPage(scope, tx, {
         shopId: a.shopId,
         after: a.sendCursor,

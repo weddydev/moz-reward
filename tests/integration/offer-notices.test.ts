@@ -185,7 +185,14 @@ const announce = (scope: ShopScope, now: Date = T) =>
   transaction(scope, (tx) =>
     scheduleAnnouncement(
       scope,
-      { title: "News", body: "Open late.", offerId: null, when: { kind: "now" }, ip: IP },
+      {
+        title: "News",
+        body: "Open late.",
+        offerId: null,
+        adultsOnly: false,
+        when: { kind: "now" },
+        ip: IP,
+      },
       tx,
       now,
     ),
@@ -672,6 +679,7 @@ describe("[P3-08] P3-C close S1: a new notice's send time is never in the past (
           title: "Tonight",
           body: "2-for-1 all evening.",
           offerId: null,
+          adultsOnly: false,
           sendAt: past,
         }),
       ),

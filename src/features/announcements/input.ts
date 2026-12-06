@@ -33,6 +33,7 @@ export const scheduleAnnouncementInput = z
     title: text(L.title, "a title"),
     body: text(L.body, "a message"),
     offerId: uuid.nullable(),
+    adultsOnly: z.boolean().default(false),
     when,
   })
   .strict();

@@ -30,7 +30,7 @@ commit (not fixed, unless the line is already being changed).
 | ID | Finding | Fix asked | Status |
 |---|---|---|---|
 | S1 | `0101` `announcements_guard` and `0102` `offer_notices_guard` INSERT branches don't bound `send_at`: a moz_app insert with a past `send_at` counts in a closed window and is sent at once (past the 2-per-week cap "whatever the caller"); 30-day limit app-only. | moz_app inserts: `send_at` between `now() - 2 min` and `now() + 30 days` (offer notices: the offer's start or now). Integration test. | DONE a96f1027 (migration 0104: floor only, `send_at` ≥ now() − 2 min; ceiling stays app-side, DECISIONS 6 Dec "P3-C close S1"; int test NOT YET RUN) |
-| S2 | `services/announcements.ts:247`: an unlinked announcement ("2-for-1 pints tonight") reaches declared 13–17 members (COMPLIANCE §7 hides age-restricted offers from them); no admin takedown of an announcement (COMPLIANCE §6 covers offers only). | "18+ only" switch on announcements and/or prohibited-keyword check on the text; DECISIONS. | DECISION (product) |
+| S2 | `services/announcements.ts:247`: an unlinked announcement ("2-for-1 pints tonight") reaches declared 13–17 members (COMPLIANCE §7 hides age-restricted offers from them); no admin takedown of an announcement (COMPLIANCE §6 covers offers only). | "18+ only" switch on announcements and/or prohibited-keyword check on the text; DECISIONS. | DONE (human chose the switch, 6 Dec): migration 0105 `adults_only`, composer switch, history "18+ only", send + push dispatch; int + E2E tests NOT YET RUN; admin takedown → FOLLOWUPS (P5) |
 
 ## Design review — MEDIUM
 

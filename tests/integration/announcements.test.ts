@@ -93,6 +93,7 @@ const input = (over: Partial<ScheduleInput> = {}): ScheduleInput => ({
   title: "Live music on Friday",
   body: "Join us from 7pm for live jazz.",
   offerId: null,
+  adultsOnly: false,
   when: { kind: "now" },
   ip: "203.0.113.9",
   ...over,
@@ -464,6 +465,41 @@ describe("[P3-08] the linked offer", () => {
     const { announcementId } = await schedule(scope, { offerId });
     await sendAnnouncement(SYSTEM, announcementId);
     expect((await noticesOf(announcementId)).map((n) => n.userId)).toEqual([adult]);
+    const [row] = await db()
+      .select({ adultsOnly: announcements.adultsOnly })
+      .from(announcements)
+      .where(eq(announcements.id, announcementId));
+    expect(row?.adultsOnly).toBe(true); // stored, so history and a held push say so too
+  });
+
+  it("[P3-08] P3-C close S2: an announcement the owner marks 18+ only reaches confirmed adults only", async () => {
+    const shop = await makeShop();
+    const scope = await owner(shop.id);
+    const adult = await member(shop.id, {}, true);
+    await member(shop.id, {}, false);
+    const { announcementId } = await schedule(scope, { adultsOnly: true });
+    await sendAnnouncement(SYSTEM, announcementId);
+    expect((await noticesOf(announcementId)).map((n) => n.userId)).toEqual([adult]);
+    const everyone = await schedule(scope, { adultsOnly: false });
+    await sendAnnouncement(SYSTEM, everyone.announcementId);
+    expect(await noticesOf(everyone.announcementId)).toHaveLength(2);
+  });
+
+  it("[P3-08] P3-C close S2: the 18+ choice never changes after the insert (any role)", async () => {
+    const shop = await makeShop();
+    const scope = await owner(shop.id);
+    const { announcementId } = await schedule(scope, { adultsOnly: true });
+    let code: string | undefined;
+    try {
+      await db()
+        .update(announcements)
+        .set({ adultsOnly: false })
+        .where(eq(announcements.id, announcementId));
+    } catch (err) {
+      const e = err as { code?: string; cause?: { code?: string } };
+      code = e.cause?.code ?? e.code;
+    }
+    expect(code).toBe("42501");
   });
 });
 
