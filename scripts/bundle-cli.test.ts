@@ -56,6 +56,7 @@ describe("[P0-15] bundle-cli: one bundle per entry; only the entry keeps its dir
         "integrity-check",
         "keys-reencrypt",
         "migrate",
+        "queue-lag",
         "relay",
         "seed",
         "worker",

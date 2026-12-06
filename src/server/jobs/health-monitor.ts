@@ -110,7 +110,8 @@ async function timed<T>(run: () => Promise<T>, timeoutMs = CHECK_TIMEOUT_MS): Pr
 
 const valueOr = <T, D>(t: Timed<T>, fallback: D): T | D => (t.ok ? t.value : fallback);
 
-async function queueStats(now: Date): Promise<HealthSnapshot["queues"]> {
+/** Per-queue counts and the oldest ready job's wait; also the `queue-lag` CLI's reading (P2-16 load smoke). */
+export async function queueStats(now: Date): Promise<HealthSnapshot["queues"]> {
   return Promise.all(
     QUEUE_NAMES.map(async (name) => {
       const queue = getQueue(name);
