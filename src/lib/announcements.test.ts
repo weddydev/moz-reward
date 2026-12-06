@@ -28,6 +28,17 @@ describe("[P3-08] the shop's rolling 7-day notice cap", () => {
     expect(noticeFits([first, second], new Date(exact.getTime() - 1))).toBe(false);
   });
 
+  it("the window is 168 hours on DST weeks too (as P3-07's cross-shop cap): the same UK wall time 7 days on", () => {
+    // Spring: 10:00 GMT on 25 Mar → 10:00 BST on 1 Apr 2026 is 167 h later, still inside; 11:00 BST is outside.
+    const spring = [at("2026-03-25T10:00:00Z"), at("2026-03-26T10:00:00Z")];
+    expect(noticeFits(spring, at("2026-04-01T09:00:00Z"))).toBe(false);
+    expect(noticeFits(spring, at("2026-04-01T10:00:00Z"))).toBe(true);
+    // Autumn: 10:00 BST on 21 Oct → 10:00 GMT on 28 Oct 2026 is 169 h later, already outside.
+    const autumn = [at("2026-10-21T09:00:00Z"), at("2026-10-22T09:00:00Z")];
+    expect(noticeFits(autumn, at("2026-10-28T09:00:00Z"))).toBe(true);
+    expect(noticeFits(autumn, at("2026-10-28T08:59:59Z"))).toBe(false);
+  });
+
   it("a scheduled notice holds its slot: a send now is refused when it would crowd a later window", () => {
     // Two scheduled for 5 and 6 Dec: a notice on 1 Dec shares their window (ending 6 Dec).
     const scheduled = [at("2026-12-05T09:00:00Z"), at("2026-12-06T09:00:00Z")];
