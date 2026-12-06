@@ -47,6 +47,7 @@ type Live = Extract<ShopLandingData, { kind: "live" }>;
  * join CTA in place of the member sections. Request points or the pending request sits under the mini vault, as
  * in the reference (P1-11). Recent receipts lists the member's last receipts here (P1-12; the PDF download
  * arrives with the receipt job). The member card with the live member QR (P1-14). The offers carousel hides when the shop has none (P3-05). "Rate your visit" (P3-01) shows while the shop is live.
+ * "Invite a friend" (P3-11) shows while the shop is live with referrals on.
  * Server component; the pour and the settings are the only client parts.
  */
 export function MemberShopPage({
@@ -63,6 +64,7 @@ export function MemberShopPage({
   offers = null,
   rate = null,
   feedback = null,
+  invite = null,
 }: {
   shop: { shopId: string; name: string; logoUrl: string | null; muted: boolean };
   /** The shop's public profile (cached landing data); null while the shop is suspended or closed. */
@@ -90,6 +92,8 @@ export function MemberShopPage({
   rate?: React.ReactNode;
   /** P3-03: the member's private feedback and the shop's replies; null when they sent none. */
   feedback?: React.ReactNode;
+  /** P3-11: the member's "Invite a friend" card; null when the shop isn't live or has referrals off. */
+  invite?: React.ReactNode;
 }): React.JSX.Element {
   const today = londonDate(now);
   const status = details ? statusLabel(openStatus(details, now), today) : null;
@@ -267,6 +271,7 @@ export function MemberShopPage({
 
         <div className="flex flex-col gap-6">
           {rate}
+          {invite}
           {feedback}
           {details ? <DetailsCard details={details} today={today} /> : null}
           {member ? (

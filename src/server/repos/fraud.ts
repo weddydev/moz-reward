@@ -60,7 +60,8 @@ export async function readAwardParties(
 
 export type NewFraudFlag = {
   rule: string;
-  entity: "receipt";
+  /** P3-11: a referral flag names the friend's membership (join) or the referral (screen, reversal). */
+  entity: "receipt" | "membership" | "referral";
   entityId: string;
   /** Ids and counts only (ARCHITECTURE §4: no personal data in a flag). */
   details: Record<string, string | number>;

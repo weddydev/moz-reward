@@ -47,6 +47,28 @@ describe("[P3-07] push payload from the type registry (MUST 12)", () => {
     expect(msg.path).toBe(`/shops/${p.shopId}#feedback-${p.feedbackId}`);
   });
 
+  it("[P3-11] a friend's first approved visit names the referral bonus; the referrer's notice names theirs", () => {
+    const content = (type: NotificationType, payload: unknown): Record<string, string> =>
+      JSON.parse(
+        buildPushPayload({ id: newId(), type, payload }, { shopName: "Brew & Bloom" }, ORIGIN) ??
+          "{}",
+      ) as Record<string, string>;
+    expect(
+      content("request_approved", { ...samples.request_approved, referralGold: 50 }),
+    ).toMatchObject({
+      title: "Points added",
+      body: "Brew & Bloom added 120 gold, plus 50 gold for joining with a friend's invite.",
+    });
+    expect(content("request_approved", samples.request_approved).body).toBe(
+      "Brew & Bloom added 120 gold.",
+    );
+    expect(content("referral_bonus", samples.referral_bonus)).toMatchObject({
+      title: "Friend bonus",
+      body: "A friend you invited made their first visit at Brew & Bloom. You got 50 gold.",
+      path: `/shops/${shopId}`,
+    });
+  });
+
   it("refuses an unknown type or a payload that doesn't match its type (extra fields included)", () => {
     expect(
       buildPushPayload({ id: newId(), type: "nope", payload: {} }, { shopName: null }, ORIGIN),

@@ -14,6 +14,7 @@ import {
   applyAward,
   applyReversal,
   type Award,
+  bonusAward,
   initialMemberState,
   type MemberState,
 } from "./engine";
@@ -32,15 +33,7 @@ export type ReplayResult = { progress: number; ingotsCompleted: number; shortfal
 const AWARD_TYPES = new Set(["earn", "bonus_streak", "bonus_referral", "bonus_game"]);
 
 /** One award of `gold` (the replay needs the total only; the streak is not compared). */
-const awardOf = (gold: number, state: MemberState): Award => ({
-  version: 0,
-  base: points(gold),
-  multipliers: [],
-  earned: points(gold),
-  streakBonus: points(0),
-  total: points(gold),
-  streak: state.streak,
-});
+const awardOf = (gold: number, state: MemberState): Award => bonusAward(points(gold), state.streak);
 
 export function replayLedger(input: {
   joinedAt: Date;

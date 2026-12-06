@@ -140,6 +140,7 @@ export const AUDIT_CATALOG = {
   "shop.settings.cover-remove": entry("Cover photo removed", "shops", "shop"),
   "loyalty_programme.save": entry("Loyalty programme saved", "shop", "shop"),
   "loyalty_programme.happy_hours_save": entry("Happy hours saved", "shop", "shop"),
+  "referral_settings.save": entry("Referral bonus saved", "shop", "shop"),
   "happy_hour.notice_skipped": entry("Happy hour notice not sent", "shop", "offer"),
 
   // Shop teams
@@ -177,6 +178,7 @@ export const AUDIT_CATALOG = {
   "redemption.confirmed": entry("Reward redeemed", "reward", "redemption", S),
   "redemption.budget_exhausted": entry("Wrong-code budget used up", "shop", "redemption"),
   "fraud_flag.raise": entry("Fraud flag raised", "receipt", "security"),
+  "fraud_flag.raise_referral": entry("Referral fraud flag raised", null, "security"),
 
   // Offers
   "offer.create": entry("Offer created", "offer", "offer"),

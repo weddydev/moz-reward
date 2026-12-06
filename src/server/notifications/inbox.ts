@@ -16,6 +16,7 @@ export const INBOX_GROUP: { readonly [T in NotificationType]: InboxGroup | null 
   happy_hour_started: "offers",
   offer_claim_confirmed: "offers",
   request_approved: "rewards",
+  referral_bonus: "rewards",
   reward_redeemed: "rewards",
   points_expiry_warning: "rewards",
   award_reversed: "rewards",

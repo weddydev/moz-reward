@@ -1,9 +1,10 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { getAuth } from "@/server/auth/auth";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import {
   DEMO_ACCOUNTS,
+  DEMO_FRIENDS,
   DEMO_SHOPS,
   type DemoSeedConfig,
   demoCredentials,
@@ -12,7 +13,17 @@ import {
   runDemoSeed,
   totpCode,
 } from "@/server/db/demo-seed";
-import { customerProfiles, sessions, shops, users } from "@/server/db/schema";
+import {
+  accounts,
+  customerProfiles,
+  fraudFlags,
+  memberships,
+  referralSettings,
+  referrals,
+  sessions,
+  shops,
+  users,
+} from "@/server/db/schema";
 import { env } from "@/server/env";
 import { openField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
@@ -47,6 +58,8 @@ const TABLES = [
   "admin_members",
   "memberships",
   "loyalty_programs",
+  "referral_settings",
+  "referrals",
 ] as const;
 
 async function counts(): Promise<Record<string, number>> {
@@ -83,18 +96,22 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
       admins: 4,
       memberships: 5,
       programmes: 3,
+      referrals: 2,
     });
     const after1 = await counts();
+    // P3-11: the two invited friends add a user, profile and Brew & Bloom membership each (no credential).
     expect(after1).toMatchObject({
-      users: 7,
+      users: 9,
       accounts: 6,
       two_factors: 6,
-      customer_profiles: 1,
+      customer_profiles: 3,
       shops: 5,
       shop_staff: 2,
       admin_members: 4,
-      memberships: 5,
+      memberships: 7,
       loyalty_programs: 3,
+      referral_settings: 1,
+      referrals: 2,
     });
     expect(await seed()).toEqual({
       users: 0,
@@ -103,6 +120,7 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
       admins: 0,
       memberships: 0,
       programmes: 0,
+      referrals: 0,
     });
     expect(await counts()).toEqual(after1);
   });
@@ -149,7 +167,7 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
     const other = await makeUser();
     const otherShop = await makeShop();
     const removed = await resetDemo(dbAs("system"));
-    expect(removed).toEqual({ users: 7, shops: 5 });
+    expect(removed).toEqual({ users: 9, shops: 5 });
     expect(await db().select().from(users).where(eq(users.id, other.id))).toHaveLength(1);
     expect(await db().select().from(shops).where(eq(shops.id, otherShop.id))).toHaveLength(1);
     expect(
@@ -310,5 +328,102 @@ describe("[P0-16] demo staff and admins are pre-enrolled with TOTP (C-07, audit 
     });
     expect(customer.status).toBe(401);
     expect(hasSession(customer)).toBe(false);
+  });
+});
+
+describe("[P3-11] demo seed: the referral cases", () => {
+  it("referrals on at Brew & Bloom; the customer invited Ria (screened, eligible) and Sam (same device, rejected and flagged)", async () => {
+    await resetDemo(dbAs("system"));
+    await seed();
+    const brew = DEMO_SHOPS[0].id;
+    const [setting] = await db()
+      .select()
+      .from(referralSettings)
+      .where(eq(referralSettings.shopId, brew));
+    expect(setting?.bonusGold).toBe(50);
+    const customer = DEMO_ACCOUNTS.find((a) => a.key === "customer");
+    const [referrer] = await db()
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.userId, customer?.id ?? ""),
+          eq(memberships.shopId, brew),
+          isNull(memberships.leftAt),
+        ),
+      );
+    const rows = await db()
+      .select()
+      .from(referrals)
+      .where(
+        inArray(
+          referrals.id,
+          DEMO_FRIENDS.map((f) => f.referralId),
+        ),
+      )
+      .orderBy(referrals.id);
+    expect(rows.map((r) => [r.status, r.rejectReason, r.referrerMembershipId, r.shopId])).toEqual([
+      ["eligible", null, referrer?.id, brew],
+      ["rejected", "same_device", referrer?.id, brew],
+    ]);
+    const flags = await db()
+      .select({ rule: fraudFlags.rule, entity: fraudFlags.entity })
+      .from(fraudFlags)
+      .where(eq(fraudFlags.entityId, DEMO_FRIENDS[1].referralId));
+    expect(flags).toEqual([{ rule: "referral_same_device", entity: "referral" }]);
+    // Seed-only people: no credential to sign in with.
+    expect(
+      await db()
+        .select()
+        .from(accounts)
+        .where(
+          inArray(
+            accounts.userId,
+            DEMO_FRIENDS.map((f) => f.id),
+          ),
+        ),
+    ).toEqual([]);
+  });
+
+  it("an owner's change to the bonus survives a re-run; --reset clears the referrals through the cascade and re-seeds the same ids", async () => {
+    await seed();
+    const brew = DEMO_SHOPS[0].id;
+    await db()
+      .update(referralSettings)
+      .set({ bonusGold: null })
+      .where(eq(referralSettings.shopId, brew));
+    await seed();
+    const [kept] = await db()
+      .select()
+      .from(referralSettings)
+      .where(eq(referralSettings.shopId, brew));
+    expect(kept?.bonusGold).toBeNull();
+
+    // The retention guard stops the worker deleting a recent referral itself; a shop or user cascade isn't the worker.
+    expect(await resetDemo(dbAs("system"))).toEqual({ users: 9, shops: 5 });
+    expect(
+      await db()
+        .select()
+        .from(referrals)
+        .where(
+          inArray(
+            referrals.id,
+            DEMO_FRIENDS.map((f) => f.referralId),
+          ),
+        ),
+    ).toEqual([]);
+    expect((await seed()).referrals).toBe(2);
+    const [restored] = await db()
+      .select()
+      .from(referralSettings)
+      .where(eq(referralSettings.shopId, brew));
+    expect(restored?.bonusGold).toBe(50);
+    // The kept flag still names the re-seeded rejected referral (one row, same id).
+    expect(
+      await db()
+        .select({ id: fraudFlags.id })
+        .from(fraudFlags)
+        .where(eq(fraudFlags.entityId, DEMO_FRIENDS[1].referralId)),
+    ).toHaveLength(1);
   });
 });

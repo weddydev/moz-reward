@@ -23,6 +23,7 @@ export const PURGE_RULE_KEYS = [
   "privateOfferTargets",
   "feedback",
   "suggestions",
+  "referrals",
   "pushSubscriptions",
   "pushDeliveries",
   "marketingPushLedger",
@@ -50,6 +51,8 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   },
   "Private feedback": { by: "retention", rules: ["feedback"] },
   Suggestions: { by: "retention", rules: ["suggestions"] },
+  // P3-11: invite codes go with their membership and at once on erasure (0108 trigger); referrals by this rule.
+  Referrals: { by: "retention", rules: ["referrals"] },
   "Game sessions": { by: "later", task: "P4-06", note: "game sessions arrive with Stack the Gold" },
   "Marketplace listings": {
     by: "later",

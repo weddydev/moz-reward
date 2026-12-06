@@ -18,6 +18,7 @@ import { StatePage } from "@/features/portal/StatePage";
 import { normaliseShopCode } from "@/lib/codes";
 import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketing-consent";
 import { gateEntrySource } from "@/lib/motion/gilded-gate";
+import { inviteRef, landingJoinPath } from "@/lib/referral-invite";
 import { requireCustomer } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
 import { env } from "@/server/env";
@@ -34,7 +35,8 @@ import type { Metadata } from "next";
  * (ARCHITECTURE §5); the proxy has already applied the per-IP lookup limit and `Cache-Control: private,
  * no-store`. Public shop data comes from redis-cache (60 s); whether the visitor is a member is read here,
  * per request, and never cached. `?src=qr|nfc|code` is for analytics and the entry animation only: `qr`/`nfc`
- * render the Gilded Gate (P1-03), which plays once per shop per browser session.
+ * render the Gilded Gate (P1-03), which plays once per shop per browser session. `?ref=` is a member's invite code
+ * (P3-11), carried through sign-in to the join sheet.
  */
 type Params = Promise<{ code: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -134,11 +136,13 @@ export default async function ShopLandingPage({
   const shopPage = `/shops/${data.shop.id}`;
   // Back from sign-in (`returnTo=/s/{code}?join=1`) as an existing member: straight to the shop page.
   if (visitor.kind === "member" && query.join === "1") redirect(shopPage);
+  // P3-11: an invite link (`?ref=`) is kept through sign-in and the join sheet; only a first join uses it.
+  const ref = inviteRef(query.ref);
   const ctaClass = buttonClasses({ size: 54, block: true });
   const collect =
     visitor.kind === "signed-out" ? (
       <Link
-        href={`/sign-in?returnTo=${encodeURIComponent(`/s/${code}?join=1`)}`}
+        href={`/sign-in?returnTo=${encodeURIComponent(landingJoinPath(code, ref))}`}
         className={ctaClass}
         data-testid="landing-collect"
       >
@@ -153,6 +157,7 @@ export default async function ShopLandingPage({
         shopCode={code}
         shopName={data.shop.name}
         needsProfile={visitor.needsProfile}
+        referralCode={ref}
         consent={{
           version: MARKETING_CONSENT_VERSION,
           ...marketingConsentParts(data.shop.name),

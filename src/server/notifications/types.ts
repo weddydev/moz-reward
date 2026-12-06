@@ -138,8 +138,18 @@ export const NOTIFICATION_TYPES = {
         receiptId: id,
         receiptNumber: z.number().int().min(1),
         gold: z.number().int().min(1),
+        /** P3-11: the friend's referral bonus paid with this approval (absent when none). */
+        referralGold: z.number().int().min(1).optional(),
       })
       .strict(),
+  }),
+  /**
+   * P3-11 (PRODUCT §10): to the referrer, a friend they invited had their first visit approved and the shop paid them
+   * the referral bonus (only when it paid: a capped or left referrer hears nothing).
+   */
+  referral_bonus: defineNotificationType({
+    category: "transactional",
+    payload: z.object({ shopId: id, referralId: id, gold: z.number().int().min(1) }).strict(),
   }),
   /** P1-12: to the customer, their request was rejected (the preset reason only; the note stays with the shop). */
   request_rejected: defineNotificationType({

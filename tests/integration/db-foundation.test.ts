@@ -167,6 +167,9 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     shop_notices: "ISD", // P3-08: the cap ledger; the owner (or an offer manager) takes a slot; deletes a cancelled announcement's or a scheduled offer notice's (RLS)
     offer_notices: "ISD", // P3-08 step B: an offer manager writes one at publish; deletes a scheduled one (moved start, ended early)
     happy_hour_notices: "S", // P3-09: the team reads its shop's start notices (RLS); only the worker writes
+    referral_settings: "IS", // P3-11: team, view-as and current members read; the owner inserts and updates by column grant
+    referral_codes: "IS", // P3-11: the member creates and reads their own code; never changed; erasure deletes it
+    referrals: "S", // P3-11: team and both members read; only referral_attribute inserts; the approval closes one by column grant (guard)
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {

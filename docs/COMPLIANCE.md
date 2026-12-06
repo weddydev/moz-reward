@@ -107,6 +107,7 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Shop invoices and payment records | 6 years (accounting) |
 | Saved offers | A customer's bookmarks: 30 days after the offer ends (or is stopped or removed); deleted at once on erasure or when the customer removes one |
 | Suggestions | A shop's birthday and win-back drafts for a customer (P3-10): 12 months after they were made, whatever the owner did with them; deleted at once on erasure |
+| Referrals | Who referred whom at a shop and what each referral paid, membership ids only (P3-11): 24 months after the friend's qualifying approval, or after the friend joined when none came; kept pseudonymous on erasure like the ledger. A member's invite code: while the membership exists; deleted at once on erasure |
 | Offer claims and private offers | 24 months after the offer ends (or is stopped or removed): claims with their claim codes, a customer's private offers (Accept / Skip) and the shop's private-offer targets. On erasure a customer's private offers go at once; their claims stay, pseudonymous like the ledger (live claim codes voided) |
 | Push subscriptions and push records | A device's push subscription (endpoint and keys): until its session ends (sign-out, revocation, or 30 days after expiry), 90 days unused, or at once on erasure. Push delivery records and the marketing-push cap count: 30 days (P3-07) |
 | Notification preferences | The customer's global categories while the account exists; deleted on erasure. Each category change is a consent record, kept pseudonymous like marketing consents (P3-07) |
@@ -117,7 +118,7 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 - The ledger holds no personal data: membership / subject IDs only. Receipts carry the approving staff member's initials (at most 3 letters), kept after that staff member's erasure.
 - **Erasure** anonymises the user and the customer profile (name, email, phone ciphertext, birthday, birth year). Ledger and audit rows stay, pseudonymous.
 - **Deletion cascade**: marketplace listings removed; feedback text redacted; live redeem and claim codes voided; sessions and push subscriptions revoked; a sole shop owner must transfer or close the shop first; backups age out within 35 days. Completed within 1 month of the request.
-- **DSAR export scope**: profile, memberships, ledger, requests (incl. a reject's preset reason and the shop's note), receipts (incl. their PDFs), rewards, redemptions, claims, feedback, listings, reveal logs, notifications, consents, devices, fraud flags (where lawful to disclose), notes about the customer.
+- **DSAR export scope**: profile, memberships, ledger, requests (incl. a reject's preset reason and the shop's note), receipts (incl. their PDFs), rewards, redemptions, claims, feedback, listings, reveal logs, notifications, consents, devices, fraud flags (where lawful to disclose), notes about the customer, referrals and invite codes (P3-11).
 - Google Play requires a public web URL for account deletion: `/delete-account` (PRODUCT.md §17).
 
 ### 2.8 Device signals

@@ -206,6 +206,10 @@ export const HANDLERS: Handlers = {
   "share-cards": {},
   fraud: {
     "award-check": (payload, _job, { scope }) => checkAwardDevice(payload, scope),
+    "referral-screen": async (payload, _job, { scope }) =>
+      (await import("./fraud-referral")).screenReferralJob(payload, scope),
+    "referral-flag": async (payload, _job, { scope }) =>
+      (await import("./fraud-referral")).flagReferralJob(payload, scope),
   },
   scheduled: {
     heartbeat: async () => {

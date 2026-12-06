@@ -5,6 +5,7 @@ import Link from "next/link";
 import { type ComponentProps, useEffect, useState } from "react";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { preloadQuietly } from "@/lib/preload";
+import { landingJoinPath } from "@/lib/referral-invite";
 import { useHydrated } from "@/lib/use-hydrated";
 
 /** The sheet's code (form, overlays, profile fields) is fetched the first time it is wanted (C-64). */
@@ -44,7 +45,7 @@ export function JoinCta({
   return (
     <>
       <Link
-        href={`/s/${sheet.shopCode}?join=1`}
+        href={landingJoinPath(sheet.shopCode, sheet.referralCode ?? null)}
         className={buttonClasses({ size: 54, block: true })}
         data-testid="landing-collect"
         onPointerEnter={warm}

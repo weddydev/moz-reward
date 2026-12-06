@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Modal } from "@/components/ui/Modal";
 import { withNetworkGuard } from "@/features/auth/network";
+import { landingJoinPath } from "@/lib/referral-invite";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { joinShopAction } from "./actions";
 import {
@@ -41,10 +42,13 @@ export function JoinSheet({
   shopName,
   needsProfile,
   consent,
+  referralCode = null,
   open,
   onOpenChange,
 }: {
   shopCode: string;
+  /** P3-11: the invite code the landing page carried (`?ref=`), sent with the join; null without one. */
+  referralCode?: string | null;
   shopName: string;
   needsProfile: boolean;
   /** The question as rendered; `shopName` is sent back so the server can tell the customer saw today's text. */
@@ -108,6 +112,7 @@ export function JoinSheet({
         marketingOptIn: optIn,
         consentVersion: consent.version,
         consentShopName: consent.shopName,
+        ...(referralCode ? { referralCode } : {}),
         profile: needsProfile
           ? {
               fullName: profile.fullName,
@@ -128,7 +133,9 @@ export function JoinSheet({
       const { error } = res.value;
       if (error.code === "UNAUTHENTICATED") {
         // The session ended while the sheet was open: sign in again and come back to it (P1-A QA minor 3).
-        router.push(`/sign-in?returnTo=${encodeURIComponent(`/s/${shopCode}?join=1`)}`);
+        router.push(
+          `/sign-in?returnTo=${encodeURIComponent(landingJoinPath(shopCode, referralCode))}`,
+        );
         return;
       }
       const fromServer: ProfileErrors = {};

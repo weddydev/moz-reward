@@ -90,6 +90,10 @@ export const PURGE_RULES = {
   suggestions: (n: number) => sql`DELETE FROM public.suggestions t USING (
       SELECT id FROM public.suggestions WHERE created_at < now() - interval '12 months'
        ORDER BY created_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** P3-11: referrals, 24 months after the friend's qualifying approval, or after the friend joined when none came. */
+  referrals: (n: number) => sql`DELETE FROM public.referrals t USING (
+      SELECT id FROM public.referrals WHERE coalesce(decided_at, created_at) < now() - interval '24 months'
+       ORDER BY coalesce(decided_at, created_at) LIMIT ${n}) d WHERE t.id = d.id`,
   /**
    * P3-07 (MUST 16): a push subscription unused (no re-bind, no successful push) for 90 days. Its session's own purge
    * (30 days after expiry) and erasure already remove it sooner by the foreign key; deliveries go with it.

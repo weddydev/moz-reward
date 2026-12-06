@@ -326,7 +326,21 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
         JOIN public.receipts r ON f.entity = 'receipt' AND r.id = f.entity_id
         JOIN public.shops sh ON sh.id = r.shop_id
        WHERE r.membership_id IN (${myMemberships(userId)}) AND f.status <> 'open'
-       ORDER BY f.created_at, f.id`,
+      UNION ALL
+      -- P3-11: a join's referral flag names the friend's membership; a screen or reversal flag the referral (both sides).
+      SELECT sh.name, NULL::integer, f.rule, f.status, f.details, f.created_at
+        FROM public.fraud_flags f
+        JOIN public.memberships m ON f.entity = 'membership' AND m.id = f.entity_id
+        JOIN public.shops sh ON sh.id = m.shop_id
+       WHERE m.id IN (${myMemberships(userId)}) AND f.status <> 'open'
+      UNION ALL
+      SELECT sh.name, NULL::integer, f.rule, f.status, f.details, f.created_at
+        FROM public.fraud_flags f
+        JOIN public.referrals x ON f.entity = 'referral' AND x.id = f.entity_id
+        JOIN public.shops sh ON sh.id = x.shop_id
+       WHERE (x.referee_membership_id IN (${myMemberships(userId)})
+              OR x.referrer_membership_id IN (${myMemberships(userId)})) AND f.status <> 'open'
+       ORDER BY raised_at`,
     shape: (row: DsarRow): DsarRow => ({ ...row, details: redactFraudDetails(row.details) }),
   },
   {
@@ -486,6 +500,37 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
         JOIN public.shops s ON s.id = g.shop_id
        WHERE g.membership_id IN (${myMemberships(userId)}) ORDER BY g.created_at, g.id`,
   },
+  {
+    // P3-11: the friends the customer referred to a shop and who referred them, with the bonus each referral paid
+    // them (never the other member's identity). A referral the device screen stopped reads `not_eligible`.
+    category: "referrals",
+    tables: ["referrals"],
+    columns: ["shop", "role", "status", "your_bonus_gold", "started_at", "decided_at"],
+    query: (userId) => sql`
+      SELECT shop, role, status, your_bonus_gold, started_at, decided_at FROM (
+        SELECT coalesce(s.trading_name, s.name) AS shop, 'you referred a friend' AS role,
+               CASE f.status WHEN 'rejected' THEN 'not_eligible' ELSE f.status END AS status,
+               f.referrer_gold AS your_bonus_gold, f.created_at AS started_at, f.decided_at, f.id
+          FROM public.referrals f JOIN public.shops s ON s.id = f.shop_id
+         WHERE f.referrer_membership_id IN (${myMemberships(userId)})
+        UNION ALL
+        SELECT coalesce(s.trading_name, s.name), 'a friend referred you',
+               CASE f.status WHEN 'rejected' THEN 'not_eligible' ELSE f.status END,
+               f.referee_gold, f.created_at, f.decided_at, f.id
+          FROM public.referrals f JOIN public.shops s ON s.id = f.shop_id
+         WHERE f.referee_membership_id IN (${myMemberships(userId)})
+      ) x ORDER BY started_at, id`,
+  },
+  {
+    // P3-11: the customer's own invite codes (one per shop they shared from).
+    category: "invite_codes",
+    tables: ["referral_codes"],
+    columns: ["shop", "invite_code", "created_at"],
+    query: (userId) => sql`
+      SELECT coalesce(s.trading_name, s.name) AS shop, c.code AS invite_code, c.created_at
+        FROM public.referral_codes c JOIN public.shops s ON s.id = c.shop_id
+       WHERE c.membership_id IN (${myMemberships(userId)}) ORDER BY c.created_at, c.id`,
+  },
 ];
 
 /**
@@ -544,6 +589,7 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
     "a shop's happy-hour start notice (window, send time, status, recipient count), not about a customer; what each customer received is in notifications",
   shop_notices:
     "the shop's notice-cap ledger (announcement, offer and happy-hour notice ids and times), not about a customer",
+  referral_settings: "a shop's referral bonus setting, not about a customer",
   suggestion_settings:
     "a shop's Suggestions settings (win-back threshold, offer templates), not about a customer",
   shop_gallery: "shop gallery pictures",
