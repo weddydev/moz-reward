@@ -8,6 +8,7 @@ import { recordConsentChange } from "@/server/repos/consents";
 import { joinOwnMembership } from "@/server/repos/memberships";
 import { createOwnProfile, type NewProfile, ownMemberId } from "@/server/repos/profiles";
 import { findJoinableShop } from "@/server/repos/shops";
+import { attributeAtJoin } from "./referrals";
 
 export type JoinInput = {
   shopCode: string;
@@ -20,6 +21,11 @@ export type JoinInput = {
   consentShopName: string;
   /** Required when the caller has no profile yet; ignored (never overwrites) when they have one. */
   profile: NewProfile | null;
+  /**
+   * P3-11: the invite code the shop's landing page carried (`?ref=`), if any. Used only by a first join; a rejoin or a
+   * re-scan ignores it (C-72). Never changes the result: an unknown or abusive code is flagged, not refused.
+   */
+  referralCode?: string | null;
 };
 
 export type JoinResult = {
@@ -74,6 +80,13 @@ export async function joinShop(
         source: outcome.kind === "joined" ? "join" : "rejoin",
         shopName: shop.name,
       },
+      tx,
+    );
+  }
+  if (outcome.kind === "joined" && input.referralCode) {
+    await attributeAtJoin(
+      scope,
+      { code: input.referralCode, membershipId: outcome.membershipId },
       tx,
     );
   }

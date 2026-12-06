@@ -1,0 +1,246 @@
+import "server-only";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import {
+  ATTRIBUTION_OUTCOMES,
+  type AttributionOutcome,
+  generateReferralCode,
+  type ReferralStatus,
+} from "@/lib/referrals";
+import type { CustomerScope, ShopReadScope, SystemScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
+import { memberships, referralCodes, referralSettings, referrals } from "@/server/db/schema";
+import { inShop, ownedBy, withScope } from "./_base";
+
+/**
+ * Refer a friend reads and writes (P3-11; migration 0108; plan docs/plans/P3-11.md). The friend's attribution goes
+ * through `referral_attribute` (SECURITY DEFINER): a customer can't read another member's code, and the database
+ * decides whether the membership is new. Every other write runs under the caller's RLS and the referrals guard.
+ */
+
+/**
+ * Attributes the caller's membership, created in this transaction, to the member whose code it is. One statement;
+ * the answer is an outcome code only (the referrer's identity stays in the database).
+ */
+export async function attributeOwnMembership(
+  scope: CustomerScope,
+  input: { referralId: string; code: string; membershipId: string },
+  tx: Transaction,
+): Promise<AttributionOutcome> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ outcome: string }>(
+        sql`SELECT public.referral_attribute(${input.referralId}::uuid, ${input.code}, ${input.membershipId}::uuid) AS outcome`,
+      ),
+    tx,
+  );
+  const outcome = [...rows][0]?.outcome;
+  if (!(ATTRIBUTION_OUTCOMES as readonly string[]).includes(outcome ?? ""))
+    throw new Error(`referral_attribute: unexpected outcome ${String(outcome)}`);
+  return outcome as AttributionOutcome;
+}
+
+/** The caller's current membership of `shopId` (id), or null when they aren't a member now. */
+async function ownCurrentMembership(
+  scope: CustomerScope,
+  shopId: string,
+  tx?: Transaction,
+): Promise<string | null> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({ id: memberships.id })
+        .from(memberships)
+        .where(
+          ownedBy(
+            memberships.userId,
+            scope,
+            eq(memberships.shopId, shopId),
+            isNull(memberships.leftAt),
+          ),
+        )
+        .limit(1),
+    tx,
+  );
+  return row?.id ?? null;
+}
+
+/**
+ * The caller's invite code for `shopId`, created on first use (one per membership: the unique indexes decide, a
+ * parallel call finds the other's code). Null when they aren't a current member.
+ */
+export async function ownReferralCode(
+  scope: CustomerScope,
+  shopId: string,
+  tx: Transaction,
+  generate: () => string = generateReferralCode,
+): Promise<string | null> {
+  const membershipId = await ownCurrentMembership(scope, shopId, tx);
+  if (!membershipId) return null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const existing = await withScope(
+      scope,
+      (q) =>
+        q
+          .select({ code: referralCodes.code })
+          .from(referralCodes)
+          .where(eq(referralCodes.membershipId, membershipId))
+          .limit(1),
+      tx,
+    );
+    if (existing[0]) return existing[0].code;
+    // ON CONFLICT DO NOTHING covers both unique indexes: a code collision (≈ never at 49 bits) tries a new code; a
+    // parallel call that created this membership's code first is read back on the next pass.
+    await withScope(
+      scope,
+      (q) =>
+        q
+          .insert(referralCodes)
+          .values({ shopId, membershipId, code: generate() })
+          .onConflictDoNothing(),
+      tx,
+    );
+  }
+  throw new Error("ownReferralCode: no code after 5 attempts");
+}
+
+export type OwnRefereeReferral = { id: string; shopId: string; status: ReferralStatus };
+
+/** A referral in which the caller is the friend (the device screen's visibility check under the joiner's scope). */
+export async function readOwnRefereeReferral(
+  scope: CustomerScope,
+  referralId: string,
+): Promise<OwnRefereeReferral | null> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({ id: referrals.id, shopId: referrals.shopId, status: referrals.status })
+      .from(referrals)
+      .innerJoin(memberships, eq(memberships.id, referrals.refereeMembershipId))
+      .where(and(eq(referrals.id, referralId), ownedBy(memberships.userId, scope)))
+      .limit(1),
+  );
+  return row ?? null;
+}
+
+/** Whether `membershipId` is the caller's own (a join flag's visibility check under the joiner's scope). */
+export async function isOwnMembership(
+  scope: CustomerScope,
+  membershipId: string,
+): Promise<{ shopId: string } | null> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({ shopId: memberships.shopId })
+      .from(memberships)
+      .where(ownedBy(memberships.userId, scope, eq(memberships.id, membershipId)))
+      .limit(1),
+  );
+  return row ?? null;
+}
+
+export type ReferralParties = {
+  shopId: string;
+  status: ReferralStatus;
+  referrerUserId: string;
+  refereeUserId: string;
+};
+
+/** The two accounts behind a referral, for the worker's device screen (system scope; ids only). */
+export async function readReferralParties(
+  scope: SystemScope,
+  referralId: string,
+): Promise<ReferralParties | null> {
+  const rows = await withScope(scope, (q) =>
+    q.execute<{
+      shop_id: string;
+      status: ReferralStatus;
+      referrer_user_id: string;
+      referee_user_id: string;
+    }>(sql`
+      SELECT f.shop_id, f.status, a.user_id AS referrer_user_id, b.user_id AS referee_user_id
+        FROM public.referrals f
+        JOIN public.memberships a ON a.id = f.referrer_membership_id
+        JOIN public.memberships b ON b.id = f.referee_membership_id
+       WHERE f.id = ${referralId}::uuid`),
+  );
+  const row = [...rows][0];
+  if (!row) return null;
+  return {
+    shopId: row.shop_id,
+    status: row.status,
+    referrerUserId: row.referrer_user_id,
+    refereeUserId: row.referee_user_id,
+  };
+}
+
+/**
+ * The device screen's verdict on a `pending` referral (worker, in its transaction): `eligible`, or `rejected` for a
+ * shared device. Returns false when it was no longer pending (a retry after a commit), so the flag is written once.
+ */
+export async function screenReferral(
+  scope: SystemScope,
+  referralId: string,
+  verdict: { sharedDevice: boolean },
+  tx: Transaction,
+): Promise<boolean> {
+  const updated = await withScope(
+    scope,
+    (q) =>
+      q
+        .update(referrals)
+        .set({
+          status: verdict.sharedDevice ? "rejected" : "eligible",
+          rejectReason: verdict.sharedDevice ? "same_device" : null,
+          screenedAt: sql`now()`,
+        })
+        .where(and(eq(referrals.id, referralId), eq(referrals.status, "pending")))
+        .returning({ id: referrals.id }),
+    tx,
+  );
+  return updated.length === 1;
+}
+
+/** The shop's referral bonus (gold each side), or null when referrals are off. Team, view-as or member reads. */
+export async function readReferralBonus(
+  scope: ShopReadScope | CustomerScope,
+  shopId: string,
+  tx?: Transaction,
+): Promise<number | null> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({ bonusGold: referralSettings.bonusGold })
+        .from(referralSettings)
+        .where(
+          scope.kind === "customer"
+            ? eq(referralSettings.shopId, shopId)
+            : inShop(referralSettings.shopId, scope),
+        )
+        .limit(1),
+    tx,
+  );
+  return row?.bonusGold ?? null;
+}
+
+/** A rewarded referral of the scoped shop with its qualifying receipt (the reversal flag's visibility check). */
+export async function readRewardedReferral(
+  scope: ShopReadScope,
+  referralId: string,
+): Promise<{ shopId: string; receiptId: string } | null> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({ shopId: referrals.shopId, receiptId: referrals.receiptId })
+      .from(referrals)
+      .where(
+        inShop(
+          referrals.shopId,
+          scope,
+          eq(referrals.id, referralId),
+          eq(referrals.status, "rewarded"),
+        ),
+      )
+      .limit(1),
+  );
+  return row?.receiptId ? { shopId: row.shopId, receiptId: row.receiptId } : null;
+}

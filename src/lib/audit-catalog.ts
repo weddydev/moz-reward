@@ -177,6 +177,7 @@ export const AUDIT_CATALOG = {
   "redemption.confirmed": entry("Reward redeemed", "reward", "redemption", S),
   "redemption.budget_exhausted": entry("Wrong-code budget used up", "shop", "redemption"),
   "fraud_flag.raise": entry("Fraud flag raised", "receipt", "security"),
+  "fraud_flag.raise_referral": entry("Referral fraud flag raised", null, "security"),
 
   // Offers
   "offer.create": entry("Offer created", "offer", "offer"),

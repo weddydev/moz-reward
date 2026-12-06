@@ -897,6 +897,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "record_host_heartbeat",
       "record_host_metric",
       "record_nfc_arrival",
+      "referral_attribute", // P3-11: the caller's new membership's referral from an invite code (moz_referral)
       "resolve_nfc_tag", // P2-14: a tag's public ID → its shop's code for `/t/<id>` (moz_rls, 0063)
       "restore_shop_plan", // P2-12 C-144: a suspended shop's plan dates for its restore (0061)
       "restore_shop_rewards", // P2-12 C-109 (moz_reward_pause)

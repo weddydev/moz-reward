@@ -116,6 +116,29 @@ const KIT_PDF = z.object({ kind: z.enum(KIT_KINDS) }).strict();
 /** P1-12: the same-device rule for one approved award (ids only; the parties are read under the approver's scope). */
 const AWARD_CHECK = z.object({ receiptId: z.uuid(), requestId: z.uuid() }).strict();
 
+/**
+ * P3-11: a referral's device screen (written by the join that attributed it, under the friend's scope) and a referral
+ * fraud flag: from a join (the friend's new membership, under their scope) or a reversed qualifying award (the
+ * referral, under the reversing team member's scope). Ids and a rule name only.
+ */
+const REFERRAL_SCREEN = z.object({ referralId: z.uuid() }).strict();
+const REFERRAL_FLAG = z.discriminatedUnion("entity", [
+  z
+    .object({
+      entity: z.literal("membership"),
+      membershipId: z.uuid(),
+      rule: z.enum(["referral_unknown_code", "referral_other_shop", "referral_self"]),
+    })
+    .strict(),
+  z
+    .object({
+      entity: z.literal("referral"),
+      referralId: z.uuid(),
+      rule: z.literal("referral_award_reversed"),
+    })
+    .strict(),
+]);
+
 /** P2-15 step D: one dead letter's retry or discard (ids and the request's retry count only). */
 const FAILED_JOB_ACTION = z
   .object({
@@ -307,6 +330,10 @@ export const JOBS = {
   fraud: {
     /** P1-12 (PRODUCT §5): flag an award to a customer account seen on the approver's device. */
     "award-check": defineJob(AWARD_CHECK, { runAs: "tenant" }),
+    /** P3-11 (PRODUCT §10): self-referral by the same device → the referral is rejected and flagged. */
+    "referral-screen": defineJob(REFERRAL_SCREEN, { runAs: "tenant" }),
+    /** P3-11: an abuse case at join (unknown, other shop's or own code) or a reversed qualifying award. */
+    "referral-flag": defineJob(REFERRAL_FLAG, { runAs: "tenant" }),
   },
   scheduled: {
     /** Proves the scheduler and worker are alive; writes job_heartbeats.last_run_at. */

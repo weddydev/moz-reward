@@ -130,6 +130,13 @@ SELECT 'CREATE ROLE moz_push' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolna
 ALTER ROLE moz_push WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_push TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the referral attribution at join (drizzle/0108, P3-11): inserts a referral for the caller's membership
+-- created in that transaction, from an invite code. NOLOGIN; the membership and code columns it reads, the referral
+-- insert.
+SELECT 'CREATE ROLE moz_referral' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_referral') \gexec
+ALTER ROLE moz_referral WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_referral TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)
