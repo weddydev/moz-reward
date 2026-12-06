@@ -64,7 +64,17 @@ async function fakeCamera(page: Page, camera: Camera): Promise<void> {
           shown = w.__scanImage;
           if (shown) img.src = shown;
         }
-        if (shown && img.complete) g.drawImage(img, 170, 90, 300, 300);
+        const d = ((window as unknown as { __camDiag?: Record<string, number> }).__camDiag ??= {
+          ticks: 0,
+          withImage: 0,
+          imgIncomplete: 0,
+        });
+        d.ticks = (d.ticks ?? 0) + 1;
+        if (shown && !img.complete) d.imgIncomplete = (d.imgIncomplete ?? 0) + 1;
+        if (shown && img.complete) {
+          g.drawImage(img, 170, 90, 300, 300);
+          d.withImage = (d.withImage ?? 0) + 1;
+        }
       }, 50);
       return Promise.resolve(canvas.captureStream(20));
     };
@@ -197,6 +207,17 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     if (chromium) await page.setViewportSize({ width: 390, height: 844 });
 
     await startCamera(page);
+    // DBG probe: count frames the <video> presents.
+    await page.locator("video").evaluate((v: HTMLVideoElement) => {
+      const w = window as unknown as { __vfc: number };
+      w.__vfc = 0;
+      const on = (): void => {
+        w.__vfc += 1;
+        v.requestVideoFrameCallback(on);
+      };
+      if ("requestVideoFrameCallback" in v) v.requestVideoFrameCallback(on);
+      else w.__vfc = -1;
+    });
     await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-decoder", "worker");
     await expect.poll(() => workers.length).toBe(1);
     // A canvas stream has no torch: the toggle stays hidden.
@@ -205,7 +226,50 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     const { token } = await member.card();
     await showQr(page, token);
     const form = page.getByTestId("approve-form");
-    await expect(form).toBeVisible({ timeout: FRAMES_MS });
+    const probe = () =>
+      page.locator("video").evaluate(async (v: HTMLVideoElement) => {
+        const w = window as unknown as { __vfc: number; __camDiag?: Record<string, number> };
+        const c = document.createElement("canvas");
+        c.width = v.videoWidth || 1;
+        c.height = v.videoHeight || 1;
+        const g = c.getContext("2d");
+        g?.drawImage(v, 0, 0, c.width, c.height);
+        const px = g?.getImageData(0, 0, c.width, c.height).data;
+        let dark = 0;
+        if (px) for (let i = 0; i < px.length; i += 4) if ((px[i] ?? 255) < 80) dark += 1;
+        let raf = 0;
+        const t0 = performance.now();
+        await new Promise<void>((done) => {
+          const f = (): void => {
+            raf += 1;
+            if (performance.now() - t0 < 2000) requestAnimationFrame(f);
+            else done();
+          };
+          requestAnimationFrame(f);
+          setTimeout(done, 2500);
+        });
+        const view = document.querySelector('[data-testid="scanner-view"]');
+        return JSON.stringify({
+          vfc: w.__vfc,
+          cam: w.__camDiag,
+          rs: v.readyState,
+          t: Math.round(v.currentTime * 10) / 10,
+          paused: v.paused,
+          size: `${String(v.videoWidth)}x${String(v.videoHeight)}`,
+          dark,
+          raf2s: raf,
+          state: view?.getAttribute("data-state"),
+          msg: document.querySelector('[data-testid="scanner-message"]')?.textContent,
+          opacity: getComputedStyle(v).opacity,
+          vis: getComputedStyle(v).visibility,
+        });
+      });
+    try {
+      await expect(form).toBeVisible({ timeout: FRAMES_MS });
+      console.warn(`DBG-PASS ${await probe()}`);
+    } catch (err) {
+      throw new Error(`DBG-FAIL ${await probe()}\n${String(err)}`);
+    }
     const dialog = page.getByRole("dialog", { name: "Award gold" });
     await expect(dialog).toContainText(NAME);
     await expect(form.getByTestId("approve-member")).toContainText("5 visits");
