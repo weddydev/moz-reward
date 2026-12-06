@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 import {
   bundleOne,
   CLI_ENTRIES,
+  cliEntriesFor,
+  STAGING_ONLY_CLIS,
   guardDirectRun,
   pdfkitFontRequires,
   strayGuardProblem,
@@ -54,6 +56,7 @@ describe("[P0-15] bundle-cli: one bundle per entry; only the entry keeps its dir
         "demo-signin-check",
         "image-thread",
         "integrity-check",
+        "load-seed",
         "keys-reencrypt",
         "migrate",
         "queue-lag",
@@ -149,4 +152,20 @@ describe("[P2-05] bundle-cli: only the image thread loads sharp", () => {
       await rm(dir, { recursive: true, force: true });
     }
   }, 120_000);
+});
+
+describe("[P2-16] staging-only CLIs", () => {
+  it("[P2-16] a production image leaves out the load seed; staging and local builds keep it", () => {
+    const names = (appEnv: string | undefined) => cliEntriesFor(appEnv).map(([n]) => n);
+    expect(names("production")).not.toContain("load-seed");
+    expect(names("production")).toContain("migrate");
+    expect(names("production")).toHaveLength(
+      Object.keys(CLI_ENTRIES).length - STAGING_ONLY_CLIS.length,
+    );
+    expect(names("staging")).toContain("load-seed");
+    expect(names(undefined)).toContain("load-seed");
+    // Fails closed: an unknown value (a typo) leaves it out too.
+    expect(names("prod")).not.toContain("load-seed");
+    expect(names("Staging")).not.toContain("load-seed");
+  });
 });
