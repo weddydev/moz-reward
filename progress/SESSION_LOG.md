@@ -1925,3 +1925,9 @@ Left off: step D UI (plan §4).
 - P3-08 step A `987b659e` (migration 0101, rules, repo, service, jobs, actions, 72 tests; CI 47597792574 green) + `b2d48f77` (cap's 168 h window on both DST weeks, DECISIONS 6 Dec; CI 47612814308 queued, NOT VERIFIED). Local: unit 3761, int 5578 / 183 files.
 - Left off: P3-08 step B (1) offer `notify` on publish via `takeNoticeSlot`, (2) held 08:00 push drops the link when the linked offer ended (test first), (3) dashboard compose/history, (4) E2E + screenshots 320/1440, (5) close (coverage ≥ 90.5%, gate:task, C-141, land, branch + secret cleanup).
 - P3-11/P3-12 moved to lane A (human, 6 Dec); standing rule: autopilot restarts 5 min after each usage-limit reset (`078236b2`). Open human tasks: H-66, H-67.
+
+## 2026-12-06 (IST) — lane B — P2-16: JS ceilings (human), celebration red CI fixed, step G part 1
+- Human: four initial-JS ceilings raised as a one-off (`89c23e79`; wallet-50 196.5, shop page 223, /offers 196, dashboard 198.5 KB); later raises ask the human (CLAUDE.md `a6aa3b5b`).
+- CI 47594632866 red: `celebrations.spec` "a tap skips…" iphone14, 3/5 alone. Cause: pour timer at mount, dialog opened a frame later (`openOnFrame`), KI-10 starvation held the frame past the unlock. Fix `6db0b507` (Overlay `onOpened`); unit 75/75; spec-repeat iphone14 47617356075 20/20, 47617358806 whole spec 40/40.
+- Step G part 1 `b9f991b7` (gate-staging lib, queue-lag CLI, k6 flows, Stryker modules): lint + typecheck pass; no unit tests yet, not wired.
+- Open from CI 47586179067: `scan.spec` J4 iphone14 (confirmed intermittent) and `molten-fields` slider webkit: not re-checked.
