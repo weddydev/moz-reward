@@ -10,6 +10,7 @@
     "relay": "tsx --import ./scripts/server-only-hook.mjs scripts/relay.ts",
     "keys:reencrypt": "tsx --import ./scripts/server-only-hook.mjs scripts/keys-reencrypt.ts",
     "integrity:check": "tsx --import ./scripts/server-only-hook.mjs scripts/integrity-check.ts",
+    "load:seed": "tsx --import ./scripts/server-only-hook.mjs scripts/load-seed.ts",
     "bundle:cli": "tsx scripts/bundle-cli.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "NODE_OPTIONS=--max-old-space-size=4096 eslint --max-warnings=0 && tsx scripts/check-css-hex.ts && tsx scripts/check-migrations.ts && tsx scripts/check-authz-coverage.ts",
