@@ -148,10 +148,15 @@ export function limiterRedis(): Redis {
   return state.redis;
 }
 
-/** Shared limiter on its own `ratelimit` connection (verdict at LIMIT_DEADLINE_MS; 10 s command backstop). */
-export const limit: Limiter = (opts) => {
+/** The shared limiter's own `ratelimit` connection (10 s command backstop). A "Redis down" test fails this one too. */
+export function ratelimitRedis(): Redis {
   state.ratelimit ??= createRedis("ratelimit");
-  state.limiter ??= createLimiter(state.ratelimit);
+  return state.ratelimit;
+}
+
+/** Shared limiter on its own `ratelimit` connection (verdict at LIMIT_DEADLINE_MS). */
+export const limit: Limiter = (opts) => {
+  state.limiter ??= createLimiter(ratelimitRedis());
   return state.limiter(opts);
 };
 
