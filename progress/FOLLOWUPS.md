@@ -294,3 +294,4 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P3-14] P3-C close D14: P3-07 evidence lacks 320 shots of the explainer, WebKit shots, and the iOS needs-install state (with QN / H-67).
 - [P3-14] P3-C close QA Q5: a stale Cancel in a second tab shows the right refusal toast but the row stays "Scheduled" and the quota unchanged: `router.refresh()` after a refused cancel; wording "This one was already cancelled."
 - [P3-14] P3-C close QA Q6: at "0 of 2 left" Send now is still offered and refused only on submit: note or disable it at 0 left.
+- [P3-14] KI-52: `trackRsc` is copied in 5 specs (admin-console, applications, notifications, settings, happy-hour): move it to `tests/e2e/support/rsc.ts` and import it (support change → full 5-project E2E).

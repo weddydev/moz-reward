@@ -1,6 +1,6 @@
 import { londonWall } from "@/lib/time";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Page, Request } from "@playwright/test";
 
 // P3-09 Happy hour gold on the production build. Journey 7: a request asked inside a window that has since ended is
 // approved after the end and still gets the multiplier (the server's `requested_at` decides); one asked after the
@@ -25,6 +25,29 @@ function ukWall(ms: number): { day: number; minutes: number } {
 }
 const hhmm = (minutes: number): string =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+/**
+ * Counts the RSC fetches that aren't prefetches and tracks the open ones: a `reload` while the save's
+ * `router.refresh()` is in flight cancels it, and WebKit logs "Failed to fetch RSC payload … Load failed", which the
+ * console guard fails (KI-52; CI 47661982663 on webkit + iphone14).
+ */
+function trackRsc(page: Page): { mark: () => number; refreshed: (mark: number) => Promise<void> } {
+  const open = new Set<Request>();
+  let started = 0;
+  page.on("request", (r) => {
+    if (!r.url().includes("_rsc=")) return;
+    open.add(r);
+    if (!r.headers()["next-router-prefetch"]) started += 1;
+  });
+  page.on("requestfinished", (r) => open.delete(r));
+  page.on("requestfailed", (r) => open.delete(r));
+  return {
+    mark: () => started,
+    refreshed: async (mark) => {
+      await expect.poll(() => started > mark && open.size === 0, { timeout: 15_000 }).toBe(true);
+    },
+  };
+}
 
 type Window = { day: number; start: string; end: string; percent: 150 | 200 | 300 };
 
@@ -194,8 +217,12 @@ test("[P3-09] owner: windows editor refuses an overlap as you type, allows touch
     await shoot(`happy-hour-editor-${String(width)}`, { fullPage: false });
   }
 
+  const rsc = trackRsc(page);
+  const mark = rsc.mark();
   await save.click();
   await expect(toasts(page)).toContainText("Happy hours saved. They apply from now.");
+  // The router queues the refresh behind the action: wait for it to start and finish before the reload (KI-52).
+  await rsc.refreshed(mark);
   // The saved version comes back from the server: both windows, the save button idle again.
   await page.reload();
   await expect(rows).toHaveCount(2);
