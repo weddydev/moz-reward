@@ -43,6 +43,18 @@ export function londonInstant(wallMs: number): number {
   throw new Error("no London instant found within an hour"); // unreachable for Europe/London
 }
 
+/**
+ * The latest instant whose London wall clock reads `wallMs`: in the repeated autumn hour the second occurrence
+ * (GMT), so a span ending there covers both repeats (P3-09 happy hour); elsewhere the same as `londonInstant`.
+ */
+export function lastLondonInstant(wallMs: number): number {
+  for (const offset of [0, 60]) {
+    const utc = wallMs - offset * MINUTE;
+    if (londonWall(utc) === wallMs) return utc;
+  }
+  return londonInstant(wallMs);
+}
+
 /** The London calendar date at `now` (YYYY-MM-DD). */
 export const londonDate = (now: Date): string => dateFormat.format(now);
 

@@ -1,12 +1,13 @@
 import { and, desc, eq } from "drizzle-orm";
 import { expect, it } from "vitest";
-import { saveLoyaltyProgramme } from "@/features/loyalty/actions";
+import { saveHappyHoursAction, saveLoyaltyProgramme } from "@/features/loyalty/actions";
 import { TEMPLATES } from "@/lib/loyalty/programme";
 import { runAsPrincipal } from "@/server/authz/principal";
 import { cacheKey, cacheRedis } from "@/server/cache";
 import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, loyaltyPrograms, shops } from "@/server/db/schema";
 import { landingCacheKey, loadShopLanding } from "@/server/services/shop-landing";
+import { makeProgramme } from "@/server/testing/factories";
 import { authzMatrix, world } from "./harness";
 
 /** The latest version of a shop's programme (0 = none), so each run saves on top of whatever is there. */
@@ -96,4 +97,70 @@ it("[P1-08] a saved programme drops the shop's cached landing page, so the rewar
   expect(await cacheRedis().exists(key)).toBe(0);
   const fresh = await loadShopLanding(shop.shopCode);
   expect(fresh.kind === "live" && fresh.reward?.ingotSize).toBe(size);
+});
+
+let happyStart = 0;
+
+/** A different window each run (so every allowed run saves a version); shop A gets a programme first if it has none. */
+async function happyHoursRun(w: Awaited<ReturnType<typeof world>>) {
+  if ((await latestVersion(w.shopA.id)) === 0) await makeProgramme(w.shopA.id);
+  happyStart = (happyStart + 1) % 20;
+  const start = `${String(happyStart).padStart(2, "0")}:00`;
+  const end = `${String(happyStart + 1).padStart(2, "0")}:00`;
+  return saveHappyHoursAction({
+    shopId: w.shopA.id,
+    baseVersion: await latestVersion(w.shopA.id),
+    happyHours: { paused: false, notify: false, windows: [{ day: 5, start, end, percent: 200 }] },
+  });
+}
+
+// Happy hour (P3-09): as the programme save, shop A's owner only; staff, owners of other shops (cross-shop),
+// customers, admins and visitors are refused.
+authzMatrix("saveHappyHoursAction", { allow: ["owner_own_shop"], run: happyHoursRun });
+
+it("[P3-09] saveHappyHoursAction writes the version and its audit row; bad windows get field errors", async () => {
+  const w = await world();
+  const res = await runAsPrincipal(w.principals.owner_own_shop, () => happyHoursRun(w));
+  expect(res.ok && res.data.kind).toBe("saved");
+  const version = await latestVersion(w.shopA.id);
+  const audits = await db()
+    .select()
+    .from(auditLogs)
+    .where(
+      and(
+        eq(auditLogs.action, "loyalty_programme.happy_hours_save"),
+        eq(auditLogs.entityId, w.shopA.id),
+      ),
+    );
+  expect(audits.some((a) => (a.meta as { version?: number }).version === version)).toBe(true);
+
+  const bad = await runAsPrincipal(w.principals.owner_own_shop, () =>
+    saveHappyHoursAction({
+      shopId: w.shopA.id,
+      baseVersion: version,
+      happyHours: {
+        paused: false,
+        notify: false,
+        windows: [
+          { day: 5, start: "15:00", end: "17:00", percent: 200 },
+          { day: 5, start: "16:00", end: "18:00", percent: 200 },
+        ],
+      },
+    }),
+  );
+  expect(!bad.ok && bad.error.code).toBe("VALIDATION");
+  if (!bad.ok) expect(Object.keys(bad.error.fieldErrors ?? {})).toEqual(["windows.1.start"]);
+
+  const shape = await runAsPrincipal(w.principals.owner_own_shop, () =>
+    saveHappyHoursAction({
+      shopId: w.shopA.id,
+      baseVersion: version,
+      happyHours: {
+        paused: false,
+        notify: false,
+        windows: [{ day: 5, start: "15:00", end: "17:00", percent: 250 as 200 }],
+      },
+    }),
+  );
+  expect(!shape.ok && shape.error.code).toBe("VALIDATION");
 });

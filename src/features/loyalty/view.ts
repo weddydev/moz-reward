@@ -3,6 +3,12 @@
  * unit test covers it. Dates go to the client as ISO strings.
  */
 import {
+  canonicalHappyHours,
+  describeHappyHourChange,
+  type HappyHours,
+  NO_HAPPY_HOURS,
+} from "@/lib/loyalty/happy-hour";
+import {
   describeChanges,
   pendingRewardChanges,
   type ProgrammeRules,
@@ -24,6 +30,8 @@ export type HistoryItem = {
 export type LoyaltyView = {
   /** The latest version's rules, or null before the first save. */
   current: ProgrammeRules | null;
+  /** P3-09: the latest version's happy hours (none before the first save). */
+  happyHours: HappyHours;
   version: number;
   savedAt: string | null;
   pending: Array<{ version: number; rewardsFrom: string }>;
@@ -39,10 +47,11 @@ export function historyView(versions: readonly ProgrammeVersion[], now: Date): L
     savedAt: v.activeFrom.toISOString(),
     rewardsFrom:
       v.rewardsFrom.getTime() > v.activeFrom.getTime() ? v.rewardsFrom.toISOString() : null,
-    changes: describeChanges(i === 0 ? null : (sorted[i - 1] ?? null), v),
+    changes: changesOf(i === 0 ? null : (sorted[i - 1] ?? null), v),
   }));
   return {
     current: latest ? rulesOf(latest) : null,
+    happyHours: canonicalHappyHours(latest?.happyHours ?? NO_HAPPY_HOURS),
     version: latest?.version ?? 0,
     savedAt: latest ? latest.activeFrom.toISOString() : null,
     pending: pendingRewardChanges(sorted, now).map((v) => ({
@@ -52,4 +61,12 @@ export function historyView(versions: readonly ProgrammeVersion[], now: Date): L
     history: items.reverse().slice(0, HISTORY_SHOWN),
     totalVersions: sorted.length,
   };
+}
+
+/** The history lines of one version: its rules' changes, then the happy hour's (P3-09). */
+function changesOf(prev: ProgrammeVersion | null, v: ProgrammeVersion): string[] {
+  const lines = describeChanges(prev, v);
+  const happy = prev ? describeHappyHourChange(prev.happyHours, v.happyHours) : null;
+  if (happy) lines.push(happy);
+  return lines;
 }

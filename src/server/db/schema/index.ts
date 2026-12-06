@@ -25,3 +25,4 @@ export * from "./admin-team";
 export * from "./suggestions";
 export * from "./push";
 export * from "./announcements";
+export * from "./happy-hours";

@@ -141,6 +141,7 @@ describe("[P2-02] live gold preview", () => {
       kind: "gold",
       gold: 84,
       streakBonus: 0,
+      happyHour: null,
       toOwner: false,
     });
   });
@@ -166,6 +167,7 @@ describe("[P2-02] live gold preview", () => {
       kind: "gold",
       gold: 45,
       streakBonus: 25,
+      happyHour: null,
       toOwner: false,
     });
   });
@@ -182,5 +184,34 @@ describe("[P2-02] live gold preview", () => {
       kind: "over-cap",
     });
     expect(previewGold(ctx({ versions: [] }), 4200)).toEqual({ kind: "no-programme" });
+  });
+});
+
+describe("[P3-09] live gold preview with happy hour", () => {
+  // 2026-11-27 is a Friday; the window is 14:00–16:00 London (GMT in November).
+  const happy = version({
+    happyHours: {
+      paused: false,
+      notify: false,
+      windows: [{ day: 5, start: "14:00", end: "16:00", percent: 200 }],
+    },
+  });
+
+  it("[P3-09] uses the happy hour in force at the request time, not now", () => {
+    const inside = ctx({ versions: [happy], requestedAt: new Date("2026-11-27T15:59:00Z") });
+    expect(previewGold(inside, 4200)).toMatchObject({ kind: "gold", gold: 168, happyHour: 200 });
+    const after = ctx({ versions: [happy], requestedAt: new Date("2026-11-27T16:00:00Z") });
+    expect(previewGold(after, 4200)).toMatchObject({ kind: "gold", gold: 84, happyHour: null });
+  });
+
+  it("[P3-09] the platform award cap still holds after the multiplier", () => {
+    const inside = ctx({
+      versions: [happy],
+      requestedAt: new Date("2026-11-27T15:00:00Z"),
+      cap: { pence: 50_000, gold: 100 },
+    });
+    // 84 gold alone is under the cap; doubled to 168 it isn't.
+    expect(previewGold({ ...inside, versions: [version({})] }, 4200)).toMatchObject({ gold: 84 });
+    expect(previewGold(inside, 4200)).toEqual({ kind: "over-cap" });
   });
 });

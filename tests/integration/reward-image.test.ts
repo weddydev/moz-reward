@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
+import { NO_HAPPY_HOURS } from "@/lib/loyalty/happy-hour";
 import {
   ingotTerms,
   type ProgrammeRules,
@@ -213,6 +214,7 @@ describe("[P2-05] C-61 database walls (past the app)", () => {
     transaction(scope, async (tx) => {
       const at = new Date();
       return insertProgrammeVersion(scope, tx, {
+        happyHours: NO_HAPPY_HOURS,
         version: 1,
         rules,
         rewardUploadId,

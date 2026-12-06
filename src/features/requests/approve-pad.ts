@@ -1,5 +1,6 @@
 import { pence } from "@/lib/brand";
 import { calculateAward, type StreakState } from "@/lib/loyalty/engine";
+import { HAPPY_HOUR_SOURCE, happyHourMultipliers } from "@/lib/loyalty/happy-hour";
 import { type ProgrammeVersion, versionActiveAt } from "@/lib/loyalty/programme";
 import { AMOUNT_PENCE_MAX, type QuickPick, REQUEST_ITEMS } from "@/lib/requests";
 
@@ -106,13 +107,15 @@ export type GoldPreview =
       kind: "gold";
       gold: number;
       streakBonus: number;
+      /** P3-09: the happy-hour multiplier in the gold (percent), or null outside one. */
+      happyHour: number | null;
       /** Above the staff member's limit: the request goes to the owner instead of being awarded. */
       toOwner: boolean;
     };
 
 /**
  * The gold this approval would add, from the same engine the server uses (rules active at `requestedAt`,
- * streak bonus). Happy hour and other multipliers join here with the server's when P3-05 builds them.
+ * streak bonus, and the happy hour in force at `requestedAt`, P3-09).
  */
 export function previewGold(ctx: PreviewContext, amountPence: number | null): GoldPreview {
   const rules = versionActiveAt(ctx.versions, ctx.requestedAt);
@@ -123,7 +126,7 @@ export function previewGold(ctx: PreviewContext, amountPence: number | null): Go
     versions: ctx.versions,
     amountPence: amountPence === null ? null : pence(amountPence),
     requestedAt: ctx.requestedAt,
-    multipliers: [],
+    multipliers: happyHourMultipliers(ctx.versions, ctx.requestedAt),
     streak: ctx.streak,
   });
   if (award.earned <= 0) return { kind: "no-gold" };
@@ -132,6 +135,7 @@ export function previewGold(ctx: PreviewContext, amountPence: number | null): Go
     kind: "gold",
     gold: award.total,
     streakBonus: award.streakBonus,
+    happyHour: award.multipliers.find((m) => m.source === HAPPY_HOUR_SOURCE)?.percent ?? null,
     toOwner: ctx.limit !== null && award.total > ctx.limit,
   };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Delete, Flame, Sparkles } from "lucide-react";
+import { Delete, Flame, Sparkles, Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -13,6 +13,7 @@ import { withNetworkGuard } from "@/features/auth/network";
 import type { CelebrationReceipt } from "@/lib/celebration";
 import { cx } from "@/lib/cx";
 import type { StreakState } from "@/lib/loyalty/engine";
+import { multiplierLabel } from "@/lib/loyalty/happy-hour";
 import type { ProgrammeVersion } from "@/lib/loyalty/programme";
 import type { ActionResult } from "@/server/actionTemplate";
 import type { ScanAwardResult } from "@/server/services/scan-awards";
@@ -85,11 +86,14 @@ const goldText = (n: number): string => `+${n.toLocaleString("en-GB")} gold`;
 function previewNote(p: GoldPreview): string {
   switch (p.kind) {
     case "gold":
-      return p.toOwner
-        ? "Over your limit for one award: the owner will approve it."
-        : p.streakBonus > 0
-          ? `Includes ${goldText(p.streakBonus)} streak bonus.`
-          : "Worked out from your loyalty programme.";
+      if (p.toOwner) return "Over your limit for one award: the owner will approve it.";
+      // P3-09: the happy hour in force when the customer asked (not now) is already in the gold.
+      if (p.happyHour !== null && p.streakBonus > 0)
+        return `Happy hour ${multiplierLabel(p.happyHour)} gold, plus ${goldText(p.streakBonus)} streak bonus.`;
+      if (p.happyHour !== null) return `Includes happy hour ${multiplierLabel(p.happyHour)} gold.`;
+      return p.streakBonus > 0
+        ? `Includes ${goldText(p.streakBonus)} streak bonus.`
+        : "Worked out from your loyalty programme.";
     case "needs-amount":
       return "Enter the amount spent. This shop gives gold per £1.";
     case "no-gold":
@@ -382,7 +386,13 @@ export function ApproveForm({
           <div className="flex min-w-0 flex-col">
             <p className="text-small flex items-center gap-1.5 font-semibold">
               <Icon
-                icon={gold.kind === "gold" && gold.streakBonus > 0 ? Flame : Sparkles}
+                icon={
+                  gold.kind === "gold" && gold.happyHour !== null
+                    ? Zap
+                    : gold.kind === "gold" && gold.streakBonus > 0
+                      ? Flame
+                      : Sparkles
+                }
                 size={16}
               />
               Calculated gold

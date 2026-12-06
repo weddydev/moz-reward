@@ -21,6 +21,7 @@ describe("[P1-05] loyalty settings view", () => {
   it("no programme yet", () => {
     expect(historyView([], T0)).toEqual({
       current: null,
+      happyHours: { paused: false, notify: false, windows: [] },
       version: 0,
       savedAt: null,
       pending: [],

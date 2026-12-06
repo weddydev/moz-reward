@@ -17,6 +17,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { HappyHours } from "@/lib/loyalty/happy-hour";
 import type { MilestoneRule } from "@/lib/loyalty/programme";
 import { id, timestamps, tz } from "./_columns";
 import { shops, uploads } from "./core";
@@ -47,6 +48,15 @@ export const loyaltyPrograms = pgTable(
     expiryMonths: smallint(),
     /** Days a reward stays redeemable after unlock (P1-16): 90 unless the shop sets longer, at most 365. */
     rewardValidDays: smallint().notNull().default(90),
+    /**
+     * P3-09 happy hour (`src/lib/loyalty/happy-hour.ts`): `{ paused, notify, windows: [{ day, start, end, percent }] }`,
+     * in force with this version's earn rules. Validated by the save service (overlaps, limits); the CHECK is the
+     * second wall on the shape (migration 0106).
+     */
+    happyHours: jsonb()
+      .$type<HappyHours>()
+      .notNull()
+      .default(sql`'{"paused": false, "notify": false, "windows": []}'::jsonb`),
     activeFrom: tz().notNull(),
     rewardsFrom: tz().notNull(),
     /**
@@ -85,6 +95,11 @@ export const loyaltyPrograms = pgTable(
       sql`${t.expiryMonths} IS NULL OR ${t.expiryMonths} BETWEEN 12 AND 60`,
     ),
     check("loyalty_programs_reward_valid_days_range", sql`${t.rewardValidDays} BETWEEN 90 AND 365`),
+    check(
+      "loyalty_programs_happy_hours_shape",
+      // Every term is non-null (a NULL CHECK passes, as 0047's): a missing key reads as '' or 99.
+      sql`jsonb_typeof(${t.happyHours}) = 'object' AND COALESCE(jsonb_typeof(${t.happyHours}->'paused'), '') = 'boolean' AND COALESCE(jsonb_typeof(${t.happyHours}->'notify'), '') = 'boolean' AND COALESCE(jsonb_typeof(${t.happyHours}->'windows'), '') = 'array' AND COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(${t.happyHours}->'windows') = 'array' THEN ${t.happyHours}->'windows' END), 99) <= 21 AND NOT jsonb_path_exists(${t.happyHours}, '$.windows[*] ? (!exists(@.day) || !exists(@.start) || !exists(@.end) || !exists(@.percent) || @.day.type() != "number" || @.start.type() != "string" || @.end.type() != "string" || @.percent.type() != "number" || !(@.day == 1 || @.day == 2 || @.day == 3 || @.day == 4 || @.day == 5 || @.day == 6 || @.day == 7) || !(@.percent == 150 || @.percent == 200 || @.percent == 300) || !(@.start like_regex "^([01][0-9]|2[0-3]):[0-5][0-9]$") || !(@.end like_regex "^([01][0-9]|2[0-3]):[0-5][0-9]$") || @.end <= @.start)')`,
+    ),
     check("loyalty_programs_rewards_after_active", sql`${t.rewardsFrom} >= ${t.activeFrom}`),
     check(
       "loyalty_programs_reward_image_pair",
