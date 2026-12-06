@@ -8,6 +8,8 @@ import type { NotificationType } from "./types";
  * Moz Rewards itself). Filters are this enum and nothing else (security design MUST 14).
  */
 export const INBOX_GROUP: { readonly [T in NotificationType]: InboxGroup | null } = {
+  announcement: "shops",
+  announcement_not_sent: "shops",
   private_offer: "offers",
   offer_reminder: "offers",
   offer_claim_confirmed: "offers",

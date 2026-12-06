@@ -70,6 +70,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     data: {},
   }),
   // P3-06 (PRODUCT §8): saved-offer reminders, due 24 h before the end or at 17:00 UK for a Daily Drop.
+  // P3-08 (PRODUCT §9): scheduled announcements go out within a minute of their UK time.
+  defineSchedule({
+    id: "announcements-send",
+    queue: "scheduled",
+    name: "announcements-send",
+    pattern: "* * * * *",
+    data: {},
+  }),
   defineSchedule({
     id: "offer-reminders",
     queue: "scheduled",

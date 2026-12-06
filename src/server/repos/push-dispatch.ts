@@ -101,6 +101,29 @@ export async function offerContentById(
   );
 }
 
+/**
+ * P3-08: what an announcement's push is about. Only an announcement that went out (sending or sent) is pushed; it is
+ * for adults only when its linked offer is age-restricted (whether or not that offer is still live).
+ */
+export async function announcementContentById(
+  scope: SystemScope,
+  tx: Transaction,
+  announcementIds: readonly string[],
+): Promise<Map<string, { adultsOnly: boolean }>> {
+  if (announcementIds.length === 0) return new Map();
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ id: string; adults_only: boolean }>(sql`
+        SELECT a.id, coalesce(o.age_restricted, false) AS adults_only
+          FROM announcements a LEFT JOIN offers o ON o.id = a.offer_id
+         WHERE a.id = ANY(${sql.param([...new Set(announcementIds)])}::uuid[])
+           AND a.status IN ('sending', 'sent')`),
+    tx,
+  );
+  return new Map([...rows].map((r) => [r.id, { adultsOnly: r.adults_only }]));
+}
+
 /** Of `userIds`, those who still consent to this shop's marketing in `category` (MUST 9: at send time). */
 export async function marketingPushRecipients(
   scope: SystemScope,

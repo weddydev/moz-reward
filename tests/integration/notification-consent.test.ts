@@ -22,6 +22,7 @@ import {
   MARKETING_TYPES,
   NOTIFICATION_TYPES,
   type MarketingType,
+  type NotificationPayload,
   type TeamPushSetting,
 } from "@/server/notifications/types";
 import { transaction, withScope } from "@/server/repos/_base";
@@ -42,10 +43,16 @@ import {
  * outbox row (class table, one test per category).
  */
 const SYSTEM = systemScope("notification consent tests");
-const payloadFor = (type: MarketingType, shopId: string) =>
-  type !== "offer_reminder"
-    ? { shopId, offerId: newId() }
-    : { shopId, offerId: newId(), endsAt: new Date(Date.now() + 86_400_000).toISOString() };
+const payloadFor = <T extends MarketingType>(type: T, shopId: string): NotificationPayload<T> =>
+  (type === "announcement"
+    ? { shopId, announcementId: newId(), title: "News", body: "Open late on Friday." }
+    : type !== "offer_reminder"
+      ? { shopId, offerId: newId() }
+      : {
+          shopId,
+          offerId: newId(),
+          endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+        }) as NotificationPayload<T>;
 
 /** Turns a category off for a user as the customer would: preference and consent record together. */
 async function categoryOff(userId: string, category: MarketingCategory): Promise<void> {

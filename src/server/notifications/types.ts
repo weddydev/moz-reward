@@ -1,6 +1,8 @@
 import "server-only";
 import { z } from "zod";
+import { ANNOUNCEMENT_LIMITS } from "@/lib/announcements";
 import { MARKETING_CATEGORIES, type MarketingCategory } from "@/lib/notification-preferences";
+import { codePoints } from "@/lib/offers/rules";
 import { REVERSAL_REASONS } from "@/server/db/schema/ledger";
 import {
   NOTIFICATION_CATEGORIES,
@@ -96,6 +98,13 @@ export function defineNotificationType<S extends z.ZodType>(def: {
 }
 
 const id = z.uuid();
+/** A shop's own text (P3-08): 1..max characters as the database counts them (code points). */
+const shopText = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max * 2)
+    .refine((s) => codePoints(s) <= max, { message: `At most ${String(max)} characters` });
 
 export const NOTIFICATION_TYPES = {
   /**
@@ -256,6 +265,33 @@ export const NOTIFICATION_TYPES = {
     marketingCategory: "rewards",
     payload: z.object({ shopId: id, offerId: id }).strict(),
   }),
+  /**
+   * P3-08 (PRODUCT §9, §14): a shop's announcement to its opted-in members (category "offers", DECISIONS 4 Dec "P3 brief
+   * review" (5)). The one type whose payload carries free text: the shop's own broadcast title and body, the same for
+   * every recipient (no personal data; control characters are stripped before display). `offerId` only while the
+   * linked offer was live at the send.
+   */
+  announcement: defineNotificationType({
+    category: "marketing",
+    marketingCategory: "offers",
+    payload: z
+      .object({
+        shopId: id,
+        announcementId: id,
+        offerId: id.optional(),
+        title: shopText(ANNOUNCEMENT_LIMITS.title),
+        body: shopText(ANNOUNCEMENT_LIMITS.body),
+      })
+      .strict(),
+  }),
+  /**
+   * P3-08 (C-141): to the shop's owners, a scheduled announcement wasn't sent because the shop's plan no longer allowed
+   * it at the send time (its slot is freed). In-app and push; never email.
+   */
+  announcement_not_sent: defineNotificationType({
+    category: "transactional",
+    payload: z.object({ shopId: id, announcementId: id }).strict(),
+  }),
   /** P3-06 (PRODUCT §8): a saved offer ends soon. */
   offer_reminder: defineNotificationType({
     category: "marketing",
@@ -305,6 +341,7 @@ export const NOTIFICATION_TYPES = {
 
 /** The marketing types: `notifyMarketing()` only (a unit test keeps this equal to the categories above). */
 export const MARKETING_TYPES = [
+  "announcement",
   "private_offer",
   "birthday_offer",
   "winback_offer",

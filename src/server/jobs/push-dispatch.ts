@@ -18,6 +18,7 @@ import { transaction } from "@/server/repos/_base";
 import { transactionalPushRecipients } from "@/server/repos/marketing";
 import {
   admitToPushCap,
+  announcementContentById,
   claimPushDelivery,
   deletePushSubscription,
   dropPushDeliveries,
@@ -97,8 +98,16 @@ function producedBy(producer: TenantScope | null, row: PushNotificationRow): boo
 const typeOf = (row: PushNotificationRow): NotificationType | null =>
   Object.hasOwn(NOTIFICATION_TYPES, row.type) ? (row.type as NotificationType) : null;
 
+/** P3-08: an announcement is its own content; its linked offer neither gates nor times its push. */
+const announcementIdOf = (row: PushNotificationRow): string | null =>
+  row.type === "announcement" && typeof row.payload.announcementId === "string"
+    ? row.payload.announcementId
+    : null;
+
 const offerIdOf = (row: PushNotificationRow): string | null =>
-  typeof row.payload.offerId === "string" ? row.payload.offerId : null;
+  row.type !== "announcement" && typeof row.payload.offerId === "string"
+    ? row.payload.offerId
+    : null;
 
 /** When a marketing row's content stops being worth a push (its offer's end; an offer reminder's own `endsAt`). */
 function contentEnd(row: PushNotificationRow, offer: OfferContent | undefined): Date | null {
@@ -124,6 +133,14 @@ async function consented(
     .map(offerIdOf)
     .filter((id): id is string => id !== null);
   const offers = await offerContentById(SCOPE, tx, offerIds, now);
+  const announcements = await announcementContentById(
+    SCOPE,
+    tx,
+    rows
+      .filter((r) => r.category === "marketing")
+      .map(announcementIdOf)
+      .filter((id): id is string => id !== null),
+  );
   const groups = new Map<string, PushNotificationRow[]>();
   for (const row of rows) {
     const key = `${row.type}:${row.shopId ?? ""}`;
@@ -149,21 +166,32 @@ async function consented(
     // Marketing: the shop's plan (C-140), then each offer's own audience rule, then the members' consent.
     if (!first.shopId || !def.marketingCategory) continue;
     if (!(await marketingAllowed(SCOPE, tx, first.shopId, now))) continue;
-    const byOffer = new Map<string, PushNotificationRow[]>();
+    const byContent = new Map<string, { adultsOnly: boolean; members: PushNotificationRow[] }>();
+    const add = (key: string, adultsOnly: boolean, r: PushNotificationRow): void => {
+      const entry = byContent.get(key) ?? { adultsOnly, members: [] };
+      entry.members.push(r);
+      byContent.set(key, entry);
+    };
     for (const r of group) {
+      const announcementId = announcementIdOf(r);
+      if (announcementId !== null) {
+        const a = announcements.get(announcementId);
+        if (a) add(`announcement:${announcementId}`, a.adultsOnly, r);
+        continue;
+      }
       const offerId = offerIdOf(r);
       const offer = offerId ? offers.get(offerId) : undefined;
       const end = contentEnd(r, offer);
       if (!offerId || !offer?.live || (end !== null && end <= now)) continue;
-      byOffer.set(offerId, [...(byOffer.get(offerId) ?? []), r]);
+      add(`offer:${offerId}`, offer.adultsOnly, r);
     }
-    for (const [offerId, members] of byOffer) {
+    for (const { adultsOnly, members } of byContent.values()) {
       const ok = new Set(
         await marketingPushRecipients(SCOPE, tx, {
           shopId: first.shopId,
           userIds: members.map((r) => r.userId),
           category: def.marketingCategory,
-          adultsOnly: offers.get(offerId)?.adultsOnly ?? true,
+          adultsOnly,
         }),
       );
       for (const r of members) if (ok.has(r.userId)) allowed.add(r.id);

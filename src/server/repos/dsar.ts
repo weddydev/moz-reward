@@ -520,6 +520,8 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   job_cursors: "worker bookkeeping: where a scan stopped (P2-C close M4); no personal data",
   job_heartbeats: "worker health",
   loyalty_programs: "shop programme settings",
+  announcements:
+    "a shop's announcements (shop content and its recipient count; created_by names the owner, never a customer); what each customer received is in notifications",
   nfc_tag_batches: "admin print batches of shop NFC tags (hardware), not about a customer",
   nfc_tags: "shop NFC tags (hardware)",
   offers:
@@ -536,6 +538,8 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   private_offer_targets:
     "a shop's instruction for whom a private offer goes (a segment or one membership id); every private offer the customer received is in private_offers",
   shop_closures: "shop opening calendar",
+  shop_notices:
+    "the shop's notice-cap ledger (announcement, offer and happy-hour notice ids and times), not about a customer",
   suggestion_settings:
     "a shop's Suggestions settings (win-back threshold, offer templates), not about a customer",
   shop_gallery: "shop gallery pictures",

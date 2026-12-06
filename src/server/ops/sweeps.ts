@@ -100,6 +100,13 @@ export const SWEEPS = {
     audit: { entity: "uploads", changes: ["expired", "stalled", "discarded"] },
   },
   /** P3-06: every 10 minutes; saved offers in their last day. */
+  /** P3-08: every minute; due announcements go out in pages of 100 members. */
+  "announcements-send": {
+    everySec: 60,
+    graceSec: 120,
+    maxRunSec: 50,
+    audit: { entity: "announcements", changes: ["sent", "notSent"] },
+  },
   "offer-reminders": {
     everySec: 600,
     graceSec: 600,

@@ -1,0 +1,330 @@
+import "server-only";
+import {
+  ANNOUNCEMENT_MESSAGES as M,
+  type AnnouncementStatus,
+  checkSendTime,
+  noticeFits,
+  type NoticeQuota,
+  noticeQuota,
+  parseUkSendTime,
+  quotaLabel,
+} from "@/lib/announcements";
+import { newId } from "@/lib/id";
+import { offerPhase } from "@/lib/offers/rules";
+import { planAllows } from "@/lib/plan-state";
+import type { ShopReadScope, ShopScope, SystemScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
+import { AppError } from "@/server/errors";
+import { writeOutbox } from "@/server/jobs/outbox";
+import { notifyMarketing } from "@/server/notifications/marketing";
+import { notify } from "@/server/notifications/notify";
+import { transaction } from "@/server/repos/_base";
+import {
+  type AnnouncementRow,
+  announcementOfShop,
+  announcementRecipientsPage,
+  cancelAnnouncementRow,
+  deleteAnnouncementNotice,
+  dueAnnouncementIds,
+  insertAnnouncement,
+  insertShopNotice,
+  listShopAnnouncements,
+  lockAnnouncementForSend,
+  lockShopAnnouncement,
+  lockShopNotices,
+  readLinkedOffer,
+  shopNoticeTimes,
+  updateAnnouncementSend,
+} from "@/server/repos/announcements";
+import { readOffer } from "@/server/repos/offers";
+import { planOwnerIds, shopPlanGate } from "@/server/repos/plan-states";
+import { audit } from "./audit";
+import { assertPlanAllows, effectiveStatusOf } from "./plan-guard";
+
+/**
+ * Announcements (P3-08; PRODUCT §9, §14 "Announcements", §15; COMPLIANCE §3; DECISIONS 6 Dec "P3-08"). The owner
+ * composes, schedules and cancels; push + inbox only (marketing: `notifyMarketing`, never email). Every notice the
+ * shop sends (announcements, offer notifications, happy-hour start notices) takes a slot of the shop's cap, 2 per
+ * rolling 7 days, through `takeNoticeSlot` under the shop's notice lock; the database (`shop_notices_cap`) holds the
+ * same rule. Restricted, suspended and closed shops can't announce (C-141); a closed shop's members get only the
+ * system's closure notice.
+ */
+
+const ownerOnly = (scope: ShopScope): void => {
+  if (scope.role !== "owner") throw new AppError("FORBIDDEN", M.noPermission);
+};
+
+export type SendWhen = { kind: "now" } | { kind: "at"; day: string; time: string };
+
+export type ScheduleInput = {
+  title: string;
+  body: string;
+  offerId: string | null;
+  when: SendWhen;
+  ip: string;
+};
+
+/** The instant a send goes out: now, or a valid future UK date and time (VALIDATION with the rule's message). */
+function sendTimeOf(when: SendWhen, now: Date): Date {
+  if (when.kind === "now") return now;
+  const parsed = parseUkSendTime(when.day, when.time);
+  const checked = parsed.ok ? checkSendTime(parsed.at, now) : parsed;
+  if (!checked.ok) throw new AppError("VALIDATION", checked.message, { when: [checked.message] });
+  return checked.at;
+}
+
+/**
+ * Takes one slot of the shop's notice cap at `at` for this notice, or refuses (CONFLICT, saying when one frees). The
+ * caller's transaction holds the shop's notice lock until it commits. Used by announcements now, and by an offer's
+ * notification (P3-04 `notify`) and a happy-hour start notice (P3-09) through the same ledger.
+ */
+export async function takeNoticeSlot(
+  scope: ShopScope | SystemScope,
+  tx: Transaction,
+  notice: {
+    shopId: string;
+    kind: "announcement" | "offer" | "happy_hour";
+    refId: string;
+    at: Date;
+  },
+): Promise<void> {
+  await lockShopNotices(scope, tx, notice.shopId);
+  const times = await shopNoticeTimes(scope, notice.shopId, { from: notice.at, to: notice.at }, tx);
+  if (!noticeFits(times, notice.at)) {
+    const message = M.capReached(noticeQuota(times, notice.at).freesAt);
+    throw new AppError("CONFLICT", message, { when: [message] });
+  }
+  await insertShopNotice(scope, tx, {
+    shopId: notice.shopId,
+    kind: notice.kind,
+    refId: notice.refId,
+    countsAt: notice.at,
+  });
+}
+
+/** Compose and schedule (or send now). One transaction: plan wall, owner, link, cap, row, slot, audit. */
+export async function scheduleAnnouncement(
+  scope: ShopScope,
+  input: ScheduleInput,
+  tx: Transaction,
+  now: Date = new Date(),
+): Promise<{ announcementId: string; sendAt: Date }> {
+  ownerOnly(scope);
+  await assertPlanAllows(scope, tx, "announcement", now);
+  const sendAt = sendTimeOf(input.when, now);
+  if (input.offerId !== null) {
+    // Another shop's offer reads as none (RLS + inShop); a draft, scheduled, ended or removed offer isn't live.
+    const offer = await readOffer(scope, input.offerId, tx);
+    if (!offer || offerPhase(offer, now) !== "running")
+      throw new AppError("VALIDATION", M.offerGone, { offerId: [M.offerGone] });
+  }
+  const id = newId();
+  // The row goes in before its slot only because the ledger's guard reads it; a refused slot rolls both back.
+  await insertAnnouncement(scope, tx, {
+    id,
+    title: input.title,
+    body: input.body,
+    offerId: input.offerId,
+    sendAt,
+  });
+  await takeNoticeSlot(scope, tx, {
+    shopId: scope.shopId,
+    kind: "announcement",
+    refId: id,
+    at: sendAt,
+  });
+  await audit(tx, {
+    actor: scope,
+    action: "announcement.scheduled",
+    entity: "announcement",
+    entityId: id,
+    meta: {
+      sendAt: sendAt.toISOString(),
+      now: input.when.kind === "now",
+      offerId: input.offerId,
+    },
+    ip: input.ip,
+  });
+  // "Send now" goes at once; a scheduled one is picked up by the minute sweep at its time.
+  if (input.when.kind === "now")
+    await writeOutbox(scope, tx, "notifications", "announcement", { announcementId: id });
+  return { announcementId: id, sendAt };
+}
+
+/** Cancel a scheduled announcement before its send starts; its slot frees at once. */
+export async function cancelAnnouncement(
+  scope: ShopScope,
+  input: { announcementId: string; ip: string },
+  tx: Transaction,
+): Promise<{ status: "cancelled" }> {
+  ownerOnly(scope);
+  const row = await lockShopAnnouncement(scope, tx, input.announcementId);
+  if (!row) throw new AppError("NOT_FOUND", M.notFound);
+  if (row.status === "sent" || row.status === "sending")
+    throw new AppError("CONFLICT", M.alreadySent);
+  if (row.status !== "scheduled") throw new AppError("CONFLICT", M.notScheduled);
+  if (!(await cancelAnnouncementRow(scope, tx, row.id)))
+    throw new AppError("CONFLICT", M.notScheduled);
+  await deleteAnnouncementNotice(scope, tx, row.id);
+  await audit(tx, {
+    actor: scope,
+    action: "announcement.cancelled",
+    entity: "announcement",
+    entityId: row.id,
+    meta: { sendAt: row.sendAt.toISOString() },
+    ip: input.ip,
+  });
+  return { status: "cancelled" };
+}
+
+/** History rows the page lists (newest send time first). */
+export const HISTORY_ROWS = 50;
+
+export type AnnouncementsView = {
+  history: AnnouncementRow[];
+  quota: NoticeQuota;
+  /** "1 of 2 left; next frees 9 Dec, 14:05". */
+  quotaLabel: string;
+};
+
+/** The Announcements page: history and the quota for a send now (the plan lock comes from `readPlanView`). */
+export async function loadAnnouncements(
+  scope: ShopReadScope,
+  now: Date = new Date(),
+): Promise<AnnouncementsView> {
+  const [history, times] = await Promise.all([
+    listShopAnnouncements(scope, HISTORY_ROWS),
+    shopNoticeTimes(scope, scope.shopId, { from: now, to: now }),
+  ]);
+  const quota = noticeQuota(times, now);
+  return { history, quota, quotaLabel: quotaLabel(quota) };
+}
+
+// ── the send job ────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Members per transaction (one notice call, one realtime hint, one push job). */
+const PAGE = 100;
+
+export type SendResult = { status: AnnouncementStatus | "missing"; recipients: number };
+
+/**
+ * Sends one due announcement, page by page (`notifications:announcement` and the minute sweep both land here). Each
+ * page runs in its own transaction holding the row lock: the plan wall at the first step (not allowed → not sent, slot
+ * freed, owners told), then the next page of members who accept the shop's "offers" marketing (checked now, through
+ * `notifyMarketing`'s consent predicate), their inbox rows and push job, and the cursor. A second worker waits on the
+ * lock and carries on from the cursor, so nobody gets it twice. The linked offer rides along only while it is live.
+ */
+export async function sendAnnouncement(
+  scope: SystemScope,
+  announcementId: string,
+  now: Date = new Date(),
+): Promise<SendResult> {
+  let recipients = 0;
+  for (;;) {
+    const step = await transaction(scope, async (tx) => {
+      const a = await lockAnnouncementForSend(scope, tx, announcementId);
+      if (!a) return { done: true, status: "missing" as const };
+      if ((a.status !== "scheduled" && a.status !== "sending") || a.sendAt > now)
+        return { done: true, status: a.status };
+      if (a.status === "scheduled" && !(await announceAllowed(scope, tx, a.shopId, now))) {
+        await notSent(scope, tx, a);
+        return { done: true, status: "not_sent" as const };
+      }
+      const link = a.offerId ? await readLinkedOffer(scope, tx, a.offerId, a.shopId, now) : null;
+      const adultsOnly = link?.adultsOnly ?? false;
+      const page = await announcementRecipientsPage(scope, tx, {
+        shopId: a.shopId,
+        after: a.sendCursor,
+        adultsOnly,
+        limit: PAGE,
+      });
+      const sent = await notifyMarketing(
+        scope,
+        tx,
+        page.map((p) => p.userId),
+        {
+          type: "announcement",
+          shopId: a.shopId,
+          payload: {
+            shopId: a.shopId,
+            announcementId: a.id,
+            ...(a.offerId && link?.live ? { offerId: a.offerId } : {}),
+            title: a.title,
+            body: a.body,
+          },
+          adultsOnly,
+        },
+        now,
+      );
+      const finished = page.length < PAGE;
+      await updateAnnouncementSend(scope, tx, a.id, {
+        status: finished ? "sent" : "sending",
+        sendCursor: page.at(-1)?.membershipId ?? a.sendCursor,
+        addRecipients: sent,
+        ...(finished ? { sentAt: now } : {}),
+      });
+      return { done: finished, status: finished ? ("sent" as const) : ("sending" as const), sent };
+    });
+    recipients += "sent" in step ? step.sent : 0;
+    if (step.done) return { status: step.status, recipients };
+  }
+}
+
+async function announceAllowed(
+  scope: SystemScope,
+  tx: Transaction,
+  shopId: string,
+  now: Date,
+): Promise<boolean> {
+  const gate = await shopPlanGate(scope, tx, shopId);
+  return gate !== null && planAllows("announcement", effectiveStatusOf(gate, now));
+}
+
+/** The plan stopped it: not sent, slot freed, the owners told once (in-app + push), on record. */
+async function notSent(scope: SystemScope, tx: Transaction, a: AnnouncementRow): Promise<void> {
+  await updateAnnouncementSend(scope, tx, a.id, { status: "not_sent" });
+  await deleteAnnouncementNotice(scope, tx, a.id);
+  const owners = await planOwnerIds(scope, tx, a.shopId);
+  await notify(scope, tx, owners, {
+    type: "announcement_not_sent",
+    shopId: a.shopId,
+    payload: { shopId: a.shopId, announcementId: a.id },
+    dedupe: { key: `announcement-not-sent:${a.id}`, createdAt: a.sendAt },
+  });
+  await audit(tx, {
+    actor: scope,
+    action: "announcement.not_sent",
+    entity: "announcement",
+    entityId: a.id,
+    meta: { shopId: a.shopId, reason: "plan" },
+  });
+}
+
+/** `notifications:announcement` ("Send now"): only the producing shop's announcement. */
+export async function sendShopAnnouncement(
+  scope: SystemScope,
+  input: { announcementId: string; shopId: string },
+  now: Date = new Date(),
+): Promise<SendResult> {
+  if (!(await announcementOfShop(scope, input.announcementId, input.shopId)))
+    return { status: "missing", recipients: 0 };
+  return sendAnnouncement(scope, input.announcementId, now);
+}
+
+/** Due announcements per sweep run (each sends in full; the rest wait a minute). */
+const SWEEP_BATCH = 20;
+
+/** `scheduled:announcements-send`, every minute: every announcement due by now goes out. */
+export async function sendDueAnnouncements(
+  scope: SystemScope,
+  now: Date = new Date(),
+): Promise<{ sent: number; notSent: number; recipients: number }> {
+  const run = { sent: 0, notSent: 0, recipients: 0 };
+  for (const id of await dueAnnouncementIds(scope, now, SWEEP_BATCH)) {
+    const r = await sendAnnouncement(scope, id, now);
+    if (r.status === "sent") run.sent += 1;
+    if (r.status === "not_sent") run.notSent += 1;
+    run.recipients += r.recipients;
+  }
+  return run;
+}

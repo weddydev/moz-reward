@@ -7,6 +7,8 @@ import { londonDate, londonInstant } from "@/lib/time";
 import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
+  announcements,
+  shopNotices,
   customerProfiles,
   marketingConsents,
   marketingPushLedger,
@@ -733,6 +735,25 @@ describe("[P3-07] push service answers (MUST 4)", () => {
   });
 });
 
+/** P3-08: an announcement that went out (its push is gated on the row), with the slot it held. */
+async function sentAnnouncement(shopId: string): Promise<string> {
+  const id = newId();
+  const sendAt = new Date();
+  await db().transaction(async (tx) => {
+    await tx
+      .insert(announcements)
+      .values({ id, shopId, title: "News", body: "Open late.", sendAt });
+    await tx
+      .insert(shopNotices)
+      .values({ shopId, kind: "announcement", refId: id, countsAt: sendAt });
+    await tx
+      .update(announcements)
+      .set({ status: "sent", sentAt: sendAt })
+      .where(eq(announcements.id, id));
+  });
+  return id;
+}
+
 describe("[P3-07] payload canary over every type (MUST 12)", () => {
   it("no name, email, phone or member ID in any push, whatever the type", async () => {
     const canary = {
@@ -748,12 +769,14 @@ describe("[P3-07] payload canary over every type (MUST 12)", () => {
     await device(user.id);
     const samples = sampleNotificationPayloads(shop.id);
     const offerId = await makeOffer(shop.id);
+    const announcementId = await sentAnnouncement(shop.id);
     const createdAt = new Date();
     const types = Object.keys(NOTIFICATION_TYPES) as NotificationType[];
     const rows = types.map((type) => {
       const def = NOTIFICATION_TYPES[type];
       const payload = { ...(samples[type] as Record<string, unknown>) };
       if ("offerId" in payload && def.category === "marketing") payload.offerId = offerId;
+      if (type === "announcement") payload.announcementId = announcementId;
       return {
         id: newId(),
         userId: user.id,
