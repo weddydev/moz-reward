@@ -1986,3 +1986,9 @@ Verified: int load-seed 23/23; unit 14/14; E2E load-seed 2/2 (chromium, producti
 Reviews: security-reviewer CHANGES (HIGH vacuous refusal tests, 3 MEDIUM) → fixed → APPROVE.
 Next: CI on `ee3dc8ab` (C-106 third perf run), then step I (`tests/load/launch.js`, `sse-hold.ts`, queue-lag sampler; tiny local dry run).
 
+## 2026-12-06 20:08 — P3 — lane A: P3-09 built, gate passed, CI pending
+Done: P3-09 steps A–D on `wip/P3-09` (`b5600b35`): windows + engine at `requested_at`, editor, badges, start notice (cap/plan wall/drop at end), J7 E2E; P3-C close L5/L10/L13; security L5 → P3-14.
+Tests: gate:task PASS (unit 3804, int 5678, E2E 12/12); AC: unit `happy-hour.test.ts:208` (16:59 yes, 17:00:00 no), int `happy-hour.test.ts:349/364/378/396`, DST `:169/:179`, cap after multiplier `approve-pad.test.ts:207`, notice cap/plan `happy-hour-notices.test.ts`, J7 + badge gone on page clock `happy-hour.spec.ts`.
+Left off: read CI on `b5600b35`; green → push to main, closing progress commit, `pnpm parallel done P3-09`.
+Notes: overflow check right after a live resize needs `expect.poll` (KI-318 note).
+

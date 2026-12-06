@@ -10,13 +10,13 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-06 IST, talha.syed (P3-C closed)
-- **Now:** **P3-C closed 6 Dec.** Fix batch `864eb252` on main (CI 47648499856 green on `d8aacd27`), staging `4f169229` smoke passed, H-69 Sentry clean (human, 6 Dec). H-67 real-device push carried to P3-14 as C-208 (human). Claim and the molten.css lock released with `pnpm parallel done "P3-C close"`.
-- **Next:** P3-09 Happy hour gold: `pnpm parallel next` → claim, `git switch -c wip/P3-09 origin/main`, read its brief section in `docs/phases/P3.md`. Then P3-11, P3-12.
-- **Half-done:** nothing.
-- **Not yet tested:** real-device push + QN iOS guide (H-67 → C-208, P3-14), staging review help (H-65): NOT VERIFIED (need a signed-in browser behind staging basic auth).
+- **Last updated:** 2026-12-06 20:08 IST, talha.syed (P3-09 checkpoint)
+- **Now:** **P3-09 Happy hour gold built** on `wip/P3-09`, pushed HEAD `b5600b35` (rebased on main `4e49c264`): A windows in the versioned programme + engine multiplier at `requested_at` + owner editor; B "Happy hour now" badges (wallet, offers, counter, Overview); C optional start notice (shop cap, plan wall, consent, quiet hours, dropped past the end); D J7 E2E + badge/editor specs, P3-C close L5/L10/L13. `pnpm gate:task` PASS on `b5600b35` (unit 3804, int 5678, E2E 12/12 Linux Chromium). Every acceptance criterion walked with evidence (see SESSION_LOG). Screens editor 320/1440 and badge 390 inspected.
+- **Next:** (1) read CI on `b5600b35` (`gh run list --branch wip/P3-09`); red → fix first (step A's run 47657352211 was red on registries, fixed in C/D). (2) Green → `git push origin b5600b35:main` (hook), then the closing progress commit on main (this block, SESSION_LOG ≤ 5 lines, PHASES tick P3-09), `pnpm parallel done P3-09`, task sound. (3) Then P3-11, P3-12.
+- **Half-done:** nothing mid-step; P3-09 waits only for CI and landing.
+- **Not yet tested:** CI on `b5600b35` NOT VERIFIED (just pushed); WebKit runs of `happy-hour.spec.ts` only on CI. Real-device push + QN iOS guide (H-67 → C-208, P3-14), staging review help (H-65): NOT VERIFIED.
 - **Human:** H-66 VAPID note (before the P3 close), H-65, H-67, H-68 (also delete `wip/P3-C-fix`, `wip/P3-C-close`).
-- **Watch:** local push E2E needs a VAPID pair in the shell (KI-218).
+- **Watch:** local push E2E needs a VAPID pair in the shell (KI-218). A happy-hour slot in `shop_notices` now needs its `happy_hour_notices` row first (`makeHappyHourNotice` factory).
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-06 (14:10 UTC), Syedbadeshah76 (checkpoint)
