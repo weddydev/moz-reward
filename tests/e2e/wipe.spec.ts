@@ -711,10 +711,10 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     await expect(card(page)).toBeVisible({ timeout: 15_000 });
     await settled(page);
     const long = await page.evaluate(() => (window as unknown as { __long: number[] }).__long);
-    test.info().annotations.push({
-      type: "wipe trace",
-      description: `navigation commit ${JSON.stringify(commit.map(Math.round))} ms; during the wipe: long tasks ${String(long.length)} (max ${String(Math.round(Math.max(0, ...long)))} ms)`,
-    });
+    const trace = `navigation commit ${JSON.stringify(commit.map(Math.round))} ms; during the wipe: long tasks ${String(long.length)} (max ${String(Math.round(Math.max(0, ...long)))} ms)`;
+    test.info().annotations.push({ type: "wipe trace", description: trace });
+    // In the run log too, so CI's perf job shows the commit's size on every push (FOLLOWUPS: Wallet → shop commit).
+    console.warn(`[wipe-trace] ${test.info().project.name} ${trace}`);
     expect(Math.max(0, ...long)).toBeLessThanOrEqual(LONG_TASK_MS);
   });
 });
