@@ -17,7 +17,7 @@ const DECIDE_MS = 15_000;
 const FRAMES_MS = 15_000;
 const toasts = (page: Page) => page.getByRole("region", { name: "Notifications" });
 
-type Camera = { decoder: "worker" | "native"; deny?: boolean };
+type Camera = { decoder: "worker" | "native"; deny?: boolean; variant?: number };
 
 /**
  * The mocked camera, before any page script runs. `window.__scanImage` (a QR as a data URL) is drawn on a white
@@ -25,7 +25,7 @@ type Camera = { decoder: "worker" | "native"; deny?: boolean };
  * `window.__scanText` instead, so the native path runs on every engine without a real detector.
  */
 async function fakeCamera(page: Page, camera: Camera): Promise<void> {
-  await page.addInitScript(({ decoder, deny }) => {
+  await page.addInitScript(({ decoder, deny, variant }) => {
     const w = window as unknown as {
       __scanImage: string | null;
       __scanText: string | null;
@@ -85,6 +85,7 @@ async function fakeCamera(page: Page, camera: Camera): Promise<void> {
     const getUserMedia = (): Promise<MediaStream> => {
       if (deny) return Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
       const canvas = document.createElement("canvas");
+      let track: MediaStreamTrack | null = null;
       (window as unknown as { __srcCanvas: HTMLCanvasElement }).__srcCanvas = canvas;
       canvas.width = 640;
       canvas.height = 480;
@@ -100,8 +101,16 @@ async function fakeCamera(page: Page, camera: Camera): Promise<void> {
           if (shown) img.src = shown;
         }
         if (shown && img.complete) g.drawImage(img, 170, 90, 300, 300);
+        if (variant === 1) (track as unknown as { requestFrame(): void } | null)?.requestFrame();
       }, 50);
-      return Promise.resolve(canvas.captureStream(20));
+      if (variant === 2) {
+        canvas.style.cssText =
+          "position:fixed;left:0;top:0;width:8px;height:6px;pointer-events:none";
+        document.body.append(canvas);
+      }
+      const st = canvas.captureStream(variant === 1 ? 0 : 20);
+      track = st.getVideoTracks()[0] ?? null;
+      return Promise.resolve(st);
     };
     Object.defineProperty(MediaDevices.prototype, "getUserMedia", {
       value: getUserMedia,
@@ -208,7 +217,7 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     const { shopId } = await seedShop(page.request, member.userId);
     const workers: string[] = [];
     page.on("worker", (w) => workers.push(w.url()));
-    await fakeCamera(page, { decoder: "worker" });
+    await fakeCamera(page, { decoder: "worker", variant: test.info().repeatEachIndex % 3 });
     await signInAs("staff", { shopId });
     await page.setViewportSize({ width: 390, height: 844 });
     const res = await page.goto("/dashboard/scan");
@@ -301,7 +310,9 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
           vis: getComputedStyle(v).visibility,
         };
       });
-      diag.push(`${String(Date.now() - t0)}ms ${JSON.stringify(s)} POSTs=${String(posts.length)}`);
+      diag.push(
+        `v${String(test.info().repeatEachIndex % 3)} ${String(Date.now() - t0)}ms ${JSON.stringify(s)} POSTs=${String(posts.length)}`,
+      );
       await page.waitForTimeout(1000);
     }
     console.warn(
