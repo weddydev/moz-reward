@@ -5,17 +5,21 @@
  * phase (e.g. Lighthouse from P1) are listed as "from Pn" and don't count.
  * Unlike gate:task it does not stop at the first failure: a phase gate reports everything at once.
  * The demo (§8.7) and the developer's `pnpm backup:verify` (H-29) are run by /phase-complete, not here.
- * Env: STAGING_URL (+ STAGING_BASIC_AUTH_USER/PASSWORD) for the staging steps.
+ * Two parts (P2-16): `--part local` (every step on this machine) and `--part staging` (k6 smoke with queue lag, ZAP
+ * baseline, reconciliation, rollback rehearsal; in parallel mode only inside this lane's `pnpm parallel staging
+ * freeze`). No `--part` runs both. `--out .artifacts/<dir>` keeps the staging reports (default
+ * `.artifacts/<task>/gate-phase`). A phase gate needs both parts green.
+ * Env for the staging part: STAGING_URL, STAGING_BASIC_AUTH_USER/PASSWORD, VPS_SSH_USER (your own VPS admin user),
+ * ADMIN_COOKIE_FILE (System page read), and for k6 LOAD_TOKENS_FILE / SHOP_CODE (tests/load/smoke.js).
  */
 import "./load-env";
-import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { E2E_DIST_DIR, ensureProductionBuild } from "./e2e";
 import { checkParts, e2eStep, nextUntickedTask } from "./gate-task";
 import {
   commandStep,
-  exec,
-  firstError,
   GATE_DIR,
   STEP_LIMITS,
   summarise,
@@ -24,6 +28,21 @@ import {
   vitestStep,
   type StepResult,
 } from "./lib/gate";
+import {
+  adminUsers,
+  freezeCheck,
+  k6Step,
+  parseGateArgs,
+  reconciliationStep,
+  rollbackStep,
+  runFile,
+  sshTarget,
+  stagingMissing,
+  vpsHost,
+  zapStep,
+  type GatePart,
+  type StagingDeps,
+} from "./lib/gate-staging";
 import { isDirectRun } from "../src/lib/is-direct-run";
 import { NO_VERDICT } from "../tests/e2e/support/cpu-throttle";
 
@@ -33,20 +52,22 @@ export type PhaseStep = {
   from: number;
   /** Why it can't run yet (tooling not built / no target); null when it can run. */
   missing: () => string | null;
-  run: () => StepResult;
+  run: () => StepResult | Promise<StepResult>;
+  /** Which `--part` runs it (default local). */
+  part?: "local" | "staging";
 };
 
 export const phaseNumber = (id: string | null): number => Number(/^P(\d)/.exec(id ?? "")?.[1] ?? 9);
 
-const staging = (): string | null =>
-  process.env.STAGING_URL ? null : "needs STAGING_URL (staging exists from P0-15)";
-const notBuilt = (task: string) => (): string => `tooling not built yet (${task})`;
-
-/** Runs or reports each step; never stops early. */
-export function runPhaseSteps(steps: PhaseStep[], phase: number): StepResult[] {
+/** Runs or reports each step of the chosen part; never stops early. */
+export async function runPhaseSteps(
+  steps: PhaseStep[],
+  phase: number,
+  part: GatePart = "all",
+): Promise<StepResult[]> {
   const results: StepResult[] = [];
   for (const s of steps) {
-    if (s.from > phase) {
+    if (s.from > phase || !inPart(s, part)) {
       continue; // listed in the summary footer instead
     }
     const missing = s.missing();
@@ -55,9 +76,93 @@ export function runPhaseSteps(steps: PhaseStep[], phase: number): StepResult[] {
       continue;
     }
     console.warn(`[gate:phase] ${s.name}…`);
-    results.push(s.run());
+    results.push(await s.run());
   }
   return results;
+}
+
+export const inPart = (s: PhaseStep, part: GatePart): boolean =>
+  part === "all" || (s.part ?? "local") === part;
+
+/** Smoke targets (TESTING §4 "Smoke"; P2 brief AC3): 200 VUs for 5 minutes, queue lag < 60 s, sampled each minute. */
+export const SMOKE = Object.freeze({ vus: "200", duration: "5m", sampleMs: 60_000, maxLagSec: 60 });
+
+/**
+ * The staging part. `blocked` is checked before any step runs (missing inputs, no freeze); each step then reports
+ * its own NOT VERIFIED reason (no VPS_SSH_USER, no admin cookie, no previous release).
+ */
+export function stagingSteps(deps: StagingDeps, blocked: () => string | null): PhaseStep[] {
+  const env = deps.env;
+  return [
+    {
+      name: "k6 smoke (staging)",
+      from: 0,
+      part: "staging",
+      missing: blocked,
+      run: () =>
+        k6Step(
+          deps,
+          { file: "pnpm", args: ["-s", "test:load:smoke"] },
+          {
+            ...SMOKE,
+            vus: env.VUS ?? SMOKE.vus,
+            duration: env.DURATION ?? SMOKE.duration,
+          },
+        ),
+    },
+    {
+      name: "ZAP baseline (staging)",
+      from: 0,
+      part: "staging",
+      missing: blocked,
+      run: () => zapStep(deps),
+    },
+    {
+      name: "reconciliation clean",
+      from: 0,
+      part: "staging",
+      missing: blocked,
+      run: () => reconciliationStep(deps),
+    },
+    {
+      name: "rollback rehearsal (staging)",
+      from: 1,
+      part: "staging",
+      missing: blocked,
+      run: () => rollbackStep(deps),
+    },
+  ];
+}
+
+/** PARALLEL.md as main has it (the freeze lives there), or null outside a git checkout. */
+function mainParallelMd(): string | null {
+  spawnSync("git", ["fetch", "-q", "origin", "main"], { stdio: "ignore", shell: false });
+  const r = spawnSync("git", ["show", "origin/main:progress/PARALLEL.md"], {
+    encoding: "utf8",
+    shell: false,
+  });
+  return r.status === 0 ? r.stdout : null;
+}
+
+function liveStagingDeps(outDir: string): StagingDeps {
+  return {
+    run: runFile,
+    env: process.env,
+    outDir,
+    target: () =>
+      sshTarget(
+        process.env,
+        adminUsers(readdirSync(path.join("infra", "host", "files", "admins"))),
+        vpsHost(readFileSync(path.join(".github", "workflows", "deploy.yml"), "utf8")),
+      ),
+    knownHosts: path.resolve("infra", "host", "known_hosts"),
+    fetch: globalThis.fetch,
+    now: () => Date.now(),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    log: (line) => {
+      console.warn(`[gate:phase] ${line}`);
+    },
+  };
 }
 
 function steps(checkScript: string): PhaseStep[] {
@@ -162,31 +267,12 @@ function steps(checkScript: string): PhaseStep[] {
       run: () => requireAll(vitestStep("live-providers", ["--config", "vitest.live.config.mts"])),
     },
     {
-      name: "k6 smoke (staging)",
-      from: 0,
-      missing: staging,
-      run: () => {
-        const r = exec("k6 smoke (staging)", "pnpm", ["test:load:smoke"], {
-          env: { ...process.env, BASE_URL: process.env.STAGING_URL },
-        });
-        return {
-          name: "k6 smoke (staging)",
-          status: r.ok ? "pass" : "fail",
-          seconds: r.seconds,
-          ...(r.ok ? {} : { note: firstError(r.output) }),
-        };
-      },
-    },
-    { name: "ZAP baseline (staging)", from: 0, missing: notBuilt("P0-15"), run: unreachable },
-    { name: "reconciliation clean", from: 0, missing: notBuilt("P0-18"), run: unreachable },
-    {
       // DESIGN §12 budgets, mobile throttled, on the production build (tests/perf; P1-02).
       name: "Lighthouse CI",
       from: 1,
       missing: () => null,
       run: () => e2eStep("Lighthouse CI", ["--project", "lighthouse"], { LIGHTHOUSE: "1" }),
     },
-    { name: "rollback rehearsal (staging)", from: 1, missing: notBuilt("P1"), run: unreachable },
   );
   return list;
 }
@@ -199,10 +285,6 @@ export function requireAll(r: StepResult): StepResult {
     status: "not-verified",
     note: `${r.counts.skipped} provider check(s) skipped for missing keys`,
   };
-}
-
-function unreachable(): StepResult {
-  throw new Error("a step reported as missing was run");
 }
 
 type ReportNode = {
@@ -238,7 +320,8 @@ export function cpuSkips(report: unknown): number {
   return n;
 }
 
-function main(): void {
+async function main(): Promise<void> {
+  const args = parseGateArgs(process.argv.slice(2));
   // The phase gate's E2E run includes the visual snapshots (TESTING §4); see playwright.config grepInvert.
   process.env.VISUAL = "1";
   const before = treeState();
@@ -247,13 +330,34 @@ function main(): void {
   };
   const current = nextUntickedTask(readFileSync(path.join("docs", "PHASES.md"), "utf8"));
   const phase = phaseNumber(current);
-  console.warn(`[gate:phase] phase P${phase} (next unticked task ${current ?? "none"})`);
-  const all = steps(pkg.scripts.check ?? "");
-  const results = runPhaseSteps(all, phase);
+  console.warn(
+    `[gate:phase] phase P${phase} (next unticked task ${current ?? "none"}), part ${args.part}`,
+  );
+  const outDir = args.out ?? path.join(".artifacts", current ?? "gate-phase", "gate-phase");
+  mkdirSync(outDir, { recursive: true });
+  const gitUser = spawnSync("git", ["config", "user.name"], { encoding: "utf8", shell: false });
+  // Read once: the freeze must hold when the staging part starts (it is released only by its holder).
+  let verdict: string | null | undefined;
+  const blocked = (): string | null =>
+    (verdict ??=
+      stagingMissing(process.env) ?? freezeCheck(mainParallelMd(), gitUser.stdout.trim()));
+  const all = [
+    ...steps(pkg.scripts.check ?? ""),
+    ...stagingSteps(liveStagingDeps(outDir), blocked),
+  ];
+  const results = await runPhaseSteps(all, phase, args.part);
   results.push(treeStep(before));
   const later = all.filter((s) => s.from > phase).map((s) => `${s.name} (from P${s.from})`);
   if (later.length > 0) console.warn(`[gate:phase] not applicable yet: ${later.join("; ")}`);
+  if (args.part !== "all")
+    console.warn(
+      `[gate:phase] part ${args.part} only: the phase gate also needs --part ${args.part === "local" ? "staging" : "local"} green`,
+    );
   process.exit(summarise("gate:phase", results));
 }
 
-if (isDirectRun(import.meta.url)) main();
+if (isDirectRun(import.meta.url))
+  main().catch((err: unknown) => {
+    console.error(`[gate:phase] ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  });

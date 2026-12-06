@@ -99,10 +99,13 @@ export type RemoteName = keyof typeof REMOTE;
 
 const BANNED_WORDS = new Set(["env", "printenv", "inspect", "config", "export", "set", "cat"]);
 
-/** Defence in depth over REMOTE: plain words only, never production, never a word that could dump secrets. */
+/**
+ * Defence in depth over REMOTE: plain words or plain `--flag` words only (sshd hands the command to a shell, so no
+ * shell character ever passes), never production, never a word that could dump secrets.
+ */
 export function assertRemoteSafe(argv: readonly string[]): void {
   for (const a of argv) {
-    if (!/^[A-Za-z0-9][A-Za-z0-9./_=-]*$/.test(a))
+    if (!/^(?:[A-Za-z0-9][A-Za-z0-9./_=-]*|--?[a-z][a-z0-9-]*)$/.test(a))
       throw new Error(`refused remote argument ${JSON.stringify(a)}`);
     if (/production/i.test(a))
       throw new Error("refused: production is never touched by gate:phase");

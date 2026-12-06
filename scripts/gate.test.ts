@@ -8,7 +8,15 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { level, mapLimit, minutesFromBilling, minutesFromJobs } from "./ci-usage";
 import { buildFingerprint } from "./e2e";
-import { cpuSkips, phaseNumber, requireAll, runPhaseSteps, type PhaseStep } from "./gate-phase";
+import {
+  cpuSkips,
+  phaseNumber,
+  requireAll,
+  runPhaseSteps,
+  SMOKE,
+  stagingSteps,
+  type PhaseStep,
+} from "./gate-phase";
 import { checkParts, grepFor, nextUntickedTask, resolveTaskIds } from "./gate-task";
 import {
   assertShellSafe,
@@ -161,13 +169,55 @@ describe("[P0-14] gate:phase", () => {
     run: () => pass(name),
   });
 
-  it("reports a step whose tooling is missing as NOT VERIFIED, and skips steps from a later phase", () => {
-    const results = runPhaseSteps(
+  it("reports a step whose tooling is missing as NOT VERIFIED, and skips steps from a later phase", async () => {
+    const results = await runPhaseSteps(
       [step("ok", 0, null), step("zap", 0, "tooling not built yet"), step("lighthouse", 1, "P1")],
       0,
     );
     expect(results.map((r) => `${r.name}:${r.status}`)).toEqual(["ok:pass", "zap:not-verified"]);
     expect(phaseNumber("P1-03")).toBe(1);
+  });
+
+  it("[P2-16] --part local runs only local steps, --part staging only staging ones; no part runs both", async () => {
+    const staged: PhaseStep = {
+      ...step("zap", 0, null),
+      part: "staging",
+      run: async () => pass("zap"),
+    };
+    const list = [step("unit", 0, null), staged];
+    const names = async (part?: "local" | "staging") =>
+      (await runPhaseSteps(list, 2, part)).map((r) => r.name);
+    expect(await names("local")).toEqual(["unit"]);
+    expect(await names("staging")).toEqual(["zap"]);
+    expect(await names()).toEqual(["unit", "zap"]);
+  });
+
+  it("[P2-16] the staging part has the four staging steps, each blocked by the same check (inputs, freeze)", async () => {
+    const steps = stagingSteps(
+      {
+        run: () => Promise.reject(new Error("never run")),
+        env: {} as unknown as NodeJS.ProcessEnv,
+        outDir: ".artifacts/x",
+        target: () => "x@1.2.3.4",
+        knownHosts: "k",
+        fetch: globalThis.fetch,
+        now: () => 0,
+        sleep: () => Promise.resolve(),
+        log: () => undefined,
+      },
+      () => "staging steps run only inside your freeze",
+    );
+    expect(steps.map((s) => `${s.name}:${s.part ?? ""}:${String(s.from)}`)).toEqual([
+      "k6 smoke (staging):staging:0",
+      "ZAP baseline (staging):staging:0",
+      "reconciliation clean:staging:0",
+      "rollback rehearsal (staging):staging:1",
+    ]);
+    const results = await runPhaseSteps(steps, 2, "staging");
+    expect(results.every((r) => r.status === "not-verified" && r.note?.includes("freeze"))).toBe(
+      true,
+    );
+    expect(SMOKE).toMatchObject({ vus: "200", duration: "5m", maxLagSec: 60 });
   });
 
   it("never passes a live-provider run that skipped providers (missing keys = NOT VERIFIED)", () => {
