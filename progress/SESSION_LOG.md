@@ -1998,3 +1998,9 @@ Done: `66386a6c` on `wip/P2-16`: `pnpm test:load:launch` (k6 launch.js mix + sca
 Verified: unit 31/31 (+ gate-staging 17/17), int load-seed 25/25, `pnpm check` green; local dry run (200 shops, 1,000 sessions, 3 req/s 90 s, 30 SSE): 14 flows 0 failed, 30/30 streams 0 reconnects, delivery p95 998/1,021 ms 0 lost, queue lag 0; smoke 2 VUs 15 s green. CI 47655164200 on `ee3dc8ab` green → C-106 perf ×3.
 Not verified: CI 47669084858 on `66386a6c` (queued); full-scale launch run (step N, staging).
 Next: step J (`gate:phase --part local`, background) with L beside it.
+
+## 2026-12-06 22:40 — P3 — lane A: P3-09 landed
+Done: P3-09 Happy hour gold merged as `8be78d37` (wip HEAD `327b9cf4`); three test-only fixes to the editor spec after CI 47661982663 was red on webkit + iphone14: wait for the save's refresh before the reload (KI-52), 60 s budget (KI-10), 15 s overflow poll after a resize (KI-318).
+Tests: spec-repeat webkit ×10 47671735069 + iphone14 ×10 47671731935 green; gate:task PASS on `327b9cf4` (unit 3804, int 5678, E2E 12/12); CI 47672904099 green, no flaky tests.
+Left off: main CI on the merge; then P3-11 (claim via `pnpm parallel next`).
+Notes: Bash guard refuses remote branch deletes: `wip/dbg-P3-09` + `wip/P3-09` added to H-68.

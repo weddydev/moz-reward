@@ -187,7 +187,7 @@ Details: [`docs/phases/P3.md`](phases/P3.md)
 
 **P3-D · Engagement suite**
 
-- [ ] P3-09 · Happy hour gold
+- [x] P3-09 · Happy hour gold
 - [x] P3-10 · Suggestions inbox: birthdays and win-back
 - [ ] P3-11 · Refer a friend
 - [ ] P3-12 · Share cards, monthly recap, weekly owner email
