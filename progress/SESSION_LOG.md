@@ -1952,3 +1952,10 @@ Left off: step D UI (plan §4).
 - scan J4 worker: baseline spec-repeat 47628631313 webkit 10/20 red; resize fix 10/20 + 4/20; probe 47632668740/47632672229 (1 presented frame); requestFrame 5/20 + 9/20 → quarantined (C-114, T-13). Slider 47630661470 ×20 green (C-105).
 - Perf: CI 47628593862 gilded-gate @perf 4/4 red (KI-48 slow runner); spec-repeat branch 9/10, main 10/10.
 
+
+## 2026-12-06 (IST) — lane A — P3-C close in progress (checkpoint)
+- Claimed P3-C close (`f1cae81a`); main CI 47635684384 green on the P3-08 landing; local `wip/P3-07`, `wip/P3-08`, `wip/fix-main-cov` deleted (remote + 2 secrets → H-68).
+- Reviews on 8255eb7c: code APPROVE WITH FIXES (M1–M3, 10 LOW; code-review done 8255eb7c), security PASS WITH FIXES (S1, S2, 4 LOW; security-reviewed 8255eb7c), design pass with fixes (D1–D5, 9 LOW); `docs/phases/P3-C-close.md`.
+- C-301 `9d836e35` (migration 0103): offers integration 44/44 + related suites 211/211 locally; CI 47637398049 green.
+- `wip/P3-C-fix`: M1 `68471b29`, S1 `a96f1027`, M2 `f86679ab` pushed (CI 47638526177 running); S2 `c4d5426b` (human chose the 18+ switch), D2+D5 `d857acef` local. M2 unit test green; M1/S1/S2 int tests not yet run.
+- Scoped QA hit the weekly usage limit mid-run; resumed after the reset (report pending at checkpoint).
