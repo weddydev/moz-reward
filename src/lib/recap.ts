@@ -44,6 +44,15 @@ export function recapRunMonth(now: Date): RecapMonth {
   return recapMonthOf(monthKey(year, index, -1));
 }
 
+/**
+ * The months whose recap Me shows at `now`, newest first: the UK month before this one (made on the 1st at 09:00)
+ * and the one before it, so the last recap stays on Me until the new one is made (P3-12 step C).
+ */
+export function recapShownMonths(now: Date): [string, string] {
+  const { year, index } = parseMonth(londonDate(now).slice(0, 7));
+  return [monthKey(year, index, -1), monthKey(year, index, -2)];
+}
+
 /** When the recap for `month` is due: the 1st of the next month at 09:00 UK. */
 export function recapDueAt(month: string): Date {
   const { year, index } = parseMonth(month);

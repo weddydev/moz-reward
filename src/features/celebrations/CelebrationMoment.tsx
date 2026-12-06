@@ -11,6 +11,7 @@ import { Modal } from "@/components/ui/Modal";
 import { ReceiptCard } from "@/components/ui/ReceiptCard";
 import { RewardUnlocked } from "@/components/ui/RewardUnlocked";
 import { RedeemFlow } from "@/features/rewards/RedeemFlow";
+import { ShareCardButton } from "@/features/share-cards/ShareCardButton";
 import {
   announcement,
   CELEBRATION,
@@ -53,6 +54,8 @@ function finishAll(root: Element | null): void {
  * while "+80 gold" counts up and shimmers and a few gold particles drift up; credit chime and pulse. A filled
  * ingot (or a milestone reached) then plays the reward moment: rays, ring, lift, coins, the reward card flipping
  * in with gold leaves; reward chime and pattern. Share (gold) and Done; "View receipt" prints the receipt (§8.5).
+ * Share: with a reward, its share card (P3-12: the ingot card for a filled ingot, the reward card for a milestone);
+ * without one, the shop's link and a line of text.
  * - Skippable: a tap anywhere on the moment lands everything at once. Interruptible: Done, Esc, the backdrop and
  *   a drag close it at any point; nothing waits for an animation.
  * - Reduced motion: the end state with a short fade (the pour, card and print shrink to ≤ 150 ms fades; no
@@ -217,15 +220,24 @@ export default function CelebrationMoment({
               View receipt
             </Button>
           ) : null}
-          <Button
-            variant="orbit"
-            size={46}
-            icon={<Icon icon={Share2} size={18} />}
-            onClick={share}
-            data-testid="celebration-share"
-          >
-            Share
-          </Button>
+          {reward ? (
+            // P3-12: a filled ingot shares its ingot card, a milestone its reward card (a PNG, no personal data).
+            <ShareCardButton
+              kind={reward.kind === "main" ? "ingot" : "reward"}
+              subject={reward.id}
+              testId="celebration-share"
+            />
+          ) : (
+            <Button
+              variant="orbit"
+              size={46}
+              icon={<Icon icon={Share2} size={18} />}
+              onClick={share}
+              data-testid="celebration-share"
+            >
+              Share
+            </Button>
+          )}
           <Button size={46} onClick={close} data-testid="celebration-done">
             Done
           </Button>

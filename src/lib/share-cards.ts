@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { charIndex, normaliseBannerText } from "@/lib/offers/banner-charset";
 
 /**
  * Share cards (P3-12; PRODUCT §11, DESIGN §11, SECURITY §7): PNGs of a reward unlocked, an ingot filled and the
@@ -46,6 +47,23 @@ export type RecapCardInput = {
 };
 export type ShareCardInput = RewardCardInput | IngotCardInput | RecapCardInput;
 
+/**
+ * Shop-written text as a card draws it: only the characters the bundled fonts draw (the banner charset: Latin
+ * letters, £, accents, typographic quotes and dashes), whitespace runs as one space. Anything else (an emoji, a
+ * CJK character) is left out, never looked up elsewhere: the renderer would otherwise fetch a fallback font or
+ * emoji image from the internet for it. Nothing drawable left → `fallback`.
+ */
+export function cardText(s: string, fallback: string): string {
+  const kept = Array.from(normaliseBannerText(s))
+    .filter((ch) => charIndex(ch) >= 0)
+    .join("");
+  const out = kept.replace(/\s+/g, " ").trim();
+  return out === "" ? fallback : out;
+}
+
+const SHOP_FALLBACK = "a Moz Rewards shop";
+const REWARD_FALLBACK = "A reward";
+
 const MONTH_NAMES = [
   "January",
   "February",
@@ -75,11 +93,15 @@ export function shareCardInput(kind: ShareCardKind, source: unknown): ShareCardI
   switch (kind) {
     case "reward": {
       const s = rewardSource.parse(source);
-      return { kind, shopName: s.shopName, rewardLabel: s.label };
+      return {
+        kind,
+        shopName: cardText(s.shopName, SHOP_FALLBACK),
+        rewardLabel: cardText(s.label, REWARD_FALLBACK),
+      };
     }
     case "ingot": {
       const s = ingotSource.parse(source);
-      return { kind, shopName: s.shopName, ingotNumber: s.ingotNumber };
+      return { kind, shopName: cardText(s.shopName, SHOP_FALLBACK), ingotNumber: s.ingotNumber };
     }
     case "recap": {
       const s = recapSource.parse(source);
@@ -89,7 +111,7 @@ export function shareCardInput(kind: ShareCardKind, source: unknown): ShareCardI
         visits: s.visits,
         gold: s.gold,
         ingots: s.ingots,
-        favouriteShopName: s.favouriteShopName,
+        favouriteShopName: cardText(s.favouriteShopName, SHOP_FALLBACK),
       };
     }
   }

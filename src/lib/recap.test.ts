@@ -7,6 +7,7 @@ import {
   recapDueAt,
   recapMonthOf,
   recapRunMonth,
+  recapShownMonths,
   type RecapShopRow,
 } from "./recap";
 
@@ -158,5 +159,22 @@ describe("[P3-12] monthly recap: which shop the push comes from", () => {
     const rows = [row({ shopId: "b", visits: 0 }), row({ shopId: "a", visits: 0 })];
     expect(rankVisitedShops(rows)).toEqual([]);
     expect(rows.map((r) => r.shopId)).toEqual(["b", "a"]);
+  });
+});
+
+describe("[P3-12] monthly recap: the months Me shows", () => {
+  it.each([
+    // The last instant of October in UK time (BST ends 25 Oct 2026) still shows September's and August's.
+    ["2026-10-31T23:59:59Z", ["2026-09", "2026-08"]],
+    // 00:00 UK on 1 Nov (GMT): November has begun, so October's recap is the newest.
+    ["2026-11-01T00:00:00Z", ["2026-10", "2026-09"]],
+    // 00:00 UK on 1 Apr is 23:00 UTC on 31 Mar (BST): already April in the UK.
+    ["2026-03-31T22:59:59Z", ["2026-02", "2026-01"]],
+    ["2026-03-31T23:00:00Z", ["2026-03", "2026-02"]],
+    // Across a year end.
+    ["2027-01-15T12:00:00Z", ["2026-12", "2026-11"]],
+    ["2027-02-01T09:00:00Z", ["2027-01", "2026-12"]],
+  ])("at %s → %j", (at, months) => {
+    expect(recapShownMonths(new Date(at))).toEqual(months);
   });
 });

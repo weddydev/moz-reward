@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   canonicalCardInput,
+  cardText,
   CARD_SIZES,
   cardFileName,
   chooseShareMethod,
@@ -107,14 +108,14 @@ describe("[P3-12] share cards: the render input holds no personal data (SECURITY
     ).toThrow();
   });
 
-  it("trims names and keeps text as text (emoji, RTL and markup are not interpreted)", () => {
+  it("trims names and keeps text as text (markup is not interpreted; undrawable emoji and RTL left out)", () => {
     const input = shareCardInput("reward", {
       ...rewardSource,
       shopName: "  Café ☕ مقهى <b>  ",
       label: "<script>x</script>",
     });
     expect(input).toMatchObject({
-      shopName: "Café ☕ مقهى <b>",
+      shopName: "Café <b>",
       rewardLabel: "<script>x</script>",
     });
   });
@@ -189,5 +190,33 @@ describe("[P3-12] share cards: Web Share with files, else download (DESIGN §11)
     expect(isShareCancel(new DOMException("denied", "NotAllowedError"))).toBe(false);
     expect(isShareCancel(new Error("boom"))).toBe(false);
     expect(isShareCancel("AbortError")).toBe(false);
+  });
+});
+
+describe("[P3-12] share cards: text is only what the bundled fonts draw (no fallback fetch)", () => {
+  it.each([
+    ["Brew & Bloom Café", "Brew & Bloom Café"],
+    ["  Bánh  mì\tco. ", "Bánh mì co."],
+    ["Costa ☕ Coffee", "Costa Coffee"],
+    ["寿司 Sushi 🍣", "Sushi"],
+    ["Anna’s “best” — £5 off…", "Anna’s “best” — £5 off…"],
+    ["Cafe\u0301", "Café"],
+  ])("%j → %j", (raw, drawn) => {
+    expect(cardText(raw, "x")).toBe(drawn);
+  });
+
+  it("falls back when nothing drawable is left", () => {
+    expect(cardText("☕🍰", "a Moz Rewards shop")).toBe("a Moz Rewards shop");
+    expect(shareCardInput("reward", { shopName: "寿司", label: "🍣🍣" })).toEqual({
+      kind: "reward",
+      shopName: "a Moz Rewards shop",
+      rewardLabel: "A reward",
+    });
+  });
+
+  it("an emoji in a shop name changes neither the card nor its canonical form", () => {
+    const a = shareCardInput("ingot", { shopName: "Costa Coffee", ingotNumber: 2 });
+    const b = shareCardInput("ingot", { shopName: "Costa ☕ Coffee", ingotNumber: 2 });
+    expect(canonicalCardInput(b)).toBe(canonicalCardInput(a));
   });
 });

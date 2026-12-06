@@ -1,15 +1,17 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import { newId } from "@/lib/id";
 import type { Recap, RecapMonth, RecapShopRow } from "@/lib/recap";
-import type { SystemScope } from "@/server/authz/scope";
+import type { CustomerScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { withScope } from "./_base";
+import { monthlyRecaps } from "@/server/db/schema";
+import { ownedBy, withScope } from "./_base";
 import { memberAcceptsMarketing } from "./marketing";
 
 /**
- * The monthly recap's reads and writes (P3-12; rules `src/lib/recap.ts`; migration 0109). Jobs only (moz_worker, a
+ * The monthly recap's reads and writes (P3-12; rules `src/lib/recap.ts`; migration 0109). The job's (moz_worker, a
  * system scope): a recap spans every shop the customer visited, so no shop or customer scope could read its inputs.
+ * The customer reads only their own finished recaps (`readOwn*`, at the end).
  * The numbers follow the Overview's definitions (P2-07): a visit is an `earn` ledger row; gold earned is the net of
  * `earn`, `bonus_*` and `reversal` rows; an ingot is a `main` reward unlocked. Every statement takes ids and instants
  * from the job, never from a request.
@@ -168,3 +170,52 @@ export async function recapPushShops(
 }
 
 export const pushKey = (userId: string, shopId: string): string => `${userId}:${shopId}`;
+
+/** A recap as the customer sees it (Me, the recap share card). */
+export type OwnRecap = {
+  month: string;
+  visits: number;
+  gold: number;
+  ingots: number;
+  favouriteShopName: string;
+};
+
+const ownRecapColumns = {
+  month: monthlyRecaps.month,
+  visits: monthlyRecaps.visits,
+  gold: monthlyRecaps.gold,
+  ingots: monthlyRecaps.ingots,
+  favouriteShopName: monthlyRecaps.favouriteShopName,
+};
+
+/**
+ * The caller's newest recap among `months` (Me shows last month's, else the month before's: `recapShownMonths`),
+ * or null. Own rows only: the filter is the scope's user, and RLS `monthly_recaps_own_read` is the second wall.
+ */
+export async function readOwnLatestRecap(
+  scope: CustomerScope,
+  months: readonly string[],
+): Promise<OwnRecap | null> {
+  if (months.length === 0) return null;
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select(ownRecapColumns)
+      .from(monthlyRecaps)
+      .where(ownedBy(monthlyRecaps.userId, scope, inArray(monthlyRecaps.month, [...months])))
+      .orderBy(desc(monthlyRecaps.month))
+      .limit(1),
+  );
+  return row ?? null;
+}
+
+/** The caller's recap for one month (the recap share card), or null: not theirs, or none that month. */
+export async function readOwnRecap(scope: CustomerScope, month: string): Promise<OwnRecap | null> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select(ownRecapColumns)
+      .from(monthlyRecaps)
+      .where(ownedBy(monthlyRecaps.userId, scope, eq(monthlyRecaps.month, month)))
+      .limit(1),
+  );
+  return row ?? null;
+}
