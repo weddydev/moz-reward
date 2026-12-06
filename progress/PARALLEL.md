@@ -4,7 +4,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 
 Mode: parallel
 Landing: free
-Main: green
+Main: RED by talha.syed — services branch coverage 89.95% < 90% after P3-07 merge (CI 47594972077); lane A fixing
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot
 
