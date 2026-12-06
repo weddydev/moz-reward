@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   containsWord,
   findHits,
+  polyfillHits,
   REGISTERED_PROPERTIES,
   serverVariableNames,
   unexpectedRegistrations,
@@ -51,5 +52,19 @@ describe("[PD-07] registered custom properties in the built CSS", () => {
   it("[PD-07] the reviewed list has no backdrop-filter family (a stray word in a source file registered nine, CI 45148036170)", () => {
     expect(REGISTERED_PROPERTIES.filter((n) => n.startsWith("--tw-backdrop-"))).toEqual([]);
     expect(new Set(REGISTERED_PROPERTIES).size).toBe(REGISTERED_PROPERTIES.length);
+  });
+
+  it("[P2-16] flags a crypto-browserify polyfill in a client chunk (the dashboard's 100 KB), not other chunks", () => {
+    const files = [
+      {
+        file: "static/chunks/a.js",
+        content: 'e.exports=require("/x/node_modules/next/dist/compiled/crypto-browserify/")',
+      },
+      { file: "static/chunks/b.js", content: 'let n={name:"crypto-free",size:24}' },
+    ];
+    expect(polyfillHits(files)).toEqual([
+      { file: "static/chunks/a.js", name: "crypto-browserify" },
+    ]);
+    expect(polyfillHits([files[1] ?? { file: "", content: "" }])).toEqual([]);
   });
 });

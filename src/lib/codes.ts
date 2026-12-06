@@ -1,18 +1,21 @@
 import { randomInt } from "node:crypto";
 
+import { CODE_ALPHABET, MEMBER_ID_LENGTH, SHOP_CODE_LENGTH } from "./code-format";
 import type { MemberId, ShopCode } from "./brand";
 
-export { formatCode, formatMemberId } from "./code-format";
+export {
+  CODE_ALPHABET,
+  MEMBER_ID_LENGTH,
+  SHOP_CODE_LENGTH,
+  formatCode,
+  formatMemberId,
+  normaliseCode,
+  normaliseMemberId,
+  normaliseShopCode,
+} from "./code-format";
 
-/**
- * Public short codes (shop codes, member IDs, claim/redeem codes) — ARCHITECTURE §3, ENGINEERING §7.
- * Crockford base32 without the confusable 0, O, 1, I, L (and U): 30 characters.
- */
-export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
+/** Public short codes (shop codes, member IDs, claim/redeem codes) — ARCHITECTURE §3, ENGINEERING §7. */
 const MAX_ATTEMPTS = 5;
-/** Shop codes (PRODUCT §3) and member IDs are 6 characters. */
-export const SHOP_CODE_LENGTH = 6;
-export const MEMBER_ID_LENGTH = 6;
 
 export class CodeCollisionError extends Error {
   constructor(readonly attempts: number) {
@@ -29,29 +32,6 @@ export function generateCode(length: number): string {
   for (let i = 0; i < length; i++) out += CODE_ALPHABET.charAt(randomInt(CODE_ALPHABET.length));
   return out;
 }
-
-const MAX_LOOKUP_INPUT = 64;
-
-/**
- * A typed or scanned code as stored (upper case, no spaces or dashes), or null when it can't be one: wrong
- * length, or a character the generator never emits (0, O, 1, I, L, U …). A mistyped confusable is therefore
- * simply "not found", and callers skip the database for anything that returns null.
- */
-export function normaliseCode(input: string, length: number): string | null {
-  if (input.length > MAX_LOOKUP_INPUT) return null;
-  const code = input.trim().replace(/[\s-]/g, "").toUpperCase();
-  if (code.length !== length) return null;
-  for (const ch of code) if (!CODE_ALPHABET.includes(ch)) return null;
-  return code;
-}
-
-/** A typed, scanned or routed shop code as stored, or null (see `normaliseCode`). */
-export const normaliseShopCode = (input: string): ShopCode | null =>
-  normaliseCode(input, SHOP_CODE_LENGTH) as ShopCode | null;
-
-/** A typed or scanned member ID as stored, or null (see `normaliseCode`). */
-export const normaliseMemberId = (input: string): MemberId | null =>
-  normaliseCode(input, MEMBER_ID_LENGTH) as MemberId | null;
 
 /** A fresh shop code; insert it through `withUniqueCode` (the unique index decides). */
 export const generateShopCode = (): ShopCode => generateCode(SHOP_CODE_LENGTH) as ShopCode;

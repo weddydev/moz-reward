@@ -4,7 +4,7 @@ import { DSAR_ME_REFUSALS, type DsarRefusal } from "@/features/account/link-copy
 import { DataExportNotice } from "@/features/me/DataExportNotice";
 import { RecoveryNotice } from "@/features/me/RecoveryNotice";
 import { MemberQrCard } from "@/features/member-card/MemberQrCard";
-import { formatMemberId } from "@/lib/codes";
+import { formatMemberId } from "@/lib/code-format";
 import { formatDateTime, formatMonthYear } from "@/lib/format-date";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";

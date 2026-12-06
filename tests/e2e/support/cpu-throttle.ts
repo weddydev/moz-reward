@@ -63,8 +63,11 @@ export async function medianFrameRate<T extends { fps: number; p95: number }>(
   return { fps, p95, runs };
 }
 
-/** Iterations per second of a mixed string/array workload (higher = faster CPU); median of 5 runs. */
-async function benchmark(page: Page): Promise<number> {
+/**
+ * Iterations per second of a mixed string/array workload (higher = faster CPU); median of 5 runs. Also sets
+ * Lighthouse's CPU slowdown (tests/perf), so both measure against the same reference device.
+ */
+export async function hostCpuScore(page: Page): Promise<number> {
   return page.evaluate(() => {
     const once = (): number => {
       const a = Array.from({ length: 20_000 }, (_, i) => (i * 7919) % 20_000);
@@ -113,7 +116,7 @@ export async function throttleCpu(
 ): Promise<{ cdp: CDPSession; rate: number }> {
   // Measured in a page of its own, so the benchmark's garbage never lands in the measured page's heap.
   const probe = await page.context().newPage();
-  const score = await benchmark(probe);
+  const score = await hostCpuScore(probe);
   await probe.close();
   if (!canEmulate(nominal, score)) {
     const why = `host CPU score ${score.toFixed(0)} is below the reference device (${String(CI_CPU_SCORE / nominal)} for ${String(nominal)}× of CI ${String(CI_CPU_SCORE)}): ${NO_VERDICT}, CI measures it`;

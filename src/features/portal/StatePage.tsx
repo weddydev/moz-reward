@@ -1,8 +1,8 @@
-import { Compass, type LucideIcon } from "lucide-react";
-import { TransitionLink } from "@/components/motion";
+import { Compass } from "lucide-react";
+import { TransitionLink } from "@/components/motion/TransitionLink";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { PORTAL_ROOT, type Portal, routeByPath } from "./routes";
-import { StateMark } from "./StateMark";
+import { StateBody, type StateBodyProps } from "./StateBody";
 
 /**
  * A whole-page state (P0-12): the 403 page, a not-found page. One icon, one heading, one line, one way on.
@@ -10,34 +10,15 @@ import { StateMark } from "./StateMark";
  * `<main>` already wraps it.
  */
 export function StatePage({
-  as: Tag = "div",
-  page,
-  icon,
-  title,
-  message,
   action,
-}: {
-  as?: "main" | "div";
-  /** `data-page` value, for tests and analytics. */
-  page: string;
-  icon: LucideIcon;
-  title: string;
-  message: string;
-  action: { href: string; label: string };
-}): React.JSX.Element {
+  ...props
+}: StateBodyProps & { action: { href: string; label: string } }): React.JSX.Element {
   return (
-    <Tag
-      {...(Tag === "main" ? { id: "main" } : {})}
-      data-page={page}
-      className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-4 px-5 py-16 text-center"
-    >
-      <StateMark icon={icon} />
-      <h1 className="text-h1">{title}</h1>
-      <p className="text-body text-ink-2">{message}</p>
+    <StateBody {...props}>
       <TransitionLink href={action.href} className={buttonClasses({ className: "mt-2" })}>
         {action.label}
       </TransitionLink>
-    </Tag>
+    </StateBody>
   );
 }
 
