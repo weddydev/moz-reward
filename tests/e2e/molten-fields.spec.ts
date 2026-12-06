@@ -564,6 +564,18 @@ async function pointerOverSlider(
           });
           return `(${String(Math.round(at.x))}, ${String(Math.round(at.y))}) was outside the viewport`;
         }
+        const pre = await spend(page).evaluate((n) => {
+          const tile = n.closest("[data-parity=slider-tile]");
+          const chain: string[] = [];
+          for (let e: Element | null = n; e; e = e.parentElement) {
+            const cs = getComputedStyle(e);
+            if (cs.transform !== "none" || cs.translate !== "none" || cs.scale !== "none")
+              chain.push(
+                `${e.tagName.toLowerCase()}.${[...e.classList].slice(0, 2).join(".")}:${cs.transform}|${cs.translate}|${cs.scale}|anims=${String(e.getAnimations().length)}`,
+              );
+          }
+          return `preTop ${String(n.getBoundingClientRect().top)} tileTop ${String(tile?.getBoundingClientRect().top)} scrollY ${String(scrollY)} sh ${String(document.documentElement.scrollHeight)} vv ${String(visualViewport?.offsetTop)}/${String(visualViewport?.pageTop)}/${String(visualViewport?.height)} chain ${chain.join(" ; ")}`;
+        });
         await page.mouse.move(at.x, at.y);
         const top = measured.y;
         // "ok", or what is there instead (named on a failure).
@@ -575,9 +587,10 @@ async function pointerOverSlider(
             const name = hit
               ? `${hit.tagName.toLowerCase()}.${[...hit.classList].slice(0, 3).join(".")}`
               : "nothing";
-            return `${name} at (${String(Math.round(p.x))}, ${String(Math.round(p.y))}); input top ${String(nowTop)} (measured ${String(p.top)}), scrollY ${String(scrollY)}, viewport ${String(innerWidth)}×${String(innerHeight)}`;
+            const tile = n.closest("[data-parity=slider-tile]");
+            return `${name} at (${String(Math.round(p.x))}, ${String(Math.round(p.y))}); input top ${String(nowTop)} (measured ${String(p.top)}), scrollY ${String(scrollY)}, viewport ${String(innerWidth)}×${String(innerHeight)} | PRE ${p.pre} | post tileTop ${String(tile?.getBoundingClientRect().top)} tileTransform ${tile ? getComputedStyle(tile).transform : ""} hover ${String(n.matches(":hover"))} tileHover ${String(tile?.matches(":hover"))}`;
           },
-          { ...at, top },
+          { ...at, top, pre },
         );
       },
       { timeout: 5_000, message: "the pointer is over the slider's input where it was measured" },

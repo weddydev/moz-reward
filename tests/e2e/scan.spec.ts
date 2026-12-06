@@ -1,3 +1,4 @@
+/* eslint-disable -- PROBE (dbg-G, scratch branch only) */
 import QRCode from "qrcode";
 import { recordAnimations, started } from "./support/animations";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
@@ -32,6 +33,41 @@ async function fakeCamera(page: Page, camera: Camera): Promise<void> {
     };
     w.__scanImage = null;
     w.__scanText = null;
+    // PROBE (dbg-G)
+    const d = window as unknown as Record<string, unknown> & {
+      __posts: number;
+      __answers: string[];
+      __lastDark: number;
+      __lastSize: string;
+    };
+    d.__posts = 0;
+    d.__answers = [];
+    d.__lastDark = -1;
+    d.__lastSize = "";
+    const OrigWorker = window.Worker;
+    const origPost = OrigWorker.prototype.postMessage;
+    OrigWorker.prototype.postMessage = function (this: Worker, m: unknown, t?: unknown) {
+      d.__posts++;
+      try {
+        const f = m as { data: ArrayBuffer; width: number; height: number };
+        const px = new Uint8ClampedArray(f.data);
+        let dark = 0;
+        for (let i = 0; i < px.length; i += 4 * 31) if ((px[i] ?? 255) < 100) dark++;
+        d.__lastDark = dark;
+        d.__lastSize = `${String(f.width)}x${String(f.height)}`;
+      } catch {
+        /* probe */
+      }
+      return (origPost as (this: Worker, m: unknown, t?: unknown) => void).call(this, m, t);
+    } as typeof origPost;
+    window.Worker = class extends OrigWorker {
+      constructor(u: string | URL, o?: WorkerOptions) {
+        super(u, o);
+        this.addEventListener("message", (e: MessageEvent<{ text: string | null }>) => {
+          d.__answers.push(e.data.text ? "TEXT" : "null");
+        });
+      }
+    };
     if (decoder === "native") {
       w.BarcodeDetector = class {
         static getSupportedFormats(): Promise<string[]> {
@@ -49,6 +85,7 @@ async function fakeCamera(page: Page, camera: Camera): Promise<void> {
     const getUserMedia = (): Promise<MediaStream> => {
       if (deny) return Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
       const canvas = document.createElement("canvas");
+      (window as unknown as { __srcCanvas: HTMLCanvasElement }).__srcCanvas = canvas;
       canvas.width = 640;
       canvas.height = 480;
       const g = canvas.getContext("2d");
@@ -196,9 +233,81 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     await expect(page.getByTestId("scanner-torch")).toHaveCount(0);
 
     const { token } = await member.card();
+    const posts: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST") posts.push(r.url());
+    });
+    await page.evaluate(() => {
+      const d = window as unknown as { __rvfc: number; __raf: number };
+      d.__rvfc = 0;
+      d.__raf = 0;
+      const v = document.querySelector("video") as HTMLVideoElement & {
+        requestVideoFrameCallback?: (cb: () => void) => number;
+      };
+      const vf = (): void => {
+        d.__rvfc++;
+        v.requestVideoFrameCallback?.(vf);
+      };
+      v.requestVideoFrameCallback?.(vf);
+      const rf = (): void => {
+        d.__raf++;
+        requestAnimationFrame(rf);
+      };
+      requestAnimationFrame(rf);
+    });
     await showQr(page, token);
     const form = page.getByTestId("approve-form");
-    await expect(form).toBeVisible({ timeout: FRAMES_MS });
+    const diag: string[] = [];
+    const t0 = Date.now();
+    for (let i = 0; i < 16; i++) {
+      if (await form.isVisible()) break;
+      const s = await page.evaluate(() => {
+        const d = window as unknown as Record<string, unknown> & {
+          __srcCanvas?: HTMLCanvasElement;
+        };
+        const v = document.querySelector("video") as HTMLVideoElement;
+        const darkOf = (src: CanvasImageSource, w: number, h: number): number => {
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          const g = c.getContext("2d");
+          if (!g) return -2;
+          g.drawImage(src, 0, 0, w, h);
+          const px = g.getImageData(0, 0, w, h).data;
+          let dark = 0;
+          for (let i = 0; i < px.length; i += 4 * 31) if ((px[i] ?? 255) < 100) dark++;
+          return dark;
+        };
+        const src = d.__srcCanvas;
+        return {
+          rs: v.readyState,
+          ns: v.networkState,
+          paused: v.paused,
+          ct: Math.round(v.currentTime * 100) / 100,
+          vw: `${String(v.videoWidth)}x${String(v.videoHeight)}`,
+          srcDark: src ? darkOf(src, 640, 480) : -1,
+          vidDark: v.videoWidth ? darkOf(v, 640, 480) : -1,
+          posts: d.__posts,
+          lastDark: d.__lastDark,
+          lastSize: d.__lastSize,
+          answers: (d.__answers as string[]).slice(-3).join(","),
+          rvfc: d.__rvfc,
+          raf: d.__raf,
+          state: document.querySelector("[data-testid=scanner-view]")?.getAttribute("data-state"),
+          msg:
+            document.querySelector("[data-testid=scanner-message]")?.textContent?.slice(0, 40) ??
+            "",
+          op: getComputedStyle(v).opacity,
+          vis: getComputedStyle(v).visibility,
+        };
+      });
+      diag.push(`${String(Date.now() - t0)}ms ${JSON.stringify(s)} POSTs=${String(posts.length)}`);
+      await page.waitForTimeout(1000);
+    }
+    console.warn(
+      `PROBE ${test.info().project.name} r${String(test.info().repeatEachIndex)}\n${diag.join("\n")}`,
+    );
+    await expect(form, diag.join("\n")).toBeVisible({ timeout: FRAMES_MS });
     const dialog = page.getByRole("dialog", { name: "Award gold" });
     await expect(dialog).toContainText(NAME);
     await expect(form.getByTestId("approve-member")).toContainText("5 visits");
