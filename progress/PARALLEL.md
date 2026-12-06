@@ -32,3 +32,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | Path | Lane | Item | Since |
 |---|---|---|---|
 | playwright.config.ts | B | P2-16 | 2026-12-05 19:06 |
+| package.json | B | P2-16 | 2026-12-06 13:28 |
