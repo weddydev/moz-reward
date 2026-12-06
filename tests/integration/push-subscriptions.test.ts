@@ -19,6 +19,7 @@ import { purgeBatch } from "@/server/repos/retention";
 import type * as RateLimitModule from "@/server/security/rate-limit";
 import {
   MAX_PUSH_SUBSCRIPTIONS,
+  rebindPushToSession,
   subscribeToPush,
   unsubscribeFromPush,
 } from "@/server/services/push-subscriptions";
@@ -165,6 +166,72 @@ describe("[P3-07] subscribe, re-bind and unsubscribe (MUSTs 6–8)", () => {
     expect(res).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
     expect(await rowsOf(c.userId)).toEqual([]);
     expect((await rowsOf(b.userId)).map((r) => r.id)).toEqual([mine?.id]);
+  });
+
+  it("a load's re-bind only re-binds the caller's own row: another account's device never moves without a press (step C review #1)", async () => {
+    const [a, b] = await Promise.all([account(), account()]);
+    const s = sub();
+    await runAsPrincipal(a.principal, () => subscribePush(s));
+    const [aRow] = await rowsOf(a.userId);
+    // A's session runs out without a sign-out; B signs in on the same browser and the page re-binds.
+    await db()
+      .update(sessions)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(sessions.id, a.sessionId));
+    expect(await runAsPrincipal(b.principal, () => subscribePush({ ...s, rebind: true }))).toEqual({
+      ok: true,
+      data: { subscribed: false, dropped: 0 },
+    });
+    expect(await rowsOf(a.userId)).toEqual([aRow]);
+    expect(await rowsOf(b.userId)).toEqual([]);
+    // B pressing "Turn on" is what moves it (same browser keys, MUST 6).
+    expect(await runAsPrincipal(b.principal, () => subscribePush(s))).toMatchObject({
+      ok: true,
+      data: { subscribed: true },
+    });
+    expect(await rowsOf(a.userId)).toEqual([]);
+    expect(await rowsOf(b.userId)).toMatchObject([
+      { endpoint: s.endpoint, sessionId: b.sessionId },
+    ]);
+  });
+
+  it("a re-bind ties the caller's own row to the new session; with a new key it replaces that row, never anyone else's", async () => {
+    const [a, b] = await Promise.all([account(), account()]);
+    const s = sub();
+    await subscribeToPush(a.scope, a.sessionId, s);
+    const [first] = await rowsOf(a.userId);
+    const later = await session(a.userId);
+    expect(await rebindPushToSession(a.scope, later, { ...s, rebind: true })).toEqual({
+      bound: true,
+    });
+    expect(await rowsOf(a.userId)).toMatchObject([{ id: first?.id, sessionId: later }]);
+    // A re-bind of an endpoint nobody holds inserts nothing.
+    expect(await rebindPushToSession(a.scope, later, { ...sub(), rebind: true })).toEqual({
+      bound: false,
+    });
+    // The VAPID key changed: the browser's new subscription replaces A's old row (MUST 1; step C review #5).
+    const fresh = sub();
+    expect(
+      await rebindPushToSession(a.scope, later, {
+        ...fresh,
+        rebind: true,
+        previousEndpoint: s.endpoint,
+      }),
+    ).toEqual({ bound: true });
+    expect((await rowsOf(a.userId)).map((r) => [r.endpoint, r.sessionId])).toEqual([
+      [fresh.endpoint, later],
+    ]);
+    // B naming A's endpoint as its previous one changes nothing.
+    const other = sub();
+    expect(
+      await rebindPushToSession(b.scope, b.sessionId, {
+        ...other,
+        rebind: true,
+        previousEndpoint: fresh.endpoint,
+      }),
+    ).toEqual({ bound: false });
+    expect((await rowsOf(a.userId)).map((r) => r.endpoint)).toEqual([fresh.endpoint]);
+    expect(await rowsOf(b.userId)).toEqual([]);
   });
 
   it(`${String(2 * MAX_PUSH_SUBSCRIPTIONS)} parallel subscribes leave the newest ${String(MAX_PUSH_SUBSCRIPTIONS)} (oldest dropped)`, async () => {

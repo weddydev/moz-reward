@@ -5,7 +5,9 @@
  * the state is "needs-install" and the screens show the Add to Home Screen steps instead.
  *
  * `rebindPush` runs on each signed-in load: an existing subscription is tied to the current session again (MUST 7), and
- * one made with an older VAPID key is replaced (MUST 1). It never asks for permission. Registration happens in
+ * one made with an older VAPID key is replaced (MUST 1). It never asks for permission, and it only re-binds the signed-in
+ * user's own device: a browser last subscribed by someone else is turned off here, never moved to whoever signed in
+ * (only their own press may move it, MUST 6). Registration happens in
  * production builds only, like the member card's worker (in `next dev` it would keep dev files).
  */
 import { clientEnv } from "@/lib/env";
@@ -65,15 +67,24 @@ function subscriptionInput(sub: PushSubscription): {
   };
 }
 
-/** A subscription made with the current key, replacing one made with another (MUST 1). */
+/**
+ * A subscription made with the current key. One made with another key (MUST 1) is replaced: `beforeDrop` runs first (a
+ * press uses it to make the server forget the old endpoint), and the old endpoint is returned as `replaced`.
+ */
 async function currentSubscription(
   reg: ServiceWorkerRegistration,
   key: Uint8Array<ArrayBuffer>,
-): Promise<PushSubscription> {
+  beforeDrop?: (endpoint: string) => Promise<unknown>,
+): Promise<{ sub: PushSubscription; replaced: string | null }> {
   const existing = await reg.pushManager.getSubscription();
-  if (existing && sameKey(existing.options.applicationServerKey, key)) return existing;
-  if (existing) await existing.unsubscribe().catch(() => false);
-  return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  if (existing && sameKey(existing.options.applicationServerKey, key))
+    return { sub: existing, replaced: null };
+  if (existing) {
+    await beforeDrop?.(existing.endpoint).catch(() => undefined);
+    await existing.unsubscribe().catch(() => false);
+  }
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  return { sub, replaced: existing?.endpoint ?? null };
 }
 
 export type TurnOnResult = { ok: true } | { ok: false; state: PushState; message: string };
@@ -98,7 +109,9 @@ export async function turnOnPush(): Promise<TurnOnResult> {
     };
   if (permission !== "granted") return { ok: false, state: "off", message: "" };
   try {
-    const sub = await currentSubscription(await registration(), key);
+    const { sub } = await currentSubscription(await registration(), key, (endpoint) =>
+      unsubscribePush({ endpoint }),
+    );
     const res = await subscribePush(subscriptionInput(sub));
     if (!res.ok) return { ok: false, state: "off", message: res.error.message };
     return { ok: true };
@@ -124,6 +137,8 @@ export async function turnOffPush(): Promise<{ ok: boolean; message: string }> {
 /**
  * On a signed-in load: re-binds this browser's subscription to the current session (MUST 7) and replaces one made with
  * an older key (MUST 1). Only when permission was already granted and a subscription exists; never prompts; silent.
+ * When the server holds no row of the signed-in user for it (someone else subscribed this browser, or the row is gone),
+ * the browser's subscription is dropped too, so the screens show push as off and only a press turns it on.
  */
 export async function rebindPush(): Promise<void> {
   const key = vapidKey();
@@ -132,7 +147,13 @@ export async function rebindPush(): Promise<void> {
   try {
     const reg = await existingRegistration();
     if (!(await reg?.pushManager.getSubscription()) || !reg) return;
-    await subscribePush(subscriptionInput(await currentSubscription(reg, key)));
+    const { sub, replaced } = await currentSubscription(reg, key);
+    const res = await subscribePush({
+      ...subscriptionInput(sub),
+      rebind: true,
+      ...(replaced === null ? {} : { previousEndpoint: replaced }),
+    });
+    if (res.ok && !res.data.subscribed) await sub.unsubscribe().catch(() => false);
   } catch {
     // Push service unreachable, or a browser that wants a press to subscribe again: the settings screen can.
   }

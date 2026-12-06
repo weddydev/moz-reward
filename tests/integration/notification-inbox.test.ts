@@ -2,6 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { encodeCursor } from "@/features/requests/tabs";
 import { newId } from "@/lib/id";
+import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
 import { INBOX_PAGE_MAX } from "@/lib/notification-inbox";
 import { mintCustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -258,6 +259,25 @@ describe("[P3-07] notification inbox", () => {
     expect(items[1]?.body).toBe("Brew & Bloom Café replied to your feedback.");
   });
 
+  it("[P3-07] a reply notice whose feedback id isn't a uuid shows the generic copy; the inbox still loads (step C review #3)", async () => {
+    const shop = await makeShop({ name: "Brew & Bloom Café" });
+    const me = await makeUser();
+    await makeMembership(me.id, shop.id);
+    await seed(me.id, shop.id, [
+      {
+        type: "feedback_reply",
+        at: new Date(),
+        payload: { shopId: shop.id, feedbackId: "x'; --" },
+      },
+    ]);
+    const { items } = await loadInbox(mintCustomerScope({ userId: me.id }), {
+      filter: "all",
+      before: null,
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]?.body).not.toContain("x';");
+  });
+
   it("[P3-07] the URL's query is checked: filters are the enum, the cursor and id well-formed, the rest dropped", () => {
     const id = newId();
     const cursor = encodeCursor({ at: "2026-12-01 10:00:00.123456+00", id });
@@ -271,6 +291,9 @@ describe("[P3-07] notification inbox", () => {
       before: null,
       id: null,
     });
+    // Well-formed but impossible times never reach the ::timestamptz cast (step C review #2).
+    for (const at of ["2026-99-99 99:99:99+00", "2026-02-30 10:00:00+00", "2026-12-01 24:00:00+00"])
+      expect(parseInboxSearch({ before: encodeCursor({ at, id }) }).before, at).toBeNull();
     expect(parseInboxSearch({ filter: ["shops", "offers"], id: id.toUpperCase() })).toEqual({
       filter: "shops",
       before: null,
@@ -299,7 +322,13 @@ describe("[P3-07] the settings' offers-and-news switch (MUST 15)", () => {
       )
       .orderBy(desc(marketingConsents.createdAt));
     expect(records).toHaveLength(1);
-    expect(records[0]).toMatchObject({ optedIn: true, userId: me.id, shopId: shop.id });
+    expect(records[0]).toMatchObject({
+      optedIn: true,
+      userId: me.id,
+      shopId: shop.id,
+      source: "settings",
+      wordingVersion: MARKETING_CONSENT_VERSION,
+    });
     expect(records[0]?.wordingHash).toMatch(/^[0-9a-f]{64}$/);
     await expect(set(false, (await makeShop()).id)).rejects.toMatchObject({ code: "NOT_FOUND" });
   });

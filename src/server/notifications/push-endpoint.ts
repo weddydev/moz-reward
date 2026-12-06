@@ -63,6 +63,24 @@ export const pushSubscriptionInput = z
   .strict();
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionInput>;
 
+/**
+ * What `subscribePush` takes: a press sends the subscription alone (it may move this browser's endpoint from another
+ * account, MUST 6); a signed-in load sends `rebind: true` (only the caller's own row is re-bound, never moved or
+ * created), plus `previousEndpoint` when the browser just replaced a subscription made with an older key (MUST 1).
+ */
+export const pushSubscribeInput = z
+  .object({
+    ...pushSubscriptionInput.shape,
+    rebind: z.literal(true).optional(),
+    previousEndpoint: z.string().min(1).max(PUSH_ENDPOINT_MAX).optional(),
+  })
+  .strict()
+  .refine((v) => v.previousEndpoint === undefined || v.rebind === true, {
+    message: "previousEndpoint is only for a re-bind",
+    path: ["previousEndpoint"],
+  });
+export type PushSubscribeInput = z.infer<typeof pushSubscribeInput>;
+
 /** The endpoint's host, the only part of it a DSAR export or a log may show (MUST 5). */
 export function pushEndpointHost(endpoint: string): string | null {
   return URL.canParse(endpoint) ? new URL(endpoint).hostname : null;

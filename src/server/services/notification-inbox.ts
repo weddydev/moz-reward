@@ -64,13 +64,21 @@ export function parseInboxSearch(query: Record<string, string | string[] | undef
 
 const GENERIC = { title: "Moz Rewards", body: "You have a new notification.", path: INBOX_PATH };
 
+const feedbackIdSchema = z.uuid();
+
+/** A reply notice's feedback id, only when it is a uuid: one malformed payload must not break the whole inbox query. */
+const feedbackIdOf = (r: InboxRow): string | null => {
+  if (r.type !== "feedback_reply") return null;
+  const parsed = feedbackIdSchema.safeParse(r.payload["feedbackId"]);
+  return parsed.success ? parsed.data : null;
+};
+
 async function toItems(scope: CustomerScope, rows: readonly InboxRow[]): Promise<InboxItem[]> {
   const shopIds = [...new Set(rows.flatMap((r) => (r.shopId ? [r.shopId] : [])))];
-  const replyIds = rows.flatMap((r) =>
-    r.type === "feedback_reply" && typeof r.payload["feedbackId"] === "string"
-      ? [r.payload["feedbackId"]]
-      : [],
-  );
+  const replyIds = rows.flatMap((r) => {
+    const id = feedbackIdOf(r);
+    return id === null ? [] : [id];
+  });
   const [names, replies] = await Promise.all([
     inboxShopNames(scope, shopIds),
     readOwnReplyBodies(scope, replyIds),
@@ -79,8 +87,8 @@ async function toItems(scope: CustomerScope, rows: readonly InboxRow[]): Promise
   return rows.map((r) => {
     const shopName = r.shopId ? (names.get(r.shopId) ?? null) : null;
     const copy = notificationContent(r, { shopName }, origin) ?? GENERIC;
-    const reply =
-      r.type === "feedback_reply" ? replies.get(String(r.payload["feedbackId"])) : undefined;
+    const feedbackId = feedbackIdOf(r);
+    const reply = feedbackId === null ? undefined : replies.get(feedbackId);
     const replyText = reply ? plainReplyText(reply) : "";
     return {
       id: r.id,

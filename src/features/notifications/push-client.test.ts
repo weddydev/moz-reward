@@ -1,0 +1,133 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { base64UrlToBytes } from "@/lib/push-support";
+
+/**
+ * P3-07 step C review #1 and #5: the browser half of re-binding and of a VAPID key change. A load's re-bind only
+ * re-binds the signed-in user's own device (`rebind: true`); a browser the server doesn't hold for them is turned off,
+ * never moved. A key change makes the server forget the old endpoint (a press) or replace it (a re-bind).
+ */
+const KEY = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 7)]).toString("base64url");
+const OLD_KEY = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 9)]).toString("base64url");
+
+const actions = vi.hoisted(() => ({
+  calls: [] as Array<[string, unknown]>,
+  subscribed: true,
+}));
+vi.mock("./push-actions", () => ({
+  subscribePush: (input: unknown) => {
+    actions.calls.push(["subscribe", input]);
+    return Promise.resolve({ ok: true, data: { subscribed: actions.subscribed, dropped: 0 } });
+  },
+  unsubscribePush: (input: unknown) => {
+    actions.calls.push(["unsubscribe", input]);
+    return Promise.resolve({ ok: true, data: { removed: true } });
+  },
+}));
+vi.mock("@/lib/env", () => ({ clientEnv: { NEXT_PUBLIC_VAPID_PUBLIC_KEY: KEY } }));
+
+const keys = {
+  p256dh: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString("base64url"),
+  auth: Buffer.alloc(16, 2).toString("base64url"),
+};
+
+function browserSub(endpoint: string, key: string) {
+  const sub = {
+    endpoint,
+    options: { applicationServerKey: base64UrlToBytes(key).buffer },
+    toJSON: () => ({ endpoint, keys }),
+    unsubscribe: vi.fn(() => {
+      actions.calls.push(["browser-unsubscribe", endpoint]);
+      return Promise.resolve(true);
+    }),
+  };
+  return sub;
+}
+
+let current: ReturnType<typeof browserSub> | null = null;
+const pushManager = {
+  getSubscription: () => Promise.resolve(current),
+  subscribe: vi.fn(() => {
+    current = browserSub("https://fcm.googleapis.com/fcm/send/new", KEY);
+    return Promise.resolve(current);
+  }),
+};
+
+beforeEach(() => {
+  actions.calls.length = 0;
+  actions.subscribed = true;
+  current = null;
+  vi.stubEnv("NODE_ENV", "production");
+  const registration = { pushManager };
+  vi.stubGlobal("Notification", {
+    permission: "granted",
+    requestPermission: () => Promise.resolve("granted"),
+  });
+  vi.stubGlobal("window", {
+    PushManager: function PushManager() {},
+    Notification: globalThis.Notification,
+    matchMedia: () => ({ matches: false }),
+  });
+  vi.stubGlobal("navigator", {
+    userAgent: "Mozilla/5.0 (Linux; Android 15)",
+    serviceWorker: {
+      getRegistration: () => Promise.resolve(registration),
+      register: () => Promise.resolve(registration),
+      ready: Promise.resolve(registration),
+    },
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+const OLD = "https://fcm.googleapis.com/fcm/send/old";
+
+describe("[P3-07] push re-bind and key change in the browser (step C review #1, #5)", () => {
+  it("a load re-binds with rebind: true; a device the server holds for this user stays on", async () => {
+    const { rebindPush } = await import("./push-client");
+    current = browserSub(OLD, KEY);
+    await rebindPush();
+    expect(actions.calls).toEqual([["subscribe", { endpoint: OLD, keys, rebind: true }]]);
+  });
+
+  it("a device last subscribed by someone else: not moved, the browser's subscription is dropped", async () => {
+    const { rebindPush } = await import("./push-client");
+    current = browserSub(OLD, KEY);
+    actions.subscribed = false;
+    await rebindPush();
+    expect(actions.calls).toEqual([
+      ["subscribe", { endpoint: OLD, keys, rebind: true }],
+      ["browser-unsubscribe", OLD],
+    ]);
+  });
+
+  it("a key change on load: the new subscription replaces the old row (previousEndpoint)", async () => {
+    const { rebindPush } = await import("./push-client");
+    current = browserSub(OLD, OLD_KEY);
+    await rebindPush();
+    expect(actions.calls).toEqual([
+      ["browser-unsubscribe", OLD],
+      [
+        "subscribe",
+        {
+          endpoint: "https://fcm.googleapis.com/fcm/send/new",
+          keys,
+          rebind: true,
+          previousEndpoint: OLD,
+        },
+      ],
+    ]);
+  });
+
+  it("a key change on a press: the server forgets the old endpoint before the browser drops it", async () => {
+    const { turnOnPush } = await import("./push-client");
+    current = browserSub(OLD, OLD_KEY);
+    expect(await turnOnPush()).toEqual({ ok: true });
+    expect(actions.calls).toEqual([
+      ["unsubscribe", { endpoint: OLD }],
+      ["browser-unsubscribe", OLD],
+      ["subscribe", { endpoint: "https://fcm.googleapis.com/fcm/send/new", keys }],
+    ]);
+  });
+});

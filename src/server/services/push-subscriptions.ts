@@ -2,10 +2,14 @@ import "server-only";
 import { newId } from "@/lib/id";
 import type { CustomerScope } from "@/server/authz/scope";
 import { AppError } from "@/server/errors";
-import type { PushSubscriptionInput } from "@/server/notifications/push-endpoint";
+import type {
+  PushSubscribeInput,
+  PushSubscriptionInput,
+} from "@/server/notifications/push-endpoint";
 import { transaction } from "@/server/repos/_base";
 import {
   deleteOwnPushSubscription,
+  findOwnPushSubscription,
   insertOwnPushSubscription,
   lockOwnPushSubscriptions,
   moveOwnPushSubscription,
@@ -14,10 +18,12 @@ import {
 } from "@/server/repos/push-subscriptions";
 
 /**
- * Subscribing a browser to Web Push (P3-07; security design MUSTs 6–8). The client calls it when the customer turns
- * push on and again on each signed-in load (re-bind): the subscription follows the session it was last bound to, so
- * signing out, revoking that session or its expiry stops pushes to the device (MUST 7). Everything runs in one
- * transaction under a per-user advisory lock: move or insert, then keep the newest 10 (MUST 8).
+ * Subscribing a browser to Web Push (P3-07; security design MUSTs 6–8). `subscribeToPush` runs when the customer
+ * presses "Turn on" (it may move this browser's endpoint from another account, MUST 6); `rebindPushToSession` on each
+ * signed-in load: the subscription follows the session it was last bound to, so signing out, revoking that session or
+ * its expiry stops pushes to the device (MUST 7). A re-bind only ever touches the caller's own row: it never moves an
+ * endpoint between accounts or creates one, so whoever signs in next on a browser gets no push until they press
+ * (step C review #1). Everything runs in one transaction under a per-user advisory lock (MUST 8: newest 10).
  */
 export const MAX_PUSH_SUBSCRIPTIONS = 10;
 
@@ -65,6 +71,49 @@ export async function subscribeToPush(
     });
   } catch (err) {
     // Another browser's keys for a stored endpoint, or another account saving the same endpoint at once.
+    if (pgCode(err) === UNIQUE_VIOLATION)
+      throw new AppError("CONFLICT", "This device's notifications are set up on another account.");
+    throw err;
+  }
+}
+
+/**
+ * A signed-in load's re-bind: the caller's own row for this endpoint (or for `previousEndpoint`, when the browser just
+ * replaced a subscription made with an older key) is tied to this session; anything else changes nothing and answers
+ * `bound: false` (the client then drops the browser's subscription, so it shows push as off).
+ */
+export async function rebindPushToSession(
+  scope: CustomerScope,
+  sessionId: string | null,
+  input: PushSubscribeInput,
+): Promise<{ bound: boolean }> {
+  if (!sessionId) return { bound: false };
+  try {
+    return await transaction(scope, async (tx) => {
+      await lockOwnPushSubscriptions(scope, tx);
+      const replacing =
+        input.previousEndpoint !== undefined && input.previousEndpoint !== input.endpoint;
+      const own = await findOwnPushSubscription(
+        scope,
+        tx,
+        replacing ? (input.previousEndpoint ?? "") : input.endpoint,
+      );
+      if (own === null) return { bound: false };
+      if (replacing) {
+        // The old row's endpoint is dead (the browser unsubscribed it): the new one takes its place, same account.
+        await deleteOwnPushSubscription(scope, input.previousEndpoint ?? "", tx);
+        await insertOwnPushSubscription(scope, tx, {
+          id: newId(),
+          endpoint: input.endpoint,
+          keys: input.keys,
+          sessionId,
+        });
+      } else {
+        await rebindOwnPushSubscription(scope, tx, { id: own, keys: input.keys, sessionId });
+      }
+      return { bound: true };
+    });
+  } catch (err) {
     if (pgCode(err) === UNIQUE_VIOLATION)
       throw new AppError("CONFLICT", "This device's notifications are set up on another account.");
     throw err;

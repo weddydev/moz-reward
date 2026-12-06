@@ -66,6 +66,26 @@ export async function insertOwnPushSubscription(
   );
 }
 
+/** The caller's own subscription with this endpoint (RLS and the user id: never another account's), or null. */
+export async function findOwnPushSubscription(
+  scope: CustomerScope,
+  tx: Transaction,
+  endpoint: string,
+): Promise<string | null> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({ id: pushSubscriptions.id })
+        .from(pushSubscriptions)
+        .where(
+          and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, scope.userId)),
+        ),
+    tx,
+  );
+  return row?.id ?? null;
+}
+
 /** Re-binds the caller's own subscription to this session (and the browser's current keys); stamps last use. */
 export async function rebindOwnPushSubscription(
   scope: CustomerScope,
@@ -119,14 +139,18 @@ export async function pruneOwnPushSubscriptions(
 export async function deleteOwnPushSubscription(
   scope: CustomerScope,
   endpoint: string,
+  tx?: Transaction,
 ): Promise<boolean> {
-  const gone = await withScope(scope, (q) =>
-    q
-      .delete(pushSubscriptions)
-      .where(
-        and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, scope.userId)),
-      )
-      .returning({ id: pushSubscriptions.id }),
+  const gone = await withScope(
+    scope,
+    (q) =>
+      q
+        .delete(pushSubscriptions)
+        .where(
+          and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, scope.userId)),
+        )
+        .returning({ id: pushSubscriptions.id }),
+    tx,
   );
   return gone.length > 0;
 }
