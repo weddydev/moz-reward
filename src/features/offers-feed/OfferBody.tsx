@@ -1,7 +1,9 @@
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { ShopCoin, ShopImage } from "@/components/ui/ShopImage";
+import { HappyHourBadge } from "@/features/happy-hour/HappyHourBadge";
 import { endLabel } from "@/features/offers/when";
+import { hasWindows } from "@/lib/loyalty/happy-hour";
 import { limitsText } from "@/lib/offers/claims";
 import type { OfferDetail } from "@/server/services/offers-feed";
 import { Ends } from "./Ends";
@@ -49,7 +51,21 @@ export function OfferBody({
         <OfferBanner offer={offer} sizes="(min-width: 1024px) 520px, 100vw" eager />
       </span>
       <div className="flex min-w-0 flex-col gap-5">
-        {featured ? (
+        {hasWindows(offer.happyHours) ? (
+          // P3-09: the shop's happy hour beside its Featured label, judged on the server's clock at render.
+          <HappyHourBadge
+            happyHours={offer.happyHours}
+            serverNow={now}
+            row={{
+              className: "-mb-3 flex flex-wrap gap-1",
+              leading: featured ? (
+                <span data-testid="offer-featured">
+                  <Badge tone="happy-hour">Featured</Badge>
+                </span>
+              ) : null,
+            }}
+          />
+        ) : featured ? (
           <span className="-mb-3" data-testid="offer-featured">
             <Badge tone="happy-hour">Featured</Badge>
           </span>

@@ -181,7 +181,8 @@ $$;--> statement-breakpoint
 
 -- ── shop_happy_hours(): the happy hours in force at p_at, for the badges on a feed page ─────────────────────
 -- The version active at p_at is the highest whose active_from <= p_at, else the first (programme.ts versionAt).
--- Only shops in a state that shows offers (as offer_feed_featured), at most 100 ids per call.
+-- Only shops whose offers are listed (PRODUCT §15 "offer-listing": active, expiring, grace, restricted; a restricted
+-- shop still awards gold, multiplier included), at most 100 ids per call.
 CREATE FUNCTION public.shop_happy_hours(p_shop_ids uuid[], p_at timestamptz)
 RETURNS TABLE (shop_id uuid, happy_hours jsonb)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -201,7 +202,7 @@ BEGIN
              (SELECT lp.happy_hours FROM public.loyalty_programs lp
                WHERE lp.shop_id = s.id ORDER BY lp.version LIMIT 1))
       FROM public.shops s
-     WHERE s.id = ANY (p_shop_ids) AND s.status IN ('active', 'expiring', 'grace')
+     WHERE s.id = ANY (p_shop_ids) AND s.status IN ('active', 'expiring', 'grace', 'restricted')
        AND EXISTS (SELECT 1 FROM public.loyalty_programs lp WHERE lp.shop_id = s.id);
 END;
 $$;--> statement-breakpoint

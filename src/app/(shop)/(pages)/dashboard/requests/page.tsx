@@ -1,7 +1,9 @@
+import { HappyHourBadge } from "@/features/happy-hour/HappyHourBadge";
 import { RequestsBoard } from "@/features/requests/RequestsBoard";
 import { decodeCursor, encodeCursor, parseTab, REQUESTS_PAGE_SIZE } from "@/features/requests/tabs";
 import { boardRows } from "@/features/requests/view";
 import { RedeemConfirm } from "@/features/rewards/RedeemConfirm";
+import { versionActiveAt } from "@/lib/loyalty/programme";
 import { REQUEST_TTL_MS } from "@/lib/requests";
 import { londonDayStart } from "@/lib/time";
 import { gateShopRoute } from "@/server/portal/gate";
@@ -55,7 +57,15 @@ export default async function ShopRequestsPage({
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
       <div className="flex flex-col gap-1">
-        <h1 className="text-h1">Requests</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-h1">Requests</h1>
+          {/* P3-09: staff see when gold is multiplied (a request counts at the time it was sent). */}
+          <HappyHourBadge
+            happyHours={versionActiveAt(versions, now)?.happyHours ?? null}
+            serverNow={now.toISOString()}
+            withMultiplier
+          />
+        </div>
         <p className="text-body text-ink-2">
           Approve member visits, award gold and redeem rewards.
         </p>

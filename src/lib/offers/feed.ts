@@ -3,6 +3,7 @@
  * text, category groups, cursors and the card the server sends.
  */
 import type { LngLat } from "@/lib/geo";
+import type { HappyHours } from "@/lib/loyalty/happy-hour";
 import type { ShopCategory } from "@/lib/shop-categories";
 import type { OfferKind } from "./rules";
 
@@ -71,6 +72,11 @@ export type OfferCard = {
   /** Its stock limit is reached: shown as "All claimed". */
   soldOut: boolean;
   banner: FeedBanner | null;
+  /**
+   * P3-09: the shop's happy hours in force when the card was read (the badge re-checks the time at render, so a
+   * cached card drops it at the window's end). Absent or null = none.
+   */
+  happyHours?: HappyHours | null;
 };
 
 /**

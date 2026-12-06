@@ -1,6 +1,8 @@
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Badge } from "@/components/ui/Badge";
+import { HappyHourBadge } from "@/features/happy-hour/HappyHourBadge";
 import { cx } from "@/lib/cx";
+import { hasWindows } from "@/lib/loyalty/happy-hour";
 import { distanceLabel, type OfferCard } from "@/lib/offers/feed";
 import { Ends } from "./Ends";
 import { OfferBanner } from "./OfferBanner";
@@ -45,7 +47,17 @@ export function FeedCard({
         />
       </span>
       <div className="m-offer-body flex flex-1 flex-col gap-1">
-        {featured ? (
+        {hasWindows(offer.happyHours) ? (
+          // P3-09: the shop's happy hour, judged on the server's clock at render.
+          <HappyHourBadge
+            happyHours={offer.happyHours}
+            serverNow={now}
+            row={{
+              className: "flex flex-wrap gap-1",
+              leading: featured ? <Badge tone="happy-hour">Featured</Badge> : null,
+            }}
+          />
+        ) : featured ? (
           <span>
             <Badge tone="happy-hour">Featured</Badge>
           </span>

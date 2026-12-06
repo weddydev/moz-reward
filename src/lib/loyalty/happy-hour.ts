@@ -153,6 +153,10 @@ export function happyHourProblems(windows: readonly HappyHourWindow[]): HappyHou
   return problems.sort((a, b) => a.index - b.index);
 }
 
+/** True when the happy hours can ever apply (not paused, at least one window): a badge is worth placing. */
+export const hasWindows = (h: HappyHours | null | undefined): h is HappyHours =>
+  h != null && !h.paused && h.windows.length > 0;
+
 /** The ISO weekday of a London calendar date (YYYY-MM-DD). */
 export function weekdayOf(isoDate: string): Weekday {
   const d = new Date(`${isoDate}T00:00:00Z`).getUTCDay(); // 0 = Sunday
@@ -227,6 +231,42 @@ export function nextChangeAt(h: HappyHours | undefined, at: Date): Date | null {
     }
   }
   return best === null ? null : new Date(best);
+}
+
+/** The next window to start after `at` (within a week), with its span, or null. */
+export function nextWindowAfter(h: HappyHours | undefined, at: Date): ActiveWindow | null {
+  if (!hasWindows(h)) return null;
+  const t = at.getTime();
+  const today = londonDate(at);
+  let best: ActiveWindow | null = null;
+  for (let d = 0; d <= LOOKAHEAD_DAYS; d++) {
+    const date = addDays(today, d);
+    const day = weekdayOf(date);
+    for (const w of h.windows) {
+      if (w.day !== day || minutesOf(w.start) === null || minutesOf(w.end) === null) continue;
+      const span = windowSpan(date, w);
+      if (span.startsAt.getTime() > t && (!best || span.startsAt < best.startsAt))
+        best = { ...w, ...span };
+    }
+  }
+  return best;
+}
+
+export type HappyHourStatus =
+  | { kind: "none" }
+  | { kind: "paused" }
+  | { kind: "on"; text: string }
+  | { kind: "next"; text: string };
+
+/** The Overview's line (P3-09, PRODUCT §14 "happy hour status") at `at`. */
+export function happyHourStatus(h: HappyHours | null | undefined, at: Date): HappyHourStatus {
+  if (!h || h.windows.length === 0) return { kind: "none" };
+  if (h.paused) return { kind: "paused" };
+  const on = activeWindowAt(h, at);
+  if (on)
+    return { kind: "on", text: `${multiplierLabel(on.percent)} gold until ${timeLabel(on.end)}` };
+  const next = nextWindowAfter(h, at);
+  return next ? { kind: "next", text: windowLabel(next) } : { kind: "none" };
 }
 
 /** One plain line for the version history when the happy hour changed, else null. */

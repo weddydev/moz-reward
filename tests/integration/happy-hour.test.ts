@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import {
@@ -11,7 +11,7 @@ import {
 } from "@/lib/loyalty/happy-hour";
 import { TEMPLATES } from "@/lib/loyalty/programme";
 import { londonDate, londonWall } from "@/lib/time";
-import { mintShopScope, type ShopScope } from "@/server/authz/scope";
+import { mintCustomerScope, mintShopScope, type ShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import type { memberships } from "@/server/db/schema";
 import { ledgerEntries, loyaltyPrograms, pointRequests, shops } from "@/server/db/schema";
@@ -25,10 +25,12 @@ import {
   saveProgramme,
   STALE_PROGRAMME,
 } from "@/server/services/loyalty-programme";
+import { loadOfferDetail, loadShopOffers } from "@/server/services/offers-feed";
 import { scanAward } from "@/server/services/scan-awards";
 import {
   makeCustomerProfile,
   makeMembership,
+  makeOffer,
   makeProgramme,
   makeShop,
   makeStaff,
@@ -425,5 +427,61 @@ describe("[P3-09] the multiplier at the request's server time (journey 7, engine
       req.requestedAt,
     );
     expect(r).toMatchObject({ gold: inWindow ? 150 : 100 });
+  });
+});
+
+describe("[P3-09] feed badges read the happy hours in force (shop_happy_hours)", () => {
+  // 2032-01-02 is a Friday (GMT); its own year so no other suite's offers run then.
+  const NOW = new Date("2032-01-02T16:00:00Z");
+  const live = (shopId: string) =>
+    makeOffer(shopId, {
+      startsAt: new Date(NOW.getTime() - 86_400_000),
+      endsAt: new Date(NOW.getTime() + 86_400_000),
+    });
+
+  it("[P3-09] visitors and customers get the shop's windows on its cards and its offer page", async () => {
+    const { shop } = await world(hours([FRIDAY_3_TO_5]));
+    const offerId = await live(shop.id);
+    const [card] = await loadShopOffers(null, shop.id, NOW);
+    expect(card?.happyHours).toEqual(hours([FRIDAY_3_TO_5]));
+    const customer = mintCustomerScope({ userId: (await makeUser()).id });
+    const [mine] = await loadShopOffers(customer, shop.id, NOW);
+    expect(mine?.happyHours).toEqual(hours([FRIDAY_3_TO_5]));
+    expect((await loadOfferDetail(null, offerId, NOW))?.happyHours).toEqual(hours([FRIDAY_3_TO_5]));
+  });
+
+  it("[P3-09] paused or no windows travel as none; a restricted shop (still listed, still earning) keeps them", async () => {
+    const paused = await world(hours([FRIDAY_3_TO_5], { paused: true }));
+    await live(paused.shop.id);
+    expect((await loadShopOffers(null, paused.shop.id, NOW))[0]?.happyHours).toBeNull();
+    const none = await world();
+    await live(none.shop.id);
+    expect((await loadShopOffers(null, none.shop.id, NOW))[0]?.happyHours).toBeNull();
+    const restricted = await world(hours([FRIDAY_3_TO_5]));
+    await live(restricted.shop.id);
+    await db().update(shops).set({ status: "restricted" }).where(eq(shops.id, restricted.shop.id));
+    expect((await loadShopOffers(null, restricted.shop.id, NOW))[0]?.happyHours).toEqual(
+      hours([FRIDAY_3_TO_5]),
+    );
+  });
+
+  it("[P3-09] the read is for visitors and customers only, at most 100 shops a call", async () => {
+    const { shop, owner } = await world(hours([FRIDAY_3_TO_5]));
+    const call = (scope: ShopScope | null, ids: string[]) =>
+      pgCode(() =>
+        transaction(scope ?? mintCustomerScope({ userId: newId() }), (tx) =>
+          tx.execute(
+            sql`SELECT * FROM public.shop_happy_hours(${`{${ids.join(",")}}`}::uuid[], now())`,
+          ),
+        ),
+      );
+    expect(await call(owner, [shop.id])).toBe("42501");
+    expect(
+      await call(
+        null,
+        Array.from({ length: 101 }, () => newId()),
+      ),
+    ).toBe("22023");
+    expect(await call(null, [shop.id])).toBeUndefined();
   });
 });

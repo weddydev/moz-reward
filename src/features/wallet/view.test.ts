@@ -249,6 +249,7 @@ describe("[P1-07] wallet cards", () => {
     expect(view.summary).toEqual({ rewardsReady: 2, ingotsCompleted: 5, gold: 0, shops: 2 });
     expect(walletView([], 0, NOW)).toEqual({
       cards: [],
+      serverNow: NOW.toISOString(),
       summary: { rewardsReady: 0, ingotsCompleted: 0, gold: 0, shops: 0 },
       activity: [],
     });
@@ -362,5 +363,20 @@ describe("[PD-08] wallet stack groups (DESIGN §6.4)", () => {
 
   it("[PD-08] a group size below one is refused (it would loop forever or drop cards)", () => {
     expect(() => stackGroups(ids(3), 0)).toThrow(/size/);
+  });
+});
+
+describe("[P3-09] wallet cards carry the happy hours in force", () => {
+  const happyHours = {
+    paused: false,
+    notify: false,
+    windows: [{ day: 5 as const, start: "15:00", end: "17:00", percent: 200 as const }],
+  };
+
+  it("[P3-09] a live shop's card has the current version's windows; suspended or closed shops none", () => {
+    const versions = input().versions.map((v) => ({ ...v, happyHours }));
+    expect(walletCard(input({ versions }), NOW).happyHours).toEqual(happyHours);
+    expect(walletCard(input({ versions, status: "suspended" }), NOW).happyHours).toBeNull();
+    expect(walletCard(input({ versions: [] }), NOW).happyHours).toBeNull();
   });
 });

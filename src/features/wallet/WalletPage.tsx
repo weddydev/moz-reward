@@ -6,9 +6,11 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { ShopCard } from "@/components/ui/ShopCard";
+import { HappyHourBadge } from "@/features/happy-hour/HappyHourBadge";
 import { PushExplainer } from "@/features/notifications/PushExplainer";
 import { RewardsReady } from "@/features/rewards/RewardsReady";
 import type { ReadyRewardView } from "@/features/rewards/view";
+import { hasWindows } from "@/lib/loyalty/happy-hour";
 import { PullToRefresh } from "./PullToRefresh";
 import {
   AVAILABILITY_TEXT,
@@ -94,7 +96,13 @@ export function WalletPage({
                 <WalletStack
                   cards={cards.map((card, i) => ({
                     key: card.membershipId,
-                    card: <WalletShopCard card={card} eager={i < STACK_SIZE} />,
+                    card: (
+                      <WalletShopCard
+                        card={card}
+                        eager={i < STACK_SIZE}
+                        serverNow={view.serverNow}
+                      />
+                    ),
                   }))}
                 />
               </section>
@@ -202,13 +210,30 @@ function IngotIcon(): React.JSX.Element {
 }
 
 /** `eager`: the first stack's cards are the first screenful (their photos are the page's largest paint). */
-function WalletShopCard({ card, eager }: { card: WalletCard; eager: boolean }): React.JSX.Element {
+function WalletShopCard({
+  card,
+  eager,
+  serverNow,
+}: {
+  card: WalletCard;
+  eager: boolean;
+  serverNow: string;
+}): React.JSX.Element {
   const unavailable = card.availability !== "live";
+  // P3-09: the badge names itself to the card link through aria-describedby (the link's label is fixed).
+  const happyId = `happy-hour-${card.shopId}`;
+  const happy = hasWindows(card.happyHours);
+  const open = card.open ? <Badge tone={card.open.tone}>{card.open.text}</Badge> : null;
   const badges = unavailable ? (
     <Badge tone="closed">{AVAILABILITY_TEXT[card.availability as "suspended" | "closed"]}</Badge>
-  ) : card.open ? (
-    <Badge tone={card.open.tone}>{card.open.text}</Badge>
-  ) : null;
+  ) : happy ? (
+    <>
+      <HappyHourBadge happyHours={card.happyHours} serverNow={serverNow} id={happyId} />
+      {open}
+    </>
+  ) : (
+    open
+  );
   const gold = card.ingotSize ? goldText(card.progressGold, card.ingotSize) : null;
   return (
     <ShopCard
@@ -234,6 +259,7 @@ function WalletShopCard({ card, eager }: { card: WalletCard; eager: boolean }): 
           {...data}
           data-testid="wallet-card"
           data-availability={card.availability}
+          aria-describedby={happy ? happyId : undefined}
           aria-label={[
             card.name,
             unavailable ? AVAILABILITY_TEXT[card.availability as "suspended" | "closed"] : null,

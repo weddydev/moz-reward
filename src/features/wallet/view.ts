@@ -3,8 +3,9 @@ import type { ShopId } from "@/lib/brand";
 import { points } from "@/lib/brand";
 import { formatDate } from "@/lib/format-date";
 import { estimateVisitsToNext, initialMemberState } from "@/lib/loyalty/engine";
+import type { HappyHours } from "@/lib/loyalty/happy-hour";
 import { ingotPercent } from "@/lib/loyalty/ingot";
-import { ingotTerms, type ProgrammeVersion } from "@/lib/loyalty/programme";
+import { ingotTerms, type ProgrammeVersion, versionActiveAt } from "@/lib/loyalty/programme";
 import { type ClosureRow, type HoursRow, openStatus } from "@/lib/open-status";
 import { londonDate, londonWall } from "@/lib/time";
 
@@ -133,6 +134,11 @@ export type WalletCard = {
   ingotsCompleted: number;
   /** Opening status for live shops with hours; null otherwise. */
   open: { tone: "open" | "closed"; text: string } | null;
+  /**
+   * P3-09: the happy hours in force now for a live shop (the badge judges the time itself, so a window that ends
+   * while the page is open drops its badge); null for a suspended or closed shop or without a programme.
+   */
+  happyHours: HappyHours | null;
 } & WalletSortKey;
 
 export function walletCard(input: WalletCardInput, now: Date): WalletCard {
@@ -184,6 +190,8 @@ export function walletCard(input: WalletCardInput, now: Date): WalletCard {
     reward: terms?.mainReward.text ?? null,
     ingotsCompleted: input.ingotsCompleted,
     open,
+    happyHours:
+      availability === "live" ? (versionActiveAt(input.versions, now)?.happyHours ?? null) : null,
     purchaseCount: input.purchaseCount,
     lastVisitAt: input.lastVisitAt,
   };
@@ -202,6 +210,8 @@ export type WalletActivityRow = {
 
 export type WalletView = {
   cards: WalletCard[];
+  /** The render's server time (ISO): the happy-hour badges' clock starts from it (P3-09). */
+  serverNow: string;
   /** `gold` and `shops`: the total panel (reference `.total`); the rest: the summary row. */
   summary: { rewardsReady: number; ingotsCompleted: number; gold: number; shops: number };
   /** The last approved visits across the current memberships, newest first (C-62). */
@@ -224,6 +234,7 @@ export function walletView(
   const names = new Map<string, string>(inputs.map((i) => [i.shopId, i.name]));
   return {
     cards,
+    serverNow: now.toISOString(),
     activity: activity.flatMap((a) => {
       const shopName = names.get(a.shopId);
       return shopName === undefined

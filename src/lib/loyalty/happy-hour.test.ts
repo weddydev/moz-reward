@@ -10,6 +10,7 @@ import {
   happyHourAt,
   happyHourMultipliers,
   happyHourProblems,
+  happyHourStatus,
   minutesOf,
   multiplierLabel,
   NO_HAPPY_HOURS,
@@ -260,5 +261,26 @@ describe("[P3-09] version history line", () => {
     expect(describeHappyHourChange(undefined, a)).toBe("Happy hour: none → Fri 3pm–5pm · 2×");
     expect(describeHappyHourChange(a, { ...a, paused: true })).toBe("Happy hour paused");
     expect(describeHappyHourChange(a, { ...a, notify: true })).toBe("Happy hour start notice on");
+  });
+});
+
+describe("[P3-09] Overview status line", () => {
+  const friday = hh([win(FRI, "15:00", "17:00"), win(1, "12:00", "13:00", 150)]);
+
+  it("[P3-09] on now, next window, paused or none", () => {
+    expect(happyHourStatus(friday, at("2026-12-04T16:00:00Z"))).toEqual({
+      kind: "on",
+      text: "2× gold until 5pm",
+    });
+    // After Friday's window the next is Monday's.
+    expect(happyHourStatus(friday, at("2026-12-04T17:00:00Z"))).toEqual({
+      kind: "next",
+      text: "Mon 12pm–1pm · 1.5×",
+    });
+    expect(happyHourStatus({ ...friday, paused: true }, at("2026-12-04T16:00:00Z"))).toEqual({
+      kind: "paused",
+    });
+    expect(happyHourStatus(NO_HAPPY_HOURS, at("2026-12-04T16:00:00Z"))).toEqual({ kind: "none" });
+    expect(happyHourStatus(null, at("2026-12-04T16:00:00Z"))).toEqual({ kind: "none" });
   });
 });
