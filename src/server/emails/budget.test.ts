@@ -18,16 +18,27 @@ describe("[P2-11] email budget: shed order and thresholds (ARCHITECTURE §10, DE
     expect(shedThresholds(CAP)).toEqual({ weekly: 280, reminder: 320, deferrable: 360 });
   });
 
-  it("weekly owner email: sent at 279, dropped from 280", () => {
+  it("[P3-12] weekly owner email: sent at 279; from 280 not sent today but deferred (the brief), never sent", () => {
     expect(decide("weekly_owner_email", 279)).toBe("send");
-    expect(decide("weekly_owner_email", 280)).toBe("drop");
+    expect(decide("weekly_owner_email", 280)).toBe("defer");
+    expect(decide("weekly_owner_email", 5_000)).toBe("defer");
   });
 
   it("weekly owner email is paced: past 150 of its own today it waits for the next day", () => {
     expect(decide("weekly_owner_email", 200, WEEKLY_DAILY_PACE - 1)).toBe("send");
     expect(decide("weekly_owner_email", 200, WEEKLY_DAILY_PACE)).toBe("defer");
-    // Over the total threshold it is dropped, whatever its own count.
-    expect(decide("weekly_owner_email", 280, WEEKLY_DAILY_PACE)).toBe("drop");
+    expect(decide("weekly_owner_email", 280, WEEKLY_DAILY_PACE)).toBe("defer");
+  });
+
+  it("[P3-12] a deferred weekly mail waits until 09:00 UK the next day, not midnight", () => {
+    for (const [sentToday, weeklyToday] of [
+      [280, 0],
+      [0, WEEKLY_DAILY_PACE],
+    ] as const) {
+      expect(
+        budgetDecision("weekly_owner_email", { sentToday, weeklyToday, cap: CAP, now: NOW }),
+      ).toEqual({ action: "defer", until: new Date("2026-12-03T09:00:00Z") });
+    }
   });
 
   it("plan reminders: sent at 319, dropped from 320", () => {
