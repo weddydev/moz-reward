@@ -55,6 +55,7 @@
     "ci:usage": "tsx scripts/ci-usage.ts",
     "test:mutation": "stryker run",
     "test:load:smoke": "tsx scripts/load-smoke.ts",
+    "test:load:launch": "tsx scripts/load-launch.ts",
     "test:live": "vitest run --config vitest.live.config.mts",
     "test:titles": "tsx scripts/check-test-titles.ts",
     "test:titles:strict": "tsx scripts/check-test-titles.ts --strict",

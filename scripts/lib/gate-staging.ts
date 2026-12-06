@@ -672,7 +672,8 @@ export async function k6Step(
   const lags: (number | null)[] = [];
   const sample = async (): Promise<void> => {
     const r = await ssh(deps, "queueLag", 60_000).catch(() => null);
-    lags.push(r && r.code === 0 ? parseQueueLag(r.stdout) : null);
+    // The CLI prints with console.warn, so its lines come back on stderr (both read; P2-16 step I).
+    lags.push(r && r.code === 0 ? parseQueueLag(`${r.stdout}\n${r.stderr}`) : null);
   };
   // An object, not a `let`: the loop reads a flag the code after it flips (no narrowing to `true`).
   const sampling = { running: true };

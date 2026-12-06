@@ -1,7 +1,8 @@
 /**
  * `pnpm test:load:smoke` — runs tests/load/smoke.js with a local `k6` if installed, otherwise with the
  * pinned grafana/k6 Docker image (no install needed). Env: BASE_URL, VUS, DURATION, SHOP_CODE, the staging
- * basic-auth pair, LOAD_TOKENS_FILE and ADMIN_COOKIE_FILE (tests/load/smoke.js header).
+ * basic-auth pair, LOAD_TOKENS_FILE and ADMIN_COOKIE_FILE (tests/load/smoke.js header). `k6Invocation` also
+ * runs tests/load/launch.js for `pnpm test:load:launch` (scripts/load-launch.ts; its env names are passed too).
  * Secrets never reach a command line (F1, P2-16): Docker gets `-e NAME` (the value comes from this process's
  * environment), and the token/cookie files are mounted read-only and read by k6's `open()`.
  */
@@ -21,6 +22,12 @@ export const PASS_ENV = [
   "SHOP_CODE",
   "STAGING_BASIC_AUTH_USER",
   "STAGING_BASIC_AUTH_PASSWORD",
+  // tests/load/launch.js (P2-16 step I)
+  "RATE",
+  "SCAN_RATE",
+  "SCAN_START",
+  "SCAN_DURATION",
+  "PROBES",
 ] as const;
 /** Files k6 reads with open(): env name → path inside the container. */
 export const FILE_ENV = {
@@ -30,15 +37,20 @@ export const FILE_ENV = {
 
 export type K6Invocation = { cmd: string; args: string[]; env: NodeJS.ProcessEnv };
 
-/** The k6 command: no shell, and no environment value ever in `args` (only names, paths and fixed flags). */
+/**
+ * The k6 command for `script` (a file in tests/load): no shell, and no environment value ever in `args` (only
+ * names, paths and fixed flags). `SUMMARY_FILE` (the launch test's JSON summary) is written through a writable
+ * mount of its folder, as the calling user (`ids`), so the file isn't root's.
+ */
 export function k6Invocation(
   hasK6: boolean,
   env: Readonly<NodeJS.ProcessEnv>,
   script: string,
+  ids?: { uid: number; gid: number },
 ): K6Invocation {
   if (hasK6) {
     const local: NodeJS.ProcessEnv = { ...env };
-    for (const name of Object.keys(FILE_ENV) as (keyof typeof FILE_ENV)[])
+    for (const name of [...Object.keys(FILE_ENV), "SUMMARY_FILE"])
       if (env[name]) local[name] = path.resolve(env[name]);
     return { cmd: "k6", args: ["run", script], env: local };
   }
@@ -51,6 +63,7 @@ export function k6Invocation(
     ),
   };
   const args = ["run", "--rm", "-i", "--add-host=host.docker.internal:host-gateway"];
+  if (ids) args.push("--user", `${String(ids.uid)}:${String(ids.gid)}`);
   for (const name of PASS_ENV) if (child[name]) args.push("-e", name);
   for (const [name, inside] of Object.entries(FILE_ENV)) {
     const file = env[name];
@@ -58,7 +71,18 @@ export function k6Invocation(
     args.push("-v", `${path.resolve(file)}:${inside}:ro`, "-e", name);
     child[name] = inside;
   }
-  args.push("-v", `${path.dirname(script)}:/scripts:ro`, K6_IMAGE, "run", "/scripts/smoke.js");
+  if (env.SUMMARY_FILE) {
+    const summary = path.resolve(env.SUMMARY_FILE);
+    args.push("-v", `${path.dirname(summary)}:/out`, "-e", "SUMMARY_FILE");
+    child.SUMMARY_FILE = `/out/${path.basename(summary)}`;
+  }
+  args.push(
+    "-v",
+    `${path.dirname(script)}:/scripts:ro`,
+    K6_IMAGE,
+    "run",
+    `/scripts/${path.basename(script)}`,
+  );
   return { cmd: "docker", args, env: child };
 }
 
@@ -66,7 +90,13 @@ function main(): number {
   const script = path.resolve("tests/load/smoke.js");
   // No shell: k6 is a real executable on every OS. A Windows .cmd shim fails to spawn and falls back to Docker.
   const hasK6 = spawnSync("k6", ["version"], { stdio: "ignore" }).status === 0;
-  const run = k6Invocation(hasK6, process.env, script);
+  // As the calling user: the token file is 0600 (F1), which k6's own image user can't read.
+  const run = k6Invocation(
+    hasK6,
+    process.env,
+    script,
+    process.getuid && process.getgid ? { uid: process.getuid(), gid: process.getgid() } : undefined,
+  );
   if (!hasK6) console.warn(`[load] k6 not installed; using ${K6_IMAGE}`);
   const result = spawnSync(run.cmd, run.args, { stdio: "inherit", env: run.env, shell: false });
   return result.status ?? 1;

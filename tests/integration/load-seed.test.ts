@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
+import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
 import { privilegedKind } from "@/server/auth/privileged";
 import { sessionFromHeaders } from "@/server/auth/session";
@@ -21,6 +22,7 @@ import {
   removeLoadSeed,
   runLoadSeed,
 } from "@/server/db/load-seed";
+import { feedback, pointRequests } from "@/server/db/schema";
 import { approvedVisit } from "@/server/testing/visits";
 import { writeSecretFile } from "../../scripts/lib/load-seed-cli";
 import { loadSeedMain } from "../../scripts/lib/load-seed-main";
@@ -150,9 +152,61 @@ describe("[P2-16] load seed: after a load test", () => {
     // The kept rows belong to memberships that no longer exist: new ones get new ids, so nothing carries over.
     expect(await seed()).toEqual(first);
   });
+
+  it("[P2-16] what a launch run leaves (open and decided requests, private feedback) doesn't block remove", async () => {
+    // tests/load/launch.js sends "Request points" and "Send privately" from load customers; `remove` runs after
+    // every run (step N's trap), so neither may stop it.
+    const first = await seed();
+    const members = await rows<{ id: string; user_id: string; shop_id: string }>(sql`
+      SELECT id, user_id, shop_id FROM memberships
+       WHERE user_id IN (${loadId("customer", 0)}, ${loadId("customer", 1)}) ORDER BY user_id`);
+    const [a, b] = members;
+    if (!a || !b) throw new Error("no load memberships");
+    await db()
+      .insert(pointRequests)
+      .values([
+        { membershipId: a.id, userId: a.user_id, shopId: a.shop_id, idempotencyKey: newId() },
+        {
+          membershipId: b.id,
+          userId: b.user_id,
+          shopId: b.shop_id,
+          idempotencyKey: newId(),
+          status: "rejected",
+          rejectReason: "no_purchase",
+          decidedAt: new Date(),
+        },
+      ]);
+    await db()
+      .insert(feedback)
+      .values(
+        [a, b].map((m, i) => ({
+          shopId: m.shop_id,
+          membershipId: m.id,
+          stars: i === 0 ? 1 : 5,
+          note: "Load test.",
+          idempotencyKey: newId(),
+        })),
+      );
+    const { left } = await remove();
+    expect(Object.values(left).every((n) => n === 0)).toBe(true);
+    const leftovers = await rows<{ requests: string; feedback: string }>(sql`
+      SELECT (SELECT count(*) FROM point_requests WHERE shop_id::text LIKE ${`${LOAD_ID_PREFIX}%`}) AS requests,
+             (SELECT count(*) FROM feedback WHERE shop_id::text LIKE ${`${LOAD_ID_PREFIX}%`}) AS feedback`);
+    expect(leftovers[0]).toEqual({ requests: "0", feedback: "0" });
+    expect(await seed()).toEqual(first);
+  });
 });
 
 describe("[P2-16] load seed: sessions", () => {
+  it("[P2-16] customers come scan shop first (the launch test's probes, scans and approvals need its members), then by id", async () => {
+    await seed();
+    // SIZES has 20 shops: customer g is in shop g % 20, so the scan shop (0) has customers 0, 20 and 40.
+    const tokens = await mintLoadSessions(5, new Date(), { shops: SIZES.shops });
+    expect(tokens.customers.map((c) => c.userId)).toEqual(
+      [0, 20, 40, 1, 2].map((g) => loadId("customer", g)),
+    );
+  });
+
   it("[P2-16] a staff cookie is an MFA staff session; a customer cookie is a customer session, ≤ 4 h", async () => {
     await seed();
     const tokens = await mintLoadSessions(3);

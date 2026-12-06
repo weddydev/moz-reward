@@ -8,6 +8,7 @@ import {
   LOAD_EMAIL_DOMAIN,
   LOAD_ID_PREFIX,
   LOAD_SCAN_SHOP_INDEX,
+  LOAD_SIZES,
   loadId,
 } from "@/server/db/load-seed";
 import { recordAudit } from "@/server/services/audit";
@@ -91,9 +92,15 @@ async function signedCookie(token: string, secret: string): Promise<string> {
 
 type AuthContext = Awaited<ReturnType<typeof getAuth>["$context"]>;
 
-/** The first `customers` load customers (by id), through Better Auth's own `createSession` (our hooks run). */
+/**
+ * `customers` load customers, the scan shop's members first, then by id, through Better Auth's own
+ * `createSession` (our hooks run). The launch test's probes, scans and approvals all need scan-shop members, and
+ * each member may ask for points only 5 times a day (DAILY_REQUEST_CAP), so they come first. Membership is read
+ * from the seed's fixed id pattern (customer g is in shop g % shops): moz_auth has no access to memberships.
+ */
 async function mintCustomers(
   customers: number,
+  shops: number,
   expiresAt: Date,
   ctx: AuthContext,
 ): Promise<LoadTokens["customers"]> {
@@ -102,7 +109,8 @@ async function mintCustomers(
       SELECT id FROM users
        WHERE id::text LIKE ${`${LOAD_ID_PREFIX}0001-%`} AND email LIKE ${emailLike}
          AND blocked_at IS NULL AND erased_at IS NULL
-       ORDER BY id LIMIT ${customers}`)),
+       ORDER BY ((('x' || right(id::text, 12))::bit(48)::bigint) % ${shops}) = ${LOAD_SCAN_SHOP_INDEX} DESC, id
+       LIMIT ${customers}`)),
   ];
   if (picked.length < customers) {
     throw new Error(
@@ -121,7 +129,11 @@ async function mintCustomers(
  * Re-mints every load session: deletes the old ones, then the scan shop's whole team and the first `customers`
  * load customers. Run after every seed write (a team-row change revokes sessions by trigger).
  */
-export async function mintLoadSessions(customers: number, now = new Date()): Promise<LoadTokens> {
+export async function mintLoadSessions(
+  customers: number,
+  now = new Date(),
+  opts: { shops?: number } = {},
+): Promise<LoadTokens> {
   if (!Number.isSafeInteger(customers) || customers < 1 || customers > MAX_CUSTOMERS) {
     throw new Error(`load sessions: customers must be 1 to ${String(MAX_CUSTOMERS)}`);
   }
@@ -177,7 +189,7 @@ export async function mintLoadSessions(customers: number, now = new Date()): Pro
   // A failure from here on leaves no half-minted run: every load session goes, the staff ones included.
   let customerTokens: LoadTokens["customers"];
   try {
-    customerTokens = await mintCustomers(customers, expiresAt, ctx);
+    customerTokens = await mintCustomers(customers, opts.shops ?? LOAD_SIZES.shops, expiresAt, ctx);
   } catch (err) {
     await deleteLoadSessions();
     throw err;

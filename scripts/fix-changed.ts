@@ -54,7 +54,15 @@ function main(): void {
     return;
   }
   let status = 0;
-  if (lint.length) status ||= run("pnpm", ["exec", "eslint", "--fix", "--max-warnings=0", ...lint]);
+  if (lint.length)
+    status ||= run("pnpm", [
+      "exec",
+      "eslint",
+      "--fix",
+      "--max-warnings=0",
+      "--no-warn-ignored",
+      ...lint,
+    ]);
   if (format.length)
     status ||= run("pnpm", ["exec", "prettier", "--write", "--log-level", "warn", ...format]);
   console.warn(
