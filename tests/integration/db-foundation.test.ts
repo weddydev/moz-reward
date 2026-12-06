@@ -166,6 +166,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     announcements: "IS", // P3-08: team + view-as read; the owner inserts; cancel by column grant (guard)
     shop_notices: "ISD", // P3-08: the cap ledger; the owner (or an offer manager) takes a slot; deletes a cancelled announcement's or a scheduled offer notice's (RLS)
     offer_notices: "ISD", // P3-08 step B: an offer manager writes one at publish; deletes a scheduled one (moved start, ended early)
+    happy_hour_notices: "S", // P3-09: the team reads its shop's start notices (RLS); only the worker writes
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {

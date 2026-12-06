@@ -253,6 +253,24 @@ describe("[P3-09] start notice: sending", () => {
     expect(await inboxOf(n?.id ?? "")).toHaveLength(0);
   });
 
+  it("a shop restricted after the notice was taken: the send stops (sent, nobody told)", async () => {
+    const shopId = await shopWith();
+    await member(shopId);
+    await planHappyHourNotices(SYSTEM, NOW);
+    await db()
+      .update(shops)
+      .set({ status: "restricted" })
+      .where(eq(shops.id, shopId as ShopId));
+    const [n] = await noticesOf(shopId);
+    expect(await sendHappyHourNotice(SYSTEM, n?.id ?? "", NOW)).toEqual({
+      status: "sent",
+      recipients: 0,
+    });
+    // No page was walked: the cursor never moved.
+    expect(await noticesOf(shopId)).toMatchObject([{ status: "sent", sendCursor: null }]);
+    expect(await inboxOf(n?.id ?? "")).toHaveLength(0);
+  });
+
   it("a skipped or unknown notice sends nothing", async () => {
     const shopId = await shopWith();
     await db()

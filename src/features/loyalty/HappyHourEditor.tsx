@@ -202,7 +202,7 @@ export function HappyHourEditor({
                       <IconButton
                         label={`Remove the ${WEEKDAY_NAMES[w.day]} window`}
                         icon={Trash2}
-                        className="self-center"
+                        className="justify-self-end sm:self-center sm:justify-self-auto"
                         onClick={() => {
                           setServerErrors({});
                           setDraft((d) => ({ ...d, windows: d.windows.filter((_, j) => j !== i) }));

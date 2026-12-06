@@ -16,7 +16,7 @@ import type { ShopReadScope, ShopScope, SystemScope } from "@/server/authz/scope
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
-import { notifyMarketing } from "@/server/notifications/marketing";
+import { marketingAllowed, notifyMarketing } from "@/server/notifications/marketing";
 import { notify } from "@/server/notifications/notify";
 import {
   type AnnouncementRow,
@@ -175,11 +175,13 @@ export async function cancelAnnouncement(
   scope: ShopScope,
   input: { announcementId: string; ip: string },
   tx: Transaction,
+  now: Date = new Date(),
 ): Promise<{ status: "cancelled" }> {
   ownerOnly(scope);
   const row = await lockShopAnnouncement(scope, tx, input.announcementId);
   if (!row) throw new AppError("NOT_FOUND", M.notFound);
-  if (row.status === "sent" || row.status === "sending")
+  // Its send time has come (the sweep may not have picked it up yet): it is going out (P3-C close L13).
+  if (row.status === "sent" || row.status === "sending" || row.sendAt <= now)
     throw new AppError("CONFLICT", M.alreadySent);
   if (row.status !== "scheduled") throw new AppError("CONFLICT", M.notScheduled);
   if (!(await cancelAnnouncementRow(scope, tx, row.id)))
@@ -256,6 +258,12 @@ export async function sendAnnouncement(
     if (a.status === "scheduled" && !(await announceAllowed(scope, tx, a.shopId, now))) {
       await notSent(scope, tx, a);
       return { done: true, status: "not_sent" as const };
+    }
+    // The shop's plan stopped marketing mid-send (restricted, closed): nobody else is told, so it ends here rather
+    // than walking every page writing nothing (P3-C close L10).
+    if (a.status === "sending" && !(await marketingAllowed(scope, tx, a.shopId, now))) {
+      await updateAnnouncementSend(scope, tx, a.id, { status: "sent", sentAt: now });
+      return { done: true, status: "sent" as const };
     }
     const link = a.offerId ? await readLinkedOffer(scope, tx, a.offerId, a.shopId, now) : null;
     const adultsOnly = a.adultsOnly || (link?.adultsOnly ?? false);

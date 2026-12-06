@@ -7,7 +7,7 @@ import { londonWall } from "@/lib/time";
 import type { SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { log } from "@/server/log";
-import { notifyMarketing } from "@/server/notifications/marketing";
+import { marketingAllowed, notifyMarketing } from "@/server/notifications/marketing";
 import { reportUnexpected } from "@/server/observability/sentry";
 import { transaction } from "@/server/repos/_base";
 import {
@@ -139,8 +139,12 @@ export async function sendHappyHourNotice(
     const n = await lockHappyHourNoticeForSend(scope, tx, id);
     if (!n) return { done: true, status: "missing" as const };
     if (n.status !== "sending") return { done: true, status: n.status };
-    if (n.endsAt.getTime() <= now.getTime()) {
-      // The happy hour is over: the members not reached yet aren't told about it.
+    // The happy hour is over, or the shop's plan stopped marketing mid-send: the members not reached yet aren't
+    // told about it.
+    if (
+      n.endsAt.getTime() <= now.getTime() ||
+      !(await marketingAllowed(scope, tx, n.shopId, now))
+    ) {
       await updateHappyHourNoticeSend(scope, tx, n.id, { status: "sent", sentAt: now });
       return { done: true, status: "sent" as const };
     }

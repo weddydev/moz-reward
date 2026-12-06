@@ -5,12 +5,12 @@ import type { ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { notifyMarketing } from "@/server/notifications/marketing";
-import { transaction } from "@/server/repos/_base";
 import {
   deleteScheduledOfferNotice,
   dueOfferNoticeIds,
   insertOfferNotice,
   lockOfferNoticeForSend,
+  offerNoticeShopId,
   offerNoticeRecipientsPage,
   readNoticeOffer,
   releaseOfferNoticeSlot,
@@ -172,11 +172,8 @@ export async function sendShopOfferNotice(
   input: { offerId: string; shopId: string },
   now: Date = new Date(),
 ): Promise<OfferNoticeSendResult> {
-  const owned = await transaction(scope, async (tx) => {
-    const n = await lockOfferNoticeForSend(scope, tx, input.offerId);
-    return n?.shopId === input.shopId;
-  });
-  if (!owned) return { status: "missing", recipients: 0 };
+  if ((await offerNoticeShopId(scope, input.offerId)) !== input.shopId)
+    return { status: "missing", recipients: 0 };
   return sendOfferNotice(scope, input.offerId, now);
 }
 

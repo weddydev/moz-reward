@@ -22,18 +22,21 @@ const window = z
   })
   .strict();
 
+/** The windows, pause and notice switches (also the E2E test API's `shop.happyHours`). */
+export const happyHoursInput = z
+  .object({
+    paused: z.boolean(),
+    notify: z.boolean(),
+    windows: z
+      .array(window)
+      .max(HAPPY_HOUR_LIMITS.total, `At most ${String(HAPPY_HOUR_LIMITS.total)} windows.`),
+  })
+  .strict();
+
 export const saveHappyHoursInput = z
   .object({
     shopId: z.uuid(),
     baseVersion: z.number().int().min(1).max(1_000_000),
-    happyHours: z
-      .object({
-        paused: z.boolean(),
-        notify: z.boolean(),
-        windows: z
-          .array(window)
-          .max(HAPPY_HOUR_LIMITS.total, `At most ${String(HAPPY_HOUR_LIMITS.total)} windows.`),
-      })
-      .strict(),
+    happyHours: happyHoursInput,
   })
   .strict();

@@ -275,18 +275,15 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P2-C close] Confirmed flake (main CI 47544745776 webkit shard 2/4, passed 5/5 alone): "[P1-12] J2: a request reaches the team live; staff approve it with items; the member sees the receipt live" (`requests.spec.ts:167`, member's `request-pending` still there at 5 s). **Fixed in the spec 5 Dec (KI-325):** stream open → hint arrived → card gone, each step named, on the approval's 15 s budget.
 - [P2-16] LOW (found on KI-325, 5 Dec): the realtime hub sends `ready` before Redis confirms the channel's `SUBSCRIBE` (`hub.ts` `open()`, fire-and-forget), so a hint published in that gap is lost; a first open has no refetch to cover it. Send `ready` once the subscribe resolves (or refetch once after it). Test: a hint published right after `ready` reaches the stream.
 - [P3-14] P3-C close L4: `lib/notification-inbox.ts:4` imports the cursor codec from `features/requests/tabs` (ENGINEERING §3): move the codec to `src/lib`.
-- [P3-09] P3-C close L5: `services/offer-notices.ts` `sendShopOfferNotice` opens a transaction with `FOR UPDATE` only to read the notice's `shopId` (a plain read is enough).
 - [P3-14] P3-C close L6: `integrations/push/index.ts:73,91` casts `as unknown as RequestOptions`; the VAPID JWT and TLS are built per send (cache per push origin).
 - [P3-14] P3-C close L7: `repos/notifications.ts:217` `countOwnUnreadByType` is an uncapped group-by on every page render (partial index `WHERE read_at IS NULL`, or cap at 100).
 - [P3-14] P3-C close L8: `announcements.test.ts` C-141 asserts `fakePushSink` empty but no push job runs there (vacuous: run the dispatcher or drop the assert).
 - [P3-14] P3-C close L9: `announcements.test.ts` "opting out or muting" title tests muting only (add the opt-out case or retitle).
-- [P3-09] P3-C close L10: `services/announcements.ts` a `sending` row of a shop that closes mid-send walks every remaining page writing nothing (mark it `sent` early).
 - [P3-14] P3-C close L11: `ops/sweeps.ts:102`, `jobs/scheduler.ts:72`: the P3-08 entries split the P3-06 `offer-reminders` doc comments.
 - [P3-14] P3-C close L12: `repos/push-subscriptions.ts:38,54-60` the `moved` field is dead.
-- [P3-09] P3-C close L13 (= security L6): `cancelAnnouncement` still allows a cancel once `sendAt <= now` before the sweep picks it up (refuse with CONFLICT `alreadySent`).
 - [P3-14] P3-C close security L3: `features/announcements/input.ts:12-17` no raw `.max()` before the code-point refine; bidi/control characters are stored and shown in the inbox (strip or refuse).
 - [P3-14] P3-C close security L4: `jobs/push-dispatch.ts:128` `announcementContentById` doesn't check `a.shop_id` against the push row's shop.
-- [P3-09] P3-C close security L5: staff with `can_manage_offers` spend the owner's 2 weekly notices through offer notify; the quota line doesn't say who used a slot.
+- [P3-14] P3-C close security L5 (from P3-09, 6 Dec: P3-09's start notice doesn't change who can use a slot; a product call on staff offer notify, not a code fix): staff with `can_manage_offers` spend the owner's 2 weekly notices through offer notify; the quota line doesn't say who used a slot.
 - [P3-14] P3-C close D6: inbox rows repeat the shop name (title/body and the shop line); row titles are Manrope where m13/d13 use Fraunces.
 - [P3-14] P3-C close D7: `lib/announcements.ts:109-112` `formatDayTime` drops the year (history is ambiguous across years).
 - [P3-14] P3-C close D8: radius tokens: `InboxView.tsx` `rounded-[18px]`, `AnnouncementComposer.tsx:195,200` and dashboard `announcements/page.tsx:57,123` `rounded-2xl/xl`.
