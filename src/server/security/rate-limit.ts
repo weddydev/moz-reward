@@ -159,10 +159,11 @@ export const limit: Limiter = (opts) => {
 export const limiterKey = (key: string): string => `${env().REDIS_KEY_PREFIX}rl:${key}`;
 
 export async function closeLimiter(): Promise<void> {
-  await Promise.all([state.redis?.quit(), state.ratelimit?.quit()]);
+  const conns = [state.redis, state.ratelimit];
   delete state.redis;
   delete state.ratelimit;
   delete state.limiter;
+  await Promise.allSettled(conns.flatMap((c) => (c ? [c.quit()] : [])));
 }
 
 /** Per-IP key. Get the IP from `clientIp()` (never straight from X-Forwarded-For); IPv6 keys on its /64. */
