@@ -10,12 +10,13 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-06 IST, talha.syed (P3-C close: landed, staging smoke passed; waiting on the human)
-- **Now:** **P3-C close** claimed. Fix batch on main (`864eb252`, main CI 47648499856 green on `d8aacd27`, Deploy 47652449156 green → staging `4f169229`). Staging smoke passed in a freeze (details SESSION_LOG). `docker:tidy --apply` done.
-- **Next:** (1) the human: H-69 Sentry for `4f169229`, H-67 real-device push (+ QN iOS guide on the iPhone), H-66 VAPID note. (2) When H-69 says clean: tick P3-C in PHASES, `pnpm parallel done "P3-C close"` (releases the molten.css lock). H-67/QN: if not done by then, a CARRIED row to P3-14 (phase hardening) instead of blocking. (3) Then P3-09 (claim, `wip/P3-09`), P3-11, P3-12.
-- **Half-done:** nothing in code; the close waits only on H-69 (and H-67 or its carry).
-- **Not yet tested:** real-device push H-67, staging review help H-65, QN iOS guide: NOT VERIFIED (need a signed-in browser behind staging basic auth).
-- **Watch:** delete `wip/P3-C-fix` / `wip/P3-C-close` (both merged; remote deletes are refused for Claude → add to H-68). Local push E2E needs a VAPID pair in the shell (KI-218).
+- **Last updated:** 2026-12-06 IST, talha.syed (P3-C closed)
+- **Now:** **P3-C closed 6 Dec.** Fix batch `864eb252` on main (CI 47648499856 green on `d8aacd27`), staging `4f169229` smoke passed, H-69 Sentry clean (human, 6 Dec). H-67 real-device push carried to P3-14 as C-208 (human). Claim and the molten.css lock released with `pnpm parallel done "P3-C close"`.
+- **Next:** P3-09 Happy hour gold: `pnpm parallel next` → claim, `git switch -c wip/P3-09 origin/main`, read its brief section in `docs/phases/P3.md`. Then P3-11, P3-12.
+- **Half-done:** nothing.
+- **Not yet tested:** real-device push + QN iOS guide (H-67 → C-208, P3-14), staging review help (H-65): NOT VERIFIED (need a signed-in browser behind staging basic auth).
+- **Human:** H-66 VAPID note (before the P3 close), H-65, H-67, H-68 (also delete `wip/P3-C-fix`, `wip/P3-C-close`).
+- **Watch:** local push E2E needs a VAPID pair in the shell (KI-218).
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-06 (11:35 UTC), Syedbadeshah76 (checkpoint)
@@ -30,7 +31,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Status
 - **Phase:** **P2 in progress.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
-- **Current sub-phase:** **P2-B · Onboarding and billing closed 3 Dec** (lane A); **P2-C closed 6 Dec** (lane B). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
+- **Current sub-phase:** **P2-B · Onboarding and billing closed 3 Dec** (lane A); **P2-C closed 6 Dec** (lane B). **P3-C closed 6 Dec** (lane A). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
 - **Last updated:** 2026-12-03 20:45 IST, talha.syed (P2-B close fix batch landed)
@@ -47,7 +48,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **PD (Molten design):** PD-A closed 22 Nov; PD-B closed 23 Nov; **PD-C closed 25 Nov** (PD-11 closed fast, human; leftovers C-78, C-79, C-83 → P1-18, C-84, C-85 → P1-B close).
 
 ## Next (top 3)
-1. Lane A: P3-07 (P3-10 closed 5 Dec).
+1. Lane A: P3-09 (P3-C closed 6 Dec).
 2. Lane B: P2-16 (P2-C closed 6 Dec).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 

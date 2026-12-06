@@ -1975,3 +1975,7 @@ Left off: step D UI (plan §4).
 - Next: main CI, staging steps in a freeze, tick P3-C.
 - Main CI 47648499856 green on `d8aacd27`; Deploy 47652449156 green → staging `4f169229`. Staging smoke (frozen, from the VPS): health live/ready/worker 200; `/notifications`, `/notifications/settings` 307 → `/sign-in`, `/dashboard/announcements` 307 → `/staff/sign-in`, `/api/test/inbox` 404; 106 migrations, 0104 floor triggers + 0105 `adults_only` present; 0 log lines level ≥ 50 in 15 min (web-1, web-2, worker). Left: H-69 Sentry, H-67 + QN.
 
+## 2026-12-06 (IST) — lane A — P3-C closed
+Done: H-69 Sentry for staging `4f169229`: no new errors (human at `/resume`); PHASES P3-C ticked; H-69 → HUMAN_TASKS_DONE.
+Carried: H-67 real-device push + QN iOS guide → C-208 (P3-14), human's choice; H-66 needed-by moved to the P3 close.
+Left off: P3-09 (claim next session). Human: H-65, H-66, H-67, H-68.

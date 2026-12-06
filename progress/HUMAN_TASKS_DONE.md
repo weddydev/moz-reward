@@ -63,10 +63,12 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-64 | Which Claude model writes the drafts | dropped 5 Dec 2026 (no model) | — |
 | H-81 | Sentry checked for the P2-C close release (staging `604dd7c6`): no new errors | 6 Dec 2026 | — |
 | H-82 | C-302 / KI-324 limiter approach: decided (a) | 6 Dec 2026 | — (lane B builds it in P2-16 step F2) |
+| H-69 | Sentry checked for the P3-C close release (staging `4f169229`): no new errors | 6 Dec 2026 | — |
 
 ## Log
 
 | ID | Task | Done by | Date |
+| H-69 | The human checked Sentry (environment `staging`, release `4f169229`, deployed 6 Dec ~13:05 UTC) after the P3-C close staging smoke had passed and told Claude at `/resume` on 6 Dec: "No new errors". The last open item of the P3-C close; PHASES ticked the same commit. H-67 (real-device push) was carried to P3-14 as C-208 on the human's word. | talha.syed (human) | 6 Dec 2026 |
 | H-82 | Decided by the human on 6 Dec (~11:00 IST, in lane A's session): "H-82: a" — option (a), the recommended one and the security reviewer's view: the limiter's 750 ms deadline uses its own timer and a Redis reply that has already arrived wins; 750 ms and fail-closed stay. Lane B's part (P2-16 step F2): test first, build, lift the KI-324 quarantine (C-302). | talha.syed (human) | 6 Dec 2026 |
 | H-81 | The human checked Sentry (Issues, environment `staging`, the P2-C close release, last 24 h) for staging release `604dd7c6` after the smoke had passed, and told Claude "Sentry clean" (6 Dec, ~00:55 IST): no new errors. The last open item of the P2-C close; PHASES ticked the same commit. | Badshah (human) | 6 Dec 2026 |
 | H-62 | Answered by the human at `/resume` on 5 Dec, differently from the question asked: the customer gives the rating and words in our app, and "Post on Google" should carry the same values to Google, leaving one button there. Claude checked: Google's review link accepts only the place id; no supported way exists to pre-set stars or text (DECISIONS 2026-12-05 "H-62"). Built as close as Google allows: words copied, the sheet names the stars to tap (C-207). Shop replies to Google reviews from the dashboard were not asked for: not built. | talha.syed (human) | 5 Dec 2026 |
@@ -333,3 +335,5 @@ Your part only (Claude does the rest):
 3. API keys → create two keys, "moz-staging" and "moz-production"; save both in the password manager.
 4. Tell Claude "H-63 done". **Claude's part:** sets them as GitHub secrets `AI_API_KEY_STAGING` / `AI_API_KEY_PRODUCTION` from a local file you create (never shown), deploys staging, runs the live smoke, and turns the feature on in staging from the admin card. Production stays off until launch (P5).
 
+### H-69 (as written)
+| H-69 | 🟠 | **Sentry: no new errors for the P3-C close release** (as H-81/H-86): open Sentry, filter environment `staging`, release `4f169229` (deployed 6 Dec ~13:05 UTC), and tell Claude "no new errors" or what you see. | Before P3-C is ticked | Sub-phase close evidence (TESTING §4: no new Sentry errors in the release); Claude has no Sentry login | 3 min |
