@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, CheckCheck, Gift, Settings, Store, Tag } from "lucide-react";
+import { Bell, Gift, Settings, Store, Tag } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
@@ -145,7 +145,7 @@ export function InboxView({
               onClick={() => void markAll()}
               data-testid="inbox-mark-all"
             >
-              <Icon icon={CheckCheck} size={18} /> Mark all read
+              Mark all read
             </Button>
           ) : null}
           <TransitionLink

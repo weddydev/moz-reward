@@ -37,10 +37,10 @@ commit (not fixed, unless the line is already being changed).
 | ID | Finding | Fix asked | Status |
 |---|---|---|---|
 | D1 | `InboxView.tsx:238-243`: on phones a row always navigates to `item.path`; an unlinked announcement goes to `/shops/:id`, the fallback back to `/notifications`; the 300-char body is clamped to 2 lines → a long message is never readable on mobile. | On mobile open `inboxHref({filter,id})` (detail renders `order-first` with its Open button), at least when `path` is the inbox or a shop page. | OPEN |
-| D2 | `InboxView.tsx:141-149`: "Mark all read" ghost button with a leading icon; `.m-btn-ghost` expects a trailing arrow (underline stops 22px short, icon slides into the label). | Drop the icon or put it after the label. | OPEN |
+| D2 | `InboxView.tsx:141-149`: "Mark all read" ghost button with a leading icon; `.m-btn-ghost` expects a trailing arrow (underline stops 22px short, icon slides into the label). | Drop the icon or put it after the label. | DONE (icon dropped) |
 | D3 | `notifications/settings/page.tsx:27`: desktop is the mobile single `max-w-2xl` column. | `lg`: two columns ("On this device" + "In the app" / "Kinds of offers" + "Your shops") in `max-w-5xl`. | OPEN |
 | D4 | `InboxView.tsx:242, 299-341`: opening a row in the desktop panel leaves focus on the list, nothing announced. | Detail `<h2>` `tabIndex={-1}`, focus on `selected.id` change after a click (not first load). | OPEN |
-| D5 | `dashboard/announcements/page.tsx:63`: at 1440 the composer gets the narrow column (2fr vs 3fr). | `lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]` (or phone preview beside the form, d17). | OPEN |
+| D5 | `dashboard/announcements/page.tsx:63`: at 1440 the composer gets the narrow column (2fr vs 3fr). | `lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]` (or phone preview beside the form, d17). | DONE (3fr/2fr) |
 
 ## LOW → FOLLOWUPS (in the close's progress commit)
 
