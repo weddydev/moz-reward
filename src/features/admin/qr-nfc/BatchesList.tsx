@@ -12,32 +12,63 @@ import { toast } from "@/components/ui/Toast";
 import { networkErrorMessage } from "@/features/auth/network";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { useHydrated } from "@/lib/use-hydrated";
-import { markTagBatchAction } from "./actions";
-import { batchShopsLine, type BatchView, pluralTags } from "./view";
-
-/** How often the page asks again while a batch is being generated, and how many times before it stops asking. */
-export const BATCH_POLL_MS = 3_000;
-export const BATCH_MAX_POLLS = 20;
+import { markTagBatchAction, regenerateTagBatchAction, tagBatchStatusAction } from "./actions";
+import {
+  anyFinished,
+  BATCH_POLL_MS,
+  batchShopsLine,
+  type BatchView,
+  pluralTags,
+  pollIds,
+  shouldPoll,
+} from "./view";
 
 /**
  * The latest batches, newest first (P2-14): who made each and when, its shops and tags, where its tags are now,
  * the sheet (once generated), and "Mark shipped" / "Mark active" for the whole batch or one of its shops. While a
- * batch is generating the page refreshes itself every 3 s (at most 20 times).
+ * batch is generating, the page asks the light status read every 3 s (P2-16: never the audited page) and refreshes
+ * once when one is ready; it stops when nothing is generating or after 10 minutes (view.ts). A batch still
+ * generating 10 minutes on offers "Regenerate" (P2-16).
  */
 export function BatchesList({ batches }: { batches: BatchView[] }): React.JSX.Element {
   const router = useRouter();
-  const generating = batches.some((b) => !b.ready);
-  const [polls, setPolls] = useState(0);
+  // A string key, so a refresh with the same generating batches doesn't restart the poll's 10 minutes; a new batch,
+  // a finished one or a regenerated one changes it and restarts the poll.
+  const pollKey = pollIds(batches).join(",");
   useEffect(() => {
-    if (!generating || polls >= BATCH_MAX_POLLS) return;
-    const t = setTimeout(() => {
-      setPolls((n) => n + 1);
-      router.refresh();
-    }, BATCH_POLL_MS);
-    return () => {
-      clearTimeout(t);
+    const ids = pollKey ? pollKey.split(",") : [];
+    if (ids.length === 0) return;
+    const started = Date.now();
+    // Read through a function: the cleanup stops the poll between ticks, which TypeScript's narrowing of a flag
+    // read inline can't see.
+    const run = new AbortController();
+    const stopped = (): boolean => run.signal.aborted;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async (): Promise<void> => {
+      if (stopped()) return;
+      if (!shouldPoll(ids, Date.now() - started)) {
+        // Time's up: one refresh, so a batch stuck since shows "Regenerate".
+        router.refresh();
+        return;
+      }
+      try {
+        const res = await tagBatchStatusAction({ ids });
+        if (stopped()) return;
+        if (res.ok && anyFinished(ids, res.data)) {
+          router.refresh();
+          return;
+        }
+      } catch {
+        // Offline for a moment: ask again on the next tick.
+      }
+      if (!stopped()) timer = setTimeout(() => void tick(), BATCH_POLL_MS);
     };
-  }, [generating, polls, router]);
+    timer = setTimeout(() => void tick(), BATCH_POLL_MS);
+    return () => {
+      run.abort();
+      clearTimeout(timer);
+    };
+  }, [pollKey, router]);
 
   return (
     <SettingsCard title="Batches" description="The latest 50, newest first." testId="tag-batches">
@@ -61,7 +92,7 @@ function BatchRow({ batch }: { batch: BatchView }): React.JSX.Element {
   const router = useRouter();
   const hydrated = useHydrated();
   const [shop, setShop] = useState("");
-  const [busy, setBusy] = useState<"shipped" | "active" | null>(null);
+  const [busy, setBusy] = useState<"shipped" | "active" | "regenerate" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function mark(to: "shipped" | "active"): Promise<void> {
@@ -79,6 +110,24 @@ function BatchRow({ batch }: { batch: BatchView }): React.JSX.Element {
           : `${pluralTags(res.data.moved)} marked ${to}.`,
         "success",
       );
+      router.refresh();
+    } catch {
+      setError(networkErrorMessage());
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function regenerate(): Promise<void> {
+    setBusy("regenerate");
+    setError(null);
+    try {
+      const res = await regenerateTagBatchAction({ batchId: batch.id });
+      if (!res.ok) {
+        setError(res.error.message);
+        return;
+      }
+      toast("Regenerating under your name. The sheet will be ready in a minute.", "success");
       router.refresh();
     } catch {
       setError(networkErrorMessage());
@@ -161,6 +210,26 @@ function BatchRow({ batch }: { batch: BatchView }): React.JSX.Element {
               Mark active
             </Button>
           ) : null}
+        </fieldset>
+      ) : batch.canRegenerate ? (
+        <fieldset
+          disabled={!hydrated || busy !== null}
+          data-hydrating={hydrated ? undefined : ""}
+          className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center"
+        >
+          <p className="text-small text-ink-2">
+            Still generating after 10 minutes. Regenerate it to make the tags and sheet under your
+            name.
+          </p>
+          <Button
+            size={46}
+            variant="orbit"
+            loading={busy === "regenerate"}
+            data-testid="batch-regenerate"
+            onClick={() => void regenerate()}
+          >
+            Regenerate
+          </Button>
         </fieldset>
       ) : null}
       {error ? (

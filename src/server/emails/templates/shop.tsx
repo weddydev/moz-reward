@@ -52,7 +52,7 @@ export const staffInvite = defineEmailTemplate({
 /** PRODUCT §15: the application from `/join` arrived (P2-08). */
 export const applicationReceived = defineEmailTemplate({
   kind: "transactional",
-  budget: "shop_account",
+  budget: "application_received",
   personal: ["firstName", "businessName"],
   props: z.object({ firstName: name, businessName: name, plan }).strict(),
   // SR-M2: an anonymous visitor triggers this mail, so the subject carries none of their text.

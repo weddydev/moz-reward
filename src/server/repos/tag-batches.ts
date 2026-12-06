@@ -174,12 +174,70 @@ export async function markBatchReady(
   return rows.length === 1;
 }
 
+/**
+ * "Regenerate" (P2-16, P2-C close code review L1): a batch still generating `olderThanMin` minutes after it was made
+ * or last regenerated gets the calling admin as its producer (`created_by`); the caller writes the new job and the
+ * audit row in the same transaction. False when the batch isn't stuck (ready, or touched too recently). The
+ * database guard (0106) allows this change only to the admin making it, only after 10 minutes.
+ * admin-scope: an audited admin write of the one batch the admin regenerates, not a read of other shops' rows.
+ */
+export async function takeOverStuckBatch(
+  scope: AdminScope,
+  tx: Transaction,
+  batchId: string,
+  olderThanMin: number,
+): Promise<boolean> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q
+        .update(nfcTagBatches)
+        .set({ createdBy: scope.userId })
+        .where(
+          and(
+            eq(nfcTagBatches.id, batchId),
+            eq(nfcTagBatches.status, "generating"),
+            sql`${nfcTagBatches.updatedAt} <= now() - make_interval(mins => ${olderThanMin})`,
+          ),
+        )
+        .returning({ id: nfcTagBatches.id }),
+    tx,
+  );
+  return rows.length === 1;
+}
+
+export type BatchStatus = { id: string; status: "generating" | "ready"; readyAt: Date | null };
+
+/**
+ * The page's status poll (P2-16, P2-C close code review L2): id, status and ready time of the given batches, nothing
+ * else (no shops, codes, names or counts). Unaudited by design (DECISIONS 6 Dec "P2-16 K: batch status read").
+ * admin-scope: operational metadata of at most 20 batches (no shop data), under the owner/support RLS policy.
+ */
+export async function readBatchStatuses(
+  scope: AdminScope,
+  batchIds: readonly string[],
+): Promise<BatchStatus[]> {
+  if (batchIds.length === 0) return [];
+  return withScope(scope, (q) =>
+    q
+      .select({
+        id: nfcTagBatches.id,
+        status: nfcTagBatches.status,
+        readyAt: nfcTagBatches.readyAt,
+      })
+      .from(nfcTagBatches)
+      .where(inArray(nfcTagBatches.id, [...batchIds])),
+  );
+}
+
 export type BatchSummary = {
   id: string;
   status: "generating" | "ready";
   shopCount: number;
   tagsPerShop: number;
   createdAt: Date;
+  /** When it was made or last regenerated (P2-16: a batch generating 10 minutes after this is stuck). */
+  updatedAt: Date;
   readyAt: Date | null;
   createdByName: string | null;
   /** Tag counts by status (the batch's own tags; replaced and in-service tags count where they are now). */
@@ -205,6 +263,7 @@ export async function listBatches(
           shopIds: nfcTagBatches.shopIds,
           tagsPerShop: nfcTagBatches.tagsPerShop,
           createdAt: nfcTagBatches.createdAt,
+          updatedAt: nfcTagBatches.updatedAt,
           readyAt: nfcTagBatches.readyAt,
           createdByName: users.name,
         })

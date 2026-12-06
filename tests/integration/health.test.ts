@@ -5,7 +5,7 @@ import { newId } from "@/lib/id";
 import { mintAdminScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { opsSnapshot } from "@/server/db/schema";
-import { healthTick, monitorKey } from "@/server/jobs/health-monitor";
+import { collectHealth, healthTick, monitorKey } from "@/server/jobs/health-monitor";
 import { createAlerter, deliverAlertEmail } from "@/server/ops/alerts";
 import { checkReady, liveResponse, readyResponse, workerResponse } from "@/server/ops/ready";
 import { readOpsSnapshot } from "@/server/repos/ops";
@@ -212,5 +212,15 @@ describe("[P0-15] C1b: the health monitor reads the origin firewall's heartbeats
     } finally {
       await db().execute(sql`DELETE FROM job_heartbeats WHERE name LIKE 'host:%'`);
     }
+  });
+});
+
+describe("[P2-16] the health monitor reads redis-queue's memory (health.redis_memory, FOLLOWUPS 40)", () => {
+  it("the snapshot carries used_memory and maxmemory from INFO memory (the limiter's own connection)", async () => {
+    const { redis } = await collectHealth();
+    expect(redis.ok).toBe(true);
+    expect(redis.usedMemoryBytes).toBeGreaterThan(0);
+    // The dev stack sets 256mb (infra/docker-compose.dev.yml); a CI service may run without a limit (0).
+    expect(redis.maxMemoryBytes).toEqual(expect.any(Number));
   });
 });

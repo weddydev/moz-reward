@@ -12,7 +12,11 @@ import type { Alert } from "./alerts";
 export type HealthSnapshot = {
   takenAt: string;
   db: { ok: boolean; ms: number; sizeBytes: number | null };
-  redis: { ok: boolean; ms: number };
+  /**
+   * redis-queue. `usedMemoryBytes` / `maxMemoryBytes`: INFO memory's `used_memory` and `maxmemory` (P2-16 K;
+   * 0 = no limit set); null when not read this tick.
+   */
+  redis: { ok: boolean; ms: number; usedMemoryBytes: number | null; maxMemoryBytes: number | null };
   /** redis-cache: fail-open by design (P0-18), shown but never an alert on its own. */
   cache: { ok: boolean; ms: number };
   /** `uptimeSec`: how long the monitoring worker has run (a fresh worker hasn't had its first heartbeat yet). */
@@ -84,7 +88,13 @@ const iso = z.string().nullable();
 export const healthSnapshotSchema: z.ZodType<HealthSnapshot> = z.object({
   takenAt: z.string(),
   db: z.object({ ok: z.boolean(), ms: n, sizeBytes: nn }),
-  redis: z.object({ ok: z.boolean(), ms: n }),
+  redis: z.object({
+    ok: z.boolean(),
+    ms: n,
+    // Added in P2-16: snapshots stored before then have no such fields.
+    usedMemoryBytes: nn.default(null),
+    maxMemoryBytes: nn.default(null),
+  }),
   cache: z.object({ ok: z.boolean(), ms: n }),
   scheduler: z.object({ lastRunAt: iso, uptimeSec: n }),
   queues: z.array(
@@ -139,6 +149,11 @@ export const THRESHOLDS = {
   schedulerStaleSec: 180,
   diskPct: 80,
   quotaPct: 70,
+  /**
+   * P2-16 K (FOLLOWUPS 40): redis-queue is `noeviction` (jobs and rate limits must never be evicted), so once full
+   * it refuses writes: jobs, limits that fail closed and the mail counters stop. Warn well before.
+   */
+  redisMemoryPct: 70,
   dumpMaxHours: 26,
   walMaxMin: 10,
   drillMaxDays: 35,
@@ -173,6 +188,28 @@ export const failedSinceSuccess = (failedAt: string | null, okAt: string | null)
 const pct = (used: number | null, cap: number): number | null =>
   used === null || cap <= 0 ? null : (used / cap) * 100;
 
+/**
+ * `used_memory` and `maxmemory` from a Redis `INFO memory` reply (P2-16 K); a field missing or not a whole
+ * number is null. `maxmemory` 0 means no limit is set.
+ */
+export function parseRedisMemory(info: string): {
+  usedMemoryBytes: number | null;
+  maxMemoryBytes: number | null;
+} {
+  const field = (re: RegExp): number | null => {
+    const m = re.exec(info);
+    return m?.[1] === undefined ? null : Number(m[1]);
+  };
+  return {
+    usedMemoryBytes: field(/^used_memory:(\d+)\s*$/m),
+    maxMemoryBytes: field(/^maxmemory:(\d+)\s*$/m),
+  };
+}
+
+/** redis-queue's memory use as a share of its `maxmemory`; null when unknown or no limit is set (0). */
+export const redisMemoryPct = (r: HealthSnapshot["redis"]): number | null =>
+  pct(r.usedMemoryBytes, r.maxMemoryBytes ?? 0);
+
 export function evaluateHealth(s: HealthSnapshot, now: Date): Alert[] {
   const out: Alert[] = [];
   const ops = (kind: Alert["kind"], detail: Record<string, unknown>): void => {
@@ -181,6 +218,14 @@ export function evaluateHealth(s: HealthSnapshot, now: Date): Alert[] {
 
   if (!s.db.ok) ops("health.db", { ms: s.db.ms });
   if (!s.redis.ok) ops("health.redis", { ms: s.redis.ms });
+  const queueMemoryPct = redisMemoryPct(s.redis);
+  if (queueMemoryPct !== null && queueMemoryPct >= THRESHOLDS.redisMemoryPct) {
+    ops("health.redis_memory", {
+      usedPct: Math.round(queueMemoryPct),
+      usedMemoryBytes: s.redis.usedMemoryBytes,
+      maxMemoryBytes: s.redis.maxMemoryBytes,
+    });
+  }
 
   const schedulerAge = ageSec(s.scheduler.lastRunAt, now);
   const pastGrace = s.scheduler.uptimeSec > THRESHOLDS.schedulerStaleSec;

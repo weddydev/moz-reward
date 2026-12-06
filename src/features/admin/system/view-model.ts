@@ -3,6 +3,7 @@ import {
   evaluateHealth,
   failedSinceSuccess,
   type HealthSnapshot,
+  redisMemoryPct,
   secondsUntil,
   THRESHOLDS,
 } from "@/server/ops/health-rules";
@@ -34,6 +35,7 @@ export function agoText(sec: number | null): string {
 const ALERT_LABELS: Readonly<Record<string, string>> = {
   "health.db": "Database not answering",
   "health.redis": "Redis not answering",
+  "health.redis_memory": "Redis (queue) memory filling up",
   "health.scheduler": "Scheduler late",
   "health.queue_lag": "Queue lag",
   "outbox.stale": "Outbox behind",
@@ -122,6 +124,20 @@ function originCertStatus(
   };
 }
 
+/** redis-queue: answering, and (P2-16 K) its memory under the health.redis_memory threshold. */
+function redisQueueStatus(r: HealthSnapshot["redis"]): SystemView["status"][number] {
+  if (!r.ok) return { label: "Redis (queue)", ok: false, detail: "not answering" };
+  const memPct = redisMemoryPct(r);
+  return {
+    label: "Redis (queue)",
+    ok: memPct === null || memPct < THRESHOLDS.redisMemoryPct,
+    detail:
+      memPct === null
+        ? `${String(r.ms)} ms`
+        : `${String(r.ms)} ms · memory ${String(Math.floor(memPct))}% of ${bytesText(r.maxMemoryBytes)}`,
+  };
+}
+
 export function systemView(s: HealthSnapshot, now: Date): SystemView {
   const takenAge = ageOf(s.takenAt, now) ?? 0;
   const schedulerAge = ageOf(s.scheduler.lastRunAt, now);
@@ -135,11 +151,7 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
         ok: s.db.ok,
         detail: s.db.ok ? `${String(s.db.ms)} ms` : "not answering",
       },
-      {
-        label: "Redis (queue)",
-        ok: s.redis.ok,
-        detail: s.redis.ok ? `${String(s.redis.ms)} ms` : "not answering",
-      },
+      redisQueueStatus(s.redis),
       {
         label: "Redis (cache)",
         ok: s.cache.ok,
