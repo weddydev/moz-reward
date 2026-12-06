@@ -6,6 +6,7 @@ import { type MemberId, type ShopCode, type ShopId, parseShopId } from "@/lib/br
 import { normaliseMemberId, normaliseShopCode } from "@/lib/codes";
 import type { LngLat } from "@/lib/geo";
 import { TEMPLATES } from "@/lib/loyalty/programme";
+import { REFERRAL_FLAG_RULES } from "@/lib/referrals";
 import type { QuickPick } from "@/lib/requests";
 import { hashPassword } from "@/server/auth/password";
 import { sealField } from "@/server/security/field-crypto";
@@ -15,9 +16,12 @@ import {
   accounts,
   adminMembers,
   customerProfiles,
+  fraudFlags,
   ledgerEntries,
   loyaltyPrograms,
   memberships,
+  referralSettings,
+  referrals,
   shopStaff,
   shops,
   staffInvites,
@@ -259,6 +263,37 @@ export const DEMO_ACCOUNTS = [
 /** The same list with every optional field visible (the literal type hides fields an entry doesn't have). */
 const ACCOUNTS: readonly DemoAccount[] = DEMO_ACCOUNTS;
 
+/** P3-11: Brew & Bloom's referral bonus (gold each side), so the demo shows the invite card and the owner's setting. */
+const DEMO_REFERRAL_BONUS = 50;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * P3-11: two friends the demo customer invited to Brew & Bloom. Seed-only people: no credential, they never sign in
+ * (so they are not in DEMO_ACCOUNTS and `pnpm demo:credentials` doesn't list them). Ria's referral passed the device
+ * screen and waits for her first approved purchase; Sam's was seen on the customer's device and was rejected, with
+ * the fraud flag the screen raises. No paid referral is seeded: paying one takes a real approval (request, receipt
+ * number, ledger rows), which only the approval engine writes (DECISIONS 6 Dec "P3-11 step D").
+ */
+export const DEMO_FRIENDS = [
+  {
+    key: "friend-ria",
+    id: "0199d3e0-0000-7000-8000-000000000011",
+    name: "Ria Shah",
+    memberId: fixedMemberId("DEMR23"),
+    phone: "+447700900124",
+    referralId: "0199d3e0-0000-7000-8000-000000000021",
+    verdict: "eligible",
+  },
+  {
+    key: "friend-sam",
+    id: "0199d3e0-0000-7000-8000-000000000012",
+    name: "Sam Lee",
+    memberId: fixedMemberId("DEMS24"),
+    phone: "+447700900125",
+    referralId: "0199d3e0-0000-7000-8000-000000000022",
+    verdict: "rejected",
+  },
+] as const;
+
 const LOCAL_EMAIL_BASE = "demo@mozrewards.test";
 const EMAIL_BASE = /^[^\s@+]+@[^\s@+]+\.[^\s@+]+$/;
 
@@ -367,6 +402,8 @@ export type DemoSeedResult = {
   memberships: number;
   /** P1-05: loyalty programme versions. */
   programmes: number;
+  /** P3-11: referral rows (the demo customer's two invited friends). */
+  referrals: number;
 };
 
 /**
@@ -408,6 +445,7 @@ export async function runDemoSeed(
       admins: 0,
       memberships: 0,
       programmes: 0,
+      referrals: 0,
     };
 
     const insertedShops = await tx
@@ -565,8 +603,103 @@ export async function runDemoSeed(
       .onConflictDoNothing()
       .returning({ id: loyaltyPrograms.id });
     result.programmes = programmes.length;
+    result.referrals = await seedReferrals(tx, config.emailBase);
     return result;
   });
+}
+
+type SeedTx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/**
+ * P3-11: referrals on at Brew & Bloom (an owner's later change is kept) and the demo customer's two invited friends
+ * (DEMO_FRIENDS). A friend's membership and referral are made only with the friend's user row, so a re-run adds
+ * nothing; no ledger row is written, so the integrity check reads the seed clean (tests/integration/integrity.test.ts).
+ * Returns the referral rows inserted.
+ */
+async function seedReferrals(tx: SeedTx, emailBase: string): Promise<number> {
+  await tx
+    .insert(referralSettings)
+    .values({ shopId: BREW, bonusGold: DEMO_REFERRAL_BONUS })
+    .onConflictDoNothing();
+  const customer = ACCOUNTS.find((a) => a.key === "customer");
+  if (!customer) throw new Error("demo seed: no customer account");
+  const [referrer] = await tx
+    .select({ id: memberships.id })
+    .from(memberships)
+    .where(
+      and(
+        eq(memberships.userId, customer.id),
+        eq(memberships.shopId, BREW),
+        isNull(memberships.leftAt),
+      ),
+    )
+    .limit(1);
+  // The customer left Brew & Bloom during a demo: nobody to have invited the friends.
+  if (!referrer) return 0;
+  let inserted = 0;
+  for (const [i, friend] of DEMO_FRIENDS.entries()) {
+    const [created] = await tx
+      .insert(users)
+      .values({
+        id: friend.id,
+        name: friend.name,
+        email: demoEmail(emailBase, friend.key),
+        emailVerified: true,
+      })
+      .onConflictDoNothing({ target: users.id })
+      .returning({ id: users.id });
+    if (!created) continue;
+    const sealed = sealField(fieldKeyring(), friend.phone, profilePhoneContext(friend.id));
+    await tx.insert(customerProfiles).values({
+      userId: friend.id,
+      fullName: friend.name,
+      memberId: friend.memberId,
+      phoneEnc: sealed.ciphertext,
+      phoneKeyId: sealed.keyId,
+      phoneHash: phoneBlindIndex(friend.phone),
+      isAdultConfirmed: true,
+      adultConfirmedAt: new Date(),
+      ageDeclaredAt: new Date(),
+    });
+    const joinedAt = new Date(Date.now() - (3 + i) * DAY_MS);
+    const [membership] = await tx
+      .insert(memberships)
+      .values({ userId: friend.id, shopId: BREW, joinedAt })
+      .returning({ id: memberships.id });
+    if (!membership) throw new Error(`demo seed: no membership for ${friend.key}`);
+    const rejected = friend.verdict === "rejected";
+    const rows = await tx
+      .insert(referrals)
+      .values({
+        id: friend.referralId,
+        shopId: BREW,
+        referrerMembershipId: referrer.id,
+        refereeMembershipId: membership.id,
+        status: friend.verdict,
+        screenedAt: new Date(joinedAt.getTime() + 60_000),
+        rejectReason: rejected ? "same_device" : null,
+        createdAt: joinedAt,
+      })
+      .onConflictDoNothing()
+      .returning({ id: referrals.id });
+    inserted += rows.length;
+    if (rejected) {
+      // The flag the device screen raises (fraud-referral.ts); a reset keeps it (the retention guard), and the
+      // re-seeded referral has the same id, so the existing flag still names it.
+      await tx
+        .insert(fraudFlags)
+        .values({
+          rule: REFERRAL_FLAG_RULES.sameDevice,
+          entity: "referral",
+          entityId: friend.referralId,
+          details: { shopId: BREW, referralId: friend.referralId, signal: "ip+ua", matches: 1 },
+        })
+        .onConflictDoNothing({
+          target: [fraudFlags.rule, fraudFlags.entity, fraudFlags.entityId],
+        });
+    }
+  }
+  return inserted;
 }
 
 /**
@@ -583,10 +716,7 @@ export async function resetDemo(
     const removedUsers = await tx
       .delete(users)
       .where(
-        inArray(
-          users.id,
-          DEMO_ACCOUNTS.map((a) => a.id),
-        ),
+        inArray(users.id, [...DEMO_ACCOUNTS.map((a) => a.id), ...DEMO_FRIENDS.map((f) => f.id)]),
       )
       .returning({ id: users.id });
     const removedShops = await tx

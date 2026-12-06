@@ -53,6 +53,7 @@ import {
 } from "@/server/testing/offers";
 import { relayShopRealtime } from "@/server/testing/realtime";
 import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
+import { runReferralScreens, setReferralBonus } from "@/server/testing/referrals";
 import { allowReviewHelp } from "@/server/testing/review-help";
 import {
   makeSuggestionMember,
@@ -229,6 +230,8 @@ const shopInput = z
      * minutes ago (the server's `requested_at`), so a spec can approve a request asked in a window that has ended.
      */
     requestsAgoMinutes: z.array(z.number().int().min(1).max(1_380)).max(6).optional(),
+    /** P3-11: referrals on with this bonus (gold each side), as the owner's save stores it. */
+    referralBonus: z.number().int().min(1).max(1_000).optional(),
     /** P2-02: the approve form's quick-picks (`shops.quick_picks`). */
     quickPicks: z
       .array(
@@ -569,6 +572,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       if (!parsed.success) return invalid();
       return NextResponse.json({ sent: await runPrivateOfferJobs(parsed.data.shopId) });
     }
+    case "referral-screens": {
+      // P3-11: the worker's device screen for the shop's queued referrals, clean verdict (no worker in E2E).
+      const parsed = relayRealtimeInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ screened: await runReferralScreens(parsed.data.shopId) });
+    }
     case "mute-member": {
       const parsed = shopUserInput.safeParse(body);
       if (!parsed.success) return invalid();
@@ -687,6 +696,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         openRequests,
         happyHours,
         requestsAgoMinutes = [],
+        referralBonus,
       } = parsed.data;
       if (visits > 0 && (!memberUserId || !programme)) return invalid();
       if ((openRequests > 0 || requestsAgoMinutes.length > 0) && !programme) return invalid();
@@ -733,6 +743,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
           ...(happyHours ? { happyHours } : {}),
         });
       }
+      if (referralBonus !== undefined) await setReferralBonus(shop.id, referralBonus);
       let membershipId: string | undefined;
       if (memberUserId) {
         const { lastVisitDaysAgo, streakWeeks, phone, ...counters } = member ?? {};

@@ -113,7 +113,7 @@ export function ReferralSettings({
             />
             {on ? (
               <TextField
-                label="Bonus for each person (gold)"
+                label="Gold for each person"
                 hint={`${String(REFERRAL_BONUS_MIN)}–${String(REFERRAL_BONUS_MAX)}. Applies from the next approval.`}
                 inputMode="numeric"
                 value={text}

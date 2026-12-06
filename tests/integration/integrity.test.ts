@@ -95,7 +95,7 @@ describe("[P1-17] clean data reads clean", () => {
     expect(await openIssues([w.member.id, w.shop.id, last.requestId])).toEqual([]);
   });
 
-  it("[P1-17] the demo seed reads clean (its counters have an opening balance on the ledger)", async () => {
+  it("[P1-17] [P3-11] the demo seed reads clean, its referral cases included (counters have an opening balance on the ledger)", async () => {
     const cfg: DemoSeedConfig = {
       key: purposeKey("demo-seed"),
       emailBase: "demo@mozrewards.test",
@@ -111,9 +111,12 @@ describe("[P1-17] clean data reads clean", () => {
           DEMO_SHOPS.map((s) => s.id),
         ),
       );
-    expect(seeded.length).toBeGreaterThan(0);
+    // Five for the customer, one for each invited friend at Brew & Bloom (P3-11).
+    expect(seeded.length).toBeGreaterThanOrEqual(7);
     await runIntegrityCheck(JOBS);
-    expect(await openIssues(seeded.map((m) => m.id))).toEqual([]);
+    expect(await openIssues([...seeded.map((m) => m.id), ...DEMO_SHOPS.map((s) => s.id)])).toEqual(
+      [],
+    );
   });
 });
 
