@@ -1,10 +1,10 @@
 import { SearchX } from "lucide-react";
-import { StatePage } from "@/features/portal/StatePage";
+import { StandaloneStatePage } from "@/features/portal/StateBody";
 
 /** Unknown or impossible shop code (P1-02): a designed 404, reached without a database hit for bad formats. */
 export default function ShopNotFound(): React.JSX.Element {
   return (
-    <StatePage
+    <StandaloneStatePage
       as="main"
       page="shop-not-found"
       icon={SearchX}

@@ -5,7 +5,7 @@
  */
 
 import { z } from "zod";
-import { normaliseShopCode } from "./codes";
+import { normaliseShopCode } from "./code-format";
 import type { ShopCode } from "./brand";
 
 export const TAG_ID_LENGTH = 20;

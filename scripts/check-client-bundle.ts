@@ -9,6 +9,11 @@
  * creates that utility and registers its property family; non-inherited registered properties are carried by every
  * element, and nine of them cost the pixel7 FX stress 4–12 fps at 4× CPU (CI 45148036170, KNOWN_ISSUES KI-42).
  *
+ * Third check (P2-16): no browser polyfill of Node's `crypto`. A client component that imports a module with a
+ * `node:crypto` import (e.g. `@/lib/codes` for a normaliser) makes the bundler ship crypto-browserify (bn.js, asn1,
+ * ~100 KB gzip): the shop dashboard carried it (Lighthouse 329.7 KB initial JS). Client code imports the
+ * crypto-free half (`@/lib/code-format`), or uses Web Crypto.
+ *
  * Usage: tsx scripts/check-client-bundle.ts [distDir]   (default `.next`; run `pnpm build` first)
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -107,6 +112,21 @@ export function unexpectedRegistrations(css: string, allowed: readonly string[])
   return [...new Set(found)].filter((n) => n !== "" && !ok.has(n));
 }
 
+/** Browser polyfills of Node modules that must never reach a client chunk (the bundler embeds their package path). */
+export const FORBIDDEN_POLYFILLS: readonly string[] = ["crypto-browserify"];
+
+/** The forbidden polyfills each file embeds, as `{ file, name }` (once per file and name). */
+export function polyfillHits(
+  files: { file: string; content: string }[],
+  forbidden: readonly string[] = FORBIDDEN_POLYFILLS,
+): Hit[] {
+  return files.flatMap(({ file, content }) =>
+    forbidden
+      .filter((name) => content.includes(`compiled/${name}`))
+      .map((name) => ({ file, name })),
+  );
+}
+
 export interface Hit {
   file: string;
   name: string;
@@ -156,6 +176,16 @@ function main(): void {
   if (hits.length > 0) {
     console.error("[check:bundle] server-only variable names found in the browser bundle:");
     for (const h of hits) console.error(`  - ${h.name} in ${path.relative(process.cwd(), h.file)}`);
+    process.exit(1);
+  }
+  const polyfills = polyfillHits(files);
+  if (polyfills.length > 0) {
+    console.error(
+      "[check:bundle] a browser polyfill of a Node module is in the client bundle (a client import reached a module " +
+        "that imports `node:crypto`; import its crypto-free half, e.g. `@/lib/code-format`):",
+    );
+    for (const h of polyfills)
+      console.error(`  - ${h.name} in ${path.relative(process.cwd(), h.file)}`);
     process.exit(1);
   }
   const css = files.filter((f) => f.file.endsWith(".css")).map((f) => f.content);

@@ -1,10 +1,10 @@
 import { SearchX } from "lucide-react";
-import { StatePage } from "@/features/portal/StatePage";
+import { StandaloneStatePage } from "@/features/portal/StateBody";
 
 /** Unknown or malformed tag ID (P2-14): a designed 404 that names no shop. */
 export default function TagNotFound(): React.JSX.Element {
   return (
-    <StatePage
+    <StandaloneStatePage
       as="main"
       page="tag-not-found"
       icon={SearchX}

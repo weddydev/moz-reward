@@ -1,4 +1,4 @@
-import { normaliseMemberId } from "@/lib/codes";
+import { normaliseMemberId } from "@/lib/code-format";
 
 /**
  * Pure rules for the admin's customer tools (P2-13, PRODUCT §16–17; plan `docs/phases/P2-13-plan.md`). The
