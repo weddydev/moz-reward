@@ -562,11 +562,48 @@ test("[P1-15] the moment is its own chunk, ≤ 35 KB gzip, fetched at idle befor
  */
 async function celebrationRun(page: Page, info: TestInfo) {
   await page.addInitScript(() => {
-    const w = window as unknown as { __long: number[] };
+    const w = window as unknown as { __long: number[]; __loaf: string[] };
     w.__long = [];
+    w.__loaf = [];
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) w.__long.push(e.duration);
     }).observe({ type: "longtask", buffered: false });
+    // KI-48's attribution for every frame over 50 ms: the script (invoker, function), its forced style + layout,
+    // and the frame's own render step, so a CI sighting names its cause in the log (C-130, KI-133).
+    try {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as unknown as {
+          duration: number;
+          renderStart: number;
+          styleAndLayoutStart: number;
+          startTime: number;
+          scripts: {
+            invoker: string;
+            invokerType: string;
+            sourceFunctionName: string;
+            sourceURL: string;
+            duration: number;
+            forcedStyleAndLayoutDuration: number;
+          }[];
+        }[]) {
+          if (e.duration <= 50) continue;
+          const end = e.startTime + e.duration;
+          const sc = e.scripts
+            .map(
+              (x) =>
+                `${x.invokerType}:${x.invoker} ${x.sourceFunctionName || "?"}@${x.sourceURL.split("/").pop() ?? ""} ${x.duration.toFixed(0)}/${x.forcedStyleAndLayoutDuration.toFixed(0)}`,
+            )
+            .join("; ");
+          const render = e.renderStart ? end - e.renderStart : 0;
+          const layout = e.styleAndLayoutStart ? end - e.styleAndLayoutStart : 0;
+          w.__loaf.push(
+            `${e.duration.toFixed(0)} ms (render ${render.toFixed(0)}, style+layout ${layout.toFixed(0)}): ${sc || "no script"}`,
+          );
+        }
+      }).observe({ type: "long-animation-frame", buffered: false });
+    } catch {
+      // No LoAF in this engine: the long-task list alone.
+    }
   });
   await page.setViewportSize({ width: 390, height: 844 });
   const { cdp } = await throttleCpu(page, info);
@@ -576,8 +613,9 @@ async function celebrationRun(page: Page, info: TestInfo) {
   // Measured from just before a real (trusted) tap, until the moment's animations and its particles have all
   // finished: the tap is the page's first gesture, so the sound's first AudioContext is part of what is measured.
   const measuring = page.evaluate(async () => {
-    const w = window as unknown as { __long: number[] };
+    const w = window as unknown as { __long: number[]; __loaf: string[] };
     w.__long = [];
+    w.__loaf = [];
     const times: number[] = [];
     const start = performance.now();
     let card: Element | null = null;
@@ -599,7 +637,7 @@ async function celebrationRun(page: Page, info: TestInfo) {
       )
         break;
     }
-    return { times, rewarded: card !== null, long: [...w.__long] };
+    return { times, rewarded: card !== null, long: [...w.__long], loaf: [...w.__loaf] };
   });
   await page.getByTestId("demo-celebrate-reward").click();
   const run = await measuring;
@@ -615,6 +653,9 @@ async function celebrationRun(page: Page, info: TestInfo) {
     type: "celebration frames",
     description: `${String(frames.length)} frames, ${fps.toFixed(1)} fps, p95 ${p95.toFixed(1)} ms, long tasks ${String(run.long.length)} (max ${longest.toFixed(0)} ms)`,
   });
+  console.warn(
+    `[celebration-trace] ${info.project.name} frames ${String(frames.length)} fps ${fps.toFixed(1)} p95 ${p95.toFixed(1)} long ${run.long.map((d) => d.toFixed(0)).join(",") || "0"}${run.loaf.length ? ` loaf ${run.loaf.join(" | ")}` : ""}`,
+  );
   return { frames, rewarded: run.rewarded, fps, p95, longest };
 }
 
@@ -623,16 +664,11 @@ test("[P1-15] the celebration plays under 4× CPU throttling with no long task o
   browserName,
 }) => {
   test.skip(browserName !== "chromium", "CPU throttling is a Chromium DevTools feature");
-  // QUARANTINED on pixel7 (2 Dec 2026, CARRIED C-130 + TEMPORARY T-14; blocks the P2 phase gate): CI saw 69, 80 and
-  // 88 ms (spec-repeat 46824617872: 1 of 30). LoAF on CI (46826461528, 46827477035): every run has one 47–78 ms task,
-  // React's throttled Suspense reveal (`setTimeout` → commitRoot) mounting the moment, 31–62 ms of it forced style +
-  // layout: the Overlay's layout-effect `showModal()` makes the rest of /dev/motion (the app's largest page) inert.
-  // Not the startPour rect read (moving it to an IntersectionObserver changed nothing). Also on desktop1440 since
-  // main CI 46847944830 (72 ms, failed again in its 5× confirm run): the same commit, the same C-130.
-  test.fixme(
-    ["pixel7", "desktop1440"].includes(test.info().project.name),
-    "quarantined: the moment's mount commit is a 47–88 ms task on /dev/motion (C-130)",
-  );
+  // C-130 (P2-16): the moment's mount used to be one 47–88 ms task on CI: React's throttled Suspense reveal
+  // committing the tree, then the Overlay's `showModal()`, whose inert page means a document-wide restyle (as
+  // costly as a custom property set on <html>: ~17 ms for /dev/motion's 460 elements at the calibrated 4×) plus
+  // the dialog's own first style and layout. The celebration now opens its dialog in the next frame
+  // (`openOnFrame`), so the commit (~7–11 ms) and the restyle (~35–45 ms) are two tasks (KI-133).
   const run = await celebrationRun(page, test.info());
   expect(run.rewarded, "the reward moment started").toBe(true);
   expect(run.frames.length).toBeGreaterThan(30);
