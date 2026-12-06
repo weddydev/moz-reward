@@ -306,19 +306,32 @@ test("[P1-15] a tap skips to the end state at once", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");
   await page.getByTestId("demo-celebrate-reward").click();
   const m = moment(page);
-  await expect(m).toBeVisible();
+  await expect(m).toBeAttached();
   type Bursts = { __mozFxBursts?: { list: () => Array<{ type: string }>; clear: () => void } };
   // The tap is dispatched in the page, in the same task that reads the state: a Playwright click waits for the
   // line to be stable, and on a loaded CI iPhone14 that wait outlasted the natural unlock (~1.6 s), whose coins
   // are then rightly there (CI 45962514589). The skip handler is a click, not pointerdown, so this is the tap.
-  const before = await m.evaluate((el) => {
-    (window as unknown as Bursts).__mozFxBursts?.clear();
-    const state = el.getAttribute("data-state");
-    el.querySelector('[data-testid="celebration-gold"]')?.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, cancelable: true }),
-    );
-    return state;
-  });
+  // It also waits for the dialog's open in the page (every 10 ms): `toBeVisible()` polls up to 1 s apart, and
+  // the moment's timeline starts at the open (P2-16, CI 47594632866).
+  const before = await m.evaluate(
+    (el) =>
+      new Promise<string | null>((resolve) => {
+        const tap = (): void => {
+          if (!el.closest("dialog")?.open) {
+            setTimeout(tap, 10);
+            return;
+          }
+          (window as unknown as Bursts).__mozFxBursts?.clear();
+          const state = el.getAttribute("data-state");
+          el.querySelector('[data-testid="celebration-gold"]')?.dispatchEvent(
+            new MouseEvent("click", { bubbles: true, cancelable: true }),
+          );
+          resolve(state);
+        };
+        tap();
+      }),
+  );
+  await expect(m).toBeVisible();
   expect(before, "the tap came before the unlock").not.toBe("unlocked");
   await expect(m).toHaveAttribute("data-state", "unlocked", { timeout: 1_000 });
   await expect(m.locator(".ingot-pour")).toHaveAttribute("data-ingot-state", "done", {
