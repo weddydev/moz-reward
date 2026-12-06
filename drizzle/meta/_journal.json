@@ -722,6 +722,13 @@
       "when": 1796538905020,
       "tag": "0102_p3_08_offer_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796551345190,
+      "tag": "0103_p3_c_offers_end_guard",
+      "breakpoints": true
     }
   ]
 }
