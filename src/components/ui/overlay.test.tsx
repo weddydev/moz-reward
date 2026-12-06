@@ -575,6 +575,39 @@ describe.each(Object.keys(KINDS) as Kind[])("[P2-16] %s overlay `openOnFrame`", 
     }
   });
 
+  it("[P2-16] `onOpened` fires once, when showModal() ran (in that frame), not at the mount", () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    const onOpened = vi.fn(() => {
+      // The callback sees the dialog already open: a timeline started here starts with what is seen.
+      expect(document.querySelector("dialog")?.open).toBe(true);
+    });
+    try {
+      const Overlay = KINDS[kind];
+      const { rerender } = render(
+        <Overlay open openOnFrame onOpened={onOpened} onClose={() => {}} title="Gold added" />,
+      );
+      expect(onOpened).not.toHaveBeenCalled();
+      act(() => {
+        for (const cb of frames.splice(0)) cb(performance.now());
+      });
+      expect(onOpened).toHaveBeenCalledTimes(1);
+      // A new callback identity (a parent re-render) neither re-opens nor calls it again.
+      const next = vi.fn();
+      rerender(<Overlay open openOnFrame onOpened={next} onClose={() => {}} title="Gold added" />);
+      act(() => {
+        for (const cb of frames.splice(0)) cb(performance.now());
+      });
+      expect(onOpened).toHaveBeenCalledTimes(1);
+      expect(next).not.toHaveBeenCalled();
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
   it("[P2-16] closed before its frame came: it never opens and leaves nothing locked", async () => {
     const frames: FrameRequestCallback[] = [];
     const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
