@@ -22,7 +22,7 @@ import {
 import { AppError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";
 import { countLiveClaimCodes, insertOwnClaim } from "@/server/repos/offer-claims";
-import { limiterRedis } from "@/server/security/rate-limit";
+import { limiterRedis, ratelimitRedis } from "@/server/security/rate-limit";
 import { attemptWeight } from "@/server/security/redeem-guard";
 import { leaveShop } from "@/server/services/membership";
 import {
@@ -422,7 +422,9 @@ describe("[P3-06] guessing (SECURITY §6; plan §2)", () => {
       const shop = await makeShop({ status: "active" });
       const offerId = await makeOffer(shop.id);
       const [m, staff] = await Promise.all([member(shop.id), team(shop.id)]);
-      vi.spyOn(limiterRedis(), "eval").mockRejectedValue(new Error("redis down"));
+      // Both connections are down: guards on `limiter`, the shared limiter on `ratelimit` (P2-16 F2).
+      for (const redis of [limiterRedis(), ratelimitRedis()])
+        vi.spyOn(redis, "eval").mockRejectedValue(new Error("redis down"));
       const direct = await appError(() =>
         confirmClaim(staff, { memberId: m.memberId, code: WRONG }),
       );
