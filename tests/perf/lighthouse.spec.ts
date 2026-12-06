@@ -64,6 +64,8 @@ type Route = {
 
 /** C-91 (human, 27 Nov 2026): initial JS as measured after the trims, held as the ceiling (DECISIONS). */
 const C91 = "DECISIONS 2026-11-27 C-91 initial JS accepted (human)";
+/** P2-16 (human, 6 Dec 2026): the four routes still over after step E's trims, held at the measured size (one-off). */
+const P216 = "DECISIONS 2026-12-06 P2-16 initial JS ceilings raised (human)";
 
 const ROUTES: Route[] = [
   {
@@ -99,6 +101,7 @@ const ROUTES: Route[] = [
       return { path: "/offers" };
     },
     judgment: { jsGzipBytes: "DECISIONS 2026-12-04 P3-05 offers feed JS" },
+    accepted: { jsGzipBytes: { max: 196 * 1024, by: P216 } },
   },
   {
     name: "landing",
@@ -122,7 +125,7 @@ const ROUTES: Route[] = [
     name: "wallet-50",
     task: "P1-07",
     budget: CUSTOMER_BUDGET,
-    accepted: { jsGzipBytes: { max: 194 * 1024, by: C91 } },
+    accepted: { jsGzipBytes: { max: 196.5 * 1024, by: P216 } },
     setup: async (request) => {
       const session = await request.post("/api/test/session", {
         data: { role: "customer" },
@@ -158,7 +161,7 @@ const ROUTES: Route[] = [
     name: "shop-page",
     task: "P1-18",
     budget: CUSTOMER_BUDGET,
-    accepted: { jsGzipBytes: { max: 219.5 * 1024, by: C91 } },
+    accepted: { jsGzipBytes: { max: 223 * 1024, by: P216 } },
     setup: async (request) => {
       const session = await request.post("/api/test/session", {
         data: { role: "customer" },
@@ -194,6 +197,7 @@ const ROUTES: Route[] = [
     name: "dashboard",
     task: "P2-16",
     budget: CUSTOMER_BUDGET,
+    accepted: { jsGzipBytes: { max: 198.5 * 1024, by: P216 } },
     setup: async (request) => {
       const res = await request.post("/api/test/shop", {
         data: { status: "active", name: "Brew & Bloom Café", details: true, programme: "sample" },
