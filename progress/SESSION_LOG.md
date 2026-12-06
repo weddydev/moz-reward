@@ -1918,3 +1918,10 @@ Left off: step D UI (plan §4).
 - `gate:task` PASS on `4026e6f0`: unit 3746, int 5519, task E2E 15/0, sast, build. CI 47592835444 green on `4026e6f0`; merged `056a4605`.
 - Criteria + C-87, C-126, C-140, C-206 met with evidence (push-dispatch, notification-consent, push-subscriptions, notifications.spec); screenshots inbox 320/390/1440 + explainer inspected.
 - NOT VERIFIED: real push on Android Chrome / installed iOS PWA (H-67).
+
+## 2026-12-06 (10:56 IST) — lane A — autopilot soft stop: main-red fix landed, P3-08 step A on `wip/P3-08` (`b2d48f77`)
+- P3-07 close evidence (logged above): `gate:task` PASS on `4026e6f0` (unit 3746, int 5519, task E2E 15/0); CI 47592835444 green; merge `056a4605`.
+- Main red after the P3-07 merge (main CI 47594972077, services branches 89.95%) fixed with tests (`1e8cb5b2`, 90.61%, KI-73 updated); CI 47599963405 green; merge `828a3b84`; main CI 47612666468 running at the stop (main still marked RED; `pnpm parallel main green` once it is green).
+- P3-08 step A `987b659e` (migration 0101, rules, repo, service, jobs, actions, 72 tests; CI 47597792574 green) + `b2d48f77` (cap's 168 h window on both DST weeks, DECISIONS 6 Dec; CI 47612814308 queued, NOT VERIFIED). Local: unit 3761, int 5578 / 183 files.
+- Left off: P3-08 step B (1) offer `notify` on publish via `takeNoticeSlot`, (2) held 08:00 push drops the link when the linked offer ended (test first), (3) dashboard compose/history, (4) E2E + screenshots 320/1440, (5) close (coverage ≥ 90.5%, gate:task, C-141, land, branch + secret cleanup).
+- P3-11/P3-12 moved to lane A (human, 6 Dec); standing rule: autopilot restarts 5 min after each usage-limit reset (`078236b2`). Open human tasks: H-66, H-67.

@@ -20,14 +20,16 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-05 · started 18:35 · (running), with restarts after the usage limits at 19:40, 00:40 and 05:40 as the human asked; soft stop moved to 12:00 for this session by the human
+Run: 2026-12-05 · started 18:35 · ended 2026-12-06 12:00 (soft stop, moved to 12:00 by the human for this session), with restarts after the usage limits at 19:45, 00:42, 05:45 and 10:50 as the human asked
 ### Summary
-P3-13 (Featured slots, admin), P3-10 (Suggestions inbox) and P3-07 (Notifications: inbox, Web Push, preferences) landed on main. Main CI on the P3-07 merge is running.
-Next in the lane: P3-08 (Announcements).
+P3-13 (Featured slots, admin), P3-10 (Suggestions inbox) and P3-07 (Notifications: inbox, Web Push, preferences) landed on main. Main went red on services branch coverage after the P3-07 merge (89.95%); fixed with tests and merged (`828a3b84`, 90.61%), main CI 47612666468 on it still running at the stop.
+P3-08 (Announcements) step A is pushed on `wip/P3-08` (`b2d48f77`); step B (offer notify, held-push link fix, dashboard page, E2E, close) is next. P3-11 and P3-12 moved from lane B to lane A (6 Dec, human-approved).
+New standing rule: autopilot restarts 5 minutes after each usage-limit reset (`078236b2`).
 ### Done
 - P3-13 — merge `234daf71`, CI 47532849609
 - P3-10 — merge `a0c188a3`, CI 47545421133
 - P3-07 — merge `056a4605`, CI 47592835444
+- Main-red fix (services branch coverage after P3-07, KI-73) — merge `828a3b84`, CI 47599963405 on `1e8cb5b2`
 ### Parked (needs you)
 - H-66 — VAPID keys exist only as GitHub secrets — add the "Moz Rewards: VAPID keys (Web Push)" note to the password manager (HUMAN_TASKS H-66) — 2 min
 - H-67 — real-device push check (Android Chrome + installed iOS PWA) — Claude tells you when staging runs P3-07 and seeds a notice; then follow HUMAN_TASKS H-67 — NOT VERIFIED until then
@@ -43,6 +45,7 @@ Next in the lane: P3-08 (Announcements).
 - P3-07: subscriptions are tied to the session that bound them (sign-out/revocation/expiry removes them); a page load only re-binds the user's own row, never moves a device — instead of "signing out removes the subscription" — undo: drop the session FK (DECISIONS 2026-12-05 "P3-07 … step A" (2), 2026-12-06 "P3-07 close: a load's re-bind …")
 - P3-07: push is at-least-once (a crash between send and settle re-sends after the 2-min lease; SW tag + Topic replace the duplicate) — instead of exactly-once — undo: n/a (DECISIONS 2026-12-06 "P3-07 step B" (5))
 - P3-07: the cross-shop cap counts a push at planning time even if later dropped or refused (errs safe: fewer pushes) — instead of counting only sends — undo: count in the send loop (DECISIONS 2026-12-06 "P3-07 close: review fixes …" (5))
+- P3-08 step A: the shop's 2-notices cap uses a rolling 168-hour window (absolute hours, so a DST week is an hour short/long in UK wall time); a time at most 30 days ahead; cancel only before sending starts; push text "<shop>: <body>"; the quota label shows the time the next slot frees ("1 of 2 left; next frees 9 Dec, 14:05") — instead of a calendar week / other limits — undo: `src/lib/announcements.ts` + migration 0101's cap trigger (DECISIONS 2026-12-06 "P3-08 step A", on `wip/P3-08` until it lands)
 ### Questions
 - none
 ### Awaiting sign-off
