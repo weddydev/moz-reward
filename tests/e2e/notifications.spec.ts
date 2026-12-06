@@ -392,15 +392,17 @@ test.describe("[P3-07] the push flow", () => {
         ),
         maxRedirects: 0,
       });
+    // Endpoints unique per run: the projects share one database, and another user's stored endpoint is a 409 (MUST 6).
+    const run = randomBytes(6).toString("hex");
     const forged = await replay(
       "https://evil.example",
-      "https://fcm.googleapis.com/fcm/send/e2e-forged",
+      `https://fcm.googleapis.com/fcm/send/e2e-forged-${run}`,
     );
     expect(forged.status()).toBeGreaterThanOrEqual(400);
     expect(await count()).toBe(1);
     const own = await replay(
       new URL(baseURL ?? "").origin,
-      "https://fcm.googleapis.com/fcm/send/e2e-own",
+      `https://fcm.googleapis.com/fcm/send/e2e-own-${run}`,
     );
     expect(own.status()).toBe(200);
     expect(await count()).toBe(2);
