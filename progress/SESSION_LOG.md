@@ -1931,3 +1931,10 @@ Left off: step D UI (plan §4).
 - CI 47594632866 red: `celebrations.spec` "a tap skips…" iphone14, 3/5 alone. Cause: pour timer at mount, dialog opened a frame later (`openOnFrame`), KI-10 starvation held the frame past the unlock. Fix `6db0b507` (Overlay `onOpened`); unit 75/75; spec-repeat iphone14 47617356075 20/20, 47617358806 whole spec 40/40.
 - Step G part 1 `b9f991b7` (gate-staging lib, queue-lag CLI, k6 flows, Stryker modules): lint + typecheck pass; no unit tests yet, not wired.
 - Open from CI 47586179067: `scan.spec` J4 iphone14 (confirmed intermittent) and `molten-fields` slider webkit: not re-checked.
+
+## 2026-12-06 (13:00 IST) — lane A — P3-08 step B built (offer notify via the cap, held-push link fix, Announcements page)
+- `0f2fdb3e` server: migration 0102 `offer_notices`, offer notify at publish/start through `takeNoticeSlot`, moved start / End early, `offer_new`; dispatcher re-reads an announcement's link at release. `tests/integration/offer-notices.test.ts` 24 green.
+- `f32f209b` UI: `/dashboard/announcements` compose/history/cancel + plan lock; offer editor notify switch. `tests/e2e/announcements.spec.ts` green Chromium + WebKit (mac) and Linux Chromium (gate).
+- `pnpm gate:task` PASS (unit 3771/0, int 5612/0, E2E P3-08 3/0); services branch coverage 91.09% (KI-73).
+- Screenshots compose/history 320/390/1440 inspected; fixed: due row badge "Sending", quota wording "This week: …", field error clears on edit.
+- CI 47620394170 (`0f2fdb3e`): coverage/WebKit/parity/perf green, Chromium E2E running; `f32f209b` pushed after it.
