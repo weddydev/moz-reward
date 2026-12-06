@@ -207,12 +207,15 @@ test("[P3-09] owner: windows editor refuses an overlap as you type, allows touch
 
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
-    // Measured once settled: the decorative layers follow a live resize a frame or two late (KI-318).
+    // Measured once settled: the decorative layers follow a live resize when the page's ResizeObservers run, and
+    // Linux WebKit can hold that rendering update back for seconds (KI-318, KI-10): the 15 s end-state limit.
     await expect
-      .poll(() =>
-        page.evaluate(
-          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        ),
+      .poll(
+        () =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          ),
+        { timeout: 15_000 },
       )
       .toBeLessThanOrEqual(0);
     await editor.scrollIntoViewIfNeeded();
