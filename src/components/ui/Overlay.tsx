@@ -49,6 +49,12 @@ export type OverlayProps = {
    * later is never seen (the enter transition starts from the open); focus, Esc and the scroll lock follow it.
    */
   openOnFrame?: boolean;
+  /**
+   * Called once per open, right after `showModal()` put the dialog on screen (with `openOnFrame`, in that frame).
+   * A timeline that must start with what is seen starts here, not at the mount: a frame-starved browser can hold
+   * the opening frame back for a second or more (KI-10).
+   */
+  onOpened?: () => void;
   className?: string;
 };
 
@@ -88,6 +94,7 @@ export function Overlay({
   initialFocus,
   fallbackFocus,
   openOnFrame = false,
+  onOpened,
   className,
 }: OverlayProps & { kind: OverlayKind }): React.JSX.Element | null {
   const [phase, setPhase] = useState<Phase>(open ? "open" : "closed");
@@ -100,6 +107,7 @@ export function Overlay({
   const releaseScroll = useRef<(() => void) | null>(null);
   const onCloseRef = useRef(onClose);
   const fallbackRef = useRef(fallbackFocus);
+  const onOpenedRef = useRef(onOpened);
   /** The phase as last committed, read by the unmount cleanup (which sees no fresh state). */
   const phaseRef = useRef<Phase>(phase);
   const openedAt = useRef(0);
@@ -110,6 +118,7 @@ export function Overlay({
   useEffect(() => {
     onCloseRef.current = onClose;
     fallbackRef.current = fallbackFocus;
+    onOpenedRef.current = onOpened;
     phaseRef.current = phase;
   });
   useEffect(trackTriggers, []);
@@ -174,6 +183,7 @@ export function Overlay({
       ) {
         target.focus({ preventScroll: true });
       }
+      if (opened) onOpenedRef.current?.();
     };
     if (!openOnFrame || dialog.open) {
       openNow();

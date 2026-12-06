@@ -140,24 +140,28 @@ export default function CelebrationMoment({
     if (target <= Math.min(ingot.size, ingot.from)) unlock();
   };
 
-  // The pour starts once the sheet has risen; the live region speaks once, after it is in the page.
-  useEffect(() => {
+  // The pour starts once the sheet has risen and the live region speaks once it is on screen: both count from the
+  // dialog's open (`onOpened`), not the mount, since a frame-starved browser can hold the opening frame back for
+  // a second or more (KI-10), which would play the pour unseen (P2-16).
+  const speakTimer = useRef(0);
+  const begin = (): void => {
     pourTimer.current = window.setTimeout(
       () => {
         startPour(true);
       },
       reducedMotionNow() ? 0 : CELEBRATION.pourDelayMs,
     );
-    const speak = window.setTimeout(() => {
+    speakTimer.current = window.setTimeout(() => {
       setSaid(announcement(moment));
     }, 150);
-    return () => {
+  };
+  useEffect(
+    () => () => {
       window.clearTimeout(pourTimer.current);
-      window.clearTimeout(speak);
-    };
-    // Once per moment: the host mounts a new one for each approval.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+      window.clearTimeout(speakTimer.current);
+    },
+    [],
+  );
 
   // A tap anywhere but a button lands everything now (the pour, the reward card, the receipt's print). A click,
   // not pointerdown: starting a scroll (the moment scrolls at 320) must not skip what is about to be seen.
@@ -200,6 +204,7 @@ export default function CelebrationMoment({
       open={open}
       // The moment mounts its whole tree in one commit; the dialog's document-wide restyle waits a frame (C-130).
       openOnFrame
+      onOpened={begin}
       onClose={close}
       fallbackFocus={pageHeading}
       title="Gold added"
