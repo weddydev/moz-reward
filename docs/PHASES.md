@@ -182,7 +182,7 @@ Details: [`docs/phases/P3.md`](phases/P3.md)
 **P3-C · Notifications and announcements**
 
 - [x] P3-07 · Notifications: inbox, Web Push, email, preferences
-- [ ] P3-08 · Announcements
+- [x] P3-08 · Announcements
 - [ ] P3-C closed with `/subphase-complete`
 
 **P3-D · Engagement suite**

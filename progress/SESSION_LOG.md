@@ -1938,3 +1938,9 @@ Left off: step D UI (plan §4).
 - `pnpm gate:task` PASS (unit 3771/0, int 5612/0, E2E P3-08 3/0); services branch coverage 91.09% (KI-73).
 - Screenshots compose/history 320/390/1440 inspected; fixed: due row badge "Sending", quota wording "This week: …", field error clears on edit.
 - CI 47620394170 (`0f2fdb3e`): coverage/WebKit/parity/perf green, Chromium E2E running; `f32f209b` pushed after it.
+
+## 2026-12-06 (IST) — lane A — P3-08 Announcements landed
+- Criteria walk with evidence: every criterion and edge case maps to a test (announcements/offer-notices integration, authz, unit, E2E); C-141 closed.
+- `8255eb7c`: C-141 test — a closed shop's member gets only `shop_closing` (no announcement, no push); "not-sent told once" pinned to exactly one notice.
+- `pnpm gate:task` PASS on `8255eb7c` (unit 3771/0, int 5614/0, E2E P3-08 3/0); CI 47633675813 green on `8255eb7c` (CI 47622692266 green on `f32f209b`).
+- Merged to main `e22a78c6` through the landing slot.
