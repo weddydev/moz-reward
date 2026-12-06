@@ -14,6 +14,8 @@ const NAME = "Aisha Khan"; // makeCustomerProfile's default name
 const DECIDE_MS = 15_000;
 /** Steps that wait on drawn camera frames: CI's Linux WebKit can draw none for seconds (KI-10, KI-95). */
 const FRAMES_MS = 15_000;
+/** The first check after a navigation that follows a live resize (KI-104): Linux WebKit can reveal it late. */
+const SERVER_MS = 15_000;
 const toasts = (page: Page) => page.getByRole("region", { name: "Notifications" });
 
 type Camera = { decoder: "worker" | "native"; deny?: boolean };
@@ -161,6 +163,7 @@ async function noHorizontalScroll(page: Page): Promise<void> {
 test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same QR can't award twice", async ({
   page,
   browser,
+  browserName,
   baseURL,
   signInAs,
   shoot,
@@ -182,12 +185,16 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     );
     // The decoder loads only once the camera starts (and only because BarcodeDetector is missing).
     expect(workers).toEqual([]);
-    for (const width of [390, 320, 1440]) {
-      await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+    // Live resizes on Chromium only: after one, Linux WebKit can hold back rendering updates for seconds, and the
+    // camera's canvas stream then delivers no new frame, so the QR is never decoded (KI-104, KI-96). WebKit
+    // checks the size it loaded at.
+    const chromium = browserName === "chromium";
+    for (const width of chromium ? [390, 320, 1440] : [390]) {
+      if (chromium) await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await noHorizontalScroll(page);
       await shoot(`scan-idle-${String(width)}`);
     }
-    await page.setViewportSize({ width: 390, height: 844 });
+    if (chromium) await page.setViewportSize({ width: 390, height: 844 });
 
     await startCamera(page);
     await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-decoder", "worker");
@@ -207,8 +214,11 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     await expect(form.getByTestId("approve-gold-value")).toHaveText("+100 gold");
     await noHorizontalScroll(page);
     await shoot("scan-award-390", { fullPage: false });
-    await page.setViewportSize({ width: 320, height: 700 });
-    await shoot("scan-award-320", { fullPage: false });
+    // A resize with the dialog open: Chromium only (KI-104).
+    if (chromium) {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await shoot("scan-award-320", { fullPage: false });
+    }
     await recordAnimations(page);
     await form.getByTestId("approve-submit").click();
     await expect(toasts(page)).toContainText(`Approved: +100 gold for ${NAME}. Receipt 1.`, {
@@ -223,7 +233,7 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     const prints = await started(page, ".m-receipt");
     expect(prints.map((a) => [a.source, a.timing.duration])).toEqual([["script", 400]]);
     expect(await started(page, ".m-receipt-stamp")).toEqual([]);
-    await shoot("scan-receipt-printed-320", { fullPage: false });
+    await shoot(`scan-receipt-printed-${chromium ? "320" : "390"}`, { fullPage: false });
     await printed.getByTestId("approve-done").click();
     await expect(printed).toHaveCount(0);
 
@@ -239,7 +249,7 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/dashboard/requests?tab=approved");
     const row = page.getByTestId("request-row");
-    await expect(row).toHaveCount(1);
+    await expect(row).toHaveCount(1, { timeout: SERVER_MS });
     await expect(row).toContainText(NAME);
     await expect(row).toContainText("+100 gold");
   } finally {
