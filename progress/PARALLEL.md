@@ -25,6 +25,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P3-14, P3-D clos
 |---|---|---|---|---|
 | P2-16 | B | wip/P2-16 | 2026-12-05 18:17 | staging load test (k6) + seed, gate:phase, tests/load/, scripts/load-*, docs/RUNBOOK.md P2, docs/ARCHITECTURE.md capacity model |
 | P3-11 | A | wip/P3-11 | 2026-12-06 22:27 | refer a friend: referrals table + migration, referral server module, customer refer screen, DSAR/erasure/retention entries |
+| P3-12 | A | wip/P3-12 | 2026-12-06 23:53 | share cards, monthly recap, weekly owner email: share-card rendering, recap job + screen, owner weekly email template/job |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
