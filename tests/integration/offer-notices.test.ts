@@ -12,6 +12,7 @@ import {
 } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
+  announcements,
   auditLogs,
   notifications,
   offerNotices,
@@ -198,6 +199,24 @@ const announce = (scope: ShopScope, now: Date = T) =>
     ),
   );
 
+/**
+ * An announcement whose send time `at` has passed, with its slot (owner connection: one transaction for the deferred
+ * checks; left scheduled, as the cap counts slots and the ledger only takes a scheduled one).
+ */
+async function sentAnnouncement(shopId: string, at: Date): Promise<void> {
+  const id = newId();
+  await db().transaction(async (tx) => {
+    await tx.insert(announcements).values({
+      id,
+      shopId,
+      title: "News",
+      body: "Open late.",
+      sendAt: at,
+    });
+    await tx.insert(shopNotices).values({ shopId, kind: "announcement", refId: id, countsAt: at });
+  });
+}
+
 async function errorOf(
   run: () => Promise<unknown>,
 ): Promise<{ code?: string | undefined; message?: string | undefined }> {
@@ -351,8 +370,9 @@ describe("[P3-08] the cap counts offer notifications (2 per shop per rolling 7 d
   it("cap full: the offer still publishes, 'published, not notified', nobody is told", async () => {
     const t = await team();
     await member(t.shopId);
-    await announce(t.owner, new Date(T.getTime() - 2 * DAY));
-    await announce(t.owner, new Date(T.getTime() - DAY));
+    // Two announcements already due this week: fixture rows (the app can't write a past send time, migration 0104).
+    await sentAnnouncement(t.shopId, new Date(T.getTime() - 2 * DAY));
+    await sentAnnouncement(t.shopId, new Date(T.getTime() - DAY));
     const r = await publish(t.owner);
     expect(r.status).toBe("live");
     expect(r.notice).toEqual({

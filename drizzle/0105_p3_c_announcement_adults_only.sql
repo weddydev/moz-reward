@@ -2,6 +2,7 @@
 -- confirmed they're 18+): an announcement's text reached declared 13–17 members unless it linked an 18+ offer. The
 -- owner now picks "18+ only" (DECISIONS 6 Dec "P3-C close S2"); a linked 18+ offer always turns it on (set here, so
 -- no caller can leave it off), and it never changes after the insert (moz_worker can update every column).
+SET lock_timeout = '5s';--> statement-breakpoint
 ALTER TABLE "announcements" ADD COLUMN "adults_only" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 CREATE FUNCTION public.announcements_adults_only() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
