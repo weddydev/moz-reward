@@ -142,6 +142,17 @@ describe("[P0-02] server env", () => {
     expect(parseServerEnv({ ...base, ADMIN_IP_ALLOWLIST: "" }).ADMIN_IP_ALLOWLIST).toBeNull();
   });
 
+  it('[P2-16] LOAD_SEED_ALLOWED: only "1", and a production boot with it set fails (F1 H)', () => {
+    expect(parseServerEnv(base).LOAD_SEED_ALLOWED).toBeUndefined();
+    expect(
+      parseServerEnv({ ...prod, APP_ENV: "staging", LOAD_SEED_ALLOWED: "1" }).LOAD_SEED_ALLOWED,
+    ).toBe("1");
+    expect(() => parseServerEnv({ ...prod, LOAD_SEED_ALLOWED: "1" })).toThrow(/LOAD_SEED_ALLOWED/);
+    expect(() => parseServerEnv({ ...base, LOAD_SEED_ALLOWED: "yes" })).toThrow(
+      /LOAD_SEED_ALLOWED/,
+    );
+  });
+
   it("[P0-05] refuses TRUSTED_PROXY=none on staging/production (client IPs would all share one bucket)", () => {
     expect(() => parseServerEnv({ ...prod, TRUSTED_PROXY: "none" })).toThrow(/TRUSTED_PROXY/);
     expect(() => parseServerEnv({ ...prod, APP_ENV: "staging", TRUSTED_PROXY: "none" })).toThrow(
