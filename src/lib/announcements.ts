@@ -1,0 +1,190 @@
+/**
+ * Announcement rules (P3-08; PRODUCT §9, §14 "Announcements", §15; COMPLIANCE §3; DECISIONS 6 Dec "P3-08"). Pure:
+ * every rule takes the instant it judges, so the job and the tests inject their clock.
+ *
+ * - **The shop's notice cap:** at most 2 notices per shop in any rolling 7 days, counting announcements, offer
+ *   notifications and happy-hour start notices together. A window is `(t − 7 days, t]`, so a notice exactly 7 days
+ *   after another no longer shares its window. A scheduled notice holds its slot from the moment it is scheduled, at
+ *   its send time: a new notice at `at` must keep every window it falls in (those ending between `at` and
+ *   `at + 7 days`) at 2 or fewer. The service runs this inside one locked transaction per shop.
+ * - **UK send times:** the owner picks a Europe/London date and time (minute precision); stored as UTC. A time that
+ *   doesn't exist (the hour the clocks skip in late March) is refused with a message; a time that happens twice
+ *   (late October) means the first (BST). A time already past is refused; at most 30 days ahead.
+ */
+import { formatDate, formatTime } from "./format-date";
+import { londonInstant, londonWall } from "./time";
+
+export const ANNOUNCEMENT_LIMITS = { title: 60, body: 300 } as const;
+
+/**
+ * scheduled → sending → sent; scheduled → cancelled (owner, before the send starts); scheduled → not_sent (the shop's
+ * plan no longer allowed it at send time; the owner is told).
+ */
+export const ANNOUNCEMENT_STATUSES = [
+  "scheduled",
+  "sending",
+  "sent",
+  "cancelled",
+  "not_sent",
+] as const;
+export type AnnouncementStatus = (typeof ANNOUNCEMENT_STATUSES)[number];
+
+/** What counts toward the shop's cap (one ledger, `shop_notices`). */
+export const SHOP_NOTICE_KINDS = ["announcement", "offer", "happy_hour"] as const;
+export type ShopNoticeKind = (typeof SHOP_NOTICE_KINDS)[number];
+
+export const SHOP_NOTICE_CAP = 2;
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+export const SHOP_NOTICE_WINDOW_MS = 7 * DAY;
+/** How far ahead an announcement may be scheduled (PRODUCT is silent; offers' longest run, DECISIONS 6 Dec). */
+export const ANNOUNCEMENT_MAX_AHEAD_DAYS = 30;
+
+export const ANNOUNCEMENT_MESSAGES = {
+  noPermission: "Only the shop's owner can send announcements.",
+  capReached: (freesAt: Date | null): string =>
+    freesAt
+      ? `You've used both notices for this week. The next one frees on ${formatDayTime(freesAt)}.`
+      : "You've used both notices for this week. Cancel a scheduled one to free a slot.",
+  past: "That time has already passed. Pick a later time.",
+  tooFar: `You can schedule up to ${String(ANNOUNCEMENT_MAX_AHEAD_DAYS)} days ahead.`,
+  badTime: "Pick a valid date and time.",
+  missingHour: (day: string, time: string): string =>
+    `${time} doesn't exist on ${formatDate(new Date(`${day}T12:00:00Z`))}: the clocks go forward an hour. Pick another time.`,
+  offerGone: "That offer isn't live any more. Pick a live offer or send without one.",
+  notFound: "We couldn't find that announcement.",
+  alreadySent: "This announcement has already been sent.",
+  notScheduled: "Only a scheduled announcement can be cancelled.",
+} as const;
+
+/**
+ * An offer's notification (P3-04 `notify`, sent through the shop's cap; DECISIONS 6 Dec "P3-08 step B"): chosen at
+ * publish, it goes when the offer starts (at once, or at a later start). scheduled → sending → sent; scheduled →
+ * not_sent (the offer wasn't running at its start, or the plan no longer allowed it). Moving a later start moves it;
+ * ending the offer before it goes removes it. No row while `notify` is on means the cap was full at publish.
+ */
+export const OFFER_NOTICE_STATUSES = ["scheduled", "sending", "sent", "not_sent"] as const;
+export type OfferNoticeStatus = (typeof OFFER_NOTICE_STATUSES)[number];
+
+export const OFFER_NOTICE_MESSAGES = {
+  /** After publish (or a moved start) when the cap is full: the offer is live, nobody is told. */
+  notNotified: (freesAt: Date | null): string =>
+    freesAt
+      ? `Published, not notified: you've used both notices for this week. The next one frees on ${formatDayTime(freesAt)}; you can link this offer in an announcement then.`
+      : "Published, not notified: you've used both notices for this week.",
+  /** After a moved start when the week of the new start is full: saved, the notice is dropped. */
+  movedNotNotified: (freesAt: Date | null): string =>
+    freesAt
+      ? `Saved. Members won't be told: both notices are used in the week of the new start (the next one frees on ${formatDayTime(freesAt)}).`
+      : "Saved. Members won't be told: both notices are used in the week of the new start.",
+} as const;
+
+export type OfferNoticeView = {
+  status: OfferNoticeStatus;
+  sendAt: Date;
+  sentAt: Date | null;
+  recipientCount: number;
+} | null;
+
+/** The editor's line about a live offer's notification (null: the owner didn't ask for one). */
+export function offerNoticeLine(notify: boolean, notice: OfferNoticeView): string | null {
+  if (!notify) return null;
+  if (!notice)
+    return "Members weren't told: both of this week's notices were used when it was published.";
+  switch (notice.status) {
+    case "scheduled":
+      return `Members who get offers from you will be told when it starts (${formatDayTime(notice.sendAt)}).`;
+    case "sending":
+      return "Telling members now.";
+    case "sent": {
+      const n = notice.recipientCount;
+      return `Told ${n.toLocaleString("en-GB")} ${n === 1 ? "member" : "members"} on ${formatDayTime(notice.sentAt ?? notice.sendAt)}.`;
+    }
+    case "not_sent":
+      return "Members weren't told: the offer wasn't running when the notice was due.";
+  }
+}
+
+/** `9 Dec, 14:05` (UK time): when a slot frees. */
+export function formatDayTime(at: Date): string {
+  const [day = "", month = ""] = formatDate(at).split(" ");
+  return `${day} ${month}, ${formatTime(at)}`;
+}
+
+const inWindow = (x: number, end: number): boolean => x > end - SHOP_NOTICE_WINDOW_MS && x <= end;
+
+/** The most notices any window that holds `at` would count, without a notice at `at` itself. */
+function busiest(existing: readonly number[], at: number): number {
+  const ends = [at, ...existing.filter((e) => e > at && e < at + SHOP_NOTICE_WINDOW_MS)];
+  return Math.max(...ends.map((end) => existing.filter((x) => inWindow(x, end)).length));
+}
+
+/** Whether one more notice at `at` keeps every rolling 7-day window at the cap or under. */
+export function noticeFits(existing: readonly Date[], at: Date): boolean {
+  return busiest(ms(existing), at.getTime()) < SHOP_NOTICE_CAP;
+}
+
+const ms = (dates: readonly Date[]): number[] => dates.map((d) => d.getTime());
+
+export type NoticeQuota = {
+  /** Notices a send right now may still use (0–2). */
+  left: number;
+  /** The first moment after `now` when more would be left (null: nothing frees by time alone, or 2 are left). */
+  freesAt: Date | null;
+};
+
+/** What a send right now has left, and when the next slot frees (the compose page's "1 of 2 left; next frees …"). */
+export function noticeQuota(existing: readonly Date[], now: Date): NoticeQuota {
+  const all = ms(existing);
+  const leftAt = (t: number): number => Math.max(0, SHOP_NOTICE_CAP - busiest(all, t));
+  const left = leftAt(now.getTime());
+  if (left >= SHOP_NOTICE_CAP) return { left, freesAt: null };
+  const candidates = [...new Set(all.map((x) => x + SHOP_NOTICE_WINDOW_MS))]
+    .filter((c) => c > now.getTime())
+    .sort((a, b) => a - b);
+  const frees = candidates.find((c) => leftAt(c) > left);
+  return { left, freesAt: frees === undefined ? null : new Date(frees) };
+}
+
+/** `1 of 2 left; next frees 9 Dec, 14:05` (the second half only while a slot is used and one frees by time). */
+export function quotaLabel(q: NoticeQuota): string {
+  const head = `${String(q.left)} of ${String(SHOP_NOTICE_CAP)} left`;
+  return q.left < SHOP_NOTICE_CAP && q.freesAt
+    ? `${head}; next frees ${formatDayTime(q.freesAt)}`
+    : head;
+}
+
+export type SendTime = { ok: true; at: Date } | { ok: false; message: string };
+
+const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/**
+ * The UTC instant of a UK date (`YYYY-MM-DD`) and time (`HH:MM`): refused when that time doesn't exist that day (the
+ * spring gap); the first of the two when it happens twice (the autumn repeat). Checks nothing about `now`.
+ */
+export function parseUkSendTime(day: string, time: string): SendTime {
+  const d = DAY_RE.exec(day);
+  const t = TIME_RE.exec(time);
+  if (!d || !t) return { ok: false, message: ANNOUNCEMENT_MESSAGES.badTime };
+  const [y, mo, da] = [Number(d[1]), Number(d[2]), Number(d[3])];
+  const wall = Date.UTC(y, mo - 1, da, Number(t[1]), Number(t[2]));
+  const check = new Date(wall);
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== da)
+    return { ok: false, message: ANNOUNCEMENT_MESSAGES.badTime };
+  const at = londonInstant(wall);
+  if (londonWall(at) !== wall)
+    return { ok: false, message: ANNOUNCEMENT_MESSAGES.missingHour(day, time) };
+  return { ok: true, at: new Date(at) };
+}
+
+/**
+ * A scheduled send time against the clock: after `now` (a time in the current minute that has passed is past) and at
+ * most 30 days ahead.
+ */
+export function checkSendTime(at: Date, now: Date): SendTime {
+  if (at.getTime() <= now.getTime()) return { ok: false, message: ANNOUNCEMENT_MESSAGES.past };
+  if (at.getTime() > now.getTime() + ANNOUNCEMENT_MAX_AHEAD_DAYS * DAY)
+    return { ok: false, message: ANNOUNCEMENT_MESSAGES.tooFar };
+  return { ok: true, at };
+}

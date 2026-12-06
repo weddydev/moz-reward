@@ -38,6 +38,7 @@ export default async function OfferPage({
       canManage={editor.canManage}
       dropTakenToday={editor.dropTakenToday}
       locks={{ offer: planView?.locks.offer ?? null, drop: planView?.locks.drop ?? null }}
+      noticeLine={editor.noticeLine}
     />
   );
 }

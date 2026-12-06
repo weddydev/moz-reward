@@ -48,7 +48,14 @@ export type PlanView = {
   /** The UK day at `now` (`YYYY-MM-DD`). */
   today: string;
   /** Why each kind of change is paused, in the shop's words, or null when allowed. */
-  locks: { edit: string | null; invite: string | null; offer: string | null; drop: string | null };
+  locks: {
+    edit: string | null;
+    invite: string | null;
+    offer: string | null;
+    drop: string | null;
+    /** P3-08 (C-141): composing and scheduling an announcement. */
+    announce: string | null;
+  };
 };
 
 /**
@@ -79,6 +86,7 @@ export async function readPlanView(
       // P3-04 (C-137): a shop offer and a Daily Drop.
       offer: lock("offer-create"),
       drop: lock("daily-drop"),
+      announce: lock("announcement"),
     },
   };
 }

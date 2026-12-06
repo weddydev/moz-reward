@@ -163,6 +163,9 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     marketing_push_ledger: "", // P3-07: worker-only marketing push cap ledger (RLS forced)
     notification_preferences: "S", // P3-07: the customer's own categories; INSERT/UPDATE by column grant, each with a consent record (deferred trigger)
     notification_category_consents: "S", // P3-07: append-only consent records; INSERT by column grant
+    announcements: "IS", // P3-08: team + view-as read; the owner inserts; cancel by column grant (guard)
+    shop_notices: "ISD", // P3-08: the cap ledger; the owner (or an offer manager) takes a slot; deletes a cancelled announcement's or a scheduled offer notice's (RLS)
+    offer_notices: "ISD", // P3-08 step B: an offer manager writes one at publish; deletes a scheduled one (moved start, ended early)
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {

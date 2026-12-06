@@ -7,6 +7,8 @@ import { londonDate, londonInstant } from "@/lib/time";
 import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
+  announcements,
+  shopNotices,
   customerProfiles,
   marketingConsents,
   marketingPushLedger,
@@ -28,7 +30,6 @@ import { notifyMarketing } from "@/server/notifications/marketing";
 import { notify } from "@/server/notifications/notify";
 import { PUSH_PAYLOAD_MAX_BYTES, pushTopic } from "@/server/notifications/push-payload";
 import {
-  MARKETING_TYPES,
   NOTIFICATION_TYPES,
   type MarketingType,
   type NotificationType,
@@ -733,6 +734,25 @@ describe("[P3-07] push service answers (MUST 4)", () => {
   });
 });
 
+/** P3-08: an announcement that went out (its push is gated on the row), with the slot it held. */
+async function sentAnnouncement(shopId: string): Promise<string> {
+  const id = newId();
+  const sendAt = new Date();
+  await db().transaction(async (tx) => {
+    await tx
+      .insert(announcements)
+      .values({ id, shopId, title: "News", body: "Open late.", sendAt });
+    await tx
+      .insert(shopNotices)
+      .values({ shopId, kind: "announcement", refId: id, countsAt: sendAt });
+    await tx
+      .update(announcements)
+      .set({ status: "sent", sentAt: sendAt })
+      .where(eq(announcements.id, id));
+  });
+  return id;
+}
+
 describe("[P3-07] payload canary over every type (MUST 12)", () => {
   it("no name, email, phone or member ID in any push, whatever the type", async () => {
     const canary = {
@@ -748,12 +768,14 @@ describe("[P3-07] payload canary over every type (MUST 12)", () => {
     await device(user.id);
     const samples = sampleNotificationPayloads(shop.id);
     const offerId = await makeOffer(shop.id);
+    const announcementId = await sentAnnouncement(shop.id);
     const createdAt = new Date();
     const types = Object.keys(NOTIFICATION_TYPES) as NotificationType[];
     const rows = types.map((type) => {
       const def = NOTIFICATION_TYPES[type];
       const payload = { ...(samples[type] as Record<string, unknown>) };
       if ("offerId" in payload && def.category === "marketing") payload.offerId = offerId;
+      if (type === "announcement") payload.announcementId = announcementId;
       return {
         id: newId(),
         userId: user.id,
@@ -766,11 +788,17 @@ describe("[P3-07] payload canary over every type (MUST 12)", () => {
     });
     await db().insert(notifications).values(rows);
     // Up to 100 per job, as notify() writes them.
-    const res = await run(
-      { notificationIds: rows.map((r) => r.id), createdAt: createdAt.toISOString() },
-      NOON,
-    );
-    expect(res.sent).toBe(types.length);
+    const job = { notificationIds: rows.map((r) => r.id), createdAt: createdAt.toISOString() };
+    const res = await run(job, NOON);
+    // More marketing types than the cross-shop cap (5 per 7 days): the rest are capped; with the ledger cleared, a
+    // re-run sends only those, so every type is checked once.
+    const marketing = rows.filter((r) => r.category === "marketing").length;
+    const over = Math.max(0, marketing - 5);
+    expect(res).toMatchObject({ sent: types.length - over, capped: over });
+    await db().delete(marketingPushLedger).where(eq(marketingPushLedger.userId, user.id));
+    const pushed = new Set(fakePushSink.list().map((p) => (p.payload as { id: string }).id));
+    const capped = rows.filter((r) => !pushed.has(r.id)).map((r) => r.id);
+    expect(await run({ ...job, notificationIds: capped }, NOON)).toMatchObject({ sent: over });
     const sent = fakePushSink.list();
     expect(sent).toHaveLength(types.length);
     expect(new Set(sent.map((p) => (p.payload as { id: string }).id))).toEqual(
@@ -791,7 +819,6 @@ describe("[P3-07] payload canary over every type (MUST 12)", () => {
       expect(Buffer.byteLength(JSON.stringify(p.payload), "utf8")).toBeLessThanOrEqual(
         PUSH_PAYLOAD_MAX_BYTES,
       );
-    expect(MARKETING_TYPES.length).toBeLessThanOrEqual(5); // all under one user's cap in this test
   });
 });
 

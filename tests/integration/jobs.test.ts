@@ -313,6 +313,7 @@ describe("[P0-04] scheduler", () => {
       (await getQueue("scheduled").getJobSchedulers()).map((s) => s.key).sort();
     expect(await keys()).toEqual([
       "account-recoveries",
+      "announcements-send",
       "customer-exports-sweep",
       "dsar-exports-sweep",
       "failed-jobs-stuck",
@@ -335,6 +336,7 @@ describe("[P0-04] scheduler", () => {
     ]);
     const PATTERNS: Record<string, string> = {
       "account-recoveries": "7,22,37,52 * * * *", // P2-13: every 15 minutes
+      "announcements-send": "* * * * *", // P3-08: every minute
       "customer-exports-sweep": "41 * * * *", // P2-03: hourly
       "dsar-exports-sweep": "43 * * * *", // P2-13: hourly
       "failed-jobs-stuck": "29 * * * *", // P2-15: hourly
@@ -365,6 +367,7 @@ describe("[P0-04] scheduler", () => {
     expect(older).toMatchObject({ removed: [], unknown: ["probe"] });
     expect(await keys()).toEqual([
       "account-recoveries",
+      "announcements-send",
       "customer-exports-sweep",
       "dsar-exports-sweep",
       "failed-jobs-stuck",
@@ -391,6 +394,7 @@ describe("[P0-04] scheduler", () => {
     expect(retired).toMatchObject({ removed: ["probe"], unknown: [] });
     expect(await keys()).toEqual([
       "account-recoveries",
+      "announcements-send",
       "customer-exports-sweep",
       "dsar-exports-sweep",
       "failed-jobs-stuck",

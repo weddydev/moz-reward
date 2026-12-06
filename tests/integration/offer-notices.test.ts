@@ -1,0 +1,622 @@
+import { and, eq, sql } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { OFFER_NOTICE_MESSAGES } from "@/lib/announcements";
+import type { ShopId } from "@/lib/brand";
+import { newId } from "@/lib/id";
+import { addLondonDays } from "@/lib/time";
+import {
+  mintCustomerScope,
+  mintShopScope,
+  systemScope,
+  type ShopScope,
+} from "@/server/authz/scope";
+import { testOwnerDb as db } from "@/server/db/client";
+import {
+  auditLogs,
+  notifications,
+  offerNotices,
+  outbox,
+  shopNotices,
+  shops,
+  uploads,
+} from "@/server/db/schema";
+import { isAppError } from "@/server/errors";
+import { transaction, withScope } from "@/server/repos/_base";
+import { scheduleAnnouncement } from "@/server/services/announcements";
+import { setNotificationCategory } from "@/server/services/notification-preferences";
+import {
+  sendDueOfferNotices,
+  sendOfferNotice,
+  sendShopOfferNotice,
+} from "@/server/services/offer-notices";
+import {
+  createOffer,
+  endOfferEarly,
+  loadOfferEditor,
+  type OfferInput,
+  publishOffer,
+  updateOffer,
+} from "@/server/services/offers";
+import {
+  makeCustomerProfile,
+  makeMembership,
+  makeShop,
+  makeStaff,
+  makeUser,
+} from "@/server/testing/factories";
+
+/**
+ * P3-08 step B: an offer's `notify` choice (P3-04) goes through the shop's notice cap (PRODUCT §9, §14; COMPLIANCE §3;
+ * DECISIONS 6 Dec "P3-08 step B"). Services and the send job run with injected clocks; the database walls on their own.
+ */
+
+const SYSTEM = systemScope("offer notice tests");
+const IP = "203.0.113.9";
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+/** A UK daytime minute (no quiet-hours effect on inbox rows; minute precision as the forms). */
+const T = new Date(Math.floor(Date.now() / MIN) * MIN);
+
+type Team = { shopId: ShopId; owner: ShopScope; staff: ShopScope };
+
+async function team(opts: { staffCanManage?: boolean } = {}): Promise<Team> {
+  const shop = await makeShop({ name: "Brew & Bloom" });
+  const o = await makeUser();
+  const s = await makeUser();
+  await makeStaff(shop.id, o.id, "owner");
+  await makeStaff(shop.id, s.id, "staff", { canManageOffers: opts.staffCanManage ?? false });
+  return {
+    shopId: shop.id,
+    owner: mintShopScope({ userId: o.id, shopId: shop.id, role: "owner" }),
+    staff: mintShopScope({ userId: s.id, shopId: shop.id, role: "staff" }),
+  };
+}
+
+async function banner(scope: ShopScope): Promise<string> {
+  const id = newId();
+  const at = new Date(Date.now() - MIN);
+  await db()
+    .insert(uploads)
+    .values({
+      id,
+      shopId: scope.shopId,
+      requestedBy: scope.userId,
+      purpose: "offer_banner",
+      contentType: "image/png",
+      size: 1_000,
+      status: "ready",
+      expiresAt: new Date(at.getTime() - MIN),
+      etag: '"e"',
+      submittedAt: at,
+      processedAt: at,
+      variants: [{ format: "webp", width: 1280, height: 720, key: `public/shops/${id}/b.webp` }],
+    });
+  return id;
+}
+
+const fields = (over: Partial<OfferInput> = {}): OfferInput => ({
+  title: "Free cookie with any coffee",
+  description: "Any hot drink, all week.",
+  terms: null,
+  bannerUploadId: null,
+  startsAt: "now",
+  endsAt: addLondonDays(T, 7),
+  audience: "all",
+  audienceSegment: null,
+  ageRestricted: false,
+  claimsPerCustomer: 1,
+  stockLimit: null,
+  notify: true,
+  ...over,
+});
+
+async function publish(
+  scope: ShopScope,
+  over: Partial<OfferInput> & { kind?: "shop" | "daily_drop"; publish?: boolean } = {},
+  now: Date = T,
+) {
+  const bannerUploadId = await banner(scope);
+  const r = await transaction(scope, (tx) =>
+    createOffer(
+      scope,
+      {
+        ...fields({ bannerUploadId, ...over }),
+        kind: over.kind ?? "shop",
+        publish: over.publish ?? true,
+        ip: IP,
+      },
+      tx,
+      now,
+    ),
+  );
+  return { ...r, bannerUploadId };
+}
+
+async function member(
+  shopId: string,
+  over: Parameters<typeof makeMembership>[2] = {},
+  adult = false,
+): Promise<string> {
+  const u = await makeUser();
+  await makeCustomerProfile(u.id, {
+    isAdultConfirmed: adult,
+    adultConfirmedAt: adult ? new Date() : null,
+  });
+  await makeMembership(u.id, shopId, { marketingOptIn: true, ...over });
+  return u.id;
+}
+
+const noticeOf = async (offerId: string) =>
+  (await db().select().from(offerNotices).where(eq(offerNotices.offerId, offerId)))[0] ?? null;
+
+const slotsOf = (shopId: string) =>
+  db()
+    .select({ kind: shopNotices.kind, refId: shopNotices.refId, countsAt: shopNotices.countsAt })
+    .from(shopNotices)
+    .where(eq(shopNotices.shopId, shopId));
+
+const recipientsOf = async (offerId: string) =>
+  (
+    await db()
+      .select({ userId: notifications.userId })
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.type, "offer_new"),
+          sql`${notifications.payload}->>'offerId' = ${offerId}`,
+        ),
+      )
+  )
+    .map((r) => r.userId)
+    .sort();
+
+const jobsFor = (offerId: string) =>
+  db()
+    .select({ jobName: outbox.jobName })
+    .from(outbox)
+    .where(
+      and(eq(outbox.jobName, "offer_new"), sql`${outbox.payload}->'data'->>'offerId' = ${offerId}`),
+    );
+
+const announce = (scope: ShopScope, now: Date = T) =>
+  transaction(scope, (tx) =>
+    scheduleAnnouncement(
+      scope,
+      { title: "News", body: "Open late.", offerId: null, when: { kind: "now" }, ip: IP },
+      tx,
+      now,
+    ),
+  );
+
+async function errorOf(
+  run: () => Promise<unknown>,
+): Promise<{ code?: string | undefined; message?: string | undefined }> {
+  try {
+    await run();
+  } catch (err) {
+    if (isAppError(err)) return { code: err.code, message: err.message };
+    const e = err as {
+      cause?: { code?: string; message?: string };
+      code?: string;
+      message?: string;
+    };
+    return { code: e.cause?.code ?? e.code, message: e.cause?.message ?? e.message };
+  }
+  return {};
+}
+
+describe("[P3-08] an offer's notification at publish (P3-04 notify)", () => {
+  it("publishing with notify takes a slot at once and sends to opted-in, unmuted members with offers on; no email", async () => {
+    const t = await team();
+    const yes = await member(t.shopId);
+    const optedOut = await member(t.shopId, { marketingOptIn: false });
+    const muted = await member(t.shopId, { muted: true });
+    const offersOff = await member(t.shopId);
+    await setNotificationCategory(mintCustomerScope({ userId: offersOff }), {
+      category: "offers",
+      enabled: false,
+    });
+    const left = await member(t.shopId, { leftAt: new Date(T.getTime() - DAY) });
+
+    const r = await publish(t.owner);
+    expect(r).toMatchObject({ status: "live", notice: { notice: "scheduled", sendAt: T } });
+    expect(await slotsOf(t.shopId)).toEqual([{ kind: "offer", refId: r.offerId, countsAt: T }]);
+    expect(await jobsFor(r.offerId)).toHaveLength(1);
+
+    // The job (producer: this shop) sends it; consent is read now, at the send.
+    expect(await sendShopOfferNotice(SYSTEM, { offerId: r.offerId, shopId: t.shopId }, T)).toEqual({
+      status: "sent",
+      recipients: 1,
+    });
+    const got = await recipientsOf(r.offerId);
+    expect(got).toEqual([yes]);
+    for (const out of [optedOut, muted, offersOff, left]) expect(got).not.toContain(out);
+    expect(await noticeOf(r.offerId)).toMatchObject({
+      status: "sent",
+      recipientCount: 1,
+      sentAt: T,
+    });
+    // A re-run (the sweep, a retried job) sends nothing more.
+    expect(await sendOfferNotice(SYSTEM, r.offerId, new Date(T.getTime() + MIN))).toEqual({
+      status: "sent",
+      recipients: 0,
+    });
+    const emails = await db()
+      .select({ id: outbox.id })
+      .from(outbox)
+      .where(and(eq(outbox.queue, "email"), sql`${outbox.payload}::text LIKE ${`%${r.offerId}%`}`));
+    expect(emails).toEqual([]);
+    const [audit] = await db()
+      .select({ meta: auditLogs.meta })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "offer.create"), eq(auditLogs.entityId, r.offerId)));
+    expect(audit?.meta).toMatchObject({ notice: "scheduled" });
+  });
+
+  it("another shop's job can't send this shop's offer notice", async () => {
+    const t = await team();
+    await member(t.shopId);
+    const other = await makeShop();
+    const r = await publish(t.owner);
+    expect(await sendShopOfferNotice(SYSTEM, { offerId: r.offerId, shopId: other.id }, T)).toEqual({
+      status: "missing",
+      recipients: 0,
+    });
+    expect(await noticeOf(r.offerId)).toMatchObject({ status: "scheduled" });
+  });
+
+  it("without notify, or as a draft, nothing is taken; publishing the draft later takes it then", async () => {
+    const t = await team();
+    const quiet = await publish(t.owner, { notify: false });
+    expect(quiet.notice).toBeUndefined();
+    const draft = await publish(t.owner, { publish: false });
+    expect(draft).toMatchObject({ status: "draft" });
+    expect(await slotsOf(t.shopId)).toEqual([]);
+    const later = new Date(T.getTime() + HOUR);
+    const live = await transaction(t.owner, (tx) =>
+      publishOffer(t.owner, { offerId: draft.offerId, ip: IP }, tx, later),
+    );
+    expect(live.notice).toEqual({ notice: "scheduled", sendAt: later });
+    expect(await slotsOf(t.shopId)).toEqual([
+      { kind: "offer", refId: draft.offerId, countsAt: later },
+    ]);
+  });
+
+  it("a Daily Drop with notify goes at its publish", async () => {
+    const t = await team();
+    const r = await publish(t.owner, { kind: "daily_drop" });
+    expect(r.notice).toEqual({ notice: "scheduled", sendAt: T });
+  });
+
+  it("staff allowed to manage offers can publish with notify; the slot counts for the shop", async () => {
+    const t = await team({ staffCanManage: true });
+    const r = await publish(t.staff);
+    expect(r.notice).toMatchObject({ notice: "scheduled" });
+    expect(await slotsOf(t.shopId)).toHaveLength(1);
+  });
+
+  it("a live offer keeps its notify choice: an edit can't turn it on or off", async () => {
+    const t = await team();
+    const r = await publish(t.owner, { notify: false });
+    await transaction(t.owner, (tx) =>
+      updateOffer(
+        t.owner,
+        {
+          ...fields({ notify: true, bannerUploadId: r.bannerUploadId }),
+          offerId: r.offerId,
+          ip: IP,
+        },
+        tx,
+        T,
+      ),
+    );
+    const [row] = await db().execute<{ notify: boolean }>(
+      sql`SELECT notify FROM offers WHERE id = ${r.offerId}::uuid`,
+    );
+    expect(row?.notify).toBe(false);
+    expect(await slotsOf(t.shopId)).toEqual([]);
+  });
+});
+
+describe("[P3-08] the offer editor says what happened to the notification", () => {
+  it("a draft: nothing; sent: who was told; not asked: nothing; cap full: not told", async () => {
+    const t = await team();
+    await member(t.shopId);
+    const draft = await publish(t.owner, { publish: false });
+    expect((await loadOfferEditor(t.owner, draft.offerId, T)).noticeLine).toBeNull();
+    const sent = await publish(t.owner);
+    await sendOfferNotice(SYSTEM, sent.offerId, T);
+    expect((await loadOfferEditor(t.owner, sent.offerId, T)).noticeLine).toMatch(
+      /^Told 1 member on /,
+    );
+    const quiet = await publish(t.owner, { notify: false });
+    expect((await loadOfferEditor(t.owner, quiet.offerId, T)).noticeLine).toBeNull();
+    await publish(t.owner);
+    const full = await publish(t.owner);
+    expect((await loadOfferEditor(t.staff, full.offerId, T)).noticeLine).toMatch(/weren't told/);
+  });
+});
+
+describe("[P3-08] the cap counts offer notifications (2 per shop per rolling 7 days)", () => {
+  it("cap full: the offer still publishes, 'published, not notified', nobody is told", async () => {
+    const t = await team();
+    await member(t.shopId);
+    await announce(t.owner, new Date(T.getTime() - 2 * DAY));
+    await announce(t.owner, new Date(T.getTime() - DAY));
+    const r = await publish(t.owner);
+    expect(r.status).toBe("live");
+    expect(r.notice).toEqual({
+      notice: "not_notified",
+      message: OFFER_NOTICE_MESSAGES.notNotified(new Date(T.getTime() + 5 * DAY)),
+    });
+    expect(await noticeOf(r.offerId)).toBeNull();
+    expect(await jobsFor(r.offerId)).toEqual([]);
+  });
+
+  it("an offer notification and an announcement use the cap; a third announcement is refused", async () => {
+    const t = await team();
+    await publish(t.owner);
+    await announce(t.owner);
+    expect((await errorOf(() => announce(t.owner))).code).toBe("CONFLICT");
+  });
+
+  it("3 offers published with notify at once → 3 live offers, exactly 2 notices", async () => {
+    const t = await team();
+    const results = await Promise.all([publish(t.owner), publish(t.owner), publish(t.owner)]);
+    expect(results.map((r) => r.status)).toEqual(["live", "live", "live"]);
+    expect(results.filter((r) => r.notice?.notice === "scheduled")).toHaveLength(2);
+    expect(results.filter((r) => r.notice?.notice === "not_notified")).toHaveLength(1);
+    expect(await slotsOf(t.shopId)).toHaveLength(2);
+  });
+});
+
+describe("[P3-08] a later start: the notice goes at the start (minute sweep)", () => {
+  it("held until the start; two workers at once send it once", async () => {
+    const t = await team();
+    const a = await member(t.shopId);
+    const b = await member(t.shopId);
+    const start = new Date(T.getTime() + 2 * DAY);
+    const r = await publish(t.owner, { startsAt: start, endsAt: addLondonDays(start, 7) });
+    expect(r.notice).toEqual({ notice: "scheduled", sendAt: start });
+    expect(await jobsFor(r.offerId)).toEqual([]);
+    await sendDueOfferNotices(SYSTEM, new Date(start.getTime() - MIN));
+    expect(await noticeOf(r.offerId)).toMatchObject({ status: "scheduled" });
+    expect(await recipientsOf(r.offerId)).toEqual([]);
+    const [one, two] = await Promise.all([
+      sendOfferNotice(SYSTEM, r.offerId, start),
+      sendOfferNotice(SYSTEM, r.offerId, start),
+    ]);
+    expect(one.recipients + two.recipients).toBe(2);
+    expect(await recipientsOf(r.offerId)).toEqual([a, b].sort());
+  });
+
+  it("the start moved: the notice and its slot move with it; into a full window → not notified, slot freed", async () => {
+    const t = await team();
+    const start = new Date(T.getTime() + 2 * DAY);
+    const r = await publish(t.owner, { startsAt: start, endsAt: addLondonDays(start, 7) });
+    const moved = new Date(start.getTime() + DAY);
+    const edit = (to: Date) =>
+      transaction(t.owner, (tx) =>
+        updateOffer(
+          t.owner,
+          {
+            ...fields({
+              startsAt: to,
+              endsAt: addLondonDays(to, 7),
+              bannerUploadId: r.bannerUploadId,
+            }),
+            offerId: r.offerId,
+            ip: IP,
+          },
+          tx,
+          T,
+        ),
+      );
+    expect((await edit(moved)).notice).toEqual({ notice: "scheduled", sendAt: moved });
+    expect(await slotsOf(t.shopId)).toEqual([{ kind: "offer", refId: r.offerId, countsAt: moved }]);
+    expect(await noticeOf(r.offerId)).toMatchObject({ sendAt: moved, status: "scheduled" });
+
+    // Two announcements already fill the week before a later start: moving there can't notify.
+    const later = new Date(T.getTime() + 12 * DAY);
+    await announce(t.owner, new Date(T.getTime() + 10 * DAY));
+    await announce(t.owner, new Date(T.getTime() + 11 * DAY));
+    const full = await edit(later);
+    expect(full.notice).toMatchObject({ notice: "not_notified" });
+    expect(full.notice && "message" in full.notice ? full.notice.message : "").toMatch(
+      /^Saved\. Members won't be told/,
+    );
+    expect(await noticeOf(r.offerId)).toBeNull();
+    expect((await slotsOf(t.shopId)).filter((s) => s.kind === "offer")).toEqual([]);
+  });
+
+  it("a moved start on an offer without a notice takes none", async () => {
+    const t = await team();
+    const start = new Date(T.getTime() + 2 * DAY);
+    const r = await publish(t.owner, {
+      notify: false,
+      startsAt: start,
+      endsAt: addLondonDays(start, 7),
+    });
+    const moved = new Date(start.getTime() + DAY);
+    const res = await transaction(t.owner, (tx) =>
+      updateOffer(
+        t.owner,
+        {
+          ...fields({
+            notify: false,
+            startsAt: moved,
+            endsAt: addLondonDays(moved, 7),
+            bannerUploadId: r.bannerUploadId,
+          }),
+          offerId: r.offerId,
+          ip: IP,
+        },
+        tx,
+        T,
+      ),
+    );
+    expect(res.notice).toBeUndefined();
+    expect(await slotsOf(t.shopId)).toEqual([]);
+  });
+
+  it("an offer that stops running mid-send stops the send there (sent to those reached)", async () => {
+    const t = await team();
+    await member(t.shopId);
+    const r = await publish(t.owner);
+    // A first page went out (the worker's state), then the owner ended it.
+    await withScope(SYSTEM, (q) =>
+      q.update(offerNotices).set({ status: "sending" }).where(eq(offerNotices.offerId, r.offerId)),
+    );
+    await transaction(t.owner, (tx) =>
+      endOfferEarly(t.owner, { offerId: r.offerId, ip: IP }, tx, new Date(T.getTime() + MIN)),
+    );
+    expect(await sendOfferNotice(SYSTEM, r.offerId, new Date(T.getTime() + 2 * MIN))).toEqual({
+      status: "sent",
+      recipients: 0,
+    });
+    expect(await recipientsOf(r.offerId)).toEqual([]);
+    // Its slot stays: it went out.
+    expect(await slotsOf(t.shopId)).toHaveLength(1);
+  });
+
+  it("ended early before its start: the notice goes and its slot frees", async () => {
+    const t = await team();
+    const start = new Date(T.getTime() + DAY);
+    const r = await publish(t.owner, { startsAt: start, endsAt: addLondonDays(start, 7) });
+    await transaction(t.owner, (tx) =>
+      endOfferEarly(t.owner, { offerId: r.offerId, ip: IP }, tx, T),
+    );
+    expect(await noticeOf(r.offerId)).toBeNull();
+    expect(await slotsOf(t.shopId)).toEqual([]);
+  });
+
+  it("removed (admin) or ended by its start: not sent, slot freed, on record", async () => {
+    const t = await team();
+    await member(t.shopId);
+    const start = new Date(T.getTime() + DAY);
+    const r = await publish(t.owner, { startsAt: start, endsAt: addLondonDays(start, 7) });
+    await db().execute(
+      sql`UPDATE offers SET status = 'removed', removed_at = ${T.toISOString()}::timestamptz WHERE id = ${r.offerId}::uuid`,
+    );
+    expect(await sendOfferNotice(SYSTEM, r.offerId, start)).toEqual({
+      status: "not_sent",
+      recipients: 0,
+    });
+    expect(await slotsOf(t.shopId)).toEqual([]);
+    expect(await recipientsOf(r.offerId)).toEqual([]);
+    const [audit] = await db()
+      .select({ meta: auditLogs.meta })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "offer.notice_not_sent"), eq(auditLogs.entityId, r.offerId)));
+    expect(audit?.meta).toMatchObject({ reason: "offer" });
+  });
+
+  it.each(["restricted", "closed"] as const)(
+    "%s by its start: not sent, slot freed (C-141)",
+    async (status) => {
+      const t = await team();
+      await member(t.shopId);
+      const start = new Date(T.getTime() + DAY);
+      const r = await publish(t.owner, { startsAt: start, endsAt: addLondonDays(start, 7) });
+      await db()
+        .update(shops)
+        .set({ status, ...(status === "closed" ? { closedAt: new Date() } : {}) })
+        .where(eq(shops.id, t.shopId));
+      expect(await sendOfferNotice(SYSTEM, r.offerId, start)).toEqual({
+        status: "not_sent",
+        recipients: 0,
+      });
+      expect(await slotsOf(t.shopId)).toEqual([]);
+      expect(await recipientsOf(r.offerId)).toEqual([]);
+    },
+  );
+});
+
+describe("[P3-08] who an offer notification reaches", () => {
+  it("a segment offer: only members in the segment at the send (lapsed: no visit in 30 days)", async () => {
+    const t = await team();
+    const old = new Date(T.getTime() - 40 * DAY);
+    const lapsed = await member(t.shopId, { joinedAt: old, lastVisitAt: old });
+    await member(t.shopId, { joinedAt: old, lastVisitAt: new Date(T.getTime() - DAY) });
+    const r = await publish(t.owner, { audience: "segment", audienceSegment: "lapsed" });
+    await sendOfferNotice(SYSTEM, r.offerId, T);
+    expect(await recipientsOf(r.offerId)).toEqual([lapsed]);
+  });
+
+  it("an 18+ offer: only members who confirmed they're adults", async () => {
+    const t = await team();
+    const adult = await member(t.shopId, {}, true);
+    await member(t.shopId, {}, false);
+    const r = await publish(t.owner, { ageRestricted: true });
+    await sendOfferNotice(SYSTEM, r.offerId, T);
+    expect(await recipientsOf(r.offerId)).toEqual([adult]);
+  });
+
+  it("pages of 100 behind the cursor: 230 members get it once each", async () => {
+    const t = await team();
+    const users = await Promise.all(Array.from({ length: 230 }, () => member(t.shopId)));
+    const r = await publish(t.owner);
+    expect(await sendOfferNotice(SYSTEM, r.offerId, T)).toEqual({
+      status: "sent",
+      recipients: 230,
+    });
+    expect(await recipientsOf(r.offerId)).toEqual(users.sort());
+  });
+});
+
+describe("[P3-08] database walls on offer notices (migration 0102)", () => {
+  it("an offer's slot can't be dropped while its notice still counts (checked at commit)", async () => {
+    const t = await team();
+    const start = new Date(T.getTime() + DAY);
+    const r = await publish(t.owner, { startsAt: start, endsAt: addLondonDays(start, 7) });
+    const err = await errorOf(() =>
+      transaction(t.owner, (tx) =>
+        withScope(
+          t.owner,
+          (q) =>
+            q
+              .delete(shopNotices)
+              .where(and(eq(shopNotices.kind, "offer"), eq(shopNotices.refId, r.offerId))),
+          tx,
+        ),
+      ),
+    );
+    expect(err.message).toMatch(/keeps its slot/);
+    expect(await slotsOf(t.shopId)).toHaveLength(1);
+  });
+
+  it("a notice can't be written without its slot, for an offer that didn't ask, or by staff without the permission", async () => {
+    const t = await team();
+    const quiet = await publish(t.owner, { notify: false });
+    const insert = (scope: ShopScope, offerId: string) =>
+      transaction(scope, (tx) =>
+        withScope(
+          scope,
+          (q) => q.insert(offerNotices).values({ offerId, shopId: scope.shopId, sendAt: T }),
+          tx,
+        ),
+      );
+    expect((await errorOf(() => insert(t.owner, quiet.offerId))).message).toMatch(/asked for one/);
+    const draft = await publish(t.owner, { publish: false });
+    await db().execute(sql`UPDATE offers SET notify = true WHERE id = ${draft.offerId}::uuid`);
+    expect((await errorOf(() => insert(t.owner, draft.offerId))).message).toMatch(/live offer/);
+    expect((await errorOf(() => insert(t.staff, quiet.offerId))).code).toBe("42501");
+    // A sent notice never changes, even for the worker's own role.
+    const sent = await publish(t.owner);
+    await sendOfferNotice(SYSTEM, sent.offerId, T);
+    const update = await errorOf(() =>
+      withScope(SYSTEM, (q) =>
+        q
+          .update(offerNotices)
+          .set({ recipientCount: 99 })
+          .where(eq(offerNotices.offerId, sent.offerId)),
+      ),
+    );
+    expect(update.message).toMatch(/finished notice/);
+    // Another shop sees none of it.
+    const other = await team();
+    const seen = await withScope(other.owner, (q) => q.select().from(offerNotices));
+    expect(seen.filter((n) => n.shopId === t.shopId)).toEqual([]);
+  });
+});

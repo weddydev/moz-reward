@@ -30,6 +30,8 @@ type Copy<T extends NotificationType> = (
 const shop = (c: PushContext): string => c.shopName ?? "Your shop";
 const at = (c: PushContext): string => (c.shopName ? ` at ${c.shopName}` : "");
 const day = (iso: string): string => formatDate(new Date(iso));
+/** Line breaks in a shop's text become spaces (a lock screen shows one paragraph; the strip below would join words). */
+const oneLine = (s: string): string => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
 const gold = (n: number): string => `${n.toLocaleString("en-GB")} gold`;
 
 const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
@@ -112,6 +114,22 @@ const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
     title: "Offer removed",
     body: "Moz Rewards removed one of your offers.",
     path: `/dashboard/offers/${p.offerId}`,
+  }),
+  // P3-08: the shop's own words (control and format characters stripped below); the shop names itself in the body.
+  announcement: (p, c) => ({
+    title: oneLine(p.title),
+    body: `${shop(c)}: ${oneLine(p.body)}`,
+    path: p.offerId ? `/offers/${p.offerId}` : `/shops/${p.shopId}`,
+  }),
+  announcement_not_sent: () => ({
+    title: "Announcement not sent",
+    body: "A scheduled announcement wasn't sent: your plan doesn't allow announcements right now.",
+    path: "/dashboard/announcements",
+  }),
+  offer_new: (p, c) => ({
+    title: "New offer",
+    body: `${shop(c)} has a new offer for you.`,
+    path: `/offers/${p.offerId}`,
   }),
   private_offer: (p, c) => ({
     title: "An offer for you",

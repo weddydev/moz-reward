@@ -10,8 +10,10 @@ import { returnStuckRetries } from "@/server/repos/failed-jobs";
 import { recordHeartbeat, touchHeartbeat } from "@/server/repos/jobs";
 import { ensureNotificationPartitions } from "@/server/repos/notifications";
 import { ensureAuditPartitions } from "@/server/repos/partitions";
+import { sendDueAnnouncements, sendShopAnnouncement } from "@/server/services/announcements";
 import { auditAs } from "@/server/services/audit";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
+import { sendDueOfferNotices, sendShopOfferNotice } from "@/server/services/offer-notices";
 import { remindSavedOffers } from "@/server/services/offer-reminders-job";
 import { runPlanStates } from "@/server/services/plan-states-job";
 import { expirePointRequests, remindPointRequests } from "@/server/services/point-request-jobs";
@@ -111,6 +113,16 @@ export const HANDLERS: Handlers = {
     "loyalty-change-notice": (payload, _job, { scope }) => sendLoyaltyChangeNotices(payload, scope),
     "shop-closing": async (payload, _job, { scope }) =>
       (await import("@/server/notifications/shop-closing")).sendShopClosingNotices(payload, scope),
+    announcement: ({ announcementId }, _job, { scope }) => {
+      // The shop comes from the owner's scope; the job sends only that shop's announcement.
+      if (scope.kind !== "shop") throw new Error("announcement: not a shop team's send");
+      return sendShopAnnouncement(JOBS_SCOPE, { announcementId, shopId: scope.shopId });
+    },
+    offer_new: ({ offerId }, _job, { scope }) => {
+      // As an announcement: the shop comes from the publishing manager's scope.
+      if (scope.kind !== "shop") throw new Error("offer_new: not a shop team's publish");
+      return sendShopOfferNotice(JOBS_SCOPE, { offerId, shopId: scope.shopId });
+    },
     "private-offer": ({ offerId }, _job, { scope }) => {
       // The shop comes from the sender's scope; the job acts only on that shop's stored target.
       if (scope.kind !== "shop") throw new Error("private-offer: not a shop team's send");
@@ -191,6 +203,16 @@ export const HANDLERS: Handlers = {
       (await ensureAuditPartitions(JOBS_SCOPE, PARTITION_MONTHS_AHEAD)),
     "requests-expire": () => timedSweep("requests-expire", () => expirePointRequests(JOBS_SCOPE)),
     "offer-reminders": () => timedSweep("offer-reminders", () => remindSavedOffers(JOBS_SCOPE)),
+    "announcements-send": () =>
+      timedSweep("announcements-send", async () => {
+        const a = await sendDueAnnouncements(JOBS_SCOPE);
+        const o = await sendDueOfferNotices(JOBS_SCOPE);
+        return {
+          sent: a.sent + o.sent,
+          notSent: a.notSent + o.notSent,
+          recipients: a.recipients + o.recipients,
+        };
+      }),
     "suggestions-birthday": () =>
       timedSweep("suggestions-birthday", () => createBirthdaySuggestions(JOBS_SCOPE)),
     "suggestions-winback": () =>

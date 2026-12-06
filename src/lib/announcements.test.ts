@@ -1,0 +1,225 @@
+import { describe, expect, it } from "vitest";
+import {
+  ANNOUNCEMENT_MESSAGES,
+  checkSendTime,
+  noticeFits,
+  noticeQuota,
+  OFFER_NOTICE_MESSAGES,
+  offerNoticeLine,
+  parseUkSendTime,
+  quotaLabel,
+  SHOP_NOTICE_WINDOW_MS,
+} from "./announcements";
+
+const at = (iso: string): Date => new Date(iso);
+const WEEK = SHOP_NOTICE_WINDOW_MS;
+
+describe("[P3-08] the shop's rolling 7-day notice cap", () => {
+  const first = at("2026-12-01T10:00:00Z");
+  const second = at("2026-12-03T10:00:00Z");
+
+  it("allows two notices in 7 days and refuses a third", () => {
+    expect(noticeFits([], first)).toBe(true);
+    expect(noticeFits([first], second)).toBe(true);
+    expect(noticeFits([first, second], at("2026-12-05T10:00:00Z"))).toBe(false);
+  });
+
+  it("allows a third exactly 7 days after the first, not a millisecond sooner", () => {
+    const exact = new Date(first.getTime() + WEEK);
+    expect(noticeFits([first, second], exact)).toBe(true);
+    expect(noticeFits([first, second], new Date(exact.getTime() - 1))).toBe(false);
+  });
+
+  it("the window is 168 hours on DST weeks too (as P3-07's cross-shop cap): the same UK wall time 7 days on", () => {
+    // Spring: 10:00 GMT on 25 Mar → 10:00 BST on 1 Apr 2026 is 167 h later, still inside; 11:00 BST is outside.
+    const spring = [at("2026-03-25T10:00:00Z"), at("2026-03-26T10:00:00Z")];
+    expect(noticeFits(spring, at("2026-04-01T09:00:00Z"))).toBe(false);
+    expect(noticeFits(spring, at("2026-04-01T10:00:00Z"))).toBe(true);
+    // Autumn: 10:00 BST on 21 Oct → 10:00 GMT on 28 Oct 2026 is 169 h later, already outside.
+    const autumn = [at("2026-10-21T09:00:00Z"), at("2026-10-22T09:00:00Z")];
+    expect(noticeFits(autumn, at("2026-10-28T09:00:00Z"))).toBe(true);
+    expect(noticeFits(autumn, at("2026-10-28T08:59:59Z"))).toBe(false);
+  });
+
+  it("a scheduled notice holds its slot: a send now is refused when it would crowd a later window", () => {
+    // Two scheduled for 5 and 6 Dec: a notice on 1 Dec shares their window (ending 6 Dec).
+    const scheduled = [at("2026-12-05T09:00:00Z"), at("2026-12-06T09:00:00Z")];
+    expect(noticeFits(scheduled, at("2026-12-01T10:00:00Z"))).toBe(false);
+    // 7 days before the first scheduled one (exactly) no longer shares a window with either.
+    expect(noticeFits(scheduled, at("2026-11-28T09:00:00Z"))).toBe(true);
+    // One past, one scheduled 6 days later: a notice between them is the third in both windows.
+    expect(noticeFits([first, at("2026-12-07T10:00:00Z")], at("2026-12-04T10:00:00Z"))).toBe(false);
+    // ...but one after both, 7 days past the first, fits.
+    expect(noticeFits([first, at("2026-12-07T10:00:00Z")], at("2026-12-08T10:00:00Z"))).toBe(true);
+  });
+
+  it("a notice the same instant as another counts (two at once is two)", () => {
+    expect(noticeFits([first, first], first)).toBe(false);
+    expect(noticeFits([first], first)).toBe(true);
+  });
+
+  it("the quota says how many are left and when the next frees", () => {
+    const now = at("2026-12-04T12:00:00Z");
+    expect(noticeQuota([], now)).toEqual({ left: 2, freesAt: null });
+    expect(noticeQuota([first], now)).toEqual({ left: 1, freesAt: at("2026-12-08T10:00:00Z") });
+    expect(noticeQuota([first, second], now)).toEqual({
+      left: 0,
+      freesAt: at("2026-12-08T10:00:00Z"),
+    });
+    // Old notices outside the window don't count.
+    expect(noticeQuota([at("2026-11-20T10:00:00Z")], now)).toEqual({ left: 2, freesAt: null });
+  });
+
+  it("a scheduled notice uses a slot now, and frees only when the windows it holds have passed", () => {
+    const now = at("2026-12-04T12:00:00Z");
+    const q = noticeQuota([at("2026-12-06T09:00:00Z")], now);
+    expect(q.left).toBe(1);
+    expect(q.freesAt).toEqual(at("2026-12-13T09:00:00Z"));
+  });
+
+  it("labels the quota like the compose page shows it", () => {
+    expect(quotaLabel({ left: 2, freesAt: null })).toBe("2 of 2 left");
+    expect(quotaLabel({ left: 1, freesAt: at("2026-12-09T14:05:00Z") })).toBe(
+      "1 of 2 left; next frees 9 Dec, 14:05",
+    );
+    expect(quotaLabel({ left: 0, freesAt: at("2026-07-09T14:05:00Z") })).toBe(
+      "0 of 2 left; next frees 9 Jul, 15:05",
+    );
+  });
+});
+
+describe("[P3-08] UK send times", () => {
+  it("stores a winter time as the same UTC digits and a summer time an hour earlier", () => {
+    expect(parseUkSendTime("2026-12-09", "14:05")).toEqual({
+      ok: true,
+      at: at("2026-12-09T14:05:00Z"),
+    });
+    expect(parseUkSendTime("2026-07-09", "14:05")).toEqual({
+      ok: true,
+      at: at("2026-07-09T13:05:00Z"),
+    });
+  });
+
+  it("refuses 01:30 on the March change day (it doesn't exist) with a message", () => {
+    const r = parseUkSendTime("2026-03-29", "01:30");
+    expect(r).toEqual({
+      ok: false,
+      message: ANNOUNCEMENT_MESSAGES.missingHour("2026-03-29", "01:30"),
+    });
+    if (!r.ok)
+      expect(r.message).toBe(
+        "01:30 doesn't exist on 29 Mar 2026: the clocks go forward an hour. Pick another time.",
+      );
+    // Either side of the gap is fine: 00:59 GMT and 02:00 BST (both 01:00 UTC apart by a minute).
+    expect(parseUkSendTime("2026-03-29", "00:59")).toEqual({
+      ok: true,
+      at: at("2026-03-29T00:59:00Z"),
+    });
+    expect(parseUkSendTime("2026-03-29", "02:00")).toEqual({
+      ok: true,
+      at: at("2026-03-29T01:00:00Z"),
+    });
+  });
+
+  it("takes the first 01:30 on the October change day (BST)", () => {
+    expect(parseUkSendTime("2026-10-25", "01:30")).toEqual({
+      ok: true,
+      at: at("2026-10-25T00:30:00Z"),
+    });
+    expect(parseUkSendTime("2026-10-25", "02:00")).toEqual({
+      ok: true,
+      at: at("2026-10-25T02:00:00Z"),
+    });
+  });
+
+  it("handles 23:59 and 00:00 either side of midnight", () => {
+    expect(parseUkSendTime("2026-12-31", "23:59")).toEqual({
+      ok: true,
+      at: at("2026-12-31T23:59:00Z"),
+    });
+    expect(parseUkSendTime("2027-01-01", "00:00")).toEqual({
+      ok: true,
+      at: at("2027-01-01T00:00:00Z"),
+    });
+    expect(parseUkSendTime("2026-06-30", "23:59")).toEqual({
+      ok: true,
+      at: at("2026-06-30T22:59:00Z"),
+    });
+  });
+
+  it("refuses malformed or impossible dates and times", () => {
+    for (const [d, t] of [
+      ["2026-02-30", "10:00"],
+      ["2026-13-01", "10:00"],
+      ["2026-12-09", "24:00"],
+      ["2026-12-09", "9:00"],
+      ["09/12/2026", "10:00"],
+      ["2026-12-09", "10:60"],
+    ] as const) {
+      expect(parseUkSendTime(d, t), `${d} ${t}`).toEqual({
+        ok: false,
+        message: ANNOUNCEMENT_MESSAGES.badTime,
+      });
+    }
+  });
+
+  it("refuses a time already past (the current minute included) and more than 30 days ahead", () => {
+    const now = at("2026-12-06T10:30:20Z");
+    expect(checkSendTime(at("2026-12-06T10:30:00Z"), now)).toEqual({
+      ok: false,
+      message: ANNOUNCEMENT_MESSAGES.past,
+    });
+    expect(checkSendTime(at("2026-12-06T10:31:00Z"), now).ok).toBe(true);
+    expect(checkSendTime(new Date(now.getTime() + 30 * 86_400_000), now).ok).toBe(true);
+    expect(checkSendTime(new Date(now.getTime() + 30 * 86_400_000 + 1), now)).toEqual({
+      ok: false,
+      message: ANNOUNCEMENT_MESSAGES.tooFar,
+    });
+  });
+});
+
+describe("[P3-08] an offer's notification: the owner's messages", () => {
+  const sendAt = at("2026-12-09T14:05:00Z");
+
+  it("says published, not notified, and when a slot frees (UK time)", () => {
+    expect(OFFER_NOTICE_MESSAGES.notNotified(sendAt)).toBe(
+      "Published, not notified: you've used both notices for this week. The next one frees on 9 Dec, 14:05; you can link this offer in an announcement then.",
+    );
+    expect(OFFER_NOTICE_MESSAGES.notNotified(null)).toBe(
+      "Published, not notified: you've used both notices for this week.",
+    );
+    expect(OFFER_NOTICE_MESSAGES.movedNotNotified(sendAt)).toBe(
+      "Saved. Members won't be told: both notices are used in the week of the new start (the next one frees on 9 Dec, 14:05).",
+    );
+  });
+
+  it("shows nothing when the owner didn't ask, and each state of the notice when they did", () => {
+    const notice = { status: "scheduled" as const, sendAt, sentAt: null, recipientCount: 0 };
+    expect(offerNoticeLine(false, notice)).toBeNull();
+    expect(offerNoticeLine(true, null)).toMatch(/weren't told: both of this week's notices/);
+    expect(offerNoticeLine(true, notice)).toBe(
+      "Members who get offers from you will be told when it starts (9 Dec, 14:05).",
+    );
+    expect(offerNoticeLine(true, { ...notice, status: "sending" })).toBe("Telling members now.");
+    expect(
+      offerNoticeLine(true, { ...notice, status: "sent", sentAt: sendAt, recipientCount: 1 }),
+    ).toBe("Told 1 member on 9 Dec, 14:05.");
+    expect(
+      offerNoticeLine(true, { ...notice, status: "sent", sentAt: sendAt, recipientCount: 1200 }),
+    ).toBe("Told 1,200 members on 9 Dec, 14:05.");
+    expect(offerNoticeLine(true, { ...notice, status: "not_sent" })).toMatch(/wasn't running/);
+  });
+
+  it("shows the UK wall time across the October change (BST → GMT)", () => {
+    const notice = {
+      status: "scheduled" as const,
+      sendAt: at("2026-10-25T00:30:00Z"),
+      sentAt: null,
+      recipientCount: 0,
+    };
+    expect(offerNoticeLine(true, notice)).toContain("25 Oct, 01:30");
+    expect(offerNoticeLine(true, { ...notice, sendAt: at("2026-10-25T01:30:00Z") })).toContain(
+      "25 Oct, 01:30",
+    );
+  });
+});

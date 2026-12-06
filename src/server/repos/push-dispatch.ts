@@ -101,6 +101,39 @@ export async function offerContentById(
   );
 }
 
+export type AnnouncementContent = { adultsOnly: boolean; offerLive: boolean };
+
+/**
+ * P3-08: what an announcement's push is about. Only an announcement that went out (sending or sent) is pushed; it is
+ * for adults only when its linked offer is age-restricted (whether or not that offer is still live). `offerLive`: the
+ * linked offer is still running now, so the push may open it (a push held to 08:00 re-reads this at its release).
+ */
+export async function announcementContentById(
+  scope: SystemScope,
+  tx: Transaction,
+  announcementIds: readonly string[],
+  now: Date,
+): Promise<Map<string, AnnouncementContent>> {
+  if (announcementIds.length === 0) return new Map();
+  const at = now.toISOString();
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ id: string; adults_only: boolean; offer_live: boolean }>(sql`
+        SELECT a.id, coalesce(o.age_restricted, false) AS adults_only,
+               coalesce(o.status = 'live' AND o.removed_at IS NULL AND o.ended_at IS NULL
+                        AND o.starts_at <= ${at}::timestamptz AND o.ends_at > ${at}::timestamptz, false)
+                 AS offer_live
+          FROM announcements a LEFT JOIN offers o ON o.id = a.offer_id
+         WHERE a.id = ANY(${sql.param([...new Set(announcementIds)])}::uuid[])
+           AND a.status IN ('sending', 'sent')`),
+    tx,
+  );
+  return new Map(
+    [...rows].map((r) => [r.id, { adultsOnly: r.adults_only, offerLive: r.offer_live }]),
+  );
+}
+
 /** Of `userIds`, those who still consent to this shop's marketing in `category` (MUST 9: at send time). */
 export async function marketingPushRecipients(
   scope: SystemScope,
