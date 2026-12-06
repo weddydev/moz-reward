@@ -1966,3 +1966,11 @@ Left off: step D UI (plan §4).
 - C-106: gate reads moved to the second rAF (`78f6f147`); gilded-gate unit 26/26; CI 47643969287 green; spec-repeat 47643978690 (desktop1440 @perf ×10) and 47643980941 (webkit beat frames ×3) green.
 - H: `LOAD_SEED_ALLOWED` (env unit 32/32, deploy/setup-env 20/20); security design check CHANGES → plan + DECISIONS "P2-16 H" (`630f1df9`).
 - Left off: build H per the plan's "H design check" block.
+
+## 2026-12-06 (IST) — lane A — P3-C close fix batch landed
+- `wip/P3-C-fix` → main `864eb252`: Q1 rail `NavCount` + Q2 bell obsidian figures (`d687c1b9`, axe with 3 unread), M3 `sendInPages`/`pageProgress` + `takeNoticeSlot` result (`9688065c`), D1/D4/Q3/Q4 inbox (`eca2844e`), D3 settings two columns (`f7668f91`), FOLLOWUPS (`a05491d5`).
+- CI 47641231767 (`eafa355a`): all green but perf (gilded-gate, gauge 55.3 fps / p95 33.3: slow runner, KI noted); CI 47643853083 on `f7668f91` green.
+- `gate:task` PASS on `a05491d5` (unit 3778, int 5622, build, SAST); task E2E P3-07/P3-08/P3-04 42/45, the 3 failures the push flow without VAPID (KI-218), 8/8 with a throwaway pair (`--rebuild`).
+- New E2E local: Q1/Q2, D1/D4/Q3/Q4 (×3, desktop1440 + pixel7), D3; shots 320/390/1440 inspected.
+- Next: main CI, staging steps in a freeze, tick P3-C.
+
