@@ -1,4 +1,4 @@
-import { normaliseShopCode } from "@/lib/codes";
+import { normaliseShopCode } from "@/lib/code-format";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
 import type { AdminShopCursor, AdminShopFilters } from "@/server/repos/admin-shops";
 import { escapeLike } from "@/server/services/customer-search";

@@ -1,6 +1,6 @@
 import { Lock } from "lucide-react";
 import { defaultPortalPath } from "@/features/portal/routes";
-import { StatePage } from "@/features/portal/StatePage";
+import { StandaloneStatePage } from "@/features/portal/StateBody";
 import { currentPrincipal } from "@/server/authz/principal";
 import type { Metadata } from "next";
 
@@ -22,7 +22,7 @@ async function homePath(): Promise<string> {
  */
 export default async function Forbidden(): Promise<React.JSX.Element> {
   return (
-    <StatePage
+    <StandaloneStatePage
       as="main"
       page="forbidden"
       icon={Lock}
