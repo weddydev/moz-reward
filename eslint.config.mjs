@@ -28,11 +28,18 @@ const hexRules = [
  * client; only src/server/authz may mint scopes; nobody may forge one with a cast.
  */
 const SCOPE_TYPE = "/^(Customer|Shop|Admin|System|Public|Auth|Tenant)?Scope$/";
-const scopeCastRules = ["TSAsExpression", "TSTypeAssertion"].map((node) => ({
+const scopeTypeCastRules = ["TSAsExpression", "TSTypeAssertion"].map((node) => ({
   selector: `${node}[typeAnnotation.typeName.name=${SCOPE_TYPE}]`,
   message:
     "Scopes come from requireCustomer/requireShopRole/requireAdminRole or systemScope(), never a cast.",
 }));
+/** Weekly email one-click unsubscribe: a verified token comes only from verifyUnsubscribeToken (its own file casts). */
+const verifiedCastRules = ["TSAsExpression", "TSTypeAssertion"].map((node) => ({
+  selector: `${node}[typeAnnotation.typeName.name=VerifiedUnsubscribe]`,
+  message:
+    "A VerifiedUnsubscribe comes only from verifyUnsubscribeToken() (src/server/security/unsubscribe-token.ts), never a cast.",
+}));
+const scopeCastRules = [...scopeTypeCastRules, ...verifiedCastRules];
 // P0-19: lockout, challenge and attempt counting run in the auth hooks only for HTTP requests (ctx.request). A server-side
 // call to a credential endpoint would skip them silently, so it is an error outside the test-only seeding code.
 const authApiRules = [
@@ -120,8 +127,24 @@ const emailProviderRule = {
   message:
     "Send email with sendTemplate() from src/server/emails/send.ts: the registry and the email budget apply (P2-11).",
 };
+/**
+ * Weekly email one-click unsubscribe (plan weekly-unsubscribe §5): the token-to-owner scope is minted only by the one
+ * service that verifies the token, re-checks the account and the live owner row, and writes one column.
+ */
+const unsubscribeScopeRule = {
+  name: "@/server/authz/scope",
+  importNames: ["ownerScopeForUnsubscribe"],
+  message:
+    "ownerScopeForUnsubscribe is only for src/server/services/weekly-unsubscribe.ts (the one-click unsubscribe service).",
+};
 /** Restricted in every block below; each is lifted only for the files named in its own block. */
-const OPT_IN_RULES = [pdfkitRule, deviceSignalRule, ...reactEmailRules, emailProviderRule];
+const OPT_IN_RULES = [
+  pdfkitRule,
+  deviceSignalRule,
+  ...reactEmailRules,
+  emailProviderRule,
+  unsubscribeScopeRule,
+];
 const restrictImportsExcept = (allowed, ...paths) => {
   const lifted = [allowed].flat().filter(Boolean);
   return {
@@ -216,6 +239,26 @@ const eslintConfig = defineConfig([
         uiBarrelRule,
       ),
       "no-restricted-syntax": ["error", ...londonRules, ...scopeCastRules, ...authApiRules],
+    },
+  },
+  // The one-click unsubscribe service is the only user of ownerScopeForUnsubscribe.
+  {
+    files: ["src/server/services/weekly-unsubscribe.ts"],
+    rules: restrictImportsExcept(
+      unsubscribeScopeRule,
+      dbClientRule,
+      testOwnerRule,
+      mintRule,
+      systemScopeRule,
+      authScopeRule,
+      uiBarrelRule,
+    ),
+  },
+  // The token module brands what it verified (the one VerifiedUnsubscribe cast).
+  {
+    files: ["src/server/security/unsubscribe-token.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...londonRules, ...scopeTypeCastRules, ...authApiRules],
     },
   },
   // The one module allowed to name the zone.

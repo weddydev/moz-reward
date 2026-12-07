@@ -1,10 +1,17 @@
 import "server-only";
 import { render } from "@react-email/render";
 import { env } from "@/server/env";
+import { ONE_CLICK_POST } from "@/server/integrations/email/headers";
 import { EmailLayout } from "./layout";
 import { EMAIL_TEMPLATES, type EmailProps, type EmailTemplateId } from "./registry";
 
-export type RenderedEmail = { subject: string; html: string; text: string };
+export type RenderedEmail = {
+  subject: string;
+  html: string;
+  text: string;
+  /** RFC 8058 one-click unsubscribe headers, for a template that defines `listUnsubscribe`. Never logged. */
+  headers?: Record<string, string>;
+};
 
 /** A link in a rendered email that isn't on this environment's APP_URL (a bug, never sent). */
 export class EmailLinkError extends Error {
@@ -58,5 +65,10 @@ export async function renderEmail<T extends EmailTemplateId>(
         plainText: true,
         htmlToTextOptions: { selectors: [{ selector: "h1", options: { uppercase: false } }] },
       });
-  return { subject: def.subject(p), html, text };
+  const unsubscribe = (def as { listUnsubscribe?: (c: never) => string }).listUnsubscribe?.(ctx);
+  if (unsubscribe !== undefined && !onApp(unsubscribe, appUrl)) throw new EmailLinkError(id);
+  const headers = unsubscribe
+    ? { "List-Unsubscribe": `<${unsubscribe}>`, "List-Unsubscribe-Post": ONE_CLICK_POST }
+    : undefined;
+  return { subject: def.subject(p), html, text, ...(headers ? { headers } : {}) };
 }

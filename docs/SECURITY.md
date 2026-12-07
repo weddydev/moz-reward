@@ -64,7 +64,7 @@ Top risks, in order:
 ## 5. Sessions, CSRF and headers
 
 - [ ] Session cookies: `__Host-` prefix, `Secure`, `HttpOnly`, `SameSite=Lax`, rotated on sign-in and privilege change; lifetimes per §2 (customers 30 days idle; staff 12 h and admins 2 h absolute from sign-in).
-- [ ] CSRF: Server Actions' built-in origin check + `SameSite`; Route Handlers that mutate verify `Origin` header against allowed origins.
+- [ ] CSRF: Server Actions' built-in origin check + `SameSite`; Route Handlers that mutate verify `Origin` header against allowed origins. One exception by design: the weekly owner email's RFC 8058 one-click endpoint (`POST /api/email/weekly-unsubscribe`) has no Origin check, since mailbox providers POST it from their own servers; it reads no cookies or session, and its signed token (HMAC-SHA256, 60 days, one shop + one owner) is the only authority (DECISIONS 7 Dec "weekly email one-click unsubscribe").
 - [ ] Middleware is `proxy.ts` (Next 16). It sets headers and request IDs only. Authorisation never relies on it: every action and route handler calls `src/server/authz` itself (§3).
 - [ ] Incoming `x-request-id` is validated: kept only when set by the trusted proxy and well-formed (strict charset, bounded length); otherwise a new ID is generated. A client-chosen or malformed value is never reflected into logs or headers.
 - [ ] Prefetch requests (RSC/router prefetch) still receive the static security headers (HSTS, nosniff, Referrer-Policy, Permissions-Policy, COOP, frame-ancestors). A test asserts this.
@@ -96,6 +96,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Notification preference writes (P3-07) | 30 / min / user, fail closed (503 + `Retry-After`) — the settings screen's category and per-shop opt-in switches (mute keeps its P1-09 limit, 60 / h) |
 | Notification inbox writes (P3-07) | 120 / min / user, fail closed (503 + `Retry-After`) — opening a row (mark read) and Mark all read; only the caller's own rows |
 | Redeem / claim code confirm | Per staff member and per shop attempt limit; backoff on repeated misses |
+| Weekly email one-click unsubscribe (`/api/email/weekly-unsubscribe` + its page's button) | bad or expired token 20 / min / IP; valid token 20 / h / shop; both fail closed (503 + `Retry-After`) |
 | Public shop lookup `/s/[code]` | 60 / min / IP (our Redis limiter; 429 with `Retry-After`); Cloudflare free rate-limit rule only as a backstop |
 | Public offers pages `/offers*` (P3-05) | 300 / min / IP, prefetches included, fails open (429 with `Retry-After`) |
 | Public pages | Per-IP Redis limit (fails open) + data cache in `redis-cache`; Cloudflare free rate-limit rule as the backstop |

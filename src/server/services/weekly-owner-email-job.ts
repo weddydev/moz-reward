@@ -22,6 +22,7 @@ import {
   type WeeklyEmailKey,
   weeklyEmailShopsPage,
 } from "@/server/repos/weekly-owner-emails";
+import { mintUnsubscribeToken } from "@/server/security/unsubscribe-token";
 
 /**
  * The weekly owner email (P3-12; PRODUCT §10, ARCHITECTURE §10; rules `src/lib/weekly-owner-email.ts`; plan
@@ -135,6 +136,8 @@ export async function sendWeeklyOwnerEmail(
       shopName: row.shopName,
       weekOf: key.weekOf,
       ...(await weeklyOwnerKpis(owner, week)),
+      // Minted per send (not at fan-out), so a mail deferred to another day still carries a fresh 60-day token.
+      unsubscribeToken: mintUnsubscribeToken({ shopId: key.shopId, userId: key.userId }, now),
     }),
     { ...deps, now },
   );

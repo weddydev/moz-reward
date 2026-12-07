@@ -2,6 +2,12 @@ import "server-only";
 import { Link } from "@react-email/components";
 import { z } from "zod";
 import { weeklyEmailRangeLabel } from "@/lib/weekly-owner-email";
+import {
+  WEEKLY_UNSUBSCRIBE_API_PATH,
+  WEEKLY_UNSUBSCRIBE_PAGE_PATH,
+  weeklyUnsubscribeUrl,
+} from "@/lib/weekly-unsubscribe";
+import { UNSUBSCRIBE_TOKEN_SHAPE } from "@/server/security/unsubscribe-token";
 import { defineEmailTemplate, fitSubject, name } from "../define";
 import { Cta, EMAIL_COLOURS, Facts, Para, Rule } from "../layout";
 
@@ -10,7 +16,9 @@ import { Cta, EMAIL_COLOURS, Facts, Para, Rule } from "../layout";
  * shop with the P2-07 definitions (Analytics page), and the suggestions waiting. Budget class `weekly`: the first
  * mail held back near the cap (deferred to 09:00 the next day, dropped when the next Monday's batch is due).
  * A service report to the shop's owner about their own shop, not marketing; the Settings toggle turns it off
- * (COMPLIANCE §3, C-131) and every mail links to it.
+ * (COMPLIANCE §3, C-131) and every mail links to it. Each mail also carries a signed one-click unsubscribe: the
+ * footer links to the confirm page, and the RFC 8058 headers point mailbox providers at the POST endpoint (plan
+ * `docs/plans/weekly-unsubscribe.md`). `unsubscribeToken` is minted when the mail is sent (never at fan-out).
  */
 const count = z.number().int().min(0).max(10_000_000);
 const gb = (n: number): string => n.toLocaleString("en-GB");
@@ -33,6 +41,8 @@ export const weeklyOwner = defineEmailTemplate({
       repeatPercent: z.number().int().min(0).max(100),
       claims: count,
       suggestionsWaiting: count,
+      /** Signed for this owner and shop (unsubscribe-token.ts); not personal data in itself, never logged. */
+      unsubscribeToken: z.string().regex(UNSUBSCRIBE_TOKEN_SHAPE),
     })
     .strict(),
   subject: (p) => fitSubject((n) => `${n}: your week on Moz Rewards`, p.shopName),
@@ -70,7 +80,14 @@ export const weeklyOwner = defineEmailTemplate({
       ) : null}
       <Rule />
       <Para small>
-        Don&apos;t want this weekly email? Turn it off in{" "}
+        Don&apos;t want this weekly email?{" "}
+        <Link
+          href={weeklyUnsubscribeUrl(p.appUrl, WEEKLY_UNSUBSCRIBE_PAGE_PATH, p.unsubscribeToken)}
+          style={{ color: EMAIL_COLOURS.brand }}
+        >
+          Stop it here
+        </Link>{" "}
+        or turn it off in{" "}
         <Link href={`${p.appUrl}/dashboard/settings`} style={{ color: EMAIL_COLOURS.brand }}>
           your shop&apos;s Settings
         </Link>
@@ -78,4 +95,6 @@ export const weeklyOwner = defineEmailTemplate({
       </Para>
     </>
   ),
+  listUnsubscribe: (p) =>
+    weeklyUnsubscribeUrl(p.appUrl, WEEKLY_UNSUBSCRIBE_API_PATH, p.unsubscribeToken),
 });
