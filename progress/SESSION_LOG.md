@@ -2076,3 +2076,9 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - `wip/weekly-unsubscribe`: `fa1d8e4d` (token, header allowlist, route, page, service, proxy, docs; pre-push `pnpm check` PASS) pushed, CI 47764435877 running; `5b6c2c0f` (review LOW 1 + 5) local.
 - `gate:task P3-12` PASS on `5b6c2c0f`: unit 3970, int 5876, e2e 9/0 (Linux Chromium); screens 320/390/1440 inspected.
 - security-reviewer final diff: APPROVE (no BLOCK/HIGH/MEDIUM); LOW 1, 5 fixed; LOW 2–4 → FOLLOWUPS.
+
+## 2026-12-07 (13:22 IST) — lane B — P2-16 code landed on main (no tick); C-114 → P5-14
+- T batch: regen slot released on a failed audit write (int test red without the fix, 2/2 with it); FOLLOWUPS `[P2-16]` lines re-decided; merge-steward rebase (overlays.spec conflict, KI-221/KI-327 merged).
+- KI-334: settings.spec gallery image lazy below the fold on iphone14 (CI 47746275539 red alone) → scroll + 15 s; spec-repeat 47759852262 iphone14 10/10, 47759855911 webkit 10/10.
+- C-114 one try (canvas in the document): spec-repeat 47761034785 webkit 17/20, 47761038858 iphone14 19/20 → P5-14, quarantine kept.
+- CI 47766555150 green on `1fb7b742` (no flake warnings; 47758420186 had two confirmed flakes → FOLLOWUPS). Slot `6416b8d6`; merged `296dd355` from a temp worktree (main moved only by lane A progress).
