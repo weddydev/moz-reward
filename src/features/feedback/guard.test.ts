@@ -64,6 +64,7 @@ describe("[P3-03] review-incentive guard", () => {
     expect(readers).toEqual([
       "lib/feedback.ts", // C-207: the sheet's "choose N out of 5 stars" line
       "lib/low-rating.ts",
+      "server/db/demo-engagement.ts", // P3-14: writes the demo regulars' feedback (one per rating); reads none
       "server/db/schema/feedback.ts",
       "server/integrations/ai/draft-writer.ts", // P3-02b: formats "N out of 5" only
       "server/integrations/ai/types.ts", // P3-02b: the draft request's type

@@ -13,6 +13,18 @@ import { hashPassword } from "@/server/auth/password";
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
 import { removeShopFiles } from "@/server/services/shop-archive";
+import {
+  DEMO_BREW_PLACE_ID,
+  DEMO_CUSTOMER_JOINED_DAYS,
+  DEMO_HAPPY_HOURS,
+  DEMO_MEMBERS,
+  type EngagementShop,
+  type SeedTx,
+  type ShopKey,
+  customerBirthday,
+  recordSeedConsent,
+  seedEngagement,
+} from "./demo-engagement";
 import { LOAD_EMAIL_DOMAIN, loadIdLike } from "./load-seed";
 import {
   accounts,
@@ -45,7 +57,8 @@ import type { Database } from "./client";
  * - **Staff and admins are pre-enrolled with TOTP** (C-07, audit SEC-2): with two-step verification already
  *   on, the password alone gives no session, so nobody holding just a demo password can enrol their own app.
  *
- * Later phases add their own demo data here (ledger history, offers, listings…) as those tables arrive.
+ * Later phases add their own demo data here (ledger history, offers, listings…) as those tables arrive; P3's
+ * engagement data (offers, feedback, suggestions, happy hours, an announcement; P3-14) is in `demo-engagement.ts`.
  */
 
 type AdminRole = (typeof adminMembers.$inferInsert)["role"];
@@ -77,6 +90,8 @@ export type DemoShop = {
    */
   logoUrl: string | null;
   coverUrl: string | null;
+  /** P3-14: Brew & Bloom only, so Demo 4's "Post on Google" shows (`DEMO_BREW_PLACE_ID`: names no real place). */
+  googlePlaceId?: string;
 };
 
 const photos = (key: string): { logoUrl: string; coverUrl: string } => ({
@@ -98,6 +113,7 @@ export const DEMO_SHOPS = [
     postcode: "NW1 8AA",
     location: { lng: -0.1426, lat: 51.539 },
     ...photos("brew"),
+    googlePlaceId: DEMO_BREW_PLACE_ID,
   },
   {
     id: fixedShopId("0199d3e0-0000-7000-8000-000000000012"),
@@ -410,6 +426,11 @@ export type DemoSeedResult = {
   referrals: number;
   /** P3-12: monthly recaps (the demo customer's recap for last UK month). */
   recaps: number;
+  /** P3-14: Brew & Bloom regulars (seed-only people), feedback, suggestions and announcements. */
+  members: number;
+  feedback: number;
+  suggestions: number;
+  announcements: number;
 };
 
 /**
@@ -456,7 +477,13 @@ export async function runDemoSeed(
       programmes: 0,
       referrals: 0,
       recaps: 0,
+      members: 0,
+      feedback: 0,
+      suggestions: 0,
+      announcements: 0,
     };
+    // The customer's Brew & Bloom membership when this run makes it (P3-14: the birthday treat goes with it).
+    let newCustomerBrewMembership: string | null = null;
 
     const insertedShops = await tx
       .insert(shops)
@@ -499,8 +526,10 @@ export async function runDemoSeed(
         }
         if (account.memberId) {
           // Complete like a profile made by a join (UK mobile + 13+ declared): the app treats "has a profile"
-          // as "profile complete" (DECISIONS 18 Nov, P1-A CR-M2). The number is in Ofcom's drama range.
+          // as "profile complete" (DECISIONS 18 Nov, P1-A CR-M2). The number is in Ofcom's drama range. P3-14: a
+          // birthday 5 days ahead, so the suggestions inbox holds the treat Demo 4 sends.
           const sealed = sealField(fieldKeyring(), DEMO_PHONE, profilePhoneContext(account.id));
+          const birthday = customerBirthday(now);
           await tx.insert(customerProfiles).values({
             userId: account.id,
             fullName: account.name,
@@ -511,6 +540,8 @@ export async function runDemoSeed(
             isAdultConfirmed: true,
             adultConfirmedAt: new Date(),
             ageDeclaredAt: new Date(),
+            birthdayDay: birthday.day,
+            birthdayMonth: birthday.month,
           });
         }
       }
@@ -536,10 +567,11 @@ export async function runDemoSeed(
         result.admins += rows.length;
       }
       if (account.memberId) {
-        // The customer is a member of every demo shop; marketing consent stays "not asked" (PECR). At Brew &
-        // Bloom they hold the DESIGN §15 sample progress (720 of 1,000 gold, 3 ingots filled), at the bakehouse
-        // and Pedal & Co. the Molten reference's, so the Wallet has something to show; P1-12 replaces this with
-        // real ledger history.
+        // The customer is a member of every demo shop. At Brew & Bloom they hold the DESIGN §15 sample progress
+        // (720 of 1,000 gold, 3 ingots filled), at the bakehouse and Pedal & Co. the Molten reference's, so the
+        // Wallet has something to show; P1-12 replaces this with real ledger history. P3-14: they joined months
+        // ago (Q7: the member card's "since" sits before the recap month), and said yes to Brew & Bloom's offers
+        // when they joined (recorded, PECR), so Demo 4's birthday treat reaches them; elsewhere "not asked".
         const rows = await tx
           .insert(memberships)
           .values(
@@ -547,6 +579,10 @@ export async function runDemoSeed(
               userId: account.id,
               shopId: shop.id,
               ...DEMO_PROGRESS[shop.id],
+              joinedAt: new Date(
+                now.getTime() - DEMO_CUSTOMER_JOINED_DAYS[shopKey(shop.id)] * DAY_MS,
+              ),
+              marketingOptIn: shop.id === BREW ? true : null,
             })),
           )
           .onConflictDoNothing()
@@ -579,6 +615,14 @@ export async function runDemoSeed(
         }
         const brew = rows.find((m) => m.shopId === BREW);
         if (brew) {
+          newCustomerBrewMembership = brew.id;
+          await recordSeedConsent(tx, {
+            membershipId: brew.id,
+            userId: account.id,
+            shopId: BREW,
+            shopName: DEMO_SHOPS[0].name,
+            optedIn: true,
+          });
           await tx.insert(ledgerEntries).values(
             recapEarns.map((e, i) => ({
               membershipId: brew.id,
@@ -601,7 +645,8 @@ export async function runDemoSeed(
       .insert(loyaltyPrograms)
       .values(
         [
-          { shopId: BREW, rules: TEMPLATES.cafe.rules },
+          // P3-14: with happy hours (weekday afternoons 2×, Saturday morning 1.5×; no start notice).
+          { shopId: BREW, rules: { ...TEMPLATES.cafe.rules, happyHours: DEMO_HAPPY_HOURS } },
           {
             shopId: BAKE,
             rules: {
@@ -633,11 +678,35 @@ export async function runDemoSeed(
     result.programmes = programmes.length;
     result.referrals = await seedReferrals(tx, config.emailBase);
     result.recaps = recapEarnsWritten ? await seedRecap(tx, now, recapEarnsWritten) : 0;
-    return result;
+    const customer = ACCOUNTS.find((a) => a.key === "customer");
+    if (!customer) throw new Error("demo seed: no customer account");
+    const engagement = await seedEngagement(tx, {
+      now,
+      shops: ENGAGEMENT_SHOPS,
+      customerId: customer.id,
+      ownerId: DEMO_OWNER,
+      emailBase: config.emailBase,
+      demoEmail,
+      newCustomerBrewMembership,
+    });
+    return { ...result, ...engagement };
   });
 }
 
-type SeedTx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+/** The demo shops by their key in the engagement data (P3-14). */
+const ENGAGEMENT_SHOPS: Readonly<Record<ShopKey, EngagementShop>> = {
+  brew: DEMO_SHOPS[0],
+  patel: DEMO_SHOPS[1],
+  glow: DEMO_SHOPS[2],
+  bake: DEMO_SHOPS[3],
+  pedal: DEMO_SHOPS[4],
+};
+
+function shopKey(id: string): ShopKey {
+  const found = Object.entries(ENGAGEMENT_SHOPS).find(([, shop]) => shop.id === id);
+  if (!found) throw new Error(`demo seed: no engagement key for shop ${id}`);
+  return found[0] as ShopKey;
+}
 
 /**
  * P3-11: referrals on at Brew & Bloom (an owner's later change is kept) and the demo customer's two invited friends
@@ -797,7 +866,11 @@ export async function resetDemo(
     const removedUsers = await tx
       .delete(users)
       .where(
-        inArray(users.id, [...DEMO_ACCOUNTS.map((a) => a.id), ...DEMO_FRIENDS.map((f) => f.id)]),
+        inArray(users.id, [
+          ...DEMO_ACCOUNTS.map((a) => a.id),
+          ...DEMO_FRIENDS.map((f) => f.id),
+          ...DEMO_MEMBERS.map((m) => m.id),
+        ]),
       )
       .returning({ id: users.id });
     const removedShops = await tx

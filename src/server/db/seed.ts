@@ -128,7 +128,7 @@ async function main(): Promise<void> {
     authSecret: env().AUTH_SECRET,
   });
   console.warn(
-    `[db] demo seed done: ${String(demo.shops)} shops, ${String(demo.users)} accounts, ${String(demo.staff)} staff, ${String(demo.admins)} admin, ${String(demo.memberships)} membership, ${String(demo.programmes)} loyalty programme, ${String(demo.referrals)} referral and ${String(demo.recaps)} monthly recap rows inserted (existing rows kept). Sign-in details: pnpm demo:credentials`,
+    `[db] demo seed done: ${String(demo.shops)} shops, ${String(demo.users)} accounts, ${String(demo.staff)} staff, ${String(demo.admins)} admin, ${String(demo.memberships)} membership, ${String(demo.programmes)} loyalty programme, ${String(demo.referrals)} referral and ${String(demo.recaps)} monthly recap rows; P3 engagement: ${String(demo.members)} regulars, ${String(demo.feedback)} feedback, ${String(demo.suggestions)} suggestions, ${String(demo.announcements)} announcement rows inserted (existing rows kept). Sign-in details: pnpm demo:credentials`,
   );
   const totp = await privilegedTotpCheck(database, {
     excludeLoadSeed: excludeLoadSeedStaff(appEnv, env().LOAD_SEED_ALLOWED),
