@@ -2025,3 +2025,8 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - `gate:task` PASS on `205bc2c3` (unit 3937/0, int 5809/0, e2e Linux Chromium 6/0; KI-315 saveAs). CI 47710125950 green; merged `1364880e`.
 - Screens inspected: Me recap 320/390/1440; cards reward/ingot/recap at 1080×1350 and 1080×1920.
 - Criteria and C-131 walked: all met. DECISIONS 7 Dec "P3-12", "step B–E".
+
+## 2026-12-07 (06:03 IST) — lane A — checkpoint: FOLLOWUPS batch on `wip/lane-a-followups-7dec` (`1b540f02`)
+- Lane A queue finished (`pnpm parallel next` → lane finished); FOLLOWUPS lines 101–103, 253, 299–300 fixed in `1b540f02` (test first: plan-guard int 2 cases, overlay 6, reject-stale, registration keyboard ring, plan-states sidebar, featured-slots 320 sheet).
+- `gate:task P2-08 P2-09 P2-10 P2-13 P3-13 P1-15` PASS: unit 3945/0, int 5811/0, e2e Linux Chromium 75/0 (0 flaky), perf 1/0; screenshots featured dialog 320/1440, settings sidebar 1440 inspected.
+- CI 47723151361 on `1b540f02` running; main CI on `65231729` running.
