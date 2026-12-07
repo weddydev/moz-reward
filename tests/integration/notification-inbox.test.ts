@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
@@ -272,6 +272,20 @@ describe("[P3-07] notification inbox", () => {
       .from(notifications)
       .where(eq(notifications.userId, other.id));
     expect(theirs?.readAt).toBeNull();
+  });
+
+  it("[P3-07] the unread counts read the partial unread index on every partition (P3-C close L7)", async () => {
+    const user = await makeUser();
+    const plan = await db().transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL enable_seqscan = off`);
+      const rows = await tx.execute<{ "QUERY PLAN": string }>(sql`
+        EXPLAIN SELECT type, count(*) FROM notifications
+         WHERE user_id = ${user.id}::uuid AND read_at IS NULL GROUP BY type`);
+      return [...rows].map((r) => r["QUERY PLAN"]).join("\n");
+    });
+    const partitions = plan.match(/on notifications_\d{6}\b/g) ?? [];
+    expect(partitions.length).toBeGreaterThan(0);
+    expect(plan.match(/notifications_\d{6}_user_id_type_idx/g)?.length).toBe(partitions.length);
   });
 
   it("[P3-07] C-206: a reply notice shows the shop's reply as plain text and opens that feedback on the shop page", async () => {

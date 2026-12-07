@@ -282,6 +282,44 @@ describe("[P3-07] transactional push through the outbox (MUSTs 3, 10, 12)", () =
     expect(res).toMatchObject({ notifications: 0, sent: 0 });
     expect(fakePushSink.list()).toEqual([]);
   });
+
+  it("a marketing row naming another shop's offer or announcement is not pushed (P3-C close security L4)", async () => {
+    const shopA = await makeShop();
+    const shopB = await makeShop();
+    const userId = await member(shopB.id);
+    const phone = await device(userId);
+    const foreignOffer = await makeOffer(shopA.id);
+    const { job: offerJob } = await marketingNotice(shopB.id, [userId], {
+      offerId: foreignOffer,
+    });
+    expect(await run(offerJob, NOON)).toMatchObject({ sent: 0 });
+
+    const foreignAnnouncement = await sentAnnouncement(shopA.id);
+    await transaction(SYSTEM, (tx) =>
+      notifyMarketing(
+        SYSTEM,
+        tx,
+        [userId],
+        {
+          type: "announcement",
+          shopId: shopB.id,
+          payload: {
+            shopId: shopB.id,
+            announcementId: foreignAnnouncement,
+            title: "News",
+            body: "Open late.",
+          },
+          adultsOnly: false,
+        },
+        NOON,
+      ),
+    );
+    const ids = await idsOf(
+      sql`${notifications.payload}->>'announcementId' = ${foreignAnnouncement}`,
+    );
+    expect(await run(await onlyJob(ids), NOON)).toMatchObject({ sent: 0 });
+    expect(pushedTo(phone.endpoint)).toEqual([]);
+  });
 });
 
 describe("[P3-07] consent at send time (MUST 9, C-140)", () => {

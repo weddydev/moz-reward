@@ -318,7 +318,7 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
   it("[P0-15] restores to the target time: rows before it are there, rows after are not, every check passes; an overwrite is ignored; nothing is left behind", async () => {
     // A second, later version of a segment recovery needs (what a leaked write key could upload).
     await admin.send(new PutObjectCommand({ Bucket: BUCKET, Key: `staging/wal/wal_005/${startSegment}.zst`, Body: encrypt(Buffer.from("not wal")) })); // prettier-ignore
-    const before = workDirs().length;
+    const before = new Set(workDirs());
     const lines: string[] = [];
     const result = await verifyPitr(
       opts({ log: (l) => lines.push(l), testQuery: { db: "postgres", sql: "SELECT string_agg(v, ',' ORDER BY v) FROM pitr_probe" } }),
@@ -338,7 +338,8 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
     ).toBe(true);
     expect(lines.some((l) => l.endsWith("every data object is OpenPGP ciphertext"))).toBe(true);
     expect(containerGone()).toBe(true);
-    expect(workDirs()).toHaveLength(before);
+    // No new work dir (a set difference: the run may also remove an earlier killed run's leftovers, KI-213).
+    expect(workDirs().filter((d) => !before.has(d))).toEqual([]);
   }, 600_000);
 
   it("[P0-15] fails when no base backup finished before the target", async () => {

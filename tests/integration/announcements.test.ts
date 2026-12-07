@@ -43,6 +43,7 @@ import {
   sendShopAnnouncement,
   takeNoticeSlot,
 } from "@/server/services/announcements";
+import { setShopMarketing } from "@/server/services/membership";
 import { setNotificationCategory } from "@/server/services/notification-preferences";
 import {
   makeAdmin,
@@ -690,7 +691,8 @@ describe("[P3-08] plan states (C-141)", () => {
         .from(notifications)
         .where(eq(notifications.userId, userId)),
     ).toEqual([{ type: "shop_closing" }]);
-    expect(fakePushSink.list()).toHaveLength(0);
+    // No announcement row was written, so no push job exists for it (P3-C close L8: the old "push sink empty" check
+    // proved nothing, as no dispatcher runs here; the inbox rows above are the proof).
   });
 });
 
@@ -735,6 +737,7 @@ describe("[P3-08] the scheduled-send job (injected clock)", () => {
     const shop = await makeShop();
     const scope = await owner(shop.id);
     const stays = await member(shop.id);
+    const mutes = await member(shop.id);
     const optsOut = await member(shop.id);
     const now = new Date();
     const { announcementId, sendAt } = await schedule(
@@ -742,7 +745,9 @@ describe("[P3-08] the scheduled-send job (injected clock)", () => {
       { when: at(new Date(now.getTime() + HOUR)) },
       now,
     );
-    await db().update(memberships).set({ muted: true }).where(eq(memberships.userId, optsOut));
+    await db().update(memberships).set({ muted: true }).where(eq(memberships.userId, mutes));
+    const optOut = mintCustomerScope({ userId: optsOut });
+    await transaction(optOut, (tx) => setShopMarketing(optOut, shop.id, false, tx));
     await sendAnnouncement(SYSTEM, announcementId, sendAt);
     expect((await noticesOf(announcementId)).map((n) => n.userId)).toEqual([stays]);
   });
