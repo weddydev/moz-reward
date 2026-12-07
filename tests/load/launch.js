@@ -32,6 +32,7 @@ import {
   scanShopRoles,
   shopIsActive,
 } from "./lib/load-map.js";
+import { sourceIpProblem } from "./lib/load-report.js";
 import { actionIdIn, actionOutcome, chunkPaths, flightString } from "./lib/next-actions.js";
 
 const BASE_URL = (__ENV.BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
@@ -206,7 +207,17 @@ function findAction(path, cookie, exportName) {
   return null;
 }
 
+/** P2-16 step N: with LOAD_TEST_IP set, abort unless this run reaches Cloudflare from exactly that IPv4. */
+function checkSourceIp() {
+  if (!__ENV.LOAD_TEST_IP) return;
+  const res = http.get(`${BASE_URL}/cdn-cgi/trace`, { tags: { kind: "setup" } });
+  const problem = sourceIpProblem(__ENV.LOAD_TEST_IP, res.status === 200 ? String(res.body) : "");
+  if (problem) exec.test.abort(problem);
+  console.log("k6-source-ip: matches LOAD_TEST_IP");
+}
+
 export function setup() {
+  checkSourceIp();
   const customer = ACTIVE[0];
   const staff = STAFF[0];
   const scanShopPage = APPROVE_CUSTOMERS[0] ? `/shops/${APPROVE_CUSTOMERS[0].shopId}` : null;

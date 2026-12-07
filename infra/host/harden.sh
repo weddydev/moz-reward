@@ -259,7 +259,7 @@ install_file "$HERE/../backup/moz-backup-public.asc" /etc/moz/backup/public.asc 
 units_changed=0
 for unit in moz-backup@.service moz-backup@.timer moz-basebackup@.service moz-basebackup@.timer \
   moz-origin-firewall-refresh.service moz-origin-firewall-refresh.timer \
-  moz-seed-reset.service moz-seed-reset.timer; do
+  moz-seed-reset.service moz-seed-reset.timer moz-load-test-prune.service moz-load-test-prune.timer; do
   install_file "$FILES/systemd/$unit" "/etc/systemd/system/$unit" 0644
   if ((LAST_CHANGED)); then units_changed=1; fi
 done
@@ -278,6 +278,8 @@ fw_before=$({ iptables -S DOCKER-USER && iptables -S MOZ-ORIGIN; } 2>/dev/null |
 fw_after=$({ iptables -S DOCKER-USER && iptables -S MOZ-ORIGIN; } 2>/dev/null || true)
 if [[ $fw_before == "$fw_after" ]]; then ok "origin firewall"; else changed "origin firewall (DOCKER-USER → MOZ-ORIGIN)"; fi
 ensure_service moz-origin-firewall-refresh.timer
+# P2-16 step N: drops a stale staging load-test IP exemption (no file = nothing to do).
+ensure_service moz-load-test-prune.timer
 
 # --- 7. SSH -------------------------------------------------------------------------------------------------------
 grep -qE '^Include /etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config ||

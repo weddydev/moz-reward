@@ -153,6 +153,94 @@ describe("[P0-02] server env", () => {
     );
   });
 
+  describe("[P2-16] LOAD_TEST_IP / LOAD_TEST_UNTIL (step N, F1 + design check 7 Dec)", () => {
+    const IP = "81.2.69.160";
+    const staging = { ...prod, APP_ENV: "staging" };
+    const inHours = (h: number): string => new Date(Date.now() + h * 3_600_000).toISOString();
+    const expectRefused = (source: Record<string, string>, name: RegExp, value?: string) => {
+      let message = "";
+      try {
+        parseServerEnv(source);
+      } catch (err) {
+        message = (err as Error).message;
+      }
+      expect(message).toMatch(name);
+      // Names and rules only, never the value (SECURITY §12).
+      if (value) expect(message).not.toContain(value);
+    };
+
+    it("[P2-16] a public IPv4 with an UNTIL ≤ 24 h ahead parses on staging; unset by default", () => {
+      expect(parseServerEnv(staging).LOAD_TEST_IP).toBeUndefined();
+      const until = inHours(6);
+      const e = parseServerEnv({ ...staging, LOAD_TEST_IP: IP, LOAD_TEST_UNTIL: until });
+      expect(e.LOAD_TEST_IP).toBe(IP);
+      expect(e.LOAD_TEST_UNTIL).toBe(Date.parse(until));
+    });
+
+    it("[P2-16] production refuses to boot with either; so do local and test (staging-only)", () => {
+      for (const APP_ENV of ["production", "local", "test"]) {
+        const src = APP_ENV === "production" ? prod : { ...base, APP_ENV };
+        expectRefused(
+          { ...src, LOAD_TEST_IP: IP, LOAD_TEST_UNTIL: inHours(1) },
+          /LOAD_TEST_IP/,
+          IP,
+        );
+        expectRefused(
+          { ...src, LOAD_TEST_IP: IP },
+          /LOAD_TEST_IP: must not be set outside staging/,
+        );
+        expectRefused(
+          { ...src, LOAD_TEST_UNTIL: inHours(1) },
+          /LOAD_TEST_UNTIL: must not be set outside staging/,
+        );
+      }
+    });
+
+    it("[P2-16] one without the other is refused", () => {
+      expectRefused({ ...staging, LOAD_TEST_IP: IP }, /LOAD_TEST_IP: .*set together/, IP);
+      expectRefused({ ...staging, LOAD_TEST_UNTIL: inHours(1) }, /LOAD_TEST_UNTIL: .*set together/);
+    });
+
+    it("[P2-16] malformed and non-public addresses are refused without echoing them (empty is malformed, not unset)", () => {
+      for (const bad of [
+        "",
+        "081.2.69.160",
+        `${IP},8.8.8.8`,
+        `${IP}/32`,
+        `::ffff:${IP}`,
+        "2001:4860:4860::8888",
+        "10.1.2.3",
+        "100.64.0.9",
+        "127.0.0.1",
+        "172.20.0.4",
+        "192.168.1.20",
+        "203.0.113.9",
+        "255.255.255.255",
+      ])
+        expectRefused(
+          { ...staging, LOAD_TEST_IP: bad, LOAD_TEST_UNTIL: inHours(1) },
+          /LOAD_TEST_IP: must be exactly one public IPv4/,
+          bad || undefined,
+        );
+    });
+
+    it("[P2-16] UNTIL without a zone, malformed, or more than 24 h ahead is refused; an expired one is ignored, not refused", () => {
+      for (const bad of ["", "2026-12-07T18:00:00", "2026-02-30T10:00:00Z", "soon"])
+        expectRefused(
+          { ...staging, LOAD_TEST_IP: IP, LOAD_TEST_UNTIL: bad },
+          /LOAD_TEST_UNTIL: must be an ISO-8601 time with a zone/,
+        );
+      expectRefused(
+        { ...staging, LOAD_TEST_IP: IP, LOAD_TEST_UNTIL: inHours(25) },
+        /LOAD_TEST_UNTIL: must be at most 24 h ahead/,
+      );
+      const past = inHours(-1);
+      expect(
+        parseServerEnv({ ...staging, LOAD_TEST_IP: IP, LOAD_TEST_UNTIL: past }).LOAD_TEST_UNTIL,
+      ).toBe(Date.parse(past));
+    });
+  });
+
   it("[P0-05] refuses TRUSTED_PROXY=none on staging/production (client IPs would all share one bucket)", () => {
     expect(() => parseServerEnv({ ...prod, TRUSTED_PROXY: "none" })).toThrow(/TRUSTED_PROXY/);
     expect(() => parseServerEnv({ ...prod, APP_ENV: "staging", TRUSTED_PROXY: "none" })).toThrow(

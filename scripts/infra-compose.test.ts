@@ -16,6 +16,7 @@ type Service = Record<string, unknown> & {
   volumes?: string[];
   networks?: string[];
   command?: string[];
+  env_file?: { path: string; required: boolean }[];
 };
 type ComposeFile = {
   services: Record<string, Service>;
@@ -40,6 +41,10 @@ function stack(env: Env): Record<string, Service> {
       ...o,
       environment: { ...b.environment, ...o.environment },
       volumes: [...(b.volumes ?? []), ...(o.volumes ?? [])],
+      // Compose appends env_file lists (checked with `docker compose config`, P2-16 step N).
+      ...(b.env_file || o.env_file
+        ? { env_file: [...(b.env_file ?? []), ...(o.env_file ?? [])] }
+        : {}),
     };
   }
   return out;
@@ -178,11 +183,18 @@ describe("[P0-15] compose stacks", () => {
           expect(key, name).not.toMatch(/URL|SECRET|KEY|TOKEN|PASSWORD(?!_FILE)/);
         }
       }
-      const envFile = (name: string): string =>
-        JSON.stringify(services[name]?.env_file).replace(/.*env\/(\w+)\.env.*/, "$1");
-      expect(envFile("web-1")).toBe("web");
-      expect(envFile("web-2")).toBe("web");
-      expect(envFile("worker")).toBe("worker");
+      const envFiles = (name: string): string[] =>
+        (services[name]?.env_file ?? []).map((f) =>
+          f.path.replace(/^.*env\/([\w-]+)\.env$/, f.required ? "$1" : "$1?"),
+        );
+      // P2-16 step N: staging web also reads the optional load-test.env; production and the worker never do.
+      const web = env === "staging" ? ["web", "load-test?"] : ["web"];
+      expect(envFiles("web-1")).toEqual(web);
+      expect(envFiles("web-2")).toEqual(web);
+      expect(envFiles("worker")).toEqual(["worker"]);
+      for (const [name, s] of Object.entries(services))
+        if (!name.startsWith("web-") || env !== "staging")
+          expect(JSON.stringify(s.env_file ?? []), name).not.toContain("load-test");
     });
 
     it(`[P0-15] ${env}: the worker drains for 60 s before a kill (C-27) and skips the web healthcheck`, () => {

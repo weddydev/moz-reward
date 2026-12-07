@@ -652,3 +652,12 @@ sudo docker exec moz-staging-web-1-1 rm -f /tmp/moz-load-tokens.json
 sudo systemctl stop moz-load-seed-backstop.timer 2>/dev/null || true
 ```
 `remove` prints counts only; a second run prints zeros. On the laptop, `rm -f ~/.cache/moz-staging/*` (the wrapper also clears it at its next start).
+
+## 32. Staging load-test IP exemption (P2-16 step N)
+
+A load run comes from one laptop, so staging's per-IP limits on the public reads (`/s/<code>` and `/t/<id>`, `/offers*`, SSE connects, the member QR) would refuse it. While `LOAD_TEST_IP` + `LOAD_TEST_UNTIL` are set on web-1/web-2, refusals for exactly that IPv4 on those four scopes are let through and counted (log `load_test.ip_skips`, counts per scope only; boot sends a Sentry warning "Load-test IP exemption active"). Per-user, per-staff, per-shop, auth, mail and action limits, Turnstile and fail-closed on a Redis outage are untouched. Production refuses to boot with either variable.
+
+- **On:** `scripts/gate-staging-run.sh --load-test-ip …` (operator's terminal, admin SSH) reads the laptop's IPv4 from Cloudflare (`/cdn-cgi/trace`), asks for the Cloudflare skip rule (H-83), then runs `sudo moz-deploy load-test-ip staging <a-b-c-d>`: a root-only `/etc/moz/staging/env/load-test.env` with an end 6 h ahead, web-1 then web-2 recreated and checked. k6 and sse-hold stop before sending load if Cloudflare sees another address.
+- **Off:** the wrapper's exit runs `sudo moz-deploy load-test-ip staging off` (both replicas checked without it), then shop lookups until the app's own 429 is back. By hand: the same command from a VPS admin shell. Then delete the Cloudflare skip rule (H-83).
+- **The address is the operator's own:** it shows in the wrapper's terminal and in the host's sudo journal (the dashed argument). Never paste that output into SESSION_LOG, PROGRESS or evidence files; quote the "active on…" / "removed from…" lines without it.
+- **Backstops:** after its end the app ignores the values without a restart (a boot with an expired value logs and sends "…expired, ignored"); `moz-load-test-prune.timer` (every 15 min, Persistent) removes the file and recreates web once it is within 15 min of its end; `release` and `rollback` drop a stale file before web rolls (a valid one survives a deploy). Check: `sudo ls /etc/moz/staging/env/load-test.env` (absent = off); `sudo docker inspect moz-staging-web-1-1 --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -c '^LOAD_TEST_IP='` (0 = off; never print the values).

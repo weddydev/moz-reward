@@ -31,7 +31,13 @@ import exec from "k6/execution";
 import { randomBytes } from "k6/crypto";
 import { Counter } from "k6/metrics";
 import { cookieHeader, customerShop } from "./lib/load-map.js";
-import { FAIL_LINES_PER_VU, failLine, meanPauseSec, redirectPath } from "./lib/load-report.js";
+import {
+  FAIL_LINES_PER_VU,
+  failLine,
+  meanPauseSec,
+  redirectPath,
+  sourceIpProblem,
+} from "./lib/load-report.js";
 import { actionIdIn, actionOutcome, chunkPaths, flightString } from "./lib/next-actions.js";
 
 const BASE_URL = (__ENV.BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
@@ -162,7 +168,17 @@ function action(path, cookie, id, input, name) {
   return ok ? body : null;
 }
 
+/** P2-16 step N: with LOAD_TEST_IP set, abort unless this run reaches Cloudflare from exactly that IPv4. */
+function checkSourceIp() {
+  if (!__ENV.LOAD_TEST_IP) return;
+  const res = http.get(`${BASE_URL}/cdn-cgi/trace`, { tags: { kind: "setup" } });
+  const problem = sourceIpProblem(__ENV.LOAD_TEST_IP, res.status === 200 ? String(res.body) : "");
+  if (problem) exec.test.abort(problem);
+  console.log("k6-source-ip: matches LOAD_TEST_IP");
+}
+
 export function setup() {
+  checkSourceIp();
   const customer = CUSTOMERS[0];
   const staff = customer && STAFF.find((s) => s.shopId === customer.shopId);
   const ids = {

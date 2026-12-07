@@ -88,3 +88,20 @@ export function meanPauseSec(vus, rps) {
   if (!(vus > 0) || !(rps > 0)) return 0;
   return vus / rps;
 }
+
+/**
+ * P2-16 step N (design check 7 Dec, point 8): a run against the load-test exemption must leave from exactly that
+ * IPv4. `body` is Cloudflare's `/cdn-cgi/trace` answer for this client (its `ip=` line is the address Cloudflare
+ * sends the app as CF-Connecting-IP). Returns null when they match, else why (never the addresses themselves).
+ * @param {string} expected @param {string | null | undefined} body
+ * @returns {string | null}
+ */
+export function sourceIpProblem(expected, body) {
+  const line = String(body || "")
+    .split("\n")
+    .find((l) => l.startsWith("ip="));
+  if (!line) return "load-test IP check: Cloudflare's trace gave no address; not starting the load";
+  return line.slice(3).trim() === String(expected).trim()
+    ? null
+    : "load-test IP check: this run leaves from another address than LOAD_TEST_IP (IPv6, VPN or a changed IP); not starting the load";
+}

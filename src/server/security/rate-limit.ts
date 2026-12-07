@@ -5,6 +5,7 @@ import { AppError } from "@/server/errors";
 import { createRedis } from "@/server/jobs/connection";
 import { log } from "@/server/log";
 import { ipAggregateBucket, ipBucket } from "./ip-bucket";
+import { LOAD_TEST_SCOPES, type LoadTestEnv, loadTestExempt } from "./load-test-ip";
 import type { Redis } from "ioredis";
 
 /**
@@ -33,6 +34,13 @@ export type LimitOptions = {
    * /48 here. A hit is admitted only when both have room and is then recorded in both, atomically.
    */
   aggregate?: { key: string; max: number };
+  /**
+   * Set by `ipLimit` only (P2-16 step N): the per-IP bucket of an exemptible public-read scope for a real client
+   * address. On staging, while LOAD_TEST_IP/LOAD_TEST_UNTIL are active, a refusal for exactly that address is let
+   * through and counted by the skip counter (load-test-ip.ts); like any refusal it isn't added to the bucket, whose
+   * admitted hits still count as usual. Never on any other key.
+   */
+  loadTest?: { scope: string; ip: string };
 };
 
 // KEYS[1] zset; ARGV: now, windowMs, max, member. Returns {ok(0|1), count after, oldest score}.
@@ -150,8 +158,12 @@ function withDeadline<T>(p: Promise<T>, ms: number): Promise<Settled<T>> {
   });
 }
 
-export function createLimiter(redis: Redis, deadlineMs = LIMIT_DEADLINE_MS): Limiter {
-  return async ({ key, max, windowSec, now = Date.now(), onError, aggregate }) => {
+export function createLimiter(
+  redis: Redis,
+  deadlineMs = LIMIT_DEADLINE_MS,
+  loadTestEnv: () => LoadTestEnv = env,
+): Limiter {
+  return async ({ key, max, windowSec, now = Date.now(), onError, aggregate, loadTest }) => {
     const windowMs = windowSec * 1000;
     const zkey = `${env().REDIS_KEY_PREFIX}rl:${key}`;
     const aggKey = aggregate ? `${env().REDIS_KEY_PREFIX}rl:${aggregate.key}` : null;
@@ -163,7 +175,20 @@ export function createLimiter(redis: Redis, deadlineMs = LIMIT_DEADLINE_MS): Lim
         : redis.eval(SCRIPT, 1, zkey, now, windowMs, max, member)
     ) as Promise<Reply>;
     const settled = await withDeadline(reply, deadlineMs);
-    if (settled.kind === "reply") return verdictOf(settled.value, max, windowMs, aggregate);
+    if (settled.kind === "reply") {
+      const verdict = verdictOf(settled.value, max, windowMs, aggregate);
+      // P2-16 step N: only a real refusal (never a degraded verdict) of the exact per-IP key ipLimit built.
+      if (
+        !verdict.ok &&
+        loadTest &&
+        key === ipKey(loadTest.scope, loadTest.ip) &&
+        loadTestExempt(loadTestEnv(), loadTest.scope, loadTest.ip, now)
+      ) {
+        recordLoadTestSkip(loadTest.scope);
+        return { ...verdict, ok: true };
+      }
+      return verdict;
+    }
     if (settled.kind === "error") {
       log().error(
         { err: settled.err, limiterKey: scope, onError, reason: "redis" },
@@ -199,6 +224,38 @@ export function createLimiter(redis: Redis, deadlineMs = LIMIT_DEADLINE_MS): Lim
 const state = ((
   globalThis as { __mozLimiter?: { redis?: Redis; ratelimit?: Redis; limiter?: Limiter } }
 ).__mozLimiter ??= {});
+
+/** Load-test skips per scope since the last log line (P2-16 step N). On globalThis: one counter per process. */
+const skips = ((
+  globalThis as {
+    __mozLoadTestSkips?: { counts: Map<string, number>; timer?: NodeJS.Timeout };
+  }
+).__mozLoadTestSkips ??= { counts: new Map() });
+
+/** How often the skip counts are logged while there are any. */
+export const LOAD_TEST_SKIP_LOG_MS = 60_000;
+
+function recordLoadTestSkip(scope: string): void {
+  skips.counts.set(scope, (skips.counts.get(scope) ?? 0) + 1);
+  if (!skips.timer) {
+    skips.timer = setInterval(flushLoadTestSkips, LOAD_TEST_SKIP_LOG_MS);
+    skips.timer.unref();
+  }
+}
+
+/**
+ * Logs the load-test skips counted since the last call, one warn line with counts per scope and nothing else (no
+ * address, path or user), then resets them. Runs every minute while skips happen; exported for tests.
+ */
+export function flushLoadTestSkips(): void {
+  if (skips.counts.size === 0) return;
+  const counts = Object.fromEntries(skips.counts);
+  skips.counts.clear();
+  log().warn(
+    { event: "load_test.ip_skips", counts, windowSec: LOAD_TEST_SKIP_LOG_MS / 1000 },
+    "load-test IP exemption: per-IP refusals let through",
+  );
+}
 
 /** The `limiter` connection for guards, grants and markers (short queue while connecting, 750 ms command deadline). */
 export function limiterRedis(): Redis {
@@ -264,7 +321,7 @@ export function ipLimit(
   scope: string,
   ip: string,
   spec: { max: number; windowSec: number },
-): Pick<LimitOptions, "key" | "max" | "windowSec" | "aggregate"> | null {
+): Pick<LimitOptions, "key" | "max" | "windowSec" | "aggregate" | "loadTest"> | null {
   if (ip === LOCAL_IP) return null;
   if (ip === UNKNOWN_IP) {
     return {
@@ -280,6 +337,8 @@ export function ipLimit(
     ...(aggregateKey === null
       ? {}
       : { aggregate: { key: aggregateKey, max: spec.max * IPV6_AGGREGATE_FACTOR } }),
+    // P2-16 step N: marks an exemptible public-read bucket; the limiter decides (staging, exact IP, before UNTIL).
+    ...(LOAD_TEST_SCOPES.has(scope) ? { loadTest: { scope, ip } } : {}),
   };
 }
 

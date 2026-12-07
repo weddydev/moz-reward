@@ -20,16 +20,21 @@ services:
       # gid 1000 is also the app's gid: never mount caddy-tls into web or worker (infra-compose test).
       - ${MOZ_ETC:?}/caddy-tls:/etc/caddy/tls:ro
 
+  # P2-16 step N: the load-test IP exemption (LOAD_TEST_IP + LOAD_TEST_UNTIL), present only while
+  # `moz-deploy load-test-ip staging <ip>` has written it (root-only, 0600) and removed by `… off` or the prune
+  # timer. Appended to compose.yml's web.env; staging web only (never the worker, never production).
   web-1:
     mem_limit: 512m
     memswap_limit: 512m
     cpus: 0.4
+    env_file: &load-test-env [{ path: "${MOZ_ETC:?}/env/load-test.env", required: false }]
     environment: &web-env
       NODE_OPTIONS: --max-old-space-size=384
   web-2:
     mem_limit: 512m
     memswap_limit: 512m
     cpus: 0.4
+    env_file: *load-test-env
     environment: *web-env
 
   worker:

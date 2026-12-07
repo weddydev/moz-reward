@@ -1,0 +1,25 @@
+# Staging load-test IP exemption backstop (P2-16 step N; security design check 7 Dec): `moz-deploy load-test-ip
+# staging prune` removes /etc/moz/staging/env/load-test.env once it is within 15 min of its LOAD_TEST_UNTIL (or
+# unreadable) and recreates web-1/web-2 without it; with no file (the usual case) it does nothing. Installed and
+# enabled by harden.sh. Results: `journalctl -u moz-load-test-prune`. The app ignores an expired value anyway.
+[Unit]
+Description=Moz Rewards staging load-test IP exemption prune
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/moz-deploy load-test-ip staging prune
+UMask=0077
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/moz /run/lock -/etc/moz/staging/env
+ProtectHome=read-only
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# flock wait (≤ 15 min) + two web recreates (≤ 4 min each): never killed mid-recreate (diff review LOW 2).
+TimeoutStartSec=30min

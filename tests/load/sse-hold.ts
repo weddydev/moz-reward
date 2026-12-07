@@ -6,7 +6,9 @@
  * PROBES (2; the same value k6's launch.js keeps out of its traffic), PROBE_EVERY (5s), STAGING_BASIC_AUTH_USER/
  * _PASSWORD, SUMMARY_FILE (JSON summary). Prints counts and timings only. Exit 0 = verdict pass.
  */
+import dns from "node:dns";
 import { readFileSync, writeFileSync } from "node:fs";
+import net from "node:net";
 import { isDirectRun } from "@/lib/is-direct-run";
 import {
   type LoadTokenFile,
@@ -15,6 +17,12 @@ import {
   parseHoldConfig,
   runHold,
 } from "../../scripts/lib/load-sse";
+import { sourceIpProblem } from "./lib/load-report.js";
+
+// P2-16 step N: the load-test exemption is one IPv4, so every stream leaves over IPv4 (first address of the IPv4-
+// first lookup, no Happy Eyeballs fallback). `undici`'s Agent isn't a dependency; the trace check below proves it.
+dns.setDefaultResultOrder("ipv4first");
+net.setDefaultAutoSelectFamily(false);
 
 async function main(): Promise<number> {
   const cfg = parseHoldConfig(process.env);
@@ -24,6 +32,17 @@ async function main(): Promise<number> {
     return 2;
   }
   const tokens = JSON.parse(readFileSync(file, "utf8")) as LoadTokenFile;
+  const expectedIp = process.env.LOAD_TEST_IP;
+  if (expectedIp) {
+    // Cloudflare's own answer, before any stream opens: the same address it sends the app as CF-Connecting-IP.
+    const res = await fetch(`${cfg.baseUrl}/cdn-cgi/trace`).catch(() => null);
+    const problem = sourceIpProblem(expectedIp, res?.ok ? await res.text() : "");
+    if (problem) {
+      console.error(`sse-hold: ${problem}`);
+      return 2;
+    }
+    console.warn("sse-hold: source IP matches LOAD_TEST_IP");
+  }
   const user = process.env.STAGING_BASIC_AUTH_USER ?? "";
   const password = process.env.STAGING_BASIC_AUTH_PASSWORD ?? "";
   const summary = await runHold(cfg, tokens, {

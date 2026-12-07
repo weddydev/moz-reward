@@ -28,6 +28,8 @@ export const PASS_ENV = [
   "SCAN_START",
   "SCAN_DURATION",
   "PROBES",
+  // P2-16 step N: the run's expected source IPv4 (setup() aborts unless Cloudflare sees exactly it).
+  "LOAD_TEST_IP",
 ] as const;
 /** Files k6 reads with open(): env name → path inside the container. */
 export const FILE_ENV = {

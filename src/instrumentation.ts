@@ -12,6 +12,9 @@ export async function register(): Promise<void> {
   await bootOrExit(runBootChecks);
   const { initSentry } = await import("@/server/observability/sentry");
   initSentry("web");
+  // P2-16 step N: a staging load-test IP exemption is announced once (log + Sentry; never the address).
+  const { announceLoadTestExemption } = await import("@/server/security/load-test-boot");
+  announceLoadTestExemption();
   // P1-10 (C-28): realtime streams close with a jittered retry on shutdown.
   const { registerRealtimeShutdown } = await import("@/server/realtime/process-hub");
   registerRealtimeShutdown();

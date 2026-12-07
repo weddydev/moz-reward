@@ -5,9 +5,14 @@
 #   - the admin session cookie is typed into a hidden prompt, written to a 0600 temp file, deleted at exit;
 #   - the VPS SSH key is used through ssh-agent (the gate's ssh runs with BatchMode=yes).
 # Before: Claude takes the freeze (`pnpm parallel staging freeze "P2-16 smoke"`); after: Claude opens it.
-# Usage: VPS_SSH_USER=<your VPS admin user> bash scripts/gate-staging-run.sh [--load-seed] [extra gate:phase args]
+# Usage: VPS_SSH_USER=<your VPS admin user> bash scripts/gate-staging-run.sh [--load-test-ip] [--load-seed | --launch]
+#        [extra gate:phase args]
 #   --load-seed: seed the load-test data on staging and mint LOAD_CUSTOMERS (default 1,000) sessions first, so the
 #   k6 smoke's signed-in flows run (scripts/lib/staging-load-seed.sh); everything is removed again at exit.
+#   --load-test-ip (P2-16 step N, H-83): exempt this laptop's IPv4 from staging's per-IP public-read limits for the
+#   run (scripts/lib/staging-load-test-ip.sh: Cloudflare skip rule prompt, moz-deploy on/off, removal checked).
+#   --launch (step N): the launch-tier load test (`pnpm test:load:launch`) instead of the gate, with the load seed
+#   (LOAD_CUSTOMERS default 5,000). Step N: `--load-test-ip --launch`; the smoke re-run: `--load-test-ip --load-seed`.
 # Optional env passed through: STAGING_URL (default https://staging.mozrewards.com), LOAD_TOKENS_FILE, SHOP_CODE,
 # VUS, DURATION, OUT (report folder, default .artifacts/P2-16/gate-staging).
 set -euo pipefail
@@ -37,7 +42,7 @@ export STAGING_BASIC_AUTH_USER STAGING_BASIC_AUTH_PASSWORD
 
 cookie_dir="$(umask 077 && mkdir -p "$HOME/.cache/moz-staging" && echo "$HOME/.cache/moz-staging")"
 # A run killed outright (SIGKILL, crash) leaves its cookie file: clear old ones first (security review LOW, 7 Dec).
-rm -f "$cookie_dir"/moz-admin-cookie.*
+rm -f "$cookie_dir"/moz-admin-cookie.* "$cookie_dir"/moz-auth-header.*
 ADMIN_COOKIE_FILE="$(umask 077 && mktemp "$cookie_dir/moz-admin-cookie.XXXXXX")"
 trap 'rm -f "$ADMIN_COOKIE_FILE"' EXIT
 read -rsp "Staging admin session cookie as name=value (hidden; Enter to skip the System page read): " cookie
@@ -54,17 +59,52 @@ else
 fi
 unset cookie
 
-if [[ "${1:-}" == "--load-seed" ]]; then
+load_seed=0
+load_ip=0
+launch=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --load-seed) load_seed=1 ;;
+    --load-test-ip) load_ip=1 ;;
+    --launch) launch=1 load_seed=1 ;;
+    *) break ;;
+  esac
   shift
+done
+
+# Exit: seed first (its token file lives in web-1's /tmp), then the exemption (it restarts web-1/web-2). A failed
+# cleanup makes the run fail.
+cleanup_all() {
+  local rc=0
+  rm -f "$ADMIN_COOKIE_FILE"
+  if ((load_seed)); then load_cleanup || rc=1; fi
+  if ((load_ip)); then load_ip_cleanup || rc=1; fi
+  rm -f "$cookie_dir"/moz-auth-header.*
+  return "$rc"
+}
+if ((load_seed || load_ip)); then
   # shellcheck source=lib/staging-load-seed.sh
   source scripts/lib/staging-load-seed.sh
-  trap 'rm -f "$ADMIN_COOKIE_FILE"; load_cleanup' EXIT
-  load_seed_up "${LOAD_CUSTOMERS:-1000}"
+  # shellcheck source=lib/staging-load-test-ip.sh
+  source scripts/lib/staging-load-test-ip.sh
+  trap 'st=$?; cleanup_all || { ((st)) || st=1; }; exit "$st"' EXIT
+fi
+# The exemption first: turning it on restarts web-1/web-2, which would lose the seed's token file in web-1's /tmp.
+if ((load_ip)); then load_ip_up; fi
+if ((load_seed)); then
+  if ((launch)); then load_seed_up "${LOAD_CUSTOMERS:-5000}"; else load_seed_up "${LOAD_CUSTOMERS:-1000}"; fi
 fi
 
 set +e
-pnpm -s gate:phase --part staging --out "${OUT:-.artifacts/P2-16/gate-staging}" "$@"
-status=$?
+if ((launch)); then
+  # Step N: the launch-tier run (k6 + 1,000 SSE + queue lag over SSH) instead of the gate.
+  BASE_URL="$STAGING_URL" pnpm -s test:load:launch
+  status=$?
+  echo "test:load:launch exit ${status}; report in ${LOAD_OUT:-.artifacts/P2-16/load/}"
+else
+  pnpm -s gate:phase --part staging --out "${OUT:-.artifacts/P2-16/gate-staging}" "$@"
+  status=$?
+  echo "gate:phase --part staging exit ${status}; report in ${OUT:-.artifacts/P2-16/gate-staging}"
+fi
 set -e
-echo "gate:phase --part staging exit ${status}; report in ${OUT:-.artifacts/P2-16/gate-staging}"
 exit "$status"

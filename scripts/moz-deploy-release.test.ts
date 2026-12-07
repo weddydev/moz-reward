@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -405,6 +405,159 @@ describe(
       expect(readFileSync(helper, "utf8")).toMatch(
         new RegExp(`^readonly LOAD_BACKSTOP_TIMER=${String(unit)}\\.timer$`, "m"),
       );
+    });
+  },
+);
+
+describe(
+  "[P2-16] moz-deploy load-test-ip (step N, design check 7 Dec)",
+  { timeout: 60_000 },
+  () => {
+    // A recreated web container carries LOAD_TEST_IP exactly when the env file exists at that moment; FAIL
+    // `stale:<svc>` makes a container keep its old state (a replica that did not pick the change up).
+    const LT = String.raw`
+NOW=${"$"}{NOW:-1796650000}
+now_epoch() { echo "$NOW"; }
+write_file() { echo "write_file $1 $2 $3" >>"$LOG"; cat >"$1"; }
+release_infra() { echo "$T/infra"; }
+compose() {
+  local env=$1 sha=$2 last; shift 2
+  echo "compose $sha $*" >>"$LOG"
+  for last; do :; done
+  if [[ $1 == up ]]; then
+    has_fail "up:$sha:$last" && return 1
+    if [[ $last == web-* ]] && ! has_fail "stale:$last"; then
+      if [[ -f $T/etc/$env/env/load-test.env ]]; then echo 1 >"$T/has-$last"; else echo 0 >"$T/has-$last"; fi
+    fi
+  fi
+  return 0
+}
+web_load_test_count() { cat "$T/has-$3" 2>/dev/null || echo 0; }
+rm() { echo "rm $*" >>"$LOG"; if [[ $* == *load-test.env* ]]; then command rm "$@"; fi; return 0; }
+`;
+    const file = (): string => path.join(t, "etc", "staging", "env", "load-test.env");
+    const NOW = 1796650000; // 2026-12-07T13:26:40Z
+    const iso = (epoch: number): string => new Date(epoch * 1000).toISOString().replace(".000", "");
+    const lt = (command: string, fail = "", now = NOW): Result => {
+      const r = spawnSync(bash, ["-c", `source "$1"; ${STUBS}\n${LT}\n${command}`, "_", helper], {
+        encoding: "utf8",
+        env: { ...process.env, MOZ_T: t, FAIL: fail, NOW: String(now) },
+      });
+      const calls = readFileSync(path.join(t, "calls"), "utf8").trim().split("\n").filter(Boolean);
+      return { status: r.status, stderr: r.stderr, calls };
+    };
+    const webUps = (calls: string[]): string[] =>
+      calls.filter((c) => / up .*--force-recreate/.test(c)).map((c) => c.split(" ").at(-1) ?? "");
+    const writeLoadTest = (until: string): void => {
+      writeFileSync(file(), `LOAD_TEST_IP='81.2.69.160'\nLOAD_TEST_UNTIL='${until}'\n`);
+    };
+
+    beforeEach(() => {
+      mkdirSync(path.join(t, "etc", "staging", "env"), { recursive: true });
+      mkdirSync(path.join(t, "infra", "compose"), { recursive: true });
+      writeFileSync(
+        path.join(t, "infra", "compose", "staging.yml"),
+        'env_file: [{ path: "${MOZ_ETC:?}/env/load-test.env", required: false }]\n',
+      );
+      setRelease("staging", SHA);
+    });
+
+    it("[P2-16] set: a 0600 root file with the dotted IP and UNTIL 6 h ahead (host clock), then web-1 and web-2 recreated carrying it", () => {
+      const r = lt("cmd_load_test_ip staging 81-2-69-160");
+      expect(r.status, r.stderr).toBe(0);
+      expect(readFileSync(file(), "utf8")).toContain(
+        `LOAD_TEST_IP='81.2.69.160'\nLOAD_TEST_UNTIL='${iso(NOW + 6 * 3600)}'\n`,
+      );
+      expect(r.calls).toContain(`write_file ${file().replaceAll("\\", "/")} 0600 root:root`);
+      expect(webUps(r.calls)).toEqual(["web-1", "web-2"]);
+      expect(r.calls.filter((c) => c.startsWith("ready "))).toEqual([
+        `ready ${SHA} web-1`,
+        `ready ${SHA} web-2`,
+      ]);
+      expect(r.stderr).toContain(`active on web-1, web-2 until ${iso(NOW + 6 * 3600)}`);
+      expect(r.stderr).not.toContain("81.2.69.160");
+    });
+
+    it("[P2-16] set: a replica that fails or doesn't pick it up → file removed, web back without it, non-zero", () => {
+      for (const fail of [`ready:web-2`, "stale:web-2"]) {
+        writeFileSync(path.join(t, "calls"), "");
+        const r = lt("cmd_load_test_ip staging 81-2-69-160", fail);
+        expect(r.status, fail).not.toBe(0);
+        expect(existsSync(file()), fail).toBe(false);
+        expect(r.stderr).toMatch(/not applied \(file removed, web back without it\)/);
+      }
+    });
+
+    it("[P2-16] set: refused on a release whose compose file predates the exemption; nothing written or restarted", () => {
+      writeFileSync(path.join(t, "infra", "compose", "staging.yml"), "services: {}\n");
+      const r = lt("cmd_load_test_ip staging 81-2-69-160");
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toMatch(/predates the load-test IP exemption/);
+      expect(existsSync(file())).toBe(false);
+      expect(webUps(r.calls)).toEqual([]);
+    });
+
+    it("[P2-16] off: file removed, both replicas recreated and checked without it; a replica still carrying it fails", () => {
+      writeLoadTest(iso(NOW + 3600));
+      const r = lt("cmd_load_test_ip staging off");
+      expect(r.status, r.stderr).toBe(0);
+      expect(existsSync(file())).toBe(false);
+      expect(webUps(r.calls)).toEqual(["web-1", "web-2"]);
+      expect(r.stderr).toMatch(/removed from web-1, web-2/);
+
+      writeLoadTest(iso(NOW + 3600));
+      writeFileSync(path.join(t, "has-web-2"), "1\n");
+      const stuck = lt("cmd_load_test_ip staging off", "stale:web-2");
+      expect(stuck.status).not.toBe(0);
+      expect(stuck.stderr).toMatch(/did not come back without it/);
+    });
+
+    it("[P2-16] prune: nothing without a file or far from UNTIL; within 15 min, past or unreadable → removed and web recreated", () => {
+      const none = lt("cmd_load_test_ip staging prune");
+      expect(none.status).toBe(0);
+      expect(webUps(none.calls)).toEqual([]);
+
+      writeLoadTest(iso(NOW + 16 * 60));
+      const early = lt("cmd_load_test_ip staging prune");
+      expect(early.status).toBe(0);
+      expect(existsSync(file())).toBe(true);
+      expect(webUps(early.calls)).toEqual([]);
+
+      for (const until of [iso(NOW + 15 * 60), iso(NOW - 60), "garbage"]) {
+        writeLoadTest(until);
+        writeFileSync(path.join(t, "calls"), "");
+        const r = lt("cmd_load_test_ip staging prune");
+        expect(r.status, until).toBe(0);
+        expect(existsSync(file()), until).toBe(false);
+        expect(webUps(r.calls), until).toEqual(["web-1", "web-2"]);
+      }
+    });
+
+    it("[P2-16] prune with no file does nothing, even on a host with no staging release yet (diff review LOW 3)", () => {
+      rmSync(path.join(t, "data", "staging", "release-current"), { force: true });
+      const r = lt("cmd_load_test_ip staging prune");
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.calls).toEqual([]);
+    });
+
+    it("[P2-16] release and rollback drop a stale file before web rolls and keep a valid one (step O deploys under load)", () => {
+      writeLoadTest(iso(NOW + 10 * 60));
+      setRelease("staging", PREV);
+      const stale = lt(`cmd_release staging ${SHA}`);
+      expect(stale.status, stale.stderr).toBe(0);
+      expect(existsSync(file())).toBe(false);
+      expect(stale.stderr).toMatch(/load-test IP exemption expired: file removed/);
+
+      writeLoadTest(iso(NOW + 3 * 3600));
+      setRelease("staging", SHA, PREV);
+      const valid = lt("cmd_rollback staging");
+      expect(valid.status, valid.stderr).toBe(0);
+      expect(existsSync(file())).toBe(true);
+
+      writeLoadTest(iso(NOW - 1));
+      setRelease("staging", SHA, PREV);
+      expect(lt("cmd_rollback staging").status).toBe(0);
+      expect(existsSync(file())).toBe(false);
     });
   },
 );

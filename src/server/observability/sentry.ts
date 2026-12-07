@@ -124,6 +124,16 @@ export function captureJobSkipped(
   });
 }
 
+/** An operational warning a person should see in Sentry (P2-16: the load-test IP exemption). No personal data. */
+export function captureOpsWarning(message: string, context: Record<string, unknown>): void {
+  if (!Sentry.isInitialized()) return;
+  Sentry.withScope((scope) => {
+    scope.setTag("where", "ops");
+    scope.setContext("ops", context);
+    Sentry.captureMessage(message, "warning");
+  });
+}
+
 /** P1-17: a reconciliation run found new issues: a warning in Sentry with the counts per check (ids stay in the table). */
 export function captureIntegrityIssues(counts: Record<string, number>): void {
   if (!Sentry.isInitialized()) return;
