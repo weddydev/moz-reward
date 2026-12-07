@@ -2101,3 +2101,9 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 ## 2026-12-07 (17:27 IST) — lane A — P3-D close: CI red on a slow runner, rebased `31723c53`
 - CI 47800380321 on `12c4c6e9`: only @perf red (`celebrations.spec.ts:678` desktop1440 66–68 ms vs 65, confirm-flakes failed); KI-70 gauge pixel7 51.9 fps / p95 33.4 = slow runner; no celebration code in the close diff.
 - Rebased onto `a8094b5d` (lane B flakes, test-only; no conflict, no migration clash) → `31723c53`, pre-push check + SAST passed; CI 47814991287 running. `wip/weekly-unsubscribe` worktree + local branch removed; remote delete added to H-68 (guard).
+
+## 2026-12-07 (19:07 IST) — lane A — P3-D close: CI green on `16175e7b`; landing waits for staging
+- CI 47814991287 on `31723c53` red only on iphone14 `loyalty-settings.spec.ts:42`, every attempt: the trace shows six full-page shots ~78 s and the last click at 127 s = the end of `slow()`'s budget, no hang (KI-10, new line). Fix `test.setTimeout(180_000)` on webkit/phones.
+- Rebased twice onto main (merge-steward: FOLLOWUPS conflict, both sides kept; then over P2-16 step N, no conflict); migration 0114 still after main; `pnpm check` PASS (4159 tests).
+- CI 47827003266 on `16175e7b` green, `e2e:confirm-flakes` no flaky tests on every shard.
+- Landing blocked: staging frozen by lane B (P2-16 step M re-run, H-88).
