@@ -25,14 +25,14 @@ export function FiltersDisclosure({
   return (
     <>
       {/* The wrapper hides it from md: `.m-btn` sets its own display outside Tailwind's layers, so a
-          `md:hidden` on the button itself loses. */}
-      <div className="justify-self-start md:hidden">
+          `md:hidden` on the button itself loses. It also steps back by the ghost's 20 px padding (as StaffBoard's
+          ghost row), so the icon lines up with the fields below (P2-16 design review D1). */}
+      <div className="-ml-5 justify-self-start md:hidden">
         <Button
           type="button"
           variant="ghost"
           size={46}
           celebrate={false}
-          className="-ml-5"
           icon={<Icon icon={SlidersHorizontal} size={16} />}
           aria-expanded={open}
           aria-controls={id}

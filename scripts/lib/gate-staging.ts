@@ -432,9 +432,51 @@ const secretsOf = (env: Readonly<NodeJS.ProcessEnv>): string[] => {
   return a ? [a.password, basicAuthValue(a.user, a.password).slice("Basic ".length)] : [];
 };
 
-/** Which staging inputs are missing (null = all there). */
-export function stagingMissing(env: Readonly<NodeJS.ProcessEnv>): string | null {
+/** The one staging host the gate may reach: `APP_HOST` in infra/deploy/staging.env (never production, never an apex). */
+export function pinnedStagingHost(stagingEnv: string): string {
+  const host = /^APP_HOST=([a-z0-9.-]+)\s*$/m.exec(stagingEnv)?.[1]?.toLowerCase() ?? "";
+  if (!host) throw new Error("APP_HOST not found in infra/deploy/staging.env");
+  if (/production/.test(host) || host.split(".").length < 3)
+    throw new Error(`refused: pinned staging host "${host}" is not a staging subdomain`);
+  return host;
+}
+
+/**
+ * STAGING_URL must be https on the pinned staging host, default port, no credentials (security review S1, 7 Dec):
+ * a production URL, plain http or a look-alike host is refused before any step runs.
+ */
+export function assertStagingUrl(raw: string, pinnedHost: string): void {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error("refused: STAGING_URL is not a URL");
+  }
+  const host = url.hostname.toLowerCase();
+  if (url.protocol !== "https:") throw new Error("refused: STAGING_URL must be https");
+  if (/production/.test(host))
+    throw new Error("refused: production is never touched by gate:phase");
+  if (host.split(".").length < 3) throw new Error("refused: STAGING_URL must not be the bare apex");
+  if (url.username || url.password || url.port)
+    throw new Error("refused: STAGING_URL must not carry credentials or a port");
+  if (host !== pinnedHost)
+    throw new Error(`refused: STAGING_URL host must be ${pinnedHost} (infra/deploy/staging.env)`);
+}
+
+const readPinnedStagingHost = (): string =>
+  pinnedStagingHost(readFileSync(path.join("infra", "deploy", "staging.env"), "utf8"));
+
+/** Which staging inputs are missing or refused (null = all there and the URL is the pinned staging host). */
+export function stagingMissing(
+  env: Readonly<NodeJS.ProcessEnv>,
+  pinnedHost: () => string = readPinnedStagingHost,
+): string | null {
   if (!env.STAGING_URL) return "needs STAGING_URL";
+  try {
+    assertStagingUrl(env.STAGING_URL, pinnedHost());
+  } catch (err) {
+    return (err as Error).message;
+  }
   if (!basicAuth(env)) return "needs STAGING_BASIC_AUTH_USER and STAGING_BASIC_AUTH_PASSWORD";
   return null;
 }
@@ -457,7 +499,8 @@ export async function zapStep(deps: StagingDeps): Promise<StepResult> {
   const started = deps.now();
   const auth = basicAuth(deps.env);
   const url = deps.env.STAGING_URL ?? "";
-  if (!auth || !url) return result(name, "not-verified", 0, stagingMissing(deps.env) ?? "");
+  const missing = stagingMissing(deps.env);
+  if (missing || !auth || !url) return result(name, "not-verified", 0, missing ?? "");
   const reportDir = path.join(deps.outDir, "zap");
   rmSync(reportDir, { recursive: true, force: true });
   writeFileSync(path.join(deps.outDir, ".keep"), "");
@@ -552,7 +595,8 @@ async function systemPageRead(deps: StagingDeps): Promise<{ open: number | null;
 export async function stagingSmoke(deps: StagingDeps): Promise<string | null> {
   const auth = basicAuth(deps.env);
   const base = deps.env.STAGING_URL ?? "";
-  if (!auth || !base) return stagingMissing(deps.env);
+  const missing = stagingMissing(deps.env);
+  if (missing || !auth || !base) return missing ?? "needs STAGING_URL and basic auth";
   for (const p of ["/api/health/ready", "/"]) {
     try {
       const res = await deps.fetch(new URL(p, base).href, {

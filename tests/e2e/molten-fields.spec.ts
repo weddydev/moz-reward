@@ -126,6 +126,26 @@ test("[PD-06] many tabs scroll inside their own row and keep the chosen one in v
     });
   await expect.poll(inView).toBe(true);
   await expect.poll(() => pillOn(list), { timeout: 5_000 }).toBeLessThan(PILL_PX);
+  // Walking back to the first tab, every chosen tab sits 40 px clear of a fade the row shows on its side, never
+  // flush under it (design review D2, 7 Dec); at either end of the row there is no fade on that side.
+  const clearOfFade = (): Promise<string> =>
+    list.locator('[aria-selected="true"]').evaluate((t) => {
+      const sc = t.closest(".m-seg-scroll") as HTMLElement;
+      const r = t.getBoundingClientRect();
+      const box = sc.getBoundingClientRect();
+      const atStart = sc.scrollLeft <= 1;
+      const atEnd = sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 1;
+      const startOk = atStart || r.left >= box.left + 40 - 1;
+      const endOk = atEnd || r.right <= box.right - 40 + 1;
+      return startOk && endOk
+        ? "clear"
+        : `${t.textContent} at ${String(Math.round(r.left - box.left))}`;
+    });
+  const tabCount = await list.getByRole("tab").count();
+  for (let i = 1; i < tabCount; i++) {
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(clearOfFade).toBe("clear");
+  }
   // The page itself never scrolls sideways.
   expect(
     await page.evaluate(

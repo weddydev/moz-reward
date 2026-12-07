@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   adminUsers,
   assertRemoteSafe,
+  assertStagingUrl,
   assertSha,
   deployDispatchArgs,
   freezeCheck,
@@ -12,6 +13,7 @@ import {
   parseDeployStatus,
   parseGateArgs,
   pickDispatchedRun,
+  pinnedStagingHost,
   reconciliationStep,
   refuseProduction,
   REMOTE,
@@ -40,7 +42,7 @@ const PASSWORD = "s3cret-basic-pw";
 const env = (vars: Record<string, string>): NodeJS.ProcessEnv =>
   vars as unknown as NodeJS.ProcessEnv;
 const ENV = env({
-  STAGING_URL: "https://staging.example.test",
+  STAGING_URL: "https://staging.mozrewards.com",
   STAGING_BASIC_AUTH_USER: "moz",
   STAGING_BASIC_AUTH_PASSWORD: PASSWORD,
 });
@@ -333,8 +335,48 @@ describe("[P2-16] gate:phase output keeps counts and ids only; secrets never rea
       `ZAP_AUTH_HEADER_VALUE=Basic ${Buffer.from(`moz:${PASSWORD}`).toString("base64")}`,
     );
     expect(stagingMissing(env({}))).toMatch(/STAGING_URL/);
-    expect(stagingMissing(env({ STAGING_URL: "https://x" }))).toMatch(/BASIC_AUTH/);
+    expect(stagingMissing(env({ STAGING_URL: "https://staging.mozrewards.com" }))).toMatch(
+      /BASIC_AUTH/,
+    );
     expect(stagingMissing(ENV)).toBeNull();
+  });
+
+  it("[P2-16] STAGING_URL is pinned to the staging host from infra/deploy/staging.env (security review S1)", () => {
+    const pinned = pinnedStagingHost(
+      readFileSync(path.join("infra", "deploy", "staging.env"), "utf8"),
+    );
+    expect(pinned).toBe("staging.mozrewards.com");
+    expect(() => {
+      assertStagingUrl("https://staging.mozrewards.com/", pinned);
+    }).not.toThrow();
+    const refused: [string, RegExp][] = [
+      ["https://mozrewards.com", /apex/],
+      ["https://production.mozrewards.com", /production/],
+      ["https://app.mozrewards.com", /host must be staging\.mozrewards\.com/],
+      ["http://staging.mozrewards.com", /https/],
+      ["https://staging.mozrewards.com.evil.test", /host must be/],
+      ["https://staging-mozrewards.com.evil.test", /host must be/],
+      ["https://staging.mozrewards.com@evil.example.com", /host must be|credentials/],
+      ["https://user:pw@staging.mozrewards.com", /credentials/],
+      ["https://staging.mozrewards.com:8443", /port/],
+      ["not a url", /not a URL/],
+    ];
+    for (const [url, why] of refused)
+      expect(() => {
+        assertStagingUrl(url, pinned);
+      }, url).toThrow(why);
+    // The gate's own check: a refused URL blocks every staging step before anything runs.
+    const withAuth = (url: string): NodeJS.ProcessEnv => env({ ...ENV, STAGING_URL: url });
+    expect(stagingMissing(withAuth("https://mozrewards.com"))).toMatch(/refused/);
+    expect(stagingMissing(withAuth("http://staging.mozrewards.com"))).toMatch(/https/);
+    expect(stagingMissing(withAuth("https://staging.example.test"))).toMatch(/host must be/);
+    expect(stagingMissing(ENV, () => "staging.example.test")).toMatch(/host must be/);
+    // A pinned host that is production or an apex is itself refused.
+    expect(() => pinnedStagingHost("APP_HOST=mozrewards.com\n")).toThrow(/staging subdomain/);
+    expect(() => pinnedStagingHost("APP_HOST=production.mozrewards.com\n")).toThrow(
+      /staging subdomain/,
+    );
+    expect(() => pinnedStagingHost("APP_URL=https://x\n")).toThrow(/APP_HOST not found/);
   });
 });
 

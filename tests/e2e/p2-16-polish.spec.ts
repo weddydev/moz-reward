@@ -87,8 +87,25 @@ test.describe("[P2-16] UI polish batch (step B)", () => {
         await noHorizontalScroll(page);
         if (name === "admin-shops" || name === "admin-audit") {
           const more = page.getByRole("button", { name: /^Filters/ });
-          if (width === 320) await expect(more).toBeVisible();
-          else await expect(more).toBeHidden();
+          if (width === 320) {
+            await expect(more).toBeVisible();
+            // The toggle's label lines up with the fields' left edge (design review D1, 7 Dec: it sat ~9 px left).
+            // The ghost's content starts after its padding (its icon is trailing, after the label).
+            const offset = await more.evaluate((b) => {
+              const grid = b.parentElement?.parentElement;
+              if (!grid) return Number.NaN;
+              const start =
+                grid.getBoundingClientRect().left +
+                Number.parseFloat(getComputedStyle(grid).paddingLeft);
+              const content =
+                b.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(b).paddingLeft);
+              return Math.round(content - start);
+            });
+            expect(
+              Math.abs(offset),
+              `Filters label ${String(offset)} px from the fields`,
+            ).toBeLessThanOrEqual(1);
+          } else await expect(more).toBeHidden();
         }
         if (name === "admin-system") await expect(page.getByText(/\b0 s ago\b/)).toHaveCount(0);
         await shoot(`${name}-${String(width)}`);

@@ -118,13 +118,19 @@ export function launchVerdict(r: LaunchResult): {
     .split(",")
     .map((s) => s.trim())
     .filter((s) => s !== "" && s !== "claim");
+  // No queue-lag reading (QUEUE_LAG=off) is no evidence: NOT VERIFIED, never "launch: pass" (review C2, 7 Dec).
+  const unchecked = r.lags === null ? ["queue-lag"] : [];
   const pass = reasons.length === 0;
+  const why = [
+    ...(skipped.length > 0 ? [`flows skipped: ${skipped.join(",")}`] : []),
+    ...(unchecked.length > 0 ? [`not checked: ${unchecked.join(",")}`] : []),
+  ];
   lines.push(
     !pass
       ? `launch: fail (${reasons.join("; ")})`
-      : skipped.length > 0
-        ? `launch: NOT VERIFIED (flows skipped: ${skipped.join(",")})`
+      : why.length > 0
+        ? `launch: NOT VERIFIED (${why.join("; ")})`
         : "launch: pass",
   );
-  return { pass, reasons, notVerified: skipped, lines };
+  return { pass, reasons, notVerified: [...skipped, ...unchecked], lines };
 }
