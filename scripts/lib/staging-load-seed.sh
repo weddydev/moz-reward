@@ -23,19 +23,32 @@ load_cli() { # <container> <load-seed args...>
   load_ssh sudo docker exec -e LOAD_SEED_ALLOWED=1 "$container" node cli/load-seed.mjs "$@"
 }
 
+# The token file this run made (never an operator's own LOAD_TOKENS_FILE: only this path is ever deleted).
+LOAD_OWN_TOKENS=""
+LOAD_CACHE="$HOME/.cache/moz-staging"
+
 load_cleanup() {
   local rc=0
-  [[ -n "${LOAD_TOKENS_FILE:-}" ]] && rm -f "$LOAD_TOKENS_FILE"
+  [[ -n "$LOAD_OWN_TOKENS" ]] && rm -f "$LOAD_OWN_TOKENS"
   echo "[load-seed] cleanup: token file (container), seed, backstop timer"
   load_ssh sudo docker exec "$LOAD_WEB" rm -f "$LOAD_REMOTE_FILE" || rc=1
   load_cli "$LOAD_WORKER" remove || rc=1
-  load_ssh sudo systemctl stop "$LOAD_BACKSTOP.timer" "$LOAD_BACKSTOP.service" 2>/dev/null || true
-  ((rc == 0)) || echo "[load-seed] cleanup FAILED: run it again (the 6 h backstop timer still removes the seed)" >&2
+  if ((rc == 0)); then
+    load_ssh sudo systemctl stop "$LOAD_BACKSTOP.timer" "$LOAD_BACKSTOP.service" 2>/dev/null || true
+  else
+    # Keep the backstop: the seed and its sessions (refreshed to 30 days, KI-329) must still go (review 7 Dec).
+    echo "[load-seed] cleanup FAILED: run it again (the 6 h backstop timer still removes the seed)" >&2
+  fi
   return "$rc"
 }
 
 load_seed_up() { # <customers>
-  local customers=${1:-1000} dir
+  local customers=${1-1000}
+  # ssh joins its arguments into one remote shell string: only a plain number may reach it.
+  [[ "$customers" =~ ^[1-9][0-9]{0,3}$ ]] && ((customers <= 5000)) || { echo "[load-seed] customers must be 1-5000" >&2; return 2; }
+  # A run killed outright (SIGKILL, crash) leaves its files: clear them before making new ones.
+  (umask 077 && mkdir -p "$LOAD_CACHE")
+  rm -f "$LOAD_CACHE"/moz-load-tokens.*
   echo "[load-seed] seed (worker container)"
   load_cli "$LOAD_WORKER" seed
   echo "[load-seed] backstop: remove in 6 h unless cleanup stops it"
@@ -46,10 +59,9 @@ load_seed_up() { # <customers>
   echo "[load-seed] sessions for $customers customers (web container)"
   load_cli "$LOAD_WEB" sessions --out "$LOAD_REMOTE_FILE" --customers "$customers"
   # Under $HOME, not /run/user: Docker Desktop (WSL) must be able to mount it into the k6 container.
-  dir="$(umask 077 && mkdir -p "$HOME/.cache/moz-staging" && echo "$HOME/.cache/moz-staging")"
-  LOAD_TOKENS_FILE="$(umask 077 && mktemp "$dir/moz-load-tokens.XXXXXX")"
-  export LOAD_TOKENS_FILE
-  load_ssh sudo docker exec "$LOAD_WEB" cat "$LOAD_REMOTE_FILE" >"$LOAD_TOKENS_FILE"
-  [[ -s "$LOAD_TOKENS_FILE" ]] || { echo "[load-seed] the token file came back empty" >&2; return 1; }
+  LOAD_OWN_TOKENS="$(umask 077 && mktemp "$LOAD_CACHE/moz-load-tokens.XXXXXX")"
+  load_ssh sudo docker exec "$LOAD_WEB" cat "$LOAD_REMOTE_FILE" >"$LOAD_OWN_TOKENS"
+  [[ -s "$LOAD_OWN_TOKENS" ]] || { echo "[load-seed] the token file came back empty" >&2; return 1; }
+  export LOAD_TOKENS_FILE="$LOAD_OWN_TOKENS"
   echo "[load-seed] token file copied (0600, deleted at exit)"
 }

@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 // P2-16 step M (DECISIONS 7 Dec "land the code before the staging steps"): the operator's wrapper for
@@ -40,10 +42,10 @@ describe("[P2-16] operator staging gate wrapper", () => {
 
   it("[P2-16] the cookie and token files are owner-only, under $HOME (mountable by Docker Desktop), and deleted at exit", () => {
     expect(run).toMatch(/umask 077 && mktemp "\$cookie_dir\/moz-admin-cookie\.XXXXXX"/);
-    expect(lib).toMatch(/umask 077 && mktemp "\$dir\/moz-load-tokens\.XXXXXX"/);
+    expect(lib).toMatch(/umask 077 && mktemp "\$LOAD_CACHE\/moz-load-tokens\.XXXXXX"/);
     expect(code(run + lib)).not.toMatch(/XDG_RUNTIME_DIR/);
     expect(run).toMatch(/trap 'rm -f "\$ADMIN_COOKIE_FILE"; load_cleanup' EXIT/);
-    expect(lib).toMatch(/rm -f "\$LOAD_TOKENS_FILE"/);
+    expect(lib).toMatch(/rm -f "\$LOAD_OWN_TOKENS"/);
     expect(lib).toMatch(/docker exec "\$LOAD_WEB" rm -f "\$LOAD_REMOTE_FILE"/);
   });
 
@@ -75,5 +77,55 @@ describe("[P2-16] operator staging gate wrapper", () => {
     const cleanup = /load_cleanup\(\) \{([\s\S]*?)\n\}/.exec(lib)?.[1] ?? "";
     expect(cleanup.indexOf("remove")).toBeGreaterThan(-1);
     expect(cleanup.indexOf("systemctl stop")).toBeGreaterThan(cleanup.indexOf("remove"));
+  });
+
+  /** Sources the helper with ssh stubbed: every remote call is printed, `remove` exits with `removeRc`. */
+  const withStubs = (body: string, removeRc = 0, extraEnv: Record<string, string> = {}) =>
+    spawnSync(
+      "bash",
+      [
+        "-c",
+        `source ${LIB}
+         load_ssh() { echo "ssh $*"; [[ "$*" == *" remove"* ]] && return ${removeRc}; return 0; }
+         ${body}`,
+      ],
+      { encoding: "utf8", env: { ...process.env, ...extraEnv } },
+    );
+
+  it("[P2-16] a failed remove keeps the 6 h backstop timer (security review MEDIUM, 7 Dec)", () => {
+    const failed = withStubs("load_cleanup; echo rc=$?", 1);
+    expect(failed.stdout).toMatch(/ remove/);
+    expect(failed.stdout).not.toMatch(/systemctl stop/);
+    expect(failed.stdout).toMatch(/rc=1/);
+    expect(failed.stderr).toMatch(/backstop timer still removes the seed/);
+    const ok = withStubs("load_cleanup; echo rc=$?", 0);
+    expect(ok.stdout).toMatch(/systemctl stop moz-load-seed-backstop\.timer/);
+    expect(ok.stdout).toMatch(/rc=0/);
+  });
+
+  it("[P2-16] the customer count is checked before it reaches the remote shell", () => {
+    for (const bad of ["0", "1;id", "abc", "123456", ""]) {
+      const out = withStubs(`load_seed_up '${bad}'; echo rc=$?`);
+      expect(out.stdout).not.toMatch(/ssh /);
+      expect(out.stdout).toMatch(/rc=2/);
+    }
+  });
+
+  it("[P2-16] cleanup never deletes an operator's own LOAD_TOKENS_FILE; only the file this run made", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "moz-ops-"));
+    const mine = path.join(dir, "tokens.json");
+    writeFileSync(mine, "{}");
+    try {
+      // As in the wrapper: set -e, cleanup on EXIT, and the seed fails before any token file is made.
+      const out = withStubs(
+        `set -e; trap 'load_cleanup >/dev/null 2>&1 || true' EXIT; load_cli() { return 1; }; load_seed_up 10`,
+        0,
+        { LOAD_TOKENS_FILE: mine },
+      );
+      expect(out.status).not.toBe(0);
+      expect(existsSync(mine)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
