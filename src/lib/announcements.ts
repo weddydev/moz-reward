@@ -54,6 +54,7 @@ export const ANNOUNCEMENT_MESSAGES = {
   offerGone: "That offer isn't live any more. Pick a live offer or send without one.",
   notFound: "We couldn't find that announcement.",
   alreadySent: "This announcement has already been sent.",
+  alreadyCancelled: "This one was already cancelled.",
   notScheduled: "Only a scheduled announcement can be cancelled.",
 } as const;
 

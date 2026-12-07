@@ -542,9 +542,10 @@ describe("[P3-08] cancel", () => {
     });
     const later = await schedule(scope, { when: at(new Date(Date.now() + DAY)) });
     await cancel(scope, later.announcementId);
+    // P3-C close QA Q5: a stale Cancel (a second tab) names what happened.
     expect(await appError(() => cancel(scope, later.announcementId))).toMatchObject({
       code: "CONFLICT",
-      message: M.notScheduled,
+      message: "This one was already cancelled.",
     });
     const otherOwner = await owner(other.id);
     expect((await appError(() => cancel(otherOwner, later.announcementId))).code).toBe("NOT_FOUND");

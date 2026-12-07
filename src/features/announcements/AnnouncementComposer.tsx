@@ -49,7 +49,10 @@ export function AnnouncementComposer({
   const [, start] = useTransition();
   const [fields, setFields] = useState(EMPTY);
   const [adultsOnly, setAdultsOnly] = useState(false);
-  const [when, setWhen] = useState<When>("now");
+  const [picked, setWhen] = useState<When>(noneLeft ? "at" : "now");
+  // P3-C close QA Q6: with no slot left a send now can't go, so the form schedules (even if a refresh just used the
+  // last slot while "Send now" was picked).
+  const when: When = noneLeft ? "at" : picked;
   const [at, setAt] = useState(schedule);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -165,11 +168,17 @@ export function AnnouncementComposer({
           label="When"
           value={when}
           options={[
-            { value: "now", label: "Send now", disabled: locked },
+            { value: "now", label: "Send now", disabled: locked || noneLeft },
             { value: "at", label: "Schedule", disabled: locked },
           ]}
           onChange={setWhen}
         />
+        {noneLeft && !locked ? (
+          <p className="text-small text-ink-2" data-testid="announcement-none-left">
+            Both of this week&apos;s notices are used, so Send now is off. Schedule it for after a
+            slot frees.
+          </p>
+        ) : null}
         {when === "at" ? (
           <div className="@container flex flex-col gap-2" data-testid="announcement-when">
             <div className="grid gap-3 @sm:grid-cols-2">
@@ -210,12 +219,12 @@ export function AnnouncementComposer({
       <div className="flex flex-col gap-2">
         <span className="text-small text-ink-2">How it looks on a phone</span>
         <div
-          className="bg-surface-2 flex items-start gap-3 rounded-2xl p-3"
+          className="bg-surface-2 flex items-start gap-3 rounded-md p-3"
           data-testid="announcement-preview"
         >
           <span
             aria-hidden="true"
-            className="bg-champagne text-gold-deep grid size-9 shrink-0 place-items-center rounded-xl"
+            className="bg-champagne text-gold-deep grid size-9 shrink-0 place-items-center rounded-sm"
           >
             <Icon icon={BellRing} size={18} />
           </span>
@@ -232,7 +241,7 @@ export function AnnouncementComposer({
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p
-          className={noneLeft && when === "now" ? "text-small text-ink" : "text-small text-ink-2"}
+          className={noneLeft ? "text-small text-ink" : "text-small text-ink-2"}
           data-testid="announcement-quota"
         >
           This week: <span className="tabular font-semibold">{quotaLabel}</span> · offer

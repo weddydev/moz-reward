@@ -1,6 +1,7 @@
 import { Eye, Megaphone } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { AnnouncementComposer } from "@/features/announcements/AnnouncementComposer";
 import { CancelAnnouncement } from "@/features/announcements/CancelAnnouncement";
@@ -55,7 +56,7 @@ export default async function ShopAnnouncementsPage(): Promise<React.JSX.Element
       ) : lock ? (
         <div
           role="status"
-          className="border-warning bg-warning-tint rounded-2xl border p-4"
+          className="border-warning bg-warning-tint rounded-md border p-4"
           data-testid="announcements-locked"
         >
           <p className="text-body">{lock}</p>
@@ -118,9 +119,12 @@ export default async function ShopAnnouncementsPage(): Promise<React.JSX.Element
               </ul>
             </Card>
           ) : (
-            <p className="bg-surface-2 text-body text-ink-2 rounded-xl px-4 py-3">
-              No announcements yet. Sent and scheduled ones show here.
-            </p>
+            <Card>
+              <EmptyState
+                title="No announcements yet"
+                message="Sent and scheduled ones show here."
+              />
+            </Card>
           )}
         </section>
       </div>

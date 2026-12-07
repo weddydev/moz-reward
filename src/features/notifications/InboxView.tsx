@@ -171,7 +171,7 @@ export function InboxView({
           <TransitionLink
             href={INBOX_SETTINGS_PATH}
             aria-label="Notification settings"
-            className="pressable text-ink hover:bg-surface-2 inline-grid size-11 place-items-center rounded-md"
+            className="m-ico-btn"
             data-testid="inbox-settings"
           >
             <Icon icon={Settings} />
@@ -196,6 +196,7 @@ export function InboxView({
                   aria-current={key === filter ? "page" : undefined}
                   data-testid={`inbox-filter-${key}`}
                 >
+                  <Icon icon={GROUP_ICON[key === "all" ? "none" : key]} size={16} />
                   {INBOX_FILTER_LABELS[key]}
                   {n > 0 ? (
                     <span className="tabular">
@@ -253,7 +254,7 @@ export function InboxView({
                           data-testid="inbox-row"
                           data-unread={unreadRow ? "" : undefined}
                           className={cx(
-                            "pressable flex items-start gap-3 rounded-[18px] border p-4",
+                            "pressable flex items-start gap-3 rounded-md border p-4",
                             // `.m-placed`'s own background would beat a utility: the opened row drops it.
                             current ? "border-gold bg-champagne" : "m-placed border-line",
                           )}

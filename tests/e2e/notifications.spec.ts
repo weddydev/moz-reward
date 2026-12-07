@@ -95,6 +95,11 @@ test("[P3-07] the inbox filters, shows unread dots, opens a row in the desktop p
   await expect(dots(page)).toHaveCount(5);
   await expect(page.getByTestId("inbox-filter-all")).toHaveText("All(5 unread)");
   await expect(page.getByTestId("inbox-filter-all")).toHaveAttribute("aria-current", "page");
+  // P3-C close D11: every chip carries its group's icon (hidden from assistive tech; the names above stay plain).
+  for (const key of ["all", "offers", "rewards", "shops"])
+    await expect(
+      page.getByTestId(`inbox-filter-${key}`).locator('svg[aria-hidden="true"]'),
+    ).toHaveCount(1);
   await expect(rows(page).first()).toContainText("An offer for you");
   await expect(rows(page).first()).toContainText("Brew & Bloom Café sent you a private offer.");
   // The mobile header's bell is the current item here (FOLLOWUPS, P1-B close QA L3).
