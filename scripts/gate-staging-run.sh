@@ -5,7 +5,9 @@
 #   - the admin session cookie is typed into a hidden prompt, written to a 0600 temp file, deleted at exit;
 #   - the VPS SSH key is used through ssh-agent (the gate's ssh runs with BatchMode=yes).
 # Before: Claude takes the freeze (`pnpm parallel staging freeze "P2-16 smoke"`); after: Claude opens it.
-# Usage: VPS_SSH_USER=<your VPS admin user> bash scripts/gate-staging-run.sh [extra gate:phase args]
+# Usage: VPS_SSH_USER=<your VPS admin user> bash scripts/gate-staging-run.sh [--load-seed] [extra gate:phase args]
+#   --load-seed: seed the load-test data on staging and mint LOAD_CUSTOMERS (default 1,000) sessions first, so the
+#   k6 smoke's signed-in flows run (scripts/lib/staging-load-seed.sh); everything is removed again at exit.
 # Optional env passed through: STAGING_URL (default https://staging.mozrewards.com), LOAD_TOKENS_FILE, SHOP_CODE,
 # VUS, DURATION, OUT (report folder, default .artifacts/P2-16/gate-staging).
 set -euo pipefail
@@ -33,7 +35,7 @@ if [[ -z "$STAGING_BASIC_AUTH_USER" || -z "$STAGING_BASIC_AUTH_PASSWORD" ]]; the
 fi
 export STAGING_BASIC_AUTH_USER STAGING_BASIC_AUTH_PASSWORD
 
-cookie_dir="${XDG_RUNTIME_DIR:-$(mktemp -d)}"
+cookie_dir="$(umask 077 && mkdir -p "$HOME/.cache/moz-staging" && echo "$HOME/.cache/moz-staging")"
 ADMIN_COOKIE_FILE="$(umask 077 && mktemp "$cookie_dir/moz-admin-cookie.XXXXXX")"
 trap 'rm -f "$ADMIN_COOKIE_FILE"' EXIT
 read -rsp "Staging admin session cookie as name=value (hidden; Enter to skip the System page read): " cookie
@@ -49,6 +51,14 @@ else
   rm -f "$ADMIN_COOKIE_FILE"
 fi
 unset cookie
+
+if [[ "${1:-}" == "--load-seed" ]]; then
+  shift
+  # shellcheck source=lib/staging-load-seed.sh
+  source scripts/lib/staging-load-seed.sh
+  trap 'rm -f "$ADMIN_COOKIE_FILE"; load_cleanup' EXIT
+  load_seed_up "${LOAD_CUSTOMERS:-1000}"
+fi
 
 set +e
 pnpm -s gate:phase --part staging --out "${OUT:-.artifacts/P2-16/gate-staging}" "$@"

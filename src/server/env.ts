@@ -172,8 +172,9 @@ export const serverEnvSchema = z
      */
     DEMO_EMAIL_BASE: optional,
     /**
-     * P2-16 (F1 H): lets `load-seed` write the load-test shops, members and session tokens. Written only into
-     * staging's env by the deploy job for a load-test freeze; a production boot with it set fails.
+     * P2-16 (F1 H): lets `load-seed` write the load-test shops, members and session tokens. Never in an env file:
+     * the operator passes it to the one CLI process (`docker exec -e`, scripts/lib/staging-load-seed.sh) inside a
+     * staging freeze; a production boot with it set fails.
      */
     LOAD_SEED_ALLOWED: z.literal("1").optional(),
     /**
