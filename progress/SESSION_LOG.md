@@ -2087,3 +2087,7 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Fixed: code review M1–M3, security S1, design D1–D5, QA Q1–Q2, security re-review F-1..F-3, flakes F2–F4, F5 (KI-224: test upload endpoints blocked libvips' SVG loader for next/og). Write-up `docs/phases/P3-D-close.md`; LOWs → FOLLOWUPS [P3-14].
 - `gate:task` on `e00df50f`: all green but share-cards (KI-224). On `4abdde5b`: all green but E2E 104/15 in 36 min at load average 95 (laptop-wide) → NOT VERIFIED, re-run pending.
 - Close CI 47781308749 (e17120f0) WebKit 5/5 + Chromium green; unsubscribe CI 47783946666 green on `0205c077` (limiter test fixed, KI-223). Slot released: staging frozen by lane B (H-88).
+
+## 2026-12-07 (15:58 IST) — lane A — weekly unsubscribe landed (`afbe3521`); P3-D close gate PASS
+- Unsubscribe merged `--no-ff` from `0205c077` (CI 47783946666 green; main moved only by progress since its base). Slot `f023bb2c`.
+- `gate:task P3-09 P3-12 P2-12 P0-10 P2-05` PASS on `4abdde5b`: unit 4146, int 5970, e2e 119/0 (Linux Chromium). The 15-failure run before it was laptop load (load average 95), not code.
