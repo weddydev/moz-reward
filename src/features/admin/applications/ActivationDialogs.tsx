@@ -130,12 +130,15 @@ export function RejectDialog({
   businessName,
   onClose,
   onDone,
+  onStale,
 }: {
   open: boolean;
   applicationId: string;
   businessName: string;
   onClose: () => void;
   onDone: () => void;
+  /** Someone else decided it first (CONFLICT, a stale tab): a page-level answer, not a Reason error (QA minor 5). */
+  onStale: (message: string) => void;
 }): React.JSX.Element {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | undefined>();
@@ -150,6 +153,12 @@ export function RejectDialog({
     try {
       const res = await rejectApplicationAction({ applicationId, reason });
       if (!res.ok) {
+        if (res.error.code === "CONFLICT") {
+          setReason("");
+          setError(undefined);
+          onStale(res.error.message);
+          return;
+        }
         setError(res.error.fieldErrors?.["reason"]?.[0] ?? res.error.message);
         setTries((n) => n + 1);
         return;

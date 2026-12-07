@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import { callAction } from "@/features/offers/call-action";
@@ -80,7 +80,7 @@ export function PaymentDialog({
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open
       onClose={onClose}
       title={`Record the payment for ${slot.shop}`}
@@ -155,6 +155,6 @@ export function PaymentDialog({
           </p>
         ) : null}
       </form>
-    </Modal>
+    </ResponsiveDialog>
   );
 }

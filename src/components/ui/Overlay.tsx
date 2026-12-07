@@ -54,6 +54,8 @@ function lostFocus(dialog: HTMLDialogElement | null): boolean {
 }
 /** A backdrop press this soon after opening is the tail of a double-click on the trigger, not a dismissal. */
 const BACKDROP_GUARD_MS = 300;
+/** How late a busy page may deliver a double-click's second click (`detail > 1`) and still count as its tail. */
+const TAIL_DETAIL_MS = 1000;
 /**
  * How long past its exit transitions' own end a close waits for them to report `finished` before it closes anyway
  * (KI-10): a browser that draws no frame (Linux WebKit under load, CI 47515456720) never finishes a transition, and
@@ -92,6 +94,7 @@ export function Overlay({
   const releaseScroll = useRef<(() => void) | null>(null);
   const onCloseRef = useRef(onClose);
   const fallbackRef = useRef(fallbackFocus);
+  const initialFocusRef = useRef(initialFocus);
   /** The phase as last committed, read by the unmount cleanup (which sees no fresh state). */
   const phaseRef = useRef<Phase>(phase);
   const openedAt = useRef(0);
@@ -102,6 +105,7 @@ export function Overlay({
   useEffect(() => {
     onCloseRef.current = onClose;
     fallbackRef.current = fallbackFocus;
+    initialFocusRef.current = initialFocus;
     phaseRef.current = phase;
   });
   useEffect(trackTriggers, []);
@@ -262,10 +266,28 @@ export function Overlay({
       if (dialog.dataset.state === "open") requestClose();
       finish();
     };
+    // The tail of a double tap on the trigger lands on the backdrop or the panel that has just appeared under the
+    // finger, and the browser moves focus there (P2-B close QA minor 4: off the step-up code field). Put it back where
+    // the open placed it; a press on a control, or any press once the overlay has been up a moment, is left alone.
+    const onClick = (e: MouseEvent) => {
+      const since = performance.now() - openedAt.current;
+      const tail = since < BACKDROP_GUARD_MS || (e.detail > 1 && since < TAIL_DETAIL_MS);
+      if (!tail || dialog.dataset.state !== "open") return;
+      const active = document.activeElement;
+      const offControl =
+        !active ||
+        active === document.body ||
+        active === dialog ||
+        active === panel ||
+        !dialog.contains(active);
+      if (offControl) (initialFocusRef.current?.current ?? panel).focus({ preventScroll: true });
+    };
     dialog.addEventListener("keydown", onKeyDown);
     dialog.addEventListener("cancel", onCancel);
     dialog.addEventListener("close", onNativeClose);
+    dialog.addEventListener("click", onClick);
     return () => {
+      dialog.removeEventListener("click", onClick);
       dialog.removeEventListener("keydown", onKeyDown);
       dialog.removeEventListener("cancel", onCancel);
       dialog.removeEventListener("close", onNativeClose);

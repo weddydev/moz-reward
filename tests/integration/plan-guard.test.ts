@@ -9,7 +9,7 @@ import type { shops } from "@/server/db/schema";
 import { plans } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";
-import { findActiveShopName } from "@/server/repos/shops";
+import { findActiveShopName, shopSummary } from "@/server/repos/shops";
 import { saveMemberNote } from "@/server/services/customers";
 import { saveProgramme } from "@/server/services/loyalty-programme";
 import { readPlanView } from "@/server/services/plan-guard";
@@ -280,5 +280,25 @@ describe("[P2-12] an admin viewing as the shop gets no plan view (support may no
       viewSessionId: newId(),
     });
     expect(await readPlanView(view)).toBeNull();
+  });
+});
+
+describe("[P2-10] the shell's plan footer reads the effective status (P2-B close QA minor 1)", () => {
+  it("[P2-10] shopSummary gives grace / restricted from the plan's dates while the stored status still says active, for owner and staff", async () => {
+    const grace = await shopWith({ expiresIn: -3, status: "active" });
+    expect((await shopSummary(grace.owner))?.status).toBe("grace");
+    const staff = mintShopScope({ userId: grace.staffUserId, shopId: grace.shopId, role: "staff" });
+    expect((await shopSummary(staff))?.status).toBe("grace");
+    const lapsed = await shopWith({ expiresIn: -10, status: "grace" });
+    expect((await shopSummary(lapsed.owner))?.status).toBe("restricted");
+    const renewed = await shopWith({ expiresIn: 30, status: "restricted" });
+    expect((await shopSummary(renewed.owner))?.status).toBe("active");
+  });
+
+  it("[P2-10] admin-held states and a shop with no plan row keep their stored status", async () => {
+    const suspended = await shopWith({ expiresIn: -10, status: "suspended" });
+    expect((await shopSummary(suspended.owner))?.status).toBe("suspended");
+    const noPlan = await shopWith({ expiresIn: null, status: "active" });
+    expect((await shopSummary(noPlan.owner))?.status).toBe("active");
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarDays, Infinity as InfinityIcon } from "lucide-react";
+import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { formatPence } from "@/lib/money";
 import { PLAN_CHOICES, PLANS } from "@/lib/registration-fields";
@@ -13,6 +14,10 @@ const PLAN_ICON = { monthly: CalendarDays, lifetime: InfinityIcon } as const;
  * chosen one takes the ivory fill and gold ring, keyboard focus draws the app's focus ring on the card (DR-M3); the
  * radio dot fades and settles from 95% on `--dur-tap` (quiet tier; under reduced motion the `.rm` rule makes it a .12s fade). Prices are display only
  * (src/lib/registration-fields.ts).
+ *
+ * WebKit leaves `:focus-visible` false on the radio an arrow key moved to (P2-B close QA minor 3), so the group also
+ * tracks its own input modality: a key pressed inside it sets `data-keyed` and the focused card draws the same ring
+ * (`--focus`, 2px, offset 3px, as molten.css's `:has(:focus-visible)` rule); a pointer press clears it.
  */
 export function PlanCards({
   error,
@@ -21,11 +26,19 @@ export function PlanCards({
   error?: string | undefined;
   errorId: string;
 }): React.JSX.Element {
+  const [keyed, setKeyed] = useState(false);
   return (
     <fieldset
       className="flex flex-col gap-3"
       aria-describedby={error ? errorId : undefined}
       data-testid="join-plans"
+      data-keyed={keyed ? "" : undefined}
+      onKeyDown={() => {
+        setKeyed(true);
+      }}
+      onPointerDown={() => {
+        setKeyed(false);
+      }}
     >
       <legend className="text-h3 mb-3">
         Choose a plan{" "}
@@ -39,7 +52,7 @@ export function PlanCards({
           return (
             <label
               key={plan}
-              className="group m-placed m-choice flex cursor-pointer items-start gap-3 rounded-2xl p-4"
+              className="group m-placed m-choice flex cursor-pointer items-start gap-3 rounded-2xl p-4 in-data-keyed:has-focus:outline-2 in-data-keyed:has-focus:outline-offset-3 in-data-keyed:has-focus:outline-(--focus) in-data-keyed:has-focus:outline-solid"
               data-testid={`join-plan-${plan}`}
             >
               <input

@@ -15,6 +15,8 @@ test.use({ realtime: true });
 const SHOP = "Brew & Bloom Café";
 /** An approval under parallel workers can take seconds on a laptop. */
 const SERVER_MS = 15_000;
+/** The end-state limit for a played animation: Linux WebKit can draw ~1 frame a second after a load (KI-10). */
+const END_MS = 15_000;
 
 /** A shop with the sample programme (+100 gold a visit; milestones 25/50/75) and the user as a member. */
 async function seedShop(
@@ -121,8 +123,9 @@ test("[P1-15] gold approved while the app is open plays from the stream, once; D
   await expect(live).toContainText(`+${String(gold)} gold at ${SHOP}.`);
   // The pour: from the level before (100) to the new one, then done.
   await expect(m).toHaveAttribute("data-state", "poured");
+  // An end state, not a timing (KI-10): the pour's timeline is src/lib/motion/ingot.test.ts.
   await expect(m.locator(".ingot-pour")).toHaveAttribute("data-ingot-state", "done", {
-    timeout: 5_000,
+    timeout: END_MS,
   });
   await expect(m.getByTestId("reward-card")).toHaveCount(0);
   await expect(page.locator("dialog canvas.m-fx")).toHaveCount(1); // the moment's own particle canvas

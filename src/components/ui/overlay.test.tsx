@@ -272,6 +272,79 @@ describe.each(Object.keys(KINDS) as Kind[])("[P2-09] %s overlay initial focus", 
   });
 });
 
+describe.each(Object.keys(KINDS) as Kind[])(
+  "[P2-09] %s overlay: the tail of a double tap",
+  (kind) => {
+    // P2-B close QA minor 4: a double tap on "Activate shop" opened the step-up dialog and the second tap, landing on
+    // the backdrop (or the panel) that had just appeared under the finger, took focus off the code field.
+    function WithField() {
+      const Overlay = KINDS[kind];
+      const [open, setOpen] = useState(false);
+      const field = useRef<HTMLInputElement>(null);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true);
+            }}
+          >
+            Open
+          </button>
+          <Overlay
+            open={open}
+            onClose={() => {
+              setOpen(false);
+            }}
+            title="Confirm it's you"
+            initialFocus={field}
+          >
+            <input ref={field} aria-label="Code" />
+            <button type="button">Other</button>
+          </Overlay>
+        </>
+      );
+    }
+
+    it("[P2-09] a press on the backdrop or the panel right after opening puts focus back on `initialFocus`", async () => {
+      render(<WithField />);
+      openWith();
+      const code = screen.getByRole("textbox", { name: "Code" });
+      expect(document.activeElement).toBe(code);
+      const panel = document.querySelector<HTMLElement>("[data-part=panel]");
+      const backdrop = document.querySelector<HTMLElement>(".overlay-backdrop");
+      // The browser moves focus to the nearest focusable ancestor of the press (the panel, tabindex -1) or the dialog.
+      panel?.focus();
+      if (backdrop) fireEvent.click(backdrop);
+      expect(document.activeElement).toBe(code);
+      panel?.focus();
+      if (panel) fireEvent.click(panel);
+      expect(document.activeElement).toBe(code);
+      // A late second click of a double-click (detail 2) is a tail too.
+      await new Promise((resolve) => setTimeout(resolve, 320));
+      document.querySelector("dialog")?.focus();
+      if (panel) fireEvent.click(panel, { detail: 2 });
+      expect(document.activeElement).toBe(code);
+      await settle();
+      expect(dialogs()).toHaveLength(1);
+    });
+
+    it("[P2-09] a single press later, or one on a control, leaves focus where the user put it", async () => {
+      render(<WithField />);
+      openWith();
+      const other = screen.getByRole("button", { name: "Other" });
+      other.focus();
+      fireEvent.click(other);
+      expect(document.activeElement).toBe(other);
+      await new Promise((resolve) => setTimeout(resolve, 320));
+      const panel = document.querySelector<HTMLElement>("[data-part=panel]");
+      panel?.focus();
+      if (panel) fireEvent.click(panel);
+      expect(document.activeElement).toBe(panel);
+    });
+  },
+);
+
 describe.each(Object.keys(KINDS) as Kind[])("[P1-18] %s overlay fallback focus", (kind) => {
   it("[P1-18] no trigger to return to: closing focuses `fallbackFocus` (a moment that opened by itself)", async () => {
     // P1-D close QA MINOR 7: the celebration opens with nothing focused, so Done/Esc left focus on <body>.

@@ -95,6 +95,29 @@ test.describe("[P2-08] [J10] public shop registration", () => {
     expect(confirmation.text).toContain("Lifetime plan");
   });
 
+  test("keyboard: ArrowRight moves the plan and the focus ring follows the card, WebKit included; a tap draws none", async ({
+    page,
+  }) => {
+    // P2-B close QA minor 3: WebKit leaves `:focus-visible` false after an arrow key on a radio, so the card lost
+    // its ring there. The cards now also draw it while the last input in the group was a key.
+    await routeTiles(page);
+    await page.goto("/join");
+    await expect(page.getByTestId("join-submit")).toBeEnabled();
+    const monthlyCard = page.getByTestId("join-plan-monthly");
+    const lifetimeCard = page.getByTestId("join-plan-lifetime");
+    await page.getByRole("radio", { name: /Monthly/ }).focus();
+    await page.keyboard.press("ArrowRight");
+    const lifetime = page.getByRole("radio", { name: /Lifetime/ });
+    await expect(lifetime).toBeChecked();
+    await expect(lifetime).toBeFocused();
+    await expect(lifetimeCard).toHaveCSS("outline-style", "solid");
+    await expect(lifetimeCard).toHaveCSS("outline-width", "2px");
+    await expect(monthlyCard).toHaveCSS("outline-style", "none");
+    await monthlyCard.click();
+    await expect(page.getByRole("radio", { name: /Monthly/ })).toBeChecked();
+    await expect(monthlyCard).toHaveCSS("outline-style", "none");
+  });
+
   test("refusals keep every value and name each field; the same email again → 'we already have it'", async ({
     page,
     shoot,

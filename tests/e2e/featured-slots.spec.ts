@@ -37,6 +37,7 @@ test.describe("[P3-13] featured slots", () => {
   test("[P3-13] finance books a slot → the feed shows the shop labelled Featured; payment, then cancel", async ({
     page,
     browser,
+    browserName,
     baseURL,
     signInAs,
     shoot,
@@ -134,10 +135,28 @@ test.describe("[P3-13] featured slots", () => {
       await noHorizontalScroll(page);
       await shoot(`admin-featured-${String(w)}`);
     }
+    const book = page.getByRole("dialog", { name: "Book a Featured slot" });
     await page.getByTestId("featured-book").click();
-    await expect(page.getByRole("dialog", { name: "Book a Featured slot" })).toBeVisible();
+    await expect(book).toBeVisible();
     await shoot("admin-featured-book-1440", { fullPage: false });
     await page.keyboard.press("Escape");
+    await expect(book).toBeHidden();
+    // The dialogs follow DESIGN §6 like every admin dialog (P3-C close): a modal from lg, a bottom sheet below. After
+    // a live resize only Chromium reliably switches the media query in time (KI-104); WebKit's phone sizes load there.
+    if (browserName === "chromium") {
+      await page.getByTestId("featured-book").click();
+      await expect(book).toHaveAttribute("data-kind", "modal");
+      await page.keyboard.press("Escape");
+      await expect(book).toBeHidden();
+      await page.setViewportSize({ width: 320, height: 720 });
+      await page.getByTestId("featured-book").click();
+      await expect(book).toHaveAttribute("data-kind", "sheet");
+      await expect(book).toBeVisible();
+      await shoot("admin-featured-book-320", { fullPage: false });
+      await page.keyboard.press("Escape");
+      await expect(book).toBeHidden();
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
 
     // Cancel: the slot stays listed as cancelled (with its payment) and the shop leaves the Featured block.
     await row.getByTestId("featured-cancel").click();
