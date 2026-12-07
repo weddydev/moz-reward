@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# CI: install Playwright browsers and their Ubuntu system packages so that a slow package mirror can't eat a job
+# (KI-204). Same browsers, same packages as `playwright install --with-deps <browsers>`, split in two:
+#   1. `playwright install <browsers>`: the browsers (usually from the ~/.cache/ms-playwright cache).
+#   2. `playwright install-deps <browsers>`: the apt packages, each attempt under its own time limit; before a
+#      retry, apt is switched off the runner's default Azure mirror (the one that served a few KB/s on 4 and
+#      7 Dec) to archive.ubuntu.com, and any half-done dpkg run is finished.
+# Usage: scripts/ci/playwright-install.sh chromium [webkit ...]
+# Knobs (tests and one-off tuning only): PW_CMD, APT_DIR, SUDO, PW_BROWSER_ATTEMPTS, PW_BROWSER_SECONDS,
+# PW_DEPS_ATTEMPTS, PW_DEPS_SECONDS, PW_KILL_AFTER_SECONDS, PW_SKIP_APT_CLEANUP.
+set -euo pipefail
+
+if [ "$#" -eq 0 ]; then
+  echo "usage: $0 <browser> [browser ...]" >&2
+  exit 2
+fi
+
+PW_CMD="${PW_CMD:-pnpm exec playwright}"
+APT_DIR="${APT_DIR:-/etc/apt}"
+if [ -z "${SUDO+x}" ]; then
+  if [ "$(id -u)" -eq 0 ]; then SUDO=""; else SUDO="sudo"; fi
+fi
+PW_BROWSER_ATTEMPTS="${PW_BROWSER_ATTEMPTS:-2}"
+PW_BROWSER_SECONDS="${PW_BROWSER_SECONDS:-120}"
+PW_DEPS_ATTEMPTS="${PW_DEPS_ATTEMPTS:-3}"
+PW_DEPS_SECONDS="${PW_DEPS_SECONDS:-200}"
+PW_KILL_AFTER_SECONDS="${PW_KILL_AFTER_SECONDS:-15}"
+
+DEFAULT_MIRROR="azure.archive.ubuntu.com"
+FALLBACK_MIRROR="archive.ubuntu.com"
+
+log() { echo "[playwright-install] $*"; }
+
+# Runs "$@" under a time limit; GNU timeout signals the whole process group (sudo relays it to apt-get).
+limited() {
+  local seconds="$1"
+  shift
+  timeout --kill-after="$PW_KILL_AFTER_SECONDS" "$seconds" "$@"
+}
+
+# apt options for every attempt: retry a dropped download, give up on a silent connection, wait for a lock
+# a killed attempt may still hold instead of failing at once.
+apt_options() {
+  if [ -d "$APT_DIR/apt.conf.d" ]; then
+    printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
+      'DPkg::Lock::Timeout "120";' | $SUDO tee "$APT_DIR/apt.conf.d/99moz-ci-retries" >/dev/null
+  fi
+}
+
+# Points apt at archive.ubuntu.com instead of the runner's Azure mirror: the mirror list GitHub's images use
+# (mirror+file:/etc/apt/apt-mirrors.txt) and any plain sources file that names the Azure host.
+switch_mirror() {
+  local f changed=0
+  local mirrors="$APT_DIR/apt-mirrors.txt"
+  if [ -f "$mirrors" ] && grep -q "$DEFAULT_MIRROR" "$mirrors"; then
+    if grep -v "$DEFAULT_MIRROR" "$mirrors" | grep -q '[^[:space:]]'; then
+      $SUDO sed -i "/${DEFAULT_MIRROR//./\\.}/d" "$mirrors"
+    else
+      $SUDO sed -i "s#${DEFAULT_MIRROR//./\\.}#${FALLBACK_MIRROR}#g" "$mirrors"
+    fi
+    changed=1
+  fi
+  for f in "$APT_DIR/sources.list" "$APT_DIR"/sources.list.d/*.list "$APT_DIR"/sources.list.d/*.sources; do
+    [ -f "$f" ] || continue
+    if grep -q "$DEFAULT_MIRROR" "$f"; then
+      $SUDO sed -i "s#${DEFAULT_MIRROR//./\\.}#${FALLBACK_MIRROR}#g" "$f"
+      changed=1
+    fi
+  done
+  if [ "$changed" -eq 1 ]; then log "apt switched from $DEFAULT_MIRROR to $FALLBACK_MIRROR"; fi
+}
+
+# Stops an apt-get a timed-out attempt left behind (timeout can't signal root's apt-get, and sudo doesn't relay a
+# signal sent from its own process group), then finishes any half-done dpkg run. Never fails the step itself.
+apt_cleanup() {
+  if [ -n "${PW_SKIP_APT_CLEANUP:-}" ]; then return 0; fi
+  if $SUDO pkill -TERM -x apt-get 2>/dev/null; then
+    sleep 3
+    $SUDO pkill -KILL -x apt-get 2>/dev/null || true
+  fi
+  if command -v dpkg >/dev/null 2>&1; then $SUDO dpkg --configure -a || true; fi
+}
+
+# shellcheck disable=SC2086 # PW_CMD is a command line on purpose ("pnpm exec playwright")
+attempt_loop() {
+  local what="$1" attempts="$2" seconds="$3" before_retry="$4"
+  shift 4
+  local i status
+  for ((i = 1; i <= attempts; i++)); do
+    if [ "$i" -gt 1 ] && [ -n "$before_retry" ]; then "$before_retry"; fi
+    log "$what: attempt $i/$attempts (limit ${seconds}s)"
+    status=0
+    limited "$seconds" $PW_CMD "$@" || status=$?
+    if [ "$status" -eq 0 ]; then
+      log "$what: done"
+      return 0
+    fi
+    if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+      log "$what: attempt $i timed out after ${seconds}s"
+    else
+      log "$what: attempt $i failed (exit $status)"
+    fi
+  done
+  log "$what: failed after $attempts attempts"
+  return 1
+}
+
+retry_deps() {
+  apt_cleanup
+  switch_mirror
+}
+
+attempt_loop "browsers ($*)" "$PW_BROWSER_ATTEMPTS" "$PW_BROWSER_SECONDS" "" install "$@"
+apt_options
+attempt_loop "system packages ($*)" "$PW_DEPS_ATTEMPTS" "$PW_DEPS_SECONDS" retry_deps install-deps "$@"

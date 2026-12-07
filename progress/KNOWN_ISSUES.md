@@ -325,12 +325,12 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 **KI-204 · A CI job is cancelled at its time limit while still in `playwright install --with-deps`; no test ran** — 4 Dec (CI 47275461334, WebKit shard 2/4, 45 min; lane B's 47275241883 looked the same).
 - Cause: the runner's Ubuntu package mirror (azure.archive.ubuntu.com) served packages at a few KB/s. Nothing in the repo; the other shards of the same run were fine.
-- Fix: `gh run rerun <id> --failed` (a new runner, usually fast). Open: a shorter step limit (FOLLOWUPS).
+- Fix (built 7 Dec, after three more lost shards: runs 47884012402, 47887983064 #1, 47894212633): every workflow installs through `scripts/ci/playwright-install.sh <browsers>` (browsers, then `install-deps` in 3 attempts of 200 s, apt moved to archive.ubuntu.com before a retry, step limit 15 min; `scripts/ci/playwright-install.test.ts` pins it and fails on a bare `--with-deps` in a workflow). Still red after that: `gh run rerun <id> --failed`. Log lines `[playwright-install] … timed out` / `apt switched` show the retry worked.
 
 **KI-300 · a CI job red in `actions/setup-node` with `##[error]Could not get pnpm cache folder path`, before any step of ours ran** — 3 Dec (`wip/P2-12` CI 47075737883, job "migrations, unit + integration + authz"; every other job green).
 - Cause: the runner's `pnpm store path --silent` failed once (GitHub runner/tool-cache hiccup); nothing in the repo changed.
 - Fix: none needed; the next push (or `gh run rerun <id> --failed`) re-runs the job. If it recurs on the same job, look at the pnpm setup step order in `.github/workflows/ci.yml`.
-- Same class (4 Dec, `wip/P2-13` CI 47275241883 attempt 1): "E2E WebKit … shard 2/4" hung in `playwright install --with-deps` until the job timeout cancelled it; `gh run rerun --failed` (attempt 2) was green. A rerun, not a code fix; recurring → cache the browsers or add a step timeout.
+- Same class (4 Dec, `wip/P2-13` CI 47275241883 attempt 1): "E2E WebKit … shard 2/4" hung in `playwright install --with-deps` until the job timeout cancelled it; `gh run rerun --failed` (attempt 2) was green. Fixed with KI-204's wrapper (7 Dec).
 
 **KI-130 · main's "production image (build + Trivy)" job fails: `Turbopack build failed … Module not found: Can't resolve '../../../infra/cdn/headers.json'`; every wip CI run and the local gate were green** — 2 Dec 2026 (main CI 46799355243 on `aaccf84`; red since P2-05 `83cb1e4`, so staging Deploy was skipped for P2-05..P2-07).
 - Cause: `.dockerignore` drops `infra/` (re-including only the stack configs), and `src/server/images/cdn.ts` imports `infra/cdn/headers.json`. The image job runs only on main (Actions minutes), so nothing before main builds from the trimmed context.

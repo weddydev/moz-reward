@@ -1,0 +1,159 @@
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+// KI-204 (4 and 7 Dec): `playwright install --with-deps` sat on the runner's Azure apt mirror at a few KB/s until
+// the step limit cancelled a WebKit shard. The CI wrapper splits browsers from system packages, limits each
+// attempt, and moves apt to archive.ubuntu.com before a retry. These checks drive it with a fake Playwright and a
+// throwaway apt directory (GNU timeout and sed: Linux, as on CI).
+const SCRIPT = path.resolve("scripts/ci/playwright-install.sh");
+const linux = process.platform === "linux";
+const dirs: string[] = [];
+
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+function sandbox(opts: { hangDeps?: number; failBrowsers?: number; mirrors?: string }) {
+  const dir = mkdtempSync(path.join(tmpdir(), "pw-install-"));
+  dirs.push(dir);
+  const apt = path.join(dir, "apt");
+  mkdirSync(path.join(apt, "apt.conf.d"), { recursive: true });
+  mkdirSync(path.join(apt, "sources.list.d"));
+  writeFileSync(
+    path.join(apt, "apt-mirrors.txt"),
+    opts.mirrors ??
+      "http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://archive.ubuntu.com/ubuntu/\tpriority:2\n",
+  );
+  writeFileSync(
+    path.join(apt, "sources.list.d", "ubuntu.sources"),
+    "Types: deb\nURIs: http://azure.archive.ubuntu.com/ubuntu/\nSuites: noble\n",
+  );
+  // Fake `playwright`: records each call; `install-deps` hangs for its first N calls, `install` fails for its first N.
+  const fake = path.join(dir, "playwright");
+  writeFileSync(
+    fake,
+    `#!/usr/bin/env bash
+set -euo pipefail
+echo "$*" >> "${dir}/calls"
+n=$(grep -c "^$1 " "${dir}/calls" || true)
+if [ "$1" = install-deps ] && [ "$n" -le ${opts.hangDeps ?? 0} ]; then exec sleep 30; fi
+if [ "$1" = install ] && [ "$n" -le ${opts.failBrowsers ?? 0} ]; then exit 1; fi
+exit 0
+`,
+  );
+  chmodSync(fake, 0o755);
+  const run = (...browsers: string[]) =>
+    spawnSync("bash", [SCRIPT, ...browsers], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PW_CMD: fake,
+        APT_DIR: apt,
+        SUDO: "",
+        PW_SKIP_APT_CLEANUP: "1",
+        PW_BROWSER_SECONDS: "5",
+        PW_DEPS_SECONDS: "1",
+        PW_KILL_AFTER_SECONDS: "1",
+      },
+    });
+  const calls = () => readFileSync(path.join(dir, "calls"), "utf8").trim().split("\n");
+  const read = (rel: string) => readFileSync(path.join(apt, rel), "utf8");
+  return { run, calls, read };
+}
+
+describe.skipIf(!linux)("[P0-14] CI Playwright install survives a slow apt mirror (KI-204)", () => {
+  it("[P0-14] parses as bash", () => {
+    expect(spawnSync("bash", ["-n", SCRIPT]).status).toBe(0);
+  });
+
+  it("[P0-14] no browsers named: usage error, nothing installed", () => {
+    const r = spawnSync("bash", [SCRIPT], { encoding: "utf8" });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/usage/);
+  });
+
+  it("[P0-14] a fast run installs the same browsers, then their packages, once each; the mirror stays", () => {
+    const s = sandbox({});
+    const r = s.run("chromium", "webkit");
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(s.calls()).toEqual(["install chromium webkit", "install-deps chromium webkit"]);
+    expect(s.read("apt-mirrors.txt")).toMatch(/azure\.archive\.ubuntu\.com/);
+    expect(s.read("apt.conf.d/99moz-ci-retries")).toMatch(/Acquire::Retries "3";/);
+    expect(s.read("apt.conf.d/99moz-ci-retries")).toMatch(/DPkg::Lock::Timeout "120";/);
+  });
+
+  it("[P0-14] a hung package install is cut at its limit and retried on archive.ubuntu.com", () => {
+    const s = sandbox({ hangDeps: 1 });
+    const r = s.run("chromium", "webkit");
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/attempt 1 timed out/);
+    expect(r.stdout).toMatch(
+      /apt switched from azure\.archive\.ubuntu\.com to archive\.ubuntu\.com/,
+    );
+    expect(s.calls().filter((c) => c.startsWith("install-deps"))).toHaveLength(2);
+    expect(s.read("apt-mirrors.txt")).not.toMatch(/azure/);
+    expect(s.read("apt-mirrors.txt")).toMatch(/https:\/\/archive\.ubuntu\.com\/ubuntu\//);
+    expect(s.read("sources.list.d/ubuntu.sources")).toMatch(
+      /URIs: http:\/\/archive\.ubuntu\.com\/ubuntu\//,
+    );
+  });
+
+  it("[P0-14] a mirror list with only the Azure host is rewritten, not emptied", () => {
+    const s = sandbox({
+      hangDeps: 1,
+      mirrors: "http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\n",
+    });
+    expect(s.run("chromium").status).toBe(0);
+    expect(s.read("apt-mirrors.txt")).toBe("http://archive.ubuntu.com/ubuntu/\tpriority:1\n");
+  });
+
+  it("[P0-14] packages that never arrive fail the step after three limited attempts", () => {
+    const s = sandbox({ hangDeps: 9 });
+    const r = s.run("chromium");
+    expect(r.status).toBe(1);
+    expect(r.stdout).toMatch(/system packages \(chromium\): failed after 3 attempts/);
+    expect(s.calls().filter((c) => c.startsWith("install-deps"))).toHaveLength(3);
+  });
+
+  it("[P0-14] a failed browser download is retried once without touching apt", () => {
+    const s = sandbox({ failBrowsers: 1 });
+    const r = s.run("chromium");
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/browsers \(chromium\): attempt 1 failed \(exit 1\)/);
+    expect(s.calls()).toEqual(["install chromium", "install chromium", "install-deps chromium"]);
+    expect(s.read("apt-mirrors.txt")).toMatch(/azure/);
+  });
+});
+
+describe("[P0-14] every workflow installs Playwright through the wrapper (KI-204)", () => {
+  const workflows = readdirSync(".github/workflows")
+    .filter((f) => /\.ya?ml$/.test(f))
+    .map((f) => ({ f, text: readFileSync(path.join(".github/workflows", f), "utf8") }));
+
+  it("[P0-14] no bare `playwright install --with-deps`; each wrapper step has a limit of at most 15 minutes", () => {
+    let steps = 0;
+    for (const { f, text } of workflows) {
+      expect(text, f).not.toMatch(/playwright install(-deps)? /);
+      const lines = text.split("\n");
+      lines.forEach((line, i) => {
+        if (!line.includes("scripts/ci/playwright-install.sh")) return;
+        steps++;
+        const limit = /timeout-minutes:\s*(\d+)/.exec(lines[i + 1] ?? "");
+        expect(limit, `${f}:${i + 2} needs timeout-minutes`).not.toBeNull();
+        expect(Number(limit?.[1]), `${f}:${i + 2}`).toBeLessThanOrEqual(15);
+      });
+    }
+    expect(steps).toBeGreaterThanOrEqual(7);
+  });
+});
