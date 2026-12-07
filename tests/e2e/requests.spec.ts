@@ -226,7 +226,9 @@ test("[P2-05] C-96: staff approve with a receipt photo; the private photo is ser
     // The receipt's id, from the member's own receipt link.
     expect(await relay(page.request, shopId)).toBeGreaterThanOrEqual(1);
     const pdf = member.page.locator('a[href^="/api/me/receipts/"]').first();
-    await expect(pdf).toBeVisible();
+    // The link arrives with the server refresh the relay's hint triggers: an end-state limit, as the member's
+    // side of the approve above (CI 47758420186, webkit: 5 s wasn't enough on a starved runner, KI-104).
+    await expect(pdf).toBeVisible({ timeout: DECIDE_MS });
     const receiptId = /\/api\/me\/receipts\/([^/]+)\/pdf/.exec(
       (await pdf.getAttribute("href")) ?? "",
     )?.[1];
