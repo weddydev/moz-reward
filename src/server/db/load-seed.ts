@@ -82,6 +82,10 @@ export function loadId(kind: Kind, index: number): string {
   return `${LOAD_ID_PREFIX}${KIND[kind]}-7000-8000-${index.toString(16).padStart(12, "0")}`;
 }
 
+/** A LIKE pattern matching every {@link loadId} of `kind` (and nothing else the app writes: real ids are UUIDv7). */
+export const loadIdLike = (kind: "shop" | "staff"): string =>
+  `${LOAD_ID_PREFIX}${KIND[kind]}-7000-8000-%`;
+
 /** The SQL twin of {@link loadId} for set-based inserts (`g` an integer expression). */
 const sqlLoadId = (kind: Kind, g: ReturnType<typeof sql>) =>
   sql`(${`${LOAD_ID_PREFIX}${KIND[kind]}-7000-8000-`} || lpad(to_hex(${g}), 12, '0'))::uuid`;

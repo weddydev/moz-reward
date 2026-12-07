@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { heldBy, laneFor, parseParallel } from "./parallel";
 import { parseQueueLag } from "./queue-lag-lines";
+import { redirectPath, tallyFailLines } from "../../tests/load/lib/load-report.js";
 import type { StepResult } from "./gate";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -569,6 +570,20 @@ export async function reconciliationStep(deps: StagingDeps): Promise<StepResult>
     : result(name, "fail", secs(), `System page shows ${String(page.open)} open issue(s)`);
 }
 
+/** What a redirect from an admin page means (src/server/portal/decide.ts), by its target path. */
+const ADMIN_REDIRECTS: Readonly<Record<string, string>> = {
+  "/staff/sign-in":
+    "no valid admin session: signed out, expired, or past the 2 h admin session limit; sign in again",
+  "/staff/security": "signed in without two-step verification; finish the TOTP step",
+};
+
+/** `not read: HTTP 3xx → <path> (<meaning>)`: the Location's path only, never its query or the cookie (P2-16 K). */
+export function redirectNote(status: number, location: string | null, baseUrl: string): string {
+  const to = redirectPath(location, baseUrl);
+  const meaning = ADMIN_REDIRECTS[to];
+  return `not read: HTTP ${String(status)} → ${to}${meaning ? ` (${meaning})` : ""}`;
+}
+
 /** `/admin/system` as a signed-in admin owner (ADMIN_COOKIE_FILE, operator-made); only the issue count is kept. */
 async function systemPageRead(deps: StagingDeps): Promise<{ open: number | null; note: string }> {
   const file = deps.env.ADMIN_COOKIE_FILE;
@@ -581,6 +596,11 @@ async function systemPageRead(deps: StagingDeps): Promise<{ open: number | null;
       headers: { Authorization: basicAuthValue(auth.user, auth.password), Cookie: cookie },
       redirect: "manual",
     });
+    if (res.status >= 300 && res.status < 400)
+      return {
+        open: null,
+        note: redirectNote(res.status, res.headers.get("location"), deps.env.STAGING_URL ?? ""),
+      };
     if (res.status !== 200) return { open: null, note: `not read: HTTP ${String(res.status)}` };
     const open = systemIntegrity(await res.text());
     return open === null
@@ -653,11 +673,20 @@ async function deployLeg(
       break;
     }
   }
-  if (conclusion !== "success")
+  if (conclusion !== "success") {
+    // Say whether traffic moved: moz-deploy stops before rolling web on a failed seed or migration (P2-16 K).
+    const at = await releases(deps).catch(() => null);
+    const where =
+      at === null
+        ? "staging's release unknown (moz-deploy status failed)"
+        : at.current === sha
+          ? `staging runs ${sha}: the deploy failed after switching traffic`
+          : `staging still runs ${at.current ?? "?"}: the deploy failed before switching traffic`;
     return {
       seconds: secs(),
-      error: `deploy run ${String(id)} ${conclusion || "did not finish in 45 min"}`,
+      error: `deploy run ${String(id)} ${conclusion || "did not finish in 45 min"}; ${where}`,
     };
+  }
   const now = await releases(deps);
   if (now.current !== sha)
     return { seconds: secs(), error: `staging runs ${now.current ?? "?"}, expected ${sha}` };
@@ -738,11 +767,23 @@ export async function k6Step(
   await sampler;
   await sample();
   const output = `${r.stdout}\n${r.stderr}`;
+  // Every failed check printed one `k6-fail` line (tests/load/lib/load-report.js): tallied here, 20 kept per flow.
+  const fails = tallyFailLines(output);
+  const failCount = fails.tally.reduce((n, l) => n + Number(l.split(" ")[0]), 0);
+  const tally =
+    fails.tally.length === 0
+      ? "failures by flow and status: none"
+      : `failures by flow and status (${String(failCount)}):\n${fails.tally.map((l) => `  ${l}`).join("\n")}${
+          fails.cappedVus > 0
+            ? `\n  (${String(fails.cappedVus)} VU(s) hit their line cap: counts are a lower bound)`
+            : ""
+        }`;
   writeOut(
     deps,
     "k6-smoke.log",
-    `${output}\nqueue lag samples (s): ${lags.map((l) => (l === null ? "?" : String(l))).join(", ")}\n`,
+    `${fails.kept}\n${tally}\nqueue lag samples (s): ${lags.map((l) => (l === null ? "?" : String(l))).join(", ")}\n`,
   );
+  const top = fails.tally.slice(0, 3).join("; ");
   const read = lags.filter((l): l is number => l !== null);
   const worst = read.length > 0 ? Math.max(...read) : null;
   const skipped = /k6-flows-skipped: ([a-z,-]+)/.exec(output)?.[1] ?? "unknown";
@@ -751,7 +792,7 @@ export async function k6Step(
       name,
       "fail",
       secs(),
-      `k6 thresholds or run failed (exit ${String(r.code)}); queue lag max ${String(worst ?? "?")} s`,
+      `k6 thresholds or run failed (exit ${String(r.code)}); queue lag max ${String(worst ?? "?")} s${top ? `; top failures: ${top}` : ""}`,
     );
   if (worst === null) return result(name, "fail", secs(), "queue lag never read");
   if (worst >= opts.maxLagSec)

@@ -54,7 +54,7 @@ load_seed_up() { # <customers>
   echo "[load-seed] backstop: remove in 6 h unless cleanup stops it"
   # A timer left by an earlier run would make systemd-run refuse the unit name.
   load_ssh sudo systemctl stop "$LOAD_BACKSTOP.timer" "$LOAD_BACKSTOP.service" 2>/dev/null || true
-  load_ssh sudo systemd-run --on-active=6h "--unit=$LOAD_BACKSTOP" docker exec -e LOAD_SEED_ALLOWED=1 \
+  load_ssh sudo systemd-run --on-active=6h "--unit=$LOAD_BACKSTOP" --timer-property=RemainAfterElapsed=no docker exec -e LOAD_SEED_ALLOWED=1 \
     "$LOAD_WORKER" node cli/load-seed.mjs remove
   echo "[load-seed] sessions for $customers customers (web container)"
   load_cli "$LOAD_WEB" sessions --out "$LOAD_REMOTE_FILE" --customers "$customers"

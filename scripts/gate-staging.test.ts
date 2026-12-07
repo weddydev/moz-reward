@@ -550,4 +550,83 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
       "not-verified",
     );
   });
+
+  it("[P2-16] reconciliation: a redirect from /admin/system names where it went (path only), never the cookie", async () => {
+    const clean = "integrity:check: PASS, no open issues\n";
+    const cookieFile = path.join(out, "cookie");
+    writeFileSync(cookieFile, "__Host-moz.session_token=abc.sig\n");
+    const withCookie: NodeJS.ProcessEnv = { ...ENV, ADMIN_COOKIE_FILE: cookieFile };
+    const redirect = (location: string) =>
+      (() =>
+        Promise.resolve(
+          new Response(null, { status: 307, headers: { Location: location } }),
+        )) as unknown as typeof fetch;
+    for (const [location, note] of [
+      [
+        "/staff/sign-in?returnTo=%2Fadmin%2Fsystem",
+        /HTTP 307 → \/staff\/sign-in \(no valid admin session/,
+      ],
+      ["/staff/security", /HTTP 307 → \/staff\/security \(signed in without two-step/],
+      ["https://elsewhere.example/x?t=1", /HTTP 307 → external/],
+    ] as const) {
+      const { deps: d } = deps(() => ok(clean), { env: withCookie, fetch: redirect(location) });
+      const r = await reconciliationStep(d);
+      expect(r.status).toBe("not-verified");
+      expect(r.note).toMatch(note);
+      const log = readFileSync(path.join(out, "reconciliation.log"), "utf8");
+      expect(log).toMatch(note);
+      expect(log).not.toMatch(/returnTo|abc|t=1/);
+    }
+  });
+
+  it("[P2-16] rollback: a deploy run that fails says it failed before switching traffic (N kept serving)", async () => {
+    const host = (c: Call): RunResult => {
+      if (c.file === "ssh") return ok(`current: ${SHA_N}\nprevious: ${SHA_PREV}\n`);
+      if (c.args[0] === "workflow") return ok();
+      if (c.args[1] === "list")
+        return ok(
+          JSON.stringify([
+            {
+              databaseId: 7,
+              createdAt: new Date(2_000_000_000_000).toISOString(),
+              status: "queued",
+              conclusion: null,
+            },
+          ]),
+        );
+      return ok(JSON.stringify({ status: "completed", conclusion: "failure" }));
+    };
+    const { deps: d } = deps(host, { now: () => 1_999_999_999_000 });
+    const r = await rollbackStep(d);
+    expect(r.status).toBe("fail");
+    expect(r.note).toMatch(/deploy run 7 failure; staging still runs a{7}/);
+    const record = JSON.parse(readFileSync(path.join(out, "rollback.json"), "utf8")) as {
+      errors: string[];
+    };
+    expect(record.errors[0]).toMatch(/staging still runs a{40}/);
+  });
+
+  it("[P2-16] k6: failure lines are tallied into the log and the note; at most 20 kept per flow", async () => {
+    const line = (rest: string) => `time="t" level=info msg="k6-fail ${rest}" source=console`;
+    const k6Out = [
+      "k6-flows-skipped: none",
+      ...Array.from({ length: 30 }, () => line("flow=shop-landing status=429")),
+      line("flow=approve status=200 code=UNAVAILABLE"),
+      line("flow=admin-shops status=307 to=/staff/sign-in"),
+    ].join("\n");
+    const { deps: d } = deps((c) => (c.file === "ssh" ? ok("queue-lag: max 1") : ok(k6Out, 99)));
+    const r = await k6Step(
+      d,
+      { file: "k6", args: [] },
+      { vus: "5", duration: "1m", sampleMs: 0, maxLagSec: 30 },
+    );
+    expect(r.status).toBe("fail");
+    expect(r.note).toMatch(/30 × flow=shop-landing status=429/);
+    const log = readFileSync(path.join(out, "k6-smoke.log"), "utf8");
+    expect(log).toContain("failures by flow and status (32):");
+    expect(log).toContain("1 × flow=admin-shops status=307 to=/staff/sign-in");
+    expect(
+      log.split("\n").filter((l) => l.includes('msg="k6-fail flow=shop-landing')),
+    ).toHaveLength(20);
+  });
 });
