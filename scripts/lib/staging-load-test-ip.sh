@@ -36,7 +36,7 @@ load_ip_up() {
   echo "  skipping the remaining custom rules, rate limiting rules and managed rules; check whether Bot Fight Mode is"
   echo "  on (tell Claude; never turn it off zone-wide)."
   # Hidden, and a pasted cookie is refused (scripts/lib/staging-prompts.sh, step K2).
-  staging_ask_enter "[load-ip] Press Enter once the rule is on (nothing to paste; Ctrl-C stops here): " || return 1
+  staging_ask_enter "[load-ip] Press Enter once the rule is on (nothing to paste; Ctrl+C stops and cleans up; Ctrl+Z is ignored): " || return 1
   LOAD_IP_ON=1
   echo "[load-ip] turning the exemption on (web-1 and web-2 restart one at a time)"
   # ssh joins its arguments into one remote shell string: only the dashed dotted quad checked above reaches it.
@@ -57,7 +57,7 @@ load_ip_up() {
 load_ip_limit_back() {
   local hfile i head code pace rc=1 app=0 cf=0 other=0 auth=0 start=$SECONDS
   hfile="$(umask 077 && mkdir -p "$HOME/.cache/moz-staging" && mktemp "$HOME/.cache/moz-staging/moz-auth-header.XXXXXX")"
-  # Ctrl-C mid-loop: the wrapper's exit (cleanup_all) and its next start remove any header file left (review LOW 5).
+  # It runs inside cleanup_all (Ctrl+C ignored, step K4); a run killed outright leaves the file to the next start.
   printf 'Authorization: Basic %s\n' "$(printf '%s:%s' "${STAGING_BASIC_AUTH_USER:?}" "${STAGING_BASIC_AUTH_PASSWORD:?}" | base64 | tr -d '\n')" >"$hfile"
   for ((i = 1; i <= LOAD_IP_CHECKS; i++)); do
     sleep "$LOAD_IP_GAP" &
@@ -96,10 +96,14 @@ load_ip_cleanup() {
   out="$(load_ssh sudo moz-deploy load-test-ip staging off 2>&1)" || true
   printf '%s\n' "$out" >&2
   if [[ "$out" != *"removed from web-1, web-2"* ]]; then
-    echo "[load-ip] cleanup FAILED: run it again (ssh <you>@<VPS> sudo moz-deploy load-test-ip staging off); the prune timer drops it within 15 min of its end" >&2
+    echo "[load-ip] cleanup FAILED: ssh ${VPS_SSH_USER:-<you>}@${LOAD_HOST:-<VPS>} sudo moz-deploy load-test-ip staging off" >&2
+    echo "[load-ip] run it again: bash scripts/gate-staging-run.sh --cleanup-only (the prune timer drops it within 15 min of its end)" >&2
     return 1
   fi
-  load_ip_limit_back || return 1
+  if ! load_ip_limit_back; then
+    echo "[load-ip] cleanup FAILED: the limit check above; run it again: bash scripts/gate-staging-run.sh --cleanup-only" >&2
+    return 1
+  fi
   LOAD_IP_ON=0
   echo "[load-ip] removed. H-83: delete the Cloudflare skip rule now."
 }
