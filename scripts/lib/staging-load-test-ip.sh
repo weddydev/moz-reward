@@ -5,9 +5,8 @@
 #     the app gets as CF-Connecting-IP; k6 and sse-hold re-check it before sending load;
 #   - `moz-deploy load-test-ip staging <a-b-c-d>` (root, over the operator's own SSH) writes the host's root-only env
 #     file with an end 6 h ahead, recreates web-1/web-2 and confirms both carry it; nothing starts without that line;
-#   - at exit `… off` removes it and confirms both replicas dropped it, then up to 80 shop lookups, paced under
-#     Cloudflare's own rate-limiting rule (KI-339), must meet the app's own 429 (x-request-id + Retry-After; a
-#     Cloudflare page doesn't count): the limit is back.
+#   - at exit `… off` removes it and confirms both replicas dropped it, then up to 80 paced shop lookups must meet
+#     the app's own 429 (x-request-id + Retry-After; a Cloudflare page doesn't count): the limit is back.
 # The basic-auth header for that check sits in a 0600 file under $HOME, deleted at once; never on a command line.
 # A moz-deploy prune timer drops the exemption within 15 min of its end if this cleanup never runs; the app ignores
 # it after the end anyway.
@@ -50,10 +49,10 @@ load_ip_up() {
 }
 
 # load_ip_limit_back: our own 429 within LOAD_IP_CHECKS paced lookups (the 60/min shop-lookup limit applies again).
-# Paced (KI-339): Cloudflare's own `moz-shop-lookup` rule (RUNBOOK §17: 50 per 10 s per IP, then a 10 s block with
-# Cloudflare's 429) answered the H-88 re-run's 80 back-to-back lookups itself once the skip rule was not on, so the
-# app saw fewer than its 61st lookup in a minute. One lookup at most every LOAD_IP_GAP s (<= 25 per 10 s) stays
-# under that rule, and the 61st still reaches the app well inside our 60 s window (61 x 0.4 s = 24.4 s + latency).
+# Paced: one lookup at most every LOAD_IP_GAP s (<= 25 per 10 s) stays under Cloudflare's planned `moz-shop-lookup`
+# rule (H-46, RUNBOOK §17: 50 per 10 s per IP; not created yet), and the 61st still reaches the app well inside our
+# 60 s window (61 x 0.4 s = 24.4 s + latency). Why H-88 run 2 saw no 429 is not known (KI-339): a 401 stops the
+# check and a failure prints who answered (app, Cloudflare, other), so the next run names it.
 load_ip_limit_back() {
   local hfile i head code pace rc=1 app=0 cf=0 other=0 auth=0 start=$SECONDS
   hfile="$(umask 077 && mkdir -p "$HOME/.cache/moz-staging" && mktemp "$HOME/.cache/moz-staging/moz-auth-header.XXXXXX")"

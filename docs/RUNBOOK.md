@@ -275,6 +275,8 @@ so a suspension shows at once (worst case 60 s if the delete itself failed). HTM
 `moz-shop-lookup`: expression `starts_with(http.request.uri.path, "/s/")`, characteristics **IP**, **50 requests per
 10 seconds**, action **Block** for 10 seconds. It is deliberately much looser than ours (≈ 300/min), so a shop's Wi-Fi or a
 mobile network sharing one address is never blocked by Cloudflare; it only stops floods before they reach the VPS.
+**Not in place yet (H-46 open):** the zone had no rate-limiting rules on 7 Dec 2026 (human's dashboard), so today our
+limit is the only one on `/s/*`; nothing Cloudflare-side answers a lookup flood with 429 (KI-339).
 - **Many 429s in the logs from one IP:** a scraper walking codes; nothing to do (codes are not secret, the page is public
   data). **From many IPs at once:** raise the Cloudflare rule's action to Managed Challenge for `/s/*` until it stops.
 - **Customers report "Too many requests" at a busy shop:** check the IP in the logs; if it is the shop's own Wi-Fi, the

@@ -462,6 +462,39 @@ rm() { echo "rm $*" >>"$LOG"; if [[ $* == *load-test.env* ]]; then command rm "$
       setRelease("staging", SHA);
     });
 
+    it("[P2-16] web_load_test_count: 1 or 0 from the container's env; ? when the container is gone or its inspect fails (K4 review LOW 8)", () => {
+      // The real function (no LT override): container_of and docker are stubbed; INSPECT says what inspect does.
+      const count = (id: string, inspect: string): Result & { out: string } => {
+        const r = spawnSync(
+          bash,
+          [
+            "-c",
+            `source "$1"; ${STUBS}
+container_of() { printf '%s' "$ID"; }
+docker() {
+  case $INSPECT in
+    with) printf 'PATH=/usr/bin\nLOAD_TEST_IP=81.2.69.160\n' ;;
+    without) printf 'PATH=/usr/bin\n' ;;
+    fail) echo "Error: No such object" >&2; return 1 ;;
+  esac
+}
+web_load_test_count staging ${SHA} web-1`,
+            "_",
+            helper,
+          ],
+          { encoding: "utf8", env: { ...process.env, MOZ_T: t, ID: id, INSPECT: inspect } },
+        );
+        return { status: r.status, stderr: r.stderr, calls: [], out: r.stdout.trim() };
+      };
+      expect(count("abc123", "with").out).toBe("1");
+      expect(count("abc123", "without").out).toBe("0");
+      expect(count("", "with").out).toBe("?");
+      // The container went between container_of and the inspect: never a 0 that would pass an `off` unchecked.
+      const gone = count("abc123", "fail");
+      expect(gone.out).toBe("?");
+      expect(gone.status).toBe(0);
+    });
+
     it("[P2-16] set: a 0600 root file with the dotted IP and UNTIL 6 h ahead (host clock), then web-1 and web-2 recreated carrying it", () => {
       const r = lt("cmd_load_test_ip staging 81-2-69-160");
       expect(r.status, r.stderr).toBe(0);

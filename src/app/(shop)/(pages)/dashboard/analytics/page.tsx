@@ -208,8 +208,9 @@ export default async function ShopAnalyticsPage({
             title="Offer claims"
             text="Claims of your offers and Daily Drops."
             empty="No offers claimed in this period."
-            // The fifth chart: without Top customers beside it, it takes the whole row (no empty half at 1440).
-            wide={!top}
+            // The fifth chart is alone in its row (Top customers, owner only, spans its own row below): it takes
+            // the whole row, never a half-width card beside an empty column at 1440 (P2 close design review D3).
+            wide
           >
             <DayBars
               points={view.claims.points}
