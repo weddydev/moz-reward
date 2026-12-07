@@ -147,6 +147,12 @@ export const shops = pgTable(
     notifyOwnerApprovals: boolean().notNull().default(true),
     notifyFeedback: boolean().notNull().default(true),
     weeklyEmail: boolean().notNull().default(true),
+    /**
+     * P3-14 (FOLLOWUPS weekly unsubscribe LOW 2): when `weeklyEmail` last went from off to on. Kept by the database
+     * (trigger `shops_weekly_email_enabled_at`, 0116); nobody writes it. One-click unsubscribe tokens minted before it
+     * are refused, so a leaked old mail can't turn the email off again each time the owner turns it back on.
+     */
+    weeklyEmailEnabledAt: tz(),
     ...timestamps(),
   },
   (t) => [

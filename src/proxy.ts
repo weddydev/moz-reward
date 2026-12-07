@@ -148,7 +148,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // Portal pages are per-user (P0-12): never stored, whatever the framework would default to.
   // Shop landing HTML is never stored by a shared cache (ARCHITECTURE §5: only its public data is cached).
   if (isPortalPath(pathname) || landing) response.headers.set("Cache-Control", "private, no-store");
-  if (isWeeklyUnsubscribePath(pathname)) {
+  // Raw and decoded, as the limits above: `/email/weekly-%75nsubscribe` reaches the same page (P3-D close L2).
+  if (isWeeklyUnsubscribePath(pathname) || isWeeklyUnsubscribePath(routed)) {
     response.headers.set("Cache-Control", "private, no-store");
     response.headers.set("Referrer-Policy", "no-referrer");
     response.headers.set("X-Robots-Tag", "noindex");

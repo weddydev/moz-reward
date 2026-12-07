@@ -10,6 +10,7 @@ import {
 } from "@/server/repos/shop-settings";
 import { ipLimit, limitOrThrow } from "@/server/security/rate-limit";
 import {
+  UNSUBSCRIBE_CLOCK_SKEW_SEC,
   type VerifiedUnsubscribe,
   verifyUnsubscribeToken,
 } from "@/server/security/unsubscribe-token";
@@ -27,6 +28,10 @@ import { invalidateShopLanding } from "./shop-landing";
  * audit row. Already off: nothing written. Turning it back on is only the Settings toggle. The plan gate does not
  * apply: opting out must work on a restricted (read-only) shop too (COMPLIANCE §3).
  *
+ * A token minted before the owner last turned the email back on (`shops.weekly_email_enabled_at`, kept by the
+ * database) is refused like any invalid one, so a leaked old mail can't keep turning it off (P3-14). The allowance is
+ * the clock skew between the minting worker and the database, nothing more.
+ *
  * Logs carry the shop id only, never the token or the user id.
  */
 
@@ -37,8 +42,16 @@ export const WEEKLY_UNSUBSCRIBE_LIMITS = {
   perShop: { max: 20, windowSec: 3600 },
 } as const;
 
-/** "done": off now (or already off). "invalid": bad, expired, ex-owner, blocked or erased — one answer, no oracle. */
+/**
+ * "done": off now (or already off). "invalid": bad, expired, older than the last re-enable, ex-owner, blocked or erased
+ * — one answer, no oracle.
+ */
 export type WeeklyUnsubscribeOutcome = "done" | "invalid";
+
+/** True when the token was minted before the email was last turned back on (beyond the clock skew). */
+const predatesReEnable = (verified: VerifiedUnsubscribe, enabledAt: Date | null): boolean =>
+  enabledAt !== null &&
+  verified.issuedAtSec < Math.floor(enabledAt.getTime() / 1000) - UNSUBSCRIBE_CLOCK_SKEW_SEC;
 
 async function unsubscribeWeeklyEmail(
   verified: VerifiedUnsubscribe,
@@ -48,7 +61,9 @@ async function unsubscribeWeeklyEmail(
   const owner = ownerScopeForUnsubscribe(verified);
   const result = await transaction(owner, async (tx) => {
     const shop = await lockWeeklyEmailShop(owner, tx);
-    if (shop?.liveRole !== "owner") return null;
+    if (shop?.liveRole !== "owner" || predatesReEnable(verified, shop.weeklyEmailEnabledAt)) {
+      return null;
+    }
     if (!shop.weeklyEmail) return { shopCode: shop.shopCode, changed: false };
     await updateShopSettings(owner, { weeklyEmail: false }, tx);
     await audit(tx, {
@@ -63,7 +78,10 @@ async function unsubscribeWeeklyEmail(
     return { shopCode: shop.shopCode, changed: true };
   });
   if (!result) {
-    log().info({ shopId: verified.shopId }, "weekly email unsubscribe refused: not an owner now");
+    log().info(
+      { shopId: verified.shopId },
+      "weekly email unsubscribe refused: not an owner now, or the token predates the last re-enable",
+    );
     return "invalid";
   }
   if (result.changed) {
@@ -96,7 +114,10 @@ export async function weeklyUnsubscribeByToken(
   return unsubscribeWeeklyEmail(verified, ip);
 }
 
-/** The shop name for the confirm page (shop name only: never the owner's name or address), or null when invalid. */
+/**
+ * The shop name for the confirm page as the email names it (trading name, else the legal name; never the owner's name
+ * or address), or null when invalid.
+ */
 export async function weeklyUnsubscribePreview(
   token: unknown,
   now: Date = new Date(),
@@ -105,6 +126,7 @@ export async function weeklyUnsubscribePreview(
   if (!verified) return null;
   if ((await accountSignInBlock(verified.userId)) !== null) return null;
   const owner = ownerScopeForUnsubscribe(verified);
-  const name = await withScope(owner, (q) => readWeeklyEmailShopName(owner, q));
-  return name === null ? null : { shopName: name };
+  const shop = await withScope(owner, (q) => readWeeklyEmailShopName(owner, q));
+  if (shop === null || predatesReEnable(verified, shop.weeklyEmailEnabledAt)) return null;
+  return { shopName: shop.name };
 }

@@ -463,6 +463,36 @@ describe("[P3-12] weekly owner email: sending (budget, opt-out, expiry, idempote
     expect(sent).toHaveLength(0);
   });
 
+  it("[P3-14] an owner demoted to staff while the send runs gets no KPIs: re-checked after the read (security L1)", async () => {
+    const { shop, owner: o } = await shopWithOwner();
+    await owner(shop.id); // a shop keeps an active owner (shop_staff_last_owner)
+    await runWeeklyOwnerEmail(SYSTEM, RUN, { shopIds: [shop.id] });
+    const sent: Sent = [];
+    // The budget counter runs after the send's owner check and before the KPIs are read: demote there.
+    const demoteThenQuiet = async () => {
+      await db()
+        .update(shopStaff)
+        .set({ role: "staff" })
+        .where(and(eq(shopStaff.shopId, shop.id), eq(shopStaff.userId, o.id)));
+      return quiet();
+    };
+    expect(
+      await sendWeeklyOwnerEmail(SYSTEM, keyOf(shop.id, o.id), {
+        now: RUN,
+        counts: demoteThenQuiet,
+        deliver: provider(sent),
+        cap: CAP,
+      }),
+    ).toBe("skipped");
+    expect(sent).toHaveLength(0);
+    const [rec] = await db()
+      .select()
+      .from(weeklyOwnerEmails)
+      .where(and(eq(weeklyOwnerEmails.shopId, shop.id), eq(weeklyOwnerEmails.userId, o.id)));
+    expect(rec?.sentAt).toBeNull();
+    expect(rec?.claimedAt).toBeNull();
+  });
+
   it("[P3-12] still unsent when the next Monday's batch is due → dropped for that week, never a week late", async () => {
     const { shop, owner: o } = await shopWithOwner();
     await runWeeklyOwnerEmail(SYSTEM, RUN, { shopIds: [shop.id] });

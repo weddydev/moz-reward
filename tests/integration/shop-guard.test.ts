@@ -56,7 +56,8 @@ const CLASSIFIED = {
     "notify_feedback",
     "weekly_email",
   ],
-  dbMaintained: ["updated_at"],
+  // weekly_email_enabled_at (P3-14, 0116): set by its trigger when weekly_email goes off → on; nobody writes it.
+  dbMaintained: ["updated_at", "weekly_email_enabled_at"],
 } as const;
 
 type ShopSet = Partial<typeof shops.$inferInsert>;
@@ -124,6 +125,17 @@ describe("[P1-02] shops: who may change which column (P1-A close, security revie
     }
     const [row] = await db().select().from(shops).where(eq(shops.id, t.shop.id));
     expect(row).toMatchObject({ status: "active", shopCode: t.shop.shopCode, slug: t.shop.slug });
+  });
+
+  it("[P3-14] refuses the owner writing weekly_email_enabled_at; turning the email back on sets it", async () => {
+    const t = await team();
+    const at = { weeklyEmailEnabledAt: new Date("2020-01-01T00:00:00Z") };
+    expect(await pgCode(() => update(t.owner, t.shop.id, at))).toBe(DENIED);
+    expect(await pgCode(() => update(t.owner, t.shop.id, { weeklyEmail: false }))).toBeUndefined();
+    expect(await pgCode(() => update(t.owner, t.shop.id, { weeklyEmail: true }))).toBeUndefined();
+    const [row] = await db().select().from(shops).where(eq(shops.id, t.shop.id));
+    expect(row?.weeklyEmailEnabledAt).toBeInstanceOf(Date);
+    expect(row?.weeklyEmailEnabledAt?.getFullYear()).not.toBe(2020);
   });
 
   it("[P2-05] refuses the owner setting a photo URL or upload; lets them clear a photo pair", async () => {

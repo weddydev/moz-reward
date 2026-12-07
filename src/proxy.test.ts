@@ -279,4 +279,17 @@ describe("[P3-12] proxy: the weekly email unsubscribe page and endpoint (plan we
     expect(res.headers.get("referrer-policy")).not.toBe("no-referrer");
     expect(res.headers.get("x-robots-tag")).toBeNull();
   });
+
+  it("[P3-14] a percent-encoded spelling the router decodes to the page gets the same headers (P3-D close L2)", async () => {
+    for (const path of [
+      "/email/weekly-%75nsubscribe?token=v1.x",
+      "/%65mail/weekly-unsubscribe/",
+      "/api/email/weekly%2Dunsubscribe",
+    ]) {
+      const { res } = await run(path);
+      expect(res.headers.get("cache-control"), path).toBe("private, no-store");
+      expect(res.headers.get("referrer-policy"), path).toBe("no-referrer");
+      expect(res.headers.get("x-robots-tag"), path).toBe("noindex");
+    }
+  });
 });

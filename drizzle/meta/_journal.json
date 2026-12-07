@@ -813,6 +813,13 @@
       "when": 1796650929594,
       "tag": "0115_p3_notifications_unread_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1796662076783,
+      "tag": "0116_p3_14_weekly_email_enabled_at",
+      "breakpoints": true
     }
   ]
 }
