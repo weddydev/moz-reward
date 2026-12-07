@@ -200,16 +200,45 @@ test.describe("[P0-09] overlays", () => {
     // Nine open/close rounds, each waiting for real transitions: ~24 s alone on Linux WebKit, where every
     // dialog's first frame is late (measured 12 Nov 2026), and past the default 30 s beside another worker.
     test.setTimeout(90_000);
-    type Rec = { __started: string[]; __log: string[]; __ended: boolean; __rec?: boolean };
+    type Rec = {
+      __started: string[];
+      __closing: string[];
+      __log: string[];
+      __ended: boolean;
+      __rec?: boolean;
+    };
     /** Records which properties start a transition on an overlay panel from now on (+ every event, for a failure). */
     const record = (): Promise<void> =>
       page.evaluate(() => {
         const w = window as unknown as Rec;
         w.__started = [];
+        w.__closing = [];
         w.__log = [];
         w.__ended = false;
         if (w.__rec) return;
         w.__rec = true;
+        // The close is read from the animation model, not from events (KI-221): the moment a dialog turns
+        // `closing`, the panel's CSS transitions already exist, while `transitionstart` waits for a drawn frame
+        // that Linux WebKit may not give before the Overlay's guard timer (exit end + 750 ms) unmounts the panel.
+        new MutationObserver((records) => {
+          for (const r of records) {
+            const dialog = r.target as HTMLElement;
+            if (dialog.tagName !== "DIALOG" || dialog.dataset.state !== "closing") continue;
+            const panel = dialog.querySelector(".overlay-panel");
+            const props = (panel?.getAnimations() ?? []).map(
+              (a) => (a as CSSTransition).transitionProperty,
+            );
+            w.__closing.push(...props);
+            w.__log.push(
+              `closing ${dialog.dataset.kind ?? "?"}: transitions [${props.join(", ")}] ` +
+                `at ${String(Math.round(performance.now()))}ms`,
+            );
+          }
+        }).observe(document.body, {
+          attributes: true,
+          attributeFilter: ["data-state"],
+          subtree: true,
+        });
         const onPanel = (e: Event): boolean =>
           (e.target as Element).classList.contains("overlay-panel");
         for (const type of [
@@ -236,6 +265,9 @@ test.describe("[P0-09] overlays", () => {
       });
     const started = (): Promise<string[]> =>
       page.evaluate(() => (window as unknown as Rec).__started);
+    /** The panel's transitions the moment its dialog turned `closing` (frame-independent, KI-221). */
+    const closing = (): Promise<string[]> =>
+      page.evaluate(() => (window as unknown as Rec).__closing);
     const events = (): Promise<string> =>
       page.evaluate(
         () => `panel transition events:\n${(window as unknown as Rec).__log.join("\n")}`,
@@ -244,11 +276,13 @@ test.describe("[P0-09] overlays", () => {
     // just-opened dialog late (measured 12 Nov 2026: `transitionstart` 390–1380 ms after `transitionrun`,
     // CI 43181605309), so a 400 ms wait read the list before the event had fired.
     const settle = async (): Promise<void> => {
-      // 5 s: a panel that pops with no transition fails here, naming the cause, not as a test timeout.
+      // 15 s, the end-state limit (KI-10): a cold Linux WebKit load can hold an open's transitionend past 5 s
+      // (spec-repeat 47742244049, KI-221). A panel that pops with no transition still fails here, naming the
+      // cause, well inside the test's 90 s.
       await page.waitForFunction(
         () => (window as unknown as { __ended: boolean }).__ended,
         undefined,
-        { timeout: 5000 },
+        { timeout: 15_000 },
       );
     };
 
@@ -261,7 +295,7 @@ test.describe("[P0-09] overlays", () => {
       await record();
       await page.getByRole("button", { name: "Close" }).click();
       await expect(page.locator("dialog")).toHaveCount(0);
-      expect(await started(), await events()).toEqual(["transform"]);
+      expect(await closing(), await events()).toEqual(["transform"]);
     }
 
     for (const demo of ["modal", "panel", "sheet"] as const) {
@@ -290,7 +324,7 @@ test.describe("[P0-09] overlays", () => {
       await record();
       await page.getByRole("button", { name: "Close" }).click();
       await expect(page.locator("dialog")).toHaveCount(0);
-      expect(await started(), `${demo} closes with a fade`).toEqual(["opacity"]);
+      expect(await closing(), `${demo} closes with a fade\n${await events()}`).toEqual(["opacity"]);
       await trigger(page, demo).click();
       // While entering: no transform anywhere on the panel, only an opacity fade.
       const enter = await panelOf(page).evaluate((el) => ({
