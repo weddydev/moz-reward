@@ -47,12 +47,22 @@ async function shootWidths(
   if (before) await page.setViewportSize(before);
 }
 
-/** The image a slot shows has loaded from the CDN origin (a broken image has no natural width). */
+/** An image load is an end state: Linux WebKit draws ~1 frame a second (KI-10), so the 15 s limit, never the 5 s default. */
+const LOAD_MS = 15_000;
+
+/**
+ * The image a slot shows has loaded from the CDN origin (a broken image has no natural width).
+ * Thumbnails are `loading="lazy"`: below the fold (the gallery on iphone14) WebKit doesn't fetch one until it is
+ * scrolled near, as for a real visitor, so the test scrolls to it first (KI-334).
+ */
 async function expectLoaded(page: Page, testId: string): Promise<void> {
   const img = page.getByTestId(testId).locator("img").first();
   await expect(img).toBeVisible();
+  await img.scrollIntoViewIfNeeded();
   await expect
-    .poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+    .poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), {
+      timeout: LOAD_MS,
+    })
     .toBe(true);
 }
 
