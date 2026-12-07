@@ -200,7 +200,8 @@ test.describe("[P0-09] overlays", () => {
     // A close is checked on the transitions the panel holds when it turns "closing", not on its events (KI-327):
     // with no frame drawn (Linux WebKit, KI-10) the Overlay's exit guard removes the dialog 750 ms past the exit's
     // end, and a `transitionrun` still queued for the next frame then goes to a detached panel, never to the
-    // document's listener (CI 47566961125, iphone14: the reduced-motion panel's close listed nothing; lane A's KI-221 on main).
+    // document's listener (CI 47566961125, iphone14: the reduced-motion panel's close listed nothing; same as
+    // KI-221, found on main).
     type Rec = {
       __started: string[];
       __closing: string[];
@@ -278,8 +279,9 @@ test.describe("[P0-09] overlays", () => {
     // Ended = an end/cancel event came AND no transition on the panel is still running (the early `transitionend`
     // of KI-326 comes while its transition still runs), so nothing of this round leaks into the next one's list.
     const settle = async (): Promise<void> => {
-      // 15 s, the KI-10 end-state limit (Linux WebKit can draw no frame for seconds after a load): a panel that
-      // pops with no transition still fails here, naming the cause, not as a test timeout.
+      // 15 s, the KI-10 end-state limit (Linux WebKit can draw no frame for seconds after a load; a cold load held
+      // an open's transitionend past 5 s, spec-repeat 47742244049, KI-221): a panel that pops with no transition
+      // still fails here, naming the cause, not as a test timeout.
       await page.waitForFunction(
         () =>
           (window as unknown as { __ended: boolean }).__ended &&
