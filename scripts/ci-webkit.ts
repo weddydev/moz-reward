@@ -72,7 +72,7 @@ function main(): void {
   console.warn(
     `[e2e:ci-webkit] base ${base.slice(0, 7)}, tasks ${ids.join(", ") || "(none)"}${everyPage ? "; every-page change or no range: every spec" : ""}`,
   );
-  // WEBKIT_SHARD="1/2": CI splits the WebKit job so an every-page run (≈ 700 tests) fits its time limit (KI-54).
+  // WEBKIT_SHARD="1/5": CI splits the WebKit job so an every-page run (≈ 700 tests) fits its time limit (KI-54).
   const shard = process.env.WEBKIT_SHARD ? [`--shard=${process.env.WEBKIT_SHARD}`] : [];
   for (const [i, args] of ciWebkitRuns(ids, base, everyPage).entries()) {
     const r = spawnSync("pnpm", ["e2e", ...args, ...shard], {
