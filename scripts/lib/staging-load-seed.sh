@@ -27,17 +27,26 @@ load_cli() { # <container> <load-seed args...>
 LOAD_OWN_TOKENS=""
 LOAD_CACHE="$HOME/.cache/moz-staging"
 
+# Step K4 (code review 7 Dec, MEDIUM 4): a failed step says exactly what failed, as the command to run by hand.
+load_failed() { # <remote command...>
+  echo "[load-seed] cleanup FAILED: ssh ${VPS_SSH_USER:-<you>}@${LOAD_HOST} $*" >&2
+}
+
 load_cleanup() {
   local rc=0
   [[ -n "$LOAD_OWN_TOKENS" ]] && rm -f "$LOAD_OWN_TOKENS"
   echo "[load-seed] cleanup: token file (container), seed, backstop timer"
-  load_ssh sudo docker exec "$LOAD_WEB" rm -f "$LOAD_REMOTE_FILE" || rc=1
-  load_cli "$LOAD_WORKER" remove || rc=1
+  load_ssh sudo docker exec "$LOAD_WEB" rm -f "$LOAD_REMOTE_FILE" ||
+    { rc=1 && load_failed sudo docker exec "$LOAD_WEB" rm -f "$LOAD_REMOTE_FILE"; }
+  load_cli "$LOAD_WORKER" remove ||
+    { rc=1 && load_failed sudo docker exec -e LOAD_SEED_ALLOWED=1 "$LOAD_WORKER" node cli/load-seed.mjs remove; }
   if ((rc == 0)); then
+    # The seed is gone: its backstop goes too (a waiting timer, or a failed service left loaded).
     load_ssh sudo systemctl stop "$LOAD_BACKSTOP.timer" "$LOAD_BACKSTOP.service" 2>/dev/null || true
+    load_ssh sudo systemctl reset-failed "$LOAD_BACKSTOP.timer" "$LOAD_BACKSTOP.service" 2>/dev/null || true
   else
     # Keep the backstop: the seed and its sessions (refreshed to 30 days, KI-329) must still go (review 7 Dec).
-    echo "[load-seed] cleanup FAILED: run it again (the 6 h backstop timer still removes the seed)" >&2
+    echo "[load-seed] cleanup FAILED: run it again: bash scripts/gate-staging-run.sh --cleanup-only (the 6 h backstop timer still removes the seed)" >&2
   fi
   return "$rc"
 }

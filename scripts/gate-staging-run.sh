@@ -5,18 +5,73 @@
 #   - the admin session cookie is typed into a hidden prompt, written to a 0600 temp file, deleted at exit;
 #   - the VPS SSH key is used through ssh-agent (the gate's ssh runs with BatchMode=yes).
 # Before: Claude takes the freeze (`pnpm parallel staging freeze "P2-16 smoke"`); after: Claude opens it.
-# Usage: VPS_SSH_USER=<your VPS admin user> bash scripts/gate-staging-run.sh [--load-test-ip] [--load-seed | --launch]
-#        [extra gate:phase args]
-#   --load-seed: seed the load-test data on staging and mint LOAD_CUSTOMERS (default 1,000) sessions first, so the
-#   k6 smoke's signed-in flows run (scripts/lib/staging-load-seed.sh); everything is removed again at exit.
-#   --load-test-ip (P2-16 step N, H-83): exempt this laptop's IPv4 from staging's per-IP public-read limits for the
-#   run (scripts/lib/staging-load-test-ip.sh: Cloudflare skip rule prompt, moz-deploy on/off, removal checked).
-#   --launch (step N): the launch-tier load test (`pnpm test:load:launch`) instead of the gate, with the load seed
-#   (LOAD_CUSTOMERS default 5,000). Step N: `--load-test-ip --launch`; the smoke re-run: `--load-test-ip --load-seed`.
+# Usage: see usage() below (`bash scripts/gate-staging-run.sh --help`).
 # Optional env passed through: STAGING_URL (default https://staging.mozrewards.com), LOAD_TOKENS_FILE, SHOP_CODE,
 # VUS, DURATION, OUT (report folder, default .artifacts/P2-16/gate-staging).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Step K4 (code review 7 Dec, MEDIUM 3; KI-341): Ctrl+Z would leave staging half-changed and a stopped run's EXIT
+# trap alive, to clean up later under another run. Ignored here and, inherited, in every child.
+trap '' TSTP
+
+usage() {
+  cat >&2 <<'EOF'
+Usage: VPS_SSH_USER=<your VPS admin user> bash scripts/gate-staging-run.sh [--load-test-ip] [--load-seed] [gate:phase args]
+       VPS_SSH_USER=<your VPS admin user> bash scripts/gate-staging-run.sh [--load-test-ip] --launch
+       VPS_SSH_USER=<your VPS admin user> bash scripts/gate-staging-run.sh --cleanup-only
+  --load-seed     seed the load-test data on staging and mint LOAD_CUSTOMERS (default 1,000) sessions first, so the
+                  k6 smoke's signed-in flows run (scripts/lib/staging-load-seed.sh); removed again at the end.
+  --load-test-ip  exempt this laptop's IPv4 from staging's per-IP public-read limits for the run (H-83: Cloudflare
+                  skip rule prompt, moz-deploy on/off, removal checked; scripts/lib/staging-load-test-ip.sh).
+  --launch        the launch-tier load test (pnpm test:load:launch) instead of the gate, with the load seed
+                  (LOAD_CUSTOMERS default 5,000). Step N: --load-test-ip --launch; smoke re-run: --load-test-ip --load-seed.
+  --cleanup-only  only the cleanup, after a run that was killed or whose cleanup failed: remove the load seed and its
+                  backstop timer, turn the exemption off, check the limit is back (same first prompts, nothing else).
+Ctrl+C stops the run and cleans up (about 2 min; Ctrl+C is ignored while it cleans up). Ctrl+Z is ignored.
+One run at a time on this laptop (a lock under ~/.cache/moz-staging).
+EOF
+}
+
+# Step K4 (review MEDIUM/LOW 5): every flag is checked before any prompt. What is left goes to gate:phase, so a
+# misspelt or misplaced wrapper flag (it would reach the gate, or be lost) and extra args to --launch or
+# --cleanup-only are refused.
+load_seed=0
+load_ip=0
+launch=0
+cleanup_only=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --load-seed) load_seed=1 ;;
+    --load-test-ip) load_ip=1 ;;
+    --launch) launch=1 load_seed=1 ;;
+    --cleanup-only) cleanup_only=1 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) break ;;
+  esac
+  shift
+done
+for arg in "$@"; do
+  case $arg in
+    --load* | --launch* | --cleanup*)
+      echo "Unknown or misplaced wrapper flag: $arg (the wrapper's own flags come first)" >&2
+      usage
+      exit 2
+      ;;
+  esac
+done
+if ((cleanup_only && (load_seed || load_ip || $# > 0))); then
+  echo "--cleanup-only runs on its own (it cleans up both the seed and the exemption)" >&2
+  usage
+  exit 2
+fi
+if ((launch && $# > 0)); then
+  echo "--launch takes no gate:phase args" >&2
+  usage
+  exit 2
+fi
 
 if [[ -z "${VPS_SSH_USER:-}" ]]; then
   echo "Set VPS_SSH_USER to your own VPS admin user (one of: $(ls infra/host/files/admins | sed 's/\.pub$//' | paste -sd' ')); never guess it (KI-132)." >&2
@@ -31,9 +86,30 @@ fi
 # shellcheck source=lib/staging-prompts.sh
 source scripts/lib/staging-prompts.sh
 export STAGING_URL="${STAGING_URL:-https://staging.mozrewards.com}"
-default_user="$(sed -n 's/^BASIC_AUTH_USER=//p' infra/deploy/staging.env)"
+default_user="$(sed -n 's/^BASIC_AUTH_USER=//p' infra/deploy/staging.env 2>/dev/null)" || default_user=""
+[[ -n $default_user ]] || {
+  echo "Can't read BASIC_AUTH_USER from infra/deploy/staging.env (run this from the repo, on a branch that has it)." >&2
+  exit 2
+}
 
 cookie_dir="$(umask 077 && mkdir -p "$HOME/.cache/moz-staging" && echo "$HOME/.cache/moz-staging")"
+# Step K4 (review MEDIUM 2; KI-341): one run at a time. The lock is held on fd 9 for the whole run, children included
+# (a gate still running after its wrapper was killed keeps it), and a stopped run keeps it too. Taken before anything
+# below deletes a file or asks a question, so a refused run changes nothing. The file stays (deleting it would let a
+# third run lock a new file while a second still holds the old one).
+command -v flock >/dev/null || {
+  echo "flock not found (util-linux; macOS: brew install flock): it keeps two runs apart" >&2
+  exit 2
+}
+run_lock="$cookie_dir/run.lock"
+exec 9<>"$run_lock"
+if ! flock -n 9; then
+  exec 9>&-
+  holders="$({ cat "$run_lock"; fuser "$run_lock" 2>/dev/null; } | tr -s ' \t' '\n\n' | grep -E '^[0-9]+$' | sort -un | paste -sd' ')" || holders=""
+  echo "another gate-staging-run is running or suspended: ${holders:-pid unknown} — end it first (in its own terminal Ctrl+C ends it with its cleanup; or \`kill -KILL <pid>\`, which runs no cleanup, then \`VPS_SSH_USER=${VPS_SSH_USER} bash scripts/gate-staging-run.sh --cleanup-only\`). Nothing was changed." >&2
+  exit 2
+fi
+printf '%s\n' "$$" >"$run_lock"
 # A run killed outright (SIGKILL, crash) leaves its cookie file: clear old ones first (security review LOW, 7 Dec).
 rm -f "$cookie_dir"/moz-admin-cookie.* "$cookie_dir"/moz-auth-header.*
 ADMIN_COOKIE_FILE="$(umask 077 && mktemp "$cookie_dir/moz-admin-cookie.XXXXXX")"
@@ -45,31 +121,27 @@ trap 'rm -f "$ADMIN_COOKIE_FILE" "$cookie_dir"/moz-auth-header.*' EXIT
 staging_ask_user "$default_user" || exit 2
 export STAGING_BASIC_AUTH_USER
 staging_ask_password || exit 2
-# The value goes straight into the 0600 file (never a variable of this script); an empty file = skipped.
-staging_ask_admin_cookie "$ADMIN_COOKIE_FILE" || exit 2
+# The value goes straight into the 0600 file (never a variable of this script); an empty file = skipped. Not asked
+# for --cleanup-only: the cleanup never reads the System page.
+if ((!cleanup_only)); then staging_ask_admin_cookie "$ADMIN_COOKIE_FILE" || exit 2; fi
 if [[ -s "$ADMIN_COOKIE_FILE" ]]; then
   export ADMIN_COOKIE_FILE
 else
   rm -f "$ADMIN_COOKIE_FILE"
 fi
-
-load_seed=0
-load_ip=0
-launch=0
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --load-seed) load_seed=1 ;;
-    --load-test-ip) load_ip=1 ;;
-    --launch) launch=1 load_seed=1 ;;
-    *) break ;;
-  esac
-  shift
-done
+if ((cleanup_only)); then
+  load_seed=1
+  load_ip=1
+fi
 
 # Exit: seed first (its token file lives in web-1's /tmp), then the exemption (it restarts web-1/web-2). A failed
-# cleanup makes the run fail.
+# cleanup makes the run fail. Step K4 (review MEDIUM 4): a second Ctrl+C would cut the cleanup half-way, so INT and
+# TERM are ignored from here on (children inherit it); every failed step names its exact command, and
+# `--cleanup-only` redoes all of it.
 cleanup_all() {
   local rc=0
+  trap '' INT TERM
+  echo "[cleanup] cleaning up (about 2 min), Ctrl+C ignored until it ends" >&2
   rm -f "$ADMIN_COOKIE_FILE"
   if ((load_seed)); then load_cleanup || rc=1; fi
   if ((load_ip)); then load_ip_cleanup || rc=1; fi
@@ -82,6 +154,14 @@ if ((load_seed || load_ip)); then
   # shellcheck source=lib/staging-load-test-ip.sh
   source scripts/lib/staging-load-test-ip.sh
   trap 'st=$?; cleanup_all || { ((st)) || st=1; }; exit "$st"' EXIT
+fi
+if ((cleanup_only)); then
+  # The run that was cut off may have left any part of it: `remove` and `off` are safe when nothing is there. This
+  # run holds the lock, so no other run's token file is in the cache.
+  LOAD_IP_ON=1
+  rm -f "$LOAD_CACHE"/moz-load-tokens.*
+  echo "[cleanup-only] nothing else runs"
+  exit 0
 fi
 # The exemption first: turning it on restarts web-1/web-2, which would lose the seed's token file in web-1's /tmp.
 if ((load_ip)); then load_ip_up; fi

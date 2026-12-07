@@ -26,8 +26,13 @@ staging_token_warning() { # <what the prompt wanted>
 # else is dropped unused, never shown, and asked again (step K3: no other user exists on staging's Caddy).
 staging_ask_user() { # <default>
   local default=$1 answer try
+  # Step K4 (review LOW 7): without staging's user, Enter would mean an empty user and a run against Caddy's 401.
+  if [[ -z $default ]]; then
+    echo "[prompt] staging's basic-auth user is unknown: BASIC_AUTH_USER could not be read from infra/deploy/staging.env; stopping" >&2
+    return 1
+  fi
   for ((try = 1; try <= STAGING_PROMPT_TRIES; try++)); do
-    read -rsp "Staging basic-auth user (hidden; Enter for ${default}): " answer || return 1
+    IFS= read -rsp "Staging basic-auth user (hidden; Enter for ${default}): " answer || return 1
     echo >&2
     if staging_looks_like_token "$answer"; then
       staging_token_warning "a user name"
@@ -49,7 +54,7 @@ staging_ask_user() { # <default>
 staging_ask_enter() { # <prompt>
   local answer try
   for ((try = 1; try <= STAGING_PROMPT_TRIES; try++)); do
-    read -rsp "$1" answer || return 1
+    IFS= read -rsp "$1" answer || return 1
     echo >&2
     if staging_looks_like_token "$answer"; then
       staging_token_warning "an Enter press"
@@ -66,7 +71,7 @@ staging_ask_enter() { # <prompt>
 staging_ask_cookie() { # <file>
   local file=$1 answer try
   for ((try = 1; try <= STAGING_PROMPT_TRIES; try++)); do
-    read -rsp "Staging admin cookie: paste only the VALUE of ${STAGING_COOKIE_NAME} (browser DevTools → Application → Cookies → the staging site; hidden; Enter to skip the System page read): " answer || return 1
+    IFS= read -rsp "Staging admin cookie: paste only the VALUE of ${STAGING_COOKIE_NAME} (browser DevTools → Application → Cookies → the staging site; hidden; Enter to skip the System page read): " answer || return 1
     echo >&2
     answer=${answer#"${STAGING_COOKIE_NAME}="}
     if [[ -z $answer ]]; then
@@ -89,6 +94,11 @@ staging_ask_cookie() { # <file>
 # when staging didn't answer. The headers sit in a 0600 file under $HOME for the one call (`-H @file`).
 staging_probe() { # <path> [cookie file]
   local hfile head code loc
+  # Step K4 (review LOW 7): `${…:?}` inside the header's command substitution would only blank it, not stop.
+  if [[ -z ${STAGING_BASIC_AUTH_USER-} || -z ${STAGING_BASIC_AUTH_PASSWORD-} ]]; then
+    echo "[preflight] no staging basic-auth user or password to send; not asking staging" >&2
+    return 1
+  fi
   hfile="$(umask 077 && mkdir -p "$HOME/.cache/moz-staging" && mktemp "$HOME/.cache/moz-staging/moz-auth-header.XXXXXX")" || return 1
   printf 'Authorization: Basic %s\n' "$(printf '%s:%s' "${STAGING_BASIC_AUTH_USER:?}" "${STAGING_BASIC_AUTH_PASSWORD:?}" | base64 | tr -d '\n')" >"$hfile"
   if [[ -n ${2-} ]]; then
@@ -114,7 +124,7 @@ staging_got() { # <probe output> → "HTTP 502" or "nothing" (no answer)
 staging_ask_password() {
   local try got
   for ((try = 1; try <= STAGING_PROMPT_TRIES; try++)); do
-    read -rsp "Staging basic-auth password (hidden): " STAGING_BASIC_AUTH_PASSWORD || return 1
+    IFS= read -rsp "Staging basic-auth password (hidden): " STAGING_BASIC_AUTH_PASSWORD || return 1
     echo >&2
     if [[ -z $STAGING_BASIC_AUTH_PASSWORD ]]; then
       echo "[prompt] The staging basic-auth password is needed (password manager)." >&2

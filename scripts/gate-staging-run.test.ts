@@ -37,9 +37,9 @@ describe("[P2-16] operator staging gate wrapper", () => {
 
   it("[P2-16] secrets come from hidden prompts and are never echoed or put on a command line", () => {
     expect(prompts).toMatch(
-      /read -rsp "Staging basic-auth password \(hidden\): " STAGING_BASIC_AUTH_PASSWORD/,
+      /IFS= read -rsp "Staging basic-auth password \(hidden\): " STAGING_BASIC_AUTH_PASSWORD/,
     );
-    expect(prompts).toMatch(/read -rsp "Staging admin cookie: paste only the VALUE of/);
+    expect(prompts).toMatch(/IFS= read -rsp "Staging admin cookie: paste only the VALUE of/);
     for (const v of ["STAGING_BASIC_AUTH_PASSWORD", "cookie", "LOAD_TOKENS_FILE", "answer"]) {
       expect(code(run + lib + prompts)).not.toMatch(
         new RegExp(`echo[^\\n]*\\$\\{?${v}\\b(?!_)[^}]*\\}?[^\\n]*$`, "m"),
@@ -388,7 +388,7 @@ describe("[P2-16] operator prompts refuse a pasted session cookie (step K2)", ()
     );
     expect(out.stderr).toMatch(/sign out of staging admin to revoke it/);
     expect(out.all).not.toContain(VALUE);
-    expect(prompts).toMatch(/read -rsp "Staging basic-auth user \(hidden; Enter for/);
+    expect(prompts).toMatch(/IFS= read -rsp "Staging basic-auth user \(hidden; Enter for/);
     expect(sh('staging_ask_user moz; echo "user=$STAGING_BASIC_AUTH_USER"', "\n").stdout).toMatch(
       /user=moz/,
     );
@@ -422,76 +422,112 @@ describe("[P2-16] operator prompts refuse a pasted session cookie (step K2)", ()
   });
 });
 
+const RIGHT = "R1ght-pass!"; // the staging password the stub accepts (shape only, never a real one)
+const TYPED = "Hunter2-typed"; // something typed at the user prompt: never shown, never used
+const STUBS: Record<string, string> = {
+  "ssh-add": "exit 0",
+  // Step K4: `$FAIL_ON` makes the matching remote call fail; `$INT_ON` makes it press Ctrl+C on the wrapper and on
+  // itself (as a terminal's Ctrl+C reaches the whole foreground group), then say whether it lived through it.
+  ssh: [
+    'echo "ssh $*" >>"$LOG"',
+    'if [[ -n ${INT_ON-} && "$*" == *"$INT_ON"* ]]; then kill -INT "$PPID"; kill -INT $$; echo "ssh survived Ctrl+C" >>"$LOG"; fi',
+    '[[ -n ${FAIL_ON-} && "$*" == *"$FAIL_ON"* ]] && exit 1',
+    'if [[ "$*" == *" off" ]]; then echo "moz-deploy: load-test IP exemption removed from web-1, web-2"; else echo "moz-deploy: load-test IP exemption active on web-1, web-2 until x"; fi',
+  ].join("\n"),
+  // `$TSTP_ON`: the gate presses Ctrl+Z on the wrapper, and says whether it ignores Ctrl+Z itself (inherited).
+  pnpm: [
+    'echo "pnpm $*" >>"$LOG"',
+    "if [[ -n ${TSTP_ON-} ]]; then",
+    '  kill -TSTP "$PPID"',
+    '  if [[ -r /proc/$$/status ]]; then m=$(sed -n "s/^SigIgn:[[:space:]]*//p" /proc/$$/status); (( (16#$m >> 19) & 1 )) && echo "pnpm ignores TSTP" >>"$LOG"; fi',
+    "fi",
+    "exit 0",
+  ].join("\n"),
+  sleep: "exit 0",
+  // Answers as Caddy + the app would: the basic auth and the session cookie come only from `-H @<file>`. The
+  // password the stub accepts is $RIGHT (env); every call is logged with its path and the header file's mode.
+  curl: [
+    'url=""; hdr=""; mode=""',
+    'for a in "$@"; do',
+    "  url=$a",
+    '  if [[ $a == @* ]]; then f=$(printf %s "$a" | cut -c2-); hdr="$hdr$(cat "$f")"$\'\\n\'; mode=$(stat -c %a "$f"); fi',
+    "done",
+    '[[ "$*" == *"$RIGHT"* || "$*" == *Cookie* || "$*" == *session_token* ]] && echo "SECRET ON ARGV" >>"$LOG"',
+    "p=$(sed -E 's#^https?://[^/]+##; s#[?].*##' <<<\"$url\")",
+    'echo "curl $p mode=$mode" >>"$LOG"',
+    "[[ $p == /cdn-cgi/trace ]] && { printf 'ip=81.2.69.160\\n'; exit 0; }",
+    'want="Authorization: Basic $(printf \'moz:%s\' "$RIGHT" | base64)"',
+    'grep -qxF "$want" <<<"$hdr" || { printf \'HTTP/2 401\\r\\n\\r\\n\'; exit 0; }',
+    // The removal check's shop lookup: the app's own 429 (the limit is back).
+    "[[ $p == /s/ZZ0000 ]] && { printf 'HTTP/2 429\\r\\nx-request-id: a\\r\\nretry-after: 30\\r\\n\\r\\n'; exit 0; }",
+    'case "$(sed -n \'s/^Cookie: __Host-moz.session_token=//p\' <<<"$hdr")" in',
+    "  good | '') printf 'HTTP/2 200\\r\\n\\r\\n' ;;",
+    "  signedout) printf 'HTTP/2 307\\r\\nlocation: /staff/sign-in?returnTo=%%2Fadmin%%2Fsystem\\r\\n\\r\\n' ;;",
+    "  nototp) printf 'HTTP/2 307\\r\\nlocation: https://staging.mozrewards.com/staff/security\\r\\n\\r\\n' ;;",
+    "  *) printf 'HTTP/2 403\\r\\n\\r\\n' ;;",
+    "esac",
+  ].join("\n"),
+};
+/**
+ * The whole wrapper, run with ssh-add/ssh/curl/pnpm stubbed on PATH; `input` answers its hidden prompts. `hold`
+ * (step K4): another process holds the run lock (as a running or suspended wrapper does) and earlier runs' files
+ * are in the cache; `files` lists the cache afterwards. `leftovers` leaves out the lock file (it stays, by design).
+ */
+const wrapper = (
+  input: string,
+  args: string[] = [],
+  opts: { env?: Record<string, string>; hold?: boolean } = {},
+) => {
+  const home = mkdtempSync(path.join(tmpdir(), "moz-k3-"));
+  try {
+    const bin = path.join(home, "bin");
+    mkdirSync(bin);
+    for (const [name, body] of Object.entries(STUBS)) {
+      writeFileSync(path.join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
+      chmodSync(path.join(bin, name), 0o755);
+    }
+    const log = path.join(home, "log");
+    writeFileSync(log, "");
+    const hold = [
+      'c=$HOME/.cache/moz-staging; mkdir -p "$c"',
+      'touch "$c"/moz-admin-cookie.old "$c"/moz-auth-header.old "$c"/moz-load-tokens.old',
+      'exec 9>"$c/run.lock"; flock 9; echo $$ >&9; echo "holder $$"',
+      `bash ${RUN} "$@" 9>&-`,
+    ].join("\n");
+    const out = spawnSync("bash", opts.hold ? ["-c", hold, "_", ...args] : [RUN, ...args], {
+      encoding: "utf8",
+      input,
+      timeout: 20_000,
+      killSignal: "SIGKILL",
+      env: {
+        ...process.env,
+        HOME: home,
+        LOG: log,
+        PATH: `${bin}:${process.env.PATH ?? ""}`,
+        VPS_SSH_USER: "badeshah",
+        STAGING_URL: "https://staging.mozrewards.com",
+        RIGHT,
+        ...opts.env,
+      },
+    });
+    const cache = path.join(home, ".cache", "moz-staging");
+    const files = existsSync(cache) ? readdirSync(cache).sort() : [];
+    return {
+      ...out,
+      all: `${out.stdout}${out.stderr}`,
+      calls: readFileSync(log, "utf8").trim().split("\n").filter(Boolean),
+      files,
+      leftovers: files.filter((f) => f !== "run.lock"),
+    };
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+};
+
 describe("[P2-16] the wrapper checks the credentials before it changes staging (step K3)", () => {
   // H-88 run 4 (7 Dec): something other than Enter was typed at the user prompt and shown on screen; every request
   // then got Caddy's 401, yet the run seeded, loaded, scanned and rehearsed for ~30 min. Now the user is the
   // default only (never echoed), and one request each proves the basic auth and the admin cookie first.
-  const RIGHT = "R1ght-pass!"; // the staging password the stub accepts (shape only, never a real one)
-  const TYPED = "Hunter2-typed"; // something typed at the user prompt: never shown, never used
-  const STUBS: Record<string, string> = {
-    "ssh-add": "exit 0",
-    ssh: 'echo "ssh $*" >>"$LOG"; echo "moz-deploy: load-test IP exemption active on web-1, web-2 until x"',
-    pnpm: 'echo "pnpm $*" >>"$LOG"; exit 0',
-    sleep: "exit 0",
-    // Answers as Caddy + the app would: the basic auth and the session cookie come only from `-H @<file>`. The
-    // password the stub accepts is $RIGHT (env); every call is logged with its path and the header file's mode.
-    curl: [
-      'url=""; hdr=""; mode=""',
-      'for a in "$@"; do',
-      "  url=$a",
-      '  if [[ $a == @* ]]; then f=$(printf %s "$a" | cut -c2-); hdr="$hdr$(cat "$f")"$\'\\n\'; mode=$(stat -c %a "$f"); fi',
-      "done",
-      '[[ "$*" == *"$RIGHT"* || "$*" == *Cookie* || "$*" == *session_token* ]] && echo "SECRET ON ARGV" >>"$LOG"',
-      "p=$(sed -E 's#^https?://[^/]+##; s#[?].*##' <<<\"$url\")",
-      'echo "curl $p mode=$mode" >>"$LOG"',
-      "[[ $p == /cdn-cgi/trace ]] && { printf 'ip=81.2.69.160\\n'; exit 0; }",
-      'want="Authorization: Basic $(printf \'moz:%s\' "$RIGHT" | base64)"',
-      'grep -qxF "$want" <<<"$hdr" || { printf \'HTTP/2 401\\r\\n\\r\\n\'; exit 0; }',
-      'case "$(sed -n \'s/^Cookie: __Host-moz.session_token=//p\' <<<"$hdr")" in',
-      "  good | '') printf 'HTTP/2 200\\r\\n\\r\\n' ;;",
-      "  signedout) printf 'HTTP/2 307\\r\\nlocation: /staff/sign-in?returnTo=%%2Fadmin%%2Fsystem\\r\\n\\r\\n' ;;",
-      "  nototp) printf 'HTTP/2 307\\r\\nlocation: https://staging.mozrewards.com/staff/security\\r\\n\\r\\n' ;;",
-      "  *) printf 'HTTP/2 403\\r\\n\\r\\n' ;;",
-      "esac",
-    ].join("\n"),
-  };
-  /** The whole wrapper, run with ssh-add/ssh/curl/pnpm stubbed on PATH; `input` answers its hidden prompts. */
-  const wrapper = (input: string, args: string[] = []) => {
-    const home = mkdtempSync(path.join(tmpdir(), "moz-k3-"));
-    try {
-      const bin = path.join(home, "bin");
-      mkdirSync(bin);
-      for (const [name, body] of Object.entries(STUBS)) {
-        writeFileSync(path.join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
-        chmodSync(path.join(bin, name), 0o755);
-      }
-      const log = path.join(home, "log");
-      writeFileSync(log, "");
-      const out = spawnSync("bash", [RUN, ...args], {
-        encoding: "utf8",
-        input,
-        env: {
-          ...process.env,
-          HOME: home,
-          LOG: log,
-          PATH: `${bin}:${process.env.PATH ?? ""}`,
-          VPS_SSH_USER: "badeshah",
-          STAGING_URL: "https://staging.mozrewards.com",
-          RIGHT,
-        },
-      });
-      const cache = path.join(home, ".cache", "moz-staging");
-      return {
-        ...out,
-        all: `${out.stdout}${out.stderr}`,
-        calls: readFileSync(log, "utf8").trim().split("\n").filter(Boolean),
-        leftovers: existsSync(cache) ? readdirSync(cache) : [],
-      };
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  };
-
   it("[P2-16] user: only Enter or the default is taken; anything else is never shown and asked again", () => {
     const enter = wrapper(`\n${RIGHT}\n\n`);
     expect(enter.stderr).toMatch(/\[prompt\] basic-auth user: moz \(default\)/);
@@ -596,5 +632,186 @@ describe("[P2-16] the wrapper checks the credentials before it changes staging (
     expect(out.calls).not.toContain("SECRET ON ARGV");
     expect(out.all).not.toContain(RIGHT);
     expect(out.leftovers).toEqual([]);
+  });
+});
+
+describe("[P2-16] the wrapper runs once at a time, can't be paused, and finishes its cleanup (step K4)", () => {
+  // Code review 7 Dec (APPROVE WITH FIXES): a run stopped with Ctrl+Z kept its EXIT trap, so a later `fg`/exit could
+  // clean up (remove the seed, turn the exemption off) under a newer run (KI-341); a second Ctrl+C cut the cleanup.
+  const HOST = spawnSync("bash", ["-c", `source ${LIB} && printf %s "$LOAD_HOST"`], {
+    encoding: "utf8",
+  }).stdout;
+  // The cleanup's remove (the 6 h backstop's systemd-run carries the same CLI call, without `sudo` in front).
+  const REMOVE =
+    "sudo docker exec -e LOAD_SEED_ALLOWED=1 moz-staging-worker-1 node cli/load-seed.mjs remove";
+
+  it("[P2-16] a second wrapper refuses while another holds the run lock, and touches nothing", () => {
+    const out = wrapper(`\n${RIGHT}\ngood\n`, ["--load-test-ip", "--load-seed"], { hold: true });
+    const holder = /holder (\d+)/.exec(out.stdout)?.[1] ?? "none";
+    expect(out.status).toBe(2);
+    expect(out.stderr).toMatch(
+      /another gate-staging-run is running or suspended: [\d ]+ — end it first/,
+    );
+    expect(out.stderr).toContain(holder);
+    expect(out.stderr).toMatch(/kill -KILL <pid>`, which runs no cleanup/);
+    expect(out.stderr).toMatch(/--cleanup-only/);
+    // No preflight, no ssh, no gate, and the earlier run's files are still there (the holder owns them).
+    expect(out.calls).toEqual([]);
+    expect(out.files).toEqual([
+      "moz-admin-cookie.old",
+      "moz-auth-header.old",
+      "moz-load-tokens.old",
+      "run.lock",
+    ]);
+  });
+
+  it("[P2-16] Ctrl+Z is ignored by the wrapper and every child; the usage says Ctrl+C stops cleanly", () => {
+    const out = wrapper(`\n${RIGHT}\n\n`, [], { env: { TSTP_ON: "1" } });
+    expect(out.signal).toBeNull(); // never stopped (a stopped run would be killed at the timeout)
+    expect(out.status).toBe(0);
+    if (existsSync("/proc/self/status")) expect(out.calls).toContain("pnpm ignores TSTP");
+    expect(code(run)).toMatch(/^trap '' TSTP$/m);
+    const help = wrapper("", ["--help"]);
+    expect(help.status).toBe(0);
+    expect(help.stderr).toMatch(/Ctrl\+C stops the run and cleans up/);
+    expect(help.stderr).toMatch(/Ctrl\+Z is ignored/);
+  });
+
+  it("[P2-16] Ctrl+C during the cleanup is ignored: every step still runs and the run ends green", () => {
+    const out = wrapper(`\n${RIGHT}\n\n\n`, ["--load-test-ip", "--load-seed"], {
+      env: { INT_ON: REMOVE },
+    });
+    expect(out.stderr).toMatch(/cleaning up \(about 2 min\), Ctrl\+C ignored/);
+    expect(out.calls).toContain(
+      "pnpm -s gate:phase --part staging --out .artifacts/P2-16/gate-staging",
+    );
+    expect(out.calls).toContain("ssh survived Ctrl+C");
+    const after = out.calls.slice(out.calls.indexOf("ssh survived Ctrl+C"));
+    expect(after.some((c) => c.includes("systemctl stop moz-load-seed-backstop"))).toBe(true);
+    expect(after.some((c) => c.endsWith("load-test-ip staging off"))).toBe(true);
+    expect(after).toContain("curl /s/ZZ0000 mode=600");
+    expect(out.status).toBe(0);
+  });
+
+  it("[P2-16] a failed cleanup step names its exact command and points at --cleanup-only", () => {
+    const out = wrapper(`\n${RIGHT}\n\n\n`, ["--load-test-ip", "--load-seed"], {
+      env: { FAIL_ON: REMOVE },
+    });
+    expect(out.status).toBe(1);
+    expect(out.stderr).toContain(
+      `cleanup FAILED: ssh badeshah@${HOST} sudo docker exec -e LOAD_SEED_ALLOWED=1 moz-staging-worker-1 node cli/load-seed.mjs remove`,
+    );
+    expect(out.stderr).toMatch(/run it again: bash scripts\/gate-staging-run\.sh --cleanup-only/);
+    // The seed is still there, so its 6 h backstop stays; the exemption still goes.
+    const after = out.calls.slice(out.calls.findIndex((c) => c.endsWith(REMOVE)));
+    expect(after.some((c) => c.includes("systemctl stop"))).toBe(false);
+    expect(after.some((c) => c.endsWith("load-test-ip staging off"))).toBe(true);
+
+    const off = wrapper(`\n${RIGHT}\n\n\n`, ["--load-test-ip"], { env: { FAIL_ON: " off" } });
+    expect(off.status).toBe(1);
+    expect(off.stderr).toContain(
+      `cleanup FAILED: ssh badeshah@${HOST} sudo moz-deploy load-test-ip staging off`,
+    );
+    expect(off.stderr).toMatch(/bash scripts\/gate-staging-run\.sh --cleanup-only/);
+    for (const l of ["staging-load-seed.sh", "staging-load-test-ip.sh"])
+      expect(readFileSync(`scripts/lib/${l}`, "utf8"), l).toMatch(
+        /run it again: bash scripts\/gate-staging-run\.sh --cleanup-only/,
+      );
+  });
+
+  it("[P2-16] --cleanup-only: the preflight, then only the cleanup (seed, backstop, exemption, limit check)", () => {
+    const out = wrapper(`\n${RIGHT}\n`, ["--cleanup-only"], { hold: false });
+    expect(out.status).toBe(0);
+    const remote = out.calls
+      .filter((c) => c.startsWith("ssh "))
+      .map((c) => c.replace(/^.* -- /, ""));
+    expect(remote).toEqual([
+      "sudo docker exec moz-staging-web-1-1 rm -f /tmp/moz-load-tokens.json",
+      "sudo docker exec -e LOAD_SEED_ALLOWED=1 moz-staging-worker-1 node cli/load-seed.mjs remove",
+      "sudo systemctl stop moz-load-seed-backstop.timer moz-load-seed-backstop.service",
+      "sudo systemctl reset-failed moz-load-seed-backstop.timer moz-load-seed-backstop.service",
+      "sudo moz-deploy load-test-ip staging off",
+    ]);
+    // No admin cookie prompt or read, no seed, no exemption on, no gate or load.
+    expect(out.calls.filter((c) => c.startsWith("curl "))).toEqual([
+      "curl /manifest.webmanifest mode=600",
+      "curl /s/ZZ0000 mode=600",
+    ]);
+    expect(out.calls.some((c) => c.startsWith("pnpm "))).toBe(false);
+    expect(out.stdout).toMatch(/429 again after 1 lookups/);
+    expect(out.leftovers).toEqual([]);
+
+    const bad = wrapper(`\nwrong\nwrong\nwrong\n`, ["--cleanup-only"]);
+    expect(bad.status).toBe(2);
+    expect(bad.calls.some((c) => c.startsWith("ssh "))).toBe(false);
+  });
+
+  it("[P2-16] flags are checked before any prompt: unknown wrapper flags and extra args are refused", () => {
+    for (const args of [
+      ["--load-seeds"],
+      ["--loadseed"],
+      ["--launch=5000"],
+      ["--cleanup"],
+      ["--launch", "--out", "x"],
+      ["--load-test-ip", "--launch", "extra"],
+      ["--cleanup-only", "--load-seed"],
+      ["--cleanup-only", "--out", "x"],
+      ["--out", "x", "--load-seed"],
+    ]) {
+      const out = wrapper(`\n${RIGHT}\ngood\n`, args);
+      expect(out.status, args.join(" ")).toBe(2);
+      expect(out.stderr, args.join(" ")).toMatch(/Usage: VPS_SSH_USER=/);
+      expect(out.calls, args.join(" ")).toEqual([]);
+    }
+    // Gate args still pass through after the wrapper's own flags.
+    const ok = wrapper(`\n${RIGHT}\n\n`, ["--skip", "zap"]);
+    expect(ok.calls).toContain(
+      "pnpm -s gate:phase --part staging --out .artifacts/P2-16/gate-staging --skip zap",
+    );
+  });
+
+  it("[P2-16] prompts keep what was typed exactly (IFS= read), and an unknown staging user stops at once", () => {
+    const pw = spawnSync(
+      "bash",
+      [
+        "-c",
+        `source ${PROMPTS}; staging_probe() { echo "200 "; }
+         staging_ask_password 2>/dev/null; printf '[%s]' "$STAGING_BASIC_AUTH_PASSWORD"`,
+      ],
+      { encoding: "utf8", input: " pass word \n" },
+    );
+    expect(pw.stdout).toBe("[ pass word ]");
+    const nouser = spawnSync(
+      "bash",
+      ["-c", `source ${PROMPTS}; staging_ask_user ""; echo "rc=$?"`],
+      {
+        encoding: "utf8",
+        input: "\n",
+      },
+    );
+    expect(nouser.stdout).toMatch(/rc=1/);
+    expect(nouser.stderr).toMatch(/BASIC_AUTH_USER.*infra\/deploy\/staging\.env/);
+    // The probe never sends a request with an empty user or password.
+    const probe = spawnSync(
+      "bash",
+      [
+        "-c",
+        `source ${PROMPTS}; curl() { echo CURL; }; STAGING_URL=https://s.example
+         STAGING_BASIC_AUTH_USER=""; STAGING_BASIC_AUTH_PASSWORD=x; staging_probe /x; echo "rc=$?"`,
+      ],
+      { encoding: "utf8", env: { ...process.env, HOME: tmpdir() } },
+    );
+    expect(probe.stdout).not.toMatch(/CURL/);
+    expect(probe.stdout).toMatch(/rc=1/);
+    expect(code(run)).toMatch(/\[\[ -n \$default_user \]\] \|\| \{/);
+  });
+
+  it("[P2-16] admin cookie of a non-owner: 403 is said plainly and asked again", () => {
+    const out = wrapper(`\n${RIGHT}\nnotowner\ngood\n`);
+    expect(out.stderr).toMatch(/that account isn't an admin owner \(403\)/);
+    expect(out.stderr).toMatch(/admin cookie accepted/);
+    expect(out.calls.filter((c) => c === "curl /admin/system mode=600")).toHaveLength(2);
+    expect(out.status).toBe(0);
+    expect(out.all).not.toMatch(/notowner/);
   });
 });
