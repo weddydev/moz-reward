@@ -3,10 +3,10 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: weekly-unsubscribe by talha.syed since 2026-12-07 15:56
+Landing: free
 Main: green
 Staging: open
-Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5
+Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe
 
 ## Lanes
 | Lane | Developer | Match | IDs |
@@ -33,5 +33,3 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 |---|---|---|---|
 | playwright.config.ts | B | P2-16 | 2026-12-05 19:06 |
 | package.json | B | P2-16 | 2026-12-06 13:28 |
-| src/proxy.ts | A | weekly-unsubscribe | 2026-12-07 11:35 |
-| eslint.config.mjs | A | weekly-unsubscribe | 2026-12-07 11:36 |
