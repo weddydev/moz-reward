@@ -14,6 +14,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ### Decisions to review
 - <decision> — instead of <alternative> — undo: <how> (DECISIONS <date> "<title>")
 ### Questions
+- Main marked green at 02:20 without a finished CI run on 2ba650ee: GitHub's outage left its re-run stuck (can't be cancelled or re-run); its code is the CI-proven 17edba97 plus progress files, and the CI fix's main run re-proves it — default taken: green
 - <question> — went with: <default taken>
 ### Awaiting sign-off
 - <phase close, or "none">
@@ -39,10 +40,11 @@ P3-14 started on `wip/P3-14` (pushed `015aae9b`, not landed: staging frozen by l
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-07 · started 09:03 IST (03:33 UTC) · running (soft stop 8 Dec 07:15 IST; restart timer 02:10 IST)
+Run: 2026-12-07 · started 09:03 IST (03:33 UTC) · running (soft stop 8 Dec 07:15 IST; restarted 02:10 IST; next timer 07:11 IST)
 ### Summary
 P2-16: code on main (no tick). Step M run 1 (H-88) exit 1: ZAP pass; k6 smoke, rollback rehearsal failed, reconciliation not verified — all root-caused and fixed in step K (`wip/P2-16-K`, security APPROVE). Next: land K and the two flake fixes, H-89 (harden.sh on the VPS), build N's LOAD_TEST_IP, then the H-88 re-run.
 ### Done
+- 02:10 restart: CI Playwright-install retry wrapper landed (KI-204; CI 47904528955 green) after a GitHub Actions outage (01:00–02:00 IST)
 - Evening 7 Dec: step N (load-test IP exemption) + H-89/H-90 with you; H-88 runs 2–4 (not valid yet; fixes K2, K3, K4 landed, wrapper now checks credentials first and runs once at a time); code review APPROVE WITH FIXES
 - 13:41 restart: H-80 done (branches deleted), two confirmed WebKit flakes fixed (spec-repeat 20/20 each), step M run 1 with you, step K gate fixes (`4d813476`)
 ### Parked (needs you)

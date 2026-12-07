@@ -2134,3 +2134,8 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - H-88 run 2 (~19:20) stopped at the backstop (`RemainAfterElapsed` not a systemd 255 transient-timer property, KI-338) → K2; run 3 stopped by Ctrl+C before anything changed; run 4 (22:44–23:10) exit 1 but invalid: wrong basic-auth user → all 401. Proven by run 4: both rollback legs deployed with the load seed present (395 s / 394 s; KI-336 fix works), seed/exemption on/off/cleanup work.
 - K2 (`885acb58`): backstop argv, paced removal check, hidden prompts refusing cookie-like input. K3 (`43c588ca`): default user only, never echoed; basic-auth + admin-cookie preflight before any change (anon `/manifest.webmanifest` and `/admin/system` = 401 checked). K4 (`17edba97`): flock single-run lock, Ctrl+Z ignored, uninterruptible cleanup, `--cleanup-only`, strict flags; wrapper tests 33/33.
 - Code review (flakes, K, N, K2, K3): APPROVE WITH FIXES; HIGH = two suspended wrappers (198377, 285194) on the laptop → human `kill -KILL` (Claude's was refused); MEDIUMs fixed in K4.
+
+## 2026-12-08 (02:35 IST) — lane B — CI: Playwright install survives a slow apt mirror (KI-204)
+- `37ca0f9d`: `scripts/ci/playwright-install.sh` (browsers 2×120 s; `install-deps` 3×200 s, apt retries/timeouts, mirror switch azure→archive.ubuntu.com before a retry); 7 workflow steps, step limit 15 min; unit tests 8 + gate-task regex; actionlint clean (4 old ubuntu-slim warnings). CI 47904528955 green (12 jobs).
+- GitHub Actions major outage ~01:00–02:00 IST: main re-run 47894212633 stuck queued (cancel/re-run refused); main marked green (code proven by CI 47887983064), merged `d309d441`.
+- Left off: rebase `wip/P2-16-F` onto main, CI, land, add H-91; H-88 run 5 (human).
