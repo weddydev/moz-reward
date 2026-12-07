@@ -2070,3 +2070,9 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Slot taken `dd53155e`; main had moved only by docs/progress since `6b32c85b` (no rebase); merged as `c77dd193` (CI 47749678722 green on `6b32c85b`).
 - `pnpm parallel done` releases slot + ci.yml/CLAUDE.md locks. Main CI on the merge: check before the next push.
 - Next: one-click unsubscribe (`docs/plans/weekly-unsubscribe.md`) on `wip/weekly-unsubscribe`, then the P3-D close.
+
+## 2026-12-07 (12:25 IST) — lane A — weekly email one-click unsubscribe built (not landed)
+- Main CI 47760049172 green on `390f0abb` (ci-webkit-5 merge confirmed). Locks `src/proxy.ts`, `eslint.config.mjs` taken.
+- `wip/weekly-unsubscribe`: `fa1d8e4d` (token, header allowlist, route, page, service, proxy, docs; pre-push `pnpm check` PASS) pushed, CI 47764435877 running; `5b6c2c0f` (review LOW 1 + 5) local.
+- `gate:task P3-12` PASS on `5b6c2c0f`: unit 3970, int 5876, e2e 9/0 (Linux Chromium); screens 320/390/1440 inspected.
+- security-reviewer final diff: APPROVE (no BLOCK/HIGH/MEDIUM); LOW 1, 5 fixed; LOW 2–4 → FOLLOWUPS.
