@@ -806,6 +806,13 @@
       "when": 1796632025228,
       "tag": "0114_p3_d_close_weekly_email_claim",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1796650929594,
+      "tag": "0115_p3_notifications_unread_idx",
+      "breakpoints": true
     }
   ]
 }

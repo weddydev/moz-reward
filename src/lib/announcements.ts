@@ -54,6 +54,7 @@ export const ANNOUNCEMENT_MESSAGES = {
   offerGone: "That offer isn't live any more. Pick a live offer or send without one.",
   notFound: "We couldn't find that announcement.",
   alreadySent: "This announcement has already been sent.",
+  alreadyCancelled: "This one was already cancelled.",
   notScheduled: "Only a scheduled announcement can be cancelled.",
 } as const;
 
@@ -105,10 +106,14 @@ export function offerNoticeLine(notify: boolean, notice: OfferNoticeView): strin
   }
 }
 
-/** `9 Dec, 14:05` (UK time): when a slot frees. */
-export function formatDayTime(at: Date): string {
-  const [day = "", month = ""] = formatDate(at).split(" ");
-  return `${day} ${month}, ${formatTime(at)}`;
+/**
+ * `9 Dec, 14:05` (UK time): when a slot frees. Given `now`, a time in another UK year names it (`9 Dec 2025, 14:05`),
+ * so history isn't ambiguous across years (P3-C close D7).
+ */
+export function formatDayTime(at: Date, now?: Date): string {
+  const [day = "", month = "", year = ""] = formatDate(at).split(" ");
+  const otherYear = now !== undefined && formatDate(now).split(" ")[2] !== year;
+  return `${day} ${month}${otherYear ? ` ${year}` : ""}, ${formatTime(at)}`;
 }
 
 const inWindow = (x: number, end: number): boolean => x > end - SHOP_NOTICE_WINDOW_MS && x <= end;

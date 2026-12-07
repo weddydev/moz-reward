@@ -152,8 +152,7 @@ describe("[P3-07] subscribe, re-bind and unsubscribe (MUSTs 6–8)", () => {
     const [before] = await rowsOf(a.userId);
 
     // B in the same browser (same keys): the endpoint now belongs to B, as a new row.
-    const moved = await subscribeToPush(b.scope, b.sessionId, s);
-    expect(moved.moved).toBe(true);
+    await subscribeToPush(b.scope, b.sessionId, s);
     expect(await rowsOf(a.userId)).toEqual([]);
     const [mine] = await rowsOf(b.userId);
     expect(mine).toMatchObject({ endpoint: s.endpoint, sessionId: b.sessionId });

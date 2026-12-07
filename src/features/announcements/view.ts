@@ -45,11 +45,11 @@ export function historyLine(
     case "sending":
       return `Sending now · ${members(row.recipientCount)} so far`;
     case "sent":
-      return `Sent ${formatDayTime(row.sentAt ?? row.sendAt)} · ${members(row.recipientCount)}`;
+      return `Sent ${formatDayTime(row.sentAt ?? row.sendAt, now)} · ${members(row.recipientCount)}`;
     case "cancelled":
-      return `Cancelled ${formatDayTime(row.cancelledAt ?? row.sendAt)}`;
+      return `Cancelled ${formatDayTime(row.cancelledAt ?? row.sendAt, now)}`;
     case "not_sent":
-      return `Not sent ${formatDayTime(row.sendAt)}: your plan didn't allow announcements then`;
+      return `Not sent ${formatDayTime(row.sendAt, now)}: your plan didn't allow announcements then`;
   }
 }
 

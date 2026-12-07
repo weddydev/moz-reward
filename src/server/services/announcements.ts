@@ -183,6 +183,7 @@ export async function cancelAnnouncement(
   // Its send time has come (the sweep may not have picked it up yet): it is going out (P3-C close L13).
   if (row.status === "sent" || row.status === "sending" || row.sendAt <= now)
     throw new AppError("CONFLICT", M.alreadySent);
+  if (row.status === "cancelled") throw new AppError("CONFLICT", M.alreadyCancelled);
   if (row.status !== "scheduled") throw new AppError("CONFLICT", M.notScheduled);
   if (!(await cancelAnnouncementRow(scope, tx, row.id)))
     throw new AppError("CONFLICT", M.notScheduled);

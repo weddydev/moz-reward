@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ANNOUNCEMENT_LIMITS as L } from "@/lib/announcements";
+import { plainReplyText } from "@/lib/notification-inbox";
 import { codePoints } from "@/lib/offers/rules";
 
 /**
@@ -9,12 +10,23 @@ import { codePoints } from "@/lib/offers/rules";
  */
 const uuid = z.uuid().transform((id) => id.toLowerCase());
 
-const text = (max: number, label: string) =>
-  z
+/**
+ * A shop's text as the inbox will show it (P3-C close security L3): a raw length bound first (no code-point count of a
+ * huge string), then control and bidi characters out (a member's inbox can't be reordered around it), then trimmed.
+ */
+const text = (max: number, label: string) => {
+  const tooLong = `Use ${String(max)} characters or fewer.`;
+  return z
     .string()
-    .trim()
-    .min(1, `Add ${label}.`)
-    .refine((s) => codePoints(s) <= max, `Use ${String(max)} characters or fewer.`);
+    .max(max * 2, tooLong)
+    .transform(plainReplyText)
+    .pipe(
+      z
+        .string()
+        .min(1, `Add ${label}.`)
+        .refine((s) => codePoints(s) <= max, tooLong),
+    );
+};
 
 const when = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("now") }).strict(),

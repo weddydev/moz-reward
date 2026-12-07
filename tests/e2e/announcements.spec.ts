@@ -44,7 +44,8 @@ test("[P3-08] compose, schedule, cancel and send now; staff read-only; a restric
   signInAs,
   shoot,
 }) => {
-  test.setTimeout(150_000);
+  // KI-10: six full-page shot sets on a frame-starved WebKit/phone project.
+  test.setTimeout(180_000);
   const tag = unique();
   const { shopId } = await post<{ shopId: string }>(page, "shop", {
     status: "active",
@@ -152,6 +153,49 @@ test("[P3-08] compose, schedule, cancel and send now; staff read-only; a restric
   await expect(rows.first()).toHaveAttribute("data-status", "cancelled");
   await expect(page.getByTestId("announcement-quota")).toContainText("1 of 2 left; next frees");
   await atSizes(page, (w) => shoot(`history-${String(w)}`));
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // P3-C close QA Q6: scheduling a second notice uses the last slot: Send now is off, and says why.
+  await form.getByRole("radio", { name: "Schedule" }).click();
+  await form.getByTestId("announcement-title").fill(`Quiz night ${tag}`);
+  await form.getByTestId("announcement-body").fill("Teams of four, from 8pm.");
+  await form.getByTestId("announcement-day").fill(tomorrow);
+  await form.getByTestId("announcement-time").fill("19:00");
+  await form.getByTestId("announcement-submit").click();
+  await expect(toasts.getByText(/^Scheduled for .*, 19:00\.$/)).toBeVisible({ timeout: SERVER_MS });
+  await expect(page.getByTestId("announcement-quota")).toContainText("0 of 2 left", {
+    timeout: SERVER_MS,
+  });
+  await expect(form.getByRole("radio", { name: "Send now" })).toBeDisabled();
+  await expect(form.getByTestId("announcement-none-left")).toBeVisible();
+  await expect(form.getByTestId("announcement-submit")).toHaveText("Schedule");
+  await atSizes(page, (w) => shoot(`none-left-${String(w)}`));
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // P3-C close QA Q5: a stale Cancel (cancelled in a second tab) names what happened and shows the real state.
+  const quiz = rows.filter({ hasText: `Quiz night ${tag}` });
+  const other = await page.context().newPage();
+  await other.goto("/dashboard/announcements");
+  await hydrated(other);
+  await other
+    .getByTestId("announcement")
+    .filter({ hasText: `Quiz night ${tag}` })
+    .getByTestId("announcement-cancel")
+    .click();
+  await expect(
+    other
+      .getByRole("region", { name: "Notifications" })
+      .getByText("Cancelled. Its slot is free again."),
+  ).toBeVisible({ timeout: SERVER_MS });
+  await other.close();
+  await quiz.getByTestId("announcement-cancel").click();
+  await expect(toasts.getByText("This one was already cancelled.")).toBeVisible({
+    timeout: SERVER_MS,
+  });
+  await expect(quiz).toHaveAttribute("data-status", "cancelled", { timeout: SERVER_MS });
+  await expect(page.getByTestId("announcement-quota")).toContainText("1 of 2 left");
+  await expect(form.getByRole("radio", { name: "Send now" })).toBeEnabled();
+  await expect(form.getByTestId("announcement-none-left")).toHaveCount(0);
 
   // A new offer can tell members on publish (P3-04 notify, through the same cap).
   await page.goto("/dashboard/offers/new");
@@ -167,5 +211,5 @@ test("[P3-08] compose, schedule, cancel and send now; staff read-only; a restric
   await hydrated(page);
   await expect(page.getByTestId("announcements-locked")).toBeVisible();
   await expect(form.getByTestId("announcement-title")).toBeDisabled();
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(3);
 });

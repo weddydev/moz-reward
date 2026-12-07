@@ -31,6 +31,10 @@ export const notifications = pgTable(
   (t) => [
     primaryKey({ columns: [t.id, t.createdAt] }),
     index("notifications_user_created_idx").on(t.userId, t.createdAt.desc()),
+    // P3-C close L7: the unread counts on every page render (bell, nav, chips) read only the unread rows.
+    index("notifications_user_unread_idx")
+      .on(t.userId, t.type)
+      .where(sql`${t.readAt} IS NULL`),
     check("notifications_type_format", sql`${t.type} ~ '^[a-z][a-z_]{2,39}$'`),
     check("notifications_category", sql`${t.category} IN ('transactional', 'marketing')`),
     check(

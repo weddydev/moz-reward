@@ -196,14 +196,16 @@ async function consented(
       }
       const announcementId = announcementIdOf(r);
       if (announcementId !== null) {
+        // P3-C close security L4: the content must be this row's shop's own (a row naming another shop's → no push).
         const a = announcements.get(announcementId);
-        if (a) add(`announcement:${announcementId}`, a.adultsOnly, r);
+        if (a?.shopId === first.shopId) add(`announcement:${announcementId}`, a.adultsOnly, r);
         continue;
       }
       const offerId = offerIdOf(r);
       const offer = offerId ? offers.get(offerId) : undefined;
       const end = contentEnd(r, offer);
-      if (!offerId || !offer?.live || (end !== null && end <= now)) continue;
+      if (!offerId || !offer?.live || offer.shopId !== first.shopId) continue;
+      if (end !== null && end <= now) continue;
       add(`offer:${offerId}`, offer.adultsOnly, r);
     }
     for (const { adultsOnly, members } of byContent.values()) {

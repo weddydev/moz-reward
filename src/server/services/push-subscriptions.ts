@@ -35,7 +35,7 @@ function pgCode(err: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
-export type SubscribeResult = { subscriptionId: string; moved: boolean; dropped: number };
+export type SubscribeResult = { subscriptionId: string; dropped: number };
 
 export async function subscribeToPush(
   scope: CustomerScope,
@@ -51,13 +51,11 @@ export async function subscribeToPush(
       const args = { id, endpoint: input.endpoint, keys: input.keys, sessionId };
       const found = await moveOwnPushSubscription(scope, tx, args);
       let subscriptionId: string;
-      let moved = false;
       if (found === null) {
         await insertOwnPushSubscription(scope, tx, args);
         subscriptionId = id;
       } else if (found === id) {
         subscriptionId = id; // the same browser, re-subscribing under this account (MUST 6)
-        moved = true;
       } else {
         await rebindOwnPushSubscription(scope, tx, {
           id: found,
@@ -67,7 +65,7 @@ export async function subscribeToPush(
         subscriptionId = found;
       }
       const dropped = await pruneOwnPushSubscriptions(scope, tx, MAX_PUSH_SUBSCRIPTIONS);
-      return { subscriptionId, moved, dropped };
+      return { subscriptionId, dropped };
     });
   } catch (err) {
     // Another browser's keys for a stored endpoint, or another account saving the same endpoint at once.

@@ -40,6 +40,27 @@ describe("[P3-08] the Announcements page's words", () => {
     );
   });
 
+  it("names the year for a row from another UK year (P3-C close D7)", () => {
+    const lastYear = { ...base, sendAt: at("2025-12-09T14:05:00Z") };
+    expect(historyLine({ ...lastYear, status: "sent", recipientCount: 2 }, NOW)).toBe(
+      "Sent 9 Dec 2025, 14:05 · 2 members",
+    );
+    expect(historyLine({ ...lastYear, status: "cancelled" }, NOW)).toBe(
+      "Cancelled 9 Dec 2025, 14:05",
+    );
+    expect(historyLine({ ...lastYear, status: "not_sent" }, NOW)).toMatch(
+      /^Not sent 9 Dec 2025, 14:05:/,
+    );
+    // New Year's Eve 23:30 UK is still last year in the UK at 00:10 on 1 Jan.
+    const newYear = at("2027-01-01T00:10:00Z");
+    expect(
+      historyLine(
+        { ...base, status: "sent", sentAt: at("2026-12-31T23:30:00Z"), recipientCount: 1 },
+        newYear,
+      ),
+    ).toBe("Sent 31 Dec 2026, 23:30 · 1 member");
+  });
+
   it("badges a due scheduled row as sending", () => {
     expect(statusView({ ...base, status: "scheduled" }, NOW).label).toBe("Scheduled");
     expect(statusView({ ...base, status: "scheduled" }, base.sendAt).label).toBe("Sending");

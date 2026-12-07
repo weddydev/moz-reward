@@ -39,7 +39,9 @@ export function CancelAnnouncement({
             res.ok ? "Cancelled. Its slot is free again." : res.error.message,
             res.ok ? "success" : "error",
           );
-          if (res.ok)
+          // A refusal means the row changed elsewhere (a second tab, the send starting): show its real state and
+          // the real quota (P3-C close QA Q5). A network error changed nothing.
+          if (res.ok || res.error.code === "CONFLICT" || res.error.code === "NOT_FOUND")
             start(() => {
               router.refresh();
             });

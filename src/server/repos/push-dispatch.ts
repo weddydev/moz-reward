@@ -69,7 +69,12 @@ export async function shopNamesById(
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
-export type OfferContent = { live: boolean; endsAt: Date | null; adultsOnly: boolean };
+export type OfferContent = {
+  shopId: string;
+  live: boolean;
+  endsAt: Date | null;
+  adultsOnly: boolean;
+};
 
 /** What a marketing push is about: its offer, live (published, not ended, removed or past its end) or not. */
 export async function offerContentById(
@@ -82,8 +87,14 @@ export async function offerContentById(
   const rows = await withScope(
     scope,
     (q) =>
-      q.execute<{ id: string; live: boolean; ends_at: string | null; age_restricted: boolean }>(sql`
-        SELECT id, ends_at, age_restricted,
+      q.execute<{
+        id: string;
+        shop_id: string;
+        live: boolean;
+        ends_at: string | null;
+        age_restricted: boolean;
+      }>(sql`
+        SELECT id, shop_id, ends_at, age_restricted,
                (status = 'live' AND removed_at IS NULL AND ended_at IS NULL
                 AND (ends_at IS NULL OR ends_at > ${now.toISOString()}::timestamptz)) AS live
           FROM offers WHERE id = ANY(${sql.param([...new Set(offerIds)])}::uuid[])`),
@@ -93,6 +104,7 @@ export async function offerContentById(
     [...rows].map((r) => [
       r.id,
       {
+        shopId: r.shop_id,
         live: r.live,
         endsAt: r.ends_at === null ? null : new Date(r.ends_at),
         adultsOnly: r.age_restricted,
@@ -101,7 +113,7 @@ export async function offerContentById(
   );
 }
 
-export type AnnouncementContent = { adultsOnly: boolean; offerLive: boolean };
+export type AnnouncementContent = { shopId: string; adultsOnly: boolean; offerLive: boolean };
 
 /**
  * P3-08: what an announcement's push is about. Only an announcement that went out (sending or sent) is pushed; it is
@@ -119,18 +131,21 @@ export async function announcementContentById(
   const rows = await withScope(
     scope,
     (q) =>
-      q.execute<{ id: string; adults_only: boolean; offer_live: boolean }>(sql`
-        SELECT a.id, (a.adults_only OR coalesce(o.age_restricted, false)) AS adults_only,
+      q.execute<{ id: string; shop_id: string; adults_only: boolean; offer_live: boolean }>(sql`
+        SELECT a.id, a.shop_id, (a.adults_only OR coalesce(o.age_restricted, false)) AS adults_only,
                coalesce(o.status = 'live' AND o.removed_at IS NULL AND o.ended_at IS NULL
                         AND o.starts_at <= ${at}::timestamptz AND o.ends_at > ${at}::timestamptz, false)
                  AS offer_live
-          FROM announcements a LEFT JOIN offers o ON o.id = a.offer_id
+          FROM announcements a LEFT JOIN offers o ON o.id = a.offer_id AND o.shop_id = a.shop_id
          WHERE a.id = ANY(${sql.param([...new Set(announcementIds)])}::uuid[])
            AND a.status IN ('sending', 'sent')`),
     tx,
   );
   return new Map(
-    [...rows].map((r) => [r.id, { adultsOnly: r.adults_only, offerLive: r.offer_live }]),
+    [...rows].map((r) => [
+      r.id,
+      { shopId: r.shop_id, adultsOnly: r.adults_only, offerLive: r.offer_live },
+    ]),
   );
 }
 
