@@ -2097,3 +2097,7 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Step M run 1 (H-88, Badshah's terminal, freeze 14:53–16:00): ZAP PASS; k6 smoke FAIL (avg 20.9 s, 11.75% failed); rollback rehearsal FAIL (deploy 47797767588: demo seed C-07 vs load staff, KI-336; 47798885042: runner ssh timeout); reconciliation NOT VERIFIED (System page 307, stale cookie). Staging kept serving N.
 - Step K `4d813476` (CI 47806667876 green; security design + diff APPROVE): smoke paced to RATE 30, load staff skipped by the seed check only while the backstop timer runs (staging), diagnosable failures. Stacked on the flakes as `766ed365`, CI running.
 - VPS: H-89 run early from a pre-K tree; host `moz-deploy` + backup key checked = main's (sha256 21b0deb9…, 1f52417f…). Real H-89 after K lands.
+
+## 2026-12-07 (17:27 IST) — lane A — P3-D close: CI red on a slow runner, rebased `31723c53`
+- CI 47800380321 on `12c4c6e9`: only @perf red (`celebrations.spec.ts:678` desktop1440 66–68 ms vs 65, confirm-flakes failed); KI-70 gauge pixel7 51.9 fps / p95 33.4 = slow runner; no celebration code in the close diff.
+- Rebased onto `a8094b5d` (lane B flakes, test-only; no conflict, no migration clash) → `31723c53`, pre-push check + SAST passed; CI 47814991287 running. `wip/weekly-unsubscribe` worktree + local branch removed; remote delete added to H-68 (guard).
