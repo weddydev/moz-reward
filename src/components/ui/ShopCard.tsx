@@ -22,6 +22,7 @@ export function ShopCard({
   progressLabel,
   progressName,
   badges,
+  flag,
   dimmed = false,
   unoptimized = false,
   eager = false,
@@ -39,6 +40,11 @@ export function ShopCard({
   /** The progress bar's accessible name; defaults to "<name> progress". */
   progressName?: string;
   badges?: ReactNode;
+  /**
+   * A badge for the top strip, beside the gold count (P3-D close QA Q2): in the Wallet's phone stack only each card's
+   * top strip shows, so a badge that must be seen on every card (happy hour now) goes here, not in the foot.
+   */
+  flag?: ReactNode;
   dimmed?: boolean;
   unoptimized?: boolean;
   /** Load the photos at once (cards in the first screenful). */
@@ -84,6 +90,7 @@ export function ShopCard({
             {title}
             {address ? <span className="m-wc-addr">{address}</span> : null}
           </span>
+          {flag ? <span className="flex shrink-0">{flag}</span> : null}
           {gold ? <span className="m-wc-gold">{gold}</span> : null}
         </span>
         <span className="m-wc-foot block">

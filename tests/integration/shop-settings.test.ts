@@ -305,6 +305,34 @@ describe("[P2-05] settings: profile, business details, quick picks, notification
   });
 });
 
+describe("[P3-12] settings: a notifications save writes only the switches it changed (P3-D close QA Q1)", () => {
+  it("a Settings tab opened before a one-click unsubscribe can't turn the weekly email back on", async () => {
+    const t = await team();
+    // The tab loaded with every switch on; then the owner unsubscribed from the mail.
+    await db()
+      .update(shops)
+      .set({ weeklyEmail: false })
+      .where(eq(shops.id, t.shopId as never));
+    await saveNotificationPrefs(t.owner, { notifyFeedback: false, ip: IP });
+    const [row] = await db()
+      .select({
+        weekly: shops.weeklyEmail,
+        feedback: shops.notifyFeedback,
+        requests: shops.notifyRequests,
+      })
+      .from(shops)
+      .where(eq(shops.id, t.shopId as never));
+    expect(row).toEqual({ weekly: false, feedback: false, requests: true });
+  });
+
+  it("a save that changes nothing is refused (nothing written, nothing audited)", async () => {
+    const t = await team();
+    expect((await failure(() => saveNotificationPrefs(t.owner, { ip: IP }))).code).toBe(
+      "VALIDATION",
+    );
+  });
+});
+
 describe("[P2-05] settings: location (postcodes.io with a manual pin)", () => {
   const address = { addressLine1: " 12  Camden High St ", addressLine2: "", town: "London" };
 

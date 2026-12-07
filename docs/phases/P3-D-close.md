@@ -83,3 +83,11 @@ commit (not fixed, unless the line is already being changed).
 - L4 share-card limits fail open on Redis down and renders are CPU-heavy: fail closed or cap concurrent renders.
 - L5 referral reversal keeps both bonus rows (DECISIONS 4 Dec, flagged only): confirm the accepted risk in the fraud runbook.
 - L6 `recapCandidates` / `memberAcceptsMarketing` don't exclude `users.blocked_at`.
+
+## QA (qa-engineer, 7 Dec, production build on e17120f0, Chromium + WebKit 320/390/1440 + iPhone 14; 77 loads, axe 0 serious/critical; screenshots `.artifacts/screens/P3-D-close/`)
+
+| ID | Sev | Finding | Status |
+|---|---|---|---|
+| Q1 | MAJOR | A Settings tab opened before a one-click unsubscribe turned the weekly email back on when another switch was saved (the card sent all four switches from mount-time state) | DONE (the card sends only changed switches, `changedNotifications`; the action takes any subset, refuses none; the service writes only the given columns, refuses an empty save; `notification-changes.test.ts` red before, `shop-settings.test.ts` "[P3-12] … Q1"; settings + authz + plan-guard 212/212) |
+| Q2 | MAJOR | Wallet "Happy hour now" badge hidden under the next stacked card on phones | DONE (`ShopCard` `flag` slot in the top strip; `happy-hour.spec` seeds a second card and hit-tests the badge centre, red before, green chromium + pixel7 + desktop1440; the shop name now truncates sooner beside the badge → FOLLOWUPS) |
+| Q3–Q11 | MINOR | Session expiry dead end (no Sign in link) and misleading share-card 401 text; referral settings no stale check; unbroken long name overflows the recap card; unsubscribe page after Done asks again; demo `joined_at` after the recap month; "More from" cards lack the badge, "Happy hour now" beside "Closed"; SSE 429 after quick reloads (P1-10); "Add a window" burst; Add a window when every day has one | FOLLOWUPS |
