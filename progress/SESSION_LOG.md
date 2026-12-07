@@ -2064,3 +2064,4 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - `../moz-main` worktree removed (staged diff saved first). One-click unsubscribe: security design check running.
 - Unsubscribe design check APPROVE WITH CHANGES (5 MUST, 7 SHOULD) → plan `docs/plans/weekly-unsubscribe.md`; build next session.
 - H-87 taken over (human): `gate:phase --part local` on lane B's `9b9f09c0` running in `../moz-gate-P2-16` (background).
+- Checkpoint 10:50: H-87 gate stopped by the human (in test:unit); worktree `../moz-gate-P2-16` kept for a re-run. Next: land `wip/ci-webkit-5` when CI green, then the unsubscribe plan.
