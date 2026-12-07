@@ -2091,3 +2091,9 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 ## 2026-12-07 (15:58 IST) — lane A — weekly unsubscribe landed (`afbe3521`); P3-D close gate PASS
 - Unsubscribe merged `--no-ff` from `0205c077` (CI 47783946666 green; main moved only by progress since its base). Slot `f023bb2c`.
 - `gate:task P3-09 P3-12 P2-12 P0-10 P2-05` PASS on `4abdde5b`: unit 4146, int 5970, e2e 119/0 (Linux Chromium). The 15-failure run before it was laptop load (load average 95), not code.
+
+## 2026-12-07 (17:40 IST) — lane B — P2-16: step M run 1 (exit 1), step K pushed, two flakes landed (`eda349ff`)
+- Flakes (FOLLOWUPS, CI 47758420186): overlays toast alert recorded by a MutationObserver (KI-335); requests receipt link waits `DECIDE_MS`. spec-repeat webkit ×20: 47778089010 20/20, 47778094548 20/20. Merged `--no-ff` from `9401f07a` (CI 47808857128 green).
+- Step M run 1 (H-88, Badshah's terminal, freeze 14:53–16:00): ZAP PASS; k6 smoke FAIL (avg 20.9 s, 11.75% failed); rollback rehearsal FAIL (deploy 47797767588: demo seed C-07 vs load staff, KI-336; 47798885042: runner ssh timeout); reconciliation NOT VERIFIED (System page 307, stale cookie). Staging kept serving N.
+- Step K `4d813476` (CI 47806667876 green; security design + diff APPROVE): smoke paced to RATE 30, load staff skipped by the seed check only while the backstop timer runs (staging), diagnosable failures. Stacked on the flakes as `766ed365`, CI running.
+- VPS: H-89 run early from a pre-K tree; host `moz-deploy` + backup key checked = main's (sha256 21b0deb9…, 1f52417f…). Real H-89 after K lands.
