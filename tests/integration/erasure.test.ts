@@ -1163,7 +1163,7 @@ describe("[P2-13] erasure: who may erase, and what is refused", () => {
 });
 
 /*
- * P2-16 step K (F1 verdict "Erasure race"; migration 0112): a points request or a feedback note sent in the same
+ * P2-16 step K (F1 verdict "Erasure race"; migration 0113): a points request or a feedback note sent in the same
  * instant as the erasure. Both take KEY SHARE on the member's users row first (`lock_own_account`,
  * `lock_feedback_account`), before the membership lock; erasure takes that row FOR UPDATE. Lock order users →
  * memberships on both sides, so one waits for the other and nothing deadlocks. (The note and a shop's reply with
