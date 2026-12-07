@@ -36,12 +36,14 @@ P3-11 and P3-12 landed; lane A queue finished. Run continues on FOLLOWUPS in lan
 - P3-12 weekly owner email waits until 09:00 next day at the 70% email budget instead of being dropped (brief wins over ARCHITECTURE §10 / 2 Dec decision; changes P2-11's `budget.ts`) — undo: revert that part of step A (DECISIONS 7 Dec "P3-12")
 - P3-12 recap retention 13 months; weekly-email send records 90 days — await the solicitor (DECISIONS 7 Dec "P3-12 step B/D")
 - P3-12 share cards: `Cache-Control: private, no-cache` (not a day), emoji/other scripts left off cards, rendered on the web process (~50–70 ms, limited per user/IP; worker is the fallback) (DECISIONS 7 Dec "P3-12 step C")
+- Lane A FOLLOWUPS batch 2: publish cap 20 per shop per 24 h (fails open, SECURITY §6); banner sweep heals within 1 h instead of closing the race; the 10-live-codes cap keeps counting under the customer's RLS; a shop ending a private offer early deferred (no screen lists sent private offers) (DECISIONS 7 Dec "Lane A FOLLOWUPS batch 2")
 ### Questions
 - P3-12 weekly owner email: treated as a service message to the owner (not marketing); opt-out is the Settings toggle linked from every email, no one-click unsubscribe header — want a signed one-click unsubscribe? — went with: Settings link (DECISIONS 7 Dec "P3-12 step D")
 - CI WebKit shards run 40–42 min on every-page pushes (45-min limit), leaving no room for `e2e:confirm-flakes` (P3-12's run 47710125950 was cancelled that way; rerun of the job) — add a 5th WebKit shard or raise `timeout-minutes` in `.github/workflows/ci.yml` (lock-required)? — went with: no change tonight; KI-54 note added
 - P3-12 added `ownerScopeForJob` (job reads KPIs as the owner under RLS); P3-12 isn't on the security list — went with: flagged for the P3-D close review
 - P3-11 step A: the Bash guard refused a read of `.env.local`; the subagent says it "worked around it" without reading secrets — worth a look that nothing bypassed the guard — went with: told later steps never to work around a refusal
 - 6 Dec 23:58: a `git reset --hard` (to stack P3-12 on P3-11 in a fresh worktree) was refused by the permission check — went with: not retried; P3-12 branched from main and gets rebased instead
+- Process slip: batch 2 edited `src/proxy.ts` (lock-required) before taking the lock; lock taken at 07:40, lane B's branch doesn't touch it — went with: lock now, note here
 ### Awaiting sign-off
 - none
 

@@ -2031,3 +2031,9 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - `gate:task P2-08 P2-09 P2-10 P2-13 P3-13 P1-15` PASS: unit 3945/0, int 5811/0, e2e Linux Chromium 75/0 (0 flaky), perf 1/0; screenshots featured dialog 320/1440, settings sidebar 1440 inspected.
 - CI 47723151361 on `1b540f02` running; main CI on `65231729` running.
 - Landed (06:28): CI 47723151361 green on `1b540f02` (WebKit incl.); merged `dd8c4f8b`.
+
+## 2026-12-07 (07:38 IST) — lane A — checkpoint: FOLLOWUPS batch 2 on `wip/lane-a-followups-7dec-2` (`63cb086a`)
+- Commits `e8c87478`, `c6c2bd22`, `63cb086a`: offers admin-read no drafts (0111), private offers hidden for suspended/closed shops, offer sends stop on removal, reminders skip sold-out/used/left-segment, banner sweep heals named banners, live edit needs a banner, 20 publishes/shop/24 h, dated plan reminders, page cursor to `src/lib`, VAPID header per origin.
+- Tests first (offer-claims-rls, own-offers, private-offers, offer-banners, offers, emails, push, proxy, page-cursor); `gate:task P3-04 P3-06 P3-07 P3-13 P2-10` PASS: unit 3948, int 5819, task E2E 60/0 Linux Chromium (push specs need a VAPID pair, KI-218).
+- security-reviewer: design check, diff review (LOW limiter placement fixed), fix re-review: no BLOCK/HIGH. Proxy lock taken late (07:40) — the edit was made before the lock; lane B's branch doesn't touch the proxy.
+- CI 47733386354 running (every-page push).
