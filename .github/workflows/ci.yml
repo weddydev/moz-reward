@@ -144,8 +144,8 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: pw-chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install --with-deps chromium
-        timeout-minutes: 12 # a slow package mirror fails fast (KI-204)
+      - run: scripts/ci/playwright-install.sh chromium
+        timeout-minutes: 15 # browsers, then apt packages in limited attempts; a slow mirror is retried on another (KI-204)
       - name: E2E on the production build (pixel7 + desktop1440)
         env:
           PW_JSON_OUT: .artifacts/e2e/results-chromium.json
@@ -194,8 +194,8 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: pw-chromium-webkit-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install --with-deps chromium webkit # motion.spec's frame screenshots launch Chromium from WebKit projects
-        timeout-minutes: 12 # a slow package mirror fails fast (KI-204)
+      - run: scripts/ci/playwright-install.sh chromium webkit # motion.spec's frame screenshots launch Chromium from WebKit projects
+        timeout-minutes: 15 # browsers, then apt packages in limited attempts; a slow mirror is retried on another (KI-204)
       - name: E2E on WebKit (task + changed specs)
         env:
           PUSH_BEFORE: ${{ github.event.before }}
@@ -238,8 +238,8 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: pw-chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install --with-deps chromium
-        timeout-minutes: 12 # a slow package mirror fails fast (KI-204)
+      - run: scripts/ci/playwright-install.sh chromium
+        timeout-minutes: 15 # browsers, then apt packages in limited attempts; a slow mirror is retried on another (KI-204)
       - name: Perf-budget specs alone (@perf, one worker; process audit 21 Nov; alone on its runner)
         env:
           PW_JSON_OUT: .artifacts/e2e/results-perf.json
@@ -281,8 +281,8 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: pw-chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install --with-deps chromium
-        timeout-minutes: 12 # a slow package mirror fails fast (KI-204)
+      - run: scripts/ci/playwright-install.sh chromium
+        timeout-minutes: 15 # browsers, then apt packages in limited attempts; a slow mirror is retried on another (KI-204)
       - name: Molten parity, Chromium
         env:
           PW_JSON_OUT: .artifacts/e2e/results-parity.json

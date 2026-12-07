@@ -31,7 +31,7 @@ describe("[P0-14] gate:task E2E runs where CI runs it (process change, 22 Nov)",
     expect(ci).toMatch(/pnpm e2e:ci-webkit/);
     // The WebKit job installs WebKit, and Chromium too: motion.spec's frame screenshots launch Chromium from the
     // WebKit projects (CI 45216853194 failed without it).
-    expect(ci).toMatch(/playwright install --with-deps chromium webkit/);
+    expect(ci).toMatch(/scripts\/ci\/playwright-install\.sh chromium webkit/);
   });
 
   it("[P0-14] native Windows gets a pointer to WSL2, the one Windows setup whose results match CI", () => {

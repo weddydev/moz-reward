@@ -85,7 +85,8 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: pw-chromium-webkit-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install --with-deps chromium webkit
+      - run: scripts/ci/playwright-install.sh chromium webkit
+        timeout-minutes: 15 # browsers, then apt packages in limited attempts; a slow mirror is retried on another (KI-204)
       - name: run the spec N times (no retries, so every failure counts)
         env:
           SPEC: ${{ inputs.spec }}

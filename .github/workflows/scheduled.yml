@@ -106,7 +106,8 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: pw-all-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install --with-deps chromium webkit
+      - run: scripts/ci/playwright-install.sh chromium webkit
+        timeout-minutes: 15 # browsers, then apt packages in limited attempts; a slow mirror is retried on another (KI-204)
       - name: E2E, all projects (flaky = failure)
         run: pnpm e2e --fail-on-flaky-tests
       - name: Perf-budget and frame-rate specs alone (@perf + @fps, one worker)
@@ -154,7 +155,8 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: pw-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: scripts/ci/playwright-install.sh chromium
+        timeout-minutes: 15 # browsers, then apt packages in limited attempts; a slow mirror is retried on another (KI-204)
       - name: frame-rate + perf-work specs alone (pixel7 + desktop1440; flaky = failure)
         run: PERF=1 FPS=1 pnpm e2e --project pixel7 --project desktop1440 --grep "@perf|@fps" --workers 1 --fail-on-flaky-tests
       - name: artefacts on failure (small, 7 days)

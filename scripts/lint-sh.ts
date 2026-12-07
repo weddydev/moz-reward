@@ -17,6 +17,7 @@ export const SCRIPTS = [
   "infra/host/moz-origin-firewall",
   "infra/postgres/moz-walg",
   "scripts/image-check.sh",
+  "scripts/ci/playwright-install.sh",
   "scripts/lib/fake-netfilter.sh",
 ];
 
