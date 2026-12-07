@@ -2030,3 +2030,4 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Lane A queue finished (`pnpm parallel next` → lane finished); FOLLOWUPS lines 101–103, 253, 299–300 fixed in `1b540f02` (test first: plan-guard int 2 cases, overlay 6, reject-stale, registration keyboard ring, plan-states sidebar, featured-slots 320 sheet).
 - `gate:task P2-08 P2-09 P2-10 P2-13 P3-13 P1-15` PASS: unit 3945/0, int 5811/0, e2e Linux Chromium 75/0 (0 flaky), perf 1/0; screenshots featured dialog 320/1440, settings sidebar 1440 inspected.
 - CI 47723151361 on `1b540f02` running; main CI on `65231729` running.
+- Landed (06:28): CI 47723151361 green on `1b540f02` (WebKit incl.); merged `dd8c4f8b`.

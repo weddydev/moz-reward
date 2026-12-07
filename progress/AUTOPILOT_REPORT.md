@@ -26,6 +26,7 @@ P3-11 and P3-12 landed; lane A queue finished. Run continues on FOLLOWUPS in lan
 ### Done
 - P3-11 — merge `915c324f`, CI 47684942038
 - P3-12 — merge `1364880e`, CI 47710125950
+- Lane A FOLLOWUPS batch (sidebar plan status, /join WebKit focus ring, Activate double-tap focus + stale reject, featured dialogs → ResponsiveDialog, two confirmed flakes) — merge `dd8c4f8b`, CI 47723151361
 ### Parked (needs you)
 - none
 ### Decisions to review
