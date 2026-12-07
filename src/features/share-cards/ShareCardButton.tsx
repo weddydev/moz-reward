@@ -16,8 +16,9 @@ export const SHARE_CARD_COPY = {
 /**
  * Share a card (P3-12; DESIGN §11): fetches the PNG of the customer's own reward, ingot or recap and hands it to
  * the share sheet (`navigator.share({ files })`) where the browser can share files, else downloads it. A closed
- * share sheet says nothing. The card starts loading on hover, focus or press, so the share usually runs inside the
- * click's gesture (Safari needs that); if the gesture has expired by then, the card downloads instead.
+ * share sheet says nothing. The card starts loading on focus or press (not on hover: every hover would render a PNG
+ * on the web process, P3-D close L7), so the share usually runs inside the click's gesture (Safari needs that); if
+ * the gesture has expired by then, the card downloads instead.
  */
 export function ShareCardButton({
   kind,
@@ -72,7 +73,6 @@ export function ShareCardButton({
         icon={<Icon icon={Share2} size={18} />}
         loading={busy}
         celebrate={false}
-        onPointerEnter={() => void warm().catch(() => undefined)}
         onPointerDown={() => void warm().catch(() => undefined)}
         onFocus={() => void warm().catch(() => undefined)}
         onClick={share}

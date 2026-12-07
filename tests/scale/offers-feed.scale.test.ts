@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
+import { TransactionRollbackError } from "drizzle-orm/errors";
 import { describe, expect, it } from "vitest";
 import { mintCustomerScope, publicScope } from "@/server/authz/scope";
 import { observeQueries, testOwnerDb as db } from "@/server/db/client";
@@ -112,19 +113,38 @@ describe("[P3-05] the offers feed on 5k live offers", () => {
             failures.push(`${who}, ${name}: no index scan`);
         }
       }
-      // The two definers' bodies can use their indexes. Sequential scans are off for this check only: 5k short titles
-      // fit in ~120 pages, where a scan is rightly cheaper; the index matters as the table grows.
-      for (const [name, body] of Object.entries({
-        "near body": `SELECT s.id FROM shops s WHERE ST_DWithin(s.location, ST_SetSRID(ST_MakePoint(-0.12, 51.5), 4326)::geography, 5000)`,
-        "title search body": `SELECT o.id FROM offers o WHERE o.status = 'live' AND o.title ILIKE '%cookie 42%'`,
+      // The two definers' bodies can use their own indexes, named (P3-14, P3-B close L152: a bare "Index Scan" match
+      // also passed on any other index). Sequential scans are off for this check only: 5k short titles fit in ~120
+      // pages, where a scan is rightly cheaper; the index matters as the table grows. At 5k the planner also prefers
+      // the live-status btrees to the trigram index for the title body, so those are set aside inside the check's own
+      // rolled-back transaction: the question is whether the trigram index can serve the ILIKE.
+      for (const [name, { body, index, without }] of Object.entries({
+        "near body": {
+          body: `SELECT s.id FROM shops s WHERE ST_DWithin(s.location, ST_SetSRID(ST_MakePoint(-0.12, 51.5), 4326)::geography, 5000)`,
+          index: "shops_location_gist",
+          without: [],
+        },
+        "title search body": {
+          body: `SELECT o.id FROM offers o WHERE o.status = 'live' AND o.title ILIKE '%cookie 42%'`,
+          index: "offers_title_trgm_idx",
+          without: ["offers_shop_status_ends_idx", "offers_live_starts_idx"],
+        },
       })) {
-        const rows = await db().transaction(async (tx) => {
-          await tx.execute(sql`SET LOCAL enable_seqscan = off`);
-          return tx.execute<Record<string, string>>(sql.raw(`EXPLAIN ${body}`));
-        });
-        const plan = [...rows].map((r) => r["QUERY PLAN"]).join("\n");
+        let plan = "";
+        await db()
+          .transaction(async (tx) => {
+            await tx.execute(sql`SET LOCAL enable_seqscan = off`);
+            for (const other of without) await tx.execute(sql.raw(`DROP INDEX ${other}`));
+            const rows = await tx.execute<Record<string, string>>(sql.raw(`EXPLAIN ${body}`));
+            plan = [...rows].map((r) => r["QUERY PLAN"]).join("\n");
+            tx.rollback();
+          })
+          .catch((err: unknown) => {
+            if (!(err instanceof TransactionRollbackError)) throw err;
+          });
         lines.push(`--- ${name} ---`, plan);
-        if (!/Index Scan/.test(plan)) failures.push(`${name}: no index scan`);
+        if (!new RegExp(`Index (Only )?Scan (using|on) ${index}\\b`).test(plan))
+          failures.push(`${name}: not on ${index}`);
       }
       mkdirSync(".artifacts", { recursive: true });
       writeFileSync(".artifacts/p3-05-offers-feed-explain.txt", lines.join("\n"));

@@ -80,9 +80,32 @@ describe("[P0-03] repo tenant filters", () => {
 describe("[P3-12] ownerScopeForJob takes only a real system scope (P3-D close, security review S1)", () => {
   const v = { userId: "u1", shopId: "s1" };
 
-  it("mints the owner scope for the job's own system scope", () => {
-    const scope = ownerScopeForJob(systemScope("weekly owner email KPI read"), v);
-    expect(scope).toMatchObject({ kind: "shop", userId: "u1", shopId: "s1", role: "owner" });
+  const g = globalThis as unknown as { __mozDbProcess?: string | undefined };
+  const asProcess = <T>(kind: string | undefined, run: () => T): T => {
+    const was = g.__mozDbProcess;
+    g.__mozDbProcess = kind;
+    try {
+      return run();
+    } finally {
+      g.__mozDbProcess = was;
+    }
+  };
+
+  it("mints the owner scope for the job's own system scope, in the worker (or the integration tests' process)", () => {
+    for (const kind of ["worker", "test"]) {
+      const scope = asProcess(kind, () =>
+        ownerScopeForJob(systemScope("weekly owner email KPI read"), v),
+      );
+      expect(scope).toMatchObject({ kind: "shop", userId: "u1", shopId: "s1", role: "owner" });
+    }
+  });
+
+  it("[P3-14] throws in the web process, even with a real system scope (P3-D close re-review F-2)", () => {
+    for (const kind of ["web", undefined]) {
+      expect(() =>
+        asProcess(kind, () => ownerScopeForJob(systemScope("weekly owner email KPI read"), v)),
+      ).toThrow(/worker/);
+    }
   });
 
   it("throws for anything that isn't a system scope (a forged or missing job argument)", () => {
@@ -93,7 +116,9 @@ describe("[P3-12] ownerScopeForJob takes only a real system scope (P3-D close, s
       { kind: "customer", userId: "u2" },
       mintShopScope({ ...v, role: "owner" }),
     ]) {
-      expect(() => ownerScopeForJob(fake as never, v)).toThrow(/system scope/);
+      expect(() => asProcess("worker", () => ownerScopeForJob(fake as never, v))).toThrow(
+        /system scope/,
+      );
     }
   });
 });

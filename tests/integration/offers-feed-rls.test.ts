@@ -111,6 +111,39 @@ describe("[P3-05] RLS: who can read an offer", () => {
     expect(await seen(other.scope, ids)).toEqual(["all"]);
   });
 
+  it("[P3-14] banner variants come for exactly the offers the caller can read (audience and 18+, P3-B close L152)", async () => {
+    const banners = async (scope: Scope): Promise<string[]> => {
+      const rows = await withScope(scope, (q) =>
+        q.execute<{ offer_id: string }>(
+          sql`SELECT offer_id FROM public.offer_banner_variants(${sql.param(Object.values(ids))}::uuid[])`,
+        ),
+      );
+      const got = new Set([...rows].map((r) => r.offer_id));
+      return Object.entries(ids)
+        .filter(([, id]) => got.has(id))
+        .map(([name]) => name)
+        .sort();
+    };
+    const member = async (adult: boolean, over: Parameters<typeof makeMembership>[2] = {}) => {
+      const c = await customer(adult);
+      await makeMembership(c.id, shopId, over);
+      return c.scope;
+    };
+    const otherShopMember = await customer(true);
+    await makeMembership(otherShopMember.id, (await makeShop()).id);
+    const callers: Record<string, Scope> = {
+      visitor: VISITOR,
+      customer: (await customer()).scope,
+      adult: (await customer(true)).scope,
+      member: await member(false),
+      adultMember: await member(true),
+      left: await member(true, { joinedAt: ago(9), leftAt: ago(1) }),
+      otherShopMember: otherShopMember.scope,
+    };
+    for (const [who, scope] of Object.entries(callers))
+      expect(await banners(scope), who).toEqual(await seen(scope, ids));
+  });
+
   it("[P3-05] another shop's team reads none of them", async () => {
     const shop = await makeShop();
     const u = await makeUser();

@@ -16,7 +16,7 @@ import { withScope } from "./_base";
 /**
  * The consent predicate (P3-07 MUST 9; the SQL twin of `mayNotify` in src/lib/notification-consent.ts, which the
  * integration matrix test holds it to): `m` is a current member who accepts marketing from the shop and hasn't muted
- * it, whose global `category` is on (no preferences row = on; null = no category check, e.g. the P3-10 suggestion
+ * it, on an account that isn't erased or blocked (P3-14, P3-D close security L6), whose global `category` is on (no preferences row = on; null = no category check, e.g. the P3-10 suggestion
  * jobs' pick of whom to draft for) and, if `adultsOnly`, has confirmed 18+. The shop's plan (C-140) is the shop-level
  * half, `marketingAllowed`, checked by every marketing sender before this runs.
  */
@@ -26,6 +26,7 @@ export const memberAcceptsMarketing = (
 ): SQL => sql`
   m.left_at IS NULL AND m.marketing_opt_in AND NOT m.muted
   AND NOT EXISTS (SELECT 1 FROM customer_profiles e WHERE e.user_id = m.user_id AND e.erased_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM users b WHERE b.id = m.user_id AND b.blocked_at IS NOT NULL)
   ${
     adultsOnly
       ? sql`AND EXISTS (SELECT 1 FROM customer_profiles a WHERE a.user_id = m.user_id AND a.is_adult_confirmed)`

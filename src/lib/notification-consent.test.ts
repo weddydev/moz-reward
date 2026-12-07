@@ -9,12 +9,13 @@ const base: ConsentFacts = {
   muted: false,
   left: false,
   erased: false,
+  blocked: false,
   categoryOn: true,
   planAllowsMarketing: true,
   teamSettingOn: true,
 };
 
-/** Every combination of the matrix's dimensions (MUST 9: class × opt-in × mute × category × plan × left × erased). */
+/** Every combination of the matrix's dimensions (MUST 9: class × opt-in × mute × category × plan × left × erased × blocked). */
 function* matrix(): Generator<ConsentFacts> {
   for (const kind of ["marketing", "transactional"] as const)
     for (const channel of ["inbox", "push"] as const)
@@ -25,19 +26,21 @@ function* matrix(): Generator<ConsentFacts> {
               for (const planAllowsMarketing of [true, false])
                 for (const left of [false, true])
                   for (const erased of [false, true])
-                    for (const teamSettingOn of [true, false])
-                      yield {
-                        kind,
-                        channel,
-                        recipient,
-                        optedIn,
-                        muted,
-                        categoryOn,
-                        planAllowsMarketing,
-                        left,
-                        erased,
-                        teamSettingOn,
-                      };
+                    for (const blocked of [false, true])
+                      for (const teamSettingOn of [true, false])
+                        yield {
+                          kind,
+                          channel,
+                          recipient,
+                          optedIn,
+                          muted,
+                          categoryOn,
+                          planAllowsMarketing,
+                          left,
+                          erased,
+                          blocked,
+                          teamSettingOn,
+                        };
 }
 
 describe("[P3-07] the one consent rule (security design MUST 9)", () => {
@@ -51,7 +54,8 @@ describe("[P3-07] the one consent rule (security design MUST 9)", () => {
         f.categoryOn &&
         f.planAllowsMarketing &&
         !f.left &&
-        !f.erased;
+        !f.erased &&
+        !f.blocked;
       expect(mayNotify(f), JSON.stringify(f)).toBe(expected);
     }
   });
@@ -95,5 +99,8 @@ describe("[P3-07] the one consent rule (security design MUST 9)", () => {
     expect(mayNotify({ ...base, optedIn: null })).toBe(false);
     // Erased: nothing, on any channel.
     expect(mayNotify({ ...tx, erased: true, channel: "inbox" })).toBe(false);
+    // Blocked by an admin (P3-14, P3-D close security L6): no marketing; transactional notices still go.
+    expect(mayNotify({ ...base, blocked: true })).toBe(false);
+    expect(mayNotify({ ...tx, blocked: true })).toBe(true);
   });
 });

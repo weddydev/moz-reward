@@ -116,6 +116,16 @@ describe("[P3-12] ShareCardButton", () => {
     expect(clicked).toHaveBeenCalledOnce();
   });
 
+  it("[P3-14] hovering doesn't render a card; focus or press does (P3-D close review L7)", () => {
+    render(<ShareCardButton kind="recap" subject="2026-11" testId="share" />);
+    const button = screen.getByTestId("share");
+    fireEvent.pointerEnter(button);
+    fireEvent.pointerOver(button);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fireEvent.focus(button);
+    expect(fetchSpy).toHaveBeenCalledOnce();
+  });
+
   it("a closed share sheet shows no message", async () => {
     const share = vi.fn(async () => Promise.reject(abort()));
     Object.defineProperty(navigator, "share", { value: share, configurable: true });

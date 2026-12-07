@@ -40,6 +40,29 @@ export async function shopsWithStartNotice(
   }));
 }
 
+/**
+ * Of these runs of windows (`shopId`, `startsAt`), the ones that already have a notice, as `shopId|startsAt ms` keys.
+ * Read without any lock, so the minute sweep skips them before taking the shop's notice lock (P3-D close review L5);
+ * `readHappyHourNotice` under the lock stays the check that counts. Rows go in as JSON (KI-214).
+ */
+export async function noticedHappyHourRuns(
+  scope: SystemScope,
+  runs: readonly { shopId: string; startsAt: Date }[],
+): Promise<Set<string>> {
+  if (runs.length === 0) return new Set();
+  const rows = await withScope(scope, (q) =>
+    q.execute<{ shop_id: string; starts_ms: string }>(sql`
+      SELECT n.shop_id, (extract(epoch FROM n.starts_at) * 1000)::bigint::text AS starts_ms
+        FROM jsonb_to_recordset(${JSON.stringify(runs.map((r) => ({ shop_id: r.shopId, starts_at: r.startsAt.toISOString() })))}::jsonb)
+             AS r(shop_id uuid, starts_at timestamptz)
+        JOIN happy_hour_notices n ON n.shop_id = r.shop_id AND n.starts_at = r.starts_at`),
+  );
+  return new Set([...rows].map((r) => `${r.shop_id}|${r.starts_ms}`));
+}
+
+export const noticedRunKey = (shopId: string, startsAt: Date): string =>
+  `${shopId}|${String(startsAt.getTime())}`;
+
 /** The notice for this run of a window, if the sweep already took it. */
 export async function readHappyHourNotice(
   scope: SystemScope,

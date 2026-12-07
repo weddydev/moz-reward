@@ -20,6 +20,7 @@ import { ipLimit, limit, tooManyRequests, userKey } from "@/server/security/rate
 import { clientIp } from "@/server/security/request";
 import { cardCacheKey } from "@/server/share-cards/key";
 import { renderCardPng } from "@/server/share-cards/render";
+import { renderGate } from "@/server/share-cards/render-gate";
 import { errorResponse } from "./receipt-download";
 
 /**
@@ -35,12 +36,37 @@ import { errorResponse } from "./receipt-download";
  * data), and `Cache-Control: private, no-cache`: the browser keeps the PNG but asks again each time, so a matching
  * `If-None-Match` gets a 304 without a render, and a second account on the same browser never sees the first
  * account's copy without the server checking whose it is (DECISIONS 7 Dec "P3-12 step C"). Limits fail open, as
- * for receipts: an authenticated read of the caller's own data.
+ * for receipts: an authenticated read of the caller's own data; the render itself is capped per process whatever
+ * Redis says (`rendersAtOnce`: past it, 503 + Retry-After, never a queue; a 304 needs no slot; P3-14, L4).
  */
 export const SHARE_CARD_LIMITS = {
   ip: { max: 120, windowSec: 60 },
   user: { max: 30, windowSec: 60 },
+  /** Renders at once per web process (P3-D close security L4): the bound that holds when Redis is down. */
+  rendersAtOnce: 2,
+  /** Seconds a refused render is told to wait (`Retry-After`). */
+  busyRetryAfterSec: 2,
 } as const;
+
+/** The process's render slots (exported for the route test, which fills them). */
+export const shareCardRenders = renderGate(SHARE_CARD_LIMITS.rendersAtOnce);
+
+const busy = (): Response =>
+  Response.json(
+    {
+      error: {
+        code: "UNAVAILABLE",
+        message: "We're making a lot of cards right now. Please try again.",
+      },
+    },
+    {
+      status: 503,
+      headers: {
+        "Cache-Control": "private, no-store",
+        "Retry-After": String(SHARE_CARD_LIMITS.busyRetryAfterSec),
+      },
+    },
+  );
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -125,7 +151,8 @@ export async function shareCardResponse(
       return new Response(null, { status: 304, headers: cacheHeaders });
     }
     const started = performance.now();
-    const png = await renderCardPng(input, size);
+    const png = await shareCardRenders.run(() => renderCardPng(input, size));
+    if (!png) return busy();
     log().info(
       { kind, size, ms: Math.round(performance.now() - started), bytes: png.byteLength },
       "share card rendered",

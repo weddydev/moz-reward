@@ -4,7 +4,7 @@ import { joinShopAction } from "@/features/join/actions";
 import { inviteCodeAction, saveReferralSettingsAction } from "@/features/referrals/actions";
 import type { ShopId } from "@/lib/brand";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
-import { REFERRAL_CODE_PATTERN } from "@/lib/referrals";
+import { REFERRAL_BONUS_INVALID, REFERRAL_CODE_PATTERN } from "@/lib/referrals";
 import type { Principal } from "@/server/authz/policies";
 import { runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -169,6 +169,15 @@ it("[P3-11] saveReferralSettingsAction saves the bonus or off with one audit row
   for (const bad of [0, 1001, 2.5]) {
     const res = await save(bad);
     expect(res).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
-    expect(!res.ok && Object.keys(res.error.fieldErrors ?? {})).toEqual(["bonusGold"]);
+    expect(!res.ok && res.error.fieldErrors).toEqual({ bonusGold: [REFERRAL_BONUS_INVALID] });
   }
+  // The input schema states the bounds itself (P3-14, P3-D close security L3): a bad bonus is refused before the
+  // authorisation and the transaction, so even a staff member sending one gets the field error, not FORBIDDEN.
+  const staff = await runAsPrincipal(w.principals.staff_own_shop, () =>
+    saveReferralSettingsAction({ shopId: w.shopA.id, bonusGold: 1001 }),
+  );
+  expect(staff).toMatchObject({
+    ok: false,
+    error: { code: "VALIDATION", fieldErrors: { bonusGold: [REFERRAL_BONUS_INVALID] } },
+  });
 });

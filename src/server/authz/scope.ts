@@ -1,4 +1,5 @@
 import "server-only";
+import { dbProcess } from "@/server/db/process";
 import type { VerifiedUnsubscribe } from "@/server/security/unsubscribe-token";
 import type { AdminRole, ShopRole } from "./policies";
 
@@ -97,7 +98,8 @@ export function systemScope(reason: string): SystemScope {
  * and the repeat-visitor definer's live role check), never with BYPASSRLS. Only system work can call it: it takes the
  * job's SystemScope, which no request can hold. The job reads the live owner row first, and the database re-checks
  * the role on every statement (`app_in_shop()`), so an owner removed since gets no rows. ESLint allows this import only
- * in src/server/services/weekly-owner-email-job.ts, and a forged job argument (`{} as never`) throws (P3-D close S1).
+ * in src/server/services/weekly-owner-email-job.ts, and a forged job argument (`{} as never`) throws (P3-D close S1),
+ * as does any call in the web process (P3-14, F-2; the integration tests' one process counts as a worker).
  */
 export function ownerScopeForJob(
   job: SystemScope,
@@ -106,6 +108,8 @@ export function ownerScopeForJob(
   if ((job as { kind?: unknown } | null | undefined)?.kind !== "system") {
     throw new Error("ownerScopeForJob needs the job's system scope");
   }
+  // The runtime half of the ESLint rule (P3-D close re-review F-2): never in the web process, whatever reached it.
+  if (dbProcess() === "web") throw new Error("ownerScopeForJob runs in the worker only");
   return mintShopScope({ userId: v.userId, shopId: v.shopId, role: "owner" });
 }
 

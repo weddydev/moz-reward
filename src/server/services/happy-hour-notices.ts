@@ -19,6 +19,8 @@ import {
 import {
   insertHappyHourNotice,
   lockHappyHourNoticeForSend,
+  noticedHappyHourRuns,
+  noticedRunKey,
   readHappyHourNotice,
   sendingHappyHourNoticeIds,
   shopsWithStartNotice,
@@ -71,22 +73,24 @@ export async function planHappyHourNotices(
   now: Date = new Date(),
 ): Promise<HappyHourPlanRun> {
   const run: HappyHourPlanRun = { planned: 0, capped: 0, planBlocked: 0 };
-  for (const shop of await shopsWithStartNotice(scope, now)) {
+  const due = (await shopsWithStartNotice(scope, now)).flatMap((shop) => {
     const w = activeWindowAt(shop.happyHours, now);
-    if (!w || !startNoticeInTime(w, now)) continue;
+    return w && startNoticeInTime(w, now) ? [{ shopId: shop.shopId, startsAt: w.startsAt, w }] : [];
+  });
+  // A window already noticed (every later minute of it) is skipped here, without the shop's notice lock (L5).
+  const noticed = await noticedHappyHourRuns(scope, due);
+  for (const { shopId, w } of due) {
+    if (noticed.has(noticedRunKey(shopId, w.startsAt))) continue;
     try {
       const outcome = await transaction(scope, (tx) =>
-        takeStartNotice(scope, tx, { shopId: shop.shopId, window: w, now }),
+        takeStartNotice(scope, tx, { shopId, window: w, now }),
       );
       if (outcome === "sending") run.planned += 1;
       if (outcome === "cap") run.capped += 1;
       if (outcome === "plan") run.planBlocked += 1;
     } catch (err) {
       // One shop's failure never stops the others (ENGINEERING §5); the next minute tries it again.
-      log().error(
-        { err, shopId: shop.shopId },
-        "happy hour notice plan failed; retried next minute",
-      );
+      log().error({ err, shopId }, "happy hour notice plan failed; retried next minute");
       reportUnexpected(err, { where: "announcements-send:happy_hour_plan" });
     }
   }

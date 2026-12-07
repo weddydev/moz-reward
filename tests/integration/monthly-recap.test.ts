@@ -18,8 +18,9 @@ import {
   shops,
 } from "@/server/db/schema";
 import { runCustomerEraseJob } from "@/server/jobs/erasure-job";
-import { withScope } from "@/server/repos/_base";
+import { transaction, withScope } from "@/server/repos/_base";
 import { readDsarData } from "@/server/repos/dsar";
+import { insertRecaps } from "@/server/repos/recaps";
 import { openCustomerDataRequest } from "@/server/services/data-requests";
 import { runMonthlyRecap } from "@/server/services/monthly-recap-job";
 import { setNotificationCategory } from "@/server/services/notification-preferences";
@@ -283,6 +284,39 @@ describe("[P3-12] monthly recap: once, and only for customers with a visit", () 
       sql`UPDATE customer_profiles SET erased_at = now() WHERE user_id = ${userId}::uuid`,
     );
     expect(await run([userId])).toMatchObject({ created: 0 });
+  });
+
+  it("[P3-14] a blocked customer gets no recap and no push (P3-D close security L6)", async () => {
+    const shop = await makeShop();
+    const userId = await customer();
+    await visits(await join(userId, shop.id), shop.id, 1);
+    await db().execute(sql`UPDATE users SET blocked_at = now() WHERE id = ${userId}::uuid`);
+    expect(await run([userId])).toMatchObject({ created: 0 });
+    expect(await pushesOf(userId)).toEqual([]);
+  });
+
+  it("[P3-14] the insert re-checks erasure and blocks: a customer erased or blocked after the candidates read gets none (L9)", async () => {
+    const shop = await makeShop();
+    const [erased, blocked, kept] = [await customer(), await customer(), await customer()];
+    await db().execute(
+      sql`UPDATE customer_profiles SET erased_at = now() WHERE user_id = ${erased}::uuid`,
+    );
+    await db().execute(sql`UPDATE users SET blocked_at = now() WHERE id = ${blocked}::uuid`);
+    const recap = (userId: string) => ({
+      userId,
+      month: OCT.month,
+      visits: 1,
+      gold: 10,
+      ingots: 0,
+      favouriteShopId: shop.id,
+      favouriteShopName: "Shop",
+    });
+    const inserted = await transaction(SYSTEM, (tx) =>
+      insertRecaps(SYSTEM, tx, [recap(erased), recap(blocked), recap(kept)]),
+    );
+    expect([...inserted]).toEqual([kept]);
+    expect(await recapsOf(erased)).toEqual([]);
+    expect(await recapsOf(blocked)).toEqual([]);
   });
 });
 

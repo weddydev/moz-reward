@@ -8,6 +8,7 @@ import { mintCustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { monthlyRecaps, rewards, shops } from "@/server/db/schema";
 import { readOwnLatestRecap } from "@/server/repos/recaps";
+import { SHARE_CARD_LIMITS, shareCardRenders } from "@/server/services/share-card-route";
 import {
   makeAdmin,
   makeCustomerProfile,
@@ -178,6 +179,35 @@ describe("[P3-12] share cards: own cards", () => {
     expect(renamed.status).toBe(200);
     expect(renamed.headers.get("etag")).not.toBe(etag);
     await renamed.body?.cancel();
+  }, 20_000);
+
+  it("[P3-14] every render slot busy → 503 + Retry-After without rendering; a 304 needs no slot (P3-D close L4)", async () => {
+    const w = await world();
+    const first = await get(w.meP, "reward", w.main);
+    const etag = first.headers.get("etag") ?? "";
+    await first.body?.cancel();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slots = Array.from({ length: SHARE_CARD_LIMITS.rendersAtOnce }, () =>
+      shareCardRenders.run(() => held),
+    );
+    try {
+      const refused = await get(w.meP, "reward", w.main, "?size=story");
+      expect(refused.status).toBe(503);
+      expect(refused.headers.get("retry-after")).toBe(String(SHARE_CARD_LIMITS.busyRetryAfterSec));
+      expect(refused.headers.get("cache-control")).toBe("private, no-store");
+      expect(await refused.json()).toMatchObject({ error: { code: "UNAVAILABLE" } });
+      const cached = await get(w.meP, "reward", w.main, "", { "If-None-Match": etag });
+      expect(cached.status).toBe(304);
+    } finally {
+      release();
+      await Promise.all(slots);
+    }
+    const after = await get(w.meP, "reward", w.main, "?size=story");
+    expect(after.status).toBe(200);
+    await after.body?.cancel();
   }, 20_000);
 });
 

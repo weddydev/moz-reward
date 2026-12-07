@@ -26,7 +26,7 @@ const SHOP_NAME = sql`left(coalesce(nullif(btrim(s.trading_name), ''), nullif(bt
 /**
  * Customers with at least one visit in the month who have no recap for it yet, by user id. Read once per run (ids
  * only: 100,000 customers are ~4 MB), so the month's ledger is scanned once; a re-run or a resumed run skips those
- * already done. An erased customer is never picked.
+ * already done. An erased or blocked customer is never picked (P3-D close security L6).
  */
 export async function recapCandidates(
   scope: SystemScope,
@@ -39,6 +39,7 @@ export async function recapCandidates(
         FROM ledger_entries l
         JOIN memberships m ON m.id = l.membership_id
         JOIN customer_profiles p ON p.user_id = m.user_id AND p.erased_at IS NULL
+        JOIN users u ON u.id = m.user_id AND u.blocked_at IS NULL
        WHERE l.type = 'earn'
          AND l.created_at >= ${month.from.toISOString()}::timestamptz
          AND l.created_at < ${month.to.toISOString()}::timestamptz
@@ -111,7 +112,8 @@ export async function recapShopRows(
 
 /**
  * Writes the recaps, once per customer and month (`ON CONFLICT DO NOTHING`: a re-run, or a run racing another, adds
- * none). Returns the customers whose recap this call inserted: only they get a push.
+ * none). Re-checks erasure and blocks in the INSERT … SELECT, so a customer erased or blocked after
+ * `recapCandidates` read them gets none (P3-D close review L9). Returns the customers whose recap this call inserted: only they get a push.
  */
 export async function insertRecaps(
   scope: SystemScope,
@@ -137,6 +139,8 @@ export async function insertRecaps(
                       ${sql.param(recaps.map((r) => r.favouriteShopId))}::uuid[],
                       ${sql.param(recaps.map((r) => r.favouriteShopName))}::text[])
             AS r(id, user_id, visits, gold, ingots, shop_id, shop_name)
+         WHERE EXISTS (SELECT 1 FROM customer_profiles p WHERE p.user_id = r.user_id AND p.erased_at IS NULL)
+           AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = r.user_id AND u.blocked_at IS NOT NULL)
         ON CONFLICT (user_id, month) DO NOTHING
         RETURNING user_id`),
     tx,
