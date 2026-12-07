@@ -10,6 +10,7 @@ import { level, mapLimit, minutesFromBilling, minutesFromJobs } from "./ci-usage
 import { buildFingerprint } from "./e2e";
 import {
   cpuSkips,
+  e2eInContainer,
   phaseNumber,
   requireAll,
   runPhaseSteps,
@@ -176,6 +177,14 @@ describe("[P0-14] gate:phase", () => {
     );
     expect(results.map((r) => `${r.name}:${r.status}`)).toEqual(["ok:pass", "zap:not-verified"]);
     expect(phaseNumber("P1-03")).toBe(1);
+  });
+
+  it("[P2-16] on a Linux host the E2E steps run in the Linux container (its baselines), on the Mac on the host", () => {
+    // P2-16 gate (6 Dec, WSL laptop): host Chromium was compared with the container-made `-linux` baselines
+    // (10% of pixels off) and host WebKit + Chromium starved each other (KI-96); gate:task already used the container.
+    expect(e2eInContainer("linux")).toBe(true);
+    expect(e2eInContainer("darwin")).toBe(false);
+    expect(e2eInContainer("win32")).toBe(false);
   });
 
   it("[P2-16] --part local runs only local steps, --part staging only staging ones; no part runs both", async () => {

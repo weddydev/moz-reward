@@ -113,6 +113,86 @@ describe("[P0-14] gate step watchdog", () => {
     40_000,
   );
 
+  // P2-16 gate (6 Dec): the 5-project E2E timed out, and the next step found :3100 still taken. Playwright starts
+  // its webServer in a process group of its own (launchProcess `detached: true`) and stops it on SIGINT, so a
+  // group SIGKILL left `next start` running. The step here does the same: a server in its own group, stopped
+  // by its SIGINT handler.
+  it.skipIf(process.platform === "win32")(
+    "[P2-16] a timed-out step gets SIGINT first, so a server it runs in its own process group is stopped too",
+    async () => {
+      const script = [
+        "const { spawn } = require('node:child_process');",
+        "const s = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true });",
+        "console.log('SERVER ' + s.pid);",
+        "process.on('SIGINT', () => { process.kill(-s.pid, 'SIGTERM'); process.exit(130); });",
+        "setInterval(() => {}, 1000);",
+      ].join(" ");
+      const r = runWatched(node, ["-e", script], { timeoutMin: SECONDS(2) });
+      expect(r.timedOut).toBe(true);
+      const pid = Number(/SERVER (\d+)/.exec(r.output)?.[1]);
+      expect(pid).toBeGreaterThan(0);
+      const alive = (): string => {
+        try {
+          process.kill(pid, 0);
+          return "alive";
+        } catch {
+          return "gone";
+        }
+      };
+      try {
+        await expect.poll(alive, { timeout: 5_000 }).toBe("gone");
+      } finally {
+        if (alive() === "alive") process.kill(-pid, "SIGKILL");
+      }
+    },
+    40_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "[P2-16] a timed-out step that ignores SIGINT is still killed after the grace period",
+    () => {
+      const started = Date.now();
+      const r = runWatched(
+        node,
+        ["-e", "process.on('SIGINT', () => {}); setInterval(() => {}, 1000)"],
+        { timeoutMin: SECONDS(2) },
+      );
+      expect(r).toMatchObject({ ok: false, timedOut: true });
+      expect((Date.now() - started) / 1000).toBeLessThan(20);
+    },
+    40_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "[P2-16] a step that exits on SIGINT doesn't leave a grandchild that ignores it",
+    async () => {
+      const script = [
+        "const { spawn } = require('node:child_process');",
+        "const g = spawn(process.execPath, ['-e', \"process.on('SIGINT', () => {}); setInterval(() => {}, 1000)\"], { stdio: 'ignore' });",
+        "console.log('GRANDCHILD ' + g.pid);",
+        "setInterval(() => {}, 1000);",
+      ].join(" ");
+      const r = runWatched(node, ["-e", script], { timeoutMin: SECONDS(2) });
+      expect(r).toMatchObject({ ok: false, timedOut: true });
+      const pid = Number(/GRANDCHILD (\d+)/.exec(r.output)?.[1]);
+      expect(pid).toBeGreaterThan(0);
+      await expect
+        .poll(
+          () => {
+            try {
+              process.kill(pid, 0);
+              return "alive";
+            } catch {
+              return "gone";
+            }
+          },
+          { timeout: 5_000 },
+        )
+        .toBe("gone");
+    },
+    40_000,
+  );
+
   it("[P0-14] limits: minutes → ms, scaled by GATE_TIMEOUT_SCALE; nonsense counts as 1", () => {
     expect(stepTimeoutMs(20, {})).toBe(1_200_000);
     expect(stepTimeoutMs(20, { GATE_TIMEOUT_SCALE: "2" })).toBe(2_400_000);

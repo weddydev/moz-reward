@@ -17,7 +17,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { E2E_DIST_DIR, ensureProductionBuild } from "./e2e";
-import { checkParts, e2eStep, nextUntickedTask } from "./gate-task";
+import { checkParts, e2eStep, linuxE2eStep, nextUntickedTask } from "./gate-task";
 import {
   commandStep,
   GATE_DIR,
@@ -165,7 +165,15 @@ function liveStagingDeps(outDir: string): StagingDeps {
   };
 }
 
+/**
+ * Where the E2E steps' browsers run. On a Linux host (the WSL laptop) in the Linux Playwright container, as in
+ * gate:task: the `-linux` visual baselines are the container's rendering, and host browsers there starve each
+ * other (KI-96, KI-97). The Mac keeps its own browsers and its darwin baselines. P2-16 gate, 6 Dec.
+ */
+export const e2eInContainer = (platform: NodeJS.Platform): boolean => platform === "linux";
+
 function steps(checkScript: string): PhaseStep[] {
+  const runE2e = e2eInContainer(process.platform) ? linuxE2eStep : e2eStep;
   const always = (): null => null;
   const list: PhaseStep[] = checkParts(checkScript).map((script) => ({
     name: script,
@@ -222,7 +230,7 @@ function steps(checkScript: string): PhaseStep[] {
       name: "e2e (5 projects)",
       from: 0,
       missing: always,
-      run: () => e2eStep("e2e (5 projects)", [], {}, STEP_LIMITS.e2eFull),
+      run: () => runE2e("e2e (5 projects)", [], {}, STEP_LIMITS.e2eFull),
     },
     {
       // @fps (frame-rate budgets) too: once per phase here, nightly on CI (DECISIONS 22 Nov). A host too slow to
@@ -232,7 +240,7 @@ function steps(checkScript: string): PhaseStep[] {
       missing: always,
       run: () => {
         const name = "e2e perf (5 projects, 1 worker)";
-        const r = e2eStep(name, ["--grep", "@perf|@fps", "--workers", "1"], {
+        const r = runE2e(name, ["--grep", "@perf|@fps", "--workers", "1"], {
           PERF: "1",
           FPS: "1",
         });
