@@ -21,6 +21,7 @@ import { DayBars, DayLine } from "@/features/analytics/DayCharts";
 import { RangeTabs } from "@/features/analytics/RangeTabs";
 import { type AnalyticsKpiKey, analyticsView, fmt } from "@/features/analytics/view";
 import { formatMemberId } from "@/lib/code-format";
+import { cx } from "@/lib/cx";
 import { parseRange } from "@/lib/dashboard/analytics";
 import { gateShopRoute } from "@/server/portal/gate";
 import type { TopCustomer } from "@/server/repos/analytics";
@@ -207,6 +208,8 @@ export default async function ShopAnalyticsPage({
             title="Offer claims"
             text="Claims of your offers and Daily Drops."
             empty="No offers claimed in this period."
+            // The fifth chart: without Top customers beside it, it takes the whole row (no empty half at 1440).
+            wide={!top}
           >
             <DayBars
               points={view.claims.points}
@@ -229,6 +232,7 @@ function ChartCard({
   title,
   text,
   empty,
+  wide = false,
   children,
 }: {
   id: string;
@@ -236,11 +240,12 @@ function ChartCard({
   title: string;
   text: string;
   empty: string | null;
+  wide?: boolean;
   children: React.ReactNode;
 }): React.JSX.Element {
   return (
     <Card
-      className="flex min-w-0 flex-col gap-4 p-4"
+      className={cx("flex min-w-0 flex-col gap-4 p-4", wide && "lg:col-span-2")}
       aria-labelledby={id}
       data-testid={id.replace("-title", "-card")}
     >

@@ -148,12 +148,7 @@ test("[P1-12] recent receipts: the member's approved visits, newest first, with 
 test("[P1-09] mute notifications: immediate, kept after a reload, and back off again", async ({
   page,
   signInAs,
-  browserName,
 }) => {
-  test.fixme(
-    process.env.CI !== undefined && browserName === "webkit",
-    "C-302 (KI-324): on a starved CI runner the save can be refused by the rate limiter's 750 ms Redis deadline (fail closed); fix in the limiter first",
-  );
   const me = await signInAs("customer");
   const { shopId } = await seedShop(page.request, me.userId);
   await page.goto(`/shops/${shopId}`);
@@ -197,12 +192,10 @@ test("[P1-09] leave on day 1: the sheet explains the 30-day window, the shop lea
   page,
   signInAs,
   shoot,
-  browserName,
 }) => {
-  test.fixme(
-    process.env.CI !== undefined && browserName === "webkit",
-    "C-83: Linux WebKit (CI only, iphone14) fails on retry after the PD-11 restyle (KI-52 family suspected); passes on the Mac's WebKit",
-  );
+  // A journey of six loads, two sheets, two shots, a leave and a rejoin: on Linux WebKit (iphone14) it ran past
+  // 30 s in 3 of 10 (spec-repeat 47560993913, each failure a timeout at a different step; KI-10, C-83).
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 390, height: 844 });
   const me = await signInAs("customer");
   const { shopId, shopCode } = await seedShop(page.request, me.userId);

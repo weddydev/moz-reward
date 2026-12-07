@@ -1,4 +1,4 @@
-import { normaliseMemberId } from "@/lib/codes";
+import { normaliseMemberId } from "@/lib/code-format";
 
 /**
  * What a scanned QR says, before anything goes to the server (P2-02). Only text shaped like a member-QR token

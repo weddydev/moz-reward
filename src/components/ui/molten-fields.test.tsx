@@ -590,3 +590,45 @@ describe("[PD-06] StarRating", () => {
     expect(star(5)).toHaveAttribute("aria-checked", "true");
   });
 });
+
+describe("[P2-16] Select option groups", () => {
+  it("[P2-16] consecutive options of one group share an <optgroup>; ungrouped ones stay at the top level", () => {
+    const { container } = render(
+      <Select
+        label="Action"
+        defaultValue=""
+        options={[
+          { value: "", label: "Any action" },
+          { value: "a", label: "Signed in", group: "Sign-ins" },
+          { value: "b", label: "Signed out", group: "Sign-ins" },
+          { value: "c", label: "Shop closed", group: "Shops" },
+        ]}
+      />,
+    );
+    const groups = [...container.querySelectorAll("optgroup")];
+    expect(groups.map((g) => [g.label, g.querySelectorAll("option").length])).toEqual([
+      ["Sign-ins", 2],
+      ["Shops", 1],
+    ]);
+    expect(container.querySelector("select > option")?.textContent).toBe("Any action");
+    expect(screen.getByRole("option", { name: "Shop closed" })).toBeInTheDocument();
+  });
+});
+
+describe("[P2-16] Tabs: a scroll cue when the row is wider than the screen", () => {
+  it("[P2-16] marks the side with more tabs (end, both, start) and none when they fit", () => {
+    render(<TabsHarness />);
+    const sc = screen.getByRole("tablist").parentElement as HTMLElement;
+    expect(sc.dataset["overflow"]).toBe("none");
+    Object.defineProperty(sc, "scrollWidth", { configurable: true, value: 600 });
+    Object.defineProperty(sc, "clientWidth", { configurable: true, value: 300 });
+    fireEvent.scroll(sc);
+    expect(sc.dataset["overflow"]).toBe("end");
+    sc.scrollLeft = 150;
+    fireEvent.scroll(sc);
+    expect(sc.dataset["overflow"]).toBe("both");
+    sc.scrollLeft = 300;
+    fireEvent.scroll(sc);
+    expect(sc.dataset["overflow"]).toBe("start");
+  });
+});

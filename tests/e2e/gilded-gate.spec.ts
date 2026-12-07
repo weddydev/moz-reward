@@ -434,7 +434,10 @@ test("[P1-03] no replay on back navigation or reload within the session", async 
 type Frame = {
   start: number;
   duration: number;
-  scripts: { url: string; duration: number }[];
+  /** Rendering (style, layout, paint) at the frame's end, ms; 0 when the frame had no render step. */
+  render: number;
+  /** KI-48's attribution: which inline script or callback, and how much of it was forced style + layout. */
+  scripts: { url: string; duration: number; invoker: string; fn: string; forced: number }[];
 };
 type LoadProfile = {
   frames: Frame[];
@@ -454,12 +457,27 @@ async function profileLoad(page: Page, url: string): Promise<LoadProfile> {
     w.__frames = [];
     new PerformanceObserver((list) => {
       for (const e of list.getEntries() as (PerformanceEntry & {
-        scripts: { sourceURL: string; duration: number }[];
+        renderStart: number;
+        scripts: {
+          sourceURL: string;
+          duration: number;
+          invoker: string;
+          invokerType: string;
+          sourceFunctionName: string;
+          forcedStyleAndLayoutDuration: number;
+        }[];
       })[]) {
         w.__frames.push({
           start: e.startTime,
           duration: e.duration,
-          scripts: e.scripts.map((x) => ({ url: x.sourceURL, duration: x.duration })),
+          render: e.renderStart ? Math.round(e.startTime + e.duration - e.renderStart) : 0,
+          scripts: e.scripts.map((x) => ({
+            url: x.sourceURL,
+            duration: x.duration,
+            invoker: `${x.invokerType}:${x.invoker}`,
+            fn: x.sourceFunctionName,
+            forced: Math.round(x.forcedStyleAndLayoutDuration),
+          })),
         });
       }
     }).observe({ type: "long-animation-frame", buffered: true });
@@ -524,6 +542,15 @@ test("[PD-09] adds no long task while it plays, 4× CPU throttle (Chromium) @per
     (f) => f.start + f.duration > from && f.start < from + TOTAL_MS,
   );
   const report = JSON.stringify({ during, gateCode: [...gateCode] });
+  // The same page without the gate is the control (C-106): its own inline scripts set the floor the gate adds to.
+  const docScripts = (p: LoadProfile): string =>
+    p.frames
+      .flatMap((f) => f.scripts.filter((x) => x.url === p.doc))
+      .map((x) => `${x.duration.toFixed(0)}/${String(x.forced)} ${x.invoker}`)
+      .join(", ") || "none";
+  console.warn(
+    `[gate-trace] ${test.info().project.name} doc scripts ≥ 5 ms (duration/forced invoker): plain ${docScripts(plain)}; scanned ${docScripts(scanned)}`,
+  );
   for (const f of during) {
     for (const x of f.scripts) {
       // The gate's own scripts hold the same limit (C-82: its start runs the canvas in one frame and the beats in
@@ -572,11 +599,12 @@ test("[PD-09] beat frames (390, 320, 1440, landscape 844 × 390)", async ({
       .catch(() => undefined);
     await page.goto(`/s/${shopCode}?src=qr`);
     expect(await gateState(page)).toBe("play");
-    // The morph (like the scene) starts in the first frame, not during parse (KI-48): let the paused clock run one.
-    await page.clock.runFor(17);
+    // The morph (like the scene) starts in the second frame, not during parse or the first frame's callback
+    // (KI-48, C-106): let the paused clock run two.
+    await page.clock.runFor(34);
     await expect(page.getByTestId("gilded-gate")).toHaveAttribute("data-morph", "");
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    let at = 17;
+    let at = 34;
     for (const ms of BEAT_MS) {
       await page.clock.runFor(ms - at);
       at = ms;

@@ -240,6 +240,45 @@ describe("[P2-02] scan awards", () => {
     expect(await requestsOf(w.anaMember.id)).toHaveLength(1);
   });
 
+  it("[P2-16] a customer request committing while the scan inserts → that request is handed back, not a 500", async () => {
+    // The customer's request is written but not committed: the scan's "open request?" read can't see it, so its
+    // insert meets point_requests_one_open_uq and waits; the customer commits; the scan answers with theirs.
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let openId: string | undefined;
+    let inserted!: () => void;
+    const ready = new Promise<void>((r) => (inserted = r));
+    const holder = db().transaction(async (tx) => {
+      const [open] = await tx
+        .insert(pointRequests)
+        .values({
+          membershipId: w.anaMember.id,
+          userId: w.anaMember.userId,
+          shopId: w.shop.id,
+          idempotencyKey: newId(),
+        })
+        .returning();
+      openId = open?.id;
+      inserted();
+      await held;
+    });
+    await ready;
+    const scanning = scan(w.staff, { member: { token: token(w.anaId) } });
+    const deadline = Date.now() + 10_000;
+    for (;;) {
+      const [n] = await db().execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+      );
+      if ((n?.n ?? 0) > 0) break;
+      if (Date.now() > deadline) throw new Error("the scan never waited on the open request");
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    release();
+    await holder;
+    expect(await scanning).toEqual({ outcome: "open_request", requestId: openId });
+    expect(await requestsOf(w.anaMember.id)).toHaveLength(1);
+  });
+
   it("[P2-02] another shop's staff scanning this shop's member learn nothing and award nothing", async () => {
     expect(await failure(() => scan(w.otherStaff, { member: { token: token(w.anaId) } }))).toEqual({
       code: "NOT_FOUND",

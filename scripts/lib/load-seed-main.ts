@@ -1,0 +1,56 @@
+import { dbAs } from "@/server/db/client";
+import { type LoadSizes, removeLoadSeed, runLoadSeed } from "@/server/db/load-seed";
+import { loadSeedArgs, loadSeedRefusal, writeSecretFile } from "./load-seed-cli";
+import { mintLoadSessions } from "./load-sessions";
+
+/** Where the CLI's lines go: counts and outcomes only, never a token, cookie, cookie name or email. */
+export type LoadSeedIo = { log: (line: string) => void; error: (line: string) => void };
+
+/**
+ * The `load-seed` CLI (scripts/load-seed.ts) without its process wiring, so tests can run it and read every line it
+ * prints. `prepare` picks the process's database pools (`web` for sessions as moz_auth, `worker` for data as
+ * moz_worker) and runs the boot checks; tests pass a no-op (the test process holds every pool).
+ * Exit codes: 0 done; 1 rows left after `remove`; 2 refused or bad arguments (a throw = failed, safe to re-run).
+ */
+export async function loadSeedMain(
+  argv: readonly string[],
+  env: { appEnv: string | undefined; flag: string | undefined },
+  io: LoadSeedIo,
+  prepare: (kind: "web" | "worker") => Promise<void>,
+  /** Tests only: smaller data than the launch tier. */
+  sizes?: LoadSizes,
+): Promise<number> {
+  const args = loadSeedArgs(argv);
+  if ("error" in args) {
+    io.error(`load-seed: ${args.error}`);
+    return 2;
+  }
+  const refusal = loadSeedRefusal(env.appEnv, env.flag);
+  if (refusal) {
+    io.error(`load-seed: refused: ${refusal}`);
+    return 2;
+  }
+
+  if (args.command === "sessions") {
+    await prepare("web");
+    const tokens = await mintLoadSessions(args.customers);
+    writeSecretFile(args.out, JSON.stringify(tokens));
+    io.log(
+      `load-seed: ${String(tokens.staff.length)} staff and ${String(tokens.customers.length)} customer session(s) until ${tokens.expiresAt}`,
+    );
+    return 0;
+  }
+
+  await prepare("worker");
+  if (args.command === "seed") {
+    const counts = await runLoadSeed(dbAs("system"), sizes);
+    io.log(`load-seed: seeded ${JSON.stringify(counts)}`);
+    return 0;
+  }
+  const { left, ledgerKept } = await removeLoadSeed(dbAs("system"));
+  const clean = Object.values(left).every((n) => n === 0);
+  io.log(
+    `load-seed: ${clean ? "removed" : "NOT all removed"}; left ${JSON.stringify(left)}; ${String(ledgerKept)} ledger row(s) kept (append-only)`,
+  );
+  return clean ? 0 : 1;
+}

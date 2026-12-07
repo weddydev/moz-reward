@@ -280,7 +280,9 @@ export function MemberScanner({
             muted
             playsInline
             aria-hidden="true"
-            className={live ? undefined : "invisible"}
+            // Hidden by opacity, never `visibility: hidden`: WebKit never loads a stream attached to a
+            // visibility-hidden video, even once it shows (KI-96, C-114).
+            className={live ? undefined : "opacity-0"}
           />
           {live ? (
             <div className="m-scan-frame" aria-hidden="true">

@@ -2,7 +2,7 @@
 
 For the two developers on call (best effort, business hours; ARCHITECTURE §11). Each procedure says **when** to use it, **steps**, and **how you know it worked**. Steps marked *(P0-15)* need the VPS and staging stack, which P0-15 builds; until then they are the plan, not yet rehearsed. Every phase extends this file for what it added.
 
-Sections: [1 Alerts](#1-alerts-what-each-email-means) · [2 System page](#2-reading-the-system-page) · [3 Health endpoints](#3-health-endpoints) · [4 Deploy](#4-deploy) · [5 Rollback](#5-rollback) · [6 Restore and outbox replay](#6-restore-and-outbox-replay) · [7 Redis loss](#7-redis-loss) · [8 Worker down](#8-worker-down) · [9 Key leak](#9-key-leak) · [10 Email outage or quota](#10-email-provider-outage-or-quota) · [11 Free-tier quota exhausted](#11-free-tier-quota-exhausted) · [12 Disk full](#12-disk-nearly-full) · [13 Tunnel down](#13-cloudflare-tunnel-down) · [14 VPS rebuild](#14-full-vps-rebuild) · [15 Logs](#15-logs) · [18 Data key](#18-rotate-the-data-encryption-key-data_encryption_key) · [20 Integrity issues](#20-integrity-issues-reconciliation-triage) · [21 Stuck outbox or receipts](#21-stuck-outbox-rows-or-receipt-pdfs) · [22 SSE storms](#22-sse-reconnect-storms) · [23 Review help](#23-review-help-on-off-and-the-daily-number)
+Sections: [1 Alerts](#1-alerts-what-each-email-means) · [2 System page](#2-reading-the-system-page) · [3 Health endpoints](#3-health-endpoints) · [4 Deploy](#4-deploy) · [5 Rollback](#5-rollback) · [6 Restore and outbox replay](#6-restore-and-outbox-replay) · [7 Redis loss](#7-redis-loss) · [8 Worker down](#8-worker-down) · [9 Key leak](#9-key-leak) · [10 Email outage or quota](#10-email-provider-outage-or-quota) · [11 Free-tier quota exhausted](#11-free-tier-quota-exhausted) · [12 Disk full](#12-disk-nearly-full) · [13 Tunnel down](#13-cloudflare-tunnel-down) · [14 VPS rebuild](#14-full-vps-rebuild) · [15 Logs](#15-logs) · [18 Data key](#18-rotate-the-data-encryption-key-data_encryption_key) · [20 Integrity issues](#20-integrity-issues-reconciliation-triage) · [21 Stuck outbox or receipts](#21-stuck-outbox-rows-or-receipt-pdfs) · [22 SSE storms](#22-sse-reconnect-storms) · [23 Review help](#23-review-help-on-off-and-the-daily-number) · [24 VAPID keys](#24-vapid-keys-web-push-rotate-or-recover) · [25 Activation failures](#25-shop-activation-failures) · [26 Invoice re-issue](#26-invoice-re-issue-missing-pdf-lost-email-wrong-invoice) · [27 Uploads](#27-upload-pipeline-failures-shop-photos-logos-banners-receipt-photos) · [28 Data requests](#28-data-requests-export-dsar-and-deletion) · [29 Retention alarm](#29-retention-purge-alarm) · [30 View-as audit](#30-view-as-shop-auditing-what-an-admin-saw)
 
 Ground rules: rotate or contain first, investigate second. Never paste a secret into chat, a ticket or a log. Record what happened in `progress/SESSION_LOG.md` (and a DECISIONS entry if you changed how something works).
 
@@ -20,15 +20,17 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 | `outbox.lost` | Dispatched jobs vanished from redis-queue (re-dispatched automatically). | §7 — usually a Redis restart without its AOF. |
 | `notifications.undelivered` | *(P1-10)* A notice job could not read what it announces (today: a programme change notice whose owner lost the role before the job ran; RLS hides the version), so nothing was sent. Detail: `job`, `shopId`, `version`. | Rare by design. Check the shop's team; if the notice still matters, a current owner re-saves (or wait for the admin re-send tool). |
 | `health.partitions` | *(P1-10; P2-13 adds `audit_logs`)* Fewer than 2 months of `notifications` or `audit_logs` partitions exist ahead (`detail.monthsAhead` names the table); inserts fail once a month has none, and for `audit_logs` that means every audited action. | Check the `partitions-ensure` job (daily 03:17, §8); run it by hand as `moz_worker`: `SELECT ensure_notifications_partitions(3)` / `SELECT ensure_audit_partitions(3)` (`pnpm worker` must be healthy). |
-| `health.sweep` | *(P1-13)* A scheduled sweep is **late** (no successful run within its interval + grace: points-expiry 26 h, request sweeps 15 min) or **slow** (last run over its limit: points-expiry 15 min, request sweeps 2 min). Detail: `late[]` (`name`, `lastRunAgeSec`), `slow[]` (`name`, `lastRunMs`). Limits in `src/server/ops/sweeps.ts`. | Late: is the worker up and the `scheduled` queue moving (`health.queue_lag`, `health.failed_jobs`)? A failing run retries and dead-letters: read its error on the System page. Slow: the worker log line `sweep <name> done` (ms, counts); look for lock waits or growth. Points expiry is idempotent: re-running it by hand is safe (`runPointsExpiry`). *(P2-03)* `top-spenders` (daily 03:30, 26 h + 15 min limits): while it is late the Customers page ranks "Top 10%" live (correct, slower); re-running it is safe (`runTopSpendersRefresh`, an older run never replaces a newer snapshot). |
+| `health.sweep` | *(P1-13)* A scheduled sweep is **late** (no successful run within its interval + grace: points-expiry 26 h, request sweeps 15 min) or **slow** (last run over its limit: points-expiry 15 min, request sweeps 2 min). Detail: `late[]` (`name`, `lastRunAgeSec`), `slow[]` (`name`, `lastRunMs`). Limits in `src/server/ops/sweeps.ts`. | Late: is the worker up and the `scheduled` queue moving (`health.queue_lag`, `health.failed_jobs`)? A failing run retries and dead-letters: read its error on the System page. Slow: the worker log line `sweep <name> done` (ms, counts); look for lock waits or growth. Points expiry is idempotent: re-running it by hand is safe (`runPointsExpiry`). *(P2-03)* `top-spenders` (daily 03:30, 26 h + 15 min limits): while it is late the Customers page ranks "Top 10%" live (correct, slower); re-running it is safe (`runTopSpendersRefresh`, an older run never replaces a newer snapshot). *(P2)* `retention` → §29; `uploads-sweep` → §27; `dsar-exports-sweep` → §28. |
 | `integrity.issue` | *(P1-17)* The integrity run (04:00 or on demand) found **new** mismatches between the ledger and the cached counters, receipts, rewards or requests. Detail: new and open counts per check. Nothing was changed. | §20. |
 | `dsar.failed` | *(P2-13)* A customer's data export failed: over 200 MB (`too_large`), its job died (`timed_out`), or the requester is no longer an admin owner/support. Detail: `requestId`, `failure`. | Admin → Customers → Data requests: answer it by hand before its due date (one calendar month). |
 | `recovery.failed` | *(P2-13)* An approved account recovery failed its last check at completion (e.g. the new address was taken during the hold, the account was blocked). Detail: `recoveryId`, `failure`. The login email did not change. | Admin → Customers → the customer: contact them, open a new recovery if still wanted. |
 | `erasure.refused` | *(P2-13)* An erasure an admin owner queued was refused by its job: the account became a shop's only active owner (`sole_owner`) or an admin (`admin`) after it was queued. Nothing was erased; the deletion request stays open. | Ask the shop to transfer ownership (or close it), then "Erase now" again before the due date. |
 | `push.refused` | *(P3-07)* A push service refused pushes with 400, 403 or 413, or answered with a redirect (counts by status per fan-out job; never an endpoint). Nothing is retried and no device is removed. A 403 from every service means our VAPID key pair is wrong (or was rotated without the public key). | 403: check the worker's `VAPID_PRIVATE_KEY`/`VAPID_PUBLIC_KEY` pair (the image is built with the same `VAPID_PUBLIC_KEY_<ENV>`; RUNBOOK §24). 413: a payload over the limit is a bug (the builder caps it at 3,072 bytes). 400/30x: look at the push service's status page. |
+| `email.application_ceiling` | *(P2-16)* More than 50 `/join` confirmation mails today (or their counter in redis-queue is unreadable): later applicants today get no "we've received your application" mail. Their applications are saved and reviewed as usual. Sent once a UK day. Detail: `ceiling`, `reason` (`ceiling` / `counter_unavailable`). | `ceiling`: look at today's applications on `/admin/applications`; a flood of junk = someone is using `/join` to send mail (consider the Cloudflare rule, H-46). Real applicants can be emailed by hand. `counter_unavailable`: §7. |
 | `codes.exhausted` | Five random public codes in a row were taken (shop code, member ID…); nothing was created and the caller saw an error. Detail: `kind`, `attempts`. | One alert is chance-level impossible at today's size (30⁶ ≈ 729 M codes): look for a bug in the generator or a unique index on the wrong column; if the code space is genuinely filling up, lengthen the code (DECISIONS). |
 | `health.db` | Postgres did not answer the monitor within 2 s. | `docker compose ps postgres`, its logs; disk (§12). |
 | `health.redis` | redis-queue did not answer. Jobs, rate limits and alert dedup are affected; requests needing limits fail closed (503). | §7. |
+| `health.redis_memory` | *(P2-16)* redis-queue uses ≥ 70% of its `maxmemory` (INFO `used_memory`; staging 192 MB). It is `noeviction`, so when full it refuses writes: jobs, rate limits (fail-closed actions answer 503) and the mail counters stop. Detail: `usedPct`, `usedMemoryBytes`, `maxMemoryBytes`. Never raised while no limit is set (`maxmemory` 0). | §7 "Memory filling up". |
 | `health.scheduler` | No scheduler heartbeat for 3 min (checked once the worker has run 3 min): repeatable jobs aren't running. | §8. |
 | `health.queue_lag` | A queue's oldest waiting job is > 60 s old. Detail names the queue. | §8; System page queue table. |
 | `health.failed_jobs` | Jobs were dead-lettered in the last 10 min. | System page → failed jobs; Sentry (`where: job <queue>:<name>`). |
@@ -44,7 +46,7 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 
 - **Header**: when the snapshot was taken. A yellow banner "more than 3 minutes old" = the worker isn't writing snapshots → §8.
 - **Alerts raised by this snapshot**: the same kinds as §1; the emails for them are deduplicated, the page is not.
-- **Status**: Database, Redis (queue), Redis (cache) and Scheduler. The cache may be down without an outage (the app reads from Postgres, slower).
+- **Status**: Database, Redis (queue) (with its memory as a share of `maxmemory`, amber from 70%), Redis (cache) and Scheduler. The cache may be down without an outage (the app reads from Postgres, slower).
 - **Free-tier quotas**: emails sent today vs `EMAIL_DAILY_CAP`; Sentry errors this month vs `SENTRY_MONTHLY_QUOTA` (amber at 70%).
 - **Outbox and failed jobs**: rows waiting and the oldest wait; dead-lettered jobs (unresolved, and new in the last 10 min).
 - **Host and backups**: disk use, database size, SSE connections (from P1-10), backups (from P0-15).
@@ -167,6 +169,8 @@ lever is set, storage reaches 70% of the environment's B2 share, or the key expi
 3. If the data is gone: the outbox sweep re-dispatches rows dispatched > 10 min ago and still open (`outbox.lost` alert) — or run §6 step 4 from the time of the loss. Rate-limit and lockout counters restart from zero (accepted).
 4. **Worked when:** ready 200, `health.redis` stops, outbox waiting drains, System page queues move.
 
+**Memory filling up** (`health.redis_memory`, *P2-16*): rate-limit keys stay here on purpose (on redis-cache an LRU eviction would silently reset a limit), so a flood of distinct limit keys grows this instance. Per-IP limits key IPv6 on its /64 and also on its /48 (10× the allowance), and a refused hit writes nothing, so rotating /64s inside one /48 stops adding keys once that /48 is full. Find what is big: `redis-cli --tls … --user <admin> --bigkeys` and `INFO keyspace`; many `<prefix>rl:*` keys = a spray (they expire with their window; consider the Cloudflare rule, H-46); a long `bull:*:wait` or `failed` list = §8. If it keeps climbing: raise `--maxmemory` in `infra/compose/<env>.yml` within the host's RAM (infra/RESOURCES.md, DECISIONS line) and redeploy. **Worked when:** the System page's Redis (queue) row is back under 70% and the alert stops.
+
 **redis-cache** (cache + pub/sub, `allkeys-lru`): losing it is not an outage — reads fall back to Postgres (slower), SSE fan-out (P1-10) reconnects. Restart it; nothing to restore. While it is down every realtime stream gets `degraded` and the pages poll every 15 s; on recovery the shared subscriber re-subscribes and the streams get `ready` (the pages refetch). The System page's "Live connections (SSE)" reads per-process counts kept here, so it shows "—" meanwhile.
 
 ## 8. Worker down
@@ -256,6 +260,9 @@ release runs the same check. **Before a demo**, reset by hand: `sudo systemctl s
 then `sudo journalctl -u moz-seed-reset -n 20` ends with `seed-reset staging: done`. Failure → the journal names the step;
 a failed check means a password-only sign-in path exists: stop the demo prep and fix it first.
 **Worked when:** each account signs in and lands in its own portal. The presenter's step-by-step demo script is `docs/DEMO_GUIDE.md`.
+**Seed changes reach staging only through a reset:** a plain `pnpm db:seed` (every release) inserts the demo shops with
+`onConflictDoNothing`, so shops that already exist keep their old rows (e.g. Brew & Bloom without the photos a later
+seed added). After a release that changes the demo data, run the reset above before the next demo.
 
 ## 17. Shop-code lookups (`/s/<code>`)
 **Our limit is the real control (P1-02, C-15):** 60 lookups per minute per client IP (the address Caddy saw, never a
@@ -398,6 +405,10 @@ automatically), `health.failed_jobs` (dead-lettered).
    prepared. Please try again in a minute." (404 + `Retry-After`), so each download heals its own file. Many missing at once: check the private bucket (`S3_PRIVATE_*`
    credentials, H-08b) and the `pdf:receipt` failures in Sentry; after the fix, a download re-renders each one.
    `SELECT count(*) FROM receipts WHERE pdf_key IS NULL AND created_at < now() - interval '15 minutes';`
+   **NFC tag batches** (`pdf:tag-batch`, *P2-16*): a batch whose producer lost admin owner/support before its job
+   ran stays "Generating…" (a Sentry warning "Tag batch skipped"). Ten minutes after it started (or was last
+   regenerated), Admin → QR & NFC shows "Regenerate" on it for an admin owner/support: they become its producer and
+   a fresh job is queued, audited (`nfc_tag_batch.regenerated`, old and new producer). 10 an hour per admin.
 5. **Worked when:** the three queries return no rows (or only rows you decided to leave), the System page shows
    outbox waiting 0, and a receipt PDF downloads.
 
@@ -464,3 +475,180 @@ lost or leaked key is never recovered, it is replaced.
 
 **403 alerts from every push service at once** (no rotation in progress): the deployed public and private keys don't
 match (e.g. one secret updated by hand). Re-run the rotation above for that environment.
+
+## 25. Shop activation failures
+
+*(P2-09, P2-12)* An admin owner or finance activates an approved application on `/admin/applications/<id>`: one
+transaction creates the shop, its plan and payment, the owner invite, the invoice (next gap-free number) and the outbox
+rows for the invoice PDF and the "shop activated" email. Either all of it happens or none of it does, so a refused
+activation never burns an invoice number or leaves half a shop.
+
+**Refused at the button** (nothing was written; fix the cause and press Activate again):
+- "Please confirm it's you with your authenticator app first.": the TOTP step-up is missing or used. A passkey-only
+  admin can't activate until they add an authenticator app.
+- "Set the invoice details first.": the platform's invoice details (`/admin/plans` → Invoice details, admin owner) were
+  never saved (H-59 before the first real shop).
+- "This email belongs to a member of the Moz Rewards team…": ask the applicant for another email.
+- "That NFC tag is already registered to a shop." / "That isn't an NFC tag ID.": use a new tag; read the UID again.
+- "This application has already been handled.": another admin acted first; reload the page.
+- A rate-limit refusal (10 activations a minute per admin, fail closed): wait a minute; if redis-queue is down every
+  admin write refuses (§7).
+
+**After the activation (the outbox side):**
+- **No owner invite email:** check the applicant's spam folder first, then the System page's failed jobs for
+  `email:shop-activated` (§2). While the shop has no active owner, an admin owner or support can re-send the invite from
+  the application page (20 an hour); the job mints a new link and the old one stops working. Once someone has joined as
+  owner the button is gone, by design. Invites last 7 days; an expired one is re-sent the same way.
+- **Invoice PDF missing:** see §26 (a download heals it).
+- **Dead-lettered job** (`health.failed_jobs`): fix the cause, then an admin owner presses Retry on the System page
+  (within 7 days; after that the job can't be re-run). A job that fails again because the admin who activated was
+  removed: the invite is re-sent with the button above, the invoice PDF is re-made by a download (§26).
+
+**Worked when:** the shop appears on `/admin/shops` as active, the owner accepts the invite and lands on the
+dashboard, and the invoice downloads from `/admin/plans`.
+
+## 26. Invoice re-issue: missing PDF, lost email, wrong invoice
+
+*(P2-09, P2-12; COMPLIANCE §2.6)* Invoices and payments are append-only money records: no one, not even the database
+owner role through the app, can change or delete an issued invoice. Keep that in mind for each case:
+
+- **PDF missing or failed:** a download that finds no file answers "This invoice is being prepared. Please try again in
+  a minute." (409 + `Retry-After: 30`) and queues one `pdf:invoice` render per invoice per 10 minutes, so the next
+  download usually works. Many missing at once: check the private bucket credentials (`S3_PRIVATE_*`, H-08b) and the
+  `pdf:invoice` failures in Sentry, then download each again.
+  `SELECT number, issued_on FROM invoices WHERE pdf_key IS NULL AND created_at < now() - interval '15 minutes';`
+- **Invoice email lost:** the mail is sent once (`invoices.emailed_at` is claimed before sending, so a retry never
+  sends twice). Don't try to re-send it: download the PDF from `/admin/plans` (owner or finance) and forward it to the
+  invoice's billing email (the shop dashboard has no invoice list yet).
+- **Wrong invoice** (wrong amount, VAT or details): correct it with a **credit note** against it (`/admin/plans` →
+  the invoice → Credit note; admin owner or finance, fresh TOTP step-up). Credit notes have their own numbers, quote the
+  original invoice's number, date and VAT rate, and never add up to more than the invoice. There is no button for a
+  standalone replacement invoice: a new invoice is issued only by an activation or a renewal. If a corrected invoice is
+  ever needed, credit the old one in full and raise it as a follow-up (don't edit the database).
+- **Wrong invoice details on every invoice** (legal name, address, VAT number): the admin owner fixes them in the
+  Invoice details card; invoices already issued keep the old snapshot (correct each one by credit note if needed).
+
+**Worked when:** the PDF downloads, and a credit note shows under "Latest credit notes" with its own PDF.
+
+## 27. Upload pipeline failures (shop photos, logos, banners, receipt photos)
+
+*(P2-05, P3-04)* The browser uploads the original to the incoming bucket with a short-lived signed URL; the
+`images` job checks and re-encodes it (sharp in a worker thread; offer banners render in a child process), writes the variants to the public bucket (served by
+`cdn.`) or the private bucket (receipt photos), and deletes the original. Statuses: `issued` → `submitted` → `ready`,
+or `rejected` (the file itself: `undecodable`, `type_mismatch`, `too_large`, `too_many_pixels`, `too_small`,
+`animated`, `empty`, `gallery_full`) or `failed` (`stalled`, `shop_closed`, `scope_mismatch`). The hourly
+`uploads-sweep` expires unused URLs, fails uploads still `submitted` after 1 h (`stalled`, original deleted) and removes
+images nothing uses after 24 h.
+
+1. **One shop says "upload failed":** find the row and its reason
+   (`sudo docker exec -i moz-<env>-postgres-1 psql -U postgres -d moz -X`):
+   ```sql
+   SELECT id, purpose, status, reason, size, created_at, processed_at
+     FROM uploads WHERE shop_id = '<shop id>' ORDER BY created_at DESC LIMIT 10;
+   ```
+   `rejected` = the file: ask for a JPEG/PNG/WebP photo, not animated, within the size shown. `failed/stalled` = our
+   side: go to step 2.
+2. **Many stalled or failed** (or `health.failed_jobs` for `images:*`):
+   ```sql
+   SELECT status, reason, count(*) FROM uploads
+    WHERE created_at > now() - interval '1 day' GROUP BY 1, 2 ORDER BY 3 DESC;
+   ```
+   Then: is the worker up and the `images` queue moving (§8, System page queues)? Storage errors in Sentry (`where: job
+   images:…`): check the bucket credentials (`S3_*`, `S3_PRIVATE_*`) and the provider's status page. A thread or child
+   process that runs out of memory shows as a crash in the worker log: check the worker's memory (`docker stats`).
+3. **Images upload but don't show:** the variant is in the bucket but `cdn.` serves an error: check
+   `S3_PUBLIC_BASE_URL` (web and worker env) and the Cloudflare rule on `cdn.` (`curl -I https://cdn.<domain>/public/…`).
+4. Nothing to replay: a failed upload is never retried by hand. The shop uploads the photo again once the cause is
+   fixed.
+
+**Worked when:** a new upload reaches `ready` within a minute and the photo shows on the shop's page.
+
+## 28. Data requests: export (DSAR) and deletion
+
+*(P2-13; COMPLIANCE §2.7, PRODUCT §16–17)* The legal deadline is **one calendar month** from the request (`due_at` on
+the row). Open requests: Admin → Customers → Data requests (`/admin/customers/requests`, admin owner and support).
+
+**Export:** the customer asks in the app (3 in 30 days), or an admin owner/support opens one on the customer's page.
+The `exports:dsar-export` job builds one zip (`data.json`, a CSV per category, `about.txt`, receipt PDFs and photos)
+in the private bucket; the customer gets an in-app notice and an email link (5 downloads, file deleted after 7 days by
+the hourly `dsar-exports-sweep`).
+- **`dsar.failed`** (§1): `too_large` (over 200 MB), `timed_out` (the job died; the sweep fails exports still pending
+  after 2 h) or the admin who asked lost the role. Answer by hand before the due date: for `timed_out` or a lost role,
+  open a new request from the customer's page (the job runs again); for `too_large`, contact the customer and send the
+  data in parts, and keep a note of what was sent and when (never the data itself) in the support record.
+- **Link expired or used up:** open a new export request; the old file is gone after 7 days.
+
+**Deletion (erasure):** a deletion request waits for an admin owner: the customer's page → "Erase now", a TOTP
+step-up bound to that account, and the customer's member ID typed to confirm. The `exports:customer-erase` job removes
+or anonymises every row the retention schedule allows (the ledger, receipts and rewards keep anonymised entries),
+deletes the stored files and sends "deletion confirmed" to the old address.
+- **Refused at once:** the account is a shop's only active owner (ask the shop to transfer ownership or close the shop
+  first) or an admin.
+- **`erasure.refused`** (§1): the same reasons appeared after it was queued; nothing was erased, the request stays
+  open. Fix the cause, then "Erase now" again before the due date.
+- **Worked when:** the request shows completed, the customer can no longer sign in, and the customer's page shows the
+  account as erased.
+
+```sql
+-- open requests nearest their deadline
+SELECT kind, status, source, due_at, failure FROM data_requests
+ WHERE status IN ('pending', 'failed') ORDER BY due_at LIMIT 20;
+```
+
+## 29. Retention purge alarm
+
+*(P2-13 step F; COMPLIANCE §2.6)* `scheduled:retention` runs daily at 04:15 (London) as the worker: it deletes rows
+past their period in batches of 1,000 for each rule in `src/lib/retention.ts` (sessions, verifications, device
+signals, closed requests, reveal logs, fraud flags, rejected applications, finished recoveries and data requests,
+offers data, feedback, suggestions, push data…), drops whole `notifications` months past 12 months and `audit_logs`
+months past 2 years, and flags inactive accounts for review (it never deletes an account). It stops starting batches
+after 10 minutes; the next day's run carries on. The ledger, receipts and rewards are never touched, and a database
+guard (`retention_delete_guard`) refuses any delete of a row that isn't past its period.
+
+**The alarm is `health.sweep` naming `retention`** (§1):
+- **late** (no successful run in 26 h): is the worker up and the `scheduled` queue moving (§8)? A run that errors retries
+  and then dead-letters: read the error on the System page / Sentry (`where: job scheduled:retention`).
+- **slow** (a run hit its 10-minute budget): a backlog (e.g. after downtime) or a slow statement. Look at the
+  `system.sweep` audit row (`entity` `retention`) for each rule's count; a backlog shrinks over the next runs by itself.
+  A count that stays high day after day means the purge can't keep up: look for lock waits in the worker log.
+- **`retention: <table> row is not past its retention period`** in the error: the guard caught a purge rule deleting
+  too early. That is a bug in the rule, never a reason to disable the guard. Stop and fix the rule (COMPLIANCE §2.6 is
+  the schedule); until then the guard keeps the data safe and the job keeps failing on that rule.
+
+Every run is idempotent and picks up where the last stopped, so a missed day needs no action beyond fixing the cause.
+**Worked when:** the next run's `system.sweep` audit row shows counts and `health.sweep` stops naming `retention`.
+
+## 30. View as shop: auditing what an admin saw
+
+*(P2-12; SECURITY §12)* An admin owner or support can open a shop's dashboard read-only from `/admin/shops/<id>` →
+View as shop (a banner shows while it lasts). A view lasts 30 minutes, ends on Exit, sign-out, a new view or the admin
+session's 2 h cap, and never allows a write: every write guard refuses under it, and invoices, plans and customer
+exports aren't visible to it.
+
+Every view is on record: `view_as.start` and `view_as.end` (entity `shop`) and one `view_as.page` per page opened
+(which area: customers, offers, settings…). To answer "who looked at shop X, and what did they see?":
+1. `/admin/audit` (admin owner): filter Entity ID = the shop's id (all three actions carry it; pick one under Action to
+   narrow) and the dates you need (up to a year in the viewer). Export to CSV (TOTP step-up, up to 92 days and 100,000 rows) to send to the shop or a
+   solicitor.
+2. The sessions themselves (start, end and why it ended):
+   ```sql
+   SELECT v.started_at, v.ended_at, v.end_reason, u.email
+     FROM admin_view_sessions v JOIN users u ON u.id = v.admin_user_id
+    WHERE v.shop_id = '<shop id>' ORDER BY v.started_at DESC LIMIT 50;
+   ```
+3. A view with no `view_as.page` rows after its start opened no page. A view by someone who shouldn't have looked: treat
+   it as an incident (§9 ground rules: contain first: remove or downgrade the admin on `/admin/team`, which ends their
+   sessions and views at once).
+
+**Worked when:** the audit rows and the sessions agree (each view's start and end appear in both).
+
+## 31. Staging load-test data left behind (P2-16)
+
+The load seed (shops prefixed for load tests, `@load.invalid` members, their sessions) exists only during a staging load run (`scripts/gate-staging-run.sh --load-seed`, DECISIONS 7 Dec "P2-16 M–S"). The wrapper removes it at exit, and a one-shot host timer `moz-load-seed-backstop` removes it 6 h later if that cleanup failed. **A host reboot drops that timer**, and the sessions refresh to 30 days on use (KI-329). So after a reboot or a killed run, from a VPS admin shell:
+
+```
+sudo docker exec -e LOAD_SEED_ALLOWED=1 moz-staging-worker-1 node cli/load-seed.mjs remove
+sudo docker exec moz-staging-web-1-1 rm -f /tmp/moz-load-tokens.json
+sudo systemctl stop moz-load-seed-backstop.timer 2>/dev/null || true
+```
+`remove` prints counts only; a second run prints zeros. On the laptop, `rm -f ~/.cache/moz-staging/*` (the wrapper also clears it at its next start).

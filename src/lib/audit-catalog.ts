@@ -262,6 +262,7 @@ export const AUDIT_CATALOG = {
   // Tags and kits
   "nfc_tag_batch.created": entry("Tag batch created", "nfc_tag_batch", "tags"),
   "nfc_tag_batch.tags_written": entry("Tag batch written", "nfc_tag_batch", "tags"),
+  "nfc_tag_batch.regenerated": entry("Tag batch regenerated", "nfc_tag_batch", "tags"),
   "nfc_tag_batch.sheet_downloaded": entry("Tag sheet downloaded", "nfc_tag_batch", "tags"),
   "nfc_tag_batch.sheet_not_ready": entry("Tag sheet asked before ready", "nfc_tag_batch", "tags"),
   "nfc_tag_batch.marked_shipped": entry("Tag batch marked shipped", "nfc_tag_batch", "tags"),
@@ -275,6 +276,7 @@ export const AUDIT_CATALOG = {
   "system.sweep": entry("System sweep", "outbox", "system", S),
   "system.replay": entry("Outbox replayed", "outbox", "system"),
   "integrity.run_requested": entry("Reconciliation run requested", "integrity_issues", "system"),
+  "load_seed.run": entry("Load-test data seeded or removed (staging)", "load_seed", "system"),
   "job.retry": entry("Failed job retried", "failed_job", "system"),
   "job.discard": entry("Failed job discarded", "failed_job", "system"),
   "job.retry_succeeded": entry("Retried job succeeded", "failed_job", "system"),

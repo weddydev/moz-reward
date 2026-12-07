@@ -90,7 +90,8 @@ export async function scanByKey(
 
 /**
  * Inserts the scan's request (pending; the caller decides it in the same transaction). Null when the key is
- * already taken: a concurrent retry with the same key waits for the first to commit, then finds it (`scanByKey`).
+ * already taken (a concurrent retry with the same key waits for the first to commit, then finds it: `scanByKey`)
+ * or the member's open request committed meanwhile (`openRequestOf` then finds it; P2-16).
  */
 export async function insertScanRequest(
   scope: ShopScope,
@@ -109,7 +110,9 @@ export async function insertScanRequest(
           idempotencyKey: input.idempotencyKey,
           source: "scan",
         })
-        .onConflictDoNothing({ target: pointRequests.idempotencyKey })
+        // Every unique index is an arbiter (P2-16): the idempotency key (a retry) and
+        // point_requests_one_open_uq (a customer's request that committed after the open-request read).
+        .onConflictDoNothing()
         .returning({ id: pointRequests.id }),
     tx,
   );

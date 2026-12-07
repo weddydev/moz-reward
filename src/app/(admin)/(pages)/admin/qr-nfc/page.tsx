@@ -3,6 +3,7 @@ import { NewBatchCard } from "@/features/admin/qr-nfc/NewBatchCard";
 import { ReplacementRequests } from "@/features/admin/qr-nfc/ReplacementRequests";
 import { batchProgress, type BatchView, type TaskView } from "@/features/admin/qr-nfc/view";
 import { formatDateTime } from "@/lib/format-date";
+import { isStuckBatch } from "@/lib/nfc-tag";
 import { gateAdminRoute } from "@/server/portal/gate";
 import { readQrNfcPage } from "@/server/services/tag-batches";
 import type { Metadata } from "next";
@@ -32,6 +33,7 @@ export default async function AdminQrNfcPage(): Promise<React.JSX.Element> {
     sentTag: t.sentTagLabel,
     spares: t.spares.map((s) => ({ id: s.id, label: `${s.label} (${s.status})` })),
   }));
+  const now = new Date();
   const batches: BatchView[] = page.batches.map((b) => ({
     id: b.id,
     ready: b.status === "ready",
@@ -42,6 +44,7 @@ export default async function AdminQrNfcPage(): Promise<React.JSX.Element> {
     progress: batchProgress(b.counts),
     canShip: (b.counts["generated"] ?? 0) > 0,
     canActivate: (b.counts["generated"] ?? 0) + (b.counts["shipped"] ?? 0) > 0,
+    canRegenerate: isStuckBatch(b, now),
   }));
 
   return (

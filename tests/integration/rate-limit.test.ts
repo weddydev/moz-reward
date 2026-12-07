@@ -1,3 +1,4 @@
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import { Redis } from "ioredis";
 import { afterAll, describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
@@ -6,9 +7,13 @@ import { createRedis } from "@/server/jobs/connection";
 import {
   closeLimiter,
   createLimiter,
+  ipAggregateKey,
   ipKey,
+  ipLimit,
   limit,
+  limiterKey,
   limitOrThrow,
+  type LimitResult,
   tooManyRequests,
   userKey,
 } from "@/server/security/rate-limit";
@@ -188,5 +193,126 @@ describe("[P0-05] sliding-window rate limiter (real Redis)", () => {
       degraded: true,
     });
     down.disconnect();
+  });
+});
+
+describe("[P2-16] the deadline tolerates a stalled event loop (C-302, KI-324)", () => {
+  /** Holds the event loop the way a busy server render does: no timer or socket callback runs meanwhile. */
+  const stall = (ms: number): void => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      // busy
+    }
+  };
+
+  it("a reply that arrived while the loop was stalled past 750 ms wins (fail-closed limit admits)", async () => {
+    // The rate limiter's real connection, so going back to ioredis's 750 ms command timeout fails this test.
+    const conn = createRedis("ratelimit");
+    try {
+      await conn.ping(); // connected: the eval below is written to the socket at once, not queued
+      const pending = createLimiter(conn)({ key: key(), max: 3, windowSec: 60, onError: "closed" });
+      stall(1_200);
+      const r = await pending;
+      expect(r.ok).toBe(true);
+      expect(r.degraded).toBeUndefined();
+      expect(r.remaining).toBe(2);
+    } finally {
+      await conn.quit();
+    }
+  });
+
+  it("a Redis that never answers is refused at about 750 ms (closed), not at the 10 s backstop", async () => {
+    // A server that completes ioredis's handshake (HELLO refused → RESP2, then +OK) and goes silent at the EVAL:
+    // a hang on a live connection, not a command waiting in the offline queue. (CLIENT PAUSE would stall every
+    // test worker on the shared Redis.)
+    const sockets: Socket[] = [];
+    const server = createServer((s) => {
+      sockets.push(s);
+      let silent = false;
+      s.on("data", (d: Buffer) => {
+        for (const cmd of d.toString().split(/(?=^\*\d+\r\n)/m)) {
+          if (silent) return;
+          const name = /^\*\d+\r\n\$\d+\r\n(\w+)/.exec(cmd)?.[1]?.toLowerCase();
+          if (!name) continue;
+          if (name === "eval") silent = true;
+          else s.write(name === "hello" ? "-ERR unknown command 'hello'\r\n" : "+OK\r\n");
+        }
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const { port } = server.address() as AddressInfo;
+    const hung = new Redis({
+      host: "127.0.0.1",
+      port,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: true,
+      commandTimeout: 10_000,
+      connectTimeout: 2_000,
+    });
+    try {
+      await new Promise<void>((r) =>
+        hung.once("ready", () => {
+          r();
+        }),
+      );
+      expect(hung.status).toBe("ready");
+      const started = Date.now();
+      const r = await createLimiter(hung)({ key: key(), max: 3, windowSec: 60, onError: "closed" });
+      const took = Date.now() - started;
+      expect(r).toMatchObject({ ok: false, degraded: true });
+      expect(took).toBeGreaterThanOrEqual(740);
+      expect(took).toBeLessThan(2_000);
+    } finally {
+      hung.disconnect();
+      for (const s of sockets) s.destroy();
+      await new Promise((r) => server.close(r));
+    }
+  });
+});
+
+describe("[P2-16] IPv6 /48 aggregate bucket (real Redis, FOLLOWUPS 40)", () => {
+  const spec = { max: 2, windowSec: 60 };
+  /** A fresh /48 per run, so reruns never share buckets (the scope is fresh too). */
+  const prefix48 = `2001:db8:${newId().replace(/-/g, "").slice(-4)}`;
+  const in64 = (n: number): string => `${prefix48}:${n.toString(16)}::${String(n + 1)}`;
+
+  it("a sprayer rotating /64s inside one /48 is refused by the /48 bucket; one /64 alone is still held by its own", async () => {
+    const scope = `t48-${newId()}`;
+    const hit = async (ip: string, at: number): Promise<LimitResult> => {
+      const opts = ipLimit(scope, ip, spec);
+      if (!opts) throw new Error("expected a per-IP limit");
+      return limiter({ ...opts, now: at, onError: "closed" });
+    };
+
+    // One /64 alone: its own bucket (2) refuses the third hit; the /48 (20) still has room.
+    const alone = [
+      await hit(in64(0), T0),
+      await hit(`${prefix48}:0::ffff`, T0 + 1),
+      await hit(in64(0), T0 + 2),
+    ];
+    expect(alone.map((r) => r.ok)).toEqual([true, true, false]);
+
+    // Nine more /64s fill the /48 (10 × 2 = 20 admitted hits)…
+    for (let n = 1; n <= 9; n++) {
+      for (let i = 0; i < 2; i++) expect((await hit(in64(n), T0 + 10 * n + i)).ok).toBe(true);
+    }
+    const aggKey = ipAggregateKey(scope, in64(0));
+    if (aggKey === null) throw new Error("expected an aggregate key");
+    expect(await redis.zcard(limiterKey(aggKey))).toBe(20);
+
+    // …so the 11th /64, whose own bucket is empty, is refused by the /48, and the refusal is not recorded.
+    const eleventh = await hit(in64(10), T0 + 200);
+    expect(eleventh).toMatchObject({ ok: false, remaining: 0 });
+    expect(eleventh.degraded).toBeUndefined();
+    expect(eleventh.resetAt.getTime()).toBe(T0 + 60_000); // the /48's oldest hit expires
+    expect(await redis.zcard(limiterKey(ipKey(scope, in64(10))))).toBe(0);
+    expect(await redis.zcard(limiterKey(aggKey))).toBe(20);
+
+    // Another /48 and an IPv4 client are untouched.
+    expect((await hit("2001:db8:ffff:1::1", T0 + 201)).ok).toBe(true);
+    expect((await hit("203.0.113.7", T0 + 202)).ok).toBe(true);
+
+    // Once the window has slid past the first /64's hits, the 11th /64 gets in.
+    expect((await hit(in64(10), T0 + 60_002)).ok).toBe(true);
   });
 });

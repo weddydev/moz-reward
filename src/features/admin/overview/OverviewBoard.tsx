@@ -95,7 +95,7 @@ export function OverviewBoard({ view }: { view: OverviewView }): React.JSX.Eleme
       {view.alerts || view.applications ? (
         <div
           className={cx(
-            "grid gap-5",
+            "grid gap-5 lg:items-start",
             view.alerts && view.applications && "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
           )}
         >

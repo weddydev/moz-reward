@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Card } from "@/components/ui/Card";
+import { FiltersDisclosure } from "@/components/ui/FiltersDisclosure";
 import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import { AuditExport } from "@/features/admin/audit/AuditExport";
@@ -76,44 +77,52 @@ export default async function AdminAuditPage({
           className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
           data-testid="audit-filters"
         >
-          <Select
-            label="Who"
-            name="actor"
-            defaultValue={teamActor}
-            options={[
-              { value: "", label: "Anyone" },
-              { value: "system", label: "System" },
-              ...page.team.map((m) => ({ value: m.userId, label: m.name })),
-            ]}
-          />
-          <TextField
-            label="Or a user id"
-            name="actorId"
-            defaultValue={pastedActor}
-            maxLength={36}
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <Select
-            label="Action"
-            name="action"
-            defaultValue={f.action ?? ""}
-            options={[{ value: "", label: "Any action" }, ...actionOptions()]}
-          />
-          <Select
-            label="Entity"
-            name="entity"
-            defaultValue={f.entity ?? ""}
-            options={[{ value: "", label: "Any entity" }, ...entityOptions()]}
-          />
-          <TextField
-            label="Entity id"
-            name="entityId"
-            defaultValue={f.entityId ?? ""}
-            maxLength={64}
-            autoComplete="off"
-            spellCheck={false}
-          />
+          <FiltersDisclosure
+            active={
+              [teamActor, pastedActor, f.action ?? "", f.entity ?? "", f.entityId ?? ""].filter(
+                Boolean,
+              ).length
+            }
+          >
+            <Select
+              label="Who"
+              name="actor"
+              defaultValue={teamActor}
+              options={[
+                { value: "", label: "Anyone" },
+                { value: "system", label: "System" },
+                ...page.team.map((m) => ({ value: m.userId, label: m.name })),
+              ]}
+            />
+            <TextField
+              label="Or a user id"
+              name="actorId"
+              defaultValue={pastedActor}
+              maxLength={36}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <Select
+              label="Action"
+              name="action"
+              defaultValue={f.action ?? ""}
+              options={[{ value: "", label: "Any action" }, ...actionOptions()]}
+            />
+            <Select
+              label="Entity"
+              name="entity"
+              defaultValue={f.entity ?? ""}
+              options={[{ value: "", label: "Any entity" }, ...entityOptions()]}
+            />
+            <TextField
+              label="Entity id"
+              name="entityId"
+              defaultValue={f.entityId ?? ""}
+              maxLength={64}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </FiltersDisclosure>
           <TextField label="From" name="from" type="date" defaultValue={f.from} />
           <TextField label="To" name="to" type="date" defaultValue={f.to} />
           <div className="flex items-start gap-3 sm:pt-1.5">
@@ -126,7 +135,7 @@ export default async function AdminAuditPage({
           </div>
         </form>
         <p className="text-small text-ink-2 mt-3">
-          UK dates, up to {AUDIT_MAX_VIEW_DAYS} days at once.
+          Days in UK time, up to {AUDIT_MAX_VIEW_DAYS} days at once.
         </p>
       </Card>
 

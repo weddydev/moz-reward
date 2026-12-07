@@ -201,7 +201,7 @@ describe("[P1-16] the redeem code", () => {
     await confirmRedemption(w.staff, second.code);
   });
 
-  it("[P1-18] Redeem while the team confirms the old code waits, then says Already redeemed (not a 500)", async () => {
+  it("[P2-16] Redeem while the team confirms the old code waits, then says Already redeemed (not a 500)", async () => {
     const r = await redeem();
     let again: Promise<unknown> | undefined;
     // The team's confirm, as the table owner past the guards: it holds the code row while the customer taps
@@ -210,7 +210,17 @@ describe("[P1-16] the redeem code", () => {
       await tx.execute(sql`SET LOCAL session_replication_role = replica`);
       await tx.execute(sql`SELECT id FROM redemption_codes WHERE id = ${r.codeId} FOR UPDATE`);
       again = appError(() => redeem());
-      await new Promise((res) => setTimeout(res, 400));
+      // Wait until the second Redeem really blocks on the row lock (P2-16: not a fixed sleep), so the re-check
+      // after the lock is always the path under test.
+      const deadline = Date.now() + 10_000;
+      for (;;) {
+        const [w] = await db().execute<{ n: number }>(
+          sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        if ((w?.n ?? 0) > 0) break;
+        if (Date.now() > deadline) throw new Error("the second Redeem never waited for the row");
+        await new Promise((res) => setTimeout(res, 25));
+      }
       await tx.execute(
         sql`UPDATE redemption_codes SET status = 'confirmed', confirmed_at = now(), confirmed_by = ${w.staff.userId},
               confirm_tx_id = txid_current() WHERE id = ${r.codeId}`,

@@ -126,6 +126,26 @@ test("[PD-06] many tabs scroll inside their own row and keep the chosen one in v
     });
   await expect.poll(inView).toBe(true);
   await expect.poll(() => pillOn(list), { timeout: 5_000 }).toBeLessThan(PILL_PX);
+  // Walking back to the first tab, every chosen tab sits 40 px clear of a fade the row shows on its side, never
+  // flush under it (design review D2, 7 Dec); at either end of the row there is no fade on that side.
+  const clearOfFade = (): Promise<string> =>
+    list.locator('[aria-selected="true"]').evaluate((t) => {
+      const sc = t.closest(".m-seg-scroll") as HTMLElement;
+      const r = t.getBoundingClientRect();
+      const box = sc.getBoundingClientRect();
+      const atStart = sc.scrollLeft <= 1;
+      const atEnd = sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 1;
+      const startOk = atStart || r.left >= box.left + 40 - 1;
+      const endOk = atEnd || r.right <= box.right - 40 + 1;
+      return startOk && endOk
+        ? "clear"
+        : `${t.textContent} at ${String(Math.round(r.left - box.left))}`;
+    });
+  const tabCount = await list.getByRole("tab").count();
+  for (let i = 1; i < tabCount; i++) {
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(clearOfFade).toBe("clear");
+  }
   // The page itself never scrolls sideways.
   expect(
     await page.evaluate(
@@ -537,7 +557,8 @@ test("[PD-06] slider keyboard: arrows step 10, Home/End and Page keys jump; each
  * Puts the pointer over the slider's input at `value`'s place and returns the input's box, once the pointer is
  * really over the input there and the box is where it was measured (C-77, C-78): Linux WebKit scrolls the page
  * back (39 px) at the first mouse event after `scrollIntoViewIfNeeded`, so a box read before that sends a press
- * onto the wrapper above the input and the value never moves.
+ * onto the wrapper above the input and the value never moves. A point outside the viewport hits nothing
+ * (`elementFromPoint` is null there), so the input itself is brought into view first (C-105, KI-11).
  */
 async function pointerOverSlider(
   page: Page,
@@ -548,23 +569,40 @@ async function pointerOverSlider(
     .poll(
       async () => {
         measured = await spend(page).boundingBox();
-        if (!measured) return false;
+        if (!measured) return "no box";
         const at = {
           x: measured.x + 18 + (value / 720) * (measured.width - 36),
           y: measured.y + 32,
         };
+        const inView = await page.evaluate(
+          (p) => p.x >= 0 && p.y >= 0 && p.x < innerWidth && p.y < innerHeight,
+          at,
+        );
+        if (!inView) {
+          await spend(page).evaluate((n) => {
+            n.scrollIntoView({ block: "center", inline: "nearest" });
+          });
+          return `(${String(Math.round(at.x))}, ${String(Math.round(at.y))}) was outside the viewport`;
+        }
         await page.mouse.move(at.x, at.y);
         const top = measured.y;
+        // "ok", or what is there instead (named on a failure).
         return spend(page).evaluate(
-          (n, p) =>
-            document.elementFromPoint(p.x, p.y) === n &&
-            Math.abs(n.getBoundingClientRect().top - p.top) < 0.5,
+          (n, p) => {
+            const hit = document.elementFromPoint(p.x, p.y);
+            const nowTop = n.getBoundingClientRect().top;
+            if (hit === n && Math.abs(nowTop - p.top) < 0.5) return "ok";
+            const name = hit
+              ? `${hit.tagName.toLowerCase()}.${[...hit.classList].slice(0, 3).join(".")}`
+              : "nothing";
+            return `${name} at (${String(Math.round(p.x))}, ${String(Math.round(p.y))}); input top ${String(nowTop)} (measured ${String(p.top)}), scrollY ${String(scrollY)}, viewport ${String(innerWidth)}×${String(innerHeight)}`;
+          },
           { ...at, top },
         );
       },
       { timeout: 5_000, message: "the pointer is over the slider's input where it was measured" },
     )
-    .toBe(true);
+    .toBe("ok");
   const box = measured as { x: number; y: number; width: number; height: number } | null;
   if (!box) throw new Error("no slider box");
   return box;
@@ -576,10 +614,6 @@ test("[PD-06] slider drag: the coin follows the pointer, the fill grows, the bub
   browserName,
 }) => {
   test.skip(isMobile, "a mouse drag; touch drags are the browser's own range input");
-  test.fixme(
-    process.env.CI !== undefined && browserName === "webkit",
-    "C-105 / T-12: Linux WebKit (CI only) never gets the pointer over the slider's input (KI-11, KI-13; failed again alone, CI 45803161974)",
-  );
   await recordAnimations(page);
   await open(page);
   await sliderAtRest(page);

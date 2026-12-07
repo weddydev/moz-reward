@@ -23,6 +23,10 @@ export const CLI_ENTRIES = {
   relay: "scripts/relay.ts",
   "keys-reencrypt": "scripts/keys-reencrypt.ts",
   "integrity-check": "scripts/integrity-check.ts",
+  /** P2-16 step H: staging load-test data and sessions (refused unless APP_ENV=staging and LOAD_SEED_ALLOWED=1). */
+  "load-seed": "scripts/load-seed.ts",
+  /** P2-16: queue backlog for the staging k6 smoke's queue-lag check (gate:phase --part staging). */
+  "queue-lag": "scripts/queue-lag.ts",
   migrate: "src/server/db/migrate.ts",
   seed: "src/server/db/seed.ts",
   "demo-credentials": "scripts/demo-credentials.ts",
@@ -141,11 +145,38 @@ export async function bundleOne(entry: string, outfile: string): Promise<void> {
   }
 }
 
-export async function bundleCli(outDir = "dist/cli"): Promise<void> {
-  for (const [name, entry] of Object.entries(CLI_ENTRIES)) {
+/** CLIs a production image never contains (P2-16 H: the load seed mints sessions; security review MEDIUM 3). */
+export const STAGING_ONLY_CLIS: readonly string[] = ["load-seed"];
+
+/** Build environments whose images may carry the staging-only CLIs; anything else (production, a typo) may not. */
+const STAGING_ONLY_ALLOWED: ReadonlySet<string | undefined> = new Set([
+  "staging",
+  "test",
+  "local",
+  undefined,
+]);
+
+/**
+ * The bundles for an image built with this APP_ENV (the Dockerfile's build arg, default production): the
+ * staging-only CLIs only for staging, test, local or a plain laptop build (unset); fails closed on anything else.
+ */
+export function cliEntriesFor(appEnv: string | undefined): [string, string][] {
+  return Object.entries(CLI_ENTRIES).filter(
+    ([name]) => STAGING_ONLY_ALLOWED.has(appEnv) || !STAGING_ONLY_CLIS.includes(name),
+  );
+}
+
+export async function bundleCli(
+  outDir = "dist/cli",
+  appEnv: string | undefined = process.env.APP_ENV,
+): Promise<void> {
+  const entries = cliEntriesFor(appEnv);
+  for (const [name, entry] of entries) {
     await bundleOne(entry, path.join(outDir, `${name}.mjs`));
   }
-  console.warn(`[bundle:cli] ${String(Object.keys(CLI_ENTRIES).length)} bundles in ${outDir}`);
+  console.warn(
+    `[bundle:cli] ${String(entries.length)} bundles in ${outDir} (APP_ENV ${appEnv ?? "unset"})`,
+  );
 }
 
 if (isDirectRun(import.meta.url)) {

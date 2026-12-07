@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UNEXPECTED_ERROR_MESSAGE } from "@/features/auth/network";
 import * as applications from "./applications/actions";
 import { ApplicationNotes } from "./applications/ApplicationNotes";
 import { ApplicationReview } from "./applications/ApplicationReview";
@@ -19,11 +20,12 @@ import * as offers from "./offers/actions";
 import { RemoveOffer } from "./offers/RemoveOffer";
 import * as plans from "./plans/actions";
 import * as creditNotes from "./plans/credit-note-actions";
-import { CreditNoteButton } from "./plans/CreditNotes";
+import { CREDIT_NOTE_UNCONFIRMED, CreditNoteButton } from "./plans/CreditNotes";
 import { InvoiceSettingsCard } from "./plans/InvoiceSettingsCard";
 import * as shops from "./shops/actions";
 import { ShopActions } from "./shops/ShopActions";
 import * as viewAs from "./shops/view-as-actions";
+import { StepUpDialog } from "./StepUpDialog";
 import * as team from "./team/actions";
 import { TeamBoard } from "./team/TeamBoard";
 
@@ -31,6 +33,7 @@ const toastMock = vi.hoisted(() => vi.fn());
 vi.mock("@/components/ui/Toast", () => ({ toast: toastMock }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
+  usePathname: () => "/admin/audit",
 }));
 vi.mock("./audit/actions", () => ({ stepUpForAuditExportAction: vi.fn() }));
 vi.mock("./content/actions", () => ({
@@ -181,12 +184,14 @@ describe("[P2-09] admin forms say so when the server can't be reached (CR-M1)", 
     expect(screen.getByTestId("owner-invite-resend")).toBeEnabled();
   });
 
-  it("[P2-09] step-up: the code dialog shows the unreachable message", async () => {
+  it("[P2-16] step-up: the code dialog shows the unreachable message and never runs the follow-up", async () => {
     render(review());
     fireEvent.click(screen.getByTestId("activation-submit"));
     fireEvent.change(await screen.findByTestId("step-up-code"), { target: { value: "123456" } });
+    const before = calls(applications.activateApplicationAction);
     fireEvent.click(screen.getByTestId("step-up-confirm"));
     expect(await screen.findByText(UNREACHABLE)).toBeInTheDocument();
+    expect(calls(applications.activateApplicationAction)).toBe(before);
   });
 
   it("[P2-09] activation: after a confirmed step-up a lost answer shows on the form, ready to retry", async () => {
@@ -213,6 +218,9 @@ describe("[P2-09] admin forms say so when the server can't be reached (CR-M1)", 
     expect(screen.getByTestId("reject-reason")).toHaveValue(reason);
   });
 });
+
+/** How many times a mocked action has been called (a follow-up that must not run). */
+const calls = (fn: unknown): number => vi.mocked(fn as () => unknown).mock.calls.length;
 
 const offline = (): void => {
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
@@ -298,7 +306,7 @@ describe("[P2-12] admin actions say so when offline (P2-C close QA)", () => {
     expect(screen.getByTestId("credit-note-confirm")).toBeEnabled();
   });
 
-  it("[P2-12] Plans: the credit note step-up offline shows the message in the code dialog", async () => {
+  it("[P2-16] Plans: the credit note step-up offline shows the message in the code dialog, nothing issued", async () => {
     offline();
     vi.mocked(creditNotes.issueCreditNoteAction).mockResolvedValue({
       ok: false,
@@ -313,8 +321,25 @@ describe("[P2-12] admin actions say so when offline (P2-C close QA)", () => {
     typeInto("credit-note-amount", "19.00");
     typeInto("credit-note-reason", "Wrong amount charged");
     fireEvent.click(screen.getByTestId("credit-note-confirm"));
+    await screen.findByTestId("credit-note-step-up-code");
+    const before = calls(creditNotes.issueCreditNoteAction);
     await stepUp("credit-note-step-up");
     expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
+    expect(calls(creditNotes.issueCreditNoteAction)).toBe(before);
+  });
+
+  it("[P2-16] Plans: a credit note whose answer is lost online says to check the list before retrying", async () => {
+    render(
+      <CreditNoteButton
+        invoice={{ id: "i1", number: "INV-2026-00001", shop: "Brew", amount: "£19.00" }}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("credit-note-open"));
+    typeInto("credit-note-amount", "19.00");
+    typeInto("credit-note-reason", "Wrong amount charged");
+    fireEvent.click(screen.getByTestId("credit-note-confirm"));
+    expect(await screen.findByText(CREDIT_NOTE_UNCONFIRMED)).toBeInTheDocument();
+    expect(screen.queryByText(UNREACHABLE)).toBeNull();
   });
 
   it("[P2-13] Customers: a search offline says so and Search works again", async () => {
@@ -413,24 +438,82 @@ describe("[P2-12] admin actions say so when offline (P2-C close QA)", () => {
     expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
   });
 
-  it("[P2-14] Award cap: the step-up offline shows the message in the code dialog", async () => {
+  it("[P2-16] Award cap: the step-up offline shows the message in the code dialog, nothing saved", async () => {
     offline();
     render(<AwardCapCard cap={{ pence: 5000, gold: 10, stored: true }} editable />);
     typeInto("award-cap-pence", "60.00");
     fireEvent.click(screen.getByTestId("award-cap-save"));
+    await screen.findByTestId("award-cap-step-up-code");
+    const before = calls(content.setAwardCapAction);
     await stepUp("award-cap-step-up");
+    await screen.findByText(OFFLINE);
+    expect(calls(content.setAwardCapAction)).toBe(before);
     expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
     expect(screen.getByTestId("award-cap-step-up-confirm")).toBeEnabled();
   });
 
-  it("[P2-15] Audit: the export step-up offline shows the message and Confirm works again", async () => {
+  it("[P2-16] Audit: the export step-up offline shows the message, Confirm works again, nothing exported", async () => {
     offline();
+    const submit = vi
+      .spyOn(HTMLFormElement.prototype, "submit")
+      .mockImplementation(() => undefined);
     render(<AuditExport params={[["from", "2026-12-01"]]} tooLong={false} />);
     fireEvent.click(screen.getByTestId("audit-export"));
     await stepUp("audit-export-step-up");
     expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
     expect(screen.getByTestId("audit-export-step-up-code")).toHaveValue("123456");
     expect(screen.getByTestId("audit-export-step-up-confirm")).toBeEnabled();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("[P2-16] a step-up whose follow-up fails with a bug (not the network) reports it and says so plainly", async () => {
+    const reported = vi.fn();
+    vi.stubGlobal("reportError", reported);
+    const bug = new Error("render failed");
+    render(
+      <StepUpDialog
+        open
+        description="Confirm"
+        confirm="Confirm"
+        testId="bug-step-up"
+        verify={() => Promise.resolve({ ok: true, data: { confirmed: true } })}
+        onClose={() => undefined}
+        onConfirmed={() => Promise.reject(bug)}
+      />,
+    );
+    await stepUp("bug-step-up");
+    expect(await screen.findByText(UNEXPECTED_ERROR_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByText(UNREACHABLE)).toBeNull();
+    expect(reported).toHaveBeenCalledWith(bug);
+    vi.unstubAllGlobals();
+  });
+
+  it("[P2-16] a session that ended during a step-up offers a Sign in link back to this page", async () => {
+    render(
+      <StepUpDialog
+        open
+        description="Confirm"
+        confirm="Confirm"
+        testId="gone-step-up"
+        verify={() =>
+          Promise.resolve({
+            ok: false,
+            error: { code: "UNAUTHENTICATED", message: "Please sign in to continue." },
+          })
+        }
+        onClose={() => undefined}
+        onConfirmed={() => Promise.resolve()}
+      />,
+    );
+    await stepUp("gone-step-up");
+    expect(await screen.findByTestId("gone-step-up-signed-out")).toHaveTextContent(
+      "Please sign in to continue.",
+    );
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/staff/sign-in?returnTo=%2Fadmin%2Faudit",
+    );
+    expect(screen.queryByTestId("gone-step-up-confirm")).toBeNull();
   });
 
   it("[P2-13] a step-up whose follow-up send is lost shows the message in the code dialog", async () => {

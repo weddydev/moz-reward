@@ -379,7 +379,9 @@ function MemberRow({
           </span>
         ) : null}
       </div>
-      <div className="flex flex-wrap gap-2">
+      {/* Ghost buttons only: the row steps back by their 20 px padding (`.m-btn.m-sm`), so the first label lines
+          up with the card's text, on every wrapped line too (P2-A close design review). */}
+      <div className="-ml-5 flex flex-wrap gap-2">
         {m.role === "staff" ? (
           <Button
             variant="ghost"
@@ -570,7 +572,7 @@ function InviteDialog({
           </>
         ) : (
           <TextField
-            label="Code from your authenticator app"
+            label="Authenticator code"
             hint="Making someone an owner gives them full control, so confirm it's you."
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -766,7 +768,7 @@ function CodeDialog({
       >
         <TextField
           ref={field}
-          label="Code from your authenticator app"
+          label="Authenticator code"
           hint="Confirm it's you before changing who owns the shop."
           inputMode="numeric"
           autoComplete="one-time-code"

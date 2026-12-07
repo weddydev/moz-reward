@@ -9,6 +9,7 @@ import {
   BACKUP_STORAGE_BUDGET_BYTES,
   evaluateHealth,
   type HealthSnapshot,
+  parseRedisMemory,
 } from "@/server/ops/health-rules";
 import { SWEEP_NAMES, sweepHeartbeat } from "@/server/ops/sweeps";
 import { readUsage } from "@/server/ops/usage";
@@ -110,7 +111,8 @@ async function timed<T>(run: () => Promise<T>, timeoutMs = CHECK_TIMEOUT_MS): Pr
 
 const valueOr = <T, D>(t: Timed<T>, fallback: D): T | D => (t.ok ? t.value : fallback);
 
-async function queueStats(now: Date): Promise<HealthSnapshot["queues"]> {
+/** Per-queue counts and the oldest ready job's wait; also the `queue-lag` CLI's reading (P2-16 load smoke). */
+export async function queueStats(now: Date): Promise<HealthSnapshot["queues"]> {
   return Promise.all(
     QUEUE_NAMES.map(async (name) => {
       const queue = getQueue(name);
@@ -159,7 +161,7 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
     timed(() => redis().ping()),
     timed(() => cache().ping()),
   ]);
-  const [partitions, auditPartitions, sse] = await Promise.all([
+  const [partitions, auditPartitions, sse, redisInfo] = await Promise.all([
     db.ok
       ? timed(() => notificationMonthsAhead(SCOPE))
       : Promise.resolve({ ok: false as const, ms: 0 }),
@@ -168,6 +170,10 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
       : Promise.resolve({ ok: false as const, ms: 0 }),
     cachePing.ok
       ? timed(() => realtimeConnections(cache()))
+      : Promise.resolve({ ok: false as const, ms: 0 }),
+    // P2-16 K: redis-queue's used_memory against its maxmemory (health.redis_memory). The ACL allows `info`.
+    redisPing.ok
+      ? timed(() => redis().info("memory"))
       : Promise.resolve({ ok: false as const, ms: 0 }),
   ]);
   const [beats, archiver, lever, failed, outbox, queues, usage, disk] = await Promise.all([
@@ -195,11 +201,14 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
   const outboxValue = valueOr(outbox, null);
   const failedValue = valueOr(failed, null);
   const usageValue = valueOr(usage, null);
+  const redisMemory = redisInfo.ok
+    ? parseRedisMemory(redisInfo.value)
+    : { usedMemoryBytes: null, maxMemoryBytes: null };
 
   return {
     takenAt: now.toISOString(),
     db: { ok: db.ok, ms: db.ms, sizeBytes: valueOr(db, null) },
-    redis: { ok: redisPing.ok, ms: redisPing.ms },
+    redis: { ok: redisPing.ok, ms: redisPing.ms, ...redisMemory },
     cache: { ok: cachePing.ok, ms: cachePing.ms },
     scheduler: { lastRunAt: beat(HEARTBEAT_NAME), uptimeSec: Math.floor(process.uptime()) },
     queues: valueOr(queues, []),

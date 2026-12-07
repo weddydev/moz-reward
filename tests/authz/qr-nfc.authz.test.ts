@@ -14,7 +14,9 @@ const {
   completeReplacementAction,
   createTagBatchAction,
   markTagBatchAction,
+  regenerateTagBatchAction,
   sendReplacementAction,
+  tagBatchStatusAction,
 } = await import("@/features/admin/qr-nfc/actions");
 const { GET: tagSheet } = await import("@/app/api/admin/tag-batches/[id]/sheet/route");
 
@@ -36,6 +38,23 @@ authzMatrix("markTagBatchAction", {
   allow: TEAM,
   allowCodes: ["NOT_FOUND"],
   run: () => markTagBatchAction({ batchId: newId(), shopId: null, to: "shipped" }),
+});
+
+/**
+ * P2-16 (F1 verdicts): "Regenerate" and the page's status poll are owner/support only too. A viewing admin is still
+ * an admin owner/support on the admin pages (the harness's viewing columns run as their admin column, P2-12); the
+ * view-as scope itself never reaches them (requireAdminRole mints an admin scope, and the job refuses any other kind).
+ * A random id: NOT_FOUND for Regenerate, an empty answer for the status read.
+ */
+authzMatrix("regenerateTagBatchAction", {
+  allow: TEAM,
+  allowCodes: ["NOT_FOUND"],
+  run: () => regenerateTagBatchAction({ batchId: newId() }),
+});
+
+authzMatrix("tagBatchStatusAction", {
+  allow: TEAM,
+  run: () => tagBatchStatusAction({ ids: [newId()] }),
 });
 
 authzMatrix("sendReplacementAction", {

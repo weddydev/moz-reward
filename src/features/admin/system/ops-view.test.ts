@@ -10,7 +10,7 @@ const snap = (takenSec: number, schedulerSec: number | null) =>
   healthSnapshotSchema.parse({
     takenAt: ago(takenSec),
     db: { ok: true, ms: 1, sizeBytes: 1 },
-    redis: { ok: true, ms: 1 },
+    redis: { ok: true, ms: 1, usedMemoryBytes: null, maxMemoryBytes: null },
     cache: { ok: true, ms: 1 },
     scheduler: { lastRunAt: schedulerSec === null ? null : ago(schedulerSec), uptimeSec: 60 },
     queues: [],
@@ -79,6 +79,7 @@ describe("[P2-15] System page: failed job rows", () => {
     expect(failedJobView({ ...row, status: "failed" })).toMatchObject({
       job: "email:magic-link",
       statusLabel: "Failed",
+      tone: "danger",
       canRetry: true,
       canDiscard: true,
       note: null,

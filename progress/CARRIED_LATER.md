@@ -4,6 +4,7 @@ _Moved word for word from PROGRESS.md's CARRIED table on 23 Nov 2026 (human-appr
 
 | ID | From | To | Criterion | Proof |
 |---|---|---|---|---|
+| C-114 | P2-02 (KI-96, T-13); moved from P2-16 7 Dec (DECISIONS "C-114 → P5-14") | P5-14 | scan.spec J4 jsQR-worker camera-frame test quarantined on webkit + iphone14 (the BarcodeDetector and request-waiting tests were lifted 6 Dec): the Linux WebKit canvas-stream mock camera stops presenting frames; replace the mock source (`MediaStreamTrackGenerator`/`VideoFrame`, or decode from the image), remove the fixme; plus H-13 real-iPhone scan | spec-repeat webkit + iphone14 ×20 green for the jsQR-worker test |
 | C-41 | H-08 (13 Nov) | P5 launch readiness | Backups leave Backblaze B2 for R2, or Backblaze is added to the processor register / ROPA and reviewed by the solicitor (H-23) before any real customer data is backed up; DPA with UK addendum; COMPLIANCE processor table still says R2; total retention ≤ 35 d (design check) | DECISIONS + processor register |
 | C-43 | Repo public (human, 14 Nov) | P5 launch readiness | `weddydev/moz-reward` back to private before launch; Actions minutes planned for a private repo (GitHub Pro or trimmed CI) | `gh repo view --json visibility` = PRIVATE + DECISIONS |
 | C-44 | T-5 (human, 14 Nov) | P5-12 | Origin lock back on Cloudflare Tunnel (Zero Trust Free, card on file) for staging + production, Umami dashboard behind Access — or the proxy design accepted in DECISIONS + SECURITY §11 with a zone-level origin-pull certificate | outside check: VPS IP 443/80 refused + DECISIONS |

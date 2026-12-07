@@ -14,8 +14,8 @@ import { JoinCta } from "@/features/join/JoinCta";
 import { LandingFooter, ShopLanding } from "@/features/landing/ShopLanding";
 import { areaLine } from "@/features/landing/view";
 import { TodaysOffer } from "@/features/offers-feed/TodaysOffer";
-import { StatePage } from "@/features/portal/StatePage";
-import { normaliseShopCode } from "@/lib/codes";
+import { StandaloneStatePage } from "@/features/portal/StateBody";
+import { normaliseShopCode } from "@/lib/code-format";
 import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketing-consent";
 import { gateEntrySource } from "@/lib/motion/gilded-gate";
 import { inviteRef, landingJoinPath } from "@/lib/referral-invite";
@@ -109,7 +109,7 @@ export default async function ShopLandingPage({
     const suspended = data.status === "suspended";
     return (
       <>
-        <StatePage
+        <StandaloneStatePage
           as="main"
           page={suspended ? "shop-suspended" : "shop-closed"}
           icon={Store}

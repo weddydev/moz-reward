@@ -1,5 +1,5 @@
 import type { MemberId } from "@/lib/brand";
-import { formatMemberId } from "@/lib/codes";
+import { formatMemberId } from "@/lib/code-format";
 import { formatDate, formatDateTime, formatTime, londonDay } from "@/lib/format-date";
 import { type EarnMode, versionActiveAt, type VersionDates } from "@/lib/loyalty/programme";
 import { formatPence } from "@/lib/money";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { HealthSnapshot } from "@/server/ops/health-rules";
 import { healthSnapshotSchema } from "@/server/ops/health-rules";
-import { ageText, bytesText, quotaView, systemView } from "./view-model";
+import { agoText, ageText, bytesText, quotaView, systemView } from "./view-model";
 
 const NOW = new Date("2026-11-10T12:00:00Z");
 const ago = (sec: number): string => new Date(NOW.getTime() - sec * 1000).toISOString();
@@ -9,7 +9,7 @@ const ago = (sec: number): string => new Date(NOW.getTime() - sec * 1000).toISOS
 const snapshot = (over: Partial<HealthSnapshot> = {}): HealthSnapshot => ({
   takenAt: ago(35),
   db: { ok: true, ms: 3, sizeBytes: 52_428_800 },
-  redis: { ok: true, ms: 1 },
+  redis: { ok: true, ms: 1, usedMemoryBytes: null, maxMemoryBytes: null },
   cache: { ok: false, ms: 250 },
   scheduler: { lastRunAt: ago(20), uptimeSec: 3600 },
   queues: [{ name: "email", waiting: 2, active: 1, delayed: 0, failed: 0, lagSec: 75 }],
@@ -47,6 +47,10 @@ describe("[P0-13] System page view model", () => {
     expect(ageText(3 * 3600 + 300)).toBe("3 h 5 min");
     expect(ageText(2 * 86400 + 10)).toBe("2 days");
     expect(ageText(null)).toBe("never");
+    expect(agoText(0)).toBe("just now");
+    expect(agoText(4)).toBe("just now");
+    expect(agoText(35)).toBe("35 s ago");
+    expect(agoText(null)).toBe("never");
     expect(bytesText(52_428_800)).toBe("50 MB");
     expect(bytesText(3 * 1024 ** 3)).toBe("3.0 GB");
     expect(bytesText(null)).toBe("unknown");
@@ -62,7 +66,7 @@ describe("[P0-13] System page view model", () => {
   it("status rows, lagging queues and a fresh snapshot", () => {
     const v = systemView(snapshot(), NOW);
     expect(v.stale).toBe(false);
-    expect(v.takenAgo).toBe("35 s");
+    expect(v.takenAgo).toBe("35 s ago");
     expect(v.status.map((s) => [s.label, s.ok])).toEqual([
       ["Database", true],
       ["Redis (queue)", true],
@@ -71,7 +75,7 @@ describe("[P0-13] System page view model", () => {
     ]);
     expect(v.queues[0]).toMatchObject({ name: "email", lag: "75 s", lagging: true });
     expect(v.backups).toEqual({ enabled: false, rows: [] });
-    expect(v.alerts).toEqual(["health.queue_lag", "quota.email"]);
+    expect(v.alerts).toEqual(["Queue lag", "Email quota"]);
   });
 
   it("[P0-15] enabled backups list dump, WAL, base, storage and drill; the archive-off lever shows only while on", () => {
@@ -89,11 +93,11 @@ describe("[P0-13] System page view model", () => {
         (r) => `${r.label}: ${r.value}`,
       );
     expect(rows(false)).toEqual([
-      "Last nightly dump: 1 h",
-      "Last WAL archive: 40 s",
-      "Last base backup: 2 days",
+      "Last nightly dump: 1 h ago",
+      "Last WAL archive: 40 s ago",
+      "Last base backup: 2 days ago",
       "Backup storage: 1.23 of 2 GB",
-      "Last restore drill: 24 h",
+      "Last restore drill: 24 h ago",
     ]);
     expect(rows(true)).toContain("WAL archiving: off (archive-off lever)");
   });
@@ -157,5 +161,41 @@ describe("[P0-13] System page view model", () => {
 
   it("a snapshot older than 3 minutes is stale (the worker may be down)", () => {
     expect(systemView(snapshot({ takenAt: ago(200) }), NOW).stale).toBe(true);
+  });
+});
+
+describe("[P2-16] System page: redis-queue memory in its status row (FOLLOWUPS 40)", () => {
+  const MB = 1024 * 1024;
+  const row = (used: number | null, max: number | null, ok = true) =>
+    systemView(
+      snapshot({ redis: { ok, ms: 2, usedMemoryBytes: used, maxMemoryBytes: max } }),
+      NOW,
+    ).status.find((s) => s.label === "Redis (queue)");
+
+  it("shows memory as a share of maxmemory, amber from 70% with the health.redis_memory alert", () => {
+    expect(row(48 * MB, 192 * MB)).toEqual({
+      label: "Redis (queue)",
+      ok: true,
+      detail: "2 ms · memory 25% of 192 MB",
+    });
+    expect(row(140 * MB, 200 * MB)).toMatchObject({
+      ok: false,
+      detail: "2 ms · memory 70% of 200 MB",
+    });
+    const v = systemView(
+      snapshot({ redis: { ok: true, ms: 2, usedMemoryBytes: 150 * MB, maxMemoryBytes: 192 * MB } }),
+      NOW,
+    );
+    expect(v.alerts).toContain("Redis (queue) memory filling up");
+  });
+
+  it("no limit set (maxmemory 0) or not read: latency only, never amber; down: not answering", () => {
+    expect(row(900 * MB, 0)).toEqual({ label: "Redis (queue)", ok: true, detail: "2 ms" });
+    expect(row(null, null)).toEqual({ label: "Redis (queue)", ok: true, detail: "2 ms" });
+    expect(row(null, null, false)).toEqual({
+      label: "Redis (queue)",
+      ok: false,
+      detail: "not answering",
+    });
   });
 });

@@ -52,7 +52,7 @@ export const staffInvite = defineEmailTemplate({
 /** PRODUCT §15: the application from `/join` arrived (P2-08). */
 export const applicationReceived = defineEmailTemplate({
   kind: "transactional",
-  budget: "shop_account",
+  budget: "application_received",
   personal: ["firstName", "businessName"],
   props: z.object({ firstName: name, businessName: name, plan }).strict(),
   // SR-M2: an anonymous visitor triggers this mail, so the subject carries none of their text.
@@ -169,7 +169,8 @@ export const invoiceIssued = defineEmailTemplate({
     .strict(),
   subject: (p) => `Moz Rewards invoice ${p.invoiceNumber}`,
   preview: (p) => `${formatPence(p.amountPence)}, issued ${formatDate(p.issuedOn)}.`,
-  heading: (p) => `Invoice ${p.invoiceNumber}`,
+  // The number is in the facts below (and the subject); the heading doesn't repeat it (P2-B close design review).
+  heading: () => "Your invoice",
   reason: "This is a receipt for a payment your shop made to Moz Rewards.",
   Content: (p) => (
     <>

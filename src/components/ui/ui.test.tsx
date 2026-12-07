@@ -8,6 +8,7 @@ import { Chip } from "./Chip";
 import { KpiCard } from "./KpiCard";
 import { ProgressBar } from "./ProgressBar";
 import { SegmentedControl } from "./SegmentedControl";
+import { SoftBreaks } from "./SoftBreaks";
 import { sparklinePath } from "./Sparkline";
 import { Switch } from "./Switch";
 import { Tabs } from "./Tabs";
@@ -243,5 +244,21 @@ describe("[P0-09] KpiCard", () => {
   it("leaves a value without separators as plain text", () => {
     render(<KpiCard label="Visits today" value="38" />);
     expect(screen.getByText("38").querySelectorAll("wbr")).toHaveLength(0);
+  });
+});
+
+describe("[P2-16] SoftBreaks", () => {
+  it("[P2-16] puts the wrap points at an address's or link's joints, never inside a word", () => {
+    const { container, rerender } = render(<SoftBreaks text="anna.lee@example.co.uk" />);
+    expect(container.firstElementChild?.innerHTML).toBe(
+      "anna.<wbr>lee<wbr>@example.<wbr>co.<wbr>uk",
+    );
+    expect(container.textContent).toBe("anna.lee@example.co.uk");
+    rerender(<SoftBreaks text="https://moz.uk/s/V2MGCB?src=nfc" />);
+    expect(container.firstElementChild?.innerHTML).toBe(
+      "https:/<wbr>/<wbr>moz.<wbr>uk/<wbr>s/<wbr>V2MGCB<wbr>?src=nfc",
+    );
+    rerender(<SoftBreaks text="plain" />);
+    expect(container.querySelectorAll("wbr")).toHaveLength(0);
   });
 });

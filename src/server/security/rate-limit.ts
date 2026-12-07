@@ -4,7 +4,7 @@ import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
 import { createRedis } from "@/server/jobs/connection";
 import { log } from "@/server/log";
-import { ipBucket } from "./ip-bucket";
+import { ipAggregateBucket, ipBucket } from "./ip-bucket";
 import type { Redis } from "ioredis";
 
 /**
@@ -15,6 +15,9 @@ import type { Redis } from "ioredis";
  *
  * Redis down: every caller states `onError` (logged at error level either way): "open" where an outage must
  * not lock users out, "closed" where abuse is costlier than availability (auth, money).
+ *
+ * The keys live on redis-queue (`noeviction`), never on redis-cache: an LRU eviction there would silently reset
+ * a limit (P2-16 K, FOLLOWUPS 40). The health monitor alerts at 70% of redis-queue's `maxmemory`.
  */
 export type LimitResult = { ok: boolean; remaining: number; resetAt: Date; degraded?: true };
 export type LimitOptions = {
@@ -25,6 +28,11 @@ export type LimitOptions = {
   now?: number;
   /** Redis down: always stated (SECURITY §14: never a default). "closed" for auth and money. */
   onError: "open" | "closed";
+  /**
+   * A second bucket the same hit must also fit, over the same window (P2-16 K): `ipLimit` adds an IPv6 client's
+   * /48 here. A hit is admitted only when both have room and is then recorded in both, atomically.
+   */
+  aggregate?: { key: string; max: number };
 };
 
 // KEYS[1] zset; ARGV: now, windowMs, max, member. Returns {ok(0|1), count after, oldest score}.
@@ -46,51 +54,167 @@ local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')[2] or now
 return {ok, count, tonumber(oldest)}
 `;
 
+// The same with an aggregate bucket. KEYS[1] zset, KEYS[2] aggregate zset; ARGV: now, windowMs, max, aggregate
+// max, member. Returns {ok(0|1), count after, oldest score, aggregate count after, aggregate oldest score}.
+const AGGREGATE_SCRIPT = `
+local key = KEYS[1]
+local agg = KEYS[2]
+local now = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+local max = tonumber(ARGV[3])
+local aggMax = tonumber(ARGV[4])
+redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
+redis.call('ZREMRANGEBYSCORE', agg, '-inf', now - window)
+local count = redis.call('ZCARD', key)
+local aggCount = redis.call('ZCARD', agg)
+local ok = 0
+if count < max and aggCount < aggMax then
+  redis.call('ZADD', key, now, ARGV[5])
+  redis.call('ZADD', agg, now, ARGV[5])
+  count = count + 1
+  aggCount = aggCount + 1
+  ok = 1
+end
+redis.call('PEXPIRE', key, window)
+redis.call('PEXPIRE', agg, window)
+local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')[2] or now
+local aggOldest = redis.call('ZRANGE', agg, 0, 0, 'WITHSCORES')[2] or now
+return {ok, count, tonumber(oldest), aggCount, tonumber(aggOldest)}
+`;
+
+type Reply = [ok: number, count: number, oldest: number, aggCount?: number, aggOldest?: number];
+
+/**
+ * The verdict from a script reply. With an aggregate, `remaining` is the smaller room of the two buckets, and a
+ * refusal resets when every full bucket has room again.
+ */
+export function verdictOf(
+  [ok, count, oldest, aggCount, aggOldest]: Reply,
+  max: number,
+  windowMs: number,
+  aggregate?: { max: number },
+): LimitResult {
+  const aggRoom = aggregate && aggCount !== undefined ? aggregate.max - aggCount : Infinity;
+  let resetFrom = oldest;
+  if (ok !== 1 && aggregate && aggCount !== undefined && aggCount >= aggregate.max) {
+    resetFrom = count >= max ? Math.max(oldest, aggOldest ?? oldest) : (aggOldest ?? oldest);
+  }
+  return {
+    ok: ok === 1,
+    remaining: Math.max(0, Math.min(max - count, aggRoom)),
+    resetAt: new Date(resetFrom + windowMs),
+  };
+}
+
 export type Limiter = (opts: LimitOptions) => Promise<LimitResult>;
 
-export function createLimiter(redis: Redis): Limiter {
-  return async ({ key, max, windowSec, now = Date.now(), onError }) => {
+/**
+ * The limiter's own deadline for a verdict (C-302, KI-324; H-82 option a). Not ioredis's `commandTimeout`: that
+ * timer runs in the event loop's timers phase, before the poll phase reads a reply that arrived while the loop was
+ * stalled, so a healthy Redis lost to a busy server and fail-closed actions refused. Here the timer only defers the
+ * verdict by one turn (`setImmediate`, after the poll phase): a reply already in the socket wins; Redis that has
+ * not answered still gets the caller's `onError` verdict at ~750 ms. The connection's own 10 s `commandTimeout`
+ * is a backstop that bounds queued commands when Redis hangs (jobs/connection.ts).
+ */
+export const LIMIT_DEADLINE_MS = 750;
+
+type Settled<T> =
+  { kind: "reply"; value: T } | { kind: "error"; err: unknown } | { kind: "deadline" };
+
+/** `p`'s outcome, or "deadline" once `ms` has passed and one more loop turn brought no reply. Never rejects. */
+function withDeadline<T>(p: Promise<T>, ms: number): Promise<Settled<T>> {
+  return new Promise((resolve) => {
+    let done = false;
+    let immediate: NodeJS.Immediate | undefined;
+    const finish = (s: Settled<T>): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (immediate) clearImmediate(immediate);
+      resolve(s);
+    };
+    const timer = setTimeout(() => {
+      immediate = setImmediate(() => {
+        finish({ kind: "deadline" });
+      });
+    }, ms);
+    // Both handlers attached: a rejection after the verdict is never an unhandled rejection.
+    p.then(
+      (value) => {
+        finish({ kind: "reply", value });
+      },
+      (err: unknown) => {
+        finish({ kind: "error", err });
+      },
+    );
+  });
+}
+
+export function createLimiter(redis: Redis, deadlineMs = LIMIT_DEADLINE_MS): Limiter {
+  return async ({ key, max, windowSec, now = Date.now(), onError, aggregate }) => {
     const windowMs = windowSec * 1000;
-    try {
-      const [ok, count, oldest] = (await redis.eval(
-        SCRIPT,
-        1,
-        `${env().REDIS_KEY_PREFIX}rl:${key}`,
-        now,
-        windowMs,
-        max,
-        `${String(now)}:${randomUUID()}`,
-      )) as [number, number, number];
-      return {
-        ok: ok === 1,
-        remaining: Math.max(0, max - count),
-        resetAt: new Date(oldest + windowMs),
-      };
-    } catch (err) {
-      log().error({ err, limiterKey: key.split(":")[0], onError }, "rate limiter unavailable");
-      return {
-        ok: onError === "open",
-        remaining: 0,
-        resetAt: new Date(now + windowMs),
-        degraded: true,
-      };
+    const zkey = `${env().REDIS_KEY_PREFIX}rl:${key}`;
+    const aggKey = aggregate ? `${env().REDIS_KEY_PREFIX}rl:${aggregate.key}` : null;
+    const member = `${String(now)}:${randomUUID()}`;
+    const scope = key.split(":")[0];
+    const reply = (
+      aggregate && aggKey
+        ? redis.eval(AGGREGATE_SCRIPT, 2, zkey, aggKey, now, windowMs, max, aggregate.max, member)
+        : redis.eval(SCRIPT, 1, zkey, now, windowMs, max, member)
+    ) as Promise<Reply>;
+    const settled = await withDeadline(reply, deadlineMs);
+    if (settled.kind === "reply") return verdictOf(settled.value, max, windowMs, aggregate);
+    if (settled.kind === "error") {
+      log().error(
+        { err: settled.err, limiterKey: scope, onError, reason: "redis" },
+        "rate limiter unavailable",
+      );
+    } else {
+      log().error(
+        { limiterKey: scope, onError, reason: "deadline", deadlineMs },
+        "rate limiter unavailable",
+      );
+      // The command may still run late. A refused attempt must not be recorded (a lockout never grows from
+      // blocked tries): if the late write admitted it, take its unique member back out. Admitted ("open")
+      // attempts stay counted.
+      if (onError === "closed")
+        reply.then(
+          ([ok]) => {
+            if (ok !== 1) return;
+            redis.zrem(zkey, member).catch(() => undefined);
+            if (aggKey) redis.zrem(aggKey, member).catch(() => undefined);
+          },
+          () => undefined,
+        );
     }
+    return {
+      ok: onError === "open",
+      remaining: 0,
+      resetAt: new Date(now + windowMs),
+      degraded: true,
+    };
   };
 }
 
 const state = ((
-  globalThis as { __mozLimiter?: { redis?: Redis; limiter?: Limiter } }
+  globalThis as { __mozLimiter?: { redis?: Redis; ratelimit?: Redis; limiter?: Limiter } }
 ).__mozLimiter ??= {});
 
-/** The limiter's connection (`limiter` role: short queue while connecting, 750 ms command deadline). */
+/** The `limiter` connection for guards, grants and markers (short queue while connecting, 750 ms command deadline). */
 export function limiterRedis(): Redis {
   state.redis ??= createRedis("limiter");
   return state.redis;
 }
 
-/** Shared limiter on the limiter connection. */
+/** The shared limiter's own `ratelimit` connection (10 s command backstop). A "Redis down" test fails this one too. */
+export function ratelimitRedis(): Redis {
+  state.ratelimit ??= createRedis("ratelimit");
+  return state.ratelimit;
+}
+
+/** Shared limiter on its own `ratelimit` connection (verdict at LIMIT_DEADLINE_MS). */
 export const limit: Limiter = (opts) => {
-  state.limiter ??= createLimiter(limiterRedis());
+  state.limiter ??= createLimiter(ratelimitRedis());
   return state.limiter(opts);
 };
 
@@ -98,13 +222,20 @@ export const limit: Limiter = (opts) => {
 export const limiterKey = (key: string): string => `${env().REDIS_KEY_PREFIX}rl:${key}`;
 
 export async function closeLimiter(): Promise<void> {
-  await state.redis?.quit();
+  const conns = [state.redis, state.ratelimit];
   delete state.redis;
+  delete state.ratelimit;
   delete state.limiter;
+  await Promise.allSettled(conns.flatMap((c) => (c ? [c.quit()] : [])));
 }
 
 /** Per-IP key. Get the IP from `clientIp()` (never straight from X-Forwarded-For); IPv6 keys on its /64. */
 export const ipKey = (scope: string, ip: string): string => `${scope}:ip:${ipBucket(ip)}`;
+/** An IPv6 client's /48 aggregate key (P2-16 K); null for IPv4, IPv4-mapped, "local", "unknown", malformed. */
+export const ipAggregateKey = (scope: string, ip: string): string | null => {
+  const bucket = ipAggregateBucket(ip);
+  return bucket === null ? null : `${scope}:ip48:${bucket}`;
+};
 /** Per-user (or per-email, normalised by the caller) key. */
 export const userKey = (scope: string, id: string): string => `${scope}:user:${id}`;
 
@@ -117,17 +248,23 @@ export const LOCAL_IP = "local";
 export const UNKNOWN_IP = "unknown";
 /** An unknown client IP shares one bucket with this fraction of the per-IP allowance (SECURITY §6). */
 export const UNKNOWN_IP_DIVISOR = 4;
+/**
+ * An IPv6 client's /48 shares one aggregate bucket with this many times the per-IP (/64) allowance (P2-16 K,
+ * FOLLOWUPS 40), so a sprayer rotating /64s inside one /48 is still limited.
+ */
+export const IPV6_AGGREGATE_FACTOR = 10;
 
 /**
  * Per-IP limit for `ip` (SECURITY §6): a real address gets its own bucket; every "unknown" request shares one
- * strict bucket (a quarter of the allowance, at least 1), so a missing address is never a bypass. Returns
- * null for "local" — callers skip the per-IP limit there.
+ * strict bucket (a quarter of the allowance, at least 1), so a missing address is never a bypass. An IPv6
+ * address also counts against its /48's aggregate bucket (IPV6_AGGREGATE_FACTOR × the allowance; P2-16 K).
+ * Returns null for "local" — callers skip the per-IP limit there.
  */
 export function ipLimit(
   scope: string,
   ip: string,
   spec: { max: number; windowSec: number },
-): Pick<LimitOptions, "key" | "max" | "windowSec"> | null {
+): Pick<LimitOptions, "key" | "max" | "windowSec" | "aggregate"> | null {
   if (ip === LOCAL_IP) return null;
   if (ip === UNKNOWN_IP) {
     return {
@@ -136,7 +273,14 @@ export function ipLimit(
       windowSec: spec.windowSec,
     };
   }
-  return { key: ipKey(scope, ip), ...spec };
+  const aggregateKey = ipAggregateKey(scope, ip);
+  return {
+    key: ipKey(scope, ip),
+    ...spec,
+    ...(aggregateKey === null
+      ? {}
+      : { aggregate: { key: aggregateKey, max: spec.max * IPV6_AGGREGATE_FACTOR } }),
+  };
 }
 
 export const retryAfterSec = (r: LimitResult): number =>

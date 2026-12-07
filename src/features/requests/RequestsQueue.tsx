@@ -32,17 +32,24 @@ export const QUEUE_EMPTY_TEXT =
 export const QUEUE_OFFLINE_TEXT =
   "You're offline. Approving and rejecting need a connection, so they wait until you're back online.";
 
-/** Shown above the Overview queue and the Requests board while the browser is offline. */
-export function QueueOfflineNotice(): React.JSX.Element {
+/**
+ * Above the Overview queue and the Requests board: says so while the browser is offline. The live region stays
+ * mounted and only its text changes, so screen readers announce going offline (a region mounted with its text is
+ * often skipped).
+ */
+export function QueueOfflineNotice({ offline }: { offline: boolean }): React.JSX.Element {
   return (
-    <p
-      className="text-small text-ink-2 mb-3 flex items-center gap-2"
-      role="status"
-      data-testid="requests-offline"
-    >
-      <Icon icon={WifiOff} size={16} />
-      {QUEUE_OFFLINE_TEXT}
-    </p>
+    <div role="status">
+      {offline ? (
+        <p
+          className="text-small text-ink-2 mb-3 flex items-center gap-2"
+          data-testid="requests-offline"
+        >
+          <Icon icon={WifiOff} size={16} />
+          {QUEUE_OFFLINE_TEXT}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -84,7 +91,7 @@ export function RequestsQueue({
 
   return (
     <>
-      {!online ? <QueueOfflineNotice /> : null}
+      <QueueOfflineNotice offline={!online} />
       {rows.length === 0 ? (
         <Card data-testid="requests-empty">
           <EmptyState title={QUEUE_EMPTY_TITLE} message={QUEUE_EMPTY_TEXT} />

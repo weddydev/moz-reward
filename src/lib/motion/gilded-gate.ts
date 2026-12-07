@@ -190,17 +190,20 @@ export type MorphConfig = {
 export function runGateMorph(cfg: MorphConfig, morph: typeof gateMorph): void {
   const gate = document.getElementById(cfg.id);
   if (!gate || gate.getAttribute("data-state") !== "play") return;
-  // In the first frame, not during parse (as `startGate`): `getAnimations()` recalculates the document's style,
-  // which inside the parser's task was a 68–81 ms long task at 4× CPU (KI-48, CI 45633357321). First paint has
-  // done that work by the next frame. The hand-off starts at `delayMs` (~2.7 s) on the gate's own clock, so a
-  // frame later changes nothing on screen.
+  // In the second frame, not during parse (as `startGate`): `getAnimations()` recalculates the document's style,
+  // which inside the parser's task was a 68–81 ms long task at 4× CPU (KI-48, CI 45633357321). A first-frame
+  // callback runs before that frame's own style + layout and so forces them as well (55–61 ms, CI 47628593862,
+  // C-106); by the second frame first paint has done that work. The hand-off starts at `delayMs` (~2.7 s) on the
+  // gate's own clock, so two frames later changes nothing on screen.
   requestAnimationFrame(() => {
-    if (gate.getAttribute("data-state") !== "play") return;
-    const life = gate
-      .getAnimations()
-      .filter((a) => (a as CSSAnimation).animationName === "gate-life")[0];
-    if (!life) return;
-    follow(life);
+    requestAnimationFrame(() => {
+      if (gate.getAttribute("data-state") !== "play") return;
+      const life = gate
+        .getAnimations()
+        .filter((a) => (a as CSSAnimation).animationName === "gate-life")[0];
+      if (!life) return;
+      follow(life);
+    });
   });
   const follow = (life: Animation): void => {
     life.ready
@@ -593,12 +596,16 @@ export function startGate(
     title.style.fontFamily = families.slice(1).join(",");
     gate.setAttribute("data-face", "fallback");
   };
-  // In the first frame, not during parse: first paint has then done the document's style and layout, so
-  // nothing here forces them inside the parser's task (a long task at 4× CPU, gate 24 Nov). The canvas (layout
-  // reads, the coin's pixels, the particles) starts in that frame and the beats in the next, so neither frame's
-  // task carries both (C-82: together they measured 65–72 ms at 4× CPU). The first beat is at 1250 ms, and the
-  // beats are set to the CSS timeline's own start, so starting them a frame later changes nothing on screen.
-  requestAnimationFrame(() => {
+  // In the second frame, not during parse or the first frame's callback: a callback in the first frame runs
+  // before that frame's own style + layout and so forces them (55–61 ms at 4× CPU, CI 47628593862, C-106 /
+  // KI-48), as a read during parse forces them inside the parser's task (gate 24 Nov). The canvas (layout reads,
+  // the coin's pixels, the particles) starts in the second frame and the beats in the third, so no frame's task
+  // carries both (C-82: together they measured 65–72 ms at 4× CPU). The canvas and the beats follow the CSS
+  // timeline's own start (the first beat is at 1250 ms), so starting them two frames later changes nothing on screen.
+  const afterFirstFrame = (f: () => void): void => {
+    requestAnimationFrame(() => requestAnimationFrame(f));
+  };
+  afterFirstFrame(() => {
     if (!alive()) return;
     const life = gate
       .getAnimations()

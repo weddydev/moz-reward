@@ -109,7 +109,8 @@ describe("[P2-14] tag sheet PDF", () => {
         );
       }
     }
-  });
+    // Rasterises two pages and decodes 13 QRs: ~1 s alone, over 5 s under coverage on the WSL laptop (KI-127).
+  }, 30_000);
 });
 
 describe.runIf(process.env.KIT_PNG_DIR)("[P2-14] tag sheet render for inspection", () => {

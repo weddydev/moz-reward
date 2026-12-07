@@ -542,6 +542,102 @@ describe.each(Object.keys(KINDS) as Kind[])("[P1-18] %s overlay fallback focus",
   });
 });
 
+describe.each(Object.keys(KINDS) as Kind[])("[P2-16] %s overlay `openOnFrame`", (kind) => {
+  it("[P2-16] opens in the next animation frame, not in the commit that mounted it (C-130), then focuses as usual", () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    try {
+      const Overlay = KINDS[kind];
+      render(
+        <Overlay open openOnFrame onClose={() => {}} title="Gold added">
+          <button type="button">Done</button>
+        </Overlay>,
+      );
+      const dialog = document.querySelector("dialog");
+      // The commit leaves it closed: the document-wide restyle of `showModal()` lands in a frame of its own.
+      expect(dialog?.open).toBe(false);
+      expect(showModal).not.toHaveBeenCalled();
+      expect(__scrollLockCount()).toBe(0);
+      act(() => {
+        for (const cb of frames.splice(0)) cb(performance.now());
+      });
+      expect(showModal).toHaveBeenCalledTimes(1);
+      expect(dialog?.open).toBe(true);
+      expect(__scrollLockCount()).toBe(1);
+      expect(document.activeElement?.getAttribute("data-part")).toBe("panel");
+    } finally {
+      raf.mockRestore();
+      showModal.mockRestore();
+    }
+  });
+
+  it("[P2-16] `onOpened` fires once, when showModal() ran (in that frame), not at the mount", () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    const onOpened = vi.fn(() => {
+      // The callback sees the dialog already open: a timeline started here starts with what is seen.
+      expect(document.querySelector("dialog")?.open).toBe(true);
+    });
+    try {
+      const Overlay = KINDS[kind];
+      const { rerender } = render(
+        <Overlay open openOnFrame onOpened={onOpened} onClose={() => {}} title="Gold added" />,
+      );
+      expect(onOpened).not.toHaveBeenCalled();
+      act(() => {
+        for (const cb of frames.splice(0)) cb(performance.now());
+      });
+      expect(onOpened).toHaveBeenCalledTimes(1);
+      // A new callback identity (a parent re-render) neither re-opens nor calls it again.
+      const next = vi.fn();
+      rerender(<Overlay open openOnFrame onOpened={next} onClose={() => {}} title="Gold added" />);
+      act(() => {
+        for (const cb of frames.splice(0)) cb(performance.now());
+      });
+      expect(onOpened).toHaveBeenCalledTimes(1);
+      expect(next).not.toHaveBeenCalled();
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
+  it("[P2-16] closed before its frame came: it never opens and leaves nothing locked", async () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+      frames[id - 1] = () => {};
+    });
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    try {
+      const Overlay = KINDS[kind];
+      const { rerender } = render(
+        <Overlay open openOnFrame onClose={() => {}} title="Gold added" />,
+      );
+      rerender(<Overlay open={false} openOnFrame onClose={() => {}} title="Gold added" />);
+      await settle();
+      act(() => {
+        for (const cb of frames.splice(0)) cb(performance.now());
+      });
+      expect(showModal).not.toHaveBeenCalled();
+      expect(__scrollLockCount()).toBe(0);
+    } finally {
+      raf.mockRestore();
+      cancel.mockRestore();
+      showModal.mockRestore();
+    }
+  });
+});
+
 describe("[P0-09] overlay edge cases", () => {
   it("a trigger clicked but never focused (Safari) still gets focus back", async () => {
     render(<Harness />);

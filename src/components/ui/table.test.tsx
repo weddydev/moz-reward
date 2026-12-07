@@ -139,6 +139,36 @@ describe("[P0-09] Table", () => {
   });
 });
 
+describe("[P2-16] Table: the bar above the table", () => {
+  it("[P2-16] has no Compact rows toggle on an empty or one-row table (nothing to compact)", () => {
+    const { rerender } = render(
+      <Table caption="Customers" columns={COLUMNS} rows={[]} rowKey={rowKey} />,
+    );
+    expect(screen.queryByRole("button", { name: "Compact rows" })).toBeNull();
+    rerender(
+      <Table caption="Customers" columns={COLUMNS} rows={ROWS.slice(0, 1)} rowKey={rowKey} />,
+    );
+    expect(screen.queryByRole("button", { name: "Compact rows" })).toBeNull();
+    rerender(<Table caption="Customers" columns={COLUMNS} rows={ROWS} rowKey={rowKey} />);
+    expect(screen.getByRole("button", { name: "Compact rows" })).toBeInTheDocument();
+  });
+
+  it("[P2-16] captionHidden keeps the caption for screen readers but doesn't repeat a card's title on screen", () => {
+    const { container } = render(
+      <Table
+        caption="Customers"
+        columns={COLUMNS}
+        rows={ROWS.slice(0, 1)}
+        rowKey={rowKey}
+        captionHidden
+      />,
+    );
+    expect(screen.getByRole("table", { name: "Customers" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Customers" })).toBeInTheDocument();
+    expect(container.querySelector("[data-table-bar]")).toBeNull();
+  });
+});
+
 describe("[P0-09] overflowSides (C-13 scroll hint)", () => {
   it.each([
     ["fits", 0, 300, 300, "none"],

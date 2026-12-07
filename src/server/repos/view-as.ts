@@ -1,5 +1,6 @@
 import "server-only";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import type { ShopId } from "@/lib/brand";
 import type { AdminScope, ViewAsScope } from "@/server/authz/scope";
 import { shops } from "@/server/db/schema/core";
 import { adminViewSessions, type ViewAsEndReason } from "@/server/db/schema/shop-admin";
@@ -59,7 +60,7 @@ export function readOpenViewSession(
  */
 export function openViewSession(
   scope: AdminScope,
-  input: { shopId: string; authSessionId: string },
+  input: { shopId: ShopId; authSessionId: string },
 ): Promise<{ id: string; expiresAt: Date } | null> {
   // admin-scope: opens the caller's own view row; the shop read is an existence check (id, archived)
   return transaction(scope, async (tx) => {
@@ -67,7 +68,7 @@ export function openViewSession(
     const [shop] = await tx
       .select({ id: shops.id })
       .from(shops)
-      .where(and(eq(shops.id, input.shopId as never), isNull(shops.archivedAt)))
+      .where(and(eq(shops.id, input.shopId), isNull(shops.archivedAt)))
       .limit(1);
     if (!shop) return null;
     const replaced = await tx

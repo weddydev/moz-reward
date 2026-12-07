@@ -42,6 +42,19 @@ export type OverlayProps = {
    * celebration) and the browser left it on `<body>`. Made focusable (`tabindex="-1"`) if it isn't.
    */
   fallbackFocus?: () => HTMLElement | null;
+  /**
+   * Open in the next animation frame instead of inside the commit that mounts the overlay (C-130). `showModal()`
+   * restyles the whole document (the page behind turns inert: as costly as a custom property set on `<html>`),
+   * so an overlay that mounts a large tree by itself (a celebration) carried both in one long task. A frame
+   * later is never seen (the enter transition starts from the open); focus, Esc and the scroll lock follow it.
+   */
+  openOnFrame?: boolean;
+  /**
+   * Called once per open, right after `showModal()` put the dialog on screen (with `openOnFrame`, in that frame).
+   * A timeline that must start with what is seen starts here, not at the mount: a frame-starved browser can hold
+   * the opening frame back for a second or more (KI-10).
+   */
+  onOpened?: () => void;
   className?: string;
 };
 
@@ -82,6 +95,8 @@ export function Overlay({
   footer,
   initialFocus,
   fallbackFocus,
+  openOnFrame = false,
+  onOpened,
   className,
 }: OverlayProps & { kind: OverlayKind }): React.JSX.Element | null {
   const [phase, setPhase] = useState<Phase>(open ? "open" : "closed");
@@ -95,6 +110,7 @@ export function Overlay({
   const onCloseRef = useRef(onClose);
   const fallbackRef = useRef(fallbackFocus);
   const initialFocusRef = useRef(initialFocus);
+  const onOpenedRef = useRef(onOpened);
   /** The phase as last committed, read by the unmount cleanup (which sees no fresh state). */
   const phaseRef = useRef<Phase>(phase);
   const openedAt = useRef(0);
@@ -106,6 +122,7 @@ export function Overlay({
     onCloseRef.current = onClose;
     fallbackRef.current = fallbackFocus;
     initialFocusRef.current = initialFocus;
+    onOpenedRef.current = onOpened;
     phaseRef.current = phase;
   });
   useEffect(trackTriggers, []);
@@ -142,34 +159,45 @@ export function Overlay({
     setPhase("closed");
   }, [restoreFocus]);
 
-  // Open: into the top layer, lock the page, move focus in.
+  // Open: into the top layer, lock the page, move focus in (with `openOnFrame`, in the next frame).
   useLayoutEffect(() => {
     if (phase !== "open") return;
     const dialog = dialogRef.current;
     const panel = panelRef.current;
     if (!dialog || !panel) return;
-    let opened = false;
-    if (!dialog.open) {
-      // Remember the trigger before showModal() moves focus.
-      returnFocus.current = currentTrigger();
-      dialog.showModal();
-      openedAt.current = performance.now();
-      opened = true;
+    const openNow = (): void => {
+      let opened = false;
+      if (!dialog.open) {
+        // Remember the trigger before showModal() moves focus.
+        returnFocus.current = currentTrigger();
+        dialog.showModal();
+        openedAt.current = performance.now();
+        opened = true;
+      }
+      releaseScroll.current ??= lockScroll();
+      panel.style.transform = "";
+      delete panel.dataset.keepTransform;
+      const target = initialFocus?.current ?? panel;
+      // showModal() itself focuses the first focusable area (Chromium: the panel, tabindex -1), so an explicit
+      // `initialFocus` takes over right after opening (KI-142); later runs leave focus the user moved alone.
+      if (
+        (opened && initialFocus?.current) ||
+        !dialog.contains(document.activeElement) ||
+        document.activeElement === dialog
+      ) {
+        target.focus({ preventScroll: true });
+      }
+      if (opened) onOpenedRef.current?.();
+    };
+    if (!openOnFrame || dialog.open) {
+      openNow();
+      return;
     }
-    releaseScroll.current ??= lockScroll();
-    panel.style.transform = "";
-    delete panel.dataset.keepTransform;
-    const target = initialFocus?.current ?? panel;
-    // showModal() itself focuses the first focusable area (Chromium: the panel, tabindex -1), so an explicit
-    // `initialFocus` takes over right after opening (KI-142); later runs leave focus the user moved alone.
-    if (
-      (opened && initialFocus?.current) ||
-      !dialog.contains(document.activeElement) ||
-      document.activeElement === dialog
-    ) {
-      target.focus({ preventScroll: true });
-    }
-  }, [phase, hydrated, initialFocus]);
+    const frame = requestAnimationFrame(openNow);
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [phase, hydrated, initialFocus, openOnFrame]);
 
   // Close: let the exit transitions finish (a drag hands over its current position), then leave the top layer;
   // a guard timer closes it anyway when no frame comes to finish them (EXIT_GUARD_MS).

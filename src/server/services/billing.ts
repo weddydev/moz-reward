@@ -217,13 +217,14 @@ export type RenewalResult = {
 export async function recordRenewal(
   scope: AdminScope,
   raw: RenewalInput & { ip: string },
+  now: Date = new Date(),
 ): Promise<RenewalResult> {
   requireRole(scope, FINANCE);
   const { ip, ...rest } = raw;
   const parsed = RENEWAL_INPUT.safeParse(rest);
   if (!parsed.success) throw validationError(parsed.error);
   const input = parsed.data;
-  const paidProblem = paidOnProblem(input.payment.paidOn, londonDate(new Date()));
+  const paidProblem = paidOnProblem(input.payment.paidOn, londonDate(now));
   if (paidProblem) throw new AppError("VALIDATION", paidProblem, { paidOn: [paidProblem] });
 
   // CR-H1: a retry or double submit of the same dialog answers with the renewal already recorded.

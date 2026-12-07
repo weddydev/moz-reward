@@ -22,10 +22,11 @@ export function PlanLockNotice({
     <div
       role="note"
       data-testid={testId}
-      className="border-warning bg-warning-tint flex flex-col gap-2 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between"
+      data-tone="danger"
+      className="border-danger bg-warning-tint flex flex-col gap-2 rounded-md border p-4 sm:flex-row sm:items-center sm:justify-between"
     >
       <p className="text-small flex min-w-0 items-start gap-2">
-        <Icon icon={Lock} size={16} className="text-warning mt-0.5 shrink-0" />
+        <Icon icon={Lock} size={16} className="text-danger mt-0.5 shrink-0" />
         <span>{reason}</span>
       </p>
       {link ? (

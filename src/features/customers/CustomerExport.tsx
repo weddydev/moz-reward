@@ -16,6 +16,11 @@ import {
 /** How often the dialog asks whether the file is ready, and for how long before it says "still preparing". */
 export const EXPORT_POLL_MS = 2000;
 export const EXPORT_POLL_LIMIT = 90;
+/**
+ * After a step change the footer's Close takes Confirm's place: for this long it ignores taps, so the second tap of
+ * a slow double tap on Confirm doesn't close the dialog (and lose the file; P2-A close QA).
+ */
+export const EXPORT_FOOTER_HOLD_MS = 1000;
 
 type Step =
   | { kind: "code" }
@@ -46,6 +51,7 @@ export function CustomerExport({
   const form = useRef<HTMLFormElement>(null);
   const tokenField = useRef<HTMLInputElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
+  const stepAt = useRef(0);
 
   const close = (): void => {
     setOpen(false);
@@ -73,6 +79,7 @@ export function CustomerExport({
         return;
       }
       setError(undefined);
+      stepAt.current = Date.now();
       setStep({
         kind: "preparing",
         exportId: queued.data.exportId,
@@ -156,7 +163,14 @@ export function CustomerExport({
         Download CSV
       </Button>
     ) : (
-      <Button block variant="ghost" onClick={close}>
+      <Button
+        block
+        variant="ghost"
+        onClick={() => {
+          if (Date.now() - stepAt.current >= EXPORT_FOOTER_HOLD_MS) close();
+        }}
+        data-testid="export-close"
+      >
         Close
       </Button>
     );
@@ -166,6 +180,9 @@ export function CustomerExport({
       <Button
         variant="ghost"
         size={46}
+        // A ghost button's label sits 20 px in (`.m-btn.m-sm`); stepping back by it lines the label up with the
+        // text above.
+        className="-ml-5"
         icon={<Icon icon={Download} size={18} />}
         onClick={start}
         disabled={members === 0}
@@ -191,7 +208,7 @@ export function CustomerExport({
             >
               <TextField
                 ref={codeField}
-                label="Code from your authenticator app"
+                label="Authenticator code"
                 hint="To keep your customers' details safe, confirm it's you first."
                 value={code}
                 onChange={(e) => {

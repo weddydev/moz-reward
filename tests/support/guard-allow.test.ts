@@ -48,7 +48,8 @@ describe("[P0-14] KI-84: E2E guardAllow option", () => {
   it("[P0-14] KI-84: every guardAllow array in tests/e2e holds exactly one pattern (alternation, not a list)", () => {
     const bad = specs(E2E).flatMap((f) => multiItemGuardAllow(f, readFileSync(f, "utf8")));
     expect(bad, "join the patterns into one RegExp with (?:a|b|c) (KI-84)").toEqual([]);
-  });
+    // Parses every E2E spec's AST: over 5 s under coverage on the WSL laptop (KI-127).
+  }, 30_000);
 
   it("[P0-14] KI-84: the scan flags a multi-pattern array and passes a single pattern", () => {
     const two = "test.use({ guardAllow: [/^a$/, /^b$/] });";

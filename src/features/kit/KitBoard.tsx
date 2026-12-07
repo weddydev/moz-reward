@@ -2,10 +2,11 @@
 
 import { Download, Nfc, Printer } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { SoftBreaks } from "@/components/ui/SoftBreaks";
 import { Spinner } from "@/components/ui/Spinner";
 import { toast } from "@/components/ui/Toast";
 import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
@@ -144,7 +145,22 @@ function TagRow({
 }): React.JSX.Element {
   const router = useRouter();
   const status = STATUS[tag.status];
+  // One request at a time: a double tap must not send twice (P2-C close QA Q7). The ref closes the gap before
+  // React re-renders the button as loading.
+  const inFlight = useRef(false);
+  const [busy, setBusy] = useState(false);
   async function request(): Promise<boolean> {
+    if (inFlight.current) return false;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      return await send();
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+  async function send(): Promise<boolean> {
     const res = await requestTagReplacementAction({ shopId, tagId: tag.id });
     if (!res.ok) {
       toast(res.error.message, "error");
@@ -180,6 +196,7 @@ function TagRow({
           size={46}
           celebrate={false}
           resultLabel="Requested"
+          loading={busy}
           onClick={request}
           data-testid="kit-tag-replace"
         >
@@ -251,8 +268,11 @@ export function KitBoard({
           >
             {shopCode}
           </p>
-          <p className="text-small text-ink-2 break-all">
-            Every tag opens <span className="text-ink">{nfcUrl}</span>
+          <p className="text-small text-ink-2">
+            Every tag opens{" "}
+            <span className="text-ink">
+              <SoftBreaks text={nfcUrl} />
+            </span>
           </p>
         </div>
       </SettingsCard>

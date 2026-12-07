@@ -4,9 +4,13 @@ import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react
 import { cx } from "@/lib/cx";
 import { anim, reducedMotionNow } from "@/lib/motion/anim";
 import { springEasing, TABS } from "@/lib/motion/controls";
+import { overflowSides, revealScrollLeft } from "@/lib/overflow-sides";
 import { useHydrated } from "@/lib/use-hydrated";
 
 export type TabItem<T extends string> = { value: T; label: string; count?: number };
+
+/** The edge fade's width (the `40px` in the mask classes below). */
+const TAB_FADE_PX = 40;
 
 // Layout effects only run in the browser; the server render places the pill with CSS alone.
 const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -53,6 +57,27 @@ export function Tabs<T extends string>({
     items.findIndex((t) => t.value === value),
   );
   const shown = useRef(index);
+
+  // A row of tabs wider than the screen fades at the side that has more (P2-A close design review): set on the
+  // element (data-overflow), not in state, so scrolling never re-renders the tabs.
+  useEffect(() => {
+    const sc = scroller.current;
+    if (!sc) return;
+    const measure = (): void => {
+      sc.dataset["overflow"] = overflowSides(sc.scrollLeft, sc.scrollWidth, sc.clientWidth);
+    };
+    measure();
+    sc.addEventListener("scroll", measure, { passive: true });
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    observer?.observe(sc);
+    // The row itself too: a count arriving widens a tab without resizing the scroller.
+    if (sc.firstElementChild) observer?.observe(sc.firstElementChild);
+    return () => {
+      sc.removeEventListener("scroll", measure);
+      observer?.disconnect();
+    };
+  }, [items.length]);
 
   // The motion follows the value, not the click: a parent that refuses a change gets none.
   useBrowserLayoutEffect(() => {
@@ -108,8 +133,18 @@ export function Tabs<T extends string>({
     const r = tab.getBoundingClientRect();
     const left = r.left - box.left + sc.scrollLeft;
     const right = r.right - box.left + sc.scrollLeft;
-    if (left < sc.scrollLeft) sc.scrollLeft = left;
-    else if (right > sc.scrollLeft + sc.clientWidth) sc.scrollLeft = right - sc.clientWidth;
+    // Keep the tab 40 px clear of the edge fade (the mask below) whenever the row shows one (design review D2).
+    // Measured now, not read from data-overflow: on mount this layout effect runs before that attribute is set.
+    const fade =
+      overflowSides(sc.scrollLeft, sc.scrollWidth, sc.clientWidth) === "none" ? 0 : TAB_FADE_PX;
+    const next = revealScrollLeft({
+      scrollLeft: sc.scrollLeft,
+      clientWidth: sc.clientWidth,
+      left,
+      right,
+      fade,
+    });
+    if (Math.abs(next - sc.scrollLeft) >= 1) sc.scrollLeft = next;
   }, [index]);
 
   function onKeyDown(e: React.KeyboardEvent) {
@@ -134,7 +169,15 @@ export function Tabs<T extends string>({
 
   return (
     <div className={cx("m-tabs", className)}>
-      <div ref={scroller} className="m-seg-scroll">
+      <div
+        ref={scroller}
+        className={cx(
+          "m-seg-scroll",
+          "data-[overflow=end]:[mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]",
+          "data-[overflow=start]:[mask-image:linear-gradient(to_left,black_calc(100%-40px),transparent)]",
+          "data-[overflow=both]:[mask-image:linear-gradient(to_right,transparent,black_40px,black_calc(100%-40px),transparent)]",
+        )}
+      >
         <div
           role="tablist"
           aria-label={label}

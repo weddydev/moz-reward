@@ -47,7 +47,7 @@ describe("[P2-11] email budget: shed order and thresholds (ARCHITECTURE §10, DE
     expect(decide("plan_reminder", 320)).toBe("drop");
   });
 
-  it.each(["staff_invite", "shop_account", "data_request"] as const)(
+  it.each(["staff_invite", "shop_account", "data_request", "application_received"] as const)(
     "%s: sent at 359, deferred (never dropped) from 360 and past the cap",
     (kind) => {
       expect(decide(kind, 320)).toBe("send");

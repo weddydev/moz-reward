@@ -58,6 +58,11 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "on-first-retry",
+    // UK copy rules (CLAUDE.md §5) in the evidence too: native date and time inputs show `05/12/2026` and `18:00`,
+    // not the US `12/05/2026` and `06:00 PM` (P2-A/P2-B close design reviews). Every project; device descriptors
+    // don't set either.
+    locale: "en-GB",
+    timezoneId: "Europe/London",
     // P1-14: the member-card service worker stays out of every spec but its own (member-card.spec.ts opts in),
     // so no other spec runs through it (design check, plan item 8).
     serviceWorkers: "block",

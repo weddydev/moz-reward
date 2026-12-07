@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cx } from "@/lib/cx";
+import { type Overflow, overflowSides } from "@/lib/overflow-sides";
 import { useHydrated } from "@/lib/use-hydrated";
 import { Skeleton } from "./Skeleton";
 
@@ -21,19 +22,7 @@ export type Column<Row> = {
 };
 
 export type Density = "comfortable" | "compact";
-/** Which sides of the scroll region have more content: drives the edge shadows (C-13). */
-export type Overflow = "none" | "start" | "end" | "both";
-
-/** Pure, so the hint rule is unit-tested without layout: 1px slack absorbs sub-pixel scroll positions. */
-export function overflowSides(
-  scrollLeft: number,
-  scrollWidth: number,
-  clientWidth: number,
-): Overflow {
-  const start = scrollLeft > 1;
-  const end = scrollLeft + clientWidth < scrollWidth - 1;
-  return start && end ? "both" : start ? "start" : end ? "end" : "none";
-}
+export { type Overflow, overflowSides } from "@/lib/overflow-sides";
 
 /** Grabbing text in a row shouldn't open it, and nor should a click on a control of its own inside a cell. */
 function isOwnRowClick(e: React.MouseEvent<HTMLTableRowElement>): boolean {
@@ -73,6 +62,7 @@ export function Table<Row>({
   loading = false,
   loadingRows = 5,
   rowAttrs,
+  captionHidden = false,
 }: {
   caption: string;
   columns: ReadonlyArray<Column<Row>>;
@@ -86,6 +76,8 @@ export function Table<Row>({
   loadingRows?: number;
   /** Data attributes for a row (state hooks for CSS and tests, e.g. `data-arrived`). */
   rowAttrs?: (row: Row) => Readonly<Record<`data-${string}`, string | undefined>>;
+  /** The card around the table already titles it: the caption stays for screen readers only (no repeat on screen). */
+  captionHidden?: boolean;
 }): React.JSX.Element {
   const hydrated = useHydrated();
   const [density, setDensity] = useState<Density>("comfortable");
@@ -116,22 +108,35 @@ export function Table<Row>({
 
   const action = onRowClick;
   const fixedLayout = columns.some((c) => c.width !== undefined);
+  // Density only matters with rows to compare; the bar keeps one height (min-h-13) whether the toggle shows or not.
+  const canCompact = rows.length > 1;
   return (
     <div className="border-line bg-surface min-w-0 overflow-hidden rounded-md border">
-      <div className="border-line flex items-center justify-between gap-3 border-b px-4 py-2">
-        <p className="text-small min-w-0 font-semibold [overflow-wrap:anywhere]">{caption}</p>
-        <button
-          type="button"
-          aria-pressed={compact}
-          disabled={!hydrated}
-          onClick={() => {
-            setDensity((d) => (d === "compact" ? "comfortable" : "compact"));
-          }}
-          className="pressable hit-44 text-caption text-ink-2 h-9 shrink-0 rounded-sm px-3 font-semibold"
+      {captionHidden && !canCompact ? null : (
+        <div
+          data-table-bar=""
+          className="border-line flex min-h-13 items-center justify-between gap-3 border-b px-4 py-2"
         >
-          Compact rows
-        </button>
-      </div>
+          {captionHidden ? (
+            <span />
+          ) : (
+            <p className="text-small min-w-0 font-semibold [overflow-wrap:anywhere]">{caption}</p>
+          )}
+          {canCompact ? (
+            <button
+              type="button"
+              aria-pressed={compact}
+              disabled={!hydrated}
+              onClick={() => {
+                setDensity((d) => (d === "compact" ? "comfortable" : "compact"));
+              }}
+              className="pressable hit-44 text-caption text-ink-2 h-9 shrink-0 rounded-sm px-3 font-semibold"
+            >
+              Compact rows
+            </button>
+          ) : null}
+        </div>
+      )}
       <div className="relative">
         <div
           ref={scroller}
@@ -239,7 +244,9 @@ export function Table<Row>({
                             data-row-action=""
                             disabled={!hydrated}
                             aria-label={rowLabel?.(row)}
-                            className="hit-44 text-left font-semibold [overflow-wrap:break-word] hover:underline"
+                            // Block and full width: an inline button sizes to its content, so a long name
+                            // ran past the cell into the next column instead of truncating (P2-A close QA).
+                            className="hit-44 block w-full min-w-0 text-left font-semibold [overflow-wrap:break-word] hover:underline"
                           >
                             {c.cell(row)}
                           </button>

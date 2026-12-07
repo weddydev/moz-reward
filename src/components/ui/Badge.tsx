@@ -2,7 +2,15 @@ import { cx } from "@/lib/cx";
 import type { ReactNode } from "react";
 
 export type BadgeTone =
-  "open" | "closed" | "happy-hour" | "featured" | "private" | "business" | "neutral" | "warning";
+  | "open"
+  | "closed"
+  | "happy-hour"
+  | "featured"
+  | "private"
+  | "business"
+  | "neutral"
+  | "warning"
+  | "danger";
 
 const TONE: Record<BadgeTone, string> = {
   open: "bg-success-tint text-success",
@@ -13,6 +21,7 @@ const TONE: Record<BadgeTone, string> = {
   business: "bg-champagne text-ink",
   neutral: "bg-surface-2 text-ink-2",
   warning: "bg-warning-tint text-ink",
+  danger: "bg-danger text-on-danger",
 };
 
 export function Badge({

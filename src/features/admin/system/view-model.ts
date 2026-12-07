@@ -3,6 +3,7 @@ import {
   evaluateHealth,
   failedSinceSuccess,
   type HealthSnapshot,
+  redisMemoryPct,
   secondsUntil,
   THRESHOLDS,
 } from "@/server/ops/health-rules";
@@ -22,6 +23,32 @@ export function ageText(sec: number | null): string {
     return min % 60 === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(min % 60)} min`;
   return `${String(Math.floor(hours / 24))} days`;
 }
+
+/** An age said as a time ago: under 5 s is "just now" (never "0 s ago"); no time at all is "never". */
+export function agoText(sec: number | null): string {
+  if (sec === null) return "never";
+  if (sec < 5) return "just now";
+  return `${ageText(sec)} ago`;
+}
+
+/** Plain names for the alerts the monitor raises (System page); an unknown kind shows as it is. */
+const ALERT_LABELS: Readonly<Record<string, string>> = {
+  "health.db": "Database not answering",
+  "health.redis": "Redis not answering",
+  "health.redis_memory": "Redis (queue) memory filling up",
+  "health.scheduler": "Scheduler late",
+  "health.queue_lag": "Queue lag",
+  "outbox.stale": "Outbox behind",
+  "health.partitions": "Partitions running out",
+  "health.sweep": "Sweep late or slow",
+  "health.failed_jobs": "Failed jobs",
+  "health.disk": "Disk filling up",
+  "health.backup": "Backups late",
+  "health.origin_firewall": "Origin firewall refresh",
+  "quota.email": "Email quota",
+  "quota.sentry": "Sentry quota",
+};
+export const alertLabel = (kind: string): string => ALERT_LABELS[kind] ?? kind;
 
 export function bytesText(bytes: number | null): string {
   if (bytes === null) return "unknown";
@@ -76,8 +103,8 @@ function originFirewallStatus(
     label: "Origin firewall",
     ok: !failed && !late,
     detail: failed
-      ? `last refresh failed ${ageText(ageOf(f.lastFailedAt, now))} ago`
-      : `last refresh ${ageText(okAge)}${okAge === null ? "" : " ago"}`,
+      ? `last refresh failed ${agoText(ageOf(f.lastFailedAt, now))}`
+      : `last refresh ${agoText(okAge)}`,
   };
 }
 
@@ -97,12 +124,26 @@ function originCertStatus(
   };
 }
 
+/** redis-queue: answering, and (P2-16 K) its memory under the health.redis_memory threshold. */
+function redisQueueStatus(r: HealthSnapshot["redis"]): SystemView["status"][number] {
+  if (!r.ok) return { label: "Redis (queue)", ok: false, detail: "not answering" };
+  const memPct = redisMemoryPct(r);
+  return {
+    label: "Redis (queue)",
+    ok: memPct === null || memPct < THRESHOLDS.redisMemoryPct,
+    detail:
+      memPct === null
+        ? `${String(r.ms)} ms`
+        : `${String(r.ms)} ms · memory ${String(Math.floor(memPct))}% of ${bytesText(r.maxMemoryBytes)}`,
+  };
+}
+
 export function systemView(s: HealthSnapshot, now: Date): SystemView {
   const takenAge = ageOf(s.takenAt, now) ?? 0;
   const schedulerAge = ageOf(s.scheduler.lastRunAt, now);
   return {
     takenAt: formatDateTime(new Date(s.takenAt)),
-    takenAgo: ageText(takenAge),
+    takenAgo: agoText(takenAge),
     stale: takenAge * 1000 > 3 * 60_000,
     status: [
       {
@@ -110,11 +151,7 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
         ok: s.db.ok,
         detail: s.db.ok ? `${String(s.db.ms)} ms` : "not answering",
       },
-      {
-        label: "Redis (queue)",
-        ok: s.redis.ok,
-        detail: s.redis.ok ? `${String(s.redis.ms)} ms` : "not answering",
-      },
+      redisQueueStatus(s.redis),
       {
         label: "Redis (cache)",
         ok: s.cache.ok,
@@ -125,7 +162,7 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
       {
         label: "Scheduler",
         ok: schedulerAge !== null && schedulerAge <= THRESHOLDS.schedulerStaleSec,
-        detail: `last heartbeat ${ageText(schedulerAge)}${schedulerAge === null ? "" : " ago"}`,
+        detail: `last heartbeat ${agoText(schedulerAge)}`,
       },
       ...(s.originFirewall.enabled
         ? [originFirewallStatus(s.originFirewall, now), originCertStatus(s.originFirewall, now)]
@@ -146,9 +183,9 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
       ? {
           enabled: true,
           rows: [
-            { label: "Last nightly dump", value: ageText(ageOf(s.backups.lastDumpAt, now)) },
-            { label: "Last WAL archive", value: ageText(ageOf(s.backups.lastWalAt, now)) },
-            { label: "Last base backup", value: ageText(ageOf(s.backups.lastBaseAt, now)) },
+            { label: "Last nightly dump", value: agoText(ageOf(s.backups.lastDumpAt, now)) },
+            { label: "Last WAL archive", value: agoText(ageOf(s.backups.lastWalAt, now)) },
+            { label: "Last base backup", value: agoText(ageOf(s.backups.lastBaseAt, now)) },
             ...(s.backups.archiveOff === true
               ? [{ label: "WAL archiving", value: "off (archive-off lever)" }]
               : []),
@@ -161,7 +198,7 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
             },
             {
               label: "Last restore drill",
-              value: ageText(ageOf(s.backups.lastRestoreDrillAt, now)),
+              value: agoText(ageOf(s.backups.lastRestoreDrillAt, now)),
             },
           ],
         }
@@ -178,6 +215,6 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
       s.sse.connections === null
         ? "Not counted yet (comes with live updates)"
         : String(s.sse.connections),
-    alerts: evaluateHealth(s, new Date(s.takenAt)).map((a) => a.kind),
+    alerts: evaluateHealth(s, new Date(s.takenAt)).map((a) => alertLabel(a.kind)),
   };
 }

@@ -5,7 +5,7 @@
  */
 
 import { z } from "zod";
-import { normaliseShopCode } from "./codes";
+import { normaliseShopCode } from "./code-format";
 import type { ShopCode } from "./brand";
 
 export const TAG_ID_LENGTH = 20;
@@ -100,3 +100,30 @@ export const MARK_TAGS_INPUT = z
 /** One open replacement task; "mark sent" also names the spare tag being posted. */
 export const TASK_INPUT = z.object({ taskId: z.uuid() }).strict();
 export const SEND_REPLACEMENT_INPUT = z.object({ taskId: z.uuid(), tagId: z.uuid() }).strict();
+
+/**
+ * P2-16 (P2-C close code review L1): a batch still "generating" this long after it was made (or last regenerated)
+ * is stuck: its job was skipped (its producer lost owner/support) or lost. An admin owner/support may then
+ * "Regenerate" it under their own name. The database guard enforces the same 10 minutes.
+ */
+export const REGENERATE_AFTER_MIN = 10;
+
+/** True when a batch may be regenerated: still generating, untouched for `REGENERATE_AFTER_MIN` minutes. */
+export function isStuckBatch(
+  batch: { status: "generating" | "ready"; updatedAt: Date },
+  now: Date,
+): boolean {
+  return (
+    batch.status === "generating" &&
+    now.getTime() - batch.updatedAt.getTime() >= REGENERATE_AFTER_MIN * 60_000
+  );
+}
+
+/** One batch, for "Regenerate" (P2-16). */
+export const REGENERATE_BATCH_INPUT = z.object({ batchId: z.uuid() }).strict();
+
+/** The page's status poll (P2-16, P2-C close code review L2): at most this many batch ids per call. */
+export const BATCH_STATUS_MAX_IDS = 20;
+export const BATCH_STATUS_INPUT = z
+  .object({ ids: z.array(z.uuid()).min(1).max(BATCH_STATUS_MAX_IDS) })
+  .strict();

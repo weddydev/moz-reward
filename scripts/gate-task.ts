@@ -126,11 +126,16 @@ export const perfE2eArgs = (ids: string[], projects: Projects): string[] => [
 ];
 
 /** Runs an E2E step with the browsers in the Linux container; a container that won't start fails the step. */
-function linuxE2eStep(name: string, args: string[], env: Record<string, string> = {}): StepResult {
+export function linuxE2eStep(
+  name: string,
+  args: string[],
+  env: Record<string, string> = {},
+  timeoutMin: number = STEP_LIMITS.e2eTask,
+): StepResult {
   const lx = startLinuxBrowsers();
   if ("error" in lx) return { name, status: "fail", seconds: 0, note: lx.error };
   try {
-    return e2eStep(name, args, { ...env, PW_WS_ENDPOINT: lx.endpoint });
+    return e2eStep(name, args, { ...env, PW_WS_ENDPOINT: lx.endpoint }, timeoutMin);
   } finally {
     lx.stop();
   }
