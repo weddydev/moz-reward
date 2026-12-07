@@ -2045,3 +2045,4 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - `edc38877` gate:phase E2E in the container on Linux hosts (KI-333) + watchdog SIGINT→10 s→SIGKILL (KI-02, Playwright's detached webServer); tests first, red→green; human: "Both" → H-87 on the Mac.
 - Rebased twice onto main (merge-steward; P3-12 then lane A batch 2): migrations 0106→0111→0112, 0107→0113; typecheck + lint PASS; int 61/61 after.
 - Pushed `9b9f09c0`; CI 47740163541 NOT VERIFIED at this checkpoint (pre-rebase 47735639933 on `773fad55`: every finished job green).
+- Main CI 47737245420 on `7828d419` RED (08:54): overlays.spec.ts:189 [P0-09] iphone14 "panel closes with a fade", failed again alone; `pnpm parallel main red`; root-cause started (suspect batch 1 Overlay refocus).
