@@ -789,8 +789,22 @@
     {
       "idx": 112,
       "version": "7",
-      "when": 1796630090570,
-      "tag": "0112_p3_d_close_weekly_email_claim",
+      "when": 1796611863100,
+      "tag": "0112_p2_16_tag_batch_regenerate",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1796611867307,
+      "tag": "0113_p2_16_request_erasure_lock",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1796632025228,
+      "tag": "0114_p3_d_close_weekly_email_claim",
       "breakpoints": true
     }
   ]

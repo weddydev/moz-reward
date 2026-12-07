@@ -1,7 +1,7 @@
 /**
  * P3-12 weekly owner email (PRODUCT §10; rules `src/lib/weekly-owner-email.ts`; plan `docs/plans/P3-12.md`). One row
  * per shop, owner and reported week, written by `scheduled:weekly-owner-email` with the `email:weekly-owner` job it
- * queues in the same transaction (so a re-run queues nothing twice), claimed (`claimed_at`, migration 0112) while a send
+ * queues in the same transaction (so a re-run queues nothing twice), claimed (`claimed_at`, migration 0114) while a send
  * is at the provider, and stamped `sent_at` when the mail went.
  * `expires_at` is the next Monday's batch: a mail still unsent then is dropped for that week. Worker-only
  * (migration 0110: RLS forced with the worker's policy, no web grants); ids only, deleted 90 days after the week (COMPLIANCE §2.6).
