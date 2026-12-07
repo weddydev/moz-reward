@@ -20,9 +20,10 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-06 · started 22:27 · running (restart timer 02:15 after the 02:10 usage-limit reset)
+Run: 2026-12-06 · started 22:27 · ended 2026-12-07 09:16 (soft stop), with restarts after the usage limits at 02:15 and 07:22
 ### Summary
-P3-11 and P3-12 landed; lane A queue finished. Run continues on FOLLOWUPS in lane A's area until the 09:30 soft stop.
+P3-11 (Refer a friend) and P3-12 (Share cards, monthly recap, weekly owner email) landed, finishing lane A's queue; then two FOLLOWUPS batches landed (QA minors before the P2 close, featured dialogs, offers review items incl. migration 0111, flakes).
+**Main is RED** after batch 2's landing: `overlays.spec.ts:189` on iphone14 (a test bug from the 5 Dec Overlay guard timer, not tonight's code; KI-221). Spec-only fix pushed on `wip/fix-main-overlays` (`0ff98cb5`, spec-repeat 10/10), CI 47743952361 running at the stop — land it first (lane block "Next" has the steps), then `pnpm parallel main green`.
 ### Done
 - P3-11 — merge `915c324f`, CI 47684942038
 - P3-12 — merge `1364880e`, CI 47710125950
@@ -39,6 +40,7 @@ P3-11 and P3-12 landed; lane A queue finished. Run continues on FOLLOWUPS in lan
 - P3-12 share cards: `Cache-Control: private, no-cache` (not a day), emoji/other scripts left off cards, rendered on the web process (~50–70 ms, limited per user/IP; worker is the fallback) (DECISIONS 7 Dec "P3-12 step C")
 - Lane A FOLLOWUPS batch 2: publish cap 20 per shop per 24 h (fails open, SECURITY §6); banner sweep heals within 1 h instead of closing the race; the 10-live-codes cap keeps counting under the customer's RLS; a shop ending a private offer early deferred (no screen lists sent private offers) (DECISIONS 7 Dec "Lane A FOLLOWUPS batch 2")
 ### Questions
+- The old `../moz-main` worktree (detached at `d92f00e6`) holds uncommitted progress-file changes from 4 Dec (PROGRESS, PARALLEL, HUMAN_TASKS, AUTOPILOT_REPORT) — keep or discard? — went with: left untouched
 - P3-12 weekly owner email: treated as a service message to the owner (not marketing); opt-out is the Settings toggle linked from every email, no one-click unsubscribe header — want a signed one-click unsubscribe? — went with: Settings link (DECISIONS 7 Dec "P3-12 step D")
 - CI WebKit shards run 40–42 min on every-page pushes (45-min limit), leaving no room for `e2e:confirm-flakes` (P3-12's run 47710125950 was cancelled that way; rerun of the job) — add a 5th WebKit shard or raise `timeout-minutes` in `.github/workflows/ci.yml` (lock-required)? — went with: no change tonight; KI-54 note added
 - P3-12 added `ownerScopeForJob` (job reads KPIs as the owner under RLS); P3-12 isn't on the security list — went with: flagged for the P3-D close review
