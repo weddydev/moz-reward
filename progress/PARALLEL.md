@@ -4,7 +4,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 
 Mode: parallel
 Landing: P3-D close by talha.syed since 2026-12-07 19:39
-Main: RED by talha.syed — lane A: CI 47847007046 perf job only, slow runner (KI-70 gauge 50.2 fps / p95 33.4); failed job re-run
+Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe
 
