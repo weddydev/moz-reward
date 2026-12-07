@@ -28,10 +28,12 @@ if ! ssh-add -l >/dev/null 2>&1; then
   exit 2
 fi
 
+# shellcheck source=lib/staging-prompts.sh
+source scripts/lib/staging-prompts.sh
 export STAGING_URL="${STAGING_URL:-https://staging.mozrewards.com}"
 default_user="$(sed -n 's/^BASIC_AUTH_USER=//p' infra/deploy/staging.env)"
-read -rp "Staging basic-auth user [${default_user}]: " STAGING_BASIC_AUTH_USER
-STAGING_BASIC_AUTH_USER="${STAGING_BASIC_AUTH_USER:-$default_user}"
+# Every prompt is hidden; a cookie pasted at the wrong one is dropped unused and asked again (step K2).
+staging_ask_user "$default_user" || exit 2
 read -rsp "Staging basic-auth password (hidden): " STAGING_BASIC_AUTH_PASSWORD
 echo
 if [[ -z "$STAGING_BASIC_AUTH_USER" || -z "$STAGING_BASIC_AUTH_PASSWORD" ]]; then
@@ -45,19 +47,13 @@ cookie_dir="$(umask 077 && mkdir -p "$HOME/.cache/moz-staging" && echo "$HOME/.c
 rm -f "$cookie_dir"/moz-admin-cookie.* "$cookie_dir"/moz-auth-header.*
 ADMIN_COOKIE_FILE="$(umask 077 && mktemp "$cookie_dir/moz-admin-cookie.XXXXXX")"
 trap 'rm -f "$ADMIN_COOKIE_FILE"' EXIT
-read -rsp "Staging admin session cookie as name=value (hidden; Enter to skip the System page read): " cookie
-echo
-if [[ -n "$cookie" ]]; then
-  if [[ "$cookie" != *=* ]]; then
-    echo "The cookie must look like name=value." >&2
-    exit 2
-  fi
-  printf '%s\n' "$cookie" >"$ADMIN_COOKIE_FILE"
+# The value goes straight into the 0600 file (never a variable of this script); an empty file = skipped.
+staging_ask_cookie "$ADMIN_COOKIE_FILE" || exit 2
+if [[ -s "$ADMIN_COOKIE_FILE" ]]; then
   export ADMIN_COOKIE_FILE
 else
   rm -f "$ADMIN_COOKIE_FILE"
 fi
-unset cookie
 
 load_seed=0
 load_ip=0

@@ -52,9 +52,13 @@ load_seed_up() { # <customers>
   echo "[load-seed] seed (worker container)"
   load_cli "$LOAD_WORKER" seed
   echo "[load-seed] backstop: remove in 6 h unless cleanup stops it"
-  # A timer left by an earlier run would make systemd-run refuse the unit name.
+  # A unit left by an earlier run would make systemd-run refuse the name (security review K, LOW L1): a waiting
+  # timer (stop) or a failed backstop service (a failed transient unit stays loaded until reset-failed). An elapsed
+  # transient timer unloads itself, so moz-deploy's is-active check then sees it inactive. No --timer-property:
+  # systemd 255's systemd-run can't set RemainAfterElapsed ("Unknown assignment", KI-338).
   load_ssh sudo systemctl stop "$LOAD_BACKSTOP.timer" "$LOAD_BACKSTOP.service" 2>/dev/null || true
-  load_ssh sudo systemd-run --on-active=6h "--unit=$LOAD_BACKSTOP" --timer-property=RemainAfterElapsed=no docker exec -e LOAD_SEED_ALLOWED=1 \
+  load_ssh sudo systemctl reset-failed "$LOAD_BACKSTOP.timer" "$LOAD_BACKSTOP.service" 2>/dev/null || true
+  load_ssh sudo systemd-run --on-active=6h "--unit=$LOAD_BACKSTOP" docker exec -e LOAD_SEED_ALLOWED=1 \
     "$LOAD_WORKER" node cli/load-seed.mjs remove
   echo "[load-seed] sessions for $customers customers (web container)"
   load_cli "$LOAD_WEB" sessions --out "$LOAD_REMOTE_FILE" --customers "$customers"
