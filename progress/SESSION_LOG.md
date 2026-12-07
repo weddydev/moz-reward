@@ -2063,3 +2063,4 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - 5th WebKit shard on `wip/ci-webkit-5` `6b32c85b` (pre-push `pnpm check` PASS; CI 47749678722 running). Locks: ci.yml, CLAUDE.md.
 - `../moz-main` worktree removed (staged diff saved first). One-click unsubscribe: security design check running.
 - Unsubscribe design check APPROVE WITH CHANGES (5 MUST, 7 SHOULD) → plan `docs/plans/weekly-unsubscribe.md`; build next session.
+- H-87 taken over (human): `gate:phase --part local` on lane B's `9b9f09c0` running in `../moz-gate-P2-16` (background).
