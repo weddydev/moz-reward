@@ -6,12 +6,12 @@ import type { Transaction } from "@/server/db/client";
 import type { PointRequestStatus } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { publishRealtime } from "@/server/realtime/publish";
+import { lockOwnAccount } from "@/server/repos/memberships";
 import {
   countOwnRequestsSince,
   findOwnOpenRequest,
   findOwnRequestByKey,
   insertOwnRequest,
-  lockOwnAccount,
   lockOwnMembershipForRequest,
   type OwnRequest,
 } from "@/server/repos/point-requests";

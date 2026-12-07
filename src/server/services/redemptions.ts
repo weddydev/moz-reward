@@ -7,7 +7,7 @@ import { AppError } from "@/server/errors";
 import { notify } from "@/server/notifications/notify";
 import { publishRealtime } from "@/server/realtime/publish";
 import { transaction } from "@/server/repos/_base";
-import { lockOwnCurrentMembership } from "@/server/repos/memberships";
+import { lockOwnAccount, lockOwnCurrentMembership } from "@/server/repos/memberships";
 import {
   confirmCode,
   countLiveCodes,
@@ -36,6 +36,7 @@ import { guardedConfirm } from "@/server/services/redeem-attempts";
 export const REDEEM_MESSAGES = {
   rewardMissing: "We couldn't find that reward.",
   left: "You've left this shop. Rejoin it to redeem your rewards.",
+  erased: "Your account is being deleted, so no new code can be made.",
   alreadyRedeemed: "Already redeemed.",
   rewardExpired: "This reward has expired.",
   shopNotRedeeming: "This shop isn't redeeming rewards at the moment.",
@@ -70,6 +71,9 @@ export async function createRedemptionCode(
     throw new AppError("CONFLICT", REDEEM_MESSAGES.rewardExpired);
   if (!shopRedeemable({ status: reward.shopStatus, closedAt: reward.shopClosedAt }, now))
     throw new AppError("FORBIDDEN", REDEEM_MESSAGES.shopNotRedeeming);
+  // The account first (lock order users → memberships, as erasure takes them): an erasure either ends first and
+  // this code is refused, or waits for it and voids it (P2-16 T, the erasure race).
+  if (!(await lockOwnAccount(scope, tx))) throw new AppError("CONFLICT", REDEEM_MESSAGES.erased);
   // One Redeem at a time per member: two taps (or tabs) take turns here, and the second voids the first's code.
   if (!(await lockOwnCurrentMembership(scope, reward.shopId, tx)))
     throw new AppError("FORBIDDEN", REDEEM_MESSAGES.left);
