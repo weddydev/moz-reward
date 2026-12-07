@@ -16,8 +16,9 @@ import { assertFakeAllowed, processState } from "../fake-support";
  *   meanwhile); at the deadline the send's own agent is destroyed (its socket with it) and the answer is `network`;
  * - `TTL`, `urgency` and `topic` from the caller (TTL per class, topic = hashed notification id);
  * - `contentEncoding` aes128gcm (RFC 8291);
- * - VAPID: our own `Authorization` header from `getVapidHeaders` with an explicit 12 h JWT expiry, and
- *   `vapidDetails: null` so no global `setVapidDetails` can apply; no GCM key;
+ * - VAPID: our own `Authorization` header from `getVapidHeaders` with an explicit 12 h JWT expiry (reused per push
+ *   origin while more than 6 h of it is left), and `vapidDetails: null` so no global `setVapidDetails` can apply; no
+ *   GCM key;
  * - a dedicated `https.Agent` per send (no keep-alive, so the deadline can tear down exactly that request) and no
  *   `proxy`, so no proxy or agent is picked up from the environment;
  * - redirects are never followed (the library's `https.request` doesn't): a 30x is a failure (push-status.ts).
@@ -36,11 +37,25 @@ export const PUSH_DEADLINE_MS = 15_000;
 export const VAPID_JWT_TTL_S = 12 * 3_600;
 
 type VapidKeys = { subject: string; publicKey: string; privateKey: string };
+/**
+ * The options we pass, type-checked field by field. `vapidDetails: null` (so no global `setVapidDetails` can apply) is
+ * what the library documents and checks (`!== undefined`), but @types/web-push leaves `null` out: the one cast sits in
+ * `librarySend`, not on the options.
+ */
+type PushRequestOptions = Omit<RequestOptions, "vapidDetails"> & { vapidDetails: null };
 type Sender = (
   subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
   payload: string,
-  options: RequestOptions,
+  options: PushRequestOptions,
 ) => Promise<{ statusCode: number }>;
+
+const librarySend: Sender = (subscription, payload, options) =>
+  sendNotification(subscription, payload, options as unknown as RequestOptions);
+
+/** A cached VAPID header is reused while more than half its life is left (P3-C close L6: one signature per origin). */
+const VAPID_REUSE_MS = (VAPID_JWT_TTL_S * 1000) / 2;
+/** Endpoints are only on the push services' hosts (MUST 2), so a handful of origins; the cap is a backstop. */
+const VAPID_CACHE_MAX = 32;
 
 function header(value: unknown): string | null {
   if (typeof value === "string") return value;
@@ -52,7 +67,7 @@ function header(value: unknown): string | null {
 export function webPushTransport(
   deps: { send?: Sender; now?: () => Date; keys?: () => VapidKeys } = {},
 ): PushTransport {
-  const post: Sender = deps.send ?? sendNotification;
+  const post: Sender = deps.send ?? librarySend;
   const now = deps.now ?? (() => new Date());
   const keys =
     deps.keys ??
@@ -66,21 +81,30 @@ export function webPushTransport(
         privateKey: e.VAPID_PRIVATE_KEY,
       };
     });
+  const vapid = new Map<string, { authorization: string; expiresAtMs: number }>();
+  function vapidHeader(origin: string, k: VapidKeys, nowMs: number): string {
+    const key = `${origin}|${k.subject}|${k.publicKey}`;
+    const cached = vapid.get(key);
+    if (cached && cached.expiresAtMs - nowMs > VAPID_REUSE_MS) return cached.authorization;
+    const expiration = Math.floor(nowMs / 1000) + VAPID_JWT_TTL_S;
+    const { Authorization } = getVapidHeaders(
+      origin,
+      k.subject,
+      k.publicKey,
+      k.privateKey,
+      "aes128gcm",
+      expiration,
+    );
+    if (vapid.size >= VAPID_CACHE_MAX) vapid.clear();
+    vapid.set(key, { authorization: Authorization, expiresAtMs: expiration * 1000 });
+    return Authorization;
+  }
   return {
     async send(target, body, options) {
-      const k = keys();
-      const expiration = Math.floor(now().getTime() / 1000) + VAPID_JWT_TTL_S;
-      const { Authorization } = getVapidHeaders(
-        new URL(target.endpoint).origin,
-        k.subject,
-        k.publicKey,
-        k.privateKey,
-        "aes128gcm",
-        expiration,
-      );
+      const authorization = vapidHeader(new URL(target.endpoint).origin, keys(), now().getTime());
       const agent = new Agent({ keepAlive: false, maxSockets: 1 });
-      const requestOptions = {
-        headers: { Authorization },
+      const requestOptions: PushRequestOptions = {
+        headers: { Authorization: authorization },
         vapidDetails: null,
         TTL: options.ttl,
         urgency: options.urgency,
@@ -88,7 +112,7 @@ export function webPushTransport(
         contentEncoding: "aes128gcm",
         timeout: PUSH_TIMEOUT_MS,
         agent,
-      } as unknown as RequestOptions;
+      };
       let timer: ReturnType<typeof setTimeout> | undefined;
       const deadline = new Promise<"deadline">((resolve) => {
         timer = setTimeout(() => {
@@ -167,12 +191,18 @@ export const fakePushTransport: PushTransport = {
   },
 };
 
-/** local/test: the fake; everywhere else the real transport (the worker's boot requires the VAPID keys there). */
+let realTransport: PushTransport | null = null;
+
+/**
+ * local/test: the fake; everywhere else the real transport (the worker's boot requires the VAPID keys there), one per
+ * process so its VAPID headers are reused across sends.
+ */
 export function pushTransport(): PushTransport {
   const appEnv = env().APP_ENV;
   if (appEnv === "local" || appEnv === "test") {
     assertFakeAllowed("Push");
     return fakePushTransport;
   }
-  return webPushTransport();
+  realTransport ??= webPushTransport();
+  return realTransport;
 }

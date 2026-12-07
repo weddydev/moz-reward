@@ -20,6 +20,8 @@ import {
 } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";
+import { insertPrivateRecipients } from "@/server/repos/marketing";
+import { readDelivery } from "@/server/repos/private-offers";
 import { CLAIM_MESSAGES, claimOffer } from "@/server/services/offer-claims";
 import { remindSavedOffers } from "@/server/services/offer-reminders-job";
 import {
@@ -259,6 +261,32 @@ describe("[P3-06] delivering a private offer (marketing consent)", () => {
     expect(await notices(m.userId)).toEqual([]);
   });
 
+  it("[P3-07] removing or ending the offer stops a send already under way at its next page", async () => {
+    const shop = await makeShop({ status: "active" });
+    const owner = await team(shop.id);
+    const m = await member(shop.id);
+    for (const set of [
+      { status: "removed" as const, removedAt: new Date(), removedReason: "Misleading price" },
+      { status: "ended" as const, endedAt: new Date() },
+    ]) {
+      const { offerId } = await transaction(owner, (tx) =>
+        sendPrivateOffer(owner, offerInput({ segment: "new" }), tx),
+      );
+      const now = new Date();
+      const delivery = await readDelivery(SYSTEM, { offerId, shopId: shop.id }, now);
+      expect(delivery, set.status).not.toBeNull();
+      if (!delivery) continue;
+      // The job read the offer as live; the admin or the shop stops it before the next page.
+      await db().update(offers).set(set).where(eq(offers.id, offerId));
+      const page = await transaction(SYSTEM, (tx) =>
+        insertPrivateRecipients(SYSTEM, tx, delivery, { after: null, limit: 100, now }),
+      );
+      expect(page, set.status).toEqual({ userIds: [], last: null });
+      expect(await received(offerId), set.status).toEqual([]);
+    }
+    expect(await notices(m.userId)).toEqual([]);
+  });
+
   it("[P3-01] flags each recipient who left feedback here in the last 14 days; the offer still sends", async () => {
     const [shop, other] = await Promise.all([
       makeShop({ status: "active" }),
@@ -458,6 +486,46 @@ describe("[P3-06] saved-offer reminders", () => {
       expect(await reminders(m.userId), before).toEqual([]);
       await remindSavedOffers(SYSTEM, new Date(at));
       expect(await reminders(m.userId), at).toHaveLength(1);
+    }
+  });
+  it("[P3-07] sold out, or used up by the saver: no reminder, no stamp (a later stock rise still reminds)", async () => {
+    const shop = await makeShop({ status: "active" });
+    const soldOut = await member(shop.id);
+    const gone = await endingSoon(shop.id, { stockLimit: 1 });
+    await save(soldOut.userId, gone);
+    const claimer = await member(shop.id);
+    await transaction(claimer.scope, (tx) => claimOffer(claimer.scope, gone, tx));
+    const used = await member(shop.id);
+    const twice = await endingSoon(shop.id, { claimsPerCustomer: 2 });
+    await save(used.userId, twice);
+    for (let i = 0; i < 2; i += 1)
+      await transaction(used.scope, (tx) => claimOffer(used.scope, twice, tx));
+    const halfway = await member(shop.id);
+    await save(halfway.userId, twice);
+    await transaction(halfway.scope, (tx) => claimOffer(halfway.scope, twice, tx));
+    await remindSavedOffers(SYSTEM);
+    for (const p of [soldOut, used]) {
+      expect(await reminders(p.userId)).toEqual([]);
+      expect(await remindedAt(p.userId)).toBeNull();
+    }
+    expect(await reminders(halfway.userId)).toHaveLength(1);
+    await db().update(offers).set({ stockLimit: 5 }).where(eq(offers.id, gone));
+    await remindSavedOffers(SYSTEM);
+    expect(await reminders(soldOut.userId)).toHaveLength(1);
+  });
+
+  it("[P3-07] a segment offer reminds only savers still in its segment", async () => {
+    const shop = await makeShop({ status: "active" });
+    const offerId = await endingSoon(shop.id, { audience: "segment", audienceSegment: "new" });
+    const inside = await member(shop.id);
+    const outside = await member(shop.id, { joinedAt: new Date(Date.now() - 60 * DAY) });
+    const left = await member(shop.id, { leftAt: new Date() });
+    for (const p of [inside, outside, left]) await save(p.userId, offerId);
+    await remindSavedOffers(SYSTEM);
+    expect(await reminders(inside.userId)).toHaveLength(1);
+    for (const p of [outside, left]) {
+      expect(await reminders(p.userId)).toEqual([]);
+      expect(await remindedAt(p.userId)).toBeNull();
     }
   });
 });

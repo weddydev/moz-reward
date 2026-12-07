@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
 import type { UploadContentType, UploadPurpose, UploadStatus, UploadVariant } from "@/lib/uploads";
 import type { ShopScope, SystemScope } from "@/server/authz/scope";
@@ -572,6 +572,27 @@ export async function releaseUnusedBanners(
         noOfferNames,
       ),
     );
+}
+
+/**
+ * FOLLOWUPS (P3-13 security re-review): `releaseUnusedBanners` can release a banner in the same milliseconds a stale
+ * editor saves an offer naming it; publish and End early then refuse a released banner. Ready banners an offer names
+ * are given back (worker only: the web's uploads guard never un-releases). Returns how many.
+ */
+export async function restoreNamedBanners(scope: SystemScope): Promise<number> {
+  const rows = await poolFor(scope)
+    .update(uploads)
+    .set({ releasedAt: null })
+    .where(
+      and(
+        sql`${uploads.purpose}::text = 'offer_banner'`,
+        eq(uploads.status, "ready"),
+        isNotNull(uploads.releasedAt),
+        sql`NOT ${noOfferNames}`,
+      ),
+    )
+    .returning({ id: uploads.id });
+  return rows.length;
 }
 
 /** issued → expired, or ready → discarded, after the files are gone. */

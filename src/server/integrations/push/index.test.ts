@@ -1,7 +1,7 @@
 import { createECDH, randomBytes } from "node:crypto";
 import { Agent } from "node:https";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WebPushError } from "web-push";
+import { type RequestOptions, WebPushError } from "web-push";
 import { generateVapidKeys } from "@/lib/vapid-keys";
 import { PUSH_DEADLINE_MS, PUSH_TIMEOUT_MS, VAPID_JWT_TTL_S, webPushTransport } from "./index";
 
@@ -31,7 +31,7 @@ describe("[P3-07] web-push options inventory (MUST 3)", () => {
       keys,
       now: () => now,
       send: async (_sub, payload, options) => {
-        calls.push({ options: options as Record<string, unknown>, payload });
+        calls.push({ options: options, payload });
         return { statusCode: 201 };
       },
     });
@@ -83,7 +83,8 @@ describe("[P3-07] web-push options inventory (MUST 3)", () => {
       keys,
       now: () => now,
       send: async (sub, payload, options) => {
-        seen.push(generateRequestDetails(sub, payload, options));
+        // The same gap in @types/web-push as the transport's `librarySend` (`vapidDetails: null`).
+        seen.push(generateRequestDetails(sub, payload, options as unknown as RequestOptions));
         return { statusCode: 201 };
       },
     });
@@ -161,5 +162,38 @@ describe("[P3-07] web-push options inventory (MUST 3)", () => {
     });
     expect(await transport.send(browser(), "{}", opts)).toEqual({ kind: "ok", status: 201 });
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("[P3-14] reuses one VAPID header per push origin until half its life is gone (no ECDSA signature per send)", async () => {
+    const seen: string[] = [];
+    let clock = now.getTime();
+    const transport = webPushTransport({
+      keys,
+      now: () => new Date(clock),
+      send: async (_sub, _payload, options) => {
+        seen.push(String((options.headers as Record<string, string>).Authorization));
+        return { statusCode: 201 };
+      },
+    });
+    const other = {
+      ...browser(),
+      endpoint: "https://updates.push.services.mozilla.com/wpush/v2/x",
+    };
+    await transport.send(browser(), "{}", opts);
+    clock += 3_600_000; // 1 h later: same header
+    await transport.send(browser(), "{}", opts);
+    await transport.send(other, "{}", opts); // another push service: its own audience
+    clock += 5 * 3_600_000 + 1_000; // past half of the 12 h life: a fresh one
+    await transport.send(browser(), "{}", opts);
+    const aud = (h: string) =>
+      (
+        JSON.parse(Buffer.from(h.split("t=")[1]?.split(".")[1] ?? "", "base64url").toString()) as {
+          aud: string;
+        }
+      ).aud;
+    expect(seen[1]).toBe(seen[0]);
+    expect(aud(seen[2] ?? "")).toBe("https://updates.push.services.mozilla.com");
+    expect(seen[3]).not.toBe(seen[0]);
+    expect(aud(seen[3] ?? "")).toBe("https://fcm.googleapis.com");
   });
 });

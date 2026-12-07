@@ -72,7 +72,7 @@ export type FeedRow = {
 };
 
 /** The shop statuses in which `action` is allowed (PRODUCT §15's matrix). */
-const statusesFor = (action: PlanAction): (typeof shopStatus.enumValues)[number][] =>
+export const statusesFor = (action: PlanAction): (typeof shopStatus.enumValues)[number][] =>
   shopStatus.enumValues.filter((s) => planAllows(action, s));
 
 /** The audience part of the rule. A visitor: offers for everyone, never 18+. */

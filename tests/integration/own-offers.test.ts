@@ -120,6 +120,25 @@ describe("[P3-06] Saved offers page", () => {
     expect(await waiting(m)).toEqual([]);
     expect((await loadMyOffers(m.scope)).claims.map((c) => c.state)).toEqual(["ready"]);
   });
+
+  it("[P3-13] Just for you follows the shop's state: a restricted shop's offer stays, a suspended or closed one's goes", async () => {
+    for (const [status, shown] of [
+      ["restricted", true],
+      ["grace", true],
+      ["suspended", false],
+      ["closed", false],
+    ] as const) {
+      const shop = await makeShop({ status: "active" });
+      const m = await customer(shop.id);
+      const offerId = await makeOffer(shop.id, { audience: "private", bannerUploadId: null });
+      await db()
+        .insert(privateOffers)
+        .values({ offerId, membershipId: m.membershipId, shopId: shop.id });
+      await db().update(shops).set({ status }).where(eq(shops.id, shop.id));
+      const waiting = (await loadMyOffers(m.scope)).privateOffers.map((o) => o.offerId);
+      expect(waiting, status).toEqual(shown ? [offerId] : []);
+    }
+  });
 });
 
 describe("[P3-06] claims made, for the shop", () => {

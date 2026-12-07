@@ -204,6 +204,9 @@ export function privateRecipientsSql(
            WHERE m.shop_id = ${d.shopId}::uuid
              AND (${page.after}::uuid IS NULL OR m.id > ${page.after}::uuid)
              AND ${memberAcceptsMarketing(d.ageRestricted, privateOfferCategory(d.origin))} AND ${target}
+             -- Removed or ended since the job read it: the send stops here (P3-07 review).
+             AND EXISTS (SELECT 1 FROM offers o WHERE o.id = ${d.offerId}::uuid AND o.shop_id = ${d.shopId}::uuid
+                           AND o.status = 'live' AND o.ends_at > ${at})
            ORDER BY m.id LIMIT ${page.limit}
         ), sent AS (
           INSERT INTO private_offers (offer_id, membership_id, shop_id, created_at)

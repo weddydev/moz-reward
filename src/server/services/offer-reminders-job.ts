@@ -3,7 +3,12 @@ import { reminderOwed } from "@/lib/offers/reminders";
 import type { SystemScope } from "@/server/authz/scope";
 import { notifyMarketing } from "@/server/notifications/marketing";
 import { transaction } from "@/server/repos/_base";
-import { savedEndingSoon, type SavedReminder, stampReminded } from "@/server/repos/offer-reminders";
+import {
+  inOfferSegment,
+  savedEndingSoon,
+  type SavedReminder,
+  stampReminded,
+} from "@/server/repos/offer-reminders";
 
 /** Saves read per page; one notice call takes at most this many people. */
 const PAGE = 100;
@@ -13,7 +18,8 @@ const AHEAD_MS = 25 * 3_600_000;
 /**
  * `scheduled:offer-reminders` (P3-06, PRODUCT §8): one reminder per saved offer, 24 h before it ends (a Daily Drop:
  * 17:00 UK). The stamp and the notice share a transaction, and a save whose owner refuses marketing is stamped too:
- * a re-run or a later unmute sends nothing.
+ * a re-run or a later unmute sends nothing. A segment offer's saver who is no longer in the segment (or left the
+ * shop) gets nothing and stays unstamped (P3-07 review), as do saves of sold-out or used-up offers (the read).
  */
 export async function remindSavedOffers(
   scope: SystemScope,
@@ -32,15 +38,14 @@ export async function remindSavedOffers(
     for (const [offerId, saves] of byOffer) {
       const [first] = saves;
       if (!first) continue;
-      const { shopId, ageRestricted, offer } = first;
+      const { shopId, ageRestricted, segment, offer } = first;
       const done = await transaction(scope, async (tx) => {
-        const userIds = await stampReminded(
-          scope,
-          tx,
-          offerId,
-          saves.map((s) => s.userId),
-          now,
-        );
+        const savers = saves.map((s) => s.userId);
+        const owed = segment
+          ? await inOfferSegment(scope, tx, { shopId, segment, userIds: savers, now })
+          : savers;
+        if (owed.length === 0) return { reminded: 0, notified: 0 };
+        const userIds = await stampReminded(scope, tx, offerId, owed, now);
         const notified = await notifyMarketing(
           scope,
           tx,

@@ -101,10 +101,13 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       });
   const id = requestId(request, e.TRUSTED_PROXY);
 
-  const landing = isLandingPath(pathname);
+  // The router decodes percent-escapes, so `/%73/<code>` or `/%6Fffers` would reach the page: the limits test the
+  // raw path and the decoded one (P3-B security re-review; raw too, since `/s/a%2Fb` decodes to two segments).
+  const routed = decodes(pathname) ? decodeURIComponent(pathname) : pathname;
+  const landing = isLandingPath(pathname) || isLandingPath(routed);
   const lookup = landing
     ? await checkLandingLimit(request.headers)
-    : isOffersPath(pathname)
+    : isOffersPath(pathname) || isOffersPath(routed)
       ? await checkOffersLimit(request.headers)
       : null;
 

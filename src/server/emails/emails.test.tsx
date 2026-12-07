@@ -196,6 +196,23 @@ describe("[P2-11] mails an anonymous visitor can trigger carry none of their tex
   });
 });
 
+describe("[P2-10] plan reminder names the date", () => {
+  it("[P2-10] says the day the plan ends, never 'tomorrow' (a catch-up on the expiry day itself stays true)", async () => {
+    for (const daysBefore of [14, 7, 1] as const) {
+      const r = await renderEmail(
+        "plan-reminder",
+        { shopName: "The Copper Kettle", expiresOn: "2027-08-31", daysBefore },
+        { appUrl: LOCAL },
+      );
+      expect(r.subject, String(daysBefore)).toBe(
+        "The Copper Kettle: your Moz Rewards plan ends on 31 Aug 2027",
+      );
+      expect(r.html, String(daysBefore)).toContain("Your plan ends on 31 Aug 2027");
+      expect(r.text, String(daysBefore)).not.toMatch(/tomorrow|in \d+ days/);
+    }
+  });
+});
+
 describe("[P2-12] shop status email", () => {
   it("has a suspended, a restored and a closed variant; none carries an admin's reason", async () => {
     const base = emailSamples(LOCAL)["shop-status-changed"];

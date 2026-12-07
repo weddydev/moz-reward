@@ -41,6 +41,7 @@ import {
   markSwept,
   readUploadForJob,
   releaseUnusedBanners,
+  restoreNamedBanners,
   setShopPhoto,
   stalledUploads,
   type SweepRow,
@@ -386,7 +387,7 @@ export async function discardUploadsNow(
 export async function sweepUploads(
   scope: SystemScope,
   now: Date = new Date(),
-): Promise<{ expired: number; stalled: number; discarded: number }> {
+): Promise<{ expired: number; stalled: number; discarded: number; restored: number }> {
   let expired = 0;
   let stalled = 0;
   let discarded = 0;
@@ -411,6 +412,7 @@ export async function sweepUploads(
   }
 
   await releaseUnusedBanners(scope, new Date(now.getTime() - UNUSED_KEEP_MS), now);
+  const restored = await restoreNamedBanners(scope);
   for (;;) {
     const due = await discardableUploads(
       scope,
@@ -427,5 +429,5 @@ export async function sweepUploads(
     }
     if (due.length < SWEEP_BATCH) break;
   }
-  return { expired, stalled, discarded };
+  return { expired, stalled, discarded, restored };
 }

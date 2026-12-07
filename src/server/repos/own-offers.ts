@@ -1,10 +1,11 @@
 import "server-only";
-import { and, asc, desc, eq, gt, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
 import type { OfferStatus } from "@/lib/offers/rules";
 import type { CustomerScope } from "@/server/authz/scope";
 import { memberships, offerClaims, offers, privateOffers, shops } from "@/server/db/schema";
 import { ownedBy, withScope } from "./_base";
+import { statusesFor } from "./offers-feed";
 
 /** What a customer reads of their own claims and private offers (P3-06 step E). RLS holds the same rules. */
 const shopName = sql<string>`coalesce(${shops.tradingName}, ${shops.name})`;
@@ -112,7 +113,10 @@ export type OwnPrivateOffer = {
   endsAt: Date;
 };
 
-/** Private offers waiting for this customer's answer: running, from shops they're a member of, soonest end first. */
+/**
+ * Private offers waiting for this customer's answer: running, from shops they're a member of whose state still lists
+ * offers (PRODUCT §15: a suspended or closed shop's would show Accept, then refuse), soonest end first.
+ */
 export async function listOwnPrivateOffers(
   scope: CustomerScope,
   now: Date,
@@ -138,6 +142,7 @@ export async function listOwnPrivateOffers(
           and(
             isNull(memberships.leftAt),
             eq(privateOffers.status, "sent"),
+            inArray(shops.status, statusesFor("offer-listing")),
             eq(offers.status, "live"),
             lte(offers.startsAt, now),
             gt(offers.endsAt, now),
