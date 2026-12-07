@@ -488,6 +488,17 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
        WHERE f.membership_id IN (${myMemberships(userId)}) ORDER BY f.created_at, f.id`,
   },
   {
+    // P3-12: the customer's monthly recaps (their own numbers across shops; the favourite shop as named at the time).
+    category: "monthly_recaps",
+    tables: ["monthly_recaps"],
+    columns: ["month", "visits", "gold_earned", "ingots_filled", "favourite_shop", "made_at"],
+    query: (userId) => sql`
+      SELECT r.month, r.visits, r.gold AS gold_earned, r.ingots AS ingots_filled,
+             r.favourite_shop_name AS favourite_shop, r.created_at AS made_at
+        FROM public.monthly_recaps r
+       WHERE r.user_id = ${userId}::uuid ORDER BY r.month, r.id`,
+  },
+  {
     // P3-10: the birthday and win-back drafts a shop's inbox held for the customer, and what the owner did with each
     // (a sent one is also in private_offers).
     category: "suggestions",
@@ -602,6 +613,8 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   two_factors:
     "authenticator secret and backup codes only (secrets); whether it is on is in profile.two_factor_enabled",
   verifications: "short-lived sign-in link tokens (secrets, ≤ 24 h)",
+  weekly_owner_emails:
+    "a shop owner's weekly summary send records (shop, week, sent time; ids only, 90 days), not about a customer",
 };
 
 /** The zip path of a receipt's PDF. */

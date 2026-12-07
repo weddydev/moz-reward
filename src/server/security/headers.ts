@@ -65,7 +65,7 @@ export const FILE_CSP = "default-src 'none'; sandbox; frame-ancestors 'none'";
 
 /**
  * Routes whose body is a file (receipt PDFs and photos, the customer export CSV, the analytics CSV, DSAR zips, the
- * audit log CSV).
+ * audit log CSV, share-card PNGs).
  */
 const SEG = "[^/]+";
 const FILE_ROUTES: readonly RegExp[] = [
@@ -75,6 +75,7 @@ const FILE_ROUTES: readonly RegExp[] = [
   new RegExp(`^/api/shops/${SEG}/analytics$`),
   /^\/api\/(me\/)?data-export$/,
   /^\/api\/admin\/audit\/export$/,
+  new RegExp(`^/api/me/share-cards/${SEG}/${SEG}$`),
 ];
 
 export const isFileRoute = (pathname: string): boolean => FILE_ROUTES.some((r) => r.test(pathname));

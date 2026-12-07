@@ -189,6 +189,11 @@ async function consented(
         if (end !== null && end > now) add(`happy_hour:${String(r.payload.noticeId)}`, false, r);
         continue;
       }
+      // P3-12: a monthly recap names no offer, so it has no content to check (no 18+ rule); only the consent below.
+      if (r.type === "monthly_recap") {
+        add(`monthly_recap:${String(r.payload.month)}`, false, r);
+        continue;
+      }
       const announcementId = announcementIdOf(r);
       if (announcementId !== null) {
         const a = announcements.get(announcementId);

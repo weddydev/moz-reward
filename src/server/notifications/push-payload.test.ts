@@ -69,6 +69,19 @@ describe("[P3-07] push payload from the type registry (MUST 12)", () => {
     });
   });
 
+  it("[P3-12] monthly_recap names the month, never the numbers, and opens Me", () => {
+    const msg = JSON.parse(
+      buildPushPayload(
+        { id: newId(), type: "monthly_recap", payload: { shopId, month: "2026-11" } },
+        { shopName: "Brew & Bloom" },
+        ORIGIN,
+      ) ?? "{}",
+    ) as Record<string, string>;
+    expect(msg.title).toBe("Your Nov 2026 recap");
+    expect(msg.body).toBe("Your visits, gold and favourite shop last month. Tap to see it.");
+    expect(msg.path).toBe("/me#recap");
+  });
+
   it("refuses an unknown type or a payload that doesn't match its type (extra fields included)", () => {
     expect(
       buildPushPayload({ id: newId(), type: "nope", payload: {} }, { shopName: null }, ORIGIN),

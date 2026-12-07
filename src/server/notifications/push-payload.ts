@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { formatDate, formatIsoDay, formatTime } from "@/lib/format-date";
+import { formatDate, formatIsoDay, formatMonthYear, formatTime } from "@/lib/format-date";
 import { multiplierLabel, timeLabel } from "@/lib/loyalty/happy-hour";
 import { NOTIFICATION_TYPES, type NotificationType } from "./types";
 import type { z } from "zod";
@@ -154,6 +154,12 @@ const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
     title: "An offer for you",
     body: `${shop(c)} would love to see you again.`,
     path: `/offers/${p.offerId}`,
+  }),
+  // P3-12: the month only (the numbers stay on the recap); opens Me's recap card. Noon UTC on the 1st is that UK month.
+  monthly_recap: (p) => ({
+    title: `Your ${formatMonthYear(new Date(`${p.month}-01T12:00:00Z`))} recap`,
+    body: "Your visits, gold and favourite shop last month. Tap to see it.",
+    path: "/me#recap",
   }),
   // P3-09: the multiplier and the end the shop set ("5pm"); opens the shop page, where members ask for gold.
   happy_hour_started: (p, c) => ({

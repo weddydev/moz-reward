@@ -1,11 +1,13 @@
 import "server-only";
 import { addLondonDays, londonDayStart } from "@/lib/time";
+import { weeklyEmailDeferUntil } from "@/lib/weekly-owner-email";
 
 /**
  * The email budget (P2-11, ARCHITECTURE §10 "Email budget"; thresholds DECISIONS 2 Dec 2026). Email goes only to
  * the kinds below; each kind belongs to a class, and near the combined daily cap the classes are shed in order:
- *  - `weekly` (the weekly owner email, P3-12): dropped from 70 % of the cap; also paced at ≤ 150 a day, the rest
- *    waiting for the next day.
+ *  - `weekly` (the weekly owner email, P3-12): not sent today from 70 % of the cap, and paced at ≤ 150 a day;
+ *    either way it waits until 09:00 UK the next day (re-checked then). A weekly mail still unsent when the next
+ *    Monday's batch is due is dropped for that week by its job (`weeklyEmailStale`; DECISIONS 7 Dec "P3-12").
  *  - `reminder` (plan reminders): dropped from 80 % (the dashboard banner still shows them).
  *  - `deferrable` (data-request notices, staff invites, shop-account mail): queued to the next UK day from 90 %,
  *    again and again if need be; never dropped (data requests have a one-month legal deadline).
@@ -37,7 +39,7 @@ export const BUDGET_CLASS: Readonly<Record<EmailBudgetKind, EmailBudgetClass>> =
   weekly_owner_email: "weekly",
 };
 
-/** Shares of the combined daily cap at which each sheddable class stops being sent today. */
+/** Shares of the combined daily cap at which each sheddable class stops being sent today (dropped or deferred). */
 export const SHED_AT = { weekly: 0.7, reminder: 0.8, deferrable: 0.9 } as const;
 /** ARCHITECTURE §10: the weekly owner email never takes more than this many sends in one UK day. */
 export const WEEKLY_DAILY_PACE = 150;
@@ -71,9 +73,9 @@ export function budgetDecision(kind: EmailBudgetKind, c: BudgetCounts): BudgetDe
     case "critical":
       return { action: "send" };
     case "weekly":
-      if (c.sentToday >= t.weekly) return { action: "drop" };
-      if (c.weeklyToday >= WEEKLY_DAILY_PACE)
-        return { action: "defer", until: nextLondonDayStart(c.now) };
+      // The P3-12 brief: deferred to the next day (not sent the same day) at its threshold, like the pace.
+      if (c.sentToday >= t.weekly || c.weeklyToday >= WEEKLY_DAILY_PACE)
+        return { action: "defer", until: weeklyEmailDeferUntil(c.now) };
       return { action: "send" };
     case "reminder":
       return c.sentToday >= t.reminder ? { action: "drop" } : { action: "send" };

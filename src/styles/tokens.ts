@@ -1,6 +1,6 @@
 /**
  * The few token values needed as literal colours outside CSS (the `<meta name="theme-color">`, the TOTP
- * QR code and HTML emails can't use CSS variables). `tokens.css` stays the source of truth: `tokens.test.ts` fails if these drift.
+ * QR code, HTML emails and the share-card PNGs can't use CSS variables). `tokens.css` stays the source of truth: `tokens.test.ts` fails if these drift.
  */
 export const colourTokens = {
   pearl: "#fffcf5",
@@ -9,6 +9,13 @@ export const colourTokens = {
   "ink-2": "#5b4f3c",
   line: "#e9dcbe",
   "gold-deep": "#7c5510",
+  gold: "#d2a033",
+  "gold-bright": "#ffce4a",
+  "gold-light": "#fbe7a6",
+  obsidian: "#15100a",
+  "obsidian-2": "#2a2014",
+  "on-obsidian": "#f6ebd0",
+  "on-obsidian-2": "#bfae88",
 } as const;
 
 /** Spring for press release and sheets (DESIGN §7). A spring has no CSS form, so Motion reads it from here. */

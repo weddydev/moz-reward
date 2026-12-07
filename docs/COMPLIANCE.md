@@ -111,6 +111,8 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Offer claims and private offers | 24 months after the offer ends (or is stopped or removed): claims with their claim codes, a customer's private offers (Accept / Skip) and the shop's private-offer targets. On erasure a customer's private offers go at once; their claims stay, pseudonymous like the ledger (live claim codes voided) |
 | Push subscriptions and push records | A device's push subscription (endpoint and keys): until its session ends (sign-out, revocation, or 30 days after expiry), 90 days unused, or at once on erasure. Push delivery records and the marketing-push cap count: 30 days (P3-07) |
 | Notification preferences | The customer's global categories while the account exists; deleted on erasure. Each category change is a consent record, kept pseudonymous like marketing consents (P3-07) |
+| Monthly recaps | A customer's monthly numbers (visits, gold earned, ingots filled, favourite shop's name) (P3-12): 13 months after each was made, so last year's same month can still be shown; deleted at once on erasure |
+| Weekly owner email records | Which shop owner was sent which week's summary and when, ids and times only (P3-12): 90 days after each was made; removed with the shop or the account |
 | Inactive customer accounts | Reviewed at 24 months of inactivity (no sign-in, no visit or redemption): flagged for an admin, who may open an erasure request (notice, then erasure); never deleted automatically |
 
 ### 2.7 Ledger, erasure and DSAR

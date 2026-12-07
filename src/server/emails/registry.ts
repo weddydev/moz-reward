@@ -26,14 +26,15 @@ import {
   shopStatusChanged,
   staffInvite,
 } from "./templates/shop";
+import { weeklyOwner } from "./templates/weekly-owner";
 import type { EmailTemplateDef } from "./define";
 import type { EmailTemplateId } from "./ids";
 import type { z } from "zod";
 
 /**
  * Every email the app sends (P2-11, ARCHITECTURE §10 "Email budget"). Each one names its budget kind, so mail
- * outside the budget list can't be defined, and its props schema. Later phases add templates here (P3-12 the
- * weekly owner email) and must fit the budget. Customer loyalty events (request expired, expiry warnings,
+ * outside the budget list can't be defined, and its props schema. Later phases add templates here and must fit
+ * the budget (P3-12 added the weekly owner email). Customer loyalty events (request expired, expiry warnings,
  * reversal, programme change, shop closing) and all marketing are in-app (+ push) only: they have no template.
  */
 export const EMAIL_TEMPLATES = {
@@ -58,6 +59,7 @@ export const EMAIL_TEMPLATES = {
   "admin-role-changed": adminRoleChanged,
   "admin-removed": adminRemoved,
   "admin-owner-alert": adminOwnerAlert,
+  "weekly-owner": weeklyOwner,
 } as const satisfies Record<EmailTemplateId, EmailTemplateDef>;
 
 export type { EmailTemplateId } from "./ids";

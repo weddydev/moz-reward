@@ -182,6 +182,11 @@ export const HANDLERS: Handlers = {
     "deletion-confirmed": ({ requestId }) => sendDeletionConfirmedMail(requestId),
     "staff-lockout": ({ userId, reason }) => sendStaffLockoutEmail(userId, reason),
     "ops-alert": ({ at, ...alert }) => deliverAlertEmail({ ...alert, at: new Date(at) }),
+    // P3-12: the weekly owner email (budget class `weekly`: deferred to 09:00 the next day near the cap).
+    "weekly-owner": async (payload) => {
+      const { sendWeeklyOwnerEmail } = await import("@/server/services/weekly-owner-email-job");
+      await sendWeeklyOwnerEmail(JOBS_SCOPE, payload);
+    },
   },
   images: {
     // Loaded on first use: sharp and the image thread stay in the worker.
@@ -239,6 +244,14 @@ export const HANDLERS: Handlers = {
       timedSweep("suggestions-birthday", () => createBirthdaySuggestions(JOBS_SCOPE)),
     "suggestions-winback": () =>
       timedSweep("suggestions-winback", () => createWinbackSuggestions(JOBS_SCOPE)),
+    "weekly-owner-email": async () => {
+      const { runWeeklyOwnerEmail } = await import("@/server/services/weekly-owner-email-job");
+      return timedSweep("weekly-owner-email", () => runWeeklyOwnerEmail(JOBS_SCOPE));
+    },
+    "monthly-recap": async () => {
+      const { runMonthlyRecap } = await import("@/server/services/monthly-recap-job");
+      return timedSweep("monthly-recap", () => runMonthlyRecap(JOBS_SCOPE));
+    },
     "requests-remind": () => timedSweep("requests-remind", () => remindPointRequests(JOBS_SCOPE)),
     "points-expiry": () => timedSweep("points-expiry", () => runPointsExpiry(JOBS_SCOPE)),
     "integrity-check": () => timedSweep("integrity-check", () => runIntegrityCheck(JOBS_SCOPE)),

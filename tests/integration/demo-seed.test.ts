@@ -1,6 +1,8 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { recapRunMonth } from "@/lib/recap";
 import { getAuth } from "@/server/auth/auth";
+import { systemScope } from "@/server/authz/scope";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import {
   DEMO_ACCOUNTS,
@@ -18,13 +20,16 @@ import {
   customerProfiles,
   fraudFlags,
   memberships,
+  monthlyRecaps,
   referralSettings,
   referrals,
   sessions,
+  shopStaff,
   shops,
   users,
 } from "@/server/db/schema";
 import { env } from "@/server/env";
+import { weeklyEmailShopsPage } from "@/server/repos/weekly-owner-emails";
 import { openField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
 import { purposeKey } from "@/server/security/keys";
@@ -60,6 +65,7 @@ const TABLES = [
   "loyalty_programs",
   "referral_settings",
   "referrals",
+  "monthly_recaps",
 ] as const;
 
 async function counts(): Promise<Record<string, number>> {
@@ -97,6 +103,7 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
       memberships: 5,
       programmes: 3,
       referrals: 2,
+      recaps: 1,
     });
     const after1 = await counts();
     // P3-11: the two invited friends add a user, profile and Brew & Bloom membership each (no credential).
@@ -112,6 +119,7 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
       loyalty_programs: 3,
       referral_settings: 1,
       referrals: 2,
+      monthly_recaps: 1,
     });
     expect(await seed()).toEqual({
       users: 0,
@@ -121,6 +129,7 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
       memberships: 0,
       programmes: 0,
       referrals: 0,
+      recaps: 0,
     });
     expect(await counts()).toEqual(after1);
   });
@@ -425,5 +434,59 @@ describe("[P3-11] demo seed: the referral cases", () => {
         .from(fraudFlags)
         .where(eq(fraudFlags.entityId, DEMO_FRIENDS[1].referralId)),
     ).toHaveLength(1);
+  });
+});
+
+describe("[P3-12] demo seed: a recap on Me and a shop with the weekly email on", () => {
+  it("the customer has last UK month's recap (favourite Brew & Bloom); --reset clears it through the cascade and re-seeds it", async () => {
+    await resetDemo(dbAs("system"));
+    await seed();
+    const customer = DEMO_ACCOUNTS.find((a) => a.key === "customer");
+    const recapsOf = () =>
+      db()
+        .select({
+          month: monthlyRecaps.month,
+          visits: monthlyRecaps.visits,
+          gold: monthlyRecaps.gold,
+          ingots: monthlyRecaps.ingots,
+          shop: monthlyRecaps.favouriteShopId,
+          name: monthlyRecaps.favouriteShopName,
+        })
+        .from(monthlyRecaps)
+        .where(eq(monthlyRecaps.userId, customer?.id ?? ""));
+    const expected = [
+      {
+        month: recapRunMonth(new Date()).month,
+        visits: 6,
+        gold: 180,
+        ingots: 1,
+        shop: DEMO_SHOPS[0].id,
+        name: DEMO_SHOPS[0].name,
+      },
+    ];
+    expect(await recapsOf()).toEqual(expected);
+    expect((await seed()).recaps).toBe(0);
+    // The retention guard stops the worker deleting a recent recap itself; the profile cascade isn't the worker.
+    expect(await resetDemo(dbAs("system"))).toEqual({ users: 9, shops: 5 });
+    expect(await recapsOf()).toEqual([]);
+    expect((await seed()).recaps).toBe(1);
+    expect(await recapsOf()).toEqual(expected);
+  });
+
+  it("(C-131) every demo shop has the weekly email on and is picked by the Monday fan-out; Brew & Bloom has its live owner", async () => {
+    await seed();
+    const ids = DEMO_SHOPS.map((s) => s.id);
+    const page = await weeklyEmailShopsPage(systemScope("demo seed test"), {
+      after: null,
+      limit: 50,
+      shopIds: ids,
+    });
+    expect(page.ids.toSorted()).toEqual([...ids].toSorted());
+    const owner = DEMO_ACCOUNTS.find((a) => a.key === "owner");
+    const [row] = await db()
+      .select({ role: shopStaff.role, active: shopStaff.active })
+      .from(shopStaff)
+      .where(and(eq(shopStaff.shopId, DEMO_SHOPS[0].id), eq(shopStaff.userId, owner?.id ?? "")));
+    expect(row).toEqual({ role: "owner", active: true });
   });
 });

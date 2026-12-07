@@ -10,8 +10,8 @@ import { renderEmail } from "./render";
 
 /**
  * The one way the app sends email (P2-11): a registry template, its props and the recipient. The budget is
- * decided first (budget.ts: critical always sent; weekly / reminder dropped and deferrable deferred near the
- * cap), then the template is rendered, then the providers send it (Resend → Brevo failover, P0-19). Props may be
+ * decided first (budget.ts: critical always sent; reminders dropped, weekly and deferrable mail deferred near
+ * the cap), then the template is rendered, then the providers send it (Resend → Brevo failover, P0-19). Props may be
  * a function, so a mail that won't go today never builds its link (e.g. never mints an invite token).
  *
  * Logs name the template, never the address, the props or the body (tokens, names).

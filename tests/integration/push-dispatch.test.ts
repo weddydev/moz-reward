@@ -877,3 +877,37 @@ describe("[P3-07] birthday and win-back offers are 'rewards' (FOLLOWUPS 5 Dec)",
     expect(sent).toEqual(["birthday_offer"]);
   });
 });
+
+describe("[P3-12] the monthly recap push carries no offer (no content gate), only the rewards consent", () => {
+  it("an opted-in member's device gets it; 'rewards' off → inbox row only, no push", async () => {
+    const shop = await makeShop();
+    const on = await member(shop.id);
+    const rewardsOff = await member(shop.id);
+    await setNotificationCategory(mintCustomerScope({ userId: rewardsOff }), {
+      category: "rewards",
+      enabled: false,
+    });
+    const phoneOn = await device(on);
+    const phoneOff = await device(rewardsOff);
+    await transaction(SYSTEM, (tx) =>
+      notifyMarketing(
+        SYSTEM,
+        tx,
+        [on, rewardsOff],
+        {
+          type: "monthly_recap",
+          shopId: shop.id,
+          payload: { shopId: shop.id, month: "2026-11" },
+          adultsOnly: false,
+        },
+        NOON,
+      ),
+    );
+    const ids = await idsOf(
+      and(eq(notifications.shopId, shop.id), eq(notifications.type, "monthly_recap")),
+    );
+    expect(await run(await onlyJob(ids), NOON)).toMatchObject({ sent: 1 });
+    expect(pushedTo(phoneOn.endpoint)).toHaveLength(1);
+    expect(pushedTo(phoneOff.endpoint)).toEqual([]);
+  });
+});

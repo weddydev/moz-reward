@@ -57,6 +57,7 @@ export function sampleNotificationPayloads(shopId: string): {
     private_offer: { shopId, offerId: newId() },
     birthday_offer: { shopId, offerId: newId() },
     winback_offer: { shopId, offerId: newId() },
+    monthly_recap: { shopId, month: "2026-11" },
     offer_reminder: { shopId, offerId: newId(), endsAt: soon },
     happy_hour_started: { shopId, noticeId: newId(), percent: 200, until: "17:00", endsAt: soon },
     feedback_alert: { shopId, feedbackId: newId() },

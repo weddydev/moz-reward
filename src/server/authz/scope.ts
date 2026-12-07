@@ -91,6 +91,19 @@ export function systemScope(reason: string): SystemScope {
   }) as SystemScope;
 }
 
+/**
+ * P3-12: the weekly owner email reads its shop's KPIs as that shop's owner (the Analytics page's queries, under RLS
+ * and the repeat-visitor definer's live role check), never with BYPASSRLS. Only system work can call it: it takes the
+ * job's SystemScope, which no request can hold. The job reads the live owner row first, and the database re-checks
+ * the role on every statement (`app_in_shop()`), so an owner removed since gets no rows.
+ */
+export function ownerScopeForJob(
+  _job: SystemScope,
+  v: { userId: string; shopId: string },
+): ShopScope {
+  return mintShopScope({ userId: v.userId, shopId: v.shopId, role: "owner" });
+}
+
 /** Public reads (shop directory, feature flags): RLS shows only rows every visitor may see. */
 export function publicScope(reason: string): PublicScope {
   return Object.freeze({

@@ -22,6 +22,7 @@ export const INBOX_GROUP: { readonly [T in NotificationType]: InboxGroup | null 
   award_reversed: "rewards",
   birthday_offer: "rewards",
   winback_offer: "rewards",
+  monthly_recap: "rewards",
   loyalty_change_notice: "shops",
   request_expired: "shops",
   request_rejected: "shops",

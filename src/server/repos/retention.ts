@@ -109,6 +109,15 @@ export const PURGE_RULES = {
   marketingPushLedger: (n: number) => sql`DELETE FROM public.marketing_push_ledger t USING (
       SELECT user_id, notification_id FROM public.marketing_push_ledger WHERE sent_at < now() - interval '30 days'
        ORDER BY sent_at LIMIT ${n}) d WHERE t.user_id = d.user_id AND t.notification_id = d.notification_id`,
+  /** P3-12: a customer's monthly recap, 13 months after it was made (monthly_recaps_retention_guard repeats it). */
+  monthlyRecaps: (n: number) => sql`DELETE FROM public.monthly_recaps t USING (
+      SELECT id FROM public.monthly_recaps WHERE created_at < now() - interval '13 months'
+       ORDER BY created_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** P3-12: the weekly owner email's send records (ids and times), 90 days after each was made. */
+  weeklyOwnerSends: (n: number) => sql`DELETE FROM public.weekly_owner_emails t USING (
+      SELECT shop_id, user_id, week_of FROM public.weekly_owner_emails WHERE created_at < now() - interval '90 days'
+       ORDER BY created_at LIMIT ${n}) d
+      WHERE t.shop_id = d.shop_id AND t.user_id = d.user_id AND t.week_of = d.week_of`,
   /** Device signals [18]: a session's IP address and user agent, 90 days after it began (the session may live on). */
   deviceSignals: (
     n: number,

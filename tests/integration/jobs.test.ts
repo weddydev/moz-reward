@@ -319,6 +319,7 @@ describe("[P0-04] scheduler", () => {
       "failed-jobs-stuck",
       "heartbeat",
       "integrity-check",
+      "monthly-recap",
       "offer-reminders",
       "outbox-sweep",
       "partitions-ensure",
@@ -333,6 +334,7 @@ describe("[P0-04] scheduler", () => {
       "suggestions-winback",
       "top-spenders",
       "uploads-sweep",
+      "weekly-owner-email",
     ]);
     const PATTERNS: Record<string, string> = {
       "account-recoveries": "7,22,37,52 * * * *", // P2-13: every 15 minutes
@@ -342,6 +344,7 @@ describe("[P0-04] scheduler", () => {
       "failed-jobs-stuck": "29 * * * *", // P2-15: hourly
       heartbeat: "* * * * *",
       "integrity-check": "0 4 * * *", // P1-17: daily
+      "monthly-recap": "0 9 1 * *", // P3-12: monthly, the 1st
       "offer-reminders": "*/10 * * * *", // P3-06
       "outbox-sweep": "* * * * *",
       "partitions-ensure": "17 3 * * *", // P1-10: daily
@@ -356,6 +359,7 @@ describe("[P0-04] scheduler", () => {
       "suggestions-winback": "30 6 * * *", // P3-10: daily
       "top-spenders": "30 3 * * *", // P2-03: daily
       "uploads-sweep": "53 * * * *", // P2-05: hourly
+      "weekly-owner-email": "0 9 * * 1", // P3-12: Mondays
     };
     for (const s of await getQueue("scheduled").getJobSchedulers())
       expect(s).toMatchObject({ pattern: PATTERNS[s.key], tz: SCHEDULE_TZ });
@@ -373,6 +377,7 @@ describe("[P0-04] scheduler", () => {
       "failed-jobs-stuck",
       "heartbeat",
       "integrity-check",
+      "monthly-recap",
       "offer-reminders",
       "outbox-sweep",
       "partitions-ensure",
@@ -388,6 +393,7 @@ describe("[P0-04] scheduler", () => {
       "suggestions-winback",
       "top-spenders",
       "uploads-sweep",
+      "weekly-owner-email",
     ]);
     // Retired in code: removed.
     const retired = await registerSchedules(base.SCHEDULES, ["probe"]);
@@ -400,6 +406,7 @@ describe("[P0-04] scheduler", () => {
       "failed-jobs-stuck",
       "heartbeat",
       "integrity-check",
+      "monthly-recap",
       "offer-reminders",
       "outbox-sweep",
       "partitions-ensure",
@@ -414,6 +421,7 @@ describe("[P0-04] scheduler", () => {
       "suggestions-winback",
       "top-spenders",
       "uploads-sweep",
+      "weekly-owner-email",
     ]);
     // One next run per schedule, never two (BullMQ keeps each scheduler's next job delayed).
     expect(await getQueue("scheduled").getJobCountByTypes("delayed")).toBe(base.SCHEDULES.length);
