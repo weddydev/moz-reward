@@ -95,7 +95,21 @@ describe("[P2-16] launch runner", () => {
     expect(launchVerdict({ ...base, lags: [null, null] }).reasons).toEqual([
       "queue lag never read",
     ]);
-    expect(launchVerdict({ ...base, lags: null }).reasons).toEqual([]);
+    // QUEUE_LAG=off: no reading is no evidence, so the run is NOT VERIFIED, never "launch: pass" (review C2, 7 Dec).
+    const unsampled = launchVerdict({ ...base, lags: null });
+    expect(unsampled.reasons).toEqual([]);
+    expect(unsampled.notVerified).toEqual(["queue-lag"]);
+    expect(unsampled.lines).toContain("queue-lag: not sampled (QUEUE_LAG=off)");
+    expect(unsampled.lines.at(-1)).toBe("launch: NOT VERIFIED (not checked: queue-lag)");
+    const both = launchVerdict({
+      ...base,
+      lags: null,
+      k6Out: K6_OK.replace("claim", "claim,scans"),
+    });
+    expect(both.notVerified).toEqual(["scans", "queue-lag"]);
+    expect(both.lines.at(-1)).toBe(
+      "launch: NOT VERIFIED (flows skipped: scans; not checked: queue-lag)",
+    );
     const skipped = launchVerdict({ ...base, k6Out: K6_OK.replace("claim", "claim,scans") });
     expect(skipped.notVerified).toEqual(["scans"]);
     expect(skipped.lines.at(-1)).toBe("launch: NOT VERIFIED (flows skipped: scans)");
