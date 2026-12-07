@@ -2018,3 +2018,10 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - `gate:task` PASS on `288aadab`: unit 3829, int 5747, db:release-check, sast, e2e P3-11 6/0. CI 47684942038 green; merged `915c324f`.
 - Screenshots inspected: invite card 320/390/1440, owner setting 320/1440; label cut at 320 fixed ("Gold for each person").
 - Criteria walked, all met incl. C-72 (rejoin never attributed). DECISIONS 6 Dec "P3-11 step A–D".
+
+## 2026-12-07 (05:38 IST) — lane A — P3-12 closed (Share cards, monthly recap, weekly owner email)
+- Steps A–E on `wip/P3-12` (rebased onto P3-11; migrations 0109 `monthly_recaps`, 0110 `weekly_owner_emails`): recap job + push (KI-219 consent fix), share-card route (next/og, no network fetch, 401/404, ETag, private no-cache), Share button + Me recap, weekly owner email (Mon 09:00 UK, C-131 toggle, budget deferral, `ownerScopeForJob`).
+- E2E share-cards.spec (Me recap, download/share/cancel, 3 cards × 2 sizes, 304, other customer 404, signed out 401) 10/10 on 5 projects; Mailpit: real worker run → "Brew & Bloom Café: your week on Moz Rewards", sent_at stamped.
+- `gate:task` PASS on `205bc2c3` (unit 3937/0, int 5809/0, e2e Linux Chromium 6/0; KI-315 saveAs). CI 47710125950 green; merged `1364880e`.
+- Screens inspected: Me recap 320/390/1440; cards reward/ingot/recap at 1080×1350 and 1080×1920.
+- Criteria and C-131 walked: all met. DECISIONS 7 Dec "P3-12", "step B–E".
