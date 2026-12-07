@@ -51,6 +51,12 @@ async function fakeCamera(page: Page, camera: Camera): Promise<void> {
       const canvas = document.createElement("canvas");
       canvas.width = 640;
       canvas.height = 480;
+      // In the document, not detached: Linux WebKit's capture from a detached canvas can stop after its first frame
+      // (C-114, KI-96). 1 px, nearly transparent, under the page: rendered, so each drawing reaches the stream.
+      canvas.setAttribute("aria-hidden", "true");
+      canvas.style.cssText =
+        "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.01;pointer-events:none;z-index:-1";
+      document.documentElement.append(canvas);
       const g = canvas.getContext("2d");
       const img = new Image();
       let shown: string | null = null;
@@ -164,14 +170,10 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
   baseURL,
   signInAs,
   shoot,
-}, testInfo) => {
+}) => {
   // Quarantined again 6 Dec (C-114, T-13, KI-96): on Linux WebKit the mock's canvas stream sometimes presents one
   // white frame and never another (probe: 1 presented frame after ~270 draws, the page rendering at 40–55 fps),
   // with `captureStream(20)` and with `requestFrame()` alike (spec-repeat webkit 10/20 and 5/20 red). Chromium runs it.
-  test.fixme(
-    testInfo.project.name === "webkit" || testInfo.project.name === "iphone14",
-    "quarantined: Linux WebKit canvas-stream mock camera stops after its first frame (C-114)",
-  );
   test.setTimeout(120_000);
   const member = await customer(browser, baseURL ?? "");
   try {
