@@ -61,13 +61,25 @@ const seeOther = (location: string): Response =>
   new Response(null, { status: 303, headers: { Location: location, ...NO_STORE } });
 
 /** One `pdf:invoice` request per invoice per REGEN_EVERY_SEC; Redis down → nothing written (retry later). */
+const regenSlotKey = (invoiceId: string) =>
+  `${env().REDIS_KEY_PREFIX}invoice-pdf-regen:${invoiceId}`;
+
 async function firstRegenRequest(invoiceId: string): Promise<boolean> {
   try {
-    const key = `${env().REDIS_KEY_PREFIX}invoice-pdf-regen:${invoiceId}`;
-    return (await limiterRedis().set(key, "1", "EX", REGEN_EVERY_SEC, "NX")) === "OK";
+    return (
+      (await limiterRedis().set(regenSlotKey(invoiceId), "1", "EX", REGEN_EVERY_SEC, "NX")) === "OK"
+    );
   } catch (err) {
     log().warn({ invoiceId, err }, "invoice pdf regeneration skipped: redis unavailable");
     return false;
+  }
+}
+
+async function releaseRegenSlot(invoiceId: string): Promise<void> {
+  try {
+    await limiterRedis().del(regenSlotKey(invoiceId));
+  } catch (err) {
+    log().warn({ invoiceId, err }, "invoice pdf regeneration slot not released: redis unavailable");
   }
 }
 
@@ -91,6 +103,8 @@ async function readForDownload(
   const key = invoicePdfKey(row);
   const ready = row.pdfKey === key && (await privateStorage.exists(key));
   const regen = !ready && scope.kind === "admin" && (await firstRegenRequest(row.id));
+  // The read and the audit row are two transactions a few milliseconds apart (accepted, P2-16 step A review): the
+  // audit records an access the read has just authorised, and nothing is served before it commits.
   await transaction(scope, async (tx) => {
     await audit(tx, {
       actor: scope,
@@ -104,6 +118,10 @@ async function readForDownload(
       await writeOutbox(scope, tx, "pdf", "invoice", { invoiceId: row.id });
       log().info({ invoiceId: row.id, shopId: row.shopId }, "invoice pdf regeneration requested");
     }
+  }).catch(async (err: unknown) => {
+    // Nothing was written: give the slot back so the next download asks again (not 10 minutes later).
+    if (regen) await releaseRegenSlot(row.id);
+    throw err;
   });
   return { key, number: row.number, ready };
 }
