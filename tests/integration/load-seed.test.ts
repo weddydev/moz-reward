@@ -15,6 +15,7 @@ import { getAuth } from "@/server/auth/auth";
 import { privilegedKind } from "@/server/auth/privileged";
 import { sessionFromHeaders } from "@/server/auth/session";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
+import { privilegedTotpCheck } from "@/server/db/demo-seed";
 import {
   LOAD_ID_PREFIX,
   type LoadSizes,
@@ -334,6 +335,85 @@ describe("[P2-16] load seed: sessions", () => {
         await makeStaff(loadId("shop", 0), outsider.id, "staff");
         return outsider.id;
       }));
+  });
+});
+
+describe("[P2-16] load seed vs the demo seed's two-step check (C-07; step K, KI-336)", () => {
+  const LOAD = `@load.invalid`;
+  const check = (excludeLoadSeed?: boolean) =>
+    privilegedTotpCheck(dbAs("system"), excludeLoadSeed === undefined ? {} : { excludeLoadSeed });
+  /** Load-domain addresses flagged (other files' test users share this database: look at load ones only). */
+  const loadFlagged = async (excludeLoadSeed?: boolean) =>
+    (await check(excludeLoadSeed)).unprotected.filter((e) => e.endsWith(LOAD)).sort();
+  const staffEmails = async () =>
+    (
+      await rows<{ email: string }>(sql`
+        SELECT DISTINCT u.email FROM users u JOIN shop_staff t ON t.user_id = u.id
+         WHERE u.id::text LIKE ${`${LOAD_ID_PREFIX}%`} AND t.active`)
+    )
+      .map((r) => r.email)
+      .sort();
+
+  it("[P2-16] load staff are flagged as before without the switch; with it they are left out and counted", async () => {
+    await seed();
+    const team = await staffEmails();
+    expect(team).toHaveLength(SIZES.staff);
+    expect(await loadFlagged()).toEqual(team);
+    expect(await loadFlagged(false)).toEqual(team);
+    expect(await loadFlagged(true)).toEqual([]);
+    expect((await check(true)).loadSeedLeftOut).toBe(SIZES.staff);
+    expect((await check()).loadSeedLeftOut).toBe(0);
+  });
+
+  /** Plants one problem on load staff 1: with the switch on, exactly that account is still flagged. */
+  const stillFlagged = async (change: (userId: string) => Promise<unknown>) => {
+    await seed();
+    const id = loadId("staff", 1);
+    const [{ email } = { email: "" }] = await rows<{ email: string }>(
+      sql`SELECT email FROM users WHERE id = ${id}`,
+    );
+    await change(id);
+    expect(await loadFlagged(true)).toEqual([email]);
+    expect((await check(true)).loadSeedLeftOut).toBe(SIZES.staff - 1);
+  };
+  it("[P2-16] still flagged: a password", () =>
+    stillFlagged((id) =>
+      db().execute(sql`
+        INSERT INTO accounts (id, user_id, provider_id, account_id, password) VALUES (gen_random_uuid(), ${id}, 'credential', ${id}, 'x')`),
+    ));
+  it("[P2-16] still flagged: a sign-in account of any other provider", () =>
+    stillFlagged((id) =>
+      db().execute(sql`
+        INSERT INTO accounts (id, user_id, provider_id, account_id) VALUES (gen_random_uuid(), ${id}, 'google', ${`g-${id}`})`),
+    ));
+  it("[P2-16] still flagged: a passkey", () =>
+    stillFlagged((id) =>
+      db().execute(sql`
+        INSERT INTO passkeys (id, user_id, public_key, credential_id, counter, device_type, backed_up)
+        VALUES (gen_random_uuid(), ${id}, 'x', ${`cred-${id}`}, 0, 'singleDevice', false)`),
+    ));
+  it("[P2-16] still flagged: an admin row", () => stillFlagged((id) => makeAdmin(id, "support")));
+  it("[P2-16] still flagged: a team row outside the load shops", () =>
+    stillFlagged(async (id) => {
+      const shop = await makeShop();
+      await makeStaff(shop.id, id, "staff");
+    }));
+  it("[P2-16] still flagged: a load-domain address whose id isn't a load staff id", async () => {
+    await seed();
+    const outsider = await makeUser({ email: `outsider-${newId()}${LOAD}`, password: null });
+    const shop = await makeShop();
+    await makeStaff(shop.id, outsider.id, "staff");
+    expect(await loadFlagged(true)).toEqual([outsider.email]);
+    await db().execute(sql`DELETE FROM users WHERE id = ${outsider.id}`);
+  });
+  it("[P2-16] still flagged: a load staff id whose address isn't a load address", async () => {
+    await seed();
+    const id = loadId("staff", 1);
+    const renamed = `someone-${id}@example.com`;
+    await db().execute(sql`UPDATE users SET email = ${renamed} WHERE id = ${id}`);
+    const report = await check(true);
+    expect(report.unprotected).toContain(renamed);
+    expect(report.loadSeedLeftOut).toBe(SIZES.staff - 1);
   });
 });
 

@@ -10,6 +10,8 @@
 // Env (names only on any command line; values never printed):
 //   BASE_URL                      target (default http://localhost:3000)
 //   VUS, DURATION                 load shape (default 5 VUs, 20 s)
+//   RATE                          requests/s the VUs offer together (default 30, the launch peak, ARCHITECTURE §12.1):
+//                                 each VU pauses ~VUS/RATE s after every request (P2-16 step K, DECISIONS "P2-16 K")
 //   STAGING_BASIC_AUTH_USER/_PASSWORD  staging's basic-auth login, sent only to BASE_URL's host
 //   SHOP_CODE                     a joinable shop code for `/s/<code>` (else the token file's first customer shop)
 //   LOAD_TOKENS_FILE              JSON from `load-seed sessions` (step H), read with open() from a read-only mount:
@@ -18,6 +20,8 @@
 //                                 A customer's shop comes from the seed's fixed id pattern (lib/load-map.js).
 //   ADMIN_COOKIE_FILE             one line `<name>=<value>`: a signed-in staging admin session (operator-made; the
 //                                 load seed makes no admin accounts, F1). Used by VUs 1–2 only.
+// Every failed check prints one `k6-fail flow=… status=…[ code=…][ to=…]` line (lib/load-report.js: never a cookie,
+// body or header; ≤ FAIL_LINES_PER_VU per VU), which the gate tallies.
 // A flow without its inputs is skipped and named on the `k6-flows-skipped:` line, which the gate reports as
 // NOT VERIFIED (never a silent pass).
 import http from "k6/http";
@@ -27,6 +31,7 @@ import exec from "k6/execution";
 import { randomBytes } from "k6/crypto";
 import { Counter } from "k6/metrics";
 import { cookieHeader, customerShop } from "./lib/load-map.js";
+import { FAIL_LINES_PER_VU, failLine, meanPauseSec, redirectPath } from "./lib/load-report.js";
 import { actionIdIn, actionOutcome, chunkPaths, flightString } from "./lib/next-actions.js";
 
 const BASE_URL = (__ENV.BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
@@ -52,11 +57,37 @@ const BASIC =
     ? `Basic ${encoding.b64encode(`${__ENV.STAGING_BASIC_AUTH_USER}:${__ENV.STAGING_BASIC_AUTH_PASSWORD}`)}`
     : "";
 
+const VUS = Number(__ENV.VUS || 5);
+const RATE = Number(__ENV.RATE || 30);
+/** Mean pause after each request, so the VUs together offer about RATE requests a second (not "as fast as answered"). */
+const PAUSE_S = meanPauseSec(VUS, RATE);
+
+/** A pause of 0.5–1.5 × PAUSE_S (think time between a user's requests; k6 VU pacing, not a test wait). */
+function think() {
+  if (PAUSE_S > 0) sleep(PAUSE_S * (0.5 + Math.random()));
+}
+
+/** This VU's failure lines so far (each VU has its own copy of this module). */
+let failLines = 0;
+function reportFailure(res, flow, code) {
+  if (failLines > FAIL_LINES_PER_VU) return;
+  failLines += 1;
+  if (failLines > FAIL_LINES_PER_VU) {
+    console.log(`k6-fail-capped vu=${String(exec.vu.idInTest)}`);
+    return;
+  }
+  const f = { flow, status: res.status };
+  if (code !== undefined) f.code = code;
+  if (res.status >= 300 && res.status < 400) f.to = redirectPath(res.headers.Location, BASE_URL);
+  if (res.status === 0) f.error = res.error_code;
+  console.log(failLine(f));
+}
+
 /** Action results that are a business answer (cap, one open request, limit), not a server failure. */
 const refusals = new Counter("action_refusals");
 
 export const options = {
-  vus: Number(__ENV.VUS || 5),
+  vus: VUS,
   duration: __ENV.DURATION || "20s",
   dns: { policy: "onlyIPv4" },
   // Never follow a redirect silently: a signed-in page that bounces to sign-in must fail, not pass as a 200.
@@ -81,7 +112,8 @@ function page(path, cookie, name) {
     headers: headers(cookie),
     tags: { kind: "page", name },
   });
-  check(res, { [`${name} 200`]: (r) => r.status === 200 });
+  if (!check(res, { [`${name} 200`]: (r) => r.status === 200 })) reportFailure(res, name);
+  think();
   return res;
 }
 
@@ -123,6 +155,9 @@ function action(path, cookie, id, input, name) {
     [`${name} 200`]: (r) => r.status === 200,
     [`${name} answered`]: () => outcome.kind !== "failed",
   });
+  if (res.status !== 200) reportFailure(res, name);
+  else if (outcome.kind === "failed") reportFailure(res, name, outcome.code);
+  think();
   if (outcome.kind === "refused") refusals.add(1, { name, code: outcome.code });
   return ok ? body : null;
 }
@@ -143,13 +178,18 @@ export function setup() {
   if (STAFF.length === 0) skipped.push("dashboard-home", "dashboard-requests");
   if (!ids.approve) skipped.push("approve");
   if (!ADMIN_COOKIE) skipped.push("admin-shops");
-  // The gate reads these two lines (flow names only).
+  // The gate reads these lines (flow names and the load shape only).
   console.log(`k6-flows-skipped: ${skipped.length > 0 ? skipped.join(",") : "none"}`);
+  console.log(
+    `k6-offered: about ${String(RATE)} req/s (${String(VUS)} VUs, mean pause ${PAUSE_S.toFixed(1)} s per request)`,
+  );
   return ids;
 }
 
 export default function smoke(ids) {
   const vu = exec.vu.idInTest;
+  // Spread the VUs' first requests over one pause, so the run doesn't open with VUS requests at once.
+  if (exec.vu.iterationInScenario === 0 && PAUSE_S > 0) sleep(Math.random() * PAUSE_S);
   page("/", "", "landing");
   if (SHOP_CODE) page(`/s/${encodeURIComponent(SHOP_CODE)}`, "", "shop-landing");
 
@@ -183,6 +223,4 @@ export default function smoke(ids) {
     }
   }
   if (ADMIN_COOKIE && vu <= 2) page("/admin/shops", ADMIN_COOKIE, "admin-shops");
-
-  sleep(1); // think time between iterations (k6 VU pacing, not a test wait)
 }

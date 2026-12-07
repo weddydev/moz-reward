@@ -54,7 +54,8 @@ describe("[P2-A close] release database check (KI-120: migrate as the non-superu
       "set_owner_password",
       "run_migrations",
       "run_bootstrap",
-      "cli/seed.mjs",
+      // The seed runs through run_demo_seed since P2-16 step K (KI-336: the flag during a live load run).
+      "run_demo_seed",
     ];
     let at = 0;
     for (const step of order) {
@@ -62,6 +63,8 @@ describe("[P2-A close] release database check (KI-120: migrate as the non-superu
       expect(next, `${step} after position ${String(at)} in cmd_release`).toBeGreaterThanOrEqual(0);
       at = next + step.length;
     }
+    const seed = /run_demo_seed\(\) \{([\s\S]*?)\n\}/.exec(deploy)?.[1] ?? "";
+    expect(seed).toMatch(/run --rm --no-deps -T worker node cli\/seed\.mjs/);
   });
 
   it("[P2-13] tries UPDATE, DELETE and TRUNCATE on this month's audit partition and fails if any succeeds", () => {

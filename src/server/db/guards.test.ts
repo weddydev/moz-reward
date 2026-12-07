@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { assertExtensionsAvailable, MissingExtensionError } from "./migrate";
 import { assertResetAllowed } from "./reset";
-import { assertNoPasswordOnlyStaff, assertSeedAllowed } from "./seed";
+import {
+  assertNoPasswordOnlyStaff,
+  assertSeedAllowed,
+  excludeLoadSeedStaff,
+  loadSeedNote,
+} from "./seed";
 
 const LOCAL = "postgres://moz:moz@localhost:5432/moz";
 
@@ -67,6 +72,26 @@ describe("[P0-16] db:seed refuses to leave a password-only staff account on stag
     }).not.toThrow();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("a@test.moz.invalid"));
     warn.mockRestore();
+  });
+});
+
+describe("[P2-16] db:seed leaves the load seed's staff out of the C-07 check only while a load run is live (step K)", () => {
+  it("[P2-16] only with LOAD_SEED_ALLOWED=1, and never in production", () => {
+    expect(excludeLoadSeedStaff("staging", "1")).toBe(true);
+    expect(excludeLoadSeedStaff("local", "1")).toBe(true);
+    expect(excludeLoadSeedStaff("staging", undefined)).toBe(false);
+    expect(excludeLoadSeedStaff("staging", "true")).toBe(false);
+    expect(excludeLoadSeedStaff("production", "1")).toBe(false);
+    expect(excludeLoadSeedStaff(undefined, "1")).toBe(false);
+  });
+
+  it("[P2-16] the note is a count only (no email), and absent when none was left out", () => {
+    expect(loadSeedNote(0)).toBeNull();
+    const note = loadSeedNote(20) ?? "";
+    expect(note).toMatch(
+      /^\[db\] 20 load-seed staff account\(s\) without two-step verification left out/,
+    );
+    expect(note).not.toMatch(/@/);
   });
 });
 

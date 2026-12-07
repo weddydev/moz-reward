@@ -13,10 +13,12 @@ import { hashPassword } from "@/server/auth/password";
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
 import { removeShopFiles } from "@/server/services/shop-archive";
+import { LOAD_EMAIL_DOMAIN, loadIdLike } from "./load-seed";
 import {
   accounts,
   adminMembers,
   customerProfiles,
+  passkeys,
   fraudFlags,
   ledgerEntries,
   loyaltyPrograms,
@@ -773,8 +775,16 @@ export async function resetDemo(
  * credential (only staff and admins have one). Such an account could otherwise sign in half-way. An account whose
  * address has an open, unexpired staff invite is exempt: it is between setting its password and enrolling under
  * that invite (enrolment needs the invite, auth.ts). The seed refuses to finish on staging while any other exists.
+ *
+ * `excludeLoadSeed` (P2-16 step K, KI-336; security design check 7 Dec, DECISIONS "P2-16 K"): off by default. When on,
+ * the P2-16 load seed's staff are left out and counted, but only those with no way to sign in or enrol at all: a load
+ * staff id (`loadIdLike("staff")`; real ids are UUIDv7), an `@load.invalid` address, no `accounts` row of any
+ * provider, no passkey, no admin row, and team rows in load shops only. Anything else is flagged as before.
  */
-export async function privilegedWithoutTotp(database: Database): Promise<string[]> {
+export async function privilegedTotpCheck(
+  database: Database,
+  opts: { excludeLoadSeed?: boolean } = {},
+): Promise<{ unprotected: string[]; loadSeedLeftOut: number }> {
   const privileged = sql`(
     EXISTS (SELECT 1 FROM ${shopStaff} WHERE ${shopStaff.userId} = ${users.id} AND ${shopStaff.active})
     OR EXISTS (SELECT 1 FROM ${adminMembers} WHERE ${adminMembers.userId} = ${users.id} AND ${adminMembers.active})
@@ -785,8 +795,17 @@ export async function privilegedWithoutTotp(database: Database): Promise<string[
      WHERE ${staffInvites.email} = lower(${users.email}) AND ${staffInvites.acceptedAt} IS NULL
        AND ${staffInvites.revokedAt} IS NULL AND now() < ${staffInvites.expiresAt}
   )`;
+  const loadSeedStaff = sql<boolean>`(
+    ${users.id}::text LIKE ${loadIdLike("staff")}
+    AND lower(${users.email}) LIKE ${`%@${LOAD_EMAIL_DOMAIN}`}
+    AND NOT EXISTS (SELECT 1 FROM ${accounts} WHERE ${accounts.userId} = ${users.id})
+    AND NOT EXISTS (SELECT 1 FROM ${passkeys} WHERE ${passkeys.userId} = ${users.id})
+    AND NOT EXISTS (SELECT 1 FROM ${adminMembers} WHERE ${adminMembers.userId} = ${users.id})
+    AND NOT EXISTS (SELECT 1 FROM ${shopStaff} WHERE ${shopStaff.userId} = ${users.id}
+                     AND ${shopStaff.shopId}::text NOT LIKE ${loadIdLike("shop")})
+  )`;
   const rows = await database
-    .selectDistinct({ email: users.email })
+    .selectDistinct({ email: users.email, loadSeed: loadSeedStaff })
     .from(users)
     .leftJoin(twoFactors, and(eq(twoFactors.userId, users.id), eq(twoFactors.verified, true)))
     .where(
@@ -797,5 +816,14 @@ export async function privilegedWithoutTotp(database: Database): Promise<string[
       ),
     )
     .orderBy(users.email);
-  return rows.map((r) => r.email);
+  const leftOut = opts.excludeLoadSeed === true ? rows.filter((r) => r.loadSeed) : [];
+  return {
+    unprotected: rows.filter((r) => !leftOut.includes(r)).map((r) => r.email),
+    loadSeedLeftOut: leftOut.length,
+  };
+}
+
+/** {@link privilegedTotpCheck}'s flagged emails, load seed included (the default). */
+export async function privilegedWithoutTotp(database: Database): Promise<string[]> {
+  return (await privilegedTotpCheck(database)).unprotected;
 }

@@ -5,7 +5,7 @@ import { env } from "@/server/env";
 import { purposeKey } from "@/server/security/keys";
 import { FLAGS } from "@/server/services/flags";
 import { type Database, dbAs, setDbProcess } from "./client";
-import { demoEmailBase, privilegedWithoutTotp, resetDemo, runDemoSeed } from "./demo-seed";
+import { demoEmailBase, privilegedTotpCheck, resetDemo, runDemoSeed } from "./demo-seed";
 import { contentSettings, featureFlags } from "./schema";
 
 /**
@@ -86,6 +86,23 @@ export function assertNoPasswordOnlyStaff(appEnv: string | undefined, emails: st
   console.warn(`[db] warning: ${message}`);
 }
 
+/**
+ * P2-16 step K (KI-336; security design check 7 Dec, DECISIONS "P2-16 K"): the load seed's staff (no credential, no
+ * passkey, load shops only, `privilegedTotpCheck`) are left out of the C-07 check only while a load run is live:
+ * `moz-deploy` passes `LOAD_SEED_ALLOWED=1` to the seed process on staging only while the load seed's 6 h backstop
+ * timer is active. Without the flag, and always in production, every account is checked as before.
+ */
+export const excludeLoadSeedStaff = (
+  appEnv: string | undefined,
+  flag: string | undefined,
+): boolean => appEnv !== undefined && appEnv !== "production" && flag === "1";
+
+/** The seed's one line about the load staff it left out: a count, never an address. */
+export const loadSeedNote = (n: number): string | null =>
+  n > 0
+    ? `[db] ${String(n)} load-seed staff account(s) without two-step verification left out of the check (no credential or passkey; P2-16 load seed)`
+    : null;
+
 async function main(): Promise<void> {
   const appEnv = process.env.APP_ENV;
   assertSeedAllowed(appEnv);
@@ -113,7 +130,12 @@ async function main(): Promise<void> {
   console.warn(
     `[db] demo seed done: ${String(demo.shops)} shops, ${String(demo.users)} accounts, ${String(demo.staff)} staff, ${String(demo.admins)} admin, ${String(demo.memberships)} membership, ${String(demo.programmes)} loyalty programme, ${String(demo.referrals)} referral and ${String(demo.recaps)} monthly recap rows inserted (existing rows kept). Sign-in details: pnpm demo:credentials`,
   );
-  assertNoPasswordOnlyStaff(appEnv, await privilegedWithoutTotp(database));
+  const totp = await privilegedTotpCheck(database, {
+    excludeLoadSeed: excludeLoadSeedStaff(appEnv, env().LOAD_SEED_ALLOWED),
+  });
+  const note = loadSeedNote(totp.loadSeedLeftOut);
+  if (note) console.warn(note);
+  assertNoPasswordOnlyStaff(appEnv, totp.unprotected);
   process.exit(0);
 }
 

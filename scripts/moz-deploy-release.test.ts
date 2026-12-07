@@ -23,7 +23,7 @@ const PREV = "b".repeat(40);
 const OLDER = "c".repeat(40);
 
 // FAIL tokens: `up:<sha>:<service>`, `ready:<service>`, `migrate`, `firewall2` (the in-release check, not the
-// first one), `mtls`, `signin`, `seed`.
+// first one), `mtls`, `signin`, `seed`; `loadrun` (not a failure: the load seed's backstop timer is active).
 const STUBS = String.raw`
 T=$MOZ_T; LOG=$T/calls
 has_fail() { [[ " $FAIL " == *" $1 "* ]]; }
@@ -66,7 +66,11 @@ docker() {
   esac
 }
 rm() { echo "rm $*" >>"$LOG"; }
-systemctl() { echo "systemctl $*" >>"$LOG"; }
+systemctl() {
+  echo "systemctl $*" >>"$LOG"
+  # \`loadrun\`: the P2-16 load seed's backstop timer is active (a load run is live).
+  if [[ $1 == is-active ]]; then has_fail loadrun; return; fi
+}
 install() { local a; for a; do [[ $a == "$T"/* ]] && mkdir -p "$a"; done; echo "install" >>"$LOG"; }
 openssl() { echo "openssl $1" >>"$LOG"; [[ $1 == rand ]] && printf '00'; return 0; }
 gen_secret() { echo "gen_secret $(basename "$1")" >>"$LOG"; }
@@ -343,6 +347,64 @@ describe(
       const r = run("cmd_init_env staging");
       expect(r.status).toBe(1);
       expect(r.stderr).toMatch(/moz-seed-reset\.timer is not installed: run harden\.sh first/);
+    });
+  },
+);
+
+describe(
+  "[P2-16] moz-deploy demo seed during a live load run (step K, KI-336)",
+  { timeout: 60_000 },
+  () => {
+    const SEED = new RegExp(`^compose ${SHA} run --rm --no-deps -T worker node cli/seed\\.mjs$`);
+    const SEED_LOAD = new RegExp(
+      `^compose ${SHA} run --rm --no-deps -T -e LOAD_SEED_ALLOWED=1 worker node cli/seed\\.mjs$`,
+    );
+
+    it("[P2-16] a staging release passes LOAD_SEED_ALLOWED=1 to the seed process only while the backstop timer is active", () => {
+      setRelease("staging", PREV);
+      const quiet = run(`cmd_release staging ${SHA}`);
+      expect(quiet.status).toBe(0);
+      expect(quiet.calls.some((c) => SEED.test(c))).toBe(true);
+      expect(quiet.calls.some((c) => c.includes("LOAD_SEED_ALLOWED"))).toBe(false);
+      expect(quiet.calls).toContain("systemctl is-active --quiet moz-load-seed-backstop.timer");
+
+      setRelease("staging", PREV);
+      writeFileSync(path.join(t, "calls"), "");
+      const live = run(`cmd_release staging ${SHA}`, "loadrun");
+      expect(live.status).toBe(0);
+      expect(live.calls.some((c) => SEED_LOAD.test(c))).toBe(true);
+      expect(live.calls.filter((c) => c.includes("LOAD_SEED_ALLOWED"))).toHaveLength(1);
+      expect(live.stderr).toMatch(/a load run is live/);
+    });
+
+    it("[P2-16] the weekly seed-reset does the same, with --reset", () => {
+      setRelease("staging", SHA);
+      const live = run("cmd_seed_reset staging", "loadrun");
+      expect(live.status).toBe(0);
+      expect(live.calls).toContain(
+        `compose ${SHA} run --rm --no-deps -T -e LOAD_SEED_ALLOWED=1 worker node cli/seed.mjs --reset`,
+      );
+    });
+
+    it("[P2-16] production never seeds, so never looks at the timer or passes the flag", () => {
+      setRelease("production", PREV);
+      const r = run(`cmd_release production ${SHA}`, "loadrun");
+      expect(r.status).toBe(0);
+      expect(r.calls.some((c) => c.includes("is-active") || c.includes("LOAD_SEED_ALLOWED"))).toBe(
+        false,
+      );
+      expect(run(`run_demo_seed production ${SHA}`, "loadrun").stderr).toMatch(/staging only/);
+    });
+
+    it("[P2-16] the timer name is the load seed's backstop unit", () => {
+      const lib = readFileSync(
+        path.resolve(import.meta.dirname, "lib", "staging-load-seed.sh"),
+        "utf8",
+      );
+      const unit = /^LOAD_BACKSTOP=(\S+)$/m.exec(lib)?.[1];
+      expect(readFileSync(helper, "utf8")).toMatch(
+        new RegExp(`^readonly LOAD_BACKSTOP_TIMER=${String(unit)}\\.timer$`, "m"),
+      );
     });
   },
 );

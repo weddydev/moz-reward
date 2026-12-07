@@ -53,6 +53,9 @@ readonly B2_REGION=eu-central-003
 readonly B2_BUCKET=mozrewards-backups-dfd829
 readonly BACKUP_PUBKEY=/etc/moz/backup/public.asc
 readonly BACKUP_KEY_FPR=1D1D1BF1F6FDA0F2EDA8FAA0D356B5CAA21C0F58
+# The P2-16 load seed's 6 h removal backstop (scripts/lib/staging-load-seed.sh `LOAD_BACKSTOP`, kept equal by
+# scripts/moz-deploy-release.test.ts): while it is active a load run is live on staging (P2-16 step K, KI-336).
+readonly LOAD_BACKSTOP_TIMER=moz-load-seed-backstop.timer
 
 die() {
   printf 'moz-deploy: %s\n' "$*" >&2
@@ -830,7 +833,7 @@ cmd_release() {
   if [[ $env == staging ]]; then
     record_origin_cert_expiry "$env" || die "could not record the origin certificate's expiry"
     log "demo seed"
-    compose "$env" "$sha" run --rm --no-deps -T worker node cli/seed.mjs
+    run_demo_seed "$env" "$sha"
   fi
 
   log "rolling web"
@@ -869,6 +872,22 @@ demo_signin_check() {
     die "demo sign-in check failed: the demo owner's password alone must not sign in or enrol two-step verification"
 }
 
+# The demo seed (cli/seed.mjs, staging only). While a load run is live (its backstop timer is active), this one
+# process gets LOAD_SEED_ALLOWED=1, so the seed leaves the load seed's staff (no credential or passkey, load shops
+# only) out of its two-step check instead of failing the release (P2-16 step K, KI-336; DECISIONS "P2-16 K"). Never
+# in an env file, never on production: otherwise every staff/admin account is checked as before.
+run_demo_seed() {
+  local env=$1 sha=$2
+  shift 2
+  [[ $env == staging ]] || die "the demo seed runs on staging only"
+  if systemctl is-active --quiet "$LOAD_BACKSTOP_TIMER"; then
+    log "demo seed: a load run is live ($LOAD_BACKSTOP_TIMER active): load-seed staff left out of the two-step check"
+    compose "$env" "$sha" run --rm --no-deps -T -e LOAD_SEED_ALLOWED=1 worker node cli/seed.mjs "$@"
+  else
+    compose "$env" "$sha" run --rm --no-deps -T worker node cli/seed.mjs "$@"
+  fi
+}
+
 # Weekly (moz-seed-reset.timer) and before a demo (RUNBOOK §16): demo shops and accounts deleted and re-created
 # by the current release, then the sign-in check again. Baseline flags/content keep their rows (seed.ts).
 cmd_seed_reset() {
@@ -876,7 +895,7 @@ cmd_seed_reset() {
   cur=$(current_release "$env")
   [[ -n $cur ]] || die "no release recorded for $env"
   log "demo seed --reset ($cur)"
-  compose "$env" "$cur" run --rm --no-deps -T worker node cli/seed.mjs --reset
+  run_demo_seed "$env" "$cur" --reset
   demo_signin_check "$env" "$cur"
   log "seed-reset $env: done"
 }

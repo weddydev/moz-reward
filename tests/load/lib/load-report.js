@@ -1,0 +1,90 @@
+// What a load script reports about a failed check (P2-16 step K): one line per failure, `k6-fail flow=<flow>
+// status=<n>[ code=<APP_ERROR_CODE>][ to=<redirect path>][ error=<k6 error code>]`, never a cookie, body or header,
+// so a failed run says *why* (the first staging smoke, step M, had 11.75% non-200s and no status codes). The gate
+// tallies the lines (`tallyFailLines`). Also the smoke's pacing (`meanPauseSec`). Pure functions: k6 and Node both
+// import this file; unit test scripts/lib/load-report.test.ts.
+
+/** Lines one VU prints at most (then one `k6-fail-capped` line); the gate's tally says how many VUs were capped. */
+export const FAIL_LINES_PER_VU = 50;
+/** Lines per flow the gate keeps in the saved log (the tally counts them all). */
+export const KEPT_PER_FLOW = 20;
+const PATH_MAX = 200;
+const CODE_RE = /^[A-Z0-9_]{1,64}$/;
+
+/**
+ * A redirect's target as a path on `baseUrl`'s host, without query or fragment (they may carry a token or a
+ * returnTo); `external` for another host, `none` when there is no Location. Unusual characters become `_`.
+ * @param {string | undefined | null} location @param {string} baseUrl
+ * @returns {string}
+ */
+export function redirectPath(location, baseUrl) {
+  const loc = String(location || "");
+  if (loc === "") return "none";
+  const base = String(baseUrl).replace(/\/+$/, "");
+  let rest;
+  if (loc.startsWith("/") && !loc.startsWith("//")) rest = loc;
+  else if (loc.startsWith(`${base}/`)) rest = loc.slice(base.length);
+  else return "external";
+  const path = rest.split(/[?#]/)[0] || "/";
+  return path.replace(/[^A-Za-z0-9/_.~%-]/g, "_").slice(0, PATH_MAX);
+}
+
+/**
+ * @param {{ flow: string, status: number, code?: string | null, to?: string, error?: number }} f
+ * @returns {string}
+ */
+export function failLine(f) {
+  let line = `k6-fail flow=${f.flow} status=${String(f.status)}`;
+  if (f.code !== undefined)
+    line += ` code=${f.code === null ? "none" : CODE_RE.test(f.code) ? f.code : "invalid"}`;
+  if (f.to !== undefined) line += ` to=${f.to}`;
+  if (f.error !== undefined && f.error !== 0) line += ` error=${String(f.error)}`;
+  return line;
+}
+
+const LINE_RE = /k6-fail (flow=[a-z-]+ status=\d+[^"\n]*)/;
+
+/**
+ * Tally of the `k6-fail` lines in a k6 log (most frequent first), the log with at most KEPT_PER_FLOW failure lines
+ * per flow, and how many VUs hit FAIL_LINES_PER_VU.
+ * @param {string} log
+ * @returns {{ tally: string[], kept: string, cappedVus: number }}
+ */
+export function tallyFailLines(log) {
+  const counts = new Map();
+  const perFlow = new Map();
+  const kept = [];
+  let cappedVus = 0;
+  for (const line of String(log).split("\n")) {
+    if (line.includes("k6-fail-capped")) {
+      cappedVus += 1;
+      continue;
+    }
+    const m = LINE_RE.exec(line);
+    if (!m) {
+      kept.push(line);
+      continue;
+    }
+    const key = m[1].trim();
+    counts.set(key, (counts.get(key) || 0) + 1);
+    const flow = key.split(" ")[0];
+    const n = (perFlow.get(flow) || 0) + 1;
+    perFlow.set(flow, n);
+    if (n <= KEPT_PER_FLOW) kept.push(line);
+  }
+  const tally = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    .map(([key, n]) => `${String(n)} × ${key}`);
+  return { tally, kept: kept.join("\n"), cappedVus };
+}
+
+/**
+ * Mean pause (s) after each request so `vus` closed-loop VUs offer about `rps` requests a second (Little's law,
+ * the response time left out: a slow server lowers the rate a little, never raises it).
+ * @param {number} vus @param {number} rps
+ * @returns {number}
+ */
+export function meanPauseSec(vus, rps) {
+  if (!(vus > 0) || !(rps > 0)) return 0;
+  return vus / rps;
+}
