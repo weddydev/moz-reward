@@ -4,10 +4,12 @@ import { useState } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
+import { toast } from "@/components/ui/Toast";
 import { formatIsoDay } from "@/lib/format-date";
 import { useSoundPreference } from "@/lib/preferences";
 import { useHydrated } from "@/lib/use-hydrated";
 import { saveNotificationsAction } from "./actions";
+import { changedNotifications } from "./notification-changes";
 import { SettingsCard } from "./SettingsCard";
 import { useSettingsSave } from "./use-settings-save";
 
@@ -50,6 +52,8 @@ export function NotificationsCard({
   initial: NotificationsView;
 }): React.JSX.Element {
   const [prefs, setPrefs] = useState(initial);
+  // What the server holds as far as this tab knows: a save sends only what differs (P3-D close QA Q1).
+  const [saved, setSaved] = useState(initial);
   const { busy, save } = useSettingsSave();
   return (
     <SettingsCard
@@ -61,9 +65,20 @@ export function NotificationsCard({
           size={46}
           loading={busy}
           resultLabel="Saved"
-          onClick={() =>
-            save(() => saveNotificationsAction({ shopId, ...prefs }), "Notifications saved.")
-          }
+          onClick={() => {
+            const changes = changedNotifications(saved, prefs);
+            if (Object.keys(changes).length === 0) {
+              toast("Nothing has changed.");
+              return;
+            }
+            const sent = prefs;
+            void save(
+              () => saveNotificationsAction({ shopId, ...changes }),
+              "Notifications saved.",
+            ).then((ok) => {
+              if (ok !== false) setSaved(sent);
+            });
+          }}
           data-testid="settings-notifications-save"
         >
           Save notifications

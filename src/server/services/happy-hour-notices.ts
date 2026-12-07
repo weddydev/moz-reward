@@ -38,7 +38,8 @@ import { effectiveStatusOf } from "./plan-guard";
 /**
  * P3-09 happy-hour start notices (PRODUCT §9, §10; DECISIONS 6 Dec "P3-09 step C"). Every minute (`announcements-send`):
  *
- * 1. **Plan.** For each shop whose programme in force asks for a notice, the window running now (if any) gets one row
+ * 1. **Plan.** For each shop whose programme in force asks for a notice, the window running now (if any, and in its
+ *    first half: `startNoticeInTime`) gets one row
  *    per run of the window (unique by shop and start, so a window is noticed once, also when the sweep is late or runs
  *    twice). Under the shop's notice lock: the plan wall first (C-140 `push-marketing`: restricted, suspended or
  *    closed → `skipped`/plan, no slot), then the shop's cap (2 per rolling 7 days with announcements and offer notices:
@@ -54,7 +55,17 @@ const SEND_BATCH = 20;
 
 export type HappyHourPlanRun = { planned: number; capped: number; planBlocked: number };
 
-/** Step 1: takes the notice of every window that is running now and has none yet. */
+/**
+ * A start notice is taken only in the first half of its window (P3-D close M3, DECISIONS 7 Dec): a sweep that runs late,
+ * or a window saved when it is already well under way, would tell members "Happy hour started" with minutes left and
+ * spend one of the shop's 2-in-7-days notice slots on it. Nothing is recorded, so no slot is used.
+ */
+export function startNoticeInTime(w: { startsAt: Date; endsAt: Date }, now: Date): boolean {
+  const half = (w.endsAt.getTime() - w.startsAt.getTime()) / 2;
+  return now.getTime() < w.startsAt.getTime() + half;
+}
+
+/** Step 1: takes the notice of every window that is running now, in its first half, and has none yet. */
 export async function planHappyHourNotices(
   scope: SystemScope,
   now: Date = new Date(),
@@ -62,7 +73,7 @@ export async function planHappyHourNotices(
   const run: HappyHourPlanRun = { planned: 0, capped: 0, planBlocked: 0 };
   for (const shop of await shopsWithStartNotice(scope, now)) {
     const w = activeWindowAt(shop.happyHours, now);
-    if (!w) continue;
+    if (!w || !startNoticeInTime(w, now)) continue;
     try {
       const outcome = await transaction(scope, (tx) =>
         takeStartNotice(scope, tx, { shopId: shop.shopId, window: w, now }),

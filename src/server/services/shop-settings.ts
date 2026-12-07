@@ -376,11 +376,19 @@ export async function saveClosures(
 
 // ── Notifications ───────────────────────────────────────────────────────────────────────────────────────────
 
+const NOTIFICATION_KEYS = [
+  "notifyRequests",
+  "notifyOwnerApprovals",
+  "notifyFeedback",
+  "weeklyEmail",
+] as const;
+
+/** The switches a save changes; the rest keep their stored values (P3-D close QA Q1). */
 export type NotificationPrefs = {
-  notifyRequests: boolean;
-  notifyOwnerApprovals: boolean;
-  notifyFeedback: boolean;
-  weeklyEmail: boolean;
+  notifyRequests?: boolean | undefined;
+  notifyOwnerApprovals?: boolean | undefined;
+  notifyFeedback?: boolean | undefined;
+  weeklyEmail?: boolean | undefined;
 };
 
 export async function saveNotificationPrefs(
@@ -388,7 +396,19 @@ export async function saveNotificationPrefs(
   input: NotificationPrefs & { ip: string },
 ): Promise<{ saved: true }> {
   ownerOnly(scope);
-  const { ip, ...prefs } = input;
+  const { ip, ...given } = input;
+  // Only the switches given: a stale tab can't write back what it never changed (P3-D close QA Q1).
+  const prefs: {
+    notifyRequests?: boolean;
+    notifyOwnerApprovals?: boolean;
+    notifyFeedback?: boolean;
+    weeklyEmail?: boolean;
+  } = {};
+  for (const key of NOTIFICATION_KEYS) {
+    const v = given[key];
+    if (typeof v === "boolean") prefs[key] = v;
+  }
+  if (Object.keys(prefs).length === 0) throw new AppError("VALIDATION", "Nothing to save.");
   return write(scope, async (tx) => {
     await updateShopSettings(scope, prefs, tx);
     await audit(tx, {

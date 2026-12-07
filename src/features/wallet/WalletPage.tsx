@@ -226,14 +226,14 @@ function WalletShopCard({
   const open = card.open ? <Badge tone={card.open.tone}>{card.open.text}</Badge> : null;
   const badges = unavailable ? (
     <Badge tone="closed">{AVAILABILITY_TEXT[card.availability as "suspended" | "closed"]}</Badge>
-  ) : happy ? (
-    <>
-      <HappyHourBadge happyHours={card.happyHours} serverNow={serverNow} id={happyId} />
-      {open}
-    </>
   ) : (
     open
   );
+  // P3-D close QA Q2: the happy-hour badge goes in the top strip, the part of a stacked card that always shows.
+  const flag =
+    !unavailable && happy ? (
+      <HappyHourBadge happyHours={card.happyHours} serverNow={serverNow} id={happyId} />
+    ) : null;
   const gold = card.ingotSize ? goldText(card.progressGold, card.ingotSize) : null;
   return (
     <ShopCard
@@ -249,6 +249,7 @@ function WalletShopCard({
       progress={card.progress}
       progressLabel={card.meta}
       badges={badges}
+      flag={flag}
       render={({ className, children, ...data }) => (
         <TransitionLink
           href={`/shops/${card.shopId}`}

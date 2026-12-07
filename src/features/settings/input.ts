@@ -95,15 +95,27 @@ export const closuresInput = z
   })
   .strict();
 
+/**
+ * Only the switches the owner changed (P3-D close QA Q1): a tab opened before a one-click unsubscribe must not write
+ * the weekly email back on when the owner saves another switch. At least one.
+ */
 export const notificationsInput = z
   .object({
     shopId: uuid,
-    notifyRequests: z.boolean(),
-    notifyOwnerApprovals: z.boolean(),
-    notifyFeedback: z.boolean(),
-    weeklyEmail: z.boolean(),
+    notifyRequests: z.boolean().optional(),
+    notifyOwnerApprovals: z.boolean().optional(),
+    notifyFeedback: z.boolean().optional(),
+    weeklyEmail: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (v) =>
+      v.notifyRequests !== undefined ||
+      v.notifyOwnerApprovals !== undefined ||
+      v.notifyFeedback !== undefined ||
+      v.weeklyEmail !== undefined,
+    { message: "Nothing to save." },
+  );
 
 export const galleryOrderInput = z
   .object({ shopId: uuid, ids: z.array(uuid).max(GALLERY_MAX) })

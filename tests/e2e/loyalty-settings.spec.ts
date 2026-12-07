@@ -48,7 +48,10 @@ test.describe("[P1-05] loyalty programme settings", () => {
   }) => {
     // Six full-page shots (three states × 320/1440) plus four saves: ~24 s locally on iphone14 (DPR 3), past the
     // 30 s default on CI's CPU-rendered WebKit (CI 45476822891 timed out mid-test, FOLLOWUPS PD-11 step C).
-    test.slow(browserName === "webkit" || isMobile, "full-page phone shots; CPU-rendered WebKit");
+    // On a loaded CI shard the six shots alone took ~78 s (the 1440 ones 16–19 s at DPR 3), and the journey reached
+    // its last click at 127 s, the end of `slow()`'s budget, on every attempt (CI 47814991287 iphone14; KI-10). An
+    // end-state limit, not a timing check.
+    if (browserName === "webkit" || isMobile) test.setTimeout(180_000);
     await signInAs("owner");
     await page.goto("/dashboard/loyalty");
     await expect(page.getByRole("heading", { level: 1, name: "Loyalty programme" })).toBeVisible();

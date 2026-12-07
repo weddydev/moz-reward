@@ -155,3 +155,85 @@ describe(
     });
   },
 );
+
+/** Messages of no-restricted-imports and no-restricted-syntax for `code` linted as if it were `filePath`. */
+async function restrictedAny(filePath: string, code: string): Promise<string[]> {
+  const [result] = await eslint.lintText(code, { filePath });
+  return (result?.messages ?? [])
+    .filter((m) => m.ruleId === "no-restricted-imports" || m.ruleId === "no-restricted-syntax")
+    .map((m) => m.message);
+}
+
+describe(
+  "[P3-12] the scope rules can't be dodged by a relative or dynamic import (P3-D close, security review LOW 4)",
+  { timeout: 60_000 },
+  () => {
+    it("refuses a relative import of authz/scope outside src/server/authz", async () => {
+      for (const [file, spec] of [
+        ["src/server/services/flags.ts", "../authz/scope"],
+        ["src/server/repos/shops.ts", "../authz/scope"],
+        ["src/server/jobs/relay.ts", "../authz/scope"],
+        ["src/server/actionTemplate.ts", "./authz/scope"],
+        ["src/features/wallet/view.ts", "../../server/authz/scope"],
+        // Security re-review F-1: spellings TypeScript still resolves (moduleResolution: bundler).
+        ["src/server/services/flags.ts", "@/server/authz/scope.js"],
+        ["src/server/services/flags.ts", "../authz/scope.js"],
+        ["src/server/services/flags.ts", "@/server/authz/../authz/scope"],
+      ] as const) {
+        const code = `import { ownerScopeForUnsubscribe } from "${spec}";\nexport const s = ownerScopeForUnsubscribe;\n`;
+        expect(await restricted(file, code), `${file} ← ${spec}`).toEqual(
+          expect.arrayContaining([expect.stringMatching(/@\/server\/authz\/scope/)]),
+        );
+      }
+    });
+
+    it("refuses a dynamic import of the scope module in the unsubscribe token module too (re-review F-3)", async () => {
+      const code = `export async function f(): Promise<unknown> {\n  const m = await import("@/server/authz/scope");\n  return m.ownerScopeForUnsubscribe;\n}\n`;
+      expect(await restrictedAny("src/server/security/unsubscribe-token.ts", code)).toEqual([
+        expect.stringMatching(/dynamic import/),
+      ]);
+    });
+
+    it("refuses systemScope through the @/server/authz barrel where the scope module's rule would (re-review F-2)", async () => {
+      const code = `import { systemScope } from "@/server/authz";\nexport const s = systemScope("a real reason here");\n`;
+      expect(await restricted("src/features/wallet/view.ts", code)).toEqual([
+        expect.stringMatching(/systemScope \(BYPASSRLS, worker only\)/),
+      ]);
+      expect(await restricted("src/server/services/flags.ts", code)).toHaveLength(1);
+      expect(await restricted("src/server/jobs/relay.ts", code)).toEqual([]);
+    });
+
+    it("keeps the authz layer's own ./scope imports", async () => {
+      const code = `import { mintAdminScope } from "./scope";\nexport const m = mintAdminScope;\n`;
+      expect(await restricted("src/server/authz/view-as.ts", code)).toEqual([]);
+    });
+
+    it("refuses a dynamic import of the scope module", async () => {
+      for (const spec of ["@/server/authz/scope", "../authz/scope", "@/server/authz/scope.js"]) {
+        const code = `export async function f(): Promise<unknown> {\n  const m = await import("${spec}");\n  return m.ownerScopeForUnsubscribe;\n}\n`;
+        expect(await restrictedAny("src/server/services/flags.ts", code), spec).toEqual([
+          expect.stringMatching(/dynamic import/),
+        ]);
+      }
+    });
+  },
+);
+
+describe(
+  "[P3-12] ownerScopeForJob only in the weekly owner email job (P3-D close, security review S1)",
+  { timeout: 60_000 },
+  () => {
+    const JOB = `import { ownerScopeForJob } from "@/server/authz/scope";\nexport const o = ownerScopeForJob;\n`;
+
+    it("refuses it in request code, repositories and other jobs, allows it in the weekly owner email job", async () => {
+      expect(await restricted("src/server/services/flags.ts", JOB)).toEqual([
+        expect.stringMatching(/ownerScopeForJob is only for/),
+      ]);
+      expect(await restricted("src/features/wallet/view.ts", JOB)).toHaveLength(1);
+      expect(await restricted("src/server/repos/shops.ts", JOB)).toHaveLength(1);
+      expect(await restricted("src/server/jobs/relay.ts", JOB)).toHaveLength(1);
+      expect(await restricted("src/server/services/weekly-unsubscribe.ts", JOB)).toHaveLength(1);
+      expect(await restricted("src/server/services/weekly-owner-email-job.ts", JOB)).toEqual([]);
+    });
+  },
+);

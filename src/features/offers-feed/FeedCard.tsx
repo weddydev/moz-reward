@@ -54,12 +54,12 @@ export function FeedCard({
             serverNow={now}
             row={{
               className: "flex flex-wrap gap-1",
-              leading: featured ? <Badge tone="happy-hour">Featured</Badge> : null,
+              leading: featured ? <Badge tone="featured">Featured</Badge> : null,
             }}
           />
         ) : featured ? (
           <span>
-            <Badge tone="happy-hour">Featured</Badge>
+            <Badge tone="featured">Featured</Badge>
           </span>
         ) : null}
         <h3 className="m-offer-title">

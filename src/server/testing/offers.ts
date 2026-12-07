@@ -30,6 +30,7 @@ import { createOffer } from "@/server/services/offers";
 import { bumpOffersFeed } from "@/server/services/offers-feed-cache";
 import { renderBannerUpload } from "@/server/services/uploads";
 import { makeOffer, makeOfferBanner } from "./factories";
+import { testImagePipeline } from "./image-pipeline";
 import type { ProcessedUpload } from "./uploads";
 
 /** A flat 1600 × 900 PNG in the vault's dark ink: the stub raster (the banner canvas, DESIGN §15 screen 17). */
@@ -41,7 +42,7 @@ async function stubBannerPng(): Promise<Buffer> {
 }
 
 export async function runOfferBannerJobs(shopId: string): Promise<ProcessedUpload[]> {
-  const { processImage } = await import("@/server/images/process");
+  const { processImage } = await testImagePipeline();
   const issued = await db()
     .select({ id: uploads.id, renderSpec: uploads.renderSpec })
     .from(uploads)

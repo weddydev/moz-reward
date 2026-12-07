@@ -138,7 +138,14 @@ test("[P3-09] 'Happy hour now' on the wallet card and at the counter while a win
   const { shopId } = await seedShop(page.request, {
     happyHours: happyHours([window]),
     memberUserId: userId,
-    member: { purchaseCount: 3, progressGold: 300 },
+    member: { purchaseCount: 3, progressGold: 300, lastVisitDaysAgo: 0 },
+  });
+  // P3-D close QA Q2: a second card, visited longer ago, so the wallet stacks on a phone with the happy-hour card
+  // first (most recent visit) and partly covered by the one in front of it.
+  await seedShop(page.request, {
+    name: "Pedal & Co.",
+    memberUserId: userId,
+    member: { purchaseCount: 1, progressGold: 100, lastVisitDaysAgo: 5 },
   });
   const team = await newClientContext(browser, baseURL ?? "");
   try {
@@ -161,6 +168,18 @@ test("[P3-09] 'Happy hour now' on the wallet card and at the counter while a win
   const card = page.getByTestId("wallet-card").first();
   const badge = card.getByTestId("happy-hour-badge");
   await expect(badge).toHaveText("Happy hour now");
+  // P3-D close QA Q2: in the phone stack only each card's top strip shows, so the badge sits there, never under the
+  // card in front (the point at its centre belongs to the badge itself).
+  await badge.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() =>
+      badge.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return hit !== null && el.contains(hit);
+      }),
+    )
+    .toBe(true);
   // The card link's label is fixed; the badge is its description.
   const describedBy = await card.getAttribute("aria-describedby");
   expect(describedBy).toBeTruthy();

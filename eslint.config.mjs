@@ -39,7 +39,19 @@ const verifiedCastRules = ["TSAsExpression", "TSTypeAssertion"].map((node) => ({
   message:
     "A VerifiedUnsubscribe comes only from verifyUnsubscribeToken() (src/server/security/unsubscribe-token.ts), never a cast.",
 }));
-const scopeCastRules = [...scopeTypeCastRules, ...verifiedCastRules];
+/**
+ * P3-D close (security review LOW 4): the scope import rules match the `@/server/authz/scope` specifier, so a
+ * dynamic import() of the module would slip past them. Nothing loads it lazily; refuse it.
+ */
+const dynamicScopeImportRules = [
+  {
+    // Any spelling TypeScript resolves: `.js`/`.ts` suffix, trailing slash (security re-review F-1).
+    selector: "ImportExpression[source.value=/authz\\/scope(\\.[cm]?[jt]sx?)?\\/?$/]",
+    message:
+      "No dynamic import of the scope module: import it statically as @/server/authz/scope so the scope import rules apply.",
+  },
+];
+const scopeCastRules = [...scopeTypeCastRules, ...verifiedCastRules, ...dynamicScopeImportRules];
 // P0-19: lockout, challenge and attempt counting run in the auth hooks only for HTTP requests (ctx.request). A server-side
 // call to a credential endpoint would skip them silently, so it is an error outside the test-only seeding code.
 const authApiRules = [
@@ -72,12 +84,14 @@ const mintRule = {
  * src/server/jobs/** and src/worker/** (relay, sweeps, DLQ), scripts/** (CLI), and these files, each with why:
  *   - src/server/auth/lockout-email.ts: job handler; reads the locked account's address at send time.
  */
-const systemScopeRule = {
-  name: "@/server/authz/scope",
+const systemScopeMessage =
+  "systemScope (BYPASSRLS, worker only) is allowed in src/server/jobs, src/worker, scripts and the eslint.config.mjs allowlist. Requests use require*(); public reads use publicScope().";
+/** The scope module and the `@/server/authz` barrel that re-exports it (security re-review F-2). */
+const systemScopeRule = ["@/server/authz/scope", "@/server/authz"].map((name) => ({
+  name,
   importNames: ["systemScope"],
-  message:
-    "systemScope (BYPASSRLS, worker only) is allowed in src/server/jobs, src/worker, scripts and the eslint.config.mjs allowlist. Requests use require*(); public reads use publicScope().",
-};
+  message: systemScopeMessage,
+}));
 /** The identity layer's scope (moz_auth). Allowed in src/server/auth, principal.ts and the test-only API. */
 const authScopeRule = {
   name: "@/server/authz/scope",
@@ -137,6 +151,16 @@ const unsubscribeScopeRule = {
   message:
     "ownerScopeForUnsubscribe is only for src/server/services/weekly-unsubscribe.ts (the one-click unsubscribe service).",
 };
+/**
+ * P3-12 / P3-D close (security review S1): the weekly owner email job reads KPIs as the owner; the owner scope it mints is
+ * a mint in all but name, so only that job may import it (and it throws without a real system scope).
+ */
+const ownerScopeForJobRule = {
+  name: "@/server/authz/scope",
+  importNames: ["ownerScopeForJob"],
+  message:
+    "ownerScopeForJob is only for src/server/services/weekly-owner-email-job.ts (the weekly owner email's KPI read).",
+};
 /** Restricted in every block below; each is lifted only for the files named in its own block. */
 const OPT_IN_RULES = [
   pdfkitRule,
@@ -144,13 +168,28 @@ const OPT_IN_RULES = [
   ...reactEmailRules,
   emailProviderRule,
   unsubscribeScopeRule,
+  ownerScopeForJobRule,
 ];
+/**
+ * P3-D close (security review LOW 4): every rule above names `@/server/authz/scope`; a relative path to the same
+ * module (`../authz/scope`, `@/server/authz/scope.js`) would dodge them all. Outside src/server/authz (its own `./scope`
+ * stays allowed), the scope module is imported only by its exact alias.
+ */
+const relativeScopePattern = {
+  // Every spelling but the exact alias: relative paths, `.js`/`.ts` suffixes, `authz/../authz/scope` (re-review F-1).
+  regex: "^(?!@/server/authz/scope$).*authz/scope(?:\\.[cm]?[jt]sx?)?/?$",
+  message:
+    "Import the scope module as @/server/authz/scope (not a relative path), so the scope import rules apply.",
+};
 const restrictImportsExcept = (allowed, ...paths) => {
   const lifted = [allowed].flat().filter(Boolean);
   return {
     "no-restricted-imports": [
       "error",
-      { paths: [...paths, ...OPT_IN_RULES.filter((rule) => !lifted.includes(rule))] },
+      {
+        paths: [...paths.flat(), ...OPT_IN_RULES.filter((rule) => !lifted.includes(rule))],
+        patterns: [relativeScopePattern],
+      },
     ],
   };
 };
@@ -254,11 +293,30 @@ const eslintConfig = defineConfig([
       uiBarrelRule,
     ),
   },
+  // The weekly owner email job is the only user of ownerScopeForJob (security review S1).
+  {
+    files: ["src/server/services/weekly-owner-email-job.ts"],
+    rules: restrictImportsExcept(
+      ownerScopeForJobRule,
+      dbClientRule,
+      testOwnerRule,
+      mintRule,
+      systemScopeRule,
+      authScopeRule,
+      uiBarrelRule,
+    ),
+  },
   // The token module brands what it verified (the one VerifiedUnsubscribe cast).
   {
     files: ["src/server/security/unsubscribe-token.ts"],
     rules: {
-      "no-restricted-syntax": ["error", ...londonRules, ...scopeTypeCastRules, ...authApiRules],
+      "no-restricted-syntax": [
+        "error",
+        ...londonRules,
+        ...scopeTypeCastRules,
+        ...dynamicScopeImportRules,
+        ...authApiRules,
+      ],
     },
   },
   // The one module allowed to name the zone.

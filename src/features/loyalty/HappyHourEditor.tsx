@@ -169,7 +169,7 @@ export function HappyHourEditor({
                     className="border-line flex flex-col gap-3 border-t pt-4 first:border-0 first:pt-0"
                     data-testid="happy-hour-window"
                   >
-                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-start">
+                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-start">
                       <Select
                         label="Day"
                         options={DAY_OPTIONS}
@@ -199,24 +199,30 @@ export function HappyHourEditor({
                           setWindow(i, { end: e.target.value });
                         }}
                       />
+                    </div>
+                    {/* P3-D close D3: the multiplier's caption is visible, and the remove button shares its row. */}
+                    <div className="flex items-end gap-3">
+                      <div className="flex min-w-0 flex-1 flex-col gap-2">
+                        <span className="text-small font-semibold">Gold multiplier</span>
+                        <SegmentedControl
+                          label="Gold multiplier"
+                          options={PERCENT_OPTIONS}
+                          value={String(w.percent) as `${HappyHourPercent}`}
+                          onChange={(v) => {
+                            setWindow(i, { percent: Number(v) as HappyHourPercent });
+                          }}
+                        />
+                      </div>
                       <IconButton
                         label={`Remove the ${WEEKDAY_NAMES[w.day]} window`}
                         icon={Trash2}
-                        className="justify-self-end sm:self-center sm:justify-self-auto"
+                        className="shrink-0"
                         onClick={() => {
                           setServerErrors({});
                           setDraft((d) => ({ ...d, windows: d.windows.filter((_, j) => j !== i) }));
                         }}
                       />
                     </div>
-                    <SegmentedControl
-                      label="Gold multiplier"
-                      options={PERCENT_OPTIONS}
-                      value={String(w.percent) as `${HappyHourPercent}`}
-                      onChange={(v) => {
-                        setWindow(i, { percent: Number(v) as HappyHourPercent });
-                      }}
-                    />
                   </li>
                 ))}
               </ul>

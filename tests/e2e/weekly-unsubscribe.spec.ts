@@ -88,7 +88,7 @@ test.describe("[P3-12] weekly email one-click unsubscribe", () => {
       await expect(page.getByRole("heading", { level: 1, name: COPY.title })).toBeVisible({
         timeout: 15_000,
       });
-      await expect(page.getByTestId("auth-card")).toContainText(shopName);
+      await expect(page.getByTestId("unsubscribe-intro")).toContainText(shopName);
       await expect(page.getByTestId("auth-card")).not.toContainText(owner.email);
       await shootWidths(page, shoot, "weekly-unsubscribe-confirm");
 
@@ -96,6 +96,9 @@ test.describe("[P3-12] weekly email one-click unsubscribe", () => {
       const result = page.getByTestId("unsubscribe-result");
       await expect(result).toHaveAttribute("data-result", "done");
       await expect(result).toHaveText(COPY.done);
+      // P3-D close D4: the answer replaces the question (the intro isn't left above "Done").
+      await expect(page.getByTestId("unsubscribe-intro")).toHaveCount(0);
+      await expect(page.getByTestId("auth-card")).not.toContainText(shopName);
       await shootWidths(page, shoot, "weekly-unsubscribe-done");
 
       // The owner's Settings: the weekly email is off.

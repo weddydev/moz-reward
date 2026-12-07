@@ -31,12 +31,35 @@ async function clickAndRead(page: Page, buttonText: string, selector: string): P
         (b) => b.textContent.trim() === buttonText,
       );
       if (!button) throw new Error(`no button "${buttonText}"`);
+      // Only elements the click puts on the page count: the stagger demo already shows a list, and "8 items" swaps
+      // it for a new one, so an old item (its fade long over) must never be read as "no animation" (P3-D close,
+      // CI 47733386354 iphone14).
+      const old = new Set(document.querySelectorAll(selector));
+      const fresh = (): HTMLElement[] =>
+        [...document.querySelectorAll<HTMLElement>(selector)].filter((el) => !old.has(el));
       button.click();
       // React commits in a microtask; wait on microtasks only (no frame), then getAnimations() flushes style
       // and returns the transitions that just started. A frame wait let a 150ms reduced-motion fade finish
       // first on a slow CI runner (seen flaky on Linux Pixel 7).
       for (let i = 0; i < 50; i++) await Promise.resolve();
-      const targets = [...document.querySelectorAll<HTMLElement>(selector)];
+      let targets = fresh();
+      if (targets.length === 0) {
+        // The commit landed in a later task (a starved runner): a MutationObserver's callback runs in the
+        // microtask right after it, before any frame, so the fade still can't finish before it is read.
+        targets = await new Promise<HTMLElement[]>((resolve) => {
+          const observer = new MutationObserver(() => {
+            const found = fresh();
+            if (found.length === 0) return;
+            observer.disconnect();
+            resolve(found);
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+          setTimeout(() => {
+            observer.disconnect();
+            resolve(fresh());
+          }, 5_000);
+        });
+      }
       // Nothing matched: the click did nothing (e.g. it landed before hydration). Say so, instead of
       // returning "0 animations", which reads like a motion bug.
       if (targets.length === 0) throw new Error(`"${buttonText}" produced no ${selector}`);

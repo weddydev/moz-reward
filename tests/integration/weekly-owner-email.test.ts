@@ -341,6 +341,87 @@ describe("[P3-12] weekly owner email: sending (budget, opt-out, expiry, idempote
     await expect.poll(async () => (await readEmailCounts(now)).weeklyToday).toBe(before + 2);
   });
 
+  it("[P3-D close M1] two overlapping runs of one mail (a stalled-job redelivery): one mail, the other skips", async () => {
+    const { shop, owner: o } = await shopWithOwner();
+    await runWeeklyOwnerEmail(SYSTEM, RUN, { shopIds: [shop.id] });
+    const sent: Sent = [];
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let entered!: () => void;
+    const inSend = new Promise<void>((r) => (entered = r));
+    const slow = async (m: EmailMessage) => {
+      entered();
+      await held;
+      return provider(sent)(m);
+    };
+    const first = sendWeeklyOwnerEmail(SYSTEM, keyOf(shop.id, o.id), {
+      now: RUN,
+      counts: quiet,
+      deliver: slow,
+      cap: CAP,
+    });
+    await inSend;
+    // The redelivery a minute later, while the first is still at the provider.
+    const second = await sendWeeklyOwnerEmail(SYSTEM, keyOf(shop.id, o.id), {
+      now: new Date(RUN.getTime() + 60_000),
+      counts: quiet,
+      deliver: provider(sent),
+      cap: CAP,
+    });
+    expect(second).toBe("skipped");
+    release();
+    expect(await first).toBe("sent");
+    expect(sent).toHaveLength(1);
+    const [row] = await records([shop.id]);
+    expect(row?.sentAt?.toISOString()).toBe(RUN.toISOString());
+  });
+
+  it("[P3-D close M1] a send that fails releases its claim, so the retry sends (once)", async () => {
+    const { shop, owner: o } = await shopWithOwner();
+    await runWeeklyOwnerEmail(SYSTEM, RUN, { shopIds: [shop.id] });
+    const failing = () => Promise.reject(new Error("provider down"));
+    await expect(
+      sendWeeklyOwnerEmail(SYSTEM, keyOf(shop.id, o.id), {
+        now: RUN,
+        counts: quiet,
+        deliver: failing,
+        cap: CAP,
+      }),
+    ).rejects.toThrow();
+    const sent: Sent = [];
+    const retry = new Date(RUN.getTime() + 60_000);
+    expect(
+      await sendWeeklyOwnerEmail(SYSTEM, keyOf(shop.id, o.id), {
+        now: retry,
+        counts: quiet,
+        deliver: provider(sent),
+        cap: CAP,
+      }),
+    ).toBe("sent");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("[P3-D close M1] a claim left by a crashed run is taken again after 15 minutes, not before", async () => {
+    const { shop, owner: o } = await shopWithOwner();
+    await runWeeklyOwnerEmail(SYSTEM, RUN, { shopIds: [shop.id] });
+    // A run that claimed and died (no send, no release).
+    await db()
+      .update(weeklyOwnerEmails)
+      .set({ claimedAt: RUN })
+      .where(eq(weeklyOwnerEmails.shopId, shop.id));
+    const sent: Sent = [];
+    const at = (min: number) => ({
+      now: new Date(RUN.getTime() + min * 60_000),
+      counts: quiet,
+      deliver: provider(sent),
+      cap: CAP,
+    });
+    expect(await sendWeeklyOwnerEmail(SYSTEM, keyOf(shop.id, o.id), at(14))).toBe("skipped");
+    expect(sent).toHaveLength(0);
+    expect(await sendWeeklyOwnerEmail(SYSTEM, keyOf(shop.id, o.id), at(15))).toBe("sent");
+    expect(sent).toHaveLength(1);
+  });
+
   it("[P3-12] the opt-out is honoured at send time too: toggle off after the fan-out → nothing sent", async () => {
     const { shop, owner: o } = await shopWithOwner();
     await runWeeklyOwnerEmail(SYSTEM, RUN, { shopIds: [shop.id] });

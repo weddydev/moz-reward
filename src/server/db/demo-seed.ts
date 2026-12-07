@@ -6,7 +6,7 @@ import { type MemberId, type ShopCode, type ShopId, parseShopId } from "@/lib/br
 import { normaliseMemberId, normaliseShopCode } from "@/lib/codes";
 import type { LngLat } from "@/lib/geo";
 import { TEMPLATES } from "@/lib/loyalty/programme";
-import { recapRunMonth } from "@/lib/recap";
+import { buildRecap, recapRunMonth } from "@/lib/recap";
 import { REFERRAL_FLAG_RULES } from "@/lib/referrals";
 import type { QuickPick } from "@/lib/requests";
 import { hashPassword } from "@/server/auth/password";
@@ -444,6 +444,9 @@ export async function runDemoSeed(
   );
 
   return database.transaction(async (tx) => {
+    // P3-D close M2: the visits behind the recap, set only when this run writes them (a new Brew & Bloom membership).
+    const now = new Date();
+    let recapEarnsWritten: Array<{ points: number; at: Date }> | null = null;
     const result: DemoSeedResult = {
       users: 0,
       shops: 0,
@@ -557,6 +560,10 @@ export async function runDemoSeed(
         // P1-17: an opening balance on the ledger for those counters, so the nightly reconciliation finds the
         // seeded memberships consistent (an `adjustment` with reason "opening": progress + ingots completed before
         // the ledger began; DECISIONS 27 Nov). Only for a new membership (a re-seed keeps the old row and its own).
+        // P3-D close M2: at Brew & Bloom part of that progress is last UK month's visits (the recap's source), so
+        // the opening there is the rest and the ledger still sums to the counters.
+        const recapEarns = demoRecapEarns(now);
+        const recapGold = recapEarns.reduce((sum, e) => sum + e.points, 0);
         const opening = rows.filter((m) => m.progressGold > 0);
         if (opening.length > 0) {
           await tx.insert(ledgerEntries).values(
@@ -564,11 +571,25 @@ export async function runDemoSeed(
               membershipId: m.id,
               shopId: m.shopId,
               type: "adjustment" as const,
-              points: m.progressGold,
+              points: m.shopId === BREW ? m.progressGold - recapGold : m.progressGold,
               idempotencyKey: `opening:${m.id}`,
               ref: { reason: "opening", ingots: m.ingotsCompleted },
             })),
           );
+        }
+        const brew = rows.find((m) => m.shopId === BREW);
+        if (brew) {
+          await tx.insert(ledgerEntries).values(
+            recapEarns.map((e, i) => ({
+              membershipId: brew.id,
+              shopId: BREW,
+              type: "earn" as const,
+              points: e.points,
+              idempotencyKey: `demo-visit:${brew.id}:${i + 1}`,
+              createdAt: e.at,
+            })),
+          );
+          recapEarnsWritten = recapEarns;
         }
       }
     }
@@ -611,7 +632,7 @@ export async function runDemoSeed(
       .returning({ id: loyaltyPrograms.id });
     result.programmes = programmes.length;
     result.referrals = await seedReferrals(tx, config.emailBase);
-    result.recaps = await seedRecap(tx);
+    result.recaps = recapEarnsWritten ? await seedRecap(tx, now, recapEarnsWritten) : 0;
     return result;
   });
 }
@@ -710,31 +731,53 @@ async function seedReferrals(tx: SeedTx, emailBase: string): Promise<number> {
   return inserted;
 }
 
-/** P3-12: the demo customer's recap numbers (a demo snapshot, like the opening balances; PRODUCT §10). */
-const DEMO_RECAP = { visits: 6, gold: 180, ingots: 1 } as const;
+/** P3-D close M2: the demo customer's visits at Brew & Bloom last UK month (gold per visit), the recap's source. */
+const DEMO_RECAP_VISITS = [30, 30, 30, 30, 30, 30] as const;
+
+/**
+ * The demo customer's visits last UK month, one every four days from the 2nd at 10:00 UTC (inside the month in every
+ * month and zone offset), so the recap job's month (`recapRunMonth`) holds all of them.
+ */
+function demoRecapEarns(now: Date): Array<{ points: number; at: Date }> {
+  const { from } = recapRunMonth(now);
+  return DEMO_RECAP_VISITS.map((points, i) => ({
+    points,
+    at: new Date(from.getTime() + (1 + 4 * i) * 24 * 60 * 60 * 1000 + 10 * 60 * 60 * 1000),
+  }));
+}
 
 /**
  * P3-12: the demo customer's monthly recap for last UK calendar month (the month the 1st-of-the-month job would have
- * recapped when the seed runs), favourite shop Brew & Bloom, so Me shows the recap card and its Share. A recap is a
- * snapshot the job writes once and nobody changes, so this is a fixed demo row (not derived from the ledger: the seed
- * writes no visits); a re-run in the same month adds nothing (`monthly_recaps_user_month_uq`), a later month adds that
- * month's, and `--reset` removes it with the profile (cascade). The weekly owner email needs no seed row: every demo
- * shop is active with `weekly_email` on (the column's default; an owner's later change is kept), so Brew & Bloom's
- * owner gets the Monday mail. Returns the recaps inserted.
+ * recapped when the seed runs), favourite shop Brew & Bloom, so Me shows the recap card and its Share. P3-D close M2:
+ * built with the job's own rule (`buildRecap`) from the visits the seed writes on the ledger (`demoRecapEarns`), so the
+ * recap reconciles with the customer's history (no ingot was unlocked last month: the seed writes no rewards). A
+ * recap is a snapshot the job writes once and nobody changes. It is written only in the run that writes those visits
+ * (a new Brew & Bloom membership), so a re-run adds nothing and never a recap the ledger doesn't back; `--reset`
+ * removes it with the profile (cascade) and the next seed writes both again. The weekly owner email needs no seed row: every demo shop is active with `weekly_email` on (the column's
+ * default; an owner's later change is kept), so Brew & Bloom's owner gets the Monday mail. Returns the recaps inserted.
  */
-async function seedRecap(tx: SeedTx): Promise<number> {
+async function seedRecap(
+  tx: SeedTx,
+  now: Date,
+  earns: ReadonlyArray<{ points: number; at: Date }>,
+): Promise<number> {
   const customer = ACCOUNTS.find((a) => a.key === "customer");
   if (!customer) throw new Error("demo seed: no customer account");
   const brew = DEMO_SHOPS[0];
+  const month = recapRunMonth(now).month;
+  const recap = buildRecap(month, [
+    {
+      shopId: brew.id,
+      shopName: brew.name,
+      visits: earns.length,
+      gold: earns.reduce((sum, e) => sum + e.points, 0),
+      ingots: 0,
+    },
+  ]);
+  if (!recap) throw new Error("demo seed: no recap built");
   const rows = await tx
     .insert(monthlyRecaps)
-    .values({
-      userId: customer.id,
-      month: recapRunMonth(new Date()).month,
-      ...DEMO_RECAP,
-      favouriteShopId: brew.id,
-      favouriteShopName: brew.name,
-    })
+    .values({ ...recap, userId: customer.id })
     .onConflictDoNothing({ target: [monthlyRecaps.userId, monthlyRecaps.month] })
     .returning({ id: monthlyRecaps.id });
   return rows.length;
