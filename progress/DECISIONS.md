@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-07 — CI WebKit: 5 shards (human-approved)
+Decision: the CI WebKit job's matrix goes from 4 to 5 shards (`WEBKIT_SHARD` 1/5–5/5); `timeout-minutes: 45` stays.
+Why: every-page pushes left the heaviest shard at ~42 of 45 min, so `e2e:confirm-flakes` was cancelled by the time limit (CI 47710125950, KI-54). The human (talha.syed, 7 Dec) chose a 5th shard over a longer limit: shorter runs, and the repo is public, so minutes are free.
+Consequence / revisit when: one more runner per push. Revisit with C-43 before the repo goes private.
+
 ## 2026-12-07 — Parallel queues: P3-D close, P3-14 and the P3 close move from lane B to lane A (human-approved)
 Decision: the P3-D close, P3-14 (phase hardening) and the P3 close leave lane B's queue and go to the end of lane A's, in that order; lane B keeps P2-16 and the P2 close. The P3-D close runs first (its tasks are all ticked); P3-14's local parts may start before P2-16's code is on main, but its staging parts (k6 smoke, 10,000-member fan-out, rollback rehearsal) wait for P2-16's tooling (`gate:phase --part staging`, load seed) on main and take turns with lane B through `pnpm parallel staging freeze`.
 Why: the human (talha.syed, 7 Dec) asked that lane A take every pending P3 item once its own queue finished, so that lane B works only on the P2 close. None of the three was claimed or started.
