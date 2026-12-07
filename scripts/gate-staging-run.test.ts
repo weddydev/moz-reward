@@ -268,7 +268,7 @@ describe("[P2-16] load-test IP exemption in the operator wrapper (step N, design
     expect(back.stderr).not.toMatch(/SECRET ON ARGV/);
     expect(back.leftovers).toBe(0);
 
-    // Every lookup waits for its pace slot (KI-339): under Cloudflare's own rule, inside our 60 s window.
+    // Every lookup waits for its pace slot (KI-339): under Cloudflare's planned H-46 rule, inside our 60 s window.
     expect(back.stderr.match(/^pace 0\.4$/gm)?.length).toBe(3);
 
     const never = ip('LOAD_IP_ON=1; load_ip_cleanup; echo "rc=$?"', {

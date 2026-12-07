@@ -104,6 +104,13 @@ test.describe("[P2-07] Analytics", () => {
     for (const width of [390, 320, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await noHorizontalScroll(page);
+      if (width === 1440) {
+        // Offer claims, the fifth chart, is alone in its row: it spans the row like Top customers below it, never
+        // a half-width card beside an empty column (P2 close design review D3).
+        const claims = await page.getByTestId("claims-card").boundingBox();
+        const topBox = await page.getByTestId("top-customers").boundingBox();
+        expect(claims && topBox && Math.abs(claims.width - topBox.width)).toBeLessThanOrEqual(1);
+      }
       await shoot(`analytics-30-${String(width)}`);
     }
 

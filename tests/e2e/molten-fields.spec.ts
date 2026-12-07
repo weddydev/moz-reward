@@ -269,13 +269,15 @@ test("[PD-06] text field: the label floats on focus and with an autofilled value
   const ox = await fieldBox(input).evaluate((f) => f.style.getPropertyValue("--ox"));
   expect(Number.parseFloat(ox)).toBeGreaterThan(15);
   expect(Number.parseFloat(ox)).toBeLessThan(25);
-  await expect.poll(scale, { timeout: 5_000 }).toBeCloseTo(0.76, 2);
+  // The label's end state, polled for 15 s: a frame-starved Linux WebKit can draw no frame for up to ~6 s, and its
+  // computed style holds the last frame drawn (CI 45776909717 read 0.86, mid-transition, at 5 s; KI-10).
+  await expect.poll(scale, { timeout: 15_000 }).toBeCloseTo(0.76, 2);
   // A value set without typing (what autofill does) keeps the label up after blur.
   await input.evaluate((el: HTMLInputElement) => {
     el.value = "aisha@example.co.uk";
     el.blur();
   });
-  await expect.poll(scale, { timeout: 5_000 }).toBeCloseTo(0.76, 2);
+  await expect.poll(scale, { timeout: 15_000 }).toBeCloseTo(0.76, 2);
 });
 
 const rating = (page: Page): Locator => page.getByRole("radiogroup", { name: "Rate your visit" });

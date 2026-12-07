@@ -962,12 +962,14 @@ load_test_drop_stale() {
   fi
 }
 
-# web_load_test_count <env> <sha> <service>: 1 if the running container has LOAD_TEST_IP set, else 0 (name only).
+# web_load_test_count <env> <sha> <service>: 1 if the running container has LOAD_TEST_IP set, else 0 (name only);
+# ? when there is no container or its inspect fails (it went in between: never a 0 nobody checked).
 web_load_test_count() {
-  local id
+  local id vars
   id=$(container_of "$1" "$2" "$3")
   [[ -n $id ]] || { echo "?"; return; }
-  docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id" | grep -c '^LOAD_TEST_IP=' || true
+  vars=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id") || { echo "?"; return; }
+  grep -c '^LOAD_TEST_IP=' <<<"$vars" || true
 }
 
 # recreate_web <env> <sha> <want 0|1>: web-1 then web-2 recreated (one at a time, so one keeps serving), each
