@@ -159,17 +159,25 @@ test.describe("[P0-09] overlays", () => {
 
   test("[P0-09] toast open: axe clean", async ({ page }) => {
     const region = page.getByRole("region", { name: "Notifications" });
+    // An error is announced through the assertive alert region (the sr-only copy), which is cleared again after
+    // a second. Record what it says from before the click instead of polling the transient copy: a frame-starved
+    // Linux WebKit can poll past that second (CI 47758420186, KNOWN_ISSUES KI-335).
+    await page.evaluate(() => {
+      const w = window as unknown as { __alerts: string[] };
+      w.__alerts = [];
+      new MutationObserver(() => {
+        const text = document.querySelector(".sr-only[role='alert']")?.textContent ?? "";
+        if (text !== "" && w.__alerts.at(-1) !== text) w.__alerts.push(text);
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
     await page.getByRole("button", { name: "Error toast" }).click();
     await expect(region.getByRole("listitem")).toHaveCount(1);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __alerts: string[] }).__alerts))
+      .toContain("Something went wrong — please try again.");
     // Hold it open: focus inside a toast pauses its 4 s auto-dismiss, which otherwise can fire during a slow
     // Linux WebKit scan (this one or the end-of-test guard's) and measure the message mid-fade (CI 43206412851).
     await region.getByRole("button", { name: "Dismiss" }).focus();
-    // An error is announced through the assertive alert region (the sr-only copy; cleared again after a second).
-    await expect(
-      page
-        .locator(".sr-only[role='alert']")
-        .filter({ hasText: "Something went wrong — please try again." }),
-    ).toHaveCount(1);
     // Scan once the toast has finished entering: mid-fade its text is measured at partial opacity.
     await page.waitForFunction(() =>
       document.getAnimations().every(
