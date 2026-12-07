@@ -7,6 +7,7 @@ const appEnv = vi.hoisted(() => ({ value: "staging" }));
 vi.mock("@/server/env", () => ({
   env: () => ({
     APP_ENV: appEnv.value,
+    APP_URL: appEnv.value === "test" ? "http://localhost:3000" : "https://moz.example",
     EMAIL_FROM: "Moz Rewards <hello@moz.example>",
     SMTP_HOST: "localhost",
     SMTP_PORT: 1025,
@@ -29,7 +30,7 @@ const URL_HTTPS =
   "<https://moz.example/api/email/weekly-unsubscribe?token=v1.0190a8f0-0000-7000-8000-00000000000a.0190a8f0-0000-7000-8000-00000000000b.1796634000.AbC_-0123456789abcdefghijklmnopqrstuvwxyzAB>";
 const ONE_CLICK = { "List-Unsubscribe": URL_HTTPS, "List-Unsubscribe-Post": ONE_CLICK_POST };
 
-const strict = { allowHttp: false };
+const strict = { allowHttp: false, appUrl: "https://moz.example" };
 
 describe("[P3-12] email header allowlist (plan weekly-unsubscribe §3, RFC 8058)", () => {
   it("[P3-12] passes the two one-click headers through with their canonical names, whatever the case", () => {
@@ -84,9 +85,29 @@ describe("[P3-12] email header allowlist (plan weekly-unsubscribe §3, RFC 8058)
     );
   });
 
+  it("[P3-12] the URL must be on this environment's APP_URL (a look-alike host is refused)", () => {
+    for (const appUrl of [
+      "https://staging.moz.example",
+      "https://moz.example.evil.example",
+      "https://moz.exampl",
+    ]) {
+      expect(() => checkEmailHeaders(ONE_CLICK, { allowHttp: false, appUrl })).toThrow(
+        EmailHeaderError,
+      );
+    }
+    expect(
+      checkEmailHeaders(ONE_CLICK, { allowHttp: false, appUrl: "https://moz.example/" }),
+    ).toEqual(ONE_CLICK);
+  });
+
   it("[P3-12] plain http (and a port) only where allowed (local/test APP_URL)", () => {
     const local = "<http://localhost:3000/api/email/weekly-unsubscribe?token=abc.def>";
-    expect(checkEmailHeaders({ "List-Unsubscribe": local }, { allowHttp: true })).toEqual({
+    expect(
+      checkEmailHeaders(
+        { "List-Unsubscribe": local },
+        { allowHttp: true, appUrl: "http://localhost:3000" },
+      ),
+    ).toEqual({
       "List-Unsubscribe": local,
     });
     expect(() => checkEmailHeaders({ "List-Unsubscribe": local }, strict)).toThrow(

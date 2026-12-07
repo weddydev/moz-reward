@@ -20,4 +20,6 @@ export const WEEKLY_UNSUBSCRIBE_COPY = {
   invalid: "This link no longer works. Sign in and use Settings.",
   limited: "Too many attempts. Try again in a few minutes.",
   unavailable: "We can't do that right now. Try again in a few minutes.",
+  noScript:
+    "This button needs JavaScript. You can also sign in and turn the weekly email off in Settings.",
 } as const;

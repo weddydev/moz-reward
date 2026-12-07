@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/features/auth/AuthCard";
+import { useHydrated } from "@/lib/use-hydrated";
 import { WEEKLY_UNSUBSCRIBE_COPY as COPY } from "@/lib/weekly-unsubscribe";
 import { weeklyUnsubscribeAction } from "./actions";
 
@@ -18,9 +19,12 @@ const MESSAGE: Partial<Record<State, string>> = {
 /**
  * The button on `/email/weekly-unsubscribe` (plan weekly-unsubscribe §6). Opening the link changes nothing (mail
  * scanners fetch links); the weekly email stops only when the person presses the button. A second press is ignored
- * while one is on its way.
+ * while one is on its way. The button is disabled until React owns the page: before that a press would be a native
+ * form GET that drops `?token=` (security review LOW 1), and without JavaScript it can't work at all under
+ * `no-referrer` (KI-310), so a `<noscript>` line points to Settings.
  */
 export function WeeklyUnsubscribeForm({ token }: { token: string }): React.JSX.Element {
+  const hydrated = useHydrated();
   const [state, setState] = useState<State>("idle");
   const sent = useRef(false);
   const message = MESSAGE[state];
@@ -41,6 +45,7 @@ export function WeeklyUnsubscribeForm({ token }: { token: string }): React.JSX.E
     <form
       className="grid gap-4"
       data-testid="unsubscribe-form"
+      data-ready={hydrated ? "" : undefined}
       onSubmit={(e) => {
         e.preventDefault();
         if (sent.current) return;
@@ -68,9 +73,16 @@ export function WeeklyUnsubscribeForm({ token }: { token: string }): React.JSX.E
           });
       }}
     >
-      <button type="submit" className={primaryButtonClass} disabled={state === "pending"}>
+      <button
+        type="submit"
+        className={primaryButtonClass}
+        disabled={!hydrated || state === "pending"}
+      >
         {state === "pending" ? COPY.pending : COPY.submit}
       </button>
+      <noscript>
+        <p className="text-body text-ink-2">{COPY.noScript}</p>
+      </noscript>
       {message ? (
         <p className="text-body text-ink-2" role="alert" data-testid="unsubscribe-error">
           {message}

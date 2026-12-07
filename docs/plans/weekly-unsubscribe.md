@@ -1,6 +1,6 @@
 # One-click unsubscribe for the weekly owner email (lane A, human 7 Dec 2026)
 
-Human (talha.syed, 7 Dec, autopilot report answer): add a signed one-click unsubscribe to P3-12's weekly owner email, next to the Settings toggle. Lands **before the P3-D close** (that close reviews it with P3-D's other unreviewed commits). Security design check: **APPROVE WITH CHANGES** (7 Dec); every MUST and SHOULD below is folded in. Security-relevant (crypto + an unauthenticated write): the task-level `security-reviewer` review of the final diff runs too.
+Human (talha.syed, 7 Dec, autopilot report answer): add a signed one-click unsubscribe to P3-12's weekly owner email, next to the Settings toggle. Lands **before the P3-D close** (that close reviews it with P3-D's other unreviewed commits). Security design check: **APPROVE WITH CHANGES** (7 Dec); every MUST and SHOULD below is folded in. Final diff review: **APPROVE** (7 Dec; LOW 1 and 5 fixed, 2–4 in FOLLOWUPS). Security-relevant (crypto + an unauthenticated write): the task-level `security-reviewer` review of the final diff runs too.
 
 Branch `wip/weekly-unsubscribe` from main. Locks before editing: `src/proxy.ts`, `eslint.config.mjs`.
 
@@ -23,4 +23,4 @@ Branch `wip/weekly-unsubscribe` from main. Locks before editing: `src/proxy.ts`,
 3. Authz matrix rows above green; `check-authz-coverage` green.
 4. E2E (production build): weekly email in Mailpit carries both headers and the footer link → page shows the shop name → button → "Done" → Settings shows the toggle off; an expired token shows the generic message. Screens at 320, 390, 1440 inspected.
 5. `pnpm gate:task` PASS; security-reviewer on the final diff, BLOCK/HIGH fixed.
-6. Staging (NOT VERIFIED until done, may ride to the P3-D close or P3-14): DKIM covers both headers on the real provider; one live Gmail one-click POST isn't challenged by Cloudflare.
+6. Staging (NOT VERIFIED until done, may ride to the P3-D close or P3-14): DKIM covers both headers on the real provider; one live Gmail one-click POST isn't challenged by Cloudflare. **Note (security review LOW 3, 7 Dec):** staging basic auth answers 401 to Gmail's POST and the footer link, so this check runs at the production launch unless a narrow staging exception is approved (FOLLOWUPS [P3-14]).

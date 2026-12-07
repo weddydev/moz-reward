@@ -35,11 +35,12 @@ export const ONE_CLICK_POST = "List-Unsubscribe=One-Click";
 
 /**
  * The headers as sent (canonical names), or throws EmailHeaderError. `allowHttp` only where APP_URL is plain http
- * (local and test); staging and production APP_URLs are https.
+ * (local and test); staging and production APP_URLs are https. `appUrl`: this environment's APP_URL, which the
+ * List-Unsubscribe URL must start with.
  */
 export function checkEmailHeaders(
   headers: EmailHeaders | undefined,
-  opts: { allowHttp: boolean },
+  opts: { allowHttp: boolean; appUrl: string },
 ): Record<string, string> | undefined {
   if (!headers) return undefined;
   const out: Record<string, string> = {};
@@ -51,6 +52,10 @@ export function checkEmailHeaders(
     if (/[\r\n\0]/.test(value)) throw new EmailHeaderError("line break in a value");
     if (name === "list-unsubscribe" && !unsubscribeValue(opts.allowHttp).test(value)) {
       throw new EmailHeaderError("List-Unsubscribe is not one URL of the allowed shape");
+    }
+    // Defence in depth (security review LOW 5): render.tsx ties the URL to APP_URL; the provider layer checks it too.
+    if (name === "list-unsubscribe" && !value.startsWith(`<${opts.appUrl.replace(/\/+$/, "")}/`)) {
+      throw new EmailHeaderError("List-Unsubscribe is not on APP_URL");
     }
     if (name === "list-unsubscribe-post" && value !== ONE_CLICK_POST) {
       throw new EmailHeaderError("List-Unsubscribe-Post must be List-Unsubscribe=One-Click");

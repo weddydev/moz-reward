@@ -46,10 +46,13 @@ export class EmailProviderError extends Error {
   }
 }
 
-/** The message's extra headers as sent, or throws EmailHeaderError (plain http only where APP_URL is local/test). */
+/** The message's extra headers as sent, or throws EmailHeaderError (on APP_URL; plain http only in local/test). */
 function sendableHeaders(message: EmailMessage): Record<string, string> | undefined {
-  const appEnv = env().APP_ENV;
-  return checkEmailHeaders(message.headers, { allowHttp: appEnv === "local" || appEnv === "test" });
+  const e = env();
+  return checkEmailHeaders(message.headers, {
+    allowHttp: e.APP_ENV === "local" || e.APP_ENV === "test",
+    appUrl: e.APP_URL,
+  });
 }
 
 let smtpTransport: Transporter | undefined;
