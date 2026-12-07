@@ -26,6 +26,7 @@ commit (not fixed, unless the line is already being changed).
 | F2 | Confirmed flake `motion.spec.ts:432` [P0-10] second slide keeps the page from widening (webkit): a one-off read of the clip right after `settled()`, which can pass in the frame before the second slide starts | DONE (clip end state polled, 15 s; a clip left on for good still fails) — CI WebKit to confirm |
 | F3 | Confirmed flake `admin-shops.spec.ts:123` [P2-12] view as shop read-only (iphone14): `pageerror: …/dashboard/kit due to access control checks` = KitBoard's `prepareKitAction` poll cut off by the next `goto` (KI-64 family) | DONE (guard's WebKit allowlist + KI-64 note) — CI WebKit to confirm |
 | F4 | Confirmed flake `motion-primitives.spec.ts:280` [P0-10] AC5 reduced motion ≤ 150 ms (iphone14): `clickAndRead` read the stagger demo's old items when React committed late (0 animations) | DONE (new elements only + MutationObserver; KI-222) — CI WebKit to confirm |
+| F5 | Found in the close gate: share-cards E2E 500 after any upload spec in the same server (`next/og` uses sharp; the test upload endpoints load `process.ts`, whose libvips block list is process-wide) | DONE (`src/server/testing/image-pipeline.ts` + unit test; requests + share-cards on one worker 17/17; KI-224) |
 
 ## Code review — MEDIUM
 

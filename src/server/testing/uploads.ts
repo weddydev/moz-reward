@@ -18,11 +18,12 @@ import { incomingStorage } from "@/server/integrations/storage";
 import { type Published, publishIn, writeVariants } from "@/server/jobs/images-pipeline";
 import { lockUploadForJob } from "@/server/repos/uploads";
 import { invalidateShopLanding } from "@/server/services/shop-landing";
+import { testImagePipeline } from "./image-pipeline";
 
 export type ProcessedUpload = { uploadId: string; status: "ready" | "rejected"; reason?: string };
 
 export async function processSubmittedUploads(shopId: string): Promise<ProcessedUpload[]> {
-  const { processImage } = await import("@/server/images/process");
+  const { processImage } = await testImagePipeline();
   const { ImageRejected } = await import("@/server/images/rejected");
   const submitted = await db()
     .select({ id: uploads.id })
