@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-07 — Parallel queues: P3-D close, P3-14 and the P3 close move from lane B to lane A (human-approved)
+Decision: the P3-D close, P3-14 (phase hardening) and the P3 close leave lane B's queue and go to the end of lane A's, in that order; lane B keeps P2-16 and the P2 close. The P3-D close runs first (its tasks are all ticked); P3-14's local parts may start before P2-16's code is on main, but its staging parts (k6 smoke, 10,000-member fan-out, rollback rehearsal) wait for P2-16's tooling (`gate:phase --part staging`, load seed) on main and take turns with lane B through `pnpm parallel staging freeze`.
+Why: the human (talha.syed, 7 Dec) asked that lane A take every pending P3 item once its own queue finished, so that lane B works only on the P2 close. None of the three was claimed or started.
+Consequence / revisit when: IDs come from lane A's ranges; P3-14 builds on P2-16's load and staging tooling and doesn't fork it (no edits to `tests/load/`, `scripts/load-*` or the staging wrapper until P2-16's code lands). The P3 close may come before the P2 close; each phase is signed off by the human.
+
 ## 2026-12-06 — H-82 limiter deadline (a) and H-83 staging load-test exemption approved (human)
 Decision: H-82 → option (a): the rate limiter's 750 ms deadline runs on its own timer and a Redis reply that has already arrived wins; the 750 ms deadline and fail-closed behaviour stay (C-302 / KI-324, P2-16 step F2). H-83 → approved as proposed: a staging-only `LOAD_TEST_IP` exempt from per-IP limits, with an expiry, refused at boot in production, per-user limits still applied, removed after the run (P2-16 step N).
 Why: the human (talha.syed, 6 Dec, in lane A's session) chose the recommended options; (a) is also the security reviewer's view.

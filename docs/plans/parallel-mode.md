@@ -27,12 +27,15 @@ Split by area of code, so the lanes rarely touch the same files. Lane A (talha.s
 | 10 | P3-10 Suggestions inbox | P3-A close |
 | 11 | P3-07 Notifications | — (P3-11 moved to lane A, 6 Dec) |
 | 12 | P3-08 Announcements | — (P3-12 moved to lane A, 6 Dec) |
-| 13 | P3-C close | P3-14 phase gate |
-| 14 | P3-09 Happy hour gold | P3-D close, P3 `/phase-complete` |
+| 13 | P3-C close | — (P3-14 moved to lane A, 7 Dec) |
+| 14 | P3-09 Happy hour gold | — (P3-D close, P3 close moved to lane A, 7 Dec) |
 | 15 | P3-11 Refer a friend (from lane B, human 6 Dec) | |
 | 16 | P3-12 Share cards, recap (from lane B, human 6 Dec) | |
+| 17 | P3-D close, P3-14 phase gate, P3 `/phase-complete` (from lane B, human 7 Dec) | |
 
 **Queue change (human, 6 Dec 2026; DECISIONS "Parallel queues: P3-11 and P3-12 move from lane B to lane A"):** P3-11 and P3-12 run in lane A after P3-09, to balance the lanes; lane B keeps P2-16, the P2 close, P3-14, the P3-D close and the P3 close. `progress/PARALLEL.md` is the live copy of the queues.
+
+**Queue change (human, 7 Dec 2026; DECISIONS "Parallel queues: P3-D close, P3-14 and the P3 close move from lane B to lane A"):** lane A takes the P3-D close, P3-14 and the P3 close after P3-12; lane B keeps P2-16 and the P2 close. P3-14's staging parts wait for P2-16's tooling on main.
 
 **Requirements** (`scripts/lib/parallel.ts` `requirements`), all read from main:
 - a task: every task ID on its phase file's `**Depends on:**` line ticked in PHASES.md; "Pn complete" = the `Pn closed with /phase-complete` line ticked; "all Pn tasks" = every other Pn task ticked; a P3 task also needs the P3 brief review (phase-start rule, CLAUDE.md §1). HUMAN_TASKS references are not code dependencies (each brief says what to mock until they exist);
