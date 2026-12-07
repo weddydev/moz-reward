@@ -4,7 +4,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 
 Mode: parallel
 Landing: free
-Main: green
+Main: RED by Badshah — lane B K3+K4 landing: CI 47894212633 WebKit shard 4/5 lost to the playwright install timeout (KNOWN_ISSUES line 333), re-running
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe
 
