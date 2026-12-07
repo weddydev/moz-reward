@@ -51,17 +51,15 @@ P3-11 (Refer a friend) and P3-12 (Share cards, monthly recap, weekly owner email
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-06 · started 21:48 IST (16:18 UTC) · ended ~01:50 IST (usage limit; no restart ran; shown to Badshah 7 Dec, interactive /resume took over)
+Run: 2026-12-07 · started 09:03 IST (03:33 UTC) · running (soft stop 8 Dec 07:15 IST; restart timer 13:41 IST)
 ### Summary
-P2-16: step L (RUNBOOK §25–30) and K batch part 1 committed on `wip/P2-16` (`40f000d8`). The first phase-gate run was stopped (my worktree `node_modules` symlink broke `next build`, KI-145); the gate re-runs on `40f000d8` since 17:05 UTC.
+Continuing P2-16. Code lands on main without the tick once CI is green and main is green again (lane A marked it red); staging steps M–S need your run (H-88).
 ### Done
-- P2-16 L — RUNBOOK for P2 — `04d63e9a` (wip/P2-16)
-- P2-16 K part 1 — /join mail ceiling, IPv6 /48 limiter bucket + redis memory alert, tag batch regenerate + status read — `40f000d8` (wip/P2-16), CI 47676721065
 ### Parked (needs you)
 ### Decisions to review
-- `/join` confirmation mails capped at 50 per UK day; over it the mail is skipped (application kept) — instead of no cap — undo: raise `APPLICATION_MAIL_DAILY_CEILING` (DECISIONS 6 Dec "P2-16 K: `/join` confirmation mail ceiling")
-- Tag batch "Regenerate" makes the clicking admin the batch's producer (`created_by`); the original maker stays in the audit log — instead of a separate column — (DECISIONS 6 Dec, P2-16 K tag batch)
-- IPv6 /48 bucket applies to every per-IP limit (10× the /64 limit) — carrier/office users behind one /48 share it (DECISIONS 6 Dec, P2-16 K limiter)
+- P2-16's code lands on main before its staging steps (no tick until T) — instead of running M–S on old main — undo: revert the merge (DECISIONS 7 Dec "P2-16 M–S")
+- `LOAD_SEED_ALLOWED` passed per CLI process (`docker exec -e`), never in staging's env files — instead of the F1 env-file route — security review APPROVE (DECISIONS 7 Dec "P2-16 M–S")
+- Erasure race also closed for redeem codes, offer claims and new claim codes (account lock first) — instead of leaving the LOW open (DECISIONS 7 Dec "P2-16 T")
 ### Questions
 ### Awaiting sign-off
 - none
