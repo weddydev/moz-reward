@@ -166,7 +166,8 @@ function publishTimes(offer: OfferRecord, now: Date): { startsAt: Date; endsAt: 
 
 /**
  * Publishes per shop in any 24 hours (FOLLOWUPS, P3-B close review; DECISIONS 7 Dec): far above a real shop's day,
- * low enough that a hijacked account can't flood the feed. Counted after the publish rules pass; Redis down lets
+ * low enough that a hijacked account can't flood the feed. Counted after the publish rules and the banner check pass
+ * (a Drop already taken today still counts: the index refuses it after); Redis down lets
  * publishing go on (not auth or money: SECURITY §14 states it).
  */
 export const OFFER_PUBLISHES_PER_DAY = 20;
@@ -178,6 +179,7 @@ async function publishLocked(
   now: Date,
 ): Promise<OfferRecord> {
   const times = publishTimes(offer, now);
+  await attachBanner(scope, offer.bannerUploadId, tx);
   await limitOrThrow({
     key: `offer-publish:shop:${scope.shopId}`,
     max: OFFER_PUBLISHES_PER_DAY,
@@ -185,7 +187,6 @@ async function publishLocked(
     now: now.getTime(),
     onError: "open",
   });
-  await attachBanner(scope, offer.bannerUploadId, tx);
   return mapDropConflict(() => updateOfferRow(scope, offer.id, { status: "live", ...times }, tx));
 }
 

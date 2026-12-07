@@ -202,6 +202,24 @@ describe("[P3-05] proxy: the public offers pages have a per-IP limit (SECURITY Â
     }
   });
 
+  it("[P3-13] a percent-escaped path the router decodes (/%6Fffers, /%73/<code>) is limited too", async () => {
+    for (const path of [
+      "/%6Fffers",
+      "/%6fffers/0b0c1d9e-0000-4000-8000-000000000000",
+      "/%73/ABC234",
+      "/s/ABC%32%33%34",
+    ]) {
+      vi.doMock("@/server/security/landing-limit", () => ({
+        checkLandingLimit: over,
+        checkOffersLimit: over,
+      }));
+      const { res } = await run(path);
+      vi.doUnmock("@/server/security/landing-limit");
+      expect(res.status, path).toBe(429);
+      expect(res.headers.get("x-middleware-next"), path).toBeNull();
+    }
+  });
+
   it("other paths never consult it; a prefetch header doesn't skip it", async () => {
     const check = vi.fn();
     vi.doMock("@/server/security/landing-limit", () => ({
