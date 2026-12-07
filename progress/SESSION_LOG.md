@@ -2065,3 +2065,8 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Unsubscribe design check APPROVE WITH CHANGES (5 MUST, 7 SHOULD) → plan `docs/plans/weekly-unsubscribe.md`; build next session.
 - H-87 taken over (human): `gate:phase --part local` on lane B's `9b9f09c0` running in `../moz-gate-P2-16` (background).
 - Checkpoint 10:50: H-87 gate stopped by the human (in test:unit); worktree `../moz-gate-P2-16` kept for a re-run. Next: land `wip/ci-webkit-5` when CI green, then the unsubscribe plan.
+
+## 2026-12-07 (11:30 IST) — lane A — 5th WebKit shard landed
+- Slot taken `dd53155e`; main had moved only by docs/progress since `6b32c85b` (no rebase); merged as `c77dd193` (CI 47749678722 green on `6b32c85b`).
+- `pnpm parallel done` releases slot + ci.yml/CLAUDE.md locks. Main CI on the merge: check before the next push.
+- Next: one-click unsubscribe (`docs/plans/weekly-unsubscribe.md`) on `wip/weekly-unsubscribe`, then the P3-D close.
