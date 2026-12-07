@@ -2249,3 +2249,6 @@ Consequence / revisit when: if danger badges start appearing in quantity on one 
 Decision: K2's reason for pacing the removal check (Cloudflare's `moz-shop-lookup` rule answering the lookups) was wrong: that rule is H-46, still open, and the zone has no rate-limiting rules (human's dashboard, 7 Dec 21:50). The pacing, the 401 stop and the tally stay (harmless now, needed once H-46 lands); KI-339, RUNBOOK §17 and the script comments now say the run-2 cause is unknown and give the read-only Caddy access-log command that settles it.
 Why: the human's dashboard check contradicted the stated cause.
 Consequence / revisit when: the next H-88 run's tally, or the access-log command, names the cause; update KI-339 then.
+
+## 2026-12-07 — `pnpm parallel` keeps a worktree's checked-out main in step, or leaves main alone (KI-304)
+Decision: `syncLocalMain` fast-forwards a clean worktree that has main checked out in place, and skips main entirely (one stderr line) when that worktree has staged or unstaged changes to tracked files; untracked files don't count as dirty (a conflicting one makes the ff fail, which is also reported). KI-304 entry updated rather than a new number (same symptom).

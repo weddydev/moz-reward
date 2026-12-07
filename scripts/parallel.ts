@@ -29,11 +29,13 @@ import {
   isDone,
   laneFor,
   type Lane,
+  mainWorktree,
   nextFor,
   type Next,
   parseItem,
   parseParallel,
   type ParallelState,
+  planMainSync,
   removeRows,
   setKey,
   stewardFindings,
@@ -303,13 +305,45 @@ function commitToMain(edit: Edit): void {
   throw new Error("main kept moving: four attempts rejected; run the command again");
 }
 
-/** Keep the local main in step with origin/main when that's a fast-forward (never touches other branches). */
+/**
+ * Keep the local main in step with origin/main when that's a fast-forward (never touches other branches). A
+ * worktree that has main checked out is fast-forwarded in place, or left alone (and main with it) when dirty:
+ * moving the ref under it would leave its index behind (KI-304).
+ */
 function syncLocalMain(): void {
   const onMain = git(["branch", "--show-current"]).out === "main";
   const ff = git(["merge-base", "--is-ancestor", "main", "origin/main"]).code === 0;
-  if (!ff) return;
-  if (onMain) git(["merge", "--ff-only", "--quiet", "origin/main"]);
-  else git(["update-ref", "refs/heads/main", "origin/main"]);
+  const worktree = onMain ? null : mainWorktree(git(["worktree", "list", "--porcelain"]).out);
+  const status =
+    worktree === null
+      ? null
+      : git(["-C", worktree, "status", "--porcelain", "--untracked-files=no"]);
+  const worktreeClean = status !== null && status.code === 0 && status.out === "";
+  const plan = planMainSync({ onMain, ff, worktree, worktreeClean });
+  switch (plan.kind) {
+    case "none":
+      return;
+    case "merge-here":
+      git(["merge", "--ff-only", "--quiet", "origin/main"]);
+      return;
+    case "update-ref":
+      git(["update-ref", "refs/heads/main", "origin/main"]);
+      return;
+    case "merge-in": {
+      const r = git(["-C", plan.path, "merge", "--ff-only", "--quiet", "origin/main"]);
+      if (r.code !== 0) {
+        process.stderr.write(
+          `[parallel] local main not moved: fast-forward in ${plan.path} failed (${r.err.split("\n")[0] ?? ""}); run \`git -C ${plan.path} merge --ff-only origin/main\` there (KI-304)\n`,
+        );
+      }
+      return;
+    }
+    case "skip-dirty":
+      process.stderr.write(
+        `[parallel] local main not moved: ${plan.path} has main checked out with uncommitted changes; check \`git -C ${plan.path} status\`, then \`git -C ${plan.path} merge --ff-only origin/main\` (KI-304)\n`,
+      );
+      return;
+  }
 }
 
 const fail = (why: string): never => {

@@ -10,7 +10,9 @@ import {
   inRanges,
   laneBlock,
   laneFor,
+  mainWorktree,
   nextFor,
+  planMainSync,
   parseItem,
   parseParallel,
   phaseTasks,
@@ -635,5 +637,64 @@ describe("[PX-01] the gate picks the task from a wip branch name", () => {
     });
     expect(resolveTaskIds([], "", phases, "wip/PX-01").ids).toEqual(["PX-01"]);
     expect(resolveTaskIds([], "", phases, "main").ids).toEqual(["P2-10"]);
+  });
+});
+
+describe("[PX-01] keeping the local main in step without breaking a worktree that has it checked out (KI-304)", () => {
+  const porcelain = [
+    "worktree /home/dev/moz-reward",
+    "HEAD c8c4d0ff98ed57b73ccd15cc28d972c50997bf82",
+    "branch refs/heads/wip/P2-16-F",
+    "",
+    "worktree /home/dev/moz-main-B",
+    "HEAD c8c4d0ff98ed57b73ccd15cc28d972c50997bf82",
+    "branch refs/heads/main",
+    "",
+  ].join("\n");
+
+  it("finds the worktree that has main checked out, and none when main is nowhere or only in a removed folder", () => {
+    expect(mainWorktree(porcelain)).toBe("/home/dev/moz-main-B");
+    expect(mainWorktree(porcelain.replace("refs/heads/main", "refs/heads/maintenance"))).toBeNull();
+    expect(mainWorktree(porcelain.replace("branch refs/heads/main", "detached"))).toBeNull();
+    expect(
+      mainWorktree(
+        porcelain.replace(
+          "branch refs/heads/main",
+          "branch refs/heads/main\nprunable gitdir file points to non-existent location",
+        ),
+      ),
+    ).toBeNull();
+    expect(mainWorktree("")).toBeNull();
+  });
+
+  it("does nothing when origin/main isn't a fast-forward of main", () => {
+    expect(planMainSync({ onMain: true, ff: false, worktree: null, worktreeClean: false })).toEqual(
+      { kind: "none" },
+    );
+    expect(planMainSync({ onMain: false, ff: false, worktree: "/w", worktreeClean: true })).toEqual(
+      { kind: "none" },
+    );
+  });
+
+  it("merges in the current checkout when it is on main", () => {
+    expect(planMainSync({ onMain: true, ff: true, worktree: null, worktreeClean: false })).toEqual({
+      kind: "merge-here",
+    });
+  });
+
+  it("moves the bare ref only when no other worktree has main checked out", () => {
+    expect(planMainSync({ onMain: false, ff: true, worktree: null, worktreeClean: false })).toEqual(
+      { kind: "update-ref" },
+    );
+  });
+
+  it("fast-forwards a clean worktree that has main in place, and leaves a dirty one (and main) alone", () => {
+    expect(planMainSync({ onMain: false, ff: true, worktree: "/w", worktreeClean: true })).toEqual({
+      kind: "merge-in",
+      path: "/w",
+    });
+    expect(planMainSync({ onMain: false, ff: true, worktree: "/w", worktreeClean: false })).toEqual(
+      { kind: "skip-dirty", path: "/w" },
+    );
   });
 });
