@@ -498,4 +498,36 @@ describe("[P3-06] admin removal", () => {
     ).toBe(DENIED);
     expect(await status(offer)).toBe("live");
   });
+
+  it("[P3-13] admin owners and moderators read published offers but never a shop's drafts", async () => {
+    const shop = await makeShop();
+    for (const role of ["owner", "moderator"] as const) {
+      const draft = await makeOffer(shop.id, { status: "draft", startsAt: null, endsAt: null });
+      const live = await makeOffer(shop.id);
+      const ended = await makeOffer(shop.id);
+      await db()
+        .update(offers)
+        .set({ status: "ended", endedAt: new Date() })
+        .where(eq(offers.id, ended));
+      const scope = await admin(role);
+      const seen = await run(
+        scope,
+        sql`SELECT id FROM offers WHERE id IN (${draft}, ${live}, ${ended}) ORDER BY id`,
+      );
+      expect(
+        [...seen].map((r) => r.id),
+        role,
+      ).toEqual([live, ended].sort());
+      // The removal still reads its own row back (UPDATE … RETURNING passes the read policy).
+      const back = await run(
+        scope,
+        sql`UPDATE offers SET status = 'removed', removed_at = now(), removed_reason = 'Misleading price'
+             WHERE id = ${live} RETURNING id`,
+      );
+      expect(
+        [...back].map((r) => r.id),
+        role,
+      ).toEqual([live]);
+    }
+  });
 });

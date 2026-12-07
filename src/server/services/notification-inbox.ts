@@ -1,7 +1,6 @@
 import "server-only";
 export type { InboxItem, UnreadCounts } from "@/lib/notification-inbox";
 import { z } from "zod";
-import { decodeCursor, encodeCursor } from "@/features/requests/tabs";
 import {
   INBOX_FILTERS,
   INBOX_PAGE_SIZE,
@@ -11,6 +10,7 @@ import {
   plainReplyText,
   type UnreadCounts,
 } from "@/lib/notification-inbox";
+import { decodeCursor, encodeCursor } from "@/lib/page-cursor";
 import type { CustomerScope } from "@/server/authz/scope";
 import { env } from "@/server/env";
 import { AppError } from "@/server/errors";

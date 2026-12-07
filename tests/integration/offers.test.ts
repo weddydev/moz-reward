@@ -17,6 +17,7 @@ import {
   endOfferEarly,
   loadOfferEditor,
   loadOffersPage,
+  OFFER_PUBLISHES_PER_DAY,
   type OfferInput,
   publishOffer,
   updateOffer,
@@ -129,6 +130,16 @@ async function codeOf(run: () => Promise<unknown>): Promise<string | undefined> 
     return e.cause?.code ?? e.code;
   }
   return undefined;
+}
+
+async function appError(run: () => Promise<unknown>) {
+  try {
+    await run();
+  } catch (err) {
+    if (isAppError(err)) return err;
+    throw err;
+  }
+  throw new Error("expected an AppError");
 }
 
 async function messageOf(run: () => Promise<unknown>): Promise<string | undefined> {
@@ -485,6 +496,37 @@ describe("[P3-04] editing a live offer", () => {
         edit(t.owner, id, { bannerUploadId: b, stockLimit: 5, endsAt: later }, later),
       ),
     ).toBe(OFFER_MESSAGES.endPast);
+  });
+
+  it("[P3-13] a live offer's edit without a banner answers 'add a banner', not a database error", async () => {
+    const { t, b, id } = await liveOffer();
+    const err = await appError(() => edit(t.owner, id, { bannerUploadId: null }));
+    expect(err.code).toBe("VALIDATION");
+    expect(err.message).toBe(OFFER_MESSAGES.bannerNeeded);
+    expect((await row(id)).bannerUploadId).toBe(b);
+  });
+
+  it("[P3-13] a shop publishes at most OFFER_PUBLISHES_PER_DAY offers in 24 hours (drafts still save)", async () => {
+    const t = await team();
+    const b = await banner(t.owner);
+    for (let i = 0; i < OFFER_PUBLISHES_PER_DAY; i += 1)
+      await create(t.owner, { bannerUploadId: b });
+    const draft = await create(t.owner, { bannerUploadId: b, publish: false });
+    const over = await appError(() =>
+      transaction(t.owner, (tx) =>
+        publishOffer(t.owner, { offerId: draft.offerId, ip: IP }, tx, T),
+      ),
+    );
+    expect(over.code).toBe("RATE_LIMITED");
+    expect((await row(draft.offerId)).status).toBe("draft");
+    // Another shop is not affected; a day later this one publishes again.
+    const other = await team();
+    await create(other.owner, { bannerUploadId: await banner(other.owner) });
+    const later = new Date(T.getTime() + 24 * 60 * MIN + MIN);
+    await transaction(t.owner, (tx) =>
+      publishOffer(t.owner, { offerId: draft.offerId, ip: IP }, tx, later),
+    );
+    expect((await row(draft.offerId)).status).toBe("live");
   });
 
   it("[P3-04] audience is locked, 18+ only turns on, claims per customer only rise, a started start is fixed", async () => {

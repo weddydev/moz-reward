@@ -120,7 +120,7 @@ describe("[P2-11] C-89: notification emails re-check the recipient's link to the
     const n = await remind(owner.id, shop.id);
     expect(await deliverNotificationEmail(job(n, owner.id))).toEqual({ status: "sent" });
     const mail = await latestEmailTo(owner.email);
-    expect(mail.subject).toBe("Kettle & Crumb: your Moz Rewards plan ends in 14 days");
+    expect(mail.subject).toBe("Kettle & Crumb: your Moz Rewards plan ends on 16 Dec 2026");
     expect(mail.text).toContain("ends on 16 Dec 2026");
   });
 

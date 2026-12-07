@@ -41,6 +41,7 @@ import {
   readOfferShop,
   updateOfferRow,
 } from "@/server/repos/offers";
+import { limitOrThrow } from "@/server/security/rate-limit";
 import { audit } from "./audit";
 import {
   dropOfferNotice,
@@ -163,6 +164,13 @@ function publishTimes(offer: OfferRecord, now: Date): { startsAt: Date; endsAt: 
   return { startsAt: window.startsAt, endsAt: window.endsAt };
 }
 
+/**
+ * Publishes per shop in any 24 hours (FOLLOWUPS, P3-B close review; DECISIONS 7 Dec): far above a real shop's day,
+ * low enough that a hijacked account can't flood the feed. Counted after the publish rules pass; Redis down lets
+ * publishing go on (not auth or money: SECURITY §14 states it).
+ */
+export const OFFER_PUBLISHES_PER_DAY = 20;
+
 async function publishLocked(
   scope: ShopScope,
   offer: OfferRecord,
@@ -170,6 +178,13 @@ async function publishLocked(
   now: Date,
 ): Promise<OfferRecord> {
   const times = publishTimes(offer, now);
+  await limitOrThrow({
+    key: `offer-publish:shop:${scope.shopId}`,
+    max: OFFER_PUBLISHES_PER_DAY,
+    windowSec: 86_400,
+    now: now.getTime(),
+    onError: "open",
+  });
   await attachBanner(scope, offer.bannerUploadId, tx);
   return mapDropConflict(() => updateOfferRow(scope, offer.id, { status: "live", ...times }, tx));
 }
@@ -246,6 +261,8 @@ function liveFields(offer: OfferRecord, input: OfferInput, now: Date): Partial<O
   if (input.stockLimit !== null && input.stockLimit < offer.claimedCount) {
     throw invalid("stockLimit", OFFER_MESSAGES.stockBelowClaims(offer.claimedCount));
   }
+  // A published offer always shows a picture (offers_published_complete): say so instead of failing the CHECK.
+  if (input.bannerUploadId === null) throw invalid("bannerUploadId", OFFER_MESSAGES.bannerNeeded);
   const set: Partial<OfferFields> = {
     title: input.title,
     description: input.description,

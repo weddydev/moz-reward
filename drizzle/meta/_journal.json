@@ -778,6 +778,13 @@
       "when": 1796591900565,
       "tag": "0110_p3_12_weekly_owner_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1796605562520,
+      "tag": "0111_p3_13_offers_admin_read_no_drafts",
+      "breakpoints": true
     }
   ]
 }

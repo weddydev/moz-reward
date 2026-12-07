@@ -253,7 +253,7 @@ export const shopStatusChanged = defineEmailTemplate({
     ),
 });
 
-/** PRODUCT §15 / P2-10: the plan ends in 14, 7 or 1 days (each sent once). */
+/** PRODUCT §15 / P2-10: the plan ends in 14, 7 or 1 days (each sent once; the copy names the date). */
 export const planReminder = defineEmailTemplate({
   kind: "transactional",
   budget: "plan_reminder",
@@ -265,17 +265,11 @@ export const planReminder = defineEmailTemplate({
       daysBefore: z.union([z.literal(14), z.literal(7), z.literal(1)]),
     })
     .strict(),
+  // The date, never "tomorrow" or a day count: a job that catches up late (on the expiry day itself) stays true.
   subject: (p) =>
-    fitSubject(
-      (n) =>
-        `${n}: your Moz Rewards plan ends ${p.daysBefore === 1 ? "tomorrow" : `in ${String(p.daysBefore)} days`}`,
-      p.shopName,
-    ),
+    fitSubject((n) => `${n}: your Moz Rewards plan ends on ${formatDate(p.expiresOn)}`, p.shopName),
   preview: (p) => `Renew before ${formatDate(p.expiresOn)} to keep everything running.`,
-  heading: (p) =>
-    p.daysBefore === 1
-      ? "Your plan ends tomorrow"
-      : `Your plan ends in ${String(p.daysBefore)} days`,
+  heading: (p) => `Your plan ends on ${formatDate(p.expiresOn)}`,
   reason: "This is a reminder about your shop's Moz Rewards plan.",
   Content: (p) => (
     <>

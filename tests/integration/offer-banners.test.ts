@@ -215,6 +215,45 @@ describe("[P3-04] banner render through the upload pipeline", () => {
     expect(await uploadRow(replaced)).toMatchObject({ status: "discarded", reason: "released" });
   }, 60_000);
 
+  it("[P3-13] a banner released as a stale editor saved it is given back by the next sweep; others stay released", async () => {
+    const hour = 3600_000;
+    const scope = systemScope("test: banner sweep");
+    const shop = await makeShop();
+    const now = new Date();
+    const release = (id: string, purpose?: "logo") =>
+      db()
+        .update(uploads)
+        .set({
+          attachedAt: new Date(now.getTime() - 25 * hour),
+          releasedAt: new Date(now.getTime() - hour),
+          ...(purpose ? { purpose } : {}),
+        })
+        .where(eq(uploads.id, id));
+    const released = async (purpose?: "logo"): Promise<string> => {
+      const id = await makeOfferBanner(shop.id);
+      await release(id, purpose);
+      return id;
+    };
+    // The sweep released it in the same milliseconds a stale editor saved an offer naming it.
+    const raced = await makeOfferBanner(shop.id);
+    await makeOffer(shop.id, {
+      bannerUploadId: raced,
+      status: "draft",
+      startsAt: null,
+      endsAt: null,
+    });
+    await release(raced);
+    const unnamed = await released();
+    const logo = await released("logo");
+    const result = await sweepUploads(scope, now);
+    expect(result.restored).toBe(1);
+    expect((await uploadRow(raced)).releasedAt).toBeNull();
+    expect((await uploadRow(unnamed)).releasedAt).not.toBeNull();
+    expect((await uploadRow(logo)).releasedAt).not.toBeNull();
+    // A second run has nothing to give back.
+    expect((await sweepUploads(scope, now)).restored).toBe(0);
+  }, 60_000);
+
   it("[P3-04] the spec is written once: the web can't change it later, the CHECK keeps it to banners, a bad one fails the job", async () => {
     const t = await team();
     const { uploadId } = await render(t.owner);

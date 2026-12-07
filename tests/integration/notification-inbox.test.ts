@@ -1,9 +1,9 @@
 import { and, desc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { encodeCursor } from "@/features/requests/tabs";
 import { newId } from "@/lib/id";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
 import { INBOX_PAGE_MAX } from "@/lib/notification-inbox";
+import { encodeCursor } from "@/lib/page-cursor";
 import { mintCustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
