@@ -45,7 +45,8 @@ const verifiedCastRules = ["TSAsExpression", "TSTypeAssertion"].map((node) => ({
  */
 const dynamicScopeImportRules = [
   {
-    selector: "ImportExpression[source.value=/authz\\/scope$/]",
+    // Any spelling TypeScript resolves: `.js`/`.ts` suffix, trailing slash (security re-review F-1).
+    selector: "ImportExpression[source.value=/authz\\/scope(\\.[cm]?[jt]sx?)?\\/?$/]",
     message:
       "No dynamic import of the scope module: import it statically as @/server/authz/scope so the scope import rules apply.",
   },
@@ -83,12 +84,14 @@ const mintRule = {
  * src/server/jobs/** and src/worker/** (relay, sweeps, DLQ), scripts/** (CLI), and these files, each with why:
  *   - src/server/auth/lockout-email.ts: job handler; reads the locked account's address at send time.
  */
-const systemScopeRule = {
-  name: "@/server/authz/scope",
+const systemScopeMessage =
+  "systemScope (BYPASSRLS, worker only) is allowed in src/server/jobs, src/worker, scripts and the eslint.config.mjs allowlist. Requests use require*(); public reads use publicScope().";
+/** The scope module and the `@/server/authz` barrel that re-exports it (security re-review F-2). */
+const systemScopeRule = ["@/server/authz/scope", "@/server/authz"].map((name) => ({
+  name,
   importNames: ["systemScope"],
-  message:
-    "systemScope (BYPASSRLS, worker only) is allowed in src/server/jobs, src/worker, scripts and the eslint.config.mjs allowlist. Requests use require*(); public reads use publicScope().",
-};
+  message: systemScopeMessage,
+}));
 /** The identity layer's scope (moz_auth). Allowed in src/server/auth, principal.ts and the test-only API. */
 const authScopeRule = {
   name: "@/server/authz/scope",
@@ -169,11 +172,12 @@ const OPT_IN_RULES = [
 ];
 /**
  * P3-D close (security review LOW 4): every rule above names `@/server/authz/scope`; a relative path to the same
- * module (`../authz/scope`) would dodge them all. Outside src/server/authz (its own `./scope` stays allowed), the
- * scope module is imported only by its alias.
+ * module (`../authz/scope`, `@/server/authz/scope.js`) would dodge them all. Outside src/server/authz (its own `./scope`
+ * stays allowed), the scope module is imported only by its exact alias.
  */
 const relativeScopePattern = {
-  regex: "^\\.{1,2}/(?:.*/)?authz/scope$",
+  // Every spelling but the exact alias: relative paths, `.js`/`.ts` suffixes, `authz/../authz/scope` (re-review F-1).
+  regex: "^(?!@/server/authz/scope$).*authz/scope(?:\\.[cm]?[jt]sx?)?/?$",
   message:
     "Import the scope module as @/server/authz/scope (not a relative path), so the scope import rules apply.",
 };
@@ -183,7 +187,7 @@ const restrictImportsExcept = (allowed, ...paths) => {
     "no-restricted-imports": [
       "error",
       {
-        paths: [...paths, ...OPT_IN_RULES.filter((rule) => !lifted.includes(rule))],
+        paths: [...paths.flat(), ...OPT_IN_RULES.filter((rule) => !lifted.includes(rule))],
         patterns: [relativeScopePattern],
       },
     ],
@@ -306,7 +310,13 @@ const eslintConfig = defineConfig([
   {
     files: ["src/server/security/unsubscribe-token.ts"],
     rules: {
-      "no-restricted-syntax": ["error", ...londonRules, ...scopeTypeCastRules, ...authApiRules],
+      "no-restricted-syntax": [
+        "error",
+        ...londonRules,
+        ...scopeTypeCastRules,
+        ...dynamicScopeImportRules,
+        ...authApiRules,
+      ],
     },
   },
   // The one module allowed to name the zone.
