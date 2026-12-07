@@ -61,7 +61,7 @@ export function headlineSize(text: string, story: boolean): number {
   return story ? Math.round(base * 1.08) : base;
 }
 
-/** The gold ingot (DESIGN §8.1's shape, flat): a metal top face over a deeper front. */
+/** The gold ingot (DESIGN §8.1's shape, flat): a narrow metal top face over a deeper front widening to the base. */
 function IngotArt({ width }: { width: number }): ReactNode {
   const h = Math.round(width * 0.5);
   return (
@@ -79,9 +79,11 @@ function IngotArt({ width }: { width: number }): ReactNode {
           <stop offset="1" stopColor="#7c5510" />
         </linearGradient>
       </defs>
-      <path d="M80 40 L320 40 L370 120 L30 120 Z" fill="url(#top)" />
-      <path d="M30 120 L370 120 L350 190 L50 190 Z" fill="url(#front)" />
-      <path d="M80 40 L320 40" stroke="#fff6d6" strokeWidth="4" />
+      {/* P3-D close D2: the in-app Ingot's shape (components/ui/Ingot.tsx TOP_FACE + MOULD, scaled to 400 × 200): a
+          narrow top face over a front that widens to the base. */}
+      <path d="M102 40 L298 40 L316 63 L84 63 Z" fill="url(#top)" />
+      <path d="M84 63 L316 63 L370 190 L30 190 Z" fill="url(#front)" />
+      <path d="M102 40 L298 40" stroke="#fff6d6" strokeWidth="4" />
     </svg>
   );
 }

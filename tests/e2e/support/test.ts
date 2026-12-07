@@ -291,10 +291,11 @@ const RESOURCE_ECHO = /^Failed to load resource: the server responded with a sta
  * the realtime streams (`/api/sse/me`, and `/api/sse/shop/<id>` on every dashboard page since the shop layout
  * holds it) cut off by a load, although `connect()` catches it (src/lib/realtime/client.ts; CI spec-repeat
  * 45660308963, P1-19; CI 45790719090, P1-C close), and the member card's token fetch (`/api/me/member-qr`, on Me and
- * every shop page; `fetchCard` catches it; P1-14).
+ * every shop page; `fetchCard` catches it; P1-14), and the kit page's file poll (`prepareKitAction`, a Server Action
+ * POST to `/dashboard/kit` on mount, caught in KitBoard; CI 47733386354 iphone14, P3-D close).
  */
 const WEBKIT_CANCELLED_PREFETCH =
-  /^pageerror: .*(?:[?&]_rsc=\S*|\/api\/sse\/(?:me|shop\/[0-9a-f-]{36})|\/api\/me\/(?:member-qr|celebration)) due to access control checks\.$/;
+  /^pageerror: .*(?:[?&]_rsc=\S*|\/api\/sse\/(?:me|shop\/[0-9a-f-]{36})|\/api\/me\/(?:member-qr|celebration)|\/dashboard\/kit) due to access control checks\.$/;
 
 /** How far back the page's navigations and cancelled loads are listed under a bare "Load failed" (KI-52). */
 const LOAD_FAILED_LOOKBACK_MS = 3000;

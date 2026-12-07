@@ -21,9 +21,17 @@ const MESSAGE: Partial<Record<State, string>> = {
  * scanners fetch links); the weekly email stops only when the person presses the button. A second press is ignored
  * while one is on its way. The button is disabled until React owns the page: before that a press would be a native
  * form GET that drops `?token=` (security review LOW 1), and without JavaScript it can't work at all under
- * `no-referrer` (KI-310), so a `<noscript>` line points to Settings.
+ * `no-referrer` (KI-310), so a `<noscript>` line points to Settings. The intro question lives here, not in the card's
+ * subtitle, so the Done and invalid answers replace it (P3-D close D4).
  */
-export function WeeklyUnsubscribeForm({ token }: { token: string }): React.JSX.Element {
+export function WeeklyUnsubscribeForm({
+  token,
+  intro,
+}: {
+  token: string;
+  /** The question above the button; hidden once the answer replaces the form (P3-D close D4). */
+  intro: string;
+}): React.JSX.Element {
   const hydrated = useHydrated();
   const [state, setState] = useState<State>("idle");
   const sent = useRef(false);
@@ -73,6 +81,9 @@ export function WeeklyUnsubscribeForm({ token }: { token: string }): React.JSX.E
           });
       }}
     >
+      <p className="text-ink-2" data-testid="unsubscribe-intro">
+        {intro}
+      </p>
       <button
         type="submit"
         className={primaryButtonClass}

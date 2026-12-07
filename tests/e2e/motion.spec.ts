@@ -482,13 +482,19 @@ test.describe("[P0-10] route transitions", () => {
       await page.evaluate(() => (window as unknown as { __overflowX: number }).__overflowX),
       "horizontal overflow during the second slide",
     ).toBe(0);
-    // And the clip is taken off again when it ends.
-    expect(
-      await page.evaluate(() => [
-        document.body.style.overflowX,
-        document.documentElement.style.overflowX,
-      ]),
-    ).toEqual(["", ""]);
+    // And the clip is taken off again when it ends. An end state, polled (P3-D close, CI 47733386354 webkit): on a
+    // starved WebKit runner `settled()` can pass in the frame before the second slide starts, and a one-off read then
+    // caught that slide's clip mid-run; a clip left on for good still fails here.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => [
+            document.body.style.overflowX,
+            document.documentElement.style.overflowX,
+          ]),
+        DRAWN,
+      )
+      .toEqual(["", ""]);
   });
 
   test("[P0-10] edge: a destination that suspends enters with its loading state; the content then takes its place", async ({

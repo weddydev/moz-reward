@@ -454,12 +454,33 @@ describe("[P3-12] demo seed: a recap on Me and a shop with the weekly email on",
         })
         .from(monthlyRecaps)
         .where(eq(monthlyRecaps.userId, customer?.id ?? ""));
+    const month = recapRunMonth(new Date());
+    // P3-D close M2: the recap reconciles with the demo ledger (visits = last month's earn rows, gold = their sum, no
+    // ingot unlocked), so Me's recap never contradicts the customer's own history.
+    const ledgerOfLastMonth = async () => {
+      const [r] = [
+        ...(await db().execute<{ visits: number; gold: number; ingots: number }>(sql`
+          SELECT count(*) FILTER (WHERE l.type = 'earn')::int AS visits,
+                 coalesce(sum(l.points) FILTER (WHERE l.type IN ('earn', 'bonus_streak', 'bonus_referral', 'bonus_game', 'reversal')), 0)::int AS gold,
+                 (SELECT count(*)::int FROM rewards r JOIN memberships m2 ON m2.id = r.membership_id
+                   WHERE m2.user_id = ${customer?.id ?? ""}::uuid AND m2.shop_id = ${DEMO_SHOPS[0].id}::uuid
+                     AND r.kind = 'main' AND r.unlocked_at >= ${month.from.toISOString()}::timestamptz
+                     AND r.unlocked_at < ${month.to.toISOString()}::timestamptz) AS ingots
+            FROM ledger_entries l JOIN memberships m ON m.id = l.membership_id
+           WHERE m.user_id = ${customer?.id ?? ""}::uuid AND m.shop_id = ${DEMO_SHOPS[0].id}::uuid
+             AND l.created_at >= ${month.from.toISOString()}::timestamptz
+             AND l.created_at < ${month.to.toISOString()}::timestamptz`)),
+      ];
+      return r;
+    };
+    const fromLedger = await ledgerOfLastMonth();
+    expect(fromLedger?.visits).toBeGreaterThan(0);
     const expected = [
       {
-        month: recapRunMonth(new Date()).month,
-        visits: 6,
-        gold: 180,
-        ingots: 1,
+        month: month.month,
+        visits: fromLedger?.visits,
+        gold: fromLedger?.gold,
+        ingots: fromLedger?.ingots,
         shop: DEMO_SHOPS[0].id,
         name: DEMO_SHOPS[0].name,
       },

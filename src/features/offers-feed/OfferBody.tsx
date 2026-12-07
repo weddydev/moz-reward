@@ -60,14 +60,14 @@ export function OfferBody({
               className: "-mb-3 flex flex-wrap gap-1",
               leading: featured ? (
                 <span data-testid="offer-featured">
-                  <Badge tone="happy-hour">Featured</Badge>
+                  <Badge tone="featured">Featured</Badge>
                 </span>
               ) : null,
             }}
           />
         ) : featured ? (
           <span className="-mb-3" data-testid="offer-featured">
-            <Badge tone="happy-hour">Featured</Badge>
+            <Badge tone="featured">Featured</Badge>
           </span>
         ) : null}
         <div className="flex items-start justify-between gap-4">

@@ -116,6 +116,46 @@ export async function readWeeklyEmailSend(
   };
 }
 
+/** How long a send's claim holds before another run may take the mail (P3-D close M1). */
+export const WEEKLY_EMAIL_CLAIM_MS = 15 * 60_000;
+
+/**
+ * Claims an unsent mail for one send (P3-D close M1): true when this run holds it. A claim younger than 15 minutes
+ * (another run is at the provider) or a stamped mail → false. A claim left by a run that died is taken again after
+ * 15 minutes.
+ */
+export async function claimWeeklyEmail(
+  scope: SystemScope,
+  key: WeeklyEmailKey,
+  now: Date,
+): Promise<boolean> {
+  const stale = new Date(now.getTime() - WEEKLY_EMAIL_CLAIM_MS);
+  const rows = await withScope(scope, (q) =>
+    q.execute(sql`
+      UPDATE weekly_owner_emails SET claimed_at = ${now.toISOString()}::timestamptz
+       WHERE shop_id = ${key.shopId}::uuid AND user_id = ${key.userId}::uuid
+         AND week_of = ${key.weekOf}::date AND sent_at IS NULL
+         AND (claimed_at IS NULL OR claimed_at <= ${stale.toISOString()}::timestamptz)
+      RETURNING 1`),
+  );
+  return [...rows].length === 1;
+}
+
+/** Releases this run's claim after a failed send, so the job's retry can send (P3-D close M1). */
+export async function releaseWeeklyEmailClaim(
+  scope: SystemScope,
+  key: WeeklyEmailKey,
+  claimedAt: Date,
+): Promise<void> {
+  await withScope(scope, (q) =>
+    q.execute(sql`
+      UPDATE weekly_owner_emails SET claimed_at = NULL
+       WHERE shop_id = ${key.shopId}::uuid AND user_id = ${key.userId}::uuid
+         AND week_of = ${key.weekOf}::date AND sent_at IS NULL
+         AND claimed_at = ${claimedAt.toISOString()}::timestamptz`),
+  );
+}
+
 /** Stamps the mail sent (once: a stamped row is left alone). */
 export async function markWeeklyEmailSent(
   scope: SystemScope,

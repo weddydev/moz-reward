@@ -16,9 +16,11 @@ import { transaction } from "@/server/repos/_base";
 import { readAnalytics } from "@/server/repos/analytics";
 import { countOpenSuggestions } from "@/server/repos/suggestions";
 import {
+  claimWeeklyEmail,
   insertWeeklyEmails,
   markWeeklyEmailSent,
   readWeeklyEmailSend,
+  releaseWeeklyEmailClaim,
   type WeeklyEmailKey,
   weeklyEmailShopsPage,
 } from "@/server/repos/weekly-owner-emails";
@@ -127,20 +129,36 @@ export async function sendWeeklyOwnerEmail(
     );
     return "skipped";
   }
+  // P3-D close M1: claim the mail before the provider call, so a stalled-job redelivery while this send is still at
+  // the provider skips instead of mailing the owner twice. A failed send (or a budget deferral) releases the claim for
+  // the job's retry.
+  if (!(await claimWeeklyEmail(scope, key, now))) {
+    log().info(ctx, "weekly owner email skipped: another run holds it or it was sent");
+    return "skipped";
+  }
   const week = weeklyEmailWeekOf(key.weekOf);
   const owner = ownerScopeForJob(scope, { userId: key.userId, shopId: key.shopId });
-  await sendTemplateFromJob(
-    "weekly-owner",
-    row.ownerEmail,
-    async () => ({
-      shopName: row.shopName,
-      weekOf: key.weekOf,
-      ...(await weeklyOwnerKpis(owner, week)),
-      // Minted per send (not at fan-out), so a mail deferred to another day still carries a fresh 60-day token.
-      unsubscribeToken: mintUnsubscribeToken({ shopId: key.shopId, userId: key.userId }, now),
-    }),
-    { ...deps, now },
-  );
+  const ownerEmail = row.ownerEmail;
+  try {
+    await sendTemplateFromJob(
+      "weekly-owner",
+      ownerEmail,
+      async () => ({
+        shopName: row.shopName,
+        weekOf: key.weekOf,
+        ...(await weeklyOwnerKpis(owner, week)),
+        // Minted per send (not at fan-out), so a mail deferred to another day still carries a fresh 60-day token.
+        unsubscribeToken: mintUnsubscribeToken({ shopId: key.shopId, userId: key.userId }, now),
+      }),
+      { ...deps, now },
+    );
+  } catch (err) {
+    await releaseWeeklyEmailClaim(scope, key, now).catch((releaseErr: unknown) => {
+      // The claim then lapses after 15 minutes; the job's retry after that sends.
+      log().warn({ ...ctx, err: releaseErr }, "weekly owner email claim not released");
+    });
+    throw err;
+  }
   await markWeeklyEmailSent(scope, key, now);
   return "sent";
 }

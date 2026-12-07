@@ -33,7 +33,7 @@ export function RecapCard({ recap }: { recap: RecapCardData }): React.JSX.Elemen
       </div>
       <dl className="grid grid-cols-3 gap-3">
         {stats.map((s) => (
-          <div key={s.label} className="flex flex-col-reverse gap-0.5">
+          <div key={s.label} className="flex flex-col-reverse justify-end gap-0.5">
             <dt className="text-small text-ink-2">{s.label}</dt>
             <dd className="font-display text-h2 text-gold-deep tabular-nums">{gb(s.value)}</dd>
           </div>

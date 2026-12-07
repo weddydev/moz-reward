@@ -131,6 +131,21 @@ describe("[P3-09] start notice: planning (one per run of a window)", () => {
     expect(await noticesOf(shopId)).toHaveLength(0);
   });
 
+  it("[P3-D close M3] a late sweep or a window saved mid-way: no notice and no slot from the window's half-way point", async () => {
+    // 15:00–17:00: half-way is 16:00. "Happy hour started" with minutes left would spend one of the shop's 2-in-7-days
+    // slots on nothing useful.
+    const late = await shopWith();
+    await planHappyHourNotices(SYSTEM, uk("16:00"));
+    await planHappyHourNotices(SYSTEM, uk("16:55"));
+    expect(await noticesOf(late)).toHaveLength(0);
+    expect(await slotsOf(late)).toHaveLength(0);
+    // Just before half-way it still goes out.
+    const inTime = await shopWith();
+    await planHappyHourNotices(SYSTEM, new Date(uk("16:00").getTime() - MIN));
+    expect((await noticesOf(inTime)).map((n) => n.status)).toEqual(["sending"]);
+    expect(await slotsOf(inTime)).toHaveLength(1);
+  });
+
   it.each([
     ["paused", hours({ paused: true })],
     ["notice off", hours({ notify: false })],
@@ -352,8 +367,9 @@ describe("[P3-09] start notice: the push (P3-07's dispatcher)", () => {
   });
 
   it("held by quiet hours past the window's end, the push is dropped (the inbox row stays)", async () => {
-    // 20:00–21:30; the notice goes at 21:10, inside quiet hours: held to 08:00, by then the happy hour is over.
-    const shopId = await shopWith(hours({}, "20:00", "21:30"));
+    // 21:00–22:30; the notice goes at 21:10 (first half, P3-D close M3), inside quiet hours: held to 08:00, by then the
+    // happy hour is over.
+    const shopId = await shopWith(hours({}, "21:00", "22:30"));
     const userId = await member(shopId);
     await subscribe(userId);
     const night = uk("21:10");
