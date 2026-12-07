@@ -11,7 +11,7 @@ import { env } from "@/server/env";
 import type { EmailMessage } from "@/server/integrations/email";
 import { transaction } from "@/server/repos/_base";
 import { insertWeeklyEmails } from "@/server/repos/weekly-owner-emails";
-import { limiterRedis } from "@/server/security/rate-limit";
+import { ratelimitRedis } from "@/server/security/rate-limit";
 import { mintUnsubscribeToken, verifyUnsubscribeToken } from "@/server/security/unsubscribe-token";
 import { sendWeeklyOwnerEmail } from "@/server/services/weekly-owner-email-job";
 import {
@@ -206,7 +206,8 @@ describe("[P3-12] weekly email one-click unsubscribe (RFC 8058 POST)", () => {
 
   it("[P3-12] limiter down: 503 with Retry-After, nothing written (fail closed)", async () => {
     const { shop, token } = await shopWithOwner();
-    vi.spyOn(limiterRedis(), "eval").mockRejectedValueOnce(new Error("redis down"));
+    // The shared limiter runs on its own `ratelimit` connection since P2-16 (rate-limit.ts).
+    vi.spyOn(ratelimitRedis(), "eval").mockRejectedValueOnce(new Error("redis down"));
     const res = await POST(post(token));
     expect(res.status).toBe(503);
     expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
