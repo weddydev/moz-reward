@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: free
+Landing: fix-main-overlays by talha.syed since 2026-12-07 09:40
 Main: RED by talha.syed — CI 47737245420 on 7828d419 (lane A batch 2 landing): overlays.spec.ts:189 [P0-09] iphone14 intermittent (failed again alone)
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot
