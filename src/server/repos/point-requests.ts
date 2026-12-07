@@ -44,6 +44,21 @@ export type RequestMembership = {
 };
 
 /**
+ * Locks the caller's own account against erasure (KEY SHARE on their users row, definer `lock_own_account`, owned by
+ * moz_rls, migration 0112) and says whether it is still open. Called first, before any membership lock (lock order
+ * users → memberships, as erasure takes them), so an erasure either waits for this transaction and cancels what it
+ * wrote, or commits first and this write is refused.
+ */
+export async function lockOwnAccount(scope: CustomerScope, tx: Transaction): Promise<boolean> {
+  const rows = await withScope(
+    scope,
+    (q) => q.execute<{ open: boolean }>(sql`SELECT public.lock_own_account() AS open`),
+    tx,
+  );
+  return [...rows][0]?.open === true;
+}
+
+/**
  * Locks the caller's current membership of `shopId` (FOR UPDATE) and returns it with the shop's status and its
  * programme versions. Null when the caller isn't a current member (never joined, left, or no such shop).
  */

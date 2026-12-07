@@ -11,6 +11,7 @@ import {
   findOwnOpenRequest,
   findOwnRequestByKey,
   insertOwnRequest,
+  lockOwnAccount,
   lockOwnMembershipForRequest,
   type OwnRequest,
 } from "@/server/repos/point-requests";
@@ -26,6 +27,7 @@ export const NOT_TAKING_REQUESTS =
 export const NO_PROGRAMME_YET =
   "This shop hasn't set up its rewards yet, so there's no gold to collect. Check back soon.";
 export const KEY_IN_USE = "That request couldn't be sent. Please try again.";
+export const ACCOUNT_ERASED = "Your account is being deleted, so this request can't be sent.";
 
 /** Shop states that take requests: expiring and grace behave as active, restricted still takes them (§15). */
 export const TAKES_REQUESTS: ReadonlySet<string> = new Set([
@@ -51,8 +53,10 @@ const result = (r: OwnRequest, outcome: RequestPointsResult["outcome"]): Request
 });
 
 /**
- * "Request points" (P1-11, PRODUCT §5). The caller's current membership is locked first, so a double tap, a
- * retried offline send and a second device are serialised (ENGINEERING §7):
+ * "Request points" (P1-11, PRODUCT §5). The caller's own account is locked first against erasure (P2-16 K: an
+ * erasure under way ends first and this is refused, or waits and cancels the request; users → memberships, the
+ * order erasure takes), then the current membership, so a double tap, a retried offline send and a second device
+ * are serialised (ENGINEERING §7):
  *  1. the same idempotency key again → the first request, unchanged (even past the daily cap);
  *  2. the shop must take requests (§15) and have a programme in force;
  *  3. an open request (pending or awaiting_owner) → that one, no second request;
@@ -69,6 +73,7 @@ export async function requestPoints(
   tx: Transaction,
   now: Date = new Date(),
 ): Promise<RequestPointsResult> {
+  if (!(await lockOwnAccount(scope, tx))) throw new AppError("CONFLICT", ACCOUNT_ERASED);
   const membership = await lockOwnMembershipForRequest(scope, input.shopId, tx);
   if (!membership) throw new AppError("NOT_FOUND", NOT_A_MEMBER);
 

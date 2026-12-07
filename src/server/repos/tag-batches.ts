@@ -178,7 +178,7 @@ export async function markBatchReady(
  * "Regenerate" (P2-16, P2-C close code review L1): a batch still generating `olderThanMin` minutes after it was made
  * or last regenerated gets the calling admin as its producer (`created_by`); the caller writes the new job and the
  * audit row in the same transaction. False when the batch isn't stuck (ready, or touched too recently). The
- * database guard (0106) allows this change only to the admin making it, only after 10 minutes.
+ * database guard (0111) allows this change only to the admin making it, only after 10 minutes.
  * admin-scope: an audited admin write of the one batch the admin regenerates, not a read of other shops' rows.
  */
 export async function takeOverStuckBatch(
