@@ -45,7 +45,7 @@ export type RequestMembership = {
 
 /**
  * Locks the caller's own account against erasure (KEY SHARE on their users row, definer `lock_own_account`, owned by
- * moz_rls, migration 0112) and says whether it is still open. Called first, before any membership lock (lock order
+ * moz_rls, migration 0113) and says whether it is still open. Called first, before any membership lock (lock order
  * users → memberships, as erasure takes them), so an erasure either waits for this transaction and cancels what it
  * wrote, or commits first and this write is refused.
  */
