@@ -2082,3 +2082,8 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - KI-334: settings.spec gallery image lazy below the fold on iphone14 (CI 47746275539 red alone) → scroll + 15 s; spec-repeat 47759852262 iphone14 10/10, 47759855911 webkit 10/10.
 - C-114 one try (canvas in the document): spec-repeat 47761034785 webkit 17/20, 47761038858 iphone14 19/20 → P5-14, quarantine kept.
 - CI 47766555150 green on `1fb7b742` (no flake warnings; 47758420186 had two confirmed flakes → FOLLOWUPS). Slot `6416b8d6`; merged `296dd355` from a temp worktree (main moved only by lane A progress).
+
+## 2026-12-07 (15:48 IST) — lane A — P3-D close fix batch pushed (`4abdde5b`); unsubscribe green, waits for staging
+- Fixed: code review M1–M3, security S1, design D1–D5, QA Q1–Q2, security re-review F-1..F-3, flakes F2–F4, F5 (KI-224: test upload endpoints blocked libvips' SVG loader for next/og). Write-up `docs/phases/P3-D-close.md`; LOWs → FOLLOWUPS [P3-14].
+- `gate:task` on `e00df50f`: all green but share-cards (KI-224). On `4abdde5b`: all green but E2E 104/15 in 36 min at load average 95 (laptop-wide) → NOT VERIFIED, re-run pending.
+- Close CI 47781308749 (e17120f0) WebKit 5/5 + Chromium green; unsubscribe CI 47783946666 green on `0205c077` (limiter test fixed, KI-223). Slot released: staging frozen by lane B (H-88).
