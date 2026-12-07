@@ -60,7 +60,7 @@ import { runCustomerEraseJob, sendDeletionConfirmedMail } from "@/server/jobs/er
 import { transaction, withScope } from "@/server/repos/_base";
 import { eraseCustomerRow } from "@/server/repos/erasure";
 import { readOwnFeedback } from "@/server/repos/feedback";
-import { lockOwnAccount } from "@/server/repos/point-requests";
+import { lockOwnAccount } from "@/server/repos/memberships";
 import { acceptInviteRow } from "@/server/repos/staff";
 import { inviteTokenHash } from "@/server/security/invite-token";
 import {
@@ -72,8 +72,9 @@ import {
 import { openCustomerDataRequest } from "@/server/services/data-requests";
 import { ERASURE_MESSAGES, eraseCustomerNow } from "@/server/services/erasure";
 import { sendFeedback } from "@/server/services/feedback";
-import { claimOffer } from "@/server/services/offer-claims";
+import { CLAIM_MESSAGES, claimOffer, showClaimCode } from "@/server/services/offer-claims";
 import { ACCOUNT_ERASED, requestPoints } from "@/server/services/point-requests";
+import { createRedemptionCode, REDEEM_MESSAGES } from "@/server/services/redemptions";
 import {
   fakeEmail,
   makeAdmin,
@@ -1311,4 +1312,122 @@ describe("[P2-16] erasure and a points request or a note at the same moment", ()
       message: ACCOUNT_ERASED,
     });
   });
+});
+
+/*
+ * P2-16 T (FOLLOWUPS "erasure race", from K): a redeem code, an offer claim (also a private offer's Accept) or a
+ * claim's "Show code" made in the same instant as the erasure. Each takes `lock_own_account` (users KEY SHARE)
+ * before the membership lock, as a points request does, so either the erasure ends first and the write is refused,
+ * or the write commits first and the erasure waits, then voids the new code as `erased`.
+ */
+type CodeWrite = {
+  name: string;
+  message: string;
+  /** Runs before the race (outside it): what the write needs, e.g. a reward or an existing claim. */
+  prepare: (
+    r: RacingMember,
+  ) => Promise<(tx: Parameters<typeof requestPoints>[2]) => Promise<{ codeId: string }>>;
+};
+
+const CODE_WRITES: CodeWrite[] = [
+  {
+    name: "a redeem code",
+    message: REDEEM_MESSAGES.erased,
+    prepare: async (r) => {
+      const [reward] = await db()
+        .insert(rewards)
+        .values({
+          membershipId: r.member.id,
+          shopId: r.shop.id,
+          kind: "main",
+          label: "Free flat white",
+          ingotNumber: 1,
+          rewardsVersion: 1,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        })
+        .returning({ id: rewards.id });
+      return (tx) => createRedemptionCode(r.scope, reward!.id, tx);
+    },
+  },
+  {
+    name: "an offer claim",
+    message: CLAIM_MESSAGES.erased,
+    prepare: async (r) => {
+      const offerId = await makeOffer(r.shop.id, { title: "Free cookie with any coffee" });
+      return (tx) => claimOffer(r.scope, offerId, tx);
+    },
+  },
+  {
+    name: "a claim's new code",
+    message: CLAIM_MESSAGES.erased,
+    prepare: async (r) => {
+      const offerId = await makeOffer(r.shop.id, { title: "Half-price muffin" });
+      const { claimId } = await transaction(r.scope, (tx) => claimOffer(r.scope, offerId, tx));
+      return (tx) => showClaimCode(r.scope, claimId, tx);
+    },
+  },
+];
+
+const liveCodes = (membershipId: string) =>
+  db()
+    .select({ id: redemptionCodes.id })
+    .from(redemptionCodes)
+    .where(and(eq(redemptionCodes.membershipId, membershipId), eq(redemptionCodes.status, "live")));
+
+describe("[P2-16] erasure and a new redeem or claim code at the same moment", () => {
+  for (const write of CODE_WRITES) {
+    it(`[P2-16] erasure first: ${write.name} waits for it, then is refused, and no live code is left`, async () => {
+      const r = await racingMember();
+      const act = await write.prepare(r);
+      const requestId = await deletionRequest(r.user.id);
+      const system = systemScope("test: erasure held before a code");
+      let release = () => {};
+      const gate = new Promise<void>((res) => (release = res));
+      let started = () => {};
+      const ready = new Promise<void>((res) => (started = res));
+      const erasing = transaction(system, async (tx) => {
+        const out = await eraseCustomerRow(system, tx, requestId);
+        started();
+        await gate;
+        return out;
+      });
+      await ready;
+      const writing = appError(() => transaction(r.scope, (tx) => act(tx)));
+      expect(await lockWaiters(1)).toBeGreaterThanOrEqual(1);
+      release();
+      expect(await erasing).toMatchObject({ outcome: "erased" });
+      expect(await writing).toMatchObject({ code: "CONFLICT", message: write.message });
+      expect(await liveCodes(r.member.id)).toEqual([]);
+    });
+
+    it(`[P2-16] ${write.name} first: erasure waits for its commit, then voids the code as erased`, async () => {
+      const r = await racingMember();
+      const act = await write.prepare(r);
+      const requestId = await deletionRequest(r.user.id);
+      let release = () => {};
+      const gate = new Promise<void>((res) => (release = res));
+      let locked = () => {};
+      const ready = new Promise<void>((res) => (locked = res));
+      const writing = transaction(r.scope, async (tx) => {
+        const out = await act(tx);
+        locked();
+        await gate;
+        return out;
+      });
+      await ready;
+      const system = systemScope("test: erasure after a held code");
+      const erasing = transaction(system, (tx) => eraseCustomerRow(system, tx, requestId));
+      expect(await lockWaiters(1)).toBeGreaterThanOrEqual(1);
+      release();
+      const { codeId } = await writing;
+      expect(await erasing).toMatchObject({ outcome: "erased" });
+      expect(
+        await db()
+          .select({ status: redemptionCodes.status, voidReason: redemptionCodes.voidReason })
+          .from(redemptionCodes)
+          .where(eq(redemptionCodes.id, codeId)),
+      ).toEqual([{ status: "voided", voidReason: "erased" }]);
+      expect(await liveCodes(r.member.id)).toEqual([]);
+    });
+  }
 });

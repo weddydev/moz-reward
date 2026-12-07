@@ -11,7 +11,7 @@ import { notify } from "@/server/notifications/notify";
 import { publishRealtime } from "@/server/realtime/publish";
 import { adminRead, transaction } from "@/server/repos/_base";
 import { activeOwnerIds } from "@/server/repos/admin-shops";
-import { lockOwnCurrentMembership } from "@/server/repos/memberships";
+import { lockOwnAccount, lockOwnCurrentMembership } from "@/server/repos/memberships";
 import {
   type ClaimableOffer,
   confirmClaimCode,
@@ -50,6 +50,7 @@ export const CLAIM_MESSAGES = {
   notStarted: "This offer hasn't started yet.",
   joinFirst: (shop: string) => `Join ${shop} to claim this offer.`,
   left: "You've left this shop. Rejoin it to use your claim.",
+  erased: "Your account is being deleted, so no new code can be made.",
   shopPaused: "This shop isn't taking claims at the moment.",
   alreadyClaimed: "You've already claimed this offer.",
   allClaimed: "All claimed. This offer has run out.",
@@ -146,7 +147,9 @@ export async function claimOffer(
 ): Promise<ClaimCodeResult> {
   const offer = await readClaimableOffer(scope, offerId, tx);
   if (!offer) throw new AppError("NOT_FOUND", CLAIM_MESSAGES.gone);
-  // Lock order everywhere: membership → code → offer. Two devices take turns here.
+  // Lock order everywhere: account → membership → code → offer. Two devices take turns here; an erasure either
+  // ends first (refused) or waits and voids this claim's code (P2-16 T, the erasure race).
+  if (!(await lockOwnAccount(scope, tx))) throw new AppError("CONFLICT", CLAIM_MESSAGES.erased);
   const membershipId = await lockOwnCurrentMembership(scope, offer.shopId, tx);
   if (!membershipId) throw new AppError("FORBIDDEN", CLAIM_MESSAGES.joinFirst(offer.shopName));
   assertOpen(offer, now);
@@ -187,6 +190,7 @@ export async function showClaimCode(
 ): Promise<ClaimCodeResult> {
   const claim = await readOwnClaim(scope, claimId, tx);
   if (!claim) throw new AppError("NOT_FOUND", CLAIM_MESSAGES.claimMissing);
+  if (!(await lockOwnAccount(scope, tx))) throw new AppError("CONFLICT", CLAIM_MESSAGES.erased);
   if (!(await lockOwnCurrentMembership(scope, claim.shopId, tx)))
     throw new AppError("FORBIDDEN", CLAIM_MESSAGES.left);
   await voidOwnClaimCode(scope, claim.id, tx);
