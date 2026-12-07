@@ -4,6 +4,7 @@ import {
   failLine,
   meanPauseSec,
   redirectPath,
+  sourceIpProblem,
   tallyFailLines,
 } from "../../tests/load/lib/load-report.js";
 
@@ -76,5 +77,17 @@ describe("[P2-16] load-report (k6 failure lines and pacing)", () => {
     expect(meanPauseSec(5, 30)).toBeCloseTo(0.167, 2);
     expect(meanPauseSec(0, 30)).toBe(0);
     expect(meanPauseSec(200, 0)).toBe(0);
+  });
+});
+
+describe("[P2-16] load-test source IP check (step N, design check point 8)", () => {
+  const trace = (ip: string): string => `fl=1\nh=staging.mozrewards.com\nip=${ip}\nts=1\n`;
+  it("[P2-16] passes only when Cloudflare saw exactly LOAD_TEST_IP; the reason never names an address", () => {
+    expect(sourceIpProblem("81.2.69.160", trace("81.2.69.160"))).toBeNull();
+    for (const body of [trace("2a00:23c6::1"), trace("81.2.69.161"), "", null, "no ip here"]) {
+      const why = sourceIpProblem("81.2.69.160", body);
+      expect(why).toMatch(/^load-test IP check: .*not starting the load$/);
+      expect(why).not.toMatch(/\d+\.\d+\.\d+\.\d+|2a00/);
+    }
   });
 });

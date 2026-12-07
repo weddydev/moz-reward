@@ -1,0 +1,12 @@
+# Every 15 minutes, and at boot for a run missed while the host was down (Persistent), so a reboot or a lost
+# `off` never leaves a stale load-test exemption waiting for the next deploy (P2-16 step N).
+[Unit]
+Description=Moz Rewards staging load-test IP exemption prune (every 15 min)
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

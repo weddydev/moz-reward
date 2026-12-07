@@ -4,6 +4,11 @@ import { formatEnvError } from "@/lib/env";
 import { asBase64, isVapidPrivateKey, isVapidPublicKey, vapidPublicKeyOf } from "@/lib/vapid-keys";
 import { parseAdminAllowlist } from "@/server/security/admin-allowlist";
 import { FieldCryptoError, parseKeyring } from "@/server/security/field-crypto";
+import {
+  LOAD_TEST_MAX_AHEAD_MS,
+  isPublicIpv4,
+  parseLoadTestUntil,
+} from "@/server/security/load-test-ip";
 
 /**
  * Server-only environment (P0-02), validated at startup (`src/instrumentation.ts`, worker entry) and cached.
@@ -177,6 +182,35 @@ export const serverEnvSchema = z
      * staging freeze; a production boot with it set fails.
      */
     LOAD_SEED_ALLOWED: z.literal("1").optional(),
+    /**
+     * P2-16 step N (F1, H-83): staging only. While now < LOAD_TEST_UNTIL, refused per-IP hits from exactly this
+     * public IPv4 on the public-read scopes are let through and counted (security/load-test-ip.ts). Set and removed
+     * only by `moz-deploy load-test-ip` (a root-only env file of web-1/web-2); refused here outside staging, malformed,
+     * non-public, alone, or more than 24 h ahead. An empty value is malformed, never "unset".
+     */
+    LOAD_TEST_IP: z
+      .string()
+      .optional()
+      .refine(
+        (v) => v === undefined || isPublicIpv4(v),
+        "must be exactly one public IPv4 address (dotted quad; not private, shared, loopback, link-local, documentation, multicast or reserved)",
+      ),
+    /** P2-16 step N: when the exemption ends (ISO-8601 with a zone, ≤ 24 h ahead at boot); epoch ms after parsing. */
+    LOAD_TEST_UNTIL: z
+      .string()
+      .optional()
+      .transform((v, ctx) => {
+        if (v === undefined) return undefined;
+        const ms = parseLoadTestUntil(v);
+        if (ms === null) {
+          ctx.addIssue({
+            code: "custom",
+            message: "must be an ISO-8601 time with a zone (e.g. 2026-12-07T18:00:00Z)",
+          });
+          return z.NEVER;
+        }
+        return ms;
+      }),
     /**
      * P0-13 (C-22): both developers' addresses for security/ops alerts and health mail, comma-separated.
      * Required outside local/test; locally the default lands in Mailpit.
@@ -412,6 +446,39 @@ export const serverEnvSchema = z
         code: "custom",
         path: ["LOAD_SEED_ALLOWED"],
         message: "must not be set in production (load-test seeding is staging-only)",
+      });
+    }
+    // P2-16 step N: the load-test exemption is staging-only, comes as a pair and ends within 24 h. An UNTIL already
+    // in the past is not refused (a restart after expiry must not crash-loop staging; security design check 7 Dec):
+    // the limiter's per-call check keeps it inert and boot logs a warning.
+    const loadTestSet = [
+      ["LOAD_TEST_IP", e.LOAD_TEST_IP],
+      ["LOAD_TEST_UNTIL", e.LOAD_TEST_UNTIL],
+    ] as const;
+    for (const [name, value] of loadTestSet) {
+      if (value === undefined) continue;
+      if (e.APP_ENV !== "staging") {
+        ctx.addIssue({
+          code: "custom",
+          path: [name],
+          message: "must not be set outside staging (the load-test exemption is staging-only)",
+        });
+      } else if (loadTestSet.some(([, other]) => other === undefined)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [name],
+          message: "LOAD_TEST_IP and LOAD_TEST_UNTIL must be set together",
+        });
+      }
+    }
+    if (
+      e.LOAD_TEST_UNTIL !== undefined &&
+      e.LOAD_TEST_UNTIL - Date.now() > LOAD_TEST_MAX_AHEAD_MS
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["LOAD_TEST_UNTIL"],
+        message: "must be at most 24 h ahead",
       });
     }
     if (!isLocalEnv && e.TRUSTED_PROXY === "none") {

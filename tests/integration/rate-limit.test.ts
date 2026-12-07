@@ -1,18 +1,22 @@
 import { createServer, type AddressInfo, type Socket } from "node:net";
 import { Redis } from "ioredis";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { isAppError } from "@/server/errors";
 import { createRedis } from "@/server/jobs/connection";
+import { log } from "@/server/log";
+import { checkLandingLimit } from "@/server/security/landing-limit";
 import {
   closeLimiter,
   createLimiter,
+  flushLoadTestSkips,
   ipAggregateKey,
   ipKey,
   ipLimit,
   limit,
   limiterKey,
   limitOrThrow,
+  type Limiter,
   type LimitResult,
   tooManyRequests,
   userKey,
@@ -314,5 +318,161 @@ describe("[P2-16] IPv6 /48 aggregate bucket (real Redis, FOLLOWUPS 40)", () => {
 
     // Once the window has slid past the first /64's hits, the 11th /64 gets in.
     expect((await hit(in64(10), T0 + 60_002)).ok).toBe(true);
+  });
+});
+
+describe("[P2-16] load-test IP exemption (step N, F1 + design check 7 Dec)", () => {
+  const IP = "81.2.69.160";
+  const OTHER = "8.8.4.4";
+  const until = T0 + 60 * 60_000;
+  const loadEnv = { APP_ENV: "staging", LOAD_TEST_IP: IP, LOAD_TEST_UNTIL: until };
+  const exempting = createLimiter(redis, undefined, () => loadEnv);
+  const spec = { max: 2, windowSec: 60 };
+  /** A fresh scope name would not be exemptible: tests use the real scopes with a unique IP-free suffix key. */
+  const hits = async (
+    l: Limiter,
+    scope: string,
+    ip: string,
+    n: number,
+    at = T0,
+    onError: "open" | "closed" = "open",
+  ): Promise<LimitResult[]> => {
+    const opts = ipLimit(scope, ip, spec);
+    if (!opts) throw new Error("expected a per-IP limit");
+    const out = [];
+    for (let i = 0; i < n; i++) out.push(await l({ ...opts, now: at + i, onError }));
+    return out;
+  };
+  const clear = async (scope: string, ip: string): Promise<void> => {
+    await redis.del(limiterKey(ipKey(scope, ip)));
+  };
+
+  it("[P2-16] the exact IP is let through on an exemptible scope; the hits still fill the bucket; skips are logged without the IP", async () => {
+    await clear("shop-lookup", IP);
+    const warn = vi.spyOn(log(), "warn");
+    try {
+      const r = await hits(exempting, "shop-lookup", IP, 5);
+      expect(r.map((x) => x.ok)).toEqual([true, true, true, true, true]);
+      expect(r.at(-1)?.remaining).toBe(0);
+      expect(await redis.zcard(limiterKey(ipKey("shop-lookup", IP)))).toBe(2);
+      flushLoadTestSkips();
+      const line = warn.mock.calls.find(
+        ([o]) => (o as { event?: string }).event === "load_test.ip_skips",
+      );
+      expect(line?.[0]).toMatchObject({ counts: { "shop-lookup": 3 } });
+      expect(JSON.stringify(line)).not.toContain(IP);
+    } finally {
+      warn.mockRestore();
+      await clear("shop-lookup", IP);
+    }
+  });
+
+  it("[P2-16] every allowlisted scope is exempt; another IP, a non-allowlisted scope and a per-user key are still refused", async () => {
+    for (const scope of ["shop-lookup", "offers-pages", "sse", "member-qr"]) {
+      await clear(scope, IP);
+      expect(
+        (await hits(exempting, scope, IP, 3)).map((x) => x.ok),
+        scope,
+      ).toEqual([true, true, true]);
+      await clear(scope, IP);
+    }
+    await clear("shop-lookup", OTHER);
+    expect((await hits(exempting, "shop-lookup", OTHER, 3)).map((x) => x.ok)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    await clear("shop-lookup", OTHER);
+    for (const scope of ["auth", "magic-link", "staff-login", "registration", "member-qr-x"]) {
+      await clear(scope, IP);
+      expect(
+        (await hits(exempting, scope, IP, 3)).map((x) => x.ok),
+        scope,
+      ).toEqual([true, true, false]);
+      await clear(scope, IP);
+    }
+    const userBucket = userKey("member-qr", newId());
+    const perUser = [];
+    for (let i = 0; i < 3; i++)
+      perUser.push(await exempting({ key: userBucket, ...spec, now: T0 + i, onError: "open" }));
+    expect(perUser.map((x) => x.ok)).toEqual([true, true, false]);
+  });
+
+  it("[P2-16] a hand-built loadTest marker on another key does nothing", async () => {
+    const k = key();
+    const out = [];
+    for (let i = 0; i < 3; i++)
+      out.push(
+        await exempting({
+          key: k,
+          ...spec,
+          now: T0 + i,
+          onError: "open",
+          loadTest: { scope: "shop-lookup", ip: IP },
+        }),
+      );
+    expect(out.map((x) => x.ok)).toEqual([true, true, false]);
+  });
+
+  it("[P2-16] after UNTIL the same process refuses again (no restart); off staging it never applies", async () => {
+    await clear("sse", IP);
+    const late = await hits(exempting, "sse", IP, 3, until);
+    expect(late.map((x) => x.ok)).toEqual([true, true, false]);
+    await clear("sse", IP);
+    for (const APP_ENV of ["production", "test", "local"]) {
+      const l = createLimiter(redis, undefined, () => ({ ...loadEnv, APP_ENV }));
+      expect(
+        (await hits(l, "sse", IP, 3)).map((x) => x.ok),
+        APP_ENV,
+      ).toEqual([true, true, false]);
+      await clear("sse", IP);
+    }
+  });
+
+  it("[P2-16] Redis down: the caller's fail mode stands for the exempt IP too (degraded verdicts are never skipped)", async () => {
+    const down = new Redis("redis://127.0.0.1:1", {
+      lazyConnect: true,
+      enableOfflineQueue: false,
+      maxRetriesPerRequest: 0,
+      retryStrategy: () => null,
+    });
+    const broken = createLimiter(down, undefined, () => loadEnv);
+    const [closed] = await hits(broken, "member-qr", IP, 1, T0, "closed");
+    expect(closed).toMatchObject({ ok: false, degraded: true });
+    down.disconnect();
+  });
+
+  it("[P2-16] spoofed headers never reach the exemption: only clientIp()'s trusted source counts", async () => {
+    // LANDING_LIMIT is 60 a minute: 61 lookups say whether the 61st was refused.
+    const lastOf61 = async (headers: Record<string, string>, trusted: "caddy" | "cloudflare") => {
+      let last: boolean | undefined;
+      for (let i = 0; i < 61; i++)
+        last = (
+          await checkLandingLimit(new Headers(headers), {
+            trusted,
+            limiter: exempting,
+            now: T0 + i,
+          })
+        )?.ok;
+      return last;
+    };
+    const spoofs: Array<[Record<string, string>, "caddy" | "cloudflare", string]> = [
+      // Behind Caddy, CF-Connecting-IP is client-controlled: the right-most XFF entry is the address.
+      [{ "cf-connecting-ip": IP, "x-forwarded-for": OTHER }, "caddy", OTHER],
+      [{ "x-forwarded-for": `${IP}, ${OTHER}` }, "caddy", OTHER],
+      // Behind Cloudflare, X-Forwarded-For is ignored.
+      [{ "x-forwarded-for": IP, "cf-connecting-ip": OTHER }, "cloudflare", OTHER],
+      // A list in CF-Connecting-IP is no address: the strict shared "unknown" bucket.
+      [{ "cf-connecting-ip": `${IP}, ${OTHER}` }, "cloudflare", "unknown"],
+    ];
+    for (const [headers, trusted, seen] of spoofs) {
+      await clear("shop-lookup", seen);
+      expect(await lastOf61(headers, trusted), JSON.stringify(headers)).toBe(false);
+      await clear("shop-lookup", seen);
+    }
+    // The real header under the right proxy is exempt.
+    await clear("shop-lookup", IP);
+    expect(await lastOf61({ "cf-connecting-ip": IP }, "cloudflare")).toBe(true);
+    await clear("shop-lookup", IP);
   });
 });

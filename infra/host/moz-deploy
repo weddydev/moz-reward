@@ -13,6 +13,8 @@
 #                                  CA certificate followed by its unencrypted PKCS#8 key (PEM)
 #   - A developer's sudo user (or root) with arguments: the CI commands plus
 #       init-env <env>  bootstrap-db <env>  status <env>  seed-reset staging
+#       load-test-ip staging <a-b-c-d>|off|prune   (P2-16 step N: the staging load-test IP exemption; `prune` is
+#                                                   also moz-load-test-prune.timer)
 #     (`seed-reset staging` is also the weekly moz-seed-reset.timer, as root: demo data back to its seeded state)
 # <env> is staging|production, <sha> 40 lower-case hex. Secrets arrive on stdin only: never argv, -e, --env-file
 # or a host file for the owner password, and nothing secret is ever printed.
@@ -56,6 +58,11 @@ readonly BACKUP_KEY_FPR=1D1D1BF1F6FDA0F2EDA8FAA0D356B5CAA21C0F58
 # The P2-16 load seed's 6 h removal backstop (scripts/lib/staging-load-seed.sh `LOAD_BACKSTOP`, kept equal by
 # scripts/moz-deploy-release.test.ts): while it is active a load run is live on staging (P2-16 step K, KI-336).
 readonly LOAD_BACKSTOP_TIMER=moz-load-seed-backstop.timer
+# The staging load-test IP exemption (P2-16 step N; security design check 7 Dec): web-1/web-2 read the optional
+# env file load-test.env (infra/compose/staging.yml). UNTIL is set here, LOAD_TEST_HOURS ahead (never by the
+# caller); the file is dropped once it is within LOAD_TEST_MARGIN_MIN of UNTIL (prune timer, release, rollback).
+readonly LOAD_TEST_HOURS=6
+readonly LOAD_TEST_MARGIN_MIN=15
 
 die() {
   printf 'moz-deploy: %s\n' "$*" >&2
@@ -77,6 +84,25 @@ log() { printf 'moz-deploy: %s\n' "$*" >&2; }
 is_env() { [[ $1 == staging || $1 == production ]]; }
 is_sha() { [[ $1 =~ ^[0-9a-f]{40}$ ]]; }
 is_role() { [[ $1 =~ ^(web|worker|caddy|cloudflared|umami|backup|origin-tls)$ ]]; }
+
+# public_ipv4 <a.b.c.d>: exactly one public IPv4, strict dotted quad (no leading zeros). The same ranges as
+# src/server/security/load-test-ip.ts (scripts/moz-deploy.test.ts runs both over one list).
+public_ipv4() {
+  local ip=$1 o n=0 start bits size a b c d base
+  local octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])'
+  [[ $ip =~ ^$octet\.$octet\.$octet\.$octet$ ]] || return 1
+  for o in "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}"; do
+    n=$((n * 256 + o))
+  done
+  for start in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 \
+    192.0.2.0/24 192.88.99.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4; do
+    bits=${start#*/}
+    IFS=. read -r a b c d <<<"${start%/*}"
+    size=$((1 << (32 - bits)))
+    base=$((((a * 256 + b) * 256 + c) * 256 + d))
+    ((n < base || n >= base + size)) || return 1
+  done
+}
 
 # check_request <ci|admin> <request string>
 check_request() {
@@ -109,6 +135,14 @@ check_request() {
       [[ $mode == admin ]] || usage_error "$cmd is for developers, not CI"
       if ! { ((n == 2)) && is_env "${w[1]}"; }; then usage_error "usage: $cmd <env>"; fi
       ;;
+    load-test-ip)
+      [[ $mode == admin ]] || usage_error "$cmd is for developers and its timer, not CI"
+      # Staging only (env.ts also refuses it outside staging); the address comes dashed (arguments are words).
+      if ! { ((n == 3)) && [[ ${w[1]} == staging ]]; }; then usage_error "usage: load-test-ip staging <a-b-c-d>|off|prune"; fi
+      if [[ ${w[2]} != off && ${w[2]} != prune ]] && ! public_ipv4 "${w[2]//-/.}"; then
+        usage_error "load-test-ip needs one public IPv4 address written with dashes (a-b-c-d), off or prune"
+      fi
+      ;;
     seed-reset)
       [[ $mode == admin ]] || usage_error "$cmd is for developers and its timer, not CI"
       # Demo data exists only on staging (the seed refuses production too).
@@ -125,7 +159,8 @@ check_request() {
 # ---------------------------------------------------------------------------------------------------------------
 # Generated on the host (init-env) or set by the compose file; never accepted from the caller.
 readonly RESERVED_KEYS=" DATABASE_URL DATABASE_URL_AUTH DATABASE_URL_WORKER DATABASE_URL_MIGRATIONS DATABASE_URL_TEST \
-REDIS_URL REDIS_CACHE_URL REDIS_URL_TEST NODE_EXTRA_CA_CERTS NODE_OPTIONS NODE_ENV APP_RELEASE PATH HOME BASH_ENV ENV "
+REDIS_URL REDIS_CACHE_URL REDIS_URL_TEST NODE_EXTRA_CA_CERTS NODE_OPTIONS NODE_ENV APP_RELEASE PATH HOME BASH_ENV ENV \
+LOAD_TEST_IP LOAD_TEST_UNTIL "
 
 required_keys() {
   case $1/$2 in
@@ -815,6 +850,7 @@ cmd_release() {
   # Before anything changes: a release must not start staging's Caddy on an open host.
   require_origin_firewall "$env"
   read_owner_password
+  load_test_drop_stale "$env"
   prev=$(current_release "$env")
   infra=$(release_infra "$env" "$sha")
   ensure_pg_image "$infra"
@@ -853,6 +889,7 @@ cmd_rollback() {
   [[ -n $prev ]] || die "no previous release recorded for $env"
   docker image inspect "$(image_ref "$env" "$prev")" >/dev/null 2>&1 || die "$env image $prev is no longer on the host"
   release_infra "$env" "$prev" >/dev/null
+  load_test_drop_stale "$env"
   # Migrations are expand-only, so the previous code runs on the current schema; data services stay as they are.
   log "rolling back $env from ${cur:-?} to $prev"
   roll_web "$env" "$prev" "$cur" || die "rollback aborted; ${cur:-nothing} keeps serving"
@@ -898,6 +935,85 @@ cmd_seed_reset() {
   run_demo_seed "$env" "$cur" --reset
   demo_signin_check "$env" "$cur"
   log "seed-reset $env: done"
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Load-test IP exemption (P2-16 step N, tested). Values are never printed: checks read variable names only.
+# ---------------------------------------------------------------------------------------------------------------
+load_test_file() { echo "$(etc_dir "$1")/env/load-test.env"; }
+now_epoch() { date -u +%s; }
+
+# load_test_stale <env>: the file exists and its UNTIL is unreadable, past, or within LOAD_TEST_MARGIN_MIN.
+load_test_stale() {
+  local file until epoch
+  file=$(load_test_file "$1")
+  [[ -f $file ]] || return 1
+  until=$(sed -n "s/^LOAD_TEST_UNTIL='\(.*\)'$/\1/p" "$file")
+  epoch=$(date -u -d "$until" +%s 2>/dev/null) || return 0
+  ((epoch - LOAD_TEST_MARGIN_MIN * 60 <= $(now_epoch)))
+}
+
+# Release and rollback recreate web anyway: a stale file is dropped first, so no web container boots with it.
+load_test_drop_stale() {
+  [[ $1 == staging ]] || return 0
+  if load_test_stale "$1"; then
+    rm -f "$(load_test_file "$1")"
+    log "load-test IP exemption expired: file removed"
+  fi
+}
+
+# web_load_test_count <env> <sha> <service>: 1 if the running container has LOAD_TEST_IP set, else 0 (name only).
+web_load_test_count() {
+  local id
+  id=$(container_of "$1" "$2" "$3")
+  [[ -n $id ]] || { echo "?"; return; }
+  docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id" | grep -c '^LOAD_TEST_IP=' || true
+}
+
+# recreate_web <env> <sha> <want 0|1>: web-1 then web-2 recreated (one at a time, so one keeps serving), each
+# ready and carrying (1) or not carrying (0) LOAD_TEST_IP.
+recreate_web() {
+  local env=$1 sha=$2 want=$3 svc
+  for svc in web-1 web-2; do
+    compose "$env" "$sha" up -d --no-deps --force-recreate --wait --wait-timeout "$WAIT_SECONDS" "$svc" &&
+      wait_ready "$env" "$sha" "$svc" || return 1
+    [[ $(web_load_test_count "$env" "$sha" "$svc") == "$want" ]] || { log "$svc: load-test IP is not as expected"; return 1; }
+  done
+}
+
+cmd_load_test_ip() {
+  local env=$1 arg=$2 cur file until
+  file=$(load_test_file "$env")
+  # The timer's usual case (no file): nothing to do, even on a host without a release yet.
+  [[ $arg != prune || -f $file ]] || return 0
+  cur=$(current_release "$env")
+  [[ -n $cur ]] || die "no release recorded for $env"
+  case $arg in
+    prune)
+      load_test_stale "$env" || return 0
+      rm -f "$file"
+      recreate_web "$env" "$cur" 0 || die "load-test IP exemption expired; file removed, but web did not come back cleanly"
+      log "load-test IP exemption expired: removed from web-1, web-2"
+      ;;
+    off)
+      rm -f "$file"
+      recreate_web "$env" "$cur" 0 || die "file removed, but web-1/web-2 did not come back without it"
+      log "load-test IP exemption removed from web-1, web-2"
+      ;;
+    *)
+      grep -q 'env/load-test.env' "$(release_infra "$env" "$cur")/compose/$env.yml" ||
+        die "release $cur predates the load-test IP exemption (no load-test.env in its compose file): deploy a newer release first"
+      until=$(date -u -d "@$(($(now_epoch) + LOAD_TEST_HOURS * 3600))" +%Y-%m-%dT%H:%M:%SZ)
+      printf "# Written by moz-deploy load-test-ip (P2-16 step N). Removed by 'off' or the prune timer.\nLOAD_TEST_IP='%s'\nLOAD_TEST_UNTIL='%s'\n" \
+        "${arg//-/.}" "$until" | write_file "$file" 0600 root:root
+      if ! recreate_web "$env" "$cur" 1; then
+        rm -f "$file"
+        recreate_web "$env" "$cur" 0 || log "web-1/web-2 did not come back cleanly without the exemption either"
+        die "load-test IP exemption not applied (file removed, web back without it)"
+      fi
+      log "load-test IP exemption active on web-1, web-2 until $until"
+      ;;
+  esac
 }
 
 cmd_bootstrap_db() {
@@ -953,6 +1069,7 @@ main() {
     bootstrap-db) cmd_bootstrap_db "$2" ;;
     status) cmd_status "$2" ;;
     seed-reset) cmd_seed_reset "$2" ;;
+    load-test-ip) cmd_load_test_ip "$2" "$3" ;;
   esac
 }
 

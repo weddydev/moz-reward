@@ -598,3 +598,120 @@ describe("[P0-15] weekly staging demo reset (C-38)", () => {
     expect(harden).toContain("moz-seed-reset.service moz-seed-reset.timer");
   });
 });
+
+describe("[P2-16] moz-deploy load-test-ip (step N, design check 7 Dec)", () => {
+  it("[P2-16] admin only, staging only, one dashed public IPv4, off or prune", () => {
+    for (const request of [
+      "load-test-ip staging 81-2-69-160",
+      "load-test-ip staging off",
+      "load-test-ip staging prune",
+    ]) {
+      const r = check("admin", request);
+      expect(r.status, request).toBe(0);
+      expect(r.stdout.trim().split("\n")).toEqual(request.split(" "));
+      expect(check("ci", request).status, request).toBe(EX_USAGE);
+    }
+    for (const bad of [
+      "load-test-ip production 81-2-69-160",
+      "load-test-ip production off",
+      "load-test-ip staging",
+      "load-test-ip staging 81-2-69-160 off",
+      "load-test-ip staging 81-2-69",
+      "load-test-ip staging 081-2-69-160",
+      "load-test-ip staging 81-2-69-256",
+      "load-test-ip staging 10-1-2-3",
+      "load-test-ip staging 192-168-1-20",
+      "load-test-ip staging 100-64-0-1",
+      "load-test-ip staging 127-0-0-1",
+      "load-test-ip staging 203-0-113-9",
+      "load-test-ip staging 255-255-255-255",
+      "load-test-ip staging on",
+    ])
+      expect(check("admin", bad).status, bad).toBe(EX_USAGE);
+  });
+
+  it("[P2-16] public_ipv4 agrees with the app's isPublicIpv4 on every range edge", async () => {
+    const { isPublicIpv4 } = await import("../src/server/security/load-test-ip");
+    const samples = [
+      "0.0.0.0",
+      "0.255.255.255",
+      "1.0.0.0",
+      "9.255.255.255",
+      "10.0.0.0",
+      "10.255.255.255",
+      "11.0.0.0",
+      "100.63.255.255",
+      "100.64.0.0",
+      "100.127.255.255",
+      "100.128.0.0",
+      "126.255.255.255",
+      "127.0.0.1",
+      "128.0.0.0",
+      "169.253.255.255",
+      "169.254.0.0",
+      "169.255.0.0",
+      "172.15.255.255",
+      "172.16.0.0",
+      "172.31.255.255",
+      "172.32.0.0",
+      "192.0.0.255",
+      "192.0.1.0",
+      "192.0.2.1",
+      "192.88.99.1",
+      "192.167.255.255",
+      "192.168.0.0",
+      "192.169.0.0",
+      "198.17.255.255",
+      "198.18.0.0",
+      "198.19.255.255",
+      "198.20.0.0",
+      "198.51.100.1",
+      "203.0.113.1",
+      "203.0.114.0",
+      "223.255.255.255",
+      "224.0.0.0",
+      "239.255.255.255",
+      "240.0.0.0",
+      "255.255.255.255",
+      "81.2.69.160",
+      "01.2.3.4",
+      "1.2.3",
+      "1.2.3.4.5",
+      "256.1.1.1",
+    ];
+    const out = run('for ip in "$@"; do public_ipv4 "$ip" && echo 1 || echo 0; done', samples);
+    expect(out.stdout.trim().split("\n")).toEqual(
+      samples.map((ip) => (isPublicIpv4(ip) ? "1" : "0")),
+    );
+  });
+
+  it("[P2-16] write-env (the CI path) can never set LOAD_TEST_IP or LOAD_TEST_UNTIL", () => {
+    for (const key of ["LOAD_TEST_IP", "LOAD_TEST_UNTIL"]) {
+      const r = render("staging", "web", `APP_URL=https://x\nREDIS_KEY_PREFIX=stg:\n${key}=v\n`);
+      expect(r.status, key).toBe(EX_INPUT);
+      expect(r.stderr).toMatch(new RegExp(`${key} is set by the host`));
+    }
+  });
+
+  it("[P2-16] the prune timer runs every 15 min and at boot, hardened, installed and enabled by harden.sh", () => {
+    const unit = (name: string): string =>
+      readFileSync(path.join(root, "infra", "host", "files", "systemd", name), "utf8");
+    const service = unit("moz-load-test-prune.service");
+    expect(service).toMatch(
+      /^ExecStart=\/usr\/local\/sbin\/moz-deploy load-test-ip staging prune$/m,
+    );
+    for (const line of [
+      "Type=oneshot",
+      "UMask=0077",
+      "ProtectSystem=strict",
+      "NoNewPrivileges=yes",
+    ])
+      expect(service).toContain(`\n${line}\n`);
+    const timer = unit("moz-load-test-prune.timer");
+    expect(timer).toMatch(/^OnCalendar=\*:0\/15$/m);
+    expect(timer).toMatch(/^Persistent=true$/m);
+    const harden = readFileSync(path.join(root, "infra", "host", "harden.sh"), "utf8");
+    expect(harden).toContain("moz-load-test-prune.service moz-load-test-prune.timer");
+    expect(harden).toMatch(/^ensure_service moz-load-test-prune\.timer$/m);
+  });
+});
