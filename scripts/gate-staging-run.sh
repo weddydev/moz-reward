@@ -36,6 +36,8 @@ fi
 export STAGING_BASIC_AUTH_USER STAGING_BASIC_AUTH_PASSWORD
 
 cookie_dir="$(umask 077 && mkdir -p "$HOME/.cache/moz-staging" && echo "$HOME/.cache/moz-staging")"
+# A run killed outright (SIGKILL, crash) leaves its cookie file: clear old ones first (security review LOW, 7 Dec).
+rm -f "$cookie_dir"/moz-admin-cookie.*
 ADMIN_COOKIE_FILE="$(umask 077 && mktemp "$cookie_dir/moz-admin-cookie.XXXXXX")"
 trap 'rm -f "$ADMIN_COOKIE_FILE"' EXIT
 read -rsp "Staging admin session cookie as name=value (hidden; Enter to skip the System page read): " cookie

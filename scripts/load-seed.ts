@@ -6,7 +6,7 @@
  * two-part opt-in:
  *
  *   sudo docker exec -e LOAD_SEED_ALLOWED=1 moz-staging-worker-1 node cli/load-seed.mjs seed      # data, moz_worker
- *   sudo docker exec -e LOAD_SEED_ALLOWED=1 moz-staging-web-1 node cli/load-seed.mjs sessions --out /tmp/load-tokens.json [--customers 1000]
+ *   sudo docker exec -e LOAD_SEED_ALLOWED=1 moz-staging-web-1-1 node cli/load-seed.mjs sessions --out /tmp/load-tokens.json [--customers 1000]
  *   sudo docker exec -e LOAD_SEED_ALLOWED=1 moz-staging-worker-1 node cli/load-seed.mjs remove    # sessions go with the users
  *
  * `sessions` deletes the old load sessions first, so run it after every `seed`. Refuses unless `APP_ENV=staging`

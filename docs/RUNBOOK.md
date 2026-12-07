@@ -641,3 +641,14 @@ Every view is on record: `view_as.start` and `view_as.end` (entity `shop`) and o
    sessions and views at once).
 
 **Worked when:** the audit rows and the sessions agree (each view's start and end appear in both).
+
+## 31. Staging load-test data left behind (P2-16)
+
+The load seed (shops prefixed for load tests, `@load.invalid` members, their sessions) exists only during a staging load run (`scripts/gate-staging-run.sh --load-seed`, DECISIONS 7 Dec "P2-16 M–S"). The wrapper removes it at exit, and a one-shot host timer `moz-load-seed-backstop` removes it 6 h later if that cleanup failed. **A host reboot drops that timer**, and the sessions refresh to 30 days on use (KI-329). So after a reboot or a killed run, from a VPS admin shell:
+
+```
+sudo docker exec -e LOAD_SEED_ALLOWED=1 moz-staging-worker-1 node cli/load-seed.mjs remove
+sudo docker exec moz-staging-web-1-1 rm -f /tmp/moz-load-tokens.json
+sudo systemctl stop moz-load-seed-backstop.timer 2>/dev/null || true
+```
+`remove` prints counts only; a second run prints zeros. On the laptop, `rm -f ~/.cache/moz-staging/*` (the wrapper also clears it at its next start).
