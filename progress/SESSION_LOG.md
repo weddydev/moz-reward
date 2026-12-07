@@ -2138,4 +2138,5 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 ## 2026-12-08 (02:35 IST) — lane B — CI: Playwright install survives a slow apt mirror (KI-204)
 - `37ca0f9d`: `scripts/ci/playwright-install.sh` (browsers 2×120 s; `install-deps` 3×200 s, apt retries/timeouts, mirror switch azure→archive.ubuntu.com before a retry); 7 workflow steps, step limit 15 min; unit tests 8 + gate-task regex; actionlint clean (4 old ubuntu-slim warnings). CI 47904528955 green (12 jobs).
 - GitHub Actions major outage ~01:00–02:00 IST: main re-run 47894212633 stuck queued (cancel/re-run refused); main marked green (code proven by CI 47887983064), merged `d309d441`.
-- Left off: rebase `wip/P2-16-F` onto main, CI, land, add H-91; H-88 run 5 (human).
+- Main CI 47914496572 green on `0dad6a01` (first run with the wrapper). P2-16 F rebased (`1f026e3c`, CI 47916168618 green) and merged `3302163e`; H-91 added (harden.sh for moz-deploy). KI-304 fix `6755f64d` on `wip/parallel-main-sync` (48/48, CI 47918102377 green).
+- Left off: rebase + land `wip/parallel-main-sync`; human: repair `~/moz-main-B`, H-91, kill the two suspended wrappers, H-88 run 5.
