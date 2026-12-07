@@ -148,3 +148,16 @@ describe("[P0-13] security review 6: no token in stack frames, logentry, tags or
     expect(event.extra).toMatchObject({ statusCode: 410 });
   });
 });
+
+describe("[P3-12] the weekly email unsubscribe URLs lose their token (plan weekly-unsubscribe §2)", () => {
+  it("[P3-12] the page and the one-click endpoint", () => {
+    const token = `v1.0190a8f0-0000-7000-8000-00000000000a.0190a8f0-0000-7000-8000-00000000000b.1796634000.${"S".repeat(43)}`;
+    for (const path of ["/email/weekly-unsubscribe", "/api/email/weekly-unsubscribe"]) {
+      const scrubbed = scrubUrl(`https://moz.example${path}?token=${token}`);
+      expect(scrubbed).toBe(`https://moz.example${path}?token=[redacted]`);
+      expect(scrubText(`POST https://moz.example${path}?token=${token} failed`)).not.toContain(
+        "0190a8f0",
+      );
+    }
+  });
+});

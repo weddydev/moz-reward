@@ -8,7 +8,7 @@ import type { UploadVariant } from "@/lib/uploads";
 import type { ShopScope, ShopReadScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { shopClosures, shopGallery, shopHours, shops, uploads } from "@/server/db/schema";
-import { inShop } from "./_base";
+import { type Executor, inShop } from "./_base";
 
 /**
  * Shop settings reads and writes (P2-05, PRODUCT §14). Every function runs inside the caller's scoped transaction
@@ -136,6 +136,40 @@ export async function lockSettingsShop(
     .where(eq(shops.id, shopId(scope)))
     .for("update");
   return row ?? null;
+}
+
+/**
+ * The weekly email one-click unsubscribe (plan weekly-unsubscribe §5): locks the shop row and reads the toggle with the
+ * caller's live role in this shop (`app_shop_role()`: an active staff row, now). No row: not in the shop any more
+ * (RLS: `shops_own_update` needs `app_in_shop()` for FOR UPDATE).
+ */
+export async function lockWeeklyEmailShop(
+  scope: ShopScope,
+  tx: Transaction,
+): Promise<{ shopCode: string; weeklyEmail: boolean; liveRole: string | null } | null> {
+  const [row] = await tx
+    .select({
+      shopCode: shops.shopCode,
+      weeklyEmail: shops.weeklyEmail,
+      liveRole: sql<string | null>`public.app_shop_role()`,
+    })
+    .from(shops)
+    .where(eq(shops.id, shopId(scope)))
+    .for("update");
+  return row ?? null;
+}
+
+/** The shop's display name for the unsubscribe confirm page, only while the caller is its owner now; else null. */
+export async function readWeeklyEmailShopName(
+  scope: ShopScope,
+  q: Executor,
+): Promise<string | null> {
+  const [row] = await q
+    .select({ name: shops.name, liveRole: sql<string | null>`public.app_shop_role()` })
+    .from(shops)
+    .where(eq(shops.id, shopId(scope)))
+    .limit(1);
+  return row?.liveRole === "owner" ? row.name : null;
 }
 
 export type ShopSettingsPatch = Partial<{

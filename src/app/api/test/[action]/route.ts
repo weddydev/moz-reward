@@ -73,6 +73,7 @@ import {
   storeStubCustomerExports,
   storeStubReceiptPdfs,
 } from "@/server/testing/visits";
+import { sendWeeklyOwnerEmailNow } from "@/server/testing/weekly-unsubscribe";
 
 /**
  * Test-only seeding API (APP_ENV=test). Lets E2E specs create exactly the data they need and sign in
@@ -592,6 +593,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = relayRealtimeInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ screened: await runReferralScreens(parsed.data.shopId) });
+    }
+    case "weekly-owner-email": {
+      // Weekly email one-click unsubscribe: the weekly owner email for one shop, sent now to Mailpit (no worker in E2E).
+      const parsed = receiptPdfsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json(await sendWeeklyOwnerEmailNow(parsed.data.shopId));
     }
     case "monthly-recap": {
       const parsed = recapInput.safeParse(body);

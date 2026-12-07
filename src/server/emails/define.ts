@@ -24,6 +24,11 @@ export type EmailTemplateDef<S extends z.ZodObject = z.ZodObject> = {
   Content: (p: z.output<S> & EmailContext) => React.JSX.Element;
   /** The plain-text part; default: the HTML converted (render.ts). Only for text that must stay exact. */
   text?: (p: z.output<S> & EmailContext) => string;
+  /**
+   * RFC 8058 one-click unsubscribe: the URL a mailbox provider POSTs to (on APP_URL, checked by render.ts), sent as
+   * `List-Unsubscribe` + `List-Unsubscribe-Post`. Only the weekly owner email has one (plan weekly-unsubscribe §3).
+   */
+  listUnsubscribe?: (p: z.output<S> & EmailContext) => string;
 };
 
 export function defineEmailTemplate<S extends z.ZodObject>(

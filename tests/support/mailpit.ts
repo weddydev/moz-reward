@@ -49,3 +49,10 @@ export async function countEmailsTo(to: string): Promise<number> {
 }
 
 export const firstLink = (text: string): string | undefined => text.match(/https?:\/\/\S+/)?.[0];
+
+/** One captured message's headers (Mailpit: header name → every value), for header assertions (List-Unsubscribe). */
+export async function emailHeaders(id: string): Promise<Record<string, string[]>> {
+  const res = await fetch(`${api()}/api/v1/message/${id}/headers`);
+  if (!res.ok) throw new Error(`Mailpit headers failed (${res.status})`);
+  return (await res.json()) as Record<string, string[]>;
+}

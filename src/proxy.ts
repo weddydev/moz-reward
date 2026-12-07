@@ -3,6 +3,10 @@ import { type NextRequest, NextResponse } from "next/server";
 import { isPortalPath } from "@/features/portal/routes";
 import { MAP_PAGE_PATHS, MAP_TILES } from "@/lib/map-tiles";
 import { UPLOAD_PAGE_PATHS } from "@/lib/uploads";
+import {
+  WEEKLY_UNSUBSCRIBE_API_PATH,
+  WEEKLY_UNSUBSCRIBE_PAGE_PATH,
+} from "@/lib/weekly-unsubscribe";
 import { env } from "@/server/env";
 import { CDN_HEADERS, isDevCdnPath } from "@/server/images/cdn";
 import { presignOrigin } from "@/server/integrations/storage/origin";
@@ -25,10 +29,18 @@ import { colourTokens } from "@/styles/tokens";
  * - `/s/<code>` and the NFC tag URL `/t/<id>` (P2-14): per-IP shop-lookup limit (P1-02, C-15) before any render,
  *   so a refused request never reaches the cache or the database; over the limit → a friendly 429 page with
  *   Retry-After.
+ * - The weekly email unsubscribe page and endpoint (their URL carries a signed token): `Cache-Control: private,
+ *   no-store`, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex` (plan weekly-unsubscribe §7).
  */
 export const SIGN_OUT_PATH = "/api/auth/sign-out";
 
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
+
+/** The unsubscribe page and endpoint, with or without a trailing slash. */
+const isWeeklyUnsubscribePath = (pathname: string): boolean => {
+  const path = pathname.replace(/\/+$/, "");
+  return path === WEEKLY_UNSUBSCRIBE_PAGE_PATH || path === WEEKLY_UNSUBSCRIBE_API_PATH;
+};
 
 function requestId(request: NextRequest, trustedProxy: string): string {
   const incoming = request.headers.get("x-request-id");
@@ -136,6 +148,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // Portal pages are per-user (P0-12): never stored, whatever the framework would default to.
   // Shop landing HTML is never stored by a shared cache (ARCHITECTURE §5: only its public data is cached).
   if (isPortalPath(pathname) || landing) response.headers.set("Cache-Control", "private, no-store");
+  if (isWeeklyUnsubscribePath(pathname)) {
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("X-Robots-Tag", "noindex");
+  }
   if (pathname === SIGN_OUT_PATH && request.method === "POST") {
     response.headers.set("Clear-Site-Data", '"cache"');
   }

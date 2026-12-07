@@ -262,3 +262,21 @@ describe("[P2-14] proxy: NFC tag URL /t/[id]", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("[P3-12] proxy: the weekly email unsubscribe page and endpoint (plan weekly-unsubscribe §7)", () => {
+  it("[P3-12] never stored, no Referer leaves, not indexed; other pages keep the default referrer policy", async () => {
+    for (const path of [
+      "/email/weekly-unsubscribe?token=v1.x",
+      "/email/weekly-unsubscribe/",
+      "/api/email/weekly-unsubscribe?token=v1.x",
+    ]) {
+      const { res } = await run(path);
+      expect(res.headers.get("cache-control"), path).toBe("private, no-store");
+      expect(res.headers.get("referrer-policy"), path).toBe("no-referrer");
+      expect(res.headers.get("x-robots-tag"), path).toBe("noindex");
+    }
+    const { res } = await run("/email/weekly-unsubscribe-other");
+    expect(res.headers.get("referrer-policy")).not.toBe("no-referrer");
+    expect(res.headers.get("x-robots-tag")).toBeNull();
+  });
+});

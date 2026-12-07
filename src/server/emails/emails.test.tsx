@@ -254,3 +254,35 @@ describe("[P2-11] readable in dark-mode clients", () => {
     ).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+describe("[P3-12] the weekly owner email's one-click unsubscribe (plan weekly-unsubscribe §3, §6)", () => {
+  const token = `v1.0190a8f0-0000-7000-8000-00000000000a.0190a8f0-0000-7000-8000-00000000000b.1796634000.${"S".repeat(43)}`;
+  const weekly = { ...emailSamples(STAGING)["weekly-owner"], unsubscribeToken: token };
+
+  it("[P3-12] carries the RFC 8058 headers to the POST endpoint and a footer link to the confirm page", async () => {
+    const r = await renderEmail("weekly-owner", weekly, { appUrl: STAGING });
+    expect(r.headers).toEqual({
+      "List-Unsubscribe": `<${STAGING}/api/email/weekly-unsubscribe?token=${token}>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    });
+    const links = emailLinks(r.html);
+    expect(links).toContain(`${STAGING}/email/weekly-unsubscribe?token=${token}`);
+    expect(links).toContain(`${STAGING}/dashboard/settings`);
+  });
+
+  it("[P3-12] no other template sends extra headers", async () => {
+    const samples = emailSamples(STAGING);
+    for (const id of EMAIL_TEMPLATE_IDS.filter((t) => t !== "weekly-owner")) {
+      const r = await renderEmail(id, samples[id] as never, { appUrl: STAGING });
+      expect(r.headers, id).toBeUndefined();
+    }
+  });
+
+  it("[P3-12] a token off the signed shape is refused by the props schema", async () => {
+    for (const bad of ["", "abc", `${token}>`, `${token}\r\nBcc: x@example.test`]) {
+      await expect(
+        renderEmail("weekly-owner", { ...weekly, unsubscribeToken: bad }, { appUrl: STAGING }),
+      ).rejects.toThrow();
+    }
+  });
+});

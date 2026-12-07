@@ -92,6 +92,8 @@ export function emailSamples(appUrl: string): { [T in EmailTemplateId]: EmailPro
       repeatPercent: 64,
       claims: 18,
       suggestionsWaiting: 3,
+      // A fixed, well-shaped sample (not a real signature), so the snapshots don't change per run.
+      unsubscribeToken: `v1.0190a8f0-0000-7000-8000-00000000000a.0190a8f0-0000-7000-8000-00000000000b.1796634000.${"S".repeat(43)}`,
     },
   };
 }

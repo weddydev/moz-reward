@@ -3,6 +3,7 @@ import nodemailer, { type Transporter } from "nodemailer";
 import { env } from "@/server/env";
 import { log } from "@/server/log";
 import { countEmailSent } from "@/server/ops/usage";
+import { checkEmailHeaders, type EmailHeaders } from "./headers";
 
 export type EmailMessage = {
   to: string;
@@ -11,6 +12,11 @@ export type EmailMessage = {
   html?: string;
   /** Short label for logs, e.g. "magic-link". Never log the body: it can contain sign-in tokens. */
   kind: string;
+  /**
+   * Extra headers: only RFC 8058 one-click unsubscribe (headers.ts allowlist; the weekly owner email). Checked again
+   * by every provider before sending. Never logged: the URL carries a token.
+   */
+  headers?: EmailHeaders;
 };
 
 export interface EmailProvider {
@@ -40,12 +46,22 @@ export class EmailProviderError extends Error {
   }
 }
 
+/** The message's extra headers as sent, or throws EmailHeaderError (on APP_URL; plain http only in local/test). */
+function sendableHeaders(message: EmailMessage): Record<string, string> | undefined {
+  const e = env();
+  return checkEmailHeaders(message.headers, {
+    allowHttp: e.APP_ENV === "local" || e.APP_ENV === "test",
+    appUrl: e.APP_URL,
+  });
+}
+
 let smtpTransport: Transporter | undefined;
 
 /** SMTP (Mailpit in local/test; any SMTP relay elsewhere). */
 const smtpProvider: EmailProvider = {
   async send(message) {
     const e = env();
+    const headers = sendableHeaders(message);
     smtpTransport ??= nodemailer.createTransport({
       host: e.SMTP_HOST,
       port: e.SMTP_PORT ?? 1025,
@@ -61,6 +77,7 @@ const smtpProvider: EmailProvider = {
         subject: message.subject,
         text: message.text,
         ...(message.html ? { html: message.html } : {}),
+        ...(headers ? { headers } : {}),
       });
     } catch (err) {
       // nodemailer messages can quote the recipient: keep only its code.
@@ -98,6 +115,7 @@ async function postJson(
 
 const resendProvider = (apiKey: string): EmailProvider => ({
   async send(message) {
+    const headers = sendableHeaders(message);
     await postJson(
       "resend",
       "https://api.resend.com/emails",
@@ -108,6 +126,7 @@ const resendProvider = (apiKey: string): EmailProvider => ({
         subject: message.subject,
         text: message.text,
         ...(message.html ? { html: message.html } : {}),
+        ...(headers ? { headers } : {}),
       },
     );
   },
@@ -115,6 +134,7 @@ const resendProvider = (apiKey: string): EmailProvider => ({
 
 const brevoProvider = (apiKey: string): EmailProvider => ({
   async send(message) {
+    const headers = sendableHeaders(message);
     await postJson(
       "brevo",
       "https://api.brevo.com/v3/smtp/email",
@@ -125,6 +145,7 @@ const brevoProvider = (apiKey: string): EmailProvider => ({
         subject: message.subject,
         textContent: message.text,
         ...(message.html ? { htmlContent: message.html } : {}),
+        ...(headers ? { headers } : {}),
       },
     );
   },

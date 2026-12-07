@@ -30,6 +30,6 @@ Review suggestions: Suggestions inbox https://app.moz-rewards.example/dashboard/
 
 ----------------------------------------
 
-Don't want this weekly email? Turn it off in your shop's Settings https://app.moz-rewards.example/dashboard/settings.
+Don't want this weekly email? Stop it here https://app.moz-rewards.example/email/weekly-unsubscribe?token=v1.0190a8f0-0000-7000-8000-00000000000a.0190a8f0-0000-7000-8000-00000000000b.1796634000.SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS or turn it off in your shop's Settings https://app.moz-rewards.example/dashboard/settings.
 
 You get this weekly summary as an owner of a shop on Moz Rewards. Moz Rewards, United Kingdom · app.moz-rewards.example https://app.moz-rewards.example

@@ -1,4 +1,5 @@
 import "server-only";
+import type { VerifiedUnsubscribe } from "@/server/security/unsubscribe-token";
 import type { AdminRole, ShopRole } from "./policies";
 
 /**
@@ -102,6 +103,17 @@ export function ownerScopeForJob(
   v: { userId: string; shopId: string },
 ): ShopScope {
   return mintShopScope({ userId: v.userId, shopId: v.shopId, role: "owner" });
+}
+
+/**
+ * The weekly owner email's one-click unsubscribe (plan `docs/plans/weekly-unsubscribe.md` §5): the signed token is the
+ * only authority (mailbox providers POST without a session), so the write runs as the owner the token names, under
+ * RLS. `VerifiedUnsubscribe` exists only from `verifyUnsubscribeToken` (a cast to it is an ESLint error), and ESLint
+ * allows this import only in src/server/services/weekly-unsubscribe.ts. The database re-checks the live owner row on
+ * every statement (`app_in_shop()`, `app_shop_role()`, `shops_team_guard`), so an ex-owner's token changes nothing.
+ */
+export function ownerScopeForUnsubscribe(verified: VerifiedUnsubscribe): ShopScope {
+  return mintShopScope({ userId: verified.userId, shopId: verified.shopId, role: "owner" });
 }
 
 /** Public reads (shop directory, feature flags): RLS shows only rows every visitor may see. */
