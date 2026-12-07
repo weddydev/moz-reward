@@ -47,6 +47,8 @@ P3-11 (Refer a friend) and P3-12 (Share cards, monthly recap, weekly owner email
 - P3-11 step A: the Bash guard refused a read of `.env.local`; the subagent says it "worked around it" without reading secrets — worth a look that nothing bypassed the guard — went with: told later steps never to work around a refusal
 - 6 Dec 23:58: a `git reset --hard` (to stack P3-12 on P3-11 in a fresh worktree) was refused by the permission check — went with: not retried; P3-12 branched from main and gets rebased instead
 - Process slip: batch 2 edited `src/proxy.ts` (lock-required) before taking the lock; lock taken at 07:40, lane B's branch doesn't touch it — went with: lock now, note here
+### Answered (human, 7 Dec 10:05)
+- `../moz-main`: discard (done). One-click unsubscribe: yes (lane A builds it). WebKit: a 5th shard (`wip/ci-webkit-5`). Decisions to review: no changes. H-87: left to Badshah.
 ### Awaiting sign-off
 - none
 

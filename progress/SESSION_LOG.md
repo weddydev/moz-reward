@@ -2057,3 +2057,8 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Erasure race closed for redeem/claim/show-code (6 barrier tests, red without the fix); int 134/134, authz 112/112, unit 4102 locally.
 - T reviews: code (HIGH C-114 open), security (MEDIUM STAGING_URL pin), design (2 MEDIUM) → fix batch running.
 - Landed (09:40): CI 47743952361 green on `0ff98cb5` (perf job attempt 2 after a 69.3 ms KI-48 gate long task, human accepted 69.3 for this run only — not needed); merged `c92f453c`; `pnpm parallel main green`.
+
+## 2026-12-07 (10:03 IST) — lane A — autopilot report answered; P3-D close, P3-14, P3 close moved to lane A
+- Queue change `7e485225` (human): lane A takes the P3-D close, P3-14, P3 close; `pnpm parallel next` → "start P3-D close".
+- 5th WebKit shard on `wip/ci-webkit-5` `6b32c85b` (pre-push `pnpm check` PASS; CI 47749678722 running). Locks: ci.yml, CLAUDE.md.
+- `../moz-main` worktree removed (staged diff saved first). One-click unsubscribe: security design check running.
