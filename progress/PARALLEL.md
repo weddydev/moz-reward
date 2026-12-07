@@ -4,7 +4,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 
 Mode: parallel
 Landing: free
-Main: green
+Main: RED by talha.syed — CI 47737245420 on 7828d419 (lane A batch 2 landing): overlays.spec.ts:189 [P0-09] iphone14 intermittent (failed again alone)
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot
 
