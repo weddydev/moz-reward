@@ -2086,3 +2086,7 @@ Decision: (1) `offers_admin_read` stops at published rows (`status <> 'draft'`, 
 Why: FOLLOWUPS 167, 190, 191, 193, 194, 197, 273, 274 (P3-06 security review LOWs, P3-B close reviews, P3-C close L4/L6); the simplest options that meet them.
 Consequence / revisit when: a shop screen listing its private offers would add End early for them (lockOffer leaves private ones out today). If a real shop needs more than 20 publishes a day, raise `OFFER_PUBLISHES_PER_DAY` and SECURITY §6 together.
 Code: `drizzle/0111_p3_13_offers_admin_read_no_drafts.sql`, `src/server/repos/{own-offers,offer-reminders,marketing,uploads}.ts`, `src/server/services/{offers,offer-reminders-job}.ts`, `src/server/jobs/images-pipeline.ts`, `src/server/emails/templates/shop.tsx`, `src/server/integrations/push/index.ts`, `src/lib/page-cursor.ts`.
+
+## 2026-12-07 — Gilded Gate long task 69.3 ms accepted for one run only (human)
+Decision: CI 47743952361 (`wip/fix-main-overlays`, `0ff98cb5`) measured `gilded-gate.spec` "[PD-09] adds no long task while it plays" at 69.3 ms against `GATE_SCRIPT_MS = 68` (KI-48); the human accepted 69.3 ms for this case only. `GATE_SCRIPT_MS` stays 68 for every other run. In the end the job's re-run (attempt 2) was green, so no exception was used.
+Why: a spec-only overlays fix can't move the gate's script time; KI-48's 65–81 ms runner noise. Not a general widening (human, 7 Dec).

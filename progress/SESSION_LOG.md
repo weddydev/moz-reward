@@ -2056,3 +2056,4 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Decided: code lands before staging steps M–S (no tick); step M run by Badshah via `scripts/gate-staging-run.sh` (H-88); load-seed flag per process (security review APPROVE; MEDIUM backstop fix test-first).
 - Erasure race closed for redeem/claim/show-code (6 barrier tests, red without the fix); int 134/134, authz 112/112, unit 4102 locally.
 - T reviews: code (HIGH C-114 open), security (MEDIUM STAGING_URL pin), design (2 MEDIUM) → fix batch running.
+- Landed (09:40): CI 47743952361 green on `0ff98cb5` (perf job attempt 2 after a 69.3 ms KI-48 gate long task, human accepted 69.3 for this run only — not needed); merged `c92f453c`; `pnpm parallel main green`.
