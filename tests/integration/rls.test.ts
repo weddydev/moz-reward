@@ -884,6 +884,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "forfeit_own_left_progress",
       "lock_claim_offer", // P3-06: the confirming team's lock on a claim's offer, true while it's live (moz_rls, 0068)
       "lock_feedback_account", // P3-A close: KEY SHARE on a feedback author's users row against erasure (moz_rls, 0085)
+      "lock_own_account", // P2-16 K: a customer's own users row, KEY SHARE, against erasure (moz_rls, 0112)
       "offer_banner_variants", // P3-05: live offers' public image variants (moz_rls, 0067)
       "offer_claims_count", // P3-06 trigger: one claim adds 1 to claimed_count (moz_rls, 0068)
       "offer_claims_insert_guard", // P3-06 trigger: locks the offer, then every claim rule (moz_rls, 0068)

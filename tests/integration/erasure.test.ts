@@ -11,6 +11,7 @@ import {
   mintAdminScope,
   mintCustomerScope,
   mintShopScope,
+  systemScope,
 } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
@@ -57,7 +58,9 @@ import { privateStorage } from "@/server/integrations/storage";
 import { dsarFileKey, runDsarExportJob, sendDsarReadyMail } from "@/server/jobs/dsar-export-job";
 import { runCustomerEraseJob, sendDeletionConfirmedMail } from "@/server/jobs/erasure-job";
 import { transaction, withScope } from "@/server/repos/_base";
+import { eraseCustomerRow } from "@/server/repos/erasure";
 import { readOwnFeedback } from "@/server/repos/feedback";
+import { lockOwnAccount } from "@/server/repos/point-requests";
 import { acceptInviteRow } from "@/server/repos/staff";
 import { inviteTokenHash } from "@/server/security/invite-token";
 import {
@@ -68,7 +71,9 @@ import {
 } from "@/server/services/admin-customers";
 import { openCustomerDataRequest } from "@/server/services/data-requests";
 import { ERASURE_MESSAGES, eraseCustomerNow } from "@/server/services/erasure";
+import { sendFeedback } from "@/server/services/feedback";
 import { claimOffer } from "@/server/services/offer-claims";
+import { ACCOUNT_ERASED, requestPoints } from "@/server/services/point-requests";
 import {
   fakeEmail,
   makeAdmin,
@@ -1154,5 +1159,156 @@ describe("[P2-13] erasure: who may erase, and what is refused", () => {
       requestId,
     });
     expect(await runCustomerEraseJob({ requestId }, owner)).toMatchObject({ erased: true });
+  });
+});
+
+/*
+ * P2-16 step K (F1 verdict "Erasure race"; migration 0112): a points request or a feedback note sent in the same
+ * instant as the erasure. Both take KEY SHARE on the member's users row first (`lock_own_account`,
+ * `lock_feedback_account`), before the membership lock; erasure takes that row FOR UPDATE. Lock order users →
+ * memberships on both sides, so one waits for the other and nothing deadlocks. (The note and a shop's reply with
+ * erasure first: feedback-inbox.test.ts.)
+ */
+
+/** A member of an active shop with a programme: name and address unique to this test, so the scan can find them. */
+async function racingMember() {
+  const shop = await makeShop({ status: "active" });
+  await makeProgramme(shop.id);
+  const user = await makeUser({ password: null, name: `Rae ${tag()}` });
+  await makeCustomerProfile(user.id, { fullName: user.name });
+  const member = await makeMembership(user.id, shop.id);
+  return { user, shop, member, scope: mintCustomerScope({ userId: user.id }) };
+}
+type RacingMember = Awaited<ReturnType<typeof racingMember>>;
+
+const askFor = (r: RacingMember, tx: Parameters<typeof requestPoints>[2]) =>
+  requestPoints(
+    r.scope,
+    { shopId: r.shop.id, idempotencyKey: newId(), clientRequestedAt: null },
+    tx,
+  );
+
+const noteFrom = (r: RacingMember, tx: Parameters<typeof sendFeedback>[2], note: string) =>
+  sendFeedback(
+    r.scope,
+    {
+      shopId: r.shop.id,
+      stars: 2,
+      chips: [],
+      note,
+      aiUsed: false,
+      receiptId: null,
+      idempotencyKey: newId(),
+    },
+    tx,
+  );
+
+/** Waits until `n` backends of this database wait on a lock (2 s at most). */
+async function lockWaiters(n: number): Promise<number> {
+  let seen = 0;
+  for (let i = 0; i < 200; i += 1) {
+    const rows = await db().execute<{ n: number }>(
+      sql`SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+    );
+    seen = [...rows][0]?.n ?? 0;
+    if (seen >= n) break;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  return seen;
+}
+
+describe("[P2-16] erasure and a points request or a note at the same moment", () => {
+  it("[P2-16] erasure first: the request waits for it, then is refused, and no request is written", async () => {
+    const r = await racingMember();
+    const requestId = await deletionRequest(r.user.id);
+    const system = systemScope("test: erasure held before a request");
+    let release = () => {};
+    const gate = new Promise<void>((res) => (release = res));
+    let started = () => {};
+    const ready = new Promise<void>((res) => (started = res));
+    // The erasure job's transaction, held open after customer_erase (users row locked FOR UPDATE).
+    const erasing = transaction(system, async (tx) => {
+      const out = await eraseCustomerRow(system, tx, requestId);
+      started();
+      await gate;
+      return out;
+    });
+    await ready;
+    const asking = appError(() => transaction(r.scope, (tx) => askFor(r, tx)));
+    expect(await lockWaiters(1)).toBeGreaterThanOrEqual(1);
+    release();
+    expect(await erasing).toMatchObject({ outcome: "erased" });
+    expect(await asking).toMatchObject({ code: "CONFLICT", message: ACCOUNT_ERASED });
+    expect(
+      await db().select().from(pointRequests).where(eq(pointRequests.userId, r.user.id)),
+    ).toEqual([]);
+  });
+
+  it("[P2-16] the request and a note first: erasure waits for their commit, then cancels and empties them, and no PII is left", async () => {
+    const r = await racingMember();
+    const requestId = await deletionRequest(r.user.id);
+    let release = () => {};
+    const gate = new Promise<void>((res) => (release = res));
+    let locked = () => {};
+    const ready = new Promise<void>((res) => (locked = res));
+    // The member's request and note, held open after their writes (users KEY SHARE, membership FOR UPDATE).
+    const writing = transaction(r.scope, async (tx) => {
+      const asked = await askFor(r, tx);
+      await noteFrom(r, tx, `${r.user.name} here: the coffee was cold`);
+      locked();
+      await gate;
+      return asked;
+    });
+    await ready;
+    const system = systemScope("test: erasure after a held request and note");
+    const erasing = transaction(system, (tx) => eraseCustomerRow(system, tx, requestId));
+    expect(await lockWaiters(1)).toBeGreaterThanOrEqual(1);
+    release();
+    expect(await writing).toMatchObject({ outcome: "created", status: "pending" });
+    expect(await erasing).toMatchObject({
+      outcome: "erased",
+      counts: { requests: 1, feedbackNotes: 1 },
+    });
+    expect(
+      await db()
+        .select({ status: pointRequests.status })
+        .from(pointRequests)
+        .where(eq(pointRequests.userId, r.user.id)),
+    ).toEqual([{ status: "cancelled" }]);
+    expect(
+      await db()
+        .select({ note: feedback.note })
+        .from(feedback)
+        .where(eq(feedback.membershipId, r.member.id)),
+    ).toEqual([{ note: null }]);
+    expect(await sendDeletionConfirmedMail(requestId)).toEqual({ sent: true });
+    expect(await piiHits([r.user.email, r.user.name])).toEqual([]);
+  });
+
+  it("[P2-16] lock_own_account: the signed-in customer's own row only; open → true and requests go through, erased → false and refused", async () => {
+    const r = await racingMember();
+    expect(await transaction(r.scope, (tx) => lockOwnAccount(r.scope, tx))).toBe(true);
+    expect(await transaction(r.scope, (tx) => askFor(r, tx))).toMatchObject({
+      outcome: "created",
+    });
+    const owner = await makeUser();
+    await makeStaff(r.shop.id, owner.id, "owner");
+    const others = [
+      mintShopScope({ userId: owner.id, shopId: r.shop.id, role: "owner" }),
+      await admin("owner"),
+      systemScope("test: lock_own_account as the worker"),
+    ];
+    // Shop and admin scopes (moz_app) are refused by the definer; the worker has no EXECUTE at all.
+    for (const scope of others)
+      await expect(
+        withScope(scope, (q) => q.execute(sql`SELECT public.lock_own_account() AS open`)),
+      ).rejects.toMatchObject({ cause: { code: "42501" } });
+    await db().update(users).set({ erasedAt: new Date() }).where(eq(users.id, r.user.id));
+    expect(await transaction(r.scope, (tx) => lockOwnAccount(r.scope, tx))).toBe(false);
+    expect(await appError(() => transaction(r.scope, (tx) => askFor(r, tx)))).toMatchObject({
+      code: "CONFLICT",
+      message: ACCOUNT_ERASED,
+    });
   });
 });
