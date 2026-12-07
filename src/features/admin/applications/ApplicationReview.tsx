@@ -288,6 +288,13 @@ export function ApplicationReview({
             toast("Application rejected. We've emailed the applicant.", "success");
             router.refresh();
           }}
+          onStale={(message) => {
+            // The refresh swaps the actions for the outcome; the toast keeps the reason in view after it.
+            setDialog(null);
+            setFormError(message);
+            toast(message, "info");
+            router.refresh();
+          }}
         />
       ) : null}
     </div>

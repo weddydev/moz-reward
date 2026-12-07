@@ -10,6 +10,7 @@ import {
 import type { LngLat } from "@/lib/geo";
 import { type RewardPreview, rewardPreview } from "@/lib/loyalty/preview";
 import type { MilestoneRule } from "@/lib/loyalty/programme";
+import { effectiveShopStatus } from "@/lib/plan-state";
 import { addDays } from "@/lib/time";
 import {
   type AdminScope,
@@ -18,7 +19,7 @@ import {
   type ShopReadScope,
 } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { shopClosures, shopHours, shops } from "@/server/db/schema";
+import { plans, shopClosures, shopHours, shops } from "@/server/db/schema";
 import { opsAlert } from "@/server/security/alert";
 import { inShop, withScope } from "./_base";
 
@@ -109,10 +110,16 @@ export type ShopSummary = {
 };
 
 /**
- * The shop a shop scope acts on, for the portal shell's shop switcher (P0-12): display name and town. Read
- * under that membership's own scope, so a user only ever sees names of shops they belong to.
+ * The shop a shop scope acts on, for the portal shell's shop switcher (P0-12): display name, town and plan state.
+ * Read under that membership's own scope, so a user only ever sees names of shops they belong to. The status is
+ * the **effective** one (the plan's dates at `now`, as the dashboard banner and every plan check read it), not
+ * the stored column, which lags until the 07:00 job (P2-B close QA minor 1). A plan row the scope can't read
+ * (an admin's view-as: support has no `plans` policy) leaves the stored status.
  */
-export async function shopSummary(scope: ShopReadScope): Promise<ShopSummary | null> {
+export async function shopSummary(
+  scope: ShopReadScope,
+  now: Date = new Date(),
+): Promise<ShopSummary | null> {
   const [row] = await withScope(scope, (q) =>
     q
       .select({
@@ -121,14 +128,22 @@ export async function shopSummary(scope: ShopReadScope): Promise<ShopSummary | n
         tradingName: shops.tradingName,
         town: shops.town,
         status: shops.status,
+        planType: plans.type,
+        expiresOn: plans.expiresOn,
       })
       .from(shops)
+      .leftJoin(plans, eq(plans.shopId, shops.id))
       .where(inShop(shops.id, scope))
       .limit(1),
   );
-  return row
-    ? { id: row.id, name: row.tradingName ?? row.name, town: row.town, status: row.status }
-    : null;
+  if (!row) return null;
+  const plan = row.planType === null ? null : { type: row.planType, expiresOn: row.expiresOn };
+  return {
+    id: row.id,
+    name: row.tradingName ?? row.name,
+    town: row.town,
+    status: effectiveShopStatus(row.status, plan, now),
+  };
 }
 
 /** Shop statuses whose landing page works normally (PRODUCT §14: a restricted plan still shows its landing). */

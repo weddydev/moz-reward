@@ -2074,3 +2074,9 @@ Decision: (1) **The demo customer gets a fixed recap for last UK month** (6 visi
 Why: P3-12 step E (demo seed: a recap for the demo customer, a shop with the weekly email on); the simplest options that meet it.
 Consequence / revisit when: if the demo should show a recap that reconciles with the ledger, seed real approved visits last month instead (needs dated ledger rows and counters kept consistent for the integrity check).
 Code: `src/server/db/demo-seed.ts` (`seedRecap`), `src/server/testing/recaps.ts`, `src/app/api/test/[action]/route.ts`, `tests/e2e/share-cards.spec.ts`.
+
+## 2026-12-07 — Lane A FOLLOWUPS batch: sidebar plan state, keyed focus ring, double-tap focus, stale reject
+Decision: (1) `shopSummary` returns the **effective** plan status (plan dates at `now`, as the banner and every plan check), so the shell's "Plan · …" footer never lags the 07:00 job; a plan the scope can't read (view-as support) leaves the stored status. (2) Overlay: a click inside the dialog within 300 ms of opening (or a `detail > 1` click within 1 s) that left focus on the panel, the dialog or `<body>` puts focus back on `initialFocus` (else the panel); presses on controls and later presses are untouched. (3) A stale-tab reject (CONFLICT) closes the dialog, shows the message above the actions and as a toast, and refreshes to the outcome. (4) `/join` plan cards also draw the focus ring while the group's last input was a key (KI-220).
+Why: P2-B close QA minors 1, 3, 4, 5 (FOLLOWUPS); simplest fixes that keep one rule per concern.
+Consequence / revisit when: if another surface shows the plan state, read it through `shopSummary`/`readPlanView`, never `shops.status`.
+Code: `src/server/repos/shops.ts`, `src/components/ui/Overlay.tsx`, `src/features/admin/applications/{ActivationDialogs,ApplicationReview}.tsx`, `src/features/registration/PlanCards.tsx`.

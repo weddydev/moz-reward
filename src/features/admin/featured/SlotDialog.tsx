@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextField } from "@/components/ui/TextField";
 import { callAction } from "@/features/offers/call-action";
 import { createFeaturedSlotAction, editFeaturedSlotAction } from "./actions";
@@ -84,7 +84,7 @@ export function SlotDialog({
   }
 
   return (
-    <Modal
+    <ResponsiveDialog
       open
       onClose={onClose}
       title={slot ? `Move the slot for ${slot.shop}` : "Book a Featured slot"}
@@ -171,6 +171,6 @@ export function SlotDialog({
           </p>
         ) : null}
       </form>
-    </Modal>
+    </ResponsiveDialog>
   );
 }

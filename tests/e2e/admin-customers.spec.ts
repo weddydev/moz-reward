@@ -15,6 +15,8 @@ import type { Page } from "@playwright/test";
 
 const REASON = "Repeated abuse reported by three shops.";
 const SEND = "Email me a sign-in link";
+/** The end-state limit for the first assertion after a navigation that follows a live resize (KI-104, KI-322). */
+const SERVER_MS = 15_000;
 
 async function noHorizontalScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(
@@ -159,7 +161,10 @@ test.describe("[P2-13] admin customers", () => {
 
     // The data requests page lists it, by due date, with a link back to the customer.
     await page.goto("/admin/customers/requests");
-    await expect(page.getByRole("heading", { level: 1, name: "Data requests" })).toBeVisible();
+    // After the shots' live resize Linux WebKit can hold the streamed page back for seconds (KI-104).
+    await expect(page.getByRole("heading", { level: 1, name: "Data requests" })).toBeVisible({
+      timeout: SERVER_MS,
+    });
     const row = page
       .getByTestId("pending-request")
       .filter({ has: page.locator(`a[href="/admin/customers/${c.userId}"]`) });

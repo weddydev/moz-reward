@@ -150,6 +150,10 @@ test("[P2-10][J11] plan expiry → grace → restricted follows PRODUCT §15: ba
     await expect(banner).toHaveAttribute("data-tone", "warning");
     await expect(banner).toContainText(`Your plan ended on ${ukDay(grace)}`);
     await expect(banner).toContainText(`read-only from ${ukDay(plusDays(grace, 8))}`);
+    // The sidebar's plan footer agrees with the banner (P2-B close QA minor 1: it read the stored status).
+    const footer = page.locator('[data-portal-nav="side"] [data-plan-status]');
+    await expect(footer).toHaveAttribute("data-plan-status", "grace");
+    await expect(footer).toContainText("Ended: grace period");
     await shootBanner(page, shoot, "banner-grace");
 
     // Restricted (ended 10 days ago): the stored status still says grace (no job ran); the effective state counts.
@@ -158,6 +162,7 @@ test("[P2-10][J11] plan expiry → grace → restricted follows PRODUCT §15: ba
     await expect(banner).toHaveAttribute("data-tone", "danger");
     await expect(banner).toContainText("Your dashboard is read-only");
     await expect(banner).toContainText(`Your plan ended on ${ukDay(restricted)}`);
+    await expect(footer).toHaveAttribute("data-plan-status", "restricted");
     await shootBanner(page, shoot, "banner-restricted");
 
     // Settings: read-only with the reason; the plan card says Restricted and when it ended.
@@ -235,6 +240,7 @@ test("[P2-10][J11] plan expiry → grace → restricted follows PRODUCT §15: ba
     await page.goto("/dashboard");
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
     await expect(banner).toHaveCount(0);
+    await expect(footer).toHaveAttribute("data-plan-status", "active");
     await page.goto("/dashboard/settings");
     await expect(page.getByTestId("plan-lock")).toHaveCount(0);
     await expect(page.getByTestId("settings-profile-save")).toBeEnabled();
