@@ -2062,3 +2062,4 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Queue change `7e485225` (human): lane A takes the P3-D close, P3-14, P3 close; `pnpm parallel next` → "start P3-D close".
 - 5th WebKit shard on `wip/ci-webkit-5` `6b32c85b` (pre-push `pnpm check` PASS; CI 47749678722 running). Locks: ci.yml, CLAUDE.md.
 - `../moz-main` worktree removed (staged diff saved first). One-click unsubscribe: security design check running.
+- Unsubscribe design check APPROVE WITH CHANGES (5 MUST, 7 SHOULD) → plan `docs/plans/weekly-unsubscribe.md`; build next session.
