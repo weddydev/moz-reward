@@ -20,13 +20,21 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-07 · started 21:40 · running (human 21:40: keep going across the 23:00 and 04:00 usage resets; scope P2 + P3 closes only, no P4; stop when P2 and P3 are done or nothing is ready; no 09:30 soft stop)
+Run: 2026-12-07 · started 21:40 · ended 22:58 (autopilot off: the human stopped it)
 ### Summary
-Running: P3-14 (claimed 21:40), parts independent of lane B's P2-16 first.
+P3-14 started on `wip/P3-14` (pushed `015aae9b`, not landed: staging frozen by lane B, security review of C1/C2 still to run). Steps done: A (PD-10 vault parity flake, KI-225), B (demo engagement seed, offers parked → human chose option a), C1 (weekly email/unsubscribe follow-ups, migration 0116), C2 part 1 (server follow-ups, migration 0117). CI on `015aae9b` was running at the stop. Plan: `docs/plans/p3-14-steps.md`.
 ### Done
+- none landed (P3-14 steps A, B, C1, C2 part 1 on `wip/P3-14`)
 ### Parked (needs you)
+- none (offers seed answered: option a, 22:20)
 ### Decisions to review
+- Offers seed (option a): only Brew & Bloom gets seeded offers; other shops' draft offers dropped (they have no seeded owner) — instead of seeding TOTP owners for them — undo: option (b) for those shops (plan B2 item 4; DECISIONS when B2 is built)
+- P3-14 step B: fake-shaped Google place id for Brew & Bloom, the demo customer opted in there, announcement dated max(10 days ago, 1st of the month) (DECISIONS 7 Dec "P3-14 step B")
+- P3-14 C1: L228 L3 (dashboard links don't pick the shop), L228 L4 (read-then-act budget checks), L229 L2/L233 F-4 (provider idempotency key) left as re-decisions for step H (DECISIONS 7 Dec "P3-14 step C1")
+- P3-14 C2: L228 L6 needs no cap; L199 keeps the outer `filterDraft`; L152 uses a test-pinned copy of the policy rule, not one shared SQL function (DECISIONS 7 Dec "P3-14 step C2 part 1")
 ### Questions
+- QA Q9 (SSE per-user cap): cause unclear (4 reloads can't hit 30/5 min); options in DECISIONS — went with: not built, security design check first
+- `spec-repeat.yml` can't repeat parity specs (no `parity-*` project); adding them needs the `.github/workflows/` lock — went with: no change; parity fix evidence = CI's parity job
 ### Awaiting sign-off
 - none
 
