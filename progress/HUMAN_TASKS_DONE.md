@@ -61,6 +61,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-62 | Google reviews from our dashboard: answered | 5 Dec 2026 | C-207 (P3-A close) |
 | H-63 | Anthropic API key for AI review help | dropped 5 Dec 2026 (human: nothing paid) | — |
 | H-64 | Which Claude model writes the drafts | dropped 5 Dec 2026 (no model) | — |
+| H-80 | Leftover remote branches deleted (P2-13, P2-C close, P2-16 scratch) | 7 Dec 2026 | — |
 | H-81 | Sentry checked for the P2-C close release (staging `604dd7c6`): no new errors | 6 Dec 2026 | — |
 | H-82 | C-302 / KI-324 limiter approach: decided (a) | 6 Dec 2026 | — (lane B builds it in P2-16 step F2) |
 | H-69 | Sentry checked for the P3-C close release (staging `4f169229`): no new errors | 6 Dec 2026 | — |
@@ -68,6 +69,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-80 | The human deleted the 10 leftover lane B remote branches in WSL (`git push origin --delete …`: `wip/P2-13-f2`, `wip/dbg-P2-13-1`, `wip/P2-C-close`, `wip/P2-C-close-flake`, `wip/dbg-P2-C-J2`, `wip/dbg-P2-16-1/-2/-3`, then `wip/dbg-P2-16-cel` and `wip/dbg-P2-16-scan`, which the original command had left out). Claude checked with `git fetch --prune` + `git branch -r`: none left. Same session: the stale `../moz-main-B` index was reset by the human (`git reset --hard HEAD`), now clean at origin/main. | Badshah (human) | 7 Dec 2026 |
 | H-69 | The human checked Sentry (environment `staging`, release `4f169229`, deployed 6 Dec ~13:05 UTC) after the P3-C close staging smoke had passed and told Claude at `/resume` on 6 Dec: "No new errors". The last open item of the P3-C close; PHASES ticked the same commit. H-67 (real-device push) was carried to P3-14 as C-208 on the human's word. | talha.syed (human) | 6 Dec 2026 |
 | H-82 | Decided by the human on 6 Dec (~11:00 IST, in lane A's session): "H-82: a" — option (a), the recommended one and the security reviewer's view: the limiter's 750 ms deadline uses its own timer and a Redis reply that has already arrived wins; 750 ms and fail-closed stay. Lane B's part (P2-16 step F2): test first, build, lift the KI-324 quarantine (C-302). | talha.syed (human) | 6 Dec 2026 |
 | H-81 | The human checked Sentry (Issues, environment `staging`, the P2-C close release, last 24 h) for staging release `604dd7c6` after the smoke had passed, and told Claude "Sentry clean" (6 Dec, ~00:55 IST): no new errors. The last open item of the P2-C close; PHASES ticked the same commit. | Badshah (human) | 6 Dec 2026 |
@@ -131,6 +133,9 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 ## Steps as followed
 
+
+### H-80 — Delete leftover remote branches
+In `~/moz-reward` (WSL): `git push origin --delete wip/P2-13-f2 wip/dbg-P2-13-1 wip/P2-C-close wip/P2-C-close-flake wip/dbg-P2-C-J2 wip/dbg-P2-16-1 wip/dbg-P2-16-2 wip/dbg-P2-16-3`, then `git push origin --delete wip/dbg-P2-16-cel wip/dbg-P2-16-scan`. Claude can't delete remote branches (KI-209 guard declines it at the prompt).
 
 ### H-81 — Sentry for the P2-C close release
 Claude said when staging ran the P2-C close merge (`81b5f550` or later; it ran `604dd7c6`) and the smoke had passed. Your part: in Sentry (H-34 login) → Issues, environment `staging`, filter to that release, last 24 h → tell Claude "H-81 done, no new errors" or paste the issue titles (not the event payloads).
