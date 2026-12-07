@@ -67,10 +67,12 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-81 | Sentry checked for the P2-C close release (staging `604dd7c6`): no new errors | 6 Dec 2026 | — |
 | H-82 | C-302 / KI-324 limiter approach: decided (a) | 6 Dec 2026 | — (lane B builds it in P2-16 step F2) |
 | H-69 | Sentry checked for the P3-C close release (staging `4f169229`): no new errors | 6 Dec 2026 | — |
+| H-70 | Sentry checked for the P3-D close release (staging `a4c5c7fe`): no error from this release; 3 issues from lane B's P2-16 load test explained (MOZREWARDS-G → C-209) | 7 Dec 2026 | — |
 
 ## Log
 
 | ID | Task | Done by | Date |
+| H-70 | The human checked Sentry (environment `staging`) at `/resume` on 7 Dec (21:30 IST) and pasted three New issues, all last seen before release `a4c5c7fe` was deployed (~21:00 IST): **MOZREWARDS-G** (2 events, ~15:30 IST) the receipt-counter upsert in `approveRequest` cancelled by the web's 5 s `statement_timeout` during lane B's step M k6 smoke (every smoke approval hits the one scan shop's counter row on a starved web, KI-337) → C-209 to P2-16; **MOZREWARDS-F** (1, ~15:30) the worker's receipt PDF job "Private storage is not configured", expected until H-08b (DECISIONS 26 Nov "receipt PDFs"); **MOZREWARDS-H** (2 warnings, ~19:30) "Load-test IP exemption active", P2-16 N's deliberate boot notice (T-30), no event since the 21:00 deploy. None from the P3-D release; PHASES ticked the same commit. | talha.syed (human) | 7 Dec 2026 |
 | H-89 | The human ran `harden.sh` from `~/moz-main-B` at main `e6607f26`+N (`ea688227`): `harden: 4 changes` (moz-deploy, the two `moz-load-test-prune` units, `moz-load-test-prune.timer` enabled and started); 0.0.0.0:443 listening. Host `moz-deploy` sha256 `f20090a5ccde1523…` = main's (Claude compared). Two earlier runs the same day came from a pre-K tree (one from a half-pulled `~/moz-reward`); checked then = main's. | Badshah (human) | 7 Dec 2026 |
 | H-90 | The human wrote a 10-minute `load-test.env` and started `moz-load-test-prune`: journal "load-test IP exemption expired: removed from web-1, web-2", unit finished, `docker inspect` count of `LOAD_TEST_IP=` on web-1 = 0. The IP value was left as the literal placeholder, so only the prune/restart path is proven here; the set path (`moz-deploy load-test-ip staging <ip>`) runs first in the H-88 re-run's wrapper. | Badshah (human) | 7 Dec 2026 |
 | H-80 | The human deleted the 10 leftover lane B remote branches in WSL (`git push origin --delete …`: `wip/P2-13-f2`, `wip/dbg-P2-13-1`, `wip/P2-C-close`, `wip/P2-C-close-flake`, `wip/dbg-P2-C-J2`, `wip/dbg-P2-16-1/-2/-3`, then `wip/dbg-P2-16-cel` and `wip/dbg-P2-16-scan`, which the original command had left out). Claude checked with `git fetch --prune` + `git branch -r`: none left. Same session: the stale `../moz-main-B` index was reset by the human (`git reset --hard HEAD`), now clean at origin/main. | Badshah (human) | 7 Dec 2026 |
@@ -346,6 +348,9 @@ Your part only (Claude does the rest):
 2. Billing → add a card → set a **monthly spend limit** (e.g. £20; our app also stops at £2 a day).
 3. API keys → create two keys, "moz-staging" and "moz-production"; save both in the password manager.
 4. Tell Claude "H-63 done". **Claude's part:** sets them as GitHub secrets `AI_API_KEY_STAGING` / `AI_API_KEY_PRODUCTION` from a local file you create (never shown), deploys staging, runs the live smoke, and turns the feature on in staging from the admin card. Production stays off until launch (P5).
+
+### H-70 (as written)
+| H-70 | 🟠 | **Sentry: no new errors for the P3-D close release** (as H-69): **ready now**: open Sentry, filter environment `staging`, release **`a4c5c7fe`** (deployed 7 Dec ~21:00 IST; the P3-D close merge `c8cc766d` + the P3 followups merge `42972c4c`; staging smoke passed 21:08), and tell Claude "no new errors" or what you see. | Before P3-D is ticked | Sub-phase close evidence (TESTING §4: no new Sentry errors in the release); Claude has no Sentry login | 3 min |
 
 ### H-69 (as written)
 | H-69 | 🟠 | **Sentry: no new errors for the P3-C close release** (as H-81/H-86): open Sentry, filter environment `staging`, release `4f169229` (deployed 6 Dec ~13:05 UTC), and tell Claude "no new errors" or what you see. | Before P3-C is ticked | Sub-phase close evidence (TESTING §4: no new Sentry errors in the release); Claude has no Sentry login | 3 min |

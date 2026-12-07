@@ -2116,3 +2116,8 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Main CI 47847007046 on `a4c5c7fe`: attempt 1 perf job red (slow runner, KI-70 gauge 50.2 fps / p95 33.4; `parallel main red`), failed job re-run green → `main green`; Deploy 47853750584 → staging `a4c5c7fe`.
 - Staging smoke (frozen 21:02–21:08, from the VPS): health live/ready/worker 200; `/notifications`, `/notifications/settings` 307 → `/sign-in`, `/dashboard/announcements` 307 → `/staff/sign-in`, `/api/test/inbox` 404; 116 migrations, `notifications_user_unread_idx` on the parent + 5 partitions; 0 log lines level ≥ 50 in 15 min (web-1, web-2, worker). `docker:tidy --apply` done.
 - P3-D close reviews: code review `e22a78c6..5b6c2c0f` APPROVE WITH FIXES; security re-review `7224dbe8..a6447a5a` APPROVE WITH CHANGES (F-1..F-3 fixed); QA on `e17120f0` (77 loads, axe 0 serious/critical). HUMAN_TASKS reviewed: H-70 open (Sentry), H-65–H-68 unchanged. Tick waits for H-70.
+
+## 2026-12-07 (21:45 IST) — lane A — P3-D closed (H-70)
+- H-70: the human pasted 3 New Sentry issues, all last seen before `a4c5c7fe` deployed (~21:00 IST) → none from the P3-D release. MOZREWARDS-G (cause pasted: "canceling statement due to statement timeout") = receipt-counter upsert under lane B's step M k6 smoke (~15:30, one scan shop's counter row, KI-337) → C-209 to P2-16.
+- MOZREWARDS-F = worker receipt PDF "Private storage is not configured" (expected until H-08b); MOZREWARDS-H = P2-16 N's deliberate "Load-test IP exemption active" boot warning (T-30), none since 21:00.
+- Landing slot freed early (`38d0635c`, code already on main); PHASES "P3-D closed" ticked; H-70 → HUMAN_TASKS_DONE; `parallel done "P3-D close"` (claim + `eslint.config.mjs` lock released).
