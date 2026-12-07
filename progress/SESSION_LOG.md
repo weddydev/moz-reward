@@ -2037,3 +2037,4 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Tests first (offer-claims-rls, own-offers, private-offers, offer-banners, offers, emails, push, proxy, page-cursor); `gate:task P3-04 P3-06 P3-07 P3-13 P2-10` PASS: unit 3948, int 5819, task E2E 60/0 Linux Chromium (push specs need a VAPID pair, KI-218).
 - security-reviewer: design check, diff review (LOW limiter placement fixed), fix re-review: no BLOCK/HIGH. Proxy lock taken late (07:40) — the edit was made before the lock; lane B's branch doesn't touch the proxy.
 - CI 47733386354 running (every-page push).
+- Landed (08:10): CI 47733386354 green on `63cb086a` (every-page; 3 confirmed flakes 5/5 alone → FOLLOWUPS [P3-D close]); merged `e9083fac`; proxy lock released.

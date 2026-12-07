@@ -27,6 +27,7 @@ P3-11 and P3-12 landed; lane A queue finished. Run continues on FOLLOWUPS in lan
 - P3-11 — merge `915c324f`, CI 47684942038
 - P3-12 — merge `1364880e`, CI 47710125950
 - Lane A FOLLOWUPS batch (sidebar plan status, /join WebKit focus ring, Activate double-tap focus + stale reject, featured dialogs → ResponsiveDialog, two confirmed flakes) — merge `dd8c4f8b`, CI 47723151361
+- Lane A FOLLOWUPS batch 2 (offers admin-read no drafts 0111, private offers hidden for suspended/closed shops, sends stop on removal, reminders skip sold-out/used, banner sweep heal, publish cap, dated plan reminders, page cursor, VAPID header reuse) — merge `e9083fac`, CI 47733386354
 ### Parked (needs you)
 - none
 ### Decisions to review
