@@ -49,7 +49,7 @@ P3-11 and P3-12 landed; lane A queue finished. Run continues on FOLLOWUPS in lan
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-06 · started 21:48 IST (16:18 UTC) · (running; soft stop 07:15 IST; restart timer 01:53 IST after the 01:50 usage-limit reset)
+Run: 2026-12-06 · started 21:48 IST (16:18 UTC) · ended ~01:50 IST (usage limit; no restart ran; shown to Badshah 7 Dec, interactive /resume took over)
 ### Summary
 P2-16: step L (RUNBOOK §25–30) and K batch part 1 committed on `wip/P2-16` (`40f000d8`). The first phase-gate run was stopped (my worktree `node_modules` symlink broke `next build`, KI-145); the gate re-runs on `40f000d8` since 17:05 UTC.
 ### Done

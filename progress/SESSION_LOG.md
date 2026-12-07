@@ -2038,3 +2038,10 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - security-reviewer: design check, diff review (LOW limiter placement fixed), fix re-review: no BLOCK/HIGH. Proxy lock taken late (07:40) — the edit was made before the lock; lane B's branch doesn't touch the proxy.
 - CI 47733386354 running (every-page push).
 - Landed (08:10): CI 47733386354 green on `63cb086a` (every-page; 3 confirmed flakes 5/5 alone → FOLLOWUPS [P3-D close]); merged `e9083fac`; proxy lock released.
+
+## 2026-12-07 (08:40 IST) — lane B — P2-16 gate results, K part 2, gate fix, rebase ×2
+- Overnight gate on `40f000d8`: check/unit 3922/build/bundle PASS; int 1 fail (alerts list order), coverage +2 timeouts; 5-project E2E 2600 tests red in bulk then TIMED OUT 120 min; perf step "port 3100 already used". Autopilot was cut by the usage limit; K2 erasure-race work found uncommitted in a worktree, carried over.
+- `4da68ded` K part 2: `lock_own_account` (0113) before the membership lock, barrier tests both orders; int erasure+rls+alerts+point-requests 85/85, authz 17/17; tsc 4 GB heap (KI-119); KI-127 timeouts; weekly-owner snapshot (Facts 16/24).
+- `edc38877` gate:phase E2E in the container on Linux hosts (KI-333) + watchdog SIGINT→10 s→SIGKILL (KI-02, Playwright's detached webServer); tests first, red→green; human: "Both" → H-87 on the Mac.
+- Rebased twice onto main (merge-steward; P3-12 then lane A batch 2): migrations 0106→0111→0112, 0107→0113; typecheck + lint PASS; int 61/61 after.
+- Pushed `9b9f09c0`; CI 47740163541 NOT VERIFIED at this checkpoint (pre-rebase 47735639933 on `773fad55`: every finished job green).
