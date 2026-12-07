@@ -32,23 +32,21 @@ fi
 source scripts/lib/staging-prompts.sh
 export STAGING_URL="${STAGING_URL:-https://staging.mozrewards.com}"
 default_user="$(sed -n 's/^BASIC_AUTH_USER=//p' infra/deploy/staging.env)"
-# Every prompt is hidden; a cookie pasted at the wrong one is dropped unused and asked again (step K2).
-staging_ask_user "$default_user" || exit 2
-read -rsp "Staging basic-auth password (hidden): " STAGING_BASIC_AUTH_PASSWORD
-echo
-if [[ -z "$STAGING_BASIC_AUTH_USER" || -z "$STAGING_BASIC_AUTH_PASSWORD" ]]; then
-  echo "Basic auth user and password are both needed." >&2
-  exit 2
-fi
-export STAGING_BASIC_AUTH_USER STAGING_BASIC_AUTH_PASSWORD
 
 cookie_dir="$(umask 077 && mkdir -p "$HOME/.cache/moz-staging" && echo "$HOME/.cache/moz-staging")"
 # A run killed outright (SIGKILL, crash) leaves its cookie file: clear old ones first (security review LOW, 7 Dec).
 rm -f "$cookie_dir"/moz-admin-cookie.* "$cookie_dir"/moz-auth-header.*
 ADMIN_COOKIE_FILE="$(umask 077 && mktemp "$cookie_dir/moz-admin-cookie.XXXXXX")"
-trap 'rm -f "$ADMIN_COOKIE_FILE"' EXIT
+trap 'rm -f "$ADMIN_COOKIE_FILE" "$cookie_dir"/moz-auth-header.*' EXIT
+
+# Every prompt is hidden; a cookie pasted at the wrong one is dropped unused and asked again (step K2). Step K3:
+# the user is staging's own (never echoed), and the preflight proves the password and the admin cookie with one
+# request each before anything below changes staging; a wrong one is asked again (3 tries), never run through.
+staging_ask_user "$default_user" || exit 2
+export STAGING_BASIC_AUTH_USER
+staging_ask_password || exit 2
 # The value goes straight into the 0600 file (never a variable of this script); an empty file = skipped.
-staging_ask_cookie "$ADMIN_COOKIE_FILE" || exit 2
+staging_ask_admin_cookie "$ADMIN_COOKIE_FILE" || exit 2
 if [[ -s "$ADMIN_COOKIE_FILE" ]]; then
   export ADMIN_COOKIE_FILE
 else

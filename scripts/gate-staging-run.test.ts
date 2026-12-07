@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -27,7 +36,7 @@ describe("[P2-16] operator staging gate wrapper", () => {
   });
 
   it("[P2-16] secrets come from hidden prompts and are never echoed or put on a command line", () => {
-    expect(run).toMatch(
+    expect(prompts).toMatch(
       /read -rsp "Staging basic-auth password \(hidden\): " STAGING_BASIC_AUTH_PASSWORD/,
     );
     expect(prompts).toMatch(/read -rsp "Staging admin cookie: paste only the VALUE of/);
@@ -40,7 +49,7 @@ describe("[P2-16] operator staging gate wrapper", () => {
     for (const v of ["STAGING_BASIC_AUTH_PASSWORD", "cookie"])
       expect(code(run + lib)).not.toMatch(new RegExp(`(ssh|docker)[^\\n]*\\$\\{?${v}\\b`));
     // The cookie goes straight from the hidden prompt into the 0600 file, never a variable of the wrapper.
-    expect(run).toMatch(/staging_ask_cookie "\$ADMIN_COOKIE_FILE" \|\| exit 2/);
+    expect(run).toMatch(/staging_ask_admin_cookie "\$ADMIN_COOKIE_FILE" \|\| exit 2/);
     expect(code(run)).not.toMatch(/\bcookie=/);
   });
 
@@ -371,9 +380,9 @@ describe("[P2-16] operator prompts refuse a pasted session cookie (step K2)", ()
   it("[P2-16] user prompt: hidden, a pasted cookie is dropped unused with a revoke hint, then asked again", () => {
     const out = sh(
       'staging_ask_user moz; echo "rc=$? user=$STAGING_BASIC_AUTH_USER"',
-      `${COOKIE}\nops\n`,
+      `${COOKIE}\n\n`,
     );
-    expect(out.stdout).toMatch(/rc=0 user=ops/);
+    expect(out.stdout).toMatch(/rc=0 user=moz/);
     expect(out.stderr).toMatch(
       /looked like the admin session cookie, not a user name: it was NOT used/,
     );
@@ -410,5 +419,182 @@ describe("[P2-16] operator prompts refuse a pasted session cookie (step K2)", ()
     expect(header.stderr).toMatch(/one cookie value only/);
     expect(header.file).toBe(`${COOKIE}\n`);
     expect(header.all).not.toContain(VALUE);
+  });
+});
+
+describe("[P2-16] the wrapper checks the credentials before it changes staging (step K3)", () => {
+  // H-88 run 4 (7 Dec): something other than Enter was typed at the user prompt and shown on screen; every request
+  // then got Caddy's 401, yet the run seeded, loaded, scanned and rehearsed for ~30 min. Now the user is the
+  // default only (never echoed), and one request each proves the basic auth and the admin cookie first.
+  const RIGHT = "R1ght-pass!"; // the staging password the stub accepts (shape only, never a real one)
+  const TYPED = "Hunter2-typed"; // something typed at the user prompt: never shown, never used
+  const STUBS: Record<string, string> = {
+    "ssh-add": "exit 0",
+    ssh: 'echo "ssh $*" >>"$LOG"; echo "moz-deploy: load-test IP exemption active on web-1, web-2 until x"',
+    pnpm: 'echo "pnpm $*" >>"$LOG"; exit 0',
+    sleep: "exit 0",
+    // Answers as Caddy + the app would: the basic auth and the session cookie come only from `-H @<file>`. The
+    // password the stub accepts is $RIGHT (env); every call is logged with its path and the header file's mode.
+    curl: [
+      'url=""; hdr=""; mode=""',
+      'for a in "$@"; do',
+      "  url=$a",
+      '  if [[ $a == @* ]]; then f=$(printf %s "$a" | cut -c2-); hdr="$hdr$(cat "$f")"$\'\\n\'; mode=$(stat -c %a "$f"); fi',
+      "done",
+      '[[ "$*" == *"$RIGHT"* || "$*" == *Cookie* || "$*" == *session_token* ]] && echo "SECRET ON ARGV" >>"$LOG"',
+      "p=$(sed -E 's#^https?://[^/]+##; s#[?].*##' <<<\"$url\")",
+      'echo "curl $p mode=$mode" >>"$LOG"',
+      "[[ $p == /cdn-cgi/trace ]] && { printf 'ip=81.2.69.160\\n'; exit 0; }",
+      'want="Authorization: Basic $(printf \'moz:%s\' "$RIGHT" | base64)"',
+      'grep -qxF "$want" <<<"$hdr" || { printf \'HTTP/2 401\\r\\n\\r\\n\'; exit 0; }',
+      'case "$(sed -n \'s/^Cookie: __Host-moz.session_token=//p\' <<<"$hdr")" in',
+      "  good | '') printf 'HTTP/2 200\\r\\n\\r\\n' ;;",
+      "  signedout) printf 'HTTP/2 307\\r\\nlocation: /staff/sign-in?returnTo=%%2Fadmin%%2Fsystem\\r\\n\\r\\n' ;;",
+      "  nototp) printf 'HTTP/2 307\\r\\nlocation: https://staging.mozrewards.com/staff/security\\r\\n\\r\\n' ;;",
+      "  *) printf 'HTTP/2 403\\r\\n\\r\\n' ;;",
+      "esac",
+    ].join("\n"),
+  };
+  /** The whole wrapper, run with ssh-add/ssh/curl/pnpm stubbed on PATH; `input` answers its hidden prompts. */
+  const wrapper = (input: string, args: string[] = []) => {
+    const home = mkdtempSync(path.join(tmpdir(), "moz-k3-"));
+    try {
+      const bin = path.join(home, "bin");
+      mkdirSync(bin);
+      for (const [name, body] of Object.entries(STUBS)) {
+        writeFileSync(path.join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
+        chmodSync(path.join(bin, name), 0o755);
+      }
+      const log = path.join(home, "log");
+      writeFileSync(log, "");
+      const out = spawnSync("bash", [RUN, ...args], {
+        encoding: "utf8",
+        input,
+        env: {
+          ...process.env,
+          HOME: home,
+          LOG: log,
+          PATH: `${bin}:${process.env.PATH ?? ""}`,
+          VPS_SSH_USER: "badeshah",
+          STAGING_URL: "https://staging.mozrewards.com",
+          RIGHT,
+        },
+      });
+      const cache = path.join(home, ".cache", "moz-staging");
+      return {
+        ...out,
+        all: `${out.stdout}${out.stderr}`,
+        calls: readFileSync(log, "utf8").trim().split("\n").filter(Boolean),
+        leftovers: existsSync(cache) ? readdirSync(cache) : [],
+      };
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  };
+
+  it("[P2-16] user: only Enter or the default is taken; anything else is never shown and asked again", () => {
+    const enter = wrapper(`\n${RIGHT}\n\n`);
+    expect(enter.stderr).toMatch(/\[prompt\] basic-auth user: moz \(default\)/);
+    const typed = wrapper(`${TYPED}\nmoz\n${RIGHT}\n\n`);
+    expect(typed.stderr).toMatch(/Only the staging user moz .*NOT used and not shown/);
+    expect(typed.stderr).toMatch(/basic-auth user: moz \(default\)/);
+    expect(typed.all).not.toContain(TYPED);
+    expect(typed.status).toBe(0);
+    const stuck = wrapper(`${TYPED}\n`.repeat(3));
+    expect(stuck.status).toBe(2);
+    expect(stuck.all).not.toContain(TYPED);
+    expect(stuck.calls).toEqual([]);
+  });
+
+  it("[P2-16] wrong password: 401 → said plainly, asked again; stops after 3 with nothing run on staging", () => {
+    const out = wrapper(`\nwrong-1\nwrong-2\nwrong-3\n`, ["--load-test-ip", "--load-seed"]);
+    expect(out.status).toBe(2);
+    expect(
+      out.stderr.match(
+        /staging refused the basic auth: wrong password \(nothing was changed on staging\)/g,
+      ),
+    ).toHaveLength(3);
+    expect(out.stderr).toMatch(/no working password after 3 tries; stopping/);
+    // Only the three preflight requests: no trace lookup, no ssh, no seed, no gate.
+    expect(out.calls).toEqual(Array(3).fill("curl /manifest.webmanifest mode=600"));
+    expect(out.all).not.toMatch(/wrong-\d/);
+    expect(out.leftovers).toEqual([]);
+
+    const second = wrapper(`\nwrong-1\n${RIGHT}\n\n`);
+    expect(second.status).toBe(0);
+    expect(second.calls).toEqual([
+      "curl /manifest.webmanifest mode=600",
+      "curl /manifest.webmanifest mode=600",
+      "pnpm -s gate:phase --part staging --out .artifacts/P2-16/gate-staging",
+    ]);
+    expect(second.stderr).toMatch(/basic auth accepted/);
+    expect(second.all).not.toContain(RIGHT);
+  });
+
+  it("[P2-16] staging not answering 200 to the check stops the run before anything changes staging", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "moz-k3-"));
+    const down = spawnSync(
+      "bash",
+      [
+        "-c",
+        `source ${PROMPTS}
+         curl() { printf 'HTTP/2 502\\r\\n\\r\\n'; }
+         STAGING_BASIC_AUTH_USER=moz; staging_ask_password; echo "rc=$?"`,
+      ],
+      {
+        encoding: "utf8",
+        input: "pw\n",
+        env: { ...process.env, HOME: home, STAGING_URL: "https://s.example" },
+      },
+    );
+    rmSync(home, { recursive: true, force: true });
+    expect(down.stdout).toMatch(/rc=1/);
+    expect(down.stderr).toMatch(
+      /answered HTTP 502 to the basic-auth check.*nothing was changed on staging/,
+    );
+  });
+
+  it("[P2-16] admin cookie: checked on /admin/system without following redirects; a stale one is asked again", () => {
+    const ok = wrapper(`\n${RIGHT}\ngood\n`);
+    expect(ok.stderr).toMatch(/admin cookie accepted/);
+    expect(ok.calls).toEqual([
+      "curl /manifest.webmanifest mode=600",
+      "curl /admin/system mode=600",
+      "pnpm -s gate:phase --part staging --out .artifacts/P2-16/gate-staging",
+    ]);
+
+    const stale = wrapper(`\n${RIGHT}\nsignedout\nnototp\ngood\n`, ["--load-seed"]);
+    expect(stale.stderr).toMatch(
+      /the admin cookie isn't a valid admin session \(signed out, expired, or older than 2 h\): sign in again and paste the new value/,
+    );
+    expect(stale.stderr).toMatch(/two-factor sign-in \(TOTP\) isn't set up or done/);
+    expect(stale.calls.slice(0, 4)).toEqual([
+      "curl /manifest.webmanifest mode=600",
+      "curl /admin/system mode=600",
+      "curl /admin/system mode=600",
+      "curl /admin/system mode=600",
+    ]);
+    // Only after both checks pass does anything touch staging (the seed's ssh), then the gate, then the cleanup.
+    expect(stale.calls[4]).toMatch(/^ssh /);
+    expect(stale.calls.findIndex((c) => c.startsWith("pnpm -s gate:phase"))).toBeGreaterThan(4);
+    expect(stale.status).toBe(0);
+    expect(stale.all).not.toMatch(/signedout|nototp|=good/);
+
+    const stuck = wrapper(`\n${RIGHT}\nsignedout\nsignedout\nsignedout\n`, ["--load-test-ip"]);
+    expect(stuck.status).toBe(2);
+    expect(stuck.stderr).toMatch(/no working admin cookie after 3 tries; stopping/);
+    expect(stuck.calls.some((c) => /^(ssh|pnpm) |cdn-cgi/.test(c))).toBe(false);
+    expect(stuck.leftovers).toEqual([]);
+
+    const skipped = wrapper(`\n${RIGHT}\nsignedout\n\n`);
+    expect(skipped.status).toBe(0);
+    expect(skipped.stderr).toMatch(/no admin cookie: the System page read will be NOT VERIFIED/);
+  });
+
+  it("[P2-16] no secret reaches a command line or the screen during the checks", () => {
+    const out = wrapper(`\n${RIGHT}\ngood\n`);
+    expect(out.calls).not.toContain("SECRET ON ARGV");
+    expect(out.all).not.toContain(RIGHT);
+    expect(out.leftovers).toEqual([]);
   });
 });
