@@ -2107,3 +2107,8 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Rebased twice onto main (merge-steward: FOLLOWUPS conflict, both sides kept; then over P2-16 step N, no conflict); migration 0114 still after main; `pnpm check` PASS (4159 tests).
 - CI 47827003266 on `16175e7b` green, `e2e:confirm-flakes` no flaky tests on every shard.
 - Landing blocked: staging frozen by lane B (P2-16 step M re-run, H-88).
+
+## 2026-12-07 (19:40 IST) — lane A — P3-D close merged (`c8cc766d`); FOLLOWUPS batches on `wip/P3-followups`
+- Staging opened by lane B (`d70cb460`); main moved only by progress since the rebase base `35aa0c2f` → slot taken (`3d893097`), `--no-ff` merge of `16175e7b` (CI 47827003266 green) as `c8cc766d`. Smoke + Sentry (H-70) + tick next.
+- While staging was frozen: `wip/P3-followups` batch 1 `d5e2c720` (security L3/L4, unread index 0115 + plan test, L8/L9/L11/L12, D7, backup-pitr; CI 47834814843 running) and batch 2 `9e548556` (Q5, Q6, D8, D10–D12; E2E for both).
+- `gate:task P3-08 P3-07` on `9e548556`: PASS (unit 4194/0, int 5986/0, E2E 27/0, SAST). First run's 3 fails were KI-218 (no local VAPID pair; push explainer missing), green with a throwaway pair exported for the shell.
