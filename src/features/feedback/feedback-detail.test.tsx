@@ -72,6 +72,17 @@ describe("[P3-03] a piece of feedback", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("[P3-14] view-as (an admin looking at the shop): no reply form, and it says why", () => {
+    render(
+      <FeedbackDetail shopId="shop" row={ROW} planLock={null} planLink={false} viewAs={true} />,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByLabelText("Your reply")).toBeNull();
+    expect(
+      screen.getByText("You’re viewing this shop. Only its own team can reply."),
+    ).toBeVisible();
+  });
+
   it("[P3-03] a reply replaces the form, its text escaped", () => {
     const { container } = show({ reply: { body: "<b>Sorry</b>", at } });
     expect(screen.getByText("<b>Sorry</b>")).toBeInTheDocument();

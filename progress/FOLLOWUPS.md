@@ -168,7 +168,7 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P3-A close] P3-03 design LOW: `feedback/inbox.ts` Reply filter: "All" → "Any reply", and "Not replied" is cut off at 320; one word for member/customer across the feedback pages.
 - [P3-A close] P3-03 design LOW: Overview's "Latest feedback" rows have no hover style.
 - [P3-C close] P3-A close review LOW: alert flooding: `reviews/actions.ts:23` only caps a user at 20 sends an hour across all shops; add a per-shop daily cap or a per-membership daily low-rating alert dedupe.
-- [P3-C close] P3-A close review LOW: view-as shows the reply form: `dashboard/feedback/[id]/page.tsx:21` doesn't pass `viewAs` to `FeedbackDetail.tsx:84` (the server already refuses the reply).
+- [P3-C close] P3-A close review LOW: view-as shows the reply form: `dashboard/feedback/[id]/page.tsx:21` doesn't pass `viewAs` to `FeedbackDetail.tsx:84` (the server already refuses the reply). **Fixed P3-14 (8 Dec).**
 - [P3-C close] P3-A close review LOW: `src/server/testing/feedback.ts:14` re-implements the alert job instead of calling `alertLowRating`.
 - [P3-C close] P3-A close review LOW: `FeedbackList.tsx:14`: the row link's accessible name includes the whole note; name it with `aria-labelledby`.
 - [P3-C close] P3-A close review LOW: `InboxRow` (repos/feedback-inbox.ts) and `FeedbackInput` (reviews/feedback-queue.ts) are hand-written copies of schema and zod shapes; derive them (ENGINEERING §2).

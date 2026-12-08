@@ -16,12 +16,15 @@ export function FeedbackDetail({
   row,
   planLock,
   planLink,
+  viewAs = false,
 }: {
   shopId: string;
   row: InboxRow;
   /** Why replies are paused, or null. */
   planLock: string | null;
   planLink: boolean;
+  /** An admin viewing the shop: read-only (the server refuses the reply as well). */
+  viewAs?: boolean;
 }): React.JSX.Element {
   const former = row.customerName === null;
   return (
@@ -76,6 +79,10 @@ export function FeedbackDetail({
           <p className="text-body text-ink-2">
             {former ? "This member deleted their account" : "This customer has left"}, so they
             can&apos;t get a reply.
+          </p>
+        ) : viewAs ? (
+          <p className="text-body text-ink-2">
+            You&rsquo;re viewing this shop. Only its own team can reply.
           </p>
         ) : (
           <>

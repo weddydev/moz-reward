@@ -18,7 +18,7 @@ export default async function FeedbackDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }): Promise<React.JSX.Element> {
-  const { shopId, scope, role } = await gateShopRoute("/dashboard/feedback/[id]");
+  const { shopId, scope, role, viewAs } = await gateShopRoute("/dashboard/feedback/[id]");
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const [{ rows }, planView] = await Promise.all([
@@ -45,6 +45,7 @@ export default async function FeedbackDetailPage({
           row={row}
           planLock={planView?.locks.edit ?? null}
           planLink={role === "owner"}
+          viewAs={Boolean(viewAs)}
         />
       </div>
     </div>
