@@ -61,6 +61,24 @@ export function headlineSize(text: string, story: boolean): number {
   return story ? Math.round(base * 1.08) : base;
 }
 
+/**
+ * The ingot's gradient stops: `--gild-amber`, `--gild-sun`, `--gild-shine`, `--gild-satin`, `--metal`'s 68% stop,
+ * then `--gild-satin` → `--gold-deep` (hex here: satori has no CSS variables; a test keeps them in tokens.css).
+ */
+export const INGOT_STOPS = {
+  top: [
+    [0, "#b9862a"],
+    [0.35, "#ffe08a"],
+    [0.5, "#fff6d6"],
+    [0.7, "#e0ae3e"],
+    [1, "#8e6417"],
+  ],
+  front: [
+    [0, "#e0ae3e"],
+    [1, "#7c5510"],
+  ],
+} as const satisfies Record<string, readonly (readonly [number, string])[]>;
+
 /** The gold ingot (DESIGN §8.1's shape, flat): a narrow metal top face over a deeper front widening to the base. */
 function IngotArt({ width }: { width: number }): ReactNode {
   const h = Math.round(width * 0.5);
@@ -68,15 +86,14 @@ function IngotArt({ width }: { width: number }): ReactNode {
     <svg width={width} height={h} viewBox="0 0 400 200">
       <defs>
         <linearGradient id="top" x1="0" y1="0" x2="1" y2="0.4">
-          <stop offset="0" stopColor="#b9862a" />
-          <stop offset="0.35" stopColor="#ffe08a" />
-          <stop offset="0.5" stopColor="#fff6d6" />
-          <stop offset="0.7" stopColor="#e0ae3e" />
-          <stop offset="1" stopColor="#8e6417" />
+          {INGOT_STOPS.top.map(([offset, color]) => (
+            <stop key={offset} offset={String(offset)} stopColor={color} />
+          ))}
         </linearGradient>
         <linearGradient id="front" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#e0ae3e" />
-          <stop offset="1" stopColor="#7c5510" />
+          {INGOT_STOPS.front.map(([offset, color]) => (
+            <stop key={offset} offset={String(offset)} stopColor={color} />
+          ))}
         </linearGradient>
       </defs>
       {/* P3-D close D2: the in-app Ingot's shape (components/ui/Ingot.tsx TOP_FACE + MOULD, scaled to 400 × 200): a

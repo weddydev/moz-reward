@@ -2,7 +2,15 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CARD_SIZES, type CardSize, type ShareCardKind, shareCardInput } from "@/lib/share-cards";
-import { headlineSize, METAL, ordinal, renderCardPng, STAT_BOX_HEIGHT, statSize } from "./render";
+import {
+  headlineSize,
+  INGOT_STOPS,
+  METAL,
+  ordinal,
+  renderCardPng,
+  STAT_BOX_HEIGHT,
+  statSize,
+} from "./render";
 
 /** Width and height from a PNG's IHDR chunk (bytes 16–23, big-endian), after checking the signature. */
 function pngSize(png: Uint8Array): { width: number; height: number } {
@@ -128,6 +136,12 @@ describe("[P3-12] share cards: drawing helpers", () => {
     expect(statSize("12")).toBe(92);
     expect(statSize("12,345")).toBe(72);
     expect(statSize("1,000,000")).toBe(48);
+  });
+
+  it("[P3-14] every ingot gradient stop is a colour tokens.css defines (no hex drift; design LOW)", () => {
+    const css = readFileSync(join(process.cwd(), "src/styles/tokens.css"), "utf8").toLowerCase();
+    for (const [, color] of [...INGOT_STOPS.top, ...INGOT_STOPS.front])
+      expect(css, `${color} in tokens.css`).toContain(color.toLowerCase());
   });
 
   it("the metal gradient is tokens.css's --metal", () => {
