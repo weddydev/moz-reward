@@ -42,6 +42,7 @@ Run: 2026-12-08 · started 22:20 IST (16:50 UTC) · running (soft stop 9 Dec 07:
 ### Summary
 Running. Tonight: land the scheduled E2E sharding (`wip/sched-e2e-shard`), fix C-209 (approve answered INTERNAL under load; human's decision 8 Dec: fix it tonight), then P2-16 steps that need no human; wait on lane A's H-87 verdict (SIGNALS).
 ### Done
+- P2-16 step Q: DoD walk from the H-87 report — `docs/evidence/P2-16-Q.md` (26 met / 8 not met / 7 NOT VERIFIED)
 - Scheduled 5-project E2E split into 8 shards + extras (the twice-weekly run finishes again instead of being cancelled at 60 min) — merge `bf5f7f0c`, CI 48151894896
 - C-209 (approve INTERNAL under load → `SHOP_BUSY` try-again) — merge `da39a2ea`, CI 48134447198
 ### Parked (needs you)

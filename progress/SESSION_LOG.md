@@ -2260,3 +2260,6 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-09 (02:11 IST) — lane B — autopilot: scheduled E2E sharding landed
 - 8 shards + `e2e-extra` (KI-342): proof runs 48101471332 / 48127837885 ran every shard to the end (max ~44 min, limit 60); reds were infra (mirror switch never fired for `us-west-2.ec2.archive.ubuntu.com`, fixed + test), flaky-is-failure (gilded-gate 8 s poll → 15 s, KI-10; admin-shops:70 chromium and happy-hour:93 pixel7 once each → FOLLOWUPS) and parity-webkit (never run on CI WebKit before; `docs/plans/parity-webkit.md`).
 - Landed: merge `bf5f7f0c`, CI 48151894896 green on `9415ea0b`; `scheduled.yml` lock released.
+
+## 2026-12-09 (02:17 IST) — lane B — P2-16 step Q (DoD walk)
+- `docs/evidence/P2-16-Q.md` from lane A's H-87 report (main `f42767d1`) + the CI jobs it names: 26 met, 8 not met, 7 NOT VERIFIED (owners in the file). Lighthouse ceilings and H-23 → human; `wip/H-87-fix` + WebKit shard 3 → lane A (SIGNALS); scheduled runs green → lane B.
