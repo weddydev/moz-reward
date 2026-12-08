@@ -2155,3 +2155,9 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Main CI 47974264385 green on the slider-fix merge → `pnpm parallel main green` (`c99d900`).
 - `wip/parallel-main-sync` rebased to `10ee74fa` (parallel.test 48/48), CI 47975814152 green, merged: `pnpm parallel` no longer moves main under a worktree that has it checked out (it refused once for the stale `~/moz-main-B`, as designed).
 - Human repaired `~/moz-main-B` (clean, `c99d9009`). Left off: human kill 198377 285194, H-91, cleanup-only, then H-88 run 5.
+
+## 2026-12-08 (10:10 IST) — lane B — H-88 run 5 done; load tests indicative (human's rule)
+- Human: moz-main-B repaired, suspended wrappers killed, H-91 (`moz-deploy` 5f1bf4bd… = main), `--cleanup-only` clean, then run 5 (`--load-test-ip --load-seed`, Cloudflare skip rule, Bot Fight Mode off).
+- Run 5 on `9eec6a9f`: ZAP PASS, reconciliation PASS, rollback PASS (N-1 298 s, N 258 s); k6 smoke FAIL on a saturated staging (actions p95 39 s, page p95 25.9 s, errors 2.56%, 95.75% checks; 48 × approve INTERNAL, 503s, timeouts).
+- Human's standing rule (`994c72e2`): load targets are indicative; medium load is enough; only genuine code errors are fixed; no re-runs for numbers. Step N not run.
+- Left off: C-209 root cause (approve INTERNAL) from the Postgres log; human deletes the Cloudflare skip rule.
