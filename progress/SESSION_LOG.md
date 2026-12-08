@@ -2256,3 +2256,7 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Red first: approvals-busy 5/5 INTERNAL after ~5 s → after fix 5/5 (busy in 2.9–4.9 s, nothing written, retry gets #2, lock_timeout 0 on every pool connection); units 18/18; affected suites 167/167.
 - gate:task FAIL ×2 on WSL disk (DROP DATABASE checkpoint fsync 45–178 s, KI-302) → local/CI test Postgres fsync=off (DECISIONS) → gate:task PASS (int 6022/0, unit 4323, E2E 13/0). Diff review APPROVE (4 LOW: 2 fixed, 2 → FOLLOWUPS).
 - Landed: merge `da39a2ea`, CI 48134447198 green on `9abc9620`.
+
+## 2026-12-09 (02:11 IST) — lane B — autopilot: scheduled E2E sharding landed
+- 8 shards + `e2e-extra` (KI-342): proof runs 48101471332 / 48127837885 ran every shard to the end (max ~44 min, limit 60); reds were infra (mirror switch never fired for `us-west-2.ec2.archive.ubuntu.com`, fixed + test), flaky-is-failure (gilded-gate 8 s poll → 15 s, KI-10; admin-shops:70 chromium and happy-hour:93 pixel7 once each → FOLLOWUPS) and parity-webkit (never run on CI WebKit before; `docs/plans/parity-webkit.md`).
+- Landed: merge `bf5f7f0c`, CI 48151894896 green on `9415ea0b`; `scheduled.yml` lock released.

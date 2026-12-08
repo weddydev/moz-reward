@@ -42,6 +42,7 @@ Run: 2026-12-08 · started 22:20 IST (16:50 UTC) · running (soft stop 9 Dec 07:
 ### Summary
 Running. Tonight: land the scheduled E2E sharding (`wip/sched-e2e-shard`), fix C-209 (approve answered INTERNAL under load; human's decision 8 Dec: fix it tonight), then P2-16 steps that need no human; wait on lane A's H-87 verdict (SIGNALS).
 ### Done
+- Scheduled 5-project E2E split into 8 shards + extras (the twice-weekly run finishes again instead of being cancelled at 60 min) — merge `bf5f7f0c`, CI 48151894896
 - C-209 (approve INTERNAL under load → `SHOP_BUSY` try-again) — merge `da39a2ea`, CI 48134447198
 ### Parked (needs you)
 - WebKit Molten parity (P2 close; `docs/plans/parity-webkit.md` on `wip/parity-webkit`) — two checks have never passed on CI's Linux WebKit (CI never ran them there until the sharded scheduled run): wallet stack 5.57% vs 5% (only the shop photos/logos differ: WebKit resamples `<img>` photos differently from the reference's CSS backgrounds; the allowance's 4.3% was a laptop number) and shop page at 0 ms 2.10% vs 2% (photos 1.89% + our deliberate contrast colours: greeting `--ink-2`, bell count obsidian) — decide: (a) allowances measured on CI with a DECISIONS line, (b) mask the photos in those two comparisons, or (c) give /dev/molten the reference's colours — suggested: (b), it keeps every non-photo pixel at today's strictness
