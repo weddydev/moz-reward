@@ -2161,3 +2161,8 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Run 5 on `9eec6a9f`: ZAP PASS, reconciliation PASS, rollback PASS (N-1 298 s, N 258 s); k6 smoke FAIL on a saturated staging (actions p95 39 s, page p95 25.9 s, errors 2.56%, 95.75% checks; 48 × approve INTERNAL, 503s, timeouts).
 - Human's standing rule (`994c72e2`): load targets are indicative; medium load is enough; only genuine code errors are fixed; no re-runs for numbers. Step N not run.
 - Left off: C-209 root cause (approve INTERNAL) from the Postgres log; human deletes the Cloudflare skip rule.
+
+## 2026-12-08 (11:19 IST) — lane A — H-87 gate started for lane B
+- Human: do H-87 before P3-14. Checked lane B first: P2-16 (C-209 analysis, no staging freeze, landing free, main green); a local gate touches none of it.
+- `../moz-gate-P2-16` moved from `9b9f09c0` to main `9a3c703e` (only docs/progress since `9eec6a9f`, CI 47978831857 green); `pnpm install --frozen-lockfile`, next link in .pnpm (KI-145); local `db:reset` to main's schema (dev DB had P3-14's 0116/0117).
+- `pnpm gate:phase --part local` started in the background (~3–4 h). Result NOT VERIFIED until it ends. If C-209 brings a code fix, lane B decides whether the gate is re-run.
