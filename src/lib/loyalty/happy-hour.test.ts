@@ -9,6 +9,7 @@ import {
   type HappyHours,
   type HappyHourWindow,
   type Weekday,
+  WEEKDAY_NAMES,
   WEEKDAYS,
   happyHourAt,
   happyHourMultipliers,
@@ -429,5 +430,32 @@ describe("[P3-14] next change and next window with several windows (step G: muta
     expect(happyHourStatus(hh([], { paused: true }), at("2026-12-07T09:00:00Z"))).toEqual({
       kind: "none",
     });
+  });
+});
+
+describe("[P3-14] day names, the October overlap and no version (step G: static survivors)", () => {
+  it("[P3-14] names every weekday, Monday first (the editor's day choice and remove labels)", () => {
+    expect(WEEKDAYS.map((d) => WEEKDAY_NAMES[d])).toEqual([
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+      "Sunday",
+    ]);
+  });
+
+  it("[P3-14] two windows that overlap in the October repeat: the earlier start wins, whatever the order", () => {
+    // 25 Oct 2026: 00:30–01:30 ends at the second 01:30 (GMT), 01:30–02:00 starts at the first (BST).
+    const sunday = hh([win(7, "01:30", "02:00", 300), win(7, "00:30", "01:30", 150)]);
+    expect(activeWindowAt(sunday, at("2026-10-25T01:00:00Z"))).toMatchObject({
+      start: "00:30",
+      percent: 150,
+    });
+  });
+
+  it("[P3-14] before any programme version there is no happy hour (null, not a crash)", () => {
+    expect(happyHourAt([], at("2026-12-07T12:00:00Z"))).toBeNull();
   });
 });
