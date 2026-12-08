@@ -30,6 +30,10 @@ type GateLog = {
 /** "Brew & Bloom Café": 14 letters → the hand-off at 2880 ms, 3280 ms in all (`gateTimeline(14)`). */
 const HANDOFF_MS = 2880;
 const TOTAL_MS = 3280;
+/** The wait for the gate's own end (`done`, on its `animationend`): the 15 s end-state limit, never a timeout
+ *  sized from TOTAL_MS. A cold Linux WebKit load can take well past 8 s of wall clock to end the 3.28 s life
+ *  (KI-10, "More of KI-10 (P1-D close)"; scheduled run 48101471332 iphone14, passed on retry). */
+const END_STATE_MS = 15_000;
 
 /** Records the gate's data-state changes (and when its own animation really started) from before any page
  *  script; `pause` freezes every animation at the gate's first frame so a test can seek the timeline
@@ -115,6 +119,7 @@ test("[PD-09] plays with src=qr for 3.28 s, hides itself; arrival stays silent b
   request,
   browserName,
 }) => {
+  test.setTimeout(60_000); // a cold load plus the 15 s end-state wait (KI-10: the test's own budget grows too)
   const { shopCode } = await seedShop(request);
   await watchGate(page);
   await recordAnimations(page);
@@ -131,7 +136,7 @@ test("[PD-09] plays with src=qr for 3.28 s, hides itself; arrival stays silent b
     };
   });
   await page.goto(`/s/${shopCode}?src=qr`);
-  await expect.poll(() => gateState(page), { timeout: 8000 }).toBe("done");
+  await expect.poll(() => gateState(page), { timeout: END_STATE_MS }).toBe("done");
   const { states, startedAt } = await gateLog(page);
   expect(states.map((x) => x.s)).toEqual(["play", "done"]);
   const [play, done] = states;
@@ -261,6 +266,7 @@ test("[P1-03] not played without src (nor for src=code), and its chunk is never 
   page,
   request,
 }) => {
+  test.setTimeout(60_000); // four loads, then the 15 s end-state wait (KI-10)
   const { shopCode } = await seedShop(request);
   const scripts =
     (into: Set<string>) =>
@@ -282,7 +288,7 @@ test("[P1-03] not played without src (nor for src=code), and its chunk is never 
   page.on("response", scripts(scanned));
   await page.goto(`/s/${shopCode}?src=qr`);
   await page.waitForLoadState("networkidle");
-  await expect.poll(() => gateState(page), { timeout: 8000 }).toBe("done");
+  await expect.poll(() => gateState(page), { timeout: END_STATE_MS }).toBe("done");
   const extra = [...scanned].filter((u) => !plain.has(u));
   expect(extra.length).toBeGreaterThan(0);
   for (const url of extra) {
@@ -412,10 +418,11 @@ test("[P1-03] no replay on back navigation or reload within the session", async 
   page,
   request,
 }) => {
+  test.setTimeout(60_000); // a cold load, the 15 s end-state wait, then two more loads (KI-10)
   const { shopCode } = await seedShop(request);
   await watchGate(page);
   await page.goto(`/s/${shopCode}?src=qr`);
-  await expect.poll(() => gateState(page), { timeout: 8000 }).toBe("done");
+  await expect.poll(() => gateState(page), { timeout: END_STATE_MS }).toBe("done");
 
   await page.getByTestId("landing-collect").click();
   await expect(page).toHaveURL(/\/sign-in/);
@@ -633,10 +640,11 @@ test("[PD-09] beat frames (390, 320, 1440, landscape 844 × 390)", async ({
 });
 
 test("[P1-03] /dev/motion replays the gate for a shop code", async ({ page, request }) => {
+  test.setTimeout(60_000); // two plays, each with the 15 s end-state wait (KI-10)
   const { shopCode } = await seedShop(request);
   await watchGate(page);
   await page.goto(`/s/${shopCode}?src=qr`);
-  await expect.poll(() => gateState(page), { timeout: 8000 }).toBe("done");
+  await expect.poll(() => gateState(page), { timeout: END_STATE_MS }).toBe("done");
   await page.goto("/dev/motion");
   await page.getByTestId("gate-preview-code").fill(shopCode.toLowerCase());
   await page.getByRole("button", { name: "Replay as an NFC tap" }).click();
@@ -644,7 +652,7 @@ test("[P1-03] /dev/motion replays the gate for a shop code", async ({ page, requ
   expect((await gateLog(page)).states[0]?.s).toBe("play");
   // The guard's closing axe scan reads the landing: let the replayed gate hand off first (its settle wait caps at
   // 3 s, and on CI's iPhone WebKit the gate plus the landing's fade-in ran past it: low contrast, CI 45404530673).
-  await expect.poll(() => gateState(page), { timeout: 8000 }).toBe("done");
+  await expect.poll(() => gateState(page), { timeout: END_STATE_MS }).toBe("done");
 });
 
 test("[PD-09] long names wrap by word and fit at 320; no logo: the coin carries the initials", async ({
@@ -712,6 +720,7 @@ test.describe("[PD-09] font blocked", () => {
     page,
     request,
   }) => {
+    test.setTimeout(60_000); // two shops, each gate waited to its end with the 15 s limit (KI-10)
     const { shopCode } = await seedShop(request);
     // The display font never arrives: the letters forge on time in the fallback face (as the reference does after
     // 1.2 s), and the gate still ends on its own.
@@ -746,7 +755,7 @@ test.describe("[PD-09] font blocked", () => {
     expect(face.inline).not.toBe("");
     expect(face.computed).toBe(face.inline);
     expect(face.computed).not.toMatch(/^['"]?__Fraunces_[^F]/);
-    await expect.poll(() => gateState(page), { timeout: 8000 }).toBe("done");
+    await expect.poll(() => gateState(page), { timeout: END_STATE_MS }).toBe("done");
 
     // A second shop: the tab goes to the background mid-play, and the gate finishes at its end state.
     const other = await seedShop(request, "Hidden Tab Shop");
