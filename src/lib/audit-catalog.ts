@@ -277,6 +277,7 @@ export const AUDIT_CATALOG = {
   "system.replay": entry("Outbox replayed", "outbox", "system"),
   "integrity.run_requested": entry("Reconciliation run requested", "integrity_issues", "system"),
   "load_seed.run": entry("Load-test data seeded or removed (staging)", "load_seed", "system"),
+  "demo.seed_as_owner": entry("Demo seed published offers as the demo owner", "shop", "system"),
   "job.retry": entry("Failed job retried", "failed_job", "system"),
   "job.discard": entry("Failed job discarded", "failed_job", "system"),
   "job.retry_succeeded": entry("Retried job succeeded", "failed_job", "system"),

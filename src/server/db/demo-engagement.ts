@@ -1,5 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { MemberId } from "@/lib/brand";
 import { normaliseMemberId } from "@/lib/codes";
@@ -9,8 +11,17 @@ import type { HappyHours } from "@/lib/loyalty/happy-hour";
 import { MARKETING_CONSENT_VERSION, marketingConsentText } from "@/lib/marketing-consent";
 import { DEFAULT_TEMPLATES, birthdayExpiresAt, winbackCycle } from "@/lib/suggestions";
 import { addDays, londonDate } from "@/lib/time";
+import { type UploadVariant, variantPrefixOf } from "@/lib/uploads";
+import { ownerScopeForDemoSeed, type ShopScope } from "@/server/authz/scope";
+import { AppError } from "@/server/errors";
+import { processImage } from "@/server/images/process";
+import { storage } from "@/server/integrations/storage";
+import { transaction, withScope } from "@/server/repos/_base";
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
+import { recordAudit } from "@/server/services/audit";
+import { createOffer } from "@/server/services/offers";
+import { sendPrivateOffer } from "@/server/services/private-offers";
 import {
   announcements,
   customerProfiles,
@@ -20,8 +31,10 @@ import {
   marketingConsents,
   memberships,
   notifications,
+  offers,
   shopNotices,
   suggestions,
+  uploads,
   users,
 } from "./schema";
 import type { Database } from "./client";
@@ -30,8 +43,8 @@ import type { Database } from "./client";
  * P3-14: the engagement data P3's Demo 4 script and the phase gate show (docs/phases/P3.md P3-14, DEMO_GUIDE "Demo 4
  * data"): Brew & Bloom regulars who opted in, opted out, never answered or muted the shop, their feedback at every star
  * rating (one with the shop's reply), an open birthday treat and win-back in the suggestions inbox, happy hours, and
- * one sent announcement. Offers wait for a decision: moz_worker may not write `offers` (0103, C-301) and only Brew &
- * Bloom has an owner to write them as (FOLLOWUPS [P3-14] L148).
+ * one sent announcement. Brew & Bloom's offers come after the main transaction, written as its demo owner through the
+ * offer service (`seedDemoOffers`, step B2 below): moz_worker may not write `offers` (0103, C-301).
  *
  * Same rules as the rest of the demo seed (`demo-seed.ts`): fixed ids, ON CONFLICT DO NOTHING, and rows that hang off
  * a person or an announcement are written only in the run that creates it, so a re-run adds nothing; `--reset`
@@ -524,4 +537,254 @@ async function seedAnnouncement(tx: SeedTx, ctx: EngagementContext): Promise<num
     .set({ status: "sent", sentAt: sendAt, recipientCount: reached.length })
     .where(eq(announcements.id, created.id));
   return 1;
+}
+
+/**
+ * P3-14 step B2 (human chose option a, 7 Dec; security design check APPROVE WITH CHANGES, docs/plans/p3-14-steps.md):
+ * Brew & Bloom's offers of every kind, published through the offer service as its demo owner (`ownerScopeForDemoSeed`,
+ * RLS and every service rule), never inserted as moz_worker, which may not write `offers` (0103, C-301). Brew & Bloom
+ * only: no other demo shop has an owner to write as. Every offer goes out with `notify: false` (no new-offer push or
+ * inbox); the private offer goes to the demo customer's own membership, so its send job gives the customer one in-app
+ * notice (consent and quiet hours still apply). Each offer is its own transaction after the main seed transaction.
+ * Idempotent by (shop, kind, title): a re-run publishes nothing, so it uses none of the shop's daily publish budget
+ * (`OFFER_PUBLISHES_PER_DAY`, a Redis window that outlives `--reset`); the seed publishes four, leaving 16 for Demo 4.
+ * When the budget is already used (several resets in one day), the published offers are skipped with a warning and the
+ * next run fills them in. One system audit row per run (counts only), besides the owner's own row per offer.
+ */
+export const DEMO_SEED_IP = "127.0.0.1";
+
+/** The two demo banners: Brew & Bloom's offer photos, processed like an uploaded banner (16:9, AVIF + WebP). */
+const DEMO_BANNERS = [
+  { id: "0199d3e0-0000-7000-8000-000000000051", file: "brew-offer1.jpg" },
+  { id: "0199d3e0-0000-7000-8000-000000000052", file: "brew-offer2.jpg" },
+] as const;
+
+type DemoOffer = {
+  kind: "shop" | "daily_drop";
+  title: string;
+  description: string;
+  terms: string | null;
+  banner: 0 | 1 | null;
+  audience: "all" | "members" | "segment" | "private";
+  segment?: "lapsed";
+  ageRestricted?: boolean;
+  stockLimit?: number;
+  endsInDays: number;
+};
+
+/** One of each kind and audience Demo 4 shows; the Drop is yesterday's (Demo 4's owner publishes today's). */
+const DEMO_OFFERS: readonly DemoOffer[] = [
+  {
+    kind: "shop",
+    title: "2-for-1 flat whites",
+    description: "Bring a friend: two flat whites for the price of one, weekdays until 5pm.",
+    terms: "Weekdays until 17:00. One per visit.",
+    banner: 0,
+    audience: "all",
+    endsInDays: 7,
+  },
+  {
+    kind: "shop",
+    title: "Mulled wine with weekend brunch",
+    description: "Members get a glass of mulled wine with any brunch plate at the weekend.",
+    terms: "18+ only. ID may be asked for.",
+    banner: 1,
+    audience: "members",
+    ageRestricted: true,
+    endsInDays: 12,
+  },
+  {
+    kind: "shop",
+    title: "We've missed you: a free pastry",
+    description: "It's been a while. Have a pastry on us with your next coffee.",
+    terms: null,
+    banner: 1,
+    audience: "segment",
+    segment: "lapsed",
+    endsInDays: 14,
+  },
+  {
+    kind: "daily_drop",
+    title: "Half-price cinnamon buns",
+    description: "Today only: every cinnamon bun half price, while they last.",
+    terms: null,
+    banner: 0,
+    audience: "all",
+    stockLimit: 20,
+    endsInDays: 0,
+  },
+  {
+    kind: "shop",
+    title: "A thank-you flat white",
+    description: "Thanks for being a regular. Your next flat white is on us.",
+    terms: "One per person.",
+    banner: null,
+    audience: "private",
+    endsInDays: 13,
+  },
+];
+
+export const DEMO_OFFER_TITLES: readonly string[] = DEMO_OFFERS.map((o) => o.title);
+
+export type DemoOffersResult = { offers: number; offersSkipped: number };
+
+/** A ready, attached banner upload whose files sit where the image job puts them; files go up only with a new row. */
+async function seedBanner(
+  database: Database,
+  owner: ShopScope,
+  banner: (typeof DEMO_BANNERS)[number],
+): Promise<void> {
+  const [existing] = await database
+    .select({ id: uploads.id })
+    .from(uploads)
+    .where(eq(uploads.id, banner.id));
+  if (existing) return;
+  // `public/` is beside the CLIs in the image (/app/public) and at the repo root locally.
+  const source = await readFile(path.join(process.cwd(), "public", "demo", "shops", banner.file));
+  const { variants: processed } = await processImage(source, "image/jpeg", "offer_banner");
+  const row = { id: banner.id, shopId: owner.shopId, purpose: "offer_banner" as const };
+  const prefix = variantPrefixOf(row);
+  const variants: UploadVariant[] = [];
+  for (const v of processed) {
+    const key = `${prefix}${v.hash}-${String(v.width)}.${v.format}`;
+    await storage.put(key, v.body, `image/${v.format}`);
+    variants.push({ format: v.format, width: v.width, height: v.height, key });
+  }
+  const at = new Date();
+  await database.insert(uploads).values({
+    ...row,
+    requestedBy: owner.userId,
+    contentType: "image/jpeg",
+    size: source.length,
+    status: "ready",
+    expiresAt: at,
+    etag: `"demo-${sha256(source).slice(0, 16)}"`,
+    submittedAt: at,
+    processedAt: at,
+    attachedAt: at,
+    variants,
+  });
+}
+
+/** The previous UK day's midday (12:00 UTC is 12:00 or 13:00 in London): a Drop published then ended at today's midnight. */
+const yesterdayMidday = (now: Date): Date => new Date(`${addDays(londonDate(now), -1)}T12:00:00Z`);
+
+const daysAfter = (at: Date, days: number): Date => new Date(at.getTime() + days * DAY_MS);
+
+/** Brew & Bloom's offers (see the block above). Runs after the main seed transaction has committed. */
+export async function seedDemoOffers(
+  database: Database,
+  ctx: { now: Date; brewShopId: string; customerId: string },
+): Promise<DemoOffersResult> {
+  const owner = ownerScopeForDemoSeed();
+  if (owner.shopId !== ctx.brewShopId)
+    throw new Error("demo seed: the demo owner's shop isn't Brew & Bloom");
+  const result: DemoOffersResult = { offers: 0, offersSkipped: 0 };
+  const have = await withScope(owner, (q) =>
+    q
+      .select({ kind: offers.kind, title: offers.title })
+      .from(offers)
+      .where(eq(offers.shopId, owner.shopId)),
+  );
+  const missing = DEMO_OFFERS.filter(
+    (o) => !have.some((h) => h.kind === o.kind && h.title === o.title),
+  );
+  if (missing.some((o) => o.banner !== null))
+    for (const banner of DEMO_BANNERS) await seedBanner(database, owner, banner);
+  let budgetUsed = false;
+  for (const o of missing) {
+    const audience = o.audience;
+    if (audience === "private") {
+      await seedPrivateOffer(database, owner, o, ctx);
+      result.offers += 1;
+      continue;
+    }
+    if (budgetUsed) {
+      result.offersSkipped += 1;
+      continue;
+    }
+    const at = o.kind === "daily_drop" ? yesterdayMidday(ctx.now) : ctx.now;
+    const banner = o.banner === null ? null : DEMO_BANNERS[o.banner].id;
+    try {
+      await transaction(owner, (tx) =>
+        createOffer(
+          owner,
+          {
+            kind: o.kind,
+            title: o.title,
+            description: o.description,
+            terms: o.terms,
+            bannerUploadId: banner,
+            startsAt: "now",
+            endsAt: o.kind === "daily_drop" ? null : daysAfter(at, o.endsInDays),
+            audience,
+            audienceSegment: o.segment ?? null,
+            ageRestricted: o.ageRestricted ?? false,
+            claimsPerCustomer: 1,
+            stockLimit: o.stockLimit ?? null,
+            notify: false,
+            publish: true,
+            ip: DEMO_SEED_IP,
+          },
+          tx,
+          at,
+        ),
+      );
+      result.offers += 1;
+    } catch (err) {
+      if (!(err instanceof AppError && err.code === "RATE_LIMITED")) throw err;
+      budgetUsed = true;
+      result.offersSkipped += 1;
+    }
+  }
+  if (result.offersSkipped > 0)
+    console.warn(
+      `[db] ${String(result.offersSkipped)} Brew & Bloom offer(s) not seeded: the shop's publish budget for today is used (the next run adds them)`,
+    );
+  await recordAudit(database, {
+    actorId: null,
+    actorRole: "system",
+    action: "demo.seed_as_owner",
+    entity: "shop",
+    entityId: owner.shopId,
+    meta: { offers: result.offers, skipped: result.offersSkipped },
+    ip: DEMO_SEED_IP,
+  });
+  return result;
+}
+
+/** The private offer goes to the demo customer's own Brew & Bloom membership, through the private-offer service. */
+async function seedPrivateOffer(
+  database: Database,
+  owner: ShopScope,
+  o: DemoOffer,
+  ctx: { now: Date; customerId: string },
+): Promise<void> {
+  const [own] = await database
+    .select({ id: memberships.id })
+    .from(memberships)
+    .where(
+      and(
+        eq(memberships.userId, ctx.customerId),
+        eq(memberships.shopId, owner.shopId),
+        isNull(memberships.leftAt),
+      ),
+    );
+  if (!own) throw new Error("demo seed: the demo customer has no Brew & Bloom membership");
+  await transaction(owner, (tx) =>
+    sendPrivateOffer(
+      owner,
+      {
+        title: o.title,
+        description: o.description,
+        terms: o.terms,
+        endsAt: daysAfter(ctx.now, o.endsInDays),
+        ageRestricted: o.ageRestricted ?? false,
+        target: { membershipId: own.id },
+        ip: DEMO_SEED_IP,
+      },
+      tx,
+      ctx.now,
+    ),
+  );
 }

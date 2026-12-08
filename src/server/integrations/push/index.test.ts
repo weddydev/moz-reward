@@ -283,7 +283,12 @@ describe("[P3-14] TLS sessions shared per push origin (P3-C close L6)", () => {
       await post();
       expect(reused).toEqual([false, true]);
       expect(agents[0]).not.toBe(agents[1]);
-      expect(agents[0]?.options).toMatchObject({ keepAlive: false, maxSockets: 1 });
+      // SECURITY §7/§14: the TLS floor is set explicitly, never left to Node's default (P3-14 security review L3).
+      expect(agents[0]?.options).toMatchObject({
+        keepAlive: false,
+        maxSockets: 1,
+        minVersion: "TLSv1.2",
+      });
     } finally {
       for (const a of agents) a.destroy();
       await new Promise<void>((resolve) =>

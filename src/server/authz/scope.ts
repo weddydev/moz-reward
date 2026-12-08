@@ -1,5 +1,7 @@
 import "server-only";
 import { dbProcess } from "@/server/db/process";
+import { DEMO_BREW_OWNER_ID, DEMO_BREW_SHOP_ID } from "@/server/demo-ids";
+import { env } from "@/server/env";
 import type { VerifiedUnsubscribe } from "@/server/security/unsubscribe-token";
 import type { AdminRole, ShopRole } from "./policies";
 
@@ -111,6 +113,29 @@ export function ownerScopeForJob(
   // The runtime half of the ESLint rule (P3-D close re-review F-2): never in the web process, whatever reached it.
   if (dbProcess() === "web") throw new Error("ownerScopeForJob runs in the worker only");
   return mintShopScope({ userId: v.userId, shopId: v.shopId, role: "owner" });
+}
+
+/** The environments where the demo seed may write as Brew & Bloom's owner (never production). */
+const DEMO_SEED_ENVS: ReadonlySet<string> = new Set(["local", "test", "staging"]);
+
+/**
+ * P3-14 step B2 (human chose option a, 7 Dec; security design check APPROVE WITH CHANGES): the demo seed publishes
+ * Brew & Bloom's offers through the offer service as its demo owner, under RLS and every service rule, because
+ * moz_worker may not write `offers` (0103, C-301). No argument: it always names that one shop and owner, so no caller
+ * can point it elsewhere. Throws outside local/test/staging and in the web process (the seed is a worker CLI; the
+ * integration tests' one process counts as a worker). ESLint allows this import only in src/server/db/demo-engagement.ts.
+ * The database re-checks the live owner row on every statement (`app_in_shop()`), so after the owner is gone it writes
+ * nothing.
+ */
+export function ownerScopeForDemoSeed(): ShopScope {
+  const appEnv = env().APP_ENV;
+  if (!DEMO_SEED_ENVS.has(appEnv)) {
+    throw new Error(
+      `ownerScopeForDemoSeed is for local, test and staging only (APP_ENV=${appEnv})`,
+    );
+  }
+  if (dbProcess() === "web") throw new Error("ownerScopeForDemoSeed runs in the worker only");
+  return mintShopScope({ userId: DEMO_BREW_OWNER_ID, shopId: DEMO_BREW_SHOP_ID, role: "owner" });
 }
 
 /**

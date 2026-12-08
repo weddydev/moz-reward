@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { assertDemoSeedRuns } from "./demo-seed";
 import { assertExtensionsAvailable, MissingExtensionError } from "./migrate";
 import { assertResetAllowed } from "./reset";
 import {
@@ -49,6 +50,35 @@ describe("[P0-03] db:seed guard", () => {
     expect(() => {
       assertSeedAllowed(appEnv);
     }).not.toThrow();
+  });
+  it.each([undefined, "", "prod", "Production", "staging "])(
+    "[P3-14] refuses anything not on the allowlist (%s; security review LOW 4)",
+    (appEnv) => {
+      expect(() => {
+        assertSeedAllowed(appEnv);
+      }).toThrow(/local, test and staging only/);
+    },
+  );
+});
+
+describe("[P3-14] the demo seed runs in local, test and staging, never in the web process (security review LOW 4)", () => {
+  it.each(["local", "test", "staging"])("allows %s from the worker and the tests", (appEnv) => {
+    for (const proc of ["worker", "test"] as const)
+      expect(() => {
+        assertDemoSeedRuns(appEnv, proc);
+      }).not.toThrow();
+  });
+
+  it("refuses production and unknown environments, and the web process anywhere", () => {
+    expect(() => {
+      assertDemoSeedRuns("production", "worker");
+    }).toThrow(/local, test and staging only/);
+    expect(() => {
+      assertDemoSeedRuns("prod", "worker");
+    }).toThrow(/local, test and staging only/);
+    expect(() => {
+      assertDemoSeedRuns("staging", "web");
+    }).toThrow(/worker CLI only/);
   });
 });
 

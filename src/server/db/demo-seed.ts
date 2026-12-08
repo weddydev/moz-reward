@@ -10,6 +10,8 @@ import { buildRecap, recapRunMonth } from "@/lib/recap";
 import { REFERRAL_FLAG_RULES } from "@/lib/referrals";
 import type { QuickPick } from "@/lib/requests";
 import { hashPassword } from "@/server/auth/password";
+import { DEMO_BREW_OWNER_ID, DEMO_BREW_SHOP_ID } from "@/server/demo-ids";
+import { env } from "@/server/env";
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
 import { removeShopFiles } from "@/server/services/shop-archive";
@@ -23,9 +25,11 @@ import {
   type ShopKey,
   customerBirthday,
   recordSeedConsent,
+  seedDemoOffers,
   seedEngagement,
 } from "./demo-engagement";
 import { LOAD_EMAIL_DOMAIN, loadIdLike } from "./load-seed";
+import { type DbProcess, dbProcess } from "./process";
 import {
   accounts,
   adminMembers,
@@ -102,7 +106,7 @@ const photos = (key: string): { logoUrl: string; coverUrl: string } => ({
 /** Invented addresses in real towns (never a real business's details). */
 export const DEMO_SHOPS = [
   {
-    id: fixedShopId("0199d3e0-0000-7000-8000-000000000011"),
+    id: fixedShopId(DEMO_BREW_SHOP_ID),
     slug: "brew-and-bloom-cafe",
     shopCode: fixedShopCode("BREW22"),
     name: "Brew & Bloom Café",
@@ -183,6 +187,8 @@ type DemoAccount = {
 };
 
 const BREW = DEMO_SHOPS[0].id;
+if (BREW !== DEMO_BREW_SHOP_ID)
+  throw new Error("demo seed: Brew & Bloom's id drifted from DEMO_BREW_SHOP_ID");
 const BAKE = DEMO_SHOPS[3].id;
 
 /** Approve-form quick-picks (P2-02) for the demo café and bakery; the others show none (their owner adds them). */
@@ -201,7 +207,7 @@ export const DEMO_QUICK_PICKS: Readonly<Record<string, readonly QuickPick[]>> = 
 };
 const PEDAL = DEMO_SHOPS[4].id;
 /** Brew & Bloom's demo owner (Maya Bloom in DEMO_ACCOUNTS). */
-const DEMO_OWNER = "0199d3e0-0000-7000-8000-000000000003";
+const DEMO_OWNER = DEMO_BREW_OWNER_ID;
 /** The demo customer's progress at Brew & Bloom (P1-07 Wallet; DESIGN §15 sample data). */
 const DEMO_BREW_PROGRESS = {
   purchaseCount: 12,
@@ -431,16 +437,30 @@ export type DemoSeedResult = {
   feedback: number;
   suggestions: number;
   announcements: number;
+  /** P3-14 step B2: Brew & Bloom's offers published as its demo owner this run, and those left for the next run. */
+  offers: number;
+  offersSkipped: number;
 };
 
 /**
  * Inserts whatever demo rows are missing, in one transaction. A demo email or shop code already used by a
  * non-demo row is a unique violation: the seed stops and changes nothing (never silently skips an account).
  */
+/**
+ * P3-14 security review LOW 4: the demo seed writes made-up people, consents, inbox rows and offers, so it runs only
+ * in local, test and staging (an allowlist, not "anything but production"), and never in the web process.
+ */
+export function assertDemoSeedRuns(appEnv: string, proc: DbProcess): void {
+  if (!["local", "test", "staging"].includes(appEnv))
+    throw new Error(`the demo seed runs in local, test and staging only (APP_ENV=${appEnv})`);
+  if (proc === "web") throw new Error("the demo seed runs from the worker CLI only");
+}
+
 export async function runDemoSeed(
   database: Database,
   config: DemoSeedConfig,
 ): Promise<DemoSeedResult> {
+  assertDemoSeedRuns(env().APP_ENV, dbProcess());
   const credentials = demoCredentials(config.key, config.emailBase);
   // Hashing and encryption happen before the transaction (Argon2 is slow by design).
   const prepared = await Promise.all(
@@ -464,7 +484,7 @@ export async function runDemoSeed(
     }),
   );
 
-  return database.transaction(async (tx) => {
+  const seeded = await database.transaction(async (tx) => {
     // P3-D close M2: the visits behind the recap, set only when this run writes them (a new Brew & Bloom membership).
     const now = new Date();
     let recapEarnsWritten: Array<{ points: number; at: Date }> | null = null;
@@ -481,6 +501,8 @@ export async function runDemoSeed(
       feedback: 0,
       suggestions: 0,
       announcements: 0,
+      offers: 0,
+      offersSkipped: 0,
     };
     // The customer's Brew & Bloom membership when this run makes it (P3-14: the birthday treat goes with it).
     let newCustomerBrewMembership: string | null = null;
@@ -691,6 +713,15 @@ export async function runDemoSeed(
     });
     return { ...result, ...engagement };
   });
+  // After the commit: the offers are written as Brew & Bloom's owner, one transaction each (P3-14 step B2).
+  const customer = ACCOUNTS.find((a) => a.key === "customer");
+  if (!customer) throw new Error("demo seed: no customer account");
+  const offered = await seedDemoOffers(database, {
+    now: new Date(),
+    brewShopId: BREW,
+    customerId: customer.id,
+  });
+  return { ...seeded, ...offered };
 }
 
 /** The demo shops by their key in the engagement data (P3-14). */

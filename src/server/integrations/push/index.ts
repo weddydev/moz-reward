@@ -116,7 +116,8 @@ export function pushAgent(sessions: PushTlsSessions): Agent {
       });
       return socket;
     }
-  })({ keepAlive: false, maxSockets: 1, maxCachedSessions: 0 });
+    // SECURITY §7/§14: TLS 1.2+ set explicitly, so a NODE_OPTIONS flag can't lower it (P3-14 security review L3).
+  })({ keepAlive: false, maxSockets: 1, maxCachedSessions: 0, minVersion: "TLSv1.2" });
 }
 
 /** The real transport. `send`, `now` and `keys` are injectable so a unit test can check every option. */
