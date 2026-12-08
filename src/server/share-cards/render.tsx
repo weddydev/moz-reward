@@ -92,6 +92,9 @@ function IngotArt({ width }: { width: number }): ReactNode {
 export const statSize = (value: string): number =>
   value.length <= 4 ? 92 : value.length <= 6 ? 72 : 48;
 
+/** A tile's number box is as tall as the biggest number, so every tile's label sits on one line (design LOW). */
+export const STAT_BOX_HEIGHT = Math.ceil(statSize("0") * 1.1);
+
 /** One recap number: a tile of a row of three (portrait), or a full-width line of a column (story). */
 function Stat({ value, label, wide }: { value: string; label: string; wide: boolean }): ReactNode {
   return (
@@ -110,6 +113,8 @@ function Stat({ value, label, wide }: { value: string; label: string; wide: bool
       <div
         style={{
           display: "flex",
+          // In a row of tiles a smaller number sits on the box's baseline, so the labels line up.
+          ...(wide ? {} : { height: STAT_BOX_HEIGHT, alignItems: "flex-end" }),
           fontFamily: "Fraunces",
           fontSize: statSize(value),
           lineHeight: 1.1,
@@ -246,6 +251,9 @@ function body(input: ShareCardInput, story: boolean): ReactNode {
                 fontSize: input.favouriteShopName.length > 40 ? 48 : 64,
                 lineHeight: 1.1,
                 color: c["gold-light"],
+                // An unbroken long name wraps inside the card instead of running off it (QA Q5).
+                width: "100%",
+                wordBreak: "break-word",
               }}
             >
               {input.favouriteShopName}

@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CARD_SIZES, type CardSize, type ShareCardKind, shareCardInput } from "@/lib/share-cards";
-import { headlineSize, METAL, ordinal, renderCardPng, statSize } from "./render";
+import { headlineSize, METAL, ordinal, renderCardPng, STAT_BOX_HEIGHT, statSize } from "./render";
 
 /** Width and height from a PNG's IHDR chunk (bytes 16–23, big-endian), after checking the signature. */
 function pngSize(png: Uint8Array): { width: number; height: number } {
@@ -54,6 +54,22 @@ describe("[P3-12] share cards: rendered PNGs", () => {
     20_000,
   );
 
+  it("[P3-14] a recap with an unbroken long shop name and numbers of mixed lengths renders (QA Q5, design LOW)", async () => {
+    const input = shareCardInput("recap", {
+      ...(SOURCES.recap as object),
+      visits: 3,
+      gold: 1_000_000,
+      ingots: 12,
+      favouriteShopName: "Supercalifragilisticexpialidociouscoffeehouseandbakery",
+    });
+    for (const size of ["portrait", "story"] as const) {
+      const png = await renderCardPng(input, size);
+      expect(pngSize(png)).toEqual(CARD_SIZES[size]);
+      const out = process.env.SHARE_CARD_OUT;
+      if (out) writeFileSync(join(out, `recap-long-${size}.png`), png);
+    }
+  }, 20_000);
+
   it("the longest text (120 characters) and an emoji-only name still render without a fetch", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const long = shareCardInput("reward", {
@@ -100,6 +116,12 @@ describe("[P3-12] share cards: drawing helpers", () => {
     const sizes = [10, 20, 40, 70, 120].map((n) => headlineSize("x".repeat(n), false));
     expect([...sizes].sort((a, b) => b - a)).toEqual(sizes);
     expect(headlineSize("Free coffee", true)).toBeGreaterThan(headlineSize("Free coffee", false));
+  });
+
+  it("[P3-14] the number box fits the biggest number, so shrunk numbers keep the labels on one line", () => {
+    expect(STAT_BOX_HEIGHT).toBeGreaterThanOrEqual(statSize("0") * 1.1);
+    for (const v of ["3", "12,345", "1,000,000"])
+      expect(statSize(v) * 1.1).toBeLessThanOrEqual(STAT_BOX_HEIGHT);
   });
 
   it("stat numbers shrink so a long one stays inside its tile", () => {
