@@ -64,8 +64,9 @@ type Route = {
 
 /** C-91 (human, 27 Nov 2026): initial JS as measured after the trims, held as the ceiling (DECISIONS). */
 const C91 = "DECISIONS 2026-11-27 C-91 initial JS accepted (human)";
-/** P2-16 (human, 6 Dec 2026): the four routes still over after step E's trims, held at the measured size (one-off). */
-const P216 = "DECISIONS 2026-12-06 P2-16 initial JS ceilings raised (human)";
+/** H-87 (human, 8 Dec 2026): the four routes first raised at P2-16 (6 Dec), grown 3–5.5 KB by P3 features, held at
+ * the new measured size (one-off). */
+const H87 = "DECISIONS 2026-12-08 H-87 initial JS ceilings raised (human)";
 /** P3-14 (human, 8 Dec 2026): offer detail's initial JS held at the measured size, for this route only. */
 const P314 = "DECISIONS 2026-12-08 P3-14 offer detail initial JS accepted (human)";
 
@@ -103,7 +104,7 @@ const ROUTES: Route[] = [
       return { path: "/offers" };
     },
     judgment: { jsGzipBytes: "DECISIONS 2026-12-04 P3-05 offers feed JS" },
-    accepted: { jsGzipBytes: { max: 196 * 1024, by: P216 } },
+    accepted: { jsGzipBytes: { max: 200 * 1024, by: H87 } },
   },
   {
     name: "landing",
@@ -127,7 +128,7 @@ const ROUTES: Route[] = [
     name: "wallet-50",
     task: "P1-07",
     budget: CUSTOMER_BUDGET,
-    accepted: { jsGzipBytes: { max: 196.5 * 1024, by: P216 } },
+    accepted: { jsGzipBytes: { max: 202.5 * 1024, by: H87 } },
     setup: async (request) => {
       const session = await request.post("/api/test/session", {
         data: { role: "customer" },
@@ -192,7 +193,7 @@ const ROUTES: Route[] = [
     name: "shop-page",
     task: "P1-18",
     budget: CUSTOMER_BUDGET,
-    accepted: { jsGzipBytes: { max: 223 * 1024, by: P216 } },
+    accepted: { jsGzipBytes: { max: 228.5 * 1024, by: H87 } },
     setup: async (request) => {
       const session = await request.post("/api/test/session", {
         data: { role: "customer" },
@@ -228,7 +229,7 @@ const ROUTES: Route[] = [
     name: "dashboard",
     task: "P2-16",
     budget: CUSTOMER_BUDGET,
-    accepted: { jsGzipBytes: { max: 198.5 * 1024, by: P216 } },
+    accepted: { jsGzipBytes: { max: 202 * 1024, by: H87 } },
     setup: async (request) => {
       const res = await request.post("/api/test/shop", {
         data: { status: "active", name: "Brew & Bloom Café", details: true, programme: "sample" },
