@@ -2227,3 +2227,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - KI-229: lane B's `gate-staging-run.test.ts` K3/K4 5 s default timeout vs 2–6 s Mac runs blocked the pre-push check → 60 s. CI 48093725541 lost WebKit shard 1 to the Playwright install (KI-204).
 - Next: CI on `7883a1c6`; then idle FOLLOWUPS (feedback-inbox FOR SHARE, expired-session sign-in link) until P2-16 / the human unblock criteria 1, 3, 4, 6, 8, 11, D13.
 
+
+## 2026-12-08 (21:55 IST) — lane B — scheduled 5-project E2E sharded (idle work, KI-342)
+- Lane B queue waits on the human (demo timing, H-85, H-87 hold, no P4). Scheduled E2E 48082062138 cancelled at 60 min in the E2E step, like 48050451415 (FOLLOWUPS [H-87, 8 Dec]).
+- `wip/sched-e2e-shard` `fa71bda8`: 8-shard matrix + `e2e-extra` job (@perf/@fps all projects, parity); no spec or project dropped. Lock taken (`7071eb7`). Pre-push: unit 4227 passed (first try red: no `.env.local` in the new worktree, KI-128).
+- Proof: manual `suite=e2e` 48101471332, branch CI 48101440525 (both running). Nightly @fps 48071430785: wipe pixel7 70 ms vs 65 once, runner noise (KNOWN_ISSUES line 54 pattern; owner P5-08), no change.
