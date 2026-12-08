@@ -505,7 +505,8 @@ test.describe("[P3-07] the push flow", () => {
     const me = await signInAs("customer", { profile: true });
     await memberShop(page, me.userId, 1);
 
-    for (const width of [390, 1440]) {
+    // 320 too (P3-C close D14: the explainer's evidence lacked the narrowest phone).
+    for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/wallet");
       const explainer = page.getByTestId("push-explainer");
