@@ -17,7 +17,9 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     -- P3-14 (0118): the one change a notice takes is `used_by` cleared (the FK's ON DELETE SET NULL when the user is
     -- deleted); nothing else moves, and it neither locks nor counts again.
-    IF NEW.used_by IS NULL AND OLD.used_by IS NOT NULL
+    -- `pg_trigger_depth() > 1`: only an update fired by another trigger (the FK action) gets through, never a direct
+    -- UPDATE from a role that holds the grant (moz_worker).
+    IF pg_trigger_depth() > 1 AND NEW.used_by IS NULL AND OLD.used_by IS NOT NULL
        AND (NEW.id, NEW.shop_id, NEW.kind, NEW.ref_id, NEW.counts_at, NEW.created_at)
            IS NOT DISTINCT FROM (OLD.id, OLD.shop_id, OLD.kind, OLD.ref_id, OLD.counts_at, OLD.created_at) THEN
       RETURN NEW;
@@ -66,7 +68,7 @@ $$;--> statement-breakpoint
 
 CREATE OR REPLACE FUNCTION public.shop_notices_used_by() RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, public, pg_temp
 AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN

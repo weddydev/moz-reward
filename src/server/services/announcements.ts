@@ -211,8 +211,8 @@ export type AnnouncementsView = {
   /** "1 of 2 left; next frees 9 Dec, 14:05". */
   quotaLabel: string;
   /**
-   * "Used: Sam Patel (offer), 7 Dec, 14:05 · …" (P3-14, human 8 Dec): who used the slots, by name only for the owner
-   * (or an admin viewing the shop); the team sees kinds and times. Null when no slot counts.
+   * "Used: Sam Patel (offer), 7 Dec, 14:05 · …" (P3-14, human 8 Dec): who used the slots, by name only for the owner;
+   * the team sees kinds and times. Null when no slot counts.
    */
   usedByLabel: string | null;
   /** The shop's offers running now (newest first): what a new announcement may link to. */
@@ -227,8 +227,9 @@ export async function loadAnnouncements(
   scope: ShopReadScope,
   now: Date = new Date(),
 ): Promise<AnnouncementsView> {
-  // Names come from the owner-only team list (`shop_team()`); staff on this page get none (security design check 1).
-  const named = scope.kind === "viewas" || scope.role === "owner";
+  // Names come from the owner-only team list (`shop_team()`), for the owner only: staff get none (security design
+  // check 1), and an admin viewing the shop never sees the composer that shows the line (review LOW 2).
+  const named = scope.kind === "shop" && scope.role === "owner";
   const [history, slots, offers, team] = await Promise.all([
     listShopAnnouncements(scope, HISTORY_ROWS),
     shopNoticeSlots(scope, scope.shopId, now),

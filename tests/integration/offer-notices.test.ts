@@ -851,6 +851,14 @@ describe("[P3-14] who used each notice slot (human, 8 Dec: staff offer notices; 
       /a notice never changes/,
     );
     expect(await usedByOf(r.offerId)).toBe(t.staffId);
+    // Clearing it by hand is refused too: only the FK's own update (a delete of the user) may (security review LOW 1).
+    const cleared: unknown = await withScope(SYSTEM, (q) =>
+      q.update(shopNotices).set({ usedBy: null }).where(eq(shopNotices.refId, r.offerId)),
+    ).catch((e: unknown) => e);
+    expect(String((cleared as { cause?: unknown } | undefined)?.cause)).toMatch(
+      /a notice never changes/,
+    );
+    expect(await usedByOf(r.offerId)).toBe(t.staffId);
 
     // A user deleted outright (the demo reset deletes users before shops): ON DELETE SET NULL passes the cap guard.
     const tmp = await makeUser({ name: "Temp Staff" });
