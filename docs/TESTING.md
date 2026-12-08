@@ -91,6 +91,8 @@ Repeated runs (`--repeat-each`, ×3) are a **diagnostic for a suspected flake**,
 
 ## 5. Load tests
 
+**Human's rule (8 Dec 2026, CLAUDE.md §3 "Load tests are indicative"):** every target below is a guide, not a gate: medium load handled is enough, a high-load miss is a capacity note, only genuine code errors found under load are fixed, and a load run is not repeated just to meet a number.
+
 Targets come from the **launch tier** in ARCHITECTURE §12.1 (200 shops, 50,000 members, 30 req/s peak, 1,000 concurrent SSE, a 10,000-member announcement fan-out in < 10 min, 10 scans/s on one shop). The scale tier (2,000 shops / 500,000 members) is documented with its upgrade path but **not tested before launch**.
 
 - **Smoke (every phase end + twice weekly):** 200 virtual users for 5 minutes against staging on the busiest endpoints built so far. Pass: actions p95 < 300 ms, p99 < 800 ms, errors < 0.5%, queue lag < 60 s. Staging has CPU/memory limits; the smoke never runs while production serves real users.

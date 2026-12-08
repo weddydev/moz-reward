@@ -2252,3 +2252,8 @@ Consequence / revisit when: the next H-88 run's tally, or the access-log command
 
 ## 2026-12-07 — `pnpm parallel` keeps a worktree's checked-out main in step, or leaves main alone (KI-304)
 Decision: `syncLocalMain` fast-forwards a clean worktree that has main checked out in place, and skips main entirely (one stderr line) when that worktree has staged or unstaged changes to tracked files; untracked files don't count as dirty (a conflicting one makes the ff fail, which is also reported). KI-304 entry updated rather than a new number (same symptom).
+
+## 2026-12-08 — Load tests are indicative, not strict (human's standing rule)
+Decision: k6 smoke and launch-tier numbers (TESTING §5, P2-16 AC3/AC4, P3/P4 close AC3, P5-11) are guides, not pass/fail gates. Medium load handled is enough; a high-load miss is a capacity note in ARCHITECTURE §12.1; only genuine errors in our code found under load are fixed (test first); no re-run just to meet a number (CLAUDE.md §3).
+Why: the human, after H-88 run 5 (8 Dec): the staging VPS is deliberately small and the strict numbers were costing staging sessions without finding product bugs.
+Consequence / revisit when: P2-16 step N (strict launch-tier run) is not run; run 5 is P2's load evidence; P5-11 keeps a general load test before go-live. Revisit if the client gives a traffic forecast (H-21) that needs proven numbers.
