@@ -18,6 +18,7 @@ import { countOpenSuggestions } from "@/server/repos/suggestions";
 import {
   claimWeeklyEmail,
   insertWeeklyEmails,
+  isWeeklyEmailOwnerLive,
   markWeeklyEmailSent,
   readWeeklyEmailSend,
   releaseWeeklyEmailClaim,
@@ -106,6 +107,14 @@ export async function weeklyOwnerKpis(
 
 export type WeeklyOwnerSendResult = "sent" | "skipped" | "dropped";
 
+/** Thrown from the props builder when the addressee stopped being a live owner while the KPIs were read. */
+class OwnerGoneDuringSend extends Error {
+  constructor() {
+    super("weekly owner email: the addressee is no longer a live owner");
+    this.name = "OwnerGoneDuringSend";
+  }
+}
+
 export async function sendWeeklyOwnerEmail(
   scope: SystemScope,
   key: WeeklyEmailKey,
@@ -143,16 +152,27 @@ export async function sendWeeklyOwnerEmail(
     await sendTemplateFromJob(
       "weekly-owner",
       ownerEmail,
-      async () => ({
-        shopName: row.shopName,
-        weekOf: key.weekOf,
-        ...(await weeklyOwnerKpis(owner, week)),
-        // Minted per send (not at fan-out), so a mail deferred to another day still carries a fresh 60-day token.
-        unsubscribeToken: mintUnsubscribeToken({ shopId: key.shopId, userId: key.userId }, now),
-      }),
+      async () => {
+        const kpis = await weeklyOwnerKpis(owner, week);
+        // P3-D close security L1: the owner check above ran before the KPI read; check again after it, so someone
+        // demoted to staff (or removed, blocked, erased) meanwhile never gets the owner's figures.
+        if (!(await isWeeklyEmailOwnerLive(scope, key))) throw new OwnerGoneDuringSend();
+        return {
+          shopName: row.shopName,
+          weekOf: key.weekOf,
+          ...kpis,
+          // Minted per send (not at fan-out), so a mail deferred to another day still carries a fresh 60-day token.
+          unsubscribeToken: mintUnsubscribeToken({ shopId: key.shopId, userId: key.userId }, now),
+        };
+      },
       { ...deps, now },
     );
   } catch (err) {
+    if (err instanceof OwnerGoneDuringSend) {
+      await releaseWeeklyEmailClaim(scope, key, now);
+      log().info(ctx, "weekly owner email skipped: no longer an owner after the KPI read");
+      return "skipped";
+    }
     await releaseWeeklyEmailClaim(scope, key, now).catch((releaseErr: unknown) => {
       // The claim then lapses after 15 minutes; the job's retry after that sends.
       log().warn({ ...ctx, err: releaseErr }, "weekly owner email claim not released");

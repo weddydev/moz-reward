@@ -1,9 +1,12 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { recapRunMonth } from "@/lib/recap";
+import { validatePlaceId } from "@/lib/shop-settings";
+import { londonDate } from "@/lib/time";
 import { getAuth } from "@/server/auth/auth";
-import { systemScope } from "@/server/authz/scope";
+import { ownerScopeForDemoSeed, systemScope } from "@/server/authz/scope";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
+import { DEMO_MEMBERS, DEMO_OFFER_TITLES } from "@/server/db/demo-engagement";
 import {
   DEMO_ACCOUNTS,
   DEMO_FRIENDS,
@@ -17,22 +20,38 @@ import {
 } from "@/server/db/demo-seed";
 import {
   accounts,
+  announcements,
+  auditLogs,
   customerProfiles,
+  feedback,
+  feedbackReplies,
   fraudFlags,
+  loyaltyPrograms,
+  marketingConsents,
   memberships,
   monthlyRecaps,
+  notifications,
+  offers,
+  outbox,
+  privateOfferTargets,
   referralSettings,
   referrals,
   sessions,
+  shopNotices,
   shopStaff,
   shops,
+  suggestions,
+  uploads,
   users,
 } from "@/server/db/schema";
 import { env } from "@/server/env";
+import { withScope } from "@/server/repos/_base";
 import { weeklyEmailShopsPage } from "@/server/repos/weekly-owner-emails";
 import { openField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
 import { purposeKey } from "@/server/security/keys";
+import { limit, limiterKey, limiterRedis } from "@/server/security/rate-limit";
+import { OFFER_PUBLISHES_PER_DAY } from "@/server/services/offers";
 import { checkDemoSignIn } from "../../scripts/demo-signin-check";
 import { cookieHeaderFrom } from "../fixtures/auth";
 import { makeShop, makeStaff, makeUser } from "../fixtures/factories";
@@ -66,6 +85,17 @@ const TABLES = [
   "referral_settings",
   "referrals",
   "monthly_recaps",
+  // P3-14: the engagement data Demo 4 and the phase gate show.
+  "feedback",
+  "feedback_replies",
+  "suggestions",
+  "announcements",
+  "shop_notices",
+  "notifications",
+  // P3-14 step B2: Brew & Bloom's offers, its two banners and the private offer's target.
+  "offers",
+  "uploads",
+  "private_offer_targets",
 ] as const;
 
 async function counts(): Promise<Record<string, number>> {
@@ -104,22 +134,38 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
       programmes: 3,
       referrals: 2,
       recaps: 1,
+      members: 6,
+      feedback: 5,
+      suggestions: 2,
+      announcements: 1,
+      offers: 5,
+      offersSkipped: 0,
     });
     const after1 = await counts();
-    // P3-11: the two invited friends add a user, profile and Brew & Bloom membership each (no credential).
+    // P3-11: the two invited friends add a user, profile and Brew & Bloom membership each (no credential); P3-14 the
+    // six Brew & Bloom regulars the same.
     expect(after1).toMatchObject({
-      users: 9,
+      users: 15,
       accounts: 6,
       two_factors: 6,
-      customer_profiles: 3,
+      customer_profiles: 9,
       shops: 5,
       shop_staff: 2,
       admin_members: 4,
-      memberships: 7,
+      memberships: 13,
       loyalty_programs: 3,
       referral_settings: 1,
       referrals: 2,
       monthly_recaps: 1,
+      feedback: 5,
+      feedback_replies: 1,
+      suggestions: 2,
+      announcements: 1,
+      shop_notices: 1,
+      notifications: 4,
+      offers: 5,
+      uploads: 2,
+      private_offer_targets: 1,
     });
     expect(await seed()).toEqual({
       users: 0,
@@ -130,6 +176,12 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
       programmes: 0,
       referrals: 0,
       recaps: 0,
+      members: 0,
+      feedback: 0,
+      suggestions: 0,
+      announcements: 0,
+      offers: 0,
+      offersSkipped: 0,
     });
     expect(await counts()).toEqual(after1);
   });
@@ -176,7 +228,7 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
     const other = await makeUser();
     const otherShop = await makeShop();
     const removed = await resetDemo(dbAs("system"));
-    expect(removed).toEqual({ users: 9, shops: 5 });
+    expect(removed).toEqual({ users: 15, shops: 5 });
     expect(await db().select().from(users).where(eq(users.id, other.id))).toHaveLength(1);
     expect(await db().select().from(shops).where(eq(shops.id, otherShop.id))).toHaveLength(1);
     expect(
@@ -409,7 +461,7 @@ describe("[P3-11] demo seed: the referral cases", () => {
     expect(kept?.bonusGold).toBeNull();
 
     // The retention guard stops the worker deleting a recent referral itself; a shop or user cascade isn't the worker.
-    expect(await resetDemo(dbAs("system"))).toEqual({ users: 9, shops: 5 });
+    expect(await resetDemo(dbAs("system"))).toEqual({ users: 15, shops: 5 });
     expect(
       await db()
         .select()
@@ -488,7 +540,7 @@ describe("[P3-12] demo seed: a recap on Me and a shop with the weekly email on",
     expect(await recapsOf()).toEqual(expected);
     expect((await seed()).recaps).toBe(0);
     // The retention guard stops the worker deleting a recent recap itself; the profile cascade isn't the worker.
-    expect(await resetDemo(dbAs("system"))).toEqual({ users: 9, shops: 5 });
+    expect(await resetDemo(dbAs("system"))).toEqual({ users: 15, shops: 5 });
     expect(await recapsOf()).toEqual([]);
     expect((await seed()).recaps).toBe(1);
     expect(await recapsOf()).toEqual(expected);
@@ -509,5 +561,406 @@ describe("[P3-12] demo seed: a recap on Me and a shop with the weekly email on",
       .from(shopStaff)
       .where(and(eq(shopStaff.shopId, DEMO_SHOPS[0].id), eq(shopStaff.userId, owner?.id ?? "")));
     expect(row).toEqual({ role: "owner", active: true });
+  });
+});
+
+describe("[P3-14] demo seed: everything Demo 4 and the phase gate show", () => {
+  const brew = DEMO_SHOPS[0];
+  const customerId = DEMO_ACCOUNTS.find((a) => a.key === "customer")?.id ?? "";
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it("no suggestion goes to a member within 14 days of their feedback (COMPLIANCE §1: nothing triggered by feedback)", async () => {
+    await resetDemo(dbAs("system"));
+    await seed();
+    const reached = (await db().select({ m: suggestions.membershipId }).from(suggestions)).map(
+      (r) => r.m,
+    );
+    expect(reached.length).toBeGreaterThan(0);
+    const recentFeedback = await db()
+      .select({ m: feedback.membershipId })
+      .from(feedback)
+      .where(sql`${feedback.createdAt} > now() - interval '14 days'`);
+    expect(recentFeedback.length).toBeGreaterThan(0);
+    for (const { m } of recentFeedback) expect(reached).not.toContain(m);
+  });
+
+  it("feedback at Brew & Bloom at every star rating from five different members, one with the shop's reply", async () => {
+    await resetDemo(dbAs("system"));
+    await seed();
+    const rows = await db()
+      .select({ stars: feedback.stars, m: feedback.membershipId, id: feedback.id })
+      .from(feedback)
+      .where(eq(feedback.shopId, brew.id));
+    expect(rows.map((r) => r.stars).toSorted()).toEqual([1, 2, 3, 4, 5]);
+    expect(new Set(rows.map((r) => r.m)).size).toBe(5);
+    const replies = await db()
+      .select()
+      .from(feedbackReplies)
+      .where(eq(feedbackReplies.shopId, brew.id));
+    expect(replies).toHaveLength(1);
+    expect(rows.map((r) => r.id)).toContain(replies[0]?.feedbackId);
+  });
+
+  it("members opted in, opted out, not asked and muted; every answer has its consent record (PECR)", async () => {
+    await resetDemo(dbAs("system"));
+    await seed();
+    const ids = [customerId, ...DEMO_MEMBERS.map((m) => m.id)];
+    const rows = await db()
+      .select({
+        id: memberships.id,
+        optIn: memberships.marketingOptIn,
+        muted: memberships.muted,
+      })
+      .from(memberships)
+      .where(and(eq(memberships.shopId, brew.id), inArray(memberships.userId, ids)));
+    expect(rows).toHaveLength(ids.length);
+    expect(rows.some((r) => r.optIn === true && !r.muted)).toBe(true);
+    expect(rows.some((r) => r.optIn === true && r.muted)).toBe(true);
+    expect(rows.some((r) => r.optIn === false)).toBe(true);
+    expect(rows.some((r) => r.optIn === null)).toBe(true);
+    for (const r of rows.filter((x) => x.optIn !== null)) {
+      const [latest] = await db()
+        .select({ optedIn: marketingConsents.optedIn, source: marketingConsents.source })
+        .from(marketingConsents)
+        .where(eq(marketingConsents.membershipId, r.id))
+        .orderBy(desc(marketingConsents.createdAt));
+      expect(latest).toEqual({ optedIn: r.optIn, source: "join" });
+    }
+    // One regular is under 18 (the 18+ offer and adults-only announcements leave them out).
+    const adults = await db()
+      .select({ adult: customerProfiles.isAdultConfirmed })
+      .from(customerProfiles)
+      .where(inArray(customerProfiles.userId, ids));
+    expect(adults.some((a) => !a.adult)).toBe(true);
+  });
+
+  it("the suggestions inbox has an open birthday treat for the customer and an open win-back; happy hours are set", async () => {
+    await resetDemo(dbAs("system"));
+    await seed();
+    const rows = await db()
+      .select({
+        kind: suggestions.kind,
+        status: suggestions.status,
+        cycle: suggestions.cycle,
+        userId: memberships.userId,
+        lastVisitAt: memberships.lastVisitAt,
+      })
+      .from(suggestions)
+      .innerJoin(memberships, eq(memberships.id, suggestions.membershipId))
+      .where(eq(suggestions.shopId, brew.id))
+      .orderBy(suggestions.kind);
+    expect(rows.map((r) => [r.kind, r.status])).toEqual([
+      ["birthday", "open"],
+      ["winback", "open"],
+    ]);
+    // The birthday is the customer's own, within the 7 days a run drafts ahead.
+    const [profile] = await db()
+      .select({ day: customerProfiles.birthdayDay, month: customerProfiles.birthdayMonth })
+      .from(customerProfiles)
+      .where(eq(customerProfiles.userId, customerId));
+    const [birthday, winback] = rows;
+    expect(birthday?.userId).toBe(customerId);
+    const [, m, d] = (birthday?.cycle ?? "").split("-").map(Number);
+    expect([d, m]).toEqual([profile?.day, profile?.month]);
+    const ahead = (Date.parse(birthday?.cycle ?? "") - Date.now()) / DAY;
+    expect(ahead).toBeGreaterThan(0);
+    expect(ahead).toBeLessThanOrEqual(7);
+    // The win-back member's last visit is past the default 60-day threshold.
+    expect(Date.now() - (winback?.lastVisitAt?.getTime() ?? Date.now())).toBeGreaterThan(60 * DAY);
+
+    const [programme] = await db()
+      .select({ happyHours: loyaltyPrograms.happyHours })
+      .from(loyaltyPrograms)
+      .where(eq(loyaltyPrograms.shopId, brew.id));
+    expect(programme?.happyHours.paused).toBe(false);
+    // No start notice from the seed: it would spend the shop's notice slots before the demo.
+    expect(programme?.happyHours.notify).toBe(false);
+    expect(programme?.happyHours.windows.length).toBeGreaterThan(0);
+  });
+
+  it("a sent announcement reached the opted-in, unmuted members' inboxes only, never by email", async () => {
+    await resetDemo(dbAs("system"));
+    await seed();
+    const [a] = await db().select().from(announcements).where(eq(announcements.shopId, brew.id));
+    expect(a?.status).toBe("sent");
+    const [notice] = await db()
+      .select()
+      .from(shopNotices)
+      .where(eq(shopNotices.refId, a?.id ?? ""));
+    expect(notice?.kind).toBe("announcement");
+    const inbox = await db()
+      .select({ userId: notifications.userId, category: notifications.category })
+      .from(notifications)
+      .where(and(eq(notifications.type, "announcement"), eq(notifications.shopId, brew.id)));
+    expect(inbox).toHaveLength(a?.recipientCount ?? -1);
+    expect(new Set(inbox.map((n) => n.category))).toEqual(new Set(["marketing"]));
+    const eligible = await db()
+      .select({ userId: memberships.userId })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.shopId, brew.id),
+          eq(memberships.marketingOptIn, true),
+          eq(memberships.muted, false),
+          sql`${memberships.joinedAt} <= ${a?.sendAt.toISOString() ?? ""}::timestamptz`,
+        ),
+      );
+    expect(inbox.map((n) => n.userId).toSorted()).toEqual(eligible.map((e) => e.userId).toSorted());
+    expect(inbox.map((n) => n.userId)).toContain(customerId);
+    expect(
+      await db().select({ id: outbox.id }).from(outbox).where(eq(outbox.queue, "email")),
+    ).toEqual([]);
+  });
+
+  it("(Q7) the customer joined each shop weeks or months before the seed (Brew & Bloom before the recap month), before any of their gold; Brew & Bloom has a Google place id", async () => {
+    await resetDemo(dbAs("system"));
+    await seed();
+    const rows = await db()
+      .select({ id: memberships.id, shopId: memberships.shopId, joinedAt: memberships.joinedAt })
+      .from(memberships)
+      .where(eq(memberships.userId, customerId));
+    expect(rows).toHaveLength(DEMO_SHOPS.length);
+    const lastMonth = recapRunMonth(new Date());
+    for (const r of rows) {
+      expect(Date.now() - r.joinedAt.getTime()).toBeGreaterThan(30 * DAY);
+      if (r.shopId === brew.id) expect(r.joinedAt.getTime()).toBeLessThan(lastMonth.from.getTime());
+      const [first] = [
+        ...(await db().execute<{ at: Date | null }>(
+          sql`SELECT min(created_at) AS at FROM ledger_entries WHERE membership_id = ${r.id}::uuid`,
+        )),
+      ];
+      if (first?.at) expect(r.joinedAt.getTime()).toBeLessThan(new Date(first.at).getTime());
+    }
+    const [shop] = await db()
+      .select({ placeId: shops.googlePlaceId })
+      .from(shops)
+      .where(eq(shops.id, brew.id));
+    expect(validatePlaceId(shop?.placeId ?? "")).toEqual({ ok: true, value: shop?.placeId });
+    expect(shop?.placeId).not.toBeNull();
+  });
+});
+
+describe("[P3-14] demo seed: Brew & Bloom's offers, published as its demo owner (step B2, human chose option a)", () => {
+  const brew = DEMO_SHOPS[0];
+  const customerId = DEMO_ACCOUNTS.find((a) => a.key === "customer")?.id ?? "";
+  const ownerId = DEMO_ACCOUNTS.find((a) => a.key === "owner")?.id ?? "";
+  const DAY = 24 * 60 * 60 * 1000;
+  const budgetKey = () => limiterKey(`offer-publish:shop:${brew.id}`);
+  /** Each test starts from a fresh demo and Brew & Bloom's full publish budget (the key outlives --reset). */
+  const fresh = async () => {
+    await limiterRedis().del(budgetKey());
+    await resetDemo(dbAs("system"));
+  };
+  const brewOffers = () =>
+    db().select().from(offers).where(eq(offers.shopId, brew.id)).orderBy(offers.title);
+
+  it("offers of every kind and audience at Brew & Bloom only, through the offer service with notifications off", async () => {
+    await fresh();
+    const result = await seed();
+    expect(result.offers).toBe(DEMO_OFFER_TITLES.length);
+    expect(result.offersSkipped).toBe(0);
+
+    const rows = await brewOffers();
+    expect(rows.map((o) => o.title).sort()).toEqual([...DEMO_OFFER_TITLES].sort());
+    const byAudience = (a: string) => rows.filter((o) => o.audience === a && o.kind === "shop");
+    expect(byAudience("all")).toHaveLength(1);
+    expect(byAudience("members")).toHaveLength(1);
+    expect(byAudience("members")[0]?.ageRestricted).toBe(true);
+    expect(byAudience("segment")).toHaveLength(1);
+    expect(byAudience("segment")[0]?.audienceSegment).toBe("lapsed");
+    expect(byAudience("private")).toHaveLength(1);
+    // Yesterday's Drop (UK day), so Demo 4's owner can still publish today's.
+    const drops = rows.filter((o) => o.kind === "daily_drop");
+    expect(drops).toHaveLength(1);
+    expect(drops[0]?.localDate).toBe(londonDate(new Date(Date.now() - DAY)));
+    for (const o of rows) {
+      expect(o.status).toBe("live");
+      expect(o.notify).toBe(false);
+      expect(o.createdBy).toBe(ownerId);
+      if (o.audience !== "private") expect(o.bannerUploadId).not.toBeNull();
+    }
+    // Every banner is a ready, attached offer banner of Brew & Bloom's with its processed files.
+    const bannerIds = [
+      ...new Set(rows.flatMap((o) => (o.bannerUploadId ? [o.bannerUploadId] : []))),
+    ];
+    const banners = await db().select().from(uploads).where(inArray(uploads.id, bannerIds));
+    expect(banners).toHaveLength(bannerIds.length);
+    for (const b of banners) {
+      expect(b).toMatchObject({ shopId: brew.id, purpose: "offer_banner", status: "ready" });
+      expect(b.attachedAt).not.toBeNull();
+      expect(b.variants?.length).toBeGreaterThan(0);
+    }
+    // No other shop has a seeded offer (only Brew & Bloom has an owner to write them as).
+    const elsewhere = await db()
+      .select({ id: offers.id })
+      .from(offers)
+      .where(
+        inArray(
+          offers.shopId,
+          DEMO_SHOPS.slice(1).map((s) => s.id),
+        ),
+      );
+    expect(elsewhere).toEqual([]);
+  });
+
+  it("sends no new-offer notification; the private offer targets the demo customer's membership only (one in-app send)", async () => {
+    await fresh();
+    const [{ start } = { start: "" }] = (await db().execute(
+      sql`SELECT now()::text AS start`,
+    )) as unknown as { start: string }[];
+    await seed();
+    // Nothing else the seed could have queued (any payload shape): only the one private-offer job.
+    const since = await db()
+      .select({ jobName: outbox.jobName })
+      .from(outbox)
+      .where(sql`${outbox.createdAt} > ${start}::timestamptz`);
+    expect(since.map((j) => j.jobName)).toEqual(["private-offer"]);
+    const rows = await brewOffers();
+    const ids = rows.map((o) => o.id);
+    const jobs = await db()
+      .select({ jobName: outbox.jobName, payload: outbox.payload })
+      .from(outbox)
+      .where(inArray(sql<string>`${outbox.payload}->'data'->>'offerId'`, ids));
+    expect(jobs.filter((j) => j.jobName === "offer_new")).toEqual([]);
+    const privateOffer = rows.find((o) => o.audience === "private");
+    expect(jobs.map((j) => j.jobName)).toEqual(["private-offer"]);
+    expect((jobs[0]?.payload as { data?: unknown } | undefined)?.data).toEqual({
+      offerId: privateOffer?.id,
+    });
+    const [own] = await db()
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.userId, customerId),
+          eq(memberships.shopId, brew.id),
+          isNull(memberships.leftAt),
+        ),
+      );
+    const targets = await db()
+      .select()
+      .from(privateOfferTargets)
+      .where(eq(privateOfferTargets.shopId, brew.id));
+    expect(targets).toEqual([
+      expect.objectContaining({ offerId: privateOffer?.id, membershipId: own?.id, segment: null }),
+    ]);
+  });
+
+  it("audits the run as the system (counts only) and each offer as the owner it was written as (SECURITY §3, §12)", async () => {
+    await fresh();
+    const before = new Date();
+    await seed();
+    const runs = await db()
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "demo.seed_as_owner"), gte(auditLogs.at, before)));
+    expect(runs).toEqual([
+      expect.objectContaining({
+        actorId: null,
+        actorRole: "system",
+        entity: "shop",
+        entityId: brew.id,
+        meta: { offers: DEMO_OFFER_TITLES.length, skipped: 0 },
+      }),
+    ]);
+    const writes = await db()
+      .select({ actorId: auditLogs.actorId, action: auditLogs.action })
+      .from(auditLogs)
+      .where(
+        and(
+          inArray(auditLogs.action, ["offer.create", "offer.private_sent"]),
+          gte(auditLogs.at, before),
+        ),
+      );
+    expect(writes).toHaveLength(DEMO_OFFER_TITLES.length);
+    for (const w of writes) expect(w.actorId).toBe(ownerId);
+  });
+
+  it("a second run publishes nothing (idempotent by shop, kind and title) and uses none of today's publish budget", async () => {
+    await fresh();
+    await seed();
+    const first = (await brewOffers()).map((o) => o.id);
+    const used = await limiterRedis().zcard(budgetKey());
+    const again = await seed();
+    expect(again.offers).toBe(0);
+    expect((await brewOffers()).map((o) => o.id)).toEqual(first);
+    expect(await limiterRedis().zcard(budgetKey())).toBe(used);
+    // The seed's publishes leave most of the day's budget for Demo 4 (OFFER_PUBLISHES_PER_DAY = 20).
+    expect(used).toBeLessThanOrEqual(4);
+  });
+
+  it("a publish budget already used up skips the published offers with a warning; the seed still succeeds", async () => {
+    await fresh();
+    for (let i = 0; i < OFFER_PUBLISHES_PER_DAY; i += 1)
+      await limit({
+        key: `offer-publish:shop:${brew.id}`,
+        max: OFFER_PUBLISHES_PER_DAY,
+        windowSec: 86_400,
+        onError: "open",
+      });
+    const result = await seed();
+    // Only the private offer (no publish budget) went in; the next run fills in the rest.
+    expect(result.offers).toBe(1);
+    expect(result.offersSkipped).toBe(DEMO_OFFER_TITLES.length - 1);
+    await limiterRedis().del(budgetKey());
+    expect((await seed()).offers).toBe(DEMO_OFFER_TITLES.length - 1);
+  });
+
+  it("yesterday's Drop already taken by the owner is skipped with a warning, not a failed seed (re-seed after a deploy)", async () => {
+    await fresh();
+    await seed();
+    const [drop] = (await brewOffers()).filter((o) => o.kind === "daily_drop");
+    // The owner's own Drop for that day under another title: the seed's Drop can't go in (one per UK day).
+    await db()
+      .update(offers)
+      .set({ title: "The owner's own Drop" })
+      .where(eq(offers.id, drop?.id ?? ""));
+    const again = await seed();
+    expect(again).toMatchObject({ offers: 0, offersSkipped: 1 });
+  });
+
+  it("a run that fails part-way still leaves its system audit row with the counts it reached (security review L1)", async () => {
+    await fresh();
+    await seed();
+    const rows = await brewOffers();
+    const shopOffer = rows.find((o) => o.audience === "all");
+    const privateOffer = rows.find((o) => o.audience === "private");
+    // Next run: one shop offer to publish again, then the private offer fails (the customer left Brew & Bloom).
+    await db()
+      .delete(offers)
+      .where(inArray(offers.id, [shopOffer?.id ?? "", privateOffer?.id ?? ""]));
+    await db()
+      .update(memberships)
+      .set({ leftAt: new Date() })
+      .where(and(eq(memberships.userId, customerId), eq(memberships.shopId, brew.id)));
+    const before = new Date();
+    await expect(seed()).rejects.toThrow(/no Brew & Bloom membership/);
+    const runs = await db()
+      .select({ meta: auditLogs.meta })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "demo.seed_as_owner"), gte(auditLogs.at, before)));
+    expect(runs).toEqual([{ meta: { offers: 1, skipped: 0, failed: true } }]);
+  });
+
+  it("the demo owner's scope reaches Brew & Bloom only: RLS refuses a write at another demo shop", async () => {
+    await fresh();
+    await seed();
+    const owner = ownerScopeForDemoSeed();
+    expect(owner).toMatchObject({ shopId: brew.id, userId: ownerId, role: "owner" });
+    const patel = DEMO_SHOPS[1];
+    await expect(
+      withScope(owner, (q) =>
+        q.insert(offers).values({
+          shopId: patel.id,
+          kind: "shop",
+          title: "Not ours",
+          description: "Written under another shop's scope.",
+        }),
+      ),
+    ).rejects.toMatchObject({ cause: { code: "42501" } });
+    const seen = await withScope(owner, (q) =>
+      q.select({ id: offers.id }).from(offers).where(eq(offers.shopId, patel.id)),
+    );
+    expect(seen).toEqual([]);
   });
 });

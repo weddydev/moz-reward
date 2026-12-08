@@ -302,9 +302,23 @@ export async function tagAnimations(page: Page): Promise<void> {
     ): Animation {
       const a = animate.apply(this, args);
       Reflect.set(a, "__born", performance.now());
+      // `holdNew`: paused at birth, so real time can't run it out before `freezeTimed` sets its age.
+      if (Reflect.get(window, "__hold") === true) a.pause();
       return a;
     };
   });
+}
+
+/**
+ * While on, every animation `animate()` creates is paused at birth (`tagAnimations`). `freezeTimed` sets each one
+ * to its page-clock age whatever its play state, but one that has already *finished* on the real timeline is gone:
+ * with `fill: none` it leaves `document.getAnimations()`, and its `onfinish`/`finished` steps (the reference hides
+ * its pour stream, the app ends its pour step and cancels the rest) have already run. A slow runner spends more
+ * real time between a trigger and the freeze than a 220 ms stream fade or a 1.4 s stamp lasts (KI-225), so a
+ * timed moment holds new animations from its trigger to its freeze. `release` (vault.spec) turns it off.
+ */
+export async function holdNew(page: Page, on: boolean): Promise<void> {
+  await page.evaluate((v) => Reflect.set(window, "__hold", v), on);
 }
 
 /** The same seeded `Math.random` as `seedRandom`, restarted (both pages then draw the same particles). */

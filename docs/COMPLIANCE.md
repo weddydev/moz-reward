@@ -113,6 +113,7 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Notification preferences | The customer's global categories while the account exists; deleted on erasure. Each category change is a consent record, kept pseudonymous like marketing consents (P3-07) |
 | Monthly recaps | A customer's monthly numbers (visits, gold earned, ingots filled, favourite shop's name) (P3-12): 13 months after each was made, so last year's same month can still be shown; deleted at once on erasure |
 | Weekly owner email records | Which shop owner was sent which week's summary and when, ids and times only (P3-12): 90 days after each was made; removed with the shop or the account |
+| Announcements and notice slots | A shop's announcements with their author, and its weekly notice slots with the team member whose announcement or offer notification used each one (`announcements.created_by`, `shop_notices.used_by`; P3-04, P3-14): with the shop's records, removed with the shop. The author link points at the account: an erased member stays a scrubbed name, a deleted account clears it |
 | Inactive customer accounts | Reviewed at 24 months of inactivity (no sign-in, no visit or redemption): flagged for an admin, who may open an erasure request (notice, then erasure); never deleted automatically |
 
 ### 2.7 Ledger, erasure and DSAR

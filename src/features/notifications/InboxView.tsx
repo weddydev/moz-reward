@@ -24,6 +24,7 @@ import {
   type InboxItem,
   inboxDayGroup,
   inboxHref,
+  inboxShopLine,
   inboxTime,
   opensInInbox,
   type UnreadCounts,
@@ -245,6 +246,7 @@ export function InboxView({
                     const current = selected?.id === item.id;
                     const here = inboxHref({ filter, id: item.id });
                     const inPlace = opensInInbox(item);
+                    const shopLine = inboxShopLine(item);
                     return (
                       <li key={item.id}>
                         <TransitionLink
@@ -275,7 +277,7 @@ export function InboxView({
                                 (P3-C close Q3: at 320 an 80-character shop name broke mid-word in ~100px). */}
                             <span className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
                               <span
-                                className="text-body line-clamp-3 min-w-0 font-semibold [overflow-wrap:break-word]"
+                                className="text-h3 line-clamp-3 min-w-0 [overflow-wrap:break-word]"
                                 data-testid="inbox-row-title"
                               >
                                 {item.title}
@@ -293,21 +295,20 @@ export function InboxView({
                             >
                               {item.body}
                             </span>
-                            {item.shopName ? (
-                              <span className="text-small text-ink-2 truncate">
-                                {item.shopName}
-                              </span>
+                            {shopLine ? (
+                              <span className="text-small text-ink-2 truncate">{shopLine}</span>
                             ) : null}
                           </span>
-                          {unreadRow ? (
-                            <span
-                              className="mt-2 flex shrink-0 items-center"
-                              data-testid="inbox-unread-dot"
-                            >
-                              <span aria-hidden="true" className="bg-gold size-2.5 rounded-full" />
-                              <span className="sr-only">Unread</span>
-                            </span>
-                          ) : null}
+                          {/* The slot is always there, so a read row's time lines up with an unread one's
+                              (P3-14 design L3); only an unread row shows the dot and says so. */}
+                          <span
+                            className={`mt-2 flex shrink-0 items-center${unreadRow ? "" : "invisible"}`}
+                            data-testid={unreadRow ? "inbox-unread-dot" : undefined}
+                            aria-hidden={unreadRow ? undefined : true}
+                          >
+                            <span aria-hidden="true" className="bg-gold size-2.5 rounded-full" />
+                            {unreadRow ? <span className="sr-only">Unread</span> : null}
+                          </span>
                         </TransitionLink>
                       </li>
                     );

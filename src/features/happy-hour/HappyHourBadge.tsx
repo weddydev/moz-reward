@@ -18,6 +18,7 @@ export function HappyHourBadge({
   serverNow,
   id,
   withMultiplier = false,
+  compact = false,
   className,
   row,
 }: {
@@ -27,6 +28,11 @@ export function HappyHourBadge({
   id?: string;
   /** "Happy hour now · 2×" (counter views) instead of "Happy hour now". */
   withMultiplier?: boolean;
+  /**
+   * The bolt and "2×" only, the words hidden for assistive tech (a wallet card's top strip, where the full badge
+   * squeezed the shop's name; P3-D close Q2 follow-up).
+   */
+  compact?: boolean;
   className?: string;
   /**
    * A row to sit in with badges that come first (a feed card's "Featured"): rendered only when it has something to
@@ -45,7 +51,16 @@ export function HappyHourBadge({
         className={className}
         data-testid="happy-hour-badge"
       >
-        {withMultiplier ? `Happy hour now · ${multiplierLabel(Number(percent))}` : "Happy hour now"}
+        {compact ? (
+          <>
+            <span className="sr-only">Happy hour now · </span>
+            {multiplierLabel(Number(percent))}
+          </>
+        ) : withMultiplier ? (
+          `Happy hour now · ${multiplierLabel(Number(percent))}`
+        ) : (
+          "Happy hour now"
+        )}
       </Badge>
     );
   if (row) {

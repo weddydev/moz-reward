@@ -33,7 +33,7 @@ export function QuickPicksCard({
   );
   const [nextKey, setNextKey] = useState(initial.length);
   const [priceErrors, setPriceErrors] = useState<Record<number, string>>({});
-  const { busy, errors, attempt, clearError, save } = useSettingsSave();
+  const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
 
   const update = (key: number, patch: Partial<Row>): void => {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -55,6 +55,7 @@ export function QuickPicksCard({
 
   return (
     <SettingsCard
+      signedOut={signedOut}
       title="Quick picks"
       description="Items your team can add to a visit with one tap. A price is optional."
       testId="settings-quick-picks"

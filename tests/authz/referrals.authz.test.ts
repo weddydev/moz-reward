@@ -4,7 +4,7 @@ import { joinShopAction } from "@/features/join/actions";
 import { inviteCodeAction, saveReferralSettingsAction } from "@/features/referrals/actions";
 import type { ShopId } from "@/lib/brand";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
-import { REFERRAL_CODE_PATTERN } from "@/lib/referrals";
+import { REFERRAL_BONUS_INVALID, REFERRAL_CODE_PATTERN } from "@/lib/referrals";
 import type { Principal } from "@/server/authz/policies";
 import { runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -49,7 +49,16 @@ authzMatrix("saveReferralSettingsAction", {
   allow: ["owner_own_shop"],
   run: async (w) => {
     bonus += 1; // a new value each run, so every allowed run really saves
-    return saveReferralSettingsAction({ shopId: w.shopA.id, bonusGold: bonus });
+    // The value the "tab" was opened on (QA Q4 stale check): the one saved now, so only authorisation decides.
+    const [saved] = await db()
+      .select({ bonusGold: referralSettings.bonusGold })
+      .from(referralSettings)
+      .where(eq(referralSettings.shopId, w.shopA.id));
+    return saveReferralSettingsAction({
+      shopId: w.shopA.id,
+      bonusGold: bonus,
+      baseBonusGold: saved?.bonusGold ?? null,
+    });
   },
 });
 
@@ -148,12 +157,20 @@ it("[P3-11] joinShopAction with an invite code attributes the friend (pending th
 
 it("[P3-11] saveReferralSettingsAction saves the bonus or off with one audit row per change; a bad bonus is a field error", async () => {
   const w = await world();
-  const save = (bonusGold: number | null) =>
+  // The world is shared with the matrix above: the page opens on whatever is saved now.
+  const [opened] = await db()
+    .select({ bonusGold: referralSettings.bonusGold })
+    .from(referralSettings)
+    .where(eq(referralSettings.shopId, w.shopA.id));
+  const openedOn = opened?.bonusGold ?? null;
+  const save = (bonusGold: number | null, baseBonusGold: number | null) =>
     runAsPrincipal(w.principals.owner_own_shop, () =>
-      saveReferralSettingsAction({ shopId: w.shopA.id, bonusGold }),
+      saveReferralSettingsAction({ shopId: w.shopA.id, bonusGold, baseBonusGold }),
     );
-  expect(await save(250)).toEqual({ ok: true, data: { bonusGold: 250 } });
-  expect(await save(null)).toEqual({ ok: true, data: { bonusGold: null } });
+  expect(await save(250, openedOn)).toEqual({ ok: true, data: { bonusGold: 250 } });
+  // QA Q4: a second tab still opened on the old value is refused, and the saved 250 stays.
+  expect(await save(100, openedOn)).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+  expect(await save(null, 250)).toEqual({ ok: true, data: { bonusGold: null } });
   const [setting] = await db()
     .select()
     .from(referralSettings)
@@ -167,8 +184,17 @@ it("[P3-11] saveReferralSettingsAction saves the bonus or off with one audit row
   expect(metas.filter((m) => m.bonusGold === 250)).toHaveLength(1);
   expect(metas).toContainEqual({ bonusGold: null, previous: 250 });
   for (const bad of [0, 1001, 2.5]) {
-    const res = await save(bad);
+    const res = await save(bad, null);
     expect(res).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
-    expect(!res.ok && Object.keys(res.error.fieldErrors ?? {})).toEqual(["bonusGold"]);
+    expect(!res.ok && res.error.fieldErrors).toEqual({ bonusGold: [REFERRAL_BONUS_INVALID] });
   }
+  // The input schema states the bounds itself (P3-14, P3-D close security L3): a bad bonus is refused before the
+  // authorisation and the transaction, so even a staff member sending one gets the field error, not FORBIDDEN.
+  const staff = await runAsPrincipal(w.principals.staff_own_shop, () =>
+    saveReferralSettingsAction({ shopId: w.shopA.id, bonusGold: 1001, baseBonusGold: null }),
+  );
+  expect(staff).toMatchObject({
+    ok: false,
+    error: { code: "VALIDATION", fieldErrors: { bonusGold: [REFERRAL_BONUS_INVALID] } },
+  });
 });

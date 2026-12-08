@@ -16,6 +16,7 @@ import {
   notifications,
   outbox,
   shops,
+  users,
 } from "@/server/db/schema";
 import { notifyMarketing } from "@/server/notifications/marketing";
 import {
@@ -101,7 +102,15 @@ async function matrixMembers(
                 .where(eq(customerProfiles.userId, user.id));
             members.push({
               userId: user.id,
-              facts: { optedIn, muted, categoryOn, left, erased, planAllowsMarketing },
+              facts: {
+                optedIn,
+                muted,
+                categoryOn,
+                left,
+                erased,
+                blocked: false,
+                planAllowsMarketing,
+              },
             });
           }
   return members;
@@ -151,6 +160,58 @@ describe("[P3-07] the consent predicate agrees with mayNotify (MUST 9, C-140)", 
     }
   });
 
+  it("[P3-14] a blocked account (users.blocked_at) gets no marketing; its transactional push still goes (P3-D close L6)", async () => {
+    const shop = await makeShop({ status: "active" });
+    const [blocked, open] = [await makeUser(), await makeUser()];
+    for (const u of [blocked, open]) {
+      await makeCustomerProfile(u.id);
+      await makeMembership(u.id, shop.id, { marketingOptIn: true, muted: false });
+    }
+    await db().update(users).set({ blockedAt: new Date() }).where(eq(users.id, blocked.id));
+    await transaction(SYSTEM, (tx) =>
+      notifyMarketing(
+        SYSTEM,
+        tx,
+        [blocked.id, open.id],
+        {
+          type: "private_offer",
+          shopId: shop.id,
+          payload: payloadFor("private_offer", shop.id),
+          adultsOnly: false,
+        },
+        new Date(),
+      ),
+    );
+    const got = await db()
+      .select({ userId: notifications.userId })
+      .from(notifications)
+      .where(eq(notifications.shopId, shop.id));
+    expect(got.map((r) => r.userId)).toEqual([open.id]);
+    const facts: ConsentFacts = {
+      kind: "marketing",
+      channel: "inbox",
+      recipient: "member",
+      optedIn: true,
+      muted: false,
+      left: false,
+      erased: false,
+      blocked: true,
+      categoryOn: true,
+      planAllowsMarketing: true,
+      teamSettingOn: true,
+    };
+    expect(mayNotify(facts)).toBe(false);
+    const push = await transaction(SYSTEM, (tx) =>
+      transactionalPushRecipients(SYSTEM, tx, {
+        userIds: [blocked.id],
+        shopId: shop.id,
+        teamPush: null,
+      }),
+    );
+    expect(push).toEqual([blocked.id]);
+    expect(mayNotify({ ...facts, kind: "transactional", channel: "push" })).toBe(true);
+  });
+
   it("transactional push: a customer notice skips a muted shop; a team notice follows the shop's switch (C-126); erased gets none", async () => {
     const shop = await makeShop({ status: "active" });
     const rows: { userId: string; muted: boolean; erased: boolean }[] = [];
@@ -179,6 +240,7 @@ describe("[P3-07] the consent predicate agrees with mayNotify (MUST 9, C-140)", 
         muted: r.muted,
         left: false,
         erased: r.erased,
+        blocked: false,
         categoryOn: true,
         planAllowsMarketing: true,
         teamSettingOn: true,

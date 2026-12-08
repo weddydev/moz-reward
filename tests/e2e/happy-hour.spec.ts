@@ -1,6 +1,7 @@
 import { londonWall } from "@/lib/time";
+import { trackRsc } from "./support/rsc";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
-import type { APIRequestContext, Page, Request } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
 // P3-09 Happy hour gold on the production build. Journey 7: a request asked inside a window that has since ended is
 // approved after the end and still gets the multiplier (the server's `requested_at` decides); one asked after the
@@ -25,29 +26,6 @@ function ukWall(ms: number): { day: number; minutes: number } {
 }
 const hhmm = (minutes: number): string =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-
-/**
- * Counts the RSC fetches that aren't prefetches and tracks the open ones: a `reload` while the save's
- * `router.refresh()` is in flight cancels it, and WebKit logs "Failed to fetch RSC payload … Load failed", which the
- * console guard fails (KI-52; CI 47661982663 on webkit + iphone14).
- */
-function trackRsc(page: Page): { mark: () => number; refreshed: (mark: number) => Promise<void> } {
-  const open = new Set<Request>();
-  let started = 0;
-  page.on("request", (r) => {
-    if (!r.url().includes("_rsc=")) return;
-    open.add(r);
-    if (!r.headers()["next-router-prefetch"]) started += 1;
-  });
-  page.on("requestfinished", (r) => open.delete(r));
-  page.on("requestfailed", (r) => open.delete(r));
-  return {
-    mark: () => started,
-    refreshed: async (mark) => {
-      await expect.poll(() => started > mark && open.size === 0, { timeout: 15_000 }).toBe(true);
-    },
-  };
-}
 
 type Window = { day: number; start: string; end: string; percent: 150 | 200 | 300 };
 
@@ -167,7 +145,11 @@ test("[P3-09] 'Happy hour now' on the wallet card and at the counter while a win
   await page.goto("/wallet");
   const card = page.getByTestId("wallet-card").first();
   const badge = card.getByTestId("happy-hour-badge");
-  await expect(badge).toHaveText("Happy hour now");
+  // P3-14 (P3-D close Q2 follow-up): compact on the card, the bolt and "2×", so the shop's name keeps its room;
+  // the words stay for assistive tech (the card link's description below).
+  await expect(badge).toHaveText("Happy hour now · 2×");
+  await expect(badge.getByText("Happy hour now ·")).toHaveClass(/sr-only/);
+  expect((await badge.boundingBox())?.width ?? Infinity).toBeLessThan(72);
   // P3-D close QA Q2: in the phone stack only each card's top strip shows, so the badge sits there, never under the
   // card in front (the point at its centre belongs to the badge itself).
   await badge.scrollIntoViewIfNeeded();
@@ -237,6 +219,10 @@ test("[P3-09] owner: windows editor refuses an overlap as you type, allows touch
         { timeout: 15_000 },
       )
       .toBeLessThanOrEqual(0);
+    // P3-14 design L5: the multiplier stays ≤ 384 px (sm:max-w-sm) on a wide card instead of stretching to ~650 px.
+    if (width === 1440)
+      for (const box of await editor.getByTestId("happy-hour-multiplier").all())
+        expect((await box.boundingBox())?.width ?? Infinity).toBeLessThanOrEqual(384);
     await editor.scrollIntoViewIfNeeded();
     await shoot(`happy-hour-editor-${String(width)}`, { fullPage: false });
   }

@@ -234,6 +234,65 @@ describe("[P3-12] weekly email one-click unsubscribe (RFC 8058 POST)", () => {
   });
 });
 
+describe("[P3-14] a token minted before the owner turned the email back on is dead (FOLLOWUPS LOW 2)", () => {
+  const enabledAt = async (shopId: ShopId): Promise<Date | null> => {
+    const [row] = await db()
+      .select({ at: shops.weeklyEmailEnabledAt })
+      .from(shops)
+      .where(eq(shops.id, shopId));
+    return row?.at ?? null;
+  };
+  const setWeekly = (shopId: ShopId, on: boolean) =>
+    db().update(shops).set({ weeklyEmail: on }).where(eq(shops.id, shopId));
+
+  it("[P3-14] after Settings turns it back on, an older mail's token gets the same 400 and changes nothing; a newer one works", async () => {
+    const { shop, owner } = await shopWithOwner();
+    const old = mintUnsubscribeToken(
+      { shopId: shop.id, userId: owner.id },
+      new Date(Date.now() - 3600_000),
+    );
+    expect((await POST(post(old))).status).toBe(200);
+    expect(await weeklyEmail(shop.id)).toBe(false);
+
+    await setWeekly(shop.id, true);
+    const refused = await POST(post(old));
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toBe(await (await POST(post("v1.bad"))).text());
+    expect(await weeklyEmail(shop.id)).toBe(true);
+    expect(await audits(shop.id)).toHaveLength(1);
+    expect(await weeklyUnsubscribePreview(old)).toBeNull();
+    expect(await weeklyUnsubscribeByToken(old, "203.0.113.9")).toBe("invalid");
+
+    const fresh = mintUnsubscribeToken({ shopId: shop.id, userId: owner.id });
+    expect(await weeklyUnsubscribePreview(fresh)).toEqual({ shopName: shop.name, stopped: false });
+    expect((await POST(post(fresh))).status).toBe(200);
+    expect(await weeklyEmail(shop.id)).toBe(false);
+  });
+
+  it("[P3-14] weekly_email_enabled_at is kept by the database: set only on off → on, never written directly", async () => {
+    const { shop } = await shopWithOwner();
+    expect(await enabledAt(shop.id)).toBeNull();
+    await setWeekly(shop.id, true); // already on: not a re-enable
+    expect(await enabledAt(shop.id)).toBeNull();
+    await setWeekly(shop.id, false);
+    expect(await enabledAt(shop.id)).toBeNull();
+    await setWeekly(shop.id, true);
+    const first = await enabledAt(shop.id);
+    expect(first).toBeInstanceOf(Date);
+    // A re-save of "on" (a stale tab) keeps the date, so mails sent since still unsubscribe.
+    await setWeekly(shop.id, true);
+    expect(await enabledAt(shop.id)).toEqual(first);
+    // A direct write (any role) keeps the stored value.
+    await db()
+      .update(shops)
+      .set({ weeklyEmailEnabledAt: new Date("2020-01-01T00:00:00Z") })
+      .where(eq(shops.id, shop.id));
+    expect(await enabledAt(shop.id)).toEqual(first);
+    const inserted = await makeShop({ weeklyEmailEnabledAt: new Date() });
+    expect(inserted.weeklyEmailEnabledAt).toBeNull();
+  });
+});
+
 describe("[P3-12] weekly email unsubscribe link (GET) and confirm page preview", () => {
   it("[P3-12] GET never writes: a 303 to the page on APP_URL, the token kept only when well-shaped", async () => {
     const { shop, token } = await shopWithOwner();
@@ -255,9 +314,31 @@ describe("[P3-12] weekly email unsubscribe link (GET) and confirm page preview",
 
   it("[P3-12] the preview shows the shop's name only for a live owner's valid token", async () => {
     const { shop, token } = await shopWithOwner({ name: "Brew & Bloom" });
-    expect(await weeklyUnsubscribePreview(token)).toEqual({ shopName: shop.name });
+    expect(await weeklyUnsubscribePreview(token)).toEqual({ shopName: shop.name, stopped: false });
     expect(await weeklyUnsubscribePreview("v1.bad")).toBeNull();
     expect(await weeklyUnsubscribePreview(undefined)).toBeNull();
+  });
+
+  it("[P3-14] the preview names the shop as the email does: its trading name when set (P3-D close L1)", async () => {
+    const { token } = await shopWithOwner({
+      name: "Bloom Trading Ltd",
+      tradingName: "Brew & Bloom",
+    });
+    expect(await weeklyUnsubscribePreview(token)).toEqual({
+      shopName: "Brew & Bloom",
+      stopped: false,
+    });
+    const blank = await shopWithOwner({ name: "Bloom Trading Ltd", tradingName: "  " });
+    expect(await weeklyUnsubscribePreview(blank.token)).toEqual({
+      shopName: "Bloom Trading Ltd",
+      stopped: false,
+    });
+  });
+
+  it("[P3-14] after the stop, the same link's preview says it is already off (QA Q6: a refresh doesn't ask again)", async () => {
+    const { shop, token } = await shopWithOwner({ name: "Brew & Bloom" });
+    expect(await weeklyUnsubscribeByToken(token, "203.0.113.9")).toBe("done");
+    expect(await weeklyUnsubscribePreview(token)).toEqual({ shopName: shop.name, stopped: true });
   });
 });
 
@@ -290,6 +371,7 @@ describe("[P3-12] the weekly owner email carries the one-click headers and a tok
     expect(verifyUnsubscribeToken(target.searchParams.get("token"), now)).toEqual({
       shopId: shop.id,
       userId: owner.id,
+      issuedAtSec: Math.floor(now.getTime() / 1000),
     });
     expect(sent[0]?.html).toContain(`/email/weekly-unsubscribe?token=`);
   });

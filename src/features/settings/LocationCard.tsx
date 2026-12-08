@@ -54,7 +54,7 @@ export function LocationCard({
   const [found, setFound] = useState<LngLat | null>(null);
   const [finding, setFinding] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const { busy, errors, attempt, clearError, save } = useSettingsSave();
+  const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
   const centre = pin ?? found;
   const unavailable = (): string => (centre ? FIND_MESSAGES.unavailable : UNAVAILABLE_NO_PIN);
 
@@ -93,6 +93,7 @@ export function LocationCard({
 
   return (
     <SettingsCard
+      signedOut={signedOut}
       title="Location"
       description="Your address, and the pin customers use for directions."
       testId="settings-location"

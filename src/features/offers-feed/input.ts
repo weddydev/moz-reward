@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { coarsePosition } from "@/lib/geo";
 import { FEED_CATEGORIES, type FeedCategory, SEARCH_MAX } from "@/lib/offers/feed";
 
 const categories = Object.keys(FEED_CATEGORIES) as [FeedCategory, ...FeedCategory[]];
@@ -24,7 +25,12 @@ export const nearMeInput = z
       .strict()
       .nullable(),
     from: z.union([
-      z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).strict(),
+      // Rounded to 3 decimals here too (the browser already sends it so): a modified client can't send full
+      // precision (P3-14 security review L1; SECURITY data minimisation).
+      z
+        .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })
+        .strict()
+        .transform(coarsePosition),
       z.object({ postcode: z.string().trim().min(1).max(10) }).strict(),
     ]),
   })

@@ -813,6 +813,34 @@
       "when": 1796650929594,
       "tag": "0115_p3_notifications_unread_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1796662076783,
+      "tag": "0116_p3_14_weekly_email_enabled_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1796663250770,
+      "tag": "0117_p3_14_offer_banner_variants_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1796722615284,
+      "tag": "0118_p3_14_shop_notices_used_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1796722659348,
+      "tag": "0119_p3_14_validate_shop_notices_used_by",
+      "breakpoints": true
     }
   ]
 }

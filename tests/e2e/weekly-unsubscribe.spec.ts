@@ -14,6 +14,8 @@ const COPY = {
   title: "Stop the weekly email",
   done: "Done. Turn it back on any time in Settings.",
   invalid: "This link no longer works. Sign in and use Settings.",
+  alreadyStopped: (shop: string) =>
+    `The Monday summary email for ${shop} is already off. Turn it back on any time in Settings.`,
 };
 
 async function noHorizontalScroll(page: Page): Promise<void> {
@@ -100,6 +102,13 @@ test.describe("[P3-12] weekly email one-click unsubscribe", () => {
       await expect(page.getByTestId("unsubscribe-intro")).toHaveCount(0);
       await expect(page.getByTestId("auth-card")).not.toContainText(shopName);
       await shootWidths(page, shoot, "weekly-unsubscribe-done");
+
+      // QA Q6: reloading the page after Done says it is already off, never asks again.
+      await page.reload();
+      const already = page.getByTestId("unsubscribe-result");
+      await expect(already).toHaveAttribute("data-result", "stopped", { timeout: 15_000 });
+      await expect(already).toHaveText(COPY.alreadyStopped(shopName));
+      await expect(page.getByRole("button", { name: COPY.title })).toHaveCount(0);
 
       // The owner's Settings: the weekly email is off.
       const settings = await ownerContext.newPage();

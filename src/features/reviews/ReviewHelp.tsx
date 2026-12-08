@@ -109,7 +109,8 @@ export function ReviewHelp({
         </p>
       ) : null}
       <p className="text-small text-ink-2">
-        The draft is suggested from your stars, phrases and note. Nothing leaves Moz Rewards.
+        The draft is suggested from your stars, what you picked and your note. Nothing leaves Moz
+        Rewards.
       </p>
     </div>
   );

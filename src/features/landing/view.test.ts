@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { londonDate } from "@/lib/time";
-import { addressLine, areaLine, statusLabel, weekRows } from "./view";
+import { addressLine, areaLine, knownStatusLabel, statusLabel, weekRows } from "./view";
 
 describe("[P1-02] landing view helpers", () => {
   it("status line for each open state, with midnight and other-day openings", () => {
@@ -55,5 +55,24 @@ describe("[P1-02] landing view helpers", () => {
   it("London date flips at London midnight, in BST and GMT", () => {
     expect(londonDate(new Date("2026-07-01T23:30:00Z"))).toBe("2026-07-02");
     expect(londonDate(new Date("2026-12-01T23:30:00Z"))).toBe("2026-12-01");
+  });
+});
+
+describe("[P3-14] a shop with no opening hours shows no status (QA Q8: not 'Closed' beside 'Happy hour now')", () => {
+  const now = new Date("2026-12-08T15:30:00Z"); // a Tuesday, 15:30 London
+  it("[P3-14] no hours at all → null; with hours → the usual label", () => {
+    expect(knownStatusLabel({ hours: [], closures: [] }, now)).toBeNull();
+    expect(
+      knownStatusLabel(
+        { hours: [{ weekday: 2, opens: "09:00", closes: "17:00" }], closures: [] },
+        now,
+      ),
+    ).toEqual({ tone: "open", text: "Open · closes 17:00" });
+    expect(
+      knownStatusLabel(
+        { hours: [{ weekday: 3, opens: "09:00", closes: "17:00" }], closures: [] },
+        now,
+      )?.tone,
+    ).toBe("closed");
   });
 });

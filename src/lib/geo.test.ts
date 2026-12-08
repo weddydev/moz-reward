@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertLngLat, fromWkbHex, toEwkt } from "./geo";
+import { assertLngLat, coarsePosition, fromWkbHex, toEwkt } from "./geo";
 
 describe("[P0-03] geography points", () => {
   it("writes EWKT with SRID 4326 in lng/lat order", () => {
@@ -39,5 +39,18 @@ describe("[P0-03] geography points", () => {
     expect(() => fromWkbHex("0102000000")).toThrow(/not a point/);
     expect(() => fromWkbHex("0101000000")).toThrow(/truncated/);
     expect(() => fromWkbHex("zz")).toThrow(/not a WKB/);
+  });
+});
+
+describe("[P3-14] a browser position leaves the phone rounded (P3-B close review: no full-precision GPS)", () => {
+  it("[P3-14] rounds to 3 decimals (~110 m), the feed's distance needs no more", () => {
+    expect(coarsePosition({ lat: 51.530812345, lng: -0.123856789 })).toEqual({
+      lat: 51.531,
+      lng: -0.124,
+    });
+    expect(coarsePosition({ lat: -33.8688, lng: 151.20929 })).toEqual({
+      lat: -33.869,
+      lng: 151.209,
+    });
   });
 });

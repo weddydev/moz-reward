@@ -1,9 +1,10 @@
 import "server-only";
-import { Agent } from "node:https";
+import { Agent, type RequestOptions as HttpsRequestOptions } from "node:https";
 import { getVapidHeaders, type RequestOptions, sendNotification, WebPushError } from "web-push";
 import { env } from "@/server/env";
 import type { PushSendOutcome } from "@/server/notifications/push-status";
 import { assertFakeAllowed, processState } from "../fake-support";
+import type { Duplex } from "node:stream";
 
 /**
  * Web Push transport (P3-07; security design MUSTs 3–5). The dispatcher (src/server/jobs/push-dispatch.ts)
@@ -20,7 +21,9 @@ import { assertFakeAllowed, processState } from "../fake-support";
  *   origin while more than 6 h of it is left), and `vapidDetails: null` so no global `setVapidDetails` can apply; no
  *   GCM key;
  * - a dedicated `https.Agent` per send (no keep-alive, so the deadline can tear down exactly that request) and no
- *   `proxy`, so no proxy or agent is picked up from the environment;
+ *   `proxy`, so no proxy or agent is picked up from the environment; the agents share TLS sessions per push origin
+ *   (`pushAgent`: the next send resumes the handshake instead of a full one; certificate checks are unchanged, a
+ *   failed resumption falls back to a full handshake);
  * - redirects are never followed (the library's `https.request` doesn't): a 30x is a failure (push-status.ts).
  */
 export type PushTarget = { endpoint: string; p256dh: string; auth: string };
@@ -63,6 +66,60 @@ function header(value: unknown): string | null {
   return null;
 }
 
+/** TLS sessions per push origin (host:port:servername) shared by every send's own agent (P3-C close L6). */
+export type PushTlsSessions = {
+  get(key: string): Buffer | undefined;
+  remember(key: string, session: Buffer): void;
+  forget(key: string): void;
+  readonly size: number;
+};
+
+/** Endpoints are only on the push services' hosts (MUST 2): a handful of origins; the cap is a backstop. */
+const TLS_SESSIONS_MAX = 32;
+
+export function pushTlsSessions(): PushTlsSessions {
+  const store = new Map<string, Buffer>();
+  return {
+    get: (key) => store.get(key),
+    remember(key, session) {
+      if (!store.has(key) && store.size >= TLS_SESSIONS_MAX) store.clear();
+      store.set(key, session);
+    },
+    forget: (key) => void store.delete(key),
+    get size() {
+      return store.size;
+    },
+  };
+}
+
+/**
+ * One send's agent: no keep-alive and one socket (the deadline destroys exactly this request), with the TLS session
+ * of the origin's last connection offered for resumption and the new one kept. Node's own per-agent session cache is
+ * off (`maxCachedSessions: 0`): it would die with the agent.
+ */
+export function pushAgent(sessions: PushTlsSessions): Agent {
+  return new (class extends Agent {
+    override createConnection(
+      options: HttpsRequestOptions,
+      callback?: (err: Error | null, stream: Duplex) => void,
+    ): Duplex | null | undefined {
+      const key = `${String(options.host)}:${String(options.port)}:${options.servername ?? ""}`;
+      const session = sessions.get(key);
+      // `session` is a tls.connect option the https agent passes through.
+      const opts: HttpsRequestOptions = session ? Object.assign({}, options, { session }) : options;
+      const socket = super.createConnection(opts, callback);
+      socket?.on("session", (s: Buffer) => {
+        sessions.remember(key, s);
+      });
+      socket?.once("close", (hadError: boolean) => {
+        if (hadError) sessions.forget(key);
+      });
+      return socket;
+    }
+    // SECURITY §7/§14: TLS 1.2+ set explicitly, so a NODE_OPTIONS flag can't lower it (P3-14 security review L3).
+  })({ keepAlive: false, maxSockets: 1, maxCachedSessions: 0, minVersion: "TLSv1.2" });
+}
+
 /** The real transport. `send`, `now` and `keys` are injectable so a unit test can check every option. */
 export function webPushTransport(
   deps: { send?: Sender; now?: () => Date; keys?: () => VapidKeys } = {},
@@ -82,6 +139,7 @@ export function webPushTransport(
       };
     });
   const vapid = new Map<string, { authorization: string; expiresAtMs: number }>();
+  const tlsSessions = pushTlsSessions();
   function vapidHeader(origin: string, k: VapidKeys, nowMs: number): string {
     const key = `${origin}|${k.subject}|${k.publicKey}`;
     const cached = vapid.get(key);
@@ -102,7 +160,7 @@ export function webPushTransport(
   return {
     async send(target, body, options) {
       const authorization = vapidHeader(new URL(target.endpoint).origin, keys(), now().getTime());
-      const agent = new Agent({ keepAlive: false, maxSockets: 1 });
+      const agent = pushAgent(tlsSessions);
       const requestOptions: PushRequestOptions = {
         headers: { Authorization: authorization },
         vapidDetails: null,

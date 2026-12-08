@@ -17,6 +17,8 @@ export const WEEKLY_UNSUBSCRIBE_COPY = {
   submit: "Stop the weekly email",
   pending: "Stopping…",
   done: "Done. Turn it back on any time in Settings.",
+  alreadyStopped: (shop: string) =>
+    `The Monday summary email for ${shop} is already off. Turn it back on any time in Settings.`,
   invalid: "This link no longer works. Sign in and use Settings.",
   limited: "Too many attempts. Try again in a few minutes.",
   unavailable: "We can't do that right now. Try again in a few minutes.",

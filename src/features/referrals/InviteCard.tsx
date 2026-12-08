@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { withNetworkGuard } from "@/features/auth/network";
+import { SignInAgain } from "@/features/auth/SignInAgain";
 import { referralLink } from "@/lib/referral-invite";
 import { useHydrated } from "@/lib/use-hydrated";
 import { inviteCodeAction } from "./actions";
@@ -38,7 +39,9 @@ export function InviteCard({
   const hydrated = useHydrated();
   const [code, setCode] = useState(initialCode);
   const [pending, setPending] = useState(false);
-  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
+  const [status, setStatus] = useState<{ text: string; error: boolean; signIn?: boolean } | null>(
+    null,
+  );
   const inFlight = useRef(false);
   const link = code ? referralLink(origin, shopCode, code) : null;
   const canShare = hydrated && typeof navigator.share === "function";
@@ -56,7 +59,11 @@ export function InviteCard({
       return;
     }
     if (!res.value.ok) {
-      setStatus({ text: res.value.error.message, error: true });
+      setStatus({
+        text: res.value.error.message,
+        error: true,
+        signIn: res.value.error.code === "UNAUTHENTICATED",
+      });
       return;
     }
     setCode(res.value.data.code);
@@ -142,10 +149,17 @@ export function InviteCard({
       )}
       <p
         role="status"
-        className={status?.error ? "text-small text-danger" : "text-small text-ink-2"}
+        // Empty, it takes no room: the negative margin cancels the card's gap (P3-D close design LOW).
+        className={`${status?.error ? "text-small text-danger" : "text-small text-ink-2"} empty:-mt-4`}
         data-testid="invite-status"
       >
         {status?.text ?? ""}
+        {status?.signIn ? (
+          <>
+            {" "}
+            <SignInAgain base="/sign-in" testId="invite-sign-in" />
+          </>
+        ) : null}
       </p>
     </Card>
   );

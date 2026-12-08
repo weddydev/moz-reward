@@ -39,6 +39,8 @@ export type Celebration = {
   perVisit: number | null;
   rewards: CelebrationReward[];
   receipt: CelebrationReceipt | null;
+  /** P3-11: the friend's referral bonus this approval paid (0 when none); in the pour, not in `gold`. */
+  friendBonus: number;
 };
 
 /** The moment's timing (DESIGN §8.2: ≈ 1.6 s; the pour itself is the vault's, `POUR` / `VAULT`). */
@@ -65,6 +67,10 @@ const plural = (n: number, word: string): string => `${gb(n)} ${word}${n === 1 ?
 
 /** "+80 gold". */
 export const goldText = (gold: number): string => `+${gb(gold)} gold`;
+
+/** "+50 gold friend bonus" under the visit's gold on a friend's first visit (P3-14); null without one. */
+export const friendBonusText = (gold: number): string | null =>
+  gold > 0 ? `+${gb(gold)} gold friend bonus` : null;
 
 /** "Brew & Bloom Café · £8.40 purchase", or the shop alone when no amount was entered. */
 export const purchaseLine = (shopName: string, amountPence: number | null): string =>
@@ -103,7 +109,8 @@ export function announcement(c: Celebration): string {
         : ` ${gb(c.rewards.length)} rewards unlocked.`;
   // Commas, not "·": some screen readers read the dot aloud ("middle dot").
   const progress = progressLine(c.ingot, c.perVisit).replaceAll(" · ", ", ");
-  return `${goldText(c.gold)} at ${c.shop.name}. ${progress}.${reward}`;
+  const bonus = friendBonusText(c.friendBonus);
+  return `${goldText(c.gold)} at ${c.shop.name}${bonus ? `, ${bonus}` : ""}. ${progress}.${reward}`;
 }
 
 /** The Share sheet's text (no personal data; the link is the shop's public page). */

@@ -35,12 +35,14 @@ import {
   rejectRequest,
   reverseAward,
 } from "@/server/services/approvals";
+import { claimCelebration } from "@/server/services/celebrations";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
 import { joinShop } from "@/server/services/join";
 import {
   ownInviteCode,
   readReferralSettings,
   REFERRAL_BONUS_INVALID,
+  REFERRAL_SETTINGS_CHANGED,
   saveReferralSettings,
 } from "@/server/services/referrals";
 import { scanAward } from "@/server/services/scan-awards";
@@ -229,7 +231,9 @@ describe("[P3-11] referral settings (owner only, plan wall)", () => {
     const w = await world({ bonus: null });
     expect(await readReferralSettings(w.staff)).toEqual({ bonusGold: null });
     const save = (bonusGold: number | null) =>
-      transaction(w.owner, (tx) => saveReferralSettings(w.owner, { bonusGold }, tx));
+      transaction(w.owner, (tx) =>
+        saveReferralSettings(w.owner, { bonusGold, baseBonusGold: "skip" }, tx),
+      );
     expect(await save(75)).toEqual({ bonusGold: 75 });
     expect(await readReferralSettings(w.staff)).toEqual({ bonusGold: 75 });
     await save(20);
@@ -256,20 +260,26 @@ describe("[P3-11] referral settings (owner only, plan wall)", () => {
     expect(
       (
         await failure(() =>
-          transaction(w.staff, (tx) => saveReferralSettings(w.staff, { bonusGold: 10 }, tx)),
+          transaction(w.staff, (tx) =>
+            saveReferralSettings(w.staff, { bonusGold: 10, baseBonusGold: "skip" }, tx),
+          ),
         )
       ).code,
     ).toBe("FORBIDDEN");
     for (const bad of [0, 1001, 2.5, -5, Number.NaN]) {
       const f = await failure(() =>
-        transaction(w.owner, (tx) => saveReferralSettings(w.owner, { bonusGold: bad }, tx)),
+        transaction(w.owner, (tx) =>
+          saveReferralSettings(w.owner, { bonusGold: bad, baseBonusGold: "skip" }, tx),
+        ),
       );
       expect(f).toEqual({ code: "VALIDATION", message: REFERRAL_BONUS_INVALID });
     }
     for (const status of ["restricted", "suspended"] as const) {
       const v = await world({ status, bonus: 10 });
       const f = await failure(() =>
-        transaction(v.owner, (tx) => saveReferralSettings(v.owner, { bonusGold: 30 }, tx)),
+        transaction(v.owner, (tx) =>
+          saveReferralSettings(v.owner, { bonusGold: 30, baseBonusGold: "skip" }, tx),
+        ),
       );
       expect(f.code).toBe("PLAN_RESTRICTED");
       expect(await readReferralSettings(v.owner)).toEqual({ bonusGold: 10 });
@@ -277,10 +287,36 @@ describe("[P3-11] referral settings (owner only, plan wall)", () => {
     expect(await readReferralSettings(w.owner)).toEqual({ bonusGold: null });
   });
 
+  it("[P3-14] a save opened on an older value is a CONFLICT and writes nothing (QA Q4: two tabs)", async () => {
+    const w = await world({ bonus: 40 });
+    const save = (bonusGold: number | null, baseBonusGold: number | null) =>
+      transaction(w.owner, (tx) => saveReferralSettings(w.owner, { bonusGold, baseBonusGold }, tx));
+    // Tab 1 and tab 2 both opened at 40; tab 1 saves 60, then tab 2's save of 80 (or off) is refused.
+    expect(await save(60, 40)).toEqual({ bonusGold: 60 });
+    for (const stale of [80, null]) {
+      const f = await failure(() => save(stale, 40));
+      expect(f).toEqual({ code: "CONFLICT", message: REFERRAL_SETTINGS_CHANGED });
+    }
+    expect(await readReferralSettings(w.owner)).toEqual({ bonusGold: 60 });
+    // Opened while off: a base of null matches only "off".
+    await save(null, 60);
+    expect((await failure(() => save(30, 60))).code).toBe("CONFLICT");
+    expect(await save(30, null)).toEqual({ bonusGold: 30 });
+    const audits = await db()
+      .select({ meta: auditLogs.meta })
+      .from(auditLogs)
+      .where(
+        and(eq(auditLogs.action, "referral_settings.save"), eq(auditLogs.entityId, w.shop.id)),
+      );
+    expect(audits).toHaveLength(3);
+  });
+
   it("another shop's owner never changes or reads this shop's setting (RLS)", async () => {
     const a = await world({ bonus: 40 });
     const b = await world({ bonus: null });
-    await transaction(b.owner, (tx) => saveReferralSettings(b.owner, { bonusGold: 90 }, tx));
+    await transaction(b.owner, (tx) =>
+      saveReferralSettings(b.owner, { bonusGold: 90, baseBonusGold: "skip" }, tx),
+    );
     const [row] = await db()
       .select()
       .from(referralSettings)
@@ -329,9 +365,21 @@ describe("[P3-11] the bonus at the friend's first approved purchase", () => {
     // The friend's bonus is part of their award; the referrer's bonus is gold, not a visit.
     expect(await progressOf(friend.id)).toEqual({ progress: VISIT_GOLD + BONUS, visits: 1 });
     expect(await progressOf(referrer.id)).toEqual({ progress: BONUS, visits: 0 });
+    // P3-14 (FOLLOWUPS P3-11 step C): the friend's moment names the bonus its pour carries, apart from the visit's gold.
+    const friendScope = mintCustomerScope({ userId: friend.userId });
+    expect(await claimCelebration(friendScope)).toMatchObject({
+      requestId: first.requestId,
+      gold: VISIT_GOLD,
+      friendBonus: BONUS,
+      ingot: { from: 0, to: VISIT_GOLD + BONUS },
+    });
 
     // The friend's second purchase pays nothing more.
     const second = await visit(w.staff, friend);
+    expect(await claimCelebration(friendScope)).toMatchObject({
+      requestId: second.requestId,
+      friendBonus: 0,
+    });
     expect(second.referralGold).toBe(0);
     expect(await referralRows(friend.id)).toHaveLength(1);
     expect(await referralRows(referrer.id)).toHaveLength(1);
@@ -429,11 +477,15 @@ describe("[P3-11] the bonus at the friend's first approved purchase", () => {
     const referrer = await member(w.shop);
     const [f1, f2] = [await member(w.shop), await member(w.shop)];
     const [id1, id2] = [await referral(w.shop, referrer, f1), await referral(w.shop, referrer, f2)];
-    await transaction(w.owner, (tx) => saveReferralSettings(w.owner, { bonusGold: 40 }, tx));
+    await transaction(w.owner, (tx) =>
+      saveReferralSettings(w.owner, { bonusGold: 40, baseBonusGold: "skip" }, tx),
+    );
     expect((await visit(w.staff, f1)).referralGold).toBe(40);
     expect(await referralRow(id1)).toMatchObject({ refereeGold: 40, referrerGold: 40 });
 
-    await transaction(w.owner, (tx) => saveReferralSettings(w.owner, { bonusGold: null }, tx));
+    await transaction(w.owner, (tx) =>
+      saveReferralSettings(w.owner, { bonusGold: null, baseBonusGold: "skip" }, tx),
+    );
     const off = await visit(w.staff, f2);
     expect(off.referralGold).toBe(0);
     expect(await referralRow(id2)).toMatchObject({
@@ -444,7 +496,9 @@ describe("[P3-11] the bonus at the friend's first approved purchase", () => {
       referrerGold: null,
     });
     // Back on later: a lapsed referral stays closed.
-    await transaction(w.owner, (tx) => saveReferralSettings(w.owner, { bonusGold: 60 }, tx));
+    await transaction(w.owner, (tx) =>
+      saveReferralSettings(w.owner, { bonusGold: 60, baseBonusGold: "skip" }, tx),
+    );
     expect((await visit(w.staff, f2)).referralGold).toBe(0);
     expect(await referralRows(f2.id)).toEqual([]);
   });

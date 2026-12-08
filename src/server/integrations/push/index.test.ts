@@ -1,9 +1,22 @@
+import { spawnSync } from "node:child_process";
 import { createECDH, randomBytes } from "node:crypto";
-import { Agent } from "node:https";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { Agent, createServer, request } from "node:https";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type RequestOptions, WebPushError } from "web-push";
 import { generateVapidKeys } from "@/lib/vapid-keys";
-import { PUSH_DEADLINE_MS, PUSH_TIMEOUT_MS, VAPID_JWT_TTL_S, webPushTransport } from "./index";
+import {
+  PUSH_DEADLINE_MS,
+  PUSH_TIMEOUT_MS,
+  pushAgent,
+  pushTlsSessions,
+  VAPID_JWT_TTL_S,
+  webPushTransport,
+} from "./index";
+import type { AddressInfo } from "node:net";
+import type { TLSSocket } from "node:tls";
 
 /**
  * P3-07 (security design MUST 3): every `web-push` option is set explicitly, and the push service's answer is reduced
@@ -61,6 +74,10 @@ describe("[P3-07] web-push options inventory (MUST 3)", () => {
       vapidDetails: null,
     });
     expect(call?.options.agent).toBeInstanceOf(Agent);
+    expect((call?.options.agent as Agent).options).toMatchObject({
+      keepAlive: false,
+      maxSockets: 1,
+    });
     expect(call?.options).not.toHaveProperty("proxy");
     // VAPID JWT: audience = the push service's origin, expiry exactly 12 h ahead.
     const auth = String((call?.options.headers as Record<string, string>).Authorization);
@@ -195,5 +212,97 @@ describe("[P3-07] web-push options inventory (MUST 3)", () => {
     expect(aud(seen[2] ?? "")).toBe("https://updates.push.services.mozilla.com");
     expect(seen[3]).not.toBe(seen[0]);
     expect(aud(seen[3] ?? "")).toBe("https://fcm.googleapis.com");
+  });
+});
+
+describe("[P3-14] TLS sessions shared per push origin (P3-C close L6)", () => {
+  /** A throwaway self-signed certificate for 127.0.0.1 (openssl), never committed. */
+  function selfSigned(): { key: string; cert: string } {
+    const dir = mkdtempSync(join(tmpdir(), "push-tls-"));
+    try {
+      const run = spawnSync(
+        "openssl",
+        [
+          "req",
+          "-x509",
+          "-newkey",
+          "ec",
+          "-pkeyopt",
+          "ec_paramgen_curve:prime256v1",
+          "-nodes",
+          "-days",
+          "1",
+          "-subj",
+          "/CN=localhost",
+          "-addext",
+          "subjectAltName=DNS:localhost",
+          "-keyout",
+          join(dir, "key.pem"),
+          "-out",
+          join(dir, "cert.pem"),
+        ],
+        { stdio: "ignore" },
+      );
+      if (run.status !== 0) throw new Error("openssl couldn't make the test certificate");
+      return {
+        key: readFileSync(join(dir, "key.pem"), "utf8"),
+        cert: readFileSync(join(dir, "cert.pem"), "utf8"),
+      };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("each send keeps its own agent (the deadline still tears down only its request), yet the second send to an origin resumes the first's TLS session", async () => {
+    const { key, cert } = selfSigned();
+    const server = createServer({ key, cert }, (_req, res) => {
+      res.writeHead(201).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    const sessions = pushTlsSessions();
+    const reused: boolean[] = [];
+    const agents: Agent[] = [];
+    const post = (): Promise<void> =>
+      new Promise((resolve, reject) => {
+        const agent = pushAgent(sessions);
+        agents.push(agent);
+        const req = request(
+          { host: "127.0.0.1", port, servername: "localhost", ca: cert, method: "POST", agent },
+          (res) => {
+            reused.push((res.socket as TLSSocket).isSessionReused());
+            res.resume();
+            res.on("end", resolve);
+          },
+        );
+        req.on("error", reject);
+        req.end();
+      });
+    try {
+      await post();
+      await post();
+      expect(reused).toEqual([false, true]);
+      expect(agents[0]).not.toBe(agents[1]);
+      // SECURITY §7/§14: the TLS floor is set explicitly, never left to Node's default (P3-14 security review L3).
+      expect(agents[0]?.options).toMatchObject({
+        keepAlive: false,
+        maxSockets: 1,
+        minVersion: "TLSv1.2",
+      });
+    } finally {
+      for (const a of agents) a.destroy();
+      await new Promise<void>((resolve) =>
+        server.close(() => {
+          resolve();
+        }),
+      );
+    }
+  });
+
+  it("the session store is bounded (push services are a handful of origins; the cap is a backstop)", () => {
+    const sessions = pushTlsSessions();
+    for (let i = 0; i < 40; i++)
+      sessions.remember(`h${String(i)}:443:h${String(i)}`, Buffer.from([i]));
+    expect(sessions.size).toBeLessThanOrEqual(32);
   });
 });

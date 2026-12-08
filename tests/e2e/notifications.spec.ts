@@ -1,7 +1,8 @@
 import { createECDH, randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
+import { trackRsc } from "./support/rsc";
 import { AXE_TAGS, expect, newClientContext, test, testApiHeaders } from "./support/test";
-import type { APIRequestContext, Page, Request } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
 /**
  * P3-07 on the production build: the notification inbox (filters, unread dots, Mark all read, the desktop detail
@@ -21,7 +22,7 @@ async function seed<T>(
   return (await res.json()) as T;
 }
 
-type Item = { type: string; minutesAgo: number; read?: boolean };
+type Item = { type: string; minutesAgo: number; read?: boolean; shopless?: boolean };
 const inbox = (request: APIRequestContext, userId: string, shopId: string, items: Item[]) =>
   seed<{ ids: string[] }>(request, "inbox", { userId, shopId, items });
 
@@ -35,35 +36,6 @@ async function memberShop(page: Page, userId: string, visits = 0): Promise<strin
     visits,
   });
   return shopId;
-}
-
-/**
- * Next's RSC requests that aren't prefetches (a `router.refresh()` or a client navigation). Mark all read refreshes the
- * page after its action; a full `reload`/`goto` that cuts that refresh short makes WebKit log "Load failed" and fall
- * back to a browser navigation that interrupts ours (KI-52; CI 47587776569). `settled(since)` waits until a request
- * started after `since` and none is still open.
- */
-function trackRsc(page: Page): {
-  started: () => number;
-  settled: (since: number) => Promise<void>;
-} {
-  const open = new Set<Request>();
-  let started = 0;
-  page.on("request", (r) => {
-    if (!r.url().includes("_rsc=") || r.headers()["next-router-prefetch"]) return;
-    open.add(r);
-    started += 1;
-  });
-  page.on("requestfinished", (r) => open.delete(r));
-  page.on("requestfailed", (r) => open.delete(r));
-  return {
-    started: () => started,
-    settled: async (since) => {
-      await expect
-        .poll(() => started > since && open.size === 0, { timeout: SERVER_MS })
-        .toBe(true);
-    },
-  };
 }
 
 const rows = (page: Page) => page.getByTestId("inbox-list").getByTestId("inbox-row");
@@ -85,7 +57,8 @@ test("[P3-07] the inbox filters, shows unread dots, opens a row in the desktop p
     { type: "points_expiry_warning", minutesAgo: 120, read: true },
     { type: "shop_closing", minutesAgo: 60 * 26 },
     { type: "loyalty_change_notice", minutesAgo: 60 * 24 * 3 },
-    { type: "data_export_ready", minutesAgo: 60 * 24 * 10 },
+    // Written without a shop in the app (dsar-export-job), so seeded without one (P3-14 design L4).
+    { type: "data_export_ready", minutesAgo: 60 * 24 * 10, shopless: true },
   ]);
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -102,6 +75,10 @@ test("[P3-07] the inbox filters, shows unread dots, opens a row in the desktop p
     ).toHaveCount(1);
   await expect(rows(page).first()).toContainText("An offer for you");
   await expect(rows(page).first()).toContainText("Brew & Bloom Café sent you a private offer.");
+  // An account notice has no shop line (P3-14 design L4).
+  await expect(rows(page).filter({ hasText: "Your data is ready" })).not.toContainText(
+    "Brew & Bloom Café",
+  );
   // The mobile header's bell is the current item here (FOLLOWUPS, P1-B close QA L3).
   await expect(
     page.getByRole("banner").getByRole("link", { name: "Notifications" }),
@@ -135,13 +112,20 @@ test("[P3-07] the inbox filters, shows unread dots, opens a row in the desktop p
   await expect(page.getByTestId("inbox-filter-all")).toHaveText("All(4 unread)", {
     timeout: SERVER_MS,
   });
+  // A read row keeps the dot's slot, so its time ends where an unread row's does (P3-14 design L3).
+  const timeRight = async (n: number): Promise<number> => {
+    const box = await rows(page).nth(n).getByTestId("inbox-row-time").boundingBox();
+    if (!box) throw new Error(`row ${n} has no time box`);
+    return box.x + box.width;
+  };
+  expect(Math.abs((await timeRight(1)) - (await timeRight(0)))).toBeLessThanOrEqual(1);
   await shoot("inbox-1440", { fullPage: false });
 
-  const refreshes = rsc.started();
+  const refreshes = rsc.mark();
   await page.getByTestId("inbox-mark-all").click();
   await expect(dots(page)).toHaveCount(0);
   await expect(page.getByTestId("inbox-mark-all")).toHaveCount(0, { timeout: SERVER_MS });
-  await rsc.settled(refreshes);
+  await rsc.refreshed(refreshes);
   await page.reload();
   await expect(rows(page)).toHaveCount(6);
   await expect(dots(page)).toHaveCount(0);
@@ -199,10 +183,10 @@ test("[P3-07] C-87: the Wallet bell at 390 counts unread notifications, says 99+
   const rsc = trackRsc(page);
   await bell.click();
   await expect(page).toHaveURL(/\/notifications$/);
-  const refreshes = rsc.started();
+  const refreshes = rsc.mark();
   await page.getByTestId("inbox-mark-all").click();
   await expect(page.getByTestId("inbox-mark-all")).toHaveCount(0, { timeout: SERVER_MS });
-  await rsc.settled(refreshes);
+  await rsc.refreshed(refreshes);
   await page.goto("/wallet");
   await expect(bell).toHaveAttribute("aria-label", "Notifications");
   await expect(page.getByTestId("wallet-bell-badge")).toHaveCount(0);
@@ -533,7 +517,8 @@ test.describe("[P3-07] the push flow", () => {
     const me = await signInAs("customer", { profile: true });
     await memberShop(page, me.userId, 1);
 
-    for (const width of [390, 1440]) {
+    // 320 too (P3-C close D14: the explainer's evidence lacked the narrowest phone).
+    for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/wallet");
       const explainer = page.getByTestId("push-explainer");

@@ -350,6 +350,84 @@ describe("[P3-01] Send to the shop privately", () => {
   });
 });
 
+describe("[P3-14] Send privately: what the sheet says while and after it sends (P3-A close QA)", () => {
+  it("[P3-14] while a send is in flight the status says so; Post on Google stays available", async () => {
+    sheet();
+    rate(3);
+    let resolve: (v: unknown) => void = () => undefined;
+    action.mockReturnValue(new Promise((r) => (resolve = r)));
+    await press("Send to the shop privately");
+    expect(screen.getByRole("status")).toHaveTextContent("Sending…");
+    expect(screen.getByRole("button", { name: "Post on Google" })).toBeEnabled();
+    await act(async () => {
+      resolve({ ok: true, data: { sent: true } });
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Sent to Brew & Bloom. Thank you.");
+  });
+
+  it("[P3-14] saved offline, then sent by the queue: the open sheet stops saying it is offline", async () => {
+    online = false;
+    render(
+      <>
+        <FeedbackSender userId="u1" />
+        <ReviewSheet
+          shop={SHOP}
+          userId="u1"
+          aiHelp={false}
+          receiptId={null}
+          open
+          onClose={() => undefined}
+        />
+      </>,
+    );
+    rate(4);
+    await press("Send to the shop privately");
+    expect(screen.getByRole("status")).toHaveTextContent("You’re offline. Your feedback is saved");
+    online = true;
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    expect(action).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("Sent to Brew & Bloom. Thank you.");
+    });
+  });
+
+  it("[P3-14] saved offline, then refused when sent: the sheet shows why and the choice works again", async () => {
+    online = false;
+    render(
+      <>
+        <FeedbackSender userId="u1" />
+        <ReviewSheet
+          shop={SHOP}
+          userId="u1"
+          aiHelp={false}
+          receiptId={null}
+          open
+          onClose={() => undefined}
+        />
+      </>,
+    );
+    rate(1);
+    await press("Send to the shop privately");
+    action.mockResolvedValue({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "You can’t rate this shop." },
+    });
+    online = true;
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("You can’t rate this shop.");
+    });
+    expect(screen.getByRole("button", { name: "Send to the shop privately" })).toBeEnabled();
+  });
+});
+
 describe("[P3-02] Help me write it", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", fetchDraft);

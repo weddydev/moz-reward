@@ -38,6 +38,7 @@ const BASE: Celebration = {
   perVisit: 80,
   rewards: [],
   receipt: RECEIPT,
+  friendBonus: 0,
 };
 
 /** Sample moments for /dev/motion (DESIGN §8: every signature moment has a dev preview). */
@@ -50,6 +51,16 @@ export const CELEBRATION_SAMPLES = {
     rewards: [
       { id: "00000000-0000-4000-8000-000000000201", label: "Free coffee & cake", kind: "main" },
     ],
+  },
+  /** P3-14: a friend's first visit that fills the ingot: the bonus line and the reward on one short screen. */
+  friend: {
+    ...BASE,
+    requestId: "00000000-0000-4000-8000-000000000103",
+    ingot: { from: 900, to: 30, size: 1_000, ingotsBefore: 0, filled: 1 },
+    rewards: [
+      { id: "00000000-0000-4000-8000-000000000202", label: "Free coffee & cake", kind: "main" },
+    ],
+    friendBonus: 50,
   },
 } satisfies Record<string, Celebration>;
 
@@ -93,6 +104,16 @@ export function CelebrationDemo(): React.JSX.Element {
           data-testid="demo-celebrate-reward"
         >
           Reward unlocked
+        </button>
+        <button
+          type="button"
+          className={buttonClasses({ variant: "orbit", size: 46 })}
+          onClick={() => {
+            start(CELEBRATION_SAMPLES.friend);
+          }}
+          data-testid="demo-celebrate-friend"
+        >
+          Friend&rsquo;s first visit
         </button>
         <button
           type="button"

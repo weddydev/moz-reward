@@ -236,6 +236,27 @@ Do this for **Admin: support**, then (if there's time) **Admin: moderator** and 
 
 ---
 
+## Part 4 — Demo 4 (P3 engagement): what the demo data holds
+
+The P3 demo (script: `docs/phases/P3.md` "Demo 4 script") runs on the same accounts. Refresh the demo data first
+(Part 2): the reset puts all of this back and moves the dates with it. Everything is invented; the extra people below
+can't sign in.
+
+| Where | What you'll find |
+|---|---|
+| Brew & Bloom, owner: **Feedback** | Five reviews, one at each star rating (1★ to 5★); the 2★ one already has the shop's reply. |
+| Brew & Bloom, owner: **Suggestions** | Two open drafts: a **birthday treat for Aisha Khan** (the customer; birthday 5 days after the reset) and a **win-back for Gareth Lewis** (last visit 75 days ago). Send the birthday treat, skip the win-back (script step 4): only the treat reaches Aisha. |
+| Brew & Bloom, owner: **Loyalty programme → Happy hour** | Weekdays 15:00–17:00 at 2×, Saturday 09:00–11:00 at 1.5×. If no window covers the time of your demo, add one that does before step 3. |
+| Brew & Bloom, owner: **Announcements** | One sent about 10 days ago ("Our winter menu is here") to the members who said yes to offers and haven't muted the shop. |
+| Brew & Bloom, owner: **Customers** | Six regulars besides Aisha and her two friends. Behind them: four said yes to offers (one of them muted the shop), one said no, one was never asked (under 18), which is why the announcement reached only some. |
+| Brew & Bloom, owner: **Loyalty programme → Refer a friend** | 50 gold each side; Aisha invited Ria (waiting for her first visit) and Sam (refused: same device). |
+| Customer (Aisha) | Said yes to Brew & Bloom's offers when she joined (so the birthday treat and announcements reach her); the announcement is in her inbox; last month's recap on **Me**. |
+| Rate a visit (step 1) | Brew & Bloom has a made-up Google place id, so "Post on Google" shows: Google then opens its own "place not found" page. That is expected (we never point at a real business). |
+
+**Not seeded yet:** offers. Make the Daily Drop live in step 2 as the owner; any other offer the same way.
+
+---
+
 ## If the client asks…
 
 | Question | Answer |

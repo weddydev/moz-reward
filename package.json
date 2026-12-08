@@ -53,7 +53,7 @@
     "gate:task": "tsx scripts/gate-task.ts",
     "gate:phase": "tsx scripts/gate-phase.ts",
     "ci:usage": "tsx scripts/ci-usage.ts",
-    "test:mutation": "stryker run",
+    "test:mutation": "tsx scripts/mutation-static-check.ts --stryker",
     "test:load:smoke": "tsx scripts/load-smoke.ts",
     "test:load:launch": "tsx scripts/load-launch.ts",
     "test:live": "vitest run --config vitest.live.config.mts",

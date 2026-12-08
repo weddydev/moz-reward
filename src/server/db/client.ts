@@ -98,7 +98,7 @@ export function setDbProcess(kind: DbProcess): void {
   globalForDb.__mozDbProcess = kind;
 }
 
-export const dbProcess = (): DbProcess => globalForDb.__mozDbProcess ?? "web";
+export { dbProcess } from "./process";
 
 /** Shared Drizzle client for one role (one pool per role per process; survives Next dev hot reloads). */
 export function dbAs(role: DbRole): Db {

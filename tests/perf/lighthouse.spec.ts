@@ -66,6 +66,8 @@ type Route = {
 const C91 = "DECISIONS 2026-11-27 C-91 initial JS accepted (human)";
 /** P2-16 (human, 6 Dec 2026): the four routes still over after step E's trims, held at the measured size (one-off). */
 const P216 = "DECISIONS 2026-12-06 P2-16 initial JS ceilings raised (human)";
+/** P3-14 (human, 8 Dec 2026): offer detail's initial JS held at the measured size, for this route only. */
+const P314 = "DECISIONS 2026-12-08 P3-14 offer detail initial JS accepted (human)";
 
 const ROUTES: Route[] = [
   {
@@ -157,6 +159,35 @@ const ROUTES: Route[] = [
     },
   },
   {
+    // P3-14 criterion 7: an offer's detail page (DESIGN §15 screen 8), signed out, with the shop's other offers below.
+    // The rate sheet opens on the member's shop page, audited as `shop-page` (its sheet loads when it opens).
+    name: "offer-detail",
+    task: "P3-14",
+    budget: CUSTOMER_BUDGET,
+    accepted: { jsGzipBytes: { max: 204 * 1024, by: P314 } },
+    setup: async (request) => {
+      const shop = await request.post("/api/test/shop", {
+        data: { status: "active", name: "Brew & Bloom Café", details: true },
+        headers: testApiHeaders(),
+      });
+      expect(shop.ok()).toBe(true);
+      const { shopId } = (await shop.json()) as { shopId: string };
+      const res = await request.post("/api/test/offers", {
+        data: {
+          shopId,
+          offers: Array.from({ length: 4 }, (_, i) => ({
+            title: `Offer ${String(i + 1)}`,
+            kind: i === 0 ? "daily_drop" : "shop",
+          })),
+        },
+        headers: testApiHeaders(),
+      });
+      expect(res.ok()).toBe(true);
+      const { ids } = (await res.json()) as { ids: string[] };
+      return { path: `/offers/${ids[0] ?? ""}` };
+    },
+  },
+  {
     // P1-18 AC6 (C-91): a member's shop page (header, Gold Vault, rewards ready, history with receipts).
     name: "shop-page",
     task: "P1-18",
@@ -238,7 +269,7 @@ function freePort(): Promise<number> {
 for (const route of ROUTES) {
   // Tags are literal for the title check: landing is P1-02, wallet-50 is P1-07, join is P2-08, offers is P3-05,
   // dashboard is P2-16 (`route.task`).
-  test(`[P1-02][P1-07][P1-18][P2-08][P2-16][P3-05] Lighthouse mobile: ${route.task} ${route.name} within DESIGN §12 budget`, async ({
+  test(`[P1-02][P1-07][P1-18][P2-08][P2-16][P3-05][P3-14] Lighthouse mobile: ${route.task} ${route.name} within DESIGN §12 budget`, async ({
     request,
     baseURL,
   }) => {

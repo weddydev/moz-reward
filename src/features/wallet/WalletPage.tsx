@@ -232,7 +232,7 @@ function WalletShopCard({
   // P3-D close QA Q2: the happy-hour badge goes in the top strip, the part of a stacked card that always shows.
   const flag =
     !unavailable && happy ? (
-      <HappyHourBadge happyHours={card.happyHours} serverNow={serverNow} id={happyId} />
+      <HappyHourBadge happyHours={card.happyHours} serverNow={serverNow} id={happyId} compact />
     ) : null;
   const gold = card.ingotSize ? goldText(card.progressGold, card.ingotSize) : null;
   return (

@@ -16,7 +16,15 @@ import {
 export const shareCardUrl = (kind: ShareCardKind, subject: string, size: CardSize): string =>
   `/api/me/share-cards/${kind}/${encodeURIComponent(subject)}?size=${size}`;
 
-/** Fetches a card as a PNG file named for its kind and size; throws on anything but a PNG. */
+/** A card that couldn't be fetched, with the answer's HTTP status (401: the session ended). */
+export class ShareCardFetchError extends Error {
+  constructor(readonly status: number) {
+    super(`share card ${String(status)}`);
+    this.name = "ShareCardFetchError";
+  }
+}
+
+/** Fetches a card as a PNG file named for its kind and size; throws `ShareCardFetchError` on anything but a PNG. */
 export async function fetchCardFile(
   kind: ShareCardKind,
   subject: string,
@@ -25,7 +33,7 @@ export async function fetchCardFile(
 ): Promise<File> {
   const res = await fetchImpl(shareCardUrl(kind, subject, size), { credentials: "same-origin" });
   if (!res.ok || res.headers.get("content-type") !== "image/png") {
-    throw new Error(`share card ${String(res.status)}`);
+    throw new ShareCardFetchError(res.status);
   }
   const blob = await res.blob();
   return new File([blob], cardFileName(kind, size), { type: "image/png" });

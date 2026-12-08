@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import sharp from "sharp";
+import { beforeAll, describe, expect, it } from "vitest";
 import * as cardRoute from "@/app/api/me/share-cards/[kind]/[subject]/route";
 import { newId } from "@/lib/id";
 import { CARD_SIZES } from "@/lib/share-cards";
@@ -8,6 +9,7 @@ import { mintCustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { monthlyRecaps, rewards, shops } from "@/server/db/schema";
 import { readOwnLatestRecap } from "@/server/repos/recaps";
+import { SHARE_CARD_LIMITS, shareCardRenders } from "@/server/services/share-card-route";
 import {
   makeAdmin,
   makeCustomerProfile,
@@ -122,6 +124,13 @@ const errorOf = async (res: Response): Promise<{ status: number; body: unknown }
   body: await res.json(),
 });
 
+// KI-224 / KI-114: libvips' loader block list is process-wide. A runner that shares one process across test files
+// (Stryker's vitest runner, threads) may already have loaded the upload pipeline (`images/process.ts`, JPEG/PNG/WebP
+// only), and `next/og` rasterises the card's SVG with sharp. Unblock the SVG buffer loader, as the web process has it.
+beforeAll(() => {
+  sharp.unblock({ operation: ["VipsForeignLoadSvgBuffer"] });
+});
+
 describe("[P3-12] share cards: own cards", () => {
   it("[P3-12] the customer's reward card is a private, revalidated PNG at the asked size", async () => {
     const w = await world();
@@ -178,6 +187,35 @@ describe("[P3-12] share cards: own cards", () => {
     expect(renamed.status).toBe(200);
     expect(renamed.headers.get("etag")).not.toBe(etag);
     await renamed.body?.cancel();
+  }, 20_000);
+
+  it("[P3-14] every render slot busy → 503 + Retry-After without rendering; a 304 needs no slot (P3-D close L4)", async () => {
+    const w = await world();
+    const first = await get(w.meP, "reward", w.main);
+    const etag = first.headers.get("etag") ?? "";
+    await first.body?.cancel();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slots = Array.from({ length: SHARE_CARD_LIMITS.rendersAtOnce }, () =>
+      shareCardRenders.run(() => held),
+    );
+    try {
+      const refused = await get(w.meP, "reward", w.main, "?size=story");
+      expect(refused.status).toBe(503);
+      expect(refused.headers.get("retry-after")).toBe(String(SHARE_CARD_LIMITS.busyRetryAfterSec));
+      expect(refused.headers.get("cache-control")).toBe("private, no-store");
+      expect(await refused.json()).toMatchObject({ error: { code: "UNAVAILABLE" } });
+      const cached = await get(w.meP, "reward", w.main, "", { "If-None-Match": etag });
+      expect(cached.status).toBe(304);
+    } finally {
+      release();
+      await Promise.all(slots);
+    }
+    const after = await get(w.meP, "reward", w.main, "?size=story");
+    expect(after.status).toBe(200);
+    await after.body?.cancel();
   }, 20_000);
 });
 

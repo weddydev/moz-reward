@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { withNetworkGuard } from "@/features/auth/network";
+import { SignInAgain } from "@/features/auth/SignInAgain";
 import { PlanLock } from "@/features/dashboard/PlanLock";
 import { REFERRAL_BONUS_MAX, REFERRAL_BONUS_MIN } from "@/lib/referral-invite";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -19,7 +20,7 @@ const DEFAULT_BONUS = "50";
 
 /**
  * Refer a friend on the Loyalty programme page (P3-11, PRODUCT §10, §14; owner only, as the page): on or off, and the
- * gold each side gets (1–1000) on the friend's first approved visit. The value in force at each approval applies: a
+ * gold each side gets (1–1,000) on the friend's first approved visit. The value in force at each approval applies: a
  * change never touches a referral already paid. Read-only while the plan pauses changes (P2-10). Extended from the
  * reference with the page's own Card, Switch and TextField.
  */
@@ -39,6 +40,7 @@ export function ReferralSettings({
   const [text, setText] = useState(bonusGold === null ? DEFAULT_BONUS : String(bonusGold));
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [signIn, setSignIn] = useState(false);
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
 
@@ -49,6 +51,7 @@ export function ReferralSettings({
     e.preventDefault();
     if (inFlight.current) return;
     setFormError(null);
+    setSignIn(false);
     if (!parsed.ok) {
       setError(parsed.message);
       return;
@@ -57,7 +60,8 @@ export function ReferralSettings({
     setSaving(true);
     setError(null);
     const res = await withNetworkGuard(() =>
-      saveReferralSettingsAction({ shopId, bonusGold: parsed.bonusGold }),
+      // The value this page was opened on: a save over a newer one (another tab) is refused (QA Q4).
+      saveReferralSettingsAction({ shopId, bonusGold: parsed.bonusGold, baseBonusGold: bonusGold }),
     );
     inFlight.current = false;
     setSaving(false);
@@ -70,6 +74,7 @@ export function ReferralSettings({
       const field = err.fieldErrors?.bonusGold?.[0];
       if (field) setError(field);
       else setFormError(err.message);
+      setSignIn(err.code === "UNAUTHENTICATED");
       return;
     }
     toast(
@@ -114,7 +119,7 @@ export function ReferralSettings({
             {on ? (
               <TextField
                 label="Gold for each person"
-                hint={`${String(REFERRAL_BONUS_MIN)}–${String(REFERRAL_BONUS_MAX)}. Applies from the next approval.`}
+                hint={`${REFERRAL_BONUS_MIN.toLocaleString("en-GB")}–${REFERRAL_BONUS_MAX.toLocaleString("en-GB")}. Applies from the next approval.`}
                 inputMode="numeric"
                 value={text}
                 onChange={(e) => {
@@ -128,6 +133,12 @@ export function ReferralSettings({
             {formError ? (
               <p role="alert" className="text-small text-danger">
                 {formError}
+                {signIn ? (
+                  <>
+                    {" "}
+                    <SignInAgain base="/staff/sign-in" testId="referral-sign-in" />
+                  </>
+                ) : null}
               </p>
             ) : null}
             <div className="flex flex-wrap items-center gap-3">

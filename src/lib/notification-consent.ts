@@ -11,6 +11,8 @@
  * - Transactional to a shop team: always in the inbox and badge; by push only while the shop's Settings switch for that
  *   notice is on (C-126).
  * - An erased account gets nothing.
+ * - An account an admin has blocked (P2-13 `users.blocked_at`) gets no marketing; transactional notices still go
+ *   (P3-14, P3-D close security L6).
  */
 export type NotificationClass = "transactional" | "marketing";
 export type NotificationChannel = "inbox" | "push";
@@ -24,6 +26,8 @@ export type ConsentFacts = {
   muted: boolean;
   left: boolean;
   erased: boolean;
+  /** `users.blocked_at` is set (an admin block, P2-13). */
+  blocked: boolean;
   /** The marketing type's global category is on for this customer (no preferences row = on). */
   categoryOn: boolean;
   /** `planAllows("push-marketing", status)` for the shop. */
@@ -38,6 +42,7 @@ export function mayNotify(f: ConsentFacts): boolean {
     return (
       f.recipient === "member" &&
       !f.left &&
+      !f.blocked &&
       f.optedIn === true &&
       !f.muted &&
       f.categoryOn &&

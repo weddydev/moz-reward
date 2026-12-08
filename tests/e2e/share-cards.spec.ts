@@ -117,6 +117,8 @@ test("[P3-12] Me shows last month's recap; Share downloads the card when files c
   await expect(recap).toBeVisible();
   await expect(recap).toHaveAttribute("data-month", month);
   await expect(recap).toContainText("Your month in gold");
+  // P3-D close design LOW: no "Nothing here yet" placeholder under a filled recap.
+  await expect(page.getByTestId("placeholder-card")).toHaveCount(0);
   const label = new Date(`${month}-15T12:00:00Z`).toLocaleDateString("en-GB", {
     month: "long",
     year: "numeric",

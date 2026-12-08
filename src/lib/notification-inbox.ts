@@ -100,6 +100,24 @@ export function inboxDayGroup(at: Date, now: Date): InboxDayGroup {
   return d <= 6 ? "This week" : "Earlier";
 }
 
+const squash = (s: string): string => s.toLocaleLowerCase("en-GB").replace(/\s+/g, " ").trim();
+
+/**
+ * The row's shop line (P3-C close D6): the shop's name, unless the title or body already says it ("New offer at
+ * Brew & Bloom" over "Brew & Bloom" read twice). Case and runs of spaces don't count as a difference.
+ */
+export function inboxShopLine(item: {
+  title: string;
+  body: string;
+  shopName: string | null;
+}): string | null {
+  const name = squash(item.shopName ?? "");
+  if (name === "") return null;
+  return squash(item.title).includes(name) || squash(item.body).includes(name)
+    ? null
+    : (item.shopName?.trim() ?? null);
+}
+
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** A row's time: `08:05` today or yesterday (under its heading), `Wed 18:18` this week, `27 Nov 2026` before. */

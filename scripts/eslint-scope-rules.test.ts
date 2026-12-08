@@ -237,3 +237,37 @@ describe(
     });
   },
 );
+
+describe(
+  "[P3-14] ownerScopeForDemoSeed only in the demo seed's engagement module (step B2, security design check item 3)",
+  { timeout: 60_000 },
+  () => {
+    const SEED = `import { ownerScopeForDemoSeed } from "@/server/authz/scope";\nexport const o = ownerScopeForDemoSeed;\n`;
+
+    it("refuses it in request code, services, jobs and the rest of the seed; allows it in demo-engagement.ts", async () => {
+      expect(await restricted("src/server/services/flags.ts", SEED)).toEqual([
+        expect.stringMatching(/ownerScopeForDemoSeed is only for/),
+      ]);
+      expect(await restricted("src/features/wallet/view.ts", SEED)).toHaveLength(1);
+      expect(await restricted("src/server/repos/shops.ts", SEED)).toHaveLength(1);
+      expect(await restricted("src/server/jobs/relay.ts", SEED)).toHaveLength(1);
+      expect(await restricted("src/server/db/demo-seed.ts", SEED)).toHaveLength(1);
+      expect(await restricted("src/server/db/seed.ts", SEED)).toHaveLength(1);
+      expect(await restricted("src/server/services/weekly-owner-email-job.ts", SEED)).toHaveLength(
+        1,
+      );
+      expect(await restricted("src/server/db/demo-engagement.ts", SEED)).toEqual([]);
+    });
+
+    it("refuses a relative path to the scope module and a dynamic import of it", async () => {
+      const relative = `import { ownerScopeForDemoSeed } from "../authz/scope";\nexport const o = ownerScopeForDemoSeed;\n`;
+      expect(await restricted("src/server/db/demo-seed.ts", relative)).toEqual(
+        expect.arrayContaining([expect.stringMatching(/@\/server\/authz\/scope/)]),
+      );
+      const dynamic = `export async function f(): Promise<unknown> {\n  const m = await import("@/server/authz/scope");\n  return m.ownerScopeForDemoSeed;\n}\n`;
+      expect(await restrictedAny("src/server/db/demo-seed.ts", dynamic)).toEqual([
+        expect.stringMatching(/dynamic import/),
+      ]);
+    });
+  },
+);

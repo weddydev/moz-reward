@@ -72,6 +72,8 @@ test("[P3-08] compose, schedule, cancel and send now; staff read-only; a restric
   const toasts = page.getByRole("region", { name: "Notifications" });
   const rows = page.getByTestId("announcement");
   await expect(page.getByTestId("announcement-quota")).toContainText("2 of 2 left");
+  // P3-14 (human, 8 Dec): no slot used yet → no "Used:" line.
+  await expect(page.getByTestId("announcement-quota-used")).toHaveCount(0);
   await atSizes(page, (w) => shoot(`compose-empty-${String(w)}`));
   await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -113,6 +115,9 @@ test("[P3-08] compose, schedule, cancel and send now; staff read-only; a restric
   await expect(rows.first()).toContainText("links to an offer");
   await expect(rows.first()).toContainText("18+ only");
   await expect(page.getByTestId("announcement-quota")).toContainText("1 of 2 left");
+  // P3-14: the owner sees who used the slot (a name, never an email) and when.
+  const used = page.getByTestId("announcement-quota-used");
+  await expect(used).toHaveText(/^Used: [^@]+ \(announcement\), \d{1,2} [A-Z][a-z]{2}, 18:00$/);
   await atSizes(page, (w) => shoot(`history-scheduled-${String(w)}`));
   await page.setViewportSize({ width: 1440, height: 900 });
 

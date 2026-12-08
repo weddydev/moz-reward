@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { withNetworkGuard } from "@/features/auth/network";
+import { SignInAgain } from "@/features/auth/SignInAgain";
 import { PlanLock } from "@/features/dashboard/PlanLock";
 import {
   canonicalHappyHours,
@@ -23,6 +24,7 @@ import {
   type HappyHourWindow,
   happyHourProblems,
   multiplierLabel,
+  suggestNewWindow,
   type Weekday,
   WEEKDAY_NAMES,
   WEEKDAYS,
@@ -35,12 +37,6 @@ const PERCENT_OPTIONS = HAPPY_HOUR_PERCENTS.map((p) => ({
   value: String(p) as `${HappyHourPercent}`,
   label: multiplierLabel(p),
 }));
-
-/** A new row: the next weekday without a window, 15:00–17:00 at 2× (an afternoon lull is the common case). */
-function newWindow(windows: readonly HappyHourWindow[]): HappyHourWindow {
-  const day = WEEKDAYS.find((d) => !windows.some((w) => w.day === d)) ?? 1;
-  return { day, start: "15:00", end: "17:00", percent: 200 };
-}
 
 /**
  * Happy hour gold on the Loyalty programme page (P3-09, PRODUCT §10, §14): weekday windows in UK time with a 1.5×,
@@ -66,6 +62,7 @@ export function HappyHourEditor({
   const [draft, setDraft] = useState<HappyHours>(initial);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [signIn, setSignIn] = useState(false);
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
 
@@ -90,6 +87,7 @@ export function HappyHourEditor({
     setSaving(true);
     setServerErrors({});
     setFormError(null);
+    setSignIn(false);
     const res = await withNetworkGuard(() =>
       saveHappyHoursAction({ shopId, baseVersion: version, happyHours: draft }),
     );
@@ -107,6 +105,7 @@ export function HappyHourEditor({
       }
       setServerErrors(next);
       setFormError(error.message);
+      setSignIn(error.code === "UNAUTHENTICATED");
       return;
     }
     if (res.value.data.kind === "unchanged") {
@@ -133,7 +132,8 @@ export function HappyHourEditor({
     );
   }
 
-  const full = draft.windows.length >= HAPPY_HOUR_LIMITS.total;
+  const suggestion = suggestNewWindow(draft.windows);
+  const full = draft.windows.length >= HAPPY_HOUR_LIMITS.total || suggestion === null;
   return (
     <form
       onSubmit={(e) => void save(e)}
@@ -204,14 +204,18 @@ export function HappyHourEditor({
                     <div className="flex items-end gap-3">
                       <div className="flex min-w-0 flex-1 flex-col gap-2">
                         <span className="text-small font-semibold">Gold multiplier</span>
-                        <SegmentedControl
-                          label="Gold multiplier"
-                          options={PERCENT_OPTIONS}
-                          value={String(w.percent) as `${HappyHourPercent}`}
-                          onChange={(v) => {
-                            setWindow(i, { percent: Number(v) as HappyHourPercent });
-                          }}
-                        />
+                        {/* Capped from 640px: five short choices don't stretch across a wide card (P3-14
+                            design L5); the remove button keeps its place at the row's end. */}
+                        <div className="sm:max-w-sm" data-testid="happy-hour-multiplier">
+                          <SegmentedControl
+                            label="Gold multiplier"
+                            options={PERCENT_OPTIONS}
+                            value={String(w.percent) as `${HappyHourPercent}`}
+                            onChange={(v) => {
+                              setWindow(i, { percent: Number(v) as HappyHourPercent });
+                            }}
+                          />
+                        </div>
                       </div>
                       <IconButton
                         label={`Remove the ${WEEKDAY_NAMES[w.day]} window`}
@@ -234,8 +238,9 @@ export function HappyHourEditor({
                 variant="orbit"
                 icon={<Icon icon={Plus} size={16} />}
                 disabled={full}
+                celebrate={false}
                 onClick={() => {
-                  setDraft((d) => ({ ...d, windows: [...d.windows, newWindow(d.windows)] }));
+                  if (suggestion) setDraft((d) => ({ ...d, windows: [...d.windows, suggestion] }));
                 }}
               >
                 Add a window
@@ -267,6 +272,12 @@ export function HappyHourEditor({
             {formError ? (
               <p role="alert" className="text-small text-danger">
                 {formError}
+                {signIn ? (
+                  <>
+                    {" "}
+                    <SignInAgain base="/staff/sign-in" testId="happy-hour-sign-in" />
+                  </>
+                ) : null}
               </p>
             ) : null}
             <div className="flex flex-wrap items-center gap-3">
@@ -286,6 +297,7 @@ export function HappyHourEditor({
                     setDraft(initial);
                     setServerErrors({});
                     setFormError(null);
+                    setSignIn(false);
                   }}
                 >
                   Discard changes

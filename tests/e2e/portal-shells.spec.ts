@@ -220,6 +220,28 @@ test.describe("[P0-12] portal shells at 320px", () => {
       await shoot(`${role}-320`);
     });
   }
+
+  test("[P3-14] a visitor's Sign in stays on one line in the header", async ({ shoot, page }) => {
+    // P3-B close review: at 320 the header's "Sign in" wrapped onto two lines.
+    await page.goto("/offers");
+    await expect(page.getByRole("heading", { level: 1, name: "Offers" })).toBeVisible();
+    const signIn = page.locator("header").getByRole("link", { name: "Sign in", exact: true });
+    await expect(signIn).toBeVisible();
+    // The small button's height: one line of text, not two.
+    expect(await signIn.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(46);
+    // The row keeps the page's 16 px margin on the right too (design review M1: it was 8 px).
+    expect(
+      await signIn.evaluate(
+        (el) => document.documentElement.clientWidth - el.getBoundingClientRect().right,
+      ),
+    ).toBeGreaterThanOrEqual(16);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBe(0);
+    await shoot("visitor-320");
+  });
 });
 
 test.describe("[P0-12] portal shells, consent undecided", () => {

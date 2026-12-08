@@ -31,7 +31,7 @@ export function ProfileCard({
   initial: ProfileView;
 }): React.JSX.Element {
   const [form, setForm] = useState(initial);
-  const { busy, errors, attempt, clearError, save } = useSettingsSave();
+  const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
   // An older or admin-set key not in the list stays selectable, so saving other fields never changes it.
   const options =
     form.category in SHOP_CATEGORIES || form.category === ""
@@ -52,6 +52,7 @@ export function ProfileCard({
 
   return (
     <SettingsCard
+      signedOut={signedOut}
       title="Profile"
       description="How your shop appears to customers."
       testId="settings-profile"

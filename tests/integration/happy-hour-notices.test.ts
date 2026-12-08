@@ -102,6 +102,29 @@ const inboxOf = (noticeId: string) =>
     );
 
 describe("[P3-09] start notice: planning (one per run of a window)", () => {
+  it("[P3-14] a window already noticed is skipped before the shop's notice lock (P3-D close review L5)", async () => {
+    const shopId = await shopWith();
+    await planHappyHourNotices(SYSTEM, NOW);
+    expect(await noticesOf(shopId)).toHaveLength(1);
+    // Another transaction holds the shop's notice lock: the next minute's plan must not wait on it for a window it
+    // has already noticed.
+    await db().transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`shop_notices:${shopId}`}, 0))`,
+      );
+      const outcome = await Promise.race([
+        planHappyHourNotices(SYSTEM, new Date(NOW.getTime() + MIN)).then(() => "done"),
+        new Promise((resolve) =>
+          setTimeout(() => {
+            resolve("waited on the lock");
+          }, 3_000),
+        ),
+      ]);
+      expect(outcome).toBe("done");
+    });
+    expect(await noticesOf(shopId)).toHaveLength(1);
+  });
+
   it("a running window gets one `sending` notice with its slot counting now; a second sweep adds nothing", async () => {
     const shopId = await shopWith();
     await planHappyHourNotices(SYSTEM, NOW);

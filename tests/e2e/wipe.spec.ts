@@ -674,35 +674,41 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     await page.goto("/wallet");
     await expect(card(page)).toBeVisible();
     await throttleCpu(page, test.info());
+    // Each long task keeps its start time: the observer delivers entries later, in a task of its own, so the
+    // navigation commit's entry can arrive after the shop content has already taken the wipe (KI-230). Which side
+    // of that moment a task belongs to is decided by when it started, not by when it was reported.
     await page.evaluate(() => {
-      const w = window as unknown as { __long: number[] };
+      const w = window as unknown as {
+        __long: { start: number; ms: number }[];
+        __longObs: PerformanceObserver;
+      };
       w.__long = [];
-      new PerformanceObserver((list) => {
-        for (const e of list.getEntries()) w.__long.push(e.duration);
-      }).observe({ type: "longtask", buffered: false });
+      w.__longObs = new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) w.__long.push({ start: e.startTime, ms: e.duration });
+      });
+      w.__longObs.observe({ type: "longtask", buffered: false });
     });
     await card(page).click({ position: { x: 60, y: 24 } });
     // The navigation's own commit (React rendering the shop page: 178 ms at 4× without any wipe, 22 Nov
     // baseline; FOLLOWUPS) is one long task the wipe can't avoid; it is recorded, and the trace judges the wipe
     // from the moment the shop content took it until the way back has landed.
+    // The moment the shop content took the wipe: everything that started before it is the navigation's commit.
     await expect
       .poll(() =>
-        page.evaluate(
-          () =>
+        page.evaluate(() => {
+          const w = window as unknown as { __took?: number };
+          const wiping =
             [...document.querySelectorAll<HTMLElement>("[data-route-content]")]
               .pop()
               ?.getAnimations()
               .some((a) => (a.effect as KeyframeEffect | null)?.getKeyframes()[0]?.clipPath) ??
-            false,
-        ),
+            false;
+          if (wiping) w.__took ??= performance.now();
+          return wiping;
+        }),
       )
       .toBe(true);
-    const commit = await page.evaluate(() => {
-      const w = window as unknown as { __long: number[] };
-      const before = [...w.__long];
-      w.__long = [];
-      return before;
-    });
+    const took = await page.evaluate(() => (window as unknown as { __took: number }).__took);
     await expect(page.getByTestId("member-shop-name")).toHaveText("Brew & Bloom Café", {
       timeout: 15_000,
     });
@@ -710,8 +716,19 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     await page.getByTestId("shop-back").click();
     await expect(card(page)).toBeVisible({ timeout: 15_000 });
     await settled(page);
-    const long = await page.evaluate(() => (window as unknown as { __long: number[] }).__long);
-    const trace = `navigation commit ${JSON.stringify(commit.map(Math.round))} ms; during the wipe: long tasks ${String(long.length)} (max ${String(Math.round(Math.max(0, ...long)))} ms)`;
+    const all = await page.evaluate(() => {
+      const w = window as unknown as {
+        __long: { start: number; ms: number }[];
+        __longObs: PerformanceObserver;
+      };
+      for (const e of w.__longObs.takeRecords())
+        w.__long.push({ start: e.startTime, ms: e.duration });
+      w.__longObs.disconnect();
+      return w.__long;
+    });
+    const commit = all.filter((t) => t.start < took).map((t) => t.ms);
+    const long = all.filter((t) => t.start >= took).map((t) => t.ms);
+    const trace = `navigation commit ${JSON.stringify(commit.map(Math.round))} ms; during the wipe: long tasks ${String(long.length)} (max ${String(Math.round(Math.max(0, ...long)))} ms; started ${JSON.stringify(all.filter((t) => t.start >= took).map((t) => Math.round(t.start - took)))} ms after the content took the wipe)`;
     test.info().annotations.push({ type: "wipe trace", description: trace });
     // In the run log too, so CI's perf job shows the commit's size on every push (FOLLOWUPS: Wallet → shop commit).
     console.warn(`[wipe-trace] ${test.info().project.name} ${trace}`);

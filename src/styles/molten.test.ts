@@ -32,3 +32,22 @@ describe("[PD-02] Molten card lift (DESIGN §6.1; reference `.pcard:hover`, `.sp
     expect(plain).not.toContain("translate");
   });
 });
+
+/** The declarations of a top-level rule (its selector on its own line). */
+function rule(selector: string): string {
+  const lines = css.split("\n");
+  const start = lines.findIndex((line) => line === `${selector} {`);
+  if (start < 0) return "";
+  const rest = lines.slice(start + 1);
+  return rest.slice(0, rest.indexOf("}")).join("\n");
+}
+
+describe("[P3-14] tab panels keep their cards' shadows (FOLLOWUPS P3-B close: `.m-panels` clipped them)", () => {
+  it("[P3-14] the panel clip runs across only, so the slide stays in its column and shadows fall below", () => {
+    const panels = rule(".m-panels");
+    expect(panels).toContain("overflow-x: clip;");
+    expect(panels).toContain("overflow-y: visible;");
+    // `hidden` on either axis turns the other into a scroll box and cuts the lift shadow under the last card.
+    expect(panels).not.toMatch(/overflow(-[xy])?: hidden/);
+  });
+});

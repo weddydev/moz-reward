@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { diffRatio } from "./support/diff";
-import { fireTimed, freezeTimed, openForMotion, referenceUrl } from "./support/motion";
+import { fireTimed, freezeTimed, holdNew, openForMotion, referenceUrl } from "./support/motion";
 import { attachPair, capture, keepForSet } from "./support/reference";
 import { PARITY_PARTS, parityLimit } from "../../src/features/dev/molten/parity-parts";
 
@@ -55,6 +55,7 @@ async function run(pages: readonly Page[], ms: number): Promise<void> {
  * so its own list is read too.
  */
 async function release(page: Page): Promise<void> {
+  await holdNew(page, false);
   await page.evaluate(() => {
     const frozen: unknown = Reflect.get(window, "__frozen");
     const kept = Array.isArray(frozen) ? (frozen as Animation[]) : [];
@@ -122,6 +123,9 @@ test.describe("[PD-10] Gold Vault parity", () => {
       await openForMotion(ref, referenceUrl, vp.width, vp.height);
       await openForMotion(page, "/dev/molten", vp.width, vp.height);
       const both = [ref, page] as const;
+      // Each timed moment holds new animations from its trigger to its freeze (`holdNew`, KI-225): on CI the first
+      // view's real time outran the reference's 220 ms stream fade and both stamps (3.6% against 2.2%).
+      for (const p of both) await holdNew(p, true);
 
       // Rest: scrolled into view, the first-view pour (200 ms + 900 ms) and its glint run out.
       for (const p of both) await capture(p, "vault");
@@ -155,6 +159,7 @@ test.describe("[PD-10] Gold Vault parity", () => {
       // Mid-pour: 500 ms into "Add a visit" (720 → 800 in 1 s: the stream, the "+80" stamp, 760 on the count).
       for (const p of both) await release(p);
       await until(page, "the app's first pour lands", appLanded);
+      for (const p of both) await holdNew(p, true);
       for (const p of both) await fireTimed(p, "vault", ADD);
       await run(both, 500);
       for (const p of both) await freezeTimed(p);
@@ -164,6 +169,7 @@ test.describe("[PD-10] Gold Vault parity", () => {
       for (const p of both) await release(p);
       await run(both, 1_500);
       await until(page, "the app's add lands", appLanded);
+      for (const p of both) await holdNew(p, true);
       for (const p of both) await fireTimed(p, "vault", FILL);
       await run(both, 1_600);
       for (const p of both) await freezeTimed(p);

@@ -30,7 +30,12 @@ describe("[P3-12] weekly email one-click unsubscribe token (plan weekly-unsubscr
     expect(token).toMatch(UNSUBSCRIBE_TOKEN_SHAPE);
     expect(token.startsWith(`v1.${SHOP}.${USER}.`)).toBe(true);
     const verified = verifyUnsubscribeToken(token, NOW, key);
-    expect(verified).toEqual({ shopId: SHOP, userId: USER });
+    // P3-14: the mint time comes back too, so a token older than the email's last re-enable can be refused.
+    expect(verified).toEqual({
+      shopId: SHOP,
+      userId: USER,
+      issuedAtSec: Math.floor(NOW.getTime() / 1000),
+    });
   });
 
   it("[P3-12] the mac is a full HMAC-SHA256 over a purpose-labelled string", () => {
@@ -107,6 +112,10 @@ describe("[P3-12] weekly email one-click unsubscribe token (plan weekly-unsubscr
       NOW,
       key,
     );
-    expect(verifyUnsubscribeToken(token, NOW, key)).toEqual({ shopId: SHOP, userId: USER });
+    expect(verifyUnsubscribeToken(token, NOW, key)).toEqual({
+      shopId: SHOP,
+      userId: USER,
+      issuedAtSec: Math.floor(NOW.getTime() / 1000),
+    });
   });
 });

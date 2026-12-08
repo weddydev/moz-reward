@@ -116,6 +116,11 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   "Monthly recaps": { by: "retention", rules: ["monthlyRecaps"] },
   // P3-12: ids and times only; a removed shop or account takes its rows with it (foreign keys).
   "Weekly owner email records": { by: "retention", rules: ["weeklyOwnerSends"] },
+  // P3-14 (security design check LOW, DECISIONS 8 Dec): no pruning job; the author link follows the account.
+  "Announcements and notice slots": {
+    by: "kept",
+    note: "with the shop's records, removed with the shop; an erased author stays a scrubbed name, a deleted account clears the link (foreign key)",
+  },
   "Notification preferences": {
     by: "kept",
     note: "the customer's own settings while the account exists; deleted on erasure (0099 trigger); category changes are consent records, kept pseudonymous like marketing consents",

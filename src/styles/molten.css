@@ -375,6 +375,10 @@ html:root.rm *::after {
   padding: 0 20px;
   font-size: 15px;
 }
+/* A header's small button beside the wordmark: 14 px sides, so the row keeps its 16 px margin at 320 (P3-14). */
+.m-btn.m-sm.m-btn-tight {
+  padding: 0 14px;
+}
 .m-btn:disabled,
 .m-btn[aria-disabled="true"] {
   cursor: not-allowed;
@@ -1242,11 +1246,14 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
 .m-seg button[aria-selected="true"] .m-seg-count {
   background: rgba(26, 20, 10, 0.12);
 }
-/* The panel slides inside a clip; the 6 px padding (given back) keeps its content's focus rings visible. */
+/* The panel slides inside a clip; the 6 px padding (given back) keeps its content's focus rings visible. The clip
+   runs across only (`clip`, unlike `hidden`, leaves the other axis visible), so the sideways slide stays in its
+   column while a card's lift shadow still falls below it (P3-14; the page itself doesn't clip sideways). */
 .m-panels {
   position: relative;
   width: calc(100% + 12px);
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
   padding: 6px;
   margin: -6px;
 }
@@ -1507,7 +1514,7 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
 }
 .m-rate-actions button {
   /* COMPLIANCE §1's "Send to the shop privately" is longer than the reference's "Send privately": at narrow
-     widths both choices wrap to two balanced lines inside the same 44 px pill (the grid keeps them equal). */
+     widths it wraps to two balanced lines inside the same 44 px pill; the grid keeps both pills equal. */
   min-height: 44px;
   padding: 4px 6px;
   line-height: 1.15;

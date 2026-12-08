@@ -94,6 +94,31 @@ export async function shopNoticeTimes(
   return rows.map((r) => r.countsAt);
 }
 
+/** The slots counting toward the cap around `at` (P3-14: who used them; the same rows as `shopNoticeTimes`). */
+export async function shopNoticeSlots(
+  scope: ShopReadScope,
+  shopId: string,
+  at: Date,
+): Promise<{ countsAt: Date; kind: ShopNoticeKind; usedBy: string | null }[]> {
+  return withScope(scope, (q) =>
+    q
+      .select({
+        countsAt: shopNotices.countsAt,
+        kind: shopNotices.kind,
+        usedBy: shopNotices.usedBy,
+      })
+      .from(shopNotices)
+      .where(
+        and(
+          eq(shopNotices.shopId, shopId),
+          gt(shopNotices.countsAt, new Date(at.getTime() - SHOP_NOTICE_WINDOW_MS)),
+          lt(shopNotices.countsAt, new Date(at.getTime() + SHOP_NOTICE_WINDOW_MS)),
+        ),
+      )
+      .orderBy(asc(shopNotices.countsAt)),
+  );
+}
+
 export async function insertShopNotice(
   scope: ShopScope | SystemScope,
   tx: Transaction,

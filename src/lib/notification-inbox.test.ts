@@ -3,6 +3,7 @@ import {
   bellLabel,
   inboxDayGroup,
   inboxHref,
+  inboxShopLine,
   inboxTime,
   parseInboxFilter,
   plainReplyText,
@@ -98,5 +99,26 @@ describe("[P3-07] P3-C close D1: which rows open in the inbox on phones", () => 
       opensInInbox(item("request_approved", "/shops/0193d1c4-0000-7000-8000-000000000000")),
     ).toBe(false);
     expect(opensInInbox(item("private_offer", "/wallet/offers"))).toBe(false);
+  });
+});
+
+describe("[P3-14] inbox rows name the shop once (FOLLOWUPS P3-C close D6)", () => {
+  it("[P3-14] shows the shop line only when neither the title nor the body already names the shop", () => {
+    expect(
+      inboxShopLine({ title: "Reward ready", body: "Free coffee", shopName: "Brew & Bloom" }),
+    ).toBe("Brew & Bloom");
+    expect(
+      inboxShopLine({
+        title: "New offer at Brew & Bloom",
+        body: "20% off",
+        shopName: "Brew & Bloom",
+      }),
+    ).toBeNull();
+    // Case and spacing don't hide a repeat.
+    expect(
+      inboxShopLine({ title: "Offer", body: "From  brew & BLOOM today", shopName: "Brew & Bloom" }),
+    ).toBeNull();
+    expect(inboxShopLine({ title: "Welcome", body: "Hello", shopName: null })).toBeNull();
+    expect(inboxShopLine({ title: "Welcome", body: "Hello", shopName: "   " })).toBeNull();
   });
 });

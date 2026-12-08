@@ -19,7 +19,7 @@ export function SignInAgain({
   testId,
 }: {
   base: "/sign-in" | "/staff/sign-in";
-  testId?: string;
+  testId?: string | undefined;
 }): React.JSX.Element {
   const path = usePathname();
   return (

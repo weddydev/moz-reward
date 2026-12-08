@@ -96,11 +96,18 @@ export const shopNotices = pgTable(
     refId: uuid().notNull(),
     /** The moment it counts at: when it goes out (a scheduled announcement's send time). */
     countsAt: tz().notNull(),
+    /**
+     * P3-14 (0118): the team member whose request took the slot, set by the database from the session's own user
+     * (`shop_notices_used_by`), never by the app; NULL for the worker (a happy-hour notice), rows before 0118 and a
+     * deleted user. The owner's quota line names it.
+     */
+    usedBy: uuid().references(() => users.id, { onDelete: "set null" }),
     ...timestamps(),
   },
   (t) => [
     uniqueIndex("shop_notices_ref_uq").on(t.kind, t.refId),
     index("shop_notices_shop_idx").on(t.shopId, t.countsAt),
+    index("shop_notices_used_by_idx").on(t.usedBy),
     check("shop_notices_kind", sql`${t.kind} IN ('announcement', 'offer', 'happy_hour')`),
   ],
 );

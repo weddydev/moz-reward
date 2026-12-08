@@ -38,7 +38,7 @@ export function HoursCard({
   initial: HoursInput[];
 }): React.JSX.Element {
   const [week, setWeek] = useState<DayHours[]>(() => toWeek(initial));
-  const { busy, errors, attempt, clearError, save } = useSettingsSave();
+  const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
 
   const setDay = (weekday: number, f: (d: DayHours) => DayHours): void => {
     setWeek((w) => w.map((d) => (d.weekday === weekday ? f(d) : d)));
@@ -53,6 +53,7 @@ export function HoursCard({
 
   return (
     <SettingsCard
+      signedOut={signedOut}
       title="Opening hours"
       description="A day with no opening times shows as closed. A closing time earlier than the opening time runs past midnight."
       testId="settings-hours"

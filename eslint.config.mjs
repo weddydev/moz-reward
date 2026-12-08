@@ -161,6 +161,12 @@ const ownerScopeForJobRule = {
   message:
     "ownerScopeForJob is only for src/server/services/weekly-owner-email-job.ts (the weekly owner email's KPI read).",
 };
+const demoSeedScopeRule = {
+  name: "@/server/authz/scope",
+  importNames: ["ownerScopeForDemoSeed"],
+  message:
+    "ownerScopeForDemoSeed is only for src/server/db/demo-engagement.ts (the demo seed's Brew & Bloom offers, P3-14 B2).",
+};
 /** Restricted in every block below; each is lifted only for the files named in its own block. */
 const OPT_IN_RULES = [
   pdfkitRule,
@@ -169,6 +175,7 @@ const OPT_IN_RULES = [
   emailProviderRule,
   unsubscribeScopeRule,
   ownerScopeForJobRule,
+  demoSeedScopeRule,
 ];
 /**
  * P3-D close (security review LOW 4): every rule above names `@/server/authz/scope`; a relative path to the same
@@ -327,6 +334,17 @@ const eslintConfig = defineConfig([
   {
     files: ["src/server/repos/**/*.ts", "src/server/db/**/*.ts"],
     rules: restrictImports(testOwnerRule, mintRule, systemScopeRule, authScopeRule),
+  },
+  // The demo seed publishes Brew & Bloom's offers as its demo owner here only (P3-14 B2, security design check item 3).
+  {
+    files: ["src/server/db/demo-engagement.ts"],
+    rules: restrictImportsExcept(
+      demoSeedScopeRule,
+      testOwnerRule,
+      mintRule,
+      systemScopeRule,
+      authScopeRule,
+    ),
   },
   // Better Auth's adapter and audit writes use the moz_auth pool directly.
   {

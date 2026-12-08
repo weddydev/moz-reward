@@ -9,6 +9,7 @@ import type { ShopScope, ShopReadScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { shopClosures, shopGallery, shopHours, shops, uploads } from "@/server/db/schema";
 import { type Executor, inShop } from "./_base";
+import { ownerShopNameSql } from "./weekly-owner-emails";
 
 /**
  * Shop settings reads and writes (P2-05, PRODUCT §14). Every function runs inside the caller's scoped transaction
@@ -146,11 +147,17 @@ export async function lockSettingsShop(
 export async function lockWeeklyEmailShop(
   scope: ShopScope,
   tx: Transaction,
-): Promise<{ shopCode: string; weeklyEmail: boolean; liveRole: string | null } | null> {
+): Promise<{
+  shopCode: string;
+  weeklyEmail: boolean;
+  weeklyEmailEnabledAt: Date | null;
+  liveRole: string | null;
+} | null> {
   const [row] = await tx
     .select({
       shopCode: shops.shopCode,
       weeklyEmail: shops.weeklyEmail,
+      weeklyEmailEnabledAt: shops.weeklyEmailEnabledAt,
       liveRole: sql<string | null>`public.app_shop_role()`,
     })
     .from(shops)
@@ -159,17 +166,31 @@ export async function lockWeeklyEmailShop(
   return row ?? null;
 }
 
-/** The shop's display name for the unsubscribe confirm page, only while the caller is its owner now; else null. */
+/**
+ * The unsubscribe confirm page's shop name (as the weekly email names it: trading name, else the legal name) and when
+ * the email was last turned back on, only while the caller is its owner now; else null.
+ */
 export async function readWeeklyEmailShopName(
   scope: ShopScope,
   q: Executor,
-): Promise<string | null> {
+): Promise<{ name: string; weeklyEmail: boolean; weeklyEmailEnabledAt: Date | null } | null> {
   const [row] = await q
-    .select({ name: shops.name, liveRole: sql<string | null>`public.app_shop_role()` })
+    .select({
+      name: ownerShopNameSql(shops.tradingName, shops.name),
+      weeklyEmail: shops.weeklyEmail,
+      weeklyEmailEnabledAt: shops.weeklyEmailEnabledAt,
+      liveRole: sql<string | null>`public.app_shop_role()`,
+    })
     .from(shops)
     .where(eq(shops.id, shopId(scope)))
     .limit(1);
-  return row?.liveRole === "owner" ? row.name : null;
+  return row?.liveRole === "owner"
+    ? {
+        name: row.name,
+        weeklyEmail: row.weeklyEmail,
+        weeklyEmailEnabledAt: row.weeklyEmailEnabledAt,
+      }
+    : null;
 }
 
 export type ShopSettingsPatch = Partial<{

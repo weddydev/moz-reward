@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { TOTP } from "otpauth";
 import { apply } from "./support/applications";
+import { trackRsc } from "./support/rsc";
 import {
   expect,
   newClientContext,
@@ -9,7 +10,7 @@ import {
   testApiHeaders,
   uniqueEmail,
 } from "./support/test";
-import type { APIRequestContext, Page, Request } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
 /**
  * P2-09 on the production build, journey 10 (TESTING §3): a shop applies on /join; the admin owner sets the invoice
@@ -67,31 +68,6 @@ async function shootWidths(
     await shoot(`${name}-${String(width)}`);
   }
   if (before) await page.setViewportSize(before);
-}
-
-/**
- * KI-52: a `goto` while the router's refresh after a server action is still streaming cancels it, and WebKit logs
- * "Failed to fetch RSC payload". `refreshed()` waits for a new refresh (an `_rsc=` request that isn't a prefetch)
- * to start (the router queues it behind the action) and for no `_rsc=` request to be left open.
- */
-function trackRsc(page: Page): { mark: () => number; refreshed: (mark: number) => Promise<void> } {
-  const open = new Set<Request>();
-  let started = 0;
-  page.on("request", (r) => {
-    if (!r.url().includes("_rsc=")) return;
-    open.add(r);
-    // Only the refresh counts: the nav links' prefetches (`next-router-prefetch`) restart around it too, and
-    // under load they can start and finish before the refresh is sent.
-    if (!r.headers()["next-router-prefetch"]) started += 1;
-  });
-  page.on("requestfinished", (r) => open.delete(r));
-  page.on("requestfailed", (r) => open.delete(r));
-  return {
-    mark: () => started,
-    refreshed: async (mark) => {
-      await expect.poll(() => started > mark && open.size === 0, { timeout: 15_000 }).toBe(true);
-    },
-  };
 }
 
 const toasts = (page: Page) => page.getByRole("region", { name: "Notifications" });

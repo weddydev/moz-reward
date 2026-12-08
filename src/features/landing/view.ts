@@ -1,5 +1,6 @@
-import type { HoursRow, OpenStatus } from "@/lib/open-status";
+import { type HoursRow, openStatus, type OpenStatus } from "@/lib/open-status";
 import { isShopCategory, SHOP_CATEGORIES } from "@/lib/shop-categories";
+import { londonDate } from "@/lib/time";
 
 /**
  * Pure view helpers for the shop landing page (P1-02, DESIGN §14 copy: UK English, 24h times, `7 Nov 2026`).
@@ -38,6 +39,17 @@ export function statusLabel(
     case "closed":
       return { tone: "closed", text: "Closed" };
   }
+}
+
+/**
+ * The status line for a shop's page, or null when it has set no opening hours at all: unknown hours aren't "Closed"
+ * (P3-D close QA Q8: "Closed" beside "Happy hour now"). `now` gives the London date for "opens today".
+ */
+export function knownStatusLabel(
+  shop: Parameters<typeof openStatus>[0],
+  now: Date,
+): ReturnType<typeof statusLabel> | null {
+  return shop.hours.length === 0 ? null : statusLabel(openStatus(shop, now), londonDate(now));
 }
 
 /** Monday-first opening times for the details card; days without hours read "Closed". */

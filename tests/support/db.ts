@@ -21,7 +21,16 @@ export function baseTestUrl(): string {
   return url;
 }
 
-const baseName = (): string => new URL(baseTestUrl()).pathname.slice(1);
+/**
+ * Each Stryker test-runner process (`STRYKER_MUTATOR_WORKER`, set by Stryker per child) runs its own global setup, so
+ * it gets its own template and worker databases: with shared names one process's `DROP DATABASE … WITH (FORCE)`
+ * ended another's connections (57P01) and the mutants it was testing read "RuntimeError" (KI-228).
+ */
+const strykerSuffix = (): string => {
+  const w = process.env.STRYKER_MUTATOR_WORKER;
+  return w && /^\d+$/.test(w) ? `_s${w}` : "";
+};
+const baseName = (): string => `${new URL(baseTestUrl()).pathname.slice(1)}${strykerSuffix()}`;
 export const templateName = (): string => `${baseName()}_template`;
 export const workerDbName = (poolId: string | number): string => `${baseName()}_w${poolId}`;
 export const workerDbUrl = (poolId: string | number): string =>
@@ -84,8 +93,29 @@ export async function assertDatabaseReachable(): Promise<void> {
   }
 }
 
+/** Any number on the test cluster that no other advisory lock uses: serialises the global setups below. */
+const SETUP_LOCK = 7_310_228;
+
+/**
+ * Runs `fn` while holding a cluster-wide advisory lock on its own connection: migrations and the login roles are
+ * cluster-wide (`CREATE ROLE`), so two setups at once (Stryker's runner processes) raced to 23505 (KI-228).
+ */
+async function withSetupLock<T>(fn: () => Promise<T>): Promise<T> {
+  const sql = postgres(withDatabase(baseTestUrl(), "postgres"), { max: 1, onnotice: () => {} });
+  try {
+    await sql`select pg_advisory_lock(${SETUP_LOCK})`;
+    return await fn();
+  } finally {
+    await sql.end();
+  }
+}
+
 /** (Re)builds the template DB with all migrations, then (re)creates one DB per worker from it. */
 export async function prepareWorkerDatabases(workers = INTEGRATION_WORKERS): Promise<void> {
+  await withSetupLock(() => buildWorkerDatabases(workers));
+}
+
+async function buildWorkerDatabases(workers: number): Promise<void> {
   const template = templateName();
   await admin(async (sql) => {
     for (let i = 1; i <= workers; i++)

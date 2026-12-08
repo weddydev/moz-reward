@@ -1,5 +1,5 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { WEEKLY_EMAIL_STATES, type WeeklyEmailWeek } from "@/lib/weekly-owner-email";
 import type { SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -16,8 +16,14 @@ const STATES = sql.join(
   sql`, `,
 );
 
-/** The name owners see for their shop (trading name, else the legal name), ≤ 120 characters. */
-const SHOP_NAME = sql`left(coalesce(nullif(btrim(s.trading_name), ''), nullif(btrim(s.name), ''), 'Your shop'), 120)`;
+/**
+ * The name owners see for their shop (trading name, else the legal name), ≤ 120 characters. Shared with the
+ * unsubscribe confirm page (`readWeeklyEmailShopName`), so the page names the shop as the mail did (P3-D close L1).
+ */
+export const ownerShopNameSql = (tradingName: SQLWrapper, name: SQLWrapper): SQL<string> =>
+  sql<string>`left(coalesce(nullif(btrim(${tradingName}), ''), nullif(btrim(${name}), ''), 'Your shop'), 120)`;
+
+const SHOP_NAME = ownerShopNameSql(sql`s.trading_name`, sql`s.name`);
 
 /** An owner who can receive the mail: an active owner row on an account that isn't blocked or erased. */
 const LIVE_OWNER = sql`ss.role = 'owner' AND ss.active AND u.blocked_at IS NULL AND u.erased_at IS NULL`;
@@ -114,6 +120,22 @@ export async function readWeeklyEmailSend(
     shopEligible: r.shop_eligible,
     ownerEmail: r.owner_email,
   };
+}
+
+/**
+ * Whether the mail's addressee is still a live owner of its shop (P3-D close security L1): checked again after the
+ * KPIs are read, so an owner demoted to staff while the send runs never gets owner figures.
+ */
+export async function isWeeklyEmailOwnerLive(
+  scope: SystemScope,
+  key: Pick<WeeklyEmailKey, "shopId" | "userId">,
+): Promise<boolean> {
+  const rows = await withScope(scope, (q) =>
+    q.execute(sql`
+      SELECT 1 FROM shop_staff ss JOIN users u ON u.id = ss.user_id
+       WHERE ss.shop_id = ${key.shopId}::uuid AND ss.user_id = ${key.userId}::uuid AND ${LIVE_OWNER}`),
+  );
+  return [...rows].length === 1;
 }
 
 /** How long a send's claim holds before another run may take the mail (P3-D close M1). */

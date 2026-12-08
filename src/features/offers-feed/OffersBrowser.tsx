@@ -8,7 +8,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TextField } from "@/components/ui/TextField";
 import { callAction } from "@/features/offers/call-action";
-import type { LngLat } from "@/lib/geo";
+import { coarsePosition, type LngLat } from "@/lib/geo";
 import type { FeedCategory, FeedPage } from "@/lib/offers/feed";
 import { formValue } from "@/lib/use-hydrated";
 import { type FeedAnswer, moreOffersAction, nearMeAction, type NearMeAnswer } from "./actions";
@@ -114,7 +114,7 @@ export function OffersBrowser({
       ({ coords }) => {
         setLocating(false);
         setAskPostcode(null);
-        setPosition({ lat: coords.latitude, lng: coords.longitude });
+        setPosition(coarsePosition({ lat: coords.latitude, lng: coords.longitude }));
       },
       noPosition,
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 },

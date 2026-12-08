@@ -56,6 +56,9 @@ export function assertSeedAllowed(appEnv: string | undefined): void {
     throw new Error(
       "db:seed never runs in production (demo/baseline data is for local, test and staging).",
     );
+  // P3-14 security review LOW 4: an allowlist, so an unexpected or missing APP_ENV is refused too.
+  if (appEnv !== "local" && appEnv !== "test" && appEnv !== "staging")
+    throw new Error(`db:seed runs in local, test and staging only (APP_ENV=${String(appEnv)})`);
 }
 
 export async function runSeed(database: Database): Promise<{ flags: number; content: number }> {
@@ -128,7 +131,7 @@ async function main(): Promise<void> {
     authSecret: env().AUTH_SECRET,
   });
   console.warn(
-    `[db] demo seed done: ${String(demo.shops)} shops, ${String(demo.users)} accounts, ${String(demo.staff)} staff, ${String(demo.admins)} admin, ${String(demo.memberships)} membership, ${String(demo.programmes)} loyalty programme, ${String(demo.referrals)} referral and ${String(demo.recaps)} monthly recap rows inserted (existing rows kept). Sign-in details: pnpm demo:credentials`,
+    `[db] demo seed done: ${String(demo.shops)} shops, ${String(demo.users)} accounts, ${String(demo.staff)} staff, ${String(demo.admins)} admin, ${String(demo.memberships)} membership, ${String(demo.programmes)} loyalty programme, ${String(demo.referrals)} referral and ${String(demo.recaps)} monthly recap rows; P3 engagement: ${String(demo.members)} regulars, ${String(demo.feedback)} feedback, ${String(demo.suggestions)} suggestions, ${String(demo.announcements)} announcement rows, ${String(demo.offers)} Brew & Bloom offers published as its owner inserted (existing rows kept). Sign-in details: pnpm demo:credentials`,
   );
   const totp = await privilegedTotpCheck(database, {
     excludeLoadSeed: excludeLoadSeedStaff(appEnv, env().LOAD_SEED_ALLOWED),

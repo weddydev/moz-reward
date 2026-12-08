@@ -10,17 +10,25 @@ import { purposeKey } from "./keys";
  * (DECISIONS 7 Dec "weekly email one-click unsubscribe"). The ids in clear are server-generated UUIDs, never user
  * input (SECURITY §4). Never log a token or the user id (shop id only).
  *
+ * `issuedAtSec` (the mint time) lets the unsubscribe refuse a token minted before the owner last turned the email back
+ * on (`shops.weekly_email_enabled_at`, P3-14).
+ *
  * `VerifiedUnsubscribe` is obtainable only from `verifyUnsubscribeToken` (ESLint bans casting to it), and only
  * `ownerScopeForUnsubscribe` turns it into a scope.
  */
 declare const verifiedBrand: unique symbol;
-export type VerifiedUnsubscribe = Readonly<{ shopId: string; userId: string }> & {
+export type VerifiedUnsubscribe = Readonly<{
+  shopId: string;
+  userId: string;
+  issuedAtSec: number;
+}> & {
   readonly [verifiedBrand]: "weekly-unsubscribe";
 };
 
 export const UNSUBSCRIBE_TOKEN_TTL_SEC = 60 * 24 * 3600;
-/** Clock skew allowed between the minting worker and the verifying web process. */
-const FUTURE_SKEW_SEC = 5 * 60;
+/** Clock skew allowed between the minting worker and the verifying web process (or the database clock). */
+export const UNSUBSCRIBE_CLOCK_SKEW_SEC = 5 * 60;
+const FUTURE_SKEW_SEC = UNSUBSCRIBE_CLOCK_SKEW_SEC;
 
 const UUID_SRC = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const UUID = new RegExp(`^${UUID_SRC}$`, "i");
@@ -69,5 +77,5 @@ export function verifyUnsubscribeToken(
   const nowSec = Math.floor(now.getTime() / 1000);
   const issued = Number(iat);
   if (issued > nowSec + FUTURE_SKEW_SEC || nowSec - issued > UNSUBSCRIBE_TOKEN_TTL_SEC) return null;
-  return Object.freeze({ shopId, userId }) as VerifiedUnsubscribe;
+  return Object.freeze({ shopId, userId, issuedAtSec: issued }) as VerifiedUnsubscribe;
 }
