@@ -307,8 +307,8 @@ function commitToMain(edit: Edit): void {
 
 /**
  * Keep the local main in step with origin/main when that's a fast-forward (never touches other branches). A
- * worktree that has main checked out is fast-forwarded in place, or left alone (and main with it) when dirty:
- * moving the ref under it would leave its index behind (KI-304).
+ * worktree that has main checked out is never moved, clean or not (KI-304; code review 8 Dec: a job may be
+ * running from it): main stays where it is and one stderr line names the command to run there.
  */
 function syncLocalMain(): void {
   const onMain = git(["branch", "--show-current"]).out === "main";
@@ -318,8 +318,9 @@ function syncLocalMain(): void {
     worktree === null
       ? null
       : git(["-C", worktree, "status", "--porcelain", "--untracked-files=no"]);
-  const worktreeClean = status !== null && status.code === 0 && status.out === "";
-  const plan = planMainSync({ onMain, ff, worktree, worktreeClean });
+  const worktreeState =
+    status === null || status.code !== 0 ? "unreadable" : status.out === "" ? "clean" : "dirty";
+  const plan = planMainSync({ onMain, ff, worktree, worktreeState });
   switch (plan.kind) {
     case "none":
       return;
@@ -329,20 +330,17 @@ function syncLocalMain(): void {
     case "update-ref":
       git(["update-ref", "refs/heads/main", "origin/main"]);
       return;
-    case "merge-in": {
-      const r = git(["-C", plan.path, "merge", "--ff-only", "--quiet", "origin/main"]);
-      if (r.code !== 0) {
-        process.stderr.write(
-          `[parallel] local main not moved: fast-forward in ${plan.path} failed (${r.err.split("\n")[0] ?? ""}); run \`git -C ${plan.path} merge --ff-only origin/main\` there (KI-304)\n`,
-        );
-      }
+    case "skip-worktree": {
+      const hint = `\`git -C ${plan.path} merge --ff-only origin/main\` when nothing runs there (KI-304)`;
+      const why =
+        plan.why === "behind"
+          ? `${plan.path} has main checked out and is behind origin/main; run ${hint}`
+          : plan.why === "dirty"
+            ? `${plan.path} has main checked out with uncommitted changes; check \`git -C ${plan.path} status\`, then ${hint}`
+            : `\`git -C ${plan.path} status\` failed (${status?.err.split("\n")[0] ?? "no output"}); check that worktree, then ${hint}`;
+      process.stderr.write(`[parallel] local main not moved: ${why}\n`);
       return;
     }
-    case "skip-dirty":
-      process.stderr.write(
-        `[parallel] local main not moved: ${plan.path} has main checked out with uncommitted changes; check \`git -C ${plan.path} status\`, then \`git -C ${plan.path} merge --ff-only origin/main\` (KI-304)\n`,
-      );
-      return;
   }
 }
 

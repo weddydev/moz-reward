@@ -668,33 +668,43 @@ describe("[PX-01] keeping the local main in step without breaking a worktree tha
   });
 
   it("does nothing when origin/main isn't a fast-forward of main", () => {
-    expect(planMainSync({ onMain: true, ff: false, worktree: null, worktreeClean: false })).toEqual(
-      { kind: "none" },
-    );
-    expect(planMainSync({ onMain: false, ff: false, worktree: "/w", worktreeClean: true })).toEqual(
-      { kind: "none" },
-    );
+    expect(
+      planMainSync({ onMain: true, ff: false, worktree: null, worktreeState: "dirty" }),
+    ).toEqual({ kind: "none" });
+    expect(
+      planMainSync({ onMain: false, ff: false, worktree: "/w", worktreeState: "clean" }),
+    ).toEqual({ kind: "none" });
   });
 
   it("merges in the current checkout when it is on main", () => {
-    expect(planMainSync({ onMain: true, ff: true, worktree: null, worktreeClean: false })).toEqual({
+    expect(
+      planMainSync({ onMain: true, ff: true, worktree: null, worktreeState: "dirty" }),
+    ).toEqual({
       kind: "merge-here",
     });
   });
 
   it("moves the bare ref only when no other worktree has main checked out", () => {
-    expect(planMainSync({ onMain: false, ff: true, worktree: null, worktreeClean: false })).toEqual(
-      { kind: "update-ref" },
-    );
+    expect(
+      planMainSync({ onMain: false, ff: true, worktree: null, worktreeState: "dirty" }),
+    ).toEqual({ kind: "update-ref" });
   });
 
-  it("fast-forwards a clean worktree that has main in place, and leaves a dirty one (and main) alone", () => {
-    expect(planMainSync({ onMain: false, ff: true, worktree: "/w", worktreeClean: true })).toEqual({
-      kind: "merge-in",
+  it("never moves another worktree's files: main is left alone and the worktree named, clean, dirty or unreadable (code review 8 Dec)", () => {
+    // A clean worktree can still have a job running from it (H-88 run 5 ran from ~/moz-main-B): moving its files
+    // mid-run would mix two commits, so the operator fast-forwards it when nothing runs there.
+    expect(
+      planMainSync({ onMain: false, ff: true, worktree: "/w", worktreeState: "clean" }),
+    ).toEqual({
+      kind: "skip-worktree",
       path: "/w",
+      why: "behind",
     });
-    expect(planMainSync({ onMain: false, ff: true, worktree: "/w", worktreeClean: false })).toEqual(
-      { kind: "skip-dirty", path: "/w" },
-    );
+    expect(
+      planMainSync({ onMain: false, ff: true, worktree: "/w", worktreeState: "dirty" }),
+    ).toEqual({ kind: "skip-worktree", path: "/w", why: "dirty" });
+    expect(
+      planMainSync({ onMain: false, ff: true, worktree: "/w", worktreeState: "unreadable" }),
+    ).toEqual({ kind: "skip-worktree", path: "/w", why: "unreadable" });
   });
 });
