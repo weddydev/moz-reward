@@ -145,6 +145,9 @@ test("[P3-09] 'Happy hour now' on the wallet card and at the counter while a win
   await page.goto("/wallet");
   const card = page.getByTestId("wallet-card").first();
   const badge = card.getByTestId("happy-hour-badge");
+  // KI-322: the wallet streams in under a hidden <div> until React reveals it; toHaveText and toHaveClass pass on
+  // that hidden copy but boundingBox() doesn't wait and reads null there (pixel7, scheduled run 48127837885).
+  await expect(badge).toBeVisible({ timeout: 15_000 });
   // P3-14 (P3-D close Q2 follow-up): compact on the card, the bolt and "2×", so the shop's name keeps its room;
   // the words stay for assistive tech (the card link's description below).
   await expect(badge).toHaveText("Happy hour now · 2×");
