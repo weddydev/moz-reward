@@ -22,17 +22,20 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ## Lane A · talha.syed
 Run: 2026-12-08 · started 21:40 · ended — (running)
 ### Summary
-Running. Restart timers set for 01:55 and 06:55 (human's limit resets 01:50, 06:50). Cross-lane signals process added (`progress/SIGNALS.md`, human); ping/ack test passed both ways 22:20–22:23. No P4 tonight (human 8 Dec, 22:25). First: CI on `wip/P3-14` (wipe @perf spec fix KI-230 under proof), then H-87.
+P3-14 code landed on main (`45985a04`), lane B's `wip/P2-16-H87` landed (`f42767d1`), and H-87 ran on it: PASS WITH NOT VERIFIED, plus your Lighthouse decision below. Feedback follow-ups + security fixes on `wip/P3-14b` (green, landing next). Cross-lane SIGNALS process added and tested both ways. No P4 (human, 22:25).
 ### Done
-- none yet
+- P3-14 code (wipe @perf fix KI-230 and earlier steps) — merge `45985a04`, CI 48106444987
+- `wip/P2-16-H87` (H-87 minimal scope) — merge `f42767d1`, CI 48119749415
+- H-87 local fast path — verdict in SIGNALS 01:32 and lane A block
 ### Parked (needs you)
-- none
+- Lighthouse initial JS over your accepted ceilings: offers 207.3/200, wallet-50 203.4/202.5, shop-page 229.3/228.5, dashboard 202.4/202 KB (LCP 1.7–2.3 s, CLS ≤ 0.002, scores 97–99 pass) — raise to measured, or have Claude trim first — suggested: let Claude trim /offers (grew ~7.4 KB), raise the three sub-1 KB ones to measured
 ### Decisions to review
-- none
+- Low-rating alert cap: 30 distinct members a shop a UK day, 3 alerts per member (worst case 90/day) — instead of the reviewer's distinct-members-only — undo: drop the per-member cap (DECISIONS 8 Dec "low-rating alert flood cap")
+- H-87: darwin portal-shell baselines refreshed (only linux were refreshed before), checked by eye against the approved linux set (`wip/H-87-fix`)
 ### Questions
 - none
 ### Awaiting sign-off
-- none
+- none yet (P3 close after P3-14)
 
 ## Lane B · Badshah
 Run: 2026-12-08 · started 22:20 IST (16:50 UTC) · running (soft stop 9 Dec 07:15 IST; restart timer 02:41 IST, reset estimated)

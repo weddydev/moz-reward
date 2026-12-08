@@ -3,6 +3,14 @@
 One entry per session or checkpoint, newest at the bottom. Keep each entry to 5–8 lines.
 
 ```
+
+## 2026-12-09 01:32 IST · talha.syed (lane A, autopilot)
+- P3-14 wipe @perf spec fix KI-230 (`0f38be03`): spec-repeat ×15 pixel7 green (48104207454); CI 48106444987 green (attempt 2: KI-204 install); P3-14 code landed `45985a04`.
+- `wip/P2-16-H87` rebased `5afc3014` (lighthouse.spec both sides), CI 48119749415 green, landed `f42767d1`.
+- `wip/P3-14b` feedback follow-ups + security fixes (review APPROVE WITH FIXES → re-review APPROVE), CI 48125371382 green on `61c01b60`.
+- H-87 on `f42767d1`: int 6017/6017, unit 4297, @fps 48125662882, coverage PASS; @visual/mutation PASS after `wip/H-87-fix`; Lighthouse 4 routes over human ceilings (decision); live email NOT VERIFIED.
+- Cross-lane SIGNALS process added (human) and tested both ways 22:20–22:23.
+
 ## YYYY-MM-DD HH:MM — <phase> — <one-line summary>
 Done: …
 Commits: <short hashes>
