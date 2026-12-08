@@ -31,3 +31,12 @@ export function fromWkbHex(hex: string): LngLat {
   if (view.byteLength < offset + 16) throw new TypeError("WKB point is truncated");
   return { lng: view.getFloat64(offset, little), lat: view.getFloat64(offset + 8, little) };
 }
+
+/**
+ * A device position rounded to 3 decimals (about 110 m) before it leaves the browser: enough for "0.4 mi away" and
+ * the nearest-first feed, without sending a customer's exact spot (P3-B close review; SECURITY data minimisation).
+ */
+export function coarsePosition(p: LngLat): LngLat {
+  const round = (n: number): number => Math.round(n * 1000) / 1000;
+  return { lat: round(p.lat), lng: round(p.lng) };
+}
