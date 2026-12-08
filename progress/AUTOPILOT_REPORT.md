@@ -22,7 +22,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ## Lane A · talha.syed
 Run: 2026-12-08 · started 21:40 · ended — (running)
 ### Summary
-Running. Restart timers set for 01:55 and 06:55 (human's limit resets 01:50, 06:50). Cross-lane signals process added (`progress/SIGNALS.md`, human). First: CI on `wip/P3-14` (wipe @perf spec fix KI-230 under proof), then H-87.
+Running. Restart timers set for 01:55 and 06:55 (human's limit resets 01:50, 06:50). Cross-lane signals process added (`progress/SIGNALS.md`, human); ping/ack test passed both ways 22:20–22:23. No P4 tonight (human 8 Dec, 22:25). First: CI on `wip/P3-14` (wipe @perf spec fix KI-230 under proof), then H-87.
 ### Done
 - none yet
 ### Parked (needs you)
