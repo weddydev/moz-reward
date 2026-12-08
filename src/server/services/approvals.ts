@@ -60,8 +60,11 @@ import { flagReversedReferral, payReferralBonus, planReferralBonus } from "./ref
  *   the request (plain read) → lock the membership → lock the request and re-check it → the caller's staff row
  *   (live: deactivated, limit changed) → the engine → (P3-11) the friend's referral, the setting's shared lock and
  *   the referrer's membership → the request's decision → ledger rows → the referral's close and its bonus rows → the
- *   membership's new state → rewards → the receipt counter → the receipt → notifications and realtime hints
- *   (outbox) → audit.
+ *   membership's new state → rewards → the receipt's shop and staff details, the photo claim, the PDF and
+ *   fraud-check outbox rows and the realtime hints → (C-209: only now) the receipt counter → the receipt → the
+ *   member's notification → audit → COMMIT. The counter is the last row lock taken and every approval in the
+ *   shop queues on it until COMMIT, so nothing that doesn't need the receipt number runs after it; a wait on it
+ *   past 3 s answers busy (`RECEIPT_COUNTER_LOCK_TIMEOUT_MS`).
  * The database's `now()` is read once and is the instant of everything written (approval time, ingot start).
  * Nothing leaves the transaction except through the outbox, so a rolled-back approval sends nothing.
  */
@@ -393,7 +396,9 @@ async function decide(
   ];
   const rewardIds = await insertRewards(scope, unlocked, tx);
 
-  const number = await nextReceiptNumber(scope, tx);
+  // C-209: everything that doesn't need the receipt number runs before the shop's receipt counter is taken, so
+  // the counter's row lock (held to COMMIT, every approval in the shop queues on it) covers only the counter, the
+  // receipt, the member's notification and the audit row.
   const shop = await readReceiptShop(scope, tx);
   const name = await readOwnName(scope, tx);
   const data: ReceiptData = {
@@ -413,35 +418,10 @@ async function decide(
   const photoUploadId = input.receiptPhotoUploadId ?? null;
   if (photoUploadId && !(await attachReceiptPhoto(scope, photoUploadId, tx)))
     throw new AppError("VALIDATION", RECEIPT_PHOTO_UNUSABLE);
-  await insertReceipt(
-    scope,
-    {
-      id: receiptId,
-      membershipId: membership.id,
-      requestId: request.id,
-      number,
-      data,
-      photoUploadId,
-    },
-    tx,
-  );
   // The receipt PDF is rendered by the worker after commit (outbox: a rolled-back approval renders nothing).
   await writeOutbox(scope, tx, "pdf", "receipt", { receiptId });
   // Same-device rule (PRODUCT §5): the award stands; the worker compares sessions after commit and may flag it.
   await writeOutbox(scope, tx, "fraud", "award-check", { receiptId, requestId: request.id });
-
-  await notify(scope, tx, [membership.userId], {
-    type: "request_approved",
-    shopId: scope.shopId,
-    payload: {
-      shopId: scope.shopId,
-      requestId: request.id,
-      receiptId,
-      receiptNumber: number,
-      gold,
-      ...(referralGold > 0 ? { referralGold } : {}),
-    },
-  });
   const member = { kind: "user" as const, id: membership.userId };
   await publishRealtime(scope, tx, [{ kind: "shop", id: scope.shopId }, member], {
     type: "request_decided",
@@ -457,6 +437,33 @@ async function decide(
       data: { shopId: scope.shopId, rewardId },
     });
   }
+
+  // Under the counter's lock from here to COMMIT (C-209: queued past 3 s, the approval answers busy).
+  const number = await nextReceiptNumber(scope, tx);
+  await insertReceipt(
+    scope,
+    {
+      id: receiptId,
+      membershipId: membership.id,
+      requestId: request.id,
+      number,
+      data,
+      photoUploadId,
+    },
+    tx,
+  );
+  await notify(scope, tx, [membership.userId], {
+    type: "request_approved",
+    shopId: scope.shopId,
+    payload: {
+      shopId: scope.shopId,
+      requestId: request.id,
+      receiptId,
+      receiptNumber: number,
+      gold,
+      ...(referralGold > 0 ? { referralGold } : {}),
+    },
+  });
   await audit(tx, {
     actor: scope,
     action: "point_request.approve",

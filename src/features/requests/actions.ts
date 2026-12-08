@@ -4,7 +4,6 @@ import { VERIFY_LIMITS } from "@/features/member-card/limits";
 import { defineAction } from "@/server/actionTemplate";
 import { requireShopRole } from "@/server/authz";
 import type { ShopScope } from "@/server/authz/scope";
-import { AppError } from "@/server/errors";
 import { limitOrThrow } from "@/server/security/rate-limit";
 import {
   type ApproveResult,
@@ -15,6 +14,7 @@ import {
   type ReverseResult,
 } from "@/server/services/approvals";
 import { scanAward, type ScanAwardResult } from "@/server/services/scan-awards";
+import { decisionDbErrors, SHOP_BUSY } from "./db-errors";
 import {
   approveInput,
   ownerApproveInput,
@@ -34,19 +34,18 @@ import {
 const MEMBER_CALLS = { max: 60, windowSec: 60 } as const;
 const SHOP_CALLS = { max: 300, windowSec: 60 } as const;
 
-const PG_CONTENTION = new Set(["40P01", "40001"]);
-
-/** A deadlock or serialisation failure: two decisions on the same rows at once. The caller may retry. */
-async function contentionAsConflict<T>(work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (err) {
-    const e = err as { code?: unknown; cause?: { code?: unknown } };
-    const code = e.cause?.code ?? e.code;
-    if (typeof code === "string" && PG_CONTENTION.has(code)) throw new AppError("CONFLICT");
-    throw err;
-  }
-}
+/**
+ * C-209: contention → CONFLICT; a lock wait or statement timeout → busy (UNAVAILABLE, nothing recorded). Wraps the
+ * service call inside the handler only, so an error at COMMIT stays INTERNAL (outcome unknown; db-errors.ts).
+ */
+const dbErrors = <T>(
+  action: string,
+  shopId: string,
+  requestId: string,
+  work: () => Promise<T>,
+  busyMessage?: string,
+): Promise<T> =>
+  decisionDbErrors(work, { action, shopId, requestId, ...(busyMessage ? { busyMessage } : {}) });
 
 async function teamScope(
   shopId: string,
@@ -67,9 +66,15 @@ export const approveRequestAction = defineAction({
   authorize: ({ shopId }, p) => teamScope(shopId, ["owner", "staff"], p),
   rateLimit: { ...MEMBER_CALLS, failMode: "closed", key: memberKey },
   transaction: true,
-  handler: async (input, scope, { tx }): Promise<ApproveResult> => {
+  handler: async (input, scope, { tx, requestId }): Promise<ApproveResult> => {
     if (!tx) throw new Error("requests.approve runs in a transaction");
-    return contentionAsConflict(() => approveRequest(scope, input, tx));
+    return dbErrors(
+      "requests.approve",
+      input.shopId,
+      requestId,
+      () => approveRequest(scope, input, tx),
+      SHOP_BUSY,
+    );
   },
 });
 
@@ -80,9 +85,15 @@ export const ownerApproveAction = defineAction({
   authorize: ({ shopId }, p) => teamScope(shopId, ["owner"], p),
   rateLimit: { ...MEMBER_CALLS, failMode: "closed", key: memberKey },
   transaction: true,
-  handler: async (input, scope, { tx }): Promise<ApproveResult> => {
+  handler: async (input, scope, { tx, requestId }): Promise<ApproveResult> => {
     if (!tx) throw new Error("requests.owner-approve runs in a transaction");
-    return contentionAsConflict(() => ownerApprove(scope, input, tx));
+    return dbErrors(
+      "requests.owner-approve",
+      input.shopId,
+      requestId,
+      () => ownerApprove(scope, input, tx),
+      SHOP_BUSY,
+    );
   },
 });
 
@@ -92,9 +103,11 @@ export const rejectRequestAction = defineAction({
   authorize: ({ shopId }, p) => teamScope(shopId, ["owner", "staff"], p),
   rateLimit: { ...MEMBER_CALLS, failMode: "closed", key: memberKey },
   transaction: true,
-  handler: async (input, scope, { tx }): Promise<{ requestId: string }> => {
+  handler: async (input, scope, { tx, requestId }): Promise<{ requestId: string }> => {
     if (!tx) throw new Error("requests.reject runs in a transaction");
-    return contentionAsConflict(() => rejectRequest(scope, input, tx));
+    return dbErrors("requests.reject", input.shopId, requestId, () =>
+      rejectRequest(scope, input, tx),
+    );
   },
 });
 
@@ -105,9 +118,11 @@ export const reverseAwardAction = defineAction({
   authorize: ({ shopId }, p) => teamScope(shopId, ["owner", "staff"], p),
   rateLimit: { ...MEMBER_CALLS, failMode: "closed", key: memberKey },
   transaction: true,
-  handler: async (input, scope, { tx }): Promise<ReverseResult> => {
+  handler: async (input, scope, { tx, requestId }): Promise<ReverseResult> => {
     if (!tx) throw new Error("requests.reverse runs in a transaction");
-    return contentionAsConflict(() => reverseAward(scope, input, tx));
+    return dbErrors("requests.reverse", input.shopId, requestId, () =>
+      reverseAward(scope, input, tx),
+    );
   },
 });
 
@@ -124,7 +139,7 @@ export const scanAwardAction = defineAction({
   authorize: ({ shopId }, p) => teamScope(shopId, ["owner", "staff"], p),
   rateLimit: { ...MEMBER_CALLS, failMode: "closed", key: memberKey },
   transaction: true,
-  handler: async (input, scope, { tx }): Promise<ScanAwardResult> => {
+  handler: async (input, scope, { tx, requestId }): Promise<ScanAwardResult> => {
     if (!tx) throw new Error("requests.scan-award runs in a transaction");
     await limitOrThrow({
       key: `action:requests.scan-award:lookup:${input.shopId}:${scope.userId}`,
@@ -138,8 +153,13 @@ export const scanAwardAction = defineAction({
     });
     // C-96: the scanner's approve form can carry the staff's receipt photo, claimed by this award's transaction.
     const { member, idempotencyKey, amountPence, items, receiptPhotoUploadId } = input;
-    return contentionAsConflict(() =>
-      scanAward(scope, { member, idempotencyKey, amountPence, items, receiptPhotoUploadId }, tx),
+    return dbErrors(
+      "requests.scan-award",
+      input.shopId,
+      requestId,
+      () =>
+        scanAward(scope, { member, idempotencyKey, amountPence, items, receiptPhotoUploadId }, tx),
+      SHOP_BUSY,
     );
   },
 });
