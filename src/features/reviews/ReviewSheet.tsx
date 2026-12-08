@@ -41,10 +41,12 @@ async function copy(text: string): Promise<boolean> {
 function saveForLater(userId: string, input: FeedbackInput): boolean {
   const storage = browserQueueStorage();
   const now = new Date();
-  const saved = writeFeedbackQueue(storage, [
-    ...readFeedbackQueue(storage, userId, now),
-    { userId, at: now.toISOString(), input },
-  ]);
+  // Another account's leftovers and notes past their week go with this write (P3-14 security review).
+  const saved = writeFeedbackQueue(
+    storage,
+    [...readFeedbackQueue(storage, userId, now), { userId, at: now.toISOString(), input }],
+    now,
+  );
   if (saved) window.dispatchEvent(new Event(FEEDBACK_QUEUED_EVENT));
   return saved;
 }

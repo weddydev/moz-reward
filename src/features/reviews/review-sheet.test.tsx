@@ -429,6 +429,20 @@ describe("[P3-14] Send privately: what the sheet says while and after it sends (
   });
 
   it("[P3-14] session ended: the note is saved with its key, a Sign in link comes back here, and it goes once signed in", async () => {
+    // A week-old note of this account and another account's leftover go with this save (shared phone).
+    const old = (userId: string) => ({
+      userId,
+      at: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
+      input: {
+        shopId: "abc",
+        stars: 1,
+        chips: [],
+        note: "old",
+        receiptId: null,
+        idempotencyKey: `k-${userId}`,
+      },
+    });
+    localStorage.setItem(FEEDBACK_QUEUE_KEY, JSON.stringify([old("u1"), old("u2")]));
     sheet();
     rate(2);
     write("Cold coffee");
@@ -445,10 +459,12 @@ describe("[P3-14] Send privately: what the sheet says while and after it sends (
       "/sign-in?returnTo=%2Fshops%2Fabc",
     );
     expect(screen.getByRole("button", { name: "Send to the shop privately" })).toBeDisabled();
-    const [saved] = JSON.parse(localStorage.getItem(FEEDBACK_QUEUE_KEY) ?? "[]") as {
+    const queue = JSON.parse(localStorage.getItem(FEEDBACK_QUEUE_KEY) ?? "[]") as {
       userId: string;
       input: { note: string; idempotencyKey: string };
     }[];
+    expect(queue).toHaveLength(1);
+    const [saved] = queue;
     const sentKey = (action.mock.calls[0]?.[0] as { idempotencyKey: string }).idempotencyKey;
     expect(saved).toMatchObject({
       userId: "u1",
