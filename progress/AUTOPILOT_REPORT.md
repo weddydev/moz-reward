@@ -28,7 +28,9 @@ P3-14 code landed on main (`45985a04`), lane B's `wip/P2-16-H87` landed (`f42767
 - `wip/P2-16-H87` (H-87 minimal scope) — merge `f42767d1`, CI 48119749415
 - H-87 local fast path — verdict in SIGNALS 01:32 and lane A block
 ### Parked (needs you)
-- Lighthouse initial JS over your accepted ceilings: offers 207.3/200, wallet-50 203.4/202.5, shop-page 229.3/228.5, dashboard 202.4/202 KB (LCP 1.7–2.3 s, CLS ≤ 0.002, scores 97–99 pass) — raise to measured, or have Claude trim first — suggested: let Claude trim /offers (grew ~7.4 KB), raise the three sub-1 KB ones to measured
+- P3-14 criterion 4 (announcement fan-out to 10,000 members < 10 min **on staging**) — needs a one-shop 10k seed in lane B's load tooling (asked in SIGNALS 03:14) and a staging run inside a freeze — suggested: lane B adds the seed option; run it on staging this morning with you around
+- Gilded-gate `[PD-09]` @perf: the letter forge's render frame misses 65 ms about 1 run in 8–15 **on main too** (66–73 ms; KI-48; spec-repeat main 28/30, branch 26/30) — trim the forge's per-frame relayout (C-91), or approve a render-only frame allowance — suggested: trim (Claude, P3-14 or P5 perf)
+- (resolved overnight) Lighthouse ceilings: the 4 over-ceiling routes are back under by optimising (KI-231 Buffer polyfill leak), no ceiling raised — nothing to decide
 ### Decisions to review
 - Low-rating alert cap: 30 distinct members a shop a UK day, 3 alerts per member (worst case 90/day) — instead of the reviewer's distinct-members-only — undo: drop the per-member cap (DECISIONS 8 Dec "low-rating alert flood cap")
 - H-87: darwin portal-shell baselines refreshed (only linux were refreshed before), checked by eye against the approved linux set (`wip/H-87-fix`)
