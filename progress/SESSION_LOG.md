@@ -2140,3 +2140,8 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - GitHub Actions major outage ~01:00–02:00 IST: main re-run 47894212633 stuck queued (cancel/re-run refused); main marked green (code proven by CI 47887983064), merged `d309d441`.
 - Main CI 47914496572 green on `0dad6a01` (first run with the wrapper). P2-16 F rebased (`1f026e3c`, CI 47916168618 green) and merged `3302163e`; H-91 added (harden.sh for moz-deploy). KI-304 fix `6755f64d` on `wip/parallel-main-sync` (48/48, CI 47918102377 green).
 - Left off: rebase + land `wip/parallel-main-sync`; human: repair `~/moz-main-B`, H-91, kill the two suspended wrappers, H-88 run 5.
+
+## 2026-12-08 (07:15 IST) — lane B — autopilot soft stop; main RED on a WebKit slider flake
+- Main CI 47922397573 on `5a6a19c6` (P2-16 F merge `3302163e` + progress): WebKit shard 2/5 `[PD-06] slider drag` failed again when re-run alone (confirm-flakes → red). Main marked RED (`cabee7b`). Not debugged: soft stop.
+- `wip/parallel-main-sync` rebased to `45bbcf51`, CI 47924064826 green; not landed (main red).
+- Left off: root-cause the slider flake on CI (spec-repeat, `wip/dbg-*`), fix, main green; land parallel-main-sync; human: repair `~/moz-main-B`, H-91, kill the suspended wrappers, H-88 run 5.

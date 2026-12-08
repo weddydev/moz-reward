@@ -39,9 +39,9 @@ P3-14 started on `wip/P3-14` (pushed `015aae9b`, not landed: staging frozen by l
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-07 · started 09:03 IST (03:33 UTC) · running (soft stop 8 Dec 07:15 IST; restarted 02:10 IST; next timer 07:11 IST)
+Run: 2026-12-07 · started 09:03 IST (03:33 UTC) · ended 8 Dec 07:15 IST (soft stop; restarted 02:10 and 07:11 IST)
 ### Summary
-P2-16: code on main (no tick). Step M run 1 (H-88) exit 1: ZAP pass; k6 smoke, rollback rehearsal failed, reconciliation not verified — all root-caused and fixed in step K (`wip/P2-16-K`, security APPROVE). Next: land K and the two flake fixes, H-89 (harden.sh on the VPS), build N's LOAD_TEST_IP, then the H-88 re-run.
+P2-16 ~60% (steps A–L done; M–T need staging runs with you). Overnight: steps N, K2, K3, K4 and the F follow-ups landed; CI's Playwright install now retries and switches mirror (KI-204); `pnpm parallel` no longer moves main under `~/moz-main-B` (KI-304, branch green, not landed). **Main is RED (mine):** the F landing's CI failed on a WebKit slider-drag flake (`molten-fields.spec.ts:613`) that failed again when re-run alone; I fix it first next session. Your part, in order: repair `~/moz-main-B`, H-91, kill the two suspended runs, then H-88 run 5 with me.
 ### Done
 - 02:10 restart: CI Playwright-install retry wrapper landed (KI-204; main CI green with it) after a GitHub Actions outage (01:00–02:00 IST); P2-16 F follow-ups landed (→ H-91); `pnpm parallel` no longer moves main under `~/moz-main-B` (KI-304, landing)
 - Evening 7 Dec: step N (load-test IP exemption) + H-89/H-90 with you; H-88 runs 2–4 (not valid yet; fixes K2, K3, K4 landed, wrapper now checks credentials first and runs once at a time); code review APPROVE WITH FIXES
