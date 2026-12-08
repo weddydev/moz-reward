@@ -55,5 +55,6 @@ Running. Tonight: land the scheduled E2E sharding (`wip/sched-e2e-shard`), fix C
 - Local and CI test Postgres runs with `fsync=off` (dev compose only; staging/production untouched) — instead of re-running gate:task until the WSL disk was quick enough — undo: drop the `command:` line in `infra/docker-compose.dev.yml` (DECISIONS 9 Dec "Local and CI test Postgres runs with fsync=off")
 - C-209 busy alert counts all busy answers (≥ 20 in 5 min, any shops) and reuses `error.unexpected` — instead of a new alert type — undo: change `busy.ts` (DECISIONS 8 Dec "C-209 fixed")
 ### Questions
+- Staging deploys red since 02:03 IST (demo seed needs storage after P3-14 B2; staging still serves the previous release) — went with: signal to lane A (their claim area), not marked main red by lane B
 ### Awaiting sign-off
 - none
