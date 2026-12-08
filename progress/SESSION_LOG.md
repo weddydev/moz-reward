@@ -2217,3 +2217,6 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - CI 48061506802 (manual ci.yml on main `a89615da`, every spec on WebKit + iphone14, Chromium projects, `@perf`): green. `@fps` 48061546695: celebration long task 77 ms once (cold), spec-repeat ×15 48065780719 green (KI-70).
 - `wip/P2-16-H87` CI 48061361712 green (portal-shell baselines, ceilings raised on the human's yes). Scheduled suite=e2e 48050451415 cancelled at its 60 min limit (FOLLOWUPS).
 - Mutation blocked locally by KI-224 (lane A's `5e931721`) and the 15 s integration timeout under Stryker; recipe in HUMAN_TASKS Steps "H-87" resume notes. Gate worktree's cherry-pick undone (baselines live on the branch); the two untracked h87 configs kept there.
+
+## 2026-12-08 (20:53 IST) — lane B — human: keep going, no P4
+- Human: continue with the next task; do not start P4 until told; demo timing and the demo/H-87/close order are the human's call (DECISIONS "Don't start P4").

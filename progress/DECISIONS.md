@@ -2277,3 +2277,8 @@ Consequence / revisit when: a container-only failure that CI never shows → spe
 Decision (human, Badshah): H-87 (`gate:phase --part local`, P2-16 step J) is postponed until after the P3 close and the client demo; P2 and P3 must be demo-ready before it starts. The 8 Dec partial WSL runs (no verdict) are not evidence; when resumed it is a fresh run on main's newest CI-green commit (HUMAN_TASKS Steps "H-87").
 Why: a 3–4 h unattended run can't fit before the demo.
 Consequence / revisit when: the P2 close (P2-16 steps Q and T) waits for H-87; lane B works on what the demo needs first. Revisit right after the client demo.
+
+## 2026-12-08 — Don't start P4; demo timing is the human's call
+Decision (human, Badshah): sessions continue with the next open task in order (lane B: P2-16 steps H-85 → S → after the demo H-87, Q, T) but do not start P4 (no P4 brief or task) until the human says so. When P2/P3 are made demo-ready, and whether the demo comes before H-87 / the P2 close / the P3 gate and close, the human decides when the demo is near.
+Why: the human wants work to keep moving without opening a new phase before the client demo.
+Consequence / revisit when: the human names the demo date or says "start P4".
