@@ -170,7 +170,7 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P3-C close] P3-A close review LOW: alert flooding: `reviews/actions.ts:23` only caps a user at 20 sends an hour across all shops; add a per-shop daily cap or a per-membership daily low-rating alert dedupe.
 - [P3-C close] P3-A close review LOW: view-as shows the reply form: `dashboard/feedback/[id]/page.tsx:21` doesn't pass `viewAs` to `FeedbackDetail.tsx:84` (the server already refuses the reply). **Fixed P3-14 (8 Dec).**
 - [P3-C close] P3-A close review LOW: `src/server/testing/feedback.ts:14` re-implements the alert job instead of calling `alertLowRating`.
-- [P3-C close] P3-A close review LOW: `FeedbackList.tsx:14`: the row link's accessible name includes the whole note; name it with `aria-labelledby`.
+- [P3-C close] P3-A close review LOW: `FeedbackList.tsx:14`: the row link's accessible name includes the whole note; name it with `aria-labelledby`. **Fixed P3-14 (8 Dec)** (an `aria-label` from the same parts: name, stars, date, replied).
 - [P3-C close] P3-A close review LOW: `InboxRow` (repos/feedback-inbox.ts) and `FeedbackInput` (reviews/feedback-queue.ts) are hand-written copies of schema and zod shapes; derive them (ENGINEERING §2).
 - [P3-C close] P3-A close review LOW: `feedback-inbox.ts` `replyToFeedback`: a member who leaves between the author check and `notify()` gets a 500, not CONFLICT; lock the membership `FOR SHARE`.
 - [P3-C close] P3-A close review LOW: `molten.css` `.m-rate-actions button` comment says both labels wrap; only one does. **Fixed P3-14 (8 Dec).**

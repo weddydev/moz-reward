@@ -6,12 +6,22 @@ import type { InboxRow } from "@/server/repos/feedback-inbox";
 import { customerLabel, INBOX_PATH } from "./inbox";
 import { Stars } from "./Stars";
 
+function rowName(row: InboxRow): string {
+  const name = `${customerLabel(row)}, ${String(row.stars)} out of 5 stars, ${formatDate(row.createdAt)}`;
+  return row.reply ? `${name}, replied` : name;
+}
+
 export function FeedbackList({ rows }: { rows: readonly InboxRow[] }): React.JSX.Element {
   return (
     <ul aria-label="Feedback" className="flex flex-col gap-3">
       {rows.map((row) => (
         <li key={row.id} data-testid="feedback-row">
-          <TransitionLink href={`${INBOX_PATH}/${row.id}`} className="block rounded-[24px]">
+          {/* Named by who, rating and date: the whole note as a link's name is too much to hear (P3-A close). */}
+          <TransitionLink
+            href={`${INBOX_PATH}/${row.id}`}
+            aria-label={rowName(row)}
+            className="block rounded-[24px]"
+          >
             <Card
               lift
               className="flex flex-col gap-2 p-4 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)_5.5rem_6rem] lg:items-start lg:gap-x-6"
