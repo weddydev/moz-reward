@@ -7,7 +7,7 @@
  * A push that touches a file every page depends on (`EVERY_PAGE_GLOBS`: root layout, global CSS, proxy, Next
  * config, E2E fixtures) runs every spec on both projects instead (CLAUDE.md "every-page" rule; `--only-changed`
  * follows test-side imports only, so it would miss them: PD-A close review HIGH). So does a range that can't be
- * computed (a manual run on main: base = HEAD).
+ * computed, and so does every manual run (workflow_dispatch, any branch: ci.yml gives it 8 shards; KI-54).
  * Base of the pushed range: the previous main on a push to main, else the fork point from origin/main (every
  * commit of a wip branch, each push). Needs fetch-depth 0. Exit 0 only if every run passed.
  */
@@ -40,6 +40,10 @@ export const EVERY_PAGE_GLOBS = [
 export const touchesEveryPage = (files: string[]): boolean =>
   files.some((f) => EVERY_PAGE_GLOBS.some((g) => path.posix.matchesGlob(f, g)));
 
+/** Every spec, not only the task's and the changed ones: a manual run, no range, or an every-page change. */
+export const runsEverySpec = (push: { event: string; range: string; files: string[] }): boolean =>
+  push.event === "workflow_dispatch" || !push.range || touchesEveryPage(push.files);
+
 export function ciWebkitRuns(ids: string[], base: string, everyPage = false): string[][] {
   const common = [
     ...CI_WEBKIT_PROJECTS.flatMap((p) => ["--project", p]),
@@ -67,12 +71,13 @@ function main(): void {
   const head = git(["rev-parse", "HEAD"]);
   const range = base === head ? "" : `${base}..HEAD`;
   const files = range ? git(["diff", "--name-only", range]).split("\n").filter(Boolean) : [];
-  const everyPage = !range || touchesEveryPage(files);
+  const everyPage = runsEverySpec({ event: process.env.GITHUB_EVENT_NAME ?? "", range, files });
   const ids = range ? taskIdsIn(git(["log", "--format=%B", range])) : [];
   console.warn(
-    `[e2e:ci-webkit] base ${base.slice(0, 7)}, tasks ${ids.join(", ") || "(none)"}${everyPage ? "; every-page change or no range: every spec" : ""}`,
+    `[e2e:ci-webkit] base ${base.slice(0, 7)}, tasks ${ids.join(", ") || "(none)"}${everyPage ? "; manual run, every-page change or no range: every spec" : ""}`,
   );
-  // WEBKIT_SHARD="1/5": CI splits the WebKit job so an every-page run (≈ 700 tests) fits its time limit (KI-54).
+  // WEBKIT_SHARD="1/5" ("1/8" on a manual run): CI splits the WebKit job so an every-spec run (≈ 1,040 tests)
+  // and its flake confirmation fit the job's time limit (KI-54).
   const shard = process.env.WEBKIT_SHARD ? [`--shard=${process.env.WEBKIT_SHARD}`] : [];
   for (const [i, args] of ciWebkitRuns(ids, base, everyPage).entries()) {
     const r = spawnSync("pnpm", ["e2e", ...args, ...shard], {
