@@ -5,7 +5,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 Mode: parallel
 Landing: free
 Main: green
-Staging: open
+Staging: frozen by Badshah since 2026-12-08 03:40 — P2-16 H-88 run 5 (lane B load test)
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe
 
 ## Lanes
