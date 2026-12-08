@@ -6,11 +6,12 @@
  * restores the file, and prints each module's score with those results counted. Non-static verdicts are kept as
  * Stryker gave them (they run with per-test coverage and are reliable).
  *
- * Run after `pnpm test:mutation`: `pnpm exec tsx scripts/mutation-static-check.ts [report.html] [--min 80]`.
- * Exit 1 when a module is under `--min`. Never run it while something else edits the mutated files.
+ * `pnpm test:mutation` runs it as `--stryker`: Stryker first, then the check (KI-228). Alone, after a Stryker run:
+ * `pnpm exec tsx scripts/mutation-static-check.ts [report.html] [--min 80]`. Exit 1 when a module is under `--min`.
+ * Never run it while something else edits the mutated files.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { isDirectRun } from "../src/lib/is-direct-run";
 
 type Position = { line: number; column: number };
@@ -93,12 +94,39 @@ function relatedUnitTestsFail(file: string): boolean {
   return r.status !== 0;
 }
 
+/** What `--stryker` does with Stryker's own exit (KI-228): Stryker's `break` is one total over every mutated file
+ * and counts static survivors that the tests do kill, so its exit 1 after a finished run isn't the verdict; the
+ * per-module `--min` is (stricter: every module at or above it puts the total there too). A run that wrote no
+ * report (crash, failed dry run, timeout) fails with Stryker's code, never 0. */
+export function strykerOutcome(
+  exitCode: number | null,
+  reportWritten: boolean,
+): { proceed: true } | { proceed: false; exitCode: number } {
+  if (reportWritten) return { proceed: true };
+  return { proceed: false, exitCode: exitCode === null || exitCode === 0 ? 1 : exitCode };
+}
+
+/** `--stryker`: remove the last report (a stale one is never re-scored), run `stryker run`, and say whether the
+ * static check may go on. */
+function runStryker(reportPath: string): boolean {
+  rmSync(reportPath, { force: true });
+  const r = spawnSync("pnpm", ["exec", "stryker", "run"], { stdio: "inherit" });
+  const outcome = strykerOutcome(r.status, existsSync(reportPath));
+  if (outcome.proceed) return true;
+  console.error(
+    `[mutation] Stryker wrote no report (exit ${String(r.status)}): no scores to check`,
+  );
+  process.exitCode = outcome.exitCode;
+  return false;
+}
+
 function main(): void {
   const args = process.argv.slice(2);
   const minAt = args.indexOf("--min");
   const min = minAt >= 0 ? Number(args[minAt + 1]) : 80;
   const reportPath =
     args.find((a, i) => !a.startsWith("--") && i !== minAt + 1) ?? ".artifacts/mutation/index.html";
+  if (args.includes("--stryker") && !runStryker(reportPath)) return;
   const report = extractReport(readFileSync(reportPath, "utf8"));
   let below = 0;
   for (const [file, { mutants }] of Object.entries(report.files)) {

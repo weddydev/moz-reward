@@ -5,6 +5,7 @@ import {
   isStaticSurvivor,
   type Mutant,
   score,
+  strykerOutcome,
 } from "./mutation-static-check";
 
 const mutant = (over: Partial<Mutant>): Mutant => ({
@@ -68,5 +69,17 @@ describe("[P3-14] mutation static check (KI-228)", () => {
     // A hand kill of a non-survivor changes nothing.
     expect(score(ms, new Set(["1", "6"]))).toBe(50);
     expect(score([])).toBe(100);
+  });
+});
+
+describe("[P3-14] --stryker: Stryker's exit vs the per-module verdict (KI-228)", () => {
+  it("[P3-14] a finished run goes on to the static check whatever Stryker's break said", () => {
+    expect(strykerOutcome(0, true)).toEqual({ proceed: true });
+    expect(strykerOutcome(1, true)).toEqual({ proceed: true });
+  });
+  it("[P3-14] no report → fails with Stryker's code, never 0 (a killed run, or exit 0 without a report)", () => {
+    expect(strykerOutcome(2, false)).toEqual({ proceed: false, exitCode: 2 });
+    expect(strykerOutcome(null, false)).toEqual({ proceed: false, exitCode: 1 });
+    expect(strykerOutcome(0, false)).toEqual({ proceed: false, exitCode: 1 });
   });
 });
