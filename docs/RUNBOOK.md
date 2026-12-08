@@ -663,3 +663,64 @@ A load run comes from one laptop, so staging's per-IP limits on the public reads
 - **Off:** the wrapper's exit runs `sudo moz-deploy load-test-ip staging off` (both replicas checked without it), then shop lookups until the app's own 429 is back. By hand: the same command from a VPS admin shell. Then delete the Cloudflare skip rule (H-83).
 - **The address is the operator's own:** it shows in the wrapper's terminal and in the host's sudo journal (the dashed argument). Never paste that output into SESSION_LOG, PROGRESS or evidence files; quote the "active on…" / "removed from…" lines without it.
 - **Backstops:** after its end the app ignores the values without a restart (a boot with an expired value logs and sends "…expired, ignored"); `moz-load-test-prune.timer` (every 15 min, Persistent) removes the file and recreates web once it is within 15 min of its end; `release` and `rollback` drop a stale file before web rolls (a valid one survives a deploy). Check: `sudo ls /etc/moz/staging/env/load-test.env` (absent = off); `sudo docker inspect moz-staging-web-1-1 --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -c '^LOAD_TEST_IP='` (0 = off; never print the values).
+
+## 33. Push provider failure (Web Push)
+
+*(P3-07, P3-14; `src/server/jobs/push-dispatch.ts`, `src/server/notifications/push-status.ts`)* Push is best effort:
+every notice also lands in the customer's inbox, so a push outage loses nothing but the ping.
+
+- **How answers are handled:** 404/410 delete that device (the browser dropped it); 429 and 5xx back off, up to 5
+  attempts (the job parks until the latest retry time); 400/403/413 and any redirect fail without retry or delete and
+  raise **`push.refused`** once per job (ids and counts only). A send has a 15 s deadline (`network` answer).
+- **`push.refused` with 403 from every push service at once:** the deployed VAPID pair doesn't match: §24 "403 alerts".
+- **`push.refused` with 400/413 only:** a payload the service won't take (too big, malformed): look at the job's log
+  line `push fan-out done` (counts per answer) and the latest deploy's change to the push payload; fix forward.
+- **One push service down (5xx/timeouts for one origin, e.g. FCM or Apple):** nothing to do; retries cover a short
+  outage, then those deliveries end as failed and the inbox still has the notice. Check the provider's status page.
+- **Push alerts every hour:** quiet hours (21:00–08:00 UK) park marketing pushes on purpose; a burst at 08:00 is normal.
+- **Worked when:** the next `push fan-out done` line shows `sent` > 0 and no new `push.refused` alert.
+
+## 34. Announcement stuck in fan-out
+
+*(P3-08; `src/server/services/announcements.ts`)* An owner's announcement goes out page by page (`status` `scheduled` →
+`sending` → `sent`), each page in its own transaction behind `send_cursor`; the minute sweep `announcements-send` (and
+"Send now"'s own `notifications:announcement` job) picks up anything due, including a half-sent one, and carries on
+from the cursor, so nobody gets it twice. Offer notifications (`offer_notices`) work the same way.
+
+1. **See it** (read-only; `sudo docker exec -i moz-<env>-postgres-1 psql -U postgres -d moz -X`): `SELECT id, shop_id,
+   status, send_at, send_cursor, recipient_count, updated_at FROM announcements WHERE status IN ('scheduled','sending')
+   AND send_at < now() - interval '10 minutes';` (and the same on `offer_notices`). Rows here are stuck.
+2. **Is the worker running?** §8. The sweep logs `announcements sweep: due read failed` on its own failures.
+3. **Is the outbox moving?** §21 (stuck outbox rows); a dead-lettered `notifications:announcement` is re-run from the
+   System page.
+4. **Plan wall:** a shop that became restricted/suspended/closed mid-send ends as `not_sent` with its slot freed and
+   the owners told: that is not stuck.
+5. **Never** edit `status` or `send_cursor` by hand: the cursor is what stops double sends. If a page keeps failing,
+   capture the error from the logs and fix forward; the next sweep resumes.
+- **Worked when:** the row reaches `sent` with `recipient_count` set, and members' inboxes show it (push may lag).
+
+## 35. Email: provider failover and the budget near the cap
+
+*(P0-19, P2-11, P3-12; `src/server/emails/budget.ts`)* The general outage steps are §10; this is what P2/P3 added.
+
+- **Failover:** Resend first, Brevo second, automatically per mail (`email provider failed; sending through the
+  fallback`). Both down → critical mail (sign-in links, security notices, ops alerts) fails visibly and jobs retry with
+  backoff, then dead-letter (re-run from the System page once a provider is back).
+- **Budget (`EMAIL_DAILY_CAP`, default 400 a UK day):** near the cap the classes are shed in order: `weekly` owner
+  emails wait from **70 %** (and are paced at ≤ 150 a day; a week's mail still unsent at the next Monday batch is
+  dropped for that week); plan `reminder`s are dropped from **80 %** (the dashboard banner still shows them);
+  `deferrable` mail (data-request notices, staff invites, shop-account mail, `/join` confirmations) moves to the next
+  UK day from **90 %**, never dropped; `critical` mail is never dropped or delayed, even past the cap.
+- **`quota.email` alert (≥ 70 %):** check what is sending (log lines carry the `template`, never the address); a
+  runaway sender is a bug to fix, not a cap to raise. Raising `EMAIL_DAILY_CAP` needs the provider plan to allow it
+  (free tiers) and a DECISIONS entry. Counters reset at UK midnight.
+- **Worked when:** the next day's deferred mail goes out (logs `email sent` for the deferred templates) and the
+  alert doesn't repeat.
+
+## 36. Review help: kill switch and spend
+
+*(P3-02b)* Review help runs on our own server: no outside AI provider, no API key, nothing billed (DECISIONS 5 Dec
+"P3-02b"), so there is no spend cap to watch. The **kill switch** is the admin owner's "Review help" card on
+`/admin/content` (§23), or `FLAG_AI_REVIEW_HELP=false` in the environment, which forces it off whatever the card says.
+Customers then don't see the button and write their own words; reviews never depend on it. A paid model would come
+back only as a new adapter with its own budget, processor row and security review (DECISIONS "P3-02b").

@@ -43,7 +43,8 @@ Tick blockers: C-208 (H-67 human real-device push); stale C-301 row in PROGRESS 
 - Note: spec-repeat.yml can't run parity specs (no parity-* project, no PARITY=1); adding them needs the .github/workflows/ lock.
 
 - 8 Dec (lane A, Mac): KI-226 fixed on `wip/KI-226` `d3ef0ece`; `wip/P3-14` rebased onto it (`9f160eb9`, force-push by the human's OK). security-reviewer on `d3ef0ece..9f160eb9`: APPROVE, 5 LOWs (FOLLOWUPS; L4 and L3 fixed in B2).
-- B2 built 8 Dec (DECISIONS 8 Dec "P3-14 step B2"): items 1–10 done (`ownerScopeForDemoSeed`, `demo-ids.ts`, ESLint lock + tests, Brew & Bloom only, notify:false, private offer to the customer, idempotent, yesterday's Drop, `demo.seed_as_owner` audit row, tests). Item 12 (security-reviewer on the B2 diff) next.
+- B2 built 8 Dec (DECISIONS 8 Dec "P3-14 step B2"): items 1–10 done (`ownerScopeForDemoSeed`, `demo-ids.ts`, ESLint lock + tests, Brew & Bloom only, notify:false, private offer to the customer, idempotent, yesterday's Drop, `demo.seed_as_owner` audit row, tests). Item 12 (security-reviewer on the B2 diff) running.
+- F done 8 Dec: RUNBOOK §33 push provider failure, §34 announcement stuck in fan-out, §35 email failover + budget near the cap, §36 review help kill switch and spend (no paid AI since P3-02b); VAPID rotation is §24 (criterion 9).
 
 ## Remaining order
 1. CI on 015aae9b → fix red first. 2. security-reviewer on 0ab61089..015aae9b (fix HIGH first). 3. B2 offers seed (requirements above). 4. C2 rest (L228 L8; Q9 after a design check). 5. D1, D2, E, F, G, H. 6. Land once staging is open (merge-steward land; rebase + `pnpm parallel:migrations` if main gained migrations). 7. [AFTER P2-16] criteria 1, 3, 4, 6, 8, 11, D13. Tick blockers: C-208 (H-67), stale C-301 row in PROGRESS CARRIED (fixed 9d836e35) → remove.
