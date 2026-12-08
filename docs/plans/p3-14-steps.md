@@ -48,3 +48,4 @@ Tick blockers: C-208 (H-67 human real-device push); stale C-301 row in PROGRESS 
 
 ## Remaining order
 1. CI on 015aae9b → fix red first. 2. security-reviewer on 0ab61089..015aae9b (fix HIGH first). 3. B2 offers seed (requirements above). 4. C2 rest (L228 L8; Q9 after a design check). 5. D1, D2, E, F, G, H. 6. Land once staging is open (merge-steward land; rebase + `pnpm parallel:migrations` if main gained migrations). 7. [AFTER P2-16] criteria 1, 3, 4, 6, 8, 11, D13. Tick blockers: C-208 (H-67), stale C-301 row in PROGRESS CARRIED (fixed 9d836e35) → remove.
+- C2 rest 8 Dec: L228 L8 fixed (`asHappyHourPercent`, unit test); QA Q9 explained, no change (DECISIONS 8 Dec "P3-14 step C2: QA Q9"). C2 done. P3-14 rebased onto `wip/KI-226` `b9f0de57` (← main `a1129ddc`), FOLLOWUPS-only conflicts.
