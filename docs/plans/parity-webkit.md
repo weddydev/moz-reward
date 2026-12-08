@@ -54,22 +54,63 @@ change. Rules: TESTING §7 and §10 (one spec at a time on `spec-repeat.yml`, fi
    (C-92, the burst-origin check, never run on CI WebKit). Check: repeat 10 and see whether the offset varies
    (KI-10) or is constant (a layout difference).
 
-## Runs (spec-repeat on `wip/parity-webkit` `4e0ef9d2`, project `parity-webkit`, repeat 5, 8 Dec)
+## Step 2 (8 Dec, lane B): intro and seal checkbox root causes, both fixed in the specs
+
+CI 48153874919 (`4e0ef9d2`) green. Probes on the scratch branch `wip/dbg-parity-intro` (never lands).
+
+**Intro (3): confirmed, two harness causes, neither in product or reference code.** Probe 48157903396 (log per
+page: each canvas start with `t0`, `W × H`, `dpr`, every frame's `now`, the glow's `cx, cy`, IO deliveries,
+clicks): geometry is identical on both pages (canvas 716 × 1040, W 358 × H 520, dpr 2, cx 179.00, cy 218.39), so
+the first step-1 hypothesis (layout) is out. What differs:
+- **Frame phase.** Both pages share the context's page clock (KI-47) and sat exactly 1000 ms apart (ref 3008,
+  app 2008, every attempt). Playwright's faked rAF fires on each page's own 16 ms grid, and 1000 ≡ 8 (mod 16): the
+  reference's frames came at t = 16k (+ 0…1), the app's at t = 16k + 8 (or the reverse with the trigger's own
+  phase), so the trailed particles sat apart: 0.044, 0.0544, 0.0563 of lit cells at "700 ms". Padding the first
+  page's clock by 8 ms before the second open didn't move the distance (48161278538 and chromium 48161288504:
+  "page clocks a whole number of frames apart" got 8, every attempt), so the reference now has **its own
+  context** (own clock), each clock is moved onto the frame grid before its trigger (`onFrameGrid`), and a guard
+  checks both triggers sit on the same phase.
+- **Late first play.** The stage's own first play starts from an IntersectionObserver; in 1 of 5 attempts the
+  reference's came at 4408 (1400 ms of page time after the replay's click at 3008) and restarted its canvas with
+  other particles: 0.987 at "1150 ms", and 0.969 / 0.049 on the 1150 / 1450 frames. The spec now waits (polled,
+  15 s) for each page's first play before the replay (`playedOnce`: canvas sized for a run).
+- Also: the stops ran each shared clock twice (KI-47), so "700 ms" was 1400 ms of page time (now - trigger = 1400
+  in the probe). With one clock per context the stops are the times the spec names.
+- Fix on the probe branch, 41860a77: parity-webkit 48164949156 **10/10** (both intro tests × 5; particles 0 and 0
+  at 700 / 1150 ms, frames 0.0003–0.0007 at every stop, identical in all 5), parity-chromium 48164957047 6/6.
+  Ported to `wip/parity-webkit` without the probe (see the runs below).
+
+**Seal checkbox (4): KI-10, but not the press animation.** 48155903010 (`2f1ae392`, × 10): ticking 5/10 red,
+burst 0 x off by 3.9, 3.6, 3.6, 3.9, 3.6 px (the x check fails first; y untested); unticking 10/10 green. Probe
+48159588676 ended the box's own press animation before measuring: still 5/10 red, so the step-1 reading (box read
+mid press) is **rejected** (the press is paused at 0 on both pages, scale .72, equal). Probe 48163117617 (scroll
+and raw burst origins): no scroll moved (scrollY the same at trigger and read), but the burst started at one of two
+places on either page, (55.68, 421.67) or (52.11, 385.08): 3.57 / 36.6 px apart, the box 27.3 px wide in the
+first, 28 px in the second. That is the lab tile's scroll-driven `rise` (`translateY(36px) scale(.975)` → none on
+a view timeline, both pages): `fire` pauses only document-timeline animations, and Linux WebKit moves a view
+timeline only on its next rendering update (KI-10), which came after the trigger on one page and before it on the
+other. Fix: after `capture` the spec waits (polled, 15 s) for the rise's own end state, `transform: none` on every
+element of the part's chain that a scroll-driven animation moves (`risen`), before recording and firing.
+
+## Runs (spec-repeat, project `parity-webkit` unless named, 8 Dec)
 
 | Spec | Run | Result |
 |---|---|---|
 | static.spec.ts (grep "Wallet stack matches") | 48154223469 | 10/10 red: 0.055664 ×9, 0.056133 ×1 (limit 0.05) |
 | frames.spec.ts:117 (grep "Shop page moves like") | 48154229510 | 5/5 red at 0 ms: 0.021040 ×4, 0.021200 ×1 (limit 0.02) |
 | intro.spec.ts:99 (grep "intro's beats") | 48154235489 | 4 red, 1 green: 700 ms 0.0532 / 0.0563 / 0.0563; one 1150 ms 0.986 (limit 0.05) |
+| fx.spec.ts grep "Seal checkbox" × 10 (`2f1ae392`) | 48155903010 | ticking 5/10 red (x 3.9, 3.6, 3.6, 3.9, 3.6 px); unticking 10/10 |
+| intro probe (dbg 5f49efaa) | 48157903396 | 5/5 red; frame phase 8 ms apart; one late first play (0.987) |
+| fx probe, press ended first (dbg b0b03222) | 48159588676 | still 5/10 red: press-animation reading rejected |
+| intro fix v1, 8 ms pad (dbg 18ef6d65) | 48161278538 / 48161288504 | webkit 10 red, chromium 6 red: clocks stay ≡ 8 apart |
+| fx probe, scroll + raw origins (dbg 4de8e010) | 48163117617 | 4/10 red; origins (55.68, 421.67) vs (52.11, 385.08): pre-rise tile |
+| intro fix v2, own context + frame grid (dbg 41860a77) | 48164949156 / 48164957047 | webkit 10/10, chromium 6/6; particles 0 |
 
 ## Next
 
-1. Wallet stack and shop 0 ms (1, 2): the evidence is in (diff maps: photos only, plus documented AA colours).
-   Options for the human or the design owner, not a blind widening: (a) a WebKit allowance for the stack
-   measured on CI (5.6% → e.g. 6%) and a `shop` WebKit allowance for 0 ms, each with a DECISIONS line citing
-   this evidence; or (b) mask the photos in the static and 0 ms comparisons (they are images, not CSS) so the
-   limits keep guarding layout and text; or (c) make `/dev/molten`'s greeting and count use the reference's
-   colours (dev page only) so only the photos remain. (b) keeps the strictest check.
-2. Intro (3): a probe on `wip/dbg-parity-intro` (no tolerance change): log on both pages, per stop, the canvas
-   loop count, `t0`, each frame's `now` and `t`, and `W, H, cx, cy, dpr`; spec-repeat ×5.
-3. fx (4): spec-repeat `fx.spec.ts` grep "Seal checkbox" ×10 on parity-webkit.
+1. Wallet stack and shop 0 ms (1, 2): unchanged, the human's or design owner's decision (options a–c below, kept
+   from step 1). (a) a WebKit allowance measured on CI with a DECISIONS line each; (b) mask the photos in the
+   static and 0 ms comparisons; (c) the reference's colours for `/dev/molten`'s greeting and count (dev page only).
+   (b) keeps the strictest check.
+2. Intro (3) and seal checkbox (4): fixed in the specs (step 2); the final runs on `wip/parity-webkit` are in the
+   table below. Then the branch's own green CI, and the FOLLOWUPS line can close for 3 and 4 once it lands.
