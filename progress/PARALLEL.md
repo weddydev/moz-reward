@@ -4,7 +4,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 
 Mode: parallel
 Landing: free
-Main: green
+Main: RED by Badshah — lane B P2-16 F landing: CI 47922397573 WebKit shard 2/5 — [PD-06] slider drag (molten-fields.spec.ts:613) failed again when re-run alone (KNOWN_ISSUES 169/249 class); fixing first next session
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe
 
