@@ -299,15 +299,16 @@ export function InboxView({
                               <span className="text-small text-ink-2 truncate">{shopLine}</span>
                             ) : null}
                           </span>
-                          {unreadRow ? (
-                            <span
-                              className="mt-2 flex shrink-0 items-center"
-                              data-testid="inbox-unread-dot"
-                            >
-                              <span aria-hidden="true" className="bg-gold size-2.5 rounded-full" />
-                              <span className="sr-only">Unread</span>
-                            </span>
-                          ) : null}
+                          {/* The slot is always there, so a read row's time lines up with an unread one's
+                              (P3-14 design L3); only an unread row shows the dot and says so. */}
+                          <span
+                            className={`mt-2 flex shrink-0 items-center${unreadRow ? "" : "invisible"}`}
+                            data-testid={unreadRow ? "inbox-unread-dot" : undefined}
+                            aria-hidden={unreadRow ? undefined : true}
+                          >
+                            <span aria-hidden="true" className="bg-gold size-2.5 rounded-full" />
+                            {unreadRow ? <span className="sr-only">Unread</span> : null}
+                          </span>
                         </TransitionLink>
                       </li>
                     );

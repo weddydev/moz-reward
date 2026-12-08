@@ -22,7 +22,7 @@ async function seed<T>(
   return (await res.json()) as T;
 }
 
-type Item = { type: string; minutesAgo: number; read?: boolean };
+type Item = { type: string; minutesAgo: number; read?: boolean; shopless?: boolean };
 const inbox = (request: APIRequestContext, userId: string, shopId: string, items: Item[]) =>
   seed<{ ids: string[] }>(request, "inbox", { userId, shopId, items });
 
@@ -57,7 +57,8 @@ test("[P3-07] the inbox filters, shows unread dots, opens a row in the desktop p
     { type: "points_expiry_warning", minutesAgo: 120, read: true },
     { type: "shop_closing", minutesAgo: 60 * 26 },
     { type: "loyalty_change_notice", minutesAgo: 60 * 24 * 3 },
-    { type: "data_export_ready", minutesAgo: 60 * 24 * 10 },
+    // Written without a shop in the app (dsar-export-job), so seeded without one (P3-14 design L4).
+    { type: "data_export_ready", minutesAgo: 60 * 24 * 10, shopless: true },
   ]);
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -74,6 +75,10 @@ test("[P3-07] the inbox filters, shows unread dots, opens a row in the desktop p
     ).toHaveCount(1);
   await expect(rows(page).first()).toContainText("An offer for you");
   await expect(rows(page).first()).toContainText("Brew & Bloom Café sent you a private offer.");
+  // An account notice has no shop line (P3-14 design L4).
+  await expect(rows(page).filter({ hasText: "Your data is ready" })).not.toContainText(
+    "Brew & Bloom Café",
+  );
   // The mobile header's bell is the current item here (FOLLOWUPS, P1-B close QA L3).
   await expect(
     page.getByRole("banner").getByRole("link", { name: "Notifications" }),
@@ -107,6 +112,13 @@ test("[P3-07] the inbox filters, shows unread dots, opens a row in the desktop p
   await expect(page.getByTestId("inbox-filter-all")).toHaveText("All(4 unread)", {
     timeout: SERVER_MS,
   });
+  // A read row keeps the dot's slot, so its time ends where an unread row's does (P3-14 design L3).
+  const timeRight = async (n: number): Promise<number> => {
+    const box = await rows(page).nth(n).getByTestId("inbox-row-time").boundingBox();
+    if (!box) throw new Error(`row ${n} has no time box`);
+    return box.x + box.width;
+  };
+  expect(Math.abs((await timeRight(1)) - (await timeRight(0)))).toBeLessThanOrEqual(1);
   await shoot("inbox-1440", { fullPage: false });
 
   const refreshes = rsc.mark();

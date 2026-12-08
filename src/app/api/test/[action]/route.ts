@@ -386,6 +386,8 @@ const inboxInput = z
               .min(0)
               .max(60 * 24 * 25),
             read: z.boolean().default(false),
+            // An account notice the app writes without a shop (e.g. `data_export_ready`; P3-14 design L4).
+            shopless: z.boolean().default(false),
           })
           .strict(),
       )

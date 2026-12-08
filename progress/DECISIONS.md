@@ -2332,3 +2332,8 @@ Consequence: a slot taken before 0118 shows kind and time without a name; a team
 Decision: criterion 10 ("latest weekly ZAP baseline reviewed") is proven by the staging ZAP of the P3 close's `gate:phase --part staging` (reviewed then: no unresolved High/Medium), not by the weekly scheduled job, which has never run (KI-227: no `STAGING_URL` repo variable, no basic-auth header). Fixing the scheduled job moves to P5-07 (C-211); T-20 tracks the gap.
 Why: human, 8 Dec (options: fix the weekly job in P3-14 with two new basic-auth secrets, or use the phase gate's ZAP). The scheduled job also shares `STAGING_URL` with the weekly k6, which lane B's H-83 governs.
 Consequence / revisit when: between phase gates no ZAP scan runs against staging; P5-07 can't tick until a Monday run is green and reviewed.
+
+## 2026-12-08 — P3-14: notice slots and announcement authors in the retention schedule (security design check LOW)
+Decision: COMPLIANCE §2.6 gains a row for announcements (`created_by`) and notice slots (`shop_notices.used_by`): kept with the shop's records and removed with the shop, as built; no new pruning job. The author link follows the account (erasure scrubs the name, a deleted account clears it via the FK).
+Why: FOLLOWUPS L243 (security design check of `used_by`, 8 Dec) asked for it to be named; a pruning job would be new scope (CLAUDE.md "Don't invent scope"), and the row is under the schedule's "solicitor to confirm" like every default.
+Consequence / revisit when: the solicitor sets a shorter period (H-23), or the 2-per-7-days cap needs only recent slots (then a job prunes slots older than the window).

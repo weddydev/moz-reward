@@ -110,13 +110,14 @@ export async function readReferralSettings(scope: ShopReadScope): Promise<Referr
  * The owner sets the bonus each side gets (1–1000 gold) or turns referrals off (null). Owner only, read-only while
  * the shop is restricted, suspended or closed (P2-10 `dashboard-edit`). Takes the setting's lock exclusive, so an
  * approval reading the old value finishes first and the next one reads the new value (the rule in force at the
- * approval applies; a referral already paid or lapsed never changes). With `baseBonusGold` (the value the form was
- * opened on; the action always sends it) a save over a value that has changed since is a CONFLICT and writes nothing,
- * so a second tab can't silently undo the first (QA Q4); the compare runs under the same lock.
+ * approval applies; a referral already paid or lapsed never changes). `baseBonusGold` is the value the form was
+ * opened on (the action always sends it): a save over a value that has changed since is a CONFLICT and writes nothing,
+ * so a second tab can't silently undo the first (QA Q4); the compare runs under the same lock. A caller with no form
+ * behind it says `"skip"` out loud, so no caller drops the check by leaving a field out (P3-14 security review L2).
  */
 export async function saveReferralSettings(
   scope: ShopScope,
-  input: { bonusGold: number | null; baseBonusGold?: number | null },
+  input: { bonusGold: number | null; baseBonusGold: number | null | "skip" },
   tx: Transaction,
   now: Date = new Date(),
 ): Promise<ReferralSettings> {
@@ -129,7 +130,7 @@ export async function saveReferralSettings(
   await assertPlanAllows(scope, tx, "dashboard-edit", now);
   await lockReferralSetting(scope, "save", tx);
   if (
-    input.baseBonusGold !== undefined &&
+    input.baseBonusGold !== "skip" &&
     (await readReferralBonus(scope, scope.shopId, tx)) !== input.baseBonusGold
   )
     throw new AppError("CONFLICT", REFERRAL_SETTINGS_CHANGED);

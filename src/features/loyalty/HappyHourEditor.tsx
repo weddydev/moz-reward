@@ -204,14 +204,18 @@ export function HappyHourEditor({
                     <div className="flex items-end gap-3">
                       <div className="flex min-w-0 flex-1 flex-col gap-2">
                         <span className="text-small font-semibold">Gold multiplier</span>
-                        <SegmentedControl
-                          label="Gold multiplier"
-                          options={PERCENT_OPTIONS}
-                          value={String(w.percent) as `${HappyHourPercent}`}
-                          onChange={(v) => {
-                            setWindow(i, { percent: Number(v) as HappyHourPercent });
-                          }}
-                        />
+                        {/* Capped from 640px: five short choices don't stretch across a wide card (P3-14
+                            design L5); the remove button keeps its place at the row's end. */}
+                        <div className="sm:max-w-sm" data-testid="happy-hour-multiplier">
+                          <SegmentedControl
+                            label="Gold multiplier"
+                            options={PERCENT_OPTIONS}
+                            value={String(w.percent) as `${HappyHourPercent}`}
+                            onChange={(v) => {
+                              setWindow(i, { percent: Number(v) as HappyHourPercent });
+                            }}
+                          />
+                        </div>
                       </div>
                       <IconButton
                         label={`Remove the ${WEEKDAY_NAMES[w.day]} window`}

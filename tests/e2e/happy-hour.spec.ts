@@ -219,6 +219,10 @@ test("[P3-09] owner: windows editor refuses an overlap as you type, allows touch
         { timeout: 15_000 },
       )
       .toBeLessThanOrEqual(0);
+    // P3-14 design L5: the multiplier stays ≤ 384 px (sm:max-w-sm) on a wide card instead of stretching to ~650 px.
+    if (width === 1440)
+      for (const box of await editor.getByTestId("happy-hour-multiplier").all())
+        expect((await box.boundingBox())?.width ?? Infinity).toBeLessThanOrEqual(384);
     await editor.scrollIntoViewIfNeeded();
     await shoot(`happy-hour-editor-${String(width)}`, { fullPage: false });
   }

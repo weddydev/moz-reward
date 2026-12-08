@@ -17,7 +17,12 @@ export const MAX_MINUTES = 60 * 24 * 25;
 export async function seedInbox(
   userId: string,
   shopId: string,
-  items: ReadonlyArray<{ type: NotificationType; minutesAgo: number; read?: boolean }>,
+  items: ReadonlyArray<{
+    type: NotificationType;
+    minutesAgo: number;
+    read?: boolean;
+    shopless?: boolean;
+  }>,
 ): Promise<string[]> {
   const samples = sampleNotificationPayloads(shopId);
   const now = Date.now();
@@ -33,7 +38,7 @@ export async function seedInbox(
     return {
       id: newId(),
       userId,
-      shopId,
+      shopId: item.shopless ? null : shopId,
       type: item.type,
       category: NOTIFICATION_TYPES[item.type].category,
       payload: samples[item.type],

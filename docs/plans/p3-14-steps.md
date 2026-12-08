@@ -5,7 +5,7 @@ _The orchestrator's split of `docs/phases/P3.md` P3-14 into steps, with the run 
 Not on the CLAUDE.md §4 security list; steps C1/C2 change unsubscribe/limits/auth-adjacent code → flagged for the P3 close security-reviewer.
 Criteria [AFTER P2-16]: 1 gate:phase, 3 k6, 4 fan-out 10k, 6 axe (in gate:phase), 8 rollback, 11 Demo 4 dry run, D13 en-GB locale (playwright.config.ts lock).
 Do NOT touch (lane B P2-16 / locks): tests/load/, scripts/load-*, scripts/gate-staging-run.sh, scripts/lib/staging-*, playwright.config.ts, package.json.
-Next free lane A IDs (8 Dec 15:10): C-211, KI-227, H-71, T-21. Next migration number on main: 0116.
+Next free lane A IDs (8 Dec 16:15): C-212, KI-228, H-71, T-21. Next migration number on main: 0116.
 Steps (branch wip/P3-14 from origin/main unless said):
 A. PD-10 vault parity flake (FOLLOWUPS [P3-14] PD-10 line; vault-first-view-390 3.6% vs 2.2%; suspect shared clock per context, KI line ~257). Debug on wip/dbg-* with spec-repeat.yml. LOCK first if any -snapshots/ or tests/e2e/fixtures/ file changes.
 B. Demo + gate seed (src/server/db/demo-seed.ts): offers of every kind with banners incl. age-restricted (FOLLOWUPS L148), feedback across ratings, suggestions, happy hours, referrals, opted-in/out/muted members, QA Q7 joined_at. Gate: seed idempotency integration test.
