@@ -2194,3 +2194,10 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - D1: Sign in links on ended sessions (HappyHourEditor, ReferralSettings, InviteCard, every settings card, share card 401); referral stale check `baseBonusGold` → CONFLICT (DECISIONS); Add a window no burst + `suggestNewWindow`; hint 1–1,000; InviteCard gap. Unit + referral int/authz 53/53.
 - D2 part: unsubscribe "already off" on reload (int 14/14, E2E step added, not run locally); "More from" happy-hour badge + no "Closed" without hours (int 18/18, red-before checked); recap card long name wraps + tile labels aligned (PNGs inspected); GPS 3 dp; IngotArt drift test; Me placeholder only without a recap.
 - security-reviewer on `9989d652..65743997`: APPROVE, 2 LOWs → FOLLOWUPS. D1/D2 screenshots not taken yet.
+
+## 2026-12-08 15:45 — P3 — lane A: P3-14 D2 rest + E done, design review fixed, H decided and built, G started
+Done: D2 rest (Sign in 320, `.m-panels` shadows, shop offers column, inbox rows, friend bonus, compact happy-hour badge), design review M1/L6, E (`support/rsc.ts`, explainer 320), G (Stryker list, Lighthouse offer-detail; human accepted 204 KB), H (3 re-decisions; human: criterion 6 → C-210/P5-12; `shop_notices.used_by` 0118/0119, security design check + review APPROVE, LOWs fixed).
+Commits: 815bad19 b1378995 71839bd0 1778165a 9989f011 baacafe3 5e931721 5a752c59 cca14000 30eb0929 58a78ee7
+Tests: unit 4271; int notices 60/60 + schema-wide 90/90; db:release-check PASS; E2E (prod) changed specs 97 + fixes 6/6 + announcements 3/3; CI 48027303889 green on b1378995; CI 48034821387 on 58a78ee7 running.
+Left off: CI on 58a78ee7, then the P3 mutation run (no test:int while it runs), criterion 10 ZAP report.
+
