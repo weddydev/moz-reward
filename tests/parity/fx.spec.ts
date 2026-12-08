@@ -1,3 +1,4 @@
+/* eslint-disable -- TEMPORARY probe on wip/dbg-parity-intro, never lands */
 import { expect, type Page, test } from "@playwright/test";
 import { fire, openForMotion, referenceUrl, TRIGGERS } from "./support/motion";
 import { capture } from "./support/reference";
@@ -64,13 +65,27 @@ const NEAR_PX = 48;
  * on the page in the same window (the intro's Gilded Gate igniting) are not the part's.
  */
 async function bursts(page: Page, part: string, isReference: boolean): Promise<Burst[]> {
-  return page.evaluate(
+  const out = await page.evaluate(
     ({ name, ref, margin }) => {
       const w = window as unknown as {
         __bursts: Array<Record<string, unknown>>;
         __mozFxBursts?: { list: () => Array<Record<string, unknown>> };
       };
-      const box = document.querySelector(`[data-parity="${name}"]`)?.getBoundingClientRect();
+      // The part's box at the end of its own motion (KI-10): `fire` paused every animation at the trigger, and a
+      // part that is itself the pressed element (the seal checkbox's box, scale .72 → 1.2 → 1) would otherwise be
+      // measured mid-press, at whatever progress that page's pause caught. Each finite one goes to its own end.
+      const part = document.querySelector(`[data-parity="${name}"]`);
+      // TEMPORARY probe (dbg): the part's own animations and box before they are ended.
+      Reflect.set(
+        window,
+        "__fxprobe",
+        `${ref ? "ref" : "app"} ${name} ${JSON.stringify({ box: part?.getBoundingClientRect().toJSON(), tf: part ? getComputedStyle(part).transform : null, anims: (part?.getAnimations() ?? []).map((a) => ({ ps: a.playState, ct: a.currentTime, pending: a.pending, end: a.effect?.getComputedTiming().endTime })) })}`,
+      );
+      for (const a of part?.getAnimations() ?? []) {
+        const end = a.effect?.getComputedTiming().endTime;
+        if (typeof end === "number" && Number.isFinite(end)) a.finish();
+      }
+      const box = part?.getBoundingClientRect();
       const all = ref ? w.__bursts : (w.__mozFxBursts?.list() ?? []);
       const near = (b: Record<string, unknown>): boolean =>
         box !== undefined &&
@@ -90,6 +105,10 @@ async function bursts(page: Page, part: string, isReference: boolean): Promise<B
     },
     { name: part, ref: isReference, margin: NEAR_PX },
   );
+  console.log(
+    `PROBE ${String(await page.evaluate(() => Reflect.get(window, "__fxprobe")))} ${JSON.stringify(out.map((b) => [b.dx, b.dy]))}`,
+  );
+  return out;
 }
 
 /** Fires the part's trigger (or a click on `target` inside it) and lets the page's own timers run. */
