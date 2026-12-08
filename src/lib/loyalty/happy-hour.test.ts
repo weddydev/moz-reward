@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { calculateAward } from "./engine";
 import {
   activeWindowAt,
+  asHappyHourPercent,
   canonicalHappyHours,
   describeHappyHourChange,
   HAPPY_HOUR_MESSAGES,
@@ -78,6 +79,14 @@ describe("[P3-09] happy hour times and labels", () => {
     expect(weekdayOf("2026-12-07")).toBe(1);
     expect(weekdayOf("2026-12-04")).toBe(5);
     expect(weekdayOf("2026-12-06")).toBe(7);
+  });
+});
+
+describe("[P3-14] happy hour percent from storage", () => {
+  it("[P3-14] narrows 150, 200 and 300 and throws on any other stored number", () => {
+    for (const p of [150, 200, 300]) expect(asHappyHourPercent(p)).toBe(p);
+    for (const bad of [0, 100, 250, 301, -200, 200.5, Number.NaN])
+      expect(() => asHappyHourPercent(bad)).toThrow(/happy hour percent/);
   });
 });
 

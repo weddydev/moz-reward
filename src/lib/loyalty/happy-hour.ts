@@ -17,6 +17,13 @@ import type { Multiplier } from "./engine";
 export const HAPPY_HOUR_PERCENTS = [150, 200, 300] as const;
 export type HappyHourPercent = (typeof HAPPY_HOUR_PERCENTS)[number];
 
+/** A stored percent (smallint column, DB CHECK 150/200/300) as the narrow type; any other value is a bug, so it throws. */
+export function asHappyHourPercent(value: number): HappyHourPercent {
+  const found = HAPPY_HOUR_PERCENTS.find((p) => p === value);
+  if (found === undefined) throw new Error(`Unexpected happy hour percent: ${String(value)}`);
+  return found;
+}
+
 /** ISO weekday: 1 = Monday … 7 = Sunday. */
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 export type Weekday = (typeof WEEKDAYS)[number];

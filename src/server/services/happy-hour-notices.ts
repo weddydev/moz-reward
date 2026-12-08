@@ -1,7 +1,7 @@
 import "server-only";
 import { noticeFits } from "@/lib/announcements";
 import { newId } from "@/lib/id";
-import { activeWindowAt } from "@/lib/loyalty/happy-hour";
+import { activeWindowAt, asHappyHourPercent } from "@/lib/loyalty/happy-hour";
 import { planAllows } from "@/lib/plan-state";
 import { londonWall } from "@/lib/time";
 import type { SystemScope } from "@/server/authz/scope";
@@ -179,7 +179,7 @@ export async function sendHappyHourNotice(
         payload: {
           shopId: n.shopId,
           noticeId: n.id,
-          percent: n.percent as 150 | 200 | 300,
+          percent: asHappyHourPercent(n.percent),
           until: untilOf(n.endsAt),
           endsAt: n.endsAt.toISOString(),
         },
