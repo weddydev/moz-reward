@@ -64,6 +64,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-92 | Merged lane B branches deleted on GitHub (parallel-main-sync, fix-slider-lift, dbg-slider-lift) | 8 Dec 2026 | — |
 | H-83 | Staging load-test approach approved (talha.syed 6 Dec); Cloudflare skip rules added for the runs and both deleted after | 8 Dec 2026 | — |
 | H-88 | Staging part of the phase gate (P2-16 step M), run 5 from the human's terminal | 8 Dec 2026 | — |
+| H-85 | UptimeRobot phone push: down and recovered pushes on Badshah's POCO F7 | 8 Dec 2026 | P2-16 step R |
 | H-91 | `~/moz-main-B` repaired; host `moz-deploy` updated from main (P2-16 F: failed inspect prints `?`) | 8 Dec 2026 | — |
 | H-80 | Leftover remote branches deleted (P2-13, P2-C close, P2-16 scratch) | 7 Dec 2026 | — |
 | H-89 | Host helpers updated from main (P2-16 K + N): `moz-deploy` f20090a5…, prune units + timer | 7 Dec 2026 | — |
@@ -76,6 +77,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-85 | Test 1 (12:18 IST) reached UptimeRobot but no push. The human found push already ticked for the POCO F7 on the monitors, then on the phone set UptimeRobot autostart on, battery saver "No restrictions", all notifications allowed, and locked the app in recents (HyperOS stops background apps). Re-test: staging frozen (`a9c7af9`), host timer `moz-h85-restart` scheduled first, web stopped 21:49:42 IST (live/ready/worker 503 from outside), restarted 21:55:43 by the timer (both web healthy; 200 ×3 at 21:57:43), staging opened (`4638032`). The human got the down push and the recovered push. | Badshah | 8 Dec 2026 |
 | H-92 | The human ran `git -C ~/moz-reward push origin --delete wip/parallel-main-sync wip/fix-slider-lift wip/dbg-slider-lift`: all three `[deleted]`; Claude checked `git ls-remote` finds none. | Badshah | 8 Dec 2026 |
 | H-83 | Approved by talha.syed (6 Dec). For H-88 run 5 the human added the skip rule `moz load test 2026-12-08` (staging host + 175.101.33.4; custom, rate limiting, managed, Super Bot Fight Mode and the legacy features skipped; Bot Fight Mode off zone-wide, unchanged); after the run deleted it and the leftover `P2-16 load test (remove today)` from 7 Dec (same IP): custom rules 0/5 (human, 8 Dec ~10:55 IST). Step N not run (human's rule), so no further skip rule is needed. | Badshah | 8 Dec 2026 |
 | H-88 | Run 5 (8 Dec, 09:38–09:56 IST) from `~/moz-main-B` at `9eec6a9f`: `--cleanup-only` first (seed removed, exemption off, limit back after 61 lookups), then `--load-test-ip --load-seed` with a Cloudflare skip rule for 175.101.33.4 on staging (custom, rate limiting, managed, Super Bot Fight Mode, UA blocking, browser integrity and the rest skipped; Bot Fight Mode off zone-wide). Result: ZAP PASS, reconciliation PASS (CLI + System page), rollback rehearsal PASS (N-1 `c6cab66` 298 s, N `9eec6a9` 258 s, smoke passed); k6 smoke FAIL on a saturated staging (actions p95 39 s, errors 2.56%, 95.75% checks; 48 × approve INTERNAL = C-209). Cleanup clean. | Badshah | 8 Dec 2026 |

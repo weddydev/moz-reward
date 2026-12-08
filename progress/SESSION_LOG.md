@@ -2237,3 +2237,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Human: lane A runs H-87 completely (Mac), and the run doubles as P3-14 criterion 1's local part; Badshah does H-84/H-85/H-86 meanwhile.
 - 12 optional human tasks re-dated to after the P3 close; C-208, C-100, C-127 → P4-10 (DECISIONS 8 Dec).
 - Next: CI 48099686915 on `wip/P3-14` `7883a1c6`, then H-87 (land P3-14 code, land `wip/P2-16-H87`, run the fast path).
+
+## 2026-12-08 (22:10 IST) — lane B — H-85 done (P2-16 step R push)
+- Phone: UptimeRobot autostart on, battery "No restrictions", notifications allowed, app locked in recents (POCO F7, HyperOS); push for the POCO F7 already ticked on the monitors.
+- Re-test: staging frozen `a9c7af9`; host timer `moz-h85-restart` set first; web stopped 21:49:42 IST (503 ×3 from outside), restarted 21:55:43 by the timer (both healthy, 200 ×3 at 21:57:43); staging opened `4638032`. Human: down push and recovered push both arrived.
+- KI-304 recurred: `pnpm parallel` run from stale `wip/P2-16` (old `syncLocalMain`) moved main under `~/moz-main-B`; repaired (index = `e28261fb` tree, no work lost); KNOWN_ISSUES updated.
