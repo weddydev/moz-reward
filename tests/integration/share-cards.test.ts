@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import sharp from "sharp";
+import { beforeAll, describe, expect, it } from "vitest";
 import * as cardRoute from "@/app/api/me/share-cards/[kind]/[subject]/route";
 import { newId } from "@/lib/id";
 import { CARD_SIZES } from "@/lib/share-cards";
@@ -121,6 +122,13 @@ async function pngSize(res: Response): Promise<{ width: number; height: number }
 const errorOf = async (res: Response): Promise<{ status: number; body: unknown }> => ({
   status: res.status,
   body: await res.json(),
+});
+
+// KI-224 / KI-114: libvips' loader block list is process-wide. A runner that shares one process across test files
+// (Stryker's vitest runner, threads) may already have loaded the upload pipeline (`images/process.ts`, JPEG/PNG/WebP
+// only), and `next/og` rasterises the card's SVG with sharp. Unblock the SVG buffer loader, as the web process has it.
+beforeAll(() => {
+  sharp.unblock({ operation: ["VipsForeignLoadSvgBuffer"] });
 });
 
 describe("[P3-12] share cards: own cards", () => {
