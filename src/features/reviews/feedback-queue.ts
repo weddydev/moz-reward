@@ -19,6 +19,10 @@ export type QueuedFeedback = { userId: string; at: string; input: FeedbackInput 
 
 export const FEEDBACK_QUEUE_KEY = "moz:feedback-queue:v1";
 export const FEEDBACK_QUEUED_EVENT = "moz:feedback-queued";
+/** Fired by FeedbackSender once a saved entry is done with: sent (`error` null) or refused for good. An open
+ * ReviewSheet with that key replaces its "saved, will be sent" line (P3-A close QA). */
+export const FEEDBACK_SENT_EVENT = "moz:feedback-sent";
+export type FeedbackSentDetail = { idempotencyKey: string; error: string | null };
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX = 10;
 

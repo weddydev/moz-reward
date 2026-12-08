@@ -1514,7 +1514,7 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
 }
 .m-rate-actions button {
   /* COMPLIANCE §1's "Send to the shop privately" is longer than the reference's "Send privately": at narrow
-     widths both choices wrap to two balanced lines inside the same 44 px pill (the grid keeps them equal). */
+     widths it wraps to two balanced lines inside the same 44 px pill; the grid keeps both pills equal. */
   min-height: 44px;
   padding: 4px 6px;
   line-height: 1.15;

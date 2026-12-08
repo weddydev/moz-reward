@@ -5,7 +5,13 @@ import { toast } from "@/components/ui/Toast";
 import { afterSend, browserQueueStorage } from "@/features/shop/request-queue";
 import { useQueueSender } from "@/lib/use-queue-sender";
 import { sendFeedbackAction } from "./actions";
-import { FEEDBACK_QUEUED_EVENT, readFeedbackQueue, writeFeedbackQueue } from "./feedback-queue";
+import {
+  FEEDBACK_QUEUED_EVENT,
+  FEEDBACK_SENT_EVENT,
+  type FeedbackSentDetail,
+  readFeedbackQueue,
+  writeFeedbackQueue,
+} from "./feedback-queue";
 
 /** Sends feedback saved offline, each with its own key. Mounted once, in the customer layout. */
 export function FeedbackSender({ userId }: { userId: string }): null {
@@ -27,6 +33,11 @@ export function FeedbackSender({ userId }: { userId: string }): null {
         readFeedbackQueue(storage, userId, new Date()).filter(
           (e) => e.input.idempotencyKey !== input.idempotencyKey,
         ),
+      );
+      window.dispatchEvent(
+        new CustomEvent<FeedbackSentDetail>(FEEDBACK_SENT_EVENT, {
+          detail: { idempotencyKey: input.idempotencyKey, error: message },
+        }),
       );
       if (message) toast(message, "error");
       else toast("Your saved feedback was sent to the shop.", "success");

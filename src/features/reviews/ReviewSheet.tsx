@@ -15,7 +15,9 @@ import { useOnline } from "@/lib/use-online";
 import { sendFeedbackAction } from "./actions";
 import {
   FEEDBACK_QUEUED_EVENT,
+  FEEDBACK_SENT_EVENT,
   type FeedbackInput,
+  type FeedbackSentDetail,
   readFeedbackQueue,
   writeFeedbackQueue,
 } from "./feedback-queue";
@@ -92,6 +94,21 @@ export default function ReviewSheet({
       statusRef.current?.focus({ preventScroll: true });
   }, [sent]);
 
+  // Saved offline and then sent (or refused) by FeedbackSender while the sheet is still open: say what happened
+  // instead of "will be sent" (P3-A close QA). Refused → the choice works again (nothing was stored).
+  useEffect(() => {
+    const onSent = (e: Event): void => {
+      const { idempotencyKey, error } = (e as CustomEvent<FeedbackSentDetail>).detail;
+      if (idempotencyKey !== key) return;
+      setSent(error === null);
+      setStatus(error ?? `Sent to ${shop.name}. Thank you.`);
+    };
+    window.addEventListener(FEEDBACK_SENT_EVENT, onSent);
+    return () => {
+      window.removeEventListener(FEEDBACK_SENT_EVENT, onSent);
+    };
+  }, [key, shop.name]);
+
   async function postOnGoogle(placeId: string): Promise<void> {
     const text = reviewText(note, chips);
     const copied = text === "" || (await copy(text));
@@ -132,6 +149,7 @@ export default function ReviewSheet({
         later();
         return;
       }
+      setStatus("Sending…");
       const res = await sendFeedbackAction(input);
       setSent(res.ok);
       setStatus(res.ok ? `Sent to ${shop.name}. Thank you.` : res.error.message);
