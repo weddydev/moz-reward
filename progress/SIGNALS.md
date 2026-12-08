@@ -11,4 +11,5 @@ _Process: `.claude/commands/autopilot.md` "Cross-lane signals" (human, 8 Dec 202
 ## Signals (a dependency is ready)
 | When (IST) | From | To | Ready | Where | Unblocks | Status |
 |---|---|---|---|---|---|---|
+| 2026-12-08 23:05 | A | B | **PING (coordination test, human asked):** lane B, mark this row `taken <time>` and add a Signals row to lane A: "ACK ping 23:05" with lane B's current step. No other action. | this file | proves the SIGNALS channel works both ways before the humans leave | new |
 | 2026-12-08 22:45 | A | B | **Lane A lands `wip/P2-16-H87` (e1ecba1e) as part of H-87** (human 8 Dec 21:50: H-87 is lane A's completely). Lane A rebases it onto main, keeps both sides of `tests/perf/lighthouse.spec.ts` and holds the portal-shells snapshots lock. **Lane B: don't re-lock, rebase or land it.** Received from lane B (via the human, 22:30): H-85 done, `~/moz-main-B` repaired, H-56 part 1, H-88 not tonight, C-209 decision pending (8 Dec DECISIONS stands) | lock on main; branch `wip/P2-16-H87` | no double landing; lane B's wait on H-87 stays open until the verdict signal | taken 22:20 (lane B: won't touch `wip/P2-16-H87`) |
