@@ -2150,3 +2150,8 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Cause: `[PD-06] slider drag` helper compared the input's top before/after the pointer arrived; the tile lifts 4 px on hover by design (`input top 243 (measured 247)`, input under the pointer). Not a flake (6/6 on CI 47922397573).
 - Fix `b4586070`: compare `scrollY` (KI-11's real failure), box via `getBoundingClientRect` after the pointer is there. Spec-repeat webkit 20/20 (47969947521); CI 47971182127 green; merged on main.
 - Human kept all overnight decisions. Left off: main CI on the merge → `pnpm parallel main green`; land `wip/parallel-main-sync`; human: repair `~/moz-main-B`, kill 198377 285194, H-91, cleanup-only, then H-88 run 5.
+
+## 2026-12-08 (08:55 IST) — lane B — main green; KI-304 fix landed
+- Main CI 47974264385 green on the slider-fix merge → `pnpm parallel main green` (`c99d900`).
+- `wip/parallel-main-sync` rebased to `10ee74fa` (parallel.test 48/48), CI 47975814152 green, merged: `pnpm parallel` no longer moves main under a worktree that has it checked out (it refused once for the stale `~/moz-main-B`, as designed).
+- Human repaired `~/moz-main-B` (clean, `c99d9009`). Left off: human kill 198377 285194, H-91, cleanup-only, then H-88 run 5.
