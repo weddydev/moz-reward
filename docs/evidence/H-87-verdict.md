@@ -10,7 +10,7 @@ Worktree `moz-h87a`; `S3_PRIVATE_BUCKET=moz-rewards-private`; `flock` present (/
 | production build (.next-e2e) | PASS | `e2e --build-only --rebuild` ok (`build.log`) |
 | check:bundle | PASS | 66 server names x 151 files, OK (`bundle.log`) |
 | live providers (require all) | NOT VERIFIED | storage round-trip PASS; primary + fallback email skipped (no real keys on a laptop) |
-| Lighthouse CI | FAIL (decision needed) | 3 pass (join 165.0/170, landing 161.7/162 accepted, offer-detail 203.6/204 accepted); 4 over the human-accepted JS ceiling: offers 207.3/200, wallet-50 203.4/202.5, shop-page 229.3/228.5, dashboard 202.4/202 KB gzip. LCP 1.68–2.26 s, CLS ≤ 0.002, scores 97–99 all pass (`lighthouse.log`) |
+| Lighthouse CI | FAIL then PASS after the JS trim (acbe6e88; see update below) | 3 pass (join 165.0/170, landing 161.7/162 accepted, offer-detail 203.6/204 accepted); 4 over the human-accepted JS ceiling: offers 207.3/200, wallet-50 203.4/202.5, shop-page 229.3/228.5, dashboard 202.4/202 KB gzip. LCP 1.68–2.26 s, CLS ≤ 0.002, scores 97–99 all pass (`lighthouse.log`) |
 | @visual | PASS after fix | first run 4/10: the 6 portal-shell darwin baselines were stale (linux refreshed in a6841fef, darwin not). Actuals checked against the approved linux baselines (same content); Linux container 6/6 against linux baselines unchanged; refreshed darwin on `wip/H-87-fix` f3cff12c (pushed); re-run 10/10 (`visual2.log`) |
 | mutation (11 rules modules changed since P1 close; the P3 six from P3-14 G, unchanged since 3a42fdba) | PASS after fix | Stryker (untracked h87 configs: integration testTimeout 60 s, dryRun 40 min) 1372 mutants, 61 min, raw 70.38%; after the static check: engine 94.21, replay 76.39, admin-team 100, billing 80.00, codes 90.63, credit-notes 91.53, customer-admin 87.59, dsar 78.13, plan-state 93.07, retention 71.43, shop-admin 100. Tests added (`wip/H-87-fix` 6760605d); the 3 re-run: replay 88.89, dsar 85.94, retention 100.00; static check exit 0 (`static-check-3.log`) |
 | coverage thresholds | PASS (CI) | ci.yml 48125654322 job 'migrations, unit + integration + authz (coverage)' success |
@@ -30,3 +30,8 @@ Worktree `moz-h87a`; `S3_PRIVATE_BUCKET=moz-rewards-private`; `flock` present (/
 - axe: not a separate step of this fast path; no separate axe verdict (NOT VERIFIED as its own step).
 - Lighthouse numbers for `/join` and dashboard: join 165.0 / 170 KB (pass); dashboard 202.4 / 202 KB (over, human decision). Lane A is trying to trim the four over-ceiling routes overnight (`wip/P3-14-lh`); ceilings unchanged.
 - Logs named above (`check.log`, `int.log`, …) stay in `../moz-h87a/.artifacts/H-87/` on lane A's Mac (not committed).
+
+## Update 9 Dec 03:41 IST
+- Lighthouse: **PASS** after the P3-14 JS trim (merge `acbe6e88`, KI-231), every ceiling unchanged: offers 199.4/200, wallet-50 201.1/202.5, shop-page 226.9/228.5, dashboard 201.2/202, landing 160.3/162, offer-detail 202.5/204, join 165.0/170 KB (Mac, mobile throttled).
+- `wip/H-87-fix` landed in `acbe6e88` (CI 48168621527 green).
+- WebKit shard 3 (every-spec run): still NOT VERIFIED; cause = a push to main cancels the manual run (concurrency) + shard 3 is the heaviest; fix on `wip/ci-webkit-shard`.
