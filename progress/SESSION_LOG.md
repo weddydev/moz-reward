@@ -2201,3 +2201,9 @@ Commits: 815bad19 b1378995 71839bd0 1778165a 9989f011 baacafe3 5e931721 5a752c59
 Tests: unit 4271; int notices 60/60 + schema-wide 90/90; db:release-check PASS; E2E (prod) changed specs 97 + fixes 6/6 + announcements 3/3; CI 48027303889 green on b1378995; CI 48034821387 on 58a78ee7 running.
 Left off: CI on 58a78ee7, then the P3 mutation run (no test:int while it runs), criterion 10 ZAP report.
 
+## 2026-12-08 (17:45 IST) — lane A — P3-14 G done: mutation ≥ 80%, criterion 10 decided, FOLLOWUPS LOWs
+Done: criterion 10 root-caused (no `STAGING_URL` var; human: phase gate ZAP, C-211/T-20/KI-227); FOLLOWUPS L148/207/234/239/242/243 + P3-13 lines closed; KI-228 (Stryker workers shared integration DBs → RuntimeErrors; static mutants falsely "Survived") fixed + `scripts/mutation-static-check.ts`.
+Commits: 7f32e036 80de1b3b 3bde8e1a 70e42e7f 600cd8fc e5d98b16 9f25dab1 3a42fdba 4d409cf5
+Tests: Stryker run 3: announcements 77.33→88.00%, happy-hour 82.60→89.10% (static check 0 left); run 1 others 94–99%; CI 48051146438 green on 3a42fdba; gate-staging-run 33/33 idle (timed out only under Stryker load).
+Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next session: `pnpm parallel next`, else idle FOLLOWUPS.
+
