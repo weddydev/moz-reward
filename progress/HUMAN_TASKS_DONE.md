@@ -61,6 +61,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-62 | Google reviews from our dashboard: answered | 5 Dec 2026 | C-207 (P3-A close) |
 | H-63 | Anthropic API key for AI review help | dropped 5 Dec 2026 (human: nothing paid) | — |
 | H-64 | Which Claude model writes the drafts | dropped 5 Dec 2026 (no model) | — |
+| H-91 | `~/moz-main-B` repaired; host `moz-deploy` updated from main (P2-16 F: failed inspect prints `?`) | 8 Dec 2026 | — |
 | H-80 | Leftover remote branches deleted (P2-13, P2-C close, P2-16 scratch) | 7 Dec 2026 | — |
 | H-89 | Host helpers updated from main (P2-16 K + N): `moz-deploy` f20090a5…, prune units + timer | 7 Dec 2026 | — |
 | H-90 | Load-test IP exemption prune self-test on the host: removed from web-1, web-2; ended off | 7 Dec 2026 | — |
@@ -72,6 +73,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-91 | The human ran `git -C ~/moz-main-B restore --staged --worktree . && git -C ~/moz-main-B pull` (Claude checked: clean at `c99d9009`), `kill -KILL 198377 285194` (both suspended wrappers "Killed"), then `harden.sh` from `~/moz-main-B`: `harden: 2 changes` (moz-deploy; 6 packages upgraded by the apt step), 0.0.0.0:443 listening. Host `moz-deploy` sha256 `5f1bf4bd23ef6e3b…` = main's `infra/host/moz-deploy` (Claude checked). | Badshah | 8 Dec 2026 |
 | H-70 | The human checked Sentry (environment `staging`) at `/resume` on 7 Dec (21:30 IST) and pasted three New issues, all last seen before release `a4c5c7fe` was deployed (~21:00 IST): **MOZREWARDS-G** (2 events, ~15:30 IST) the receipt-counter upsert in `approveRequest` cancelled by the web's 5 s `statement_timeout` during lane B's step M k6 smoke (every smoke approval hits the one scan shop's counter row on a starved web, KI-337) → C-209 to P2-16; **MOZREWARDS-F** (1, ~15:30) the worker's receipt PDF job "Private storage is not configured", expected until H-08b (DECISIONS 26 Nov "receipt PDFs"); **MOZREWARDS-H** (2 warnings, ~19:30) "Load-test IP exemption active", P2-16 N's deliberate boot notice (T-30), no event since the 21:00 deploy. None from the P3-D release; PHASES ticked the same commit. | talha.syed (human) | 7 Dec 2026 |
 | H-89 | The human ran `harden.sh` from `~/moz-main-B` at main `e6607f26`+N (`ea688227`): `harden: 4 changes` (moz-deploy, the two `moz-load-test-prune` units, `moz-load-test-prune.timer` enabled and started); 0.0.0.0:443 listening. Host `moz-deploy` sha256 `f20090a5ccde1523…` = main's (Claude compared). Two earlier runs the same day came from a pre-K tree (one from a half-pulled `~/moz-reward`); checked then = main's. | Badshah (human) | 7 Dec 2026 |
 | H-90 | The human wrote a 10-minute `load-test.env` and started `moz-load-test-prune`: journal "load-test IP exemption expired: removed from web-1, web-2", unit finished, `docker inspect` count of `LOAD_TEST_IP=` on web-1 = 0. The IP value was left as the literal placeholder, so only the prune/restart path is proven here; the set path (`moz-deploy load-test-ip staging <ip>`) runs first in the H-88 re-run's wrapper. | Badshah (human) | 7 Dec 2026 |
@@ -138,6 +140,9 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-91 — repair `~/moz-main-B`, then update the host's `moz-deploy`
+`~/moz-main-B` shows staged changes nobody made (the `pnpm parallel` script moved `main` under that folder, KI-304; fixed on `wip/parallel-main-sync`). Nothing in it is yours, so: `git -C ~/moz-main-B restore --staged --worktree .` then `git -C ~/moz-main-B pull` (status must be clean). Then the H-91 row's commands. Never run git in `~/moz-reward` (Claude's working tree).
 
 
 ### H-89 / H-90 — host helpers + exemption self-test
