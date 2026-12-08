@@ -9,6 +9,11 @@ services:
   postgres:
     # Multi-arch (amd64 + arm64) build of the official PostGIS image; postgis/postgis is amd64-only.
     image: imresamu/postgis:17-3.5
+    # Throwaway local/CI test data only (KI-302, DECISIONS 8 Dec): no fsync, so the checkpoint a test's
+    # DROP DATABASE forces doesn't wait minutes fsyncing the per-worker test DBs' ~30k files on a slow (WSL) disk.
+    # A host crash may corrupt this volume (`pnpm db:reset` rebuilds it). full_page_writes stays on (the backup
+    # tests take base backups). Staging and production compose files keep Postgres's defaults (fsync on).
+    command: ["postgres", "-c", "fsync=off"]
     environment:
       POSTGRES_USER: moz
       POSTGRES_PASSWORD: moz

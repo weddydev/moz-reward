@@ -2361,3 +2361,8 @@ Consequence / revisit when: P3's phase gate runs in full on a host that can (the
 Decision: the four routes raised on 6 Dec grew 3–5.5 KB with P3 features (e.g. P3-09 happy-hour badges); held at the H-87 measurement rounded up to 0.5 KB: /offers 196 → 200 KB (199.9), wallet-50 196.5 → 202.5 (202.0), shop page 223 → 228.5 (228.4), dashboard 198.5 → 202 (201.7). LCP, CLS and scores pass everywhere (96–99).
 Why: human, 8 Dec, asked with the measured sizes: "Raise to measured (fastest)".
 Consequence / revisit when: any further growth fails Lighthouse and needs the human's yes; trim ideas stay in FOLLOWUPS.
+
+## 2026-12-08 — Local and CI test Postgres runs with fsync=off (KI-302; autopilot, lane B)
+Decision: `infra/docker-compose.dev.yml`'s postgres service starts with `-c fsync=off` (local `pnpm services:up` and CI); `full_page_writes` stays on (the backup tests take base backups). Staging and production compose files are untouched (fsync on).
+Why: on WSL every forced checkpoint (each `DROP DATABASE` of a test DB) fsynced the per-worker test DBs' ~30–40k files for 45–178 s, timing out `afterAll` hooks in the full `test:int` (KI-302). The data is throwaway; a longer timeout would only hide the wait.
+Consequence / revisit when: a host crash can corrupt the local volume (`pnpm db:reset` rebuilds it); never copy this setting to a compose file that holds real data. Revisit if a test ever needs crash-durability semantics.
