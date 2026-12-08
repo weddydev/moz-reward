@@ -3,8 +3,9 @@
 # (KI-204). Same browsers, same packages as `playwright install --with-deps <browsers>`, split in two:
 #   1. `playwright install <browsers>`: the browsers (usually from the ~/.cache/ms-playwright cache).
 #   2. `playwright install-deps <browsers>`: the apt packages, each attempt under its own time limit; before a
-#      retry, apt is switched off the runner's default Azure mirror (the one that served a few KB/s on 4 and
-#      7 Dec) to archive.ubuntu.com, and any half-done dpkg run is finished.
+#      retry, apt is switched off the runner's regional mirror (Azure's served a few KB/s on 4 and 7 Dec; the
+#      8 Dec image names an EC2 one, us-west-2.ec2.archive.ubuntu.com) to archive.ubuntu.com, and any half-done
+#      dpkg run is finished.
 # Usage: scripts/ci/playwright-install.sh chromium [webkit ...]
 # Knobs (tests and one-off tuning only): PW_CMD, APT_DIR, SUDO, PW_BROWSER_ATTEMPTS, PW_BROWSER_SECONDS,
 # PW_DEPS_ATTEMPTS, PW_DEPS_SECONDS, PW_KILL_AFTER_SECONDS, PW_SKIP_APT_CLEANUP.
@@ -26,7 +27,9 @@ PW_DEPS_ATTEMPTS="${PW_DEPS_ATTEMPTS:-3}"
 PW_DEPS_SECONDS="${PW_DEPS_SECONDS:-200}"
 PW_KILL_AFTER_SECONDS="${PW_KILL_AFTER_SECONDS:-15}"
 
-DEFAULT_MIRROR="azure.archive.ubuntu.com"
+# Any regional mirror (<labels>.archive.ubuntu.com: azure., us-west-2.ec2., us., …), never archive.ubuntu.com
+# itself (ERE; the label before ".archive" can't contain "/" or ":", so a bare archive.ubuntu.com URL never matches).
+REGIONAL_MIRROR='[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.archive\.ubuntu\.com'
 FALLBACK_MIRROR="archive.ubuntu.com"
 
 log() { echo "[playwright-install] $*"; }
@@ -47,27 +50,30 @@ apt_options() {
   fi
 }
 
-# Points apt at archive.ubuntu.com instead of the runner's Azure mirror: the mirror list GitHub's images use
-# (mirror+file:/etc/apt/apt-mirrors.txt) and any plain sources file that names the Azure host.
+# Points apt at archive.ubuntu.com instead of the runner's regional mirror: the mirror list GitHub's images use
+# (mirror+file:/etc/apt/apt-mirrors.txt) and any sources file (sources.list, *.list, deb822 *.sources) naming one.
 switch_mirror() {
-  local f changed=0
+  local f
   local mirrors="$APT_DIR/apt-mirrors.txt"
-  if [ -f "$mirrors" ] && grep -q "$DEFAULT_MIRROR" "$mirrors"; then
-    if grep -v "$DEFAULT_MIRROR" "$mirrors" | grep -q '[^[:space:]]'; then
-      $SUDO sed -i "/${DEFAULT_MIRROR//./\\.}/d" "$mirrors"
-    else
-      $SUDO sed -i "s#${DEFAULT_MIRROR//./\\.}#${FALLBACK_MIRROR}#g" "$mirrors"
-    fi
-    changed=1
-  fi
+  local -a files=()
+  if [ -f "$mirrors" ] && grep -Eq "$REGIONAL_MIRROR" "$mirrors"; then files+=("$mirrors"); fi
   for f in "$APT_DIR/sources.list" "$APT_DIR"/sources.list.d/*.list "$APT_DIR"/sources.list.d/*.sources; do
     [ -f "$f" ] || continue
-    if grep -q "$DEFAULT_MIRROR" "$f"; then
-      $SUDO sed -i "s#${DEFAULT_MIRROR//./\\.}#${FALLBACK_MIRROR}#g" "$f"
-      changed=1
+    if grep -Eq "$REGIONAL_MIRROR" "$f"; then files+=("$f"); fi
+  done
+  [ "${#files[@]}" -gt 0 ] || return 0
+  local hosts
+  hosts="$(grep -Eoh "$REGIONAL_MIRROR" "${files[@]}" | sort -u | paste -sd, - | sed 's/,/, /g')"
+  for f in "${files[@]}"; do
+    # The mirror list keeps its other entries when it has some (apt then uses them); otherwise each regional
+    # host is rewritten in place, as in the sources files.
+    if [ "$f" = "$mirrors" ] && grep -Ev "$REGIONAL_MIRROR" "$f" | grep -q '[^[:space:]]'; then
+      $SUDO sed -E -i "/${REGIONAL_MIRROR}/d" "$f"
+    else
+      $SUDO sed -E -i "s#${REGIONAL_MIRROR}#${FALLBACK_MIRROR}#g" "$f"
     fi
   done
-  if [ "$changed" -eq 1 ]; then log "apt switched from $DEFAULT_MIRROR to $FALLBACK_MIRROR"; fi
+  log "apt switched from $hosts to $FALLBACK_MIRROR"
 }
 
 # Stops an apt-get a timed-out attempt left behind (timeout can't signal root's apt-get, and sudo doesn't relay a

@@ -24,7 +24,13 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-function sandbox(opts: { hangDeps?: number; failBrowsers?: number; mirrors?: string }) {
+function sandbox(opts: {
+  hangDeps?: number;
+  failBrowsers?: number;
+  mirrors?: string;
+  sources?: string;
+  sourcesList?: string;
+}) {
   const dir = mkdtempSync(path.join(tmpdir(), "pw-install-"));
   dirs.push(dir);
   const apt = path.join(dir, "apt");
@@ -37,8 +43,10 @@ function sandbox(opts: { hangDeps?: number; failBrowsers?: number; mirrors?: str
   );
   writeFileSync(
     path.join(apt, "sources.list.d", "ubuntu.sources"),
-    "Types: deb\nURIs: http://azure.archive.ubuntu.com/ubuntu/\nSuites: noble\n",
+    opts.sources ?? "Types: deb\nURIs: http://azure.archive.ubuntu.com/ubuntu/\nSuites: noble\n",
   );
+  if (opts.sourcesList !== undefined)
+    writeFileSync(path.join(apt, "sources.list"), opts.sourcesList);
   // Fake `playwright`: records each call; `install-deps` hangs for its first N calls, `install` fails for its first N.
   const fake = path.join(dir, "playwright");
   writeFileSync(
@@ -116,6 +124,44 @@ describe.skipIf(!linux)("[P0-14] CI Playwright install survives a slow apt mirro
     });
     expect(s.run("chromium").status).toBe(0);
     expect(s.read("apt-mirrors.txt")).toBe("http://archive.ubuntu.com/ubuntu/\tpriority:1\n");
+  });
+
+  it("[P0-14] a regional EC2 mirror (8 Dec runner image) is switched too, in the mirror list and every sources file", () => {
+    // Run 48101471332: the image's apt-mirrors.txt named us-west-2.ec2.archive.ubuntu.com, the Azure-only match
+    // never fired, and two shards lost all three 200 s attempts to it.
+    const ec2 = "us-west-2.ec2.archive.ubuntu.com";
+    const s = sandbox({
+      hangDeps: 1,
+      mirrors: `http://${ec2}/ubuntu/\tpriority:1\nhttp://archive.ubuntu.com/ubuntu/\tpriority:2\nhttp://security.ubuntu.com/ubuntu/\tpriority:3\n`,
+      sources: `Types: deb\nURIs: http://${ec2}/ubuntu/\nSuites: resolute\n\nTypes: deb\nURIs: http://security.ubuntu.com/ubuntu/\nSuites: resolute-security\n`,
+      sourcesList: `deb http://${ec2}/ubuntu/ resolute main\ndeb http://security.ubuntu.com/ubuntu/ resolute-security main\n`,
+    });
+    const r = s.run("chromium", "webkit");
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toMatch(
+      /apt switched from us-west-2\.ec2\.archive\.ubuntu\.com to archive\.ubuntu\.com/,
+    );
+    expect(s.read("apt-mirrors.txt")).toBe(
+      "http://archive.ubuntu.com/ubuntu/\tpriority:2\nhttp://security.ubuntu.com/ubuntu/\tpriority:3\n",
+    );
+    expect(s.read("sources.list.d/ubuntu.sources")).toBe(
+      "Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: resolute\n\nTypes: deb\nURIs: http://security.ubuntu.com/ubuntu/\nSuites: resolute-security\n",
+    );
+    expect(s.read("sources.list")).toBe(
+      "deb http://archive.ubuntu.com/ubuntu/ resolute main\ndeb http://security.ubuntu.com/ubuntu/ resolute-security main\n",
+    );
+  });
+
+  it("[P0-14] sources already on archive.ubuntu.com (and security.ubuntu.com) are left alone on a retry", () => {
+    const plain =
+      "http://archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://security.ubuntu.com/ubuntu/\tpriority:2\n";
+    const sources = "Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: noble\n";
+    const s = sandbox({ hangDeps: 1, mirrors: plain, sources });
+    const r = s.run("chromium");
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).not.toMatch(/apt switched/);
+    expect(s.read("apt-mirrors.txt")).toBe(plain);
+    expect(s.read("sources.list.d/ubuntu.sources")).toBe(sources);
   });
 
   it("[P0-14] packages that never arrive fail the step after three limited attempts", () => {
