@@ -2263,3 +2263,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 
 ## 2026-12-09 (02:17 IST) — lane B — P2-16 step Q (DoD walk)
 - `docs/evidence/P2-16-Q.md` from lane A's H-87 report (main `f42767d1`) + the CI jobs it names: 26 met, 8 not met, 7 NOT VERIFIED (owners in the file). Lighthouse ceilings and H-23 → human; `wip/H-87-fix` + WebKit shard 3 → lane A (SIGNALS); scheduled runs green → lane B.
+
+## 2026-12-09 (04:25 IST) — lane B — autopilot: WebKit parity harness fixes landed
+- Not drift: the 4 [parity-webkit] checks never ran on CI WebKit before (last green 45042543781 predates them). Intro: shared page clock drew the two canvases 8 ms apart + late on-load play → own context, 16 ms-grid clocks, wait for first play (webkit 10/10, chromium 6/6). Fx seal checkbox: tile's scroll-driven rise not settled on WebKit → wait for its identity end state (20/20; fx 28/28 both engines).
+- Wallet stack 5.57% / shop 0 ms 2.10%: photo resampling + deliberate AA colours → H-94 (human). admin-shops:70 flake 20/20 alone (48157909862).
+- Landed: CI 48176891535 green on `f5ecb375`; code review APPROVE WITH FIXES (MEDIUM → H-94, 4 LOW → FOLLOWUPS).
