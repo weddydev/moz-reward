@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ciWebkitRuns,
   EVERY_PAGE_GLOBS,
+  runsEverySpec,
   touchesEveryPage,
   taskIdsIn,
   webkitBase,
@@ -71,5 +72,15 @@ describe("[P0-14] CI runs the task's and the changed specs on WebKit for every p
     expect(projectsIn(runs[0] ?? [])).toEqual(["webkit", "iphone14"]);
     expect(runs[0]).not.toContain("--grep");
     expect(runs[0]?.some((a) => a.startsWith("--only-changed"))).toBe(false);
+  });
+
+  it("[P3-14] a manual run (workflow_dispatch) runs every spec on any branch; a push only on an every-page change or no range (KI-54)", () => {
+    const task = ["src/components/ui/button.tsx"];
+    expect(runsEverySpec({ event: "workflow_dispatch", range: "a..HEAD", files: task })).toBe(true);
+    expect(runsEverySpec({ event: "workflow_dispatch", range: "", files: [] })).toBe(true);
+    expect(runsEverySpec({ event: "push", range: "a..HEAD", files: task })).toBe(false);
+    expect(runsEverySpec({ event: "push", range: "", files: [] })).toBe(true);
+    expect(runsEverySpec({ event: "push", range: "a..HEAD", files: ["src/proxy.ts"] })).toBe(true);
+    expect(runsEverySpec({ event: "pull_request", range: "a..HEAD", files: task })).toBe(false);
   });
 });

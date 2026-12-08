@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-09 — CI manual runs: every spec, WebKit in 8 shards, own concurrency group (P3-14 / H-87)
+Decision: a `workflow_dispatch` run of ci.yml runs every spec on WebKit on any branch (`runsEverySpec`, `scripts/ci-webkit.ts`) in 8 shards (pushes keep 5, `timeout-minutes: 45` stays, no retry or confirm rule changed), and the concurrency group is per event (`ci-<event>-<ref>`), so a push never cancels a manual run on the same ref.
+Why: H-87's manual run 48125654322 lost shard 3/5 twice: attempt 1 at the 45 min limit (tests 41.1 min vs 22–25 on the other shards, 4 iphone14 flakes, two of them 227 s timeouts; confirm-flakes had ~1 min left), attempt 2 at 33 min by a push to main (48149990059, cancel-in-progress). Shard 3/5 (webkit's last specs + iphone14's first) is the heaviest every-spec shard on every recent run (26–41 min).
+Consequence / revisit when: ~+10 runner-min per manual run (3 more setups of ~3 min; test minutes are only redistributed), 16 concurrent jobs for that run; public repo, so free. Every-page pushes keep 5 shards and the same shard-3 risk (KI-54); revisit with C-43 before the repo goes private.
+
 ## 2026-12-08 — Cross-lane signals between the two overnight autopilots (human)
 Decision: in parallel mode both autopilots coordinate through `progress/SIGNALS.md` on main: "Waiting on" rows (I need X from the other lane) and "Signals" rows (X is ready, with commit/run), read at every loop step; a lane with nothing ready but an open wait checks every ~20 min (recurring CronCreate) instead of stopping; human dependencies are parked, never awaited.
 Why: the human asked for both chats to run all night without a human and pick up each other's finished dependencies (H-87 ↔ P2-16).

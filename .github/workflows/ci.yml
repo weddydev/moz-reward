@@ -19,8 +19,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# One group per event: a push cancels the older run of the same ref, but never a manual (every-spec) run on it —
+# a lane's push to main cancelled the H-87 manual run's WebKit shard at 33 min (48125654322 attempt 2; KI-54).
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -167,13 +169,16 @@ jobs:
     # The WebKit half of gate:task (DECISIONS 22 Nov): the pushed commits' task specs + the changed specs on
     # webkit + iphone14 (every spec after an every-page change). With the Chromium job, every commit main takes
     # has passed all five projects here.
-    name: E2E WebKit (webkit + iphone14; task + changed specs), shard ${{ matrix.shard }}
+    name: E2E WebKit (webkit + iphone14; task + changed specs; every spec on a manual run), shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 45 # an every-page push runs every spec on WebKit (DECISIONS 22 Nov)
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/5", "2/5", "3/5", "4/5", "5/5"] # 5 since 7 Dec (4 left the heaviest every-page shard ~42 of 45 min, no room for confirm-flakes; KI-54); public repo: minutes are free
+        # Pushes: 5 since 7 Dec (4 left the heaviest every-page shard ~42 of 45 min, no room for confirm-flakes).
+        # A manual run is every spec (`e2e:ci-webkit`): 8, as shard 3/5 took 41.1 min of tests and was cancelled
+        # in confirm-flakes (48125654322; KI-54, DECISIONS 9 Dec). Public repo: minutes are free.
+        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]' || '["1/5", "2/5", "3/5", "4/5", "5/5"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
