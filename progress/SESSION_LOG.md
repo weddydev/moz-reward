@@ -2145,3 +2145,8 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Main CI 47922397573 on `5a6a19c6` (P2-16 F merge `3302163e` + progress): WebKit shard 2/5 `[PD-06] slider drag` failed again when re-run alone (confirm-flakes → red). Main marked RED (`cabee7b`). Not debugged: soft stop.
 - `wip/parallel-main-sync` rebased to `45bbcf51`, CI 47924064826 green; not landed (main red).
 - Left off: root-cause the slider flake on CI (spec-repeat, `wip/dbg-*`), fix, main green; land parallel-main-sync; human: repair `~/moz-main-B`, H-91, kill the suspended wrappers, H-88 run 5.
+
+## 2026-12-08 (08:21 IST) — lane B — main-red fix landed (slider drag, KI-11)
+- Cause: `[PD-06] slider drag` helper compared the input's top before/after the pointer arrived; the tile lifts 4 px on hover by design (`input top 243 (measured 247)`, input under the pointer). Not a flake (6/6 on CI 47922397573).
+- Fix `b4586070`: compare `scrollY` (KI-11's real failure), box via `getBoundingClientRect` after the pointer is there. Spec-repeat webkit 20/20 (47969947521); CI 47971182127 green; merged on main.
+- Human kept all overnight decisions. Left off: main CI on the merge → `pnpm parallel main green`; land `wip/parallel-main-sync`; human: repair `~/moz-main-B`, kill 198377 285194, H-91, cleanup-only, then H-88 run 5.
