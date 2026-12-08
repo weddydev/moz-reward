@@ -184,11 +184,15 @@ test("[P2-04] C-119 phone permission on and off; deactivating a member signs the
     await page.goto("/dashboard/staff");
     const members = page.getByTestId("staff-member");
     await expect(members).toHaveCount(2);
+    const before = page.viewportSize();
     for (const width of [390, 320, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await noHorizontalScroll(page);
       await shoot(`staff-page-${String(width)}`);
     }
+    // Back to the project's own size (KI-233): left at 1440 on iphone14 (DPR 3), Linux WebKit's CPU compositor
+    // draws 4320×2700 px a frame, so frames stop coming and a click never sees its target stable.
+    if (before) await page.setViewportSize(before);
     const target = members.filter({ hasNot: page.getByText("(you)") });
 
     // C-119: the owner turns "can see phone numbers" on (with a new limit), it survives a reload, then off again.
@@ -220,9 +224,12 @@ test("[P2-04] C-119 phone permission on and off; deactivating a member signs the
     await expect(page.getByTestId("staff-inactive")).toHaveCount(1);
     await expect(members).toHaveCount(1);
 
-    // Their very next request: no session any more, so the dashboard sends them to sign in.
-    await staff.page.goto("/dashboard/requests");
-    await expect(staff.page).toHaveURL(/\/staff\/sign-in/);
+    // Their very next request: no session any more, so the dashboard sends them to sign in. A fresh tab makes
+    // it: the open one's realtime stream also sees the signed-out session and navigates to sign in by itself
+    // (use-realtime), which interrupts a goto there (KI-233).
+    const next = await staff.context.newPage();
+    await next.goto("/dashboard/requests");
+    await expect(next).toHaveURL(/\/staff\/sign-in/);
   } finally {
     await staff.context.close();
   }
