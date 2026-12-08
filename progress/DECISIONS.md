@@ -2262,3 +2262,8 @@ Consequence / revisit when: P2-16 step N (strict launch-tier run) is not run; ru
 Decision: run 5's 48 × approve `INTERNAL` are exactly the 48 `canceling statement due to statement timeout` on the `shop_receipt_counters` upsert in staging's Postgres log (04:08–04:16 UTC; no other Postgres error). Every k6 approval goes to the one scan shop, so its counter row (held to commit for gapless receipt numbers) queues past the 5 s `statement_timeout` on a saturated web. Accepted as a capacity note (C-209's option "accept with a capacity note"); no re-run (human's rule, "Load tests are indicative").
 Why: a real shop never approves at that rate; gapless per-shop numbers need the row lock; the human's 8 Dec rule fixes only genuine code errors.
 Consequence / revisit when: a shop with several tills reports failed approvals at a rush, or P5-11 shows it at a realistic per-shop rate: take the counter as the last statement before commit, or map a lock-wait timeout to a retryable error instead of `INTERNAL`.
+
+## 2026-12-08 — H-87 (P2 gate:phase --part local) moved from the Mac to Badshah's WSL laptop
+Decision: the human moved H-87 to lane B so lane A goes back to P3-14. The Mac run (8 Dec, main `9a3c703e`) was stopped in E2E; its results and every fix it needed (flock KI-226, KI-128, KI-145, KI-98, db:reset) are in HUMAN_TASKS Steps "H-87".
+Why: lane A's own queue (P3-14) waits; the Mac can't run CPU-heavy work beside a 3–4 h gate.
+Consequence / revisit when: KI-333/TESTING §10 count a laptop's WebKit and perf as no evidence; on WSL E2E and perf run in the Linux container. If lane B judges that verdict insufficient, the run goes back to the Mac (`brew install flock` first).

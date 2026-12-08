@@ -2176,3 +2176,4 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Left off: Q after talha's H-87 report; R (H-85), S (Demo 3, H-84), T close; human: Cloudflare rule (H-83 part 3), H-92.
 - 11:45 IST: gate stopped by the human in e2e (5 projects). PASS: typecheck, lint, format, titles, test-int 5986/5986, build, check:bundle. FAIL: test:unit 10/4229 (all `gate-staging-run.test.ts`, `flock` not on macOS, KI-226) and coverage (same failures). Not run: E2E, perf, mutation, live, Lighthouse. No processes left.
 - Left off: `brew install flock`, re-run H-87 in `../moz-gate-P2-16` (at `9a3c703e`); then P3-14 (`db:reset` on the branch first).
+- 11:48 IST: H-87 handed to Badshah (human): HUMAN_TASKS row + Steps "H-87" (Mac results, flock/KI-226, KI-128, KI-145, KI-98, db:reset, evidence note KI-333); DECISIONS entry; worktree `../moz-gate-P2-16` removed. Lane A back to P3-14.
