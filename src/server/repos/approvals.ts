@@ -527,10 +527,28 @@ export async function insertRewards(
 }
 
 /**
+ * C-209: how long an approval queues for its shop's receipt counter before it answers busy (55P03), below the web
+ * `statement_timeout` (5 s) so the wait never ends in a 57014 → INTERNAL.
+ */
+export const RECEIPT_COUNTER_LOCK_TIMEOUT_MS = 3_000;
+
+/**
  * The shop's next receipt number: creates the counter at 1 or moves it on by one, under its row lock (held to
  * commit, so concurrent approvals in one shop take numbers in turn and a rolled-back one frees its number).
+ * C-209: first caps lock waits at RECEIPT_COUNTER_LOCK_TIMEOUT_MS, transaction-local (`set_config(…, true)`, the
+ * pattern of `applySettings`): it ends at COMMIT or ROLLBACK, so no pooled connection keeps it. The cap stays for
+ * the rest of the transaction (receipt, notifications, audit) on purpose: a lock wait there also answers busy,
+ * with the whole approval rolled back.
  */
 export async function nextReceiptNumber(scope: ShopScope, tx: Transaction): Promise<number> {
+  await withScope(
+    scope,
+    (q) =>
+      q.execute(
+        sql`SELECT set_config('lock_timeout', ${String(RECEIPT_COUNTER_LOCK_TIMEOUT_MS)}, true)`,
+      ),
+    tx,
+  );
   const [row] = await withScope(
     scope,
     (q) =>

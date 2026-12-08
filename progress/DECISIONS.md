@@ -2263,10 +2263,10 @@ Decision: k6 smoke and launch-tier numbers (TESTING §5, P2-16 AC3/AC4, P3/P4 cl
 Why: the human, after H-88 run 5 (8 Dec): the staging VPS is deliberately small and the strict numbers were costing staging sessions without finding product bugs.
 Consequence / revisit when: P2-16 step N (strict launch-tier run) is not run; run 5 is P2's load evidence; P5-11 keeps a general load test before go-live. Revisit if the client gives a traffic forecast (H-21) that needs proven numbers.
 
-## 2026-12-08 — C-209 closed: approve INTERNAL under load is the one-shop receipt-counter lock, no code change
-Decision: run 5's 48 × approve `INTERNAL` are exactly the 48 `canceling statement due to statement timeout` on the `shop_receipt_counters` upsert in staging's Postgres log (04:08–04:16 UTC; no other Postgres error). Every k6 approval goes to the one scan shop, so its counter row (held to commit for gapless receipt numbers) queues past the 5 s `statement_timeout` on a saturated web. Accepted as a capacity note (C-209's option "accept with a capacity note"); no re-run (human's rule, "Load tests are indicative").
-Why: a real shop never approves at that rate; gapless per-shop numbers need the row lock; the human's 8 Dec rule fixes only genuine code errors.
-Consequence / revisit when: a shop with several tills reports failed approvals at a rush, or P5-11 shows it at a realistic per-shop rate: take the counter as the last statement before commit, or map a lock-wait timeout to a retryable error instead of `INTERNAL`.
+## 2026-12-08 — C-209 fixed: approve under counter-lock contention answers busy, never INTERNAL
+Decision (human, 8 Dec night; replaces the same day's "C-209 closed … no code change"): `decide()` takes the shop's receipt counter last (only receipt, notification, audit run under its lock), the counter caps lock waits at 3 s transaction-local, and the five decision actions answer 55P03/57014 as `UNAVAILABLE` (approve, owner approve, scan award: "The shop is busy with other approvals, so nothing was recorded. Please try again."; reject, reverse: default copy; Retry-After 5 s), with one Sentry warning per shop per 5 min and the `error.unexpected` alert past 20 busy answers in 5 min (security design check, APPROVED WITH CHANGES).
+Why: H-88 run 5's 48 × INTERNAL were a genuine error (a retryable wait reported as a crash, Sentry error + developer alert per occurrence); gapless per-shop numbers still need the row lock, so the hold is shortened and the overload answered honestly.
+Consequence / revisit when: a COMMIT-time error stays INTERNAL (outcome unknown). Other actions still answer INTERNAL on a 57014 (FOLLOWUPS: template-wide mapping). Revisit if a real shop sees busy answers at a rush (worker-assigned numbers, or a counter per till).
 
 ## 2026-12-08 — H-87 (P2 gate:phase --part local) moved from the Mac to Badshah's WSL laptop
 Decision: the human moved H-87 to lane B so lane A goes back to P3-14. The Mac run (8 Dec, main `9a3c703e`) was stopped in E2E; its results and every fix it needed (flock KI-226, KI-128, KI-145, KI-98, db:reset) are in HUMAN_TASKS Steps "H-87".
@@ -2361,3 +2361,8 @@ Consequence / revisit when: P3's phase gate runs in full on a host that can (the
 Decision: the four routes raised on 6 Dec grew 3–5.5 KB with P3 features (e.g. P3-09 happy-hour badges); held at the H-87 measurement rounded up to 0.5 KB: /offers 196 → 200 KB (199.9), wallet-50 196.5 → 202.5 (202.0), shop page 223 → 228.5 (228.4), dashboard 198.5 → 202 (201.7). LCP, CLS and scores pass everywhere (96–99).
 Why: human, 8 Dec, asked with the measured sizes: "Raise to measured (fastest)".
 Consequence / revisit when: any further growth fails Lighthouse and needs the human's yes; trim ideas stay in FOLLOWUPS.
+
+## 2026-12-08 — Local and CI test Postgres runs with fsync=off (KI-302; autopilot, lane B)
+Decision: `infra/docker-compose.dev.yml`'s postgres service starts with `-c fsync=off` (local `pnpm services:up` and CI); `full_page_writes` stays on (the backup tests take base backups). Staging and production compose files are untouched (fsync on).
+Why: on WSL every forced checkpoint (each `DROP DATABASE` of a test DB) fsynced the per-worker test DBs' ~30–40k files for 45–178 s, timing out `afterAll` hooks in the full `test:int` (KI-302). The data is throwaway; a longer timeout would only hide the wait.
+Consequence / revisit when: a host crash can corrupt the local volume (`pnpm db:reset` rebuilds it); never copy this setting to a compose file that holds real data. Revisit if a test ever needs crash-durability semantics.

@@ -55,7 +55,7 @@ export const ERROR_MESSAGES: Record<AppErrorCode, string> = {
 /** Typed error with a user-safe message (defaults to the code's message). Never put internals in `message`. */
 export class AppError extends Error {
   readonly status: number;
-  /** RATE_LIMITED only: seconds until a retry can succeed (sent as Retry-After by route handlers). */
+  /** RATE_LIMITED, and a busy UNAVAILABLE (C-209): seconds until a retry can succeed (Retry-After in routes). */
   readonly retryAfterSec: number | undefined;
   constructor(
     readonly code: AppErrorCode,
