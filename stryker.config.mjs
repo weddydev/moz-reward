@@ -29,8 +29,21 @@ const config = {
     "src/lib/retention.ts",
     "src/lib/dsar.ts",
     "src/lib/admin-team.ts",
+    // P3 (P3-14 step G, criterion 5): offers and Daily Drop limits, claim limits, announcement caps, referral rules,
+    // the happy-hour multiplier and push quiet hours. The cross-shop push cap is SQL (`repos/push-dispatch.ts`),
+    // held by its integration tests.
+    "src/lib/offers/rules.ts",
+    "src/lib/offers/claims.ts",
+    "src/lib/announcements.ts",
+    "src/lib/referrals.ts",
+    "src/lib/loyalty/happy-hour.ts",
+    "src/lib/push-schedule.ts",
   ],
   coverageAnalysis: "perTest",
+  // The first (dry) run executes every related test once, integration suites included (they need services up and
+  // the .env.local values, e.g. S3_PRIVATE_BUCKET, KI-98): the P3 rules modules' related tests took longer than
+  // Stryker's 5-minute default (P3-14 step G, 8 Dec). Set explicitly.
+  dryRunTimeoutMinutes: 30,
   // Static mutants (module-level constants: message tables, limits) re-run every related test, integration
   // included: 185 of 637 took 96% of a ~16 h run (P1-18, DECISIONS 27 Nov). They are reported as ignored, not
   // dropped; the constants they touch are pinned by the rules' unit tests.
