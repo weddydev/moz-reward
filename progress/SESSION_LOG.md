@@ -2187,3 +2187,10 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - 13:45 IST: P3-14 security review of A–C2 (`d3ef0ece..9f160eb9`): APPROVE, 5 LOWs (L4, L3 fixed in B2; L1, L2, L5 → FOLLOWUPS). Human OK'd the force-push: `wip/P3-14` → `9f160eb9`.
 - B2 built (`99876193`): `ownerScopeForDemoSeed` + ESLint lock, 5 Brew & Bloom offers via the offer service, notify off, idempotent, audit row; security review of the diff APPROVE, LOWs L1/L3/L4/L5 fixed (`d48ef5c5`), L2 → FOLLOWUPS. 34/34 demo-seed integration; real seed 5 then 0. F done (`9292aae6`, RUNBOOK §33–36).
 - CI 48009271099 on `9f160eb9` green; `wip/P3-14` pushed to `d48ef5c5` (hook `pnpm check` green), CI 48014286752 running.
+
+## 2026-12-08 (14:05 IST) — lane A — KI-226 landed; P3-14 C2 done, D1 done, D2 part
+- KI-226 rebased (`b9f0de57`, CI 48015824292 green) and merged to main `6bf18a26` through the slot. `wip/P3-14` rebased onto it (FOLLOWUPS-only conflicts), then onto main `554a0ad`; pushed `a1f41e59` (hook `pnpm check` green), CI 48020761697 running; old run 48014286752 on `d48ef5c5` green.
+- C2: L8 `asHappyHourPercent` (unit); Q9 SSE 429 explained (per-user connect limit over the QA run's page loads; client already honours Retry-After), no change (DECISIONS).
+- D1: Sign in links on ended sessions (HappyHourEditor, ReferralSettings, InviteCard, every settings card, share card 401); referral stale check `baseBonusGold` → CONFLICT (DECISIONS); Add a window no burst + `suggestNewWindow`; hint 1–1,000; InviteCard gap. Unit + referral int/authz 53/53.
+- D2 part: unsubscribe "already off" on reload (int 14/14, E2E step added, not run locally); "More from" happy-hour badge + no "Closed" without hours (int 18/18, red-before checked); recap card long name wraps + tile labels aligned (PNGs inspected); GPS 3 dp; IngotArt drift test; Me placeholder only without a recap.
+- security-reviewer on `9989d652..65743997`: APPROVE, 2 LOWs → FOLLOWUPS. D1/D2 screenshots not taken yet.
