@@ -66,6 +66,8 @@ type Route = {
 const C91 = "DECISIONS 2026-11-27 C-91 initial JS accepted (human)";
 /** P2-16 (human, 6 Dec 2026): the four routes still over after step E's trims, held at the measured size (one-off). */
 const P216 = "DECISIONS 2026-12-06 P2-16 initial JS ceilings raised (human)";
+/** P3-14 (human, 8 Dec 2026): offer detail's initial JS held at the measured size, for this route only. */
+const P314 = "DECISIONS 2026-12-08 P3-14 offer detail initial JS accepted (human)";
 
 const ROUTES: Route[] = [
   {
@@ -162,6 +164,7 @@ const ROUTES: Route[] = [
     name: "offer-detail",
     task: "P3-14",
     budget: CUSTOMER_BUDGET,
+    accepted: { jsGzipBytes: { max: 204 * 1024, by: P314 } },
     setup: async (request) => {
       const shop = await request.post("/api/test/shop", {
         data: { status: "active", name: "Brew & Bloom Café", details: true },
