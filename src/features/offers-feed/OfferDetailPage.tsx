@@ -3,11 +3,9 @@ import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Icon } from "@/components/ui/Icon";
-import { areaLine, statusLabel } from "@/features/landing/view";
+import { areaLine, knownStatusLabel } from "@/features/landing/view";
 import { ClaimFlow } from "@/features/offer-claims/ClaimFlow";
-import { openStatus } from "@/lib/open-status";
 import { directionsUrl, telHref } from "@/lib/shop-links";
-import { londonDate } from "@/lib/time";
 import type { ShopLandingData } from "@/server/repos/shops";
 import type { OfferDetail } from "@/server/services/offers-feed";
 import type { ClaimPanel } from "@/server/services/own-offers";
@@ -37,7 +35,7 @@ export function OfferDetailPage({
   now: Date;
 }): React.JSX.Element {
   const at = now.toISOString();
-  const status = shop ? statusLabel(openStatus(shop, now), londonDate(now)) : null;
+  const status = shop ? knownStatusLabel(shop, now) : null;
   const location = shop?.shop.location ?? null;
   const directions = directionsUrl(location);
   const tel = telHref(shop?.shop.phone ?? null);

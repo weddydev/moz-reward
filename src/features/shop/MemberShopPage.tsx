@@ -19,14 +19,13 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { MiniVault } from "@/components/ui/MiniVault";
-import { addressLine, areaLine, statusLabel, weekRows } from "@/features/landing/view";
+import { addressLine, areaLine, knownStatusLabel, weekRows } from "@/features/landing/view";
 import { MemberQrCard } from "@/features/member-card/MemberQrCard";
 import { owedText, type VaultView } from "@/features/vault/view";
 import { AVAILABILITY_TEXT } from "@/features/wallet/view";
 import type { MemberId } from "@/lib/brand";
 import { formatMemberId } from "@/lib/code-format";
 import { formatMonthYear } from "@/lib/format-date";
-import { openStatus } from "@/lib/open-status";
 import { directionsUrl, telHref } from "@/lib/shop-links";
 import { londonDate } from "@/lib/time";
 import type { ShopLandingData } from "@/server/repos/shops";
@@ -96,7 +95,7 @@ export function MemberShopPage({
   invite?: React.ReactNode;
 }): React.JSX.Element {
   const today = londonDate(now);
-  const status = details ? statusLabel(openStatus(details, now), today) : null;
+  const status = details ? knownStatusLabel(details, now) : null;
   const directions = details ? directionsUrl(details.shop.location) : null;
   const tel = details ? telHref(details.shop.phone) : null;
 

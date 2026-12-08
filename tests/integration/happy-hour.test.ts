@@ -450,6 +450,15 @@ describe("[P3-09] feed badges read the happy hours in force (shop_happy_hours)",
     expect((await loadOfferDetail(null, offerId, NOW))?.happyHours).toEqual(hours([FRIDAY_3_TO_5]));
   });
 
+  it("[P3-14] the offer page's 'More from' cards carry the shop's windows too (QA Q8)", async () => {
+    const { shop } = await world(hours([FRIDAY_3_TO_5]));
+    const offerId = await live(shop.id);
+    await live(shop.id);
+    const detail = await loadOfferDetail(null, offerId, NOW);
+    expect(detail?.more).toHaveLength(1);
+    expect(detail?.more[0]?.happyHours).toEqual(hours([FRIDAY_3_TO_5]));
+  });
+
   it("[P3-09] paused or no windows travel as none; a restricted shop (still listed, still earning) keeps them", async () => {
     const paused = await world(hours([FRIDAY_3_TO_5], { paused: true }));
     await live(paused.shop.id);

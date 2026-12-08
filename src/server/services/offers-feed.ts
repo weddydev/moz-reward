@@ -252,7 +252,8 @@ export async function loadOfferDetail(
     terms: row.terms,
     claimsPerCustomer: row.claimsPerCustomer,
     stockLimit: row.stockLimit,
-    more: more.map(toCard),
+    // Same shop, so the same happy hours (P3-D close QA Q8: the "More from" cards showed no badge).
+    more: more.map((r) => ({ ...toCard(r), happyHours: card?.happyHours ?? null })),
   };
 }
 
