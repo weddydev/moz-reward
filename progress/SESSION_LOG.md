@@ -2220,3 +2220,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 
 ## 2026-12-08 (20:53 IST) — lane B — human: keep going, no P4
 - Human: continue with the next task; do not start P4 until told; demo timing and the demo/H-87/close order are the human's call (DECISIONS "Don't start P4").
+
+## 2026-12-08 (21:30 IST) — lane A — P3-14: rebase, test:mutation wiring, P3-A close LOWs, KI-229
+- merge-steward rebased `wip/P3-14` onto main `dd4e80cb` (FOLLOWUPS conflict, union); no migration renumber.
+- `test:mutation` runs Stryker then the static-survivor check (`--stryker`); review sheet Sending…/queued-send status; reply length message; view-as read-only; row link name. Unit + E2E review-sheet/feedback-inbox 36/36 (3 projects).
+- KI-229: lane B's `gate-staging-run.test.ts` K3/K4 5 s default timeout vs 2–6 s Mac runs blocked the pre-push check → 60 s. CI 48093725541 lost WebKit shard 1 to the Playwright install (KI-204).
+- Next: CI on `7883a1c6`; then idle FOLLOWUPS (feedback-inbox FOR SHARE, expired-session sign-in link) until P2-16 / the human unblock criteria 1, 3, 4, 6, 8, 11, D13.
+
