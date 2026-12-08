@@ -2166,3 +2166,6 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - Human: do H-87 before P3-14. Checked lane B first: P2-16 (C-209 analysis, no staging freeze, landing free, main green); a local gate touches none of it.
 - `../moz-gate-P2-16` moved from `9b9f09c0` to main `9a3c703e` (only docs/progress since `9eec6a9f`, CI 47978831857 green); `pnpm install --frozen-lockfile`, next link in .pnpm (KI-145); local `db:reset` to main's schema (dev DB had P3-14's 0116/0117).
 - `pnpm gate:phase --part local` started in the background (~3–4 h). Result NOT VERIFIED until it ends. If C-209 brings a code fix, lane B decides whether the gate is re-run.
+
+## 2026-12-08 (10:30 IST) — lane B — C-209 closed (no code bug)
+- Staging Postgres log 04:08–04:16 UTC (human's ssh): 48 × `canceling statement due to statement timeout` on the `shop_receipt_counters` upsert = the 48 approve INTERNAL; no other error. One-shop lock queue on a saturated web: capacity note, no fix (DECISIONS 8 Dec). talha.syed started H-87 on the Mac.
