@@ -42,8 +42,11 @@ Run: 2026-12-08 · started 22:20 IST (16:50 UTC) · running (soft stop 9 Dec 07:
 ### Summary
 Running. Tonight: land the scheduled E2E sharding (`wip/sched-e2e-shard`), fix C-209 (approve answered INTERNAL under load; human's decision 8 Dec: fix it tonight), then P2-16 steps that need no human; wait on lane A's H-87 verdict (SIGNALS).
 ### Done
+- C-209 (approve INTERNAL under load → `SHOP_BUSY` try-again) — merge `da39a2ea`, CI 48134447198
 ### Parked (needs you)
 ### Decisions to review
+- Local and CI test Postgres runs with `fsync=off` (dev compose only; staging/production untouched) — instead of re-running gate:task until the WSL disk was quick enough — undo: drop the `command:` line in `infra/docker-compose.dev.yml` (DECISIONS 9 Dec "Local and CI test Postgres runs with fsync=off")
+- C-209 busy alert counts all busy answers (≥ 20 in 5 min, any shops) and reuses `error.unexpected` — instead of a new alert type — undo: change `busy.ts` (DECISIONS 8 Dec "C-209 fixed")
 ### Questions
 ### Awaiting sign-off
 - none

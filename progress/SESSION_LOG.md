@@ -2250,3 +2250,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Phone: UptimeRobot autostart on, battery "No restrictions", notifications allowed, app locked in recents (POCO F7, HyperOS); push for the POCO F7 already ticked on the monitors.
 - Re-test: staging frozen `a9c7af9`; host timer `moz-h85-restart` set first; web stopped 21:49:42 IST (503 ×3 from outside), restarted 21:55:43 by the timer (both healthy, 200 ×3 at 21:57:43); staging opened `4638032`. Human: down push and recovered push both arrived.
 - KI-304 recurred: `pnpm parallel` run from stale `wip/P2-16` (old `syncLocalMain`) moved main under `~/moz-main-B`; repaired (index = `e28261fb` tree, no work lost); KNOWN_ISSUES updated.
+
+## 2026-12-09 (01:36 IST) — lane B — autopilot: C-209 fixed and landed
+- Human (8 Dec night): fix C-209 tonight. Root cause: decide() held the per-shop receipt counter across ~12–16 round trips; 57014 fell to INTERNAL. Plan `docs/plans/c-209.md`; security design check APPROVE WITH CHANGES (2 MEDIUM, 4 LOW), all built.
+- Red first: approvals-busy 5/5 INTERNAL after ~5 s → after fix 5/5 (busy in 2.9–4.9 s, nothing written, retry gets #2, lock_timeout 0 on every pool connection); units 18/18; affected suites 167/167.
+- gate:task FAIL ×2 on WSL disk (DROP DATABASE checkpoint fsync 45–178 s, KI-302) → local/CI test Postgres fsync=off (DECISIONS) → gate:task PASS (int 6022/0, unit 4323, E2E 13/0). Diff review APPROVE (4 LOW: 2 fixed, 2 → FOLLOWUPS).
+- Landed: merge `da39a2ea`, CI 48134447198 green on `9abc9620`.
