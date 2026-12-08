@@ -26,7 +26,9 @@ P3-14 code landed on main (`45985a04`), lane B's `wip/P2-16-H87` landed (`f42767
 ### Done
 - P3-14 code (wipe @perf fix KI-230 and earlier steps) — merge `45985a04`, CI 48106444987
 - `wip/P2-16-H87` (H-87 minimal scope) — merge `f42767d1`, CI 48119749415
-- H-87 local fast path — verdict in SIGNALS 01:32 and lane A block
+- H-87 local fast path — verdict in SIGNALS 01:32, `docs/evidence/H-87-verdict.md`
+- JS trim + feedback follow-ups + H-87 fixes — merge `acbe6e88`, CI 48168621527
+- CI manual runs fix + C-119 + happy-hour flake — merge `a14a2cfa`, CI 48184591774
 ### Parked (needs you)
 - P3-14 criterion 4 (announcement fan-out to 10,000 members < 10 min **on staging**) — needs a one-shop 10k seed in lane B's load tooling (asked in SIGNALS 03:14) and a staging run inside a freeze — suggested: lane B adds the seed option; run it on staging this morning with you around
 - Gilded-gate `[PD-09]` @perf: the letter forge's render frame misses 65 ms about 1 run in 8–15 **on main too** (66–73 ms; KI-48; spec-repeat main 28/30, branch 26/30) — trim the forge's per-frame relayout (C-91), or approve a render-only frame allowance — suggested: trim (Claude, P3-14 or P5 perf)
