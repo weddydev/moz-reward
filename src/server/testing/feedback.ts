@@ -6,11 +6,11 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { feedback, notifications, outbox, shopStaff } from "@/server/db/schema";
 import { notificationIdFor } from "@/server/notifications/notify";
 import { deliverRealtime } from "@/server/realtime/publish";
-import { earlierLowRatingsToday } from "@/server/repos/feedback";
+import { lowRatingsToday } from "@/server/repos/feedback";
 
 /**
  * What the worker's `feedback-received` jobs do for one shop (E2E has no worker, and the web process no system pool,
- * so it can't call `alertLowRating`): the job's own rule, daily cap count and dedupe key (P3-14), on the owner
+ * so it can't call `alertLowRating`): the job's own rule, daily cap counts and dedupe key (P3-14), on the owner
  * connection. The job itself: tests/integration/feedback-alert.test.ts.
  */
 export async function runFeedbackJobs(shopId: string): Promise<number> {
@@ -20,7 +20,7 @@ export async function runFeedbackJobs(shopId: string): Promise<number> {
       feedbackId: feedback.id,
       stars: feedback.stars,
       at: feedback.createdAt,
-      earlierLowToday: earlierLowRatingsToday,
+      ...lowRatingsToday,
     })
     .from(outbox)
     .innerJoin(feedback, sql`${feedback.id}::text = ${outbox.payload}->'data'->>'feedbackId'`)

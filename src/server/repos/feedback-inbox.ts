@@ -124,24 +124,28 @@ export async function readRatingSummary(
 }
 
 /**
- * Who wrote a piece of the scoped shop's feedback, or null. The membership stays locked `FOR SHARE` until the reply
- * commits (P3-14): a leave under way finishes first and is seen here, or waits for the reply; so the notice's
- * policy (current members only) can't refuse it after this check.
+ * Who wrote a piece of the scoped shop's feedback, or null. With `lock`, the membership stays locked `FOR SHARE`
+ * until the reply commits (P3-14): a leave under way finishes first and is seen here, or waits for the reply; so the
+ * notice's policy (current members only) can't refuse it after this check. The reply reads it unlocked first and
+ * locks the author's account (`lockFeedbackAccount`) before the locked read: lock order users → memberships
+ * (migration 0113).
  */
 export async function readFeedbackAuthor(
   scope: ShopScope,
   feedbackId: string,
   tx: Transaction,
+  { lock = false }: { lock?: boolean } = {},
 ): Promise<{ userId: string; canReceiveReply: boolean } | null> {
   const [row] = await withScope(
     scope,
-    (q) =>
-      q
+    (q) => {
+      const read = q
         .select({ userId: memberships.userId, leftAt: memberships.leftAt })
         .from(feedback)
         .innerJoin(memberships, eq(memberships.id, feedback.membershipId))
-        .where(inShop(feedback.shopId, scope, eq(feedback.id, feedbackId)))
-        .for("share", { of: memberships }),
+        .where(inShop(feedback.shopId, scope, eq(feedback.id, feedbackId)));
+      return lock ? read.for("share", { of: memberships }) : read;
+    },
     tx,
   );
   if (!row) return null;

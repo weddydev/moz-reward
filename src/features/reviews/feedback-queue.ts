@@ -28,6 +28,9 @@ const isEntry = (v: unknown): v is QueuedFeedback => {
   );
 };
 
+const fresh = (e: QueuedFeedback, now: Date): boolean =>
+  now.getTime() - Date.parse(e.at) < MAX_AGE_MS;
+
 export function readFeedbackQueue(
   storage: QueueStorage | null,
   userId: string,
@@ -36,23 +39,27 @@ export function readFeedbackQueue(
   try {
     const parsed: unknown = JSON.parse(storage?.getItem(FEEDBACK_QUEUE_KEY) ?? "[]");
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(isEntry)
-      .filter((e) => e.userId === userId && now.getTime() - Date.parse(e.at) < MAX_AGE_MS);
+    return parsed.filter(isEntry).filter((e) => e.userId === userId && fresh(e, now));
   } catch {
     return [];
   }
 }
 
-/** Replaces the queue with these entries; false when the phone can't store them. */
+/**
+ * Replaces the queue with these entries, less any older than 7 days (P3-14 security review: every write prunes, so a
+ * note saved on a shared phone when the session ended doesn't outlive its week); false when the phone can't store
+ * them.
+ */
 export function writeFeedbackQueue(
   storage: QueueStorage | null,
   entries: readonly QueuedFeedback[],
+  now: Date = new Date(),
 ): boolean {
   if (!storage) return false;
+  const kept = entries.filter((e) => fresh(e, now)).slice(-MAX);
   try {
-    if (entries.length === 0) storage.removeItem(FEEDBACK_QUEUE_KEY);
-    else storage.setItem(FEEDBACK_QUEUE_KEY, JSON.stringify(entries.slice(-MAX)));
+    if (kept.length === 0) storage.removeItem(FEEDBACK_QUEUE_KEY);
+    else storage.setItem(FEEDBACK_QUEUE_KEY, JSON.stringify(kept));
     return true;
   } catch {
     return false;
