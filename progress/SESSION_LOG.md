@@ -2186,3 +2186,4 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - H-87 handed to lane B by talha (Mac run stopped: 10 wrapper tests need flock, KI-226; E2E not run). Ghost main run 47894212633 (outage re-run, no jobs) can't be cancelled (409) or deleted (403, owner only): harmless.
 - 13:45 IST: P3-14 security review of A–C2 (`d3ef0ece..9f160eb9`): APPROVE, 5 LOWs (L4, L3 fixed in B2; L1, L2, L5 → FOLLOWUPS). Human OK'd the force-push: `wip/P3-14` → `9f160eb9`.
 - B2 built (`99876193`): `ownerScopeForDemoSeed` + ESLint lock, 5 Brew & Bloom offers via the offer service, notify off, idempotent, audit row; security review of the diff APPROVE, LOWs L1/L3/L4/L5 fixed (`d48ef5c5`), L2 → FOLLOWUPS. 34/34 demo-seed integration; real seed 5 then 0. F done (`9292aae6`, RUNBOOK §33–36).
+- CI 48009271099 on `9f160eb9` green; `wip/P3-14` pushed to `d48ef5c5` (hook `pnpm check` green), CI 48014286752 running.
