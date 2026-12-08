@@ -31,6 +31,10 @@ async function record(page: Page, isReference: boolean): Promise<void> {
   await page.evaluate((ref) => {
     const w = window as unknown as { __bursts: unknown[]; __mozFxBursts?: { clear: () => void } };
     w.__bursts = [];
+    Reflect.set(window, "__scroll0", [scrollX, scrollY, performance.now()]);
+    const sl: unknown[] = [];
+    Reflect.set(window, "__scrolls", sl);
+    addEventListener("scroll", () => sl.push([scrollX, scrollY]), { capture: true });
     if (!ref) {
       w.__mozFxBursts?.clear();
       return;
@@ -79,7 +83,7 @@ async function bursts(page: Page, part: string, isReference: boolean): Promise<B
       Reflect.set(
         window,
         "__fxprobe",
-        `${ref ? "ref" : "app"} ${name} ${JSON.stringify({ box: part?.getBoundingClientRect().toJSON(), tf: part ? getComputedStyle(part).transform : null, anims: (part?.getAnimations() ?? []).map((a) => ({ ps: a.playState, ct: a.currentTime, pending: a.pending, end: a.effect?.getComputedTiming().endTime })) })}`,
+        `${ref ? "ref" : "app"} ${name} ${JSON.stringify({ s0: Reflect.get(window, "__scroll0"), s1: [scrollX, scrollY], scrolls: Reflect.get(window, "__scrolls"), raw: (ref ? w.__bursts : (w.__mozFxBursts?.list() ?? [])).map((b) => [b.x, b.y]), active: document.activeElement?.tagName, box: part?.getBoundingClientRect().toJSON(), tf: part ? getComputedStyle(part).transform : null, anims: (part?.getAnimations() ?? []).map((a) => ({ ps: a.playState, ct: a.currentTime, pending: a.pending, end: a.effect?.getComputedTiming().endTime })) })}`,
       );
       for (const a of part?.getAnimations() ?? []) {
         const end = a.effect?.getComputedTiming().endTime;
