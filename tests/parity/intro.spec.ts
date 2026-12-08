@@ -29,9 +29,8 @@ const STEP_MS = 50;
 const CURVE_MS = 3000;
 const PX = 2;
 const UNIT = 0.03;
-/** The faked `requestAnimationFrame`'s grid, and the page time `openForMotion` runs after a load. */
+/** The faked `requestAnimationFrame`'s grid (Playwright's clock fires frames at multiples of 16 ms). */
 const FRAME_MS = 16;
-const SETTLE_MS = 1_000;
 /** Replay: the button after Slow-mo (both pages). */
 const REPLAY = "[aria-pressed] + button";
 /** What the curves follow, in document order on each page (orbit rings, coin, letters). */
@@ -126,18 +125,54 @@ async function probeDump(p: Page, who: string, at: string): Promise<void> {
 }
 
 /**
- * Opens both pages with their page clocks a whole number of frames apart. The clock belongs to the context (KI-47),
- * so the second `openForMotion` runs the first page's clock on by its own 1 s too; and the faked
- * `requestAnimationFrame` fires on each page's own 16 ms grid of `performance.now()`. At 1 s apart (≡ 8 ms) the
- * canvas drew at t = 16k + 8 on one page and 16k on the other, so the trailed particles sat apart (5% of lit cells
- * on CI WebKit, varying with the trigger's phase; parity-webkit step 2, spec-repeat 48157903396).
+ * The reference gets its own browser context, so its own page clock. In one context both pages share a clock
+ * (KI-47), and their `performance.now()` stayed 1000 ms apart (≡ 8 ms on the faked `requestAnimationFrame`'s
+ * 16 ms grid) whatever the spec ran first: the canvas drew at t = 16k + 8 on one page and 16k on the other, so
+ * the trailed particles sat apart (5% of lit cells; parity-webkit step 2, spec-repeat 48157903396, 48161278538).
+ * Same device, locale and base URL as the test's own context.
  */
-async function openPair(ref: Page, page: Page): Promise<void> {
-  await openForMotion(ref, referenceUrl, VP.width, VP.height);
-  await ref.clock.runFor(FRAME_MS - (SETTLE_MS % FRAME_MS));
-  await openForMotion(page, "/dev/molten", VP.width, VP.height);
-  const [a, b] = await Promise.all([ref, page].map((p) => p.evaluate(() => performance.now())));
-  expect(((a ?? 0) - (b ?? 0)) % FRAME_MS, "page clocks a whole number of frames apart").toBe(0);
+const pair = test.extend<{ ref: Page }>({
+  ref: async (
+    {
+      browser,
+      baseURL,
+      deviceScaleFactor,
+      userAgent,
+      locale,
+      timezoneId,
+      serviceWorkers,
+      httpCredentials,
+    },
+    use,
+  ) => {
+    const ctx = await browser.newContext({
+      ...(baseURL ? { baseURL } : {}),
+      ...(userAgent ? { userAgent } : {}),
+      ...(locale ? { locale } : {}),
+      ...(timezoneId ? { timezoneId } : {}),
+      ...(serviceWorkers ? { serviceWorkers } : {}),
+      ...(httpCredentials ? { httpCredentials } : {}),
+      ...(deviceScaleFactor ? { deviceScaleFactor } : {}),
+    });
+    await use(await ctx.newPage());
+    await ctx.close();
+  },
+});
+
+/** Runs both page clocks (one per context) by `ms`. */
+async function run(ref: Page, page: Page, ms: number): Promise<void> {
+  await ref.clock.runFor(ms);
+  await page.clock.runFor(ms);
+}
+
+/**
+ * Moves the page clock to the faked `requestAnimationFrame`'s next 16 ms grid point, so a trigger right after it
+ * starts the canvas at the same phase on both pages (t = 16, 32, … at every frame).
+ */
+async function onFrameGrid(page: Page): Promise<void> {
+  const now = await page.evaluate(() => performance.now());
+  const pad = (FRAME_MS - (Math.round(now) % FRAME_MS)) % FRAME_MS;
+  if (pad > 0) await page.clock.runFor(pad);
 }
 
 /**
@@ -162,6 +197,7 @@ async function playedOnce(page: Page): Promise<void> {
 async function replay(page: Page): Promise<void> {
   await capture(page, "intro"); // scrolled into view the same way on both
   await playedOnce(page);
+  await onFrameGrid(page);
   await reseed(page);
   await fireTimed(page, "intro", REPLAY);
 }
@@ -218,24 +254,25 @@ test.describe("[PD-09] Gilded Gate intro parity", () => {
   // other parity workers (gate 24 Nov; KI-10).
   test.describe.configure({ timeout: 180_000 });
 
-  test("[PD-09] the intro's beats and rest frame match the reference", async ({
-    page,
-    context,
-  }) => {
+  pair("[PD-09] the intro's beats and rest frame match the reference", async ({ page, ref }) => {
     if (!part) throw new Error("intro part missing");
-    await context.addInitScript(probeInit);
-    const ref = await context.newPage();
-    await openPair(ref, page);
+    await page.context().addInitScript(probeInit);
+    await ref.context().addInitScript(probeInit);
+    await openForMotion(ref, referenceUrl, VP.width, VP.height);
+    await openForMotion(page, "/dev/molten", VP.width, VP.height);
     const max = parityLimit(part, page.context().browser()?.browserType().name() ?? "", MAX_DIFF);
     await probeDump(ref, "ref", "before-replay");
     await probeDump(page, "app", "before-replay");
     await replay(ref);
     await replay(page);
+    const phase = (p: Page) =>
+      p.evaluate((f) => Math.round(Number(Reflect.get(window, "__trigger"))) % f, FRAME_MS);
+    expect(await phase(page), "both replays on the same frame phase").toBe(await phase(ref));
     await probeDump(ref, "ref", "after-replay");
     await probeDump(page, "app", "after-replay");
     let at = 0;
     for (const ms of [...STOPS, REST_MS]) {
-      await page.clock.runFor(ms - at); // both pages: one clock per context (KI-47)
+      await run(ref, page, ms - at);
       at = ms;
       const rest = ms === REST_MS;
       await freezeTimed(ref, rest);
@@ -259,37 +296,37 @@ test.describe("[PD-09] Gilded Gate intro parity", () => {
     }
   });
 
-  test("[PD-09] the coin, the orbit rings and the letters move like the reference", async ({
-    page,
-    context,
-  }) => {
-    const ref = await context.newPage();
-    await openPair(ref, page);
-    await replay(ref);
-    await replay(page);
-    let px = 0;
-    let unit = 0;
-    let worst = "";
-    for (let t = 0; t <= CURVE_MS; t += STEP_MS) {
-      if (t > 0) {
-        await page.clock.runFor(STEP_MS); // both pages (KI-47)
+  pair(
+    "[PD-09] the coin, the orbit rings and the letters move like the reference",
+    async ({ page, ref }) => {
+      await openForMotion(ref, referenceUrl, VP.width, VP.height);
+      await openForMotion(page, "/dev/molten", VP.width, VP.height);
+      await replay(ref);
+      await replay(page);
+      let px = 0;
+      let unit = 0;
+      let worst = "";
+      for (let t = 0; t <= CURVE_MS; t += STEP_MS) {
+        if (t > 0) {
+          await run(ref, page, STEP_MS);
+        }
+        await freezeTimed(ref);
+        await freezeTimed(page);
+        const a = await sample(ref, MOVERS.ref);
+        const b = await sample(page, MOVERS.app);
+        expect(b.length, `elements at ${String(t)} ms`).toBe(a.length);
+        a.forEach((s, j) => {
+          const o = b[j];
+          if (!o) return;
+          const dp = Math.max(Math.abs(s.x - o.x), Math.abs(s.y - o.y));
+          const du = Math.max(Math.abs(s.scale - o.scale), Math.abs(s.opacity - o.opacity));
+          if (dp > px || du > unit) worst = `t=${String(t)} ms, element ${String(j)}`;
+          px = Math.max(px, dp);
+          unit = Math.max(unit, du);
+        });
       }
-      await freezeTimed(ref);
-      await freezeTimed(page);
-      const a = await sample(ref, MOVERS.ref);
-      const b = await sample(page, MOVERS.app);
-      expect(b.length, `elements at ${String(t)} ms`).toBe(a.length);
-      a.forEach((s, j) => {
-        const o = b[j];
-        if (!o) return;
-        const dp = Math.max(Math.abs(s.x - o.x), Math.abs(s.y - o.y));
-        const du = Math.max(Math.abs(s.scale - o.scale), Math.abs(s.opacity - o.opacity));
-        if (dp > px || du > unit) worst = `t=${String(t)} ms, element ${String(j)}`;
-        px = Math.max(px, dp);
-        unit = Math.max(unit, du);
-      });
-    }
-    expect(px, `translate: ${worst}`).toBeLessThanOrEqual(PX);
-    expect(unit, `scale/opacity: ${worst}`).toBeLessThanOrEqual(UNIT);
-  });
+      expect(px, `translate: ${worst}`).toBeLessThanOrEqual(PX);
+      expect(unit, `scale/opacity: ${worst}`).toBeLessThanOrEqual(UNIT);
+    },
+  );
 });
