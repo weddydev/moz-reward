@@ -557,24 +557,33 @@ test("[PD-06] slider keyboard: arrows step 10, Home/End and Page keys jump; each
 
 /**
  * Puts the pointer over the slider's input at `value`'s place and returns the input's box, once the pointer is
- * really over the input there and the box is where it was measured (C-77, C-78): Linux WebKit scrolls the page
- * back (39 px) at the first mouse event after `scrollIntoViewIfNeeded`, so a box read before that sends a press
- * onto the wrapper above the input and the value never moves. A point outside the viewport hits nothing
- * (`elementFromPoint` is null there), so the input itself is brought into view first (C-105, KI-11).
+ * really over the input there and the page has not scrolled since the box was read (C-77, C-78): Linux WebKit
+ * scrolls the page back (39 px) at the first mouse event after `scrollIntoViewIfNeeded`, so a box read before that
+ * sends a press onto the wrapper above the input and the value never moves. A point outside the viewport hits
+ * nothing (`elementFromPoint` is null there), so the input itself is brought into view first (C-105, KI-11).
+ * The tile lifts 4 px under the pointer by design (`.m-placed[data-lift]:hover`), so the input's own top may move
+ * once the pointer arrives: the page's scroll is what is checked, and the box is read from the page (the same
+ * client coordinates the mouse uses) after the pointer is there (KI-11, 8 Dec: comparing tops failed 6/6 on
+ * CI 47922397573 with the input under the pointer).
  */
 async function pointerOverSlider(
   page: Page,
   value: number,
 ): Promise<{ x: number; y: number; width: number; height: number }> {
-  let measured: { x: number; y: number; width: number; height: number } | null = null;
+  type Box = { x: number; y: number; width: number; height: number };
+  const read = (): Promise<{ box: Box; scrollY: number }> =>
+    spend(page).evaluate((n) => {
+      const r = n.getBoundingClientRect();
+      return { box: { x: r.x, y: r.y, width: r.width, height: r.height }, scrollY };
+    });
+  let measured: Box | null = null;
   await expect
     .poll(
       async () => {
-        measured = await spend(page).boundingBox();
-        if (!measured) return "no box";
+        const before = await read();
         const at = {
-          x: measured.x + 18 + (value / 720) * (measured.width - 36),
-          y: measured.y + 32,
+          x: before.box.x + 18 + (value / 720) * (before.box.width - 36),
+          y: before.box.y + 32,
         };
         const inView = await page.evaluate(
           (p) => p.x >= 0 && p.y >= 0 && p.x < innerWidth && p.y < innerHeight,
@@ -587,25 +596,28 @@ async function pointerOverSlider(
           return `(${String(Math.round(at.x))}, ${String(Math.round(at.y))}) was outside the viewport`;
         }
         await page.mouse.move(at.x, at.y);
-        const top = measured.y;
         // "ok", or what is there instead (named on a failure).
-        return spend(page).evaluate(
+        const verdict = await spend(page).evaluate(
           (n, p) => {
             const hit = document.elementFromPoint(p.x, p.y);
-            const nowTop = n.getBoundingClientRect().top;
-            if (hit === n && Math.abs(nowTop - p.top) < 0.5) return "ok";
+            if (hit === n && scrollY === p.scrollY) return "ok";
             const name = hit
               ? `${hit.tagName.toLowerCase()}.${[...hit.classList].slice(0, 3).join(".")}`
               : "nothing";
-            return `${name} at (${String(Math.round(p.x))}, ${String(Math.round(p.y))}); input top ${String(nowTop)} (measured ${String(p.top)}), scrollY ${String(scrollY)}, viewport ${String(innerWidth)}×${String(innerHeight)}`;
+            return `${name} at (${String(Math.round(p.x))}, ${String(Math.round(p.y))}); scrollY ${String(scrollY)} (measured ${String(p.scrollY)}), input top ${String(n.getBoundingClientRect().top)}, viewport ${String(innerWidth)}×${String(innerHeight)}`;
           },
-          { ...at, top },
+          { ...at, scrollY: before.scrollY },
         );
+        if (verdict === "ok") measured = (await read()).box;
+        return verdict;
       },
-      { timeout: 5_000, message: "the pointer is over the slider's input where it was measured" },
+      {
+        timeout: 5_000,
+        message: "the pointer is over the slider's input and the page has not scrolled",
+      },
     )
     .toBe("ok");
-  const box = measured as { x: number; y: number; width: number; height: number } | null;
+  const box = measured as Box | null;
   if (!box) throw new Error("no slider box");
   return box;
 }
