@@ -2232,3 +2232,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Lane B queue waits on the human (demo timing, H-85, H-87 hold, no P4). Scheduled E2E 48082062138 cancelled at 60 min in the E2E step, like 48050451415 (FOLLOWUPS [H-87, 8 Dec]).
 - `wip/sched-e2e-shard` `fa71bda8`: 8-shard matrix + `e2e-extra` job (@perf/@fps all projects, parity); no spec or project dropped. Lock taken (`7071eb7`). Pre-push: unit 4227 passed (first try red: no `.env.local` in the new worktree, KI-128).
 - Proof: manual `suite=e2e` 48101471332, branch CI 48101440525 (both running). Nightly @fps 48071430785: wipe pixel7 70 ms vs 65 once, runner noise (KNOWN_ISSUES line 54 pattern; owner P5-08), no change.
+
+## 2026-12-08 (21:55 IST) — lane A — human: lane A takes over H-87; optional human tasks after the P3 close
+- Human: lane A runs H-87 completely (Mac), and the run doubles as P3-14 criterion 1's local part; Badshah does H-84/H-85/H-86 meanwhile.
+- 12 optional human tasks re-dated to after the P3 close; C-208, C-100, C-127 → P4-10 (DECISIONS 8 Dec).
+- Next: CI 48099686915 on `wip/P3-14` `7883a1c6`, then H-87 (land P3-14 code, land `wip/P2-16-H87`, run the fast path).
