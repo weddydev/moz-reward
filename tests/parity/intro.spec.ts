@@ -29,6 +29,9 @@ const STEP_MS = 50;
 const CURVE_MS = 3000;
 const PX = 2;
 const UNIT = 0.03;
+/** The faked `requestAnimationFrame`'s grid, and the page time `openForMotion` runs after a load. */
+const FRAME_MS = 16;
+const SETTLE_MS = 1_000;
 /** Replay: the button after Slow-mo (both pages). */
 const REPLAY = "[aria-pressed] + button";
 /** What the curves follow, in document order on each page (orbit rings, coin, letters). */
@@ -122,8 +125,43 @@ async function probeDump(p: Page, who: string, at: string): Promise<void> {
   console.log(`PROBE ${who} ${at} ${JSON.stringify(data)}`);
 }
 
+/**
+ * Opens both pages with their page clocks a whole number of frames apart. The clock belongs to the context (KI-47),
+ * so the second `openForMotion` runs the first page's clock on by its own 1 s too; and the faked
+ * `requestAnimationFrame` fires on each page's own 16 ms grid of `performance.now()`. At 1 s apart (≡ 8 ms) the
+ * canvas drew at t = 16k + 8 on one page and 16k on the other, so the trailed particles sat apart (5% of lit cells
+ * on CI WebKit, varying with the trigger's phase; parity-webkit step 2, spec-repeat 48157903396).
+ */
+async function openPair(ref: Page, page: Page): Promise<void> {
+  await openForMotion(ref, referenceUrl, VP.width, VP.height);
+  await ref.clock.runFor(FRAME_MS - (SETTLE_MS % FRAME_MS));
+  await openForMotion(page, "/dev/molten", VP.width, VP.height);
+  const [a, b] = await Promise.all([ref, page].map((p) => p.evaluate(() => performance.now())));
+  expect(((a ?? 0) - (b ?? 0)) % FRAME_MS, "page clocks a whole number of frames apart").toBe(0);
+}
+
+/**
+ * Waits (polled from the test: the page clock is paused) for the stage's own first play, which an
+ * IntersectionObserver starts once a third of it shows. A frame-starved WebKit can deliver that observer seconds
+ * late (KI-10): after the replay, it restarted one page's canvas with other particles (0.99 of lit cells apart).
+ * The first play sizes the canvas for its run (300 px wide before).
+ */
+async function playedOnce(page: Page): Promise<void> {
+  const deadline = Date.now() + 15_000;
+  while (
+    !(await page.evaluate(() => {
+      const cv = document.querySelector('[data-parity="intro"] canvas');
+      return cv instanceof HTMLCanvasElement && cv.width !== 300;
+    }))
+  ) {
+    if (Date.now() > deadline) throw new Error("the intro's first play never started");
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 async function replay(page: Page): Promise<void> {
   await capture(page, "intro"); // scrolled into view the same way on both
+  await playedOnce(page);
   await reseed(page);
   await fireTimed(page, "intro", REPLAY);
 }
@@ -187,8 +225,7 @@ test.describe("[PD-09] Gilded Gate intro parity", () => {
     if (!part) throw new Error("intro part missing");
     await context.addInitScript(probeInit);
     const ref = await context.newPage();
-    await openForMotion(ref, referenceUrl, VP.width, VP.height);
-    await openForMotion(page, "/dev/molten", VP.width, VP.height);
+    await openPair(ref, page);
     const max = parityLimit(part, page.context().browser()?.browserType().name() ?? "", MAX_DIFF);
     await probeDump(ref, "ref", "before-replay");
     await probeDump(page, "app", "before-replay");
@@ -198,8 +235,7 @@ test.describe("[PD-09] Gilded Gate intro parity", () => {
     await probeDump(page, "app", "after-replay");
     let at = 0;
     for (const ms of [...STOPS, REST_MS]) {
-      await ref.clock.runFor(ms - at);
-      await page.clock.runFor(ms - at);
+      await page.clock.runFor(ms - at); // both pages: one clock per context (KI-47)
       at = ms;
       const rest = ms === REST_MS;
       await freezeTimed(ref, rest);
@@ -228,8 +264,7 @@ test.describe("[PD-09] Gilded Gate intro parity", () => {
     context,
   }) => {
     const ref = await context.newPage();
-    await openForMotion(ref, referenceUrl, VP.width, VP.height);
-    await openForMotion(page, "/dev/molten", VP.width, VP.height);
+    await openPair(ref, page);
     await replay(ref);
     await replay(page);
     let px = 0;
@@ -237,8 +272,7 @@ test.describe("[PD-09] Gilded Gate intro parity", () => {
     let worst = "";
     for (let t = 0; t <= CURVE_MS; t += STEP_MS) {
       if (t > 0) {
-        await ref.clock.runFor(STEP_MS);
-        await page.clock.runFor(STEP_MS);
+        await page.clock.runFor(STEP_MS); // both pages (KI-47)
       }
       await freezeTimed(ref);
       await freezeTimed(page);
