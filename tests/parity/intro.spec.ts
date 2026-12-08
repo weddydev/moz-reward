@@ -1,3 +1,4 @@
+/* eslint-disable -- TEMPORARY probe on wip/dbg-parity-intro, never lands */
 import { expect, type Page, test } from "@playwright/test";
 import { diffRatio } from "./support/diff";
 import {
@@ -37,6 +38,89 @@ const MOVERS = {
 } as const;
 
 const part = PARITY_PARTS.find((p) => p.name === "intro");
+
+/** TEMPORARY probe (wip/dbg-parity-intro): what drew the intro canvas, when, and from where. */
+function probeInit(): void {
+  const log: unknown[] = [];
+  Reflect.set(window, "__probe", log);
+  const pn = (): number => Math.round(performance.now() * 10) / 10;
+  const inIntro = (c: HTMLCanvasElement | OffscreenCanvas): boolean =>
+    c instanceof HTMLCanvasElement && c.closest('[data-parity="intro"]') !== null;
+  let frames: number[] | null = null;
+  let glowSeen = false;
+  const P = CanvasRenderingContext2D.prototype;
+  const fr = P.fillRect;
+  P.fillRect = function (
+    this: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ) {
+    if (inIntro(this.canvas)) {
+      const fs = String(this.fillStyle).toLowerCase().replace(/\s/g, "");
+      if (fs === "#15100a") {
+        frames = [];
+        glowSeen = false;
+        log.push({
+          ev: "start",
+          now: pn(),
+          trig: Reflect.get(window, "__trigger") ?? null,
+          cw: this.canvas.width,
+          ch: this.canvas.height,
+          W: w,
+          H: h,
+          dpr: devicePixelRatio,
+          rnd: Math.random.toString().length,
+        });
+        log.push({ ev: "frames", list: frames });
+      } else if (fs.startsWith("rgba(21,16,10")) frames?.push(pn());
+    }
+    fr.call(this, x, y, w, h);
+  };
+  const di = P.drawImage as (...a: unknown[]) => void;
+  P.drawImage = function (this: CanvasRenderingContext2D, ...a: unknown[]) {
+    if (!glowSeen && inIntro(this.canvas) && a.length === 5 && Number(a[3]) >= 30) {
+      glowSeen = true;
+      log.push({
+        ev: "glow",
+        now: pn(),
+        cx: Number(a[1]) + Number(a[3]) / 2,
+        cy: Number(a[2]) + Number(a[4]) / 2,
+      });
+    }
+    di.apply(this, a);
+  };
+  const IO = window.IntersectionObserver;
+  window.IntersectionObserver = class extends IO {
+    constructor(cb: IntersectionObserverCallback, o?: IntersectionObserverInit) {
+      super((es, obs) => {
+        if (
+          es.some(
+            (e) =>
+              e.target.closest('[data-parity="intro"]') ||
+              e.target.querySelector?.('[data-parity="intro"]'),
+          )
+        )
+          log.push({ ev: "io", now: pn(), hit: es.map((e) => e.isIntersecting) });
+        cb(es, obs);
+      }, o);
+    }
+  };
+  addEventListener("resize", () =>
+    log.push({ ev: "resize", now: pn(), w: innerWidth, h: innerHeight }),
+  );
+  addEventListener("click", () => log.push({ ev: "click", now: pn() }), true);
+}
+
+async function probeDump(p: Page, who: string, at: string): Promise<void> {
+  const data = await p.evaluate(() => ({
+    now: performance.now(),
+    trig: Reflect.get(window, "__trigger") ?? null,
+    log: Reflect.get(window, "__probe") ?? [],
+  }));
+  console.log(`PROBE ${who} ${at} ${JSON.stringify(data)}`);
+}
 
 async function replay(page: Page): Promise<void> {
   await capture(page, "intro"); // scrolled into view the same way on both
@@ -101,12 +185,17 @@ test.describe("[PD-09] Gilded Gate intro parity", () => {
     context,
   }) => {
     if (!part) throw new Error("intro part missing");
+    await context.addInitScript(probeInit);
     const ref = await context.newPage();
     await openForMotion(ref, referenceUrl, VP.width, VP.height);
     await openForMotion(page, "/dev/molten", VP.width, VP.height);
     const max = parityLimit(part, page.context().browser()?.browserType().name() ?? "", MAX_DIFF);
+    await probeDump(ref, "ref", "before-replay");
+    await probeDump(page, "app", "before-replay");
     await replay(ref);
     await replay(page);
+    await probeDump(ref, "ref", "after-replay");
+    await probeDump(page, "app", "after-replay");
     let at = 0;
     for (const ms of [...STOPS, REST_MS]) {
       await ref.clock.runFor(ms - at);
@@ -115,10 +204,13 @@ test.describe("[PD-09] Gilded Gate intro parity", () => {
       const rest = ms === REST_MS;
       await freezeTimed(ref, rest);
       await freezeTimed(page, rest);
+      await probeDump(ref, "ref", `stop-${String(ms)}`);
+      await probeDump(page, "app", `stop-${String(ms)}`);
       // Sparse particles are under 2% of the stage's pixels, so the canvases are compared on their own too.
       if (ms < 1250) {
         const g = gridDiff(await canvasGrid(ref), await canvasGrid(page));
-        expect(g, `particles at ${String(ms)} ms`).toBeLessThanOrEqual(PARTICLES_MAX);
+        console.log(`PROBE grid ${String(ms)} ${String(g)}`);
+        expect.soft(g, `particles at ${String(ms)} ms`).toBeLessThanOrEqual(PARTICLES_MAX);
       }
       const a = await capture(ref, "intro");
       const b = await capture(page, "intro");
@@ -126,7 +218,8 @@ test.describe("[PD-09] Gilded Gate intro parity", () => {
       const d = diffRatio(a, b);
       keepForSet(`intro-${name}`, a, b, d.ratio, max);
       if (d.ratio > max) await attachPair(`intro-${name}`, a, b);
-      expect(d.ratio, `intro at ${name}: ${d.why ?? ""}`).toBeLessThanOrEqual(max);
+      console.log(`PROBE frame ${name} ${String(d.ratio)}`);
+      expect.soft(d.ratio, `intro at ${name}: ${d.why ?? ""}`).toBeLessThanOrEqual(max);
     }
   });
 
