@@ -38,6 +38,7 @@ const BASE: Celebration = {
   perVisit: 80,
   rewards: [],
   receipt: RECEIPT,
+  friendBonus: 0,
 };
 
 /** Sample moments for /dev/motion (DESIGN §8: every signature moment has a dev preview). */

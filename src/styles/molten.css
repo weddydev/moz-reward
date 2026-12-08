@@ -1242,11 +1242,14 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
 .m-seg button[aria-selected="true"] .m-seg-count {
   background: rgba(26, 20, 10, 0.12);
 }
-/* The panel slides inside a clip; the 6 px padding (given back) keeps its content's focus rings visible. */
+/* The panel slides inside a clip; the 6 px padding (given back) keeps its content's focus rings visible. The clip
+   runs across only (`clip`, unlike `hidden`, leaves the other axis visible), so the sideways slide stays in its
+   column while a card's lift shadow still falls below it (P3-14; the page itself doesn't clip sideways). */
 .m-panels {
   position: relative;
   width: calc(100% + 12px);
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
   padding: 6px;
   margin: -6px;
 }

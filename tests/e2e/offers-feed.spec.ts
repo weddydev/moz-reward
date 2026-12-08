@@ -293,6 +293,22 @@ test("[P3-05] C-74: the shop page shows its offers, and the landing today's offe
     await page.goto(`/shops/${shop.shopId}`);
     await expect(page.getByTestId("shop-offers")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("shop-offers").getByTestId("feed-offer")).toHaveCount(2);
+    // P3-14 (P3-B close review): from lg the offers head the right column, beside the vault; on a phone they
+    // come before it.
+    const offersBox = await page.getByTestId("shop-offers").boundingBox();
+    const vaultBox = await page.getByTestId("shop-vault").boundingBox();
+    if (!offersBox || !vaultBox) throw new Error("offers or vault not laid out");
+    if (w >= 1024) {
+      expect(offersBox.x).toBeGreaterThan(vaultBox.x + vaultBox.width);
+      expect(Math.abs(offersBox.y - vaultBox.y)).toBeLessThan(2);
+      // The strip stays inside its column (no phone bleed past the column's right edge).
+      const strip = await page.getByTestId("shop-offers").getByRole("list").boundingBox();
+      const settings = await page.getByTestId("shop-settings").boundingBox();
+      if (!strip || !settings) throw new Error("strip or settings not laid out");
+      expect(strip.x + strip.width).toBeLessThanOrEqual(settings.x + settings.width + 1);
+    } else {
+      expect(offersBox.y + offersBox.height).toBeLessThanOrEqual(vaultBox.y);
+    }
     await shoot(`shop-${String(w)}`);
   }
   await page.goto(`/s/${shop.shopCode}`);

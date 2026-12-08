@@ -167,7 +167,11 @@ test("[P3-09] 'Happy hour now' on the wallet card and at the counter while a win
   await page.goto("/wallet");
   const card = page.getByTestId("wallet-card").first();
   const badge = card.getByTestId("happy-hour-badge");
-  await expect(badge).toHaveText("Happy hour now");
+  // P3-14 (P3-D close Q2 follow-up): compact on the card, the bolt and "2×", so the shop's name keeps its room;
+  // the words stay for assistive tech (the card link's description below).
+  await expect(badge).toHaveText("Happy hour now · 2×");
+  await expect(badge.getByText("Happy hour now ·")).toHaveClass(/sr-only/);
+  expect((await badge.boundingBox())?.width ?? Infinity).toBeLessThan(72);
   // P3-D close QA Q2: in the phone stack only each card's top strip shows, so the badge sits there, never under the
   // card in front (the point at its centre belongs to the badge itself).
   await badge.scrollIntoViewIfNeeded();

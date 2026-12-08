@@ -16,6 +16,7 @@ import {
   announcement,
   CELEBRATION,
   type Celebration,
+  friendBonusText,
   goldText,
   progressLine,
   purchaseLine,
@@ -276,6 +277,11 @@ export default function CelebrationMoment({
               </>
             )}
           </p>
+          {friendBonusText(moment.friendBonus) ? (
+            <p className="m-cel-line" data-testid="celebration-friend-bonus">
+              {friendBonusText(moment.friendBonus)}
+            </p>
+          ) : null}
           <p className="m-cel-line" data-testid="celebration-progress">
             {progressLine(ingot, moment.perVisit)}
           </p>

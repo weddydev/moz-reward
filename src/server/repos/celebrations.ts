@@ -26,6 +26,8 @@ export type ClaimedApproval = UnseenApproval & {
 
 export type ClaimedCelebration = {
   approval: ClaimedApproval & { progressBefore: number; progressAfter: number; ingotSize: number };
+  /** P3-11: the friend's own referral bonus paid with this approval (its ledger row carries the request). */
+  friendBonus: number;
   receipt: { id: string; number: number; data: ReceiptData } | null;
   rewards: { id: string; label: string; kind: "main" | "milestone" }[];
 };
@@ -105,6 +107,16 @@ export async function claimOwnCelebration(
         .from(receipts)
         .where(and(eq(receipts.requestId, pick.id), eq(receipts.membershipId, current.id)))
         .limit(1);
+      const [bonus] = await q
+        .select({ gold: sql<number>`coalesce(sum(${ledgerEntries.points}), 0)::int` })
+        .from(ledgerEntries)
+        .where(
+          and(
+            eq(ledgerEntries.requestId, pick.id),
+            eq(ledgerEntries.membershipId, current.id),
+            eq(ledgerEntries.type, "bonus_referral"),
+          ),
+        );
       const unlocked = await q
         .select({ id: rewards.id, label: rewards.label, kind: rewards.kind })
         .from(rewards)
@@ -116,6 +128,7 @@ export async function claimOwnCelebration(
         );
       return {
         approval: { ...pick, progressBefore, progressAfter, ingotSize },
+        friendBonus: bonus?.gold ?? 0,
         receipt: receipt ?? null,
         rewards: unlocked.flatMap((r) =>
           r.kind === "main" || r.kind === "milestone" ? [{ ...r, kind: r.kind }] : [],

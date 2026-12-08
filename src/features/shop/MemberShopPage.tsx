@@ -25,6 +25,7 @@ import { owedText, type VaultView } from "@/features/vault/view";
 import { AVAILABILITY_TEXT } from "@/features/wallet/view";
 import type { MemberId } from "@/lib/brand";
 import { formatMemberId } from "@/lib/code-format";
+import { cx } from "@/lib/cx";
 import { formatMonthYear } from "@/lib/format-date";
 import { directionsUrl, telHref } from "@/lib/shop-links";
 import { londonDate } from "@/lib/time";
@@ -194,10 +195,18 @@ export function MemberShopPage({
         </Card>
       ) : null}
 
-      {offers ? <div data-rise={5}>{offers}</div> : null}
-
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start" data-rise={6}>
-        <div className="flex flex-col gap-6">
+      {/* Phones: offers first, then each column. From lg the offers head the right column (P3-B close review) while
+          the left column spans both rows; the second row takes the left column's extra height, so the offers row
+          stays as tall as the offers. */}
+      <div
+        className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start"
+        data-rise={6}
+      >
+        {offers ? (
+          // In a column the strip's phone bleed (16 px past each edge) would spill out of it and cut the cards.
+          <div className="m-feed-column min-w-0 lg:col-start-2 lg:row-start-1">{offers}</div>
+        ) : null}
+        <div className="flex min-w-0 flex-col gap-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           {member ? (
             <>
               <VaultCard shopId={shop.shopId} shopName={shop.name} vault={vault} />
@@ -268,7 +277,12 @@ export function MemberShopPage({
           )}
         </div>
 
-        <div className="flex flex-col gap-6">
+        <div
+          className={cx(
+            "flex min-w-0 flex-col gap-6 lg:col-start-2",
+            offers ? "lg:row-start-2" : "lg:row-span-2 lg:row-start-1",
+          )}
+        >
           {rate}
           {invite}
           {feedback}

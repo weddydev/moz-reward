@@ -18,7 +18,7 @@ export async function claimCelebration(
 ): Promise<Celebration | null> {
   const claimed = await claimOwnCelebration(scope, now);
   if (!claimed) return null;
-  const { approval, receipt, rewards } = claimed;
+  const { approval, receipt, rewards, friendBonus } = claimed;
   const vault = await readOwnVault(scope, approval.shopId);
   if (!vault) return null; // left the shop between the claim and this read: nothing to celebrate there
 
@@ -42,5 +42,6 @@ export async function claimCelebration(
     perVisit: current?.earnMode === "per_visit" ? current.earnRate : null,
     rewards,
     receipt: receipt ? receiptView(receipt) : null,
+    friendBonus,
   };
 }

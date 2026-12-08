@@ -170,6 +170,11 @@ test("[P3-11] share the invite link â†’ a signed-out friend signs in and joins â
 
     // Both see the bonus: the friend's notice names it with the visit's gold; the member gets their own.
     await friend.goto("/notifications");
+    // P3-14: the friend's moment (claimed as the app opens) names the bonus its pour carries.
+    await expect(friend.getByTestId("celebration-gold")).toContainText("gold", { timeout: 15_000 });
+    await expect(friend.getByTestId("celebration-friend-bonus")).toHaveText(
+      `+${String(BONUS)} friend bonus`,
+    );
     await expect(inboxRows(friend).first()).toContainText("Points added");
     await expect(inboxRows(friend).first()).toContainText(
       `${SHOP} added 100 gold, plus ${String(BONUS)} gold for joining with a friend's invite.`,

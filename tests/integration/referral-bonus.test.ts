@@ -35,6 +35,7 @@ import {
   rejectRequest,
   reverseAward,
 } from "@/server/services/approvals";
+import { claimCelebration } from "@/server/services/celebrations";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
 import { joinShop } from "@/server/services/join";
 import {
@@ -354,9 +355,21 @@ describe("[P3-11] the bonus at the friend's first approved purchase", () => {
     // The friend's bonus is part of their award; the referrer's bonus is gold, not a visit.
     expect(await progressOf(friend.id)).toEqual({ progress: VISIT_GOLD + BONUS, visits: 1 });
     expect(await progressOf(referrer.id)).toEqual({ progress: BONUS, visits: 0 });
+    // P3-14 (FOLLOWUPS P3-11 step C): the friend's moment names the bonus its pour carries, apart from the visit's gold.
+    const friendScope = mintCustomerScope({ userId: friend.userId });
+    expect(await claimCelebration(friendScope)).toMatchObject({
+      requestId: first.requestId,
+      gold: VISIT_GOLD,
+      friendBonus: BONUS,
+      ingot: { from: 0, to: VISIT_GOLD + BONUS },
+    });
 
     // The friend's second purchase pays nothing more.
     const second = await visit(w.staff, friend);
+    expect(await claimCelebration(friendScope)).toMatchObject({
+      requestId: second.requestId,
+      friendBonus: 0,
+    });
     expect(second.referralGold).toBe(0);
     expect(await referralRows(friend.id)).toHaveLength(1);
     expect(await referralRows(referrer.id)).toHaveLength(1);

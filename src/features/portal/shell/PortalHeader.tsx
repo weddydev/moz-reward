@@ -47,7 +47,15 @@ export function PortalHeader({ chrome }: { chrome: ShellProps }): React.JSX.Elem
                 <PortalSwitcher portals={chrome.portals} current="customer" compact />
               </>
             ) : (
-              <a href="/sign-in" className={buttonClasses({ variant: "orbit", size: 54 })}>
+              // The small size fits the 56 px header; one line, never squeezed (it wrapped at 320, P3-B close review).
+              <a
+                href="/sign-in"
+                className={buttonClasses({
+                  variant: "orbit",
+                  size: 46,
+                  className: "shrink-0 whitespace-nowrap",
+                })}
+              >
                 <Icon icon={LogIn} size={18} />
                 Sign in
               </a>
