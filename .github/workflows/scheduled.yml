@@ -1,5 +1,5 @@
 # Scheduled CI (P0-14, TESTING §4): what push CI skips to save Actions minutes.
-#   Tue + Fri: E2E on all 5 Playwright projects (adds WebKit / iPhone) on the production build,
+#   Tue + Fri: E2E on all 5 Playwright projects (adds WebKit / iPhone) on the production build in 8 shards,
 #              + k6 smoke against staging once `vars.STAGING_URL` exists (P0-15).
 #   Mon:       ZAP baseline against staging once `vars.STAGING_URL` exists (P0-15).
 #   Nightly:   frame-rate budgets (@fps) + perf-work specs (@perf) alone on one worker, on CI's runners: the
@@ -76,8 +76,60 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
+  # The 5-project run is sharded: on one runner it didn't finish in 60 min (48050451415, 48082062138; KI-342).
+  # fullyParallel shards by test, so every shard mixes Chromium and WebKit work.
   e2e:
-    name: E2E on the production build (all 5 projects)
+    name: E2E on the production build (all 5 projects), shard ${{ matrix.shard }}
+    needs: budget
+    if: >
+      needs.budget.outputs.state != 'pause' && (github.event.schedule == '17 3 * * 2,5' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.suite == 'e2e' || inputs.suite == 'all')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: local env (generated test-only secrets, never real ones)
+        run: pnpm setup:env
+      - name: services (Postgres+PostGIS, Redis, Mailpit, MinIO; health waits)
+        run: pnpm services:up
+      - run: pnpm db:migrate
+      - name: production build (.next-e2e)
+        run: pnpm e2e --build-only
+      - name: Playwright browser cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-all-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: scripts/ci/playwright-install.sh chromium webkit
+        timeout-minutes: 15 # browsers, then apt packages in limited attempts; a slow mirror is retried on another (KI-204)
+      - name: E2E, all projects, shard ${{ matrix.shard }} (flaky = failure)
+        run: pnpm e2e --shard ${{ matrix.shard }} --fail-on-flaky-tests
+      - name: artefacts on failure (small, 7 days)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scheduled-e2e-${{ github.run_id }}-${{ strategy.job-index }}
+          path: |
+            playwright-report/
+            .artifacts/e2e/build.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The rest of the twice-weekly run, beside the shards: every project's @perf + @fps alone on one worker, then parity.
+  e2e-extra:
+    name: E2E extras (@perf + @fps all projects, Molten parity)
     needs: budget
     if: >
       needs.budget.outputs.state != 'pause' && (github.event.schedule == '17 3 * * 2,5' ||
@@ -108,17 +160,16 @@ jobs:
           key: pw-all-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: scripts/ci/playwright-install.sh chromium webkit
         timeout-minutes: 15 # browsers, then apt packages in limited attempts; a slow mirror is retried on another (KI-204)
-      - name: E2E, all projects (flaky = failure)
-        run: pnpm e2e --fail-on-flaky-tests
       - name: Perf-budget and frame-rate specs alone (@perf + @fps, one worker)
         run: PERF=1 FPS=1 pnpm e2e --grep "@perf|@fps" --workers 1 --fail-on-flaky-tests
       - name: Molten parity, Chromium + WebKit (PD-01)
+        if: ${{ !cancelled() }}
         run: pnpm test:parity --fail-on-flaky-tests
       - name: artefacts on failure (small, 7 days)
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: scheduled-e2e-${{ github.run_id }}
+          name: scheduled-e2e-extra-${{ github.run_id }}
           path: |
             playwright-report/
             .artifacts/e2e/build.log
@@ -223,7 +274,7 @@ jobs:
 
   report:
     name: open an issue on failure
-    needs: [budget, pause, e2e, perf, k6, zap]
+    needs: [budget, pause, e2e, e2e-extra, perf, k6, zap]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-slim
     timeout-minutes: 5
