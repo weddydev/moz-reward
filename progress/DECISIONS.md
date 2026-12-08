@@ -2267,3 +2267,8 @@ Consequence / revisit when: a shop with several tills reports failed approvals a
 Decision: the human moved H-87 to lane B so lane A goes back to P3-14. The Mac run (8 Dec, main `9a3c703e`) was stopped in E2E; its results and every fix it needed (flock KI-226, KI-128, KI-145, KI-98, db:reset) are in HUMAN_TASKS Steps "H-87".
 Why: lane A's own queue (P3-14) waits; the Mac can't run CPU-heavy work beside a 3–4 h gate.
 Consequence / revisit when: KI-333/TESTING §10 count a laptop's WebKit and perf as no evidence; on WSL E2E and perf run in the Linux container. If lane B judges that verdict insufficient, the run goes back to the Mac (`brew install flock` first).
+
+## 2026-12-08 — H-87 runs on the WSL laptop and its verdict counts
+Decision: P2-16's `gate:phase --part local` (H-87) runs on the WSL laptop (talha.syed handed it to lane B after the Mac run stopped on `flock`, KI-226) and its result is the phase evidence: gate:phase runs E2E and perf in the Linux Playwright container on a Linux host (KI-333 fix, 7 Dec), the same browsers CI uses, so the "laptop WebKit is no evidence" concern (host browsers) doesn't apply. A timing check a little over its limit on the slower laptop is judged under "Small overshoots don't block"; anything that also fails in CI or on spec-repeat is real.
+Why: lane A left the decision to lane B; the Mac needs `brew install flock` and a 3–4 h slot on the other developer's machine.
+Consequence / revisit when: a container-only failure that CI never shows → spec-repeat on CI decides (TESTING §10).
