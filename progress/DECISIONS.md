@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-08 — Cross-lane signals between the two overnight autopilots (human)
+Decision: in parallel mode both autopilots coordinate through `progress/SIGNALS.md` on main: "Waiting on" rows (I need X from the other lane) and "Signals" rows (X is ready, with commit/run), read at every loop step; a lane with nothing ready but an open wait checks every ~20 min (recurring CronCreate) instead of stopping; human dependencies are parked, never awaited.
+Why: the human asked for both chats to run all night without a human and pick up each other's finished dependencies (H-87 ↔ P2-16).
+Consequence / revisit when: autopilot.md "Cross-lane signals", CLAUDE.md §1 Off line. Revisit if the ~20 min check burns usage or rows go stale.
+
 ## 2026-12-07 — Weekly email one-click unsubscribe (human-approved; supersedes "P3-12 step D" point (3))
 Decision: every weekly owner email carries a signed one-click unsubscribe (plan `docs/plans/weekly-unsubscribe.md`; security design check APPROVE WITH CHANGES, all folded in). Token `v1.<shopId>.<userId>.<iat>.<mac>`, full HMAC-SHA256 with `purposeKey("weekly-unsubscribe")`, minted per send, valid 60 days, **not stored** (no revocation list: rotating BLIND_INDEX_KEY voids every token). RFC 8058 headers point at `POST /api/email/weekly-unsubscribe` (no session, **no Origin check by design**: mailbox providers POST from their servers; 200 empty / one 400 for anything invalid / never a redirect); the footer links to a confirm page whose button is a Server Action. Both turn off only `weekly_email` as the token's owner under RLS (live owner row, account not blocked/erased), audited `via: "one-click"`, not plan-gated (COMPLIANCE §3). Per-shop toggle: one owner's opt-out stops it for every owner, as Settings does; back on only in Settings. The page sends `Referrer-Policy: no-referrer`, so its button needs JavaScript (a no-JS form POST would carry `Origin: null`, which Next's Server Action check refuses; KI-310); the RFC 8058 POST works without a page.
 Why: the human asked for it (talha.syed, 7 Dec, autopilot report answer); Gmail/Yahoo bulk-sender rules expect one-click for recurring mail even when transactional.

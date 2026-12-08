@@ -47,7 +47,7 @@ outside autopilot is that night mode is removed completely.
    each lane edits only its own): Summary, Done (task, commit), Parked (why, what's needed), Decisions to
    review, Questions (with the default taken), Awaiting sign-off. `/resume` shows the caller's section first and
    records the human's answers (a changed decision → CARRIED row or FOLLOWUPS line).
-9. **Off.** "autopilot off" / Esc, the soft stop, a weekly usage limit, or nothing ready in the lane (a 5-hour limit restarts, item 3).
+9. **Off.** "autopilot off" / Esc, the soft stop, a weekly usage limit, or nothing ready in the lane with no cross-lane signal awaited (a 5-hour limit restarts, item 3; cross-lane signals: autopilot.md, human 8 Dec 2026).
 
 ## 3. Files touched
 CLAUDE.md (autopilot paragraph rewritten; night paragraph, §7 and §8 lines removed — lock + same-day backup
