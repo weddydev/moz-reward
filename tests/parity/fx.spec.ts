@@ -98,7 +98,7 @@ async function bursts(page: Page, part: string, isReference: boolean): Promise<B
  * both pages); `fire` pauses only document-timeline animations, and a frame-starved Linux WebKit (KI-10) moves a
  * view timeline only on its next rendering update, which can come after the trigger. The seal checkbox's burst then
  * started from the tile's pre-rise place on one page: 3.6 px and 36.6 px off its box read later (parity-webkit
- * step 2, spec-repeat 48163117617). Its own end state is `transform: none` on every element it animates.
+ * step 2, spec-repeat 48163117617). Its own end state is an identity transform on every element it animates.
  */
 async function risen(page: Page, part: string): Promise<void> {
   const deadline = Date.now() + 15_000;
@@ -106,7 +106,10 @@ async function risen(page: Page, part: string): Promise<void> {
     !(await page.evaluate((name) => {
       for (let el = document.querySelector(`[data-parity="${name}"]`); el; el = el.parentElement) {
         const scrollDriven = el.getAnimations().some((a) => a.timeline !== document.timeline);
-        if (scrollDriven && getComputedStyle(el).transform !== "none") return false;
+        const t = getComputedStyle(el).transform;
+        // Its end may compute as `none` or as an identity matrix (WebKit, after interpolating).
+        if (scrollDriven && !new DOMMatrixReadOnly(t === "none" ? undefined : t).isIdentity)
+          return false;
       }
       return true;
     }, part))
