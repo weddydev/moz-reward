@@ -660,3 +660,49 @@ export function laneBlock(progress: string, laneId: string): string {
   const end = rest.findIndex((l) => l.startsWith("### ") || l.startsWith("## "));
   return [lines[at] ?? "", ...(end < 0 ? rest : rest.slice(0, end))].join("\n");
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Keeping the local main in step (KI-304)
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * The folder of the worktree that has `main` checked out, from `git worktree list --porcelain`; null when none
+ * does, or only one whose folder is gone (`prunable`: nothing there to keep in step).
+ */
+export function mainWorktree(porcelain: string): string | null {
+  for (const block of porcelain.split(/\n\s*\n/)) {
+    const lines = block.split("\n").map((l) => l.trim());
+    if (!lines.includes("branch refs/heads/main")) continue;
+    if (lines.some((l) => l.startsWith("prunable"))) continue;
+    const at = lines.find((l) => l.startsWith("worktree "));
+    if (at) return at.slice("worktree ".length);
+  }
+  return null;
+}
+
+export type MainSyncFacts = {
+  onMain: boolean; // the current checkout is on main
+  ff: boolean; // origin/main is a fast-forward of main
+  worktree: string | null; // another worktree with main checked out
+  worktreeClean: boolean; // that worktree has no staged or unstaged changes to tracked files
+};
+export type MainSync =
+  | { kind: "none" }
+  | { kind: "merge-here" }
+  | { kind: "update-ref" }
+  | { kind: "merge-in"; path: string }
+  | { kind: "skip-dirty"; path: string };
+
+/**
+ * How to bring the local main up to origin/main. Moving `refs/heads/main` under a worktree that has it checked out
+ * leaves that worktree's index and files behind, so its `git status` shows the newer commits reverted as staged
+ * changes (KI-304): such a worktree is fast-forwarded in place when clean, and main is left alone when it isn't.
+ */
+export function planMainSync(f: MainSyncFacts): MainSync {
+  if (!f.ff) return { kind: "none" };
+  if (f.onMain) return { kind: "merge-here" };
+  if (f.worktree === null) return { kind: "update-ref" };
+  return f.worktreeClean
+    ? { kind: "merge-in", path: f.worktree }
+    : { kind: "skip-dirty", path: f.worktree };
+}
