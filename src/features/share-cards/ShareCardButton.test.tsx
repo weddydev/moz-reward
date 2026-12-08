@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deliverCard, fetchCardFile, shareCardUrl } from "./deliver";
 import { SHARE_CARD_COPY, ShareCardButton } from "./ShareCardButton";
 
+vi.mock("next/navigation", () => ({ usePathname: () => "/me" }));
+
 /**
  * P3-12 share fallback (DESIGN §11): Web Share with files where `canShare({ files })` says yes, else a download; a
  * closed share sheet says nothing and downloads nothing; any other share failure still gets the customer the card.
@@ -143,6 +145,21 @@ describe("[P3-12] ShareCardButton", () => {
     });
     expect(share).toHaveBeenCalledOnce();
     expect(screen.getByTestId("share-note").textContent).toBe("");
+  });
+
+  it("[P3-14] a session that ended asks to sign in again, with a link back here, not 'couldn't make' (QA Q3)", async () => {
+    fetchSpy.mockResolvedValueOnce(
+      Response.json({ error: { code: "UNAUTHENTICATED" } }, { status: 401 }),
+    );
+    render(<ShareCardButton kind="recap" subject="2026-11" testId="share" />);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("share"));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.getByTestId("share-note").textContent).toBe(
+      `${SHARE_CARD_COPY.signedOut} Sign in`,
+    );
+    expect(screen.getByTestId("share-sign-in")).toHaveAttribute("href", "/sign-in?returnTo=%2Fme");
   });
 
   it("a card that can't be fetched says so, and the next press tries again", async () => {

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const inviteCode = vi.hoisted(() => vi.fn());
 vi.mock("./actions", () => ({ inviteCodeAction: inviteCode, saveReferralSettingsAction: vi.fn() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/shops/abc" }));
 
 const props = {
   shopId: "0193d1c4-0000-7000-8000-000000000000",
@@ -44,6 +45,23 @@ describe("[P3-11] invite card", () => {
     expect(inviteCode).toHaveBeenCalledWith({ shopId: props.shopId });
     expect(screen.getByTestId("invite-link").textContent).toBe(
       "https://moz.example/s/ABC234?ref=ABCDEFGH23",
+    );
+  });
+
+  it("[P3-14] a session that ended says so with a Sign in link back to this page (QA Q3)", async () => {
+    inviteCode.mockResolvedValue({
+      ok: false,
+      error: { code: "UNAUTHENTICATED", message: "Please sign in to continue." },
+    });
+    await renderCard(null);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("invite-get"));
+    });
+    expect(screen.getByTestId("invite-status").textContent).toBe(
+      "Please sign in to continue. Sign in",
+    );
+    expect(screen.getByTestId("invite-sign-in").getAttribute("href")).toBe(
+      "/sign-in?returnTo=%2Fshops%2Fabc",
     );
   });
 

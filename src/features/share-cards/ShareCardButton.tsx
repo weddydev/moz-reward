@@ -4,13 +4,15 @@ import { Share2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button, type ButtonSize, type ButtonVariant } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { SignInAgain } from "@/features/auth/SignInAgain";
 import type { CardSize, ShareCardKind } from "@/lib/share-cards";
-import { deliverCard, downloadFile, fetchCardFile } from "./deliver";
+import { deliverCard, downloadFile, fetchCardFile, ShareCardFetchError } from "./deliver";
 
 /** What the button says after the click, in its status line (a share needs no words: the sheet showed). */
 export const SHARE_CARD_COPY = {
   downloaded: "Card saved to your downloads.",
   failed: "We couldn't make your card just now. Please try again.",
+  signedOut: "Please sign in to continue.",
 } as const;
 
 /**
@@ -40,6 +42,7 @@ export function ShareCardButton({
   const card = useRef<Promise<File> | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
 
   const warm = (): Promise<File> => {
     card.current ??= fetchCardFile(kind, subject, size).catch((err: unknown) => {
@@ -51,14 +54,18 @@ export function ShareCardButton({
 
   const share = async (): Promise<boolean> => {
     setNote("");
+    setSignedOut(false);
     setBusy(true);
     try {
       const file = await warm();
       const done = await deliverCard(file, navigator, downloadFile);
       if (done === "downloaded") setNote(SHARE_CARD_COPY.downloaded);
       return done !== "cancelled";
-    } catch {
-      setNote(SHARE_CARD_COPY.failed);
+    } catch (err) {
+      // A 401 is an ended session, not a card we couldn't make (P3-D close QA Q3).
+      const ended = err instanceof ShareCardFetchError && err.status === 401;
+      setSignedOut(ended);
+      setNote(ended ? SHARE_CARD_COPY.signedOut : SHARE_CARD_COPY.failed);
       return false;
     } finally {
       setBusy(false);
@@ -87,6 +94,12 @@ export function ShareCardButton({
         data-testid={testId ? `${testId}-note` : undefined}
       >
         {note}
+        {signedOut ? (
+          <>
+            {" "}
+            <SignInAgain base="/sign-in" testId={testId ? `${testId}-sign-in` : undefined} />
+          </>
+        ) : null}
       </span>
     </span>
   );

@@ -25,7 +25,7 @@ export function BusinessCard({
   initial: { googlePlaceId: string; vatNumber: string };
 }): React.JSX.Element {
   const [form, setForm] = useState(initial);
-  const { busy, errors, attempt, clearError, save } = useSettingsSave();
+  const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm((f) => ({ ...f, [key]: e.target.value }));
     clearError(key);
@@ -33,6 +33,7 @@ export function BusinessCard({
 
   return (
     <SettingsCard
+      signedOut={signedOut}
       title="Business details"
       description="Your Google listing, for reviews, and your VAT number if you have one."
       testId="settings-business"

@@ -8,6 +8,8 @@ import {
   HAPPY_HOUR_MESSAGES,
   type HappyHours,
   type HappyHourWindow,
+  type Weekday,
+  WEEKDAYS,
   happyHourAt,
   happyHourMultipliers,
   happyHourProblems,
@@ -15,6 +17,7 @@ import {
   minutesOf,
   multiplierLabel,
   NO_HAPPY_HOURS,
+  suggestNewWindow,
   nextChangeAt,
   sameHappyHours,
   timeLabel,
@@ -87,6 +90,52 @@ describe("[P3-14] happy hour percent from storage", () => {
     for (const p of [150, 200, 300]) expect(asHappyHourPercent(p)).toBe(p);
     for (const bad of [0, 100, 250, 301, -200, 200.5, Number.NaN])
       expect(() => asHappyHourPercent(bad)).toThrow(/happy hour percent/);
+  });
+});
+
+describe("[P3-14] Add a window suggests a row that is valid as added", () => {
+  const w = (day: Weekday, start: string, end: string): HappyHourWindow => ({
+    day,
+    start,
+    end,
+    percent: 200,
+  });
+
+  it("[P3-14] takes the first weekday without a window, 15:00–17:00 at 2×", () => {
+    expect(suggestNewWindow([])).toEqual(w(1, "15:00", "17:00"));
+    expect(suggestNewWindow([w(1, "15:00", "17:00"), w(2, "09:00", "10:00")])).toEqual(
+      w(3, "15:00", "17:00"),
+    );
+  });
+
+  it("[P3-14] with a window on every weekday, picks a free 2-hour slot instead of an overlap (QA Q11)", () => {
+    const week = WEEKDAYS.map((d) => w(d, "15:00", "17:00"));
+    const next = suggestNewWindow(week);
+    expect(next).not.toBeNull();
+    expect(happyHourProblems([...week, next!])).toEqual([]);
+  });
+
+  it("[P3-14] skips full days and returns null only when no day can take another window", () => {
+    const full = (d: Weekday): HappyHourWindow[] => [
+      w(d, "08:00", "10:00"),
+      w(d, "12:00", "14:00"),
+      w(d, "16:00", "18:00"),
+    ];
+    const allButSunday = WEEKDAYS.filter((d) => d !== 7).flatMap(full);
+    const next = suggestNewWindow(allButSunday);
+    expect(next?.day).toBe(7);
+    expect(suggestNewWindow(WEEKDAYS.flatMap(full))).toBeNull();
+  });
+
+  it("[P3-14] a day whose free time is all short gets a window that fits a gap", () => {
+    const busy = [w(1, "00:00", "14:00"), w(1, "14:30", "23:59")];
+    const others = WEEKDAYS.filter((d) => d !== 1).flatMap((d) => [
+      w(d, "00:00", "12:00"),
+      w(d, "12:00", "23:59"),
+    ]);
+    const next = suggestNewWindow([...busy, ...others]);
+    expect(next).not.toBeNull();
+    expect(happyHourProblems([...busy, ...others, next!])).toEqual([]);
   });
 });
 

@@ -35,7 +35,7 @@ export function ClosuresCard({
   const [date, setDate] = useState("");
   const [note, setNote] = useState("");
   const [addError, setAddError] = useState<string | undefined>();
-  const { busy, errors, attempt, clearError, save } = useSettingsSave();
+  const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
 
   function add(): void {
     if (date === "") {
@@ -68,6 +68,7 @@ export function ClosuresCard({
 
   return (
     <SettingsCard
+      signedOut={signedOut}
       title="Special closures"
       description="Days you're closed outside your usual hours. Customers see them on your shop page."
       testId="settings-closures"

@@ -11,7 +11,10 @@ const actions = vi.hoisted(() => ({
   findPostcodeAction: vi.fn(),
 }));
 vi.mock("./actions", () => actions);
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => undefined }),
+  usePathname: () => "/dashboard/settings",
+}));
 
 const { PinMap } = await import("./PinMap");
 const { ClosuresCard } = await import("./ClosuresCard");
@@ -176,6 +179,24 @@ describe("[P2-05] Settings cards: client checks before the server", () => {
         { label: "Croissant", pricePence: null },
       ],
     });
+  });
+
+  it("[P3-14] a session that ended mid-save says so in the card with a Sign in link back here (QA Q3)", async () => {
+    actions.saveQuickPicksAction.mockResolvedValue({
+      ok: false,
+      error: { code: "UNAUTHENTICATED", message: "Please sign in to continue." },
+    });
+    render(<QuickPicksCard shopId={SHOP} initial={[{ label: "Flat white", pricePence: 340 }]} />);
+    expect(screen.queryByTestId("settings-sign-in")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Item 1"), { target: { value: "Latte" } });
+    await click(screen.getByTestId("settings-quick-picks-save"));
+    const alert = screen.getByTestId("settings-signed-out");
+    expect(alert).toHaveAttribute("role", "alert");
+    expect(alert.textContent).toBe("Please sign in to continue. Sign in");
+    expect(screen.getByTestId("settings-sign-in")).toHaveAttribute(
+      "href",
+      "/staff/sign-in?returnTo=%2Fdashboard%2Fsettings",
+    );
   });
 
   it("[P2-05] quick picks: the add button stops at 8", async () => {

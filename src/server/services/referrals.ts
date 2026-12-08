@@ -97,6 +97,10 @@ export { REFERRAL_BONUS_INVALID };
 
 export type ReferralSettings = { bonusGold: number | null };
 
+/** A save opened on a value that has since changed (another tab or owner; P3-D close QA Q4). */
+export const REFERRAL_SETTINGS_CHANGED =
+  "The referral bonus was changed since you opened this page. Refresh to see it, then try again.";
+
 /** The shop's referral setting as its team (or an admin viewing as the shop) reads it. */
 export async function readReferralSettings(scope: ShopReadScope): Promise<ReferralSettings> {
   return { bonusGold: await readReferralBonus(scope, scope.shopId) };
@@ -106,11 +110,13 @@ export async function readReferralSettings(scope: ShopReadScope): Promise<Referr
  * The owner sets the bonus each side gets (1–1000 gold) or turns referrals off (null). Owner only, read-only while
  * the shop is restricted, suspended or closed (P2-10 `dashboard-edit`). Takes the setting's lock exclusive, so an
  * approval reading the old value finishes first and the next one reads the new value (the rule in force at the
- * approval applies; a referral already paid or lapsed never changes).
+ * approval applies; a referral already paid or lapsed never changes). With `baseBonusGold` (the value the form was
+ * opened on; the action always sends it) a save over a value that has changed since is a CONFLICT and writes nothing,
+ * so a second tab can't silently undo the first (QA Q4); the compare runs under the same lock.
  */
 export async function saveReferralSettings(
   scope: ShopScope,
-  input: { bonusGold: number | null },
+  input: { bonusGold: number | null; baseBonusGold?: number | null },
   tx: Transaction,
   now: Date = new Date(),
 ): Promise<ReferralSettings> {
@@ -122,6 +128,11 @@ export async function saveReferralSettings(
     });
   await assertPlanAllows(scope, tx, "dashboard-edit", now);
   await lockReferralSetting(scope, "save", tx);
+  if (
+    input.baseBonusGold !== undefined &&
+    (await readReferralBonus(scope, scope.shopId, tx)) !== input.baseBonusGold
+  )
+    throw new AppError("CONFLICT", REFERRAL_SETTINGS_CHANGED);
   const { previous } = await upsertReferralBonus(scope, bonusGold, tx);
   if (previous !== bonusGold)
     await audit(tx, {

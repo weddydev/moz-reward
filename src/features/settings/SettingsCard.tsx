@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { Card } from "@/components/ui/Card";
+import { SignInAgain } from "@/features/auth/SignInAgain";
 
 /**
  * One Settings section (P2-05): a placed card with its heading, a line on what it changes, the fields, and its own
@@ -11,12 +12,15 @@ export function SettingsCard({
   children,
   footer,
   testId,
+  signedOut = false,
 }: {
   title: string;
   description?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
   testId: string;
+  /** The last save found the session ended (`useSettingsSave().signedOut`): say so with a way back (QA Q3). */
+  signedOut?: boolean;
 }): React.JSX.Element {
   const id = useId();
   return (
@@ -29,6 +33,12 @@ export function SettingsCard({
           {description ? <p className="text-body text-ink-2">{description}</p> : null}
         </div>
         {children}
+        {signedOut ? (
+          <p role="alert" className="text-small text-danger" data-testid="settings-signed-out">
+            Please sign in to continue.{" "}
+            <SignInAgain base="/staff/sign-in" testId="settings-sign-in" />
+          </p>
+        ) : null}
         {footer ? <div className="flex flex-wrap items-center gap-3">{footer}</div> : null}
       </Card>
     </section>

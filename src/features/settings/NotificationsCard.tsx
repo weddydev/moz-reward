@@ -54,9 +54,10 @@ export function NotificationsCard({
   const [prefs, setPrefs] = useState(initial);
   // What the server holds as far as this tab knows: a save sends only what differs (P3-D close QA Q1).
   const [saved, setSaved] = useState(initial);
-  const { busy, save } = useSettingsSave();
+  const { busy, signedOut, save } = useSettingsSave();
   return (
     <SettingsCard
+      signedOut={signedOut}
       title="Notifications"
       description="What we tell you about, and how often."
       testId="settings-notifications"

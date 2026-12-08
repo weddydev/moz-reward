@@ -43,12 +43,17 @@ export const inviteCodeAction = defineAction({
  */
 export const saveReferralSettingsAction = defineAction({
   name: "referrals.settings.save",
-  input: z.object({ shopId, bonusGold }).strict(),
+  // `baseBonusGold`: the value the form was opened on (QA Q4 stale check; a stored value, so the same bounds or null).
+  input: z.object({ shopId, bonusGold, baseBonusGold: bonusGold }).strict(),
   authorize: ({ shopId: id }, p) => requireShopRole(id, ["owner"], p),
   rateLimit: { max: 30, windowSec: 60 * 60, failMode: "closed" },
   transaction: true,
   handler: async (input, scope, { tx }): Promise<ReferralSettings> => {
     if (!tx) throw new Error("referrals.settings.save runs in a transaction");
-    return saveReferralSettings(scope, { bonusGold: input.bonusGold }, tx);
+    return saveReferralSettings(
+      scope,
+      { bonusGold: input.bonusGold, baseBonusGold: input.baseBonusGold },
+      tx,
+    );
   },
 });

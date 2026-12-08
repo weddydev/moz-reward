@@ -161,6 +161,60 @@ export function happyHourProblems(windows: readonly HappyHourWindow[]): HappyHou
 }
 
 /** True when the happy hours can ever apply (not paused, at least one window): a badge is worth placing. */
+const LAST_MINUTE = 23 * 60 + 59;
+const SUGGESTED = { start: 15 * 60, length: 2 * 60 } as const;
+const hhmm = (m: number): string =>
+  `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+/** The free stretches of one day around its windows (end exclusive, so touching ends leave no gap). */
+function freeGaps(onDay: readonly HappyHourWindow[]): { from: number; to: number }[] {
+  const taken = onDay
+    .map((w) => ({ from: minutesOf(w.start), to: minutesOf(w.end) }))
+    .filter((t): t is { from: number; to: number } => t.from !== null && t.to !== null)
+    .sort((a, b) => a.from - b.from);
+  const gaps: { from: number; to: number }[] = [];
+  let at = 0;
+  for (const t of taken) {
+    if (t.from > at) gaps.push({ from: at, to: t.from });
+    at = Math.max(at, t.to);
+  }
+  if (LAST_MINUTE > at) gaps.push({ from: at, to: LAST_MINUTE });
+  return gaps;
+}
+
+/**
+ * The row "Add a window" adds (QA Q11: it must be valid as added): the first weekday without a window, else the
+ * first with room for another; 15:00–17:00 at 2× when that is free (an afternoon lull is the common case), else
+ * the first free 2 hours, else the longest free stretch. Null when no day can take another window.
+ */
+export function suggestNewWindow(windows: readonly HappyHourWindow[]): HappyHourWindow | null {
+  const onDay = (d: Weekday): HappyHourWindow[] => windows.filter((w) => w.day === d);
+  const days = [
+    ...WEEKDAYS.filter((d) => onDay(d).length === 0),
+    ...WEEKDAYS.filter((d) => onDay(d).length > 0 && onDay(d).length < HAPPY_HOUR_LIMITS.perDay),
+  ];
+  for (const day of days) {
+    const gaps = freeGaps(onDay(day));
+    const make = (from: number, to: number): HappyHourWindow => ({
+      day,
+      start: hhmm(from),
+      end: hhmm(to),
+      percent: 200,
+    });
+    const end = SUGGESTED.start + SUGGESTED.length;
+    if (gaps.some((g) => g.from <= SUGGESTED.start && end <= g.to))
+      return make(SUGGESTED.start, end);
+    const roomy = gaps.find((g) => g.to - g.from >= SUGGESTED.length);
+    if (roomy) return make(roomy.from, roomy.from + SUGGESTED.length);
+    const longest = gaps.reduce<{ from: number; to: number } | null>(
+      (best, g) => (best === null || g.to - g.from > best.to - best.from ? g : best),
+      null,
+    );
+    if (longest) return make(longest.from, longest.to);
+  }
+  return null;
+}
+
 export const hasWindows = (h: HappyHours | null | undefined): h is HappyHours =>
   h != null && !h.paused && h.windows.length > 0;
 

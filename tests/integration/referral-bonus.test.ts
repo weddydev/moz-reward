@@ -41,6 +41,7 @@ import {
   ownInviteCode,
   readReferralSettings,
   REFERRAL_BONUS_INVALID,
+  REFERRAL_SETTINGS_CHANGED,
   saveReferralSettings,
 } from "@/server/services/referrals";
 import { scanAward } from "@/server/services/scan-awards";
@@ -275,6 +276,30 @@ describe("[P3-11] referral settings (owner only, plan wall)", () => {
       expect(await readReferralSettings(v.owner)).toEqual({ bonusGold: 10 });
     }
     expect(await readReferralSettings(w.owner)).toEqual({ bonusGold: null });
+  });
+
+  it("[P3-14] a save opened on an older value is a CONFLICT and writes nothing (QA Q4: two tabs)", async () => {
+    const w = await world({ bonus: 40 });
+    const save = (bonusGold: number | null, baseBonusGold: number | null) =>
+      transaction(w.owner, (tx) => saveReferralSettings(w.owner, { bonusGold, baseBonusGold }, tx));
+    // Tab 1 and tab 2 both opened at 40; tab 1 saves 60, then tab 2's save of 80 (or off) is refused.
+    expect(await save(60, 40)).toEqual({ bonusGold: 60 });
+    for (const stale of [80, null]) {
+      const f = await failure(() => save(stale, 40));
+      expect(f).toEqual({ code: "CONFLICT", message: REFERRAL_SETTINGS_CHANGED });
+    }
+    expect(await readReferralSettings(w.owner)).toEqual({ bonusGold: 60 });
+    // Opened while off: a base of null matches only "off".
+    await save(null, 60);
+    expect((await failure(() => save(30, 60))).code).toBe("CONFLICT");
+    expect(await save(30, null)).toEqual({ bonusGold: 30 });
+    const audits = await db()
+      .select({ meta: auditLogs.meta })
+      .from(auditLogs)
+      .where(
+        and(eq(auditLogs.action, "referral_settings.save"), eq(auditLogs.entityId, w.shop.id)),
+      );
+    expect(audits).toHaveLength(3);
   });
 
   it("another shop's owner never changes or reads this shop's setting (RLS)", async () => {
