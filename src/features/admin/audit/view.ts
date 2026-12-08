@@ -4,11 +4,8 @@ import {
   AUDIT_ENTITIES,
   type AuditCatalogEntry,
 } from "@/lib/audit-catalog";
-import {
-  AUDIT_EXPORT_MAX_DAYS,
-  AUDIT_EXPORT_MAX_ROWS,
-  type AuditFilterNote,
-} from "@/lib/audit-log";
+import { AUDIT_EXPORT_MAX_DAYS, AUDIT_EXPORT_MAX_ROWS } from "@/lib/audit-limits";
+import type { AuditFilterNote } from "@/lib/audit-log";
 
 /** The Audit log page's words and option lists (P2-15 plan §3, §10). Pure, so it is unit-tested. */
 

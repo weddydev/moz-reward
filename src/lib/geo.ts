@@ -23,7 +23,12 @@ const EWKB_SRID_FLAG = 0x20000000;
 export function fromWkbHex(hex: string): LngLat {
   if (!/^[0-9a-fA-F]+$/.test(hex) || hex.length % 2 !== 0)
     throw new TypeError("not a WKB hex string");
-  const view = new DataView(Uint8Array.from(Buffer.from(hex, "hex")).buffer);
+  // Plain hex parsing, not Buffer: a client component imports this module (coarsePosition), and a `Buffer`
+  // reference makes the bundler ship its ~6 KB gzip browser polyfill on that route (KI-231).
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++)
+    bytes[i] = Number.parseInt(hex.slice(2 * i, 2 * i + 2), 16);
+  const view = new DataView(bytes.buffer);
   const little = view.getUint8(0) === 1;
   const type = view.getUint32(1, little);
   if ((type & 0xff) !== WKB_POINT) throw new TypeError("WKB geometry is not a point");

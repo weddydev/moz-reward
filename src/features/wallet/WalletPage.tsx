@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { ShopCard } from "@/components/ui/ShopCard";
 import { HappyHourBadge } from "@/features/happy-hour/HappyHourBadge";
-import { PushExplainer } from "@/features/notifications/PushExplainer";
+import { LazyPushExplainer } from "@/features/notifications/LazyPushExplainer";
 import { RewardsReady } from "@/features/rewards/RewardsReady";
 import type { ReadyRewardView } from "@/features/rewards/view";
 import { hasWindows } from "@/lib/loyalty/happy-hour";
@@ -108,7 +108,7 @@ export function WalletPage({
               </section>
             )}
             {/* P3-07: after the first points; last in the column, so appearing after hydration moves nothing. */}
-            <PushExplainer hasPoints={summary.gold > 0 || view.activity.length > 0} />
+            <LazyPushExplainer hasPoints={summary.gold > 0 || view.activity.length > 0} />
           </div>
 
           <aside className="hidden flex-col gap-6 lg:flex" aria-label="Rewards and activity">
