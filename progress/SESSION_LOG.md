@@ -2212,3 +2212,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Human (Badshah): H-87 postponed until after the P3 close and the client demo; P2 and P3 demo-ready first (DECISIONS "H-87 on hold").
 - Nothing of H-87 running (no gate, server or Playwright processes; containers down). 8 Dec partial WSL runs, NOT VERIFIED: full gate stopped at the 5-project E2E step; Lighthouse 2/6 passed, `@visual` 3/10 passed, mutation stopped at 615/1308.
 - Worktree `../moz-gate-P2-16` at `738f4021` kept for the later run. HUMAN_TASKS H-87 row + Steps and lane B block updated.
+
+## 2026-12-08 (20:49 IST) — lane B — H-87 hold: evidence from the parked runs recorded for the resume
+- CI 48061506802 (manual ci.yml on main `a89615da`, every spec on WebKit + iphone14, Chromium projects, `@perf`): green. `@fps` 48061546695: celebration long task 77 ms once (cold), spec-repeat ×15 48065780719 green (KI-70).
+- `wip/P2-16-H87` CI 48061361712 green (portal-shell baselines, ceilings raised on the human's yes). Scheduled suite=e2e 48050451415 cancelled at its 60 min limit (FOLLOWUPS).
+- Mutation blocked locally by KI-224 (lane A's `5e931721`) and the 15 s integration timeout under Stryker; recipe in HUMAN_TASKS Steps "H-87" resume notes. Gate worktree's cherry-pick undone (baselines live on the branch); the two untracked h87 configs kept there.
