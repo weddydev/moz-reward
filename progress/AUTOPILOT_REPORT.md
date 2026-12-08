@@ -35,24 +35,12 @@ Running. Restart timers set for 01:55 and 06:55 (human's limit resets 01:50, 06:
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-07 · started 09:03 IST (03:33 UTC) · ended 8 Dec 07:15 IST (soft stop; restarted 02:10 and 07:11 IST)
+Run: 2026-12-08 · started 22:20 IST (16:50 UTC) · running (soft stop 9 Dec 07:15 IST; restart timer 02:41 IST, reset estimated)
 ### Summary
-P2-16 ~60% (steps A–L done; M–T need staging runs with you). Overnight: steps N, K2, K3, K4 and the F follow-ups landed; CI's Playwright install now retries and switches mirror (KI-204); `pnpm parallel` no longer moves main under `~/moz-main-B` (KI-304, branch green, not landed). **Main is RED (mine):** the F landing's CI failed on a WebKit slider-drag flake (`molten-fields.spec.ts:613`) that failed again when re-run alone; I fix it first next session. Your part, in order: repair `~/moz-main-B`, H-91, kill the two suspended runs, then H-88 run 5 with me.
+Running. Tonight: land the scheduled E2E sharding (`wip/sched-e2e-shard`), fix C-209 (approve answered INTERNAL under load; human's decision 8 Dec: fix it tonight), then P2-16 steps that need no human; wait on lane A's H-87 verdict (SIGNALS).
 ### Done
-- 02:10 restart: CI Playwright-install retry wrapper landed (KI-204; main CI green with it) after a GitHub Actions outage (01:00–02:00 IST); P2-16 F follow-ups landed (→ H-91); `pnpm parallel` no longer moves main under `~/moz-main-B` (KI-304, landing)
-- Evening 7 Dec: step N (load-test IP exemption) + H-89/H-90 with you; H-88 runs 2–4 (not valid yet; fixes K2, K3, K4 landed, wrapper now checks credentials first and runs once at a time); code review APPROVE WITH FIXES
-- 13:41 restart: H-80 done (branches deleted), two confirmed WebKit flakes fixed (spec-repeat 20/20 each), step M run 1 with you, step K gate fixes (`4d813476`)
 ### Parked (needs you)
-- **First: repair `~/moz-main-B`** (the `parallel` script moved main under it, 13 files show as staged; none are yours): `git -C ~/moz-main-B restore --staged --worktree .` then `git -C ~/moz-main-B pull`. I left it (same kind of reset as the one the permission check refused). Then **H-91** (harden.sh, ~5 min, HUMAN_TASKS).
-- **Before H-88 run 5:** `kill -KILL 198377 285194` (two suspended wrapper runs from 7 Dec; their normal cleanup would hit staging, KI-341; my kill was refused by the permission check), then `bash scripts/gate-staging-run.sh --cleanup-only` from `~/moz-main-B`. Then H-88 run 5 with me (needs your passwords, sign-in and the Cloudflare rule).
 ### Decisions to review
-- k6 smoke paced to RATE 30 req/s (VUS/RATE s per request) — instead of 1 s per iteration, which offered ~200 req/s, far past the launch peak; VUs and thresholds unchanged — undo: revert the pacing in step K (DECISIONS 7 Dec "P2-16 K")
-- Demo seed's C-07 two-step check skips only credential-less load staff, only on staging while the load backstop timer runs — instead of giving load staff a discarded TOTP secret — security design + diff review APPROVE (DECISIONS 7 Dec "P2-16 K")
-- Staging frozen at 14:53 while lane A held the landing slot (their landing waited ~45 min) so your H-88 run didn't wait for their CI and deploy
-- P2-16's code lands on main before its staging steps (no tick until T) — instead of running M–S on old main — undo: revert the merge (DECISIONS 7 Dec "P2-16 M–S")
-- `LOAD_SEED_ALLOWED` passed per CLI process (`docker exec -e`), never in staging's env files — instead of the F1 env-file route — security review APPROVE (DECISIONS 7 Dec "P2-16 M–S")
-- Erasure race also closed for redeem codes, offer claims and new claim codes (account lock first) — instead of leaving the LOW open (DECISIONS 7 Dec "P2-16 T")
 ### Questions
-- Main marked green at 02:20 without a finished CI run on 2ba650ee: GitHub's outage left its re-run stuck (can't be cancelled or re-run); its code is the CI-proven 17edba97 plus progress files, and the CI fix's main run 47914496572 re-proved it (green) — default taken: green
 ### Awaiting sign-off
 - none
