@@ -31,6 +31,7 @@ export function AnnouncementComposer({
   shopName,
   offers,
   quotaLabel,
+  usedByLabel = null,
   noneLeft,
   schedule,
   lock,
@@ -39,6 +40,8 @@ export function AnnouncementComposer({
   shopName: string;
   offers: ReadonlyArray<{ id: string; title: string; ageRestricted: boolean }>;
   quotaLabel: string;
+  /** "Used: Sam Patel (offer), 7 Dec, 14:05 · …" (P3-14: who used the slots); null when none counts. */
+  usedByLabel?: string | null;
   /** A send now has no slot left (a later time may). */
   noneLeft: boolean;
   /** The "Schedule" fields' starting UK date and time. */
@@ -240,13 +243,23 @@ export function AnnouncementComposer({
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p
-          className={noneLeft ? "text-small text-ink" : "text-small text-ink-2"}
-          data-testid="announcement-quota"
-        >
-          This week: <span className="tabular font-semibold">{quotaLabel}</span> · offer
-          notifications count too
-        </p>
+        <div className="flex min-w-0 flex-col gap-1">
+          <p
+            className={noneLeft ? "text-small text-ink" : "text-small text-ink-2"}
+            data-testid="announcement-quota"
+          >
+            This week: <span className="tabular font-semibold">{quotaLabel}</span> · offer
+            notifications count too
+          </p>
+          {usedByLabel ? (
+            <p
+              className="text-caption text-ink-2 [overflow-wrap:anywhere]"
+              data-testid="announcement-quota-used"
+            >
+              {usedByLabel}
+            </p>
+          ) : null}
+        </div>
         <Button
           type="submit"
           loading={busy}

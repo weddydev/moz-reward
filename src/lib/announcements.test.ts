@@ -8,6 +8,7 @@ import {
   offerNoticeLine,
   parseUkSendTime,
   quotaLabel,
+  quotaUsedByLabel,
   SHOP_NOTICE_WINDOW_MS,
 } from "./announcements";
 
@@ -221,5 +222,50 @@ describe("[P3-08] an offer's notification: the owner's messages", () => {
     expect(offerNoticeLine(true, { ...notice, sendAt: at("2026-10-25T01:30:00Z") })).toContain(
       "25 Oct, 01:30",
     );
+  });
+});
+
+describe("[P3-14] the quota line names who used each slot (human, 8 Dec: staff offer notices)", () => {
+  const now = at("2026-12-08T12:00:00Z");
+  it("[P3-14] lists the slots that count now, oldest first, with who, what and when", () => {
+    expect(
+      quotaUsedByLabel(
+        [
+          { countsAt: at("2026-12-09T17:00:00Z"), kind: "happy_hour", who: null },
+          { countsAt: at("2026-12-07T14:05:00Z"), kind: "offer", who: "Sam Patel" },
+        ],
+        now,
+      ),
+    ).toBe("Used: Sam Patel (offer), 7 Dec, 14:05 · Happy hour (automatic), 9 Dec, 17:00");
+  });
+
+  it("[P3-14] an announcement, a former team member, and a slot from before names were kept", () => {
+    expect(
+      quotaUsedByLabel(
+        [
+          { countsAt: at("2026-12-05T09:00:00Z"), kind: "announcement", who: "Aisha Khan" },
+          { countsAt: at("2026-12-06T09:00:00Z"), kind: "offer", who: "A former team member" },
+          { countsAt: at("2026-12-07T09:00:00Z"), kind: "offer", who: null },
+          // A name is shown as stored, never re-cased.
+          { countsAt: at("2026-12-07T10:00:00Z"), kind: "offer", who: "de Silva" },
+        ],
+        now,
+      ),
+    ).toBe(
+      "Used: Aisha Khan (announcement), 5 Dec, 09:00 · A former team member (offer), 6 Dec, 09:00 · Offer, 7 Dec, 09:00 · de Silva (offer), 7 Dec, 10:00",
+    );
+  });
+
+  it("[P3-14] slots outside the rolling week either side of now don't show; none → null", () => {
+    expect(
+      quotaUsedByLabel(
+        [
+          { countsAt: new Date(now.getTime() - WEEK), kind: "offer", who: "Sam Patel" },
+          { countsAt: new Date(now.getTime() + WEEK + 1), kind: "offer", who: "Sam Patel" },
+        ],
+        now,
+      ),
+    ).toBeNull();
+    expect(quotaUsedByLabel([], now)).toBeNull();
   });
 });

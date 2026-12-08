@@ -20,12 +20,18 @@ import {
   shopNotices,
   shops,
   uploads,
+  users,
 } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
 import { transaction, withScope } from "@/server/repos/_base";
 import { insertAnnouncement } from "@/server/repos/announcements";
+import { insertHappyHourNotice } from "@/server/repos/happy-hour-notices";
 import { insertOfferNotice } from "@/server/repos/offer-notices";
-import { scheduleAnnouncement } from "@/server/services/announcements";
+import {
+  loadAnnouncements,
+  scheduleAnnouncement,
+  takeNoticeSlot,
+} from "@/server/services/announcements";
 import { setNotificationCategory } from "@/server/services/notification-preferences";
 import {
   sendDueOfferNotices,
@@ -43,6 +49,7 @@ import {
 import {
   makeCustomerProfile,
   makeMembership,
+  makeOffer,
   makeShop,
   makeStaff,
   makeUser,
@@ -718,5 +725,155 @@ describe("[P3-08] P3-C close S1: a new notice's send time is never in the past (
     );
     expect(notice.code).toBe("23514");
     expect(notice.message).toMatch(/never in the past/);
+  });
+});
+
+describe("[P3-14] who used each notice slot (human, 8 Dec: staff offer notices; migration 0118)", () => {
+  /** A shop whose owner and offer-managing staff have names (the quota line shows them). */
+  async function namedTeam(): Promise<Team & { ownerId: string; staffId: string }> {
+    const shop = await makeShop({ name: "Brew & Bloom" });
+    const o = await makeUser({ name: "Aisha Khan" });
+    const s = await makeUser({ name: "Sam Patel" });
+    await makeStaff(shop.id, o.id, "owner");
+    await makeStaff(shop.id, s.id, "staff", { canManageOffers: true });
+    return {
+      shopId: shop.id,
+      owner: mintShopScope({ userId: o.id, shopId: shop.id, role: "owner" }),
+      staff: mintShopScope({ userId: s.id, shopId: shop.id, role: "staff" }),
+      ownerId: o.id,
+      staffId: s.id,
+    };
+  }
+  const usedByOf = async (refId: string) =>
+    (
+      await db()
+        .select({ usedBy: shopNotices.usedBy })
+        .from(shopNotices)
+        .where(eq(shopNotices.refId, refId))
+    )[0]?.usedBy;
+
+  it("staff publishing a notified offer: the slot names them for the owner only; the owner moving its start takes it over", async () => {
+    const t = await namedTeam();
+    const start = new Date(T.getTime() + 2 * DAY);
+    const r = await publish(t.staff, { startsAt: start, endsAt: addLondonDays(start, 7) });
+    expect(await usedByOf(r.offerId)).toBe(t.staffId);
+
+    const ownerView = await loadAnnouncements(t.owner, T);
+    expect(ownerView.usedByLabel).toMatch(/^Used: Sam Patel \(offer\), /);
+    // The staff's own (read-only) page still loads; it shows kinds and times, never names (shop_team() is owner-only).
+    const staffView = await loadAnnouncements(t.staff, T);
+    expect(staffView.usedByLabel).toMatch(/^Used: Offer, /);
+    expect(staffView.usedByLabel).not.toContain("Sam");
+
+    // A moved start frees the slot and takes it again as whoever moved it (accepted, DECISIONS P3-14 step H).
+    const moved = new Date(start.getTime() + DAY);
+    await transaction(t.owner, (tx) =>
+      updateOffer(
+        t.owner,
+        {
+          ...fields({
+            startsAt: moved,
+            endsAt: addLondonDays(moved, 7),
+            bannerUploadId: r.bannerUploadId,
+          }),
+          offerId: r.offerId,
+          ip: IP,
+        },
+        tx,
+        T,
+      ),
+    );
+    expect(await usedByOf(r.offerId)).toBe(t.ownerId);
+    expect((await loadAnnouncements(t.owner, T)).usedByLabel).toMatch(
+      /^Used: Aisha Khan \(offer\), /,
+    );
+  });
+
+  it("the database sets it: an app-sent name is overwritten, the worker's happy-hour slot has none (automatic)", async () => {
+    const t = await namedTeam();
+    const offerId = await makeOffer(t.shopId, { notify: true });
+    // A web-role writer that names someone else gets its own user id (shop_notices_used_by).
+    await transaction(t.staff, async (tx) => {
+      await insertOfferNotice(t.staff, tx, { offerId, sendAt: T });
+      await withScope(
+        t.staff,
+        (q) =>
+          q.insert(shopNotices).values({
+            id: newId(),
+            shopId: t.shopId,
+            kind: "offer",
+            refId: offerId,
+            countsAt: T,
+            usedBy: t.ownerId,
+          }),
+        tx,
+      );
+    });
+    expect(await usedByOf(offerId)).toBe(t.staffId);
+
+    const hhId = newId();
+    await transaction(SYSTEM, async (tx) => {
+      await insertHappyHourNotice(SYSTEM, tx, {
+        id: hhId,
+        shopId: t.shopId,
+        startsAt: new Date(T.getTime() - MIN),
+        endsAt: new Date(T.getTime() + HOUR),
+        percent: 200,
+        sendAt: T,
+        status: "sending",
+        skipReason: null,
+      });
+      expect(
+        await takeNoticeSlot(SYSTEM, tx, {
+          shopId: t.shopId,
+          kind: "happy_hour",
+          refId: hhId,
+          at: T,
+        }),
+      ).toEqual({
+        ok: true,
+      });
+    });
+    expect(await usedByOf(hhId)).toBeNull();
+    expect((await loadAnnouncements(t.owner, T)).usedByLabel).toMatch(
+      /^Used: Sam Patel \(offer\), .* · Happy hour \(automatic\), /,
+    );
+  });
+
+  it("a notice never changes: the worker can't name someone; deleting the user clears it and keeps the slot", async () => {
+    const t = await namedTeam();
+    const start = new Date(T.getTime() + 2 * DAY);
+    const r = await publish(t.staff, { startsAt: start, endsAt: addLondonDays(start, 7) });
+    const refused: unknown = await withScope(SYSTEM, (q) =>
+      q.update(shopNotices).set({ usedBy: t.ownerId }).where(eq(shopNotices.refId, r.offerId)),
+    ).catch((e: unknown) => e);
+    expect(String((refused as { cause?: unknown } | undefined)?.cause)).toMatch(
+      /a notice never changes/,
+    );
+    expect(await usedByOf(r.offerId)).toBe(t.staffId);
+
+    // A user deleted outright (the demo reset deletes users before shops): ON DELETE SET NULL passes the cap guard.
+    const tmp = await makeUser({ name: "Temp Staff" });
+    await makeStaff(t.shopId, tmp.id, "staff", { canManageOffers: true });
+    const tmpScope = mintShopScope({ userId: tmp.id, shopId: t.shopId, role: "staff" });
+    const offer2 = await makeOffer(t.shopId, { notify: true });
+    const at2 = new Date(T.getTime() + 3 * DAY);
+    await transaction(tmpScope, async (tx) => {
+      await insertOfferNotice(tmpScope, tx, { offerId: offer2, sendAt: at2 });
+      expect(
+        await takeNoticeSlot(tmpScope, tx, {
+          shopId: t.shopId,
+          kind: "offer",
+          refId: offer2,
+          at: at2,
+        }),
+      ).toEqual({
+        ok: true,
+      });
+    });
+    expect(await usedByOf(offer2)).toBe(tmp.id);
+    await db().delete(users).where(eq(users.id, tmp.id));
+    expect(await usedByOf(offer2)).toBeNull();
+    expect(await slotsOf(t.shopId)).toHaveLength(2);
   });
 });

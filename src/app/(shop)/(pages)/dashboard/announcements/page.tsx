@@ -82,6 +82,7 @@ export default async function ShopAnnouncementsPage(): Promise<React.JSX.Element
               shopName={shop?.name ?? "Your shop"}
               offers={view.offers}
               quotaLabel={view.quotaLabel}
+              usedByLabel={view.usedByLabel}
               noneLeft={view.quota.left === 0}
               schedule={defaultSchedule(now)}
               lock={lock}

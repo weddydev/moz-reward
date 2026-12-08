@@ -159,6 +159,43 @@ export function quotaLabel(q: NoticeQuota): string {
     : head;
 }
 
+/** A slot that counts toward the cap, with who used it (a team member's name as stored, or "A former team member";
+ * null: the worker, or a slot from before names were kept). */
+export type UsedSlot = { countsAt: Date; kind: ShopNoticeKind; who: string | null };
+
+const SLOT_KIND: Record<ShopNoticeKind, string> = {
+  announcement: "announcement",
+  offer: "offer",
+  happy_hour: "happy hour",
+};
+
+/**
+ * `Used: Sam Patel (offer), 7 Dec, 14:05 · Happy hour (automatic), 9 Dec, 17:00` (P3-14, human 8 Dec: staff with offer
+ * rights spend the shop's notices, so the owner's quota line says who). Only slots in the rolling week either side of
+ * `now`, oldest first; null when there are none.
+ */
+export function quotaUsedByLabel(slots: readonly UsedSlot[], now: Date): string | null {
+  const t = now.getTime();
+  const shown = slots
+    .filter(
+      (s) =>
+        s.countsAt.getTime() > t - SHOP_NOTICE_WINDOW_MS &&
+        s.countsAt.getTime() <= t + SHOP_NOTICE_WINDOW_MS,
+    )
+    .toSorted((a, b) => a.countsAt.getTime() - b.countsAt.getTime());
+  if (shown.length === 0) return null;
+  const item = (s: UsedSlot): string => {
+    const what =
+      s.who !== null
+        ? `${s.who} (${SLOT_KIND[s.kind]})`
+        : s.kind === "happy_hour"
+          ? "Happy hour (automatic)"
+          : `${SLOT_KIND[s.kind].charAt(0).toUpperCase()}${SLOT_KIND[s.kind].slice(1)}`;
+    return `${what}, ${formatDayTime(s.countsAt, now)}`;
+  };
+  return `Used: ${shown.map(item).join(" · ")}`;
+}
+
 export type SendTime = { ok: true; at: Date } | { ok: false; message: string };
 
 const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;

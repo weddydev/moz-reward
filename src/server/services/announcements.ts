@@ -8,6 +8,7 @@ import {
   noticeQuota,
   parseUkSendTime,
   quotaLabel,
+  quotaUsedByLabel,
 } from "@/lib/announcements";
 import { newId } from "@/lib/id";
 import { offerPhase } from "@/lib/offers/rules";
@@ -28,6 +29,7 @@ import {
   insertAnnouncement,
   insertShopNotice,
   listShopAnnouncements,
+  shopNoticeSlots,
   lockAnnouncementForSend,
   lockShopAnnouncement,
   lockShopNotices,
@@ -37,6 +39,7 @@ import {
 } from "@/server/repos/announcements";
 import { listOffers, readOffer } from "@/server/repos/offers";
 import { planOwnerIds, shopPlanGate } from "@/server/repos/plan-states";
+import { readTeam } from "@/server/repos/staff";
 import { audit } from "./audit";
 import {
   NOTICE_PAGE,
@@ -207,6 +210,11 @@ export type AnnouncementsView = {
   quota: NoticeQuota;
   /** "1 of 2 left; next frees 9 Dec, 14:05". */
   quotaLabel: string;
+  /**
+   * "Used: Sam Patel (offer), 7 Dec, 14:05 · …" (P3-14, human 8 Dec): who used the slots, by name only for the owner
+   * (or an admin viewing the shop); the team sees kinds and times. Null when no slot counts.
+   */
+  usedByLabel: string | null;
   /** The shop's offers running now (newest first): what a new announcement may link to. */
   offers: { id: string; title: string; ageRestricted: boolean }[];
 };
@@ -219,16 +227,32 @@ export async function loadAnnouncements(
   scope: ShopReadScope,
   now: Date = new Date(),
 ): Promise<AnnouncementsView> {
-  const [history, times, offers] = await Promise.all([
+  // Names come from the owner-only team list (`shop_team()`); staff on this page get none (security design check 1).
+  const named = scope.kind === "viewas" || scope.role === "owner";
+  const [history, slots, offers, team] = await Promise.all([
     listShopAnnouncements(scope, HISTORY_ROWS),
-    shopNoticeTimes(scope, scope.shopId, { from: now, to: now }),
+    shopNoticeSlots(scope, scope.shopId, now),
     listOffers(scope, OFFER_ROWS),
+    named ? readTeam(scope) : Promise.resolve([]),
   ]);
-  const quota = noticeQuota(times, now);
+  const quota = noticeQuota(
+    slots.map((x) => x.countsAt),
+    now,
+  );
+  // Only the name leaves this function: no email or user id reaches the page (design check 5).
+  const names = new Map(team.map((m) => [m.userId, m.name]));
   return {
     history,
     quota,
     quotaLabel: quotaLabel(quota),
+    usedByLabel: quotaUsedByLabel(
+      slots.map((x) => ({
+        countsAt: x.countsAt,
+        kind: x.kind,
+        who: !named || x.usedBy === null ? null : (names.get(x.usedBy) ?? "A former team member"),
+      })),
+      now,
+    ),
     offers: offers
       .filter((o) => offerPhase(o, now) === "running")
       .map((o) => ({ id: o.id, title: o.title, ageRestricted: o.ageRestricted })),

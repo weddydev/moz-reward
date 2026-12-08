@@ -827,6 +827,20 @@
       "when": 1796663250770,
       "tag": "0117_p3_14_offer_banner_variants_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1796722615284,
+      "tag": "0118_p3_14_shop_notices_used_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1796722659348,
+      "tag": "0119_p3_14_validate_shop_notices_used_by",
+      "breakpoints": true
     }
   ]
 }
