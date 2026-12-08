@@ -1,20 +1,13 @@
 import type { QueueStorage } from "@/features/shop/request-queue";
+import type { FeedbackInput } from "./input";
+
+export type { FeedbackInput };
 
 /**
  * Private feedback written with no signal (P3-01): kept on this phone with its idempotency key and sent once it is
  * back online. It belongs to the account that wrote it; another account signing in discards it, and a sign-out that
  * worked clears it (`clearFeedbackQueue`, through `clearQueue` in `SignOutButton` and `EnrolTotp`).
  */
-export type FeedbackInput = {
-  shopId: string;
-  stars: number;
-  chips: string[];
-  note: string;
-  /** Missing in entries queued before P3-02. */
-  aiUsed?: boolean;
-  receiptId: string | null;
-  idempotencyKey: string;
-};
 export type QueuedFeedback = { userId: string; at: string; input: FeedbackInput };
 
 export const FEEDBACK_QUEUE_KEY = "moz:feedback-queue:v1";

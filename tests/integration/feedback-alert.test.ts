@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { mintCustomerScope, mintShopScope } from "@/server/authz/scope";
@@ -56,6 +56,48 @@ describe("[P3-03] low-rating alert", () => {
       );
       for (const n of mine) expect(n.payload).toEqual({ shopId: shop.id, feedbackId: f.id });
     }
+  });
+
+  it("[P3-14] a flood is capped: 30 alerts a shop a UK day; more low ratings reach the inbox only", async () => {
+    const { shop, staff } = await shopWithTeam();
+    const other = await shopWithTeam();
+    const u = await makeUser();
+    await makeCustomerProfile(u.id);
+    const m = await makeMembership(u.id, shop.id);
+    const author = mintCustomerScope({ userId: u.id });
+    // UK midnight today, so a row a minute before it is yesterday's whatever the time now.
+    const [day] = await db().execute<{ start: string }>(
+      sql`SELECT (date_trunc('day', now() AT TIME ZONE 'Europe/London') AT TIME ZONE 'Europe/London')::text AS start`,
+    );
+    const midnight = new Date(day?.start ?? "");
+    const write = async (stars: number, at: Date) => {
+      const id = newId();
+      await db().insert(feedback).values({
+        id,
+        shopId: shop.id,
+        membershipId: m.id,
+        stars,
+        idempotencyKey: newId(),
+        createdAt: at,
+      });
+      return id;
+    };
+    // Yesterday's low ratings and today's 3–5 stars don't count towards today's 30.
+    for (let i = 0; i < 3; i += 1) await write(1, new Date(midnight.getTime() - (i + 1) * 60_000));
+    const ids: string[] = [];
+    for (let i = 0; i < 32; i += 1) {
+      if (i % 8 === 0) await write(4, new Date(midnight.getTime() + i * 1000 + 500));
+      ids.push(await write(i % 2 === 0 ? 1 : 2, new Date(midnight.getTime() + i * 1000)));
+    }
+    for (const id of ids) await alertLowRating(author, id);
+    for (const id of ids.slice(-3)) await alertLowRating(author, id);
+    const alerted = new Set(
+      (await alerts(shop.id)).filter((n) => n.userId === staff).map((n) => n.payload["feedbackId"]),
+    );
+    expect(ids.filter((id) => alerted.has(id))).toEqual(ids.slice(0, 30));
+    // Another shop's flood is its own.
+    const elsewhere = await rated(other.shop.id, 1);
+    expect(await alertLowRating(elsewhere.author, elsewhere.id)).toEqual({ alerted: 2 });
   });
 
   it("[P3-03] reaches the inbox and the badge with the shop's feedback notifications off", async () => {

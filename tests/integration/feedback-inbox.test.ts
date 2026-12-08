@@ -29,6 +29,7 @@ import { type InboxCursor, insertReply, readRatingSummary } from "@/server/repos
 import { openCustomerDataRequest } from "@/server/services/data-requests";
 import { FEEDBACK_MESSAGES, sendFeedback } from "@/server/services/feedback";
 import { listFeedback, REPLY_MESSAGES, replyToFeedback } from "@/server/services/feedback-inbox";
+import { leaveShop } from "@/server/services/membership";
 import {
   makeAdmin,
   makeCustomerProfile,
@@ -234,6 +235,32 @@ describe("[P3-03] replying", () => {
     await db().update(shops).set({ status: "restricted" }).where(eq(shops.id, shop.id));
     expect(await refusal(reply(owner, id))).toMatch(/^PLAN_RESTRICTED: Your plan has lapsed/);
     expect((await listFeedback(owner, { limit: 25 })).rows).toHaveLength(1);
+  });
+
+  it("[P3-14] the member leaving at that moment: the reply waits, then is told they left (CONFLICT, not a 500)", async () => {
+    const { shop, owner } = await shopWithOwner();
+    const c = await customer(shop.id);
+    const id = await write(shop.id, c.membershipId);
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    let held = () => {};
+    const ready = new Promise<void>((r) => (held = r));
+    // The leave's own transaction, held open after it changed the membership.
+    const leaving = transaction(c.scope, async (tx) => {
+      expect(await leaveShop(c.scope, shop.id, tx)).toEqual({ left: true });
+      held();
+      await gate;
+    });
+    await ready;
+    const replying = refusal(reply(owner, id, "Sorry about that"));
+    expect(await lockWaiters(1)).toBeGreaterThanOrEqual(1);
+    release();
+    await leaving;
+    expect(await replying).toBe(`CONFLICT: ${REPLY_MESSAGES.gone}`);
+    expect(
+      await db().select().from(feedbackReplies).where(eq(feedbackReplies.feedbackId, id)),
+    ).toEqual([]);
+    expect(await db().$count(notifications, eq(notifications.userId, c.userId))).toBe(0);
   });
 });
 

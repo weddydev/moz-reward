@@ -1,6 +1,9 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { FeedbackChip } from "@/lib/feedback";
+import { LOW_RATING_MAX } from "@/lib/low-rating";
+import { LONDON_TZ } from "@/lib/time";
 import type { CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { feedback, feedbackReplies, memberships } from "@/server/db/schema";
@@ -120,17 +123,35 @@ export async function lockFeedbackAccount(
   return [...rows][0]?.open === true;
 }
 
+const earlier = alias(feedback, "earlier");
+
+/**
+ * The shop's low ratings earlier the same UK day than the outer `feedback` row, for the alert cap (P3-14,
+ * `alertsShop`). From the rows themselves, so a re-run or two jobs at once count the same (no counter to race).
+ */
+export const earlierLowRatingsToday = sql<number>`(
+  SELECT count(*)::int FROM ${feedback} AS "earlier"
+   WHERE ${earlier.shopId} = ${feedback.shopId}
+     AND ${earlier.stars} <= ${LOW_RATING_MAX}
+     AND ${earlier.createdAt} >= (date_trunc('day', ${feedback.createdAt} AT TIME ZONE ${LONDON_TZ}) AT TIME ZONE ${LONDON_TZ})
+     AND (${earlier.createdAt}, ${earlier.id}) < (${feedback.createdAt}, ${feedback.id}))`;
+
 /** One piece of feedback for the worker, if `authorId` wrote it. */
 export async function readFeedbackForAlert(
   scope: SystemScope,
   { feedbackId, authorId }: { feedbackId: string; authorId: string },
   tx: Transaction,
-): Promise<{ shopId: string; stars: number; createdAt: Date } | null> {
+): Promise<{ shopId: string; stars: number; createdAt: Date; earlierLowToday: number } | null> {
   const [row] = await withScope(
     scope,
     (q) =>
       q
-        .select({ shopId: feedback.shopId, stars: feedback.stars, createdAt: feedback.createdAt })
+        .select({
+          shopId: feedback.shopId,
+          stars: feedback.stars,
+          createdAt: feedback.createdAt,
+          earlierLowToday: earlierLowRatingsToday,
+        })
         .from(feedback)
         .innerJoin(memberships, eq(memberships.id, feedback.membershipId))
         .where(and(eq(feedback.id, feedbackId), eq(memberships.userId, authorId))),
