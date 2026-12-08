@@ -1,7 +1,8 @@
 import { createECDH, randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
+import { trackRsc } from "./support/rsc";
 import { AXE_TAGS, expect, newClientContext, test, testApiHeaders } from "./support/test";
-import type { APIRequestContext, Page, Request } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
 /**
  * P3-07 on the production build: the notification inbox (filters, unread dots, Mark all read, the desktop detail
@@ -35,35 +36,6 @@ async function memberShop(page: Page, userId: string, visits = 0): Promise<strin
     visits,
   });
   return shopId;
-}
-
-/**
- * Next's RSC requests that aren't prefetches (a `router.refresh()` or a client navigation). Mark all read refreshes the
- * page after its action; a full `reload`/`goto` that cuts that refresh short makes WebKit log "Load failed" and fall
- * back to a browser navigation that interrupts ours (KI-52; CI 47587776569). `settled(since)` waits until a request
- * started after `since` and none is still open.
- */
-function trackRsc(page: Page): {
-  started: () => number;
-  settled: (since: number) => Promise<void>;
-} {
-  const open = new Set<Request>();
-  let started = 0;
-  page.on("request", (r) => {
-    if (!r.url().includes("_rsc=") || r.headers()["next-router-prefetch"]) return;
-    open.add(r);
-    started += 1;
-  });
-  page.on("requestfinished", (r) => open.delete(r));
-  page.on("requestfailed", (r) => open.delete(r));
-  return {
-    started: () => started,
-    settled: async (since) => {
-      await expect
-        .poll(() => started > since && open.size === 0, { timeout: SERVER_MS })
-        .toBe(true);
-    },
-  };
 }
 
 const rows = (page: Page) => page.getByTestId("inbox-list").getByTestId("inbox-row");
@@ -137,11 +109,11 @@ test("[P3-07] the inbox filters, shows unread dots, opens a row in the desktop p
   });
   await shoot("inbox-1440", { fullPage: false });
 
-  const refreshes = rsc.started();
+  const refreshes = rsc.mark();
   await page.getByTestId("inbox-mark-all").click();
   await expect(dots(page)).toHaveCount(0);
   await expect(page.getByTestId("inbox-mark-all")).toHaveCount(0, { timeout: SERVER_MS });
-  await rsc.settled(refreshes);
+  await rsc.refreshed(refreshes);
   await page.reload();
   await expect(rows(page)).toHaveCount(6);
   await expect(dots(page)).toHaveCount(0);
@@ -199,10 +171,10 @@ test("[P3-07] C-87: the Wallet bell at 390 counts unread notifications, says 99+
   const rsc = trackRsc(page);
   await bell.click();
   await expect(page).toHaveURL(/\/notifications$/);
-  const refreshes = rsc.started();
+  const refreshes = rsc.mark();
   await page.getByTestId("inbox-mark-all").click();
   await expect(page.getByTestId("inbox-mark-all")).toHaveCount(0, { timeout: SERVER_MS });
-  await rsc.settled(refreshes);
+  await rsc.refreshed(refreshes);
   await page.goto("/wallet");
   await expect(bell).toHaveAttribute("aria-label", "Notifications");
   await expect(page.getByTestId("wallet-bell-badge")).toHaveCount(0);

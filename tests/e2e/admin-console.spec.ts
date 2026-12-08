@@ -1,6 +1,7 @@
 import { TOTP } from "otpauth";
+import { trackRsc } from "./support/rsc";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
-import type { Page, Request } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 /**
  * P2-15 step E on the production build (plan docs/phases/P2-15-plan.md §5, §6, §10, §11 E2E): the admin Overview
@@ -9,29 +10,6 @@ import type { Page, Request } from "@playwright/test";
  * Screenshots 320 and 1440 (.artifacts/screens/P2-15). Every server-side rule: tests/integration/admin-overview.test.ts
  * and award-cap.test.ts; who may do what: tests/authz/overview.authz.test.ts and content.authz.test.ts.
  */
-
-/**
- * KI-52: a `goto` while the router's refresh after a server action is still streaming cancels it, and WebKit logs
- * "Failed to fetch RSC payload". `refreshed()` waits for a new refresh (an `_rsc=` request that isn't a prefetch)
- * to start (the router queues it behind the action) and for no `_rsc=` request to be left open.
- */
-function trackRsc(page: Page): { mark: () => number; refreshed: (mark: number) => Promise<void> } {
-  const open = new Set<Request>();
-  let started = 0;
-  page.on("request", (r) => {
-    if (!r.url().includes("_rsc=")) return;
-    open.add(r);
-    if (!r.headers()["next-router-prefetch"]) started += 1;
-  });
-  page.on("requestfinished", (r) => open.delete(r));
-  page.on("requestfailed", (r) => open.delete(r));
-  return {
-    mark: () => started,
-    refreshed: async (mark) => {
-      await expect.poll(() => started > mark && open.size === 0, { timeout: 15_000 }).toBe(true);
-    },
-  };
-}
 
 async function noHorizontalScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(

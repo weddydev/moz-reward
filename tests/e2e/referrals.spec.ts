@@ -1,4 +1,5 @@
-import { type APIRequestContext, type Page, type Request } from "@playwright/test";
+import { type APIRequestContext, type Page } from "@playwright/test";
+import { trackRsc } from "./support/rsc";
 import {
   expect,
   newClientContext,
@@ -31,28 +32,6 @@ async function seedShop(
   });
   expect(res.ok(), "seed shop").toBe(true);
   return (await res.json()) as { shopId: string; shopCode: string };
-}
-
-/**
- * Counts the RSC fetches that aren't prefetches and tracks the open ones: a `reload` while the save's
- * `router.refresh()` is in flight cancels it, and WebKit logs "Failed to fetch RSC payload … Load failed" (KI-52).
- */
-function trackRsc(page: Page): { mark: () => number; refreshed: (mark: number) => Promise<void> } {
-  const open = new Set<Request>();
-  let started = 0;
-  page.on("request", (r) => {
-    if (!r.url().includes("_rsc=")) return;
-    open.add(r);
-    if (!r.headers()["next-router-prefetch"]) started += 1;
-  });
-  page.on("requestfinished", (r) => open.delete(r));
-  page.on("requestfailed", (r) => open.delete(r));
-  return {
-    mark: () => started,
-    refreshed: async (mark) => {
-      await expect.poll(() => started > mark && open.size === 0, { timeout: 15_000 }).toBe(true);
-    },
-  };
 }
 
 async function noHorizontalScroll(page: Page): Promise<void> {
