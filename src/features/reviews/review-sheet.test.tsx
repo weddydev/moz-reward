@@ -10,6 +10,7 @@ import ReviewSheet from "./ReviewSheet";
 const action = vi.hoisted(() => vi.fn());
 vi.mock("./actions", () => ({ sendFeedbackAction: action }));
 vi.mock("@/components/ui/Toast", () => ({ toast: vi.fn() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/shops/abc" }));
 
 const SHOP = { id: "shop-1", name: "Brew & Bloom", placeId: "ChIJ123" };
 const writeText = vi.fn();
@@ -425,6 +426,44 @@ describe("[P3-14] Send privately: what the sheet says while and after it sends (
       expect(screen.getByRole("status")).toHaveTextContent("You can’t rate this shop.");
     });
     expect(screen.getByRole("button", { name: "Send to the shop privately" })).toBeEnabled();
+  });
+
+  it("[P3-14] session ended: the note is saved with its key, a Sign in link comes back here, and it goes once signed in", async () => {
+    sheet();
+    rate(2);
+    write("Cold coffee");
+    action.mockResolvedValue({
+      ok: false,
+      error: { code: "UNAUTHENTICATED", message: "Please sign in to continue." },
+    });
+    await press("Send to the shop privately");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Please sign in to continue. Your feedback is saved and will be sent once you’re signed in.",
+    );
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/sign-in?returnTo=%2Fshops%2Fabc",
+    );
+    expect(screen.getByRole("button", { name: "Send to the shop privately" })).toBeDisabled();
+    const [saved] = JSON.parse(localStorage.getItem(FEEDBACK_QUEUE_KEY) ?? "[]") as {
+      userId: string;
+      input: { note: string; idempotencyKey: string };
+    }[];
+    const sentKey = (action.mock.calls[0]?.[0] as { idempotencyKey: string }).idempotencyKey;
+    expect(saved).toMatchObject({
+      userId: "u1",
+      input: { note: "Cold coffee", idempotencyKey: sentKey },
+    });
+    // Back from signing in (same account): the customer layout's sender sends it with the same key.
+    cleanup();
+    action.mockReset().mockResolvedValue({ ok: true, data: { sent: true } });
+    render(<FeedbackSender userId="u1" />);
+    await waitFor(() => {
+      expect(action).toHaveBeenCalledWith(expect.objectContaining({ idempotencyKey: sentKey }));
+    });
+    await waitFor(() => {
+      expect(localStorage.getItem(FEEDBACK_QUEUE_KEY)).toBeNull();
+    });
   });
 });
 
