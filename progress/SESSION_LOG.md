@@ -2169,3 +2169,8 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 
 ## 2026-12-08 (10:30 IST) — lane B — C-209 closed (no code bug)
 - Staging Postgres log 04:08–04:16 UTC (human's ssh): 48 × `canceling statement due to statement timeout` on the `shop_receipt_counters` upsert = the 48 approve INTERNAL; no other error. One-shop lock queue on a saturated web: capacity note, no fix (DECISIONS 8 Dec). talha.syed started H-87 on the Mac.
+
+## 2026-12-08 (10:45 IST) — lane B — checkpoint: P2-16 step P done
+- ARCHITECTURE §12.1 capacity note from run 5 (`ab9c8b7c`): staging (≈1.5 CPU) saturates below 30 req/s; first limits web CPU, then the one-shop receipt counter (C-209).
+- Main CI green on both landings (47974264385, 47978831857); local merged branches deleted; remote deletes refused by the guard → H-92.
+- Left off: Q after talha's H-87 report; R (H-85), S (Demo 3, H-84), T close; human: Cloudflare rule (H-83 part 3), H-92.
