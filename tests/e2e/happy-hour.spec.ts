@@ -149,6 +149,11 @@ test("[P3-09] 'Happy hour now' on the wallet card and at the counter while a win
   // the words stay for assistive tech (the card link's description below).
   await expect(badge).toHaveText("Happy hour now · 2×");
   await expect(badge.getByText("Happy hour now ·")).toHaveClass(/sr-only/);
+  const hhdiag = await badge.evaluate((el) => ({
+    inHidden: el.closest("[hidden]") !== null,
+    rects: el.getClientRects().length,
+  }));
+  console.warn(`HHDIAG ${JSON.stringify(hhdiag)}`);
   expect((await badge.boundingBox())?.width ?? Infinity).toBeLessThan(72);
   // P3-D close QA Q2: in the phone stack only each card's top strip shows, so the badge sits there, never under the
   // card in front (the point at its centre belongs to the badge itself).
