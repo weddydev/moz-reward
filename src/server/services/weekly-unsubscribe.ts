@@ -121,12 +121,13 @@ export async function weeklyUnsubscribeByToken(
 export async function weeklyUnsubscribePreview(
   token: unknown,
   now: Date = new Date(),
-): Promise<{ shopName: string } | null> {
+): Promise<{ shopName: string; stopped: boolean } | null> {
   const verified = verifyUnsubscribeToken(token, now);
   if (!verified) return null;
   if ((await accountSignInBlock(verified.userId)) !== null) return null;
   const owner = ownerScopeForUnsubscribe(verified);
   const shop = await withScope(owner, (q) => readWeeklyEmailShopName(owner, q));
   if (shop === null || predatesReEnable(verified, shop.weeklyEmailEnabledAt)) return null;
-  return { shopName: shop.name };
+  // `stopped`: already off (this link's earlier press, or Settings), so a reload after Done doesn't ask again (QA Q6).
+  return { shopName: shop.name, stopped: !shop.weeklyEmail };
 }

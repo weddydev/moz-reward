@@ -33,7 +33,11 @@ export default async function WeeklyUnsubscribePage({
   }
   return (
     <AuthCard title={COPY.title}>
-      <WeeklyUnsubscribeForm token={token} intro={COPY.intro(preview.shopName)} />
+      <WeeklyUnsubscribeForm
+        token={token}
+        intro={COPY.intro(preview.shopName)}
+        alreadyStopped={preview.stopped ? COPY.alreadyStopped(preview.shopName) : null}
+      />
     </AuthCard>
   );
 }

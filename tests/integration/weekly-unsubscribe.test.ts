@@ -264,7 +264,7 @@ describe("[P3-14] a token minted before the owner turned the email back on is de
     expect(await weeklyUnsubscribeByToken(old, "203.0.113.9")).toBe("invalid");
 
     const fresh = mintUnsubscribeToken({ shopId: shop.id, userId: owner.id });
-    expect(await weeklyUnsubscribePreview(fresh)).toEqual({ shopName: shop.name });
+    expect(await weeklyUnsubscribePreview(fresh)).toEqual({ shopName: shop.name, stopped: false });
     expect((await POST(post(fresh))).status).toBe(200);
     expect(await weeklyEmail(shop.id)).toBe(false);
   });
@@ -314,7 +314,7 @@ describe("[P3-12] weekly email unsubscribe link (GET) and confirm page preview",
 
   it("[P3-12] the preview shows the shop's name only for a live owner's valid token", async () => {
     const { shop, token } = await shopWithOwner({ name: "Brew & Bloom" });
-    expect(await weeklyUnsubscribePreview(token)).toEqual({ shopName: shop.name });
+    expect(await weeklyUnsubscribePreview(token)).toEqual({ shopName: shop.name, stopped: false });
     expect(await weeklyUnsubscribePreview("v1.bad")).toBeNull();
     expect(await weeklyUnsubscribePreview(undefined)).toBeNull();
   });
@@ -324,9 +324,21 @@ describe("[P3-12] weekly email unsubscribe link (GET) and confirm page preview",
       name: "Bloom Trading Ltd",
       tradingName: "Brew & Bloom",
     });
-    expect(await weeklyUnsubscribePreview(token)).toEqual({ shopName: "Brew & Bloom" });
+    expect(await weeklyUnsubscribePreview(token)).toEqual({
+      shopName: "Brew & Bloom",
+      stopped: false,
+    });
     const blank = await shopWithOwner({ name: "Bloom Trading Ltd", tradingName: "  " });
-    expect(await weeklyUnsubscribePreview(blank.token)).toEqual({ shopName: "Bloom Trading Ltd" });
+    expect(await weeklyUnsubscribePreview(blank.token)).toEqual({
+      shopName: "Bloom Trading Ltd",
+      stopped: false,
+    });
+  });
+
+  it("[P3-14] after the stop, the same link's preview says it is already off (QA Q6: a refresh doesn't ask again)", async () => {
+    const { shop, token } = await shopWithOwner({ name: "Brew & Bloom" });
+    expect(await weeklyUnsubscribeByToken(token, "203.0.113.9")).toBe("done");
+    expect(await weeklyUnsubscribePreview(token)).toEqual({ shopName: shop.name, stopped: true });
   });
 });
 

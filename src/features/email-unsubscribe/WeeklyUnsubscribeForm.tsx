@@ -7,7 +7,7 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { WEEKLY_UNSUBSCRIBE_COPY as COPY } from "@/lib/weekly-unsubscribe";
 import { weeklyUnsubscribeAction } from "./actions";
 
-type State = "idle" | "pending" | "done" | "invalid" | "limited" | "unavailable";
+type State = "idle" | "pending" | "done" | "stopped" | "invalid" | "limited" | "unavailable";
 
 const MESSAGE: Partial<Record<State, string>> = {
   done: COPY.done,
@@ -27,17 +27,20 @@ const MESSAGE: Partial<Record<State, string>> = {
 export function WeeklyUnsubscribeForm({
   token,
   intro,
+  alreadyStopped = null,
 }: {
   token: string;
+  /** Set when the email is already off (a reload after Done, or Settings): the answer shows, no button (QA Q6). */
+  alreadyStopped?: string | null;
   /** The question above the button; hidden once the answer replaces the form (P3-D close D4). */
   intro: string;
 }): React.JSX.Element {
   const hydrated = useHydrated();
-  const [state, setState] = useState<State>("idle");
+  const [state, setState] = useState<State>(alreadyStopped === null ? "idle" : "stopped");
   const sent = useRef(false);
-  const message = MESSAGE[state];
+  const message = state === "stopped" ? alreadyStopped : MESSAGE[state];
 
-  if (state === "done" || state === "invalid") {
+  if (state === "done" || state === "stopped" || state === "invalid") {
     return (
       <div className="flex flex-col gap-4">
         <p className="text-body" role="status" data-testid="unsubscribe-result" data-result={state}>

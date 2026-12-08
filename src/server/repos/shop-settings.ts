@@ -173,10 +173,11 @@ export async function lockWeeklyEmailShop(
 export async function readWeeklyEmailShopName(
   scope: ShopScope,
   q: Executor,
-): Promise<{ name: string; weeklyEmailEnabledAt: Date | null } | null> {
+): Promise<{ name: string; weeklyEmail: boolean; weeklyEmailEnabledAt: Date | null } | null> {
   const [row] = await q
     .select({
       name: ownerShopNameSql(shops.tradingName, shops.name),
+      weeklyEmail: shops.weeklyEmail,
       weeklyEmailEnabledAt: shops.weeklyEmailEnabledAt,
       liveRole: sql<string | null>`public.app_shop_role()`,
     })
@@ -184,7 +185,11 @@ export async function readWeeklyEmailShopName(
     .where(eq(shops.id, shopId(scope)))
     .limit(1);
   return row?.liveRole === "owner"
-    ? { name: row.name, weeklyEmailEnabledAt: row.weeklyEmailEnabledAt }
+    ? {
+        name: row.name,
+        weeklyEmail: row.weeklyEmail,
+        weeklyEmailEnabledAt: row.weeklyEmailEnabledAt,
+      }
     : null;
 }
 
