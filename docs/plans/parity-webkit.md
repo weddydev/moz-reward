@@ -89,8 +89,10 @@ places on either page, (55.68, 421.67) or (52.11, 385.08): 3.57 / 36.6 px apart,
 first, 28 px in the second. That is the lab tile's scroll-driven `rise` (`translateY(36px) scale(.975)` → none on
 a view timeline, both pages): `fire` pauses only document-timeline animations, and Linux WebKit moves a view
 timeline only on its next rendering update (KI-10), which came after the trigger on one page and before it on the
-other. Fix: after `capture` the spec waits (polled, 15 s) for the rise's own end state, `transform: none` on every
-element of the part's chain that a scroll-driven animation moves (`risen`), before recording and firing.
+other. Fix: after `capture` the spec waits (polled, 15 s) for the rise's own end state, an identity transform on
+every element of the part's chain that a scroll-driven animation moves (`risen`), before recording and firing.
+First cut compared with `none` and timed out on every part on both engines (48166821489, 48166827567): the risen
+tile computes as `matrix(1, 0, 0, 1, 0, 0)` (local Chromium check), so the wait compares with the identity.
 
 ## Runs (spec-repeat, project `parity-webkit` unless named, 8 Dec)
 
@@ -105,6 +107,10 @@ element of the part's chain that a scroll-driven animation moves (`risen`), befo
 | intro fix v1, 8 ms pad (dbg 18ef6d65) | 48161278538 / 48161288504 | webkit 10 red, chromium 6 red: clocks stay ≡ 8 apart |
 | fx probe, scroll + raw origins (dbg 4de8e010) | 48163117617 | 4/10 red; origins (55.68, 421.67) vs (52.11, 385.08): pre-rise tile |
 | intro fix v2, own context + frame grid (dbg 41860a77) | 48164949156 / 48164957047 | webkit 10/10, chromium 6/6; particles 0 |
+| fx rise wait, `none` check (`30f43c8f`) | 48166821489 / 48166827567 | every part timed out in the wait (risen tile = identity matrix, not `none`) |
+| **intro on `wip/parity-webkit` (`41962ace`)** | 48168331743 | **10/10** (both intro tests × 5) |
+| **fx seal checkbox × 10 (`b3e5f0c8`)** | 48170720924 | **20/20** (ticking and unticking × 10) |
+| **fx whole spec × 2, webkit / chromium (`b3e5f0c8`)** | 48170727817 / 48170735667 | **28/28** / **28/28** |
 
 ## Next
 
@@ -113,4 +119,5 @@ element of the part's chain that a scroll-driven animation moves (`risen`), befo
    static and 0 ms comparisons; (c) the reference's colours for `/dev/molten`'s greeting and count (dev page only).
    (b) keeps the strictest check.
 2. Intro (3) and seal checkbox (4): fixed in the specs (step 2); the final runs on `wip/parity-webkit` are in the
-   table below. Then the branch's own green CI, and the FOLLOWUPS line can close for 3 and 4 once it lands.
+   table above (intro 10/10, seal checkbox 20/20, whole fx spec 28/28 on both engines). Then the branch's own
+   green CI, and the FOLLOWUPS line can close for 3 and 4 once it lands; 1 and 2 stay open for the decision.
