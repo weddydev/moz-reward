@@ -44,6 +44,7 @@ Running. Tonight: land the scheduled E2E sharding (`wip/sched-e2e-shard`), fix C
 ### Done
 - C-209 (approve INTERNAL under load → `SHOP_BUSY` try-again) — merge `da39a2ea`, CI 48134447198
 ### Parked (needs you)
+- P2-16 step J/Q — the H-87 verdict has the Lighthouse initial-JS sizes over your accepted ceilings (offers 207.3/200, wallet-50 203.4/202.5, shop-page 229.3/228.5, dashboard 202.4/202 KB; lane A tries to optimise overnight) — decide: accept these sizes as the new ceilings, or keep optimising — suggested: accept only what lane A can't bring under after its optimisation (each 0.2–3.5% over)
 ### Decisions to review
 - Local and CI test Postgres runs with `fsync=off` (dev compose only; staging/production untouched) — instead of re-running gate:task until the WSL disk was quick enough — undo: drop the `command:` line in `infra/docker-compose.dev.yml` (DECISIONS 9 Dec "Local and CI test Postgres runs with fsync=off")
 - C-209 busy alert counts all busy answers (≥ 20 in 5 min, any shops) and reuses `error.unexpected` — instead of a new alert type — undo: change `busy.ts` (DECISIONS 8 Dec "C-209 fixed")
