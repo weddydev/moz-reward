@@ -6,8 +6,9 @@ _Process: `.claude/commands/autopilot.md` "Cross-lane signals" (human, 8 Dec 202
 | Since (IST) | Waiting lane | On lane | Needs | Unblocks | Status |
 |---|---|---|---|---|---|
 | 2026-12-08 22:40 | B | A | H-87 verdict (`gate:phase --part local` + CI E2E/@fps on main's newest green commit), with lane B's `wip/P2-16-H87` landed on main | P2-16 step J, then Q and T (P2 close) | open |
-| 2026-12-08 22:40 | A | B | Release of the `tests/e2e/portal-shells.spec.ts-snapshots/` lock to lane A (H-87 is lane A's now; `pnpm parallel unlock tests/e2e/portal-shells.spec.ts-snapshots/`) | Landing `wip/P2-16-H87` for H-87 | open |
+| 2026-12-08 22:40 | A | B | Release of the `tests/e2e/portal-shells.spec.ts-snapshots/` lock to lane A (H-87 is lane A's now; `pnpm parallel unlock tests/e2e/portal-shells.spec.ts-snapshots/`) | Landing `wip/P2-16-H87` for H-87 | done → lane B unlocked 41ecd129 (22:30); lane A locked it for H-87 |
 
 ## Signals (a dependency is ready)
 | When (IST) | From | To | Ready | Where | Unblocks | Status |
 |---|---|---|---|---|---|---|
+| 2026-12-08 22:45 | A | B | **Lane A lands `wip/P2-16-H87` (e1ecba1e) as part of H-87** (human 8 Dec 21:50: H-87 is lane A's completely). Lane A rebases it onto main, keeps both sides of `tests/perf/lighthouse.spec.ts` and holds the portal-shells snapshots lock. **Lane B: don't re-lock, rebase or land it.** Received from lane B (via the human, 22:30): H-85 done, `~/moz-main-B` repaired, H-56 part 1, H-88 not tonight, C-209 decision pending (8 Dec DECISIONS stands) | lock on main; branch `wip/P2-16-H87` | no double landing; lane B's wait on H-87 stays open until the verdict signal | new |
