@@ -2272,3 +2272,8 @@ Consequence / revisit when: KI-333/TESTING §10 count a laptop's WebKit and perf
 Decision: P2-16's `gate:phase --part local` (H-87) runs on the WSL laptop (talha.syed handed it to lane B after the Mac run stopped on `flock`, KI-226) and its result is the phase evidence: gate:phase runs E2E and perf in the Linux Playwright container on a Linux host (KI-333 fix, 7 Dec), the same browsers CI uses, so the "laptop WebKit is no evidence" concern (host browsers) doesn't apply. A timing check a little over its limit on the slower laptop is judged under "Small overshoots don't block"; anything that also fails in CI or on spec-repeat is real.
 Why: lane A left the decision to lane B; the Mac needs `brew install flock` and a 3–4 h slot on the other developer's machine.
 Consequence / revisit when: a container-only failure that CI never shows → spec-repeat on CI decides (TESTING §10).
+
+## 2026-12-08 — H-87 on hold until after the P3 close and the client demo
+Decision (human, Badshah): H-87 (`gate:phase --part local`, P2-16 step J) is postponed until after the P3 close and the client demo; P2 and P3 must be demo-ready before it starts. The 8 Dec partial WSL runs (no verdict) are not evidence; when resumed it is a fresh run on main's newest CI-green commit (HUMAN_TASKS Steps "H-87").
+Why: a 3–4 h unattended run can't fit before the demo.
+Consequence / revisit when: the P2 close (P2-16 steps Q and T) waits for H-87; lane B works on what the demo needs first. Revisit right after the client demo.

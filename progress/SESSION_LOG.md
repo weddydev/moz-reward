@@ -2207,3 +2207,8 @@ Commits: 7f32e036 80de1b3b 3bde8e1a 70e42e7f 600cd8fc e5d98b16 9f25dab1 3a42fdba
 Tests: Stryker run 3: announcements 77.33→88.00%, happy-hour 82.60→89.10% (static check 0 left); run 1 others 94–99%; CI 48051146438 green on 3a42fdba; gate-staging-run 33/33 idle (timed out only under Stryker load).
 Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next session: `pnpm parallel next`, else idle FOLLOWUPS.
 
+
+## 2026-12-08 (evening IST) — lane B — H-87 put on hold until after the P3 close + client demo
+- Human (Badshah): H-87 postponed until after the P3 close and the client demo; P2 and P3 demo-ready first (DECISIONS "H-87 on hold").
+- Nothing of H-87 running (no gate, server or Playwright processes; containers down). 8 Dec partial WSL runs, NOT VERIFIED: full gate stopped at the 5-project E2E step; Lighthouse 2/6 passed, `@visual` 3/10 passed, mutation stopped at 615/1308.
+- Worktree `../moz-gate-P2-16` at `738f4021` kept for the later run. HUMAN_TASKS H-87 row + Steps and lane B block updated.
