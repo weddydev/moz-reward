@@ -805,7 +805,16 @@ describe("[P3-14] demo seed: Brew & Bloom's offers, published as its demo owner 
 
   it("sends no new-offer notification; the private offer targets the demo customer's membership only (one in-app send)", async () => {
     await fresh();
+    const [{ start } = { start: "" }] = (await db().execute(
+      sql`SELECT now()::text AS start`,
+    )) as unknown as { start: string }[];
     await seed();
+    // Nothing else the seed could have queued (any payload shape): only the one private-offer job.
+    const since = await db()
+      .select({ jobName: outbox.jobName })
+      .from(outbox)
+      .where(sql`${outbox.createdAt} > ${start}::timestamptz`);
+    expect(since.map((j) => j.jobName)).toEqual(["private-offer"]);
     const rows = await brewOffers();
     const ids = rows.map((o) => o.id);
     const jobs = await db()
@@ -897,6 +906,42 @@ describe("[P3-14] demo seed: Brew & Bloom's offers, published as its demo owner 
     expect((await seed()).offers).toBe(DEMO_OFFER_TITLES.length - 1);
   });
 
+  it("yesterday's Drop already taken by the owner is skipped with a warning, not a failed seed (re-seed after a deploy)", async () => {
+    await fresh();
+    await seed();
+    const [drop] = (await brewOffers()).filter((o) => o.kind === "daily_drop");
+    // The owner's own Drop for that day under another title: the seed's Drop can't go in (one per UK day).
+    await db()
+      .update(offers)
+      .set({ title: "The owner's own Drop" })
+      .where(eq(offers.id, drop?.id ?? ""));
+    const again = await seed();
+    expect(again).toMatchObject({ offers: 0, offersSkipped: 1 });
+  });
+
+  it("a run that fails part-way still leaves its system audit row with the counts it reached (security review L1)", async () => {
+    await fresh();
+    await seed();
+    const rows = await brewOffers();
+    const shopOffer = rows.find((o) => o.audience === "all");
+    const privateOffer = rows.find((o) => o.audience === "private");
+    // Next run: one shop offer to publish again, then the private offer fails (the customer left Brew & Bloom).
+    await db()
+      .delete(offers)
+      .where(inArray(offers.id, [shopOffer?.id ?? "", privateOffer?.id ?? ""]));
+    await db()
+      .update(memberships)
+      .set({ leftAt: new Date() })
+      .where(and(eq(memberships.userId, customerId), eq(memberships.shopId, brew.id)));
+    const before = new Date();
+    await expect(seed()).rejects.toThrow(/no Brew & Bloom membership/);
+    const runs = await db()
+      .select({ meta: auditLogs.meta })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "demo.seed_as_owner"), gte(auditLogs.at, before)));
+    expect(runs).toEqual([{ meta: { offers: 1, skipped: 0, failed: true } }]);
+  });
+
   it("the demo owner's scope reaches Brew & Bloom only: RLS refuses a write at another demo shop", async () => {
     await fresh();
     await seed();
@@ -912,7 +957,7 @@ describe("[P3-14] demo seed: Brew & Bloom's offers, published as its demo owner 
           description: "Written under another shop's scope.",
         }),
       ),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ cause: { code: "42501" } });
     const seen = await withScope(owner, (q) =>
       q.select({ id: offers.id }).from(offers).where(eq(offers.shopId, patel.id)),
     );

@@ -692,64 +692,77 @@ export async function seedDemoOffers(
   if (missing.some((o) => o.banner !== null))
     for (const banner of DEMO_BANNERS) await seedBanner(database, owner, banner);
   let budgetUsed = false;
-  for (const o of missing) {
-    const audience = o.audience;
-    if (audience === "private") {
-      await seedPrivateOffer(database, owner, o, ctx);
-      result.offers += 1;
-      continue;
+  // The system row is written even when a step fails part-way, with the counts reached (security review B2 L1).
+  let completed = false;
+  try {
+    for (const o of missing) {
+      const audience = o.audience;
+      if (audience === "private") {
+        await seedPrivateOffer(database, owner, o, ctx);
+        result.offers += 1;
+        continue;
+      }
+      if (budgetUsed) {
+        result.offersSkipped += 1;
+        continue;
+      }
+      const at = o.kind === "daily_drop" ? yesterdayMidday(ctx.now) : ctx.now;
+      const banner = o.banner === null ? null : DEMO_BANNERS[o.banner].id;
+      try {
+        await transaction(owner, (tx) =>
+          createOffer(
+            owner,
+            {
+              kind: o.kind,
+              title: o.title,
+              description: o.description,
+              terms: o.terms,
+              bannerUploadId: banner,
+              startsAt: "now",
+              endsAt: o.kind === "daily_drop" ? null : daysAfter(at, o.endsInDays),
+              audience,
+              audienceSegment: o.segment ?? null,
+              ageRestricted: o.ageRestricted ?? false,
+              claimsPerCustomer: 1,
+              stockLimit: o.stockLimit ?? null,
+              notify: false,
+              publish: true,
+              ip: DEMO_SEED_IP,
+            },
+            tx,
+            at,
+          ),
+        );
+        result.offers += 1;
+      } catch (err) {
+        // The owner already took that day's Drop (one per UK day; security review B2 L5): skip it, like a full budget.
+        const dropTaken =
+          o.kind === "daily_drop" && err instanceof AppError && err.code === "CONFLICT";
+        if (!dropTaken && !(err instanceof AppError && err.code === "RATE_LIMITED")) throw err;
+        if (!dropTaken) budgetUsed = true;
+        result.offersSkipped += 1;
+      }
     }
-    if (budgetUsed) {
-      result.offersSkipped += 1;
-      continue;
-    }
-    const at = o.kind === "daily_drop" ? yesterdayMidday(ctx.now) : ctx.now;
-    const banner = o.banner === null ? null : DEMO_BANNERS[o.banner].id;
-    try {
-      await transaction(owner, (tx) =>
-        createOffer(
-          owner,
-          {
-            kind: o.kind,
-            title: o.title,
-            description: o.description,
-            terms: o.terms,
-            bannerUploadId: banner,
-            startsAt: "now",
-            endsAt: o.kind === "daily_drop" ? null : daysAfter(at, o.endsInDays),
-            audience,
-            audienceSegment: o.segment ?? null,
-            ageRestricted: o.ageRestricted ?? false,
-            claimsPerCustomer: 1,
-            stockLimit: o.stockLimit ?? null,
-            notify: false,
-            publish: true,
-            ip: DEMO_SEED_IP,
-          },
-          tx,
-          at,
-        ),
+    if (result.offersSkipped > 0)
+      console.warn(
+        `[db] ${String(result.offersSkipped)} Brew & Bloom offer(s) not seeded: today's publish budget is used, or the owner already posted that day's Drop (the next run adds what it can)`,
       );
-      result.offers += 1;
-    } catch (err) {
-      if (!(err instanceof AppError && err.code === "RATE_LIMITED")) throw err;
-      budgetUsed = true;
-      result.offersSkipped += 1;
-    }
+    completed = true;
+  } finally {
+    await recordAudit(database, {
+      actorId: null,
+      actorRole: "system",
+      action: "demo.seed_as_owner",
+      entity: "shop",
+      entityId: owner.shopId,
+      meta: {
+        offers: result.offers,
+        skipped: result.offersSkipped,
+        ...(completed ? {} : { failed: true }),
+      },
+      ip: DEMO_SEED_IP,
+    });
   }
-  if (result.offersSkipped > 0)
-    console.warn(
-      `[db] ${String(result.offersSkipped)} Brew & Bloom offer(s) not seeded: the shop's publish budget for today is used (the next run adds them)`,
-    );
-  await recordAudit(database, {
-    actorId: null,
-    actorRole: "system",
-    action: "demo.seed_as_owner",
-    entity: "shop",
-    entityId: owner.shopId,
-    meta: { offers: result.offers, skipped: result.offersSkipped },
-    ip: DEMO_SEED_IP,
-  });
   return result;
 }
 
