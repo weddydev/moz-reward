@@ -19,6 +19,7 @@ import {
   NO_HAPPY_HOURS,
   suggestNewWindow,
   nextChangeAt,
+  nextWindowAfter,
   sameHappyHours,
   timeLabel,
   weekdayOf,
@@ -136,6 +137,48 @@ describe("[P3-14] Add a window suggests a row that is valid as added", () => {
     const next = suggestNewWindow([...busy, ...others]);
     expect(next).not.toBeNull();
     expect(happyHourProblems([...busy, ...others, next!])).toEqual([]);
+    // Exactly the one free stretch, Monday 14:00–14:30 (the other days have none).
+    expect(next).toEqual(w(1, "14:00", "14:30"));
+  });
+
+  // Every other weekday is full (3 windows), so Monday's free time decides (P3-14 step G: exact rows).
+  const fullElsewhere = WEEKDAYS.filter((d) => d !== 1).flatMap((d) => [
+    w(d, "08:00", "10:00"),
+    w(d, "12:00", "14:00"),
+    w(d, "16:00", "18:00"),
+  ]);
+
+  it("[P3-14] when 15:00–17:00 is taken everywhere, the first free 2 hours of the first day with room", () => {
+    expect(suggestNewWindow(WEEKDAYS.map((d) => w(d, "15:00", "17:00")))).toEqual(
+      w(1, "00:00", "02:00"),
+    );
+    // A free stretch that starts off the hour keeps its minutes, zero-padded.
+    expect(
+      suggestNewWindow([w(1, "00:00", "09:05"), w(1, "15:00", "17:00"), ...fullElsewhere]),
+    ).toEqual(w(1, "09:05", "11:05"));
+  });
+
+  it("[P3-14] with no 2 free hours, the longest free stretch; the first of two equal ones", () => {
+    // Free: 00:00–00:10, 01:00–01:30, 23:00–23:59 → the last, the longest.
+    expect(
+      suggestNewWindow([w(1, "00:10", "01:00"), w(1, "01:30", "23:00"), ...fullElsewhere]),
+    ).toEqual(w(1, "23:00", "23:59"));
+    // Free: 00:00–00:30 and 01:00–01:30, the same length → the first.
+    expect(
+      suggestNewWindow([w(1, "00:30", "01:00"), w(1, "01:30", "23:59"), ...fullElsewhere]),
+    ).toEqual(w(1, "00:00", "00:30"));
+  });
+
+  it("[P3-14] windows in any order, and a row still being typed, read the same", () => {
+    // Listed late-first: still 14:00–14:30 is the only gap.
+    const busy = [w(1, "14:30", "23:59"), w(1, "00:00", "14:00")];
+    const twoFull = WEEKDAYS.filter((d) => d !== 1).flatMap((d) => [
+      w(d, "00:00", "12:00"),
+      w(d, "12:00", "23:59"),
+    ]);
+    expect(suggestNewWindow([...busy, ...twoFull])).toEqual(w(1, "14:00", "14:30"));
+    // A half-typed row (no end yet) takes no time: Monday keeps 15:00–17:00 free.
+    expect(suggestNewWindow([w(1, "09:00", ""), ...fullElsewhere])).toEqual(w(1, "15:00", "17:00"));
   });
 });
 
@@ -340,5 +383,51 @@ describe("[P3-09] Overview status line", () => {
     });
     expect(happyHourStatus(NO_HAPPY_HOURS, at("2026-12-04T16:00:00Z"))).toEqual({ kind: "none" });
     expect(happyHourStatus(null, at("2026-12-04T16:00:00Z"))).toEqual({ kind: "none" });
+  });
+});
+
+describe("[P3-14] next change and next window with several windows (step G: mutation survivors)", () => {
+  const MON = 1;
+  // Listed late-first, so "the earliest" can't be "the first listed".
+  const monday = hh([win(MON, "18:00", "19:00"), win(MON, "12:00", "13:00", 150)]);
+
+  it("[P3-14] the next change is the earliest edge after now, whichever order the windows are in", () => {
+    expect(nextChangeAt(monday, at("2026-12-07T09:00:00Z"))?.toISOString()).toBe(
+      "2026-12-07T12:00:00.000Z",
+    );
+    expect(nextChangeAt(monday, at("2026-12-07T13:30:00Z"))?.toISOString()).toBe(
+      "2026-12-07T18:00:00.000Z",
+    );
+    // A half-typed window is skipped, not read as midnight.
+    const typing = hh([win(MON, "", "13:00"), win(MON, "18:00", "19:00")]);
+    expect(nextChangeAt(typing, at("2026-12-07T09:00:00Z"))?.toISOString()).toBe(
+      "2026-12-07T18:00:00.000Z",
+    );
+  });
+
+  it("[P3-14] the next window starts strictly after now, is the earliest, and is found up to a week on", () => {
+    expect(nextWindowAfter(monday, at("2026-12-07T09:00:00Z"))).toMatchObject({
+      start: "12:00",
+      percent: 150,
+      startsAt: new Date("2026-12-07T12:00:00Z"),
+    });
+    // At 12:00 exactly that window is on: the next one is 18:00.
+    expect(nextWindowAfter(monday, at("2026-12-07T12:00:00Z"))?.startsAt).toEqual(
+      new Date("2026-12-07T18:00:00Z"),
+    );
+    // After Monday's last: next Monday, 6 days on.
+    expect(nextWindowAfter(monday, at("2026-12-08T09:00:00Z"))?.startsAt).toEqual(
+      new Date("2026-12-14T12:00:00Z"),
+    );
+    const typing = hh([win(MON, "", "13:00"), win(MON, "18:00", "19:00")]);
+    expect(nextWindowAfter(typing, at("2026-12-07T09:00:00Z"))?.start).toBe("18:00");
+    expect(nextWindowAfter({ ...monday, paused: true }, at("2026-12-07T09:00:00Z"))).toBeNull();
+    expect(nextWindowAfter(NO_HAPPY_HOURS, at("2026-12-07T09:00:00Z"))).toBeNull();
+  });
+
+  it("[P3-14] a paused setting with no windows reads as none, not paused", () => {
+    expect(happyHourStatus(hh([], { paused: true }), at("2026-12-07T09:00:00Z"))).toEqual({
+      kind: "none",
+    });
   });
 });

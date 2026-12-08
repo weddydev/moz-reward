@@ -148,6 +148,14 @@ describe("[P3-08] UK send times", () => {
     });
   });
 
+  it("[P3-14] takes every hour pattern: 0x, 1x and 20–23 (winter: the same UTC digits)", () => {
+    for (const t of ["00:00", "09:05", "19:45", "20:30", "23:59"])
+      expect(parseUkSendTime("2026-12-09", t), t).toEqual({
+        ok: true,
+        at: new Date(`2026-12-09T${t}:00Z`),
+      });
+  });
+
   it("refuses malformed or impossible dates and times", () => {
     for (const [d, t] of [
       ["2026-02-30", "10:00"],
@@ -156,6 +164,17 @@ describe("[P3-08] UK send times", () => {
       ["2026-12-09", "9:00"],
       ["09/12/2026", "10:00"],
       ["2026-12-09", "10:60"],
+      // P3-14 step G: the whole string must match (no extra characters either end, no short fields).
+      ["x2026-12-09", "10:00"],
+      ["2026-12-09x", "10:00"],
+      ["202-12-09", "10:00"],
+      ["2026-1-09", "10:00"],
+      ["2026-12-9", "10:00"],
+      ["2026-12-09", " 10:00"],
+      ["2026-12-09", "10:00x"],
+      ["2026-12-09", "10:5"],
+      ["2026-12-09", "1a:00"],
+      ["2026-12-09", "30:00"],
     ] as const) {
       expect(parseUkSendTime(d, t), `${d} ${t}`).toEqual({
         ok: false,
@@ -254,6 +273,15 @@ describe("[P3-14] the quota line names who used each slot (human, 8 Dec: staff o
     ).toBe(
       "Used: Aisha Khan (announcement), 5 Dec, 09:00 · A former team member (offer), 6 Dec, 09:00 · Offer, 7 Dec, 09:00 · de Silva (offer), 7 Dec, 10:00",
     );
+  });
+
+  it("[P3-14] a named happy-hour slot says so, like the other kinds", () => {
+    expect(
+      quotaUsedByLabel(
+        [{ countsAt: at("2026-12-08T09:00:00Z"), kind: "happy_hour", who: "Sam Patel" }],
+        now,
+      ),
+    ).toBe("Used: Sam Patel (happy hour), 8 Dec, 09:00");
   });
 
   it("[P3-14] slots outside the rolling week either side of now don't show; none → null", () => {
