@@ -74,7 +74,7 @@ if ((launch && $# > 0)); then
 fi
 
 if [[ -z "${VPS_SSH_USER:-}" ]]; then
-  echo "Set VPS_SSH_USER to your own VPS admin user (one of: $(ls infra/host/files/admins | sed 's/\.pub$//' | paste -sd' ')); never guess it (KI-132)." >&2
+  echo "Set VPS_SSH_USER to your own VPS admin user (one of: $(ls infra/host/files/admins | sed 's/\.pub$//' | paste -sd' ' -)); never guess it (KI-132)." >&2
   exit 2
 fi
 export VPS_SSH_USER
@@ -105,7 +105,7 @@ run_lock="$cookie_dir/run.lock"
 exec 9<>"$run_lock"
 if ! flock -n 9; then
   exec 9>&-
-  holders="$({ cat "$run_lock"; fuser "$run_lock" 2>/dev/null; } | tr -s ' \t' '\n\n' | grep -E '^[0-9]+$' | sort -un | paste -sd' ')" || holders=""
+  holders="$({ cat "$run_lock"; fuser "$run_lock" 2>/dev/null; } | tr -s ' \t' '\n\n' | grep -E '^[0-9]+$' | sort -un | paste -sd' ' -)" || holders=""
   echo "another gate-staging-run is running or suspended: ${holders:-pid unknown} — end it first (in its own terminal Ctrl+C ends it with its cleanup; or \`kill -KILL <pid>\`, which runs no cleanup, then \`VPS_SSH_USER=${VPS_SSH_USER} bash scripts/gate-staging-run.sh --cleanup-only\`). Nothing was changed." >&2
   exit 2
 fi

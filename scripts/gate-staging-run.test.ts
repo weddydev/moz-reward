@@ -450,7 +450,7 @@ const STUBS: Record<string, string> = {
     'url=""; hdr=""; mode=""',
     'for a in "$@"; do',
     "  url=$a",
-    '  if [[ $a == @* ]]; then f=$(printf %s "$a" | cut -c2-); hdr="$hdr$(cat "$f")"$\'\\n\'; mode=$(stat -c %a "$f"); fi',
+    '  if [[ $a == @* ]]; then f=$(printf %s "$a" | cut -c2-); hdr="$hdr$(cat "$f")"$\'\\n\'; mode=$(stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f"); fi',
     "done",
     '[[ "$*" == *"$RIGHT"* || "$*" == *Cookie* || "$*" == *session_token* ]] && echo "SECRET ON ARGV" >>"$LOG"',
     "p=$(sed -E 's#^https?://[^/]+##; s#[?].*##' <<<\"$url\")",
