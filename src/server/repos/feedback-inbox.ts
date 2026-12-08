@@ -1,6 +1,5 @@
 import "server-only";
 import { eq, gte, isNotNull, isNull, sql } from "drizzle-orm";
-import type { FeedbackChip } from "@/lib/feedback";
 import type { ShopReadScope, ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { feedback, feedbackReplies, memberships, receipts } from "@/server/db/schema";
@@ -12,20 +11,20 @@ export const INBOX_PAGE_MAX = 50;
 
 export type InboxCursor = { at: string; id: string };
 
-export type InboxRow = {
-  id: string;
-  stars: number;
-  chips: FeedbackChip[];
-  note: string | null;
-  createdAt: Date;
+type FeedbackRow = typeof feedback.$inferSelect;
+type ReplyRow = typeof feedbackReplies.$inferSelect;
+type ReceiptRow = typeof receipts.$inferSelect;
+
+/** The schema's own column types (P3-14, ENGINEERING §2), plus what the joins add. */
+export type InboxRow = Pick<FeedbackRow, "id" | "stars" | "chips" | "note" | "createdAt"> & {
   /** Null for an erased customer ("Former member"). */
   customerName: string | null;
   customerLeft: boolean;
   /** Set when the customer wrote it from a receipt. */
-  receipt: { number: number; at: Date } | null;
-  lastVisitAt: Date | null;
+  receipt: { number: ReceiptRow["number"]; at: ReceiptRow["createdAt"] } | null;
+  lastVisitAt: (typeof memberships.$inferSelect)["lastVisitAt"];
   /** A null `body` is a reply to a customer who was erased since. */
-  reply: { body: string | null; at: Date } | null;
+  reply: { body: ReplyRow["body"]; at: ReplyRow["createdAt"] } | null;
 };
 
 export type InboxQuery = {
@@ -124,20 +123,29 @@ export async function readRatingSummary(
   return { count: row?.count ?? 0, average: row?.average ? Number(row.average) : null };
 }
 
-/** Who wrote a piece of the scoped shop's feedback, or null. */
+/**
+ * Who wrote a piece of the scoped shop's feedback, or null. With `lock`, the membership stays locked `FOR SHARE`
+ * until the reply commits (P3-14): a leave under way finishes first and is seen here, or waits for the reply; so the
+ * notice's policy (current members only) can't refuse it after this check. The reply reads it unlocked first and
+ * locks the author's account (`lockFeedbackAccount`) before the locked read: lock order users → memberships
+ * (migration 0113).
+ */
 export async function readFeedbackAuthor(
   scope: ShopScope,
   feedbackId: string,
   tx: Transaction,
+  { lock = false }: { lock?: boolean } = {},
 ): Promise<{ userId: string; canReceiveReply: boolean } | null> {
   const [row] = await withScope(
     scope,
-    (q) =>
-      q
+    (q) => {
+      const read = q
         .select({ userId: memberships.userId, leftAt: memberships.leftAt })
         .from(feedback)
         .innerJoin(memberships, eq(memberships.id, feedback.membershipId))
-        .where(inShop(feedback.shopId, scope, eq(feedback.id, feedbackId))),
+        .where(inShop(feedback.shopId, scope, eq(feedback.id, feedbackId)));
+      return lock ? read.for("share", { of: memberships }) : read;
+    },
     tx,
   );
   if (!row) return null;

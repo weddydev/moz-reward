@@ -62,6 +62,18 @@ describe("[P2-13] redactFraudDetails", () => {
     expect(redactFraudDetails(null)).toEqual({});
     expect(redactFraudDetails("x")).toEqual({});
   });
+
+  it("[P2-16] drops a number under an id-named key, but keeps keys that only contain 'id' or 'ids'", () => {
+    expect(
+      redactFraudDetails({ matched_user_id: 7, shopIds: 2, paid_ids: 1, width: 3, bidsPlaced: 4 }),
+    ).toEqual({ width: 3, bidsPlaced: 4 });
+  });
+
+  it("[P2-16] drops values that are neither a finite number nor a short word (booleans, NaN, bigint)", () => {
+    expect(redactFraudDetails({ flag: true, score: Number.NaN, big: 5n, matches: 2 })).toEqual({
+      matches: 2,
+    });
+  });
 });
 
 describe("[P2-13] dsarCellText", () => {
@@ -72,6 +84,12 @@ describe("[P2-13] dsarCellText", () => {
     expect(dsarCellText(undefined)).toBe("");
     expect(dsarCellText(true)).toBe("true");
     expect(dsarCellText(12)).toBe("12");
+  });
+
+  it("[P2-16] writes a bigint as its digits and anything else (a symbol, a function) as empty", () => {
+    expect(dsarCellText(10n)).toBe("10");
+    expect(dsarCellText(Symbol("s"))).toBe("");
+    expect(dsarCellText(() => 1)).toBe("");
   });
 });
 

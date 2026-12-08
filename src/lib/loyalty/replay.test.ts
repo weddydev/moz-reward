@@ -111,6 +111,42 @@ describe("[P1-17] ledger replay (the counters a membership's ledger implies)", (
     });
   });
 
+  it("[P2-16] referral and game bonuses add gold; an adjustment other than the opening one moves nothing", () => {
+    const rows: LedgerRowForReplay[] = [
+      { type: "bonus_referral", points: 300, requestId: null, createdAt: at(1), ref: {} },
+      { type: "bonus_game", points: 200, requestId: null, createdAt: at(2), ref: {} },
+      {
+        type: "adjustment",
+        points: 500,
+        requestId: null,
+        createdAt: at(3),
+        ref: { reason: "correction", ingots: 2 },
+      },
+    ];
+    expect(replayLedger({ joinedAt: T0, versions: V1, rows })).toEqual({
+      progress: 500,
+      ingotsCompleted: 0,
+      shortfall: 0,
+    });
+  });
+
+  it("[P2-16] an opening adjustment without an ingot count adds its gold only", () => {
+    const rows: LedgerRowForReplay[] = [
+      {
+        type: "adjustment",
+        points: 300,
+        requestId: null,
+        createdAt: at(0),
+        ref: { reason: "opening" },
+      },
+    ];
+    expect(replayLedger({ joinedAt: T0, versions: V1, rows })).toEqual({
+      progress: 300,
+      ingotsCompleted: 0,
+      shortfall: 0,
+    });
+  });
+
   it("[P1-17] an ingot size change applies from the next ingot (the version at the ingot's start)", () => {
     const versions = [v(1, new Date("2025-01-01T00:00:00Z")), v(2, at(5), { ingotSize: 500 })];
     const rows = [earn("r1", 900, 1), earn("r2", 200, 10), earn("r3", 450, 11)];

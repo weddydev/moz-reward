@@ -1,6 +1,13 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { FeedbackChip } from "@/lib/feedback";
+import {
+  LOW_RATING_ALERTS_PER_DAY,
+  LOW_RATING_ALERTS_PER_MEMBER,
+  LOW_RATING_MAX,
+} from "@/lib/low-rating";
+import { LONDON_TZ } from "@/lib/time";
 import type { CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { feedback, feedbackReplies, memberships } from "@/server/db/schema";
@@ -120,17 +127,52 @@ export async function lockFeedbackAccount(
   return [...rows][0]?.open === true;
 }
 
+const earlier = alias(feedback, "earlier");
+
+/** The shop's low ratings earlier the same UK day than the outer `feedback` row, by `(created_at, id)`. */
+const lowEarlierToday = sql`${earlier.shopId} = ${feedback.shopId}
+     AND ${earlier.stars} <= ${LOW_RATING_MAX}
+     AND ${earlier.createdAt} >= (date_trunc('day', ${feedback.createdAt} AT TIME ZONE ${LONDON_TZ}) AT TIME ZONE ${LONDON_TZ})
+     AND (${earlier.createdAt}, ${earlier.id}) < (${feedback.createdAt}, ${feedback.id})`;
+
+/**
+ * For the alert cap (P3-14, `alertsShop`): how many other members, and how many of this member's own, low ratings
+ * came earlier the same UK day than the outer `feedback` row, each counted only up to its cap. From the rows
+ * themselves, so a re-run or two jobs at once count the same (no counter to race).
+ */
+export const lowRatingsToday = {
+  otherAuthorsToday: sql<number>`(SELECT count(*)::int FROM (
+    SELECT DISTINCT ${earlier.membershipId} FROM ${feedback} AS "earlier"
+     WHERE ${lowEarlierToday} AND ${earlier.membershipId} <> ${feedback.membershipId}
+     LIMIT ${sql.raw(String(LOW_RATING_ALERTS_PER_DAY))}) AS "authors")`,
+  ownLowToday: sql<number>`(SELECT count(*)::int FROM (
+    SELECT 1 FROM ${feedback} AS "earlier"
+     WHERE ${lowEarlierToday} AND ${earlier.membershipId} = ${feedback.membershipId}
+     LIMIT ${sql.raw(String(LOW_RATING_ALERTS_PER_MEMBER))}) AS "own")`,
+};
+
 /** One piece of feedback for the worker, if `authorId` wrote it. */
 export async function readFeedbackForAlert(
   scope: SystemScope,
   { feedbackId, authorId }: { feedbackId: string; authorId: string },
   tx: Transaction,
-): Promise<{ shopId: string; stars: number; createdAt: Date } | null> {
+): Promise<{
+  shopId: string;
+  stars: number;
+  createdAt: Date;
+  otherAuthorsToday: number;
+  ownLowToday: number;
+} | null> {
   const [row] = await withScope(
     scope,
     (q) =>
       q
-        .select({ shopId: feedback.shopId, stars: feedback.stars, createdAt: feedback.createdAt })
+        .select({
+          shopId: feedback.shopId,
+          stars: feedback.stars,
+          createdAt: feedback.createdAt,
+          ...lowRatingsToday,
+        })
         .from(feedback)
         .innerJoin(memberships, eq(memberships.id, feedback.membershipId))
         .where(and(eq(feedback.id, feedbackId), eq(memberships.userId, authorId))),

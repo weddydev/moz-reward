@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { mintCustomerScope, mintShopScope } from "@/server/authz/scope";
@@ -56,6 +56,72 @@ describe("[P3-03] low-rating alert", () => {
       );
       for (const n of mine) expect(n.payload).toEqual({ shopId: shop.id, feedbackId: f.id });
     }
+  });
+
+  it("[P3-14] a flood is capped: 30 members a shop a UK day, 3 alerts each; more reach the inbox only", async () => {
+    const { shop, staff } = await shopWithTeam();
+    const other = await shopWithTeam();
+    // UK midnight today, so a row a minute before it is yesterday's whatever the time now.
+    const [day] = await db().execute<{ start: string }>(
+      sql`SELECT (date_trunc('day', now() AT TIME ZONE 'Europe/London') AT TIME ZONE 'Europe/London')::text AS start`,
+    );
+    const midnight = new Date(day?.start ?? "");
+    const member = async () => {
+      const u = await makeUser();
+      await makeCustomerProfile(u.id);
+      const m = await makeMembership(u.id, shop.id);
+      const author = mintCustomerScope({ userId: u.id });
+      return async (stars: number, at: Date) => {
+        const id = newId();
+        await db().insert(feedback).values({
+          id,
+          shopId: shop.id,
+          membershipId: m.id,
+          stars,
+          idempotencyKey: newId(),
+          createdAt: at,
+        });
+        return { id, author };
+      };
+    };
+    const alerted = async () =>
+      new Set(
+        (await alerts(shop.id))
+          .filter((n) => n.userId === staff)
+          .map((n) => n.payload["feedbackId"]),
+      );
+    const at = (s: number) => new Date(midnight.getTime() + s * 1000);
+    // One member floods: their first 3 low ratings of the day alert (yesterday's don't count), the rest don't, and
+    // they take one place of the 30.
+    const flooder = await member();
+    for (let i = 0; i < 3; i += 1)
+      await flooder(1, new Date(midnight.getTime() - (i + 1) * 60_000));
+    const flood = [];
+    for (let i = 0; i < 35; i += 1) flood.push(await flooder(i % 2 === 0 ? 1 : 2, at(i)));
+    for (const f of flood) await alertLowRating(f.author, f.id);
+    const afterFlood = await alerted();
+    expect(flood.filter((f) => afterFlood.has(f.id))).toEqual(flood.slice(0, 3));
+    // 3–5 stars take no place.
+    for (const stars of [3, 4, 5]) await (await member())(stars, at(50));
+    // Another member's 1 star still alerts, and 28 more fill the 30 places; the 31st reaches the inbox only.
+    const writers = [];
+    const members = [];
+    for (let i = 0; i < 30; i += 1) {
+      const write = await member();
+      writers.push(write);
+      members.push(await write(1, at(100 + i * 10)));
+    }
+    for (const f of members) await alertLowRating(f.author, f.id);
+    for (const f of members.slice(-3)) await alertLowRating(f.author, f.id);
+    // The places count members with a low rating, alerted or not: a repeat from one of the first 29 is past them.
+    const repeat = await writers[0]!(2, at(1000));
+    await alertLowRating(repeat.author, repeat.id);
+    const all = await alerted();
+    expect(members.filter((f) => all.has(f.id))).toEqual(members.slice(0, 29));
+    expect(all.has(repeat.id)).toBe(false);
+    // Another shop's flood is its own.
+    const elsewhere = await rated(other.shop.id, 1);
+    expect(await alertLowRating(elsewhere.author, elsewhere.id)).toEqual({ alerted: 2 });
   });
 
   it("[P3-03] reaches the inbox and the badge with the shop's feedback notifications off", async () => {

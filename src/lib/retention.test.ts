@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { SWEEP_NAMES } from "@/server/ops/sweeps";
 import { PURGE_RULE_KEYS, RETENTION_SCHEDULE } from "./retention";
 
 /** The "Data" column of COMPLIANCE §2.6, read from the document itself. */
@@ -36,5 +37,25 @@ describe("[P2-13] retention schedule coverage (COMPLIANCE §2.6)", () => {
   it("names a task for every category whose table arrives later", () => {
     for (const [row, h] of Object.entries(RETENTION_SCHEDULE))
       if (h.by === "later") expect(h.task, row).toMatch(/^P[0-5]-\d{2}$/);
+  });
+
+  it("[P2-16] every row says how it is handled: known rules, a scheduled job that exists, or a written note", () => {
+    const rules = new Set<string>([
+      ...PURGE_RULE_KEYS,
+      "notificationMonths",
+      "auditMonths",
+      "inactiveFlagged",
+    ]);
+    const jobs = new Set<string>(SWEEP_NAMES);
+    for (const [row, h] of Object.entries(RETENTION_SCHEDULE)) {
+      expect(["retention", "job", "later", "kept"], row).toContain(h.by);
+      if (h.by === "retention") {
+        expect(h.rules.length, row).toBeGreaterThan(0);
+        for (const rule of h.rules) expect(rules.has(rule), `${row}: ${rule}`).toBe(true);
+      } else {
+        expect(h.note.trim().length, row).toBeGreaterThan(0);
+      }
+      if (h.by === "job") expect(jobs.has(h.job), `${row}: ${h.job}`).toBe(true);
+    }
   });
 });

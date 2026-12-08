@@ -7,6 +7,7 @@ import { Modal } from "@/components/ui/Modal";
 import { RATING_CHOICES, type RatingChoice, RatingChoices } from "@/components/ui/RatingChoices";
 import { StarRating } from "@/components/ui/StarRating";
 import { TextArea, TextField } from "@/components/ui/TextField";
+import { SignInAgain } from "@/features/auth/SignInAgain";
 import { browserQueueStorage } from "@/features/shop/request-queue";
 import { FEEDBACK_CHIPS, googleReviewUrl, googleSteps, NOTE_MAX, reviewText } from "@/lib/feedback";
 import { newId } from "@/lib/id";
@@ -40,10 +41,12 @@ async function copy(text: string): Promise<boolean> {
 function saveForLater(userId: string, input: FeedbackInput): boolean {
   const storage = browserQueueStorage();
   const now = new Date();
-  const saved = writeFeedbackQueue(storage, [
-    ...readFeedbackQueue(storage, userId, now),
-    { userId, at: now.toISOString(), input },
-  ]);
+  // Another account's leftovers and notes past their week go with this write (P3-14 security review).
+  const saved = writeFeedbackQueue(
+    storage,
+    [...readFeedbackQueue(storage, userId, now), { userId, at: now.toISOString(), input }],
+    now,
+  );
   if (saved) window.dispatchEvent(new Event(FEEDBACK_QUEUED_EVENT));
   return saved;
 }
@@ -80,6 +83,8 @@ export default function ReviewSheet({
   const [ownWords, setOwnWords] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [status, setStatus] = useState("");
+  /** The session ended mid-send: the status line carries a Sign in link (P3-14, P3-A close QA). */
+  const [signIn, setSignIn] = useState(false);
   /** What the customer finishes by hand: words the phone wouldn't copy, a page it wouldn't open. */
   const [byHand, setByHand] = useState<{ text: string | null } | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
@@ -101,6 +106,7 @@ export default function ReviewSheet({
       const { idempotencyKey, error } = (e as CustomEvent<FeedbackSentDetail>).detail;
       if (idempotencyKey !== key) return;
       setSent(error === null);
+      setSignIn(false);
       setStatus(error ?? `Sent to ${shop.name}. Thank you.`);
     };
     window.addEventListener(FEEDBACK_SENT_EVENT, onSent);
@@ -151,6 +157,18 @@ export default function ReviewSheet({
       }
       setStatus("Sending…");
       const res = await sendFeedbackAction(input);
+      if (!res.ok && res.error.code === "UNAUTHENTICATED") {
+        // Kept with its key for the same account: the customer layout's FeedbackSender sends it once signed in.
+        const saved = saveForLater(userId, input);
+        setSent(saved);
+        setSignIn(true);
+        setStatus(
+          saved
+            ? `${res.error.message} Your feedback is saved and will be sent once you’re signed in.`
+            : res.error.message,
+        );
+        return;
+      }
       setSent(res.ok);
       setStatus(res.ok ? `Sent to ${shop.name}. Thank you.` : res.error.message);
     } catch {
@@ -211,6 +229,12 @@ export default function ReviewSheet({
             className="text-small text-ink-2 text-center shadow-none! outline-none! empty:hidden"
           >
             {status}
+            {signIn ? (
+              <>
+                {" "}
+                <SignInAgain base="/sign-in" testId="review-sign-in" />
+              </>
+            ) : null}
           </p>
           {shop.placeId && !online ? (
             <p className="text-small text-ink-2 text-center">

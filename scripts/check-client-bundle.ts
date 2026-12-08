@@ -13,6 +13,8 @@
  * `node:crypto` import (e.g. `@/lib/codes` for a normaliser) makes the bundler ship crypto-browserify (bn.js, asn1,
  * ~100 KB gzip): the shop dashboard carried it (Lighthouse 329.7 KB initial JS). Client code imports the
  * crypto-free half (`@/lib/code-format`), or uses Web Crypto.
+ * P3-14: nor of Node's `Buffer` (~6 KB gzip): a client import of a module that names `Buffer` anywhere ships the
+ * polyfill even when the function using it is tree-shaken away (`@/lib/geo` cost /offers 6 KB, KI-231).
  *
  * Usage: tsx scripts/check-client-bundle.ts [distDir]   (default `.next`; run `pnpm build` first)
  */
@@ -113,7 +115,7 @@ export function unexpectedRegistrations(css: string, allowed: readonly string[])
 }
 
 /** Browser polyfills of Node modules that must never reach a client chunk (the bundler embeds their package path). */
-export const FORBIDDEN_POLYFILLS: readonly string[] = ["crypto-browserify"];
+export const FORBIDDEN_POLYFILLS: readonly string[] = ["crypto-browserify", "buffer"];
 
 /** The forbidden polyfills each file embeds, as `{ file, name }` (once per file and name). */
 export function polyfillHits(
@@ -182,7 +184,8 @@ function main(): void {
   if (polyfills.length > 0) {
     console.error(
       "[check:bundle] a browser polyfill of a Node module is in the client bundle (a client import reached a module " +
-        "that imports `node:crypto`; import its crypto-free half, e.g. `@/lib/code-format`):",
+        "that imports `node:crypto` or uses `Buffer`; import its Node-free half, e.g. `@/lib/code-format`, " +
+        "or use Web APIs; KI-328, KI-231):",
     );
     for (const h of polyfills)
       console.error(`  - ${h.name} in ${path.relative(process.cwd(), h.file)}`);

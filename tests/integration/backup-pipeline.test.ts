@@ -268,7 +268,7 @@ describe.skipIf(ON_WINDOWS)("[P0-15] moz-backup end to end (dev Postgres + MinIO
     expect(
       mc(
         `mc pipe local/${BUCKET}/${key}`,
-        Buffer.concat([cipher.subarray(0, size - 1), Buffer.from([0])]),
+        Buffer.concat([cipher.subarray(0, size - 1), Buffer.from([(cipher.at(-1) ?? 0) ^ 0xff])]), // KI-232
       ).status,
     ).toBe(0);
     const r = host(

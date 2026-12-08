@@ -13,8 +13,7 @@ export const AUDIT_PAGE_SIZE = 50;
 export const AUDIT_DEFAULT_DAYS = 7;
 /** The viewer's widest range: every query stays inside at most 13 monthly partitions. */
 export const AUDIT_MAX_VIEW_DAYS = 366;
-export const AUDIT_EXPORT_MAX_DAYS = 92;
-export const AUDIT_EXPORT_MAX_ROWS = 100_000;
+export { AUDIT_EXPORT_MAX_DAYS, AUDIT_EXPORT_MAX_ROWS } from "./audit-limits";
 /** `audit_actor_names` refuses more ids than this (design check LOW 5). */
 export const AUDIT_ACTOR_NAMES_MAX = 50;
 export const AUDIT_ENTITY_ID_MAX = 64;

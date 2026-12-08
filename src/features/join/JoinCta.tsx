@@ -1,16 +1,19 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import Link from "next/link";
-import { type ComponentProps, useEffect, useState } from "react";
+import { type ComponentProps, lazy, Suspense, useEffect, useState } from "react";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { preloadQuietly } from "@/lib/preload";
 import { landingJoinPath } from "@/lib/referral-invite";
 import { useHydrated } from "@/lib/use-hydrated";
 
-/** The sheet's code (form, overlays, profile fields) is fetched the first time it is wanted (C-64). */
+/**
+ * The sheet's code (form, overlays, profile fields) is fetched the first time it is wanted (C-64). `React.lazy`
+ * rendered only once hydrated (never on the server), not `next/dynamic`, whose own runtime cost the landing and
+ * shop pages ~2.5 KB gzip of initial JS (P3-14).
+ */
 const loadSheet = () => import("./JoinSheet");
-const JoinSheet = dynamic(() => loadSheet().then((m) => m.JoinSheet), { ssr: false });
+const JoinSheet = lazy(() => loadSheet().then((m) => ({ default: m.JoinSheet })));
 
 type SheetProps = Omit<ComponentProps<typeof JoinSheet>, "open" | "onOpenChange">;
 
@@ -60,7 +63,11 @@ export function JoinCta({
       >
         Collect points
       </Link>
-      {wanted ? <JoinSheet {...sheet} open={open} onOpenChange={setOpen} /> : null}
+      {wanted && hydrated ? (
+        <Suspense fallback={null}>
+          <JoinSheet {...sheet} open={open} onOpenChange={setOpen} />
+        </Suspense>
+      ) : null}
     </>
   );
 }

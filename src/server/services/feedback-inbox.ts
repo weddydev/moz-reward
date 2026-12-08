@@ -44,8 +44,11 @@ export async function replyToFeedback(
     const author = await readFeedbackAuthor(scope, feedbackId, tx);
     if (!author) throw new AppError("NOT_FOUND");
     if (!author.canReceiveReply) throw new AppError("CONFLICT", REPLY_MESSAGES.gone);
-    // An erasure under way finishes first (and this is refused), or waits for this reply and empties it.
+    // Lock order users → memberships (migration 0113). An erasure under way finishes first (and this is refused), or
+    // waits for this reply and empties it; then a leave under way finishes first and is seen, or waits.
     if (!(await lockFeedbackAccount(scope, author.userId, tx)))
+      throw new AppError("CONFLICT", REPLY_MESSAGES.gone);
+    if (!(await readFeedbackAuthor(scope, feedbackId, tx, { lock: true }))?.canReceiveReply)
       throw new AppError("CONFLICT", REPLY_MESSAGES.gone);
     if (!(await insertReply(scope, { feedbackId, body }, tx)))
       throw new AppError("CONFLICT", REPLY_MESSAGES.again);

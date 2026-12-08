@@ -220,7 +220,11 @@ describe("[P0-15] backup:verify end to end (dev Postgres + MinIO)", () => {
   });
 
   it("[P0-15] fails before decrypting when the object differs from the sha256 recorded at upload", async () => {
-    const tampered = Buffer.concat([cipher.subarray(0, cipher.length - 1), Buffer.from([0])]);
+    // Flip the last byte's bits: overwriting it with 0 left it unchanged whenever it already was 0 (1 run in 256, KI-232).
+    const tampered = Buffer.concat([
+      cipher.subarray(0, -1),
+      Buffer.from([(cipher.at(-1) ?? 0) ^ 0xff]),
+    ]);
     await upload(hoursAgo(0), tampered, { sha256: sha256(cipher) });
     const result = await verifyBackup(opts());
     expect(result.error).toMatch(/does not match the sha256 recorded at upload$/);

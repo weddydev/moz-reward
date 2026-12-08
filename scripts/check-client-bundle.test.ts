@@ -80,4 +80,15 @@ describe("[PD-07] registered custom properties in the built CSS", () => {
     ]);
     expect(polyfillHits([files[1] ?? { file: "", content: "" }])).toEqual([]);
   });
+
+  it("[P3-14] flags the Buffer polyfill (a client import reached a module that uses `Buffer`, /offers +6 KB)", () => {
+    const files = [
+      {
+        file: "static/chunks/a.js",
+        content: 'o.ab="/ROOT/node_modules/next/dist/compiled/buffer/",t.exports=o(230)',
+      },
+      { file: "static/chunks/b.js", content: "new DataView(bytes.buffer)" },
+    ];
+    expect(polyfillHits(files)).toEqual([{ file: "static/chunks/a.js", name: "buffer" }]);
+  });
 });
