@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * C-209 (P2-16, security design check 8 Dec): a decision answered busy is logged (ids + sqlstate, never the raw
- * pg error), sent to Sentry at most once per shop per 5 min under one fingerprint, and a burst across shops
- * raises the developers' `error.unexpected` alert once per window.
+ * pg error), sent to Sentry at most once per shop per 5 min under one fingerprint (the shops remembered for that
+ * are capped), and a burst of busy answers (from any shops, one included) raises the developers' `error.unexpected`
+ * alert once per window.
  */
 
 const h = vi.hoisted(() => {
@@ -39,7 +40,8 @@ vi.mock("@/server/log", () => ({
   },
 }));
 
-const { BUSY_ALERT, BUSY_SENTRY_WINDOW_MS, captureBusy, resetBusyReports } = await import("./busy");
+const { BUSY_ALERT, BUSY_SENTRY_WINDOW_MS, MAX_TRACKED_SHOPS, captureBusy, resetBusyReports } =
+  await import("./busy");
 
 const SHOP_A = "0b5f6c1e-6a4e-4c39-9a51-6f1f2b0e7c11";
 const SHOP_B = "6f1f2b0e-7c11-4c39-9a51-0b5f6c1e6a4e";
@@ -97,22 +99,37 @@ describe("[P2-16] C-209: captureBusy", () => {
     expect(h.warn).toHaveBeenCalledTimes(5);
   });
 
-  it("[P2-16] C-209: one shop's busy answers raise no alert; 20 across shops in 5 min raise error.unexpected once", () => {
+  it("[P2-16] C-209: 20 busy answers in 5 min, even from one shop, raise error.unexpected once per window", () => {
+    // Total busy answers count (security review LOW 2, 8 Dec): one shop's queue that long is worth a look too.
     for (let i = 0; i < BUSY_ALERT.count - 1; i++) captureBusy(report(SHOP_A), i);
     expect(h.raiseAlert).not.toHaveBeenCalled();
-    captureBusy(report(SHOP_B), 100);
+    captureBusy(report(SHOP_A), 100);
     expect(h.raiseAlert).toHaveBeenCalledTimes(1);
     expect(h.raiseAlert).toHaveBeenCalledWith({
       kind: "error.unexpected",
       category: "ops",
       detail: { where: "decisions busy", busy: BUSY_ALERT.count, windowMin: 5 },
     });
-    // The rest of the window adds nothing; the next window's burst alerts again.
+    // The rest of the window adds nothing; the next window's burst (other shops too) alerts again.
     for (let i = 0; i < 50; i++) captureBusy(report(SHOP_B), 200 + i);
     expect(h.raiseAlert).toHaveBeenCalledTimes(1);
     const next = 100 + BUSY_ALERT.windowMs;
-    for (let i = 0; i < BUSY_ALERT.count; i++) captureBusy(report(SHOP_A), next + i);
+    for (let i = 0; i < BUSY_ALERT.count; i++)
+      captureBusy(report(i % 2 ? SHOP_A : SHOP_B), next + i);
     expect(h.raiseAlert).toHaveBeenCalledTimes(2);
+  });
+
+  it("[P2-16] C-209: the remembered shops are capped; a new shop past the cap gets no Sentry warning until entries expire", () => {
+    const shop = (i: number) => `shop-${String(i)}`;
+    for (let i = 0; i < MAX_TRACKED_SHOPS; i++) captureBusy(report(shop(i)), i);
+    expect(h.captureMessage).toHaveBeenCalledTimes(MAX_TRACKED_SHOPS);
+    // Full and nothing expired: a new shop is logged but not sent (and not remembered).
+    captureBusy(report(shop(MAX_TRACKED_SHOPS)), MAX_TRACKED_SHOPS);
+    expect(h.captureMessage).toHaveBeenCalledTimes(MAX_TRACKED_SHOPS);
+    expect(h.warn).toHaveBeenCalledTimes(MAX_TRACKED_SHOPS + 1);
+    // Once the first entries pass the window, the sweep frees room and the new shop is sent.
+    captureBusy(report(shop(MAX_TRACKED_SHOPS)), BUSY_SENTRY_WINDOW_MS + 10);
+    expect(h.captureMessage).toHaveBeenCalledTimes(MAX_TRACKED_SHOPS + 1);
   });
 
   it("[P2-16] C-209: 20 busy answers spread over more than 5 min raise no alert", () => {
