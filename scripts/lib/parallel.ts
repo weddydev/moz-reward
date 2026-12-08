@@ -684,25 +684,27 @@ export type MainSyncFacts = {
   onMain: boolean; // the current checkout is on main
   ff: boolean; // origin/main is a fast-forward of main
   worktree: string | null; // another worktree with main checked out
-  worktreeClean: boolean; // that worktree has no staged or unstaged changes to tracked files
+  worktreeState: "clean" | "dirty" | "unreadable"; // its tracked files (`git status` failing = unreadable)
 };
 export type MainSync =
   | { kind: "none" }
   | { kind: "merge-here" }
   | { kind: "update-ref" }
-  | { kind: "merge-in"; path: string }
-  | { kind: "skip-dirty"; path: string };
+  | { kind: "skip-worktree"; path: string; why: "behind" | "dirty" | "unreadable" };
 
 /**
  * How to bring the local main up to origin/main. Moving `refs/heads/main` under a worktree that has it checked out
  * leaves that worktree's index and files behind, so its `git status` shows the newer commits reverted as staged
- * changes (KI-304): such a worktree is fast-forwarded in place when clean, and main is left alone when it isn't.
+ * changes (KI-304); fast-forwarding its files instead could move them under a job running there (a staging gate run
+ * from `~/moz-main-B`, code review 8 Dec). So another worktree's main is never moved: the operator is told.
  */
 export function planMainSync(f: MainSyncFacts): MainSync {
   if (!f.ff) return { kind: "none" };
   if (f.onMain) return { kind: "merge-here" };
   if (f.worktree === null) return { kind: "update-ref" };
-  return f.worktreeClean
-    ? { kind: "merge-in", path: f.worktree }
-    : { kind: "skip-dirty", path: f.worktree };
+  return {
+    kind: "skip-worktree",
+    path: f.worktree,
+    why: f.worktreeState === "clean" ? "behind" : f.worktreeState,
+  };
 }
