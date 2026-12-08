@@ -83,13 +83,17 @@ export default async function MePage({
             />
           </Card>
         )}
-        {recap ? <RecapCard recap={recap} /> : null}
-        <Card data-testid="placeholder-card">
-          <EmptyState
-            title="Nothing here yet"
-            message="Your profile and settings will show here."
-          />
-        </Card>
+        {/* The placeholder only fills an empty column: "Nothing here yet" under a recap read wrong (P3-D close design). */}
+        {recap ? (
+          <RecapCard recap={recap} />
+        ) : (
+          <Card data-testid="placeholder-card">
+            <EmptyState
+              title="Nothing here yet"
+              message="Your profile and settings will show here."
+            />
+          </Card>
+        )}
       </div>
     </div>
   );
