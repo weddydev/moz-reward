@@ -31,7 +31,7 @@ export function PortalHeader({ chrome }: { chrome: ShellProps }): React.JSX.Elem
             <Wordmark />
           </TransitionLink>
           <div className="flex items-center gap-1">
-            <div data-slot="install-chip" />
+            <div data-slot="install-chip" className="empty:hidden" />
             {chrome.signedIn ? (
               <>
                 {pathname === "/wallet" ? null : (
@@ -53,7 +53,7 @@ export function PortalHeader({ chrome }: { chrome: ShellProps }): React.JSX.Elem
                 className={buttonClasses({
                   variant: "orbit",
                   size: 46,
-                  className: "shrink-0 whitespace-nowrap",
+                  className: "m-btn-tight shrink-0 whitespace-nowrap",
                 })}
               >
                 <Icon icon={LogIn} size={18} />

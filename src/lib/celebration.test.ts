@@ -120,15 +120,15 @@ describe("[P1-15] pickCelebration", () => {
 });
 
 describe("[P3-14] a friend's first visit names the referral bonus (FOLLOWUPS P3-11 step C)", () => {
-  it('[P3-14] the line reads "+50 friend bonus" only when there is one', () => {
-    expect(friendBonusText(50)).toBe("+50 friend bonus");
-    expect(friendBonusText(1000)).toBe("+1,000 friend bonus");
+  it('[P3-14] the line reads "+50 gold friend bonus" only when there is one', () => {
+    expect(friendBonusText(50)).toBe("+50 gold friend bonus");
+    expect(friendBonusText(1000)).toBe("+1,000 gold friend bonus");
     expect(friendBonusText(0)).toBeNull();
   });
 
   it("[P3-14] the live region says it after the visit's gold", () => {
     expect(announcement({ ...base, friendBonus: 50, ingot: { ...base.ingot, to: 850 } })).toBe(
-      "+80 gold at Brew & Bloom Café, +50 friend bonus. 85% full, about 2 more visits.",
+      "+80 gold at Brew & Bloom Café, +50 gold friend bonus. 85% full, about 2 more visits.",
     );
   });
 });

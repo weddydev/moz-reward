@@ -68,9 +68,9 @@ const plural = (n: number, word: string): string => `${gb(n)} ${word}${n === 1 ?
 /** "+80 gold". */
 export const goldText = (gold: number): string => `+${gb(gold)} gold`;
 
-/** "+50 friend bonus" under the visit's gold on a friend's first visit (P3-14); null without one. */
+/** "+50 gold friend bonus" under the visit's gold on a friend's first visit (P3-14); null without one. */
 export const friendBonusText = (gold: number): string | null =>
-  gold > 0 ? `+${gb(gold)} friend bonus` : null;
+  gold > 0 ? `+${gb(gold)} gold friend bonus` : null;
 
 /** "Brew & Bloom Café · £8.40 purchase", or the shop alone when no amount was entered. */
 export const purchaseLine = (shopName: string, amountPence: number | null): string =>

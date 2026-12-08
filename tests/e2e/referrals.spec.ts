@@ -152,7 +152,7 @@ test("[P3-11] share the invite link â†’ a signed-out friend signs in and joins â
     // P3-14: the friend's moment (claimed as the app opens) names the bonus its pour carries.
     await expect(friend.getByTestId("celebration-gold")).toContainText("gold", { timeout: 15_000 });
     await expect(friend.getByTestId("celebration-friend-bonus")).toHaveText(
-      `+${String(BONUS)} friend bonus`,
+      `+${String(BONUS)} gold friend bonus`,
     );
     await expect(inboxRows(friend).first()).toContainText("Points added");
     await expect(inboxRows(friend).first()).toContainText(

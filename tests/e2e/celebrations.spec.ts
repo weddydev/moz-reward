@@ -352,6 +352,26 @@ test("[P1-15] a tap skips to the end state at once", async ({ page }) => {
   await expect(m).toHaveCount(0);
 });
 
+test("[P3-14] a friend's first visit: the bonus line and the reward card fit a 320 × 640 screen", async ({
+  page,
+  shoot,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/dev/motion");
+  await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");
+  await page.getByTestId("demo-celebrate-friend").click();
+  const m = moment(page);
+  await expect(m).toBeVisible();
+  await m.click(); // skip to the end state
+  await expect(m).toHaveAttribute("data-state", "unlocked", { timeout: 8_000 });
+  await expect(m.getByTestId("celebration-friend-bonus")).toHaveText("+50 gold friend bonus");
+  // Design review L6: the extra line sits in the short-screen layout; the reward card and Done still show whole.
+  await expect(m.getByTestId("reward-card")).toBeVisible();
+  await expectInView(page, m.getByTestId("reward-card"));
+  await expectInView(page, page.getByTestId("celebration-done"));
+  await shoot("celebration-friend-320", { fullPage: false });
+});
+
 test("[P1-15] reduced motion: the end state with short fades, no particles", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/dev/motion");

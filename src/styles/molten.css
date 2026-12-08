@@ -375,6 +375,10 @@ html:root.rm *::after {
   padding: 0 20px;
   font-size: 15px;
 }
+/* A header's small button beside the wordmark: 14 px sides, so the row keeps its 16 px margin at 320 (P3-14). */
+.m-btn.m-sm.m-btn-tight {
+  padding: 0 14px;
+}
 .m-btn:disabled,
 .m-btn[aria-disabled="true"] {
   cursor: not-allowed;

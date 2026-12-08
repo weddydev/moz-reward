@@ -229,6 +229,12 @@ test.describe("[P0-12] portal shells at 320px", () => {
     await expect(signIn).toBeVisible();
     // The small button's height: one line of text, not two.
     expect(await signIn.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(46);
+    // The row keeps the page's 16 px margin on the right too (design review M1: it was 8 px).
+    expect(
+      await signIn.evaluate(
+        (el) => document.documentElement.clientWidth - el.getBoundingClientRect().right,
+      ),
+    ).toBeGreaterThanOrEqual(16);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
