@@ -2174,3 +2174,5 @@ Notes: first gate run stopped: node_modules relinked via a worktree symlink brok
 - ARCHITECTURE §12.1 capacity note from run 5 (`ab9c8b7c`): staging (≈1.5 CPU) saturates below 30 req/s; first limits web CPU, then the one-shop receipt counter (C-209).
 - Main CI green on both landings (47974264385, 47978831857); local merged branches deleted; remote deletes refused by the guard → H-92.
 - Left off: Q after talha's H-87 report; R (H-85), S (Demo 3, H-84), T close; human: Cloudflare rule (H-83 part 3), H-92.
+- 11:45 IST: gate stopped by the human in e2e (5 projects). PASS: typecheck, lint, format, titles, test-int 5986/5986, build, check:bundle. FAIL: test:unit 10/4229 (all `gate-staging-run.test.ts`, `flock` not on macOS, KI-226) and coverage (same failures). Not run: E2E, perf, mutation, live, Lighthouse. No processes left.
+- Left off: `brew install flock`, re-run H-87 in `../moz-gate-P2-16` (at `9a3c703e`); then P3-14 (`db:reset` on the branch first).
