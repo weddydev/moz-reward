@@ -168,6 +168,7 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 **KI-11 · WebKit: first mouse event after `scrollIntoViewIfNeeded` scrolls the page back (~39 px); the press lands on the wrong element**
 - Fix: re-measure the target's box until the pointer is really over it, then press (slider drag, PD-06).
 - And check the point is inside the viewport first (C-105, 5 Dec, P2-16): the test scrolled the slider's *tile* into view, not the input, and a press point outside the viewport has nothing under it (`elementFromPoint` null), so "pointer over the input" never held (4/10 on Linux WebKit, spec-repeat 47560999345; the most likely cause, as a pass doesn't log which branch ran). `pointerOverSlider` now scrolls the input itself into view when the point is outside and names what is under the point on a failure: 10/10 (47563000578), quarantine lifted (T-12).
+- And check the page's scroll, not the input's top (8 Dec, main CI 47922397573, 6/6 on Linux WebKit): the tile lifts 4 px under the pointer by design (`.m-placed[data-lift]:hover`), so "input top unchanged" failed with the input under the pointer (`input top 243 (measured 247)`). The helper now compares `scrollY` (what KI-11 really is) and reads the box with `getBoundingClientRect` once the pointer is there. Any hover-lifted target: never assert its box stays put under the pointer.
 
 **KI-12 · WebKit (headless) shows the back face of a 3D-flipped element / renders no 3D**
 - Cause: headless WebKit flattens 3D; `backface-visibility` alone isn't enough.
