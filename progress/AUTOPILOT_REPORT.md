@@ -33,22 +33,17 @@ Goal (human, 00:15): finish P3-14 and close P3 with lane B via SIGNALS; no P4. P
 - none yet
 
 ## Lane B · Badshah
-Run: 2026-12-08 · started 22:20 IST · ended 2026-12-09 06:37 IST (nothing ready; no usage limit hit, restart timers fired without a cut-off)
+Run: 2026-12-10 · started 00:30 IST · ended — (running)
 ### Summary
-Landed 4 items overnight: **C-209** (approvals under load answer "busy, try again", never INTERNAL), the **scheduled 5-project E2E in 8 shards** (the twice-weekly run finishes again), **WebKit parity harness fixes**, and the **P2-16 step Q** DoD walk; step J recorded; H-87 is PASS (lane A). Stopped early (06:40): P2-16 now waits only on you (H-94, S Demo 3, R remainder on staging, H-23), then T and the P2 close. Lane A fixed the staging deploy (demo seed needed storage); main stays marked red until that deploy passes.
+Running. Before the run (human present, 9 Dec): P2-16 ticked, **P2 closed** (Claude's sign-off, `docs/evidence/P2-close.md`), H-71 run with the human (staging part of the P3 gate: rollback, ZAP, reconciliation PASS; k6 FAIL indicative with 0 INTERNAL; claims NOT VERIFIED). Tonight: land the idle batch `wip/fu-B-p3close`, then the **P3 close** once lane A signals the P3-14 tick (talha.syed: "close P3 together with lane B").
 ### Done
-- WebKit Molten parity: intro + seal-checkbox harness bugs fixed (no tolerance touched); spec-repeat runs parity projects — merge on main, CI 48176891535
-- P2-16 step Q: DoD walk from the H-87 report — `docs/evidence/P2-16-Q.md` (26 met / 8 not met / 7 NOT VERIFIED)
-- Scheduled 5-project E2E split into 8 shards + extras (the twice-weekly run finishes again instead of being cancelled at 60 min) — merge `bf5f7f0c`, CI 48151894896
-- C-209 (approve INTERNAL under load → `SHOP_BUSY` try-again) — merge `da39a2ea`, CI 48134447198
+- P2 close — merge `f939f886` (docs-only), 9 Dec
+- H-71 — staging part of the P3 gate, verdict SIGNALS 00:25
 ### Parked (needs you)
-- (now H-94 in HUMAN_TASKS) - WebKit Molten parity (P2 close; `docs/plans/parity-webkit.md` on `wip/parity-webkit`) — two checks have never passed on CI's Linux WebKit (CI never ran them there until the sharded scheduled run): wallet stack 5.57% vs 5% (only the shop photos/logos differ: WebKit resamples `<img>` photos differently from the reference's CSS backgrounds; the allowance's 4.3% was a laptop number) and shop page at 0 ms 2.10% vs 2% (photos 1.89% + our deliberate contrast colours: greeting `--ink-2`, bell count obsidian) — decide: (a) allowances measured on CI with a DECISIONS line, (b) mask the photos in those two comparisons, or (c) give /dev/molten the reference's colours — suggested: (b), it keeps every non-photo pixel at today's strictness
-- ~~P2-16 Lighthouse ceilings~~ resolved by lane A overnight: all routes back under your accepted ceilings, none raised (merge `acbe6e88`); no decision needed
+- none yet
 ### Decisions to review
-- Lane A may add the one-shop 10,000-member fan-out seed + timer in lane B's `scripts/load-*` (P3-14 criterion 4) — instead of lane B building it (lane B missed the open wait from 03:20 until 06:36; too close to the soft stop to build safely) — undo: ask lane A to hand it back
-- Local and CI test Postgres runs with `fsync=off` (dev compose only; staging/production untouched) — instead of re-running gate:task until the WSL disk was quick enough — undo: drop the `command:` line in `infra/docker-compose.dev.yml` (DECISIONS 9 Dec "Local and CI test Postgres runs with fsync=off")
-- C-209 busy alert counts all busy answers (≥ 20 in 5 min, any shops) and reuses `error.unexpected` — instead of a new alert type — undo: change `busy.ts` (DECISIONS 8 Dec "C-209 fixed")
+- none yet
 ### Questions
-- Staging deploys red since 02:03 IST (demo seed needs storage after P3-14 B2; staging still serves the previous release) — went with: signal to lane A (their claim area), not marked main red by lane B
+- none yet
 ### Awaiting sign-off
-- none
+- none (P2 signed off by Claude per DECISIONS 9 Dec)
