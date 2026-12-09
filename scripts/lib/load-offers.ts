@@ -4,7 +4,7 @@ import { privateOfferInput } from "@/features/offers/input";
 import { mintShopScope, type ShopScope } from "@/server/authz/scope";
 import { dbAs, dbProcess, type Transaction } from "@/server/db/client";
 import {
-  LOAD_ID_PREFIX,
+  LOAD_CUSTOMER_ID_LIKE,
   LOAD_SCAN_SHOP_INDEX,
   loadId,
   loadShopId,
@@ -26,8 +26,9 @@ import type { LoadSeedIo } from "./load-seed-main";
  * Staging has no object storage (KI-235) and a published shop offer needs a banner, so these are **private** offers
  * (no banner), the scan shop's own kind of targeted offer:
  * 1. Opts the scan shop's load members in to its offers and news, as a settings change would (`optInLoadMembers`).
- * 2. Counts, read-only, the load members the send will reach (consent + segment `new`, the send job's own rules) and
- *    refuses with none (finding 2: `new` is "joined this London month", so an old seed would silently reach no one).
+ * 2. Counts, read-only, the members the send will reach (consent + segment `new`, the send job's own rules): refuses
+ *    with no load member (finding 2: `new` is "joined this London month", so an old seed would reach no one) and with
+ *    any non-load member (review LOW 2: a real account must never get load-test offers).
  * 3. Sends {@link PRIVATE_OFFER_CAP} private offers (a member may receive no more in 7 days, finding 1) to segment
  *    `new` as the scan shop's load owner through the real service (`sendPrivateOffer`: permission, plan wall, offer
  *    window, audit and outbox rows) in an owner-scoped transaction under RLS. Idempotent by title.
@@ -70,7 +71,7 @@ function loadOffersOwnerScope(): ShopScope {
 const readOnly = <T>(fn: (q: Transaction) => Promise<T>): Promise<T> =>
   dbAs("system").transaction(fn, { accessMode: "read only" });
 
-const loadUser = sql`m.user_id::text LIKE ${`${LOAD_ID_PREFIX}0001-%`}`;
+const loadUser = sql`m.user_id::text LIKE ${LOAD_CUSTOMER_ID_LIKE}`;
 
 /** Current members of the scan shop the send reaches now (offers consent, segment `new`): load ones and others. */
 export async function loadOffersAudience(now: Date): Promise<{ load: number; others: number }> {
@@ -161,6 +162,13 @@ export async function runLoadOffers(io: LoadSeedIo, deps: OffersDeps = {}): Prom
   if (audience.load < 1) {
     io.error(
       "load-offers: no load member at the scan shop accepts offers in segment `new`: run `seed` first (a fresh one this month)",
+    );
+    return 1;
+  }
+  // A real account at the load shop would get "Please ignore" offers: refuse before any send (review LOW 2).
+  if (audience.others > 0) {
+    io.error(
+      `load-offers: ${String(audience.others)} non-load member(s) at the scan shop accept offers: nothing sent (they would receive load-test offers)`,
     );
     return 1;
   }

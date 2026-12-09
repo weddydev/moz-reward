@@ -778,10 +778,14 @@ export async function k6Step(
             ? `\n  (${String(fails.cappedVus)} VU(s) hit their line cap: counts are a lower bound)`
             : ""
         }`;
+  // P3-14 step K: the smoke's claim counts (`k6-claims: ok N refused N failed N`) are evidence (review LOW 3).
+  const claimsLine =
+    /k6-claims: ok \d+ refused \d+ failed \d+/.exec(output)?.[0] ?? "k6-claims: missing";
+  const claims = claimsLine.replace("k6-claims: ", "claims ");
   writeOut(
     deps,
     "k6-smoke.log",
-    `${fails.kept}\n${tally}\nqueue lag samples (s): ${lags.map((l) => (l === null ? "?" : String(l))).join(", ")}\n`,
+    `${fails.kept}\n${tally}\n${claimsLine}\nqueue lag samples (s): ${lags.map((l) => (l === null ? "?" : String(l))).join(", ")}\n`,
   );
   const top = fails.tally.slice(0, 3).join("; ");
   const read = lags.filter((l): l is number => l !== null);
@@ -816,7 +820,12 @@ export async function k6Step(
       name,
       "not-verified",
       secs(),
-      `thresholds met, queue lag max ${String(worst)} s; no successful claim (k6-claims ok ${claimsOk ?? "missing"})`,
+      `thresholds met, queue lag max ${String(worst)} s; no successful claim (${claims})`,
     );
-  return result(name, "pass", secs(), `thresholds met, queue lag max ${String(worst)} s`);
+  return result(
+    name,
+    "pass",
+    secs(),
+    `thresholds met, queue lag max ${String(worst)} s; ${claims}`,
+  );
 }

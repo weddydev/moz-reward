@@ -526,6 +526,11 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
     const { deps: a, calls } = run(0, "queue-lag: max 4");
     const pass = await k6Step(a, k6, opts);
     expect(pass.status).toBe("pass");
+    // P3-14 step K (review LOW 3): the claim counts are evidence, in the note and in k6-smoke.log.
+    expect(pass.note).toMatch(/claims ok 3 refused 9 failed 0/);
+    expect(readFileSync(path.join(out, "k6-smoke.log"), "utf8")).toMatch(
+      /k6-claims: ok 3 refused 9 failed 0/,
+    );
     const k6Call = calls.find((c) => c.file === "k6");
     expect(k6Call?.env).toMatchObject({ BASE_URL: ENV.STAGING_URL, VUS: "5", DURATION: "1m" });
     expect(k6Call?.args).not.toContain(PASSWORD);

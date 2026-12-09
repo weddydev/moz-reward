@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { newId } from "@/lib/id";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
 import { mintCustomerScope } from "@/server/authz/scope";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
@@ -28,6 +29,8 @@ import { loadSeedMain } from "../../scripts/lib/load-seed-main";
  */
 const SIZES: LoadSizes = { shops: 2, customers: 10, staff: 2, owners: 1 };
 const MEMBERS = 5;
+/** Any valid wording hash for hand-written consent rows (sha256 hex). */
+const HASH = "0".repeat(64);
 const STAGING = { appEnv: "staging", flag: "1" } as const;
 const SHOP = loadShopId(LOAD_SCAN_SHOP_INDEX);
 const OWNER = loadId("staff", 0);
@@ -221,6 +224,71 @@ describe("[P3-14] load seed: the scan shop's load offers (step K, criterion 3)",
     expect(lines.at(-1)).toBe(
       `load-offers: FAIL 0/${String(PRIVATE_OFFER_CAP * MEMBERS)} deliveries after 120 s (no member received an offer)`,
     );
+  });
+
+  it(
+    "[P3-14] a member's recorded opt-out is never reversed (review LOW 1): no consent row, not in the audience",
+    { timeout: 60_000 },
+    async () => {
+      await cli(["seed"]);
+      runWorker();
+      const [first] = [
+        ...((await db().execute(sql`
+        SELECT m.id FROM memberships m WHERE m.shop_id = ${SHOP}::uuid ORDER BY m.id LIMIT 1`)) as unknown as Iterable<{
+          id: string;
+        }>),
+      ];
+      if (!first) throw new Error("no member");
+      // A recorded opt-out: the flag and its consent row, as a settings change writes them.
+      await db().transaction(async (tx) => {
+        await tx.execute(
+          sql`UPDATE memberships SET marketing_opt_in = false WHERE id = ${first.id}::uuid`,
+        );
+        await tx.execute(sql`
+        INSERT INTO marketing_consents (id, membership_id, user_id, shop_id, opted_in, source, wording_version, wording_hash, actor_id)
+        SELECT ${newId()}::uuid, m.id, m.user_id, m.shop_id, false, 'settings', ${MARKETING_CONSENT_VERSION}, ${HASH}, m.user_id
+          FROM memberships m WHERE m.id = ${first.id}::uuid`);
+      });
+      const out = await cli(["offers"]);
+      expect(out.log[0]).toBe(
+        `load-offers: ${String(MEMBERS - 1)} load member(s) opted in now, ${String(MEMBERS - 1)} accept offers; 0 other member(s) at the scan shop`,
+      );
+      const kept = await one<{ opt: boolean; consents: number }>(sql`
+      SELECT m.marketing_opt_in AS opt,
+             (SELECT count(*)::int FROM marketing_consents c WHERE c.membership_id = m.id) AS consents
+        FROM memberships m WHERE m.id = ${first.id}::uuid`);
+      expect(kept).toEqual({ opt: false, consents: 1 });
+      expect(out.rc, out.log.join("\n")).toBe(0);
+      expect(out.log.at(-1)).toBe(
+        `load-offers: PASS ${String(PRIVATE_OFFER_CAP * (MEMBERS - 1))}/${String(PRIVATE_OFFER_CAP * (MEMBERS - 1))} deliveries`,
+      );
+    },
+  );
+
+  it("[P3-14] a non-load account that would receive the offers stops the run before any send (review LOW 2)", async () => {
+    await cli(["seed"]);
+    const user = newId();
+    await db().execute(sql`
+      INSERT INTO users (id, name, email, email_verified) VALUES (${user}::uuid, 'Real Person', ${`real-${user}@example.com`}, true)`);
+    await db().transaction(async (tx) => {
+      const membership = newId();
+      await tx.execute(sql`
+        INSERT INTO memberships (id, user_id, shop_id, marketing_opt_in) VALUES (${membership}::uuid, ${user}::uuid, ${SHOP}::uuid, true)`);
+      await tx.execute(sql`
+        INSERT INTO marketing_consents (id, membership_id, user_id, shop_id, opted_in, source, wording_version, wording_hash, actor_id)
+        VALUES (${newId()}::uuid, ${membership}::uuid, ${user}::uuid, ${SHOP}::uuid, true, 'join', ${MARKETING_CONSENT_VERSION}, ${HASH}, ${user}::uuid)`);
+    });
+    try {
+      const out = await cli(["offers"]);
+      expect(out.rc).toBe(1);
+      expect(out.error.at(-1)).toBe(
+        "load-offers: 1 non-load member(s) at the scan shop accept offers: nothing sent (they would receive load-test offers)",
+      );
+      expect(out.error.join("\n")).not.toMatch(/@|[0-9a-f]{8}-[0-9a-f]{4}-/);
+      expect(await loadOffers()).toBe(0);
+    } finally {
+      await db().execute(sql`DELETE FROM users WHERE id = ${user}::uuid`);
+    }
   });
 
   it("[P3-14] the database re-checks the owner: with the owner's team row gone nothing is sent", async () => {

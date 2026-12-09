@@ -85,6 +85,9 @@ export function loadId(kind: Kind, index: number): string {
 }
 
 /** A LIKE pattern matching every {@link loadId} of `kind` (and nothing else the app writes: real ids are UUIDv7). */
+/** LIKE pattern for every load customer's user id (one source for the load CLIs, review LOW 5). */
+export const LOAD_CUSTOMER_ID_LIKE = `${LOAD_ID_PREFIX}0001-%`;
+
 export const loadIdLike = (kind: "shop" | "staff"): string =>
   `${LOAD_ID_PREFIX}${KIND[kind]}-7000-8000-%`;
 
@@ -424,10 +427,11 @@ export async function runFanoutSeed(
  * P3-14 step K (criterion 3; security design check 9 Dec, finding 3): opts the scan shop's load members in to its
  * offers and news as a settings change would (`setShopMarketing`): `marketing_opt_in` plus the consent record a
  * settings change writes (source `settings`, the member as actor, the current wording version and the hash of the
- * exact text). Load accounts only (`10ad5eed-0001-` ids, `@load.invalid`), current members not yet opted in, so a
- * re-run writes nothing (`marketing_consents` is append-only). Synthetic accounts: never counted in consent metrics
- * (DECISIONS 9 Dec "P3-14 K load offers"). `marketing_opt_in` is NULL until a member is asked (the launch seed never
- * asks), so `IS NOT TRUE`. One transaction; returns how many were opted in now.
+ * exact text). Load accounts only (`10ad5eed-0001-` ids, `@load.invalid`), current members never asked yet
+ * (`marketing_opt_in` NULL: a recorded opt-out is never reversed, COMPLIANCE §3, review LOW 1), so a re-run writes
+ * nothing (`marketing_consents` is append-only). Synthetic accounts: never counted in consent metrics
+ * (DECISIONS 9 Dec "P3-14 K load offers"). The launch seed never asks, so its members start NULL. One transaction;
+ * returns how many were opted in now.
  */
 export async function optInLoadMembers(database: Database): Promise<number> {
   const shopId = loadShopId(LOAD_SCAN_SHOP_INDEX);
@@ -441,8 +445,8 @@ export async function optInLoadMembers(database: Database): Promise<number> {
     const picked = [
       ...(await tx.execute<{ id: string; user_id: string }>(sql`
         SELECT m.id, m.user_id FROM memberships m JOIN users u ON u.id = m.user_id
-         WHERE m.shop_id = ${shopId}::uuid AND m.left_at IS NULL AND m.marketing_opt_in IS NOT TRUE
-           AND u.id::text LIKE ${`${LOAD_ID_PREFIX}${KIND.customer}-%`} AND u.email LIKE ${`%@${LOAD_EMAIL_DOMAIN}`}
+         WHERE m.shop_id = ${shopId}::uuid AND m.left_at IS NULL AND m.marketing_opt_in IS NULL
+           AND u.id::text LIKE ${LOAD_CUSTOMER_ID_LIKE} AND u.email LIKE ${`%@${LOAD_EMAIL_DOMAIN}`}
          ORDER BY m.id FOR UPDATE OF m`)),
     ];
     if (picked.length === 0) return 0;
