@@ -121,3 +121,12 @@ tile computes as `matrix(1, 0, 0, 1, 0, 0)` (local Chromium check), so the wait 
 2. Intro (3) and seal checkbox (4): fixed in the specs (step 2); the final runs on `wip/parity-webkit` are in the
    table above (intro 10/10, seal checkbox 20/20, whole fx spec 28/28 on both engines). Then the branch's own
    green CI, and the FOLLOWUPS line can close for 3 and 4 once it lands; 1 and 2 stay open for the decision.
+
+## Step 3 (9 Dec, lane B): wallet stack and shop 0 ms, the human's choice (a)
+
+H-94 answered "a": allowances measured on CI with a DECISIONS line (DECISIONS 9 Dec "H-94"). `parity-parts.ts`:
+`wallet-stack` WebKit 5% → **6%** (CI max 5.61%); `shop` gains a WebKit allowance of **2.4% in the frames check
+only** (CI max 2.12% at 0 ms), so the static shop check on WebKit stays at 1%. A part's `tolerance` may be a list,
+each allowance optionally limited to `static` or `frames` (`parityLimit(part, browser, harness, check)`,
+`parityWhy` for the failure message; unit tests `[H-94]`). Proof: spec-repeat on `wip/parity-webkit-allow` for both
+specs (runs below), then the next scheduled run's parity-webkit job.

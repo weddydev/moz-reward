@@ -35,16 +35,52 @@ export type ParityPart = {
    */
   alone?: true;
   /**
-   * A documented per-browser allowance above the harness limit (DECISIONS line required): for a difference that
-   * comes from the reference itself, not from the app (PD phase rule "Port, don't reinvent").
+   * Documented per-browser allowances above the harness limit (DECISIONS line required each): for a difference
+   * that comes from the reference itself, not from the app (PD phase rule "Port, don't reinvent"). One allowance
+   * or several (one per browser, H-94).
    */
-  tolerance?: { browser: "chromium" | "webkit" | "all"; max: number; why: string };
+  tolerance?: ParityAllowance | readonly ParityAllowance[];
 };
 
-/** The diff limit for `part` in `browser`: the harness limit, or the part's documented tolerance. */
-export function parityLimit(part: ParityPart, browser: string, harness: number): number {
+/** The comparisons a parity allowance can be limited to: the static spec's, or the frame spec's. */
+export type ParityCheck = "static" | "frames";
+
+export type ParityAllowance = {
+  browser: "chromium" | "webkit" | "all";
+  max: number;
+  why: string;
+  /** Only in this check (H-94); unset = every check that compares the part, own specs included. */
+  check?: ParityCheck;
+};
+
+function allowancesFor(part: ParityPart, browser: string, check?: ParityCheck): ParityAllowance[] {
   const t = part.tolerance;
-  return t && (t.browser === "all" || t.browser === browser) ? Math.max(harness, t.max) : harness;
+  const list: readonly ParityAllowance[] = t === undefined ? [] : Array.isArray(t) ? t : [t];
+  return list.filter(
+    (a) =>
+      (a.browser === "all" || a.browser === browser) &&
+      (a.check === undefined || a.check === check),
+  );
+}
+
+/**
+ * The diff limit for `part` in `browser` and `check`: the harness limit, or the largest documented allowance
+ * that applies (never below the harness limit).
+ */
+export function parityLimit(
+  part: ParityPart,
+  browser: string,
+  harness: number,
+  check?: ParityCheck,
+): number {
+  return allowancesFor(part, browser, check).reduce((max, a) => Math.max(max, a.max), harness);
+}
+
+/** The reasons of the allowances that apply, for a failing comparison's message ("" when none does). */
+export function parityWhy(part: ParityPart, browser: string, check?: ParityCheck): string {
+  return allowancesFor(part, browser, check)
+    .map((a) => a.why)
+    .join(" ");
 }
 
 export const PARITY_PARTS: readonly ParityPart[] = [
@@ -244,8 +280,8 @@ export const PARITY_PARTS: readonly ParityPart[] = [
     status: "required",
     tolerance: {
       browser: "webkit",
-      max: 0.05,
-      why: `WebKit downsamples the card photos as <img> (object-fit: cover, next/image) differently from the reference's CSS background (background-size: cover): 4.3% at 390 and 1440, high-contrast photo edges only; layout, text, bar and rings match, and Chromium is under 1% (DECISIONS 23 Nov "PD-08 wipe parity")`,
+      max: 0.06,
+      why: `WebKit downsamples the card photos as <img> (object-fit: cover, next/image) differently from the reference's CSS background (background-size: cover): 4.3% at 390 and 1440 on a laptop, 5.57-5.61% on CI's Linux WebKit (spec-repeat 48154223469, 10/10), red only inside the photos and photo logos; layout, text, bar and rings match, and Chromium is under 1% (DECISIONS 23 Nov "PD-08 wipe parity", 9 Dec "H-94")`,
     },
   },
   {
@@ -254,11 +290,19 @@ export const PARITY_PARTS: readonly ParityPart[] = [
     anchor: 'id="vShop"',
     task: "PD-08",
     status: "required",
-    tolerance: {
-      browser: "chromium",
-      max: 0.015,
-      why: `Linux Chromium sets the offer cards' detail line and bottom edge 1 px higher than the reference (same CSS; the Mac is under 1%) and draws the dock labels a device pixel apart (the dock's own allowance): 1.09% at 390 (DECISIONS 23 Nov "PD-08 wipe parity")`,
-    },
+    tolerance: [
+      {
+        browser: "chromium",
+        max: 0.015,
+        why: `Linux Chromium sets the offer cards' detail line and bottom edge 1 px higher than the reference (same CSS; the Mac is under 1%) and draws the dock labels a device pixel apart (the dock's own allowance): 1.09% at 390 (DECISIONS 23 Nov "PD-08 wipe parity")`,
+      },
+      {
+        browser: "webkit",
+        max: 0.024,
+        check: "frames",
+        why: `CI's Linux WebKit, frame at 0 ms (still the wallet screen): 2.10-2.12% (spec-repeat 48154229510, 5/5) = the wallet stack's photo resampling 1.89% + the documented AA colours (greeting --ink-2, bell count obsidian) 0.18% + the dock's Scan icon 0.03%; the static shop check keeps 1% (DECISIONS 9 Dec "H-94")`,
+      },
+    ],
   },
   {
     name: "vault",

@@ -13,7 +13,7 @@ import {
   offline,
   serveReference,
 } from "./support/reference";
-import { PARITY_PARTS, parityLimit } from "../../src/features/dev/molten/parity-parts";
+import { PARITY_PARTS, parityLimit, parityWhy } from "../../src/features/dev/molten/parity-parts";
 
 /**
  * Static parity (PD-01): every `data-parity` part at rest, animations paused, FX canvas hidden; `/dev/molten`
@@ -101,14 +101,13 @@ test.describe("[PD-01] static parity", () => {
         const a = await shot(ref, part.name);
         const b = await shot(page, part.name);
         const d = diffRatio(a, b);
-        const max = parityLimit(
-          part,
-          page.context().browser()?.browserType().name() ?? "",
-          MAX_DIFF,
-        );
+        const browser = page.context().browser()?.browserType().name() ?? "";
+        const max = parityLimit(part, browser, MAX_DIFF, "static");
         keepForSet(`${part.name}-${String(vp.width)}`, a, b, d.ratio, max);
         if (d.ratio > max) await attachPair(`${part.name}-${String(vp.width)}`, a, b);
-        expect(d.ratio, `${d.why ?? ""} ${part.tolerance?.why ?? ""}`).toBeLessThanOrEqual(max);
+        expect(d.ratio, `${d.why ?? ""} ${parityWhy(part, browser, "static")}`).toBeLessThanOrEqual(
+          max,
+        );
       });
     }
   }

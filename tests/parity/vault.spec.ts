@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { diffRatio } from "./support/diff";
 import { fireTimed, freezeTimed, holdNew, openForMotion, referenceUrl } from "./support/motion";
 import { attachPair, capture, keepForSet } from "./support/reference";
-import { PARITY_PARTS, parityLimit } from "../../src/features/dev/molten/parity-parts";
+import { PARITY_PARTS, parityLimit, parityWhy } from "../../src/features/dev/molten/parity-parts";
 
 /**
  * Gold Vault parity (PD-10): the reference vault against the app's (`/dev/molten`: `GoldVault`, `IngotPour`,
@@ -100,14 +100,15 @@ async function compare(
 ): Promise<void> {
   const spec = part === "vault" ? vault : reward;
   if (!spec) throw new Error(`${part} part missing`);
-  const max = parityLimit(spec, page.context().browser()?.browserType().name() ?? "", limit);
+  const browser = page.context().browser()?.browserType().name() ?? "";
+  const max = parityLimit(spec, browser, limit);
   const a = await capture(ref, part);
   const b = await capture(page, part);
   const d = diffRatio(a, b);
   const name = `${part}-${state}-${String(page.viewportSize()?.width ?? 0)}`;
   keepForSet(name, a, b, d.ratio, max);
   if (d.ratio > max) await attachPair(name, a, b);
-  expect(d.ratio, `${name}: ${d.why ?? ""} ${spec.tolerance?.why ?? ""}`).toBeLessThanOrEqual(max);
+  expect(d.ratio, `${name}: ${d.why ?? ""} ${parityWhy(spec, browser)}`).toBeLessThanOrEqual(max);
 }
 
 test.describe("[PD-10] Gold Vault parity", () => {
