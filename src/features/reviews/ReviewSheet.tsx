@@ -269,6 +269,7 @@ export default function ReviewSheet({
         <div className="flex flex-col gap-3">
           <TextArea
             label="Add a note (optional)"
+            dir="auto"
             value={note}
             maxLength={NOTE_MAX}
             hint={`${String(note.length)}/${String(NOTE_MAX)}`}

@@ -520,6 +520,32 @@ describe("[P3-02] Help me write it", () => {
     expect(button()).toBeEnabled();
   });
 
+  it("[P3-14] past the daily limit (429) the button turns off and says why, even after an edit (P3-A close QA)", async () => {
+    // jsdom has no scrollIntoView (offers-board.test.tsx does the same).
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    fetchDraft.mockImplementation(() =>
+      Promise.resolve(answer({ error: { message: "That's today's drafts used up." } }, 429)),
+    );
+    sheet(SHOP.placeId, true);
+    rate(4);
+    write("Lovely tea");
+    await press("Help me write it");
+    await says("That's today's drafts used up.");
+    expect(button()).toBeDisabled();
+    write("Lovely tea, kind staff");
+    expect(button()).toBeDisabled();
+    expect(fetchDraft).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => {
+      expect(scrolled).toHaveBeenCalledWith({ block: "nearest" });
+    });
+  });
+
+  it("[P3-14] the note follows the writer's direction (dir=auto, P3-A close QA)", () => {
+    sheet(SHOP.placeId, true);
+    expect(screen.getByLabelText(NOTE)).toHaveAttribute("dir", "auto");
+  });
+
   it("[P3-02] the draft is plain text in the note; undo brings the customer's own words back", async () => {
     sheet(SHOP.placeId, true);
     rate(1);

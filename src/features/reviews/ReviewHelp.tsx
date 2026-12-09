@@ -7,7 +7,9 @@ import { NO_DRAFT } from "@/lib/feedback";
 type Review = { shopId: string; stars: number; chips: readonly string[]; note: string };
 
 /** A route, not an action: "Send to the shop privately" must not wait for it (see the route). */
-async function askForDraft(body: string): Promise<{ draft: string } | { problem: string }> {
+async function askForDraft(
+  body: string,
+): Promise<{ draft: string } | { problem: string; limited: boolean }> {
   try {
     const res = await fetch("/api/me/review-help", {
       method: "POST",
@@ -20,9 +22,12 @@ async function askForDraft(body: string): Promise<{ draft: string } | { problem:
       data?: { draft: string };
       error?: { message: string };
     };
-    return answer.data ?? { problem: answer.error?.message ?? NO_DRAFT };
+    // 429: this customer's drafts for today are used up (takeDailyDraft); asking again only repeats the answer.
+    return (
+      answer.data ?? { problem: answer.error?.message ?? NO_DRAFT, limited: res.status === 429 }
+    );
   } catch {
-    return { problem: NO_DRAFT };
+    return { problem: NO_DRAFT, limited: false };
   }
 }
 
@@ -44,6 +49,8 @@ export function ReviewHelp({
 }): React.JSX.Element {
   const [writing, setWriting] = useState(false);
   const [status, setStatus] = useState("");
+  const [limited, setLimited] = useState(false);
+  const statusLine = useRef<HTMLParagraphElement>(null);
   const body = JSON.stringify(review);
   const latest = useRef(body);
   useEffect(() => {
@@ -61,6 +68,11 @@ export function ReviewHelp({
     setWriting(false);
     if ("problem" in answer) {
       setStatus(answer.problem);
+      if (answer.limited) {
+        setLimited(true);
+        // At 320 px the line sits under the fold beneath the button: bring it into view (P3-A close QA).
+        requestAnimationFrame(() => statusLine.current?.scrollIntoView({ block: "nearest" }));
+      }
       return false;
     }
     if (latest.current !== body) {
@@ -82,7 +94,8 @@ export function ReviewHelp({
         // Sparks, no coins: help with a review must not look like a reward for one.
         celebrate={drafted ? false : { coins: 0 }}
         disabled={
-          !drafted && (review.stars === 0 || (review.chips.length === 0 && !review.note.trim()))
+          !drafted &&
+          (limited || review.stars === 0 || (review.chips.length === 0 && !review.note.trim()))
         }
         onClick={() => {
           if (!drafted) return help();
@@ -99,7 +112,7 @@ export function ReviewHelp({
           </>
         )}
       </Button>
-      <p role="status" className="text-small text-ink-2 empty:hidden">
+      <p ref={statusLine} role="status" className="text-small text-ink-2 empty:hidden">
         {status}
       </p>
       {drafted ? (
