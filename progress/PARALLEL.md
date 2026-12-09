@@ -34,3 +34,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | src/proxy.ts | A | P3-14 | 2026-12-07 22:17 |
 | eslint.config.mjs | A | P3-14 | 2026-12-08 12:47 |
 | src/styles/molten.css | A | P3-14 | 2026-12-08 14:08 |
+| .github/workflows/scheduled.yml | B | P2-16 | 2026-12-09 07:24 |
