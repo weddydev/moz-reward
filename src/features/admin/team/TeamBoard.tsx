@@ -16,6 +16,7 @@ import { toast } from "@/components/ui/Toast";
 import { networkErrorMessage } from "@/features/auth/network";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { ADMIN_TEAM_ROLES, type AdminTeamRole } from "@/lib/admin-team";
+import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import type { ActionResult } from "@/server/actionTemplate";
 import { ConfirmDialog } from "../customers/ConfirmDialog";
@@ -303,6 +304,7 @@ function MembersCard({
   onManage: (m: TeamMemberView) => void;
 }): React.JSX.Element {
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   const columns: ReadonlyArray<Column<TeamMemberView>> = [
     { key: "name", header: "Admin", width: "34%", cell: (m) => <MemberName m={m} /> },
     {
@@ -367,7 +369,14 @@ function MembersCard({
           rowAttrs={rowAttrs}
         />
       ) : (
-        <ul aria-label="Admin team" className="flex flex-col gap-3">
+        // The server can't know the width, so a desktop gets these cards until React swaps in the table: inert until
+        // hydrated, so an early tap waits for the live layout instead of being lost (KI-321).
+        <ul
+          aria-label="Admin team"
+          className="flex flex-col gap-3"
+          inert={!hydrated}
+          data-hydrating={hydrated ? undefined : ""}
+        >
           {members.map((m) => (
             <li
               key={m.userId}
@@ -445,6 +454,7 @@ function InvitesCard({
   onRevoke: (i: TeamInviteView) => void;
 }): React.JSX.Element {
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   const actions = (i: TeamInviteView) => (
     <InviteActions
       invite={i}
@@ -512,7 +522,14 @@ function InvitesCard({
           rowAttrs={rowAttrs}
         />
       ) : (
-        <ul aria-label="Open invites" className="flex flex-col gap-3">
+        // The server can't know the width, so a desktop gets these cards until React swaps in the table: inert until
+        // hydrated, so an early tap waits for the live layout instead of being lost (KI-321).
+        <ul
+          aria-label="Open invites"
+          className="flex flex-col gap-3"
+          inert={!hydrated}
+          data-hydrating={hydrated ? undefined : ""}
+        >
           {invites.map((i) => (
             <li
               key={i.id}
