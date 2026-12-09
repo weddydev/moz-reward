@@ -9,10 +9,15 @@
  *   sudo docker exec -e LOAD_SEED_ALLOWED=1 moz-staging-web-1-1 node cli/load-seed.mjs sessions --out /tmp/load-tokens.json [--customers 1000]
  *   sudo docker exec -e LOAD_SEED_ALLOWED=1 moz-staging-worker-1 node cli/load-seed.mjs remove    # sessions go with the users
  *
+ * P3-14 criterion 4 (announcement fan-out, RUNBOOK; laptop wrapper scripts/staging-fanout-run.sh), worker container:
+ *
+ *   ... node cli/load-seed.mjs seed --fanout 10000   # only the fan-out shop: 10,000 opted-in members, its owner
+ *   ... node cli/load-seed.mjs fanout                # one announcement as its owner, timed; PASS/FAIL against 10 min
+ *
  * `sessions` deletes the old load sessions first, so run it after every `seed`. Refuses unless `APP_ENV=staging`
  * and `LOAD_SEED_ALLOWED=1` (production boot refuses the flag itself, env.ts; the production image doesn't contain
- * this CLI at all, bundle-cli.ts). Prints counts only: never a token, cookie or email. Exit codes: 0 done; 1 failed
- * (safe to run again) or rows left after `remove`; 2 refused or bad arguments.
+ * this CLI at all, bundle-cli.ts). Prints counts only: never a token, cookie or email. Exit codes: 0 done (`fanout`: PASS);
+ * 1 failed (safe to run again), rows left after `remove` or `fanout` FAIL; 2 refused or bad arguments.
  */
 import "./load-env";
 import { bootOrExit, runBootChecks } from "@/server/boot";

@@ -1,5 +1,6 @@
 import { dbAs } from "@/server/db/client";
-import { type LoadSizes, removeLoadSeed, runLoadSeed } from "@/server/db/load-seed";
+import { type LoadSizes, removeLoadSeed, runFanoutSeed, runLoadSeed } from "@/server/db/load-seed";
+import { type FanoutDeps, runFanout } from "./load-fanout";
 import { loadSeedArgs, loadSeedRefusal, writeSecretFile } from "./load-seed-cli";
 import { mintLoadSessions } from "./load-sessions";
 
@@ -10,7 +11,8 @@ export type LoadSeedIo = { log: (line: string) => void; error: (line: string) =>
  * The `load-seed` CLI (scripts/load-seed.ts) without its process wiring, so tests can run it and read every line it
  * prints. `prepare` picks the process's database pools (`web` for sessions as moz_auth, `worker` for data as
  * moz_worker) and runs the boot checks; tests pass a no-op (the test process holds every pool).
- * Exit codes: 0 done; 1 rows left after `remove`; 2 refused or bad arguments (a throw = failed, safe to re-run).
+ * Exit codes: 0 done (or `fanout` PASS); 1 rows left after `remove`, or `fanout` FAIL; 2 refused or bad arguments (a
+ * throw = failed, safe to re-run).
  */
 export async function loadSeedMain(
   argv: readonly string[],
@@ -19,6 +21,8 @@ export async function loadSeedMain(
   prepare: (kind: "web" | "worker") => Promise<void>,
   /** Tests only: smaller data than the launch tier. */
   sizes?: LoadSizes,
+  /** Tests only: the fan-out timer's clock, sleep and limits. */
+  fanoutDeps?: FanoutDeps,
 ): Promise<number> {
   const args = loadSeedArgs(argv);
   if ("error" in args) {
@@ -42,15 +46,21 @@ export async function loadSeedMain(
   }
 
   await prepare("worker");
+  if (args.command === "fanout") return runFanout(io, fanoutDeps);
+  if (args.command === "seed" && "fanout" in args) {
+    const counts = await runFanoutSeed(dbAs("system"), args.fanout);
+    io.log(`load-seed: fan-out shop seeded ${JSON.stringify(counts)}`);
+    return 0;
+  }
   if (args.command === "seed") {
     const counts = await runLoadSeed(dbAs("system"), sizes);
     io.log(`load-seed: seeded ${JSON.stringify(counts)}`);
     return 0;
   }
-  const { left, ledgerKept } = await removeLoadSeed(dbAs("system"));
+  const { left, ledgerKept, consentsKept } = await removeLoadSeed(dbAs("system"));
   const clean = Object.values(left).every((n) => n === 0);
   io.log(
-    `load-seed: ${clean ? "removed" : "NOT all removed"}; left ${JSON.stringify(left)}; ${String(ledgerKept)} ledger row(s) kept (append-only)`,
+    `load-seed: ${clean ? "removed" : "NOT all removed"}; left ${JSON.stringify(left)}; ${String(ledgerKept)} ledger row(s) and ${String(consentsKept)} consent record(s) kept (append-only)`,
   );
   return clean ? 0 : 1;
 }

@@ -1,9 +1,11 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { type ShopCode, type ShopId, parseShopId } from "@/lib/brand";
 import { normaliseShopCode } from "@/lib/codes";
 import { newId } from "@/lib/id";
 import { TEMPLATES } from "@/lib/loyalty/programme";
+import { MARKETING_CONSENT_VERSION, marketingConsentText } from "@/lib/marketing-consent";
 import type { ShopStatus } from "@/lib/plan-state";
 import { recordAudit } from "@/server/services/audit";
 import { loyaltyPrograms, shopStaff, shops, users } from "./schema";
@@ -271,6 +273,151 @@ export async function runLoadSeed(
   });
 }
 
+// ── the fan-out shop (P3-14 criterion 4) ─────────────────────────────────────────────────────────────────────
+
+/**
+ * P3-14 criterion 4 (DECISIONS 9 Dec "P3-14 fan-out seed"): one more load shop, outside the launch tier's 0–199, whose
+ * members all accepted its offers and news, so one announcement fans out to every one of them. Same recognisable rows
+ * (fixed `10ad5eed-` ids, `ZZ` code, `load-shop-` slug, `@load.invalid` emails), so `remove` deletes it with the rest.
+ */
+export const LOAD_FANOUT_SHOP_INDEX = 900;
+/** The fan-out shop's one team member, its owner (no credentials; the fan-out CLI acts as it, scripts/lib/load-fanout.ts). */
+export const LOAD_FANOUT_OWNER_INDEX = 900;
+/** Members the fan-out shop can have: the criterion's 10,000. */
+export const LOAD_FANOUT_MAX = 10_000;
+export const LOAD_FANOUT_SHOP_NAME = "Load Fan-out Shop";
+
+export type FanoutSeedCounts = {
+  /** The fan-out shop's current members. */
+  members: number;
+  /** Of them, those who accepted the shop's marketing (all of them, unless a member changed it since). */
+  optedIn: number;
+  /**
+   * Consent records of the fan-out shop (append-only: one per membership ever made, `remove` keeps them). Synthetic:
+   * known only by the load shop id, never counted in consent metrics (DECISIONS 9 Dec "P3-14 fan-out seed").
+   */
+  consents: number;
+};
+
+export async function fanoutSeedCounts(
+  database: Database | Transaction,
+): Promise<FanoutSeedCounts> {
+  const shopId = loadShopId(LOAD_FANOUT_SHOP_INDEX);
+  const [row] = [
+    ...(await database.execute<Record<keyof FanoutSeedCounts, string>>(sql`
+      SELECT
+        (SELECT count(*) FROM memberships WHERE shop_id = ${shopId}::uuid) AS "members",
+        (SELECT count(*) FROM memberships WHERE shop_id = ${shopId}::uuid AND marketing_opt_in) AS "optedIn",
+        (SELECT count(*) FROM marketing_consents WHERE shop_id = ${shopId}::uuid) AS "consents"`)),
+  ];
+  if (!row) throw new Error("load seed: no fan-out counts");
+  return {
+    members: Number(row.members),
+    optedIn: Number(row.optedIn),
+    consents: Number(row.consents),
+  };
+}
+
+/**
+ * `seed --fanout <members>`: the fan-out shop (active, the café programme), its owner, and customers 0 to members−1
+ * (the launch tier's own accounts, created if missing) as its members, each opted in to its marketing with the consent
+ * record a join writes (COMPLIANCE §3: wording version, hash of the exact text, the member as actor; the memberships'
+ * deferred trigger checks it at commit). Idempotent (fixed ids, ON CONFLICT DO NOTHING; a membership's consent record
+ * is written only when the membership is), set-based in batches of {@link LOAD_BATCH}, one transaction, one audit row
+ * (counts only). No outbox job and no notification: the fan-out CLI sends the announcement through the real service.
+ */
+export async function runFanoutSeed(
+  database: Database,
+  members: number,
+): Promise<FanoutSeedCounts> {
+  if (!Number.isSafeInteger(members) || members < 1 || members > LOAD_FANOUT_MAX)
+    throw new Error("load seed: bad fan-out size");
+  const shopId = loadShopId(LOAD_FANOUT_SHOP_INDEX);
+  const owner = loadId("staff", LOAD_FANOUT_OWNER_INDEX);
+  const wordingHash = createHash("sha256")
+    .update(marketingConsentText(LOAD_FANOUT_SHOP_NAME))
+    .digest("hex");
+  return database.transaction(async (tx) => {
+    await tx
+      .insert(shops)
+      .values({
+        id: shopId,
+        slug: `load-shop-${String(LOAD_FANOUT_SHOP_INDEX)}`,
+        shopCode: loadShopCode(LOAD_FANOUT_SHOP_INDEX),
+        name: LOAD_FANOUT_SHOP_NAME,
+        category: "cafe",
+        status: "active",
+        location: { lng: -0.12, lat: 51.5 },
+      })
+      .onConflictDoNothing({ target: shops.id });
+    await tx
+      .insert(users)
+      .values({
+        id: owner,
+        name: "Load Fan-out Owner",
+        email: loadEmail("staff", LOAD_FANOUT_OWNER_INDEX),
+        emailVerified: true,
+      })
+      .onConflictDoNothing({ target: users.id });
+    await tx
+      .insert(shopStaff)
+      .values({ shopId, userId: owner, role: "owner", perAwardLimit: null })
+      .onConflictDoNothing();
+    await tx
+      .insert(loyaltyPrograms)
+      .values({
+        shopId,
+        version: 1,
+        ...TEMPLATES.cafe.rules,
+        activeFrom: new Date(),
+        rewardsFrom: new Date(),
+        createdBy: owner,
+      })
+      .onConflictDoNothing();
+
+    const g = sql`g`;
+    for (let from = 0; from < members; from += LOAD_BATCH) {
+      const to = Math.min(from + LOAD_BATCH, members) - 1;
+      const n = to - from + 1;
+      await tx.execute(sql`
+        INSERT INTO users (id, name, email, email_verified)
+        SELECT ${sqlLoadId("customer", g)}, 'Load Customer ' || g, 'customer-' || g || ${`@${LOAD_EMAIL_DOMAIN}`}, true
+          FROM generate_series(${from}::int, ${to}::int) AS g
+        ON CONFLICT (id) DO NOTHING`);
+      await tx.execute(sql`
+        INSERT INTO customer_profiles (user_id, full_name, member_id, is_adult_confirmed, adult_confirmed_at, age_declared_at)
+        SELECT ${sqlLoadId("customer", g)}, 'Load Customer ' || g, ${sqlLoadCode(g)}, true, now(), now()
+          FROM generate_series(${from}::int, ${to}::int) AS g
+        ON CONFLICT (user_id) DO NOTHING`);
+      // Fresh membership ids every time (as the launch tier's): consent records can't be deleted, so after `remove`
+      // they stay, and a later seed must not tie a new membership to an old record.
+      const membershipIds = Array.from({ length: n }, () => newId()).join(",");
+      const consentIds = Array.from({ length: n }, () => newId()).join(",");
+      await tx.execute(sql`
+        WITH ids AS (SELECT string_to_array(${membershipIds}, ',') AS m, string_to_array(${consentIds}, ',') AS c),
+        created AS (
+          INSERT INTO memberships (id, user_id, shop_id, marketing_opt_in)
+          SELECT (ids.m)[g - ${from}::int + 1]::uuid, ${sqlLoadId("customer", g)}, ${shopId}::uuid, true
+            FROM generate_series(${from}::int, ${to}::int) AS g, ids
+          ON CONFLICT (user_id, shop_id) DO NOTHING
+          RETURNING id, user_id)
+        INSERT INTO marketing_consents (id, membership_id, user_id, shop_id, opted_in, source, wording_version, wording_hash, actor_id)
+        SELECT ((SELECT c FROM ids))[row_number() OVER ()]::uuid, c.id, c.user_id, ${shopId}::uuid, true, 'join',
+               ${MARKETING_CONSENT_VERSION}, ${wordingHash}, c.user_id
+          FROM created c`);
+    }
+    const counts = await fanoutSeedCounts(tx);
+    await recordAudit(tx, {
+      actorId: null,
+      actorRole: "system",
+      action: "load_seed.run",
+      entity: "load_seed",
+      meta: { mode: "fanout", ...counts },
+    });
+    return counts;
+  });
+}
+
 export type LoadRemoval = {
   /** Load rows still present: all zeros when the removal worked. */
   left: LoadCounts;
@@ -280,6 +427,8 @@ export type LoadRemoval = {
    * ledger row without its membership, reward or request.
    */
   ledgerKept: number;
+  /** Consent records of load shops kept on purpose: append-only (0020), like the ledger; no FK, so nothing breaks. */
+  consentsKept: number;
 };
 
 /**
@@ -309,13 +458,19 @@ export async function removeLoadSeed(database: Database): Promise<LoadRemoval> {
       )),
     ];
     const ledgerKept = Number(kept?.n ?? 0);
+    const [consents] = [
+      ...(await tx.execute<{ n: string }>(
+        sql`SELECT count(*) AS n FROM marketing_consents WHERE shop_id::text LIKE ${like}`,
+      )),
+    ];
+    const consentsKept = Number(consents?.n ?? 0);
     await recordAudit(tx, {
       actorId: null,
       actorRole: "system",
       action: "load_seed.run",
       entity: "load_seed",
-      meta: { mode: "remove", ...left, ledgerKept },
+      meta: { mode: "remove", ...left, ledgerKept, consentsKept },
     });
-    return { left, ledgerKept };
+    return { left, ledgerKept, consentsKept };
   });
 }
