@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { type APIRequestContext, type Page } from "@playwright/test";
+import { GATE } from "@/lib/motion/gate-constants";
 import {
   describeAnimations,
   endTime,
@@ -9,6 +10,7 @@ import {
   started,
   type StartedAnimation,
 } from "./support/animations";
+
 import { medianFrameRate, throttleCpu, LONG_TASK_MS } from "./support/cpu-throttle";
 import { expect, test, testApiHeaders } from "./support/test";
 
@@ -522,6 +524,11 @@ async function profileLoad(page: Page, url: string): Promise<LoadProfile> {
  *  runs on code identical to main; the human accepted 66.2 ms (DECISIONS 25 Nov). Everything else keeps
  *  `LONG_TASK_MS`. */
 const GATE_SCRIPT_MS = 68;
+/** A script-less rendering frame of the letter forge (weight axis + letter-spacing relayout, ~2.0 s in) at 4× CPU:
+ *  60–64 ms as a rule, 66–73 ms about 1 run in 8–15 on slow CI runners, on main too (KI-48). The human chose an
+ *  allowance for this frame over a trim (DECISIONS 9 Dec "Human answers, lane A session"); every other frame keeps
+ *  `LONG_TASK_MS`, and the 60 fps / INP budgets don't move. */
+const FORGE_RENDER_MS = 75;
 
 test("[PD-09] adds no long task while it plays, 4× CPU throttle (Chromium) @perf", async ({
   page,
@@ -569,9 +576,12 @@ test("[PD-09] adds no long task while it plays, 4× CPU throttle (Chromium) @per
       else if (x.duration > LONG_TASK_MS) expect(plain.scripts, report).toContain(x.url);
     }
     // Rendering-only frames after first paint (PD-09: the letter forge's weight axis and letter-spacing, the
-    // hand-off's clip-path; ~56–60 ms at 4×) stay within the long-task limit too.
-    if (f.scripts.length === 0 && f.start > scanned.paint)
-      expect(f.duration, report).toBeLessThanOrEqual(LONG_TASK_MS);
+    // hand-off's clip-path; ~56–64 ms at 4×) stay within the long-task limit too; the forge's window has its allowance.
+    if (f.scripts.length === 0 && f.start > scanned.paint) {
+      const forging =
+        f.start + f.duration > from + GATE.forge.at && f.start < from + GATE.forge.endCapMs;
+      expect(f.duration, report).toBeLessThanOrEqual(forging ? FORGE_RENDER_MS : LONG_TASK_MS);
+    }
   }
 });
 
