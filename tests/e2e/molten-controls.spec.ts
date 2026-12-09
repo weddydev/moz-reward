@@ -16,6 +16,10 @@ import { expect, test } from "./support/test";
 async function open(page: Page, path = "/dev/molten"): Promise<void> {
   await page.goto(path);
   await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");
+  // /dev/* pages sit in their own Suspense boundary (app/dev/layout.tsx), so a section can hydrate after the root
+  // marks <html data-hydrated> (C-20): a click before that finds no handler. LabSection marks itself
+  // `data-hydrating` until React owns it (CI 48201056630: the double click never rolled, class stayed bare 5 s).
+  await expect(page.locator("[data-hydrating]")).toHaveCount(0, { timeout: 15_000 });
 }
 
 const molten = (page: Page) => page.locator('[data-parity="molten-button"]');
