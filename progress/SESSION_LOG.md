@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-10 00:55 IST — lane A (autopilot) — P3-14 step L: last flake fixed, gate:task
+- `7fca66e5` molten-controls double click: KI-20 fifth face (/dev/* Suspense hydration); local desktop1440 + pixel7 ×5 50/0; `pnpm check` exit 0.
+- `gate:task` PASS on `7fca66e5` (unit 4395, int 6065, task E2E 29/0 Linux Chromium, parity 40, SAST).
+- CI 48371587565 (`fa5da46a`): green except @perf (gilded-gate forge 75.6/93.6 ms, gauge 53.5 fps = KI-70); spec-repeat 48375010449 ×15 15/15.
+- Criterion 12 audit: CARRIED → P3 none; TEMPORARY open T-1/2/3/4/5/11/13/20; P3 FOLLOWUPS all fixed or re-decided.
+
 ## 2026-12-09 (19:25 IST) — lane A — P3-14 step L: review sheet fixes, flakes root-caused, security review
 - `104665fe` #184/#185: review draft kept over a refresh, Back closes the sheet; unit 84 green, E2E `[P3-14] [J5] a refresh keeps…` 5/5 projects (prod build).
 - `2383a37c` #264 wipe @perf: way-back commit exempt, window ends with the wipe (local 4× 6/6); #197 relay retry (2 relay specs green); #196 = KI-321.
