@@ -2359,3 +2359,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - C-301 row removed (0103 + `[P2-13] C-301` test on main since 6 Dec).
 - Step L on `wip/P3-14-L` `3dfecd08` (local): flags fail safe, filter IPv4/`。`/dates, authz fixture, feedback nits, moz_rls users pin, former-staff lock, alerts poll; `pnpm check` PASS (unit 4374).
 
+
+## 2026-12-09 (20:15 IST) — lane A — P3-14 step L parts 3–6 (criterion 12 FOLLOWUPS batch)
+- H-71 handed to lane B (message for Badshah given); `/resume` HEAD check OK (`6bd116cd`).
+- `wip/P3-14-L` → `5e3a96fa`: ESLint scripts block (#234), RUNBOOK §38 (#227 L5), unsubscribe bucket per mail + proxy prefetch matcher (#233), realtime `notified` + plan-state-shop test (#144, #140), review help 429 off + `dir=auto` (#181, #183); re-decisions #117/#176/#182/#243 (DECISIONS 9 Dec "P3-14 L").
+- Tests red → green where new: scope rules 18/18, unsubscribe int 15/15, proxy 22/22, realtime + plan-states 31/31, admin notices 58/58, review sheet 34/34.
+- CI 48303216378 (`6bd116cd`) red: iphone14 feedback-inbox journey out of its 192 s budget (20 shots, KI-10) → `5e3a96fa` 300 s on webkit/phones; pushed, CI running. `pnpm check` PASS (unit 4379).
+- Left: #184, #185, #196–197, #232, #264; security-reviewer on `6bd116cd..HEAD`; `gate:task`; land.
