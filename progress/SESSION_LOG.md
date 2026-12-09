@@ -2285,3 +2285,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Landed: P3-14 code `45985a04`, `f42767d1` (lane B H-87 branch), `acbe6e88` (JS trim, all Lighthouse routes under ceilings, none raised), `a14a2cfa` (CI manual runs), `85a20182` (KI-235 staging seed), `eb4ca38e` (KI-234), `ccc43bc4` (fan-out tooling; CI 48211045873, deploy 48214292349 green).
 - H-87 PASS (every-spec 48188243421 green; live email NOT VERIFIED). Fan-out: security review APPROVE WITH FIXES, 5 LOWs fixed test-first (44/44 script tests, 40/40 int).
 - Process: lane B's 04:27 staging-red signal read late (05:54); SIGNALS now read after every subagent return. Left for the human: fan-out 10k staging run, gilded-gate decision, H-67, branch deletions.
+
+## 2026-12-09 (08:20 IST) — lane B — H-94 (a) landed: WebKit parity allowances measured on CI
+- Human chose (a). `parity-parts.ts`: a part's `tolerance` may be a list, each allowance optionally limited to `static`/`frames`; wallet stack WebKit 5% → 6%, shop WebKit 2.4% frames only (static shop stays 1%). Unit `[H-94]` ×2 test-first; `pnpm check` PASS (4341).
+- Spec-repeat parity-webkit: static ×3 48208373814 **177/177**; shop frames ×5 48208378482 **5/5**. Branch CI 48208361190 red only in @perf (KI-48 slow runner, logged); rebased CI 48212758534 green on `f8b4b753`; merge `c16e1cef`.
+- Coordination with lane A on SIGNALS (07:20 → reply 07:11, 07:42 fan-out landed, taken). FOLLOWUPS `[parity-webkit]` closes after a green scheduled parity-webkit run.
