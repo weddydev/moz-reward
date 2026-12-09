@@ -6,7 +6,7 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 
 
 ## 2026-12-09 11:51 IST · talha.syed (lane A, human in session)
-- PD-09 letter-forge allowance (KI-48): rebased `726c7fd4`, CI 48240038363 green; merge `5c849bf1`.
+- PD-09 letter-forge allowance (KI-48): rebased `726c7fd4`, CI 48240038363 green; merge `cd391f8d`.
 - Human: P2/P3 phase sign-off delegated to Claude (DECISIONS 9 Dec); H-87 → HUMAN_TASKS_DONE; criterion 6 evidence line restored `65cf0853`.
 
 ## 2026-12-09 05:06 IST · talha.syed (lane A, autopilot)
