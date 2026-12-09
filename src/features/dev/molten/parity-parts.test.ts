@@ -5,6 +5,7 @@ import {
   addParityHooks,
   PARITY_PARTS,
   parityLimit,
+  parityWhy,
   REFERENCE_FIXES,
   withAppFonts,
   withFxProbe,
@@ -61,6 +62,42 @@ describe("[PD-01] parity parts and the reference copy", () => {
     expect(parityLimit(all, "webkit", 0.01)).toBe(0.015);
     // Never below the harness limit.
     expect(parityLimit(all, "webkit", 0.02)).toBe(0.02);
+  });
+
+  it("[H-94] a part may hold several allowances; one limited to a check applies only to that check", () => {
+    const base = PARITY_PARTS.find((p) => p.name === "tabs");
+    if (!base) throw new Error("tabs part");
+    const two = {
+      ...base,
+      tolerance: [
+        { browser: "chromium" as const, max: 0.015, why: "chromium-why" },
+        { browser: "webkit" as const, max: 0.024, why: "webkit-why", check: "frames" as const },
+      ],
+    };
+    expect(parityLimit(two, "chromium", 0.01, "static")).toBe(0.015);
+    expect(parityLimit(two, "chromium", 0.02, "frames")).toBe(0.02);
+    expect(parityLimit(two, "webkit", 0.02, "frames")).toBe(0.024);
+    // Scoped to frames: the static check and a caller naming no check keep the harness limit.
+    expect(parityLimit(two, "webkit", 0.01, "static")).toBe(0.01);
+    expect(parityLimit(two, "webkit", 0.01)).toBe(0.01);
+    expect(parityWhy(two, "webkit", "frames")).toBe("webkit-why");
+    expect(parityWhy(two, "webkit", "static")).toBe("");
+    expect(parityWhy(two, "chromium", "static")).toBe("chromium-why");
+  });
+
+  it("[H-94] the WebKit allowances measured on CI: wallet stack 6% everywhere, shop page 2.4% in the frames check only", () => {
+    const part = (name: string) => {
+      const p = PARITY_PARTS.find((x) => x.name === name);
+      if (!p) throw new Error(`${name} part`);
+      return p;
+    };
+    expect(parityLimit(part("wallet-stack"), "webkit", 0.01, "static")).toBe(0.06);
+    expect(parityLimit(part("wallet-stack"), "chromium", 0.01, "static")).toBe(0.01);
+    expect(parityLimit(part("shop"), "webkit", 0.02, "frames")).toBe(0.024);
+    expect(parityLimit(part("shop"), "webkit", 0.01, "static")).toBe(0.01);
+    // The existing Linux Chromium allowance is unchanged.
+    expect(parityLimit(part("shop"), "chromium", 0.01, "static")).toBe(0.015);
+    expect(parityLimit(part("shop"), "chromium", 0.02, "frames")).toBe(0.02);
   });
 
   it("[PD-06] reference fixes: the phone's .back rule no longer reaches the member card's back face; a stale fix fails loudly", () => {

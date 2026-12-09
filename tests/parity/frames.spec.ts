@@ -118,7 +118,12 @@ test.describe("[PD-01] frame parity", () => {
       const ref = await context.newPage();
       await openForMotion(ref, referenceUrl, VP.width, VP.height);
       await openForMotion(page, "/dev/molten", VP.width, VP.height);
-      const max = parityLimit(part, page.context().browser()?.browserType().name() ?? "", MAX_DIFF);
+      const max = parityLimit(
+        part,
+        page.context().browser()?.browserType().name() ?? "",
+        MAX_DIFF,
+        "frames",
+      );
       const a = await frames(ref, part.name);
       const b = await frames(page, part.name);
       const at = stopsOf(part.name);
