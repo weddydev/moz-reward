@@ -126,7 +126,7 @@ Details: [`docs/phases/P1.md`](phases/P1.md)
 - [x] P1-18 · Phase hardening (closed fast on the human's instruction 27 Nov; demo-relevant leftovers C-49 demo half, C-91, C-112 → P1 `/phase-complete`; the rest C-35/40/48/79/83/100/105/106/111 → P2-16)
 - [x] P1-D closed with `/subphase-complete` — closed 27 Nov (C-92/93/94 human side-by-side moved to the P1 phase close, H-54; C-110 → P1-18)
 - [x] P1 closed with `/phase-complete` — closed 27 Nov by the human's decision ("close it fast"): C-91 (human-accepted JS), C-112 done; `gate:phase` + DoD evidence at P2-16 (C-111); H-54 / H-55 with the human
-- [ ] P1 definition of done met and demo delivered (demo delivered: H-55 + H-54 done 28 Nov; DoD evidence at P2-16, C-111)
+- [x] P1 definition of done met and demo delivered (demo delivered: H-55 + H-54 done 28 Nov; DoD evidence at P2-16, C-111 closed 9 Dec; `docs/evidence/P2-16-Q.md` §3)
 
 ## P2 — Shop dashboard, onboarding and admin core
 Details: [`docs/phases/P2.md`](phases/P2.md)
@@ -158,8 +158,8 @@ Details: [`docs/phases/P2.md`](phases/P2.md)
 - [x] P2-15 · Admin team, audit log, overview, system page (5 Dec, lane B; C-97, C-123 closed)
 - [x] P2-16 · Phase hardening (9 Dec, lane B; gate H-87, DoD walk Q, Demo 3 S, reviews T; C-35, C-40, C-48, C-79, C-83, C-105, C-106, C-111, C-130, C-302, C-303 closed; C-304 → P5-11, C-305 → P5-12)
 - [x] P2-C closed with `/subphase-complete` (6 Dec 2026, lane B; Sentry clean, human)
-- [ ] P2 closed with `/phase-complete`
-- [ ] P2 definition of done met and demo delivered
+- [x] P2 closed with `/phase-complete` (9 Dec 2026, lane B; Claude signed off, DECISIONS 9 Dec; `docs/evidence/P2-close.md`)
+- [x] P2 definition of done met and demo delivered (DoD walk `docs/evidence/P2-close.md` §4; Demo 3 = P2-16 S, H-84; client hand-over H-14 and real phones H-13 stay the human's)
 
 ## P3 — Engagement
 Details: [`docs/phases/P3.md`](phases/P3.md)

@@ -19,17 +19,17 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** migrations 0116–0119 on main. Cross-lane: `progress/SIGNALS.md`.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-09 16:05 IST, Syedbadeshah76 (P2-16 ticked; P2 close starting)
-- **Now:** **P2-16 ticked 9 Dec 16:05 IST** (code on main: merge `3cfe8899`, CI 48266389818 green on `bb66b61f`; gate H-87 PASS (live email NOT VERIFIED), DoD walk Q `docs/evidence/P2-16-Q.md`, Demo 3 S, reviews T `docs/evidence/P2-16-T.md`). Last evidence: lane A's read-only staging backup rows (SIGNALS 15:26, query 09:56 UTC) all inside health.backup's windows → **C-35, C-48 closed**; H-95 done by lane A. Closed in P2-16: C-35, C-40, C-48, C-79, C-83, C-105, C-106, C-111, C-130, C-302, C-303; moved: C-304 → P5-11, C-305 → P5-12, C-100/C-127 → P4-10, C-114 → P5-14. Scheduled 5-project run green 48256400722.
-- **Next:** **P2 close** (`/phase-complete`, lane B; Claude signs off per DECISIONS 9 Dec, NOT VERIFIED items named): claim `P2-close`, branch `wip/P2-close` from main; completeness (remove stale CARRIED row C-136: fixed on main `61ed3eed`, signal 16:05 to lane A); gate = H-87 + Q + T evidence (no re-run unless a gap); FOLLOWUPS `[P2 close]` lines (most fixed; LOWs stay); staging + Sentry; demo = Demo 3 (S); P1 DoD line (C-111 closed). H-13, H-14 stay the human's. Do NOT start P4 (human 8 Dec).
-- **Human:** (H-89 + H-90 done 18:35); H-83 🟠 part 2 (Cloudflare skip rule at each load run); H-88 🟠 re-run; H-87 🟢 ON HOLD until after the P3 close + client demo.
-- **Half-done:** nothing (P2-16 fully on main and ticked). Scratch `wip/dbg-P2-16-sched` for the human to delete (H-93). Demo 3 videos only on this laptop (`.artifacts/P2-16/demo/Demo3/`).
-- **Not yet tested:** main CI 48274334704 on `aadd57ca` (progress-only after merge `3cfe8899`) was running at 15:20 IST; the first real scheduled (cron) run with the `ci:usage` fast path (Fri 11 Dec 03:17 UTC). Scheduled shard 6/8 took 42 of 60 min: add shards if it nears 60 (KI-342).
+- **Last updated:** 2026-12-09 IST, Syedbadeshah76 (P2 closed)
+- **Now:** **P2 closed 9 Dec** (merge `f939f886`, docs-only: no CI run (paths-ignore), branch HEAD `ebe2b393`; evidence `docs/evidence/P2-close.md`; Claude's sign-off). Gate = P2-16 (H-87, H-88 run 5, scheduled 48256400722), not re-run. Close review of `82c170ff`/`158a4b94`: APPROVE WITH FIXES (MEDIUM → C-43 criteria, LOW → FOLLOWUPS). H-95, H-96 done (H-96: "no new errors in Sentry"). C-136 removed (fixed on main `61ed3eed`). **P2-16 ticked 9 Dec** (C-35, C-48 closed on lane A's backup rows). NOT VERIFIED: `test:live` email, the first cron run on main (Fri 11 Dec), MOZREWARDS-E (C-124, FOLLOWUPS `[P3 close]`).
+- **Next:** `pnpm parallel next` (lane B queue after the P2 close; P3-14 is lane A's; lane B's P3 items: P3-D close, P3 close when ready). FOLLOWUPS `[P3 close]` lines are lane B's close batch. Do NOT start P4 (human 8 Dec).
+- **Human:** H-13 (real phones) + H-14 (demo notes to the client) for the P2 close; H-83 🟠 part 2 at each load run; H-87 🟢 ON HOLD.
+- **Half-done:** nothing. Scratch `wip/dbg-P2-16-sched` for the human to delete (H-93). Demo 3 videos only on this laptop (`.artifacts/P2-16/demo/Demo3/`).
+- **Not yet tested:** main CI for the merge `f939f886` (check before the next push); the first scheduled cron run on main (Fri 11 Dec 03:17 UTC; issue #3 closes when green).
 - **Watch:** `.env.local` has `S3_PRIVATE_BUCKET` since 8 Dec 22:20 IST (H-56 part 1, KI-98). **Never symlink node_modules into a worktree** (KI-145). Lane A keeps adding migrations: rebase + `pnpm parallel:migrations` before landing. Clock: IST (+05:30), shell UTC. The VPS admin key `badeshah` is the Windows-side key, not WSL's (H-88).
 - **Leftover:** old worktrees `../moz-dbg`, `../moz-dbg-G`; detached `../moz-prog-B` can be removed. `~/moz-main-B` repaired by Claude 8 Dec 22:05 IST (stale index = tree of `e28261fb`, no work; restore + ff to `46380320`). **Run `pnpm parallel` from `~/moz-main-B`, not from `wip/P2-16`** (164 behind main, pre-fix script; KI-304 recurrence).
 
 ## Status
-- **Phase:** **P2 in progress.** P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
+- **Phase:** **P2 — Shop operations, onboarding, admin closed 9 Dec** (lane B; Claude signed off, `docs/evidence/P2-close.md`). **P3 in progress** (parallel; P3-14 hardening with lane A). P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-B · Onboarding and billing closed 3 Dec** (lane A); **P2-C closed 6 Dec** (lane B). **P3-C closed 6 Dec** (lane A). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
@@ -48,7 +48,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Next (top 3)
 1. Lane A: P3-11, then P3-12 (P3-09 landed 6 Dec).
-2. Lane B: P2-16 (P2-C closed 6 Dec).
+2. Lane B: next per `pnpm parallel next` (queue after the P2 close; no P4 until the human says so).
 3. Human any time: H-08b, H-56, H-45, H-53, H-38, H-51 (b).
 
 ## CARRIED (a task can't be ticked while a row targets it)
@@ -57,7 +57,6 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 |---|---|---|---|---|
 | C-16 | B-CR-12 | passkey UI task | Passkey re-sign-in over a stale session | E2E |
 | C-39 | P0-10 review | first P1 task that puts a menu, select or popover inside a Modal/SidePanel/BottomSheet | `Popover` portals to `<body>`, so inside a `showModal()` dialog it renders under the top layer and is inert: portal into the open dialog (or the top layer) and re-check placement | E2E: popover opened inside a modal is visible and clickable |
-| C-136 | P2-09 security re-review MEDIUM (3 Dec) | P2-B close | A support re-send of the owner invite mails the shop's real plan: support can't read `plans`, so a lifetime shop's mail says "monthly" (repos/billing.ts:897, jobs/billing-mail.ts `invite.plan ?? "monthly"`). Narrow definer read of the plan type, or fail, never a default | integration: support re-sends for a lifetime shop |
 | C-301 | P2-13 security review MEDIUM 1 (offers half) | P3-C close | `offers_guard` sets `ended_at := now()` on live→ended and freezes `ended_at`/`removed_at` afterwards; narrow moz_worker's UPDATE on `offers` to the columns its jobs need (a backdated `ended_at` lets the retention purge delete claims, codes and private offers early) | integration: backdated `ended_at` refused |
 
 ## Blockers

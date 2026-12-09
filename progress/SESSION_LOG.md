@@ -2330,3 +2330,14 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Lane A's read-only staging rows (SIGNALS 15:26, query 09:56 UTC): `backup:dump`/`key-expiry`/`storage` 7.4 h, `backup:base` 3.3 d, `backup:restore-drill` 8.3 d, no `*-failed` row; `ops_snapshot` backups enabled, WAL 3 s, archive on, all `*FailedAt` null.
 - Judged against `health-rules.ts` THRESHOLDS (dump 26 h, WAL 10 min, base 8 d, drill 35 d, storage 70%, key 30 d): no health.backup alert condition → C-35, C-48 closed (`docs/evidence/P2-16-T.md`).
 - H-95 → HUMAN_TASKS_DONE (done by lane A, talha.syed's key, 14:08 IST). P2-16 ticked; `pnpm parallel done P2-16`; locks scheduled.yml + CLAUDE.md released. Next: P2 close.
+
+## 2026-12-09 (IST) — lane B — P2 closed (`/phase-complete`, Claude's sign-off)
+| Gate part | Result |
+|---|---|
+| E2E 5 projects, axe, @visual, Lighthouse, mutation, parity | PASS (48188243421, 48256400722, `acbe6e88`) |
+| k6 smoke, rollback 298 s / 258 s, reconciliation | PASS (H-88 run 5; load indicative) |
+| `test:live --require-all` | storage PASS; email NOT VERIFIED (no laptop keys) |
+| Close review `82c170ff`/`158a4b94` | APPROVE WITH FIXES (MEDIUM → C-43, LOW → FOLLOWUPS) |
+| Staging + Sentry | Deploy 48278166957 green `701d7f7e`; H-96 no new errors |
+- Merge `f939f886` (docs-only: no CI run (paths-ignore), branch HEAD `ebe2b393`); evidence `docs/evidence/P2-close.md`; PHASES: P2 close, P2 DoD, P1 DoD ticked; C-136 removed.
+
