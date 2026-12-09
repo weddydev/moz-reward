@@ -304,6 +304,23 @@ describe("[P0-20] catalog: every table has RLS enabled, forced and a policy, unl
       ORDER BY 1`);
     expect([...secrets].map((r) => r.col)).toEqual([]);
   });
+
+  it("[P3-14] moz_rls on users: SELECT on id, blocked_at, erased_at; UPDATE on id only (the erasure lock); nothing table-wide", async () => {
+    const cols = await db().execute<{ priv: string }>(sql`
+      SELECT privilege_type || ' ' || column_name AS priv FROM information_schema.column_privileges
+      WHERE grantee = 'moz_rls' AND table_schema = 'public' AND table_name = 'users'
+      ORDER BY 1`);
+    expect([...cols].map((c) => c.priv)).toEqual([
+      "SELECT blocked_at",
+      "SELECT erased_at",
+      "SELECT id",
+      "UPDATE id",
+    ]);
+    const table = await db().execute<{ privilege_type: string }>(sql`
+      SELECT privilege_type FROM information_schema.table_privileges
+      WHERE grantee = 'moz_rls' AND table_schema = 'public' AND table_name = 'users'`);
+    expect([...table]).toEqual([]);
+  });
 });
 
 describe("[P0-20] AC1: with the app filter removed, RLS alone blocks cross-shop reads", () => {
