@@ -22,7 +22,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ## Lane A · talha.syed
 Run: 2026-12-08 · started 21:40 · ended 2026-12-09 08:12 (nothing ready without you)
 ### Summary
-P3-14 code landed on main (`45985a04`), lane B's `wip/P2-16-H87` landed (`f42767d1`), and H-87 ran on it: PASS WITH NOT VERIFIED, plus your Lighthouse decision below. Feedback follow-ups + security fixes on `wip/P3-14b` (green, landing next). Cross-lane SIGNALS process added and tested both ways. No P4 (human, 22:25).
+P3-14's remaining code is on main. That covers the feedback follow-ups and security fixes, the JS trim (every Lighthouse route is under your ceilings and none was raised), and the fan-out tooling for criterion 4. **H-87 PASS**, with live email NOT VERIFIED. Staging went red from 02:03 to 06:59 because the demo seed needs storage; it is fixed and green. The cross-lane SIGNALS process works both ways. No P4. What is left needs you: the 10k fan-out run on staging, the gilded-gate decision, H-67 for the P3-14 tick.
 ### Done
 - P3-14 code (wipe @perf fix KI-230 and earlier steps) — merge `45985a04`, CI 48106444987
 - `wip/P2-16-H87` (H-87 minimal scope) — merge `f42767d1`, CI 48119749415
