@@ -38,7 +38,7 @@ outside autopilot is that night mode is removed completely.
    runs the gate and the demo notes; the human's sign-off waits for the morning ("Awaiting sign-off" in the
    report) while autopilot continues with work that doesn't depend on it.
 6. **Soft stop per lane** (each laptop's local clock): lane A (talha.syed) **09:30**, lane B (Badshah)
-   **07:15**. Don't start a task that can't reach a clean point before then. At the soft stop: finish to a
+   **09:00** (human, 10 Dec 2026; was 07:15). Don't start a task that can't reach a clean point before then. At the soft stop: finish to a
    clean point, `/checkpoint`, `pnpm clear:check` passing, report written, stop with the usual last line. The
    human then opens a new chat and runs `/resume` as normal.
 7. **Keep the machine awake.** On macOS autopilot starts `caffeinate -dims` in the background at start and stops
