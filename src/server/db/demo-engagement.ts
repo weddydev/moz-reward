@@ -15,7 +15,7 @@ import { type UploadVariant, variantPrefixOf } from "@/lib/uploads";
 import { ownerScopeForDemoSeed, type ShopScope } from "@/server/authz/scope";
 import { AppError } from "@/server/errors";
 import { processImage } from "@/server/images/process";
-import { storage } from "@/server/integrations/storage";
+import { storage, storageConfigured } from "@/server/integrations/storage";
 import { transaction, withScope } from "@/server/repos/_base";
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
@@ -689,13 +689,25 @@ export async function seedDemoOffers(
   const missing = DEMO_OFFERS.filter(
     (o) => !have.some((h) => h.kind === o.kind && h.title === o.title),
   );
-  if (missing.some((o) => o.banner !== null))
+  // No object storage (staging before H-08b, KI-235): a published offer needs its banner (offers_published_complete),
+  // so the offers with one are left for the first run with storage (idempotent by title, so it adds them) instead of
+  // failing the release; the private offer has no banner and goes in.
+  const withBanners = storageConfigured("public");
+  const toSeed = withBanners ? missing : missing.filter((o) => o.banner === null);
+  const noStorage = missing.length - toSeed.length;
+  if (noStorage > 0)
+    console.warn(
+      `[db] object storage is not configured: ${String(noStorage)} Brew & Bloom offer(s) with a banner not seeded (the next run with storage adds them)`,
+    );
+  else if (toSeed.some((o) => o.banner !== null))
     for (const banner of DEMO_BANNERS) await seedBanner(database, owner, banner);
+  result.offersSkipped = noStorage;
+  let budgetSkipped = 0;
   let budgetUsed = false;
   // The system row is written even when a step fails part-way, with the counts reached (security review B2 L1).
   let completed = false;
   try {
-    for (const o of missing) {
+    for (const o of toSeed) {
       const audience = o.audience;
       if (audience === "private") {
         await seedPrivateOffer(database, owner, o, ctx);
@@ -703,6 +715,7 @@ export async function seedDemoOffers(
         continue;
       }
       if (budgetUsed) {
+        budgetSkipped += 1;
         result.offersSkipped += 1;
         continue;
       }
@@ -740,12 +753,13 @@ export async function seedDemoOffers(
           o.kind === "daily_drop" && err instanceof AppError && err.code === "CONFLICT";
         if (!dropTaken && !(err instanceof AppError && err.code === "RATE_LIMITED")) throw err;
         if (!dropTaken) budgetUsed = true;
+        budgetSkipped += 1;
         result.offersSkipped += 1;
       }
     }
-    if (result.offersSkipped > 0)
+    if (budgetSkipped > 0)
       console.warn(
-        `[db] ${String(result.offersSkipped)} Brew & Bloom offer(s) not seeded: today's publish budget is used, or the owner already posted that day's Drop (the next run adds what it can)`,
+        `[db] ${String(budgetSkipped)} Brew & Bloom offer(s) not seeded: today's publish budget is used, or the owner already posted that day's Drop (the next run adds what it can)`,
       );
     completed = true;
   } finally {

@@ -44,14 +44,31 @@ function assertKey(key: string): void {
 type Bucket = { client: S3Client; bucket: string };
 const cached = new Map<"public" | "private", Bucket>();
 
+function settings(which: "public" | "private") {
+  const e = env();
+  return {
+    e,
+    bucket: which === "public" ? e.S3_BUCKET : e.S3_PRIVATE_BUCKET,
+    keyId: (which === "private" && e.S3_PRIVATE_ACCESS_KEY_ID) || e.S3_ACCESS_KEY_ID,
+    secret: (which === "private" && e.S3_PRIVATE_SECRET_ACCESS_KEY) || e.S3_SECRET_ACCESS_KEY,
+  };
+}
+
+/**
+ * Whether this environment has the bucket at all (endpoint, bucket and a key), by the same test the providers
+ * refuse on. For callers with a documented no-storage path only (the demo seed's banners on staging before
+ * H-08b, KI-235); every read and write still refuses when this is false.
+ */
+export function storageConfigured(which: "public" | "private"): boolean {
+  const { e, bucket, keyId, secret } = settings(which);
+  return Boolean(bucket && e.S3_ENDPOINT && keyId && secret);
+}
+
 /** One S3-compatible provider: MinIO in local/test (TESTING §9), Cloudflare R2 in staging/production. */
 function s3(which: "public" | "private"): Bucket {
   const hit = cached.get(which);
   if (hit) return hit;
-  const e = env();
-  const bucket = which === "public" ? e.S3_BUCKET : e.S3_PRIVATE_BUCKET;
-  const keyId = (which === "private" && e.S3_PRIVATE_ACCESS_KEY_ID) || e.S3_ACCESS_KEY_ID;
-  const secret = (which === "private" && e.S3_PRIVATE_SECRET_ACCESS_KEY) || e.S3_SECRET_ACCESS_KEY;
+  const { e, bucket, keyId, secret } = settings(which);
   if (!bucket || !e.S3_ENDPOINT || !keyId || !secret) {
     throw new Error(
       which === "public"
