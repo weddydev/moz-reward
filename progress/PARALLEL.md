@@ -4,7 +4,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 
 Mode: parallel
 Landing: free
-Main: RED by talha.syed — staging deploy fails at demo seed: offers seeding needs storage (P3-14 B2 9ce71a46), staging has no buckets (H-08b); lane A fixing
+Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe
 
