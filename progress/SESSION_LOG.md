@@ -2280,3 +2280,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Landed overnight: C-209 (`da39a2ea`), scheduled E2E sharding (`bf5f7f0c`), WebKit parity harness fixes (`0c8d6b3c`), P2-16 step Q walk (`88963226`); step J recorded; H-87 PASS (lane A).
 - Process slip: signal checks read only `new` Signals, not open "Waiting on" rows to lane B → lane A's 03:20 fan-out seed wait seen at 06:36 (granted to lane A). Next runs read both tables (autopilot.md "Reading" already says so).
 - Left for the human: H-94, S, R remainder, H-23, H-93; lane A fixed the staging seed (`85a20182`, main still marked red until its deploy passes).
+
+## 2026-12-09 (08:12 IST) — lane A — autopilot run ended (nothing ready without the human)
+- Landed: P3-14 code `45985a04`, `f42767d1` (lane B H-87 branch), `acbe6e88` (JS trim, all Lighthouse routes under ceilings, none raised), `a14a2cfa` (CI manual runs), `85a20182` (KI-235 staging seed), `eb4ca38e` (KI-234), `ccc43bc4` (fan-out tooling; CI 48211045873, deploy 48214292349 green).
+- H-87 PASS (every-spec 48188243421 green; live email NOT VERIFIED). Fan-out: security review APPROVE WITH FIXES, 5 LOWs fixed test-first (44/44 script tests, 40/40 int).
+- Process: lane B's 04:27 staging-red signal read late (05:54); SIGNALS now read after every subagent return. Left for the human: fan-out 10k staging run, gilded-gate decision, H-67, branch deletions.

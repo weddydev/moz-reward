@@ -20,7 +20,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-08 · started 21:40 · ended — (running)
+Run: 2026-12-08 · started 21:40 · ended 2026-12-09 08:12 (nothing ready without you)
 ### Summary
 P3-14 code landed on main (`45985a04`), lane B's `wip/P2-16-H87` landed (`f42767d1`), and H-87 ran on it: PASS WITH NOT VERIFIED, plus your Lighthouse decision below. Feedback follow-ups + security fixes on `wip/P3-14b` (green, landing next). Cross-lane SIGNALS process added and tested both ways. No P4 (human, 22:25).
 ### Done
@@ -29,10 +29,14 @@ P3-14 code landed on main (`45985a04`), lane B's `wip/P2-16-H87` landed (`f42767
 - H-87 local fast path — verdict in SIGNALS 01:32, `docs/evidence/H-87-verdict.md`
 - JS trim + feedback follow-ups + H-87 fixes — merge `acbe6e88`, CI 48168621527
 - CI manual runs fix + C-119 + happy-hour flake — merge `a14a2cfa`, CI 48184591774
+- H-87 every-spec run 48188243421 green → **H-87 PASS** (live email NOT VERIFIED)
+- Staging demo seed without storage (KI-235; staging was red 02:03–06:59 IST) — `85a20182`, deploy 48204275527
+- Wipe @perf flake (KI-234) — merge `eb4ca38e`, CI 48201621279
+- P3-14 fan-out tooling for criterion 4 (security review APPROVE, 5 LOWs fixed) — merge `ccc43bc4`, CI 48211045873, staging deploy 48214292349
 ### Parked (needs you)
 - (deferred by you to P4 with H-08b) Staging demo **reset** (`db:seed --reset`: weekly `moz-seed-reset.timer` and RUNBOOK §16 pre-demo reset) needs object storage: it deletes the demo shops' files and fails closed without a bucket (C-99), so it fails on staging until H-08b — make the buckets (H-08b), or allow skipping file removal only when neither bucket is configured (a deletion-path change: security decision) — suggested: H-08b (buckets), no code change
 - Process note (lane A): lane B's urgent "staging deploy red" signal (04:27) was read only at 05:54; lane A now reads SIGNALS after every subagent returns, as autopilot.md says
-- P3-14 criterion 4 (announcement fan-out to 10,000 members < 10 min **on staging**) — needs a one-shop 10k seed in lane B's load tooling (asked in SIGNALS 03:14) and a staging run inside a freeze — suggested: lane B adds the seed option; run it on staging this morning with you around
+- P3-14 criterion 4 (announcement fan-out to 10,000 members < 10 min **on staging**) — the tooling is on main (`ccc43bc4`); the run needs your SSH key and a staging freeze, after lane B's P2-16 S: commands in PROGRESS lane A "Next" (1), ~15 min
 - Gilded-gate `[PD-09]` @perf: the letter forge's render frame misses 65 ms about 1 run in 8–15 **on main too** (66–73 ms; KI-48; spec-repeat main 28/30, branch 26/30) — trim the forge's per-frame relayout (C-91), or approve a render-only frame allowance — suggested: trim (Claude, P3-14 or P5 perf)
 - (resolved overnight) Lighthouse ceilings: the 4 over-ceiling routes are back under by optimising (KI-231 Buffer polyfill leak), no ceiling raised — nothing to decide
 ### Decisions to review
