@@ -724,3 +724,33 @@ from the cursor, so nobody gets it twice. Offer notifications (`offer_notices`) 
 `/admin/content` (§23), or `FLAG_AI_REVIEW_HELP=false` in the environment, which forces it off whatever the card says.
 Customers then don't see the button and write their own words; reviews never depend on it. A paid model would come
 back only as a new adapter with its own budget, processor row and security review (DECISIONS "P3-02b").
+
+## 37. Announcement fan-out 10k on staging (P3-14 criterion 4)
+
+*(P3-14; `scripts/staging-fanout-run.sh`, `scripts/lib/load-fanout.ts`; DECISIONS 9 Dec "P3-14 fan-out seed" / "fan-out
+timer")* One announcement fanned out to 10,000 seeded members must complete in < 10 min, push + inbox only (zero email
+outbox rows). SSH only: no HTTP load, so no Cloudflare skip rule and no `LOAD_TEST_IP` (§32). Needs this code deployed
+to staging (the worker image's `cli/load-seed.mjs` knows `seed --fanout` and `fanout`). Best after 08:00 UK: before it,
+quiet hours park the 100 push jobs (counted as settled; the inbox leg is the same).
+
+1. **Freeze** (Claude): `pnpm parallel staging freeze "P3-14 fan-out 10k"`.
+2. **Run** (operator's own terminal, key in ssh-agent):
+   ```
+   eval "$(ssh-agent -s)" && ssh-add ~/.ssh/moz_admin
+   VPS_SSH_USER=<your VPS admin user> bash scripts/staging-fanout-run.sh
+   ```
+   It seeds the fan-out shop with 10,000 opted-in `@load.invalid` members (worker container, `load-seed seed --fanout
+   10000`, about 1–5 s), arms the 6 h backstop timer (§31), runs `load-seed fanout` (sends "now" as the shop's owner
+   through the announcement service; the running worker fans it out; read-only polls every 5 s, a line every 30 s,
+   hard stop at 15 min) and at exit always runs `load-seed remove` and stops the backstop. `FANOUT_MEMBERS=2000` for a
+   smaller try. Ctrl+C stops it and still cleans up.
+3. **Read the result:** `load-fanout: PASS 10000 members in <time> (limit 10 min 0.0 s)`, then the inbox, push job and
+   `email outbox rows 0` lines (counts only: safe to paste into SESSION_LOG). FAIL lines say which check missed. Exit
+   0 = PASS. A third run inside 7 days without a `remove` in between hits the shop's notice cap (2 per 7 days); the
+   wrapper's own cleanup removes the shop, so each wrapper run starts fresh.
+4. **Cleanup check:** the last lines show `load-seed: removed; left {"users":0,…}` (consent records and ledger rows
+   stay, append-only, counted). Cleanup failed → `VPS_SSH_USER=<you> bash scripts/gate-staging-run.sh --cleanup-only`
+   or the §31 commands (`remove` also removes the fan-out shop).
+5. **Open** (Claude): `pnpm parallel staging open`; SESSION_LOG gets the PASS line.
+- By hand (VPS admin shell): `sudo docker exec -e LOAD_SEED_ALLOWED=1 moz-staging-worker-1 node cli/load-seed.mjs seed
+  --fanout 10000`, then `… fanout`, then `… remove` (§31).

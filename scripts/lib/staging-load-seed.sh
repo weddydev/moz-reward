@@ -51,15 +51,7 @@ load_cleanup() {
   return "$rc"
 }
 
-load_seed_up() { # <customers>
-  local customers=${1-1000}
-  # ssh joins its arguments into one remote shell string: only a plain number may reach it.
-  [[ "$customers" =~ ^[1-9][0-9]{0,3}$ ]] && ((customers <= 5000)) || { echo "[load-seed] customers must be 1-5000" >&2; return 2; }
-  # A run killed outright (SIGKILL, crash) leaves its files: clear them before making new ones.
-  (umask 077 && mkdir -p "$LOAD_CACHE")
-  rm -f "$LOAD_CACHE"/moz-load-tokens.*
-  echo "[load-seed] seed (worker container)"
-  load_cli "$LOAD_WORKER" seed
+load_backstop_up() {
   echo "[load-seed] backstop: remove in 6 h unless cleanup stops it"
   # A unit left by an earlier run would make systemd-run refuse the name (security review K, LOW L1): a waiting
   # timer (stop) or a failed backstop service (a failed transient unit stays loaded until reset-failed). An elapsed
@@ -69,6 +61,29 @@ load_seed_up() { # <customers>
   load_ssh sudo systemctl reset-failed "$LOAD_BACKSTOP.timer" "$LOAD_BACKSTOP.service" 2>/dev/null || true
   load_ssh sudo systemd-run --on-active=6h "--unit=$LOAD_BACKSTOP" docker exec -e LOAD_SEED_ALLOWED=1 \
     "$LOAD_WORKER" node cli/load-seed.mjs remove
+}
+
+# P3-14 criterion 4 (scripts/staging-fanout-run.sh): only the fan-out shop and its members, with the same 6 h backstop.
+# No sessions: the fan-out CLI acts as the shop's owner inside the worker container.
+load_fanout_up() { # <members>
+  local members=${1-10000}
+  # ssh joins its arguments into one remote shell string: only a plain number may reach it.
+  [[ "$members" =~ ^[1-9][0-9]{0,4}$ ]] && ((members <= 10000)) || { echo "[load-seed] members must be 1-10000" >&2; return 2; }
+  echo "[load-seed] fan-out shop with $members members (worker container)"
+  load_cli "$LOAD_WORKER" seed --fanout "$members"
+  load_backstop_up
+}
+
+load_seed_up() { # <customers>
+  local customers=${1-1000}
+  # ssh joins its arguments into one remote shell string: only a plain number may reach it.
+  [[ "$customers" =~ ^[1-9][0-9]{0,3}$ ]] && ((customers <= 5000)) || { echo "[load-seed] customers must be 1-5000" >&2; return 2; }
+  # A run killed outright (SIGKILL, crash) leaves its files: clear them before making new ones.
+  (umask 077 && mkdir -p "$LOAD_CACHE")
+  rm -f "$LOAD_CACHE"/moz-load-tokens.*
+  echo "[load-seed] seed (worker container)"
+  load_cli "$LOAD_WORKER" seed
+  load_backstop_up
   echo "[load-seed] sessions for $customers customers (web container)"
   load_cli "$LOAD_WEB" sessions --out "$LOAD_REMOTE_FILE" --customers "$customers"
   # Under $HOME, not /run/user: Docker Desktop (WSL) must be able to mount it into the k6 container.

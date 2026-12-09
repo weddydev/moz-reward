@@ -53,15 +53,37 @@ export function writeSecretFile(path: string, content: string): void {
 
 export type LoadSeedArgs =
   | { command: "seed" }
+  | { command: "seed"; fanout: number }
   | { command: "remove" }
+  | { command: "fanout" }
   | { command: "sessions"; out: string; customers: number };
 
-/** `seed` | `remove` | `sessions --out <file> [--customers 1-5000]` (default 1,000: the launch-tier SSE count). */
+/** The fan-out shop's size cap (`LOAD_FANOUT_MAX` in src/server/db/load-seed.ts; this file has no server imports). */
+const FANOUT_MAX = 10_000;
+
+/**
+ * `seed [--fanout 1-10000]` | `fanout` | `remove` | `sessions --out <file> [--customers 1-5000]` (default 1,000: the
+ * launch-tier SSE count). `seed --fanout <n>` seeds only the fan-out shop with n members (P3-14 criterion 4).
+ */
 export function loadSeedArgs(argv: readonly string[]): LoadSeedArgs | { error: string } {
   const [command, ...rest] = argv;
-  const usage = "usage: load-seed seed | sessions --out <file> [--customers 1-5000] | remove";
-  if (command === "seed" || command === "remove") {
+  const usage =
+    "usage: load-seed seed [--fanout 1-10000] | fanout | sessions --out <file> [--customers 1-5000] | remove";
+  if (command === "remove" || command === "fanout") {
     return rest.length === 0 ? { command } : { error: usage };
+  }
+  if (command === "seed") {
+    if (rest.length === 0) return { command };
+    const [flag, value, ...more] = rest;
+    if (
+      flag !== "--fanout" ||
+      value === undefined ||
+      more.length > 0 ||
+      !/^[1-9]\d{0,4}$/.test(value)
+    )
+      return { error: usage };
+    const fanout = Number(value);
+    return fanout <= FANOUT_MAX ? { command, fanout } : { error: usage };
   }
   if (command !== "sessions") return { error: usage };
   let out: string | undefined;

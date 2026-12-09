@@ -30,6 +30,13 @@ describe("[P2-16] load-seed CLI gate", () => {
     for (const bad of [
       [],
       ["seed", "--reset"],
+      ["seed", "--fanout"],
+      ["seed", "--fanout", "0"],
+      ["seed", "--fanout", "10001"],
+      ["seed", "--fanout", "1e4"],
+      ["seed", "--fanout", "100;id"],
+      ["seed", "--fanout", "100", "--fanout", "100"],
+      ["fanout", "--members", "10"],
       ["sessions"],
       ["sessions", "--out"],
       ["sessions", "--out", "/tmp/t", "--customers", "0"],
@@ -57,6 +64,18 @@ function sourceFiles(dir: string): string[] {
 const IMPORTS_LOAD_SESSIONS =
   /(?:from\s*|import\s*\(\s*|require\s*\(\s*)["'][^"']*load-sessions(?:\.[a-z]+)?["']/;
 
+describe("[P3-14] load-seed CLI: the fan-out shop and timer (criterion 4)", () => {
+  it("[P3-14] parses `seed --fanout 1-10000` and `fanout`; plain `seed` stays the launch tier", () => {
+    expect(loadSeedArgs(["seed", "--fanout", "10000"])).toEqual({
+      command: "seed",
+      fanout: 10_000,
+    });
+    expect(loadSeedArgs(["seed", "--fanout", "1"])).toEqual({ command: "seed", fanout: 1 });
+    expect(loadSeedArgs(["seed"])).not.toHaveProperty("fanout");
+    expect(loadSeedArgs(["fanout"])).toEqual({ command: "fanout" });
+  });
+});
+
 describe("[P2-16] load sessions stay CLI-only", () => {
   it("[P2-16] the import pattern catches every form", () => {
     const imports = IMPORTS_LOAD_SESSIONS;
@@ -70,6 +89,15 @@ describe("[P2-16] load sessions stay CLI-only", () => {
     const importers = sourceFiles("src").filter((f) =>
       IMPORTS_LOAD_SESSIONS.test(readFileSync(f, "utf8")),
     );
+    expect(importers).toEqual([]);
+  });
+
+  it("[P3-14] nothing under src/ imports the fan-out timer (it acts as the fan-out shop's owner)", () => {
+    const importsFanout =
+      /(?:from\s*|import\s*\(\s*|require\s*\(\s*)["'][^"']*load-fanout(?:\.[a-z]+)?["']/;
+    expect(importsFanout.test('import { x } from "../../scripts/lib/load-fanout";')).toBe(true);
+    expect(importsFanout.test('await import("../scripts/lib/load-fanout.ts")')).toBe(true);
+    const importers = sourceFiles("src").filter((f) => importsFanout.test(readFileSync(f, "utf8")));
     expect(importers).toEqual([]);
   });
 });
