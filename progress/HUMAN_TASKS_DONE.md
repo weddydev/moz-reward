@@ -61,6 +61,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-62 | Google reviews from our dashboard: answered | 5 Dec 2026 | C-207 (P3-A close) |
 | H-63 | Anthropic API key for AI review help | dropped 5 Dec 2026 (human: nothing paid) | — |
 | H-64 | Which Claude model writes the drafts | dropped 5 Dec 2026 (no model) | — |
+| H-94 | WebKit Molten parity allowance decided: (a), allowances measured on CI | 9 Dec 2026 | — |
 | H-92 | Merged lane B branches deleted on GitHub (parallel-main-sync, fix-slider-lift, dbg-slider-lift) | 8 Dec 2026 | — |
 | H-83 | Staging load-test approach approved (talha.syed 6 Dec); Cloudflare skip rules added for the runs and both deleted after | 8 Dec 2026 | — |
 | H-88 | Staging part of the phase gate (P2-16 step M), run 5 from the human's terminal | 8 Dec 2026 | — |
@@ -77,6 +78,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-94 | The human answered "a" (9 Dec, ~07:15 IST): WebKit parity allowances measured on CI with a DECISIONS line, not masking the photos (b) or reference colours (c). Claude made the change on `wip/parity-webkit-allow` (`6f003cc9`; wallet stack 6%, shop 2.4% frames check only; DECISIONS 9 Dec "H-94") and proves it with spec-repeat on CI WebKit. | Badshah (human) | 9 Dec 2026 |
 | H-85 | Test 1 (12:18 IST) reached UptimeRobot but no push. The human found push already ticked for the POCO F7 on the monitors, then on the phone set UptimeRobot autostart on, battery saver "No restrictions", all notifications allowed, and locked the app in recents (HyperOS stops background apps). Re-test: staging frozen (`a9c7af9`), host timer `moz-h85-restart` scheduled first, web stopped 21:49:42 IST (live/ready/worker 503 from outside), restarted 21:55:43 by the timer (both web healthy; 200 ×3 at 21:57:43), staging opened (`4638032`). The human got the down push and the recovered push. | Badshah | 8 Dec 2026 |
 | H-92 | The human ran `git -C ~/moz-reward push origin --delete wip/parallel-main-sync wip/fix-slider-lift wip/dbg-slider-lift`: all three `[deleted]`; Claude checked `git ls-remote` finds none. | Badshah | 8 Dec 2026 |
 | H-83 | Approved by talha.syed (6 Dec). For H-88 run 5 the human added the skip rule `moz load test 2026-12-08` (staging host + 175.101.33.4; custom, rate limiting, managed, Super Bot Fight Mode and the legacy features skipped; Bot Fight Mode off zone-wide, unchanged); after the run deleted it and the leftover `P2-16 load test (remove today)` from 7 Dec (same IP): custom rules 0/5 (human, 8 Dec ~10:55 IST). Step N not run (human's rule), so no further skip rule is needed. | Badshah | 8 Dec 2026 |
