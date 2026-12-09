@@ -39,6 +39,7 @@ Running. Before the run (human present, 9 Dec): P2-16 ticked, **P2 closed** (Cla
 ### Done
 - P2 close — merge `f939f886` (docs-only), 9 Dec
 - H-71 — staging part of the P3 gate, verdict SIGNALS 00:25
+- fu-B-p3close (scheduled report `!cancelled()`, parity LOWs 2–4, KI-229 timeout) — merge `ad23a90f`, CI 48353517820
 ### Parked (needs you)
 - none yet
 ### Decisions to review
