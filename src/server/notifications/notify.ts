@@ -83,6 +83,8 @@ export async function notify<T extends NotificationType>(
     tx,
     rows.map((r) => ({ kind: "user" as const, id: r.userId })),
     { type: "notification", data: only ? { notificationId: only.id } : {} },
+    // The users whose rows RLS just let in: an admin's hint is held to exactly these.
+    { notified: rows.map((r) => r.userId) },
   );
   // P3-07: the push channel, one job per call (ids and their shared creation time; consent is checked when it runs).
   const push = {

@@ -22,7 +22,13 @@ import { deliverRealtime, publishRealtime, realtimeChannel } from "@/server/real
 import { transaction } from "@/server/repos/_base";
 import { ensureNotificationPartitions, listOwnNotifications } from "@/server/repos/notifications";
 import { saveProgramme } from "@/server/services/loyalty-programme";
-import { makeMembership, makeShop, makeStaff, makeUser } from "@/server/testing/factories";
+import {
+  makeAdmin,
+  makeMembership,
+  makeShop,
+  makeStaff,
+  makeUser,
+} from "@/server/testing/factories";
 
 /**
  * P1-10 realtime + notify, against the real Postgres and redis-cache. Hubs here are separate instances with
@@ -356,6 +362,25 @@ describe("[P1-10] notify: never inline, rollback leaves nothing", () => {
         }),
       ),
     ).rejects.toThrow(/member of/);
+  });
+
+  it("[P3-14] an admin hints only the users its notify() just wrote to (P2-12 security review L6)", async () => {
+    const [u1, u2, staffer] = [await makeUser(), await makeUser(), await makeUser()];
+    await makeAdmin(staffer.id, "support");
+    const support = mintAdminScope({ userId: staffer.id, role: "support" });
+    const hint = (targets: string[], notified?: readonly string[]) =>
+      transaction(support, (tx) =>
+        publishRealtime(
+          support,
+          tx,
+          targets.map((id) => ({ kind: "user" as const, id })),
+          { type: "notification", data: {} },
+          notified ? { notified } : undefined,
+        ),
+      );
+    await expect(hint([u1.id])).rejects.toThrow(/users it just notified/);
+    await expect(hint([u1.id, u2.id], [u1.id])).rejects.toThrow(/users it just notified/);
+    await expect(hint([u1.id, u2.id], [u2.id, u1.id])).resolves.toBeUndefined();
   });
 });
 

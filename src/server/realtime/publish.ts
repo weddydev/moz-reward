@@ -15,7 +15,8 @@ import type { Redis } from "ioredis";
  *  - customer → its own `user:` channel, or `shop:X` where it has a current membership;
  *  - shop team → its own `shop:` channel, or `user:U` for its own members/staff;
  *  - admin (P2-12's shop notices only) → `user:` channels with a `notification` hint, written by `notify()` right
- *    after RLS let it insert those users' notices (a hint only makes the client refetch);
+ *    after RLS let it insert those users' notices, and only to the users it names as `notified` (a hint only makes the
+ *    client refetch; P2-12 security review L6);
  *  - system (jobs) → anything; the event schema still applies.
  * An event that names a shop must name the target shop (and, for a team, its own).
  */
@@ -31,11 +32,15 @@ export class RealtimeTargetError extends Error {
 const eventShop = (event: RealtimeEvent): string | null =>
   "shopId" in event.data ? event.data.shopId : null;
 
+/** Admin only: the users the caller's `notify()` has just written notices to in this transaction. */
+export type PublishOptions = { notified?: readonly string[] };
+
 async function checkTargets(
   scope: CustomerScope | ShopScope | AdminScope | SystemScope,
   tx: Transaction,
   targets: readonly RealtimeTarget[],
   event: RealtimeEvent,
+  notified: readonly string[] | undefined,
 ): Promise<void> {
   const shop = eventShop(event);
   for (const t of targets) {
@@ -45,7 +50,11 @@ async function checkTargets(
   }
   if (scope.kind === "system") return;
   if (scope.kind === "admin") {
-    if (event.type !== "notification" || targets.some((t) => t.kind !== "user")) {
+    const named = new Set(notified);
+    if (
+      event.type !== "notification" ||
+      targets.some((t) => t.kind !== "user" || !named.has(t.id))
+    ) {
       throw new RealtimeTargetError("an admin may only hint the users it just notified");
     }
     return;
@@ -77,12 +86,13 @@ export async function publishRealtime(
   tx: Transaction,
   targets: readonly RealtimeTarget[],
   event: RealtimeEvent,
+  options: PublishOptions = {},
 ): Promise<void> {
   if (targets.length === 0) return;
   if (targets.length > MAX_TARGETS) throw new RealtimeTargetError("too many targets in one event");
   const valid = parseRealtimeEvent(event);
   if (!valid) throw new RealtimeTargetError("invalid realtime event");
-  await checkTargets(scope, tx, targets, valid);
+  await checkTargets(scope, tx, targets, valid, options.notified);
   const payload = { targets: [...targets], event: valid };
   if (scope.kind === "system") {
     await writeOutbox(scope, tx, "notifications", "publish-system", payload);
