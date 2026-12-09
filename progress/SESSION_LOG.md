@@ -5,6 +5,13 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-09 (19:25 IST) — lane A — P3-14 step L: review sheet fixes, flakes root-caused, security review
+- `104665fe` #184/#185: review draft kept over a refresh, Back closes the sheet; unit 84 green, E2E `[P3-14] [J5] a refresh keeps…` 5/5 projects (prod build).
+- `2383a37c` #264 wipe @perf: way-back commit exempt, window ends with the wipe (local 4× 6/6); #197 relay retry (2 relay specs green); #196 = KI-321.
+- Security review step L: APPROVE, 6 LOWs → `ac19774a` (LOW-1..5 fixed, LOW-6 re-decided). CI 48309012573 on `5e3a96fa` green.
+- gate:task on `2d0efbc6`: all suites PASS, "working tree unchanged" FAIL (edits during run). `pnpm check` PASS on `ac19774a`.
+- CI annotation scan: 9 Dec confirmed flakes never logged → FOLLOWUPS (left list for step L). CI on `ac19774a` running.
+
 ## 2026-12-09 16:54 IST · talha.syed (lane A)
 - KI-321 sweep landed (merge `75df1abc`, CI 48286189092 green on `2c6309fa`; merge-steward rebased it past lane B's P2 close, FOLLOWUPS conflict resolved keeping both sides): TeamBoard + FeaturedBoard card lists inert until hydrated; customer lists link-only (no gate).
 - Step K on `wip/P3-14-K` (`d4722144` + review fixes `1922bcf7`): `load-seed offers` (2 private offers from the scan shop's load owner, settings consent, delivery poll) + smoke offers/my-offers/claim, gate `k6-claims: ok 0` = NOT VERIFIED. Security design check APPROVE WITH CHANGES (8 findings taken), final review APPROVE (LOWs 1–3, 5 fixed; 4 → FOLLOWUPS).
