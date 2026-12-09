@@ -2428,3 +2428,8 @@ Consequence / revisit when: a staging-capable demo spec (credentials piped from 
 Decision: zero failed requests during a deploy under k6 (C-48 AC2) and a rollback under load (AC3), plan P2-16 step O, move to P5-11's go-live load test as C-304; the rest of C-48 stays with P2-16. The earlier PROGRESS note "C-48, now met" was wrong (step O never ran).
 Why: the human chose it at step T, in line with "Load tests are indicative" (8 Dec): step N wasn't run either, and P5-11 keeps a general load test before go-live. Rolling deploy and rollback are proven without load (H-88 run 5: N-1 298 s, N 258 s).
 Consequence / revisit when: P5-11 can't tick while C-304 is open; revisit sooner if a deploy is seen failing requests on staging.
+
+## 2026-12-09 — C-35 per-route stats → P5-12 (human, P2-16 T)
+Decision: the System page's per-route request rate, p95 and error rate (ARCHITECTURE §11, aggregated from the request logs by a scheduled job), C-35's second half, moves to P5-12 as C-305. C-35 keeps its backup half (heartbeats + health snapshot on staging), which closes with lane A's read-only host rows.
+Why: it was never built (carried since P0-13); building it now would add hours to the P2 close while lane A waits. UptimeRobot (availability) and Sentry (errors) cover staging until then; the capacity numbers live in ARCHITECTURE §12.1.
+Consequence / revisit when: P5-12 can't tick while C-305 is open; sooner if an operator needs per-route numbers before go-live.
