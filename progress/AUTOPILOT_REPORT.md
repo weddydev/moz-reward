@@ -12,6 +12,9 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ### Parked (needs you)
 - <task> — why — what you must do or decide — suggested answer
 ### Decisions to review
+- P3 close taken back by lane A (human 04:48); lane B's soft stop moved to 09:00 (human 04:38, CLAUDE.md + autopilot.md, backup `docs/backup/CLAUDE.md.2026-12-10.bak`).
+- P3-14 criterion 3 claims: staging (H-71) saturated before any claim (ok 0) → capacity note (indicative rule, 8 Dec) + a claims-only medium-load k6 pass on a local production build for genuine errors — instead of a second staging run with you at the terminal. Undo: run H-71's k6 step with fewer VUs.
+- Demo 4 (criterion 11) recorded from the journey specs on a local production build of the landing commit, as Demo 3 was (DECISIONS "P2-16 S": staging credentials live on the host only) — instead of on staging.
 - <decision> — instead of <alternative> — undo: <how> (DECISIONS <date> "<title>")
 ### Questions
 - <question> — went with: <default taken>
@@ -20,7 +23,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-10 · started 00:17 · ended <running> (soft stop 09:30)
+Run: 2026-12-10 · started 00:17 · ended <running> (human 04:48: no soft stop until P3 is closed)
 ### Summary
 Goal (human, 00:15): finish P3-14 and close P3 with lane B via SIGNALS; no P4. P2 was already closed 9 Dec (lane B). Started with CI 48371587565 on `wip/P3-14-L` `fa5da46a` running and spec-repeat 48375010449 (gilded-gate forge @perf ×15) queued.
 ### Done
