@@ -757,3 +757,10 @@ quiet hours park the 100 push jobs (counted as settled; the inbox leg is the sam
 5. **Open** (Claude): `pnpm parallel staging open`; SESSION_LOG gets the PASS line.
 - By hand (VPS admin shell): `sudo docker exec -e LOAD_SEED_ALLOWED=1 moz-staging-worker-1 node cli/load-seed.mjs seed
   --fanout 10000`, then `… fanout`, then `… remove` (§31).
+- **Load offers for the k6 smoke (P3-14 step K, criterion 3):** `scripts/gate-staging-run.sh --load-seed` now runs
+  `load-seed offers` after `seed` (worker container): it opts the scan shop's `@load.invalid` members in to its offers
+  (a settings-change consent record each), sends `PRIVATE_OFFER_CAP` (2) private offers to segment `new` as the scan
+  shop's load owner, and waits up to 2 min for the worker to deliver them. `load-offers: FAIL … deliveries` stops the
+  run before k6 (worker down, or a seed older than this London month: `remove`, then `seed` again). Private, because
+  staging has no storage for banners (KI-235). The smoke's `k6-claims: ok 0` = claim flow NOT VERIFIED. `remove`
+  deletes the offers, claims and codes with the shop; the consent records stay (append-only, §31).

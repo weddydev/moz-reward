@@ -105,3 +105,26 @@ export function sourceIpProblem(expected, body) {
     ? null
     : "load-test IP check: this run leaves from another address than LOAD_TEST_IP (IPv6, VPN or a changed IP); not starting the load";
 }
+
+/**
+ * The smoke's end-of-run lines (P3-14 step K; tests/load/smoke.js `handleSummary`): claims by outcome (the gate reads
+ * `ok` to tell a proven claim flow from one that only met refusals), request totals, failed thresholds. Counts only.
+ * @param {Record<string, { values: Record<string, number>, thresholds?: Record<string, { ok: boolean }> }>} m
+ * @returns {string[]}
+ */
+export function smokeSummaryLines(m) {
+  const v = (name, stat) =>
+    m[name] && m[name].values[stat] !== undefined ? m[name].values[stat] : 0;
+  const failed = Object.keys(m).filter(
+    (k) => m[k].thresholds && Object.values(m[k].thresholds).some((t) => !t.ok),
+  );
+  return [
+    `k6-claims: ok ${String(v("claims_ok", "count"))} refused ${String(v("claims_refused", "count"))} failed ${String(
+      v("claims_failed", "count"),
+    )}`,
+    `k6-totals: requests ${String(v("http_reqs", "count"))} rate ${v("http_reqs", "rate").toFixed(1)}/s failed ${(
+      v("http_req_failed", "rate") * 100
+    ).toFixed(2)}%`,
+    `k6-thresholds: ${failed.length === 0 ? "all passed" : `failed ${failed.join(", ")}`}`,
+  ];
+}

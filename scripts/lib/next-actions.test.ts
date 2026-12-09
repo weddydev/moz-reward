@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  CLAIM_REFUSAL_CODES,
   REFUSAL_CODES,
   actionIdIn,
   actionOutcome,
   chunkPaths,
   flightString,
+  flightStrings,
 } from "../../tests/load/lib/next-actions.js";
 
 /** P2-16 step I: the plain-JS helpers the k6 scripts and sse-hold use to call server actions as a browser does. */
@@ -61,5 +63,28 @@ describe("[P2-16] next-actions (server actions from a load script)", () => {
     expect(flightString(body, "status")).toBe("pending");
     expect(flightString(body, "missing")).toBeNull();
     expect(flightString('1:{"status":"a\\"b"}', "status")).toBeNull();
+  });
+});
+
+/** P3-14 step K (criterion 3): the smoke's claim flow (security design check 9 Dec, findings 1 and 6). */
+describe("[P3-14] next-actions: offer claims under load", () => {
+  it("[P3-14] a claim's business answers are refusals; NOT_FOUND (an offer the member never got) is a failure", () => {
+    const answer = (code: string) => `1:{"ok":false,"error":{"code":"${code}","message":"m"}}`;
+    for (const code of ["CONFLICT", "LIMIT_REACHED", "RATE_LIMITED"])
+      expect(actionOutcome(answer(code), CLAIM_REFUSAL_CODES)).toEqual({ kind: "refused", code });
+    for (const code of ["NOT_FOUND", "PLAN_RESTRICTED", "FORBIDDEN", "INTERNAL"])
+      expect(actionOutcome(answer(code), CLAIM_REFUSAL_CODES)).toEqual({ kind: "failed", code });
+    expect(actionOutcome('1:{"ok":true,"data":{}}', CLAIM_REFUSAL_CODES).kind).toBe("ok");
+    // The default list is unchanged for the other flows.
+    expect(actionOutcome(answer("NOT_FOUND")).kind).toBe("refused");
+  });
+
+  it("[P3-14] reads every distinct value of a field, in page order", () => {
+    const a = "0199d3e0-0000-7000-8000-0000000000a1";
+    const b = "0199d3e0-0000-7000-8000-0000000000b2";
+    const body = `1:["$","li",null,{"offerId":"${a}"}]\n2:{"offerId":"${b}","x":1}\n3:{"offerId":"${a}"}`;
+    expect(flightStrings(body, "offerId")).toEqual([a, b]);
+    expect(flightStrings(body, "missing")).toEqual([]);
+    expect(flightStrings("", "offerId")).toEqual([]);
   });
 });

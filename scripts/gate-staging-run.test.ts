@@ -116,6 +116,23 @@ describe("[P2-16] operator staging gate wrapper", () => {
     );
   });
 
+  it("[P3-14] the seed sends the load offers after the backstop is up and before the sessions (step K)", () => {
+    const out = withStubs(
+      `load_cli() { echo "cli $*"; }; mktemp() { echo "$HOME/.cache/moz-staging/t"; }
+       load_ssh() { echo "ssh $*"; [[ "$*" == *" cat "* ]] && echo '{}'; return 0; }
+       load_seed_up 10`,
+    );
+    const lines = out.stdout.split("\n");
+    const at = (needle: string) => lines.findIndex((l) => l.includes(needle));
+    expect(at("cli moz-staging-worker-1 offers")).toBeGreaterThan(
+      at("cli moz-staging-worker-1 seed"),
+    );
+    expect(at("cli moz-staging-worker-1 offers")).toBeGreaterThan(at("systemd-run"));
+    expect(at("cli moz-staging-web-1-1 sessions")).toBeGreaterThan(
+      at("cli moz-staging-worker-1 offers"),
+    );
+  });
+
   /** Sources the helper with ssh stubbed: every remote call is printed, `remove` exits with `removeRc`. */
   const withStubs = (body: string, removeRc = 0, extraEnv: Record<string, string> = {}) =>
     spawnSync(

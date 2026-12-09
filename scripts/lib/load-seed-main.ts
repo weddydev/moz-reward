@@ -1,6 +1,7 @@
 import { dbAs } from "@/server/db/client";
 import { type LoadSizes, removeLoadSeed, runFanoutSeed, runLoadSeed } from "@/server/db/load-seed";
 import { type FanoutDeps, runFanout } from "./load-fanout";
+import { type OffersDeps, runLoadOffers } from "./load-offers";
 import { loadSeedArgs, loadSeedRefusal, writeSecretFile } from "./load-seed-cli";
 import { mintLoadSessions } from "./load-sessions";
 
@@ -11,7 +12,7 @@ export type LoadSeedIo = { log: (line: string) => void; error: (line: string) =>
  * The `load-seed` CLI (scripts/load-seed.ts) without its process wiring, so tests can run it and read every line it
  * prints. `prepare` picks the process's database pools (`web` for sessions as moz_auth, `worker` for data as
  * moz_worker) and runs the boot checks; tests pass a no-op (the test process holds every pool).
- * Exit codes: 0 done (or `fanout` PASS); 1 rows left after `remove`, or `fanout` FAIL; 2 refused or bad arguments (a
+ * Exit codes: 0 done (or `fanout` / `offers` PASS); 1 rows left after `remove`, or `fanout` / `offers` FAIL; 2 refused or bad arguments (a
  * throw = failed, safe to re-run).
  */
 export async function loadSeedMain(
@@ -23,6 +24,8 @@ export async function loadSeedMain(
   sizes?: LoadSizes,
   /** Tests only: the fan-out timer's clock, sleep and limits. */
   fanoutDeps?: FanoutDeps,
+  /** Tests only: the load offers' delivery poll (clock, sleep, limits). */
+  offersDeps?: OffersDeps,
 ): Promise<number> {
   const args = loadSeedArgs(argv);
   if ("error" in args) {
@@ -47,6 +50,7 @@ export async function loadSeedMain(
 
   await prepare("worker");
   if (args.command === "fanout") return runFanout(io, fanoutDeps);
+  if (args.command === "offers") return runLoadOffers(io, offersDeps);
   if (args.command === "seed" && "fanout" in args) {
     const counts = await runFanoutSeed(dbAs("system"), args.fanout);
     io.log(`load-seed: fan-out shop seeded ${JSON.stringify(counts)}`);

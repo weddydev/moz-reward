@@ -4,6 +4,7 @@ import {
   failLine,
   meanPauseSec,
   redirectPath,
+  smokeSummaryLines,
   sourceIpProblem,
   tallyFailLines,
 } from "../../tests/load/lib/load-report.js";
@@ -89,5 +90,41 @@ describe("[P2-16] load-test source IP check (step N, design check point 8)", () 
       expect(why).toMatch(/^load-test IP check: .*not starting the load$/);
       expect(why).not.toMatch(/\d+\.\d+\.\d+\.\d+|2a00/);
     }
+  });
+});
+
+/** P3-14 step K: the smoke's own end-of-run lines (claims proven or not; security design check 9 Dec, finding 6). */
+describe("[P3-14] smoke summary lines", () => {
+  const metric = (values: Record<string, number>, thresholds?: Record<string, { ok: boolean }>) =>
+    thresholds ? { values, thresholds } : { values };
+
+  it("[P3-14] counts claims by outcome, the request totals and any failed threshold", () => {
+    const lines = smokeSummaryLines({
+      claims_ok: metric({ count: 12 }),
+      claims_refused: metric({ count: 40 }),
+      http_reqs: metric({ count: 5000, rate: 29.94 }),
+      http_req_failed: metric({ rate: 0.0012 }, { "rate<0.005": { ok: true } }),
+      checks: metric({ rate: 0.99 }, { "rate>0.995": { ok: false } }),
+    });
+    expect(lines).toEqual([
+      "k6-claims: ok 12 refused 40 failed 0",
+      "k6-totals: requests 5000 rate 29.9/s failed 0.12%",
+      "k6-thresholds: failed checks",
+    ]);
+  });
+
+  it("[P3-14] a claim's failure line carries flow, status and code only: never the answer's body (a live code; finding 7)", () => {
+    const f = { flow: "claim", status: 200, code: "INTERNAL", body: '{"code":"483920"}' };
+    const line = failLine(f);
+    expect(line).toBe("k6-fail flow=claim status=200 code=INTERNAL");
+    expect(line).not.toMatch(/483920/);
+  });
+
+  it("[P3-14] a run with no claim metrics says ok 0 (never a pass by omission)", () => {
+    expect(smokeSummaryLines({})).toEqual([
+      "k6-claims: ok 0 refused 0 failed 0",
+      "k6-totals: requests 0 rate 0.0/s failed 0.00%",
+      "k6-thresholds: all passed",
+    ]);
   });
 });

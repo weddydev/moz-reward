@@ -4,6 +4,11 @@
 //
 // Flows (P1 + P2): landing `/`, shop landing `/s/<code>`; signed in: wallet, the customer shop page, "Request points"
 // (server action), the staff dashboard home and requests page, "Approve" (server action); admin: `/admin/shops`.
+// P3 (P3-14 step K, criterion 3): the offers feed `/offers`, the member's "My offers" `/offers/saved`, and "Claim"
+// (server action) on one of the private offers `load-seed offers` sent the scan shop's members (staging has no
+// storage for banners, KI-235). A claim's business answers (already claimed, open-code cap, daily limit) are counted
+// as refusals; any other answer, NOT_FOUND included, is a failure. The end-of-run lines (`k6-claims: ok …`) let the
+// gate tell a proven claim flow from one that met only refusals (NOT VERIFIED).
 // Server actions are called the way the browser calls them: their ids are read once in setup() from the page's own
 // JS chunks (`createServerReference("<id>", …, "<exportName>")`), so no build-specific id is hard-coded here.
 //
@@ -36,9 +41,17 @@ import {
   failLine,
   meanPauseSec,
   redirectPath,
+  smokeSummaryLines,
   sourceIpProblem,
 } from "./lib/load-report.js";
-import { actionIdIn, actionOutcome, chunkPaths, flightString } from "./lib/next-actions.js";
+import {
+  CLAIM_REFUSAL_CODES,
+  actionIdIn,
+  actionOutcome,
+  chunkPaths,
+  flightString,
+  flightStrings,
+} from "./lib/next-actions.js";
 
 const BASE_URL = (__ENV.BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
 const TOKENS = __ENV.LOAD_TOKENS_FILE ? JSON.parse(open(__ENV.LOAD_TOKENS_FILE)) : null;
@@ -91,6 +104,12 @@ function reportFailure(res, flow, code) {
 
 /** Action results that are a business answer (cap, one open request, limit), not a server failure. */
 const refusals = new Counter("action_refusals");
+/** Claims by outcome (P3-14 step K): `claims_ok` 0 at the end means the claim flow proved nothing. */
+const claimsOk = new Counter("claims_ok");
+const claimsRefused = new Counter("claims_refused");
+const claimsFailed = new Counter("claims_failed");
+/** This VU's member's private offers, read once from its "My offers" page (each VU has its own copy). */
+let myOffers = null;
 
 export const options = {
   vus: VUS,
@@ -144,8 +163,11 @@ function findAction(path, cookie, exportName) {
   return null;
 }
 
-/** Calls a server action as the browser does; returns the flight body (text) or null on an HTTP failure. */
-function action(path, cookie, id, input, name) {
+/**
+ * Calls a server action as the browser does; returns the flight body (text) or null on an HTTP failure.
+ * `refusalCodes`: the flow's business answers (default: the shared list).
+ */
+function action(path, cookie, id, input, name, refusalCodes) {
   const res = http.post(`${BASE_URL}${path}`, JSON.stringify([input]), {
     headers: headers(cookie, {
       Accept: "text/x-component",
@@ -156,7 +178,7 @@ function action(path, cookie, id, input, name) {
     tags: { kind: "action", name },
   });
   const body = String(res.body || "");
-  const outcome = actionOutcome(body);
+  const outcome = actionOutcome(body, refusalCodes);
   const ok = check(res, {
     [`${name} 200`]: (r) => r.status === 200,
     [`${name} answered`]: () => outcome.kind !== "failed",
@@ -186,13 +208,15 @@ export function setup() {
       ? findAction(`/shops/${customer.shopId}`, customer.cookie, "requestPointsAction")
       : null,
     approve: staff ? findAction("/dashboard/requests", staff.cookie, "approveRequestAction") : null,
+    claim: customer ? findAction("/offers/saved", customer.cookie, "claimOfferAction") : null,
   };
   const skipped = [];
   if (!SHOP_CODE) skipped.push("shop-landing");
-  if (CUSTOMERS.length === 0) skipped.push("wallet", "customer-shop-page");
+  if (CUSTOMERS.length === 0) skipped.push("wallet", "customer-shop-page", "offers", "my-offers");
   if (!ids.request) skipped.push("request");
   if (STAFF.length === 0) skipped.push("dashboard-home", "dashboard-requests");
   if (!ids.approve) skipped.push("approve");
+  if (!ids.claim) skipped.push("claim");
   if (!ADMIN_COOKIE) skipped.push("admin-shops");
   // The gate reads these lines (flow names and the load shape only).
   console.log(`k6-flows-skipped: ${skipped.length > 0 ? skipped.join(",") : "none"}`);
@@ -238,5 +262,34 @@ export default function smoke(ids) {
       );
     }
   }
+  if (customer) claimFlow(customer, ids.claim);
   if (ADMIN_COOKIE && vu <= 2) page("/admin/shops", ADMIN_COOKIE, "admin-shops");
+}
+
+/** The offers feed, the member's "My offers", and one claim of an offer it was sent (a different one each time). */
+function claimFlow(customer, claimId) {
+  page("/offers", customer.cookie, "offers");
+  const saved = page("/offers/saved", customer.cookie, "my-offers");
+  if (myOffers === null || myOffers.length === 0)
+    myOffers = saved.status === 200 ? flightStrings(saved.body, "offerId") : [];
+  if (!claimId || myOffers.length === 0) return;
+  const offerId = myOffers[exec.vu.iterationInScenario % myOffers.length];
+  const body = action(
+    "/offers/saved",
+    customer.cookie,
+    claimId,
+    { offerId },
+    "claim",
+    CLAIM_REFUSAL_CODES,
+  );
+  // Counted from the outcome only: a claim's answer holds a live redemption code, never printed (finding 7).
+  const kind = body === null ? "failed" : actionOutcome(body, CLAIM_REFUSAL_CODES).kind;
+  if (kind === "ok") claimsOk.add(1);
+  else if (kind === "refused") claimsRefused.add(1);
+  else claimsFailed.add(1);
+}
+
+/** Compact end-of-run lines (counts only; tests/load/lib/load-report.js `smokeSummaryLines`), read by the gate. */
+export function handleSummary(data) {
+  return { stdout: `${smokeSummaryLines(data.metrics).join("\n")}\n` };
 }

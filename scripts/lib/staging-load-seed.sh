@@ -85,6 +85,9 @@ load_seed_up() { # <customers>
   echo "[load-seed] seed (worker container)"
   load_cli "$LOAD_WORKER" seed
   load_backstop_up
+  # P3-14 step K: private offers for the scan shop's members to claim in the smoke (fails if none is delivered).
+  echo "[load-seed] load offers (worker container)"
+  load_cli "$LOAD_WORKER" offers
   echo "[load-seed] sessions for $customers customers (web container)"
   load_cli "$LOAD_WEB" sessions --out "$LOAD_REMOTE_FILE" --customers "$customers"
   # Under $HOME, not /run/user: Docker Desktop (WSL) must be able to mount it into the k6 container.

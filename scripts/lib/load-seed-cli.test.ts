@@ -74,6 +74,12 @@ describe("[P3-14] load-seed CLI: the fan-out shop and timer (criterion 4)", () =
     expect(loadSeedArgs(["seed"])).not.toHaveProperty("fanout");
     expect(loadSeedArgs(["fanout"])).toEqual({ command: "fanout" });
   });
+
+  it("[P3-14] parses `offers` (step K: the scan shop's load offers); it takes no argument", () => {
+    expect(loadSeedArgs(["offers"])).toEqual({ command: "offers" });
+    expect(loadSeedArgs(["offers", "5"])).toHaveProperty("error");
+    expect(loadSeedArgs(["offers", "--count", "2"])).toHaveProperty("error");
+  });
 });
 
 describe("[P2-16] load sessions stay CLI-only", () => {
@@ -104,5 +110,18 @@ describe("[P2-16] load sessions stay CLI-only", () => {
     expect(fanout).toMatch(/\nfunction fanoutOwnerScope\(\): ShopScope/);
     expect(fanout).not.toMatch(/export[^\n]*fanoutOwnerScope/);
     expect(fanout.match(/fanoutOwnerScope\(\)/g)).toHaveLength(2);
+  });
+
+  it("[P3-14] nothing under src/ imports the load offers module; its owner scope is module-private, one caller", () => {
+    const importsOffers =
+      /(?:from\s*|import\s*\(\s*|require\s*\(\s*)["'][^"']*load-offers(?:\.[a-z]+)?["']/;
+    expect(importsOffers.test('import { x } from "../../scripts/lib/load-offers";')).toBe(true);
+    const importers = sourceFiles("src").filter((f) => importsOffers.test(readFileSync(f, "utf8")));
+    expect(importers).toEqual([]);
+    // Security design check 9 Dec: no argument, not exported, `sendLoadOffers` its only caller.
+    const offers = readFileSync("scripts/lib/load-offers.ts", "utf8");
+    expect(offers).toMatch(/\nfunction loadOffersOwnerScope\(\): ShopScope/);
+    expect(offers).not.toMatch(/export[^\n]*loadOffersOwnerScope/);
+    expect(offers.match(/loadOffersOwnerScope\(\)/g)).toHaveLength(2);
   });
 });
