@@ -5,7 +5,8 @@ import { newId } from "@/lib/id";
 import { runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
 import { failedJobs } from "@/server/db/schema";
-import { authzMatrix, world } from "./harness";
+import { readSystemPage } from "@/server/services/system-page";
+import { adminServiceResult, authzMatrix, world } from "./harness";
 
 // P2-15 step D (plan §1): retrying or discarding a failed job is the admin owner's (with TOTP) alone. An unknown id
 // still means the policy let the call through (NOT_FOUND from the definer).
@@ -13,6 +14,13 @@ authzMatrix("failedJobAction", {
   allow: ["admin_owner"],
   run: () => failedJobAction({ failedJobId: newId(), action: "discard" }),
   allowCodes: ["NOT_FOUND"],
+});
+
+// The System page's read (failed jobs + integrity) is the owner's too (P2-15 security review L-6): the page's admin
+// gate lets any admin role in, `readSystemPage` itself refuses all but the owner.
+authzMatrix("service readSystemPage (/admin/system)", {
+  allow: ["admin_owner"],
+  run: () => adminServiceResult((scope) => readSystemPage(scope, undefined)),
 });
 
 it("[P2-15] the owner's retry moves the row and takes only an id and an action", async () => {

@@ -1,7 +1,7 @@
 import "server-only";
 import type { AuthScope } from "@/server/authz/scope";
 import { type AdminInvitePreview, previewAdminInvite } from "@/server/repos/admin-team";
-import { type InvitePreview, previewInvite } from "@/server/repos/staff";
+import { type accountForEmail, type InvitePreview, previewInvite } from "@/server/repos/staff";
 
 /**
  * Which invite a held token belongs to (P2-15, C-123): staff and admin invites share the token shape and the invite
@@ -18,4 +18,21 @@ export async function lookupInvite(scope: AuthScope, hash: string): Promise<Held
   const admin = await previewAdminInvite(scope, hash);
   if (admin.status !== "unknown") return { source: "admin", hash, preview: admin };
   return null;
+}
+
+/** The account at an invite's address, as `accountForEmail` reads it. */
+export type InviteAccount = NonNullable<Awaited<ReturnType<typeof accountForEmail>>>;
+
+/**
+ * Whether this account may not use this invite at all (P2-15 design check L4, by invite kind): a staff invite never for
+ * an admin; an admin `join` invite not for an active admin (a removed admin re-joins); a re-enrolment invite only for
+ * its target, who must be an active admin. Shared by the invite page's steps and the C-07 enrolment gate (security
+ * review L-1: a staff invite to a reset admin's address must not enrol their second factor).
+ */
+export function inviteUnusableFor(held: HeldInvite, account: InviteAccount | null): boolean {
+  if (held.source === "staff") return account?.isAdmin === true;
+  if (held.preview.kind === "reenrol") {
+    return !account || account.userId !== held.preview.targetUserId || !account.isActiveAdmin;
+  }
+  return account?.isActiveAdmin === true;
 }

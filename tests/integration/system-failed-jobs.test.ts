@@ -23,6 +23,7 @@ import {
   requestFailedJobAction,
   SYSTEM_MESSAGES,
 } from "@/server/services/system-page";
+import { seedFailedJobs } from "@/server/testing/admin-team";
 import { makeAdmin, makeUser } from "../fixtures/factories";
 import type { Job } from "bullmq";
 
@@ -321,6 +322,24 @@ describe("[P2-15] failed jobs: the owner's request (definer, audit, outbox)", ()
     const older = await readSystemPage(owner, more.olderCursor ?? undefined);
     expect(older.failedJobs).toHaveLength(1);
     expect(older.olderCursor).toBeNull();
+  });
+
+  it("[P2-15] the E2E seed returns each job's own id, also for two jobs with the same name (review L-8)", async () => {
+    const ids = await seedFailedJobs([
+      { jobName: "magic-link", error: "Error: first" },
+      { jobName: "magic-link", error: "Error: second", erased: true },
+    ]);
+    expect(new Set(ids).size).toBe(2);
+    const rows = await db()
+      .select({ id: failedJobs.id, error: failedJobs.error, payload: failedJobs.payload })
+      .from(failedJobs)
+      .where(inArray(failedJobs.id, ids));
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    expect(byId.get(ids[0] ?? "")?.error).toBe("Error: first");
+    expect(byId.get(ids[1] ?? "")).toMatchObject({
+      error: "Error: second",
+      payload: { redacted: "erasure" },
+    });
   });
 });
 

@@ -37,6 +37,10 @@ const CHECKLIST: Partial<Record<AuditAction, Proof>> = {
     ADMIN_TEAM,
     "stores only the hash, queues the mail, the job mails a fresh link; audits without the address; expires in 72 h",
   ),
+  "admin.invite_accepted": T(
+    ADMIN_TEAM,
+    "L6: each refusal is audited; `join` adds the admin row and ends the account's sessions",
+  ),
   "admin.role_changed": T(
     ADMIN_TEAM,
     "M7/M9: a role change ends the target's sessions and mails them; demoting an owner revokes the invites they sent",

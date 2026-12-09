@@ -65,18 +65,20 @@ export async function seedFailedJobs(
   jobs: ReadonlyArray<{ jobName: string; error: string; erased?: boolean | undefined }>,
 ): Promise<string[]> {
   if (jobs.length === 0) return [];
+  // Matched back by the random job id, not the name: two seeded jobs may share a name (review L-8).
+  const seeded = jobs.map((j) => ({ ...j, jobId: randomUUID() }));
   const rows = await db()
     .insert(failedJobs)
     .values(
-      jobs.map((j) => ({
+      seeded.map((j) => ({
         queue: "email",
         jobName: j.jobName,
-        jobId: randomUUID(),
+        jobId: j.jobId,
         payload: j.erased ? { redacted: "erasure" } : { v: 1 },
         error: j.error,
         attempts: 3,
       })),
     )
-    .returning({ id: failedJobs.id, jobName: failedJobs.jobName });
-  return jobs.map((j) => rows.find((r) => r.jobName === j.jobName)?.id ?? "");
+    .returning({ id: failedJobs.id, jobId: failedJobs.jobId });
+  return seeded.map((j) => rows.find((r) => r.jobId === j.jobId)?.id ?? "");
 }

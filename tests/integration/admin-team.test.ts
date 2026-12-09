@@ -1217,6 +1217,43 @@ describe("[P2-15] C-123: an admin's second factor is enrolled only under an open
     expect(accepted?.meta).toMatchObject({ viaEnrolment: true });
     expect(await privilegedKind(user?.id ?? "")).toBe("admin");
   });
+
+  it("L-1: a reset admin enrols only under their re-enrolment invite, never under an open staff invite to the same address", async () => {
+    const { scope: owner } = await newAdmin("owner");
+    const admin = await newAdmin("support");
+    const shop = await makeShop();
+    const shopOwner = await makeUser();
+    await makeStaff(shop.id, shopOwner.id, "owner");
+    await inviteStaff(mintShopScope({ userId: shopOwner.id, shopId: shop.id, role: "owner" }), {
+      email: admin.user.email,
+      role: "staff",
+      perAwardLimit: 10,
+      canRevealPhone: false,
+      sessionId: newId(),
+      ip: IP,
+    });
+    const staffToken =
+      /[?&]token=([A-Za-z0-9_-]{43})/.exec((await latestEmailTo(admin.user.email)).text)?.[1] ?? "";
+    expect(staffToken).not.toBe("");
+    await grant(owner, { action: "reset", userId: admin.user.id });
+    const reset = await resetAdminSecondFactor(owner, {
+      userId: admin.user.id,
+      sessionId: sid(owner),
+      ip: IP,
+    });
+    const reenrol = await mailedToken(owner, reset.inviteId, admin.user.email);
+    const who = { id: admin.user.id, email: admin.user.email };
+    // No factor now: the targeted re-enrolment invite allows enrolment, the staff invite doesn't (unusable for an admin).
+    expect(await inviteAllowsEnrolment(reenrol, who)).toBe(true);
+    expect(await inviteAllowsEnrolment(staffToken, who)).toBe(false);
+    // Removed admin: still an admin row, so the staff invite stays unusable; the re-enrolment invite closes too.
+    await db()
+      .update(adminMembers)
+      .set({ active: false })
+      .where(eq(adminMembers.userId, admin.user.id));
+    expect(await inviteAllowsEnrolment(staffToken, who)).toBe(false);
+    expect(await inviteAllowsEnrolment(reenrol, who)).toBe(false);
+  });
 });
 
 describe("[P2-15] M5: one credential sweep over both invite tables and both teams", () => {

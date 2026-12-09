@@ -157,7 +157,13 @@ export const SWEEPS = {
     maxRunSec: 10 * 60,
     audit: {
       entity: "retention",
-      changes: [...PURGE_RULE_KEYS, "notificationMonths", "inactiveFlagged", "inactiveCleared"],
+      changes: [
+        ...PURGE_RULE_KEYS,
+        "notificationMonths",
+        "auditMonths",
+        "inactiveFlagged",
+        "inactiveCleared",
+      ],
     },
   },
   /** P2-15 step D: hourly; dead letters an admin owner retried that never reported back (a handful at most). */

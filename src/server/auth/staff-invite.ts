@@ -22,7 +22,7 @@ import { inviteTokenHash } from "@/server/security/invite-token";
 import { ipLimit, limitOrThrow } from "@/server/security/rate-limit";
 import { recordAudit } from "@/server/services/audit";
 import { offList } from "./admin-ip";
-import { type HeldInvite, lookupInvite } from "./invite-lookup";
+import { type HeldInvite, inviteUnusableFor, lookupInvite } from "./invite-lookup";
 import { hashPassword } from "./password";
 import type { AuthSession } from "./session";
 
@@ -122,21 +122,6 @@ function viewOf(held: HeldInvite): InviteView {
 const teamName = (held: HeldInvite): string =>
   held.source === "admin" ? "the Moz Rewards admin team" : (held.preview.shopName ?? "the shop");
 
-type Account = NonNullable<Awaited<ReturnType<typeof accountForEmail>>>;
-
-/**
- * Whether this account may not use this invite at all (design check L4, by invite kind): a staff invite never for an
- * admin; an admin `join` invite not for an active admin (a removed admin re-joins); a re-enrolment invite only for its
- * target, who must be an active admin.
- */
-function unusableFor(held: HeldInvite, account: Account | null): boolean {
-  if (held.source === "staff") return account?.isAdmin === true;
-  if (held.preview.kind === "reenrol") {
-    return !account || account.userId !== held.preview.targetUserId || !account.isActiveAdmin;
-  }
-  return account?.isActiveAdmin === true;
-}
-
 const sameUser = (session: AuthSession | null, userId: string): boolean =>
   session?.user.id === userId;
 
@@ -156,7 +141,7 @@ export async function readInvitePage(input: {
   if (!held || held.preview.status !== "open" || !held.preview.email) return { kind: "closed" };
   const view = viewOf(held);
   const account = await accountForEmail(SCOPE, held.preview.email);
-  if (unusableFor(held, account)) return { kind: "closed" };
+  if (inviteUnusableFor(held, account)) return { kind: "closed" };
   const { session } = input;
   if (session && (!account || !sameUser(session, account.userId))) {
     return { kind: "other-account", signedInAs: session.user.email, ...view };
@@ -199,7 +184,7 @@ export async function startInviteAccount(input: {
   checkPassword(input.password);
   const account = await accountForEmail(SCOPE, email);
   if (
-    unusableFor(held, account) ||
+    inviteUnusableFor(held, account) ||
     account?.hasPassword ||
     (held.source === "admin" && held.preview.kind === "reenrol")
   ) {
