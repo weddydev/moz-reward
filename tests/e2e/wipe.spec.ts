@@ -687,6 +687,13 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
         for (const e of list.getEntries()) w.__long.push({ start: e.startTime, ms: e.duration });
       });
       w.__longObs.observe({ type: "longtask", buffered: false });
+      const m = new MutationObserver(() => {
+        if (document.querySelector('[data-testid="member-shop-name"]')) {
+          (window as unknown as { __shopIn: number }).__shopIn = performance.now();
+          m.disconnect();
+        }
+      });
+      m.observe(document.body, { childList: true, subtree: true });
     });
     await card(page).click({ position: { x: 60, y: 24 } });
     // The navigation's own commit (React rendering the shop page: 178 ms at 4× without any wipe, 22 Nov
@@ -729,6 +736,12 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     const commit = all.filter((t) => t.start < took).map((t) => t.ms);
     const long = all.filter((t) => t.start >= took).map((t) => t.ms);
     const trace = `navigation commit ${JSON.stringify(commit.map(Math.round))} ms; during the wipe: long tasks ${String(long.length)} (max ${String(Math.round(Math.max(0, ...long)))} ms; started ${JSON.stringify(all.filter((t) => t.start >= took).map((t) => Math.round(t.start - took)))} ms after the content took the wipe)`;
+    const shopIn = await page.evaluate(
+      () => (window as unknown as { __shopIn?: number }).__shopIn ?? -1,
+    );
+    console.warn(
+      `[wipe-dbg] shop content inserted ${String(Math.round(shopIn - took))} ms after the mark; tasks ${JSON.stringify(all.map((t) => [Math.round(t.start - took), Math.round(t.ms), t.start <= shopIn && shopIn <= t.start + t.ms]))}`,
+    );
     test.info().annotations.push({ type: "wipe trace", description: trace });
     // In the run log too, so CI's perf job shows the commit's size on every push (FOLLOWUPS: Wallet → shop commit).
     console.warn(`[wipe-trace] ${test.info().project.name} ${trace}`);
