@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-09 13:36 IST · talha.syed (lane A, human in session)
+- P3-14 criterion 4 on staging (RUNBOOK §37, freeze `9ebc58da` → open `d0bfc5e`): `load-fanout: PASS 10000 members in 1 min 52.8 s (limit 10 min 0.0 s)`.
+- Inbox rows 10000, recipients 10000, status sent; push jobs 100 (100 settled, 0 held for quiet hours); email outbox rows 0.
+- Cleanup: `load-seed: removed; left {"users":0,"shops":0,…}` (ledger + consent rows kept, append-only); backstop stopped. Log: `../moz-main/.artifacts/P3-14/fanout-10k.log` (Mac).
+
 ## 2026-12-09 11:51 IST · talha.syed (lane A, human in session)
 - PD-09 letter-forge allowance (KI-48): rebased `726c7fd4`, CI 48240038363 green; merge `cd391f8d`.
 - Human: P2/P3 phase sign-off delegated to Claude (DECISIONS 9 Dec); H-87 → HUMAN_TASKS_DONE; criterion 6 evidence line restored `65cf0853`.
