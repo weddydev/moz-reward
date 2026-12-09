@@ -5,6 +5,10 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-09 11:51 IST · talha.syed (lane A, human in session)
+- PD-09 letter-forge allowance (KI-48): rebased `726c7fd4`, CI 48240038363 green; merge `5c849bf1`.
+- Human: P2/P3 phase sign-off delegated to Claude (DECISIONS 9 Dec); H-87 → HUMAN_TASKS_DONE; criterion 6 evidence line restored `65cf0853`.
+
 ## 2026-12-09 05:06 IST · talha.syed (lane A, autopilot)
 - `acbe6e88`: JS trim (KI-231 Buffer polyfill; offers 207.3→199.4/200, wallet-50 201.1, shop 226.9, dashboard 201.2 KB), feedback + security fixes, H-87 fixes, KI-232; CI 48168621527 green.
 - `a14a2cfa`: CI manual runs every spec / WebKit 8 shards (proof 48164963990: shards 254–1603 s), C-119 (spec-repeat 48175641679/48175648455 green), happy-hour (48178139747 ×20, 48178146438 ×10 green); CI 48184591774 green.
