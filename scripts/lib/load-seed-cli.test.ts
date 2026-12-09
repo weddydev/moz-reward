@@ -99,5 +99,10 @@ describe("[P2-16] load sessions stay CLI-only", () => {
     expect(importsFanout.test('await import("../scripts/lib/load-fanout.ts")')).toBe(true);
     const importers = sourceFiles("src").filter((f) => importsFanout.test(readFileSync(f, "utf8")));
     expect(importers).toEqual([]);
+    // The owner scope is module-private: the one announcement send is the only path to it (security review L1).
+    const fanout = readFileSync("scripts/lib/load-fanout.ts", "utf8");
+    expect(fanout).toMatch(/\nfunction fanoutOwnerScope\(\): ShopScope/);
+    expect(fanout).not.toMatch(/export[^\n]*fanoutOwnerScope/);
+    expect(fanout.match(/fanoutOwnerScope\(\)/g)).toHaveLength(2);
   });
 });

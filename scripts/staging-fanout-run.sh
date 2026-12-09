@@ -6,6 +6,8 @@
 #   2. `load-seed fanout` (worker container): sends as the shop's owner through the real service, then polls
 #      read-only until it is over (15 min hard stop) and prints PASS/FAIL, inbox rows, push jobs, email outbox rows;
 #   3. at exit, always: `load-seed remove` and the backstop stopped (kept when the remove fails).
+# Ctrl+C or a dropped SSH link: the remote poll may keep running up to 15 min and the remove may fail; the 6 h backstop
+# then removes the seed, or run `bash scripts/gate-staging-run.sh --cleanup-only` (RUNBOOK §37).
 # Before: Claude takes the freeze (`pnpm parallel staging freeze "P3-14 fan-out"`); after: Claude opens it.
 # Usage: VPS_SSH_USER=<your VPS admin user> [FANOUT_MEMBERS=10000] bash scripts/staging-fanout-run.sh
 # Exit: the fan-out's (0 PASS, 1 FAIL), or 1 when the cleanup failed; 2 refused before anything changed.
@@ -17,7 +19,7 @@ trap '' TSTP
 case "${1-}" in
   "") ;;
   -h | --help)
-    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 0
     ;;
   *)
@@ -34,6 +36,11 @@ if [[ -z "${VPS_SSH_USER:-}" ]]; then
   echo "Set VPS_SSH_USER to your own VPS admin user (one of: $(ls infra/host/files/admins | sed 's/\.pub$//' | paste -sd' ' -)); never guess it (KI-132)." >&2
   exit 2
 fi
+# It ends up in ssh's argv and the remote shell string: only a plain Unix user name (security review L5).
+[[ "$VPS_SSH_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || {
+  echo "VPS_SSH_USER must be a user name (lower-case letters, digits, _ and -)" >&2
+  exit 2
+}
 export VPS_SSH_USER
 if ! ssh-add -l >/dev/null 2>&1; then
   echo 'No key in ssh-agent. Run: eval "$(ssh-agent -s)" && ssh-add ~/.ssh/moz_admin   (then run this again in the same terminal)' >&2

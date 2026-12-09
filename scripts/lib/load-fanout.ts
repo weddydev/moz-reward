@@ -47,8 +47,10 @@ const FANOUT_ENVS: ReadonlySet<string> = new Set(["staging", "test"]);
  * The fan-out shop's owner. No argument: it always names that one load shop and its load owner, so no caller can point
  * it elsewhere. Throws outside staging/test and in the web process. The scope carries no session or second factor:
  * RLS (`app_in_shop()`) re-checks the owner's live team row on every statement, so with no seed it writes nothing.
+ * Module-private: its one caller is `sendFanoutAnnouncement`, so the one announcement send is all it can do (security
+ * review L1; a unit test pins it).
  */
-export function fanoutOwnerScope(): ShopScope {
+function fanoutOwnerScope(): ShopScope {
   const appEnv = env().APP_ENV;
   if (!FANOUT_ENVS.has(appEnv))
     throw new Error(`the fan-out owner scope is for staging and tests only (APP_ENV=${appEnv})`);

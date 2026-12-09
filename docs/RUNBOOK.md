@@ -743,7 +743,10 @@ quiet hours park the 100 push jobs (counted as settled; the inbox leg is the sam
    10000`, about 1–5 s), arms the 6 h backstop timer (§31), runs `load-seed fanout` (sends "now" as the shop's owner
    through the announcement service; the running worker fans it out; read-only polls every 5 s, a line every 30 s,
    hard stop at 15 min) and at exit always runs `load-seed remove` and stops the backstop. `FANOUT_MEMBERS=2000` for a
-   smaller try. Ctrl+C stops it and still cleans up.
+   smaller try. Ctrl+C stops it and still cleans up. **Ctrl+C or a dropped SSH link mid-run:** the `fanout` poll on the
+   host may keep running up to its 15 min stop and the wrapper's `remove` may fail (or never run); the 6 h backstop
+   timer removes the seed anyway, or run `VPS_SSH_USER=<you> bash scripts/gate-staging-run.sh --cleanup-only` once the
+   poll has ended (step 4).
 3. **Read the result:** `load-fanout: PASS 10000 members in <time> (limit 10 min 0.0 s)`, then the inbox, push job and
    `email outbox rows 0` lines (counts only: safe to paste into SESSION_LOG). FAIL lines say which check missed. Exit
    0 = PASS. A third run inside 7 days without a `remove` in between hits the shop's notice cap (2 per 7 days); the

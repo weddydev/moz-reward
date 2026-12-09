@@ -32,15 +32,27 @@ describe("[P3-14] staging fan-out run (criterion 4)", () => {
     expect(code(run)).not.toMatch(/curl|read -rsp|STAGING_URL/);
   });
 
-  it("[P3-14] the fan-out seed runs in the worker container, then the same 6 h backstop as the launch seed", () => {
+  it("[P3-14] the same 6 h backstop as the launch seed is armed first, then the fan-out seed in the worker container", () => {
     const out = withStubs(`load_cli() { echo "cli $*"; }; load_fanout_up 10000`);
-    const lines = out.stdout.split("\n").filter(Boolean);
-    expect(lines[1]).toBe("cli moz-staging-worker-1 seed --fanout 10000");
-    expect(lines.slice(3)).toEqual([
+    const lines = out.stdout.split("\n").filter((l) => /^(ssh|cli) /.test(l));
+    // The backstop before the seed (security review L3): a seed is never on staging without its timer.
+    expect(lines).toEqual([
       "ssh sudo systemctl stop moz-load-seed-backstop.timer moz-load-seed-backstop.service",
       "ssh sudo systemctl reset-failed moz-load-seed-backstop.timer moz-load-seed-backstop.service",
       "ssh sudo systemd-run --on-active=6h --unit=moz-load-seed-backstop docker exec -e LOAD_SEED_ALLOWED=1 moz-staging-worker-1 node cli/load-seed.mjs remove",
+      "cli moz-staging-worker-1 seed --fanout 10000",
     ]);
+  });
+
+  it("[P3-14] VPS_SSH_USER must look like a Unix user name before it reaches ssh", () => {
+    for (const bad of ["root;id", "a b", "-oProxyCommand=x", "Admin", "1user", "u@h"]) {
+      const out = spawnSync("bash", [RUN], {
+        encoding: "utf8",
+        env: { ...process.env, VPS_SSH_USER: bad, FANOUT_MEMBERS: "10" },
+      });
+      expect(out.status, bad).toBe(2);
+      expect(out.stderr, bad).toMatch(/VPS_SSH_USER must be a user name/);
+    }
   });
 
   it("[P3-14] the member count is checked before it reaches the remote shell (helper and wrapper)", () => {

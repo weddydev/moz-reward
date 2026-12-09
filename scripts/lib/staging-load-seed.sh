@@ -63,15 +63,16 @@ load_backstop_up() {
     "$LOAD_WORKER" node cli/load-seed.mjs remove
 }
 
-# P3-14 criterion 4 (scripts/staging-fanout-run.sh): only the fan-out shop and its members, with the same 6 h backstop.
+# P3-14 criterion 4 (scripts/staging-fanout-run.sh): only the fan-out shop and its members, the same 6 h backstop armed first.
 # No sessions: the fan-out CLI acts as the shop's owner inside the worker container.
 load_fanout_up() { # <members>
   local members=${1-10000}
   # ssh joins its arguments into one remote shell string: only a plain number may reach it.
   [[ "$members" =~ ^[1-9][0-9]{0,4}$ ]] && ((members <= 10000)) || { echo "[load-seed] members must be 1-10000" >&2; return 2; }
+  # The backstop first (security review L3): `remove` is safe on an empty seed, so the seed never exists without it.
+  load_backstop_up
   echo "[load-seed] fan-out shop with $members members (worker container)"
   load_cli "$LOAD_WORKER" seed --fanout "$members"
-  load_backstop_up
 }
 
 load_seed_up() { # <customers>

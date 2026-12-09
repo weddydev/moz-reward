@@ -182,6 +182,21 @@ describe("[P3-14] fan-out timer (criterion 4)", () => {
                   AND l.entity_id = a.id::text) AS actor
           FROM announcements a WHERE a.shop_id = ${SHOP}::uuid`);
       expect(a).toEqual({ status: "sent", recipients: MEMBERS, inbox: MEMBERS, actor: OWNER });
+
+      // The CLI's own cleanup after a real fan-out (inbox rows, push jobs, the announcement and its slot): all gone.
+      const removed = await cli(["remove"]);
+      expect(removed.rc).toBe(0);
+      expect(removed.log[0]).toMatch(
+        /^load-seed: removed; left \{"users":0,"shops":0,"customers":0,"staff":0,"memberships":0,"ledgerEntries":0\}; /,
+      );
+      expect(await announcements()).toBe(0);
+      expect(
+        (
+          await one<{ n: number }>(
+            sql`SELECT count(*)::int AS n FROM notifications WHERE shop_id = ${SHOP}::uuid`,
+          )
+        ).n,
+      ).toBe(0);
     },
   );
 

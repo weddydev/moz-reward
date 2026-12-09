@@ -292,7 +292,10 @@ export type FanoutSeedCounts = {
   members: number;
   /** Of them, those who accepted the shop's marketing (all of them, unless a member changed it since). */
   optedIn: number;
-  /** Consent records of the fan-out shop (append-only: one per membership ever made, `remove` keeps them). */
+  /**
+   * Consent records of the fan-out shop (append-only: one per membership ever made, `remove` keeps them). Synthetic:
+   * known only by the load shop id, never counted in consent metrics (DECISIONS 9 Dec "P3-14 fan-out seed").
+   */
   consents: number;
 };
 
