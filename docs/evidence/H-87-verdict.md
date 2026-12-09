@@ -35,3 +35,8 @@ Worktree `moz-h87a`; `S3_PRIVATE_BUCKET=moz-rewards-private`; `flock` present (/
 - Lighthouse: **PASS** after the P3-14 JS trim (merge `acbe6e88`, KI-231), every ceiling unchanged: offers 199.4/200, wallet-50 201.1/202.5, shop-page 226.9/228.5, dashboard 201.2/202, landing 160.3/162, offer-detail 202.5/204, join 165.0/170 KB (Mac, mobile throttled).
 - `wip/H-87-fix` landed in `acbe6e88` (CI 48168621527 green).
 - WebKit shard 3 (every-spec run): still NOT VERIFIED; cause = a push to main cancels the manual run (concurrency) + shard 3 is the heaviest; fix on `wip/ci-webkit-shard`.
+
+## Update 9 Dec 05:35 IST — E2E PASS
+- Every-spec manual run on main `a14a2cfa`: **ci.yml 48188243421 success** (every spec, WebKit + iphone14 in 8 shards, Chromium projects, @perf, parity). H-87's E2E line is now **PASS**.
+- One confirmed flake in that run (passed 5/5 alone): `[PD-08] the wipe in and back under 4× CPU throttling` @perf (FOLLOWUPS; KI-230 follow-up).
+- Overall H-87: **PASS**, except live email providers NOT VERIFIED (no real keys on a laptop).
