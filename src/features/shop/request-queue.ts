@@ -1,5 +1,5 @@
 import { clearFeedbackQueue } from "@/features/reviews/feedback-queue";
-import { clearReviewDraft } from "@/features/reviews/review-draft";
+import { clearReviewDraft, keepOwnReviewDraft } from "@/features/reviews/review-draft";
 
 /**
  * The offline queue for "Request points" (P1-11, PRODUCT §19 "No signal at counter: request queued and
@@ -101,10 +101,12 @@ export function dropQueued(
 
 /**
  * Leaves only `userId`'s live taps on the device (the signed-in account's sender, on every load): another account's
- * leftovers (a session that expired without sign-out) and stale taps don't linger on a shared phone.
+ * leftovers (a session that expired without sign-out) and stale taps don't linger on a shared phone; nor does a
+ * half-written review that isn't theirs or has gone stale.
  */
 export function keepOwnQueue(storage: QueueStorage | null, userId: string, now: Date): void {
   if (!storage) return;
+  keepOwnReviewDraft(storage, userId, now);
   let raw: string | null;
   try {
     raw = storage.getItem(QUEUE_KEY);

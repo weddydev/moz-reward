@@ -22,7 +22,12 @@ export type ReviewDraft = {
 };
 
 export const REVIEW_DRAFT_KEY = "moz:review-draft:v1";
+/** Counted from the last change: each edit writes the draft again. */
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** A stored draft out of these bounds is not the sheet's own: dropped (P3-14 L security review LOW-3). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_CHIPS = 20;
+const MAX_CHIP_LENGTH = 64;
 
 /** 0 (not rated yet) to 5, every value alike (COMPLIANCE §1: nothing here depends on which rating it is). */
 const isScore = (n: unknown): boolean =>
@@ -38,12 +43,14 @@ const isDraft = (v: unknown): v is ReviewDraft => {
     (d.receiptId === null || typeof d.receiptId === "string") &&
     typeof d.at === "string" &&
     typeof d.key === "string" &&
+    UUID.test(d.key) &&
     isScore(d.stars) &&
     Array.isArray(d.chips) &&
-    d.chips.every((c) => typeof c === "string") &&
+    d.chips.length <= MAX_CHIPS &&
+    d.chips.every((c) => typeof c === "string" && c.length <= MAX_CHIP_LENGTH) &&
     typeof d.note === "string" &&
     d.note.length <= NOTE_MAX &&
-    (d.ownWords === null || typeof d.ownWords === "string")
+    (d.ownWords === null || (typeof d.ownWords === "string" && d.ownWords.length <= NOTE_MAX))
   );
 };
 
@@ -76,6 +83,27 @@ export function readReviewDraft(
     return null;
   }
   return parsed.shopId === sheet.shopId && parsed.receiptId === sheet.receiptId ? parsed : null;
+}
+
+/**
+ * Leaves the draft only if it is `userId`'s and fresh (the signed-in account's load, with `keepOwnQueue`): another
+ * account's note, or one left by a tab that died with the sheet open, doesn't wait on a shared phone for the sheet to
+ * open again (P3-14 L security review LOW-2).
+ */
+export function keepOwnReviewDraft(storage: QueueStorage | null, userId: string, now: Date): void {
+  let parsed: unknown;
+  try {
+    const raw = storage?.getItem(REVIEW_DRAFT_KEY) ?? null;
+    if (raw === null) return;
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = null;
+  }
+  const own =
+    isDraft(parsed) &&
+    parsed.userId === userId &&
+    now.getTime() - Date.parse(parsed.at) < MAX_AGE_MS;
+  if (!own) clearReviewDraft(storage);
 }
 
 /** Keeps the draft (an empty review keeps nothing); false when the phone can't store it. */

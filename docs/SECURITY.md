@@ -96,7 +96,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Notification preference writes (P3-07) | 30 / min / user, fail closed (503 + `Retry-After`) — the settings screen's category and per-shop opt-in switches (mute keeps its P1-09 limit, 60 / h) |
 | Notification inbox writes (P3-07) | 120 / min / user, fail closed (503 + `Retry-After`) — opening a row (mark read) and Mark all read; only the caller's own rows |
 | Redeem / claim code confirm | Per staff member and per shop attempt limit; backoff on repeated misses |
-| Weekly email one-click unsubscribe (`/api/email/weekly-unsubscribe` + its page's button) | bad or expired token 20 / min / IP; valid token 20 / h / shop; both fail closed (503 + `Retry-After`) |
+| Weekly email one-click unsubscribe (`/api/email/weekly-unsubscribe` + its page's button) | bad or expired token 20 / min / IP; valid token 20 / h per shop and mailed token (its `iat`; DECISIONS 9 Dec "P3-14 L"); both fail closed (503 + `Retry-After`) |
 | Public shop lookup `/s/[code]` | 60 / min / IP (our Redis limiter; 429 with `Retry-After`); Cloudflare free rate-limit rule only as a backstop |
 | Public offers pages `/offers*` (P3-05) | 300 / min / IP, prefetches included, fails open (429 with `Retry-After`) |
 | Public pages | Per-IP Redis limit (fails open) + data cache in `redis-cache`; Cloudflare free rate-limit rule as the backstop |

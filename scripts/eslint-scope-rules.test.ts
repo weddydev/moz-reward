@@ -296,6 +296,21 @@ describe(
       ]);
     });
 
+    it("refuses a scope cast and a dynamic import of the scope module in a script (L security review LOW-1)", async () => {
+      const cast = `import type { ShopScope } from "@/server/authz/scope";\nexport const s = {} as ShopScope;\n`;
+      const verified = `import type { VerifiedUnsubscribe } from "@/server/security/unsubscribe-token";\nexport const v = {} as VerifiedUnsubscribe;\n`;
+      const dynamic = `export async function f(): Promise<unknown> {\n  const m = await import("@/server/authz/scope");\n  return m.ownerScopeForJob;\n}\n`;
+      expect(await restrictedAny("scripts/integrity-check.ts", cast)).toEqual([
+        expect.stringMatching(/never a cast/),
+      ]);
+      expect(await restrictedAny("scripts/integrity-check.ts", verified)).toEqual([
+        expect.stringMatching(/never a cast/),
+      ]);
+      expect(await restrictedAny("scripts/lib/load-offers.ts", dynamic)).toEqual([
+        expect.stringMatching(/dynamic import/),
+      ]);
+    });
+
     it("allows the cross-tenant CLI imports scripts are built on, and the provider in the email preview", async () => {
       expect(await restricted("scripts/integrity-check.ts", SYSTEM)).toEqual([]);
       expect(await restricted("scripts/lib/load-offers.ts", MINT_SHOP)).toEqual([]);

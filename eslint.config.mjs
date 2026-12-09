@@ -424,7 +424,11 @@ const eslintConfig = defineConfig([
   {
     files: ["scripts/**/*.ts"],
     ignores: ["scripts/**/*.test.ts"],
-    rules: restrictImports(testOwnerRule),
+    // No scope cast and no dynamic import of the scope module either (P3-14 L security review LOW-1).
+    rules: {
+      ...restrictImports(testOwnerRule),
+      "no-restricted-syntax": ["error", ...scopeCastRules],
+    },
   },
   // `pnpm email:preview` sends every template to Mailpit through the SMTP provider itself (local/test only, P2-11).
   {
