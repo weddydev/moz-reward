@@ -12,11 +12,14 @@ const workflow = parse(readFileSync(".github/workflows/scheduled.yml", "utf8")) 
 const report = workflow.jobs.report;
 
 describe("scheduled.yml report job", () => {
-  it("[P2-16] runs after every suite job, whatever their result", () => {
+  it("[P2-16] runs after every suite job, whatever their result, but not when the run itself was cancelled", () => {
     expect(report?.needs).toEqual(
       expect.arrayContaining(["e2e", "e2e-extra", "perf", "k6", "zap"]),
     );
-    expect(report?.if).toContain("always()");
+    // P2 close review LOW: `always()` also ran on a run someone cancelled on purpose (a false issue). A job's
+    // time-limit cancel doesn't cancel the workflow, so `!cancelled()` still reports timed-out jobs.
+    expect(report?.if).toContain("!cancelled()");
+    expect(report?.if).not.toContain("always()");
   });
 
   it("[P2-16] opens the issue when a suite job failed or was cancelled (timed out), only on the schedule", () => {

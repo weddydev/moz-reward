@@ -99,8 +99,10 @@ async function bursts(page: Page, part: string, isReference: boolean): Promise<B
  * view timeline only on its next rendering update, which can come after the trigger. The seal checkbox's burst then
  * started from the tile's pre-rise place on one page: 3.6 px and 36.6 px off its box read later (parity-webkit
  * step 2, spec-repeat 48163117617). Its own end state is an identity transform on every element it animates.
+ * Returns how many scroll-driven animations it found on the part and its ancestors: with none it passes at once, so
+ * the callers check the reference and the app have the same count (P2 close review LOW 3).
  */
-async function risen(page: Page, part: string): Promise<void> {
+async function risen(page: Page, part: string): Promise<number> {
   const deadline = Date.now() + 15_000;
   while (
     !(await page.evaluate((name) => {
@@ -118,6 +120,12 @@ async function risen(page: Page, part: string): Promise<void> {
       throw new Error(`${part}: its tile's scroll-driven rise never ended`);
     await new Promise((r) => setTimeout(r, 50));
   }
+  return page.evaluate((name) => {
+    let n = 0;
+    for (let el = document.querySelector(`[data-parity="${name}"]`); el; el = el.parentElement)
+      n += el.getAnimations().filter((a) => a.timeline !== document.timeline).length;
+    return n;
+  }, part);
 }
 
 /** Fires the part's trigger (or a click on `target` inside it) and lets the page's own timers run. */
@@ -175,15 +183,19 @@ test.describe("[PD-01] FX parity (C-92, C-93)", () => {
     const ref = await context.newPage();
     await openForMotion(ref, referenceUrl, VP.width, VP.height);
     await openForMotion(page, "/dev/molten", VP.width, VP.height);
+    const rises: number[] = [];
     for (const [p, isRef] of [
       [ref, true],
       [page, false],
     ] as const) {
       await capture(p, "molten-button");
-      await risen(p, "molten-button");
+      rises.push(await risen(p, "molten-button"));
       await record(p, isRef);
       await act(p, "molten-button");
     }
+    expect(rises[1], "molten-button: scroll-driven animations around it, app vs reference").toBe(
+      rises[0],
+    );
     const r = await bursts(ref, "molten-button", true);
     expect(r.map((b) => [b.type, b.count])).toEqual([
       ["spark", 28],
@@ -203,17 +215,22 @@ test.describe("[PD-01] FX parity (C-92, C-93)", () => {
       const steps = [undefined, AGAIN[part.name]].filter((s, i) => i === 0 || s !== undefined);
       for (const step of steps) {
         const what = `${part.name}${step ? ` then ${step}` : ""}`;
+        const rises: number[] = [];
         for (const [p, isRef] of [
           [ref, true],
           [page, false],
         ] as const) {
           if (!step) {
             await capture(p, part.name);
-            await risen(p, part.name);
+            rises.push(await risen(p, part.name));
           }
           await record(p, isRef);
           await act(p, part.name, step);
         }
+        if (rises.length === 2)
+          expect(rises[1], `${what}: scroll-driven animations around it, app vs reference`).toBe(
+            rises[0],
+          );
         expectSame(
           await bursts(page, part.name, false),
           await bursts(ref, part.name, true),
@@ -232,15 +249,19 @@ test.describe("[PD-01] FX parity (C-92, C-93)", () => {
     for (const p of [ref, page]) await p.emulateMedia({ reducedMotion: "reduce" });
     await openForMotion(ref, referenceUrl, VP.width, VP.height);
     await openForMotion(page, "/dev/molten", VP.width, VP.height);
+    const rises: number[] = [];
     for (const [p, isRef] of [
       [ref, true],
       [page, false],
     ] as const) {
       await capture(p, "molten-button");
-      await risen(p, "molten-button");
+      rises.push(await risen(p, "molten-button"));
       await record(p, isRef);
       await act(p, "molten-button");
     }
+    expect(rises[1], "molten-button: scroll-driven animations around it, app vs reference").toBe(
+      rises[0],
+    );
     const app = await bursts(page, "molten-button", false);
     expectSame(
       app,
