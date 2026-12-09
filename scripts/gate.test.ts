@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { level, mapLimit, minutesFromBilling, minutesFromJobs } from "./ci-usage";
+import { level, mapLimit, minutesFromBilling, minutesFromJobs, needsMinutes } from "./ci-usage";
 import { buildFingerprint } from "./e2e";
 import {
   cpuSkips,
@@ -283,6 +283,13 @@ describe("[P0-14] ci:usage", () => {
     expect(level(2040, 2000, "public")).toBe("ok");
     expect(level(1600, 2000, "private")).toBe("pause");
     expect(level(1600, 2000, "internal")).toBe("pause");
+  });
+
+  it("[P2-16] skips the slow minutes estimate for a public repository unless --minutes asks for it (KI-79)", () => {
+    expect(needsMinutes("public", [])).toBe(false);
+    expect(needsMinutes("public", ["--minutes"])).toBe(true);
+    expect(needsMinutes("private", [])).toBe(true);
+    expect(needsMinutes("internal", [])).toBe(true);
   });
 });
 
