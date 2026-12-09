@@ -154,17 +154,17 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P2-13 review] LOW 4: `SELECT (ip_address, user_agent) ON sessions TO moz_worker` (`drizzle/0076_p2_13_retention.sql`) re-widens C-125: a definer, or a `signals_cleared_at` column.
 - [P2-13 review] LOW 5: `sessions` deletes by the worker have no `retention_delete_guard`.
 - [P2-13 review] LOW 6: a DSAR download holds a moz_app connection and row lock for the whole R2 read: set a storage-read timeout (or read before the lock).
-- [P3-A close] P3-02 review LOW: `ReviewHelp.tsx:106` no test asserts the privacy line.
-- [P3-A close] P3-02 review LOW: `gemini.test.ts:122` no Sentry spy on a provider error.
-- [P3-A close] P3-02 review LOW: `flags.ts:29` `FLAG_AI_REVIEW_HELP=no` or `disabled` leaves the feature on.
-- [P3-A close] P3-02 review LOW: `filter.ts:9` `1.2.3.4/x` and `evil。co/x` pass the link filter.
-- [P3-A close] P3-02 review LOW: `feedback.authz.test.ts:105` run alone, the customer isn't 18+, so both cases are FORBIDDEN without the check they test.
-- [P3-A close] P3-02 step H LOW: `redact.ts` `PHONE` also removes a time range such as "10.30 - 11.45" or a date such as "12/11/2026" from the note.
-- [P3-A close] P3-03 design LOW: `dashboard/feedback/page.tsx` pagination: "Show older feedback" changes sides between pages (empty `<span />` as in `RequestsBoard`; `gap-y-6` at 320).
-- [P3-A close] P3-03 design LOW: the feedback list doesn't dim to .6 while a filter loads (`CustomersBoard` does).
-- [P3-A close] P3-03 design LOW: `dashboard/feedback/page.tsx` average: "out of 5, from 30 ratings, all time".
-- [P3-A close] P3-03 design LOW: `feedback/inbox.ts` Reply filter: "All" → "Any reply", and "Not replied" is cut off at 320; one word for member/customer across the feedback pages.
-- [P3-A close] P3-03 design LOW: Overview's "Latest feedback" rows have no hover style.
+- [P3-A close] P3-02 review LOW: `ReviewHelp.tsx:106` no test asserts the privacy line. **Closed P3-14 L (9 Dec):** already covered: `tests/e2e/review-sheet.spec.ts:234` asserts the line.
+- [P3-A close] P3-02 review LOW: `gemini.test.ts:122` no Sentry spy on a provider error. **Closed P3-14 L (9 Dec):** obsolete: the Gemini adapter went with P3-02b (built-in writer); no provider call is left.
+- [P3-A close] P3-02 review LOW: `flags.ts:29` `FLAG_AI_REVIEW_HELP=no` or `disabled` leaves the feature on. **Fixed P3-14 L:** `no`/`disabled` force any flag off; for `ai_review_help` any other set value fails safe to off (`flags.test.ts`).
+- [P3-A close] P3-02 review LOW: `filter.ts:9` `1.2.3.4/x` and `evil。co/x` pass the link filter. **Fixed P3-14 L:** IPv4 addresses (port/path) and `。` host dots are removed (`filter.test.ts`).
+- [P3-A close] P3-02 review LOW: `feedback.authz.test.ts:105` run alone, the customer isn't 18+, so both cases are FORBIDDEN without the check they test. **Fixed P3-14 L:** `adultMemberOf` fixture + a positive control first, so each refusal is the rule under test.
+- [P3-A close] P3-02 step H LOW: `redact.ts` `PHONE` also removes a time range such as "10.30 - 11.45" or a date such as "12/11/2026" from the note. **Fixed P3-14 L:** the draft filter keeps a run that is wholly a date (`12/11/2026`) or a time range (`10.30 - 11.45`); phones, also next to a date, still go.
+- [P3-A close] P3-03 design LOW: `dashboard/feedback/page.tsx` pagination: "Show older feedback" changes sides between pages (empty `<span />` as in `RequestsBoard`; `gap-y-6` at 320). **Fixed P3-14 L:** `<span />` keeps the sides; `gap-y-6`.
+- [P3-A close] P3-03 design LOW: the feedback list doesn't dim to .6 while a filter loads (`CustomersBoard` does). **Fixed P3-14 L:** the list dims to .6 while the filters' transition runs (`group-has-[[aria-busy=true]]`).
+- [P3-A close] P3-03 design LOW: `dashboard/feedback/page.tsx` average: "out of 5, from 30 ratings, all time". **Fixed P3-14 L.**
+- [P3-A close] P3-03 design LOW: `feedback/inbox.ts` Reply filter: "All" → "Any reply", and "Not replied" is cut off at 320; one word for member/customer across the feedback pages. **Fixed P3-14 L:** "Any reply" / "No reply"; FeedbackDetail says "customer" (the feedback pages' word).
+- [P3-A close] P3-03 design LOW: Overview's "Latest feedback" rows have no hover style. **Fixed P3-14 L:** `hover:bg-surface` (quiet colour transition).
 - [P3-C close] P3-A close review LOW: alert flooding: `reviews/actions.ts:23` only caps a user at 20 sends an hour across all shops; add a per-shop daily cap or a per-membership daily low-rating alert dedupe. **Fixed P3-14 (8 Dec, `wip/P3-14b`):** 30 alerts a shop a UK day, counted from the feedback rows (DECISIONS 8 Dec "low-rating alert flood cap").
 - [P3-C close] P3-A close review LOW: view-as shows the reply form: `dashboard/feedback/[id]/page.tsx:21` doesn't pass `viewAs` to `FeedbackDetail.tsx:84` (the server already refuses the reply). **Fixed P3-14 (8 Dec).**
 - [P3-C close] P3-A close review LOW: `src/server/testing/feedback.ts:14` re-implements the alert job instead of calling `alertLowRating`. **Fixed P3-14 (8 Dec, `wip/P3-14b`):** it can't call it (no system pool in the web process), so it shares the job's rule (`alertsShop`), cap counts (`lowRatingsToday`) and dedupe key (`feedbackAlertKey`).
@@ -183,8 +183,8 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P3-C close] P3-A close QA minor: the review note field's floating label covers scrolled text at 1440, and the field lacks `dir="auto"`.
 - [P3-C close] P3-A close QA minor: a refresh with `?rate=1` reopens the review sheet but loses the half-written note.
 - [P3-C close] P3-A close QA minor: Back with the review sheet open leaves the page instead of closing the sheet.
-- [P3-C close] P3-A close security LOW (3c6b54ad): nothing pins moz_rls's privileges on `users`. Add a test like `tests/integration/member-cards.test.ts:120`: exactly SELECT on id, blocked_at, erased_at; UPDATE on id only; no table-level privileges.
-- [P3-C close] P3-A close security LOW (3c6b54ad): `feedback-inbox.test.ts`: the reply-first race test doesn't run the real `replyToFeedback` (audit and notify); no 42501 cases for deactivated staff or view-as.
+- [P3-C close] P3-A close security LOW (3c6b54ad): nothing pins moz_rls's privileges on `users`. Add a test like `tests/integration/member-cards.test.ts:120`: exactly SELECT on id, blocked_at, erased_at; UPDATE on id only; no table-level privileges. **Fixed P3-14 L:** `rls.test.ts` "[P3-14] moz_rls on users".
+- [P3-C close] P3-A close security LOW (3c6b54ad): `feedback-inbox.test.ts`: the reply-first race test doesn't run the real `replyToFeedback` (audit and notify); no 42501 cases for deactivated staff or view-as. **P3-14 L:** former staff → 42501 added to the account-lock test. **Re-decided:** view-as can't reach it (`lockFeedbackAccount` takes `ShopScope`, so the compiler refuses a `ViewAsScope`, and view-as transactions are READ ONLY); the race test runs the reply's own lock + insert because the real `replyToFeedback` can't be held open mid-transaction, and its audit + notice are covered by "[P3-03] one reply, whatever the rating".
 - [P2-C close] LOW (P2-15 B2): after an admin re-enrolment the staff sign-in page says "You've joined the team" (`joined=1`, `inviteDonePath`); a re-enrolment-specific notice ("Two-step verification is set up again") would read better.
 - [P2-C close] LOW (P2-15 security review L-2): the failed-job action re-runs a BullMQ copy if the row was redacted after the retry request (`readFailedJobState` returns erased → back to failed).
 - [P2-C close] LOW (P2-15 security review L-3): no owner alert queued on promote-to-owner or owner demotion/removal (`src/server/services/admin-team.ts` `changeAdminRole` / `removeAdmin`).
