@@ -156,7 +156,7 @@ Details: [`docs/phases/P2.md`](phases/P2.md)
 - [x] P2-13 · Admin customers: lookup, recovery, data requests, blocking
 - [x] P2-14 · Admin QR & NFC batches
 - [x] P2-15 · Admin team, audit log, overview, system page (5 Dec, lane B; C-97, C-123 closed)
-- [ ] P2-16 · Phase hardening
+- [x] P2-16 · Phase hardening (9 Dec, lane B; gate H-87, DoD walk Q, Demo 3 S, reviews T; C-35, C-40, C-48, C-79, C-83, C-105, C-106, C-111, C-130, C-302, C-303 closed; C-304 → P5-11, C-305 → P5-12)
 - [x] P2-C closed with `/subphase-complete` (6 Dec 2026, lane B; Sentry clean, human)
 - [ ] P2 closed with `/phase-complete`
 - [ ] P2 definition of done met and demo delivered

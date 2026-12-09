@@ -2320,3 +2320,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Scheduled 5-project run 48256400722 green on `158a4b94` (8 shards 2,322 passed, 0 flaky; parity 214 incl. WebKit; @perf/@fps). gate:task P2-16 PASS (unit 4356, int 6053/0, E2E 4/0; first try red only from Docker Desktop's engine stopping mid-run, KI-46).
 - Closed C-40, C-79, C-83, C-105, C-106, C-111, C-130, C-302, C-303; T-9, T-12, T-30 resolved; FOLLOWUPS P2-16 lines closed/re-decided. Human: C-48 AC2/AC3 → C-304 (P5-11); C-35 per-route stats → C-305 (P5-12). H-95 host checks by lane A.
 - Merged `3cfe8899` (CI 48266389818 green on `bb66b61f`). Tick waits on lane A's read-only backup rows (C-35 backup half, C-48 health.backup).
+
+## 2026-12-09 (16:05 IST) — lane B — P2-16 ticked
+- Lane A's read-only staging rows (SIGNALS 15:26, query 09:56 UTC): `backup:dump`/`key-expiry`/`storage` 7.4 h, `backup:base` 3.3 d, `backup:restore-drill` 8.3 d, no `*-failed` row; `ops_snapshot` backups enabled, WAL 3 s, archive on, all `*FailedAt` null.
+- Judged against `health-rules.ts` THRESHOLDS (dump 26 h, WAL 10 min, base 8 d, drill 35 d, storage 70%, key 30 d): no health.backup alert condition → C-35, C-48 closed (`docs/evidence/P2-16-T.md`).
+- H-95 → HUMAN_TASKS_DONE (done by lane A, talha.syed's key, 14:08 IST). P2-16 ticked; `pnpm parallel done P2-16`; locks scheduled.yml + CLAUDE.md released. Next: P2 close.
