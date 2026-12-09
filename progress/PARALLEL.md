@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: P2 close by Badshah since 2026-12-09 10:46
+Landing: free
 Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe
@@ -24,7 +24,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
 | P3-14 | A | wip/P3-14 | 2026-12-07 21:38 | P3 hardening: FOLLOWUPS [P3-14] lines (PD-10 parity flake, area batches), docs/RUNBOOK.md P3 sections, src/server/seed demo-seed offers; excludes tests/load/, scripts/load-*, scripts/gate-staging-run.sh, scripts/lib/staging-*, playwright.config.ts, package.json until P2-16 lands |
-| P2 close | B | wip/P2-close | 2026-12-09 10:02 | P2 close: completeness, gate/DoD evidence (docs/evidence/P2-close.md), FOLLOWUPS [P2 close] lines, staging + Sentry check, DEMO_NOTES P2, progress |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
