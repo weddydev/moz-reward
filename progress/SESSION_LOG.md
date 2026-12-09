@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-09 16:45 IST · talha.syed (lane A, human in session)
+- `wip/P3-14-req` landed (merge `f86722cb`, CI 48275968042 green on `67a09ef5`): `[P3-11] referrals.spec` desktop flake = KI-321 on `RequestsBoard` (server phone cards took Approve before React swapped in the table); card list inert until hydrated, test first `board-hydration.test.tsx`.
+- gate:task PASS (unit 4345, int 6053, e2e `[P3-11]/[P2-02]/[P1-12]` 53/0/1). FOLLOWUPS: four more ungated switches (KI-321 sweep, P3 close batch).
+- For lane B (SIGNALS): H-95 host checks 14:08 and C-35/C-48 backup rows 15:26, read-only with talha.syed's key; P2-16 ticked by lane B.
+
 ## 2026-12-09 13:36 IST · talha.syed (lane A, human in session)
 - P3-14 criterion 4 on staging (RUNBOOK §37, freeze `9ebc58da` → open `d0bfc5e`): `load-fanout: PASS 10000 members in 1 min 52.8 s (limit 10 min 0.0 s)`.
 - Inbox rows 10000, recipients 10000, status sent; push jobs 100 (100 settled, 0 held for quiet hours); email outbox rows 0.
