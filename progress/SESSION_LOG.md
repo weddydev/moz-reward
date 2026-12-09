@@ -2353,3 +2353,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Human: H-67 → P5-11 (C-208), H-65 at the client demo, H-96 no new Sentry errors (signal to lane B). DECISIONS 9 Dec ×2.
 - Found: k6 smoke lacks offers feed + claims (criterion 3) → step K in `docs/plans/p3-14-steps.md` (security design check first).
 
+## 2026-12-09 (18:05 IST) — lane A — P3-14 step K landed; step L started
+- `wip/P3-14-K` rebased onto main `3cb1e4fe` (merge-steward; FOLLOWUPS conflict only, code byte-identical) → `91360592`; CI 48292783501 (`1922bcf7`) and 48298024222 (`91360592`) green; merged `05a358ed`.
+- Confirmed flake in 48298024222: PD-08 wipe @perf (5/5 alone) → FOLLOWUPS [P3-14] line.
+- C-301 row removed (0103 + `[P2-13] C-301` test on main since 6 Dec).
+- Step L on `wip/P3-14-L` `3dfecd08` (local): flags fail safe, filter IPv4/`。`/dates, authz fixture, feedback nits, moz_rls users pin, former-staff lock, alerts poll; `pnpm check` PASS (unit 4374).
+
