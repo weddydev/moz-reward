@@ -869,6 +869,103 @@ describe("[P2-13] erasure: the one routine", () => {
       await privateStorage.get(dsarFileKey({ userId: c.user.id, id: exp.request.id })),
     ).toBeNull();
   });
+
+  it("[4] sign-in codes and job rows are matched by the whole address: a look-alike address's rows stay (review LOW 3)", async () => {
+    const c = await plainCustomer();
+    const email = c.user.email.toLowerCase();
+    // Their own address in the forms a payload or an error carries it; and two addresses that merely contain it.
+    const own = [`{"email":"${email}","attempt":0}`, `550 <${email.toUpperCase()}> rejected`];
+    const lookalikes = [`a${email}`, `${email}.au`];
+    // Sign-in codes: [0] holds their address, [1] and [2] the look-alikes.
+    const codeValues = [own[0] ?? "", ...lookalikes.map((a) => JSON.stringify({ email: a }))];
+    const codeIds = codeValues.map(() => newId());
+    await db()
+      .insert(verifications)
+      .values(
+        codeValues.map((value, i) => ({
+          id: codeIds[i] ?? "",
+          identifier: randomBytes(16).toString("hex"),
+          value,
+          expiresAt: new Date(Date.now() + 600_000),
+        })),
+      );
+    const jobFor = (to: string, error: string) => ({
+      queue: "email",
+      jobName: "legacy",
+      jobId: newId(),
+      payload: { to },
+      error,
+      attempts: 3,
+      failedAt: new Date(),
+    });
+    const dead = await db()
+      .insert(failedJobs)
+      .values([
+        jobFor("someone-else@example.test", own[1] ?? ""),
+        ...lookalikes.map((a) => jobFor(a, `550 <${a}> rejected; sent to ${a}.`)),
+        // After a control character: payload::text prints it as a JSON escape ("\n") (security review MEDIUM 1).
+        { ...jobFor("someone-else@example.test", "x"), payload: { note: `call me\n${email}` } },
+      ])
+      .returning({ id: failedJobs.id });
+    const sent = await db()
+      .insert(outbox)
+      .values(
+        [email, ...lookalikes].map((to) => ({
+          queue: "email",
+          jobName: "legacy",
+          payload: { to },
+          scopeKind: "system",
+          dispatchedAt: new Date(),
+          completedAt: new Date(),
+        })),
+      )
+      .returning({ id: outbox.id });
+
+    const del = await deletionRequest(c.user.id);
+    const owner = await admin("owner");
+    await eraseNow(owner, c.user.id, c.profile.memberId);
+    expect(await runCustomerEraseJob({ requestId: del }, owner)).toMatchObject({ erased: true });
+
+    const codesLeft = (
+      await db()
+        .select({ id: verifications.id })
+        .from(verifications)
+        .where(inArray(verifications.id, codeIds))
+    ).map((r) => r.id);
+    expect(codesLeft.sort()).toEqual(codeIds.slice(1).sort());
+    const deadRows = await db()
+      .select({ id: failedJobs.id, payload: failedJobs.payload, error: failedJobs.error })
+      .from(failedJobs)
+      .where(
+        inArray(
+          failedJobs.id,
+          dead.map((r) => r.id),
+        ),
+      );
+    const deadById = new Map(deadRows.map((r) => [r.id, r]));
+    expect(deadById.get(dead[0]?.id ?? "")).toMatchObject({
+      payload: { redacted: "erasure" },
+      error: "[redacted]",
+    });
+    for (const [i, a] of lookalikes.entries()) {
+      expect(deadById.get(dead[i + 1]?.id ?? "")).toMatchObject({ payload: { to: a } });
+    }
+    expect(deadById.get(dead[3]?.id ?? "")).toMatchObject({ payload: { redacted: "erasure" } });
+    const sentRows = await db()
+      .select({ id: outbox.id, payload: outbox.payload })
+      .from(outbox)
+      .where(
+        inArray(
+          outbox.id,
+          sent.map((r) => r.id),
+        ),
+      );
+    const sentById = new Map(sentRows.map((r) => [r.id, r.payload]));
+    expect(sentById.get(sent[0]?.id ?? "")).toEqual({ redacted: "erasure" });
+    for (const [i, a] of lookalikes.entries()) {
+      expect(sentById.get(sent[i + 1]?.id ?? "")).toEqual({ to: a });
+    }
+  });
 });
 
 describe("[P2-13] erasure: who may erase, and what is refused", () => {

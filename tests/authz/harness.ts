@@ -10,12 +10,13 @@ import { describe, expect, it } from "vitest";
 import type { ShopId } from "@/lib/brand";
 import { newId } from "@/lib/id";
 import type { ActionResult } from "@/server/actionTemplate";
+import { requireAdminRole } from "@/server/authz";
 import type { AdminRole, Principal } from "@/server/authz/policies";
-import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
-import { mintAdminScope } from "@/server/authz/scope";
+import { currentPrincipal, loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
+import { type AdminScope, mintAdminScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { adminViewSessions, sessions, shops } from "@/server/db/schema";
-import type { AppErrorCode } from "@/server/errors";
+import { type AppErrorCode, isAppError } from "@/server/errors";
 import { openViewSession } from "@/server/repos/view-as";
 import { makeAdmin, makeShop, makeStaff, makeUser } from "../fixtures/factories";
 
@@ -216,4 +217,24 @@ export function authzMatrix(
       });
     }
   });
+}
+
+/**
+ * An admin page's service read behind the gate the admin pages use (any admin role), as an action-shaped result, so
+ * `authzMatrix` can test it (the service then applies its own role rule, e.g. `requireOwner`).
+ */
+export async function adminServiceResult(
+  run: (scope: AdminScope) => Promise<unknown>,
+): Promise<ActionResult<unknown>> {
+  try {
+    const scope = await requireAdminRole(
+      ["owner", "support", "moderator", "finance"],
+      await currentPrincipal(),
+    );
+    return { ok: true as const, data: await run(scope) };
+  } catch (err) {
+    if (isAppError(err))
+      return { ok: false as const, error: { code: err.code, message: err.message } };
+    throw err;
+  }
 }

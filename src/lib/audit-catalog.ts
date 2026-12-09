@@ -73,7 +73,8 @@ export const AUDIT_CATALOG = {
     "admin_invite",
     "admin-team",
   ),
-  "admin.invite_accepted": entry("Admin invite accepted", "admin_invite", "admin-team"),
+  // Accepting grants admin rights (or re-activates them): a role change (P2-15 security review L-5).
+  "admin.invite_accepted": entry("Admin invite accepted", "admin_invite", "role-change", S),
   "admin.invite_accept_refused": entry("Admin invite accept refused", "admin_invite", "admin-team"),
   "admin.invite_credential_swept": entry(
     "Unused admin invite password removed",
