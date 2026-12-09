@@ -159,6 +159,7 @@ pnpm parallel:migrations   # parallel mode: renumber this branch's migrations af
 pnpm test:mutation     # stryker on rules modules (phase gate, changed modules)
 pnpm test:parity       # Molten parity: reference vs /dev/molten (static, frames, curves, spec table)  [built in PD-01]
 pnpm test:load:smoke   # k6 smoke (BASE_URL/VUS/DURATION)
+pnpm test:load:launch  # launch-tier k6 profile on staging (ARCHITECTURE §12.1; indicative, DECISIONS 8 Dec); runs via scripts/gate-staging-run.sh --launch
 pnpm test:live         # real-provider smoke; --require-all at phase gate (missing keys = NOT VERIFIED)
 pnpm db:migrate | db:generate | db:seed | db:reset   # drizzle migrations / generate / idempotent seed (baseline + demo data) / LOCAL reset
 pnpm db:seed --reset   # delete and re-create the demo shops and accounts (staging: weekly and before a demo)
