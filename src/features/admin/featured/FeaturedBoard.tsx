@@ -12,6 +12,7 @@ import { type Column, Table } from "@/components/ui/Table";
 import { toast } from "@/components/ui/Toast";
 import { callAction } from "@/features/offers/call-action";
 import { FEATURED_LIMITS } from "@/lib/featured-slots";
+import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { cancelFeaturedSlotAction } from "./actions";
 import { PaymentDialog } from "./PaymentDialog";
@@ -45,6 +46,7 @@ export function FeaturedBoard({
 }): React.JSX.Element {
   const router = useRouter();
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   const [open, setOpen] = useState<Open>(null);
   const close = (): void => {
     setOpen(null);
@@ -153,7 +155,14 @@ export function FeaturedBoard({
         empty={empty}
       />
     ) : (
-      <ul aria-label={caption} className="flex flex-col gap-3">
+      // The server can't know the width, so a desktop gets these cards until React swaps in the table: inert until
+      // hydrated, so an early tap waits for the live layout instead of being lost (KI-321).
+      <ul
+        aria-label={caption}
+        className="flex flex-col gap-3"
+        inert={!hydrated}
+        data-hydrating={hydrated ? undefined : ""}
+      >
         {rows.map((r) => (
           <li key={r.id} data-testid="featured-row" data-slot-id={r.id} data-phase={r.phase}>
             <Card className="flex flex-col gap-2 p-4">
