@@ -2373,3 +2373,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Tests red → green where new: scope rules 18/18, unsubscribe int 15/15, proxy 22/22, realtime + plan-states 31/31, admin notices 58/58, review sheet 34/34.
 - CI 48303216378 (`6bd116cd`) red: iphone14 feedback-inbox journey out of its 192 s budget (20 shots, KI-10) → `5e3a96fa` 300 s on webkit/phones; pushed, CI running. `pnpm check` PASS (unit 4379).
 - Left: #184, #185, #196–197, #232, #264; security-reviewer on `6bd116cd..HEAD`; `gate:task`; land.
+
+### 2026-12-09 20:40 IST · Lane A · talha.syed · P3-14 step L checkpoint
+- CI 48317426178 on `ac19774a` red in every job at `services`: Chainguard registry 403 (KI-344, also `busybox`, also `minio:latest`); SIGNALS row to lane B.
+- Flakes: review-sheet session-ended fixed (spec `guardAllow`, KI-64); account-recovery = KI-324 (P5-07); gilded-gate trio closed (48256400722 green); vault/celebration @perf = unlock frame 57–72 ms (decision needed); molten double click open.
+- Local: @perf vault+celebrations pixel7 ×4 12/12; `pnpm check` PASS. Rebased onto main, `fa5da46a` pushed.
+- Next: once cgr.dev pulls, re-run CI `--failed`; ask the human about the @perf allowance.
