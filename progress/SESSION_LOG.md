@@ -2304,3 +2304,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Six LOWs (P2-15 L-1/L-5/L-6/L-8, P2-13 LOW 2/3), each test first (L-1, L-8, LOW 2, LOW 3 seen failing; L-6 row fails 4 roles without `requireOwner`). Migration 0120 `erasure_names_email`: live `customer_erase` differs from 0093 only in the 3 match lines (pg_get_functiondef diff).
 - security-reviewer APPROVE WITH FIXES: MEDIUM 1 (JSON escape before the address) + LOW 2 (%XX) + LOW 3 (strpos prefilter) fixed; LOW 4 (/two-factor/enable call) → FOLLOWUPS P5-11. Erasure-related int 127/127, admin-team/staff/demo-seed 82/82.
 - `gate:task` PASS; CI 48223786604 green on `3554390a`; merged through the slot.
+
+## 2026-12-09 (13:00 IST) — lane B — P2-16 step S done (Demo 3), H-84 done
+- Human left the method to Claude ("do which one best"): Demo 3 recorded on a local production build of main `785f6781` (staging demo mail goes to the team inbox, staging credentials live on the host only; DECISIONS "P2-16 S"). 12 journey tests × iPhone 14 + desktop 1440, video on: 21 passed, 1 skipped (iPhone scan, C-114), 2 failed on local iPhone WebKit only (J10 renew click "stable", J11 resizeObserved evaluate; KI-10 frame starvation under video; desktop both pass, main CI passes both on iPhone). 23 videos (93 MB) in `.artifacts/P2-16/demo/Demo3/`, key frames checked.
+- Staging: release `85d3559a` (deploy 48229724895) ran the plain demo seed (idempotent, 0 rows) and the demo sign-in check OK. Upload of the videos to the host refused (key gone from the agent): the human sent the folder to talha.syed; H-84 done 12:46 (lane A recorded it).
+- DEMO_NOTES "Demo 3" written (staging: uploads/receipt PDFs off until H-08b, P4). Next: T, then the P2 close (Claude signs off with evidence).
