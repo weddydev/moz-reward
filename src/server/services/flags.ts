@@ -20,10 +20,12 @@ export function envOverride(
   source: Readonly<Record<string, string | undefined>> = process.env,
 ): boolean | undefined {
   const raw = source[`FLAG_${key.toUpperCase()}`]?.trim().toLowerCase();
+  if (!raw) return undefined;
   if (raw === "true" || raw === "1" || raw === "on")
     return key === "ai_review_help" ? undefined : true;
-  if (raw === "false" || raw === "0" || raw === "off") return false;
-  return undefined;
+  if (["false", "0", "off", "no", "disabled"].includes(raw)) return false;
+  // Review help can only be forced off, so any other value someone set fails safe to off (FOLLOWUPS P3-A close).
+  return key === "ai_review_help" ? false : undefined;
 }
 
 const FLAG_READ = publicScope("feature flags are global configuration, readable by every request");

@@ -30,8 +30,8 @@ export const INBOX_FILTERS = {
   replied: {
     label: "Reply",
     options: [
-      { value: "all", label: "All" },
-      { value: "no", label: "Not replied" },
+      { value: "all", label: "Any reply" },
+      { value: "no", label: "No reply" },
       { value: "yes", label: "Replied" },
     ],
   },

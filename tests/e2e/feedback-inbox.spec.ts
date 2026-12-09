@@ -115,9 +115,12 @@ test("[P3-03] the team filters and pages its feedback, and replies once; a colle
     await seed(page.request, "feedback", { shopId, userId, stars: 1, note: NOTE });
     await page.reload();
     // (29 × 5 + 1) / 30 = 4.87
-    await expect(page.getByTestId("feedback-average")).toHaveText("4.9out of 5, from 30 ratings", {
-      timeout: SERVER_MS,
-    });
+    await expect(page.getByTestId("feedback-average")).toHaveText(
+      "4.9out of 5, from 30 ratings, all time",
+      {
+        timeout: SERVER_MS,
+      },
+    );
     const rows = page.getByTestId("feedback-row");
     await expect(rows).toHaveCount(25);
     await page.getByRole("link", { name: "Show older feedback" }).click();
@@ -134,7 +137,7 @@ test("[P3-03] the team filters and pages its feedback, and replies once; a colle
     await both("feedback-no-match", false);
     await page.getByLabel("Rating", { exact: true }).selectOption("1 star");
     await expect(rows).toHaveCount(1, { timeout: SERVER_MS });
-    await page.getByLabel("Reply", { exact: true }).selectOption("Not replied");
+    await page.getByLabel("Reply", { exact: true }).selectOption("No reply");
     await expect(page).toHaveURL(/\?stars=1&replied=no$/, { timeout: SERVER_MS });
     await both("feedback-filtered", false);
     await rows.getByRole("link").focus();
