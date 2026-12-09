@@ -7,6 +7,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { recordAnimations, started } from "./support/animations";
+import { RESET } from "./support/route-fetch";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 
 // P1-12 journey 2 on the production build: a member asks for gold on their phone, the team's Requests queue shows
@@ -49,11 +50,17 @@ async function seedShop(request: APIRequestContext, userId: string): Promise<{ s
   return (await res.json()) as { shopId: string };
 }
 
-/** What the worker's publish job does with the shop's queued realtime hints. */
+/**
+ * What the worker's publish job does with the shop's queued realtime hints. One retry on a reset socket (KI-112,
+ * FOLLOWUPS #197): the pool reused a keep-alive socket the server was closing as idle, so the server never read the
+ * request. Had it run, the retry would find nothing queued and the callers' `>= 1` fails: nothing is hidden.
+ */
 async function relay(request: APIRequestContext, shopId: string): Promise<number> {
-  const res = await request.post("/api/test/relay-realtime", {
-    data: { shopId },
-    headers: testApiHeaders(),
+  const post = () =>
+    request.post("/api/test/relay-realtime", { data: { shopId }, headers: testApiHeaders() });
+  const res = await post().catch((err: unknown) => {
+    if (!RESET.test(String(err))) throw err;
+    return post();
   });
   expect(res.ok()).toBe(true);
   return ((await res.json()) as { delivered: number }).delivered;

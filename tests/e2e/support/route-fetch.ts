@@ -1,7 +1,7 @@
 import type { APIResponse, Route } from "@playwright/test";
 
 /** A reset socket under Playwright's own request (no response was read, so nothing was half-delivered). */
-const RESET = /ECONNRESET|socket hang up|ECONNREFUSED/;
+export const RESET = /ECONNRESET|socket hang up|ECONNREFUSED/;
 
 /**
  * `route.fetch()` with one retry on a reset connection (KI-112). Playwright sends the intercepted request again over
