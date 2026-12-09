@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-09 16:54 IST · talha.syed (lane A)
+- KI-321 sweep landed (merge `75df1abc`, CI 48286189092 green on `2c6309fa`; merge-steward rebased it past lane B's P2 close, FOLLOWUPS conflict resolved keeping both sides): TeamBoard + FeaturedBoard card lists inert until hydrated; customer lists link-only (no gate).
+- Step K on `wip/P3-14-K` (`d4722144` + review fixes `1922bcf7`): `load-seed offers` (2 private offers from the scan shop's load owner, settings consent, delivery poll) + smoke offers/my-offers/claim, gate `k6-claims: ok 0` = NOT VERIFIED. Security design check APPROVE WITH CHANGES (8 findings taken), final review APPROVE (LOWs 1–3, 5 fixed; 4 → FOLLOWUPS).
+- Evidence: `pnpm check` PASS (unit 4357); integration load-offers 8/8 + load-fanout + load-seed (48 total). gate:task on `1922bcf7` running. H-71 added (staging part of the P3 gate).
+- Stale lane A chat posted a 16:23 SIGNALS handover of the sweep; withdrawn 16:33 (`caec58c3`); lane B ACKed.
+
 ## 2026-12-09 15:52 IST · talha.syed (lane A, human in session)
 - `wip/P3-14-req` landed (merge `f86722cb`, CI 48275968042 green on `67a09ef5`): `[P3-11] referrals.spec` desktop flake = KI-321 on `RequestsBoard` (server phone cards took Approve before React swapped in the table); card list inert until hydrated, test first `board-hydration.test.tsx`.
 - gate:task PASS (unit 4345, int 6053, e2e `[P3-11]/[P2-02]/[P1-12]` 53/0/1). FOLLOWUPS: four more ungated switches (KI-321 sweep, P3 close batch).
