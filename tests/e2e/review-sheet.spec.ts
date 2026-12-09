@@ -318,55 +318,66 @@ test.describe("Review help unavailable", () => {
   });
 });
 
-test("[P3-14] [J5] session ended on Send privately: saved, a Sign in link back here, sent once signed in", async ({
-  page,
-  signInAs,
-  shoot,
-  browserName,
-}) => {
-  test.setTimeout(90_000);
-  const { userId } = await signInAs("customer", { profile: true });
-  const shop = await seedShop(page, userId);
-  await page.goto(`/s/${shop.shopCode}`);
-  await page.getByTestId("landing-rate").click();
-  const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
-  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
-  await sheet.getByRole("radio", { name: "2 stars" }).click();
-  await sheet.getByLabel("Add a note (optional)").fill("Cold coffee today.");
-  // The session ends while the sheet is open (P3-A close QA): no cookie on the send.
-  const session = await page.context().cookies();
-  await page.context().clearCookies();
-  const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
-  await toShop.click();
-  const status = sheet.getByRole("status");
-  await expect(status).toContainText(
-    "Please sign in to continue. Your feedback is saved and will be sent once you’re signed in.",
-    { timeout: SERVER_MS },
-  );
-  const signIn = status.getByRole("link", { name: "Sign in" });
-  // Back to the page the sheet is on (a member's /s/<code> is their shop page).
-  await expect(signIn).toHaveAttribute(
-    "href",
-    `/sign-in?returnTo=${encodeURIComponent(new URL(page.url()).pathname)}`,
-  );
-  await expect(toShop).toBeDisabled();
-  const loaded = page.viewportSize();
-  const sizes =
-    browserName === "chromium" || !loaded ? SIZES : [[loaded.width, loaded.height] as const];
-  for (const [width, height] of sizes) {
-    if (browserName === "chromium") await page.setViewportSize({ width, height });
-    await expect(signIn).toBeInViewport({ ratio: 1, ...SETTLE });
-    await shoot(`review-signed-out-${String(width)}`, { fullPage: false });
-  }
-  // Signed in again as the same account: the saved feedback goes, with its own key, once.
-  await page.context().addCookies(session);
-  await page.goto("/wallet");
-  const toasts = page.getByRole("region", { name: "Notifications" }).getByRole("listitem");
-  await expect(toasts.filter({ hasText: "Your saved feedback was sent to the shop." })).toHaveCount(
-    1,
-    { timeout: SERVER_MS },
-  );
-  expect(await page.evaluate(() => localStorage.getItem("moz:feedback-queue:v1"))).toBeNull();
+test.describe("Review sheet, session ended", () => {
+  // WebKit only: saving the feedback for later queues a FeedbackSender retry 3 s on (QUEUE_RETRY_MS), a Server
+  // Action POST to the page URL. When `goto("/wallet")` cuts it off, WebKit reports the cancelled fetch as
+  // "…/shops/<id>?rate=1 due to access control checks" (KI-64 shape); the sender catches it and keeps the entry,
+  // and /wallet sends it (asserted below). Only that request, only here (CI 48173586312).
+  test.use({
+    guardAllow: [
+      /^pageerror: \S*\/shops\/[0-9a-f-]{36}(?:\?rate=1)? due to access control checks\.$/,
+    ],
+  });
+
+  test("[P3-14] [J5] session ended on Send privately: saved, a Sign in link back here, sent once signed in", async ({
+    page,
+    signInAs,
+    shoot,
+    browserName,
+  }) => {
+    test.setTimeout(90_000);
+    const { userId } = await signInAs("customer", { profile: true });
+    const shop = await seedShop(page, userId);
+    await page.goto(`/s/${shop.shopCode}`);
+    await page.getByTestId("landing-rate").click();
+    const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+    await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+    await sheet.getByRole("radio", { name: "2 stars" }).click();
+    await sheet.getByLabel("Add a note (optional)").fill("Cold coffee today.");
+    // The session ends while the sheet is open (P3-A close QA): no cookie on the send.
+    const session = await page.context().cookies();
+    await page.context().clearCookies();
+    const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
+    await toShop.click();
+    const status = sheet.getByRole("status");
+    await expect(status).toContainText(
+      "Please sign in to continue. Your feedback is saved and will be sent once you’re signed in.",
+      { timeout: SERVER_MS },
+    );
+    const signIn = status.getByRole("link", { name: "Sign in" });
+    // Back to the page the sheet is on (a member's /s/<code> is their shop page).
+    await expect(signIn).toHaveAttribute(
+      "href",
+      `/sign-in?returnTo=${encodeURIComponent(new URL(page.url()).pathname)}`,
+    );
+    await expect(toShop).toBeDisabled();
+    const loaded = page.viewportSize();
+    const sizes =
+      browserName === "chromium" || !loaded ? SIZES : [[loaded.width, loaded.height] as const];
+    for (const [width, height] of sizes) {
+      if (browserName === "chromium") await page.setViewportSize({ width, height });
+      await expect(signIn).toBeInViewport({ ratio: 1, ...SETTLE });
+      await shoot(`review-signed-out-${String(width)}`, { fullPage: false });
+    }
+    // Signed in again as the same account: the saved feedback goes, with its own key, once.
+    await page.context().addCookies(session);
+    await page.goto("/wallet");
+    const toasts = page.getByRole("region", { name: "Notifications" }).getByRole("listitem");
+    await expect(
+      toasts.filter({ hasText: "Your saved feedback was sent to the shop." }),
+    ).toHaveCount(1, { timeout: SERVER_MS });
+    expect(await page.evaluate(() => localStorage.getItem("moz:feedback-queue:v1"))).toBeNull();
+  });
 });
 
 test("[P3-14] [J5] a refresh keeps the half-written review; Back closes the sheet and stays on the page", async ({

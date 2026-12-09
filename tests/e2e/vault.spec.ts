@@ -544,11 +544,48 @@ test("[P1-08] the pour holds 60 fps under 4× CPU throttling @fps", async ({
  */
 async function rewardRun(page: Page, info: TestInfo) {
   await page.addInitScript(() => {
-    const w = window as unknown as { __long: number[] };
+    const w = window as unknown as { __long: number[]; __loaf: string[] };
     w.__long = [];
+    w.__loaf = [];
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) w.__long.push(e.duration);
     }).observe({ type: "longtask", buffered: false });
+    // KI-48's attribution for every frame over 50 ms (as celebrations.spec): the script (invoker, function), its
+    // forced style + layout, and the frame's render step, so a CI sighting names its cause (FOLLOWUPS P3-14 L).
+    try {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as unknown as {
+          duration: number;
+          renderStart: number;
+          styleAndLayoutStart: number;
+          startTime: number;
+          scripts: {
+            invoker: string;
+            invokerType: string;
+            sourceFunctionName: string;
+            sourceURL: string;
+            duration: number;
+            forcedStyleAndLayoutDuration: number;
+          }[];
+        }[]) {
+          if (e.duration <= 50) continue;
+          const end = e.startTime + e.duration;
+          const sc = e.scripts
+            .map(
+              (x) =>
+                `${x.invokerType}:${x.invoker} ${x.sourceFunctionName || "?"}@${x.sourceURL.split("/").pop() ?? ""} ${x.duration.toFixed(0)}/${x.forcedStyleAndLayoutDuration.toFixed(0)}`,
+            )
+            .join("; ");
+          const render = e.renderStart ? end - e.renderStart : 0;
+          const layout = e.styleAndLayoutStart ? end - e.styleAndLayoutStart : 0;
+          w.__loaf.push(
+            `${e.duration.toFixed(0)} ms (render ${render.toFixed(0)}, style+layout ${layout.toFixed(0)}): ${sc || "no script"}`,
+          );
+        }
+      }).observe({ type: "long-animation-frame", buffered: false });
+    } catch {
+      // No LoAF in this engine: the long-task list alone.
+    }
   });
   await page.setViewportSize({ width: 390, height: 844 });
   const { cdp } = await throttleCpu(page, info);
@@ -566,8 +603,9 @@ async function rewardRun(page: Page, info: TestInfo) {
   // A real (trusted) tap, the page's first gesture (P1-15 review: a script click hid the sound's first
   // AudioContext from this run), measured until the card's animations and the falling leaves have finished.
   const measuring = page.evaluate(async () => {
-    const w = window as unknown as { __long: number[] };
+    const w = window as unknown as { __long: number[]; __loaf: string[] };
     w.__long = []; // only what happens while the moment plays
+    w.__loaf = [];
     const times: number[] = [];
     const start = performance.now();
     let card: Element | null = null;
@@ -583,7 +621,7 @@ async function rewardRun(page: Page, info: TestInfo) {
       )
         break;
     }
-    return { times, rewarded: card !== null, long: [...w.__long] };
+    return { times, rewarded: card !== null, long: [...w.__long], loaf: [...w.__loaf] };
   });
   await fill.click();
   const run = await measuring;
@@ -599,7 +637,7 @@ async function rewardRun(page: Page, info: TestInfo) {
     description: `${String(frames.length)} frames, ${fps.toFixed(1)} fps, p95 ${p95.toFixed(1)} ms, long tasks ${String(run.long.length)} (max ${longest.toFixed(0)} ms)`,
   });
   console.warn(
-    `[reward-trace] ${info.project.name} frames ${String(frames.length)} fps ${fps.toFixed(1)} p95 ${p95.toFixed(1)} long ${String(run.long.length)} max ${longest.toFixed(0)}`,
+    `[reward-trace] ${info.project.name} frames ${String(frames.length)} fps ${fps.toFixed(1)} p95 ${p95.toFixed(1)} long ${String(run.long.length)} max ${longest.toFixed(0)}${run.loaf.length ? ` loaf ${run.loaf.join(" | ")}` : ""}`,
   );
   return { frames, rewarded: run.rewarded, fps, p95, longest };
 }
