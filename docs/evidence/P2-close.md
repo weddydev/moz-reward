@@ -58,9 +58,9 @@ P0 and P1 definition-of-done evidence owed to P2-16 (C-49 gate half, C-111): Q �
 
 | Check | Result |
 |---|---|
-| Latest green main deployed | STAGING_LINE |
+| Latest green main deployed | met: Deploy 48278166957 green on main `701d7f7e` (app code = release `97a36819` + CI/scripts only); health URLs 200, containers healthy (lane A, 14:08) |
 | Demo seed fresh | plain `db:seed` on release `85d3559a` (step S; `--reset` needs storage, H-08b) |
-| Sentry clean | SENTRY_LINE |
+| Sentry clean | met: H-96, the human (talha.syed) "no new errors in Sentry" (9 Dec 16:45 IST) for the releases since H-86; MOZREWARDS-E (C-124) not named → FOLLOWUPS `[P3 close]` |
 | Backups / health | C-35, C-48 closed 9 Dec: every backup heartbeat inside health.backup's windows (`docs/evidence/P2-16-T.md`) |
 | RUNBOOK for P2 | §25 activation, §26 invoices, §27 uploads, §28 data requests, §29 retention, §30 view as shop, §31–32 load test |
 
@@ -70,4 +70,4 @@ Demo 3 = P2-16 step S (DECISIONS 9 Dec "P2-16 S"): 23 journey-test videos on a p
 
 ## 7. Sign-off
 
-SIGNOFF_LINE
+**P2 signed off by Claude (lane B), 9 Dec 2026**, on the evidence above (DECISIONS 9 Dec "Phase sign-off for P2 and P3 delegated to Claude"). **NOT VERIFIED:** `test:live --require-all` email (no provider keys on laptops; staging's real sign-in mail stands in); the first scheduled cron run on main with all P2-16 fixes (Fri 11 Dec 03:17 UTC; the same suite was green on main + T, 48256400722); MOZREWARDS-E (C-124) not named in H-96. **Still the human's:** H-13 (real Android + iPhone round), H-14 (demo notes to the client). Deferred by the human: H-23 solicitor drafts → P4, H-29 `backup:verify` → after the P3 close, receipt-PDF storage (H-08b, C-100/C-127) → P4-10.
