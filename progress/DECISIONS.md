@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-09 — Human answers, lane A session (talha.syed, ~10:00 IST): Demo 3 seed, H-86, H-23, P2-16 R, gilded-gate frame
+Decision: (1) P2-16 step S (Demo 3 dry run) seeds staging with plain `pnpm db:seed`, not `db:seed --reset` (the reset deletes demo files and fails closed without a bucket, C-99; H-08b is deferred). (2) H-86 done: Sentry shows no new errors (staging `431ed639`). (3) H-23 (solicitor) moves to P4 and no longer blocks the P2 close. (4) P2-16 step R stays with Badshah (lane B); lanes keep working in parallel. (5) The gilded-gate `[PD-09]` @perf letter-forge render frame gets a small allowance over 65 ms (it measured 66–73 ms about 1 run in 8–15, main too, KI-48) instead of a trim; the 60 fps / INP budgets don't move.
+Why: the human's answers in session; all five unblock the P2 and P3 closes without new code in the deletion path.
+Consequence / revisit when: H-08b (buckets, P4) brings `db:seed --reset` back for pre-demo resets; the forge allowance is revisited if the frame gets worse (C-91 trim stays a P5 perf option).
+
 ## 2026-12-09 — CI manual runs: every spec, WebKit in 8 shards, own concurrency group (P3-14 / H-87)
 Decision: a `workflow_dispatch` run of ci.yml runs every spec on WebKit on any branch (`runsEverySpec`, `scripts/ci-webkit.ts`) in 8 shards (pushes keep 5, `timeout-minutes: 45` stays, no retry or confirm rule changed), and the concurrency group is per event (`ci-<event>-<ref>`), so a push never cancels a manual run on the same ref.
 Why: H-87's manual run 48125654322 lost shard 3/5 twice: attempt 1 at the 45 min limit (tests 41.1 min vs 22–25 on the other shards, 4 iphone14 flakes, two of them 227 s timeouts; confirm-flakes had ~1 min left), attempt 2 at 33 min by a push to main (48149990059, cancel-in-progress). Shard 3/5 (webkit's last specs + iphone14's first) is the heaviest every-spec shard on every recent run (26–41 min).
