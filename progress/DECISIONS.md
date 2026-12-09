@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-09 — H-67 (real-device push) deferred to after P4; blocks nothing now (human, lane A session)
+Decision: the human said "for H-67 consider it done, I'll look into it later after P4": H-67 needs-by is P5-11 and C-208 moves from P4-10 to P5-11 (cross-device verification). Not marked done: no real device has received a push yet.
+Why: the human's call in session; P3-14, the P3 close and P4-10 no longer wait on a human device check.
+Consequence / revisit when: the P3 sign-off names "real-device Web Push (Android Chrome, installed iOS PWA) NOT VERIFIED, C-208 → P5-11"; P5-11 can't tick without it.
+
 ## 2026-12-09 — Phase sign-off for P2 and P3 delegated to Claude (human, lane A session, 11:49 IST)
 Decision: the human said "for the sign off you can do it, no worries": Claude gives the P2 and P3 phase sign-off at the end of `/phase-complete`, in place of waiting for the human (lane B for P2, lane A for P3; also under autopilot, which otherwise leaves sign-off for the morning). Claude signs off only when the gate, every acceptance criterion and the definition of done have evidence from that session; anything NOT VERIFIED (live email, H-67 real-device push, H-65) is listed in the sign-off line, never hidden. Still the human's: watching the demo videos (H-84 Demo 3, the Demo 4 video), H-13 real-phone demo tests, H-14 client demo notes and feedback, and the client's own sign-off.
 Why: the human's explicit go in session; it removes a wait at both closes without dropping any check.
