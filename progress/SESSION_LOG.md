@@ -2275,3 +2275,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Not drift: the 4 [parity-webkit] checks never ran on CI WebKit before (last green 45042543781 predates them). Intro: shared page clock drew the two canvases 8 ms apart + late on-load play → own context, 16 ms-grid clocks, wait for first play (webkit 10/10, chromium 6/6). Fx seal checkbox: tile's scroll-driven rise not settled on WebKit → wait for its identity end state (20/20; fx 28/28 both engines).
 - Wallet stack 5.57% / shop 0 ms 2.10%: photo resampling + deliberate AA colours → H-94 (human). admin-shops:70 flake 20/20 alone (48157909862).
 - Landed: CI 48176891535 green on `f5ecb375`; code review APPROVE WITH FIXES (MEDIUM → H-94, 4 LOW → FOLLOWUPS).
+
+## 2026-12-09 (06:37 IST) — lane B — autopilot run ended (nothing ready)
+- Landed overnight: C-209 (`da39a2ea`), scheduled E2E sharding (`bf5f7f0c`), WebKit parity harness fixes (`0c8d6b3c`), P2-16 step Q walk (`88963226`); step J recorded; H-87 PASS (lane A).
+- Process slip: signal checks read only `new` Signals, not open "Waiting on" rows to lane B → lane A's 03:20 fan-out seed wait seen at 06:36 (granted to lane A). Next runs read both tables (autopilot.md "Reading" already says so).
+- Left for the human: H-94, S, R remainder, H-23, H-93; lane A fixed the staging seed (`85a20182`, main still marked red until its deploy passes).

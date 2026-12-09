@@ -44,9 +44,9 @@ P3-14 code landed on main (`45985a04`), lane B's `wip/P2-16-H87` landed (`f42767
 - none yet (P3 close after P3-14)
 
 ## Lane B · Badshah
-Run: 2026-12-08 · started 22:20 IST (16:50 UTC) · running (soft stop 9 Dec 07:15 IST; restart timer 02:41 IST, reset estimated)
+Run: 2026-12-08 · started 22:20 IST · ended 2026-12-09 06:37 IST (nothing ready; no usage limit hit, restart timers fired without a cut-off)
 ### Summary
-Running. Tonight: land the scheduled E2E sharding (`wip/sched-e2e-shard`), fix C-209 (approve answered INTERNAL under load; human's decision 8 Dec: fix it tonight), then P2-16 steps that need no human; wait on lane A's H-87 verdict (SIGNALS).
+Landed 4 items overnight: **C-209** (approvals under load answer "busy, try again", never INTERNAL), the **scheduled 5-project E2E in 8 shards** (the twice-weekly run finishes again), **WebKit parity harness fixes**, and the **P2-16 step Q** DoD walk; step J recorded; H-87 is PASS (lane A). Stopped early (06:40): P2-16 now waits only on you (H-94, S Demo 3, R remainder on staging, H-23), then T and the P2 close. Lane A fixed the staging deploy (demo seed needed storage); main stays marked red until that deploy passes.
 ### Done
 - WebKit Molten parity: intro + seal-checkbox harness bugs fixed (no tolerance touched); spec-repeat runs parity projects — merge on main, CI 48176891535
 - P2-16 step Q: DoD walk from the H-87 report — `docs/evidence/P2-16-Q.md` (26 met / 8 not met / 7 NOT VERIFIED)
