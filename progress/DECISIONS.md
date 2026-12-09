@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-09 — P3-14 L: FOLLOWUPS re-decisions (criterion 12)
+Decision: (1) Weekly unsubscribe skew (P3-14 security review L2): the 5-min skew also lets a token minted up to 5 min *before* `weekly_email_enabled_at` count; accepted, not moved to the DB clock. Tokens are minted only by the weekly mail job, which sends nothing while the email is off, so the only such token is one the owner's own mail run minted moments before they turned it back on. (2) The per-shop unsubscribe bucket is per mail (`…:shop:<id>:<iat>`), so a dead older token's replays can't hold this week's link at 429 (L1).
+Why: criterion 12: every P3-tagged FOLLOWUPS line ends fixed or re-decided; the simplest option that keeps the security property (a dead token stays dead; the fresh link works).
+Consequence / revisit when: if tokens are ever minted outside the mail job (a Settings "copy link", a resend), mint `iat` from the database clock instead.
+
 ## 2026-12-09 — H-65 at the client demo; Claude switches review help on for the Demo 4 dry run (human, lane A session)
 Decision: the human does H-65 (review help on in staging + one draft) when giving the demo. For P3-14 criterion 11 (the recorded Demo 4 dry run, step 1 "use AI help") Claude switches review help on in staging itself, signed in as the demo admin owner (`pnpm demo:credentials --codes`), and leaves it on for the human's demo.
 Why: the human's call in session; the switch is an in-app setting Claude can reach, so no human step blocks P3-14 or the P3 close.

@@ -175,5 +175,9 @@ export const config = {
     "/t/:id",
     // The public offers pages too (their limit is per IP as well).
     "/offers/:path*",
+    // The weekly email unsubscribe page and endpoint: their no-store / no-referrer / noindex headers on a prefetch too
+    // (P3-14 security review L5). Literals: Next reads this config statically (WEEKLY_UNSUBSCRIBE_*_PATH).
+    "/email/weekly-unsubscribe",
+    "/api/email/weekly-unsubscribe",
   ],
 };
