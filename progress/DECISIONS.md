@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-09 — Phase sign-off for P2 and P3 delegated to Claude (human, lane A session, 11:49 IST)
+Decision: the human said "for the sign off you can do it, no worries": Claude gives the P2 and P3 phase sign-off at the end of `/phase-complete`, in place of waiting for the human (lane B for P2, lane A for P3; also under autopilot, which otherwise leaves sign-off for the morning). Claude signs off only when the gate, every acceptance criterion and the definition of done have evidence from that session; anything NOT VERIFIED (live email, H-67 real-device push, H-65) is listed in the sign-off line, never hidden. Still the human's: watching the demo videos (H-84 Demo 3, the Demo 4 video), H-13 real-phone demo tests, H-14 client demo notes and feedback, and the client's own sign-off.
+Why: the human's explicit go in session; it removes a wait at both closes without dropping any check.
+Consequence / revisit when: applies to the P2 and P3 closes only; P4 onwards goes back to the human's sign-off unless they say otherwise.
+
 ## 2026-12-09 — Human answers, lane A session (talha.syed, ~10:00 IST): Demo 3 seed, H-86, H-23, P2-16 R, gilded-gate frame
 Decision: (1) P2-16 step S (Demo 3 dry run) seeds staging with plain `pnpm db:seed`, not `db:seed --reset` (the reset deletes demo files and fails closed without a bucket, C-99; H-08b is deferred). (2) H-86 done: Sentry shows no new errors (staging `431ed639`). (3) H-23 (solicitor) moves to P4 and no longer blocks the P2 close. (4) P2-16 step R stays with Badshah (lane B); lanes keep working in parallel. (5) The gilded-gate `[PD-09]` @perf letter-forge render frame gets a small allowance over 65 ms (it measured 66–73 ms about 1 run in 8–15, main too, KI-48) instead of a trim; the 60 fps / INP budgets don't move.
 Why: the human's answers in session; all five unblock the P2 and P3 closes without new code in the deletion path.
