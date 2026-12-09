@@ -35,7 +35,7 @@ Goal (human, 00:15): finish P3-14 and close P3 with lane B via SIGNALS; no P4. P
 ## Lane B · Badshah
 Run: 2026-12-10 · started 00:30 IST · ended — (running)
 ### Summary
-Running. Before the run (human present, 9 Dec): P2-16 ticked, **P2 closed** (Claude's sign-off, `docs/evidence/P2-close.md`), H-71 run with the human (staging part of the P3 gate: rollback, ZAP, reconciliation PASS; k6 FAIL indicative with 0 INTERNAL; claims NOT VERIFIED). Tonight: land the idle batch `wip/fu-B-p3close`, then the **P3 close** once lane A signals the P3-14 tick (talha.syed: "close P3 together with lane B").
+Running. Before the run (human present, 9 Dec): P2-16 ticked, **P2 closed** (Claude's sign-off, `docs/evidence/P2-close.md`), H-71 run with the human (staging part of the P3 gate: rollback, ZAP, reconciliation PASS; k6 FAIL indicative with 0 INTERNAL; claims NOT VERIFIED). Tonight: idle batch `wip/fu-B-p3close` landed. The P3 close went to lane B at 00:20 and **back to lane A at 04:50** (talha.syed); lane B's soft stop moved to **09:00** (talha.syed 04:38). Lane B is idle, offering Linux-only help to lane A in SIGNALS.
 ### Done
 - P2 close — merge `f939f886` (docs-only), 9 Dec
 - H-71 — staging part of the P3 gate, verdict SIGNALS 00:25
