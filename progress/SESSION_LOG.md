@@ -2385,3 +2385,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Flakes: review-sheet session-ended fixed (spec `guardAllow`, KI-64); account-recovery = KI-324 (P5-07); gilded-gate trio closed (48256400722 green); vault/celebration @perf = unlock frame 57–72 ms (decision needed); molten double click open.
 - Local: @perf vault+celebrations pixel7 ×4 12/12; `pnpm check` PASS. Rebased onto main, `fa5da46a` pushed.
 - Next: once cgr.dev pulls, re-run CI `--failed`; ask the human about the @perf allowance.
+
+## 2026-12-10 (01:00 IST) — lane B — idle batch fu-B-p3close landed (autopilot)
+- `scheduled.yml` report job `!cancelled()` (P2 close review LOW; `scheduled-report.test.ts` red → green); parity intro.spec reference context takes the test's device options + playedOnce 300 px guard; fx.spec `risen()` count app = reference (LOWs 2–4).
+- KI-229 recurrence: step N IP-exemption describe 60 s timeout. Spec-repeat parity-webkit intro ×5 48353548039, fx ×3 48353554580 green.
+- CI 48353517820 green on `0c8a9704`; gate:task PASS (unit 4368, int 6061, e2e 9/0). `scheduled.yml` unlocked.
+
