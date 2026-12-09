@@ -56,20 +56,22 @@ export type LoadSeedArgs =
   | { command: "seed"; fanout: number }
   | { command: "remove" }
   | { command: "fanout" }
+  | { command: "offers" }
   | { command: "sessions"; out: string; customers: number };
 
 /** The fan-out shop's size cap (`LOAD_FANOUT_MAX` in src/server/db/load-seed.ts; this file has no server imports). */
 const FANOUT_MAX = 10_000;
 
 /**
- * `seed [--fanout 1-10000]` | `fanout` | `remove` | `sessions --out <file> [--customers 1-5000]` (default 1,000: the
- * launch-tier SSE count). `seed --fanout <n>` seeds only the fan-out shop with n members (P3-14 criterion 4).
+ * `seed [--fanout 1-10000]` | `fanout` | `offers` | `remove` | `sessions --out <file> [--customers 1-5000]` (default 1,000: the
+ * launch-tier SSE count). `seed --fanout <n>` seeds only the fan-out shop with n members (P3-14 criterion 4);
+ * `offers` sends the scan shop's load offers after `seed` (P3-14 step K, criterion 3).
  */
 export function loadSeedArgs(argv: readonly string[]): LoadSeedArgs | { error: string } {
   const [command, ...rest] = argv;
   const usage =
-    "usage: load-seed seed [--fanout 1-10000] | fanout | sessions --out <file> [--customers 1-5000] | remove";
-  if (command === "remove" || command === "fanout") {
+    "usage: load-seed seed [--fanout 1-10000] | fanout | offers | sessions --out <file> [--customers 1-5000] | remove";
+  if (command === "remove" || command === "fanout" || command === "offers") {
     return rest.length === 0 ? { command } : { error: usage };
   }
   if (command === "seed") {

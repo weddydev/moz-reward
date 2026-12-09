@@ -809,5 +809,14 @@ export async function k6Step(
       secs(),
       `thresholds met, queue lag max ${String(worst)} s; flows not run: ${skipped}`,
     );
+  // P3-14 step K: a claim flow that met only refusals proves nothing about claims (security design check, finding 6).
+  const claimsOk = /k6-claims: ok (\d+)/.exec(output)?.[1];
+  if (claimsOk === undefined || claimsOk === "0")
+    return result(
+      name,
+      "not-verified",
+      secs(),
+      `thresholds met, queue lag max ${String(worst)} s; no successful claim (k6-claims ok ${claimsOk ?? "missing"})`,
+    );
   return result(name, "pass", secs(), `thresholds met, queue lag max ${String(worst)} s`);
 }

@@ -15,6 +15,13 @@ export const REFUSAL_CODES = [
   "NOT_FOUND",
 ];
 
+/**
+ * A claim's business answers (P3-14 step K): already claimed / all claimed, the open-code cap, the daily claim limit.
+ * NOT_FOUND is not one: the smoke claims only offers the member's own "My offers" page lists, so "not found" there
+ * is a real failure (security design check 9 Dec, finding 6).
+ */
+export const CLAIM_REFUSAL_CODES = ["CONFLICT", "LIMIT_REACHED", "RATE_LIMITED"];
+
 const CHUNK_RE = /(?:\/_next\/)?static\/chunks\/[A-Za-z0-9_.~-]+\.js/g;
 // A literal pattern (no regex built from a variable); the export name is compared after the match.
 const REFERENCE_RE = /createServerReference\)\("([0-9a-f]{40,})",[^)]*?"([A-Za-z0-9_$]+)"\)/g;
@@ -43,17 +50,17 @@ export function actionIdIn(js, exportName) {
 }
 
 /**
- * An action's answer: `ok`, `refused` (a REFUSAL_CODES code) or `failed` (any other code, or no `{ ok }` at all,
- * e.g. a proxy error page).
- * @param {string} body
+ * An action's answer: `ok`, `refused` (one of `refusalCodes`, default REFUSAL_CODES) or `failed` (any other code, or
+ * no `{ ok }` at all, e.g. a proxy error page).
+ * @param {string} body @param {readonly string[]} [refusalCodes]
  * @returns {{ kind: "ok" | "refused" | "failed", code: string | null }}
  */
-export function actionOutcome(body) {
+export function actionOutcome(body, refusalCodes = REFUSAL_CODES) {
   const m = OUTCOME_RE.exec(String(body || ""));
   if (!m) return { kind: "failed", code: null };
   if (m[1] === "true") return { kind: "ok", code: null };
   const code = m[2] || null;
-  return { kind: code !== null && REFUSAL_CODES.includes(code) ? "refused" : "failed", code };
+  return { kind: code !== null && refusalCodes.includes(code) ? "refused" : "failed", code };
 }
 
 /**
@@ -65,4 +72,16 @@ export function flightString(body, field) {
   const re = /"([A-Za-z]+)":"([A-Za-z0-9_.:-]{1,64})"/g;
   for (const m of String(body).matchAll(re)) if (m[1] === field) return m[2];
   return null;
+}
+
+/**
+ * Every distinct value of a plain string field in a flight body, in page order (e.g. each `offerId` on "My offers").
+ * @param {string} body @param {string} field
+ * @returns {string[]}
+ */
+export function flightStrings(body, field) {
+  const re = /"([A-Za-z]+)":"([A-Za-z0-9_.:-]{1,64})"/g;
+  const out = new Set();
+  for (const m of String(body).matchAll(re)) if (m[1] === field) out.add(m[2]);
+  return [...out];
 }

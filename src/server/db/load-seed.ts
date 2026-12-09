@@ -418,6 +418,56 @@ export async function runFanoutSeed(
   });
 }
 
+// ── the scan shop's load offers (P3-14 step K) ──────────────────────────────────────────────────────────────
+
+/**
+ * P3-14 step K (criterion 3; security design check 9 Dec, finding 3): opts the scan shop's load members in to its
+ * offers and news as a settings change would (`setShopMarketing`): `marketing_opt_in` plus the consent record a
+ * settings change writes (source `settings`, the member as actor, the current wording version and the hash of the
+ * exact text). Load accounts only (`10ad5eed-0001-` ids, `@load.invalid`), current members not yet opted in, so a
+ * re-run writes nothing (`marketing_consents` is append-only). Synthetic accounts: never counted in consent metrics
+ * (DECISIONS 9 Dec "P3-14 K load offers"). `marketing_opt_in` is NULL until a member is asked (the launch seed never
+ * asks), so `IS NOT TRUE`. One transaction; returns how many were opted in now.
+ */
+export async function optInLoadMembers(database: Database): Promise<number> {
+  const shopId = loadShopId(LOAD_SCAN_SHOP_INDEX);
+  return database.transaction(async (tx) => {
+    const [shop] = [
+      ...(await tx.execute<{ name: string }>(
+        sql`SELECT name FROM shops WHERE id = ${shopId}::uuid`,
+      )),
+    ];
+    if (!shop) return 0;
+    const picked = [
+      ...(await tx.execute<{ id: string; user_id: string }>(sql`
+        SELECT m.id, m.user_id FROM memberships m JOIN users u ON u.id = m.user_id
+         WHERE m.shop_id = ${shopId}::uuid AND m.left_at IS NULL AND m.marketing_opt_in IS NOT TRUE
+           AND u.id::text LIKE ${`${LOAD_ID_PREFIX}${KIND.customer}-%`} AND u.email LIKE ${`%@${LOAD_EMAIL_DOMAIN}`}
+         ORDER BY m.id FOR UPDATE OF m`)),
+    ];
+    if (picked.length === 0) return 0;
+    const wordingHash = createHash("sha256").update(marketingConsentText(shop.name)).digest("hex");
+    const memberIds = picked.map((p) => p.id).join(",");
+    const consentIds = picked.map(() => newId()).join(",");
+    await tx.execute(sql`
+      UPDATE memberships SET marketing_opt_in = true, updated_at = now()
+       WHERE id = ANY (string_to_array(${memberIds}, ',')::uuid[])`);
+    await tx.execute(sql`
+      INSERT INTO marketing_consents (id, membership_id, user_id, shop_id, opted_in, source, wording_version, wording_hash, actor_id)
+      SELECT c.id::uuid, m.id, m.user_id, m.shop_id, true, 'settings', ${MARKETING_CONSENT_VERSION}, ${wordingHash}, m.user_id
+        FROM unnest(string_to_array(${memberIds}, ',')::uuid[], string_to_array(${consentIds}, ',')) AS c(membership_id, id)
+        JOIN memberships m ON m.id = c.membership_id`);
+    await recordAudit(tx, {
+      actorId: null,
+      actorRole: "system",
+      action: "load_seed.run",
+      entity: "load_seed",
+      meta: { mode: "offers-opt-in", optedIn: picked.length },
+    });
+    return picked.length;
+  });
+}
+
 export type LoadRemoval = {
   /** Load rows still present: all zeros when the removal worked. */
   left: LoadCounts;

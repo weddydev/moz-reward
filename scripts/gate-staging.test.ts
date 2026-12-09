@@ -515,8 +515,11 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
   });
 
   it("k6: thresholds met and lag under the limit pass; lag at the limit, a k6 failure or skipped flows don't", async () => {
-    const run = (k6Code: number, lag: string, k6Out = "k6-flows-skipped: none") =>
-      deps((c) => (c.file === "ssh" ? ok(lag) : ok(k6Out, k6Code)));
+    const run = (
+      k6Code: number,
+      lag: string,
+      k6Out = "k6-flows-skipped: none\nk6-claims: ok 3 refused 9 failed 0",
+    ) => deps((c) => (c.file === "ssh" ? ok(lag) : ok(k6Out, k6Code)));
     const opts = { vus: "5", duration: "1m", sampleMs: 0, maxLagSec: 30 };
     const k6 = { file: "k6", args: ["run", "tests/load/smoke.js"] };
 
@@ -542,13 +545,36 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
     const onStderr = deps((c) =>
       c.file === "ssh"
         ? { code: 0, stdout: "", stderr: "queue-lag: max 7", seconds: 0 }
-        : ok("k6-flows-skipped: none"),
+        : ok("k6-flows-skipped: none\nk6-claims: ok 1 refused 0 failed 0"),
     );
     expect((await k6Step(onStderr.deps, k6, opts)).status).toBe("pass");
     expect((await k6Step(run(0, "queue-lag: max 1").deps, k6, opts)).status).toBe("pass");
     expect((await k6Step({ ...run(0, "").deps, env: env({}) }, k6, opts)).status).toBe(
       "not-verified",
     );
+  });
+
+  it("[P3-14] k6: claims ran but none succeeded (or no claims line) is NOT VERIFIED, never a pass", async () => {
+    const run = (k6Out: string) =>
+      deps((c) => (c.file === "ssh" ? ok("queue-lag: max 1") : ok(k6Out, 0))).deps;
+    const opts = { vus: "5", duration: "1m", sampleMs: 0, maxLagSec: 30 };
+    const k6 = { file: "k6", args: ["run", "tests/load/smoke.js"] };
+    const none = await k6Step(
+      run("k6-flows-skipped: none\nk6-claims: ok 0 refused 50 failed 0"),
+      k6,
+      opts,
+    );
+    expect(none.status).toBe("not-verified");
+    expect(none.note).toMatch(/no successful claim/);
+    expect((await k6Step(run("k6-flows-skipped: none"), k6, opts)).status).toBe("not-verified");
+    // A skipped claim flow is already named as skipped.
+    const skipped = await k6Step(
+      run("k6-flows-skipped: claim\nk6-claims: ok 0 refused 0 failed 0"),
+      k6,
+      opts,
+    );
+    expect(skipped.status).toBe("not-verified");
+    expect(skipped.note).toMatch(/flows not run: claim/);
   });
 
   it("[P2-16] reconciliation: a redirect from /admin/system names where it went (path only), never the cookie", async () => {
