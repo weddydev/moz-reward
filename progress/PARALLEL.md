@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: P3-14 by talha.syed since 2026-12-09 06:30
+Landing: free
 Main: RED by talha.syed — staging deploy fails at demo seed: offers seeding needs storage (P3-14 B2 9ce71a46), staging has no buckets (H-08b); lane A fixing
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe
