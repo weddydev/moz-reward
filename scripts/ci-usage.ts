@@ -6,8 +6,8 @@
  *   Source 2 (estimate): this repo's jobs this month, each rounded up to a whole minute as GitHub bills them.
  * ≥ 70% → warning (free-tier rule). ≥ 80% → scheduled workflows must pause: `--enforce` disables them
  * (`gh workflow disable`); push CI keeps running. Re-enable next month with `gh workflow enable <file>`.
- * A public repository never pauses: GitHub doesn't bill standard runners there (DECISIONS 14 Nov; the minutes are
- * still printed). Going private before launch (CARRIED C-43) brings the budget back automatically.
+ * A public repository never pauses: GitHub doesn't bill standard runners there (DECISIONS 14 Nov; the minutes
+ * only with `--minutes`, KI-79). Going private before launch (CARRIED C-43) brings the budget back automatically.
  * Env: ACTIONS_MONTHLY_MINUTES (default 2000, GitHub Free).
  */
 import { execFile, spawnSync } from "node:child_process";
@@ -67,6 +67,15 @@ export function level(
   if (visibility === "public") return "ok";
   const share = used / allowance;
   return share >= PAUSE_AT ? "pause" : share >= WARN_AT ? "warn" : "ok";
+}
+
+/**
+ * The estimate lists every job of every run this month (minutes once the month is busy, KI-79): a public repository
+ * never pauses, so it is skipped there unless `--minutes` asks for the figure. It ran the scheduled budget job past
+ * its 10 min limit on 9 Dec (48251427305, P2-16 T).
+ */
+export function needsMinutes(visibility: Visibility, argv: readonly string[]): boolean {
+  return visibility !== "public" || argv.includes("--minutes");
 }
 
 function gh(args: string[]): { ok: boolean; out: string } {
@@ -143,6 +152,13 @@ async function main(): Promise<void> {
   const allowance = Number(process.env.ACTIONS_MONTHLY_MINUTES ?? 2000);
   const now = new Date();
   const { owner, name, visibility } = repo();
+  if (!needsMinutes(visibility, process.argv)) {
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "state=ok\n");
+    console.warn(
+      "[ci:usage] public repository: standard runners are unbilled, so nothing pauses (minutes: pnpm ci:usage --minutes)",
+    );
+    process.exit(0);
+  }
   const exact = exactMinutes(owner, now);
   const used = exact ?? (await estimatedMinutes(owner, name, now));
   const source =

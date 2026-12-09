@@ -275,7 +275,8 @@ jobs:
   report:
     name: open an issue on failure
     needs: [budget, pause, e2e, e2e-extra, perf, k6, zap]
-    if: failure() && github.event_name == 'schedule'
+    # A job past its timeout-minutes ends "cancelled", not "failed" (KI-342): both open the issue (P2-16 T review).
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
