@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-09 — H-65 at the client demo; Claude switches review help on for the Demo 4 dry run (human, lane A session)
+Decision: the human does H-65 (review help on in staging + one draft) when giving the demo. For P3-14 criterion 11 (the recorded Demo 4 dry run, step 1 "use AI help") Claude switches review help on in staging itself, signed in as the demo admin owner (`pnpm demo:credentials --codes`), and leaves it on for the human's demo.
+Why: the human's call in session; the switch is an in-app setting Claude can reach, so no human step blocks P3-14 or the P3 close.
+Consequence / revisit when: if staging has no AI key, step 1's AI help shows the offline/unavailable path and the sign-off names "review help on staging NOT VERIFIED" (test:live --require-all says the same); H-65 stays open until the human's demo.
+
 ## 2026-12-09 — H-67 (real-device push) deferred to after P4; blocks nothing now (human, lane A session)
 Decision: the human said "for H-67 consider it done, I'll look into it later after P4": H-67 needs-by is P5-11 and C-208 moves from P4-10 to P5-11 (cross-device verification). Not marked done: no real device has received a push yet.
 Why: the human's call in session; P3-14, the P3 close and P4-10 no longer wait on a human device check.
