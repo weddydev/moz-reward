@@ -14,6 +14,7 @@ import { Icon } from "@/components/ui/Icon";
 import { SidePanel } from "@/components/ui/SidePanel";
 import { type Column, Table } from "@/components/ui/Table";
 import { Tabs } from "@/components/ui/Tabs";
+import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { useOnline } from "@/lib/use-online";
 import { ApproveForm, type PreviewInputs } from "./ApproveForm";
@@ -158,6 +159,7 @@ export function RequestsBoard({
     return row ? { kind: "approve", row } : null;
   });
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   const online = useOnline();
   const Overlay = desktop ? SidePanel : BottomSheet;
   const arrived = useArrivals(rows, tab, !paged && (tab === "pending" || tab === "awaiting"));
@@ -292,10 +294,14 @@ export function RequestsBoard({
               />
             </div>
           ) : (
+            // The server can't know the width, so a desktop gets these cards until React swaps in the table: inert
+            // until hydrated, so an early Approve waits for the live layout instead of being lost (KI-321).
             <ul
               aria-label={`${TAB_LABELS[tab]} requests`}
               className="flex flex-col gap-3"
               data-testid="requests-list"
+              inert={!hydrated}
+              data-hydrating={hydrated ? undefined : ""}
             >
               {rows.map((r) => (
                 <li
