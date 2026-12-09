@@ -2341,3 +2341,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 | Staging + Sentry | Deploy 48278166957 green `701d7f7e`; H-96 no new errors |
 - Merge `f939f886` (docs-only: no CI run (paths-ignore), branch HEAD `ebe2b393`); evidence `docs/evidence/P2-close.md`; PHASES: P2 close, P2 DoD, P1 DoD ticked; C-136 removed.
 
+## 2026-12-09 (16:25 IST) — lane A — P3-14 KI-321 sweep pushed; human answers on H-67/H-65/H-96
+- `wip/P3-14-ki321` `c3cbc2c9`: TeamBoard + FeaturedBoard card lists `inert` until hydrated; tests red → green; customer lists link-only, no gate.
+- `gate:task` PASS (unit 4350/0, int 6053/0, sast PASS after the test's RegExp became a literal, e2e P3-14 9/9); CI 48285216348 running.
+- Human: H-67 → P5-11 (C-208), H-65 at the client demo, H-96 no new Sentry errors (signal to lane B). DECISIONS 9 Dec ×2.
+- Found: k6 smoke lacks offers feed + claims (criterion 3) → step K in `docs/plans/p3-14-steps.md` (security design check first).
+
