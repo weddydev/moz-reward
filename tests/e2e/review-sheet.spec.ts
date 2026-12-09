@@ -368,3 +368,49 @@ test("[P3-14] [J5] session ended on Send privately: saved, a Sign in link back h
   );
   expect(await page.evaluate(() => localStorage.getItem("moz:feedback-queue:v1"))).toBeNull();
 });
+
+test("[P3-14] [J5] a refresh keeps the half-written review; Back closes the sheet and stays on the page", async ({
+  page,
+  signInAs,
+}) => {
+  test.setTimeout(90_000);
+  const { userId } = await signInAs("customer", { profile: true });
+  const shop = await seedShop(page, userId);
+  await page.goto(`/s/${shop.shopCode}`);
+  await page.getByTestId("landing-rate").click();
+  const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+  const note = sheet.getByLabel("Add a note (optional)");
+  const stars = sheet.getByRole("radio", { name: "4 stars" });
+  const chip = sheet.getByRole("button", { name: "Great coffee" });
+  await stars.click();
+  await chip.click();
+  await note.fill("Half a thought");
+  await expect(page).toHaveURL(/[?&]rate=1\b/);
+  const entries = await page.evaluate(() => window.history.length);
+
+  // FOLLOWUPS #184: the refresh reopens the sheet with what was there, and adds no history entry.
+  await page.reload();
+  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+  await expect(note).toHaveValue("Half a thought", SETTLE);
+  await expect(stars).toBeChecked();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => window.history.length)).toBe(entries);
+
+  // FOLLOWUPS #185: Back closes the sheet; the page stays, without ?rate=1, and the draft is gone.
+  const path = new URL(page.url()).pathname;
+  await page.goBack();
+  await expect(sheet).toBeHidden(SETTLE);
+  expect(new URL(page.url()).pathname).toBe(path);
+  await expect(page).not.toHaveURL(/[?&]rate=1\b/);
+  await expect(page.getByTestId("shop-rate")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("moz:review-draft:v1"))).toBeNull();
+
+  // Opened again from the page: a fresh sheet, and Back closes it again.
+  await page.getByRole("button", { name: "Rate your visit" }).click();
+  await expect(sheet).toBeVisible(SETTLE);
+  await expect(note).toHaveValue("");
+  await page.goBack();
+  await expect(sheet).toBeHidden(SETTLE);
+  await expect(page.getByTestId("shop-rate")).toBeVisible();
+});

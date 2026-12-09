@@ -50,6 +50,9 @@ beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
     this.setAttribute("open", "");
   };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute("open");
+  };
   Element.prototype.animate = () => ({ cancel: () => {} }) as unknown as Animation;
 });
 
@@ -106,6 +109,7 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
       "src/features/reviews/OwnFeedback.tsx",
       "src/features/reviews/FeedbackSender.tsx",
       "src/features/reviews/feedback-queue.ts",
+      "src/features/reviews/review-draft.ts",
       "src/features/reviews/actions.ts",
       "src/components/ui/RatingChoices.tsx",
       "src/lib/feedback.ts",
@@ -148,6 +152,11 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
         const neutral = text
           .replaceAll("rating === 0", "")
           .replaceAll("review.stars === 0", "")
+          .replaceAll("draft.stars === 0", "")
+          // No kept draft: the sheet starts unrated.
+          .replaceAll("draft?.stars ?? 0", "")
+          // The kept draft's shape check: 0 to 5, every value alike.
+          .replaceAll("isScore(d.stars)", "")
           .replaceAll("shown.current === rating", "");
         if (condition && named(condition) && /\b(rating|stars)\b/i.test(neutral))
           found.push(`${file}: ${text}`);
@@ -186,6 +195,7 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
         snap();
       }
       unmount();
+      localStorage.clear(); // an unmount is a refresh: the next rating starts from a fresh sheet
       seen.push(states);
     }
     expect(new Set(seen.map((s) => s.join("\n"))).size).toBe(1);
@@ -480,6 +490,82 @@ describe("[P3-14] Send privately: what the sheet says while and after it sends (
     await waitFor(() => {
       expect(localStorage.getItem(FEEDBACK_QUEUE_KEY)).toBeNull();
     });
+  });
+});
+
+describe("[P3-14] a refresh keeps the half-written review (FOLLOWUPS #184)", () => {
+  const keyOf = () => (action.mock.calls.at(-1)?.[0] as { idempotencyKey: string }).idempotencyKey;
+  const chip = (name: string) => screen.getByRole("button", { name });
+
+  it("[P3-14] stars, chips and note come back after a reload, with the same key", async () => {
+    let page = sheet();
+    rate(4);
+    fireEvent.click(chip("Great coffee"));
+    write("Lovely flat white");
+    page.unmount(); // the page went away (a refresh): no close
+    page = sheet();
+    await waitFor(() => {
+      expect(screen.getByLabelText(NOTE)).toHaveValue("Lovely flat white");
+    });
+    expect(screen.getByRole("radio", { name: "4 stars" })).toBeChecked();
+    expect(chip("Great coffee")).toHaveAttribute("aria-pressed", "true");
+    await press("Send to the shop privately");
+    const first = keyOf();
+    page.unmount();
+    // Sent: nothing comes back, and a fresh sheet has a fresh key.
+    sheet();
+    await waitFor(() => {
+      expect(screen.getByLabelText(NOTE)).toHaveValue("");
+    });
+    rate(4);
+    await press("Send to the shop privately");
+    expect(keyOf()).not.toBe(first);
+  });
+
+  it("[P3-14] a send in flight when the page went reuses its key after the reload, so it can't arrive twice", async () => {
+    action.mockReturnValueOnce(new Promise(() => undefined));
+    const page = sheet();
+    rate(2);
+    write("Cold");
+    await press("Send to the shop privately");
+    const first = keyOf();
+    page.unmount();
+    sheet();
+    await waitFor(() => {
+      expect(screen.getByLabelText(NOTE)).toHaveValue("Cold");
+    });
+    await press("Send to the shop privately");
+    expect(keyOf()).toBe(first);
+  });
+
+  it("[P3-14] closing the sheet lets the draft go; another account never gets it", async () => {
+    const props = {
+      shop: SHOP,
+      userId: "u1",
+      aiHelp: false,
+      receiptId: null,
+      onClose: () => undefined,
+    };
+    const page = render(<ReviewSheet {...props} open />);
+    rate(3);
+    write("Fine");
+    await waitFor(() => {
+      expect(localStorage.length).toBe(1);
+    });
+    page.rerender(<ReviewSheet {...props} open={false} />);
+    await waitFor(() => {
+      expect(localStorage.length).toBe(0);
+    });
+    page.unmount();
+
+    const mine = sheet();
+    write("Mine");
+    mine.unmount();
+    render(<ReviewSheet {...props} userId="u2" open />);
+    await waitFor(() => {
+      expect(localStorage.length).toBe(0);
+    });
+    expect(screen.getByLabelText(NOTE)).toHaveValue("");
   });
 });
 

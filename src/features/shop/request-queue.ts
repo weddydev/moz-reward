@@ -1,4 +1,5 @@
 import { clearFeedbackQueue } from "@/features/reviews/feedback-queue";
+import { clearReviewDraft } from "@/features/reviews/review-draft";
 
 /**
  * The offline queue for "Request points" (P1-11, PRODUCT §19 "No signal at counter: request queued and
@@ -115,10 +116,11 @@ export function keepOwnQueue(storage: QueueStorage | null, userId: string, now: 
   if (JSON.stringify(own) !== raw) writeQueue(storage, own);
 }
 
-/** Empties this device's queues, saved feedback too (sign-out). */
+/** Empties this device's queues, saved feedback and a half-written review too (sign-out). */
 export function clearQueue(storage: QueueStorage | null): void {
   writeQueue(storage, []);
   clearFeedbackQueue(storage);
+  clearReviewDraft(storage);
 }
 
 /** `userId`'s queued tap for `shopId`, if any. */
