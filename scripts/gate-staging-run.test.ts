@@ -184,22 +184,26 @@ describe("[P2-16] operator staging gate wrapper", () => {
   });
 });
 
-describe("[P2-16] load-test IP exemption in the operator wrapper (step N, design check 7 Dec)", () => {
-  const IPLIB = "scripts/lib/staging-load-test-ip.sh";
-  const iplib = readFileSync(IPLIB, "utf8");
-  /** The two helpers sourced with ssh and curl stubbed; every remote call and lookup is printed. */
-  const ip = (
-    body: string,
-    opts: { trace?: string; on?: string; off?: string; replies?: string[] } = {},
-  ) => {
-    const home = mkdtempSync(path.join(tmpdir(), "moz-ip-"));
-    const replies = (opts.replies ?? []).map((r) => `'${r}'`).join(" ");
-    try {
-      const out = spawnSync(
-        "bash",
-        [
-          "-c",
-          `source ${LIB}; source ${PROMPTS}; source ${IPLIB}
+// Spawns the sourced helpers several times per test: above vitest's 5 s default on a busy laptop (KI-229, WSL 9 Dec).
+describe(
+  "[P2-16] load-test IP exemption in the operator wrapper (step N, design check 7 Dec)",
+  { timeout: 60_000 },
+  () => {
+    const IPLIB = "scripts/lib/staging-load-test-ip.sh";
+    const iplib = readFileSync(IPLIB, "utf8");
+    /** The two helpers sourced with ssh and curl stubbed; every remote call and lookup is printed. */
+    const ip = (
+      body: string,
+      opts: { trace?: string; on?: string; off?: string; replies?: string[] } = {},
+    ) => {
+      const home = mkdtempSync(path.join(tmpdir(), "moz-ip-"));
+      const replies = (opts.replies ?? []).map((r) => `'${r}'`).join(" ");
+      try {
+        const out = spawnSync(
+          "bash",
+          [
+            "-c",
+            `source ${LIB}; source ${PROMPTS}; source ${IPLIB}
            REPLIES=(${replies})
            sleep() { echo "pace $*" >&2; }
            load_ssh() {
@@ -221,143 +225,150 @@ describe("[P2-16] load-test IP exemption in the operator wrapper (step N, design
              esac
            }
            ${body}`,
-        ],
+          ],
+          {
+            encoding: "utf8",
+            input: "\n",
+            env: {
+              ...process.env,
+              HOME: home,
+              STAGING_URL: "https://staging.mozrewards.com",
+              STAGING_BASIC_AUTH_USER: "moz",
+              STAGING_BASIC_AUTH_PASSWORD: "s3cr3t",
+              TRACE_IP: opts.trace ?? "81.2.69.160",
+              ON_OUT:
+                opts.on ??
+                "moz-deploy: load-test IP exemption active on web-1, web-2 until 2026-12-07T18:00:00Z",
+              OFF_OUT: opts.off ?? "moz-deploy: load-test IP exemption removed from web-1, web-2",
+            },
+          },
+        );
+        const cache = path.join(home, ".cache", "moz-staging");
+        // ssh's output is captured by the helper and shown on stderr: `all` has both streams.
+        return {
+          ...out,
+          all: `${out.stdout}${out.stderr}`,
+          leftovers: existsSync(cache) ? readdirSync(cache).length : 0,
+        };
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    };
+
+    it("[P2-16] the helper parses, never names production in code, and keeps the password off every command line", () => {
+      expect(spawnSync("bash", ["-n", IPLIB], { encoding: "utf8" }).status).toBe(0);
+      expect(code(iplib)).not.toMatch(/production/i);
+      expect(code(iplib)).not.toMatch(/(ssh|curl|docker)[^\n]*STAGING_BASIC_AUTH_PASSWORD/);
+      expect(code(iplib)).not.toMatch(/echo[^\n]*STAGING_BASIC_AUTH_PASSWORD/);
+    });
+
+    it("[P2-16] on: the dashed IPv4 Cloudflare reports goes to moz-deploy; nothing starts without 'active on web-1, web-2'", () => {
+      const ok = ip('load_ip_up; echo "rc=$? ip=$LOAD_TEST_IP"');
+      expect(ok.all).toMatch(/ssh sudo moz-deploy load-test-ip staging 81-2-69-160/);
+      expect(ok.stdout).toMatch(/rc=0 ip=81\.2\.69\.160/);
+      expect(ok.all).toMatch(/ip\.src eq 81\.2\.69\.160/);
+
+      const half = ip('load_ip_up; echo "rc=$? on=$LOAD_IP_ON"', {
+        on: "moz-deploy: web-2 failed",
+      });
+      expect(half.stdout).toMatch(/rc=1 on=1/); // cleanup still turns it off
+      expect(half.stderr).toMatch(/not active on both replicas/);
+
+      for (const trace of ["2a00:23c6:1::1", ""]) {
+        const v6 = ip('load_ip_up; echo "rc=$?"', { trace });
+        expect(v6.all, trace).not.toMatch(/ssh /);
+        expect(v6.stdout, trace).toMatch(/rc=1/);
+      }
+    });
+
+    it("[P2-16] off: confirmed by moz-deploy on both replicas, then the app's own 429 must come back (a Cloudflare 429 doesn't count)", () => {
+      const back = ip('LOAD_IP_ON=1; load_ip_cleanup; echo "rc=$?"', {
+        replies: ["200", "cf429", "app429"],
+      });
+      expect(back.all).toMatch(/ssh sudo moz-deploy load-test-ip staging off/);
+      expect(back.stdout).toMatch(/429 again after 3 lookups/);
+      expect(back.stdout).toMatch(/rc=0/);
+      expect(back.stderr).not.toMatch(/SECRET ON ARGV/);
+      expect(back.leftovers).toBe(0);
+
+      // Every lookup waits for its pace slot (KI-339): under Cloudflare's planned H-46 rule, inside our 60 s window.
+      expect(back.stderr.match(/^pace 0\.4$/gm)?.length).toBe(3);
+
+      const never = ip('LOAD_IP_ON=1; load_ip_cleanup; echo "rc=$?"', {
+        replies: Array<string>(80).fill("cf429"),
+      });
+      expect(never.stderr).toMatch(/removal NOT VERIFIED/);
+      // The tally says why: Cloudflare answered itself, so the app never saw enough lookups.
+      expect(never.stderr).toMatch(
+        /app answered 0, Cloudflare answered 80 itself, other\/no answer 0/,
+      );
+      expect(never.stdout).toMatch(/rc=1/);
+      expect(never.leftovers).toBe(0);
+
+      // Wrong basic auth: Caddy's 401 stops the check at once and says so (no 80 useless lookups).
+      const auth = ip('LOAD_IP_ON=1; load_ip_cleanup; echo "rc=$?"', { replies: ["401"] });
+      expect(auth.stderr.match(/^lookup /gm)?.length).toBe(1);
+      expect(auth.stderr).toMatch(/refused the basic auth \(401\).*NOT VERIFIED/);
+      expect(auth.stdout).toMatch(/rc=1/);
+      expect(auth.leftovers).toBe(0);
+
+      const failed = ip('LOAD_IP_ON=1; load_ip_cleanup; echo "rc=$?"', { off: "moz-deploy: boom" });
+      expect(failed.stderr).toMatch(/cleanup FAILED/);
+      expect(failed.stderr).not.toMatch(/lookup /);
+      expect(failed.stdout).toMatch(/rc=1/);
+
+      const idle = ip('load_ip_cleanup; echo "rc=$?"');
+      expect(idle.all).not.toMatch(/ssh /);
+    });
+
+    it("[P2-16] the check's pace stays under Cloudflare's 50-per-10 s rule and reaches the app's 61st lookup inside 60 s (KI-339)", () => {
+      const vars = spawnSync(
+        "bash",
+        ["-c", `source ${IPLIB}; echo "$LOAD_IP_GAP $LOAD_IP_CHECKS"`],
         {
           encoding: "utf8",
-          input: "\n",
-          env: {
-            ...process.env,
-            HOME: home,
-            STAGING_URL: "https://staging.mozrewards.com",
-            STAGING_BASIC_AUTH_USER: "moz",
-            STAGING_BASIC_AUTH_PASSWORD: "s3cr3t",
-            TRACE_IP: opts.trace ?? "81.2.69.160",
-            ON_OUT:
-              opts.on ??
-              "moz-deploy: load-test IP exemption active on web-1, web-2 until 2026-12-07T18:00:00Z",
-            OFF_OUT: opts.off ?? "moz-deploy: load-test IP exemption removed from web-1, web-2",
-          },
         },
-      );
-      const cache = path.join(home, ".cache", "moz-staging");
-      // ssh's output is captured by the helper and shown on stderr: `all` has both streams.
-      return {
-        ...out,
-        all: `${out.stdout}${out.stderr}`,
-        leftovers: existsSync(cache) ? readdirSync(cache).length : 0,
-      };
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  };
-
-  it("[P2-16] the helper parses, never names production in code, and keeps the password off every command line", () => {
-    expect(spawnSync("bash", ["-n", IPLIB], { encoding: "utf8" }).status).toBe(0);
-    expect(code(iplib)).not.toMatch(/production/i);
-    expect(code(iplib)).not.toMatch(/(ssh|curl|docker)[^\n]*STAGING_BASIC_AUTH_PASSWORD/);
-    expect(code(iplib)).not.toMatch(/echo[^\n]*STAGING_BASIC_AUTH_PASSWORD/);
-  });
-
-  it("[P2-16] on: the dashed IPv4 Cloudflare reports goes to moz-deploy; nothing starts without 'active on web-1, web-2'", () => {
-    const ok = ip('load_ip_up; echo "rc=$? ip=$LOAD_TEST_IP"');
-    expect(ok.all).toMatch(/ssh sudo moz-deploy load-test-ip staging 81-2-69-160/);
-    expect(ok.stdout).toMatch(/rc=0 ip=81\.2\.69\.160/);
-    expect(ok.all).toMatch(/ip\.src eq 81\.2\.69\.160/);
-
-    const half = ip('load_ip_up; echo "rc=$? on=$LOAD_IP_ON"', { on: "moz-deploy: web-2 failed" });
-    expect(half.stdout).toMatch(/rc=1 on=1/); // cleanup still turns it off
-    expect(half.stderr).toMatch(/not active on both replicas/);
-
-    for (const trace of ["2a00:23c6:1::1", ""]) {
-      const v6 = ip('load_ip_up; echo "rc=$?"', { trace });
-      expect(v6.all, trace).not.toMatch(/ssh /);
-      expect(v6.stdout, trace).toMatch(/rc=1/);
-    }
-  });
-
-  it("[P2-16] off: confirmed by moz-deploy on both replicas, then the app's own 429 must come back (a Cloudflare 429 doesn't count)", () => {
-    const back = ip('LOAD_IP_ON=1; load_ip_cleanup; echo "rc=$?"', {
-      replies: ["200", "cf429", "app429"],
+      ).stdout.trim();
+      const [gap, checks] = vars.split(" ").map(Number);
+      expect(10 / (gap ?? 0)).toBeLessThanOrEqual(25); // half Cloudflare's 50 per 10 s (RUNBOOK §17)
+      expect(61 * (gap ?? 1)).toBeLessThanOrEqual(30); // leaves 30 s of the 60 s window for latency
+      expect(checks).toBeGreaterThanOrEqual(75);
+      expect(iplib).toMatch(/staging_ask_enter "\[load-ip\] Press Enter once the rule is on/);
+      expect(iplib).not.toMatch(/read -r?p /);
     });
-    expect(back.all).toMatch(/ssh sudo moz-deploy load-test-ip staging off/);
-    expect(back.stdout).toMatch(/429 again after 3 lookups/);
-    expect(back.stdout).toMatch(/rc=0/);
-    expect(back.stderr).not.toMatch(/SECRET ON ARGV/);
-    expect(back.leftovers).toBe(0);
 
-    // Every lookup waits for its pace slot (KI-339): under Cloudflare's planned H-46 rule, inside our 60 s window.
-    expect(back.stderr.match(/^pace 0\.4$/gm)?.length).toBe(3);
-
-    const never = ip('LOAD_IP_ON=1; load_ip_cleanup; echo "rc=$?"', {
-      replies: Array<string>(80).fill("cf429"),
+    it("[P2-16] the wrapper turns the exemption on before the seed and off after it", () => {
+      const body = code(run);
+      expect(body.indexOf("load_ip_up")).toBeLessThan(body.indexOf("load_seed_up"));
+      const cleanup = /cleanup_all\(\) \{([\s\S]*?)\n\}/.exec(run)?.[1] ?? "";
+      expect(cleanup.indexOf("load_cleanup")).toBeGreaterThan(-1);
+      expect(cleanup.indexOf("load_ip_cleanup")).toBeGreaterThan(cleanup.indexOf("load_cleanup"));
+      expect(run).toMatch(/--launch\) launch=1 load_seed=1/);
     });
-    expect(never.stderr).toMatch(/removal NOT VERIFIED/);
-    // The tally says why: Cloudflare answered itself, so the app never saw enough lookups.
-    expect(never.stderr).toMatch(
-      /app answered 0, Cloudflare answered 80 itself, other\/no answer 0/,
-    );
-    expect(never.stdout).toMatch(/rc=1/);
-    expect(never.leftovers).toBe(0);
 
-    // Wrong basic auth: Caddy's 401 stops the check at once and says so (no 80 useless lookups).
-    const auth = ip('LOAD_IP_ON=1; load_ip_cleanup; echo "rc=$?"', { replies: ["401"] });
-    expect(auth.stderr.match(/^lookup /gm)?.length).toBe(1);
-    expect(auth.stderr).toMatch(/refused the basic auth \(401\).*NOT VERIFIED/);
-    expect(auth.stdout).toMatch(/rc=1/);
-    expect(auth.leftovers).toBe(0);
-
-    const failed = ip('LOAD_IP_ON=1; load_ip_cleanup; echo "rc=$?"', { off: "moz-deploy: boom" });
-    expect(failed.stderr).toMatch(/cleanup FAILED/);
-    expect(failed.stderr).not.toMatch(/lookup /);
-    expect(failed.stdout).toMatch(/rc=1/);
-
-    const idle = ip('load_ip_cleanup; echo "rc=$?"');
-    expect(idle.all).not.toMatch(/ssh /);
-  });
-
-  it("[P2-16] the check's pace stays under Cloudflare's 50-per-10 s rule and reaches the app's 61st lookup inside 60 s (KI-339)", () => {
-    const vars = spawnSync("bash", ["-c", `source ${IPLIB}; echo "$LOAD_IP_GAP $LOAD_IP_CHECKS"`], {
-      encoding: "utf8",
-    }).stdout.trim();
-    const [gap, checks] = vars.split(" ").map(Number);
-    expect(10 / (gap ?? 0)).toBeLessThanOrEqual(25); // half Cloudflare's 50 per 10 s (RUNBOOK §17)
-    expect(61 * (gap ?? 1)).toBeLessThanOrEqual(30); // leaves 30 s of the 60 s window for latency
-    expect(checks).toBeGreaterThanOrEqual(75);
-    expect(iplib).toMatch(/staging_ask_enter "\[load-ip\] Press Enter once the rule is on/);
-    expect(iplib).not.toMatch(/read -r?p /);
-  });
-
-  it("[P2-16] the wrapper turns the exemption on before the seed and off after it", () => {
-    const body = code(run);
-    expect(body.indexOf("load_ip_up")).toBeLessThan(body.indexOf("load_seed_up"));
-    const cleanup = /cleanup_all\(\) \{([\s\S]*?)\n\}/.exec(run)?.[1] ?? "";
-    expect(cleanup.indexOf("load_cleanup")).toBeGreaterThan(-1);
-    expect(cleanup.indexOf("load_ip_cleanup")).toBeGreaterThan(cleanup.indexOf("load_cleanup"));
-    expect(run).toMatch(/--launch\) launch=1 load_seed=1/);
-  });
-
-  it("[P2-16] --launch: 5,000 customers by default, test:load:launch against STAGING_URL, its exit kept through a failed cleanup", () => {
-    expect(run).toMatch(/if \(\(launch\)\); then load_seed_up "\$\{LOAD_CUSTOMERS:-5000\}"/);
-    expect(run).toMatch(/BASE_URL="\$STAGING_URL" pnpm -s test:load:launch\n  status=\$\?/);
-    expect(run).toContain(`trap 'st=$?; cleanup_all || { ((st)) || st=1; }; exit "$st"' EXIT`);
-    // The trap: a failed cleanup turns a passing run red, and never hides a failing one.
-    const trap = (runRc: number, cleanRc: number) =>
-      spawnSync(
-        "bash",
-        [
-          "-c",
-          `cleanup_all() { return ${cleanRc}; }
+    it("[P2-16] --launch: 5,000 customers by default, test:load:launch against STAGING_URL, its exit kept through a failed cleanup", () => {
+      expect(run).toMatch(/if \(\(launch\)\); then load_seed_up "\$\{LOAD_CUSTOMERS:-5000\}"/);
+      expect(run).toMatch(/BASE_URL="\$STAGING_URL" pnpm -s test:load:launch\n  status=\$\?/);
+      expect(run).toContain(`trap 'st=$?; cleanup_all || { ((st)) || st=1; }; exit "$st"' EXIT`);
+      // The trap: a failed cleanup turns a passing run red, and never hides a failing one.
+      const trap = (runRc: number, cleanRc: number) =>
+        spawnSync(
+          "bash",
+          [
+            "-c",
+            `cleanup_all() { return ${cleanRc}; }
            trap 'st=$?; cleanup_all || { ((st)) || st=1; }; exit "$st"' EXIT
            exit ${runRc}`,
-        ],
-        { encoding: "utf8" },
-      ).status;
-    expect(trap(0, 0)).toBe(0);
-    expect(trap(0, 1)).toBe(1);
-    expect(trap(3, 1)).toBe(3);
-    expect(trap(3, 0)).toBe(3);
-  });
-});
+          ],
+          { encoding: "utf8" },
+        ).status;
+      expect(trap(0, 0)).toBe(0);
+      expect(trap(0, 1)).toBe(1);
+      expect(trap(3, 1)).toBe(3);
+      expect(trap(3, 0)).toBe(3);
+    });
+  },
+);
 
 describe("[P2-16] operator prompts refuse a pasted session cookie (step K2)", () => {
   // Shapes of a real staging cookie (never a real one): signed value `<token>.<signature>`, percent-escaped.

@@ -45,7 +45,8 @@ const part = PARITY_PARTS.find((p) => p.name === "intro");
  * (KI-47), and their `performance.now()` stayed 1000 ms apart (≡ 8 ms on the faked `requestAnimationFrame`'s
  * 16 ms grid) whatever the spec ran first: the canvas drew at t = 16k + 8 on one page and 16k on the other, so
  * the trailed particles sat apart (5% of lit cells; parity-webkit step 2, spec-repeat 48157903396, 48161278538).
- * Same device, locale and base URL as the test's own context.
+ * Same device (viewport, scale, mobile, touch, colour scheme, reduced motion), locale and base URL as the test's
+ * own context.
  */
 const pair = test.extend<{ ref: Page }>({
   ref: async (
@@ -58,10 +59,21 @@ const pair = test.extend<{ ref: Page }>({
       timezoneId,
       serviceWorkers,
       httpCredentials,
+      viewport,
+      isMobile,
+      hasTouch,
+      colorScheme,
+      reducedMotion,
     },
     provide,
   ) => {
+    // The test context's own device options too (P2 close review LOW 2), so both pages render alike.
     const ctx = await browser.newContext({
+      viewport,
+      isMobile,
+      hasTouch,
+      colorScheme,
+      reducedMotion,
       ...(baseURL ? { baseURL } : {}),
       ...(userAgent ? { userAgent } : {}),
       ...(locale ? { locale } : {}),
@@ -95,9 +107,20 @@ async function onFrameGrid(page: Page): Promise<void> {
  * Waits (polled from the test: the page clock is paused) for the stage's own first play, which an
  * IntersectionObserver starts once a third of it shows. A frame-starved WebKit can deliver that observer seconds
  * late (KI-10): after the replay, it restarted one page's canvas with other particles (0.99 of lit cells apart).
- * The first play sizes the canvas for its run (300 px wide before).
+ * The first play sizes the canvas for its run (`runGateCanvas`: box width × min(2, DPR); before it, the HTML default
+ * 300 px). That tells the two apart only while the run width isn't 300 too (today 390 × 2 = 780), so this checks
+ * it first (P2 close review LOW 4).
  */
 async function playedOnce(page: Page): Promise<void> {
+  const runWidth = await page.evaluate(() => {
+    const cv = document.querySelector('[data-parity="intro"] canvas');
+    if (!(cv instanceof HTMLCanvasElement)) return null;
+    return Math.trunc(cv.getBoundingClientRect().width * Math.min(2, window.devicePixelRatio || 1));
+  });
+  if (runWidth === 300)
+    throw new Error(
+      "the intro canvas's run width is 300 px, the HTML default: playedOnce can't see the first play",
+    );
   const deadline = Date.now() + 15_000;
   while (
     !(await page.evaluate(() => {

@@ -276,7 +276,9 @@ jobs:
     name: open an issue on failure
     needs: [budget, pause, e2e, e2e-extra, perf, k6, zap]
     # A job past its timeout-minutes ends "cancelled", not "failed" (KI-342): both open the issue (P2-16 T review).
-    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    # `!cancelled()`, not `always()`: a run cancelled on purpose opens no issue; a job's time-limit cancel doesn't
+    # cancel the workflow, so timed-out jobs still do (P2 close review LOW).
+    if: ${{ !cancelled() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
