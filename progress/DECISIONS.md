@@ -2469,3 +2469,8 @@ Consequence / revisit when: lane A keeps P3-14 (step L, local `gate:phase`, Demo
 Decision: the P3 `gate:phase` 5-project E2E step's evidence is CI's every-spec 5-project run (`scheduled.yml` dispatched with `suite=e2e`) on the P3-14 landing commit, as the P2 close did (scheduled run 48256400722). Every other gate step stays local (unit, integration, coverage, perf, Lighthouse, mutation).
 Why: the Mac's local 5-project run trips different load flakes each time (KI-77, load avg ~31 on 10 cores): runs 1–3 recorded (run 2 2335/2, run 3 2330/7, all failures pass alone; `.artifacts/P3-14/gate-phase-e2e-final/`).
 Consequence / revisit when: the P4 brief makes the Mac's E2E step lighter (fewer workers or one project at a time; FOLLOWUPS `[P4 brief]`).
+
+## 2026-12-10 — P3-14 L7: E2E banner jobs draw the real banner, not a flat stub
+Decision: `/api/test/offer-banner-jobs` (and the shared feed banner of `/api/test/offers`) rasterise the real `bannerSvg` / `bannerArtSvg` in the web process through `rasteriseBanner` (`src/server/images/banner-raster.ts`, now also the child's raster step), replacing the flat `#17120a` stub of "P3-04 step E" (point 1); the rest of that decision is unchanged.
+Why: Demo 4 is recorded from the E2E specs, and the stub made the owner's Offers list show a near-black box where staging (real worker) shows the gold art; the SVG loader is already allowed in the test web process (KI-224), so the same image costs ~0.1 s.
+Consequence / revisit when: none; `offers.spec` asserts the list thumbnail's pixels vary.

@@ -7,9 +7,9 @@ import "server-only";
  * order: the spec on the row validated again (`BANNER_SPEC`; a bad one fails the row, as the job does), a 1600 × 900
  * PNG, the same image pipeline (`processImage` for `offer_banner`: 640/1280 AVIF + WebP), the issued row marked
  * submitted with the PNG's size and a `render-<sha256>` ETag, then `writeVariants` and `publishIn`. Two differences
- * from the worker, as in `uploads.ts`: the PNG is a stub of the right size (the real renderer is a child process
- * started from the worker bundle, which the web's built server code can't start; tests/integration/offer-banners
- * and banner-render.test.ts render the real one), and the writes are the test owner's instead of the job's system
+ * from the worker, as in `uploads.ts`: the PNG is drawn in this process by the renderer's own SVG and raster steps
+ * (`bannerPng`; the real renderer is a child process started from the worker bundle, which the web's built server
+ * code can't start; tests/integration/offer-banners and banner-render.test.ts run the child), and the writes are the test owner's instead of the job's system
  * scope (the web process has no system pool). The outbox row is then marked done.
  */
 import { createHash } from "node:crypto";
@@ -33,12 +33,30 @@ import { makeOffer, makeOfferBanner } from "./factories";
 import { testImagePipeline } from "./image-pipeline";
 import type { ProcessedUpload } from "./uploads";
 
-/** A flat 1600 × 900 PNG in the vault's dark ink: the stub raster (the banner canvas, DESIGN §15 screen 17). */
-async function stubBannerPng(): Promise<Buffer> {
-  const { default: sharp } = await import("sharp");
-  return sharp({ create: { width: 1600, height: 900, channels: 3, background: "#17120a" } })
-    .png()
-    .toBuffer();
+/**
+ * The banner's real 1600 × 900 PNG: `bannerSvg` (template art + glyph outlines) through the renderer's own raster
+ * step. Only the process differs from the worker (the child can't be started from the web's built server code), so
+ * the owner's list, the editor preview and the customer card show the same art (P3-14 Demo 4: a flat dark stub
+ * showed a near-black box). Loaded lazily: the glyph table is 260 KB.
+ */
+async function bannerPng(spec: BannerSpec): Promise<Buffer> {
+  await testImagePipeline(); // the web process's SVG buffer loader stays allowed (KI-224)
+  const [{ bannerSvg }, { default: glyphs }, { rasteriseBanner }] = await Promise.all([
+    import("@/lib/offers/banner-svg"),
+    import("@/lib/offers/banner-glyphs.json"),
+    import("@/server/images/banner-raster"),
+  ]);
+  return rasteriseBanner(bannerSvg(spec, glyphs).svg);
+}
+
+/** A template's art alone as its PNG: the shared feed banner below (it stands for many offers, so no words). */
+async function bannerArtPng(): Promise<Buffer> {
+  await testImagePipeline();
+  const [{ bannerArtSvg }, { rasteriseBanner }] = await Promise.all([
+    import("@/lib/offers/banner-svg"),
+    import("@/server/images/banner-raster"),
+  ]);
+  return rasteriseBanner(bannerArtSvg("molten"));
 }
 
 export async function runOfferBannerJobs(shopId: string): Promise<ProcessedUpload[]> {
@@ -57,7 +75,8 @@ export async function runOfferBannerJobs(shopId: string): Promise<ProcessedUploa
   const out: ProcessedUpload[] = [];
   for (const { id, renderSpec } of issued) {
     await markJobDone(id);
-    if (!BANNER_SPEC.safeParse(renderSpec).success) {
+    const spec = BANNER_SPEC.safeParse(renderSpec);
+    if (!spec.success) {
       await db()
         .update(uploads)
         .set({ status: "failed", reason: "bad_spec", processedAt: sql`now()` })
@@ -65,7 +84,7 @@ export async function runOfferBannerJobs(shopId: string): Promise<ProcessedUploa
       out.push({ uploadId: id, status: "rejected", reason: "bad_spec" });
       continue;
     }
-    const png = await stubBannerPng();
+    const png = await bannerPng(spec.data);
     const { variants: made } = await processImage(png, "image/png", "offer_banner");
     const processed: ThreadVariant[] = made.map((v) => ({ ...v, body: new Uint8Array(v.body) }));
     const etag = `render-${createHash("sha256").update(png).digest("hex").slice(0, 32)}`;
@@ -172,7 +191,7 @@ async function storedBanner(shopId: string): Promise<string> {
     .select({ variants: uploads.variants })
     .from(uploads)
     .where(eq(uploads.id, id));
-  const body = await sharp(await stubBannerPng())
+  const body = await sharp(await bannerArtPng())
     .resize(1280, 720)
     .webp()
     .toBuffer();

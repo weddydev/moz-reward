@@ -21,6 +21,7 @@ import GLYPHS from "@/lib/offers/banner-glyphs.json";
 import { BANNER_SPEC } from "@/lib/offers/banner-spec";
 import { bannerArtSvg, bannerSvg } from "@/lib/offers/banner-svg";
 import { BANNER_TEMPLATE_IDS } from "@/lib/offers/banner-templates";
+import { rasteriseBanner } from "./banner-raster";
 
 export const RENDER_BATCH_MAX = 32;
 
@@ -63,16 +64,7 @@ async function main(): Promise<void> {
   const glyphs = GLYPHS;
   for (const r of parsed.data.renders) {
     const svg = r.kind === "banner" ? bannerSvg(r.spec, glyphs).svg : bannerArtSvg(r.template);
-    const png = await sharp(Buffer.from(svg), {
-      density: 72,
-      limitInputPixels: 1600 * 900,
-      // Set, never left to the defaults (ENGINEERING §14): no huge-SVG mode, and any decode error fails the render.
-      unlimited: false,
-      failOn: "error",
-    })
-      .timeout({ seconds: 20 })
-      .png({ compressionLevel: 6, adaptiveFiltering: true })
-      .toBuffer();
+    const png = await rasteriseBanner(svg);
     const head = Buffer.alloc(4);
     head.writeUInt32BE(png.length);
     await new Promise<void>((resolve, reject) => {

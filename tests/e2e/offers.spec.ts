@@ -1,12 +1,12 @@
 import { clientHeaders, expect, newClientContext, test, testApiHeaders } from "./support/test";
 import { processUploads } from "./support/uploads";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /**
  * P3-04 on the production build (Chromium + WebKit): offers and Daily Drops made by the owner (template banner
  * rendered on the server, own upload through the pipeline), one Drop per UK day, End early, Re-post of yesterday's
  * Drop, the staff permission, the plan wall (C-137) and a rejected upload that keeps the form. E2E runs no worker:
- * `/api/test/offer-banner-jobs` runs the banner job's own steps with a stub raster (DECISIONS 4 Dec "P3-04 step E"),
+ * `/api/test/offer-banner-jobs` runs the banner job's own steps (the real SVG and raster, in the web process) (DECISIONS 4 Dec "P3-04 step E"),
  * `/api/test/process-uploads` the photo job. The rules behind each step (UK days, DST, limits) are the integration
  * suite's (tests/integration/offers.test.ts, injected clock).
  */
@@ -102,6 +102,34 @@ async function expectPreviewBanner(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
+/**
+ * The list thumbnail shows the banner's art and words, not a flat box (P3-14 Demo 4: the stub raster was one dark
+ * colour, so the owner's list showed a near-black rectangle). The middle of the drawn image must vary in colour.
+ */
+async function expectBannerArt(img: Locator): Promise<void> {
+  await img.scrollIntoViewIfNeeded(); // a lazy image below the fold isn't fetched (KI-334)
+  await expect
+    .poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), {
+      timeout: 15_000,
+    })
+    .toBe(true);
+  const { default: sharp } = await import("sharp");
+  const shot = sharp(await img.screenshot());
+  const { width, height } = await shot.metadata();
+  const middle = await shot
+    .extract({
+      left: Math.round(width * 0.15),
+      top: Math.round(height * 0.15),
+      width: Math.round(width * 0.7),
+      height: Math.round(height * 0.7),
+    })
+    .png()
+    .toBuffer();
+  const { channels } = await sharp(middle).stats(); // stats() reads its input, not the pipeline's output
+  const spread = Math.max(...channels.slice(0, 3).map((c) => c.stdev));
+  expect(spread, "the thumbnail's pixels vary (art, not a flat box)").toBeGreaterThan(12);
+}
+
 const dropRadio = (page: Page) => page.getByRole("radio", { name: /Daily Drop/ });
 const rows = (page: Page) => page.getByTestId("offer-row");
 
@@ -140,6 +168,7 @@ test("[P3-04] the owner posts a Daily Drop with a template banner; a second Drop
     await expect(drop).toContainText("Live");
     await expect(drop).toContainText("Daily Drop");
     await expect(drop.locator("img")).toHaveAttribute("src", /\/public\/.+\.(webp|avif)$/);
+    await expectBannerArt(drop.locator("img"));
     await shoot("drop-live");
 
     // The form now offers no Drop: the type card says why.
