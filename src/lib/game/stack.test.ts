@@ -3,6 +3,7 @@ import {
   bounce,
   land,
   newGame,
+  perfectWindow,
   rangeOf,
   slide,
   speedAt,
@@ -95,13 +96,32 @@ describe("[P4-06] Stack the Gold step function", () => {
 
   it("[P4-06] a perfect drop keeps the full width and slices nothing", () => {
     const base = top(newGame(1));
-    const g = step(at(base.x + STACK.perfectPx), tap, FRAME);
+    const window = perfectWindow(0, base.w);
+    const g = step(at(base.x + window), tap, FRAME);
     expect(top(g)).toEqual(base);
     expect(g.slices).toHaveLength(0);
     expect(g.lastDrop).toMatchObject({ perfect: true, overlap: base.w });
     expect(g.perfects).toBe(1);
-    const near = step(at(base.x + STACK.perfectPx + 0.5), tap, FRAME);
+    const near = step(at(base.x + window + 0.01), tap, FRAME);
     expect(near.lastDrop?.perfect).toBe(false);
+  });
+
+  it("[P4-07] the perfect window is time-based: 25 ms of the bar's travel at every speed, never under 3 units (P4-B close)", () => {
+    // 150 units/s at score 0: 3.75 units; 416 units/s from score 38: 10.4 units.
+    expect(perfectWindow(0, 150)).toBeCloseTo(3.75, 9);
+    expect(perfectWindow(38, 150)).toBeCloseTo(10.4, 9);
+    expect(perfectWindow(500, 150)).toBeCloseTo(10.4, 9);
+    for (const score of [0, 10, 25, 38, 200]) {
+      const ms = (perfectWindow(score, 150) / speedAt(score)) * 1000;
+      expect(ms).toBeCloseTo(STACK.perfect.ms, 9);
+      expect(perfectWindow(score, 150)).toBeGreaterThanOrEqual(STACK.perfect.minPx);
+    }
+    // The same offset is a cut at score 0 and perfect at top speed: the window grew with the speed.
+    const base = { x: 75, w: 150 };
+    expect(land(base, 75 + 8, 150, 0).kind).toBe("cut");
+    expect(land(base, 75 + 8, 150, 38).kind).toBe("perfect");
+    expect(land(base, 75 - 10.39, 150, 38).kind).toBe("perfect");
+    expect(land(base, 75 - 10.41, 150, 38).kind).toBe("cut");
   });
 
   it("[P4-06] two taps within one frame are one drop (input is one flag per step)", () => {
@@ -169,7 +189,7 @@ describe("[P4-06] Stack the Gold step function", () => {
     const mid = run(g, STACK.slice.fadeMs / 2, rm);
     expect(mid.slices[0]!.y).toBe(0); // no fall
     expect(run(g, STACK.slice.fadeMs + FRAME, rm).slices).toHaveLength(0);
-    expect(STACK.slice.fadeMs).toBeLessThanOrEqual(200);
+    expect(STACK.slice.fadeMs).toBe(150); // DESIGN §7.2: a reduced-motion fade is at most 150 ms
     // The bar moves exactly as fast as without reduced motion.
     const a = step(at(100), idle, FRAME, rm);
     const b = step(at(100), idle, FRAME);
@@ -216,17 +236,19 @@ describe("[P4-06] Stack the Gold step function", () => {
     expect(g).toEqual(frozen);
   });
   it("[P4-07] a narrow bar is perfect-or-over: the perfect window shrinks to w − minOverlap", () => {
-    const narrow = { x: 100, w: 5 };
-    const window = narrow.w - STACK.minOverlap; // 2
-    expect(land(narrow, narrow.x + window, narrow.w).kind).toBe("perfect");
-    expect(land(narrow, narrow.x - window, narrow.w).kind).toBe("perfect");
-    expect(land(narrow, narrow.x + window + 0.001, narrow.w).kind).toBe("over"); // overlap < minOverlap
+    expect(STACK.minOverlap).toBe(6); // ≈ 4 px at 320 (P4-B close; was 3, a 1.9 px sliver)
+    const narrow = { x: 100, w: 8 };
+    const window = narrow.w - STACK.minOverlap; // 2 (under the 3.75 the speed gives)
+    expect(perfectWindow(0, narrow.w)).toBe(window);
+    expect(land(narrow, narrow.x + window, narrow.w, 0).kind).toBe("perfect");
+    expect(land(narrow, narrow.x - window, narrow.w, 0).kind).toBe("perfect");
+    expect(land(narrow, narrow.x + window + 0.001, narrow.w, 0).kind).toBe("over"); // overlap < minOverlap
     // At minOverlap wide only the exact centre is perfect; anything else ends the game.
     const thin = { x: 100, w: STACK.minOverlap };
-    expect(land(thin, 100, thin.w).kind).toBe("perfect");
-    expect(land(thin, 100.001, thin.w).kind).toBe("over");
-    // A wide bar keeps the 3-unit window.
-    expect(land({ x: 75, w: 150 }, 75 + STACK.perfectPx, 150).kind).toBe("perfect");
+    expect(land(thin, 100, thin.w, 0).kind).toBe("perfect");
+    expect(land(thin, 100.001, thin.w, 0).kind).toBe("over");
+    // A wide bar keeps the speed's window.
+    expect(land({ x: 75, w: 150 }, 75 + perfectWindow(0, 150), 150, 0).kind).toBe("perfect");
   });
 
   it("[P4-07] random tapping always ends the game (P4-06's could not end: a float never lands on an end)", () => {

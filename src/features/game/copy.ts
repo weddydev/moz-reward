@@ -48,6 +48,10 @@ export type SendState =
   | { kind: "kept" }
   /** The start never reached the server: a local practice game, not sent. */
   | { kind: "offline" }
+  /** Over the server's age limit since its start: can't count, not sent (P4-B close C1). */
+  | { kind: "expired" }
+  /** Signed out before it was sent: kept, sent once signed in again (P4-B close Q4). */
+  | { kind: "signin" }
   | { kind: "answer"; answer: SubmitAnswer };
 
 /** The game-over reward and rank lines. */
@@ -62,6 +66,10 @@ export function overLines(
       return { reward: "Your score will be sent when you're back online", rank: null };
     case "offline":
       return { reward: "Offline practice: this game isn't recorded", rank: null };
+    case "expired":
+      return { reward: "This game took too long to count", rank: null };
+    case "signin":
+      return { reward: "You've been signed out. Sign in again to send this score", rank: null };
     case "answer":
       break;
   }

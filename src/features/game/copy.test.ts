@@ -71,5 +71,13 @@ describe("[P4-07] Stack the Gold start and game-over copy", () => {
     expect(overLines({ kind: "offline" }, ctx).reward).toBe(
       "Offline practice: this game isn't recorded",
     );
+    expect(overLines({ kind: "expired" }, ctx)).toEqual({
+      reward: "This game took too long to count",
+      rank: null,
+    });
+    expect(overLines({ kind: "signin" }, ctx)).toEqual({
+      reward: "You've been signed out. Sign in again to send this score",
+      rank: null,
+    });
   });
 });

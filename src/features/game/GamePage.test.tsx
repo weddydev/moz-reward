@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { pendingKey } from "@/lib/game/pending";
+import { KEPT_MAX_AGE_MS, pendingKey } from "@/lib/game/pending";
 import type { GameResult, GameStart } from "./types";
 
 const actions = vi.hoisted(() => ({
@@ -111,6 +111,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 const flush = async (): Promise<void> => {
@@ -294,7 +295,8 @@ describe("[P4-07] Stack the Gold start screen and game over", () => {
   });
 
   it("[P4-07] a kept score is sent before the next start asks for a new session", async () => {
-    const kept = { sessionId: SESSION, seed: 1, score: 4, drops: [400] };
+    const wire = { sessionId: SESSION, seed: 1, score: 4, drops: [400] };
+    const kept = { ...wire, startedAt: Date.now() - 60_000 };
     window.localStorage.setItem(pendingKey(USER), JSON.stringify(kept));
     const order: string[] = [];
     actions.submitGameScoreAction.mockImplementation(async () => {
@@ -314,7 +316,128 @@ describe("[P4-07] Stack the Gold start screen and game over", () => {
     });
     await flush();
     expect(order).toEqual(["submit", "start"]);
-    expect(actions.submitGameScoreAction).toHaveBeenCalledWith(kept);
+    expect(actions.submitGameScoreAction).toHaveBeenCalledWith(wire); // the device's start time stays here
     expect(window.localStorage.getItem(pendingKey(USER))).toBeNull();
+  });
+
+  it("[P4-07] a game over more than the age limit after its start reads 'too long to count' and is neither sent nor kept (P4-B close C1)", async () => {
+    let now = Date.UTC(2026, 11, 10, 12, 0, 0);
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    actions.startGameAction.mockResolvedValue({ ok: true, data: started });
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    await pickCafe();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("game-play"));
+    });
+    await flush();
+    now += KEPT_MAX_AGE_MS + 1;
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("fake-over"));
+    });
+    await flush();
+    expect(actions.submitGameScoreAction).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(pendingKey(USER))).toBeNull();
+    expect(screen.getByTestId("game-reward").textContent).toBe("This game took too long to count");
+  });
+
+  it("[P4-07] a kept score too old to count is dropped at the next start, never sent (P4-B close C1)", async () => {
+    const kept = { sessionId: SESSION, seed: 1, score: 4, drops: [400] };
+    window.localStorage.setItem(
+      pendingKey(USER),
+      JSON.stringify({ ...kept, startedAt: Date.now() - KEPT_MAX_AGE_MS - 1_000 }),
+    );
+    actions.startGameAction.mockResolvedValue({
+      ok: true,
+      data: { ...started, sessionId: "8d2e3f40-3333-4c39-9a51-6f1f2b0e7c11" },
+    });
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("game-play"));
+    });
+    await flush();
+    expect(actions.submitGameScoreAction).not.toHaveBeenCalled();
+    expect(actions.startGameAction).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem(pendingKey(USER))).toBeNull();
+  });
+
+  it("[P4-07] Play again while the score is still on its way waits for that send, never sends it twice (P4-B close C9)", async () => {
+    let answer: (v: unknown) => void = () => undefined;
+    actions.submitGameScoreAction.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    actions.startGameAction.mockResolvedValue({ ok: true, data: started });
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    await pickCafe();
+    await playAndEnd();
+    expect(screen.getByTestId("game-reward").textContent).toBe("Sending your score…");
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("game-again"));
+    });
+    await flush();
+    expect(actions.submitGameScoreAction).toHaveBeenCalledTimes(1);
+    expect(actions.startGameAction).toHaveBeenCalledTimes(1); // the first Play only: Play again waits
+    await act(async () => {
+      answer({
+        ok: true,
+        data: { status: "scored", score: 21, best: 21, weeklyRank: 2, reward: "coming" },
+      });
+    });
+    await flush();
+    expect(actions.submitGameScoreAction).toHaveBeenCalledTimes(1);
+    expect(actions.startGameAction).toHaveBeenCalledTimes(2);
+    expect(window.localStorage.getItem(pendingKey(USER))).toBeNull();
+  });
+
+  it("[P4-07] a double tap on Play again starts one game and shows the button loading (P4-B close C5)", async () => {
+    actions.submitGameScoreAction.mockResolvedValue({
+      ok: true,
+      data: { status: "scored", score: 21, best: 21, weeklyRank: 2, reward: "below_threshold" },
+    });
+    let release: (v: unknown) => void = () => undefined;
+    actions.startGameAction
+      .mockResolvedValueOnce({ ok: true, data: started })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+      );
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    await pickCafe();
+    await playAndEnd();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("game-again"));
+      fireEvent.click(screen.getByTestId("game-again"));
+    });
+    await flush();
+    expect(actions.startGameAction).toHaveBeenCalledTimes(2); // the first Play and one Play again
+    expect(screen.getByTestId("game-again").getAttribute("aria-busy")).toBe("true");
+    await act(async () => {
+      release({ ok: true, data: started });
+    });
+    await flush();
+    expect(actions.startGameAction).toHaveBeenCalledTimes(2);
+  });
+
+  it("[P4-07] signed out before the score was sent: a sign-in line, the score kept, no next-game line (P4-B close Q4)", async () => {
+    actions.startGameAction.mockResolvedValue({ ok: true, data: started });
+    actions.submitGameScoreAction.mockResolvedValue({
+      ok: false,
+      error: { code: "UNAUTHENTICATED", message: "Please sign in to continue." },
+    });
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    await pickCafe();
+    await playAndEnd();
+    expect(screen.getByTestId("game-reward").textContent).toBe(
+      "You've been signed out. Sign in again to send this score",
+    );
+    expect(screen.queryByTestId("game-next")).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(pendingKey(USER)) ?? "null")).toMatchObject({
+      sessionId: SESSION,
+      score: 21,
+    });
   });
 });

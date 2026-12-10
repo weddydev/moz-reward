@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PLAY, playBounds, validatePlay } from "./plausibility";
-import { STACK } from "./stack";
+import { perfectWindow, speedAt, STACK } from "./stack";
 import { recordGame } from "../../../tests/support/game-plays";
 
 const T0 = Date.UTC(2026, 11, 10, 12, 0, 0);
@@ -72,6 +72,30 @@ describe("[P4-07] validatePlay: each bound at its boundary", () => {
     expect(validatePlay(under, sentAfter(60_000))).toMatchObject({ ok: false, reason: "too_fast" });
   });
 
+  it("[P4-07] the pace limits stay under honest play with the P4-B close geometry (time-based perfect, minOverlap 6)", () => {
+    // A full-width perfect at top speed: the bar travels its width less the window from where it spawned.
+    const top = speedAt(1_000);
+    const fullPerfectMs = ((STACK.startW - perfectWindow(1_000, STACK.startW)) / top) * 1000;
+    expect(fullPerfectMs).toBeGreaterThan(PLAY.minMsPerBar * 2); // ≈ 335 ms
+    // The earliest cut at top speed (minOverlap of travel) is under the spawn guard: the guard is the floor.
+    expect((STACK.minOverlap / top) * 1000).toBeLessThan(PLAY.spawnGuardMs);
+    expect(PLAY.burstMinMs / PLAY.burstDrops).toBeGreaterThanOrEqual(PLAY.spawnGuardMs);
+    // An honest game at a human pace (a perfect or cut the first moment it's possible from 300 ms) passes.
+    const fast = recordGame(
+      4_242,
+      ["perfect", "cut", "perfect", "perfect", "cut", "perfect", "over"],
+      {
+        minMs: 300,
+      },
+    );
+    expect(
+      validatePlay(
+        { seed: fast.seed, score: fast.score, drops: fast.drops },
+        sentAfter(fast.gameMs + 1_000),
+      ),
+    ).toMatchObject({ ok: true, score: fast.score });
+  });
+
   it("[P4-07] max stacking rate: 5 drops in exactly 600 ms pass; 1 ms less is a burst", () => {
     expect(PLAY.burstDrops).toBe(5);
     expect(PLAY.burstMinMs).toBe(600);
@@ -83,7 +107,8 @@ describe("[P4-07] validatePlay: each bound at its boundary", () => {
     const burst = { seed: 1, score: 6, drops: [5_000, 120, 120, 120, 120, 119, 200] };
     expect(validatePlay(burst, sentAfter(60_000))).toMatchObject({ ok: false, reason: "burst" });
     const steady = { ...burst, drops: [5_000, 120, 120, 120, 120, 120, 200] };
-    expect(validatePlay(steady, sentAfter(60_000))).toMatchObject({ ok: false, reason: "replay" });
+    // 600 ms passes the burst bound (whether the replay then scores it depends on the seed's geometry).
+    expect(validatePlay(steady, sentAfter(60_000))).not.toMatchObject({ reason: "burst" });
   });
 
   it("[P4-07] seed-consistent: a claim the replay of the session's seed doesn't give, drops after the end, or no end → replay", () => {

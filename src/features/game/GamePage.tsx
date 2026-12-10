@@ -14,6 +14,8 @@ import {
   pendingKey,
   readPending,
   startAfterPending,
+  tooOldToCount,
+  wireBody,
 } from "@/lib/game/pending";
 import type { StartEligibility } from "@/lib/game/rewards";
 import { type GameShareResult, shareScore } from "@/lib/game/share";
@@ -59,6 +61,8 @@ const subscribeStorage = (changed: () => void): (() => void) => {
 type Session = {
   sessionId: string;
   seed: number;
+  /** This device's clock just before the start was asked for (the kept score's age limit counts from it). */
+  startedAt: number;
   shopId: string | null;
   offer: { threshold: number; bonusGold: number } | null;
 };
@@ -82,16 +86,31 @@ const localSeed = (): number => (Math.random() * 2 ** 31) | 0;
 /** Answers that mean "try again later": the kept score stays on the device. */
 const RETRY = new Set(["RATE_LIMITED", "UNAVAILABLE", "INTERNAL"]);
 
-/** Sends a score: the server's answer, or "retry" when it never arrived or asked to wait. */
-async function sendScore(body: PendingSubmit): Promise<SubmitAnswer | "retry"> {
+/** What sending a score gave: the server's answer, or the score stays kept ("retry"; "signin": signed out). */
+type Sent = SubmitAnswer | "retry" | "signin";
+
+/**
+ * Sends a score: the server's answer, "retry" when it never arrived or asked to wait, "signin" when the sign-in
+ * ended meanwhile (the score is kept and sent once signed in again; P4-B close Q4).
+ */
+async function sendScore(body: PendingSubmit): Promise<Sent> {
   try {
-    const res = await submitGameScoreAction(body);
+    const res = await submitGameScoreAction(wireBody(body));
     if (res.ok) return res.data;
+    if (res.error.code === "UNAUTHENTICATED") return "signin";
     return RETRY.has(res.error.code) ? "retry" : { status: "unverified" };
   } catch {
     return "retry";
   }
 }
+
+/** The game-over state a send leaves. */
+const sendStateOf = (sent: Sent): SendState =>
+  sent === "retry"
+    ? { kind: "kept" }
+    : sent === "signin"
+      ? { kind: "signin" }
+      : { kind: "answer", answer: sent };
 
 /**
  * Stack the Gold (P4-06; PRODUCT §12, DESIGN §13): the start screen (best score, which shop to play for, what a play
@@ -125,6 +144,10 @@ export function GamePage({
   const [statusOf, setStatusOf] = useState<Record<string, StartEligibility>>({});
   const [rankOf, setRankOf] = useState<Record<string, number | null>>({});
   const games = useRef(0);
+  // A tap while a start (and the kept score's send before it) is still running does nothing (P4-B close C5).
+  const inFlight = useRef(false);
+  // One send per session at a time: a second ask for the same body waits for the first (P4-B close C9).
+  const sending = useRef(new Map<string, Promise<Sent>>());
   const key = bestKey(userId);
   const keptKey = pendingKey(userId);
   const shop = shops.find((s) => s.shopId === shopId) ?? null;
@@ -166,36 +189,58 @@ export function GamePage({
       setStatusOf((s) => ({ ...s, [id]: "earned_today" }));
   }, []);
 
-  /** Sends the kept score of an earlier game; true once the server answered it (any answer). */
-  const sendKept = useCallback(async (body: PendingSubmit): Promise<boolean> => {
-    const answer = await sendScore(body);
-    if (answer === "retry") return false;
-    setPhase((p) =>
-      p.kind === "over" && p.session?.sessionId === body.sessionId
-        ? { ...p, send: { kind: "answer", answer } }
-        : p,
-    );
-    if (answer.status === "scored") setServerBest((b) => Math.max(b, answer.best));
-    return true;
+  /** Sends a score, or joins the send of the same session already on its way. */
+  const submit = useCallback((body: PendingSubmit): Promise<Sent> => {
+    const open = sending.current.get(body.sessionId);
+    if (open) return open;
+    const sent = sendScore(body).finally(() => {
+      sending.current.delete(body.sessionId);
+    });
+    sending.current.set(body.sessionId, sent);
+    return sent;
   }, []);
+
+  /** Shows `send` on the game over of session `sessionId`, if that is still the one showing. */
+  const showSend = useCallback((sessionId: string, send: SendState): void => {
+    setPhase((p) => (p.kind === "over" && p.session?.sessionId === sessionId ? { ...p, send } : p));
+  }, []);
+
+  /** Sends the kept score of an earlier game; true once the server answered it (any answer). */
+  const sendKept = useCallback(
+    async (body: PendingSubmit): Promise<boolean> => {
+      const answer = await submit(body);
+      if (answer === "retry") return false;
+      showSend(body.sessionId, sendStateOf(answer));
+      if (answer === "signin") return false;
+      if (answer.status === "scored") setServerBest((b) => Math.max(b, answer.best));
+      return true;
+    },
+    [showSend, submit],
+  );
 
   // A kept score is sent once on the next online moment (and always before the next start).
   useEffect(() => {
     const online = (): void => {
       const kept = readPending(storage(), keptKey);
       if (!kept) return;
+      if (tooOldToCount(kept, Date.now())) {
+        dropPending(storage(), keptKey, kept.sessionId);
+        showSend(kept.sessionId, { kind: "expired" });
+        return;
+      }
       void sendKept(kept).then((answered) => {
-        if (answered) dropPending(storage(), keptKey);
+        if (answered) dropPending(storage(), keptKey, kept.sessionId);
       });
     };
     window.addEventListener("online", online);
     return () => {
       window.removeEventListener("online", online);
     };
-  }, [keptKey, sendKept]);
+  }, [keptKey, sendKept, showSend]);
 
   const start = async (): Promise<void> => {
-    if (starting) return;
+    if (inFlight.current) return;
+    inFlight.current = true;
     // Play is the gesture that wakes sound: its first build happens here, before the game runs.
     play("tick");
     haptic("press");
@@ -203,11 +248,15 @@ export function GamePage({
     setSaid("");
     setShareSaid("");
     const forShop = shop;
+    // Set just before the start is asked for (read only when it was answered).
+    let startedAt = 0;
     const started = await startAfterPending({
       storage: storage(),
       key: keptKey,
+      now: Date.now,
       send: sendKept,
       start: async () => {
+        startedAt = Date.now();
         try {
           const res = await startGameAction({ shopId: forShop?.shopId ?? null });
           return res.ok ? res.data : null;
@@ -215,8 +264,10 @@ export function GamePage({
           return null;
         }
       },
+    }).finally(() => {
+      inFlight.current = false;
+      setStarting(false);
     });
-    setStarting(false);
     games.current += 1;
     if (!started) {
       // Offline, busy or refused: a local practice game, not sent.
@@ -240,6 +291,7 @@ export function GamePage({
       session: {
         sessionId: started.sessionId,
         seed: started.seed,
+        startedAt,
         shopId: forShop?.shopId ?? null,
         offer:
           started.eligible && started.threshold !== null && started.bonusGold !== null
@@ -253,6 +305,8 @@ export function GamePage({
     (result: GameResult, game: number, session: Session | null) => {
       const kept = recordScore(storage(), key, result.score);
       const isNew = kept.isNew && result.score > serverBest;
+      // Past the server's age limit the score can't count: say so, don't send it (P4-B close C1).
+      const expired = session !== null && tooOldToCount(session, Date.now());
       setPhase({
         kind: "over",
         game,
@@ -260,41 +314,41 @@ export function GamePage({
         best: Math.max(kept.best, serverBest),
         isNew,
         session,
-        send: session ? { kind: "sending" } : { kind: "offline" },
+        send: !session ? { kind: "offline" } : expired ? { kind: "expired" } : { kind: "sending" },
       });
       setSaid(
         `Game over. You stacked ${result.score.toLocaleString("en-GB")} ${result.score === 1 ? "bar" : "bars"}.${isNew ? " A new best." : ""}`,
       );
-      if (!session) return;
+      if (!session || expired) return;
       const body: PendingSubmit = {
         sessionId: session.sessionId,
         seed: session.seed,
         score: result.score,
         drops: result.dropTimes,
+        startedAt: session.startedAt,
       };
       // Kept first: a send that never arrives is sent again later (once online, and before the next start).
       keepPending(storage(), keptKey, body);
-      void sendScore(body).then((answer) => {
-        if (answer !== "retry") {
-          dropPending(storage(), keptKey);
+      void submit(body).then((answer) => {
+        const answered = answer !== "retry" && answer !== "signin";
+        if (answered) {
+          // Only this game's body: a later game's kept score stays (P4-B close C2).
+          dropPending(storage(), keptKey, body.sessionId);
           learn(session, answer);
         }
-        const send: SendState = answer === "retry" ? { kind: "kept" } : { kind: "answer", answer };
         setPhase((p) =>
           p.kind === "over" && p.game === game
             ? {
                 ...p,
-                send,
+                send: sendStateOf(answer),
                 best:
-                  answer !== "retry" && answer.status === "scored"
-                    ? Math.max(p.best, answer.best)
-                    : p.best,
+                  answered && answer.status === "scored" ? Math.max(p.best, answer.best) : p.best,
               }
             : p,
         );
       });
     },
-    [key, keptKey, learn, serverBest],
+    [key, keptKey, learn, serverBest, submit],
   );
 
   const share = async (score: number): Promise<void> => {
@@ -312,8 +366,12 @@ export function GamePage({
   // A game over is for the shop its session was for (an offline game is practice, whatever was picked).
   const overShopId = phase.kind === "over" ? (phase.session?.shopId ?? null) : null;
   const overShop = overShopId ? (shops.find((s) => s.shopId === overShopId) ?? null) : null;
+  // Signed out: the next game can't start until signed in again, so nothing is said about it (P4-B close Q4).
   const nextText =
-    overShop && phase.kind === "over" && phase.send.kind !== "sending"
+    overShop &&
+    phase.kind === "over" &&
+    phase.send.kind !== "sending" &&
+    phase.send.kind !== "signin"
       ? startLine({ ...overShop, status: shopStatus(overShop.shopId, overShop.status) }, playsLeft)
       : null;
   const overText =
@@ -459,7 +517,13 @@ export function GamePage({
             ) : null}
           </div>
           <div className="m-game-actions">
-            <Button block celebrate={false} onClick={start} data-testid="game-again">
+            <Button
+              block
+              celebrate={false}
+              loading={starting}
+              onClick={start}
+              data-testid="game-again"
+            >
               Play again
             </Button>
             <div className="grid grid-cols-2 gap-3">

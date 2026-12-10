@@ -5,7 +5,7 @@ import { validatePlay } from "@/lib/game/plausibility";
 import { GAME_PLATFORM_DEFAULTS } from "@/lib/game/rewards";
 import { londonWeekStart } from "@/lib/time";
 import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
-import { testOwnerDb as db } from "@/server/db/client";
+import { observeQueries, testOwnerDb as db } from "@/server/db/client";
 import type { customerProfiles } from "@/server/db/schema";
 import {
   auditLogs,
@@ -703,6 +703,63 @@ describe("[P4-07] the start screen", () => {
     await setFlag("game_rewards", false);
     const off = await loadGameStart(p.scope, staffShops);
     expect(off.shops.every((x) => x.status === "off" && x.offer === null)).toBe(true);
+  });
+
+  it("[P4-07] several joined shops: every weekly rank in one transaction (one connection, not one per shop), each equal to the shop's board (P4-B close C3)", async () => {
+    const shopsJoined = [await makeShop(), await makeShop(), await makeShop(), await makeShop()];
+    const [first, ...rest] = shopsJoined;
+    const p = await player(first!, { fullName: "Pat Jones", isAdultConfirmed: true });
+    const membershipOf = new Map([[first!.id, p.membershipId]]);
+    for (const shop of rest) membershipOf.set(shop.id, (await makeMembership(p.id, shop.id)).id);
+    const rival = await player(first!, { fullName: "Rae Smith", isAdultConfirmed: true });
+    const rivalIn = new Map([[first!.id, rival.membershipId]]);
+    rivalIn.set(shopsJoined[2]!.id, (await makeMembership(rival.id, shopsJoined[2]!.id)).id);
+    await transaction(p.scope, (tx) => setBoardOptIn(p.scope, true, tx));
+    await transaction(rival.scope, (tx) => setBoardOptIn(rival.scope, true, tx));
+    const scored = async (userId: string, shopId: string, membershipId: string, score: number) => {
+      const at = new Date(Date.now() - 5 * MIN);
+      await db()
+        .insert(gameSessions)
+        .values({
+          userId,
+          shopId,
+          membershipId,
+          startedAt: at,
+          ukDay: "2000-01-01",
+          weekStart: "2000-01-01",
+          status: "scored",
+          submittedAt: new Date(at.getTime() + 2 * MIN),
+          score,
+          gameMs: 2_000 * score,
+          drops: [400],
+          perfects: 0,
+          payloadHash: Buffer.alloc(32, score),
+        });
+    };
+    // Pat scores 3 in the first three shops (none in the fourth); Rae beats Pat in the first and third.
+    for (const shop of shopsJoined.slice(0, 3))
+      await scored(p.id, shop.id, membershipOf.get(shop.id)!, 3);
+    for (const [shopId, m] of rivalIn) await scored(rival.id, shopId, m, 9);
+
+    // The customer's scoped transactions (each opens with its RLS settings, the caller's id among them); the flag
+    // read is global configuration, read apart.
+    const seen: string[] = [];
+    const stop = observeQueries((q, params) => {
+      if (q.includes("set_config('app.scope'") && params.includes(p.id)) seen.push(q);
+    });
+    let start: Awaited<ReturnType<typeof loadGameStart>>;
+    try {
+      start = await loadGameStart(p.scope, []);
+    } finally {
+      stop();
+    }
+    const rankOf = new Map(start.shops.map((x) => [x.shopId, x.weeklyRank]));
+    expect(shopsJoined.map((x) => rankOf.get(x.id))).toEqual([2, 1, 2, null]);
+    for (const shop of shopsJoined) {
+      const board = await loadGameBoard(p.scope, shop.id);
+      expect(rankOf.get(shop.id), shop.id).toBe(board.rows.find((r) => r.mine)?.rank ?? null);
+    }
+    expect(seen).toHaveLength(1);
   });
 });
 
