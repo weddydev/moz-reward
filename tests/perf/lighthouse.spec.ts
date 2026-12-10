@@ -165,6 +165,9 @@ const ROUTES: Route[] = [
     name: "game",
     task: "P4-06",
     budget: CUSTOMER_BUDGET,
+    judgment: {
+      jsGzipBytes: "DECISIONS 2026-12-10 P4-06 game route initial JS in the judgment zone",
+    },
     setup: async (request) => {
       const session = await request.post("/api/test/session", {
         data: { role: "customer" },
