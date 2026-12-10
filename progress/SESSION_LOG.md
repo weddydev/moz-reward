@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-10 21:00 IST — lane B — P4-06 Stack the Gold landed (closes C-63)
+- `wip/P4-06` `39d0a793` → main merge `bc777ebb` (CI 48571090294 green on the rebased HEAD): pure step function + canvas renderer (DPR, resize, hidden pause), `/game` (picker, practice, best, share), Wallet game card (C-63, `game_paused` flag), `sound.ts` hold fixes + CelebrationMoment settle release; C-306 (weekly rank) carried to P4-07.
+- Tests: unit stack 17, StackGame 8, best/share, sound +2, celebrations +3; int game-shops 3; E2E game.spec (flow, share, card 390/1440, RM, DPR 1/2/3 + rotation, chunk 6.1 KB, screens 320/390/1440 + 99,999 fit, @perf 0 long tasks / tap ≤ 64 ms, heap ≤ +1 MB); gate:task green (unit 4513, int 6094, E2E 25/0, 8 skipped by design); its @perf step skipped itself on a loaded host (CPU 6.8–8k vs 17.5k): @perf evidence = the earlier calibrated 3/3 run + CI.
+- Lighthouse `game` LCP 1.68 s, CLS 0, JS 187.8 KB (judgment zone, DECISIONS 10 Dec); `animation-performance` pass from code + @perf trace (DevTools screenshot NOT VERIFIED; device recording H-13).
+- Fixes found on the way: zod out of `/game` (218.3 → 187.8 KB), Wallet card ingot sizing, wallet-stack probe below the fold on phones, five-digit score wrap at 320.
+
 ## 2026-12-10 19:23 IST — lane A — P4-01 step B (migration, guards, RLS, content settings)
 - `wip/P4-01` `925d847e`: migration 0121 + 0122 VALIDATE + concurrent index; listings_guard / listing_admit / photo guard / blocks; RLS; uploads owner.
 - Tests: listings-db 23/23 (incl. 10 parallel creates → 1), content-settings 4, db-foundation + rls registries, upload keys 3, flags; affected int suites 135 + 22 passed; unit 4492 passed; lint, format, titles, migrations, authz coverage green.

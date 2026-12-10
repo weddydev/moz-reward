@@ -44,6 +44,7 @@ Run: 2026-12-10 · started 19:59 IST · ended — (running)
 ### Summary
 Running. Start: P4-06 Stack the Gold on `wip/P4-06`, rebased onto main (`39d0a793`), closing steps left (gate:task, CI on the rebased HEAD, criteria walk, landing). Restart timer 22:07 IST (estimated usage reset ~22:00).
 ### Done
+- P4-06 Stack the Gold — `bc777ebb` on main, CI 48571090294 (+ C-63 closed; C-306 carried to P4-07)
 ### Parked (needs you)
 ### Decisions to review
 ### Questions
