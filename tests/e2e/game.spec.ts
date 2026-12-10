@@ -74,6 +74,40 @@ async function toGameOver(page: Page): Promise<void> {
   await expect(page.getByTestId("game-over")).toBeVisible({ timeout: 30_000 });
 }
 
+/**
+ * Scores past 999 fit (edge case): written as a five-digit score, the number stays on one line inside its box and
+ * a label beside it stays whole (on a narrow phone it may move under the number, never break). Reaching 99,999 by
+ * play would take hours, so the check writes the formatted text the screen shows (`toLocaleString("en-GB")`) and
+ * measures the layout.
+ */
+async function bigScoreFits(page: Page, testId: string, inside: string): Promise<void> {
+  const fit = await page.getByTestId(testId).evaluate((el, boxId) => {
+    const spans: Element[] = el.matches("span") ? [el] : Array.from(el.querySelectorAll("span"));
+    const num = spans.at(0);
+    const label = spans.at(1);
+    if (!num) return { ok: false, why: "no number" };
+    num.textContent = (99_999).toLocaleString("en-GB");
+    const oneLine = (e: Element): boolean => {
+      const cs = getComputedStyle(e);
+      const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+      return e.getBoundingClientRect().height <= line * 1.5;
+    };
+    const box = document.querySelector(`[data-testid="${boxId}"]`)?.getBoundingClientRect();
+    if (!box) return { ok: false, why: "no box" };
+    const parts = label ? [num, label] : [num];
+    const inBox = parts.every((e) => {
+      const r = e.getBoundingClientRect();
+      return r.left >= box.left - 0.5 && r.right <= box.right + 0.5;
+    });
+    const n = num.getBoundingClientRect();
+    return {
+      ok: parts.every(oneLine) && inBox && el.scrollWidth <= el.clientWidth + 1,
+      why: `number ${String(n.left)}–${String(n.right)} × ${String(n.height)}, label ${label ? String(label.getBoundingClientRect().height) : "none"}, box ${String(box.left)}–${String(box.right)}`,
+    };
+  }, inside);
+  expect(fit.ok, `${testId}: ${fit.why}`).toBe(true);
+}
+
 // The same frame-starved WebKit plays every game in this file slowly (KI-10): its tests get the slow allowance.
 test.beforeEach(({ browserName }) => {
   if (browserName === "webkit") test.slow();
@@ -364,6 +398,11 @@ for (const size of [
     await toGameOver(page);
     await check("game-over");
     await shoot(`over-${String(size.width)}`, { fullPage: false });
+    // Last, as it rewrites the shown numbers: a score past 999 fits, in play and on game over.
+    await bigScoreFits(page, "game-final", "game-over");
+    await page.getByTestId("game-again").click();
+    await expect(page.getByTestId("game-surface")).toBeVisible();
+    await bigScoreFits(page, "game-score", "game-surface");
   });
 }
 
