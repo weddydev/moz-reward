@@ -2494,3 +2494,8 @@ Consequence / revisit when: at the human's word.
 Decision: parallel mode continues through the P4 close with the queues of `docs/plans/p4-parallel.md` (lane A marketplace + P4-10 + P4 close; lane B game, fraud, content settings). A read-only `lane-watcher` agent checks both lanes at every resume, task start, step, landing and checkpoint (normal work and autopilot). On "demo starting" both Claudes stop at a clean point, push nothing to main and stop heavy jobs; PX-03 (lane A, first) makes the staging deploy pause hard.
 Why: human, 10 Dec 2026 ("plan approved"; "both Claudes should know each other's status … an agent that watches both"; "nobody working while I give the demo").
 Consequence / revisit when: parallel mode switches off after the P4 close or on `/parallel off`.
+
+## 2026-12-10 — Demo invoice details: a one-time admin step, not seeded (yet)
+Decision: Demo 3's "Activate shop" needs the global invoice details; staging had none, so activation said "Set the invoice details first." (human, 10 Dec). The Demo 3 script (`docs/phases/P2.md`) and DEMO_GUIDE "When something goes wrong" now name the one-time step (admin owner → Plans & payments → Invoice details). The row survives `db:seed --reset`.
+Why: the seed runs as `moz_worker`, whose INSERT on `invoice_settings` the P2-09 security fix L2 revoked (`0055`), so seeding demo values isn't a seed-only change. The human asked for seeding too; the way to do it (re-grant vs. an admin-scoped write through `moz_app`) is the human's decision, with a security design check.
+Consequence / revisit when: the human picks the seeding route; then this entry is superseded.

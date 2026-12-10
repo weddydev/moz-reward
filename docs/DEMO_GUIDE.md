@@ -283,5 +283,6 @@ can't sign in.
 | The 6-digit code is refused | Wait for the next code (they change every 30 s) and type it quickly. Make sure you're reading the right account in the app. |
 | "Too many attempts" | Wait one minute, then try again (sign-in is slowed down on purpose after mistakes). |
 | You land in the wrong area | You're still signed in as the previous account. Sign out (cheat sheet) and sign in again. |
+| "Set the invoice details first." when activating a shop (Demo 3) | Invoice details are set once per staging site and are not part of the demo data. As the admin owner: **Plans & payments** → **Invoice details** card → fill company name, registered address and company number → Save. Then click **Activate shop** again. They stay saved after every demo reset. |
 | A Cloudflare error page (520–526) or the site doesn't load | Tell Claude: the server needs a look. |
 | Terminal says `Permission denied` on `ssh` | Your Mac's SSH key isn't loaded: tell Claude. |
