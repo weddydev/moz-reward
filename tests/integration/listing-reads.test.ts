@@ -556,6 +556,10 @@ describe("[P4-01] listing detail and seller profile", () => {
       sellerType: "private",
     });
     expect(ids(profile?.listings ?? [])).toEqual([a]);
+    // Step G: the page leaves Report and Block off the seller's own profile.
+    expect(profile?.own).toBe(false);
+    expect((await loadSellerProfile(s.scope, s.code))?.own).toBe(true);
+    expect((await loadSellerProfile(await customer(), s.code))?.own).toBe(false);
     expect(await loadSellerProfile(null, "zzzzzzzzzzzz")).toBeNull();
     expect(await loadSellerProfile(null, "NOT A CODE")).toBeNull();
     // A seller with no live listing has no profile (never a directory of users).

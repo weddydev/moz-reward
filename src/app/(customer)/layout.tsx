@@ -1,10 +1,10 @@
 import { PushRebind } from "@/features/notifications/PushRebind";
 import { PortalShell } from "@/features/portal/PortalShell";
-import { navFor } from "@/features/portal/routes";
+import { customerNav } from "@/features/portal/routes";
 import { CustomerRealtime } from "@/features/realtime/CustomerRealtime";
 import { FeedbackSender } from "@/features/reviews/FeedbackSender";
 import { QueuedRequestSender } from "@/features/shop/QueuedRequestSender";
-import { gatePortalLayout } from "@/server/portal/gate";
+import { gateMarketplaceLayout, gatePortalLayout } from "@/server/portal/gate";
 import { shellChrome } from "@/server/portal/shell";
 
 /**
@@ -17,6 +17,8 @@ export default async function CustomerLayout({
 }: {
   children: React.ReactNode;
 }): Promise<React.JSX.Element> {
+  // P4-01: the Market's flag first (off: its pages are a real 404, and the nav has no Market).
+  const market = await gateMarketplaceLayout();
   const gate = await gatePortalLayout("customer");
   const chrome = await shellChrome("customer", gate);
   return (
@@ -28,7 +30,7 @@ export default async function CustomerLayout({
       {gate.principal ? <FeedbackSender userId={gate.principal.userId} /> : null}
       {/* P3-07: ties this browser's push subscription to the current session (MUST 7). */}
       {gate.principal ? <PushRebind /> : null}
-      <PortalShell nav={navFor("customer", gate.role ?? null)} chrome={chrome}>
+      <PortalShell nav={customerNav(market)} chrome={chrome}>
         {children}
       </PortalShell>
     </>

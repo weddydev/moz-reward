@@ -45,6 +45,7 @@ import {
 import { runFeedbackJobs, seedFeedback } from "@/server/testing/feedback";
 import { seedBoardPlayer, setGameRewards } from "@/server/testing/game";
 import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
+import { seedMarketListings } from "@/server/testing/marketplace";
 import { pushSubscriptionCount, seedInbox } from "@/server/testing/notifications";
 import {
   makeFeaturedRoom,
@@ -447,6 +448,33 @@ const recapInput = z
   })
   .strict();
 
+/** P4-01 step G: a seller and their listings (the Market's E2E). */
+const marketListingsInput = z
+  .object({
+    sellerName: z.string().min(1).max(80),
+    sellerUserId: z.uuid().optional(),
+    listings: z
+      .array(
+        z
+          .object({
+            title: z.string().min(1).max(70),
+            description: z.string().min(1).max(1000).optional(),
+            pricePence: z.number().int().min(0).max(10_000_000),
+            category: z.string().min(1).max(40),
+            district: z.enum(["NW1", "E14", "LE1"]).optional(),
+            status: z.enum(["active", "pending_review", "sold", "ended"]).optional(),
+            business: z
+              .object({ name: z.string().min(1).max(80), address: z.string().min(1).max(200) })
+              .strict()
+              .optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(30),
+  })
+  .strict();
+
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   if (!testApiAllowed(req)) return notFound();
   const { action } = await ctx.params;
@@ -548,6 +576,11 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = offersInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ ids: await seedOffers(parsed.data.shopId, parsed.data.offers) });
+    }
+    case "market-listings": {
+      const parsed = marketListingsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json(await seedMarketListings(parsed.data));
     }
     case "process-uploads": {
       // P2-05: the worker's `images:process` for the shop's submitted uploads (no worker in E2E).

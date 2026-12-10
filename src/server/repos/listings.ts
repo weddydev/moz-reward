@@ -92,6 +92,18 @@ export async function ensureSellerRow(
   );
 }
 
+/** The caller's own seller code, or null before their first listing (step G: their own profile). */
+export async function readOwnSellerCode(scope: CustomerScope): Promise<string | null> {
+  return withScope(scope, async (q) => {
+    const [row] = await q
+      .select({ code: marketplaceSellers.sellerCode })
+      .from(marketplaceSellers)
+      .where(ownedBy(marketplaceSellers.userId, scope))
+      .limit(1);
+    return row?.code ?? null;
+  });
+}
+
 /** One of the caller's own `listing` uploads, as the attach check needs it. Another user's id is never returned. */
 export type OwnListingUpload = {
   id: string;

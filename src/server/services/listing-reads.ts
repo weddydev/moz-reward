@@ -47,6 +47,7 @@ import {
   searchListingIds,
   type SellerRow,
 } from "@/server/repos/listing-reads";
+import { readOwnSellerCode } from "@/server/repos/listings";
 import { isMarketplaceCategory } from "./content-settings";
 import { escapeLike } from "./customer-search";
 import { cachedMarketPage } from "./listing-feed-cache";
@@ -419,7 +420,8 @@ export async function loadListingDetail(
 
 const SELLER_CODE = /^[0-9a-hjkmnp-tv-z]{12}$/;
 
-export type SellerProfile = { seller: SellerCard; listings: ListingCard[] };
+/** `own`: the viewer's own profile (the page shows no Report or Block). */
+export type SellerProfile = { seller: SellerCard; listings: ListingCard[]; own: boolean };
 
 /**
  * A seller's profile by their public code (§9 MUST 7): name, type, member since and live listings. Null (404) for an
@@ -448,6 +450,7 @@ export async function loadSellerProfile(
       memberSince: seller.memberSince.toISOString(),
     },
     listings: await toCards(scope, rows),
+    own: viewer !== null && (await readOwnSellerCode(viewer)) === seller.sellerCode,
   };
 }
 

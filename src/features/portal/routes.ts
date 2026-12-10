@@ -95,6 +95,26 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
     mobile: true,
   },
   {
+    // P4-01: one listing (screen 10), inside the Market. Public: what a visitor may read is decided per listing.
+    portal: "customer",
+    path: "/market/[id]",
+    label: "Listing",
+    icon: "Store",
+    access: "public",
+    nav: "hidden",
+    navParent: "/market",
+  },
+  {
+    // P4-01: a seller's profile (first name + initial or business name, member since, live listings).
+    portal: "customer",
+    path: "/market/sellers/[code]",
+    label: "Seller",
+    icon: "Store",
+    access: "public",
+    nav: "hidden",
+    navParent: "/market",
+  },
+  {
     // P3-07: notification settings (push on this device, kinds of offers, each shop's consent and mute, sounds).
     portal: "customer",
     path: "/notifications/settings",
@@ -478,6 +498,14 @@ export function navFor(
     return role !== null && (r.roles as readonly string[]).includes(role);
   });
 }
+
+/** P4-01: the Market's pages (`marketplace` flag). While the flag is off they are not found. */
+export const isMarketPath = (pathname: string): boolean =>
+  pathname === "/market" || pathname.startsWith("/market/");
+
+/** The customer nav, without the Market while the `marketplace` flag is off (P4-01 brief). */
+export const customerNav = (marketOn: boolean): readonly CustomerRoute[] =>
+  navFor("customer", null).filter((r) => marketOn || !isMarketPath(r.path));
 
 /**
  * The route a pathname belongs to, for the active nav state: the longest route path that equals it or is a
