@@ -12,7 +12,7 @@
 -- * user_blocks: a customer's own blocks (≤ 500); app_blocked_between (definer, owner moz_blocks) reads them both ways.
 -- * listing_reveals: table only (P4-03 writes it through a definer); RLS on, own-read.
 -- * uploads: shop_id becomes NULL-able for purpose 'listing', whose owner_user_id names the customer (CHECK NOT VALID,
---   validated in 0122); customer policies for those rows; moz_rls never sees them. The phone columns are never read
+--   validated in 0123); customer policies for those rows; moz_rls never sees them. The phone columns are never read
 --   by moz_app (no column grant): owner reads go through a definer (P4-01 step D).
 -- contract: none needed (new tables; uploads gains a NULL-able column, loses NOT NULL on shop_id for one new purpose
 -- only, and its guard gains a listing case; existing rows keep a shop by the CHECK).

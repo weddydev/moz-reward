@@ -64,7 +64,7 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   // P4-07: kept longer while an open fraud flag points to one (0121 guard); erasure deletes them at once (trigger).
   "Game sessions": { by: "retention", rules: ["gameSessions"] },
   // P4-01: the row, its sealed number, photo rows and files 30 days after it ended (sold, ended, removed) or, never
-  // ended, expired; erasure deletes a customer's listings at once (0124 trigger).
+  // ended, expired; erasure deletes a customer's listings at once (0125 trigger).
   "Marketplace listings": { by: "retention", rules: ["listingPhotos", "listings"] },
   // Staff phone reveals (C-116) and marketplace number reveals (P4-01's table, written by P4-03).
   "Reveal logs": { by: "retention", rules: ["revealLogs", "listingReveals"] },

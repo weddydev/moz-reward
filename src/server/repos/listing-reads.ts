@@ -10,9 +10,9 @@ import { type Executor, ownedBy, withScope } from "./_base";
 
 /**
  * P4-01 step E: what buyers read of the marketplace, as the web role (moz_app) under a visitor's or a customer's
- * scope. One rule for a live listing, written out here as the app filter and repeated by RLS (0121/0123
+ * scope. One rule for a live listing, written out here as the app filter and repeated by RLS (0122/0124
  * `listings_live_read`, `listings_public_read`): active, not expired, the seller's account open (not admin-blocked,
- * not erased) and, for a customer, no block either way. Trigram search and distance run in ids-only definers (0123,
+ * not erased) and, for a customer, no block either way. Trigram search and distance run in ids-only definers (0124,
  * owner moz_listing: ILIKE and ST_DWithin aren't leakproof, so the indexes can't serve them under RLS); the cards are
  * then read here under RLS. Photos, seller names and the ended state come from definers too, since moz_app reads no
  * other user's uploads, profile or ended listing. No query names `contact_phone_enc`.

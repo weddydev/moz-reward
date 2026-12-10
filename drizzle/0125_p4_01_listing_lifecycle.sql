@@ -10,7 +10,7 @@
 -- * Retention: listings_retention_guard stops the worker deleting a listing sooner than 30 days after it ended (or,
 --   never ended, expired); listing_reveals_retention_guard stops it deleting a reveal log sooner than 12 months.
 --   A purged listing's own reveals go with it by cascade (the cascade runs as the table's owner, not the worker).
--- * listing_reveals_created_idx (the 12-month rule's scan) is built CONCURRENTLY: drizzle/concurrent/0124.
+-- * listing_reveals_created_idx (the 12-month rule's scan) is built CONCURRENTLY: drizzle/concurrent/0125.
 -- contract: none needed (new grants, policies and triggers; the only DELETEs are inside the erasure trigger's
 -- function, on the marketplace rows of the customer being erased).
 SET lock_timeout = '5s';--> statement-breakpoint

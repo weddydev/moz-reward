@@ -17,7 +17,7 @@ import { ownedBy, withScope } from "./_base";
 
 /**
  * P4-01 step D: the seller's own listings, as the web role (moz_app) under the customer's scope. RLS
- * (0121 `listings_own_*`, `listing_photos_own_*`, `uploads_owner_*`) says the same as every `ownedBy` here; the
+ * (0122 `listings_own_*`, `listing_photos_own_*`, `uploads_owner_*`) says the same as every `ownedBy` here; the
  * guard trigger (`listings_guard`) decides status, times and version on insert and the allowed transitions on
  * update; `listing_admit` (definer) holds the 3-active, daily and 18+ walls. The sealed phone is written, never read
  * (moz_app has no SELECT on it, §9 MUST 8): no query here names `contact_phone_enc` in a select or `returning`.

@@ -5,7 +5,7 @@
 -- * listings: visitors read live listings too (`listings_public_read`); both live-read policies now also need the
 --   seller's account open (`listing_seller_open`), so an admin-blocked or erased seller's listings vanish for everyone
 --   but the seller. listing_photos follow their listing for visitors too.
--- * Read definers, owned by moz_listing (the marketplace's own definer role, created in 0121): moz_rls never reads a
+-- * Read definers, owned by moz_listing (the marketplace's own definer role, created in 0122): moz_rls never reads a
 --   listing upload or a block. Each answers visitors and customers only and returns ids or public facts only:
 --   listing_feed_search (trigram, ids newest first), listing_feed_near (district centres within a radius, ids and
 --   metres nearest first, newest first on equal distances), listing_photo_variants (live listings' photo variants),

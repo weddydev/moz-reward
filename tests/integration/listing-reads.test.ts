@@ -42,7 +42,7 @@ import { makeCustomerProfile, makeUser, makeShop } from "@/server/testing/factor
 /**
  * [P4-01] step E (plan docs/phases/P4-01-plan.md §4, §9): the Market's reads against the real database — home,
  * category, search, near me, detail, similar nearby, seller profile — under a visitor's and a customer's scope, with
- * expiry, closed seller accounts and blocks both ways filtered by the app and by RLS / the read definers (0123).
+ * expiry, closed seller accounts and blocks both ways filtered by the app and by RLS / the read definers (0124).
  * Listings are seeded by the owner role (no guard), so status, times and places are exact.
  */
 

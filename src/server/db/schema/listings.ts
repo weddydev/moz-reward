@@ -185,7 +185,7 @@ export const listingReveals = pgTable(
   (t) => [
     index("listing_reveals_listing_idx").on(t.listingId, t.createdAt),
     index("listing_reveals_viewer_idx").on(t.viewerId, t.createdAt),
-    // P4-01 step F: the 12-month retention rule's scan (drizzle/concurrent/0124).
+    // P4-01 step F: the 12-month retention rule's scan (drizzle/concurrent/0125).
     index("listing_reveals_created_idx").on(t.createdAt),
   ],
 );

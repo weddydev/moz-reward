@@ -10,7 +10,7 @@ import { makeCustomerProfile, makeShop, makeUser } from "@/server/testing/factor
 
 /**
  * [P4-01] step B (plan docs/phases/P4-01-plan.md §1, §9): the database's own walls on listings, their photos, blocks
- * and customer-owned uploads (migration 0121). Raw SQL as the web role (moz_app) under a customer scope; no service
+ * and customer-owned uploads (migration 0122). Raw SQL as the web role (moz_app) under a customer scope; no service
  * rule helps here.
  */
 

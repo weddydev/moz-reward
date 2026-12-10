@@ -106,7 +106,7 @@ export type UploaderScope = ShopScope | CustomerScope;
 
 /**
  * The uploader's own rows: the scoped shop's, or (P4-01) the customer's `listing` uploads, which have no shop. RLS
- * (0044, 0121 `uploads_owner_*`) says the same; this keeps every query explicit.
+ * (0044, 0122 `uploads_owner_*`) says the same; this keeps every query explicit.
  */
 const ownedBy = (scope: UploaderScope) =>
   scope.kind === "shop"
