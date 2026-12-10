@@ -1,4 +1,5 @@
 import path from "node:path";
+import { relay } from "./support/relay";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
@@ -162,7 +163,7 @@ test("[P3-06] [J6] a member claims an offer, the team confirms it, a second clai
       }),
     );
 
-    await post(page, "relay-realtime", { shopId: shop.shopId });
+    await relay(page.request, shop.shopId);
     await expect(page.getByTestId("claim-used")).toBeVisible({ timeout: SERVER_MS });
     // Another tab: a reload here could cut short the refresh the confirm just triggered.
     const tab = await page.context().newPage();

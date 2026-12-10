@@ -1,3 +1,4 @@
+import { relay } from "./support/relay";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { APIRequestContext } from "@playwright/test";
 
@@ -267,7 +268,7 @@ test("[P3-03] the customer sees their own feedback, and the shop's reply as it a
     await owner.getByLabel("Your reply").fill(REPLY);
     await owner.getByRole("button", { name: "Send reply" }).click();
     await expect(owner.getByTestId("feedback-reply")).toContainText(REPLY, { timeout: SERVER_MS });
-    await seed(context.request, "relay-realtime", { shopId });
+    await relay(context.request, shopId);
 
     const first = card.getByRole("listitem").first();
     await expect(first).toContainText(REPLY, { timeout: SERVER_MS });

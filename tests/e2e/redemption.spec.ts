@@ -7,6 +7,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
+import { relay } from "./support/relay";
 import { retryOnReset, routeFetch } from "./support/route-fetch";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 
@@ -43,14 +44,6 @@ async function seedReward(
   });
   expect(res.ok()).toBe(true);
   return (await res.json()) as { shopId: string };
-}
-
-async function relay(request: APIRequestContext, shopId: string): Promise<void> {
-  const res = await request.post("/api/test/relay-realtime", {
-    data: { shopId },
-    headers: testApiHeaders(),
-  });
-  expect(res.ok()).toBe(true);
 }
 
 /** Another device, signed in: the member's phone, or another shop's team member. */

@@ -1,6 +1,7 @@
 import { gzipSync } from "node:zlib";
 import { type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { LONG_TASK_MS, medianFrameRate, throttleCpu } from "./support/cpu-throttle";
+import { relay } from "./support/relay";
 import { expect, test, testApiHeaders } from "./support/test";
 
 // P1-15 celebrations on the production build (DESIGN §8.2, §8.4, §8.5): an approval while the app is open plays
@@ -49,15 +50,6 @@ async function approveVisit(
   const res = await request.post("/api/test/approve-visit", { data, headers: testApiHeaders() });
   expect(res.ok(), "approve-visit").toBe(true);
   return (await res.json()) as { gold: number; receiptNumber: number };
-}
-
-async function relay(request: APIRequestContext, shopId: string): Promise<number> {
-  const res = await request.post("/api/test/relay-realtime", {
-    data: { shopId },
-    headers: testApiHeaders(),
-  });
-  expect(res.ok(), `relay-realtime ${String(res.status())}: ${await res.text()}`).toBe(true);
-  return ((await res.json()) as { delivered: number }).delivered;
 }
 
 /** The host has finished `n` claims (each a server round trip): a moment that would open has opened. */
