@@ -7,6 +7,7 @@ import {
   incomingKeyOf,
   MAX_UPLOAD_BYTES,
   PRIVATE_PURPOSES,
+  uploadShopId,
   type UploadVariant,
   variantPrefixOf,
 } from "@/lib/uploads";
@@ -121,7 +122,8 @@ export async function publishIn(
   const locked = await lockUploadForJob(tx, row.id);
   if (!locked || locked.status !== "submitted") return { lost: true };
   if (row.purpose === "logo" || row.purpose === "cover") {
-    const current = await lockShopPhoto(tx, row.shopId, row.purpose);
+    const shopId = uploadShopId(row);
+    const current = await lockShopPhoto(tx, shopId, row.purpose);
     // An older upload finishing after a newer one never replaces it (the owner's latest choice wins).
     const newer =
       !current ||
@@ -133,17 +135,18 @@ export async function publishIn(
       await markReleased(tx, row.id);
       return { live: false };
     }
-    const shopCode = await setShopPhoto(tx, row.shopId, row.purpose, row.id, liveUrl(variants));
+    const shopCode = await setShopPhoto(tx, shopId, row.purpose, row.id, liveUrl(variants));
     if (current?.uploadId) await markReleased(tx, current.uploadId);
     return shopCode === null ? { live: true } : { live: true, shopCode };
   }
   if (row.purpose === "gallery") {
-    const place = await freeGalleryPlace(tx, row.shopId);
+    const shopId = uploadShopId(row);
+    const place = await freeGalleryPlace(tx, shopId);
     if (place === null) return { full: true };
     await markReady(tx, row.id, variants, true);
     await insertGalleryRow(tx, {
       id: newId(),
-      shopId: row.shopId,
+      shopId,
       uploadId: row.id,
       position: place,
     });
@@ -199,7 +202,7 @@ export async function runImageJobWith(
   // P2-12 (C-99): a closed shop takes no new file (the archive job removes them all 30 days after closing).
   if (
     await transaction(JOB_SCOPE, (tx) =>
-      shopFilesRefused(JOB_SCOPE, tx, { shopId: row.shopId, kind: "closed" }),
+      shopFilesRefused(JOB_SCOPE, tx, { shopId: scope.shopId, kind: "closed" }),
     )
   ) {
     await incomingStorage.delete(incomingKeyOf(row));
@@ -288,7 +291,7 @@ export async function runBannerJobWith(
   }
   if (
     await transaction(JOB_SCOPE, (tx) =>
-      shopFilesRefused(JOB_SCOPE, tx, { shopId: row.shopId, kind: "closed" }),
+      shopFilesRefused(JOB_SCOPE, tx, { shopId: scope.shopId, kind: "closed" }),
     )
   ) {
     await markFinishedWithout(JOB_SCOPE, row.id, "failed", "shop_closed", undefined, open);

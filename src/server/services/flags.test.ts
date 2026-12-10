@@ -33,4 +33,14 @@ describe("[P0-14] feature flag env override (FLAG_<KEY> wins over the DB)", () =
     expect(envOverride("ai_review_help", { FLAG_GAME_REWARDS: "true" })).toBeUndefined();
     expect(FLAG_KEYS).toContain("ai_review_help");
   });
+
+  it("[P4-01] marketplace is forced off in production whatever the env or DB says (C-213: P4-05 lifts it)", () => {
+    expect(envOverride("marketplace", { APP_ENV: "production" })).toBe(false);
+    expect(envOverride("marketplace", { APP_ENV: "production", FLAG_MARKETPLACE: "true" })).toBe(
+      false,
+    );
+    expect(envOverride("marketplace", { APP_ENV: "staging" })).toBeUndefined();
+    expect(envOverride("marketplace", { APP_ENV: "staging", FLAG_MARKETPLACE: "on" })).toBe(true);
+    expect(envOverride("game_rewards", { APP_ENV: "production" })).toBeUndefined();
+  });
 });

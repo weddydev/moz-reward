@@ -1,6 +1,7 @@
 import { eq, type SQL, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { ShopCode } from "@/lib/brand";
+import { MARKETPLACE_CATEGORIES_DEFAULT } from "@/lib/content-settings";
 import { newId } from "@/lib/id";
 import { testOwnerDb as db } from "@/server/db/client";
 import { runMigrations } from "@/server/db/migrate";
@@ -176,6 +177,11 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     game_reward_settings: "S", // P4-07: team, members and admins read; the owner inserts and updates by column grant
     game_profiles: "S", // P4-07: the customer's own row; INSERT (user_id, board_opt_in) and UPDATE (board_opt_in) by column grant
     game_sessions: "S", // P4-07: own rows + admin read; INSERT (user_id, shop_id, eligible) and the result columns by column grant (guard)
+    listings: "ID", // P4-01: SELECT and UPDATE by column grant (never the sealed phone); listings_guard decides status and times
+    listing_photos: "ISD", // P4-01: UPDATE (position) by column grant; the photo guard pins the seller's own upload
+    listing_reveals: "S", // P4-01: own-read only; P4-03's reveal definer writes it
+    user_blocks: "ISD", // P4-01: own blocks (≤ 500); read both ways only through app_blocked_between
+    marketplace_sellers: "IS", // P4-01: own row at 0 posted; only listing_admit raises listings_posted
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {
@@ -317,17 +323,32 @@ describe("[P0-03] geography locations", () => {
 });
 
 describe("[P0-03] seed", () => {
+  const categories = async () =>
+    (
+      await db()
+        .select()
+        .from(contentSettings)
+        .where(eq(contentSettings.key, "marketplace_categories"))
+    )[0]?.value;
+
   it("is idempotent: a second run inserts nothing and keeps admin changes", async () => {
+    await runSeed(db());
+    const edited = [{ slug: "edited", label: "Edited" }];
+    await db()
+      .update(contentSettings)
+      .set({ value: edited })
+      .where(eq(contentSettings.key, "marketplace_categories"));
+    expect(await runSeed(db())).toEqual({ flags: 0, content: 0, repaired: 0 });
+    expect(await categories()).toEqual(edited);
+  });
+
+  it("[P4-01] replaces a stored value that fails its schema (the P0-03 plain-label categories) with the default", async () => {
     await runSeed(db());
     await db()
       .update(contentSettings)
-      .set({ value: ["Edited"] })
+      .set({ value: ["Electronics", "Other"] })
       .where(eq(contentSettings.key, "marketplace_categories"));
-    expect(await runSeed(db())).toEqual({ flags: 0, content: 0 });
-    const [row] = await db()
-      .select()
-      .from(contentSettings)
-      .where(eq(contentSettings.key, "marketplace_categories"));
-    expect(row?.value).toEqual(["Edited"]);
+    expect((await runSeed(db())).repaired).toBe(1);
+    expect(await categories()).toEqual([...MARKETPLACE_CATEGORIES_DEFAULT]);
   });
 });

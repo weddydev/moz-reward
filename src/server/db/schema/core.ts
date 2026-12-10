@@ -208,9 +208,13 @@ export const uploads = pgTable(
   "uploads",
   {
     id: id(),
-    shopId: uuid()
-      .notNull()
-      .references((): AnyPgColumn => shops.id, { onDelete: "cascade" }),
+    /** The shop that owns the image; null only for a customer's `listing` photo (P4-01, `owner_user_id`). */
+    shopId: uuid().references((): AnyPgColumn => shops.id, { onDelete: "cascade" }),
+    /**
+     * P4-01: the customer who owns a `listing` photo (null for every shop purpose). RESTRICT: erasure and the
+     * seeds delete the objects and rows first (plan §9 LOW), so a user delete never orphans storage.
+     */
+    ownerUserId: uuid().references(() => users.id, { onDelete: "restrict" }),
     /** Who asked for the URL; kept null after their account is erased (the shop keeps its image). */
     requestedBy: uuid().references(() => users.id, { onDelete: "set null" }),
     purpose: uploadPurpose().notNull(),
@@ -240,6 +244,15 @@ export const uploads = pgTable(
   (t) => [
     // The target of every composite (upload, shop) key: an upload is only ever used by its own shop.
     uniqueIndex("uploads_id_shop_uq").on(t.id, t.shopId),
+    index("uploads_owner_created_idx")
+      .on(t.ownerUserId, t.createdAt)
+      .where(sql`${t.ownerUserId} IS NOT NULL`),
+    // P4-01 (KI-201): `listing` is new in its migration, so the CHECK compares text, never the enum literal.
+    check(
+      "uploads_owner_shape",
+      sql`CASE WHEN ${t.purpose}::text = 'listing' THEN ${t.shopId} IS NULL AND ${t.ownerUserId} IS NOT NULL
+          ELSE ${t.shopId} IS NOT NULL AND ${t.ownerUserId} IS NULL END`,
+    ),
     index("uploads_shop_created_idx").on(t.shopId, t.createdAt),
     index("uploads_requested_by_idx").on(t.requestedBy),
     index("uploads_open_idx")

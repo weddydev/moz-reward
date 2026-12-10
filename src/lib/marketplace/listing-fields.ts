@@ -17,6 +17,10 @@ export const LISTINGS_PER_DAY = 10;
 /** A listing runs this long, and a renew restarts it (PRODUCT §13). */
 export const LISTING_DAYS = 30;
 
+/** Stored listing states (plan §1, §9 MUST 3): only the guard trigger decides `status` on insert. */
+export const LISTING_STATUSES = ["pending_review", "active", "sold", "ended", "removed"] as const;
+export type ListingStatus = (typeof LISTING_STATUSES)[number];
+
 export const SELLER_TYPES = ["private", "business"] as const;
 export type SellerType = (typeof SELLER_TYPES)[number];
 

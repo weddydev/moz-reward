@@ -1,5 +1,12 @@
 import "../../../scripts/load-env";
 import "server-only";
+import { eq } from "drizzle-orm";
+import {
+  CONTENT_SETTING_DEFAULTS,
+  CONTENT_SETTING_DESCRIPTIONS,
+  CONTENT_SETTING_KEYS,
+  CONTENT_SETTING_SCHEMAS,
+} from "@/lib/content-settings";
 import { isDirectRun } from "@/lib/is-direct-run";
 import { env } from "@/server/env";
 import { purposeKey } from "@/server/security/keys";
@@ -17,20 +24,6 @@ import { contentSettings, featureFlags, gamePlatformSettings } from "./schema";
  * `pnpm demo:credentials` shows them.
  */
 
-/** PRODUCT.md "Marketplace" categories (10). Admins edit them later in Content settings. */
-export const MARKETPLACE_CATEGORIES = [
-  "Electronics",
-  "Mobiles and tablets",
-  "Home and furniture",
-  "Fashion",
-  "Kids and baby",
-  "Sports and outdoors",
-  "Books and hobbies",
-  "Vehicles and parts",
-  "Collectibles",
-  "Other",
-] as const;
-
 export function seedPlan(): {
   flags: { key: string; enabled: boolean; description: string }[];
   content: { key: string; value: unknown; description: string }[];
@@ -42,13 +35,12 @@ export function seedPlan(): {
       enabled: key === "game_rewards",
       description,
     })),
-    content: [
-      {
-        key: "marketplace_categories",
-        value: [...MARKETPLACE_CATEGORIES],
-        description: "Marketplace listing categories (PRODUCT: Marketplace)",
-      },
-    ],
+    // Every content setting key with its default (src/lib/content-settings.ts, P4-01).
+    content: CONTENT_SETTING_KEYS.map((key) => ({
+      key,
+      value: structuredClone(CONTENT_SETTING_DEFAULTS[key]),
+      description: CONTENT_SETTING_DESCRIPTIONS[key],
+    })),
   };
 }
 
@@ -62,7 +54,9 @@ export function assertSeedAllowed(appEnv: string | undefined): void {
     throw new Error(`db:seed runs in local, test and staging only (APP_ENV=${String(appEnv)})`);
 }
 
-export async function runSeed(database: Database): Promise<{ flags: number; content: number }> {
+export async function runSeed(
+  database: Database,
+): Promise<{ flags: number; content: number; repaired: number }> {
   const plan = seedPlan();
   return database.transaction(async (tx) => {
     const flags = await tx
@@ -77,7 +71,23 @@ export async function runSeed(database: Database): Promise<{ flags: number; cont
       .returning();
     // P4-07: migration 0121 inserts the platform game row; a database emptied since (tests) gets it back.
     await tx.insert(gamePlatformSettings).values({ id: true }).onConflictDoNothing();
-    return { flags: flags.length, content: content.length };
+    // A stored value that fails its key's schema is never used (the default is). Such a value can only be an older
+    // seed's shape (the P0-03 categories were plain labels; the editor validates every save), so it is replaced.
+    let repaired = 0;
+    for (const key of CONTENT_SETTING_KEYS) {
+      const [row] = await tx
+        .select({ value: contentSettings.value })
+        .from(contentSettings)
+        .where(eq(contentSettings.key, key));
+      if (row && !CONTENT_SETTING_SCHEMAS[key].safeParse(row.value).success) {
+        await tx
+          .update(contentSettings)
+          .set({ value: structuredClone(CONTENT_SETTING_DEFAULTS[key]) })
+          .where(eq(contentSettings.key, key));
+        repaired += 1;
+      }
+    }
+    return { flags: flags.length, content: content.length, repaired };
   });
 }
 

@@ -15,7 +15,9 @@ import { poolFor, withScope } from "./_base";
 
 export type UploadRecord = {
   id: string;
-  shopId: string;
+  /** Null only for a customer's `listing` photo (P4-01), which has `ownerUserId` instead (DB CHECK). */
+  shopId: string | null;
+  ownerUserId: string | null;
   requestedBy: string | null;
   purpose: UploadPurpose;
   contentType: UploadContentType;
@@ -36,6 +38,7 @@ export type UploadRecord = {
 const RECORD = {
   id: uploads.id,
   shopId: uploads.shopId,
+  ownerUserId: uploads.ownerUserId,
   requestedBy: uploads.requestedBy,
   purpose: uploads.purpose,
   contentType: sql<UploadContentType>`${uploads.contentType}`,
@@ -476,11 +479,15 @@ export async function insertGalleryRow(
 
 // ── Sweep (moz_worker) ──────────────────────────────────────────────────────────────────────────────────────
 
-export type SweepRow = Pick<UploadRecord, "id" | "shopId" | "purpose" | "status" | "variants">;
+export type SweepRow = Pick<
+  UploadRecord,
+  "id" | "shopId" | "ownerUserId" | "purpose" | "status" | "variants"
+>;
 
 const SWEEP = {
   id: uploads.id,
   shopId: uploads.shopId,
+  ownerUserId: uploads.ownerUserId,
   purpose: uploads.purpose,
   status: uploads.status,
   variants: uploads.variants,

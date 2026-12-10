@@ -108,6 +108,7 @@ export async function readyReceiptPhotosOfUser(
       .select({
         id: uploads.id,
         shopId: uploads.shopId,
+        ownerUserId: uploads.ownerUserId,
         purpose: uploads.purpose,
         status: uploads.status,
         variants: uploads.variants,

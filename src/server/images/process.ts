@@ -65,6 +65,8 @@ const SIZES: Record<
   receipt: { widths: [1600], formats: ["webp"] },
   // P3-04: 16:9 offer banners (rendered 1600 × 900 or cropped to it), shown uncropped on every surface.
   offer_banner: { widths: [640, 1280], aspect: 16 / 9, formats: ["avif", "webp"] },
+  // P4-01: marketplace photos as the shop gallery (card 640, detail 1280), uncropped (DECISIONS 10 Dec).
+  listing: { widths: [640, 1280], formats: ["avif", "webp"] },
 };
 
 /** HEIC still images only: the major brand, or `mif1` with a HEVC brand among the compatible ones (not AVIF). */

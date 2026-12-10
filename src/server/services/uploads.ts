@@ -138,10 +138,13 @@ export async function issueUpload(
     tx,
   );
   // Signing is local (no network); the key comes from the row, never from the request.
-  const signed = await incomingStorage.presignPut(incomingKeyOf({ shopId: scope.shopId, id }), {
-    contentType: input.contentType,
-    size: input.size,
-  });
+  const signed = await incomingStorage.presignPut(
+    incomingKeyOf({ id, purpose: input.purpose, shopId: scope.shopId }),
+    {
+      contentType: input.contentType,
+      size: input.size,
+    },
+  );
   return {
     uploadId: id,
     url: signed.url,

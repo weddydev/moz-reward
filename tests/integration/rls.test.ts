@@ -878,6 +878,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "admin_view_sessions_end_on_signout", // P2-12 [9]: a deleted auth session ends its view (moz_viewas_end)
       "admin_view_start_allowed", // P2-12 [10]: own live session, no shop membership (guard helper)
       "app_admin_role",
+      "app_blocked_between", // P4-01: either customer blocked the other, for policies and read definers (moz_blocks)
       "app_can_manage_offers", // P3-04: owner, or active staff with can_manage_offers (offers RLS + service)
       "app_in_shop",
       "app_is_admin",
@@ -902,6 +903,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "game_board", // P4-07: a shop's weekly board for its members: rank, display, score, mine (moz_game_board)
       "game_profiles_raise_best", // P4-07 trigger: the best score rises beside a scored game (moz_game)
       "game_session_begin", // P4-07 MUST 1/3: a start's membership, eligibility, snapshot; supersede (moz_game)
+      "listing_admit", // P4-01: the 3-active, daily and 18+ walls for a listing insert or renew (moz_listing)
       "lock_claim_offer", // P3-06: the confirming team's lock on a claim's offer, true while it's live (moz_rls, 0068)
       "lock_feedback_account", // P3-A close: KEY SHARE on a feedback author's users row against erasure (moz_rls, 0085)
       "lock_own_account", // P2-16 K: a customer's own users row, KEY SHARE, against erasure (moz_rls, 0113)
