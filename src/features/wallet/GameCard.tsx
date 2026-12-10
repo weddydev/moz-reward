@@ -34,7 +34,10 @@ export function GameCard({ className }: { className?: string }): React.JSX.Eleme
           Play
         </TransitionLink>
       </div>
-      <Ingot gold={1} size={1} decorative className="w-24 shrink-0" />
+      {/* The ingot fills its box (`w-full`), so the box sets its size. */}
+      <div className="w-24 shrink-0" aria-hidden="true">
+        <Ingot gold={1} size={1} decorative />
+      </div>
     </Card>
   );
 }
