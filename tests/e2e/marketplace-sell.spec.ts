@@ -13,6 +13,15 @@ import type { Page } from "@playwright/test";
 const hydrated = (page: Page) =>
   page.waitForFunction(() => document.documentElement.dataset.hydrated === "true");
 
+/**
+ * KI-206: Playwright's pointer rests at the top left, over the customer rail, which opens on hover from 1024 px to
+ * 220 px and covers the Market's left column. Park it at the top right, as a real pointer would be after a click there.
+ */
+async function parkPointer(page: Page): Promise<void> {
+  const width = page.viewportSize()?.width ?? 1440;
+  await page.mouse.move(width - 1, 1);
+}
+
 const SIZES = [
   [320, 640],
   [390, 844],
@@ -29,6 +38,7 @@ async function shootAll(page: Page, shoot: (n: string) => Promise<string>, name:
     await shoot(`${name}-${String(w)}`);
   }
   if (start) await page.setViewportSize(start);
+  await parkPointer(page);
 }
 
 async function adult(page: Page, userId: string): Promise<void> {
@@ -72,6 +82,7 @@ test("[J9] [P4-01] a customer sells an item with a photo: it waits for review, t
   await adult(page, me.userId);
   await page.goto("/market/sell");
   await hydrated(page);
+  await parkPointer(page);
   await expect(page.getByRole("heading", { level: 1, name: "Sell an item" })).toBeVisible();
   await expect(page.getByTestId("sell-active-count")).toHaveText("0 of 3 active listings used");
   await shootAll(page, shoot, "sell-empty");
@@ -101,6 +112,7 @@ test("[J9] [P4-01] a customer sells an item with a photo: it waits for review, t
   await page.getByTestId("sell-title").fill(`Oak table ${tag}`);
   await page.getByRole("checkbox", { name: "I agree to the Marketplace Rules" }).check();
   await page.setViewportSize({ width: 1440, height: 900 });
+  await parkPointer(page);
   // The desktop's live preview follows the form.
   const preview = page.getByTestId("sell-preview-card");
   await expect(preview).toContainText(`Oak table ${tag}`);
@@ -187,6 +199,7 @@ test("[P4-01] My listings: renew and mark sold a live listing; with 3 active the
 
   await page.goto("/market/mine");
   await hydrated(page);
+  await parkPointer(page);
   const lamp = page.getByTestId("my-listing").filter({ hasText: `Lamp ${tag}` });
   await expect(lamp.getByTestId("my-listing-state")).toHaveText("Live");
   await lamp.getByTestId("my-listing-renew").click();

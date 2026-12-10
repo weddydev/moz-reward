@@ -34,6 +34,15 @@ async function seed(page: Page, sellerName: string, listings: SeedListing[]): Pr
 const hydrated = (page: Page) =>
   page.waitForFunction(() => document.documentElement.dataset.hydrated === "true");
 
+/**
+ * KI-206: Playwright's pointer rests at the top left, over the customer rail, which opens on hover from 1024 px to
+ * 220 px and covers the Market's left column. Park it at the top right, as a real pointer would be after a click there.
+ */
+async function parkPointer(page: Page): Promise<void> {
+  const width = page.viewportSize()?.width ?? 1440;
+  await page.mouse.move(width - 1, 1);
+}
+
 const SIZES = [
   [320, 640],
   [390, 844],
@@ -98,6 +107,7 @@ test("[P4-01] [J9] a visitor browses the Market: grid of 2 at 390 and 4 at 1440,
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect.poll(() => columns(page)).toBe(4);
   await shootAll(page, shoot, "market");
+  await parkPointer(page);
 
   // Search (title or description), then a category keeps the search.
   const search = page.getByRole("searchbox", { name: "Search for items" });
