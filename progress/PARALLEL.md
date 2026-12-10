@@ -30,5 +30,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 
 | Path | Lane | Item | Since |
 |---|---|---|---|
-| CLAUDE.md | A | — | 2026-12-10 13:50 |
 | .claude/commands/ | A | — | 2026-12-10 13:50 |
