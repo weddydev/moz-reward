@@ -584,7 +584,8 @@ CREATE TRIGGER customer_profiles_erase_game AFTER UPDATE OF erased_at ON custome
   EXECUTE FUNCTION public.game_erase_player();--> statement-breakpoint
 
 -- ── retention (COMPLIANCE §2.6 "Game sessions", 12 months): the worker never deletes a younger session, nor one
--- an open fraud flag points to (SHOULD 9: by `details.sessionId`, or a `game_session` entity) ───────────────────
+-- an open fraud flag points to (SHOULD 9: by `details.sessionId`, a `game_session` entity, or a `game_player_day`
+-- flag for the session's player and UK day, which holds every refused session of that day, not only the first) ─────
 CREATE FUNCTION public.game_sessions_retention_guard() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -594,7 +595,10 @@ BEGIN
   IF OLD.started_at >= now() - interval '12 months'
      OR EXISTS (SELECT 1 FROM public.fraud_flags f
                  WHERE f.status = 'open' AND ((f.entity = 'game_session' AND f.entity_id = OLD.id)
-                                              OR f.details->>'sessionId' = OLD.id::text)) THEN
+                                              OR f.details->>'sessionId' = OLD.id::text
+                                              OR (f.entity = 'game_player_day'
+                                                  AND lower(f.details->>'userId') = OLD.user_id::text
+                                                  AND f.details->>'ukDay' = to_char(OLD.uk_day, 'YYYY-MM-DD')))) THEN
     RAISE EXCEPTION 'game_sessions: the worker deletes a session only 12 months after its start, with no open flag'
       USING ERRCODE = 'insufficient_privilege';
   END IF;

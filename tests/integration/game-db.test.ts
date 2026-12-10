@@ -25,6 +25,7 @@ import {
 } from "@/server/db/schema";
 import { runSeed } from "@/server/db/seed";
 import { runCustomerEraseJob } from "@/server/jobs/erasure-job";
+import { flagGameScoreJob, playerDayId } from "@/server/jobs/game-flag";
 import { withScope } from "@/server/repos/_base";
 import { readDsarData } from "@/server/repos/dsar";
 import { openCustomerDataRequest } from "@/server/services/data-requests";
@@ -975,6 +976,56 @@ describe("[P4-07] erasure, retention and the seed", () => {
       .where(eq(fraudFlags.entityId, heldByEntity.id));
     await runRetention(SYSTEM);
     expect(await sessionRow(heldByEntity.id)).toBeUndefined();
+  });
+
+  it("[P4-07] retention: an open player-day flag holds every refused session of that player and day, not only the first", async () => {
+    const c = await customer();
+    const stranger = await customer();
+    const long = new Date(Date.now() - 13 * MONTH);
+    long.setUTCHours(12, 0, 0, 0); // midday, so a minute later is the same UK day
+    const refused = (userId: string, startedAt: Date) =>
+      ownerSession({
+        userId,
+        startedAt,
+        status: "rejected",
+        submittedAt: startedAt,
+        rejectReason: "too_fast",
+      });
+    const first = await refused(c.id, long);
+    const second = await refused(c.id, new Date(long.getTime() + 60_000));
+    const otherDay = await refused(c.id, new Date(long.getTime() - 2 * 86_400_000));
+    const theirs = await refused(stranger.id, long);
+    const day = first.ukDay;
+    expect(second.ukDay).toBe(day);
+    // The real flag job: one flag per player and UK day, so only the first refusal's session is named in it.
+    for (const s of [first, second]) {
+      await flagGameScoreJob(
+        { sessionId: s.id, ukDay: day, reason: "too_fast", score: 5, gameMs: 100, drops: 6 },
+        c.scope,
+      );
+    }
+    const flags = await db()
+      .select()
+      .from(fraudFlags)
+      .where(eq(fraudFlags.entityId, playerDayId(c.id, day)));
+    expect(flags).toHaveLength(1);
+    expect(flags[0]?.details).toMatchObject({ sessionId: first.id });
+    await expect(
+      dbAs("system").execute(sql`DELETE FROM game_sessions WHERE id = ${second.id}::uuid`),
+    ).rejects.toThrow();
+    await runRetention(SYSTEM);
+    expect(await sessionRow(first.id)).toBeDefined();
+    expect(await sessionRow(second.id)).toBeDefined();
+    expect(await sessionRow(otherDay.id)).toBeUndefined();
+    expect(await sessionRow(theirs.id)).toBeUndefined();
+    // Closed: both follow the 12-month schedule.
+    await db()
+      .update(fraudFlags)
+      .set({ status: "dismissed" })
+      .where(eq(fraudFlags.id, flags[0]!.id));
+    await runRetention(SYSTEM);
+    expect(await sessionRow(first.id)).toBeUndefined();
+    expect(await sessionRow(second.id)).toBeUndefined();
   });
 
   it("[P4-07] the seed switches the game_rewards kill switch on (shops stay off)", async () => {
