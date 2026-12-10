@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-10 18:00 IST — lane A — KI-238 staging deploy fix; P4-01 step B started
+- Resume: lane watcher ACT → staging Deploy 48541849507 red at C-38 (503). web-2 log: `connect ETIMEDOUT` + `rate limiter unavailable` (deadline, `auth`) for ~3 s after first requests; readiness only probed `limiter`, not `ratelimit` (KI-238). Re-run attempt 2 green.
+- Fix `wip/fix-ready-ratelimit` `16ea0cae`: readiness pings `ratelimitRedis()`; `health.test` 2 new tests failed first, then 13/13; gate:task PASS (unit 4464, int 6068, build, sast); CI 48546030384 running.
+- Signals 17:42/17:55 to lane B (ACKed); lane B rows 18:20/18:32 taken; P4-01 claim Areas + `src/lib/content-settings.ts`.
+- P4-01 step B: schema + generated 0121 drafted, typecheck 12 errors (nullable `uploads.shop_id`) → saved as a patch outside the repo, branch left at `5ce0099a`.
+
 ## 2026-12-10 17:38 IST — lane A — P4-01 step A (plan + design check)
 - Claimed P4-01 (`fd689d4`); `wip/P4-01` from `fd689d41`; lane watcher at resume: both lanes OK.
 - `security-reviewer` design check: 8 MUST (photo attach/release, NULL-shop storage keys, `listings_guard`, two-way blocks, near-me privacy, private-bucket photos until active, `seller_code`, erasure + phone column REVOKE), 13 SHOULD, 13 LOW → plan §9.
