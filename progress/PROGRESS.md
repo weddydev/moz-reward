@@ -12,7 +12,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 ### Lane A · talha.syed
 - **Last updated:** 2026-12-10 13:15 IST, talha.syed (P3 closed; P4 waits on the human)
 - **Now:** **P3 closed 10 Dec** (Claude's sign-off, `docs/evidence/P3-close.md` §5; PHASES P3 close + DoD ticked). Main CI 48491687016 green on `e0637cc7`, staging deploy 48494847917 green, smoke 13:01 PASS. Landing slot freed; staging open.
-- **Next:** **Wait for the human (10 Dec):** they decide how P4 is worked (serial or parallel; who continues) before P4 starts (Sentry H-76 triaged 10 Dec: J, F, H expected, no code fix). Then: parallel off per `.claude/commands/parallel.md` G (or keep it, per their word), P4 brief review (CLAUDE.md §1 "Phase start"). Do NOT start P4 before that.
+- **Next:** **P4 parallel plan drafted** (`docs/plans/p4-parallel.md`, awaiting the human's approval; open questions §6). **Wait for the human (10 Dec):** they decide how P4 is worked (serial or parallel; who continues) before P4 starts (Sentry H-76 triaged 10 Dec: J, F, H expected, no code fix). Then: parallel off per `.claude/commands/parallel.md` G (or keep it, per their word), P4 brief review (CLAUDE.md §1 "Phase start"). Do NOT start P4 before that.
 - **Half-done:** nothing. Checkout `../moz-reward` on `wip/P3-close-sound`, HEAD `c0191fe` (merged in `090d2329`); main worktree `../moz-main`.
 - **Not yet tested:** NOT VERIFIED: Sentry F (receipt PDFs) recurs on staging until H-08b; k6 claims on staging (KI-236); live email (no keys); real devices (H-72, H-67 → P5-11); MOZREWARDS-E (H-73).
 - **Human:** P4 way of working; branch deletions (H-93-style): `wip/P3-close-sound`, `wip/P3-close-docs`, `wip/P3-14-L` and the SESSION_LOG 11:30 list.

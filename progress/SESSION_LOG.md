@@ -2424,3 +2424,4 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Main CI 48491687016 green (2 confirmed flakes `vault.spec` pour edge cases iphone14 → FOLLOWUPS, P4-A close). PHASES: P3 close + P3 DoD ticked; P4 CARRIED rows moved to PROGRESS; H-74, H-75 added.
 - 13:15 IST human: P3 tick confirmed; Sentry shows a few issues, handed over at the start of P4 (H-76 added); the P4 way of working (serial/parallel, who) is the human's, given before P4 starts.
 - 13:35 IST H-76 triaged (human pasted MOZREWARDS-J, -F, -H; release `39a0cf03`, the H-71 load run): J = C-209 busy warning by design; H = load-test exemption boot notice by design; F = receipt PDF job without staging private storage (H-08b, C-100 → P4-10). No code change; H-73 (MOZREWARDS-E) stays open.
+- 13:55 IST P4 parallel plan drafted at the human's request (`docs/plans/p4-parallel.md`; split, touch points, PX-03 demo freeze); awaiting approval.
