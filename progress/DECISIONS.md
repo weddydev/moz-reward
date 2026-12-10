@@ -2484,3 +2484,8 @@ Consequence / revisit when: none; `offers.spec` asserts the list thumbnail's pix
 Decision: while a celebration holds the first AudioContext build (`holdSoundBuild`, KI-74), a `play()` from that moment outside the unlocking tap finds no context and stays silent; the build runs when the moment ends (or at the 10 s cap) and later moments chime. A sound asked for inside the unlocking tap still builds at once.
 Why: DESIGN §9 (context created on a gesture; nothing scheduled late) and the frame budget: the cold build is 195–470 ms and landed mid-moment as a 97 ms frame. Silence for one moment beats a dropped frame. P3 close motion review MEDIUM.
 Consequence / revisit when: a client asks that the very first celebration always chime: then pre-build on the first gesture outside any moment.
+
+## 2026-12-10 — P4 waits on the human's word (way of working + Sentry)
+Decision: after the P3 close, nothing in P4 starts until the human says how P4 is worked (parallel mode stays as is until then) and hands over the staging Sentry issues (H-76), which are triaged first.
+Why: human, 10 Dec 13:15 IST ("I'll give it to you before starting P4 … how we'll be working from P4, I will decide").
+Consequence / revisit when: at the human's word.

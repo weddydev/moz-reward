@@ -2422,3 +2422,4 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 | Close reviews | P3-14 range APPROVE / WITH FIXES (fixed); sound fix `9ab3a2fc..c0191fec` sec APPROVE, code + motion WITH FIXES (MEDIUM → DECISIONS + KI-74; 5 LOWs → FOLLOWUPS) |
 | Staging | Deploy 48494847917 green `e0637cc7`; smoke 13:01 PASS (public endpoints); Sentry: human glance asked |
 - Main CI 48491687016 green (2 confirmed flakes `vault.spec` pour edge cases iphone14 → FOLLOWUPS, P4-A close). PHASES: P3 close + P3 DoD ticked; P4 CARRIED rows moved to PROGRESS; H-74, H-75 added.
+- 13:15 IST human: P3 tick confirmed; Sentry shows a few issues, handed over at the start of P4 (H-76 added); the P4 way of working (serial/parallel, who) is the human's, given before P4 starts.

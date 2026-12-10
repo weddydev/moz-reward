@@ -86,4 +86,4 @@ Earlier P3-14 step reviews: A–C2 APPROVE (5 LOWs); B2 design check APPROVE WIT
 
 ## 5. Sign-off
 
-**P3 signed off by Claude (lane A, talha.syed), 10 Dec 2026 13:05 IST**, on the evidence above (DECISIONS 9 Dec "Phase sign-off for P2 and P3 delegated to Claude"). NOT VERIFIED at the close: live email (no keys); real-device Web Push (H-67 → P5-11, C-208); review help on staging (H-65); k6 claims on staging with the fixed script (KI-236); Demo 4 on staging and real phones (H-72); MOZREWARDS-E (H-73); Sentry glance for this release (human).
+**P3 signed off by Claude (lane A, talha.syed), 10 Dec 2026 13:05 IST**, on the evidence above (DECISIONS 9 Dec "Phase sign-off for P2 and P3 delegated to Claude"). NOT VERIFIED at the close: live email (no keys); real-device Web Push (H-67 → P5-11, C-208); review help on staging (H-65); k6 claims on staging with the fixed script (KI-236); Demo 4 on staging and real phones (H-72); MOZREWARDS-E (H-73); Sentry for this release: the human saw a few issues and hands them over at the start of P4 (H-76).
