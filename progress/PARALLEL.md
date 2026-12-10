@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: P3-14 by talha.syed since 2026-12-10 11:16
+Landing: free
 Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe
@@ -23,17 +23,11 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| P3-14 | A | wip/P3-14 | 2026-12-07 21:38 | P3 hardening: FOLLOWUPS [P3-14] lines (PD-10 parity flake, area batches), docs/RUNBOOK.md P3 sections, src/server/seed demo-seed offers; excludes tests/load/, scripts/load-*, scripts/gate-staging-run.sh, scripts/lib/staging-*, playwright.config.ts, package.json until P2-16 lands |
+| — | — | — | — | — |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
 
 | Path | Lane | Item | Since |
 |---|---|---|---|
-| src/proxy.ts | A | P3-14 | 2026-12-07 22:17 |
-| eslint.config.mjs | A | P3-14 | 2026-12-08 12:47 |
-| src/styles/molten.css | A | P3-14 | 2026-12-08 14:08 |
 | tests/e2e/portal-shells.spec.ts-snapshots/shell-admin-owner-1440-chromium-darwin.png | A | tests/e2e/portal-shells.spec.ts-snapshots/shell-admin-owner-1440-chromium-linux.png tests/e2e/portal-shells.spec.ts-snapshots/shell-admin-owner-390-chromium-darwin.png tests/e2e/portal-shells.spec.ts-snapshots/shell-admin-owner-390-chromium-linux.png | 2026-12-10 05:59 |
-| tests/e2e/portal-shells.spec.ts-snapshots/shell-admin-owner-1440-chromium-linux.png | A | P3-14 | 2026-12-10 05:59 |
-| tests/e2e/portal-shells.spec.ts-snapshots/shell-admin-owner-390-chromium-darwin.png | A | P3-14 | 2026-12-10 05:59 |
-| tests/e2e/portal-shells.spec.ts-snapshots/shell-admin-owner-390-chromium-linux.png | A | P3-14 | 2026-12-10 05:59 |
