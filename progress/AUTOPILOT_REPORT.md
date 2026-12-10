@@ -25,19 +25,15 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-10 · started 00:17 · ended 10:45 (autopilot off: human 10:30, checkpoint before the P3 close)
+Run: 2026-12-10 · started 21:33 IST · ended — (running)
 ### Summary
-P3-14 is finished on `wip/P3-14-L` `dab56c65` (every criterion evidenced, close reviews done and fixed, 4 flakes fixed and proven on CI) and pre-gated for landing (`land/P3-14` `6eecd80f`). Stopped at your request before the landing and the P3 close. Still running at the stop: branch CI 48474085458 and every-spec 48474085726 (one red job: celebrations @perf 97 ms on a slow runner — your decision, #266).
+Running (human 21:30: "autopilot on, keep working, don't stop; communicate properly; both lanes keep working; don't depend on each other unless really necessary"). Start: P4-01 on `wip/P4-01` `d91ea43a` (rebased onto main by merge-steward; flags.ts keeps both). First: CI red on step B = KI-120 (migration creates roles `moz_blocks`, `moz_listing`; moz_owner can't): add them to bootstrap.sql, boot.ts, checks.sql. Then steps C–H. Soft stop 09:30 IST. Restart timer 02:21 IST (estimated usage reset ~02:15).
 ### Done
-- P3-14 L: molten-controls double-click flake root-caused (KI-20 fifth face: /dev/* hydrate in their own Suspense) and fixed, `7fca66e5` (wip)
-- P3-14 L2–L5 (wip, CI green on `d0af3f8f`): local gate:phase findings fixed (admin @visual, KI-218 throwaway VAPID, KI-112/KI-77 shared relay helper), `/offers` back to 197.1 KB under your 200 KB ceiling (not raised), **k6 smoke never sent a claim** (KI-236) fixed test-first; local claims pass 20/20, 0 errors
-- P3 close reviews: security APPROVE; code + design APPROVE WITH FIXES (HIGH: inbox read rows showed the unread dot — a missing space, on main since 5a76152e) → batch L6
 ### Parked (needs you)
 ### Decisions to review
 ### Questions
-- vault [PD-10] / celebrations [P1-15] @perf 71–72 ms on slow CI runners: optimise, or a per-spec allowance over `LONG_TASK_MS` 65? — went with: neither (65 is your ceiling, not raised); KI-70 path (slow-runner gauge, re-run the perf job on a fresh runner). CI 48371587565 had them at 59/55 ms and 0 long tasks.
 ### Awaiting sign-off
-- P3 close (after the landing; evidence draft `docs/evidence/P3-close.md`)
+- none
 
 ## Lane B · Badshah
 Run: 2026-12-10 · started 19:59 IST · ended — (running)
