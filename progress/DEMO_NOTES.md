@@ -80,4 +80,4 @@ Known limitations (coming next):
 
 Real-device checklist (human): Android phone ☐ iPhone Safari ☐ iPhone installed app ☐ Desktop ☐
 
-_For the developer, not the client: rehearsal videos (23, by script step, iPhone 14 + desktop 1440) are on Badshah's laptop in `.artifacts/P2-16/demo/Demo3/` (DECISIONS 9 Dec "P2-16 S"); H-84 watched by talha.syed 9 Dec._
+_For the developer, not the client: rehearsal videos (23, by script step, iPhone 14 + desktop 1440) were on Badshah's laptop in `.artifacts/P2-16/demo/Demo3/` (DECISIONS 9 Dec "P2-16 S"); H-84 watched by talha.syed 9 Dec. **Deleted 10 Dec** in a laptop disk clean-up (Claude's list wrongly included `.artifacts/P2-16`); to re-record, run the P2-16 step S journey videos on a production build of `785f6781` (same script)._
