@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, render, screen } from "@testing-library/react";
+import { use } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Sound from "@/lib/sound";
 
 /**
  * P1-15 host, code review M4 (P1-D close): the server marks an approval seen as it hands it out, so the host
@@ -61,5 +63,39 @@ describe("[P1-15] celebration host: claim only what it can play", () => {
     expect(screen.getByText("Wallet")).toBeTruthy();
     expect(screen.getByTestId("celebration-host")).toBeTruthy();
     quiet.mockRestore();
+  });
+});
+
+describe("[P3-14] celebration host: the sound's first build waits from the claim, not from the moment's commit", () => {
+  afterEach(() => {
+    vi.doUnmock("@/lib/sound");
+  });
+
+  it("[P3-14] holds the build while the moment's lazy chunk is still suspended (chromium repeat 76 ms, 10 Dec)", async () => {
+    const held = { n: 0 };
+    vi.doMock("@/lib/sound", async (importOriginal) => ({
+      ...(await importOriginal<typeof Sound>()),
+      holdSoundBuild: () => {
+        held.n += 1;
+        let on = true;
+        return () => {
+          if (on) held.n -= 1;
+          on = false;
+        };
+      },
+    }));
+    // A moment that never finishes loading: React shows the Suspense fallback, the gap an idle build used to fill.
+    const never = new Promise<never>(() => undefined);
+    function NeverLoads(): React.JSX.Element {
+      return use(never);
+    }
+    vi.doMock("./CelebrationMoment", () => ({ default: NeverLoads }));
+    const { CelebrationHost } = await import("./CelebrationHost");
+    const view = render(<CelebrationHost />);
+    await settle();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(held.n).toBe(1);
+    view.unmount();
+    expect(held.n).toBe(0);
   });
 });
