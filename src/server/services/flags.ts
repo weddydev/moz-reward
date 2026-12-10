@@ -11,6 +11,7 @@ export const FLAGS = {
   ai_review_help: "Review help: a suggested draft from what the customer chose and wrote",
   google_business_replies: "Reply to Google reviews via Business Profile API",
   game_rewards: "Shop rewards for Stack the Gold scores",
+  game_paused: "Pause Stack the Gold: hides the Wallet game card and the game",
 } as const;
 export type FlagKey = keyof typeof FLAGS;
 export const FLAG_KEYS = Object.keys(FLAGS) as [FlagKey, ...FlagKey[]];

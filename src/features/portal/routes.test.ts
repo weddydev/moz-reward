@@ -58,6 +58,8 @@ describe("[P0-12] portal route table", () => {
     // A shop and its vault open from the Wallet: Wallet stays current there (P1-B close design review).
     expect(activeRoute("/shops/3f2a")?.path).toBe("/wallet");
     expect(activeRoute("/vault/3f2a")?.path).toBe("/wallet");
+    // P4-06: the game keeps the Wallet current.
+    expect(activeRoute("/game")?.path).toBe("/wallet");
     // P3-07: the notification settings keep Notifications current.
     expect(activeRoute("/notifications/settings")?.path).toBe("/notifications");
     // P2-09: an application (screen 20) keeps Applications current; it has Applications' readers.
@@ -78,6 +80,7 @@ describe("[P0-12] portal route table", () => {
       "/offers/[id]",
       "/shops/[id]",
       "/vault/[id]",
+      "/game",
       "/me/security",
     ]);
     expect(CUSTOMER_ROUTES.filter((r) => r.access === "public").map((r) => r.path)).toEqual([

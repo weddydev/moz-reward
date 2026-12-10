@@ -141,6 +141,16 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
     navParent: "/wallet",
   },
   {
+    // P4-06: Stack the Gold, opened from the Wallet's game card.
+    portal: "customer",
+    path: "/game",
+    label: "Stack the Gold",
+    icon: "Wallet",
+    access: "signed-in",
+    nav: "hidden",
+    navParent: "/wallet",
+  },
+  {
     portal: "customer",
     path: "/me/security",
     label: "Your devices",

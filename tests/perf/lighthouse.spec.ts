@@ -160,6 +160,34 @@ const ROUTES: Route[] = [
     },
   },
   {
+    // P4-06: Stack the Gold's start screen (signed in, two joined shops in the picker); the engine is its own chunk,
+    // fetched at idle, so it isn't initial JS.
+    name: "game",
+    task: "P4-06",
+    budget: CUSTOMER_BUDGET,
+    setup: async (request) => {
+      const session = await request.post("/api/test/session", {
+        data: { role: "customer" },
+        headers: testApiHeaders(),
+      });
+      expect(session.ok()).toBe(true);
+      const { userId } = (await session.json()) as { userId: string };
+      const cookie = session
+        .headersArray()
+        .filter((h) => h.name.toLowerCase() === "set-cookie")
+        .map((h) => h.value.split(";")[0])
+        .join("; ");
+      for (const name of ["Game Café", "Game Bakery"]) {
+        const res = await request.post("/api/test/shop", {
+          data: { status: "active", name, memberUserId: userId },
+          headers: testApiHeaders(),
+        });
+        expect(res.ok()).toBe(true);
+      }
+      return { path: "/game", headers: { cookie } };
+    },
+  },
+  {
     // P3-14 criterion 7: an offer's detail page (DESIGN §15 screen 8), signed out, with the shop's other offers below.
     // The rate sheet opens on the member's shop page, audited as `shop-page` (its sheet loads when it opens).
     name: "offer-detail",
@@ -269,8 +297,8 @@ function freePort(): Promise<number> {
 
 for (const route of ROUTES) {
   // Tags are literal for the title check: landing is P1-02, wallet-50 is P1-07, join is P2-08, offers is P3-05,
-  // dashboard is P2-16 (`route.task`).
-  test(`[P1-02][P1-07][P1-18][P2-08][P2-16][P3-05][P3-14] Lighthouse mobile: ${route.task} ${route.name} within DESIGN §12 budget`, async ({
+  // dashboard is P2-16, game is P4-06 (`route.task`).
+  test(`[P1-02][P1-07][P1-18][P2-08][P2-16][P3-05][P3-14][P4-06] Lighthouse mobile: ${route.task} ${route.name} within DESIGN §12 budget`, async ({
     request,
     baseURL,
   }) => {
