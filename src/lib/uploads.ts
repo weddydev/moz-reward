@@ -93,8 +93,28 @@ export function variantPrefixOf(u: UploadKeyRef): string {
 /** Where an active listing's photo is published (public bucket); removed when the listing ends (§9 MUST 6). */
 export const listingPublicPrefixOf = (u: { id: string }): string => `public/listings/${u.id}/`;
 
+/** One file name: no directories, no dot segments (a variant key ends `<hash>-<width>.<format>`). */
+const VARIANT_FILE = /^[\w-]+\.(?:avif|webp)$/;
+
+/**
+ * The public copy of one of a listing photo's private variants (P4-01 plan §9 MUST 6): the same file name under
+ * `public/listings/<uploadId>/`. A key outside the upload's own private prefix is refused, so a corrupt row can never
+ * publish another file.
+ */
+export function publishedListingKey(uploadId: string, privateKey: string): string {
+  const prefix = variantPrefixOf({ id: uploadId, purpose: "listing", shopId: null });
+  const file = privateKey.startsWith(prefix) ? privateKey.slice(prefix.length) : "";
+  if (!VARIANT_FILE.test(file))
+    throw new Error(`listing photo ${uploadId}: variant key outside its own prefix`);
+  return `${listingPublicPrefixOf({ id: uploadId })}${file}`;
+}
+
+/** P4-01: the sell form, `/market/sell` (create) and `/market/sell/<listingId>` (edit), uploads listing photos. */
+export const LISTING_SELL_PATH = "/market/sell";
+
 /**
  * Pages whose browser code PUTs files straight to storage through a presigned URL (Settings photos, the reward
- * image, the approve form's receipt photo): only these get the storage origin in CSP `connect-src`.
+ * image, the approve form's receipt photo, a listing's photos): only these get the storage origin in CSP
+ * `connect-src` (P4-01 design check LOW: the create and edit routes only, never the rest of the Market).
  */
-export const UPLOAD_PAGE_PATHS: readonly string[] = ["/dashboard"];
+export const UPLOAD_PAGE_PATHS: readonly string[] = ["/dashboard", LISTING_SELL_PATH];

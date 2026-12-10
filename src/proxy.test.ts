@@ -113,6 +113,21 @@ describe("[P0-05] proxy: CSP nonce, security headers, request id, /dev gate", ()
     }
   });
 
+  it("[P4-01] the storage origin is in connect-src only on the pages that upload (dashboard, sell form)", async () => {
+    const connectSrc = async (path: string): Promise<string> => {
+      const csp = (await run(path)).res.headers.get("content-security-policy") ?? "";
+      return csp.split("; ").find((d) => d.startsWith("connect-src ")) ?? "";
+    };
+    const base = await connectSrc("/");
+    for (const path of ["/dashboard/settings", "/market/sell", "/market/sell/", "/market/sell/x"]) {
+      const got = await connectSrc(path);
+      expect(got.length, path).toBeGreaterThan(base.length);
+    }
+    for (const path of ["/market", "/market/sellx", "/market/listings/x", "/me"]) {
+      expect(await connectSrc(path), path).toBe(base);
+    }
+  });
+
   it("matcher skips static assets and router prefetches", async () => {
     const { config } = await import("./proxy");
     const [matcher, landing] = config.matcher;

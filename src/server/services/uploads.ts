@@ -15,7 +15,7 @@ import {
   type UploadPurpose,
   type UploadStatus,
 } from "@/lib/uploads";
-import type { ShopScope } from "@/server/authz/scope";
+import type { CustomerScope, ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
 import { publicImageUrl } from "@/server/images/cdn";
@@ -30,6 +30,7 @@ import {
   insertIssuedUpload,
   markSubmitted,
   readUpload,
+  type UploaderScope,
 } from "@/server/repos/uploads";
 import { assertPlanAllows } from "./plan-guard";
 
@@ -73,6 +74,20 @@ export const UPLOAD_LIMITS = {
   submit: { max: 60, windowSec: 600 },
   state: { max: 240, windowSec: 60 },
 } as const;
+
+/** P4-01 (plan §3): a customer's listing photos: 20 presigned URLs per 10 minutes (fail closed). */
+export const LISTING_UPLOAD_LIMITS = {
+  ...UPLOAD_LIMITS,
+  issue: { max: 20, windowSec: 600 },
+} as const;
+
+/** P4-01: a listing photo's issue, `{ contentType, size }` (the purpose and the owner come from the route). */
+export const LISTING_ISSUE_INPUT = ISSUE_INPUT.pick({ contentType: true, size: true }).strict();
+export type ListingIssueInput = z.output<typeof LISTING_ISSUE_INPUT>;
+
+export const LISTING_UPLOAD_REF = z
+  .object({ uploadId: z.uuid().transform((id) => id.toLowerCase()) })
+  .strict();
 
 export const OWNER_PHOTOS = "Only the shop's owner can change its photos." as const;
 export const TOO_MANY_OPEN =
@@ -153,12 +168,45 @@ export async function issueUpload(
   };
 }
 
+/**
+ * P4-01 (plan §3): a presigned PUT for one of the customer's listing photos, at `incoming/listings/<uploadId>`. At
+ * most `OPEN_UPLOADS_MAX` of theirs on their way at once; the route's per-user limit (fail closed) caps the URLs.
+ * The row is the customer's own (`owner_user_id`, no shop; RLS `uploads_owner_insert`); the image job processes it
+ * into the private bucket, and a listing's photos are published only while it is active (`listing-photos.ts`).
+ */
+export async function issueListingUpload(
+  scope: CustomerScope,
+  input: ListingIssueInput,
+  tx: Transaction,
+): Promise<IssuedUpload> {
+  const since = new Date(Date.now() - OPEN_WINDOW_MS);
+  if ((await countOpenUploads(scope, since, tx)) >= OPEN_UPLOADS_MAX)
+    throw new AppError("LIMIT_REACHED", TOO_MANY_OPEN);
+  const id = newId();
+  const { expiresAt } = await insertIssuedUpload(
+    scope,
+    { id, purpose: "listing", contentType: input.contentType, size: input.size },
+    PRESIGN_EXPIRES_S,
+    tx,
+  );
+  const signed = await incomingStorage.presignPut(
+    incomingKeyOf({ id, purpose: "listing", shopId: null }),
+    { contentType: input.contentType, size: input.size },
+  );
+  return {
+    uploadId: id,
+    url: signed.url,
+    headers: signed.headers,
+    expiresAt: expiresAt.toISOString(),
+  };
+}
+
 export type UploadState = {
   uploadId: string;
   status: UploadStatus;
   /** Why it was refused (`animated`, `too_many_pixels`, …): the page turns it into words. */
   reason: string | null;
-  /** A public image's largest WebP once ready (none for a private receipt photo). */
+  /** A public image's largest WebP once ready (none for a private receipt or listing photo). */
   previewUrl: string | null;
 };
 
@@ -167,7 +215,7 @@ export type UploadState = {
  * job reads exactly this object. The submit and the job's outbox row are one transaction. A repeat of a finished
  * submit answers with the current state (the browser may retry on a lost response).
  */
-export async function submitUpload(scope: ShopScope, uploadId: string): Promise<UploadState> {
+export async function submitUpload(scope: UploaderScope, uploadId: string): Promise<UploadState> {
   const row = await readUpload(scope, uploadId);
   // A rendered banner (P3-04) has no browser PUT: the worker submits it, never this route (step C review L4).
   if (!row || row.renderSpec !== null) throw new AppError("NOT_FOUND", UPLOAD_NOT_FOUND);
@@ -187,7 +235,10 @@ export async function submitUpload(scope: ShopScope, uploadId: string): Promise<
   return { uploadId: row.id, status: "submitted", reason: null, previewUrl: null };
 }
 
-export async function readUploadState(scope: ShopScope, uploadId: string): Promise<UploadState> {
+export async function readUploadState(
+  scope: UploaderScope,
+  uploadId: string,
+): Promise<UploadState> {
   const row = await readUpload(scope, uploadId);
   if (!row) throw new AppError("NOT_FOUND", UPLOAD_NOT_FOUND);
   return stateOf(row);

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   incomingKeyOf,
+  LISTING_SELL_PATH,
   listingPublicPrefixOf,
   PRIVATE_PURPOSES,
+  publishedListingKey,
+  UPLOAD_PAGE_PATHS,
   uploadShopId,
   variantPrefixOf,
 } from "./uploads";
@@ -35,5 +38,24 @@ describe("[P4-01] upload storage keys (plan §9 MUST 2)", () => {
       /needs a shop/,
     );
     expect(uploadShopId({ id: ID, purpose: "reward", shopId: SHOP })).toBe(SHOP);
+  });
+});
+
+describe("[P4-01] listing photo publishing and upload pages (plan §9 MUST 6, LOW)", () => {
+  it("maps a private variant key to its public copy under the upload id, and nothing else", () => {
+    expect(publishedListingKey(ID, `listing-photos/${ID}/ab12-640.webp`)).toBe(
+      `public/listings/${ID}/ab12-640.webp`,
+    );
+    // A key outside the upload's own private prefix is never copied (a corrupt or foreign row).
+    expect(() => publishedListingKey(ID, `listing-photos/${SHOP}/ab12-640.webp`)).toThrow(
+      /outside/,
+    );
+    expect(() => publishedListingKey(ID, `listing-photos/${ID}/../x.webp`)).toThrow(/outside/);
+    expect(() => publishedListingKey(ID, `listing-photos/${ID}/a/b.webp`)).toThrow(/outside/);
+  });
+
+  it("gives the storage origin to the dashboard and the sell (create and edit) pages only", () => {
+    expect(LISTING_SELL_PATH).toBe("/market/sell");
+    expect([...UPLOAD_PAGE_PATHS]).toEqual(["/dashboard", LISTING_SELL_PATH]);
   });
 });

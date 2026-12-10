@@ -9,6 +9,7 @@ import {
   STAFF_SESSION_MAX_MS,
   decideAdminRole,
   decideCustomer,
+  decideMarketCustomer,
   decideShopRole,
   decideStaffAwardLimit,
 } from "./policies";
@@ -34,6 +35,29 @@ describe("[P0-07] decideCustomer", () => {
     expect(decideCustomer(principal({ mfaVerified: false }))).toEqual({
       ok: true,
       value: { userId: "u1" },
+    });
+  });
+});
+
+describe("[P4-01] decideMarketCustomer (plan §7)", () => {
+  it("denies anonymous", () => {
+    expect(decideMarketCustomer(null)).toEqual({ ok: false, reason: "unauthenticated" });
+  });
+  it("allows a signed-in customer account (no MFA needed)", () => {
+    expect(decideMarketCustomer(principal({ mfaVerified: false }))).toEqual({
+      ok: true,
+      value: { userId: "u1" },
+    });
+  });
+  it("refuses an account with an active shop role or an admin role: staff and admins don't sell", () => {
+    expect(
+      decideMarketCustomer(
+        principal({ shopRoles: [{ shopId: SHOP_A, role: "staff", perAwardLimit: null }] }),
+      ),
+    ).toEqual({ ok: false, reason: "forbidden" });
+    expect(decideMarketCustomer(principal({ adminRole: "moderator" }))).toEqual({
+      ok: false,
+      reason: "forbidden",
     });
   });
 });
