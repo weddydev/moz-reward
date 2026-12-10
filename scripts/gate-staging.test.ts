@@ -13,6 +13,8 @@ import {
   parseDeployStatus,
   parseGateArgs,
   pickDispatchedRun,
+  deployRunsArgs,
+  ghLogin,
   pinnedStagingHost,
   reconciliationStep,
   refuseProduction,
@@ -291,19 +293,65 @@ describe("[P2-16] gate:phase output keeps counts and ids only; secrets never rea
     ).toBe(3);
     expect(systemIntegrity("<main>sign in</main>")).toBeNull();
     const since = Date.parse("2026-12-06T10:00:00Z");
+    const run = (databaseId: number, createdAt: string, over: Record<string, unknown> = {}) => ({
+      databaseId,
+      createdAt,
+      status: "queued",
+      conclusion: null,
+      headBranch: "main",
+      displayTitle: "Deploy",
+      event: "workflow_dispatch",
+      ...over,
+    });
     const rows = JSON.stringify([
-      { databaseId: 3, createdAt: "2026-12-06T10:00:20Z", status: "queued", conclusion: null },
-      { databaseId: 2, createdAt: "2026-12-06T09:59:50Z", status: "queued", conclusion: null },
-      {
-        databaseId: 1,
-        createdAt: "2026-12-06T09:00:00Z",
-        status: "completed",
-        conclusion: "success",
-      },
+      run(3, "2026-12-06T10:00:20Z"),
+      run(2, "2026-12-06T09:59:50Z"),
+      run(1, "2026-12-06T09:00:00Z", { status: "completed", conclusion: "success" }),
     ]);
     expect(pickDispatchedRun(rows, since)).toBe(2); // within the 15 s clock slack, oldest first
     expect(pickDispatchedRun("[]", since)).toBeNull();
     expect(pickDispatchedRun("not json", since)).toBeNull();
+    expect(pickDispatchedRun('{"databaseId":1}', since)).toBeNull();
+  });
+
+  it("[P2-16] security review S3: the dispatched run must be our own (user, main, Deploy, not production)", () => {
+    const since = Date.parse("2026-12-06T10:00:00Z");
+    const at = "2026-12-06T10:00:05Z";
+    const base = {
+      createdAt: at,
+      status: "queued",
+      conclusion: null,
+      headBranch: "main",
+      displayTitle: "Deploy",
+      event: "workflow_dispatch",
+    };
+    const pick = (...rows: Record<string, unknown>[]) =>
+      pickDispatchedRun(JSON.stringify(rows), since);
+    // Same minute, but another branch, another event, a title naming production, or no fields: never ours.
+    expect(pick({ ...base, databaseId: 4, headBranch: "wip/x" })).toBeNull();
+    expect(pick({ ...base, databaseId: 4, event: "push" })).toBeNull();
+    expect(pick({ ...base, databaseId: 4, displayTitle: "Deploy production a1b2c3d" })).toBeNull();
+    expect(pick({ databaseId: 4, createdAt: at, status: "queued", conclusion: null })).toBeNull();
+    // A title that names staging (a future run-name) is still ours.
+    expect(pick({ ...base, databaseId: 5, displayTitle: "Deploy staging a1b2c3d" })).toBe(5);
+    expect(pick({ ...base, databaseId: 6, headBranch: "wip/x" }, { ...base, databaseId: 7 })).toBe(
+      7,
+    );
+
+    // The list asks GitHub for this user's dispatches of main only, with the fields matched above.
+    const args = deployRunsArgs("octo-cat");
+    expect(args[args.indexOf("--user") + 1]).toBe("octo-cat");
+    expect(args[args.indexOf("--branch") + 1]).toBe("main");
+    expect(args[args.indexOf("--event") + 1]).toBe("workflow_dispatch");
+    expect(args[args.indexOf("--json") + 1]?.split(",")).toEqual(
+      expect.arrayContaining(["headBranch", "displayTitle", "event", "databaseId", "createdAt"]),
+    );
+    expect(deployRunsArgs(null)).not.toContain("--user");
+    // `gh api user --jq .login` output: a valid login or nothing (never an argument injection).
+    expect(ghLogin("octo-cat\n")).toBe("octo-cat");
+    expect(ghLogin("--repo=evil")).toBeNull();
+    expect(ghLogin('{"status":"completed"}')).toBeNull();
+    expect(ghLogin("")).toBeNull();
   });
 
   it("queue-lag lines round-trip; a reading without the max line is unreadable", () => {
@@ -329,6 +377,15 @@ describe("[P2-16] gate:phase output keeps counts and ids only; secrets never rea
     expect(args[args.indexOf("-t") + 1]).toBe("https://staging.example.test");
     expect(args).not.toContain(PASSWORD);
     expect(() => zapArgs(out, "/tmp/zap.env", "http://staging.example.test")).toThrow(/https/);
+    // S2: ZAP runs as the caller's uid:gid, so the report folder stays 0700; its home is the container's /tmp.
+    const asMe = zapArgs(out, "/tmp/zap.env", "https://staging.example.test", {
+      uid: 501,
+      gid: 20,
+    });
+    expect(asMe[asMe.indexOf("--user") + 1]).toBe("501:20");
+    expect(asMe.indexOf("--user")).toBeLessThan(asMe.indexOf(ZAP_IMAGE));
+    expect(asMe[asMe.indexOf("-z") + 1]).toBe("-dir /tmp/zap-home");
+    expect(asMe.indexOf("-z")).toBeGreaterThan(asMe.indexOf(ZAP_IMAGE));
     const file = zapEnvFile("https://staging.example.test", { user: "moz", password: PASSWORD });
     expect(file).toContain("ZAP_AUTH_HEADER_SITE=staging.example.test");
     expect(file).toContain(
@@ -384,10 +441,14 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
   it("ZAP: exit 0 passes; a FAIL-level alert is red; the env file is 0600 and removed; reports scrubbed", async () => {
     let envFile = "";
     let mode = 0;
+    let dirMode = 0;
+    let user = "";
     const { deps: d } = deps((c) => {
       envFile = c.args[c.args.indexOf("--env-file") + 1] ?? "";
       mode = statSync(envFile).mode & 0o777;
+      user = c.args[c.args.indexOf("--user") + 1] ?? "";
       const dir = (c.args[c.args.indexOf("-v") + 1] ?? "").split(":/zap/wrk")[0] ?? "";
+      dirMode = statSync(dir).mode & 0o777;
       writeFileSync(
         path.join(dir, "zap-report.html"),
         `<p>Authorization: Basic xyz ${PASSWORD}</p>`,
@@ -397,6 +458,9 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
     const pass = await zapStep(d);
     expect(pass.status).toBe("pass");
     expect(mode).toBe(0o600);
+    // S2: the report folder is never opened to everyone; ZAP writes there as this user.
+    expect(dirMode).toBe(0o700);
+    expect(user).toBe(`${String(process.getuid?.())}:${String(process.getgid?.())}`);
     expect(existsSync(envFile)).toBe(false);
     expect(readFileSync(path.join(out, "zap", "zap-report.html"), "utf8")).not.toContain(PASSWORD);
 
@@ -467,6 +531,7 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
       (failSha: string | null) =>
       (c: Call): RunResult => {
         if (c.file === "ssh") return ok(`current: ${current}\nprevious: ${SHA_PREV}\n`);
+        if (c.args[0] === "api") return ok("octo-cat\n");
         if (c.args[0] === "workflow") {
           const sha = c.args.find((a) => a.startsWith("sha="))?.slice(4) ?? "";
           if (sha !== failSha) current = sha;
@@ -480,6 +545,9 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
                 createdAt: new Date(2_000_000_000_000).toISOString(),
                 status: "queued",
                 conclusion: null,
+                headBranch: "main",
+                displayTitle: "Deploy",
+                event: "workflow_dispatch",
               },
             ]),
           );
@@ -490,6 +558,10 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
     expect(r.status).toBe("pass");
     const dispatched = calls.filter((c) => c.args[0] === "workflow").map((c) => c.args.at(-1));
     expect(dispatched).toEqual([`sha=${SHA_PREV}`, `sha=${SHA_N}`]);
+    // S3: the run list asks only for this user's dispatches.
+    const lists = calls.filter((c) => c.args[1] === "list");
+    expect(lists.length).toBeGreaterThan(0);
+    for (const l of lists) expect(l.args[l.args.indexOf("--user") + 1]).toBe("octo-cat");
     const record = JSON.parse(readFileSync(path.join(out, "rollback.json"), "utf8")) as {
       n: string;
       nMinus1: string;
@@ -622,6 +694,9 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
               createdAt: new Date(2_000_000_000_000).toISOString(),
               status: "queued",
               conclusion: null,
+              headBranch: "main",
+              displayTitle: "Deploy",
+              event: "workflow_dispatch",
             },
           ]),
         );

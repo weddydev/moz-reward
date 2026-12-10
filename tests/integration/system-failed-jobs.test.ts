@@ -7,7 +7,11 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { pgError } from "@/server/db/pg-error";
 import { auditLogs, failedJobs, integrityIssues, outbox } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
-import { RETRY_UNAVAILABLE_NOTE, runFailedJobAction } from "@/server/jobs/failed-job-action";
+import {
+  RETRY_ERASED_NOTE,
+  RETRY_UNAVAILABLE_NOTE,
+  runFailedJobAction,
+} from "@/server/jobs/failed-job-action";
 import { closeQueues, getQueue } from "@/server/jobs/queues";
 import { createQueueWorker, onJobCompleted } from "@/server/jobs/worker";
 import { transaction, withScope } from "@/server/repos/_base";
@@ -399,6 +403,37 @@ describe("[P2-15] failed jobs: the worker's side (M6, L6)", () => {
     expect(await runFailedJobAction(SYSTEM, payload, { getJob: async () => undefined })).toEqual({
       skipped: "stale",
     });
+  });
+
+  it("a row erased after the retry request never re-runs its BullMQ copy: back to failed, 'discard it', audited (FOLLOWUPS P2-15 L-2)", async () => {
+    const owner = await admin("owner");
+    const id = await deadLetter();
+    await requestFailedJobAction(owner, { failedJobId: id, action: "retry", ip: "x" });
+    // The customer's erasure redacts the row while the retry waits in the outbox (BullMQ still holds the original).
+    await db()
+      .update(failedJobs)
+      .set({ payload: { redacted: "erasure" }, error: "[redacted]" })
+      .where(eq(failedJobs.id, id));
+    const retry = vi.fn(async () => undefined);
+    const fake = { getState: async () => "failed", retry, remove: vi.fn() } as unknown as Job;
+    const getJob = vi.fn(async () => fake);
+    const payload = { failedJobId: id, action: "retry" as const, retryCount: 1 };
+    expect(await runFailedJobAction(SYSTEM, payload, { getJob })).toEqual({ erased: true });
+    expect(retry).not.toHaveBeenCalled();
+    expect(getJob).not.toHaveBeenCalled();
+    expect(await rowOf(id)).toMatchObject({
+      status: "failed",
+      retryCount: 1,
+      retryingSince: null,
+      resolutionNote: RETRY_ERASED_NOTE,
+    });
+    expect((await auditsFor(id)).map((a) => [a.action, a.actorRole])).toEqual([
+      ["job.retry", "admin:owner"],
+      ["job.retry_unavailable", "system"],
+    ]);
+    // Delivered again: the row moved on, still nothing re-run.
+    expect(await runFailedJobAction(SYSTEM, payload, { getJob })).toEqual({ skipped: "stale" });
+    expect(retry).not.toHaveBeenCalled();
   });
 
   it("discard removes the failed BullMQ job; one already gone is fine", async () => {

@@ -123,6 +123,8 @@ export type FailedJobState = {
   jobId: string;
   status: FailedJobStatus;
   retryCount: number;
+  /** The customer's erasure redacted the row (its BullMQ copy may still hold the original data). */
+  erased: boolean;
 };
 
 export async function readFailedJobState(
@@ -137,6 +139,8 @@ export async function readFailedJobState(
         jobId: failedJobs.jobId,
         status: failedJobs.status,
         retryCount: failedJobs.retryCount,
+        // The same test as `failed_jobs_page` and `failed_job_request` (0088).
+        erased: sql<boolean>`${failedJobs.payload} = '{"redacted":"erasure"}'::jsonb`,
       })
       .from(failedJobs)
       .where(eq(failedJobs.id, id))
@@ -161,8 +165,9 @@ const systemAudit = (
   });
 
 /**
- * A retry whose BullMQ job is gone (kept 7 days) or can't be re-run: back to `failed` with a note, only while the row
- * is still the `retrying` row of that request. Audited `job.retry_unavailable`. True when it changed the row.
+ * A retry whose BullMQ job is gone (kept 7 days), can't be re-run or was erased: back to `failed` with a note,
+ * only while the row is still the `retrying` row of that request. Audited `job.retry_unavailable`. True when it
+ * changed the row.
  */
 export async function markRetryUnavailable(
   scope: SystemScope,

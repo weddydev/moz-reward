@@ -18,9 +18,14 @@ import type { Job } from "bullmq";
  * Retry re-runs the BullMQ job on its own queue with `resetAttemptsMade: false`: its attempts are spent, so a job
  * that fails again is dead-lettered at once (`recordFailedJob`: back to `failed`, attempts up). BullMQ keeps failed
  * jobs 7 days; after that the redacted payload can't be re-run, so the row goes back to `failed` with a note.
+ *
+ * A row the customer's erasure redacted after the retry request (the request refuses an erased row, M6) is never
+ * re-run: BullMQ's copy still holds the original data. It goes back to `failed` with its own note, so the admin
+ * discards it, which removes that copy (FOLLOWUPS P2-15 L-2).
  */
 
 export const RETRY_UNAVAILABLE_NOTE = "Job data expired; discard it";
+export const RETRY_ERASED_NOTE = "Job data erased; discard it";
 
 /** The BullMQ calls it makes (injectable so a test can prove the options it passes). */
 export type QueueJobs = { getJob: (queue: string, jobId: string) => Promise<Job | undefined> };
@@ -32,7 +37,8 @@ const bullmq: QueueJobs = {
 export type FailedJobActionResult =
   | { done: "retried" | "discarded" | "removed-nothing" }
   | { skipped: "stale" | "already-queued" }
-  | { unavailable: true };
+  | { unavailable: true }
+  | { erased: true };
 
 export async function runFailedJobAction(
   scope: SystemScope,
@@ -47,6 +53,10 @@ export async function runFailedJobAction(
       "failed-job action no longer matches its row (replay or duplicate): nothing done",
     );
     return { skipped: "stale" };
+  }
+  if (payload.action === "retry" && row.erased) {
+    await markRetryUnavailable(scope, row.id, row.retryCount, RETRY_ERASED_NOTE);
+    return { erased: true };
   }
   const job = await jobs.getJob(row.queue, row.jobId);
   if (payload.action === "discard") {

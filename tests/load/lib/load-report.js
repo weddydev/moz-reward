@@ -12,8 +12,9 @@ const PATH_MAX = 200;
 const CODE_RE = /^[A-Z0-9_]{1,64}$/;
 
 /**
- * A redirect's target as a path on `baseUrl`'s host, without query or fragment (they may carry a token or a
- * returnTo); `external` for another host, `none` when there is no Location. Unusual characters become `_`.
+ * A redirect's target as a path on `baseUrl`'s host, cut to its first two segments and without query or fragment
+ * (they may carry a token or a returnTo); `external` for another host, `none` when there is no Location. Unusual
+ * characters become `_`.
  * @param {string | undefined | null} location @param {string} baseUrl
  * @returns {string}
  */
@@ -25,7 +26,8 @@ export function redirectPath(location, baseUrl) {
   if (loc.startsWith("/") && !loc.startsWith("//")) rest = loc;
   else if (loc.startsWith(`${base}/`)) rest = loc.slice(base.length);
   else return "external";
-  const path = rest.split(/[?#]/)[0] || "/";
+  // First two segments only (security review L2): a path that carries a token (invite, magic link) is never logged.
+  const path = (rest.split(/[?#]/)[0] || "/").split("/").slice(0, 3).join("/");
   return path.replace(/[^A-Za-z0-9/_.~%-]/g, "_").slice(0, PATH_MAX);
 }
 

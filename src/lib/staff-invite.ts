@@ -23,11 +23,22 @@ export const INVITE_DAYS = 7;
  * Where the invite page sends someone once the invite is accepted. Joining a shop or the admin team ends every
  * session (a role change), so they sign in again with the password and the code. A finished admin re-enrolment
  * changes no role, but its session came from the invite-bound enrolment and isn't MFA-verified, so the admin
- * console would refuse it: it signs in again too, never straight to /admin (P2-15).
+ * console would refuse it: it signs in again too, never straight to /admin (P2-15). The sign-in page's notice
+ * says which: `joined=1` for a new member of the team, `reenrolled=1` for a re-enrolment (FOLLOWUPS P2-15 B2).
  */
 export function inviteDonePath(
   accepted: { team: "shop" } | { team: "admin"; kind: "join" | "reenrol" },
 ): string {
   const home = accepted.team === "admin" ? "/admin" : "/dashboard";
-  return `/staff/sign-in?joined=1&returnTo=${encodeURIComponent(home)}`;
+  const flag = accepted.team === "admin" && accepted.kind === "reenrol" ? "reenrolled" : "joined";
+  return `/staff/sign-in?${flag}=1&returnTo=${encodeURIComponent(home)}`;
+}
+
+const SIGN_IN_AGAIN = "Sign in with your password and the code from your app.";
+
+/** The staff sign-in page's notice after an accepted invite (`inviteDonePath`), or null on a plain sign-in. */
+export function inviteDoneNotice(params: { get(name: string): string | null }): string | null {
+  if (params.get("reenrolled")) return `Two-step verification is set up again. ${SIGN_IN_AGAIN}`;
+  if (params.get("joined")) return `You've joined the team. ${SIGN_IN_AGAIN}`;
+  return null;
 }

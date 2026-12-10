@@ -7,6 +7,7 @@ import { TextField } from "@/components/ui/TextField";
 import { PORTAL_HOME } from "@/features/portal/routes";
 import { authClient } from "@/lib/auth-client";
 import { safeReturnTo } from "@/lib/return-to";
+import { inviteDoneNotice } from "@/lib/staff-invite";
 import { TURNSTILE_HEADER, TURNSTILE_REQUIRED_CODE } from "@/lib/turnstile";
 import { formString, formValue, useHydrated } from "@/lib/use-hydrated";
 import { noticeClass, primaryButtonClass } from "./AuthCard";
@@ -34,6 +35,7 @@ export function StaffSignInForm(): React.JSX.Element {
   const router = useRouter();
   const params = useSearchParams();
   const returnTo = safeReturnTo(params.get("returnTo"), PORTAL_HOME);
+  const inviteDone = inviteDoneNotice(params);
   const ids = { email: useId(), password: useId(), code: useId(), error: useId() };
   const [step, setStep] = useState<"password" | "code">("password");
   const [useBackup, setUseBackup] = useState(false);
@@ -216,9 +218,9 @@ export function StaffSignInForm(): React.JSX.Element {
           Two-step verification is on. Please sign in again with your code.
         </p>
       ) : null}
-      {params.get("joined") ? (
+      {inviteDone ? (
         <p role="status" className={`${noticeClass} text-sm`} data-testid="joined-notice">
-          You&apos;ve joined the team. Sign in with your password and the code from your app.
+          {inviteDone}
         </p>
       ) : null}
       <TextField

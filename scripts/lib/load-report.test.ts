@@ -30,6 +30,16 @@ describe("[P2-16] load-report (k6 failure lines and pacing)", () => {
     expect(redirectPath('/a b"c\nd', BASE)).toBe("/a_b_c_d");
   });
 
+  it("[P2-16] security review L2: a redirect path keeps its first two segments only (a token in the path is never logged)", () => {
+    const token = "Abc123_-xyzAbc123_-xyzAbc123_-xyzAbc123_-xy";
+    expect(redirectPath(`/staff/invite/${token}`, BASE)).toBe("/staff/invite");
+    expect(redirectPath(`${BASE}/sign-in/link/${token}?x=1`, BASE)).toBe("/sign-in/link");
+    expect(redirectPath("/a/b/c/d", BASE)).toBe("/a/b");
+    expect(redirectPath("/staff/sign-in", BASE)).toBe("/staff/sign-in");
+    expect(redirectPath("/staff/", BASE)).toBe("/staff/");
+    expect(redirectPath("/", BASE)).toBe("/");
+  });
+
   it("[P2-16] a failure line names the flow, status, code and redirect; a code that isn't an enum is dropped", () => {
     expect(failLine({ flow: "landing", status: 502 })).toBe("k6-fail flow=landing status=502");
     expect(failLine({ flow: "approve", status: 200, code: "UNAVAILABLE" })).toBe(
