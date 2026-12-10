@@ -1,0 +1,541 @@
+import { gzipSync } from "node:zlib";
+import { type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
+import { LONG_TASK_MS, medianFrameRate, throttleCpu } from "./support/cpu-throttle";
+import { expect, test, testApiHeaders } from "./support/test";
+import { STACK } from "../../src/lib/game/stack";
+
+// P4-06 Stack the Gold on the production build: the start screen and shop picker, a game played with real taps
+// and keys to game over, the Wallet's game card (C-63), reduced motion, crisp canvas at DPR 1/2/3 and a state that
+// survives a resize, the engine chunk's size, and under 4× CPU: long tasks and tap latency (@perf), frame rate
+// (@fps), no heap growth across 10 games. Screens at 320, 390 and 1440 (.artifacts/screens/P4-06).
+
+type Hook = {
+  state: () => {
+    phase: "playing" | "over";
+    score: number;
+    drops: number;
+    t: number;
+    bars: { x: number; w: number }[];
+    moving: { x: number; w: number };
+    slices: { y: number; age: number }[];
+  };
+  running: () => boolean;
+  frames: () => number;
+  aim: (to: "perfect" | "miss") => void;
+};
+type GameWindow = { __mozGame?: Hook };
+
+async function seedShop(
+  request: APIRequestContext,
+  userId: string,
+  name: string,
+  status: "active" | "suspended" | "closed" = "active",
+): Promise<string> {
+  const res = await request.post("/api/test/shop", {
+    data: { status, name, memberUserId: userId },
+    headers: testApiHeaders(),
+  });
+  expect(res.ok()).toBe(true);
+  return ((await res.json()) as { shopId: string }).shopId;
+}
+
+const hookState = (page: Page) =>
+  page.evaluate(() => (window as unknown as GameWindow).__mozGame?.state() ?? null);
+
+async function openGame(page: Page): Promise<void> {
+  await page.goto("/game");
+  await expect(page.getByRole("heading", { level: 1, name: "Stack the Gold" })).toBeVisible();
+  await expect(page.getByTestId("game-play")).toBeEnabled();
+}
+
+async function play(page: Page): Promise<void> {
+  await page.getByTestId("game-play").click();
+  await expect(page.getByTestId("game-surface")).toBeVisible();
+  await page.waitForFunction(() => (window as unknown as GameWindow).__mozGame?.running() === true);
+}
+
+/** One real tap on the game area after the bar is held where `to` says. */
+async function tap(page: Page, to: "perfect" | "miss"): Promise<void> {
+  const before = (await hookState(page))?.drops ?? 0;
+  await page.evaluate((aim) => (window as unknown as GameWindow).__mozGame?.aim(aim), to);
+  await page.getByTestId("game-surface").click({ position: { x: 40, y: 200 } });
+  await page.waitForFunction(
+    (n) => ((window as unknown as GameWindow).__mozGame?.state().drops ?? 0) > n,
+    before,
+  );
+}
+
+/**
+ * Game over shows once the missed bar has fallen: 900 ms of game time, and a frame moves game time by at most
+ * 50 ms, so a frame-starved browser (Linux WebKit after a load, KI-10: ~1 frame a second) needs up to ~18 s.
+ */
+async function toGameOver(page: Page): Promise<void> {
+  await tap(page, "miss");
+  await expect(page.getByTestId("game-over")).toBeVisible({ timeout: 30_000 });
+}
+
+/**
+ * Scores past 999 fit (edge case): written as a five-digit score, the number stays on one line inside its box and
+ * a label beside it stays whole (on a narrow phone it may move under the number, never break). Reaching 99,999 by
+ * play would take hours, so the check writes the formatted text the screen shows (`toLocaleString("en-GB")`) and
+ * measures the layout.
+ */
+async function bigScoreFits(page: Page, testId: string, inside: string): Promise<void> {
+  const fit = await page.getByTestId(testId).evaluate((el, boxId) => {
+    const spans: Element[] = el.matches("span") ? [el] : Array.from(el.querySelectorAll("span"));
+    const num = spans.at(0);
+    const label = spans.at(1);
+    if (!num) return { ok: false, why: "no number" };
+    num.textContent = (99_999).toLocaleString("en-GB");
+    const oneLine = (e: Element): boolean => {
+      const cs = getComputedStyle(e);
+      const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+      return e.getBoundingClientRect().height <= line * 1.5;
+    };
+    const box = document.querySelector(`[data-testid="${boxId}"]`)?.getBoundingClientRect();
+    if (!box) return { ok: false, why: "no box" };
+    const parts = label ? [num, label] : [num];
+    const inBox = parts.every((e) => {
+      const r = e.getBoundingClientRect();
+      return r.left >= box.left - 0.5 && r.right <= box.right + 0.5;
+    });
+    const n = num.getBoundingClientRect();
+    return {
+      ok: parts.every(oneLine) && inBox && el.scrollWidth <= el.clientWidth + 1,
+      why: `number ${String(n.left)}–${String(n.right)} × ${String(n.height)}, label ${label ? String(label.getBoundingClientRect().height) : "none"}, box ${String(box.left)}–${String(box.right)}`,
+    };
+  }, inside);
+  expect(fit.ok, `${testId}: ${fit.why}`).toBe(true);
+}
+
+// The same frame-starved WebKit plays every game in this file slowly (KI-10): its tests get the slow allowance.
+test.beforeEach(({ browserName }) => {
+  if (browserName === "webkit") test.slow();
+});
+
+test("[P4-06] start screen, shop picker, real taps and keys to game over, play again", async ({
+  page,
+  signInAs,
+  request,
+}) => {
+  const me = await signInAs("customer");
+  await seedShop(request, me.userId, "Picker Café");
+  await seedShop(request, me.userId, "Gone Bakery", "closed");
+  await openGame(page);
+  const picker = page.getByRole("group", { name: "Play for" });
+  await expect(picker.getByRole("button", { name: "Picker Café" })).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Gone Bakery" })).toHaveCount(0);
+  await expect(page.getByTestId("game-skip")).toHaveAttribute("href", "/wallet");
+  await picker.getByRole("button", { name: "Picker Café" }).click();
+  await expect(page.getByTestId("game-play")).toHaveText("Play for Picker Café");
+
+  await play(page);
+  await tap(page, "perfect");
+  await tap(page, "perfect");
+  // The keyboard drops too.
+  await page.evaluate(() => (window as unknown as GameWindow).__mozGame?.aim("perfect"));
+  await page.keyboard.press("Space");
+  await page.waitForFunction(
+    () => (window as unknown as GameWindow).__mozGame?.state().score === 3,
+  );
+  await expect(page.getByTestId("game-score")).toHaveText("3");
+  await toGameOver(page);
+  await expect(page.getByTestId("game-final")).toContainText("3");
+  await expect(page.getByTestId("game-over")).toContainText("You played for Picker Café.");
+  await expect(page.getByTestId("game-best")).toHaveText("A new best!");
+  await expect(page.getByTestId("game-live")).toHaveText(
+    "Game over. You stacked 3 bars. A new best.",
+  );
+  // The loop has stopped.
+  expect(await page.evaluate(() => (window as unknown as GameWindow).__mozGame)).toBeUndefined();
+
+  await page.getByTestId("game-again").click();
+  await page.waitForFunction(() => (window as unknown as GameWindow).__mozGame?.running() === true);
+  await toGameOver(page);
+  await expect(page.getByTestId("game-best")).toContainText("Your best: 3");
+});
+
+test("[P4-06] share on game over: Web Share with no personal data, else the link copied", async ({
+  page,
+  signInAs,
+}) => {
+  await signInAs("customer");
+  await page.addInitScript(() => {
+    const w = window as unknown as { __shared: unknown[] };
+    w.__shared = [];
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: (data: unknown) => {
+        w.__shared.push(data);
+        return Promise.resolve();
+      },
+    });
+  });
+  await openGame(page);
+  await play(page);
+  await tap(page, "perfect");
+  await toGameOver(page);
+  await page.getByTestId("game-share").click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __shared: unknown[] }).__shared))
+    .toEqual([
+      {
+        title: "Stack the Gold",
+        text: "I stacked 1 gold bar in Stack the Gold on Moz Rewards.",
+        url: new URL("/game", page.url()).toString(),
+      },
+    ]);
+});
+
+for (const size of [
+  { width: 390, height: 844, slot: 0 },
+  { width: 1440, height: 900, slot: 1 },
+]) {
+  test(`[P4-06] Wallet game card at ${String(size.width)} opens the game (C-63)`, async ({
+    page,
+    signInAs,
+    request,
+    shoot,
+  }) => {
+    const me = await signInAs("customer");
+    await seedShop(request, me.userId, "Card Café");
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await page.goto("/wallet");
+    const cards = page.getByTestId("wallet-game-card");
+    await expect(cards.nth(size.slot)).toBeVisible();
+    await expect(cards.nth(1 - size.slot)).toBeHidden();
+    if (size.width === 390) {
+      // Below the summary strip, above the shop cards.
+      const card = await cards.nth(0).boundingBox();
+      const shops = await page.getByRole("heading", { name: /Your shops/ }).boundingBox();
+      const summary = await page.getByTestId("summary-rewards").boundingBox();
+      expect(card && summary && card.y > summary.y).toBe(true);
+      expect(card && shops && card.y < shops.y).toBe(true);
+    } else {
+      const aside = await page
+        .getByRole("complementary", { name: "Rewards, game and activity" })
+        .boundingBox();
+      const card = await cards.nth(1).boundingBox();
+      expect(card && aside && card.x >= aside.x).toBe(true);
+    }
+    await shoot(`wallet-game-card-${String(size.width)}`, { fullPage: false });
+    await cards.nth(size.slot).getByTestId("wallet-game-play").click();
+    await expect(page).toHaveURL(/\/game$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Stack the Gold" })).toBeVisible();
+  });
+}
+
+test("[P4-06] reduced motion: the falling bar fades where it was (no fall) within the short fade", async ({
+  page,
+  signInAs,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signInAs("customer");
+  await openGame(page);
+  await expect(page.locator("html")).toHaveClass(/(^|\s)rm(\s|$)/);
+  await play(page);
+  await page.evaluate(() => (window as unknown as GameWindow).__mozGame?.aim("miss"));
+  // Every frame's falling piece, recorded in the page from before the drop until it is gone.
+  const recorded = page.evaluate(async () => {
+    const out: { y: number; age: number }[] = [];
+    const start = performance.now();
+    while (performance.now() - start < 3_000) {
+      await new Promise<number>(requestAnimationFrame);
+      const s = (window as unknown as GameWindow).__mozGame?.state();
+      if (!s) break; // the game ended and its hook went
+      const c = s.slices[0];
+      if (c) out.push({ y: c.y, age: c.age });
+      else if (s.phase === "over") break;
+    }
+    return out;
+  });
+  await page.keyboard.press("Space");
+  const frames = await recorded;
+  expect(frames.length).toBeGreaterThan(0);
+  for (const f of frames) expect(f.y).toBe(0);
+  expect(Math.max(...frames.map((f) => f.age))).toBeLessThan(STACK.slice.fadeMs);
+  await expect(page.getByTestId("game-over")).toBeVisible();
+});
+
+test("[P4-06] crisp at DPR 1, 2 and 3; a resize or rotation keeps the game", async ({
+  browser,
+  page,
+  signInAs,
+}) => {
+  await signInAs("customer");
+  const cookies = await page.context().cookies();
+  for (const dpr of [1, 2, 3]) {
+    const ctx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: dpr,
+    });
+    await ctx.addCookies(cookies);
+    const p = await ctx.newPage();
+    await openGame(p);
+    await play(p);
+    const backing = await p.getByTestId("game-canvas").evaluate((c: HTMLCanvasElement) => {
+      const box = c.getBoundingClientRect();
+      return { w: c.width, h: c.height, cssW: box.width, cssH: box.height, dpr: devicePixelRatio };
+    });
+    expect(backing.dpr).toBe(dpr);
+    expect(backing.w).toBe(Math.round(backing.cssW * dpr));
+    expect(backing.h).toBe(Math.round(backing.cssH * dpr));
+    if (dpr === 2) {
+      await tap(p, "perfect");
+      const before = await hookState(p);
+      await p.setViewportSize({ width: 844, height: 390 }); // rotation
+      await expect
+        .poll(() =>
+          p
+            .getByTestId("game-canvas")
+            .evaluate(
+              (c: HTMLCanvasElement) => c.width - Math.round(c.getBoundingClientRect().width * 2),
+            ),
+        )
+        .toBe(0);
+      expect(
+        await p.getByTestId("game-canvas").evaluate((c: HTMLCanvasElement) => c.width),
+      ).toBeGreaterThan(390 * 2);
+      const after = await hookState(p);
+      expect(after?.score).toBe(before?.score);
+      expect(after?.bars).toEqual(before?.bars);
+      expect(after?.phase).toBe("playing");
+    }
+    await ctx.close();
+  }
+});
+
+test("[P4-06] the game engine is its own chunk, ≤ 40 KB gzip, fetched before Play", async ({
+  page,
+  signInAs,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "bytes are the same in every engine");
+  await signInAs("customer");
+  const scripts: Promise<{ url: string; engine: boolean; gzip: number }>[] = [];
+  page.on("response", (res) => {
+    if (res.request().resourceType() !== "script") return;
+    scripts.push(
+      res
+        .body()
+        .then((b) => ({
+          url: res.url(),
+          engine: b.includes("__mozGame"),
+          gzip: gzipSync(b).length,
+        }))
+        .catch(() => ({ url: res.url(), engine: false, gzip: 0 })),
+    );
+  });
+  await openGame(page);
+  await expect
+    .poll(async () => (await Promise.all(scripts)).filter((s) => s.engine).length, {
+      message: "the engine chunk was fetched at idle",
+      timeout: 10_000,
+    })
+    .toBeGreaterThan(0);
+  const engine = (await Promise.all(scripts)).filter((s) => s.engine);
+  testInfo.annotations.push({
+    type: "game engine chunk (gzip bytes)",
+    description: engine.map((s) => `${s.url.split("/").pop() ?? ""} ${String(s.gzip)}`).join(", "),
+  });
+  for (const s of engine) expect(s.gzip).toBeLessThanOrEqual(40 * 1024);
+  // The route's initial JS (everything but the engine, fetched before it): DESIGN §12's customer-route budget is
+  // Lighthouse's to enforce (tests/perf, route `game`); logged here so a task run already shows it.
+  const initial = (await Promise.all(scripts)).filter((s) => !s.engine);
+  testInfo.annotations.push({
+    type: "game route initial JS (gzip bytes)",
+    description: String(initial.reduce((n, s) => n + s.gzip, 0)),
+  });
+  console.warn(
+    `[game-js] initial ${String(initial.reduce((n, s) => n + s.gzip, 0))} engine ${engine.map((s) => s.gzip).join("+")}`,
+  );
+});
+
+for (const size of [
+  { width: 320, height: 640 },
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test(`[P4-06] at ${String(size.width)}: no sideways scroll; on phones every button ≥ 44 px in the lower half (screens)`, async ({
+    page,
+    signInAs,
+    request,
+    shoot,
+  }) => {
+    // Inspection screens and layout checks: one browser is enough (a canvas redrawn every frame at a phone's DPR
+    // 2.6 made pixel7's screenshot time out in the container).
+    test.skip(test.info().project.name !== "chromium", "inspection screens: one browser is enough");
+    const me = await signInAs("customer");
+    await seedShop(request, me.userId, "Thumb Café");
+    await page.setViewportSize(size);
+    await openGame(page);
+    const check = async (panel: string): Promise<void> => {
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `${panel} at ${String(size.width)}`).toBeLessThanOrEqual(0);
+      if (size.width > 390) return;
+      const buttons = page.getByTestId(panel).locator("button:visible, a:visible");
+      for (const b of await buttons.all()) {
+        const box = await b.boundingBox();
+        expect(box, `${panel} control`).not.toBeNull();
+        if (!box) continue;
+        // A chip is 40 px with a 44 px hit area (`hit-44`); everything else is 44 px itself.
+        const hit44 = await b.evaluate((el) => el.classList.contains("hit-44"));
+        expect(box.height).toBeGreaterThanOrEqual(hit44 ? 40 : 44);
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.y + box.height / 2).toBeGreaterThan(size.height / 2);
+      }
+    };
+    await check("game-start");
+    await shoot(`start-${String(size.width)}`, { fullPage: false });
+    await play(page);
+    await tap(page, "perfect");
+    await tap(page, "perfect");
+    // The whole game area takes the tap: its box spans the content width.
+    const area = await page.getByTestId("game-surface").boundingBox();
+    expect(area && area.width).toBeGreaterThanOrEqual(Math.min(size.width, 560) - 32);
+    await shoot(`play-${String(size.width)}`, { fullPage: false });
+    await toGameOver(page);
+    await check("game-over");
+    await shoot(`over-${String(size.width)}`, { fullPage: false });
+    // Last, as it rewrites the shown numbers: a score past 999 fits, in play and on game over.
+    await bigScoreFits(page, "game-final", "game-over");
+    await page.getByTestId("game-again").click();
+    await expect(page.getByTestId("game-surface")).toBeVisible();
+    await bigScoreFits(page, "game-score", "game-surface");
+  });
+}
+
+/** A 30 s game under the calibrated 4× CPU with a real tap every ~600 ms (each a perfect drop, so it lasts). */
+async function throttledGame(page: Page, info: TestInfo) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __long: number[]; __events: number[] };
+    w.__long = [];
+    w.__events = [];
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) w.__long.push(e.duration);
+    }).observe({ type: "longtask", buffered: false });
+    // Tap-to-next-paint (INP's measure) for every pointer press on the game.
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as PerformanceEventTiming[])
+        if (e.name === "pointerdown" || e.name === "pointerup" || e.name === "click")
+          w.__events.push(e.duration);
+    }).observe({
+      type: "event",
+      buffered: false,
+      durationThreshold: 16,
+    } as PerformanceObserverInit);
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openGame(page);
+  await play(page);
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const w = window as unknown as { __long: number[]; __events: number[] };
+    w.__long = [];
+    w.__events = [];
+  });
+  const { cdp } = await throttleCpu(page, info);
+  const surface = page.getByTestId("game-surface");
+  const box = await surface.boundingBox();
+  if (!box) throw new Error("no game surface");
+  const t0 = await page.evaluate(() => performance.now());
+  const sampler = page.evaluate(async () => {
+    const times: number[] = [];
+    const start = performance.now();
+    while (performance.now() - start < 30_000)
+      times.push(await new Promise<number>(requestAnimationFrame));
+    return times;
+  });
+  const end = Date.now() + 30_000;
+  while (Date.now() < end) {
+    await page.evaluate(() => (window as unknown as GameWindow).__mozGame?.aim("perfect"));
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.7);
+    await page.waitForTimeout(600);
+  }
+  const times = await sampler;
+  const run = await page.evaluate(() => {
+    const w = window as unknown as { __long: number[]; __events: number[] };
+    return {
+      long: w.__long,
+      events: w.__events,
+      score: (window as unknown as GameWindow).__mozGame?.state().score ?? 0,
+    };
+  });
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  const gaps = times.slice(1).map((t, i) => t - (times[i] ?? t));
+  const sorted = [...gaps].sort((a, b) => a - b);
+  const p95 = Math.round((sorted[Math.floor(sorted.length * 0.95)] ?? 0) * 10) / 10;
+  const fps = (1000 * gaps.length) / gaps.reduce((s, g) => s + g, 0);
+  const longest = Math.max(0, ...run.long);
+  const slowestTap = Math.max(0, ...run.events);
+  info.annotations.push({
+    type: "game trace",
+    description: `score ${String(run.score)}, ${String(times.length)} frames from ${t0.toFixed(0)} ms, ${fps.toFixed(1)} fps, p95 ${p95.toFixed(1)} ms, long tasks ${String(run.long.length)} (max ${longest.toFixed(0)} ms), slowest tap ${slowestTap.toFixed(0)} ms`,
+  });
+  console.warn(
+    `[game-trace] ${info.project.name} score ${String(run.score)} frames ${String(times.length)} fps ${fps.toFixed(1)} p95 ${p95.toFixed(1)} long ${String(run.long.length)}/${longest.toFixed(0)} tap ${slowestTap.toFixed(0)}`,
+  );
+  return { fps, p95, longest, slowestTap, score: run.score };
+}
+
+test("[P4-06] a 30 s game under 4× CPU: no long task over 65 ms, tap-to-paint ≤ 200 ms @perf", async ({
+  page,
+  signInAs,
+  browserName,
+}, testInfo) => {
+  test.skip(browserName !== "chromium", "CPU throttling is a Chromium DevTools feature");
+  test.setTimeout(120_000);
+  await signInAs("customer");
+  const run = await throttledGame(page, testInfo);
+  expect(run.score).toBeGreaterThanOrEqual(30); // it was really played, past the top speed's ramp
+  expect(run.longest).toBeLessThanOrEqual(LONG_TASK_MS);
+  expect(run.slowestTap).toBeLessThanOrEqual(200);
+});
+
+test("[P4-06] a 30 s game under 4× CPU: median ≥ 58 fps @fps", async ({
+  page,
+  signInAs,
+  browserName,
+}, testInfo) => {
+  test.skip(browserName !== "chromium", "CPU throttling is a Chromium DevTools feature");
+  test.setTimeout(300_000);
+  await signInAs("customer");
+  const m = await medianFrameRate(testInfo, () => throttledGame(page, testInfo));
+  expect(m.fps).toBeGreaterThanOrEqual(58);
+});
+
+test("[P4-06] no memory growth across 10 games (heap after GC ≤ game 1's + 1 MB)", async ({
+  page,
+  signInAs,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "heap snapshots need the Chromium DevTools protocol");
+  test.setTimeout(120_000);
+  await signInAs("customer");
+  await openGame(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("HeapProfiler.enable");
+  const heapAfterGc = async (): Promise<number> => {
+    await cdp.send("HeapProfiler.collectGarbage");
+    await cdp.send("HeapProfiler.collectGarbage");
+    const { usedSize } = (await cdp.send("Runtime.getHeapUsage")) as { usedSize: number };
+    return usedSize;
+  };
+  let first = 0;
+  for (let game = 1; game <= 10; game++) {
+    await page.getByTestId(game === 1 ? "game-play" : "game-again").click();
+    await page.waitForFunction(
+      () => (window as unknown as GameWindow).__mozGame?.running() === true,
+    );
+    for (let i = 0; i < 5; i++) await tap(page, "perfect");
+    await toGameOver(page);
+    if (game === 1) first = await heapAfterGc();
+  }
+  const last = await heapAfterGc();
+  test.info().annotations.push({
+    type: "heap after GC",
+    description: `game 1 ${String(first)} B, game 10 ${String(last)} B (Δ ${String(last - first)} B)`,
+  });
+  expect(last).toBeLessThanOrEqual(first + 1024 * 1024);
+});

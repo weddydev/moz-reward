@@ -11,6 +11,7 @@ import { LazyPushExplainer } from "@/features/notifications/LazyPushExplainer";
 import { RewardsReady } from "@/features/rewards/RewardsReady";
 import type { ReadyRewardView } from "@/features/rewards/view";
 import { hasWindows } from "@/lib/loyalty/happy-hour";
+import { GameCard } from "./GameCard";
 import { PullToRefresh } from "./PullToRefresh";
 import {
   AVAILABILITY_TEXT,
@@ -27,13 +28,16 @@ import { WalletStack } from "./WalletStack";
  * The Wallet (P1-07, DESIGN §15 screen 3). Mobile: the reference's header (greeting, bell, the gold total panel),
  * the summary row, the shop cards (pull to refresh). Desktop: greeting with the summary tiles beside it, a 3-column shop grid and a right column with
  * rewards ready and recent activity (from the rewards and ledger tables, C-62; the rewards list with Redeem
- * comes with P1-16, C-65, and the daily game card with P4-06, C-63). Each card opens the shop page, its logo and name morphing into the page header.
+ * comes with P1-16, C-65). The daily game card (P4-06, C-63) sits below the summary strip on mobile and between
+ * rewards and activity on desktop, and is left out while the game is paused. Each card opens the shop page, its
+ * logo and name morphing into the page header.
  */
 export function WalletPage({
   view,
   greeting,
   rewards = [],
   unread = 0,
+  game = false,
 }: {
   view: WalletView;
   greeting: { part: string; name: string | null };
@@ -41,6 +45,8 @@ export function WalletPage({
   rewards?: readonly ReadyRewardView[];
   /** P3-07 (C-87): the caller's unread notifications, for the bell's badge. */
   unread?: number;
+  /** P4-06 (C-63): Stack the Gold is available (not paused): show its card. */
+  game?: boolean;
 }): React.JSX.Element {
   const { cards, summary } = view;
   return (
@@ -70,6 +76,8 @@ export function WalletPage({
                 ) : null}
               </WalletHeader>
             </header>
+
+            {game ? <GameCard className="lg:hidden" /> : null}
 
             {cards.length === 0 ? (
               <Card data-testid="wallet-empty">
@@ -111,7 +119,7 @@ export function WalletPage({
             <LazyPushExplainer hasPoints={summary.gold > 0 || view.activity.length > 0} />
           </div>
 
-          <aside className="hidden flex-col gap-6 lg:flex" aria-label="Rewards and activity">
+          <aside className="hidden flex-col gap-6 lg:flex" aria-label="Rewards, game and activity">
             <Card className="flex flex-col gap-2 p-5" data-testid="wallet-rewards-ready">
               <h2 className="text-h3 flex items-center gap-2">
                 <Icon icon={Gift} className="text-gold-deep" />
@@ -126,6 +134,7 @@ export function WalletPage({
                 <RewardsReady rewards={rewards} showShop />
               )}
             </Card>
+            {game ? <GameCard /> : null}
             <Card className="flex flex-col gap-2 p-5" data-testid="wallet-activity">
               <h2 className="text-h3 flex items-center gap-2">
                 <Icon icon={Clock3} className="text-gold-deep" />

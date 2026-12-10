@@ -1,0 +1,103 @@
+/*
+ * Stack the Gold (P4-06). The page fills the screen above the dock (mobile) so the game area and the buttons sit
+ * where a thumb reaches: every button in the lower half. The surface owns every touch (no scroll, zoom, text
+ * selection or callout) so a tap is a drop and nothing else.
+ */
+.m-game {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+  padding: 16px 16px 0;
+  /* The viewport less the header (~64 px) and the dock's clearance (below md; 0 above). */
+  min-height: calc(100dvh - 64px - var(--dock-top, 0px) - 16px);
+}
+@media (width >= 768px) {
+  .m-game {
+    min-height: calc(100dvh - 96px);
+    padding-top: 32px;
+  }
+}
+
+.m-game-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 24px;
+}
+.m-game-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* The actions sit at the bottom of the panel: the lower half on every screen. */
+.m-game-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: auto;
+  padding-bottom: 16px;
+}
+.m-game-final {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: 64px;
+  line-height: 1;
+  font-weight: 600;
+  color: var(--gold-deep);
+  /* A long score never breaks: on a narrow phone the label moves under the number, whole (scores past 999). */
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.m-game-final > span {
+  white-space: nowrap;
+}
+
+.m-game-surface {
+  position: relative;
+  flex: 1;
+  min-height: 360px;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  overflow: hidden;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+.m-game-surface:focus-visible {
+  box-shadow: 0 0 0 3px var(--gold);
+}
+.m-game-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.m-game-score {
+  position: absolute;
+  top: 16px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 48px;
+  line-height: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-deep);
+  pointer-events: none;
+}
+/* "bars stacked" beside the big number is body text, not the display face. */
+.m-game-final > span + span {
+  font-family: var(--font-sans);
+  font-weight: 400;
+}
