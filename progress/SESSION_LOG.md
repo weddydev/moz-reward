@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-10 19:00 IST — lane A — KI-238 fix landed; P4-01 step B resumed
+- Resume: lane watcher → both lanes WATCH, nothing blocking; fix branch clear to land (main moved only by progress since `3327de66`).
+- Landed `wip/fix-ready-ratelimit` `16ea0cae` through the slot (CI 48546030384 green; P4-01 step A CI 48542164385 green). Signal 19:00 to lane B; B's 18:07 taken.
+- P4-01 step B draft applied on `wip/P4-01` (not committed yet).
+
 ## 2026-12-10 18:00 IST — lane A — KI-238 staging deploy fix; P4-01 step B started
 - Resume: lane watcher ACT → staging Deploy 48541849507 red at C-38 (503). web-2 log: `connect ETIMEDOUT` + `rate limiter unavailable` (deadline, `auth`) for ~3 s after first requests; readiness only probed `limiter`, not `ratelimit` (KI-238). Re-run attempt 2 green.
 - Fix `wip/fix-ready-ratelimit` `16ea0cae`: readiness pings `ratelimitRedis()`; `health.test` 2 new tests failed first, then 13/13; gate:task PASS (unit 4464, int 6068, build, sast); CI 48546030384 running.
