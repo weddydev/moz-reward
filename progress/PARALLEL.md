@@ -23,7 +23,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| P4-06 | B | wip/P4-06 | 2026-12-10 16:46 | src/lib/game/ src/features/game/ src/app/(customer)/(pages)/game/ src/lib/sound.ts src/features/celebrations/ tests/e2e/celebrations.spec.ts src/features/wallet/ (C-63 game card) src/features/portal/routes.ts (+ test: `/game` row) src/server/repos/game.ts src/server/services/game.ts src/server/services/flags.ts (`game_paused`) tests/e2e/game*.spec.ts tests/perf/lighthouse.spec.ts (route `game`) |
+| P4-06 | B | wip/P4-06 | 2026-12-10 16:46 | src/lib/game/ src/features/game/ src/app/(customer)/(pages)/game/ src/lib/sound.ts src/features/celebrations/ tests/e2e/celebrations.spec.ts src/features/wallet/ src/app/(customer)/(pages)/wallet/page.tsx (C-63 game card) src/features/portal/routes.ts (+ test: `/game` row) src/server/repos/game.ts src/server/services/game.ts src/server/services/flags.ts (`game_paused`) tests/e2e/game*.spec.ts tests/perf/lighthouse.spec.ts (route `game`) |
 | P4-01 | A | wip/P4-01 | 2026-12-10 17:18 | src/lib/marketplace/ src/lib/content-settings.ts src/server/services/flags.ts (marketplace key; P4-06 adds game_paused: second lander merges) src/features/marketplace/ src/app/(customer)/(pages)/marketplace/ src/server/db/schema/listings.ts src/server/db/schema/content-settings.ts src/server/repos/listings.ts src/server/services/listings.ts src/server/services/content-settings.ts drizzle/ (migration) src/server/db/seed.ts (HOT) src/lib/retention.ts src/lib/dsar.ts src/server/repos/erasure.ts (marketplace hooks) customer nav Marketplace entry tests/e2e/marketplace*.spec.ts |
 
 ## Shared-file locks
