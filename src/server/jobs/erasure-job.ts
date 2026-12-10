@@ -18,6 +18,7 @@ import {
   eraseCustomerRow,
   type ErasureCounts,
   readErasureNotice,
+  readyListingPhotosOfUser,
   readyReceiptPhotosOfUser,
 } from "@/server/repos/erasure";
 import { opsAlert } from "@/server/security/alert";
@@ -50,7 +51,10 @@ async function auditSystem(
   await withScope(scope, (q) => audit(q, { actor: scope, entity: "user", ...entry }));
 }
 
-/** Deletes an erased account's stored files (idempotent): ready DSAR exports and receipt photos. */
+/**
+ * Deletes an erased account's stored files (idempotent): ready DSAR exports, receipt photos and (P4-01) listing
+ * photos with their public copies.
+ */
 export async function removeErasedFiles(scope: SystemScope, userId: string): Promise<number> {
   let files = 0;
   for (const r of await dsarFilesOfUser(scope, userId)) {
@@ -59,6 +63,7 @@ export async function removeErasedFiles(scope: SystemScope, userId: string): Pro
     if (await markDsarSwept(scope, r.id)) files += 1;
   }
   files += await discardUploadsNow(scope, await readyReceiptPhotosOfUser(scope, userId), "erased");
+  files += await discardUploadsNow(scope, await readyListingPhotosOfUser(scope, userId), "erased");
   return files;
 }
 

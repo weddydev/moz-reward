@@ -862,6 +862,13 @@
       "when": 1796923619994,
       "tag": "0123_p4_01_listing_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1796926170613,
+      "tag": "0124_p4_01_listing_lifecycle",
+      "breakpoints": true
     }
   ]
 }

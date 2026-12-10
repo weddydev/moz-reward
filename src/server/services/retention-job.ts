@@ -1,6 +1,8 @@
 import "server-only";
 import { PURGE_RULE_KEYS, type PurgeRuleKey } from "@/lib/retention";
 import type { SystemScope } from "@/server/authz/scope";
+import { discardUploadsNow } from "@/server/jobs/images-pipeline";
+import { log } from "@/server/log";
 import { dropExpiredAuditPartitions } from "@/server/repos/partitions";
 import {
   dropExpiredNotificationPartitions,
@@ -11,6 +13,7 @@ import {
   type ScanCursor,
   unflagActiveBatch,
 } from "@/server/repos/retention";
+import { releasedListingPhotos } from "@/server/repos/uploads";
 
 /** Rows per batch; each batch is its own transaction. */
 export const RETENTION_BATCH = 1_000;
@@ -25,6 +28,8 @@ export type RetentionResult = Record<PurgeRuleKey, number> & {
   auditMonths: number;
   inactiveFlagged: number;
   inactiveCleared: number;
+  /** P4-01 step F: released listing photos whose files were deleted (a purged listing's, after the row rules). */
+  listingPhotoFiles: number;
   /** 1 when the run stopped at its time budget with work left (the runtime alarm's "slow" sees it too). */
   budgetHit: number;
 };
@@ -57,6 +62,7 @@ export async function runRetention(
     auditMonths: 0,
     inactiveFlagged: 0,
     inactiveCleared: 0,
+    listingPhotoFiles: 0,
     budgetHit: 0,
   };
   const inBudget = (): boolean => {
@@ -74,6 +80,9 @@ export async function runRetention(
     }
   }
 
+  result.listingPhotoFiles = await discardReleasedListingPhotos(scope, { batch, inBudget });
+  if (result.budgetHit) return result;
+
   if (!inBudget()) return result;
   result.notificationMonths = await dropExpiredNotificationPartitions(scope, MAX_PARTITION_DROPS);
   if (!inBudget()) return result;
@@ -88,6 +97,30 @@ export async function runRetention(
     if (n < batch) break;
   }
   return result;
+}
+
+/**
+ * P4-01 step F (COMPLIANCE §2.6 "Marketplace listings: 30 days after end"): the files of the listing photos the
+ * `listingPhotos` rule released (private variants and any public copy) go in the same run, so a listing 31 days past
+ * its end has no photo object left. A storage failure is logged and left to the hourly uploads sweep, which discards
+ * released photos a day on; the rest of the run carries on. Returns how many photos it discarded.
+ */
+async function discardReleasedListingPhotos(
+  scope: SystemScope,
+  opts: { batch: number; inBudget: () => boolean },
+): Promise<number> {
+  let discarded = 0;
+  try {
+    for (;;) {
+      if (!opts.inBudget()) return discarded;
+      const rows = await releasedListingPhotos(scope, opts.batch);
+      discarded += await discardUploadsNow(scope, rows, "released");
+      if (rows.length < opts.batch) break;
+    }
+  } catch (err) {
+    log().warn({ err, discarded }, "retention: listing photo files left to the uploads sweep");
+  }
+  return discarded;
 }
 
 /**

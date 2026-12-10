@@ -133,6 +133,29 @@ export const PURGE_RULES = {
                                                            AND lower(f.details->>'userId') = s.user_id::text
                                                            AND f.details->>'ukDay' = to_char(s.uk_day, 'YYYY-MM-DD'))))
        ORDER BY s.started_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /**
+   * P4-01: the photos of a listing 30 days past its end (sold, ended or removed: `ended_at`; never ended: its expiry)
+   * are released, so no listing can take them again and the job deletes their files after the `listings` rule.
+   */
+  listingPhotos: (n: number) => sql`UPDATE public.uploads t SET released_at = now() FROM (
+      SELECT p.upload_id FROM public.listing_photos p
+        JOIN public.listings l ON l.id = p.listing_id
+        JOIN public.uploads u ON u.id = p.upload_id
+       WHERE coalesce(l.ended_at, l.expires_at) < now() - interval '30 days'
+         AND u.status = 'ready' AND u.released_at IS NULL
+       ORDER BY coalesce(l.ended_at, l.expires_at), p.upload_id LIMIT ${n}) d
+     WHERE t.id = d.upload_id`,
+  /**
+   * P4-01: a listing (with its sealed contact number; its photo rows and reveals by cascade) 30 days past its end
+   * (listings_retention_guard repeats the cutoff).
+   */
+  listings: (n: number) => sql`DELETE FROM public.listings t USING (
+      SELECT id FROM public.listings WHERE coalesce(ended_at, expires_at) < now() - interval '30 days'
+       ORDER BY coalesce(ended_at, expires_at) LIMIT ${n}) d WHERE t.id = d.id`,
+  /** P4-01 / P4-03: who revealed a listing's number, 12 months after the reveal (its own guard repeats it). */
+  listingReveals: (n: number) => sql`DELETE FROM public.listing_reveals t USING (
+      SELECT id FROM public.listing_reveals WHERE created_at < now() - interval '12 months'
+       ORDER BY created_at LIMIT ${n}) d WHERE t.id = d.id`,
   /** Device signals [18]: a session's IP address and user agent, 90 days after it began (the session may live on). */
   deviceSignals: (
     n: number,

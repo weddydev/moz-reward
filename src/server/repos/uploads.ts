@@ -671,6 +671,30 @@ export async function releaseOrphanListingPhotos(
 }
 
 /**
+ * P4-01 step F: released listing photos no listing names (a purged or erased seller's, or one an edit took out). A
+ * released photo can never be attached again (uploads guard, photo guard), so the retention run deletes their files
+ * at once rather than a day later; the hourly sweep's discard stays the safety net.
+ */
+export async function releasedListingPhotos(
+  scope: SystemScope,
+  limit: number,
+): Promise<SweepRow[]> {
+  return poolFor(scope)
+    .select(SWEEP)
+    .from(uploads)
+    .where(
+      and(
+        sql`${uploads.purpose}::text = 'listing'`,
+        eq(uploads.status, "ready"),
+        isNotNull(uploads.releasedAt),
+        sql`NOT EXISTS (SELECT 1 FROM ${listingPhotos} p WHERE p.upload_id = uploads.id)`,
+      ),
+    )
+    .orderBy(asc(uploads.releasedAt), asc(uploads.id))
+    .limit(limit);
+}
+
+/**
  * FOLLOWUPS (P3-13 security re-review): `releaseUnusedBanners` can release a banner in the same milliseconds a stale
  * editor saves an offer naming it; publish and End early then refuse a released banner. Ready banners an offer names
  * are given back (worker only: the web's uploads guard never un-releases). Returns how many.

@@ -136,3 +136,32 @@ export async function readyReceiptPhotosOfUser(
       ),
   );
 }
+
+/**
+ * P4-01 step F: every ready listing photo the user owns (the erasure trigger released them; this also takes a photo
+ * the image job finished in the erasure's shadow). The erasure job deletes their private and public files.
+ */
+export async function readyListingPhotosOfUser(
+  scope: SystemScope,
+  userId: string,
+): Promise<SweepRow[]> {
+  return withScope(scope, (db) =>
+    db
+      .select({
+        id: uploads.id,
+        shopId: uploads.shopId,
+        ownerUserId: uploads.ownerUserId,
+        purpose: uploads.purpose,
+        status: uploads.status,
+        variants: uploads.variants,
+      })
+      .from(uploads)
+      .where(
+        and(
+          eq(uploads.ownerUserId, userId),
+          sql`${uploads.purpose}::text = 'listing'`,
+          eq(uploads.status, "ready"),
+        ),
+      ),
+  );
+}

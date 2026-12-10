@@ -11,6 +11,7 @@ describe("[P2-13] the retention sweep's audit row", () => {
       auditMonths: true,
       inactiveFlagged: true,
       inactiveCleared: true,
+      listingPhotoFiles: true,
     };
     expect([...SWEEPS.retention.audit.changes].sort()).toEqual(
       [...PURGE_RULE_KEYS, ...Object.keys(others)].sort(),
