@@ -57,7 +57,7 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 | Endpoint | Used by | 200 means | Body |
 |---|---|---|---|
 | `/api/health/live` | anyone | the web process answers | `{"status":"ok"}` |
-| `/api/health/ready` | Caddy, deploys | Postgres and redis-queue answer (503 otherwise) | status only; with header `Authorization: Bearer $HEALTH_TOKEN` also per-check latency, cache and worker age |
+| `/api/health/ready` | Caddy, deploys | Postgres and redis-queue answer, on the `limiter` and the shared limiter's `ratelimit` connection (503 otherwise; KI-238) | status only; with header `Authorization: Bearer $HEALTH_TOKEN` also per-check latency, cache and worker age |
 | `/api/health/worker` | UptimeRobot (P0-15) | the worker's monitor ticked within 3 min | status only |
 
 A stopped worker does **not** fail `ready` (it must not take the web out of Caddy); it fails `/api/health/worker`.
