@@ -99,8 +99,28 @@ export default function CelebrationMoment({
 
   // The sound's first AudioContext (195–470 ms cold) waits for the whole moment, gaps between its steps included:
   // an idle build there was a 97 ms frame mid-celebration (10 Dec). A layout effect, so the hold is on from the
-  // commit, before any idle callback can run.
-  useLayoutEffect(() => holdSoundBuild(), []);
+  // commit, before any idle callback can run. It ends when the timeline settles (the pour landed and the reward,
+  // if any, unlocked): what plays after that (the reward card's flip, falling leaves) is a finite animation or
+  // particles, which the build waits for anyway, and the endless rays loop must not keep it waiting until the
+  // dialog closes (P4-06).
+  const releaseHold = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    const release = holdSoundBuild();
+    releaseHold.current = release;
+    return release;
+  }, []);
+  const [landed, setLanded] = useState(false);
+  const settled = landed && (!reward || unlocked);
+  useEffect(() => {
+    if (!settled) return;
+    // A frame later, so the last step's animations have started and are counted by the build's own check.
+    const id = requestAnimationFrame(() => {
+      releaseHold.current();
+    });
+    return () => {
+      cancelAnimationFrame(id);
+    };
+  }, [settled]);
 
   // The receipt prints under the vault: bring it into view as it prints (the body scrolls on small screens), and
   // take focus there, since the "View receipt" button that was focused has gone.
@@ -146,7 +166,10 @@ export default function CelebrationMoment({
         jx: r.width / 3,
       });
     // No pour to watch (the gold paid off an owed balance, or nothing moved): a reward still arrives.
-    if (target <= Math.min(ingot.size, ingot.from)) unlock();
+    if (target <= Math.min(ingot.size, ingot.from)) {
+      setLanded(true);
+      unlock();
+    }
   };
 
   // The pour starts once the sheet has risen and the live region speaks once it is on screen: both count from the
@@ -305,7 +328,9 @@ export default function CelebrationMoment({
           unlocked={unlocked}
           onFull={unlock}
           onLanded={(g) => {
-            if (g >= target) unlock();
+            if (g < target) return;
+            setLanded(true);
+            unlock();
           }}
           rewardPlaceholder={
             reward ? (

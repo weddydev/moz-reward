@@ -687,10 +687,13 @@ async function celebrationRun(page: Page, info: TestInfo) {
   return { frames, rewarded: run.rewarded, fps, p95, longest };
 }
 
-/** This test only (human, 10 Dec 2026, option (b), DECISIONS 10 Dec "@perf allowance for the reward and celebration
- *  moments"): the moment's opening frame is script-less render work, every part of it starting in one frame (the dialog's `showModal()` restyle, 38–49 ms forced style + layout, KI-133),
- *  CI peaks 71 ms on pixel7 when the runner's 4× throttle drifts. 74 ms for this test alone; `LONG_TASK_MS` (65) stays the limit
- *  everywhere else and is not raised, and the 60 fps / p95 budgets don't move. */
+/**
+ * This test only (human, 10 Dec 2026, option (b), DECISIONS 10 Dec "@perf allowance for the reward and celebration
+ * moments"): the moment's opening frame is script-less render work, every part of it starting in one frame (the
+ * dialog's `showModal()` restyle, 38–49 ms forced style + layout, KI-133); CI peaks 71 ms on pixel7 when the
+ * runner's 4× throttle drifts. 74 ms for this test alone: `LONG_TASK_MS` (65) stays the limit everywhere else and
+ * is not raised, and the 60 fps / p95 budgets don't move.
+ */
 const CELEBRATION_MOMENT_MS = 74;
 
 test("[P1-15] the celebration plays under 4× CPU throttling with no long task over 74 ms @perf", async ({

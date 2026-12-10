@@ -63,22 +63,28 @@ let tapping = false;
 /** Longest a build waits for running animations to end. */
 const BUILD_WAIT_MS = 10_000;
 
-/** Moments on screen that hold the first build (`holdSoundBuild`). */
+/** Moments on screen that hold the first build (`holdSoundBuild`), and when the latest one started. */
 let holds = 0;
+let heldSince = 0;
+/** Bumped by `resetSoundForTest`: a release kept from before a reset must not count against a newer hold. */
+let generation = 0;
 
 /**
  * A signature moment is on screen: the first AudioContext (195–470 ms cold) waits until every hold is released,
- * still capped by `BUILD_WAIT_MS`. Needed because a moment has gaps with no finite animation running (a timer
- * between its steps), where an idle callback found it "not busy" and built mid-moment (celebrations @perf 97 ms,
- * 10 Dec). Returns the release; calling it again does nothing.
+ * still capped by `BUILD_WAIT_MS` (counted from the tap, or from the latest hold when that started later). Needed
+ * because a moment has gaps with no finite animation running (a timer between its steps), where an idle callback
+ * found it "not busy" and built mid-moment (celebrations @perf 97 ms, 10 Dec). Returns the release; calling it
+ * again, or after `resetSoundForTest`, does nothing.
  */
 export function holdSoundBuild(): () => void {
   holds += 1;
+  heldSince = Date.now(); // a moment starting late gets the whole cap (P4-06)
   let held = true;
+  const mine = generation;
   return () => {
-    if (!held) return;
+    if (!held || mine !== generation) return;
     held = false;
-    holds -= 1;
+    holds = Math.max(0, holds - 1);
   };
 }
 
@@ -118,7 +124,7 @@ function unlock(event: Event): void {
   building = true;
   const since = Date.now();
   const build = (): void => {
-    if (busy() && Date.now() - since < BUILD_WAIT_MS) {
+    if (busy() && Date.now() - Math.max(since, holds > 0 ? heldSince : 0) < BUILD_WAIT_MS) {
       window.setTimeout(later, 250);
       return;
     }
@@ -231,4 +237,6 @@ export function resetSoundForTest(): void {
   building = false;
   tapping = false;
   holds = 0;
+  heldSince = 0;
+  generation += 1;
 }

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CELEBRATION_SAMPLES } from "@/features/dev/motion/CelebrationDemo";
 import { CELEBRATION } from "@/lib/celebration";
@@ -15,8 +16,10 @@ vi.mock("@/lib/sound", async (importOriginal) => {
       sound.holds += 1;
       sound.held += 1;
       const release = real.holdSoundBuild();
+      let open = true;
       return () => {
-        sound.held -= 1;
+        if (open) sound.held -= 1; // a second call is a no-op, as in the real release
+        open = false;
         release();
       };
     },
@@ -108,20 +111,67 @@ describe("[P2-16] celebration moment: the timeline starts when the dialog opens"
 });
 
 describe("[P3-14] celebration moment: the sound's first build waits for the whole moment", () => {
-  it("[P3-14] holds the first AudioContext build from mount to unmount (celebrations @perf 97 ms, 10 Dec)", () => {
+  it("[P4-06] holds the first AudioContext build from the commit, seen by a sibling layout effect before any paint", () => {
+    sound.held = 0;
+    sound.holds = 0;
+    let heldAtLayout = -1;
+    // Layout effects of siblings run in order after the moment's own: this one sees the hold before the browser
+    // paints (and before any passive effect or idle callback could run).
+    function Probe(): null {
+      useLayoutEffect(() => {
+        heldAtLayout = sound.held;
+      }, []);
+      return null;
+    }
+    render(
+      <>
+        <CelebrationMoment moment={CELEBRATION_SAMPLES.reward} onDone={() => {}} />
+        <Probe />
+      </>,
+    );
+    expect(heldAtLayout).toBe(1);
+    expect(sound.holds).toBe(1);
+  });
+
+  it("[P4-06] keeps the hold through the gaps between steps and releases it when the timeline settles, not at unmount", () => {
     sound.held = 0;
     sound.holds = 0;
     const view = render(
       <CelebrationMoment moment={CELEBRATION_SAMPLES.reward} onDone={() => {}} />,
     );
-    expect(sound.holds).toBe(1); // at mount, before the dialog's first frame
-    expect(sound.held).toBe(1);
     runFrames();
     act(() => {
-      vi.advanceTimersByTime(CELEBRATION.pourDelayMs + 5_000); // gaps between its steps
+      vi.advanceTimersByTime(CELEBRATION.pourDelayMs + 100); // the pour is under way: a gap between its steps
     });
     expect(sound.held).toBe(1);
+    // The pour lands and the reward unlocks (a tap lands every step now, as the timeline's own end does).
+    fireEvent.click(screen.getByTestId("celebration"));
+    for (let i = 0; i < 4; i += 1) {
+      runFrames();
+      act(() => {
+        vi.advanceTimersByTime(300);
+      });
+    }
+    expect(screen.getByTestId("celebration").getAttribute("data-state")).toBe("unlocked");
+    expect(sound.held).toBe(0); // released while the dialog is still open (its rays loop builds nothing)
     view.unmount();
+    expect(sound.held).toBe(0); // the unmount's release is a no-op
+  });
+
+  it("[P4-06] a moment with no reward settles when the pour lands", () => {
+    sound.held = 0;
+    render(<CelebrationMoment moment={CELEBRATION_SAMPLES.credit} onDone={() => {}} />);
+    runFrames();
+    act(() => {
+      vi.advanceTimersByTime(CELEBRATION.pourDelayMs);
+    });
+    fireEvent.click(screen.getByTestId("celebration"));
+    for (let i = 0; i < 4; i += 1) {
+      runFrames();
+      act(() => {
+        vi.advanceTimersByTime(300);
+      });
+    }
     expect(sound.held).toBe(0);
   });
 });

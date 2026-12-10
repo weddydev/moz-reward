@@ -493,6 +493,50 @@ describe("[P1-15] sound: the first context is built off the tap (C-86 review: 19
     expect(contexts).toHaveLength(1);
   });
 
+  it("[P4-06] a release kept from before a reset can't push the holds below 0 and hide a real hold", () => {
+    document.getAnimations = () => [];
+    const stale = holdSoundBuild();
+    resetSoundForTest();
+    stale(); // from before the reset: must not count against the hold below
+    const live = holdSoundBuild();
+    armSound();
+    gesture();
+    runIdle();
+    expect(contexts).toHaveLength(0); // the live hold still holds
+    live();
+    vi.advanceTimersByTime(250);
+    runIdle();
+    expect(contexts).toHaveLength(1);
+  });
+
+  it("[P4-06] the 10 s cap restarts when a hold starts after the tap", () => {
+    const running = [
+      { playState: "running", effect: { getComputedTiming: () => ({ iterations: 1 }) } },
+    ];
+    let animations: unknown[] = running;
+    document.getAnimations = () => animations as Animation[];
+    armSound();
+    gesture();
+    for (let t = 0; t < 9_000; t += 250) {
+      runIdle();
+      vi.advanceTimersByTime(250);
+    }
+    animations = [];
+    holdSoundBuild(); // a moment starts 9 s after the tap
+    for (let t = 0; t < 5_000; t += 250) {
+      runIdle();
+      vi.advanceTimersByTime(250);
+    }
+    runIdle();
+    expect(contexts).toHaveLength(0); // still inside the moment's own 10 s
+    for (let t = 0; t < 5_250; t += 250) {
+      runIdle();
+      vi.advanceTimersByTime(250);
+    }
+    runIdle();
+    expect(contexts).toHaveLength(1); // the cap still ends it
+  });
+
   it("[P1-15] gives up waiting after 10 s and builds it anyway", () => {
     const running = [
       { playState: "running", effect: { getComputedTiming: () => ({ iterations: 1 }) } },
