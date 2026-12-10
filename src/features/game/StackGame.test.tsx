@@ -185,6 +185,37 @@ describe("[P4-06] Stack the Gold engine", () => {
     expect(sound.played).toEqual(["credit"]);
   });
 
+  it("[P4-06] the window moved to a screen with another DPR: the canvas re-sizes crisp, the game goes on", () => {
+    const listeners: (() => void)[] = [];
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: true,
+          media: query,
+          addEventListener: (_: string, cb: () => void) => listeners.push(cb),
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      width: 300,
+      height: 400,
+    } as DOMRect);
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 1 });
+    const { hook, view } = mount();
+    const canvas = view.getByTestId("game-canvas") as HTMLCanvasElement;
+    expect(canvas.width).toBe(300);
+    tick(5);
+    const before = hook.state();
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
+    act(() => {
+      listeners.at(-1)?.();
+    });
+    expect(canvas.width).toBe(600);
+    expect(canvas.height).toBe(800);
+    expect(hook.state()).toBe(before);
+    expect(listeners.length).toBeGreaterThan(1); // it now watches the new DPR
+  });
+
   it("[P4-06] unmounting stops everything and removes the test hook", () => {
     const { view } = mount();
     tick(2);
