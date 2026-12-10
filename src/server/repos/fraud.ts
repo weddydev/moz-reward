@@ -60,8 +60,11 @@ export async function readAwardParties(
 
 export type NewFraudFlag = {
   rule: string;
-  /** P3-11: a referral flag names the friend's membership (join) or the referral (screen, reversal). */
-  entity: "receipt" | "membership" | "referral";
+  /**
+   * P3-11: a referral flag names the friend's membership (join) or the referral (screen, reversal). P4-07: a refused
+   * game score names the player's UK day (`game_player_day`, a name-based id of the user and day; both in the details).
+   */
+  entity: "receipt" | "membership" | "referral" | "game_player_day";
   entityId: string;
   /** Ids and counts only (ARCHITECTURE §4: no personal data in a flag). */
   details: Record<string, string | number>;

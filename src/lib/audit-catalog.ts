@@ -142,6 +142,9 @@ export const AUDIT_CATALOG = {
   "loyalty_programme.save": entry("Loyalty programme saved", "shop", "shop"),
   "loyalty_programme.happy_hours_save": entry("Happy hours saved", "shop", "shop"),
   "referral_settings.save": entry("Referral bonus saved", "shop", "shop"),
+  "game_reward_settings.update": entry("Game reward settings saved", "shop", "shop"),
+  "game_board.opt_in": entry("Leaderboard switched on (consent)", "user", "account"),
+  "game_board.opt_out": entry("Leaderboard switched off", "user", "account"),
   "happy_hour.notice_skipped": entry("Happy hour notice not sent", "shop", "offer"),
 
   // Shop teams
@@ -180,6 +183,7 @@ export const AUDIT_CATALOG = {
   "redemption.budget_exhausted": entry("Wrong-code budget used up", "shop", "redemption"),
   "fraud_flag.raise": entry("Fraud flag raised", "receipt", "security"),
   "fraud_flag.raise_referral": entry("Referral fraud flag raised", null, "security"),
+  "fraud_flag.raise_game": entry("Game score fraud flag raised", "game_player_day", "security"),
 
   // Offers
   "offer.create": entry("Offer created", "offer", "offer"),
