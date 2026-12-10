@@ -13,7 +13,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Last updated:** 2026-12-10 13:05 IST, talha.syed (P3 closed)
 - **Now:** **P3 closed 10 Dec** (Claude's sign-off, `docs/evidence/P3-close.md` §5; PHASES P3 close + DoD ticked). Main CI 48491687016 green on `e0637cc7`, staging deploy 48494847917 green, smoke 13:01 PASS. Landing slot freed; staging open.
 - **Next:** parallel mode switches off after the P3 close (`.claude/commands/parallel.md` G): the human names who continues serially; then `pnpm parallel mode off`, fold both lane blocks into the Handoff note, Baton to that developer. P4 starts with the P4 brief review (CLAUDE.md §1 "Phase start"); P4 CARRIED rows are in the table below.
-- **Half-done:** nothing. Checkout `../moz-reward` on `wip/P3-close-sound` (merged); main worktree `../moz-main`.
+- **Half-done:** nothing. Checkout `../moz-reward` on `wip/P3-close-sound`, HEAD `c0191fe` (merged in `090d2329`); main worktree `../moz-main`.
 - **Not yet tested:** NOT VERIFIED: Sentry glance for this release (human); k6 claims on staging (KI-236); live email (no keys); real devices (H-72, H-67 → P5-11); MOZREWARDS-E (H-73).
 - **Human:** Sentry glance (2 min); who continues serially; branch deletions (H-93-style): `wip/P3-close-sound`, `wip/P3-close-docs`, `wip/P3-14-L` and the SESSION_LOG 11:30 list.
 - **Watch:** confirmed flakes `vault.spec` pour edge cases (iphone14) → FOLLOWUPS, owner P4-A close. Cross-lane: `progress/SIGNALS.md`.
