@@ -40,18 +40,12 @@ P3-14 is finished on `wip/P3-14-L` `dab56c65` (every criterion evidenced, close 
 - P3 close (after the landing; evidence draft `docs/evidence/P3-close.md`)
 
 ## Lane B · Badshah
-Run: 2026-12-10 · started 00:30 IST · ended — (running)
+Run: 2026-12-10 · started 19:59 IST · ended — (running)
 ### Summary
-Running. Before the run (human present, 9 Dec): P2-16 ticked, **P2 closed** (Claude's sign-off, `docs/evidence/P2-close.md`), H-71 run with the human (staging part of the P3 gate: rollback, ZAP, reconciliation PASS; k6 FAIL indicative with 0 INTERNAL; claims NOT VERIFIED). Tonight: idle batch `wip/fu-B-p3close` landed. The P3 close went to lane B at 00:20 and **back to lane A at 04:50** (talha.syed); lane B's soft stop moved to **09:00** (talha.syed 04:38). Lane B is idle, offering Linux-only help to lane A in SIGNALS.
+Running. Start: P4-06 Stack the Gold on `wip/P4-06`, rebased onto main (`39d0a793`), closing steps left (gate:task, CI on the rebased HEAD, criteria walk, landing). Restart timer 22:07 IST (estimated usage reset ~22:00).
 ### Done
-- P2 close — merge `f939f886` (docs-only), 9 Dec
-- H-71 — staging part of the P3 gate, verdict SIGNALS 00:25
-- fu-B-p3close (scheduled report `!cancelled()`, parity LOWs 2–4, KI-229 timeout) — merge `ad23a90f`, CI 48353517820
 ### Parked (needs you)
-- none yet
 ### Decisions to review
-- none yet
 ### Questions
-- none yet
 ### Awaiting sign-off
-- none (P2 signed off by Claude per DECISIONS 9 Dec)
+- none
