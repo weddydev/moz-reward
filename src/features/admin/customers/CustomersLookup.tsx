@@ -14,6 +14,7 @@ import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { withNetworkGuard } from "@/features/auth/network";
 import { formatDate } from "@/lib/format-date";
+import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { searchCustomersAction } from "./actions";
 import {
@@ -65,6 +66,7 @@ function StateBadge({ r, className = "" }: { r: Row; className?: string }): Reac
  */
 export function CustomersLookup(): React.JSX.Element {
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<CustomerFilter | "">("");
   const [found, setFound] = useState<Found | null>(null);
@@ -220,7 +222,14 @@ export function CustomersLookup(): React.JSX.Element {
             empty={empty(found)}
           />
         ) : (
-          <ul aria-label="Customers" className="flex flex-col gap-3">
+          // Results come from a search, so today the server never sends these cards; the gate keeps KI-321's rule if it
+          // ever does (a desktop's server cards are inert until React swaps in the table, so a tap isn't lost).
+          <ul
+            aria-label="Customers"
+            className="flex flex-col gap-3"
+            inert={!hydrated}
+            data-hydrating={hydrated ? undefined : ""}
+          >
             {found.rows.map((r) => (
               <li key={r.userId} data-testid="customer-row" data-user-id={r.userId}>
                 <Link
