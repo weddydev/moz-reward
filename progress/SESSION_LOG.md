@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 04:00 IST — lane B — P4-07 Leaderboards, game rewards, anti-cheat landed
+- `wip/P4-07` `af21f724` → main merge `e5eec3f6` (CI 48646515416 green on `af21f724`). Closing `pnpm gate:task` PASS: unit 4588/0/2, int 6236/0, db:release-check/build/check:bundle/sast/lint:sh pass, E2E P4-07 Linux Chromium 18/0/6.
+- Task `security-reviewer` PASS: MEDIUM (same-day forged sessions held while the flag is open) fixed test-first in `f78f3dfa`; LOW 2–4 → FOLLOWUPS.
+- Gate runs 1–2 failed on load flakes outside the task: `caddy-mtls.test.ts` refused under the full local test:int (new KI-347, passes alone); `db-session.test.ts` "query past the limit is cancelled" (FOLLOWUPS line 106's flake, second sighting; 2/2 alone).
+- C-143 (integration at start and at pay, `game-play.test.ts`) and C-306 (E2E game-rewards + component tests) closed; C-309 (leaderboard privacy-notice line) → P5-05. Migration `0121_p4_07_game` on main: lane A renumbers (SIGNALS).
+
 ## 2026-12-11 00:49 IST — lane B — P4-07 steps A–E pushed (autopilot checkpoint)
 - `wip/P4-07` `92709691`: plan + security design check (MUST 1–3 folded in), B pure rules/replay (also fixed P4-06 games that could not end), C migration 0121 (guards, column grants, RLS, `game_board`, erasure, retention), D actions + `game:reward-pay` + `fraud:game-flag` + rate limits, E customer screens (weekly rank C-306, reward line, `/game/leaderboard`, offline practice).
 - Evidence: `pnpm check` green each step; int game-db 25/25, step D 381 on 20 suites; E2E game-rewards 12/0 + game.spec 25/0 (chromium/pixel7/desktop1440); Lighthouse game 189.8 KB (judgment zone); screens 320/390/1440 inspected. CI green on B, C, D; E pending.

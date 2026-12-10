@@ -46,6 +46,7 @@ Run: 2026-12-10 · started 19:59 IST · ended — (running)
 Running. Start: P4-06 Stack the Gold on `wip/P4-06`, rebased onto main (`39d0a793`), closing steps left (gate:task, CI on the rebased HEAD, criteria walk, landing). Restart timers 22:59 IST (the human's 11 pm) and 23:55 IST backup (limit resets ~23:50). P4-06 landed (`bc777ebb`); P4-07 steps A–B pushed (`636b692c`).
 ### Done
 - P4-06 Stack the Gold — `bc777ebb` on main, CI 48571090294 (+ C-63 closed; C-306 carried to P4-07)
+- P4-07 Leaderboards, game rewards, anti-cheat — `e5eec3f6` on main, CI 48646515416 (C-143, C-306 closed; C-307 → P4-08, C-308/C-309 → P5-05)
 ### Parked (needs you)
 ### Decisions to review
 - P4-07 step B fixed a P4-06 game bug: an overlap of exactly 0 never happens with real frame times and a bar narrower than the perfect window stayed "perfect", so games could not end (200 random-tap games all passed 3,000). Now an overlap under 3 units (~1–2 px on a phone) ends the game and the perfect window shrinks on narrow bars; wide bars play as before. Please judge the feel (or the design review at the P4-B close). Undo: `STACK.minOverlap` in `src/lib/game/stack.ts` (DECISIONS 10 Dec, on `wip/P4-07`).

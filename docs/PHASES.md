@@ -212,7 +212,7 @@ Details: [`docs/phases/P4.md`](phases/P4.md)
 **P4-B · Mini game**
 
 - [x] P4-06 · Stack the Gold game
-- [ ] P4-07 · Leaderboards, game rewards, anti-cheat
+- [x] P4-07 · Leaderboards, game rewards, anti-cheat
 - [ ] P4-B closed with `/subphase-complete`
 
 **P4-C · Trust and platform settings**
