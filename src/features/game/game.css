@@ -91,3 +91,8 @@
   color: var(--gold-deep);
   pointer-events: none;
 }
+/* "bars stacked" beside the big number is body text, not the display face. */
+.m-game-final > span + span {
+  font-family: var(--font-sans);
+  font-weight: 400;
+}
