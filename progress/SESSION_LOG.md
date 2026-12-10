@@ -2412,7 +2412,7 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - CI 48353517820 green on `0c8a9704`; gate:task PASS (unit 4368, int 6061, e2e 9/0). `scheduled.yml` unlocked.
 
 
-## 2026-12-10 (13:05 IST) — lane A — P3 closed (`/phase-complete`, Claude's sign-off)
+## 2026-12-10 (13:02 IST) — lane A — P3 closed (`/phase-complete`, Claude's sign-off)
 | Gate part | Result |
 |---|---|
 | E2E 5 projects, axe | PASS (every-spec 48474085726 on `dab56c65`, 8/8 shards) |
@@ -2422,7 +2422,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 | Close reviews | P3-14 range APPROVE / WITH FIXES (fixed); sound fix `9ab3a2fc..c0191fec` sec APPROVE, code + motion WITH FIXES (MEDIUM → DECISIONS + KI-74; 5 LOWs → FOLLOWUPS) |
 | Staging | Deploy 48494847917 green `e0637cc7`; smoke 13:01 PASS (public endpoints); Sentry: human glance asked |
 - Main CI 48491687016 green (2 confirmed flakes `vault.spec` pour edge cases iphone14 → FOLLOWUPS, P4-A close). PHASES: P3 close + P3 DoD ticked; P4 CARRIED rows moved to PROGRESS; H-74, H-75 added.
-- 13:15 IST human: P3 tick confirmed; Sentry shows a few issues, handed over at the start of P4 (H-76 added); the P4 way of working (serial/parallel, who) is the human's, given before P4 starts.
-- 13:35 IST H-76 triaged (human pasted MOZREWARDS-J, -F, -H; release `39a0cf03`, the H-71 load run): J = C-209 busy warning by design; H = load-test exemption boot notice by design; F = receipt PDF job without staging private storage (H-08b, C-100 → P4-10). No code change; H-73 (MOZREWARDS-E) stays open.
-- 13:55 IST P4 parallel plan drafted at the human's request (`docs/plans/p4-parallel.md`; split, touch points, PX-03 demo freeze); awaiting approval.
-- 14:20 IST human approved the P4 parallel plan; added the `lane-watcher` agent (read-only, both lanes) and the demo-stop rule (CLAUDE.md §1, parallel.md A–D, autopilot.md); P4 queues set in PARALLEL.md; SIGNALS row to lane B.
+- 13:35 IST human: P3 tick confirmed; Sentry shows a few issues, handed over at the start of P4 (H-76 added); the P4 way of working (serial/parallel, who) is the human's, given before P4 starts.
+- 13:38 IST H-76 triaged (human pasted MOZREWARDS-J, -F, -H; release `39a0cf03`, the H-71 load run): J = C-209 busy warning by design; H = load-test exemption boot notice by design; F = receipt PDF job without staging private storage (H-08b, C-100 → P4-10). No code change; H-73 (MOZREWARDS-E) stays open.
+- 13:44 IST P4 parallel plan drafted at the human's request (`docs/plans/p4-parallel.md`; split, touch points, PX-03 demo freeze); awaiting approval.
+- 13:51 IST human approved the P4 parallel plan; added the `lane-watcher` agent (read-only, both lanes) and the demo-stop rule (CLAUDE.md §1, parallel.md A–D, autopilot.md); P4 queues set in PARALLEL.md; SIGNALS row to lane B.
+- 13:55 IST first `lane-watcher` run (via general-purpose; the agent type loads in the next session): A WATCH (lock workflows before deploy.yml; guessed times fixed), B WATCH (idle by plan, ack 13:51 signal); B→A FYI rows marked taken.
