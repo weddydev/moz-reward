@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-10 16:10 IST — lane B — idle FOLLOWUPS batch landed; Demo 3 invoice-details doc
+- Batch on `wip/fu-B-p4idle` (`3024f315` → rebased `99a4f1d5`): FOLLOWUPS 188 (re-enrol notice), 189 (erased job retry → failed + `job.retry_unavailable`, test-first), 213 (ZAP `--user uid:gid`, 0700; NOT VERIFIED live), 214 (own main dispatch runs only), 223 (redirect path cut). KI-119: lint peaks 4.09 GB on this laptop.
+- gate:task twice FAIL at test-int on untouched timing tests under load (avg 7–9); third run on a quiet laptop PASS on `99a4f1d5` (unit 4451, int 6066/0, build, SAST). CI 48521264332 green on `99a4f1d5`.
+- Landed: slot `3b91db3a`, merge `78eb364a`. Lane watcher: OK to land.
+- Demo 3 (human): "Set the invoice details first." on activation — seed runs as `moz_worker` (INSERT revoked, 0055 L2); doc step in the Demo 3 script + DEMO_GUIDE, DECISIONS (`6deff973`). Seeding route = the human's decision.
+
 ## 2026-12-10 12:28 IST — lane A — P3 close: celebration sound-build fix landed; 74 ms allowance (human)
 - Claimed P3 close (`9ab3a2f`). Fix test-first on `wip/P3-close-sound`: `holdSoundBuild()` held by `CelebrationMoment` (`7ec8e0ca`) and by `<HoldSoundBuild />` beside the moment's Suspense in the host + demo (`c0191fec`; the first fix missed React's lazy-reveal gap, chromium repeat 48485004054 76 ms). KI-74 updated.
 - Human (10 Dec): option (b), 74 ms for the vault reward-moment and celebration @perf tests only; `LONG_TASK_MS` 65 not raised (`c627e922`, DECISIONS).
