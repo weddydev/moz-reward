@@ -9,7 +9,7 @@ import { collectHealth, healthTick, monitorKey } from "@/server/jobs/health-moni
 import { createAlerter, deliverAlertEmail } from "@/server/ops/alerts";
 import { checkReady, liveResponse, readyResponse, workerResponse } from "@/server/ops/ready";
 import { readOpsSnapshot } from "@/server/repos/ops";
-import { limiterRedis } from "@/server/security/rate-limit";
+import { limiterRedis, ratelimitRedis } from "@/server/security/rate-limit";
 import { testEmail } from "../fixtures/auth";
 import { makeAdmin, makeUser } from "../fixtures/factories";
 import { latestEmailTo } from "../support/mailpit";
@@ -57,6 +57,21 @@ describe("[P0-13] AC2: health endpoints", () => {
     const res = await readyResponse(req(), () => Promise.resolve(report));
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ status: "fail" });
+  });
+
+  it("[P0-13] ready: the shared limiter's own `ratelimit` connection down → 503 (KI-238: auth fails closed on it)", async () => {
+    const report = await checkReady({ ratelimit: () => dead });
+    expect(report).toMatchObject({
+      ok: false,
+      checks: { redis: { ok: true }, ratelimit: { ok: false } },
+    });
+    expect((await readyResponse(req(), () => Promise.resolve(report))).status).toBe(503);
+  });
+
+  it("[P0-13] ready: a ready replica has its `ratelimit` connection open, so the first auth request doesn't open it (KI-238)", async () => {
+    const report = await checkReady();
+    expect(report.checks.ratelimit.ok).toBe(true);
+    expect(ratelimitRedis().status).toBe("ready");
   });
 
   it("ready: database unreachable → 503", async () => {

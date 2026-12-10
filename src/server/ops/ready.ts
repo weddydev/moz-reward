@@ -5,30 +5,39 @@ import { publicScope } from "@/server/authz/scope";
 import { cacheRedis } from "@/server/cache";
 import { env } from "@/server/env";
 import { withScope } from "@/server/repos/_base";
-import { limiterRedis } from "@/server/security/rate-limit";
+import { limiterRedis, ratelimitRedis } from "@/server/security/rate-limit";
 import type { Redis } from "ioredis";
 
 /**
  * Health endpoints (P0-13, ARCHITECTURE §11):
  *  - `/api/health/live`: the process answers. Public, no detail, no I/O.
- *  - `/api/health/ready`: this web process can serve (Postgres and redis-queue answer). Used by Caddy and
- *    deploys; 503 takes the container out of rotation. The worker is *not* part of it: a stopped worker must
+ *  - `/api/health/ready`: this web process can serve (Postgres and redis-queue answer, on both the `limiter`
+ *    and the shared limiter's own `ratelimit` connection). Used by Caddy and deploys; 503 takes the container out
+ *    of rotation. KI-238: probing `ratelimit` here also opens it before the replica takes traffic, so a fresh
+ *    replica's first auth request doesn't pay its TLS connect inside the 750 ms verdict deadline (fail closed). The worker is *not* part of it: a stopped worker must
  *    not take the web down.
  *  - `/api/health/worker`: the worker's health monitor ticked within 3 min (UptimeRobot, P0-15).
  * Everyone gets the status only. The per-check detail (latencies, cache, worker age) needs
  * `Authorization: Bearer <HEALTH_TOKEN>` (hasHealthToken); without HEALTH_TOKEN there is no detail at all. Results are
- * memoised for 2 s per process, so a flood of probes costs at most one DB and two Redis round trips per 2 s.
+ * memoised for 2 s per process, so a flood of probes costs at most one DB and three Redis round trips per 2 s.
  */
 type Check = { ok: boolean; ms: number };
 export type ReadyReport = {
   ok: boolean;
   workerOk: boolean;
-  checks: { db: Check; redis: Check; cache: Check; worker: { ok: boolean; ageSec: number | null } };
+  checks: {
+    db: Check;
+    redis: Check;
+    ratelimit: Check;
+    cache: Check;
+    worker: { ok: boolean; ageSec: number | null };
+  };
 };
 
 export type ReadyDeps = {
   db?: () => Promise<unknown>;
   redis?: () => Redis;
+  ratelimit?: () => Redis;
   cache?: () => Redis;
   now?: () => number;
 };
@@ -63,24 +72,32 @@ const monitorKey = (): string => `${env().REDIS_KEY_PREFIX}health:monitor`;
 
 export async function checkReady(deps: ReadyDeps = {}): Promise<ReadyReport> {
   const redis = deps.redis ?? limiterRedis;
+  const ratelimit = deps.ratelimit ?? ratelimitRedis;
   const cache = deps.cache ?? cacheRedis;
   const now = deps.now ?? Date.now;
   const db = deps.db ?? (() => withScope(HEALTH_SCOPE, (q) => q.execute(sql`SELECT 1`)));
   let workerAt: string | null = null;
-  const [dbCheck, redisCheck, cacheCheck] = await Promise.all([
+  const [dbCheck, redisCheck, ratelimitCheck, cacheCheck] = await Promise.all([
     probe(db),
     probe(async () => {
       workerAt = await redis().get(monitorKey());
     }),
+    probe(() => ratelimit().ping()),
     probe(() => cache().ping()),
   ]);
   const at = workerAt as string | null;
   const ageSec = at ? Math.max(0, Math.floor((now() - Date.parse(at)) / 1000)) : null;
   const workerOk = ageSec !== null && ageSec <= WORKER_STALE_SEC;
   return {
-    ok: dbCheck.ok && redisCheck.ok,
+    ok: dbCheck.ok && redisCheck.ok && ratelimitCheck.ok,
     workerOk,
-    checks: { db: dbCheck, redis: redisCheck, cache: cacheCheck, worker: { ok: workerOk, ageSec } },
+    checks: {
+      db: dbCheck,
+      redis: redisCheck,
+      ratelimit: ratelimitCheck,
+      cache: cacheCheck,
+      worker: { ok: workerOk, ageSec },
+    },
   };
 }
 
