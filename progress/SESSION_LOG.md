@@ -5,6 +5,13 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-10 10:45 IST — lane A (autopilot) — P3-14 finished on the branch, ready to land; P3 close prepared
+- Local gate:phase (`7fca66e5`): unit/int/coverage/perf/Lighthouse(after `4147e7ce`)/mutation (91.18%, P3 modules 88–98) green; E2E 5-project local runs flaky under Mac load (KI-77) → CI every-spec evidence (DECISIONS 10 Dec).
+- k6 smoke never sent a claim (KI-236, `624b046f`); local 20-VU claims pass ok 20/20, 0 errors, data checks + integrity clean.
+- Close reviews: security APPROVE; code + design APPROVE WITH FIXES → L6 fixed (inbox dot HIGH on main since 5a76152e). Demo 4 recorded locally (83/0, 177 videos).
+- Flakes fixed + proven on CI: motion P0-10 (48467798674 20/20), admin-shops KI-321 (48471353884 15/15); customers lists gated. Branch CI green on `2c76248e` (48469641632).
+- Landing merge `land/P3-14` `6eecd80f` gate:task PASS (unit 4432, int 6065, E2E 151/0, parity 40). Every-spec 48474085726: celebrations @perf 97 ms flaky (human decision #266).
+
 ## 2026-12-10 00:55 IST — lane A (autopilot) — P3-14 step L: last flake fixed, gate:task
 - `7fca66e5` molten-controls double click: KI-20 fifth face (/dev/* Suspense hydration); local desktop1440 + pixel7 ×5 50/0; `pnpm check` exit 0.
 - `gate:task` PASS on `7fca66e5` (unit 4395, int 6065, task E2E 29/0 Linux Chromium, parity 40, SAST).

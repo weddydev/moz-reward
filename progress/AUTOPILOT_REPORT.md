@@ -10,6 +10,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ### Done
 - <task> — <commit on main>, CI <run id>
 ### Parked (needs you)
+- vault [PD-10] + celebrations [P1-15] @perf on slow CI runners (71–97 ms vs 65): optimise or a per-spec allowance? Blocks a fully green every-spec run (FOLLOWUPS #266). Suggested: optimise the celebration's `showModal()` frame first (KI-133); allowance only if that fails.
 - <task> — why — what you must do or decide — suggested answer
 ### Decisions to review
 - P3 gate E2E evidence: CI's every-spec 5-project run (scheduled.yml suite=e2e) on the landing commit, as the P2 close did — instead of the Mac's local 5-project run, which hit different load flakes each time (runs 2–3: 2/7 failures, all pass alone; KI-77). Other gate steps local. Undo: re-run `gate:phase --part local` with fewer workers.
@@ -24,9 +25,9 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-10 · started 00:17 · ended <running> (human 04:48: no soft stop until P3 is closed)
+Run: 2026-12-10 · started 00:17 · ended 10:45 (autopilot off: human 10:30, checkpoint before the P3 close)
 ### Summary
-Goal (human, 00:15): finish P3-14 and close P3 with lane B via SIGNALS; no P4. P2 was already closed 9 Dec (lane B). Started with CI 48371587565 on `wip/P3-14-L` `fa5da46a` running and spec-repeat 48375010449 (gilded-gate forge @perf ×15) queued.
+P3-14 is finished on `wip/P3-14-L` `dab56c65` (every criterion evidenced, close reviews done and fixed, 4 flakes fixed and proven on CI) and pre-gated for landing (`land/P3-14` `6eecd80f`). Stopped at your request before the landing and the P3 close. Still running at the stop: branch CI 48474085458 and every-spec 48474085726 (one red job: celebrations @perf 97 ms on a slow runner — your decision, #266).
 ### Done
 - P3-14 L: molten-controls double-click flake root-caused (KI-20 fifth face: /dev/* hydrate in their own Suspense) and fixed, `7fca66e5` (wip)
 - P3-14 L2–L5 (wip, CI green on `d0af3f8f`): local gate:phase findings fixed (admin @visual, KI-218 throwaway VAPID, KI-112/KI-77 shared relay helper), `/offers` back to 197.1 KB under your 200 KB ceiling (not raised), **k6 smoke never sent a claim** (KI-236) fixed test-first; local claims pass 20/20, 0 errors
@@ -36,7 +37,7 @@ Goal (human, 00:15): finish P3-14 and close P3 with lane B via SIGNALS; no P4. P
 ### Questions
 - vault [PD-10] / celebrations [P1-15] @perf 71–72 ms on slow CI runners: optimise, or a per-spec allowance over `LONG_TASK_MS` 65? — went with: neither (65 is your ceiling, not raised); KI-70 path (slow-runner gauge, re-run the perf job on a fresh runner). CI 48371587565 had them at 59/55 ms and 0 long tasks.
 ### Awaiting sign-off
-- none yet
+- P3 close (after the landing; evidence draft `docs/evidence/P3-close.md`)
 
 ## Lane B · Badshah
 Run: 2026-12-10 · started 00:30 IST · ended — (running)
