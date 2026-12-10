@@ -34,3 +34,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | tests/e2e/portal-shells.spec.ts-snapshots/shell-customer-390-chromium-linux.png | B | P4-06 | 2026-12-10 12:06 |
 | tests/e2e/portal-shells.spec.ts-snapshots/shell-customer-1440-chromium-linux.png | B | P4-06 | 2026-12-10 12:06 |
 | tests/e2e/portal-shells.spec.ts-snapshots/shell-customer-390-chromium-darwin.png | B | P4-06 | 2026-12-10 12:06 |
+| tests/e2e/portal-shells.spec.ts-snapshots/shell-customer-1440-chromium-darwin.png | B | P4-06 | 2026-12-10 12:07 |
