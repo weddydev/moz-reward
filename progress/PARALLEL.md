@@ -5,7 +5,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 Mode: parallel
 Landing: PX-03 by talha.syed since 2026-12-10 17:07
 Main: green
-Staging: frozen by talha.syed since 2026-12-10 17:14 — DEMO (green main b2dbf24529ef): PX-03 live test (no real demo; lane B: don't stop, just don't land until DEMO over)
+Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief
 
 ## Lanes
