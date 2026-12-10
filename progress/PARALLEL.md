@@ -3,10 +3,10 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: PX-03 by talha.syed since 2026-12-10 17:07
+Landing: free
 Main: green
 Staging: open
-Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief
+Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03
 
 ## Lanes
 | Lane | Developer | Match | IDs |
@@ -23,7 +23,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| PX-03 | A | wip/PX-03 | 2026-12-10 13:52 | scripts/parallel.ts scripts/lib/parallel.ts .github/workflows/deploy.yml .claude/agents/lane-watcher.md |
 | P4-06 | B | wip/P4-06 | 2026-12-10 16:46 | src/lib/game/ src/features/game/ src/app/(customer)/(pages)/game/ src/lib/sound.ts src/components/motion/CelebrationMoment.tsx src/features/wallet/ (C-63 game card) src/server/services/flags.ts tests/e2e/game*.spec.ts |
 
 ## Shared-file locks
@@ -31,4 +30,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 
 | Path | Lane | Item | Since |
 |---|---|---|---|
-| .github/workflows/ | A | PX-03 | 2026-12-10 16:24 |
+| — | — | — | — |
