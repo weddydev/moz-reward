@@ -1,7 +1,7 @@
 "use client";
 
 import { Share2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CountUp } from "@/components/motion/CountUp";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
@@ -25,7 +25,7 @@ import {
 import { haptic } from "@/lib/haptics";
 import { reducedMotionNow } from "@/lib/motion/anim";
 import { burst } from "@/lib/motion/fx";
-import { play } from "@/lib/sound";
+import { holdSoundBuild, play } from "@/lib/sound";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import "./celebration.css";
 
@@ -96,6 +96,11 @@ export default function CelebrationMoment({
   const goldLine = useRef<HTMLParagraphElement>(null);
   const unlockedOnce = useRef(false);
   const printed = useRef<HTMLDivElement>(null);
+
+  // The sound's first AudioContext (195–470 ms cold) waits for the whole moment, gaps between its steps included:
+  // an idle build there was a 97 ms frame mid-celebration (10 Dec). A layout effect, so the hold is on from the
+  // commit, before any idle callback can run.
+  useLayoutEffect(() => holdSoundBuild(), []);
 
   // The receipt prints under the vault: bring it into view as it prints (the body scrolls on small screens), and
   // take focus there, since the "View receipt" button that was focused has gone.

@@ -63,11 +63,31 @@ let tapping = false;
 /** Longest a build waits for running animations to end. */
 const BUILD_WAIT_MS = 10_000;
 
+/** Moments on screen that hold the first build (`holdSoundBuild`). */
+let holds = 0;
+
 /**
- * A finite animation is playing (a moment's pour or flip) or particles are falling (`data-fx-live`, fx.ts);
- * endless loops (rays, glints) don't count.
+ * A signature moment is on screen: the first AudioContext (195–470 ms cold) waits until every hold is released,
+ * still capped by `BUILD_WAIT_MS`. Needed because a moment has gaps with no finite animation running (a timer
+ * between its steps), where an idle callback found it "not busy" and built mid-moment (celebrations @perf 97 ms,
+ * 10 Dec). Returns the release; calling it again does nothing.
+ */
+export function holdSoundBuild(): () => void {
+  holds += 1;
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    holds -= 1;
+  };
+}
+
+/**
+ * A moment holds the build, a finite animation is playing (a moment's pour or flip) or particles are falling
+ * (`data-fx-live`, fx.ts); endless loops (rays, glints) don't count.
  */
 const busy = (): boolean =>
+  holds > 0 ||
   document.documentElement.hasAttribute("data-fx-live") ||
   (typeof document.getAnimations === "function" &&
     document
@@ -210,4 +230,5 @@ export function resetSoundForTest(): void {
   waking = null;
   building = false;
   tapping = false;
+  holds = 0;
 }

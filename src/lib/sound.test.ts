@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetPreferencesForTest, setSoundPreference, STORAGE_KEYS } from "./preferences";
-import { armSound, play, resetSoundForTest, SOUNDS, type SoundName, soundTestMode } from "./sound";
+import {
+  armSound,
+  holdSoundBuild,
+  play,
+  resetSoundForTest,
+  SOUNDS,
+  type SoundName,
+  soundTestMode,
+} from "./sound";
 
 type Ramp = { kind: "set" | "linear" | "exp"; value: number; at: number };
 type FakeParam = { ramps: Ramp[]; value: number };
@@ -435,6 +443,52 @@ describe("[P1-15] sound: the first context is built off the tap (C-86 review: 19
     expect(contexts).toHaveLength(0);
     document.documentElement.removeAttribute("data-fx-live");
     vi.advanceTimersByTime(250);
+    runIdle();
+    expect(contexts).toHaveLength(1);
+  });
+
+  it("[P3-14] waits while a moment holds it, even between its animations (celebrations @perf 97 ms, 10 Dec)", () => {
+    document.getAnimations = () => []; // a gap between the moment's steps: nothing finite running
+    const release = holdSoundBuild();
+    armSound();
+    gesture();
+    runIdle();
+    expect(contexts).toHaveLength(0); // the moment is on screen
+    vi.advanceTimersByTime(250);
+    runIdle();
+    expect(contexts).toHaveLength(0);
+    release();
+    release(); // a second release (StrictMode, an unmount after an error) changes nothing
+    vi.advanceTimersByTime(250);
+    runIdle();
+    expect(contexts).toHaveLength(1);
+  });
+
+  it("[P3-14] two holds: the build waits for both to end", () => {
+    document.getAnimations = () => [];
+    const a = holdSoundBuild();
+    const b = holdSoundBuild();
+    armSound();
+    gesture();
+    a();
+    a();
+    runIdle();
+    expect(contexts).toHaveLength(0); // b still holds (a's double release didn't free it)
+    b();
+    vi.advanceTimersByTime(250);
+    runIdle();
+    expect(contexts).toHaveLength(1);
+  });
+
+  it("[P3-14] a hold that never ends still gives way after 10 s", () => {
+    document.getAnimations = () => [];
+    holdSoundBuild();
+    armSound();
+    gesture();
+    for (let t = 0; t < 10_000; t += 250) {
+      runIdle();
+      vi.advanceTimersByTime(250);
+    }
     runIdle();
     expect(contexts).toHaveLength(1);
   });
