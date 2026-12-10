@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   DESCRIPTION_MAX,
   LISTING_PHOTOS_MAX,
+  listingEditInput,
   listingInput,
+  listingRef,
   PRICE_MAX_PENCE,
   priceLabel,
   sellerDisplayName,
@@ -137,5 +139,41 @@ describe("listing fields (P4-01, PRODUCT §13)", () => {
     expect(sellerDisplayName({ fullName: "Ayesha Khan", businessName: "Bike Hub" })).toBe(
       "Bike Hub",
     );
+  });
+});
+
+describe("listing edit and reference inputs (P4-01 step D)", () => {
+  const edit = (over: Record<string, unknown>) =>
+    listingEditInput.safeParse({ ...base, listingId: UUID(7), version: 3, ...over });
+
+  it("[P4-01] an edit carries the listing id and the version it read, with the same field rules", () => {
+    const r = edit({ listingId: UUID(7).toUpperCase() });
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(r.data).toMatchObject({ listingId: UUID(7), version: 3, phone: "+447911123456" });
+    expect(edit({ title: "x".repeat(TITLE_MAX + 1) }).success).toBe(false);
+    expect(edit({ sellerType: "business" }).success).toBe(false);
+    expect(edit({ rulesAccepted: false }).success).toBe(false);
+  });
+
+  it("[P4-01] an edit may leave the contact number out (kept as sealed); a given one is still checked", () => {
+    const { phone: _phone, ...noPhone } = base;
+    const r = listingEditInput.safeParse({ ...noPhone, listingId: UUID(7), version: 1 });
+    expect(r.success && r.data.phone).toBeUndefined();
+    expect(edit({ phone: "12345" }).success).toBe(false);
+  });
+
+  it("[P4-01] the version is a positive whole number; the id a UUID; unknown fields refused", () => {
+    expect(edit({ version: 0 }).success).toBe(false);
+    expect(edit({ version: 1.5 }).success).toBe(false);
+    expect(edit({ version: 2 ** 31 }).success).toBe(false);
+    expect(edit({ listingId: "nope" }).success).toBe(false);
+    expect(edit({ sellerId: UUID(9) }).success).toBe(false);
+  });
+
+  it("[P4-01] a listing reference is one lower-cased UUID and nothing else", () => {
+    expect(listingRef.parse({ listingId: UUID(3).toUpperCase() })).toEqual({ listingId: UUID(3) });
+    expect(listingRef.safeParse({ listingId: "x" }).success).toBe(false);
+    expect(listingRef.safeParse({ listingId: UUID(3), status: "active" }).success).toBe(false);
   });
 });

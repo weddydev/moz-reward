@@ -67,75 +67,108 @@ const optionalText = (max: number, message: string) =>
     .refine((s) => chars(s) <= max, { error: message })
     .optional();
 
-export const listingInput = z
-  .object({
-    title: text(TITLE_MAX, LISTING_MESSAGES.title),
-    description: text(DESCRIPTION_MAX, LISTING_MESSAGES.description, true),
-    pricePence: z
-      .number({ error: LISTING_MESSAGES.pricePence })
-      .int({ error: LISTING_MESSAGES.pricePence })
-      .min(0, { error: LISTING_MESSAGES.pricePence })
-      .max(PRICE_MAX_PENCE, { error: LISTING_MESSAGES.pricePence }),
-    category: z
-      .string({ error: LISTING_MESSAGES.category })
-      .regex(/^[a-z][a-z0-9_]{0,39}$/, { error: LISTING_MESSAGES.category }),
-    area: z.string({ error: AREA_MESSAGES.empty }).transform((value, ctx) => {
-      const r = parseArea(value);
-      if (r.ok) return { label: r.label, district: r.district };
-      ctx.addIssue({ code: "custom", message: AREA_MESSAGES[r.reason] });
-      return z.NEVER;
-    }),
-    sellerType: z.enum(SELLER_TYPES, { error: LISTING_MESSAGES.sellerType }),
-    businessName: optionalText(BUSINESS_NAME_MAX, LISTING_MESSAGES.businessName),
-    businessAddress: optionalText(BUSINESS_ADDRESS_MAX, LISTING_MESSAGES.businessAddress),
-    phone: z.string({ error: LISTING_MESSAGES.phone }).transform((value, ctx) => {
-      const e164 = value.length <= 40 ? ukPhoneE164(value) : null;
-      if (e164) return e164;
-      ctx.addIssue({ code: "custom", message: LISTING_MESSAGES.phone });
-      return z.NEVER;
-    }),
-    photoIds: z
-      .array(
-        z.uuid({ error: LISTING_MESSAGES.photoIds }).transform((s) => s.toLowerCase()),
-        {
-          error: LISTING_MESSAGES.photoIds,
-        },
-      )
-      .max(LISTING_PHOTOS_MAX, { error: LISTING_MESSAGES.photoIds })
-      .refine((ids) => new Set(ids).size === ids.length, { error: LISTING_MESSAGES.photoIds }),
-    rulesAccepted: z.literal(true, { error: LISTING_MESSAGES.rulesAccepted }),
-  })
-  .strict()
-  .transform((v, ctx) => {
-    const { businessName, businessAddress, ...rest } = v;
-    if (v.sellerType === "private") {
-      if (businessName || businessAddress) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["businessName"],
-          message: LISTING_MESSAGES.privateBusiness,
-        });
-        return z.NEVER;
-      }
-      return { ...rest, business: null };
-    }
-    if (!businessName) {
+const uuid = (message: string) => z.uuid({ error: message }).transform((s) => s.toLowerCase());
+
+const phone = z.string({ error: LISTING_MESSAGES.phone }).transform((value, ctx) => {
+  const e164 = value.length <= 40 ? ukPhoneE164(value) : null;
+  if (e164) return e164;
+  ctx.addIssue({ code: "custom", message: LISTING_MESSAGES.phone });
+  return z.NEVER;
+});
+
+const fields = {
+  title: text(TITLE_MAX, LISTING_MESSAGES.title),
+  description: text(DESCRIPTION_MAX, LISTING_MESSAGES.description, true),
+  pricePence: z
+    .number({ error: LISTING_MESSAGES.pricePence })
+    .int({ error: LISTING_MESSAGES.pricePence })
+    .min(0, { error: LISTING_MESSAGES.pricePence })
+    .max(PRICE_MAX_PENCE, { error: LISTING_MESSAGES.pricePence }),
+  category: z
+    .string({ error: LISTING_MESSAGES.category })
+    .regex(/^[a-z][a-z0-9_]{0,39}$/, { error: LISTING_MESSAGES.category }),
+  area: z.string({ error: AREA_MESSAGES.empty }).transform((value, ctx) => {
+    const r = parseArea(value);
+    if (r.ok) return { label: r.label, district: r.district };
+    ctx.addIssue({ code: "custom", message: AREA_MESSAGES[r.reason] });
+    return z.NEVER;
+  }),
+  sellerType: z.enum(SELLER_TYPES, { error: LISTING_MESSAGES.sellerType }),
+  businessName: optionalText(BUSINESS_NAME_MAX, LISTING_MESSAGES.businessName),
+  businessAddress: optionalText(BUSINESS_ADDRESS_MAX, LISTING_MESSAGES.businessAddress),
+  phone,
+  photoIds: z
+    .array(uuid(LISTING_MESSAGES.photoIds), { error: LISTING_MESSAGES.photoIds })
+    .max(LISTING_PHOTOS_MAX, { error: LISTING_MESSAGES.photoIds })
+    .refine((ids) => new Set(ids).size === ids.length, { error: LISTING_MESSAGES.photoIds }),
+  rulesAccepted: z.literal(true, { error: LISTING_MESSAGES.rulesAccepted }),
+};
+
+type BusinessFields = {
+  sellerType: (typeof SELLER_TYPES)[number];
+  businessName?: string | undefined;
+  businessAddress?: string | undefined;
+};
+
+/** Business name and address: both required for a Business seller, neither sent by a private one. */
+function withBusiness<T extends BusinessFields>(
+  v: T,
+  ctx: z.RefinementCtx,
+): Omit<T, "businessName" | "businessAddress"> & {
+  business: { name: string; address: string } | null;
+} {
+  const { businessName, businessAddress, ...rest } = v;
+  if (v.sellerType === "private") {
+    if (businessName || businessAddress) {
       ctx.addIssue({
         code: "custom",
         path: ["businessName"],
-        message: LISTING_MESSAGES.businessName,
+        message: LISTING_MESSAGES.privateBusiness,
       });
       return z.NEVER;
     }
-    if (!businessAddress) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["businessAddress"],
-        message: LISTING_MESSAGES.businessAddress,
-      });
-      return z.NEVER;
-    }
-    return { ...rest, business: { name: businessName, address: businessAddress } };
-  });
+    return { ...rest, business: null };
+  }
+  if (!businessName) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["businessName"],
+      message: LISTING_MESSAGES.businessName,
+    });
+    return z.NEVER;
+  }
+  if (!businessAddress) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["businessAddress"],
+      message: LISTING_MESSAGES.businessAddress,
+    });
+    return z.NEVER;
+  }
+  return { ...rest, business: { name: businessName, address: businessAddress } };
+}
+
+export const listingInput = z.object(fields).strict().transform(withBusiness);
+
+/** Postgres `integer`: the largest version an edit may name. */
+const VERSION_MAX = 2 ** 31 - 1;
+
+/**
+ * An edit (step D): the same fields, the listing's id and the `version` the form read (a stale one is refused with
+ * "changed elsewhere"). The contact number may be left out: the sealed one stays (the form never receives it).
+ */
+export const listingEditInput = z
+  .object({
+    ...fields,
+    phone: phone.optional(),
+    listingId: uuid("Choose a listing."),
+    version: z.number().int().min(1).max(VERSION_MAX),
+  })
+  .strict()
+  .transform(withBusiness);
+
+/** One of the caller's listings (renew, mark sold, delete). */
+export const listingRef = z.object({ listingId: uuid("Choose a listing.") }).strict();
 
 export type ListingInput = z.output<typeof listingInput>;
+export type ListingEditInput = z.output<typeof listingEditInput>;
