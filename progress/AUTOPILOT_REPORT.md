@@ -27,7 +27,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ## Lane A · talha.syed
 Run: 2026-12-10 · started 21:33 IST · ended — (running)
 ### Summary
-Running (human 21:30: "autopilot on, keep working, don't stop; communicate properly; both lanes keep working; don't depend on each other unless really necessary"). Start: P4-01 on `wip/P4-01` `d91ea43a` (rebased onto main by merge-steward; flags.ts keeps both). First: CI red on step B = KI-120 (migration creates roles `moz_blocks`, `moz_listing`; moz_owner can't): add them to bootstrap.sql, boot.ts, checks.sql. Then steps C–H. Soft stop 09:30 IST. Restart timer 02:21 IST (estimated usage reset ~02:15).
+Running (human 21:30: "autopilot on, keep working, don't stop; communicate properly; both lanes keep working; don't depend on each other unless really necessary"). Start: P4-01 on `wip/P4-01` `d91ea43a` (rebased onto main by merge-steward; flags.ts keeps both). First: CI red on step B = KI-120 (migration creates roles `moz_blocks`, `moz_listing`; moz_owner can't): add them to bootstrap.sql, boot.ts, checks.sql. Then steps C–H. Soft stop 09:30 IST. Restart timer 04:35 IST (usage reset 04:30, human 23:37, after a weekly reset).
 ### Done
 ### Parked (needs you)
 ### Decisions to review
