@@ -4,6 +4,8 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## Local gate and containers
 
+**KI-348 · `pnpm clear:check` fails "lane B block … updated today" / "SESSION_LOG … entry today" between 00:00 and 05:30 IST on the WSL laptop** — 11 Dec 04:10 IST (P4-07 landing, lane B autopilot). `scripts/check-clear.ts` takes "today" from the local clock (`new Date()`, line ~121), and WSL's clock is UTC, so after midnight IST the script still expects yesterday's date while PROGRESS and SESSION_LOG are dated in IST (CLAUDE.md: times from `TZ=Asia/Kolkata date`). Workaround: `TZ=Asia/Kolkata pnpm clear:check` (verdict SAFE on 11 Dec 04:10). Real fix (FOLLOWUPS): date "today" in Europe/London or the developer's zone explicitly, or set `TZ=Asia/Kolkata` in the WSL profile.
+
 **KI-347 · Local `test:int` (full gate run, WSL): `caddy-mtls.test.ts` 22/25 fail `{ error: 'ECONNREFUSED' }` (one `EPROTO`) for ~2 min** — 11 Dec 01:40 IST (P4-07 closing gate, lane B; branch touches no `infra/caddy` or the spec). Every request to the test Caddy's published `127.0.0.1::443` port was refused for the whole file, so Caddy never listened there (not a slow first request). Re-run alone: 25/25 pass; `docker events` kept nothing from the failing window. Cause not found (20-min flake limit). Action: re-run the spec alone, then the gate; if it recurs, capture `docker logs moz-caddy-mtls-<pid>` and `docker port` in `beforeAll`'s failure path and add a TCP readiness wait after `docker start`.
 
 **KI-213 · Local `test:int` red in unrelated suites: `backup-pitr` "nothing is left behind" (expected 1, got 0), mails `smtp: EDNS`, MinIO unhealthy** — 5 Dec (P3-13 gate, lane A).
