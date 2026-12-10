@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-10 19:23 IST — lane A — P4-01 step B (migration, guards, RLS, content settings)
+- `wip/P4-01` `925d847e`: migration 0121 + 0122 VALIDATE + concurrent index; listings_guard / listing_admit / photo guard / blocks; RLS; uploads owner.
+- Tests: listings-db 23/23 (incl. 10 parallel creates → 1), content-settings 4, db-foundation + rls registries, upload keys 3, flags; affected int suites 135 + 22 passed; unit 4492 passed; lint, format, titles, migrations, authz coverage green.
+- DECISIONS: plain FK + photo guard + immutable owner instead of composite FK; `marketplace_sellers` table; seed repairs invalid content settings.
+- Checkpoint on the human's word (usage limit); lane watcher / merge-steward skipped, next resume runs them.
+
 ## 2026-12-10 19:00 IST — lane A — KI-238 fix landed; P4-01 step B resumed
 - Resume: lane watcher → both lanes WATCH, nothing blocking; fix branch clear to land (main moved only by progress since `3327de66`).
 - Landed `wip/fix-ready-ratelimit` `16ea0cae` through the slot (CI 48546030384 green; P4-01 step A CI 48542164385 green). Signal 19:00 to lane B; B's 18:07 taken.
