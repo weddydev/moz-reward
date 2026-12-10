@@ -5,7 +5,7 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
-## 2026-12-10 13:20 IST — lane A — P3 close: celebration sound-build fix landed; 74 ms allowance (human)
+## 2026-12-10 12:28 IST — lane A — P3 close: celebration sound-build fix landed; 74 ms allowance (human)
 - Claimed P3 close (`9ab3a2f`). Fix test-first on `wip/P3-close-sound`: `holdSoundBuild()` held by `CelebrationMoment` (`7ec8e0ca`) and by `<HoldSoundBuild />` beside the moment's Suspense in the host + demo (`c0191fec`; the first fix missed React's lazy-reveal gap, chromium repeat 48485004054 76 ms). KI-74 updated.
 - Human (10 Dec): option (b), 74 ms for the vault reward-moment and celebration @perf tests only; `LONG_TASK_MS` 65 not raised (`c627e922`, DECISIONS).
 - gate:task P1-15 PD-10 PASS on `c0191fec` (unit 4437, int 6065, e2e 36/0, perf 6/0, parity 4/0). CI 48488031087 green; spec-repeat ×15 no retries: celebrations chromium 15/15 (max 57 ms), pixel7 15/15 (0), vault chromium 15/15 (max 63 ms); 0 idle-build frames.

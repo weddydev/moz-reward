@@ -10,11 +10,11 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-10 13:20 IST, talha.syed (P3 close: sound fix landed)
+- **Last updated:** 2026-12-10 12:28 IST, talha.syed (P3 close: sound fix landed)
 - **Now:** **P3 close claimed** (`9ab3a2f`), landing slot held (`c3a6cce4`). **Sound-build fix landed** as merge `090d2329` (CI 48488031087 green on `c0191fec`; spec-repeat ×15 chromium/pixel7/vault all green, 0 idle-build frames; KI-74). **Human 10 Dec: option (b)**, 74 ms for the vault reward-moment and celebration @perf tests only, `LONG_TASK_MS` 65 not raised (DECISIONS). Main CI 48482254284 green for the P3-14 landing. Every-spec 48474085726 on `dab56c65`: 8/8 shards green (criteria 1, 6; filled in `docs/evidence/P3-close.md`).
 - **Next:** (1) Check main CI for `090d2329` + the staging deploy that follows; then `pnpm parallel slot free` (slot held for P3 close). (2) P3 close (`/phase-complete`): staging smoke + Sentry + demo seed reset (`staging freeze`), DoD walk already in `docs/evidence/P3-close.md` §3 (re-check), fill the sign-off (§5) naming every NOT VERIFIED item, tick PHASES "P3 closed" + DoD, `parallel done "P3 close"`, notify. (3) Delete `wip/P3-close-sound`, `wip/P3-14-L`, `wip/P3-close-docs` after main CI is green.
 - **Half-done:** nothing unlanded. Evidence file edits are in this commit. Checkout `../moz-reward` on `wip/P3-close-sound` (merged); main worktree `../moz-main`.
-- **Not yet tested:** NOT VERIFIED: main CI + staging deploy of `090d2329` (pushed ~13:20); k6 claims on staging (script fixed `624b046f`; local proof only); live email (no keys); real devices (H-72); MOZREWARDS-E (H-73).
+- **Not yet tested:** NOT VERIFIED: main CI + staging deploy of `090d2329` (pushed 12:28); k6 claims on staging (script fixed `624b046f`; local proof only); live email (no keys); real devices (H-72); MOZREWARDS-E (H-73).
 - **Human:** open questions in the rehearsal doc: offer creation on the Mac fallback or the video; whether to add a richer café history to the demo seed (new work, not started). Branch deletions (any time, H-93-style): see SESSION_LOG 11:30 list plus `wip/P3-close-sound` once main is green.
 - **Watch:** migrations 0116–0119 on main. Cross-lane: `progress/SIGNALS.md`. Gitleaks flags a literal UUID after `key:` in tests as an API key: generate it (`randomUUID()`).
 
