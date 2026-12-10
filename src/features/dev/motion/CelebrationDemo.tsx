@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { ReceiptCard } from "@/components/ui/ReceiptCard";
 import { preloadCelebration } from "@/features/celebrations/CelebrationHost";
+import { HoldSoundBuild } from "@/features/celebrations/HoldSoundBuild";
 import type { Celebration } from "@/lib/celebration";
 import { Section } from "../Section";
 
@@ -141,6 +142,7 @@ export function CelebrationDemo(): React.JSX.Element {
           <ReceiptCard key={print.key} receipt={RECEIPT} print={print.kind} />
         </div>
       ) : null}
+      {open ? <HoldSoundBuild key={open.key} /> : null}
       {open ? (
         <Suspense fallback={null}>
           <CelebrationMoment

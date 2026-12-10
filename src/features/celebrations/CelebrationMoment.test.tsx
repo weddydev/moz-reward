@@ -3,7 +3,25 @@ import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CELEBRATION_SAMPLES } from "@/features/dev/motion/CelebrationDemo";
 import { CELEBRATION } from "@/lib/celebration";
+import type * as Sound from "@/lib/sound";
 import CelebrationMoment from "./CelebrationMoment";
+
+const sound = vi.hoisted(() => ({ held: 0, holds: 0 }));
+vi.mock("@/lib/sound", async (importOriginal) => {
+  const real = await importOriginal<typeof Sound>();
+  return {
+    ...real,
+    holdSoundBuild: () => {
+      sound.holds += 1;
+      sound.held += 1;
+      const release = real.holdSoundBuild();
+      return () => {
+        sound.held -= 1;
+        release();
+      };
+    },
+  };
+});
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
@@ -86,5 +104,24 @@ describe("[P2-16] celebration moment: the timeline starts when the dialog opens"
     });
     expect(moment.getAttribute("data-state")).not.toBe("rising");
     expect(screen.getByTestId("celebration-live").textContent).not.toBe("");
+  });
+});
+
+describe("[P3-14] celebration moment: the sound's first build waits for the whole moment", () => {
+  it("[P3-14] holds the first AudioContext build from mount to unmount (celebrations @perf 97 ms, 10 Dec)", () => {
+    sound.held = 0;
+    sound.holds = 0;
+    const view = render(
+      <CelebrationMoment moment={CELEBRATION_SAMPLES.reward} onDone={() => {}} />,
+    );
+    expect(sound.holds).toBe(1); // at mount, before the dialog's first frame
+    expect(sound.held).toBe(1);
+    runFrames();
+    act(() => {
+      vi.advanceTimersByTime(CELEBRATION.pourDelayMs + 5_000); // gaps between its steps
+    });
+    expect(sound.held).toBe(1);
+    view.unmount();
+    expect(sound.held).toBe(0);
   });
 });

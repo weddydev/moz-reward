@@ -2,6 +2,7 @@
 
 import { Component, lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Celebration } from "@/lib/celebration";
+import { HoldSoundBuild } from "./HoldSoundBuild";
 
 /** The moment itself is its own chunk, fetched only when there is one to play (DESIGN §7, §12). */
 const loadMoment = () => import("./CelebrationMoment");
@@ -149,6 +150,7 @@ export function CelebrationHost(): React.JSX.Element {
       <span hidden data-testid="celebration-host" data-claims={claims} />
       {moment ? (
         <MomentBoundary key={moment.requestId} onError={done}>
+          <HoldSoundBuild />
           <Suspense fallback={null}>
             <CelebrationMoment moment={moment} onDone={done} />
           </Suspense>
