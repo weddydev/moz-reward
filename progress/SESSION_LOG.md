@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 00:49 IST — lane B — P4-07 steps A–E pushed (autopilot checkpoint)
+- `wip/P4-07` `92709691`: plan + security design check (MUST 1–3 folded in), B pure rules/replay (also fixed P4-06 games that could not end), C migration 0121 (guards, column grants, RLS, `game_board`, erasure, retention), D actions + `game:reward-pay` + `fraud:game-flag` + rate limits, E customer screens (weekly rank C-306, reward line, `/game/leaderboard`, offline practice).
+- Evidence: `pnpm check` green each step; int game-db 25/25, step D 381 on 20 suites; E2E game-rewards 12/0 + game.spec 25/0 (chromium/pixel7/desktop1440); Lighthouse game 189.8 KB (judgment zone); screens 320/390/1440 inspected. CI green on B, C, D; E pending.
+- C-307 → P4-08, C-308 → P5-05 written. Usage limit at 22:30 resumed 22:51 (step C kept). Next: step F, then G (gate, security review, landing).
+
 ## 2026-12-10 21:00 IST — lane B — P4-06 Stack the Gold landed (closes C-63)
 - `wip/P4-06` `39d0a793` → main merge `bc777ebb` (CI 48571090294 green on the rebased HEAD): pure step function + canvas renderer (DPR, resize, hidden pause), `/game` (picker, practice, best, share), Wallet game card (C-63, `game_paused` flag), `sound.ts` hold fixes + CelebrationMoment settle release; C-306 (weekly rank) carried to P4-07.
 - Tests: unit stack 17, StackGame 8, best/share, sound +2, celebrations +3; int game-shops 3; E2E game.spec (flow, share, card 390/1440, RM, DPR 1/2/3 + rotation, chunk 6.1 KB, screens 320/390/1440 + 99,999 fit, @perf 0 long tasks / tap ≤ 64 ms, heap ≤ +1 MB); gate:task green (unit 4513, int 6094, E2E 25/0, 8 skipped by design); its @perf step skipped itself on a loaded host (CPU 6.8–8k vs 17.5k): @perf evidence = the earlier calibrated 3/3 run + CI.
