@@ -44,7 +44,8 @@ import { assertPlanAllows } from "./plan-guard";
 export const ISSUE_INPUT = z
   .object({
     shopId: z.uuid().transform((id) => id.toLowerCase()),
-    purpose: z.enum(UPLOAD_PURPOSES),
+    // P4-01: a listing photo is a customer's (`/api/market/uploads`), never a shop's file.
+    purpose: z.enum(UPLOAD_PURPOSES).exclude(["listing"]),
     contentType: z.enum(UPLOAD_CONTENT_TYPES),
     size: z.number().int().min(1).max(MAX_UPLOAD_BYTES),
   })

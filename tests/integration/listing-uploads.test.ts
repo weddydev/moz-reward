@@ -35,6 +35,7 @@ import { openField, sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, listingPhoneContext } from "@/server/security/field-keys";
 import { queueListingPhotoSync } from "@/server/services/listing-photos";
 import {
+  ISSUE_INPUT,
   issueListingUpload,
   OPEN_UPLOADS_MAX,
   readUploadState,
@@ -267,6 +268,16 @@ describe("[P4-01] listing photos: issue → PUT → submit → image job (custom
     expect(await codeOf(() => readUploadState(a.scope, newId()))).toBe(
       `NOT_FOUND: ${UPLOAD_NOT_FOUND}`,
     );
+  });
+
+  it("a shop's upload route never takes the listing purpose (a refusal, not a CHECK failure)", () => {
+    const shop = {
+      shopId: newId(),
+      contentType: "image/jpeg",
+      size: 1000,
+    };
+    expect(ISSUE_INPUT.safeParse({ ...shop, purpose: "listing" }).success).toBe(false);
+    expect(ISSUE_INPUT.safeParse({ ...shop, purpose: "gallery" }).success).toBe(true);
   });
 
   it(`a customer has at most ${String(OPEN_UPLOADS_MAX)} listing photos on their way`, async () => {

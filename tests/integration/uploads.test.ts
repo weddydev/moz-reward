@@ -89,7 +89,10 @@ const jpegWithGps = (): Promise<Buffer> =>
     })
     .toBuffer();
 
-async function issue(scope: ShopScope, purpose: UploadPurpose, body: Buffer, type = "image/jpeg") {
+/** A shop's purposes (a listing photo is a customer's, tests/integration/listing-uploads.test.ts). */
+type ShopPurpose = Exclude<UploadPurpose, "listing">;
+
+async function issue(scope: ShopScope, purpose: ShopPurpose, body: Buffer, type = "image/jpeg") {
   return transaction(scope, (tx) =>
     issueUpload(
       scope,
@@ -116,7 +119,7 @@ async function put(issued: { url: string; headers: Record<string, string> }, bod
 /** Issue, PUT and submit: the browser's part. */
 async function uploaded(
   scope: ShopScope,
-  purpose: UploadPurpose,
+  purpose: ShopPurpose,
   body: Buffer,
   type = "image/jpeg",
 ): Promise<string> {
