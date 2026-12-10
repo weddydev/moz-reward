@@ -299,6 +299,14 @@ describe("[P0-14] e2e build reuse", () => {
     expect(buildFingerprint({ APP_ENV: "test" })).toBe(a);
     expect(buildFingerprint({ APP_ENV: "staging" })).not.toBe(a);
   });
+
+  it("[P3-14] changes the fingerprint with the VAPID marker, so a build without the key is never reused (KI-218)", () => {
+    const ephemeral = buildFingerprint({ APP_ENV: "test", E2E_VAPID: "ephemeral" });
+    expect(buildFingerprint({ APP_ENV: "test", E2E_VAPID: "none" })).not.toBe(ephemeral);
+    expect(
+      buildFingerprint({ APP_ENV: "test", E2E_VAPID: "configured:0123456789abcdef" }),
+    ).not.toBe(ephemeral);
+  });
 });
 
 describe("[P0-14] gate child environment", () => {

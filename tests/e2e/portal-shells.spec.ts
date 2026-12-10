@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { expect, test } from "./support/test";
 import type { Locator, Page } from "@playwright/test";
 
@@ -408,7 +409,8 @@ test.describe("[P0-12] shop switcher, toasts across navigation, per-item deny", 
 /**
  * Visual snapshots of each shell (mobile 390 and desktop 1440). Tagged @visual: left out of ordinary runs and
  * CI, included when VISUAL=1 (`pnpm gate:phase`, `pnpm e2e:visual`). Per-OS baselines beside this spec.
- * Shop names come from the test factory, so the shop card text is masked (it differs per run).
+ * Shop names come from the test factory, so the shop card text is masked (it differs per run); so is the admin
+ * Overview's data board (platform-wide counts from every test's data).
  */
 test.describe("[P0-12] portal shell visual snapshots", { tag: "@visual" }, () => {
   test.beforeEach(({}, testInfo) => {
@@ -438,6 +440,8 @@ test.describe("[P0-12] portal shell visual snapshots", { tag: "@visual" }, () =>
             page.getByTestId("visits-chart"),
             page.locator("main header p"),
           ],
+          // The admin Overview's data board is hidden at a fixed height (the stylesheet says why).
+          stylePath: join(__dirname, "support", "visual-admin-board.css"),
         });
       });
     }

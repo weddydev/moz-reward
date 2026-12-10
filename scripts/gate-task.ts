@@ -16,6 +16,7 @@ import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { E2E_DIST_DIR, ensureProductionBuild, PLAYWRIGHT_CLI } from "./e2e";
 import { startLinuxBrowsers } from "./e2e-linux";
+import { e2eVapid } from "./lib/e2e-vapid";
 import {
   commandStep,
   exec,
@@ -151,7 +152,14 @@ export function e2eStep(
   const report = path.join(GATE_DIR, `${name.replace(/\W+/g, "-")}.json`);
   rmSync(report, { force: true });
   const r = exec(name, process.execPath, [PLAYWRIGHT_CLI, "test", ...args, "--reporter=json"], {
-    env: { ...process.env, ...env, E2E_MODE: "prod", PLAYWRIGHT_JSON_OUTPUT_NAME: report },
+    // The build's throwaway VAPID pair when the env has none (KI-218; one pair per process).
+    env: {
+      ...process.env,
+      ...e2eVapid(process.env).add,
+      ...env,
+      E2E_MODE: "prod",
+      PLAYWRIGHT_JSON_OUTPUT_NAME: report,
+    },
     timeoutMin,
   });
   const counts = parsePlaywrightReport(report);

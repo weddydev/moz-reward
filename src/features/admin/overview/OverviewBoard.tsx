@@ -77,7 +77,7 @@ function SectionTitle({
 
 export function OverviewBoard({ view }: { view: OverviewView }): React.JSX.Element {
   return (
-    <>
+    <div className="flex flex-col gap-5" data-testid="overview-board">
       <ul aria-label="Key numbers" className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         {view.kpis.map((kpi) => (
           <li key={kpi.key} className="grid min-w-0" data-kpi={kpi.key}>
@@ -214,6 +214,6 @@ export function OverviewBoard({ view }: { view: OverviewView }): React.JSX.Eleme
           )}
         </Card>
       </div>
-    </>
+    </div>
   );
 }

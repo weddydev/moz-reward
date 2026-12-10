@@ -7,7 +7,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
-import { routeFetch } from "./support/route-fetch";
+import { retryOnReset, routeFetch } from "./support/route-fetch";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 
 // P1-16 journey 3 on the production build: an ingot fills → the reward is ready → the member taps Redeem (Gold
@@ -260,11 +260,13 @@ test("[J3][P1-16] Wallet at 1440: rewards ready with Redeem; a second code voids
     await expect(stranger.page.getByTestId("redeem-confirm")).toContainText("Code not recognised", {
       timeout: SERVER_MS,
     });
-    // Expired.
-    const res = await page.request.post("/api/test/expire-redeem-codes", {
-      data: { shopId },
-      headers: testApiHeaders(),
-    });
+    // Expired. One retry on a reset socket (KI-112): a retry after a run would expire 0 and fail the check below.
+    const res = await retryOnReset(() =>
+      page.request.post("/api/test/expire-redeem-codes", {
+        data: { shopId },
+        headers: testApiHeaders(),
+      }),
+    );
     expect(((await res.json()) as { expired: number }).expired).toBe(1);
     await confirm(page, second);
     await expect(page.getByTestId("redeem-confirm")).toContainText("This code has expired", {
