@@ -26,6 +26,22 @@ const CHUNK_RE = /(?:\/_next\/)?static\/chunks\/[A-Za-z0-9_.~-]+\.js/g;
 // A literal pattern (no regex built from a variable); the export name is compared after the match.
 const REFERENCE_RE = /createServerReference\)\("([0-9a-f]{40,})",[^)]*?"([A-Za-z0-9_$]+)"\)/g;
 const OUTCOME_RE = /"ok":(true|false)(?:,"error":\{"code":"([A-Z_]+)")?/;
+// A page's HTML carries its flight as JSON string literals in `self.__next_f.push([1,"…"])` calls (quotes escaped).
+const PUSH_RE = /self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g;
+const FIELD_RE = /"([A-Za-z]+)":"([A-Za-z0-9_.:-]{1,64})"/g;
+
+/**
+ * The flight text in `body`: a page's HTML → its decoded `__next_f` push strings joined (a row may span two pushes;
+ * nothing outside them is read); anything else (an action's raw flight answer) as it is.
+ * @param {string} body
+ * @returns {string}
+ */
+function flightText(body) {
+  const text = String(body);
+  const chunks = [];
+  for (const m of text.matchAll(PUSH_RE)) chunks.push(JSON.parse(m[1]));
+  return chunks.length > 0 ? chunks.join("") : text;
+}
 
 /**
  * Every JS chunk `html` loads, once each, as `/_next/static/chunks/<file>.js`.
@@ -64,24 +80,22 @@ export function actionOutcome(body, refusalCodes = REFUSAL_CODES) {
 }
 
 /**
- * A plain string field (ids, enums: `[A-Za-z0-9_.:-]`) from a flight body, or null.
+ * A plain string field (ids, enums: `[A-Za-z0-9_.:-]`) from a flight body or a page's HTML, or null.
  * @param {string} body @param {string} field
  * @returns {string | null}
  */
 export function flightString(body, field) {
-  const re = /"([A-Za-z]+)":"([A-Za-z0-9_.:-]{1,64})"/g;
-  for (const m of String(body).matchAll(re)) if (m[1] === field) return m[2];
+  for (const m of flightText(body).matchAll(FIELD_RE)) if (m[1] === field) return m[2];
   return null;
 }
 
 /**
- * Every distinct value of a plain string field in a flight body, in page order (e.g. each `offerId` on "My offers").
+ * Every distinct value of a plain string field in a flight body or a page's HTML, in page order (e.g. each `offerId` on "My offers").
  * @param {string} body @param {string} field
  * @returns {string[]}
  */
 export function flightStrings(body, field) {
-  const re = /"([A-Za-z]+)":"([A-Za-z0-9_.:-]{1,64})"/g;
   const out = new Set();
-  for (const m of String(body).matchAll(re)) if (m[1] === field) out.add(m[2]);
+  for (const m of flightText(body).matchAll(FIELD_RE)) if (m[1] === field) out.add(m[2]);
   return [...out];
 }

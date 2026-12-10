@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { describe, expect, it } from "vitest";
 import {
   CLAIM_REFUSAL_CODES,
@@ -86,5 +88,23 @@ describe("[P3-14] next-actions: offer claims under load", () => {
     expect(flightStrings(body, "offerId")).toEqual([a, b]);
     expect(flightStrings(body, "missing")).toEqual([]);
     expect(flightStrings("", "offerId")).toEqual([]);
+  });
+
+  it("[P3-14] reads a field from a page's HTML, where the flight sits in escaped self.__next_f.push strings", () => {
+    const [a, b, decoy] = [randomUUID(), randomUUID(), randomUUID()];
+    // As Next writes it: each chunk JSON-encoded into a push call (quotes become \", `<` becomes \u003c), one
+    // flight row split across two pushes.
+    const push = (chunk: string) =>
+      `<script>self.__next_f.push([1,${JSON.stringify(chunk).replace(/</g, "\\u003c")}])</script>`;
+    const html = [
+      "<script>(self.__next_f=self.__next_f||[]).push([0])</script>",
+      `<div data-x='{"offerId":"${decoy}"}'></div>`,
+      push(`1:["$","li",null,{"offerId":"${a}","title":"<b>£5 off</b>"}]\n2:{"offer`),
+      push(`Id":"${b}","status":"pending"}\n3:{"offerId":"${a}"}\n`),
+    ].join("");
+    expect(html).toContain(`\\"offerId\\":\\"${a}\\"`);
+    expect(flightStrings(html, "offerId")).toEqual([a, b]);
+    expect(flightString(html, "status")).toBe("pending");
+    expect(flightStrings(html, "missing")).toEqual([]);
   });
 });
