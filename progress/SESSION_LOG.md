@@ -5,6 +5,13 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-10 13:20 IST — lane A — P3 close: celebration sound-build fix landed; 74 ms allowance (human)
+- Claimed P3 close (`9ab3a2f`). Fix test-first on `wip/P3-close-sound`: `holdSoundBuild()` held by `CelebrationMoment` (`7ec8e0ca`) and by `<HoldSoundBuild />` beside the moment's Suspense in the host + demo (`c0191fec`; the first fix missed React's lazy-reveal gap, chromium repeat 48485004054 76 ms). KI-74 updated.
+- Human (10 Dec): option (b), 74 ms for the vault reward-moment and celebration @perf tests only; `LONG_TASK_MS` 65 not raised (`c627e922`, DECISIONS).
+- gate:task P1-15 PD-10 PASS on `c0191fec` (unit 4437, int 6065, e2e 36/0, perf 6/0, parity 4/0). CI 48488031087 green; spec-repeat ×15 no retries: celebrations chromium 15/15 (max 57 ms), pixel7 15/15 (0), vault chromium 15/15 (max 63 ms); 0 idle-build frames.
+- Landed: merge `090d2329`. Main CI 48482254284 green for the P3-14 landing. Every-spec 48474085726 on `dab56c65`: 8/8 five-project shards green (P3 close criteria 1, 6).
+- Demo rehearsal script for the human (P2 + P3, step by step) written as a Claude doc.
+
 ## 2026-12-10 11:30 IST — lane A — P3-14 landed and ticked
 - Merge of `wip/P3-14-L` `dab56c65` (CI 48474085458 green) onto main `c816980f` (slot taken); FOLLOWUPS re-tag `2c739e48` cherry-picked (criterion 12).
 - Every-spec 48474085726: celebrations @perf chromium 97 ms flaky; LoAF names an `IdleRequestCallback` 97 ms (new cause, not #270's showModal frame) → root cause next.
