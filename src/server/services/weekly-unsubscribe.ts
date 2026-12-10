@@ -38,7 +38,11 @@ import { invalidateShopLanding } from "./shop-landing";
 export const WEEKLY_UNSUBSCRIBE_LIMITS = {
   /** Bad or expired tokens, per client IP (guessing is hopeless with a 256-bit MAC; this caps the noise). */
   invalidPerIp: { max: 20, windowSec: 60 },
-  /** Valid tokens, per shop (a mailbox provider may retry; an owner may click twice). */
+  /**
+   * Valid tokens, per shop and mail (a mailbox provider may retry; an owner may click twice). Keyed by the token's issue
+   * time too, so replays of an older mail's token (dead after a re-enable) can't hold this week's link at 429 (P3-14
+   * security review L1); only mailed tokens carry a valid MAC, so the buckets stay one per mail.
+   */
   perShop: { max: 20, windowSec: 3600 },
 } as const;
 
@@ -107,7 +111,7 @@ export async function weeklyUnsubscribeByToken(
     return "invalid";
   }
   await limitOrThrow({
-    key: `weekly-unsubscribe:shop:${verified.shopId}`,
+    key: `weekly-unsubscribe:shop:${verified.shopId}:${String(verified.issuedAtSec)}`,
     ...WEEKLY_UNSUBSCRIBE_LIMITS.perShop,
     onError: "closed",
   });

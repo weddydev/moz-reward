@@ -271,3 +271,52 @@ describe(
     });
   },
 );
+
+const DEMO_SEED_SCOPE = `import { ownerScopeForDemoSeed } from "@/server/authz/scope";\nexport const s = ownerScopeForDemoSeed;\n`;
+const JOB_SCOPE = `import { ownerScopeForJob } from "@/server/authz/scope";\nexport const s = ownerScopeForJob;\n`;
+const MINT_SHOP = `import { mintShopScope } from "@/server/authz/scope";\nexport const s = mintShopScope;\n`;
+const RELATIVE_SCOPE = `import { systemScope } from "../src/server/authz/scope";\nexport const s = systemScope;\n`;
+
+describe(
+  "[P3-14] CLI scripts keep the opt-in scope rules (B2 security review L2)",
+  { timeout: 60_000 },
+  () => {
+    it("refuses the owner scopes, email HTML, the provider and a relative scope path in a script", async () => {
+      expect(await restricted("scripts/integrity-check.ts", DEMO_SEED_SCOPE)).toEqual([
+        expect.stringMatching(/ownerScopeForDemoSeed is only for/),
+      ]);
+      expect(await restricted("scripts/lib/load-offers.ts", JOB_SCOPE)).toEqual([
+        expect.stringMatching(/ownerScopeForJob is only for/),
+      ]);
+      expect(await restricted("scripts/integrity-check.ts", REACT_EMAIL)).toHaveLength(1);
+      expect(await restricted("scripts/integrity-check.ts", PROVIDER)).toHaveLength(1);
+      expect(await restricted("scripts/integrity-check.ts", OWNER)).toHaveLength(1);
+      expect(await restricted("scripts/integrity-check.ts", RELATIVE_SCOPE)).toEqual([
+        expect.stringMatching(/not a relative path/),
+      ]);
+    });
+
+    it("refuses a scope cast and a dynamic import of the scope module in a script (L security review LOW-1)", async () => {
+      const cast = `import type { ShopScope } from "@/server/authz/scope";\nexport const s = {} as ShopScope;\n`;
+      const verified = `import type { VerifiedUnsubscribe } from "@/server/security/unsubscribe-token";\nexport const v = {} as VerifiedUnsubscribe;\n`;
+      const dynamic = `export async function f(): Promise<unknown> {\n  const m = await import("@/server/authz/scope");\n  return m.ownerScopeForJob;\n}\n`;
+      expect(await restrictedAny("scripts/integrity-check.ts", cast)).toEqual([
+        expect.stringMatching(/never a cast/),
+      ]);
+      expect(await restrictedAny("scripts/integrity-check.ts", verified)).toEqual([
+        expect.stringMatching(/never a cast/),
+      ]);
+      expect(await restrictedAny("scripts/lib/load-offers.ts", dynamic)).toEqual([
+        expect.stringMatching(/dynamic import/),
+      ]);
+    });
+
+    it("allows the cross-tenant CLI imports scripts are built on, and the provider in the email preview", async () => {
+      expect(await restricted("scripts/integrity-check.ts", SYSTEM)).toEqual([]);
+      expect(await restricted("scripts/lib/load-offers.ts", MINT_SHOP)).toEqual([]);
+      expect(await restricted("scripts/lib/load-seed-main.ts", DB)).toEqual([]);
+      expect(await restricted("scripts/email-preview.ts", PROVIDER)).toEqual([]);
+      expect(await restricted("scripts/email-preview.ts", DEMO_SEED_SCOPE)).toHaveLength(1);
+    });
+  },
+);

@@ -280,6 +280,22 @@ describe("[P3-12] proxy: the weekly email unsubscribe page and endpoint (plan we
     expect(res.headers.get("x-robots-tag")).toBeNull();
   });
 
+  it("[P3-14] router prefetches of the page and endpoint still run the proxy (P3-14 security review L5)", async () => {
+    const { unstable_doesMiddlewareMatch: matches } =
+      await import("next/experimental/testing/server");
+    const { config } = await import("./proxy");
+    for (const headers of [{ "next-router-prefetch": "1" }, { purpose: "prefetch" }]) {
+      for (const url of [
+        "/email/weekly-unsubscribe?token=v1.x",
+        "/api/email/weekly-unsubscribe?token=v1.x",
+      ]) {
+        expect(matches({ config, url, headers }), `${url} ${JSON.stringify(headers)}`).toBe(true);
+      }
+      // Other pages keep skipping the proxy on a prefetch.
+      expect(matches({ config, url: "/wallet", headers })).toBe(false);
+    }
+  });
+
   it("[P3-14] a percent-encoded spelling the router decodes to the page gets the same headers (P3-D close L2)", async () => {
     for (const path of [
       "/email/weekly-%75nsubscribe?token=v1.x",

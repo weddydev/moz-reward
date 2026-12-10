@@ -38,7 +38,7 @@ export default async function ShopFeedbackPage({
     listFeedback(scope, { ...filterQuery(filters, new Date()), before, limit: INBOX_PAGE_SIZE }),
   ]);
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
+    <div className="group/inbox mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
       <AlertsSeen shopId={shopId} unread={unread} />
       <div className="flex flex-col gap-1">
         <h1 className="text-h1">Feedback</h1>
@@ -52,41 +52,47 @@ export default async function ShopFeedbackPage({
             <p className="text-h1 tabular">{summary.average.toFixed(1)}</p>
             <p className="text-body text-ink-2">
               out of 5, from {summary.count.toLocaleString("en-GB")}{" "}
-              {summary.count === 1 ? "rating" : "ratings"}
+              {summary.count === 1 ? "rating" : "ratings"}, all time
             </p>
           </>
         )}
       </Card>
       {summary.count > 0 ? <InboxFilters filters={filters} /> : null}
-      {rows.length > 0 ? (
-        <FeedbackList rows={rows} />
-      ) : (
-        <Card>
-          {summary.count === 0 ? (
-            <EmptyState
-              title="No feedback yet"
-              message="When a customer sends you private feedback, it shows here."
-            />
-          ) : (
-            <EmptyState
-              title="Nothing matches"
-              message="No feedback fits these filters."
-              action={
-                <TransitionLink href={INBOX_PATH} className={LINK}>
-                  Show all feedback
-                </TransitionLink>
-              }
-            />
-          )}
-        </Card>
-      )}
+      {/* Dims while a filter change loads, as the customers list does (P3-A close design LOW). */}
+      <div className="duration-quiet flex flex-col gap-4 transition-opacity ease-out group-has-[[aria-busy=true]]/inbox:opacity-60">
+        {rows.length > 0 ? (
+          <FeedbackList rows={rows} />
+        ) : (
+          <Card>
+            {summary.count === 0 ? (
+              <EmptyState
+                title="No feedback yet"
+                message="When a customer sends you private feedback, it shows here."
+              />
+            ) : (
+              <EmptyState
+                title="Nothing matches"
+                message="No feedback fits these filters."
+                action={
+                  <TransitionLink href={INBOX_PATH} className={LINK}>
+                    Show all feedback
+                  </TransitionLink>
+                }
+              />
+            )}
+          </Card>
+        )}
+      </div>
       {before || next ? (
-        <nav aria-label="Pages" className="flex flex-wrap justify-between gap-4">
+        <nav aria-label="Pages" className="flex flex-wrap justify-between gap-x-4 gap-y-6">
           {before ? (
             <TransitionLink href={inboxHref(filters)} className={LINK}>
               Back to the newest
             </TransitionLink>
-          ) : null}
+          ) : (
+            // Keeps "Show older feedback" on the right on every page (P3-A close design LOW).
+            <span />
+          )}
           {next ? (
             <TransitionLink href={inboxHref(filters, encodeCursor(next))} className={LINK}>
               Show older feedback

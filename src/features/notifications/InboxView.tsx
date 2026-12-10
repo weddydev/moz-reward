@@ -302,7 +302,10 @@ export function InboxView({
                           {/* The slot is always there, so a read row's time lines up with an unread one's
                               (P3-14 design L3); only an unread row shows the dot and says so. */}
                           <span
-                            className={`mt-2 flex shrink-0 items-center${unreadRow ? "" : "invisible"}`}
+                            className={cx(
+                              "mt-2 flex shrink-0 items-center",
+                              !unreadRow && "invisible",
+                            )}
                             data-testid={unreadRow ? "inbox-unread-dot" : undefined}
                             aria-hidden={unreadRow ? undefined : true}
                           >

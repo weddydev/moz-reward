@@ -499,6 +499,15 @@ describe("[P3-03] erasure and a reply or a note at the same moment (P3-A close, 
     expect(await lock(owner, a.userId)).toBe(true);
     await expect(lock(a.scope, b.userId)).rejects.toMatchObject({ cause: { code: "42501" } });
     await expect(lock(other.owner, a.userId)).rejects.toMatchObject({ cause: { code: "42501" } });
+    // Former staff of this very shop (P3-A close security LOW): the database refuses, whatever the scope claims.
+    const formerUser = await makeUser();
+    await makeStaff(shop.id, formerUser.id, "staff");
+    await db()
+      .update(shopStaff)
+      .set({ active: false })
+      .where(and(eq(shopStaff.shopId, shop.id), eq(shopStaff.userId, formerUser.id)));
+    const former = mintShopScope({ userId: formerUser.id, shopId: shop.id, role: "staff" });
+    await expect(lock(former, a.userId)).rejects.toMatchObject({ cause: { code: "42501" } });
     await db().update(users).set({ erasedAt: new Date() }).where(eq(users.id, b.userId));
     expect(await lock(owner, b.userId)).toBe(false);
     // moz_rls (the definer's owner) may lock a users row, never change it.

@@ -22,6 +22,7 @@ import {
   readFeedbackQueue,
   writeFeedbackQueue,
 } from "./feedback-queue";
+import { clearReviewDraft, readReviewDraft, writeReviewDraft } from "./review-draft";
 import { ReviewHelp } from "./ReviewHelp";
 
 const [GOOGLE, PRIVATE] = RATING_CHOICES;
@@ -74,13 +75,19 @@ export default function ReviewSheet({
 }): React.JSX.Element {
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const online = useOnline();
-  const [key] = useState(newId);
+  // A refresh with `?rate=1` brings the half-written review back, with its key, so a send that was in flight when the
+  // page went can't arrive twice (P3-14, FOLLOWUPS #184). The server render has no storage, and draws nothing of the
+  // sheet before hydration (Overlay), so the two can't disagree.
+  const [draft] = useState(() =>
+    readReviewDraft(browserQueueStorage(), { userId, shopId: shop.id, receiptId }, new Date()),
+  );
+  const [key] = useState(() => draft?.key ?? newId());
   const inFlight = useRef(false);
-  const [stars, setStars] = useState(0);
-  const [chips, setChips] = useState<string[]>([]);
-  const [note, setNote] = useState("");
+  const [stars, setStars] = useState(draft?.stars ?? 0);
+  const [chips, setChips] = useState<string[]>(draft?.chips ?? []);
+  const [note, setNote] = useState(draft?.note ?? "");
   /** The customer's own words, while a suggested draft has their place in the note. */
-  const [ownWords, setOwnWords] = useState<string | null>(null);
+  const [ownWords, setOwnWords] = useState<string | null>(draft?.ownWords ?? null);
   const [sent, setSent] = useState(false);
   const [status, setStatus] = useState("");
   /** The session ended mid-send: the status line carries a Sign in link (P3-14, P3-A close QA). */
@@ -88,6 +95,23 @@ export default function ReviewSheet({
   /** What the customer finishes by hand: words the phone wouldn't copy, a page it wouldn't open. */
   const [byHand, setByHand] = useState<{ text: string | null } | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
+  // Kept while the sheet is open and unsent; closing it (Back too) or sending it lets the draft go.
+  useEffect(() => {
+    const storage = browserQueueStorage();
+    if (!open || sent) clearReviewDraft(storage);
+    else
+      writeReviewDraft(storage, {
+        userId,
+        shopId: shop.id,
+        receiptId,
+        at: new Date().toISOString(),
+        key,
+        stars,
+        chips,
+        note,
+        ownWords,
+      });
+  }, [open, sent, userId, shop.id, receiptId, key, stars, chips, note, ownWords]);
 
   // A sent "Send to the shop privately" disables itself, which drops keyboard focus to <body>, outside the trap: the
   // status line that says what happened takes it, as ReplyForm's heading does (P3-A QA). Focus the customer moved
@@ -269,6 +293,7 @@ export default function ReviewSheet({
         <div className="flex flex-col gap-3">
           <TextArea
             label="Add a note (optional)"
+            dir="auto"
             value={note}
             maxLength={NOTE_MAX}
             hint={`${String(note.length)}/${String(NOTE_MAX)}`}

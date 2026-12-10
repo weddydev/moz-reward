@@ -1,9 +1,15 @@
+import { rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   applyMutant,
   extractReport,
   isStaticSurvivor,
+  killedByRun,
   type Mutant,
+  restorer,
+  runRelated,
   score,
   strykerOutcome,
 } from "./mutation-static-check";
@@ -81,5 +87,102 @@ describe("[P3-14] --stryker: Stryker's exit vs the per-module verdict (KI-228)",
     expect(strykerOutcome(2, false)).toEqual({ proceed: false, exitCode: 2 });
     expect(strykerOutcome(null, false)).toEqual({ proceed: false, exitCode: 1 });
     expect(strykerOutcome(0, false)).toEqual({ proceed: false, exitCode: 1 });
+  });
+});
+
+describe("[P3-14] a static survivor counts as killed only when a test failed (P3 close review M1)", () => {
+  const json = (o: object) => JSON.stringify(o);
+  it("[P3-14] a finished run with at least one failed test kills it", () => {
+    expect(
+      killedByRun({
+        status: 1,
+        signal: null,
+        report: json({ numFailedTests: 1, numTotalTests: 9 }),
+      }),
+    ).toBe(true);
+  });
+  it("[P3-14] a passing run, 'No test files found', a transform error or a crash without a report doesn't", () => {
+    expect(
+      killedByRun({
+        status: 0,
+        signal: null,
+        report: json({ numFailedTests: 0, numTotalTests: 9 }),
+      }),
+    ).toBe(false);
+    // No test files: vitest exits 1 with nothing run.
+    expect(
+      killedByRun({
+        status: 1,
+        signal: null,
+        report: json({ numFailedTests: 0, numTotalTests: 0 }),
+      }),
+    ).toBe(false);
+    expect(killedByRun({ status: 1, signal: null, report: null })).toBe(false);
+    // A transform/import error fails the suite, not a test.
+    expect(
+      killedByRun({
+        status: 1,
+        signal: null,
+        report: json({ numFailedTests: 0, numFailedTestSuites: 1, numTotalTests: 0 }),
+      }),
+    ).toBe(false);
+    expect(killedByRun({ status: 1, signal: null, report: "not json" })).toBe(false);
+    expect(killedByRun({ status: 1, signal: null, report: json({ numFailedTests: "1" }) })).toBe(
+      false,
+    );
+  });
+  it("[P3-14] a timeout, a signal or a spawn error doesn't, whatever a stale report says", () => {
+    const failed = json({ numFailedTests: 3 });
+    expect(killedByRun({ status: null, signal: "SIGKILL", report: failed })).toBe(false);
+    expect(
+      killedByRun({ status: null, signal: null, error: new Error("spawn ENOENT"), report: failed }),
+    ).toBe(false);
+  });
+
+  it("[P3-14] runRelated: a command that can't start is a spawn error, not a kill", async () => {
+    const out = path.join(os.tmpdir(), `msc-${String(process.pid)}-enoent.json`);
+    writeFileSync(out, JSON.stringify({ numFailedTests: 5 }));
+    const run = await runRelated("x.ts", out, { command: ["/nonexistent/vitest-bin"] });
+    expect(run.error).toBeInstanceOf(Error);
+    // The stale report from an earlier mutant was removed first.
+    expect(run.report).toBeNull();
+    expect(killedByRun(run)).toBe(false);
+  });
+
+  it("[P3-14] runRelated: a run past its time limit is stopped and not a kill", async () => {
+    const out = path.join(os.tmpdir(), `msc-${String(process.pid)}-timeout.json`);
+    const run = await runRelated("x.ts", out, {
+      command: [process.execPath, "-e", "setTimeout(() => {}, 30000)"],
+      timeoutMs: 200,
+    });
+    expect(run.error?.message).toMatch(/timed out/);
+    expect(killedByRun(run)).toBe(false);
+  });
+
+  it("[P3-14] runRelated reads the JSON reporter's file of a run that failed a test", async () => {
+    const out = path.join(os.tmpdir(), `msc-${String(process.pid)}-fail.json`);
+    // Stands in for vitest: writes the --outputFile= it is given and exits 1.
+    const fake =
+      "const a=process.argv.find(x=>x.startsWith('--outputFile='));require('fs').writeFileSync(a.slice(13),JSON.stringify({numFailedTests:2}));process.exit(1)";
+    const run = await runRelated("x.ts", out, { command: [process.execPath, "-e", fake] });
+    expect(run).toMatchObject({ status: 1, signal: null, report: '{"numFailedTests":2}' });
+    expect(killedByRun(run)).toBe(true);
+    rmSync(out, { force: true });
+  });
+});
+
+describe("[P3-14] a stopped run puts the mutated file back (P3 close review LOW)", () => {
+  it("[P3-14] SIGINT/SIGTERM write the tracked original back once; nothing tracked → nothing written", () => {
+    const writes: Array<[string, string]> = [];
+    const guard = restorer((file, text) => writes.push([file, text]));
+    expect(guard.onSignal("SIGINT")).toBe(130);
+    expect(writes).toEqual([]);
+    guard.track("src/lib/a.ts", "original");
+    expect(guard.onSignal("SIGTERM")).toBe(143);
+    expect(writes).toEqual([["src/lib/a.ts", "original"]]);
+    guard.track("src/lib/b.ts", "b");
+    guard.clear();
+    guard.onSignal("SIGINT");
+    expect(writes).toHaveLength(1);
   });
 });

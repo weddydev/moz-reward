@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { ShopId } from "@/lib/brand";
 import { newId } from "@/lib/id";
 import { addDays } from "@/lib/time";
-import { mintAdminScope, systemScope } from "@/server/authz/scope";
+import { mintAdminScope, mintShopScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, notifications, outbox, planReminders, plans, shops } from "@/server/db/schema";
 import { HANDLERS } from "@/server/jobs/handlers";
@@ -341,5 +341,15 @@ describe("[P2-10] a renewal in grace or restricted goes back to active at once",
         scope: mintAdminScope({ userId: newId(), role: "support" }),
       }),
     ).rejects.toThrow(/not an admin owner's or finance's renewal/);
+  });
+
+  it("[P3-14] a shop's own scope (even the owner's) can't run the one-shop plan run (P2-B close security L3)", async () => {
+    const job = {} as Parameters<(typeof HANDLERS.scheduled)["plan-state-shop"]>[1];
+    const shopId = newId();
+    // (A system scope can't reach it at all: the job is `runAs: "tenant"`, typed TenantScope.)
+    const scope = mintShopScope({ userId: newId(), shopId, role: "owner" });
+    await expect(HANDLERS.scheduled["plan-state-shop"]({ shopId }, job, { scope })).rejects.toThrow(
+      /not an admin owner's or finance's renewal/,
+    );
   });
 });

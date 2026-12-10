@@ -269,6 +269,26 @@ describe("[P3-14] a token minted before the owner turned the email back on is de
     expect(await weeklyEmail(shop.id)).toBe(false);
   });
 
+  it("[P3-14] replays of a dead older token don't use up the owner's fresh link's limit (security review L1)", async () => {
+    const { shop, owner } = await shopWithOwner();
+    const old = mintUnsubscribeToken(
+      { shopId: shop.id, userId: owner.id },
+      new Date(Date.now() - 3600_000),
+    );
+    const ip = "203.0.113.17";
+    expect(await weeklyUnsubscribeByToken(old, ip)).toBe("done");
+    await setWeekly(shop.id, true);
+    // The old token's bucket fills up (each replay is refused, then 429)…
+    for (let i = 1; i < WEEKLY_UNSUBSCRIBE_LIMITS.perShop.max; i++) {
+      expect(await weeklyUnsubscribeByToken(old, ip)).toBe("invalid");
+    }
+    await expect(weeklyUnsubscribeByToken(old, ip)).rejects.toMatchObject({ code: "RATE_LIMITED" });
+    // …and the owner's link from this week's mail still works.
+    const fresh = mintUnsubscribeToken({ shopId: shop.id, userId: owner.id });
+    expect(await weeklyUnsubscribeByToken(fresh, ip)).toBe("done");
+    expect(await weeklyEmail(shop.id)).toBe(false);
+  });
+
   it("[P3-14] weekly_email_enabled_at is kept by the database: set only on off → on, never written directly", async () => {
     const { shop } = await shopWithOwner();
     expect(await enabledAt(shop.id)).toBeNull();

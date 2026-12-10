@@ -40,6 +40,9 @@ async function memberShop(page: Page, userId: string, visits = 0): Promise<strin
 
 const rows = (page: Page) => page.getByTestId("inbox-list").getByTestId("inbox-row");
 const dots = (page: Page) => page.getByTestId("inbox-list").getByTestId("inbox-unread-dot");
+/** The gold dots a person sees: a read row's slot is there but invisible. */
+const goldOnScreen = (page: Page) =>
+  page.getByTestId("inbox-list").locator(".bg-gold").filter({ visible: true });
 
 test("[P3-07] the inbox filters, shows unread dots, opens a row in the desktop panel and marks all read", async ({
   page,
@@ -112,6 +115,9 @@ test("[P3-07] the inbox filters, shows unread dots, opens a row in the desktop p
   await expect(page.getByTestId("inbox-filter-all")).toHaveText("All(4 unread)", {
     timeout: SERVER_MS,
   });
+  // A read row keeps the dot's slot but never shows the dot (P3 close review HIGH): four gold dots on screen, not five.
+  await expect(rows(page).nth(1).locator(".bg-gold")).toBeHidden();
+  await expect(goldOnScreen(page)).toHaveCount(4);
   // A read row keeps the dot's slot, so its time ends where an unread row's does (P3-14 design L3).
   const timeRight = async (n: number): Promise<number> => {
     const box = await rows(page).nth(n).getByTestId("inbox-row-time").boundingBox();
@@ -125,6 +131,7 @@ test("[P3-07] the inbox filters, shows unread dots, opens a row in the desktop p
   await page.getByTestId("inbox-mark-all").click();
   await expect(dots(page)).toHaveCount(0);
   await expect(page.getByTestId("inbox-mark-all")).toHaveCount(0, { timeout: SERVER_MS });
+  await expect(goldOnScreen(page)).toHaveCount(0);
   await rsc.refreshed(refreshes);
   await page.reload();
   await expect(rows(page)).toHaveCount(6);

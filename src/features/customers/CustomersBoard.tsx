@@ -24,6 +24,7 @@ import {
   type CustomerSort,
 } from "@/lib/customers";
 import { formatDateTime } from "@/lib/format-date";
+import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import type { CustomerRow } from "@/server/repos/customers";
 import { customerDirectoryAction } from "./actions";
@@ -84,6 +85,7 @@ export function CustomersBoard({
   const router = useRouter();
   const pathname = usePathname();
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   const [switching, startSwitch] = useTransition();
   const [shown, setShown] = useState<CustomerSegment>(segment);
   const [lastSegment, setLastSegment] = useState(segment);
@@ -373,10 +375,14 @@ export function CustomersBoard({
               />
             </div>
           ) : (
+            // The server can't know the width, so a desktop gets these cards until React swaps in the table: inert until
+            // hydrated, so a tap on a card as the table replaces it waits for the live layout instead of being lost (KI-321).
             <ul
               aria-label={found ? "Search results" : SEGMENT_LABELS[segment]}
               className="flex flex-col gap-3"
               data-testid="customers-list"
+              inert={!hydrated}
+              data-hydrating={hydrated ? undefined : ""}
             >
               {views.map((v) => (
                 <li

@@ -764,3 +764,28 @@ quiet hours park the 100 push jobs (counted as settled; the inbox leg is the sam
   run before k6 (worker down, or a seed older than this London month: `remove`, then `seed` again). Private, because
   staging has no storage for banners (KI-235). The smoke's `k6-claims: ok 0` = claim flow NOT VERIFIED. `remove`
   deletes the offers, claims and codes with the shop; the consent records stay (append-only, §31).
+
+## 38. Fraud flag `referral_award_reversed` (P3-11): a referral's qualifying award was reversed
+
+**When:** a `fraud_flags` row with rule `referral_award_reversed` (entity `referral`): the owner (or the approver within
+15 min) reversed the visit that qualified a referral.
+
+**Accepted risk (DECISIONS 4 Dec "P3 brief review: defaults where PRODUCT is silent" (9), 6 Dec "P3-11 Refer a friend
+(step B)"; P3-D close security review L5):** the reversal takes back only the visit's own gold. Both referral bonuses
+stay on the ledger (the friend's `bonus_referral` row, key `<referral>:referee`, and the referrer's bonus-only award,
+`<referral>:referrer`), and so does any reward they unlocked; the referral is flagged for review instead. Exposure is
+bounded: one bonus pair per friend, at most `REFERRER_MONTHLY_CAP` (10) paid referrals per referrer per London month,
+at most the shop's bonus (1–1,000 gold) each side, at one shop.
+
+**Steps (until the Fraud monitor screen, P4-08):**
+1. Read the flag (read-only, on the host): `sudo docker exec moz-<env>-postgres-1 psql -U postgres -d moz -XAtc
+   "SELECT id, entity_id, details, status, created_at FROM fraud_flags WHERE rule = 'referral_award_reversed' AND
+   status = 'open' ORDER BY created_at"`. `entity_id` is the referral; `details` holds `shopId`, `referralId` and the
+   reversed `receiptId`.
+2. A one-off (a genuine mistake reversed by the owner) needs nothing more. A pattern (the same referrer behind several
+   flags, or a shared-device flag on the same referral) is referral farming: tell the shop owner, and block the accounts from the
+   admin Customers screen if the owner agrees.
+3. Never edit or delete ledger rows by hand: the ledger is append-only (ARCHITECTURE §4; a DB trigger blocks it).
+
+**How you know it worked:** the flag is reviewed (P4-08 adds the status change; until then note it in SESSION_LOG),
+and no new flag appears for the same referrer.

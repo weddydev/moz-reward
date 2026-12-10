@@ -1,3 +1,4 @@
+import { relay } from "./support/relay";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { APIRequestContext } from "@playwright/test";
 
@@ -84,8 +85,14 @@ test("[P3-03] the team filters and pages its feedback, and replies once; a colle
   baseURL,
   signInAs,
   shoot,
+  browserName,
+  isMobile,
 }) => {
   test.setTimeout(120_000);
+  // Twenty shots (ten states × 320/1440, the 1440 ones full-page at DPR 3 on iphone14) plus two contexts: on a loaded CI
+  // WebKit shard the journey reached its second-to-last pair at the end of the 192 s budget on all three attempts (CI
+  // 48303216378 iphone14; KI-10 "journeys with many full-page shots"). An end-state limit, not a timing check.
+  if (browserName === "webkit" || isMobile) test.setTimeout(300_000);
   const NOTE = "Cold coffee 😕 <script>alert(1)</script>\nالقهوة باردة";
   const REPLY = "Sorry about that, Aisha. We've fixed the machine.";
   const context = await newClientContext(browser, baseURL ?? "");
@@ -115,9 +122,12 @@ test("[P3-03] the team filters and pages its feedback, and replies once; a colle
     await seed(page.request, "feedback", { shopId, userId, stars: 1, note: NOTE });
     await page.reload();
     // (29 × 5 + 1) / 30 = 4.87
-    await expect(page.getByTestId("feedback-average")).toHaveText("4.9out of 5, from 30 ratings", {
-      timeout: SERVER_MS,
-    });
+    await expect(page.getByTestId("feedback-average")).toHaveText(
+      "4.9out of 5, from 30 ratings, all time",
+      {
+        timeout: SERVER_MS,
+      },
+    );
     const rows = page.getByTestId("feedback-row");
     await expect(rows).toHaveCount(25);
     await page.getByRole("link", { name: "Show older feedback" }).click();
@@ -134,7 +144,7 @@ test("[P3-03] the team filters and pages its feedback, and replies once; a colle
     await both("feedback-no-match", false);
     await page.getByLabel("Rating", { exact: true }).selectOption("1 star");
     await expect(rows).toHaveCount(1, { timeout: SERVER_MS });
-    await page.getByLabel("Reply", { exact: true }).selectOption("Not replied");
+    await page.getByLabel("Reply", { exact: true }).selectOption("No reply");
     await expect(page).toHaveURL(/\?stars=1&replied=no$/, { timeout: SERVER_MS });
     await both("feedback-filtered", false);
     await rows.getByRole("link").focus();
@@ -258,7 +268,7 @@ test("[P3-03] the customer sees their own feedback, and the shop's reply as it a
     await owner.getByLabel("Your reply").fill(REPLY);
     await owner.getByRole("button", { name: "Send reply" }).click();
     await expect(owner.getByTestId("feedback-reply")).toContainText(REPLY, { timeout: SERVER_MS });
-    await seed(context.request, "relay-realtime", { shopId });
+    await relay(context.request, shopId);
 
     const first = card.getByRole("listitem").first();
     await expect(first).toContainText(REPLY, { timeout: SERVER_MS });

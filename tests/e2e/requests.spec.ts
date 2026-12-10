@@ -7,6 +7,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { recordAnimations, started } from "./support/animations";
+import { relay } from "./support/relay";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 
 // P1-12 journey 2 on the production build: a member asks for gold on their phone, the team's Requests queue shows
@@ -47,16 +48,6 @@ async function seedShop(request: APIRequestContext, userId: string): Promise<{ s
   });
   expect(res.ok()).toBe(true);
   return (await res.json()) as { shopId: string };
-}
-
-/** What the worker's publish job does with the shop's queued realtime hints. */
-async function relay(request: APIRequestContext, shopId: string): Promise<number> {
-  const res = await request.post("/api/test/relay-realtime", {
-    data: { shopId },
-    headers: testApiHeaders(),
-  });
-  expect(res.ok()).toBe(true);
-  return ((await res.json()) as { delivered: number }).delivered;
 }
 
 /** Another device, signed in: the member's phone, or a second team member. */

@@ -77,7 +77,7 @@ export function FeedbackDetail({
           </>
         ) : former || row.customerLeft ? (
           <p className="text-body text-ink-2">
-            {former ? "This member deleted their account" : "This customer has left"}, so they
+            {former ? "This customer deleted their account" : "This customer has left"}, so they
             can&apos;t get a reply.
           </p>
         ) : viewAs ? (

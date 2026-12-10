@@ -13,6 +13,7 @@ import { type Column, Table } from "@/components/ui/Table";
 import { TextField } from "@/components/ui/TextField";
 import { categoryLabel } from "@/features/landing/view";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
+import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { SHOP_STATUS, SHOP_STATUS_FILTERS } from "./view";
 
@@ -59,6 +60,7 @@ export function ShopsBoard({
   paged: boolean;
 }): React.JSX.Element {
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   const filtered = Object.values(form).some(Boolean);
   const detail = (r: ShopRowView): string => `/admin/shops/${r.id}`;
 
@@ -201,7 +203,14 @@ export function ShopsBoard({
           empty={empty}
         />
       ) : (
-        <ul aria-label="Shops" className="flex flex-col gap-3">
+        // The server can't know the width, so a desktop gets these cards until React swaps in the table: inert until
+        // hydrated, so a tap on a card as the table replaces it waits for the live layout instead of being lost (KI-321).
+        <ul
+          aria-label="Shops"
+          className="flex flex-col gap-3"
+          inert={!hydrated}
+          data-hydrating={hydrated ? undefined : ""}
+        >
           {rows.map((r) => (
             <li key={r.id} data-testid="shop-row" data-shop-id={r.id}>
               <Link

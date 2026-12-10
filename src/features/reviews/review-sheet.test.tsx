@@ -50,6 +50,9 @@ beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
     this.setAttribute("open", "");
   };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute("open");
+  };
   Element.prototype.animate = () => ({ cancel: () => {} }) as unknown as Animation;
 });
 
@@ -106,6 +109,7 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
       "src/features/reviews/OwnFeedback.tsx",
       "src/features/reviews/FeedbackSender.tsx",
       "src/features/reviews/feedback-queue.ts",
+      "src/features/reviews/review-draft.ts",
       "src/features/reviews/actions.ts",
       "src/components/ui/RatingChoices.tsx",
       "src/lib/feedback.ts",
@@ -148,6 +152,11 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
         const neutral = text
           .replaceAll("rating === 0", "")
           .replaceAll("review.stars === 0", "")
+          .replaceAll("draft.stars === 0", "")
+          // No kept draft: the sheet starts unrated.
+          .replaceAll("draft?.stars ?? 0", "")
+          // The kept draft's shape check: 0 to 5, every value alike.
+          .replaceAll("isScore(d.stars)", "")
           .replaceAll("shown.current === rating", "");
         if (condition && named(condition) && /\b(rating|stars)\b/i.test(neutral))
           found.push(`${file}: ${text}`);
@@ -186,6 +195,7 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
         snap();
       }
       unmount();
+      localStorage.clear(); // an unmount is a refresh: the next rating starts from a fresh sheet
       seen.push(states);
     }
     expect(new Set(seen.map((s) => s.join("\n"))).size).toBe(1);
@@ -483,6 +493,82 @@ describe("[P3-14] Send privately: what the sheet says while and after it sends (
   });
 });
 
+describe("[P3-14] a refresh keeps the half-written review (FOLLOWUPS #184)", () => {
+  const keyOf = () => (action.mock.calls.at(-1)?.[0] as { idempotencyKey: string }).idempotencyKey;
+  const chip = (name: string) => screen.getByRole("button", { name });
+
+  it("[P3-14] stars, chips and note come back after a reload, with the same key", async () => {
+    let page = sheet();
+    rate(4);
+    fireEvent.click(chip("Great coffee"));
+    write("Lovely flat white");
+    page.unmount(); // the page went away (a refresh): no close
+    page = sheet();
+    await waitFor(() => {
+      expect(screen.getByLabelText(NOTE)).toHaveValue("Lovely flat white");
+    });
+    expect(screen.getByRole("radio", { name: "4 stars" })).toBeChecked();
+    expect(chip("Great coffee")).toHaveAttribute("aria-pressed", "true");
+    await press("Send to the shop privately");
+    const first = keyOf();
+    page.unmount();
+    // Sent: nothing comes back, and a fresh sheet has a fresh key.
+    sheet();
+    await waitFor(() => {
+      expect(screen.getByLabelText(NOTE)).toHaveValue("");
+    });
+    rate(4);
+    await press("Send to the shop privately");
+    expect(keyOf()).not.toBe(first);
+  });
+
+  it("[P3-14] a send in flight when the page went reuses its key after the reload, so it can't arrive twice", async () => {
+    action.mockReturnValueOnce(new Promise(() => undefined));
+    const page = sheet();
+    rate(2);
+    write("Cold");
+    await press("Send to the shop privately");
+    const first = keyOf();
+    page.unmount();
+    sheet();
+    await waitFor(() => {
+      expect(screen.getByLabelText(NOTE)).toHaveValue("Cold");
+    });
+    await press("Send to the shop privately");
+    expect(keyOf()).toBe(first);
+  });
+
+  it("[P3-14] closing the sheet lets the draft go; another account never gets it", async () => {
+    const props = {
+      shop: SHOP,
+      userId: "u1",
+      aiHelp: false,
+      receiptId: null,
+      onClose: () => undefined,
+    };
+    const page = render(<ReviewSheet {...props} open />);
+    rate(3);
+    write("Fine");
+    await waitFor(() => {
+      expect(localStorage.length).toBe(1);
+    });
+    page.rerender(<ReviewSheet {...props} open={false} />);
+    await waitFor(() => {
+      expect(localStorage.length).toBe(0);
+    });
+    page.unmount();
+
+    const mine = sheet();
+    write("Mine");
+    mine.unmount();
+    render(<ReviewSheet {...props} userId="u2" open />);
+    await waitFor(() => {
+      expect(localStorage.length).toBe(0);
+    });
+    expect(screen.getByLabelText(NOTE)).toHaveValue("");
+  });
+});
+
 describe("[P3-02] Help me write it", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", fetchDraft);
@@ -518,6 +604,32 @@ describe("[P3-02] Help me write it", () => {
     expect(button()).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Clean" }));
     expect(button()).toBeEnabled();
+  });
+
+  it("[P3-14] past the daily limit (429) the button turns off and says why, even after an edit (P3-A close QA)", async () => {
+    // jsdom has no scrollIntoView (offers-board.test.tsx does the same).
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    fetchDraft.mockImplementation(() =>
+      Promise.resolve(answer({ error: { message: "That's today's drafts used up." } }, 429)),
+    );
+    sheet(SHOP.placeId, true);
+    rate(4);
+    write("Lovely tea");
+    await press("Help me write it");
+    await says("That's today's drafts used up.");
+    expect(button()).toBeDisabled();
+    write("Lovely tea, kind staff");
+    expect(button()).toBeDisabled();
+    expect(fetchDraft).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => {
+      expect(scrolled).toHaveBeenCalledWith({ block: "nearest" });
+    });
+  });
+
+  it("[P3-14] the note follows the writer's direction (dir=auto, P3-A close QA)", () => {
+    sheet(SHOP.placeId, true);
+    expect(screen.getByLabelText(NOTE)).toHaveAttribute("dir", "auto");
   });
 
   it("[P3-02] the draft is plain text in the note; undo brings the customer's own words back", async () => {

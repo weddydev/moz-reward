@@ -722,6 +722,40 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       timeout: 15_000,
     });
     await settled(page);
+    // The way back has its own navigation commit (React rendering the Wallet again), stamped the same way (#264).
+    await page.evaluate(() => {
+      // Added, not merely present: the Wallet can stay in the document, hidden, while the shop is shown.
+      const card = '[data-testid="wallet-card"]';
+      const m = new MutationObserver((records) => {
+        const added = records.some((r) =>
+          [...r.addedNodes].some(
+            (n) => n instanceof Element && (n.matches(card) || n.querySelector(card) !== null),
+          ),
+        );
+        if (!added) return;
+        (window as unknown as { __walletIn: number }).__walletIn = performance.now();
+        m.disconnect();
+      });
+      m.observe(document.body, { childList: true, subtree: true });
+      // When the way back has stopped playing: the first frame with no wipe stage, clone or animation on the route
+      // content after one was seen. A task that holds up the last frames starts before that frame, so it still counts.
+      const w = window as unknown as { __backEnd?: number };
+      let seen = false;
+      const frame = (now: number): void => {
+        const c = [...document.querySelectorAll<HTMLElement>("[data-route-content]")].pop();
+        const playing =
+          document.querySelector('[data-testid="wipe-stage"]:not([hidden])') !== null ||
+          document.querySelector("[data-wipe-clone]") !== null ||
+          (c?.getAnimations().length ?? 0) > 0;
+        if (playing) seen = true;
+        else if (seen) {
+          w.__backEnd = now;
+          return;
+        }
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
     await page.getByTestId("shop-back").click();
     await expect(card(page)).toBeVisible({ timeout: 15_000 });
     await settled(page);
@@ -735,17 +769,22 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       w.__longObs.disconnect();
       return w.__long;
     });
-    const shopIn = await page.evaluate(
-      () => (window as unknown as { __shopIn?: number }).__shopIn ?? Number.NaN,
-    );
-    // The commit: what started before the mark, and the task that inserted the shop's content (a 1 ms margin for
-    // the entries' rounded times).
-    const isCommit = (t: { start: number; ms: number }): boolean =>
-      t.start < took || (t.start <= shopIn + 1 && shopIn <= t.start + t.ms + 1);
+    const [shopIn, walletIn, backEnd] = await page.evaluate(() => {
+      const w = window as unknown as { __shopIn?: number; __walletIn?: number; __backEnd?: number };
+      return [w.__shopIn ?? Number.NaN, w.__walletIn ?? Number.NaN, w.__backEnd ?? Number.NaN];
+    });
+    // The commits: what started before the mark, the task that inserted the shop's content, and the way back's
+    // task that inserted the Wallet again (#264; a 1 ms margin for the entries' rounded times). Judged: the rest that
+    // started before the way back stopped playing (work after it isn't the wipe's, #264).
+    type Task = { start: number; ms: number };
+    const holds = (t: Task, at: number): boolean => t.start <= at + 1 && at <= t.start + t.ms + 1;
+    const isCommit = (t: Task): boolean => t.start < took || holds(t, shopIn) || holds(t, walletIn);
+    expect(backEnd, "the way back played and stopped").toBeGreaterThan(took);
     const commit = all.filter(isCommit).map((t) => t.ms);
-    const judged = all.filter((t) => !isCommit(t));
+    const later = all.filter((t) => !isCommit(t) && !(t.start < backEnd));
+    const judged = all.filter((t) => !isCommit(t) && t.start < backEnd);
     const long = judged.map((t) => t.ms);
-    const trace = `navigation commit ${JSON.stringify(commit.map(Math.round))} ms (shop content in ${String(Math.round(shopIn - took))} ms after the content took the wipe); during the wipe: long tasks ${String(long.length)} (max ${String(Math.round(Math.max(0, ...long)))} ms; started ${JSON.stringify(judged.map((t) => Math.round(t.start - took)))} ms after the content took the wipe)`;
+    const trace = `navigation commit ${JSON.stringify(commit.map(Math.round))} ms (shop content in ${String(Math.round(shopIn - took))} ms, Wallet back in ${String(Math.round(walletIn - took))} ms, way back stopped at ${String(Math.round(backEnd - took))} ms after the content took the wipe); during the wipe: long tasks ${String(long.length)} (max ${String(Math.round(Math.max(0, ...long)))} ms; started ${JSON.stringify(judged.map((t) => `${String(Math.round(t.start - took))}+${String(Math.round(t.ms))}`))} ms after the content took the wipe); after it: ${JSON.stringify(later.map((t) => `${String(Math.round(t.start - took))}+${String(Math.round(t.ms))}`))}`;
     test.info().annotations.push({ type: "wipe trace", description: trace });
     // In the run log too, so CI's perf job shows the commit's size on every push (FOLLOWUPS: Wallet → shop commit).
     console.warn(`[wipe-trace] ${test.info().project.name} ${trace}`);

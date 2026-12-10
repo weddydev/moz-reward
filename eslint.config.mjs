@@ -418,6 +418,23 @@ const eslintConfig = defineConfig([
   },
   // testing builds fixtures as the owner.
   { files: ["src/server/testing/**/*.ts"], rules: restrictImports() },
+  // P3-14 B2 security review L2: CLI scripts (bundled to cli/*.mjs) are cross-tenant by design, so systemScope, dbAs and
+  // the mints (the load seed's shop scopes) stay allowed; the opt-in rules (the owner scopes for the unsubscribe, the
+  // weekly job and the demo seed, pdfkit, device signals, email HTML, the raw provider) and the owner DB still apply.
+  {
+    files: ["scripts/**/*.ts"],
+    ignores: ["scripts/**/*.test.ts"],
+    // No scope cast and no dynamic import of the scope module either (P3-14 L security review LOW-1).
+    rules: {
+      ...restrictImports(testOwnerRule),
+      "no-restricted-syntax": ["error", ...scopeCastRules],
+    },
+  },
+  // `pnpm email:preview` sends every template to Mailpit through the SMTP provider itself (local/test only, P2-11).
+  {
+    files: ["scripts/email-preview.ts"],
+    rules: restrictImportsExcept(emailProviderRule, testOwnerRule),
+  },
   { files: ["src/server/authz/scope.ts"], rules: { "no-restricted-syntax": "off" } },
   // Colours come from tokens only (DESIGN §3); tokens.css is CSS and checked separately.
   {

@@ -318,11 +318,71 @@ test.describe("Review help unavailable", () => {
   });
 });
 
-test("[P3-14] [J5] session ended on Send privately: saved, a Sign in link back here, sent once signed in", async ({
+test.describe("Review sheet, session ended", () => {
+  // WebKit only: saving the feedback for later queues a FeedbackSender retry 3 s on (QUEUE_RETRY_MS), a Server
+  // Action POST to the page URL. When `goto("/wallet")` cuts it off, WebKit reports the cancelled fetch as
+  // "…/shops/<id>?rate=1 due to access control checks" (KI-64 shape); the sender catches it and keeps the entry,
+  // and /wallet sends it (asserted below). Only that request, only here (CI 48173586312).
+  test.use({
+    guardAllow: [
+      /^pageerror: \S*\/shops\/[0-9a-f-]{36}(?:\?rate=1)? due to access control checks\.$/,
+    ],
+  });
+
+  test("[P3-14] [J5] session ended on Send privately: saved, a Sign in link back here, sent once signed in", async ({
+    page,
+    signInAs,
+    shoot,
+    browserName,
+  }) => {
+    test.setTimeout(90_000);
+    const { userId } = await signInAs("customer", { profile: true });
+    const shop = await seedShop(page, userId);
+    await page.goto(`/s/${shop.shopCode}`);
+    await page.getByTestId("landing-rate").click();
+    const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+    await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+    await sheet.getByRole("radio", { name: "2 stars" }).click();
+    await sheet.getByLabel("Add a note (optional)").fill("Cold coffee today.");
+    // The session ends while the sheet is open (P3-A close QA): no cookie on the send.
+    const session = await page.context().cookies();
+    await page.context().clearCookies();
+    const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
+    await toShop.click();
+    const status = sheet.getByRole("status");
+    await expect(status).toContainText(
+      "Please sign in to continue. Your feedback is saved and will be sent once you’re signed in.",
+      { timeout: SERVER_MS },
+    );
+    const signIn = status.getByRole("link", { name: "Sign in" });
+    // Back to the page the sheet is on (a member's /s/<code> is their shop page).
+    await expect(signIn).toHaveAttribute(
+      "href",
+      `/sign-in?returnTo=${encodeURIComponent(new URL(page.url()).pathname)}`,
+    );
+    await expect(toShop).toBeDisabled();
+    const loaded = page.viewportSize();
+    const sizes =
+      browserName === "chromium" || !loaded ? SIZES : [[loaded.width, loaded.height] as const];
+    for (const [width, height] of sizes) {
+      if (browserName === "chromium") await page.setViewportSize({ width, height });
+      await expect(signIn).toBeInViewport({ ratio: 1, ...SETTLE });
+      await shoot(`review-signed-out-${String(width)}`, { fullPage: false });
+    }
+    // Signed in again as the same account: the saved feedback goes, with its own key, once.
+    await page.context().addCookies(session);
+    await page.goto("/wallet");
+    const toasts = page.getByRole("region", { name: "Notifications" }).getByRole("listitem");
+    await expect(
+      toasts.filter({ hasText: "Your saved feedback was sent to the shop." }),
+    ).toHaveCount(1, { timeout: SERVER_MS });
+    expect(await page.evaluate(() => localStorage.getItem("moz:feedback-queue:v1"))).toBeNull();
+  });
+});
+
+test("[P3-14] [J5] a refresh keeps the half-written review; Back closes the sheet and stays on the page", async ({
   page,
   signInAs,
-  shoot,
-  browserName,
 }) => {
   test.setTimeout(90_000);
   const { userId } = await signInAs("customer", { profile: true });
@@ -331,40 +391,82 @@ test("[P3-14] [J5] session ended on Send privately: saved, a Sign in link back h
   await page.getByTestId("landing-rate").click();
   const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
   await expect(sheet).toBeVisible({ timeout: SERVER_MS });
-  await sheet.getByRole("radio", { name: "2 stars" }).click();
-  await sheet.getByLabel("Add a note (optional)").fill("Cold coffee today.");
-  // The session ends while the sheet is open (P3-A close QA): no cookie on the send.
-  const session = await page.context().cookies();
-  await page.context().clearCookies();
-  const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
-  await toShop.click();
-  const status = sheet.getByRole("status");
-  await expect(status).toContainText(
-    "Please sign in to continue. Your feedback is saved and will be sent once you’re signed in.",
-    { timeout: SERVER_MS },
-  );
-  const signIn = status.getByRole("link", { name: "Sign in" });
-  // Back to the page the sheet is on (a member's /s/<code> is their shop page).
-  await expect(signIn).toHaveAttribute(
-    "href",
-    `/sign-in?returnTo=${encodeURIComponent(new URL(page.url()).pathname)}`,
-  );
-  await expect(toShop).toBeDisabled();
-  const loaded = page.viewportSize();
-  const sizes =
-    browserName === "chromium" || !loaded ? SIZES : [[loaded.width, loaded.height] as const];
-  for (const [width, height] of sizes) {
-    if (browserName === "chromium") await page.setViewportSize({ width, height });
-    await expect(signIn).toBeInViewport({ ratio: 1, ...SETTLE });
-    await shoot(`review-signed-out-${String(width)}`, { fullPage: false });
-  }
-  // Signed in again as the same account: the saved feedback goes, with its own key, once.
-  await page.context().addCookies(session);
-  await page.goto("/wallet");
-  const toasts = page.getByRole("region", { name: "Notifications" }).getByRole("listitem");
-  await expect(toasts.filter({ hasText: "Your saved feedback was sent to the shop." })).toHaveCount(
-    1,
-    { timeout: SERVER_MS },
-  );
-  expect(await page.evaluate(() => localStorage.getItem("moz:feedback-queue:v1"))).toBeNull();
+  const note = sheet.getByLabel("Add a note (optional)");
+  const stars = sheet.getByRole("radio", { name: "4 stars" });
+  const chip = sheet.getByRole("button", { name: "Great coffee" });
+  await stars.click();
+  await chip.click();
+  await note.fill("Half a thought");
+  await expect(page).toHaveURL(/[?&]rate=1\b/);
+  const entries = await page.evaluate(() => window.history.length);
+
+  // FOLLOWUPS #184: the refresh reopens the sheet with what was there, and adds no history entry.
+  await page.reload();
+  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+  await expect(note).toHaveValue("Half a thought", SETTLE);
+  await expect(stars).toBeChecked();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => window.history.length)).toBe(entries);
+
+  // FOLLOWUPS #185: Back closes the sheet; the page stays, without ?rate=1, and the draft is gone.
+  const path = new URL(page.url()).pathname;
+  await page.goBack();
+  await expect(sheet).toBeHidden(SETTLE);
+  expect(new URL(page.url()).pathname).toBe(path);
+  await expect(page).not.toHaveURL(/[?&]rate=1\b/);
+  await expect(page.getByTestId("shop-rate")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("moz:review-draft:v1"))).toBeNull();
+
+  // Opened again from the page: a fresh sheet, and Back closes it again.
+  await page.getByRole("button", { name: "Rate your visit" }).click();
+  await expect(sheet).toBeVisible(SETTLE);
+  await expect(note).toHaveValue("");
+  await page.goBack();
+  await expect(sheet).toBeHidden(SETTLE);
+  await expect(page.getByTestId("shop-rate")).toBeVisible();
+});
+
+test("[P3-14] [J5] from a receipt: a refresh reopens that receipt's sheet with its draft; Back closes it and stays", async ({
+  page,
+  signInAs,
+}) => {
+  test.setTimeout(90_000);
+  const { userId } = await signInAs("customer", { profile: true });
+  const shop = await seedShop(page, userId);
+  // Someone else's receipt id (or any unknown one) in the address opens nothing (first: a `goto` after the Back below
+  // would cut that Back's RSC fetch, which WebKit reports as a page error, KI-64).
+  const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+  await page.goto(`/shops/${shop.shopId}?rate=0193a4b2-7c1d-7e2f-8a3b-4c5d6e7f8a9b`);
+  await hydrated(page);
+  await expect(page.getByTestId("shop-rate")).toBeVisible();
+  await expect(sheet).toBeHidden();
+  await expect(page).not.toHaveURL(/[?&]rate=/);
+
+  const view = page.viewportSize();
+  if (view) await page.mouse.move(view.width - 1, 1);
+  await page.getByTestId("shop-receipt-open").first().click();
+  await page.getByRole("button", { name: "Rate this visit" }).click();
+  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+  const note = sheet.getByLabel("Add a note (optional)");
+  const stars = sheet.getByRole("radio", { name: "2 stars" });
+  await stars.click();
+  await note.fill("About that visit");
+  // P3 close review M2: the address names the receipt, so a refresh can reopen its sheet.
+  await expect(page).toHaveURL(/[?&]rate=[0-9a-f-]{36}$/);
+  const entries = await page.evaluate(() => window.history.length);
+
+  await page.reload();
+  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+  await expect(note).toHaveValue("About that visit", SETTLE);
+  await expect(stars).toBeChecked();
+  expect(await page.evaluate(() => window.history.length)).toBe(entries);
+
+  // Back closes it on the first press and the shop page stays, without ?rate=.
+  const path = new URL(page.url()).pathname;
+  await page.goBack();
+  await expect(sheet).toBeHidden(SETTLE);
+  expect(new URL(page.url()).pathname).toBe(path);
+  await expect(page).not.toHaveURL(/[?&]rate=/);
+  await expect(page.getByTestId("shop-rate")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("moz:review-draft:v1"))).toBeNull();
 });

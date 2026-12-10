@@ -272,8 +272,9 @@ describe("[P0-13] C-22: delivery to both developers", () => {
       },
       { to },
     );
-    for (const address of to) {
-      const mail = await latestEmailTo(address);
+    // Both mailboxes polled at once: one after the other could spend two poll windows in one test (P3-C close).
+    const mails = await Promise.all(to.map((address) => latestEmailTo(address)));
+    for (const mail of mails) {
       expect(mail.subject).toBe("[Moz test] security alert: auth.lockout (+3 more)");
       expect(mail.text).toContain("a1b2c3");
       expect(mail.text).toContain("10 Nov 2026, 12:00");

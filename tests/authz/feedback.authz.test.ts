@@ -72,23 +72,30 @@ async function draft(
   return res.ok ? { ok: true, data: answer.data } : answer;
 }
 
+/** An 18+ profile (the review-help age rule) and a membership of the shop, so only the rule under test can refuse. */
+async function adultMemberOf(userId: string, shopId: string): Promise<void> {
+  const has = await db().$count(customerProfiles, eq(customerProfiles.userId, userId));
+  if (!has)
+    await makeCustomerProfile(userId, { isAdultConfirmed: true, adultConfirmedAt: new Date() });
+  await db().insert(memberships).values({ userId, shopId }).onConflictDoNothing();
+}
+
 authzMatrix("POST /api/me/review-help", {
   allow: SIGNED_IN,
   run: async (w) => {
     const caller = await currentPrincipal();
-    if (caller) {
-      const adult = { isAdultConfirmed: true, adultConfirmedAt: new Date() };
-      const { userId } = caller;
-      const has = await db().$count(customerProfiles, eq(customerProfiles.userId, userId));
-      if (!has) await makeCustomerProfile(userId, adult);
-      await db().insert(memberships).values({ userId, shopId: w.shopA.id }).onConflictDoNothing();
-    }
+    if (caller) await adultMemberOf(caller.userId, w.shopA.id);
     return draft(w.shopA.id);
   },
 });
 
 it("[P3-02] AI help: another shop's member and another site's page are refused", async () => {
   const w = await world();
+  // Run alone, the customer must still pass the age rule, or both refusals below would be the age rule's (P3-A close LOW).
+  await adultMemberOf(w.principals.customer?.userId ?? "", w.shopA.id);
+  expect(await runAsPrincipal(w.principals.customer, () => draft(w.shopA.id))).toMatchObject({
+    ok: true,
+  });
   expect(
     await runAsPrincipal(w.principals.customer, () => draft(w.shopA.id, "https://evil.example")),
   ).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } });

@@ -12,6 +12,16 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-09 — P3-14 L: the wipe @perf check judges only what plays; a half-written review is kept on the phone
+Decision: (1) `[PD-08] the wipe in and back under 4× CPU throttling` judges the long tasks that start between the content taking the wipe and the first frame after the way back stopped playing; the way back's navigation commit (the task that inserts the Wallet again) is exempt like the forward one (KI-234, FOLLOWUPS #264). (2) The open review sheet keeps its stars, chips, note and idempotency key in localStorage (`moz:review-draft:v1`, one per phone, the writer's account only, 24 h, cleared on close, send and sign-out), and has its own history entry so Back closes it (#184, #185).
+Why: (1) CI's desktop1440 failures were one task at ~950–1080 ms, when the Wallet comes back in; locally the only judged task started after the wipe had ended. The check's title is "while it plays"; the window used to end at the spec's own poll. (2) The simplest fix for both QA minors. localStorage, not sessionStorage, so `clearQueue` (sign-out) can clear it with the feedback queue; the note never leaves the phone until it is sent.
+Consequence / revisit when: a long task inside the wipe still fails at 65 ms; the trace prints the commits, the Wallet stamp, the end and the tasks after it. If the way back's commit grows past the forward one's 178 ms baseline, it becomes its own FOLLOWUPS line like the forward commit. Security review LOW-6 accepted: a restored draft keeps its key, so after a send that landed before the refresh a second send with edits is a duplicate the server drops; the price of never sending one piece of feedback twice.
+
+## 2026-12-09 — P3-14 L: FOLLOWUPS re-decisions (criterion 12)
+Decision: (1) Weekly unsubscribe skew (P3-14 security review L2): the 5-min skew also lets a token minted up to 5 min *before* `weekly_email_enabled_at` count; accepted, not moved to the DB clock. Tokens are minted only by the weekly mail job, which sends nothing while the email is off, so the only such token is one the owner's own mail run minted moments before they turned it back on. (2) The per-shop unsubscribe bucket is per mail (`…:shop:<id>:<iat>`), so a dead older token's replays can't hold this week's link at 429 (L1). (3) Reward photo (FOLLOWUPS P2-05 C-61): members keep seeing the shop logo (or its coin) where a reward shows; the main reward's own `imageKey` stays stored and unused. Molten, the visual spec, has no reward photo, and a photo per reward would be a new pattern with no reference to match (DECISIONS 27 Nov "reward photos" (3) stands). (4) Review sheet logo coin (P3-A close review LOW, "optional"): not added; the image `Brew & Bloom Café Review Sheet.png` shows the coin over the sheet's top edge, but the shared Overlay header (title + close, DESIGN §6) has no media slot, the shop's name is already in the title, and a slot used once would change every overlay's header. (5) Review sheet axe target-size on "Open Google" (86×21 box at 320) is a false positive: `hit-44` gives it an 86×44 tap area through its `::after`.
+Why: criterion 12: every P3-tagged FOLLOWUPS line ends fixed or re-decided; the simplest option that keeps the security property (a dead token stays dead; the fresh link works).
+Consequence / revisit when: if tokens are ever minted outside the mail job (a Settings "copy link", a resend), mint `iat` from the database clock instead; reward photos or the sheet coin come back only with a design that Molten or the client asks for.
+
 ## 2026-12-09 — H-65 at the client demo; Claude switches review help on for the Demo 4 dry run (human, lane A session)
 Decision: the human does H-65 (review help on in staging + one draft) when giving the demo. For P3-14 criterion 11 (the recorded Demo 4 dry run, step 1 "use AI help") Claude switches review help on in staging itself, signed in as the demo admin owner (`pnpm demo:credentials --codes`), and leaves it on for the human's demo.
 Why: the human's call in session; the switch is an in-app setting Claude can reach, so no human step blocks P3-14 or the P3 close.
@@ -2454,3 +2464,13 @@ Decision: H-71 (P3-14's staging part: `gate-staging-run.sh --load-test-ip --load
 Why: human (talha.syed, 9 Dec 18:05 IST): lane B is idle; Badshah ran H-88, the same procedure, and has the VPS key and Cloudflare access.
 Consequence / revisit when: lane A keeps P3-14 (step L, local `gate:phase`, Demo 4 video, the tick) and stays off staging until lane B opens it; genuine errors the run finds are lane A's P3 fixes unless lane B takes them (SIGNALS 9 Dec 18:06).
 
+
+## 2026-12-10 — P3 gate E2E evidence (10 Dec)
+Decision: the P3 `gate:phase` 5-project E2E step's evidence is CI's every-spec 5-project run (`scheduled.yml` dispatched with `suite=e2e`) on the P3-14 landing commit, as the P2 close did (scheduled run 48256400722). Every other gate step stays local (unit, integration, coverage, perf, Lighthouse, mutation).
+Why: the Mac's local 5-project run trips different load flakes each time (KI-77, load avg ~31 on 10 cores): runs 1–3 recorded (run 2 2335/2, run 3 2330/7, all failures pass alone; `.artifacts/P3-14/gate-phase-e2e-final/`).
+Consequence / revisit when: the P4 brief makes the Mac's E2E step lighter (fewer workers or one project at a time; FOLLOWUPS `[P4 brief]`).
+
+## 2026-12-10 — P3-14 L7: E2E banner jobs draw the real banner, not a flat stub
+Decision: `/api/test/offer-banner-jobs` (and the shared feed banner of `/api/test/offers`) rasterise the real `bannerSvg` / `bannerArtSvg` in the web process through `rasteriseBanner` (`src/server/images/banner-raster.ts`, now also the child's raster step), replacing the flat `#17120a` stub of "P3-04 step E" (point 1); the rest of that decision is unchanged.
+Why: Demo 4 is recorded from the E2E specs, and the stub made the owner's Offers list show a near-black box where staging (real worker) shows the gold art; the SVG loader is already allowed in the test web process (KI-224), so the same image costs ~0.1 s.
+Consequence / revisit when: none; `offers.spec` asserts the list thumbnail's pixels vary.

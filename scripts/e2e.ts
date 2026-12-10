@@ -7,6 +7,7 @@
  * Flags: `--dev`, `--rebuild` (ignore the fingerprint), `--build-only`, `--visual`, `--parity` (the Molten parity projects, tests/parity), `--lighthouse` (only the
  * Lighthouse CI project, tests/perf). Everything else goes to Playwright.
  * Needs `pnpm services:up`. Never touches tsconfig.json (it already includes `.next-e2e/types`).
+ * Without VAPID keys in the env, the build, the server and Playwright get a throwaway pair (KI-218, lib/e2e-vapid.ts).
  */
 import "./load-env";
 import { spawnSync } from "node:child_process";
@@ -14,6 +15,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { e2eVapid } from "./lib/e2e-vapid";
 import { runWatched, STEP_LIMITS } from "./lib/gate";
 import { isDirectRun } from "../src/lib/is-direct-run";
 import { e2eServerEnv } from "../tests/e2e/support/server-env";
@@ -78,7 +80,9 @@ export function ensureProductionBuild(opts: { force?: boolean } = {}): {
   seconds: number;
 } {
   const env = e2eServerEnv();
-  const fingerprint = buildFingerprint(env);
+  const vapid = e2eVapid(process.env);
+  // The marker, never a key: a build is reused only with an inlined VAPID key from the same source (KI-218).
+  const fingerprint = buildFingerprint({ ...env, E2E_VAPID: vapid.marker });
   const built = existsSync(path.join(E2E_DIST_DIR, "BUILD_ID")) && existsSync(STAMP);
   if (!opts.force && built && readFileSync(STAMP, "utf8") === fingerprint) {
     console.warn(`[e2e] production build reused (${E2E_DIST_DIR}, sources unchanged)`);
@@ -88,7 +92,12 @@ export function ensureProductionBuild(opts: { force?: boolean } = {}): {
   mkdirSync(path.dirname(LOG), { recursive: true });
   const started = Date.now();
   // NODE_ENV is dropped so `next build` sets production itself (a stray NODE_ENV=test would leak into it).
-  const buildEnv: NodeJS.ProcessEnv = { ...process.env, ...env, NEXT_TELEMETRY_DISABLED: "1" };
+  const buildEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    ...env,
+    ...vapid.add,
+    NEXT_TELEMETRY_DISABLED: "1",
+  };
   Reflect.deleteProperty(buildEnv, "NODE_ENV");
   // Under the gate watchdog: a hung build fails after STEP_LIMITS.build minutes instead of blocking.
   const r = runWatched(process.execPath, [NEXT_CLI, "build"], {
@@ -148,6 +157,8 @@ function main(): void {
       stdio: "inherit",
       env: {
         ...process.env,
+        // The same throwaway VAPID pair as the build (one per process), for the server Playwright starts.
+        ...e2eVapid(process.env).add,
         E2E_MODE: dev ? "dev" : "prod",
         ...(visual ? { VISUAL: "1" } : {}),
         ...(lighthouse ? { LIGHTHOUSE: "1" } : {}),

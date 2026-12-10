@@ -4,6 +4,7 @@ import {
   type BrowserContext,
   type Page,
 } from "@playwright/test";
+import { relay } from "./support/relay";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 
 // P2-01 on the production build: the shop dashboard's Overview. A member's request reaches the live queue of every
@@ -38,15 +39,6 @@ async function seedShop(
   });
   expect(res.ok()).toBe(true);
   return (await res.json()) as { shopId: string };
-}
-
-async function relay(request: APIRequestContext, shopId: string): Promise<number> {
-  const res = await request.post("/api/test/relay-realtime", {
-    data: { shopId },
-    headers: testApiHeaders(),
-  });
-  expect(res.ok()).toBe(true);
-  return ((await res.json()) as { delivered: number }).delivered;
 }
 
 async function device(

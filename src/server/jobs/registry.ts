@@ -409,7 +409,9 @@ export const JOBS = {
     "plan-states": defineJob(z.object({}).strict()),
     /**
      * P2-10: the same run for one shop, queued by a renewal (admin owner/finance scope, re-checked by the worker)
-     * so a shop renewed in grace or restricted is stored as active at once, not the next morning.
+     * so a shop renewed in grace or restricted is stored as active at once, not the next morning. The handler runs the
+     * sweep under JOBS_SCOPE (cross-shop rows) only after re-checking the queued scope is an admin owner/finance; any
+     * other producer (a shop scope, support) is refused (P2-B close security L3; plan-states.test.ts).
      */
     "plan-state-shop": defineJob(z.object({ shopId: z.uuid() }).strict(), { runAs: "tenant" }),
     /**
