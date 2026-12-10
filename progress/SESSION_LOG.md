@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-10 17:16 IST — lane A — PX-03 live check; done
+- `demo start` (`a78451b`): variable `true`, DEMO row posted, health live/ready/worker 200, no Deploy running.
+- `gh workflow run deploy.yml -f environment=staging` → run 48538545747 conclusion `skipped` (`resolve target` skipped).
+- `demo end` (`472fd81`): variable `false`, Staging `open`, no redeploy needed (staging on newest green main `b2dbf245`); `parallel done PX-03` (`e2d8eea`).
+
 ## 2026-12-10 17:15 IST — lane A — PX-03 landed
 - CI 48533746185 success on `5688aa94` (every job); main moved by docs/progress only, `pnpm parallel status --land` CLEAR, no rebase.
 - Merge `31d9325d` (`--no-ff`, 11 files +914/−19) through the landing slot (`f4ad744d`); lane-watcher resume + land checks run.

@@ -10,13 +10,13 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-10 17:15 IST, talha.syed (PX-03 landed: merge `31d9325d`, CI 48533746185 green on `5688aa94`)
+- **Last updated:** 2026-12-10 17:16 IST, talha.syed (checkpoint: PX-03 landed `31d9325d` + live-tested; `done` `e2d8eea`)
 - **Now:** **PX-03 landed** (merge `31d9325d`): `pnpm parallel demo start "<why>"` / `demo end` (`scripts/lib/demo.ts`, tests `scripts/demo.test.ts`); deploy.yml `resolve` skips staging while repo variable `STAGING_DEPLOY_PAUSED` is `true` (production + staging rollback unaffected); status blocks landing during a demo; gate-staging refuses / names a skipped deploy. P4 brief on main (`3dd3447a`). Lane B on P4-06.
-- **Next:** (1) PX-03 live check on GitHub: `demo start "PX-03 live test"` → a staging deploy run shows `resolve` skipped → `demo end` (heads-up SIGNALS 17:08 to lane B); `pnpm parallel done PX-03` (slot + `.github/workflows/` lock released). (2) P4-01 (claim; 🔒 security design check first). `lane-watcher` at every resume/task start/step/landing/checkpoint.
-- **Half-done:** none on a branch (`wip/PX-03` fully in main; delete after main CI for `31d9325d` is green). Checkout `../moz-reward`; main worktree `../moz-main`.
-- **Not yet tested:** main CI for `31d9325d` (+ its staging deploy); PX-03 live pause on GitHub (unit-tested by evaluating the `if:`; live check is Next (1)). NOT VERIFIED: Sentry F (receipt PDFs) recurs on staging until H-08b; k6 claims on staging (KI-236); live email (no keys); real devices (H-72, H-67 → P5-11); MOZREWARDS-E (H-73).
-- **Human:** P4 way of working; branch deletions (H-93-style): `wip/P3-close-sound`, `wip/P3-close-docs`, `wip/P3-14-L` and the SESSION_LOG 11:30 list.
-- **Watch:** `.github/workflows/` locked by lane A until `parallel done PX-03`. Times: `TZ=Asia/Kolkata date`, never guessed. confirmed flakes `vault.spec` pour edge cases (iphone14) → FOLLOWUPS, owner P4-A close. Cross-lane: `progress/SIGNALS.md`.
+- **Next:** (1) P4-01 (`pnpm parallel claim P4-01 <areas>`; 🔒 `security-reviewer` design check first; migrations + content settings read API with `marketplace_categories`). `lane-watcher` at every resume/task start/step/landing/checkpoint.
+- **Half-done:** none (`wip/PX-03` fully in main). Checkout `../moz-reward`; main worktree `../moz-main`.
+- **Not yet tested:** main CI 48538456441 on `00752f44` (running at checkpoint) + its staging deploy (runs automatically after green). PX-03 live: VERIFIED (deploy 48538545747 skipped while paused; variable back to `false`). NOT VERIFIED: Sentry F (receipt PDFs) recurs on staging until H-08b; k6 claims on staging (KI-236); live email (no keys); real devices (H-72, H-67 → P5-11); MOZREWARDS-E (H-73).
+- **Human:** P4 way of working; branch deletions (H-93-style): `wip/P3-close-sound`, `wip/P3-close-docs`, `wip/P3-14-L`, `wip/P4-brief`, `wip/PX-03` (after main CI 48538456441 is green) and the SESSION_LOG 11:30 list.
+- **Watch:** No lane A locks or claims. Times: `TZ=Asia/Kolkata date`, never guessed. confirmed flakes `vault.spec` pour edge cases (iphone14) → FOLLOWUPS, owner P4-A close. Cross-lane: `progress/SIGNALS.md`.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-10 16:47 IST, Syedbadeshah76 (P4-06 claimed; checkpoint for a fresh context)
