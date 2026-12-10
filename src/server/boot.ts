@@ -105,7 +105,8 @@ export function redisPairProblem(queue: RedisFacts, cache: RedisFacts): string |
  * moz_admin_team (the admin team definers, P2-15), moz_admin_2fa_reset (the admin second-factor reset, P2-15),
  * moz_audit_customer (the customer page's meta-free audit history, P2-15), moz_ops_admin (the System page's
  * failed-job list and retry / discard, P2-15), moz_admin_overview (the admin Overview's aggregates, P2-15) and
- * moz_push (the push subscription move, P3-07) and moz_referral (the referral attribution at join, P3-11). They
+ * moz_push (the push subscription move, P3-07), moz_referral (the referral attribution at join, P3-11), moz_game (a game
+ * start's facts and supersede, the best score, P4-07) and moz_game_board (the weekly game board, P4-07). They
  * must stay NOLOGIN (C-32), and no login may be a member of one.
  * `infra/backup/checks.sql` "definer-functions" pins which function each may own.
  */
@@ -128,6 +129,8 @@ export const DEFINER_OWNERS = [
   "moz_admin_overview",
   "moz_push",
   "moz_referral",
+  "moz_game",
+  "moz_game_board",
 ] as const;
 export type DefinerOwner = (typeof DEFINER_OWNERS)[number];
 

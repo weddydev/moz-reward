@@ -137,6 +137,16 @@ SELECT 'CREATE ROLE moz_referral' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE r
 ALTER ROLE moz_referral WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_referral TO moz_owner WITH ADMIN OPTION;
 
+-- Owners of the game definers (drizzle/0121, P4-07): moz_game decides a start's facts (membership, reward eligibility,
+-- snapshot) and supersedes the caller's open game, and raises the best score beside a scored game; moz_game_board
+-- reads the weekly board (display names, scores, ranks; never ids). NOLOGIN; column grants on what each reads.
+SELECT 'CREATE ROLE moz_game' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_game') \gexec
+ALTER ROLE moz_game WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_game TO moz_owner WITH ADMIN OPTION;
+SELECT 'CREATE ROLE moz_game_board' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_game_board') \gexec
+ALTER ROLE moz_game_board WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_game_board TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)

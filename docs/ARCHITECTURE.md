@@ -153,7 +153,7 @@ Sweeps: system jobs that scan many rows (expiry, reminders, retention) page by k
 
 ## 6. Background jobs
 
-BullMQ queues in `src/worker/`: `notifications` (push + inbox fan-out in batches of 500), `email`, `images`, `pdf`, `share-cards`, `fraud`, `scheduled`. Repeatable schedules (Europe/London): request expiry (every 5 min), Daily Drop expiry (00:00), saved-offer reminders (hourly + 17:00), birthday suggestions (06:00), win-back suggestions (06:30), monthly recap (1st, 09:00), weekly owner email (Mon 09:00), plan state transitions + reminders (07:00), listing expiry (hourly), points expiry (daily), data-request deadlines (daily), backups verification (daily), health job (every 5 min, §11), restore drill (monthly, §9).
+BullMQ queues in `src/worker/`: `notifications` (push + inbox fan-out in batches of 500), `email`, `images`, `pdf`, `share-cards`, `fraud`, `scheduled`, `exports` (P2-03), `game` (P4-07: Stack the Gold bonuses). Repeatable schedules (Europe/London): request expiry (every 5 min), Daily Drop expiry (00:00), saved-offer reminders (hourly + 17:00), birthday suggestions (06:00), win-back suggestions (06:30), monthly recap (1st, 09:00), weekly owner email (Mon 09:00), plan state transitions + reminders (07:00), listing expiry (hourly), points expiry (daily), data-request deadlines (daily), backups verification (daily), health job (every 5 min, §11), restore drill (monthly, §9).
 
 All jobs idempotent, with retries + exponential backoff and a dead-letter queue visible in super admin (simple table).
 

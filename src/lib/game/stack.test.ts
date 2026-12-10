@@ -1,14 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { newGame, rangeOf, speedAt, STACK, type StackState, step, type StepOptions } from "./stack";
+import {
+  bounce,
+  land,
+  newGame,
+  rangeOf,
+  slide,
+  speedAt,
+  STACK,
+  type StackState,
+  step,
+  type StepOptions,
+} from "./stack";
 
 const FRAME = 1000 / 60;
 const idle = { drop: false };
 const tap = { drop: true };
 
-/** A game whose moving bar sits at `x` (direction right), past the spawn guard. */
+/**
+ * A game whose moving bar sits at `x` (direction right), just past the spawn guard: it spawned the guard's worth of
+ * travel to the left of `x`, so the closed-form slide carries on from there.
+ */
 function at(x: number, base: Partial<StackState> = {}): StackState {
   const g = { ...newGame(1), ...base };
-  return { ...g, moving: { ...g.moving, x, dir: 1 }, sinceSpawn: STACK.spawnGuardMs };
+  const x0 = x - (speedAt(g.score) * STACK.spawnGuardMs) / 1000;
+  return { ...g, moving: { ...g.moving, x, dir: 1, x0, dir0: 1 }, sinceSpawn: STACK.spawnGuardMs };
 }
 
 const top = (s: StackState) => s.bars[s.bars.length - 1]!;
@@ -63,16 +78,19 @@ describe("[P4-06] Stack the Gold step function", () => {
     expect(g.slices[0]).toMatchObject({ x: base.x - 25, w: 25 });
   });
 
-  it("[P4-06] overlap of exactly 0 is game over; 1 continues", () => {
+  it("[P4-06] overlap of exactly 0 is game over; [P4-07] so is one below minOverlap, which continues at minOverlap", () => {
     const base = top(newGame(1));
     const zero = step(at(base.x + base.w), tap, FRAME);
     expect(zero.phase).toBe("over");
     expect(zero.score).toBe(0);
     expect(zero.slices[0]).toMatchObject({ w: base.w }); // the whole bar falls
-    const one = step(at(base.x + base.w - 1), tap, FRAME);
-    expect(one.phase).toBe("playing");
-    expect(one.score).toBe(1);
-    expect(top(one).w).toBe(1);
+    const under = step(at(base.x + base.w - (STACK.minOverlap - 0.001)), tap, FRAME);
+    expect(under.phase).toBe("over");
+    expect(under.score).toBe(0);
+    const min = step(at(base.x + base.w - STACK.minOverlap), tap, FRAME);
+    expect(min.phase).toBe("playing");
+    expect(min.score).toBe(1);
+    expect(top(min).w).toBe(STACK.minOverlap);
   });
 
   it("[P4-06] a perfect drop keeps the full width and slices nothing", () => {
@@ -106,7 +124,7 @@ describe("[P4-06] Stack the Gold step function", () => {
 
   it("[P4-06] a tiny bar at top speed with a clamped frame still stays inside its range", () => {
     let g = at(0, { bars: [{ x: 100, w: 0.5 }], score: 200 });
-    g = { ...g, moving: { x: 100, w: 0.5, dir: 1 } };
+    g = { ...g, moving: { x: 100, w: 0.5, dir: 1, x0: 100, dir0: 1 } };
     const [left, right] = rangeOf(top(g));
     for (let i = 0; i < 50; i += 1) {
       g = step(g, idle, 50);
@@ -196,5 +214,71 @@ describe("[P4-06] Stack the Gold step function", () => {
     const frozen = structuredClone(g);
     step(g, tap, FRAME);
     expect(g).toEqual(frozen);
+  });
+  it("[P4-07] a narrow bar is perfect-or-over: the perfect window shrinks to w − minOverlap", () => {
+    const narrow = { x: 100, w: 5 };
+    const window = narrow.w - STACK.minOverlap; // 2
+    expect(land(narrow, narrow.x + window, narrow.w).kind).toBe("perfect");
+    expect(land(narrow, narrow.x - window, narrow.w).kind).toBe("perfect");
+    expect(land(narrow, narrow.x + window + 0.001, narrow.w).kind).toBe("over"); // overlap < minOverlap
+    // At minOverlap wide only the exact centre is perfect; anything else ends the game.
+    const thin = { x: 100, w: STACK.minOverlap };
+    expect(land(thin, 100, thin.w).kind).toBe("perfect");
+    expect(land(thin, 100.001, thin.w).kind).toBe("over");
+    // A wide bar keeps the 3-unit window.
+    expect(land({ x: 75, w: 150 }, 75 + STACK.perfectPx, 150).kind).toBe("perfect");
+  });
+
+  it("[P4-07] random tapping always ends the game (P4-06's could not end: a float never lands on an end)", () => {
+    let ended = 0;
+    for (let seed = 1; seed <= 40; seed += 1) {
+      let g = newGame(seed);
+      let r = seed * 7_919;
+      for (let i = 0; i < 60_000 && g.phase === "playing"; i += 1) {
+        r = (Math.imul(r, 1_103_515_245) + 12_345) & 0x7fffffff;
+        g = step(g, { drop: r % 37 === 0 }, FRAME);
+      }
+      if (g.phase === "over") ended += 1;
+      expect(top(g).w).toBeGreaterThanOrEqual(STACK.minOverlap);
+    }
+    expect(ended).toBe(40);
+  });
+
+  it("[P4-07] the bar's position is a closed form of its spawn and sinceSpawn (equals the old per-frame stepper)", () => {
+    let r = 12_345;
+    const rand = (): number => {
+      r = (Math.imul(r, 1_103_515_245) + 12_345) & 0x7fffffff;
+      return r / 0x7fffffff;
+    };
+    for (let trial = 0; trial < 50; trial += 1) {
+      const top0 = { x: 40 + rand() * 200, w: 1 + rand() * 149 };
+      const score = Math.floor(rand() * 60);
+      const [lo, hi] = rangeOf(top0);
+      const dir0: 1 | -1 = rand() < 0.5 ? 1 : -1;
+      const x0 = dir0 === 1 ? lo : hi;
+      // The P4-06 stepper: add each clamped frame's move to the last position.
+      let x = x0;
+      let dir = dir0;
+      let since = 0;
+      for (let f = 0; f < 600; f += 1) {
+        const dt = Math.min(rand() * 40, STACK.maxDtMs);
+        [x, dir] = bounce(x, (speedAt(score) * dt) / 1000, dir, lo, hi);
+        since += dt;
+        const [cx] = slide({ x0, dir0 }, top0, score, since);
+        expect(Math.abs(cx - x)).toBeLessThan(1e-9);
+      }
+    }
+  });
+
+  it("[P4-07] step keeps x equal to slide(sinceSpawn), and a drop records that sinceSpawn", () => {
+    let g = newGame(9);
+    for (let i = 0; i < 400 && g.phase === "playing"; i += 1) {
+      const before = g;
+      g = step(g, { drop: i % 23 === 22 }, 7 + (i % 11) * 3);
+      if (g.drops !== before.drops) expect(g.lastDrop?.sinceSpawn).toBe(before.sinceSpawn);
+      if (g.phase === "playing")
+        expect(g.moving.x).toBe(slide(g.moving, top(g), g.score, g.sinceSpawn)[0]);
+    }
+    expect(g.drops).toBeGreaterThan(5);
   });
 });

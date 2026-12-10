@@ -130,10 +130,13 @@ export function LoyaltySettings({
   rewardPicture,
   planLock = null,
   referral = null,
+  game = null,
 }: {
   shopId: string;
   /** P3-11: the Refer a friend card (its own form), under Happy hour. */
   referral?: React.ReactNode;
+  /** P4-07: the Stack the Gold rewards card (its own form), under Refer a friend. */
+  game?: React.ReactNode;
   /** The latest version's picture (C-61), or null. */
   rewardPicture: RewardPicture | null;
   /** P2-10: why the plan pauses changes (the form is disabled), or null. */
@@ -519,6 +522,7 @@ export function LoyaltySettings({
             planLock={planLock}
           />
           {referral}
+          {game}
         </div>
 
         <aside className="flex flex-col gap-6 lg:sticky lg:top-6">

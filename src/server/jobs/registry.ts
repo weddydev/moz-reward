@@ -1,6 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { ADMIN_TEAM_ROLES } from "@/lib/admin-team";
+import { PLAY } from "@/lib/game/plausibility";
+import { GAME_REJECT_REASONS } from "@/lib/game/sessions";
 import { KIT_KINDS } from "@/lib/kit";
 import { REALTIME_EVENTS } from "@/lib/realtime/events";
 import { LOCKOUT_REASONS } from "@/server/emails/lockout-reasons";
@@ -21,6 +23,8 @@ export const QUEUES = {
   scheduled: { concurrency: 1 },
   /** P2-03: owners' customer CSV exports (one at a time per worker: big shops read many batches). */
   exports: { concurrency: 1 },
+  /** P4-07: Stack the Gold bonuses (one small ledger row each). */
+  game: { concurrency: 4 },
 } as const;
 
 export type QueueName = keyof typeof QUEUES;
@@ -138,6 +142,28 @@ const REFERRAL_FLAG = z.discriminatedUnion("entity", [
     })
     .strict(),
 ]);
+
+/**
+ * P4-07: a refused Stack the Gold score (plan §3, design check SHOULD 4 and 10). Written under the player's scope by
+ * the submit that refused it; the flag names the player and the UK day (one a day per rule), the session when the
+ * player has one. Numbers only: why, the claimed score, game time and drop count.
+ */
+export const GAME_FLAG_REASONS = [
+  ...GAME_REJECT_REASONS,
+  "unknown_session",
+  "resubmitted",
+] as const;
+export type GameFlagReason = (typeof GAME_FLAG_REASONS)[number];
+const GAME_FLAG = z
+  .object({
+    sessionId: z.uuid().nullable(),
+    ukDay: z.iso.date(),
+    reason: z.enum(GAME_FLAG_REASONS),
+    score: z.int().min(0).max(PLAY.maxScore),
+    gameMs: z.int().min(0),
+    drops: z.int().min(0).max(PLAY.maxDrops),
+  })
+  .strict();
 
 /** P2-15 step D: one dead letter's retry or discard (ids and the request's retry count only). */
 const FAILED_JOB_ACTION = z
@@ -341,6 +367,8 @@ export const JOBS = {
     "referral-screen": defineJob(REFERRAL_SCREEN, { runAs: "tenant" }),
     /** P3-11: an abuse case at join (unknown, other shop's or own code) or a reversed qualifying award. */
     "referral-flag": defineJob(REFERRAL_FLAG, { runAs: "tenant" }),
+    /** P4-07: a Stack the Gold score refused (forged, replayed, too fast, expired) → one flag per player and UK day. */
+    "game-flag": defineJob(GAME_FLAG, { runAs: "tenant" }),
   },
   scheduled: {
     /** Proves the scheduler and worker are alive; writes job_heartbeats.last_run_at. */
@@ -435,6 +463,13 @@ export const JOBS = {
      * an admin owner's "Erase now" (P5-01: the customer's own deletion), and runs as them, re-checked.
      */
     "customer-erase": defineJob(z.object({ requestId: z.uuid() }).strict(), { runAs: "tenant" }),
+  },
+  game: {
+    /**
+     * P4-07: pay a pending Stack the Gold bonus (the session id only; written by the player's submit, run as them and
+     * re-checked against their own session; paid by the worker role, idempotent).
+     */
+    "reward-pay": defineJob(z.object({ sessionId: z.uuid() }).strict(), { runAs: "tenant" }),
   },
 } as const satisfies Record<QueueName, Record<string, JobDef>>;
 

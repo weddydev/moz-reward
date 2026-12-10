@@ -95,6 +95,10 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Push subscribe / unsubscribe (P3-07) | 20 / 10 min / user each, fail closed (503 + `Retry-After`); ≤ 10 subscriptions per user (oldest dropped, under a per-user lock); endpoints only on the push services' hosts (security design MUST 2) |
 | Notification preference writes (P3-07) | 30 / min / user, fail closed (503 + `Retry-After`) — the settings screen's category and per-shop opt-in switches (mute keeps its P1-09 limit, 60 / h) |
 | Notification inbox writes (P3-07) | 120 / min / user, fail closed (503 + `Retry-After`) — opening a row (mark read) and Mark all read; only the caller's own rows |
+| Stack the Gold start / score submit (P4-07) | 60 / h / user each, fail closed (503 + `Retry-After`; the client offers offline practice, not recorded, or keeps the score for one retry); one open game per user (a start supersedes); rewarded plays per user per UK day = the platform setting (10), counted at start (DB) |
+| Stack the Gold leaderboard opt-in switch (P4-07) | 30 / 10 min / user, fails closed (503 + `Retry-After`) |
+| Stack the Gold leaderboard read (P4-07) | 120 / min / user, fails open (read-only, members of the shop only) |
+| Stack the Gold reward settings save (P4-07) | the Loyalty settings limit, 30 / h / user (owner), fails closed |
 | Redeem / claim code confirm | Per staff member and per shop attempt limit; backoff on repeated misses |
 | Weekly email one-click unsubscribe (`/api/email/weekly-unsubscribe` + its page's button) | bad or expired token 20 / min / IP; valid token 20 / h per shop and mailed token (its `iat`; DECISIONS 9 Dec "P3-14 L"); both fail closed (503 + `Retry-After`) |
 | Public shop lookup `/s/[code]` | 60 / min / IP (our Redis limiter; 429 with `Retry-After`); Cloudflare free rate-limit rule only as a backstop |

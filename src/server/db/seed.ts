@@ -6,7 +6,7 @@ import { purposeKey } from "@/server/security/keys";
 import { FLAGS } from "@/server/services/flags";
 import { type Database, dbAs, setDbProcess } from "./client";
 import { demoEmailBase, privilegedTotpCheck, resetDemo, runDemoSeed } from "./demo-seed";
-import { contentSettings, featureFlags } from "./schema";
+import { contentSettings, featureFlags, gamePlatformSettings } from "./schema";
 
 /**
  * `pnpm db:seed` (P0-03): idempotent baseline data every environment except production needs. Inserts only
@@ -38,7 +38,8 @@ export function seedPlan(): {
   return {
     flags: Object.entries(FLAGS).map(([key, description]) => ({
       key,
-      enabled: false,
+      // P4-07: the game rewards kill switch starts on (shops still start off); every other flag off.
+      enabled: key === "game_rewards",
       description,
     })),
     content: [
@@ -74,6 +75,8 @@ export async function runSeed(database: Database): Promise<{ flags: number; cont
       .values(plan.content)
       .onConflictDoNothing()
       .returning();
+    // P4-07: migration 0121 inserts the platform game row; a database emptied since (tests) gets it back.
+    await tx.insert(gamePlatformSettings).values({ id: true }).onConflictDoNothing();
     return { flags: flags.length, content: content.length };
   });
 }

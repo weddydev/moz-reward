@@ -899,6 +899,9 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "failed_job_request", // P2-15 M6: an admin owner's retry / discard of one dead letter (moz_ops_admin)
       "failed_jobs_page", // P2-15: the System page's dead letters, admin owner only (moz_ops_admin)
       "forfeit_own_left_progress",
+      "game_board", // P4-07: a shop's weekly board for its members: rank, display, score, mine (moz_game_board)
+      "game_profiles_raise_best", // P4-07 trigger: the best score rises beside a scored game (moz_game)
+      "game_session_begin", // P4-07 MUST 1/3: a start's membership, eligibility, snapshot; supersede (moz_game)
       "lock_claim_offer", // P3-06: the confirming team's lock on a claim's offer, true while it's live (moz_rls, 0068)
       "lock_feedback_account", // P3-A close: KEY SHARE on a feedback author's users row against erasure (moz_rls, 0085)
       "lock_own_account", // P2-16 K: a customer's own users row, KEY SHARE, against erasure (moz_rls, 0113)

@@ -77,7 +77,8 @@ SELECT pg_temp.backup_check('definer-functions',
          -- the admin team definers (and the audit log's actor names) and moz_admin_2fa_reset only the admin
          -- second-factor reset; moz_audit_customer only the customer page's audit history; moz_ops_admin only the
          -- System page's failed-job definers and moz_admin_overview only the Overview's aggregates (P2-15);
-         -- moz_push only the push subscription move (P3-07); moz_referral only the referral attribution (P3-11).
+         -- moz_push only the push subscription move (P3-07); moz_referral only the referral attribution (P3-11);
+         -- moz_game only a game start's facts and the best score, moz_game_board only the weekly board (P4-07).
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
            OR (pg_get_userbyid(proowner) = 'moz_partitions'
                AND proname IN ('ensure_notifications_partitions', 'drop_expired_notifications_partitions',
@@ -112,7 +113,10 @@ SELECT pg_temp.backup_check('definer-functions',
                AND proname IN ('failed_jobs_page', 'failed_job_request'))
            OR (pg_get_userbyid(proowner) = 'moz_admin_overview' AND proname = 'admin_overview')
            OR (pg_get_userbyid(proowner) = 'moz_push' AND proname = 'push_subscription_move')
-           OR (pg_get_userbyid(proowner) = 'moz_referral' AND proname = 'referral_attribute'))) = 0,
+           OR (pg_get_userbyid(proowner) = 'moz_referral' AND proname = 'referral_attribute')
+           OR (pg_get_userbyid(proowner) = 'moz_game'
+               AND proname IN ('game_session_begin', 'game_profiles_raise_best'))
+           OR (pg_get_userbyid(proowner) = 'moz_game_board' AND proname = 'game_board'))) = 0,
          count(*) || ' SECURITY DEFINER functions, owners: ' || string_agg(DISTINCT pg_get_userbyid(proowner), ', '))
   FROM pg_proc
  WHERE pronamespace = 'public'::regnamespace AND prosecdef;

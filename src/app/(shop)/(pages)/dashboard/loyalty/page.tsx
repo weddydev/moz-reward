@@ -1,9 +1,11 @@
+import { GameRewardCard } from "@/features/game/GameRewardCard";
 import { LoyaltySettings } from "@/features/loyalty/LoyaltySettings";
 import { historyView } from "@/features/loyalty/view";
 import { ReferralSettings } from "@/features/referrals/ReferralSettings";
 import { publicImageUrl } from "@/server/images/cdn";
 import { gateShopRoute } from "@/server/portal/gate";
 import { listProgrammeVersions } from "@/server/repos/loyalty";
+import { readGameRewardSettings } from "@/server/services/game";
 import { readPlanView } from "@/server/services/plan-guard";
 import { readReferralSettings } from "@/server/services/referrals";
 import type { Metadata } from "next";
@@ -11,15 +13,16 @@ import type { Metadata } from "next";
 export const metadata: Metadata = { title: "Loyalty programme" };
 
 /**
- * Loyalty programme settings (P1-05, PRODUCT §6, §14): the shop owner only; staff get the 403 page. Happy hour (P3-09)
- * and Refer a friend (P3-11) have their own forms on it.
+ * Loyalty programme settings (P1-05, PRODUCT §6, §14): the shop owner only; staff get the 403 page. Happy hour (P3-09),
+ * Refer a friend (P3-11) and Stack the Gold rewards (P4-07) have their own forms on it.
  */
 export default async function ShopLoyaltyPage(): Promise<React.JSX.Element> {
   const { shopId, scope } = await gateShopRoute("/dashboard/loyalty");
-  const [versions, planView, referrals] = await Promise.all([
+  const [versions, planView, referrals, gameRewards] = await Promise.all([
     listProgrammeVersions(scope),
     readPlanView(scope),
     readReferralSettings(scope),
+    readGameRewardSettings(scope),
   ]);
   const latest = versions.at(-1);
   const key = latest?.mainReward.imageKey;
@@ -37,6 +40,13 @@ export default async function ShopLoyaltyPage(): Promise<React.JSX.Element> {
         <ReferralSettings
           shopId={shopId}
           bonusGold={referrals.bonusGold}
+          planLock={planView?.locks.edit ?? null}
+        />
+      }
+      game={
+        <GameRewardCard
+          shopId={shopId}
+          settings={gameRewards}
           planLock={planView?.locks.edit ?? null}
         />
       }

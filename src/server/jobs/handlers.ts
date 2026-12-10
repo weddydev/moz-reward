@@ -215,6 +215,8 @@ export const HANDLERS: Handlers = {
       (await import("./fraud-referral")).screenReferralJob(payload, scope),
     "referral-flag": async (payload, _job, { scope }) =>
       (await import("./fraud-referral")).flagReferralJob(payload, scope),
+    "game-flag": async (payload, _job, { scope }) =>
+      (await import("./game-flag")).flagGameScoreJob(payload, scope),
   },
   scheduled: {
     heartbeat: async () => {
@@ -300,5 +302,9 @@ export const HANDLERS: Handlers = {
     "customer-list": (payload, _job, { scope }) => runCustomerExportJob(payload, scope),
     "dsar-export": (payload, _job, { scope }) => runDsarExportJob(payload, scope),
     "customer-erase": (payload, _job, { scope }) => runCustomerEraseJob(payload, scope),
+  },
+  game: {
+    "reward-pay": async (payload, _job, { scope }) =>
+      (await import("./game-reward")).payGameRewardJob(payload, scope),
   },
 };

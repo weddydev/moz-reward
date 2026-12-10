@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { replayGame } from "@/lib/game/replay";
 import StackGame from "./StackGame";
 import type { GameResult } from "./types";
 
@@ -222,5 +223,28 @@ describe("[P4-06] Stack the Gold engine", () => {
     view.unmount();
     expect(window.__mozGame).toBeUndefined();
     expect(sound.held).toBe(0);
+  });
+  it("[P4-07] the game reports each drop's time since spawn, and an aimed game replays on the server", () => {
+    const onOver = vi.fn<(r: GameResult) => void>();
+    const { hook } = mount(onOver);
+    tick(10);
+    for (let i = 0; i < 3; i += 1) {
+      hook.aim("perfect");
+      fireEvent.keyDown(window, { key: " " });
+      tick(3);
+    }
+    hook.aim("miss");
+    fireEvent.keyDown(window, { key: " " });
+    tick(120);
+    expect(onOver).toHaveBeenCalledTimes(1);
+    const result = onOver.mock.calls[0]![0];
+    expect(result).toMatchObject({ score: 3, perfects: 3, drops: 4, seed: 7 });
+    expect(result.dropTimes).toHaveLength(4);
+    expect(replayGame(result.seed, result.dropTimes)).toEqual({
+      score: 3,
+      perfects: 3,
+      overAt: 3,
+      badAt: -1,
+    });
   });
 });
