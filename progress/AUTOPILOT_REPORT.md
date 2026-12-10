@@ -12,6 +12,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ### Parked (needs you)
 - <task> — why — what you must do or decide — suggested answer
 ### Decisions to review
+- P3 gate E2E evidence: CI's every-spec 5-project run (scheduled.yml suite=e2e) on the landing commit, as the P2 close did — instead of the Mac's local 5-project run, which hit different load flakes each time (runs 2–3: 2/7 failures, all pass alone; KI-77). Other gate steps local. Undo: re-run `gate:phase --part local` with fewer workers.
 - P3 close taken back by lane A (human 04:48); lane B's soft stop moved to 09:00 (human 04:38, CLAUDE.md + autopilot.md, backup `docs/backup/CLAUDE.md.2026-12-10.bak`).
 - P3-14 criterion 3 claims: staging (H-71) saturated before any claim (ok 0) → capacity note (indicative rule, 8 Dec) + a claims-only medium-load k6 pass on a local production build for genuine errors — instead of a second staging run with you at the terminal. Undo: run H-71's k6 step with fewer VUs.
 - Demo 4 (criterion 11) recorded from the journey specs on a local production build of the landing commit, as Demo 3 was (DECISIONS "P2-16 S": staging credentials live on the host only) — instead of on staging.
@@ -28,6 +29,8 @@ Run: 2026-12-10 · started 00:17 · ended <running> (human 04:48: no soft stop u
 Goal (human, 00:15): finish P3-14 and close P3 with lane B via SIGNALS; no P4. P2 was already closed 9 Dec (lane B). Started with CI 48371587565 on `wip/P3-14-L` `fa5da46a` running and spec-repeat 48375010449 (gilded-gate forge @perf ×15) queued.
 ### Done
 - P3-14 L: molten-controls double-click flake root-caused (KI-20 fifth face: /dev/* hydrate in their own Suspense) and fixed, `7fca66e5` (wip)
+- P3-14 L2–L5 (wip, CI green on `d0af3f8f`): local gate:phase findings fixed (admin @visual, KI-218 throwaway VAPID, KI-112/KI-77 shared relay helper), `/offers` back to 197.1 KB under your 200 KB ceiling (not raised), **k6 smoke never sent a claim** (KI-236) fixed test-first; local claims pass 20/20, 0 errors
+- P3 close reviews: security APPROVE; code + design APPROVE WITH FIXES (HIGH: inbox read rows showed the unread dot — a missing space, on main since 5a76152e) → batch L6
 ### Parked (needs you)
 ### Decisions to review
 ### Questions
