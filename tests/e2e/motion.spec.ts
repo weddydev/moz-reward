@@ -225,9 +225,15 @@ const cards = (page: Page) => page.locator('[data-demo="cards"] a');
  */
 async function catchRouteAnimations(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const w = window as unknown as { __scan?: (() => boolean) | undefined; __catching?: boolean };
+    const w = window as unknown as {
+      __scan?: (() => boolean) | undefined;
+      __catching?: boolean;
+      __vtLog?: string[];
+    };
     if (w.__catching) return;
     w.__catching = true;
+    // What each view transition did (started / ready / skipped and why), for failure messages.
+    const vtLog: string[] = (w.__vtLog = []);
     const run = (): void => {
       if (w.__scan?.()) w.__scan = undefined;
     };
@@ -246,7 +252,14 @@ async function catchRouteAnimations(page: Page): Promise<void> {
         ...args: Parameters<typeof document.startViewTransition>
       ) {
         const transition = start.apply(this, args);
-        transition.ready.then(run, () => undefined);
+        vtLog.push("started");
+        transition.ready.then(
+          () => {
+            vtLog.push("ready");
+            run();
+          },
+          (e: unknown) => vtLog.push(`skipped (${String(e)})`),
+        );
         return transition;
       } as typeof document.startViewTransition;
     }
@@ -908,6 +921,42 @@ test.describe("[P0-10] frame screenshots mid-transition", () => {
     });
 
   /**
+   * Waits until the hold has caught everything the scene's checks read: something fading in (the page enter or a
+   * `::view-transition-new`), and in a morph its `::view-transition-group`. The enter is caught inside the commit
+   * (its `animate()` call), but a morph's pseudos only exist once the transition is `ready`, 1–46 ms later
+   * (measured 10 Dec 2026, 6× CPU): waiting for "anything held" could read the frame in between (KI-237).
+   * Bounded; a timeout names what was held and what each view transition did.
+   */
+  async function heldEnough(page: Page, scene: Scene): Promise<void> {
+    const morph = scene.name === "morph";
+    try {
+      await page.waitForFunction(
+        (needGroup) => {
+          const pseudos = [...(window as unknown as { __held: Set<Animation> }).__held].map(
+            (a) => (a.effect as KeyframeEffect | null)?.pseudoElement ?? "",
+          );
+          const fading = pseudos.some((p) => p === "" || p.startsWith("::view-transition-new("));
+          const group = pseudos.some((p) => p.startsWith("::view-transition-group("));
+          return fading && (!needGroup || group);
+        },
+        morph,
+        { timeout: 10_000 },
+      );
+    } catch (error) {
+      const held = await heldNow(page);
+      const vt = await page.evaluate(
+        () => (window as unknown as { __vtLog?: string[] }).__vtLog ?? [],
+      );
+      throw new Error(
+        `${scene.name}: the hold never caught ${morph ? "a fading item and the morph's group" : "a fading item"}; ` +
+          `held: [${held.map((h) => `${h.what} ${h.state}@${h.at.toFixed(0)}/${h.half.toFixed(0)}`).join(", ")}]; ` +
+          `view transitions: [${vt.join(", ")}]`,
+        { cause: error },
+      );
+    }
+  }
+
+  /**
    * Runs one scene up to the held frame and checks the hold. `navTimeout`: how long the URL may take to change
    * (the speed itself is AC2's test, not this one's).
    */
@@ -917,9 +966,7 @@ test.describe("[P0-10] frame screenshots mid-transition", () => {
     await hold(page);
     await scene.go(page);
     await expect(page).toHaveURL(scene.to, navTimeout ? { timeout: navTimeout } : {});
-    await page.waitForFunction(
-      () => (window as unknown as { __held: Set<Animation> }).__held.size > 0,
-    );
+    await heldEnough(page, scene);
     const held = await heldNow(page);
     for (const h of held) {
       expect(h.state, `${scene.name} ${h.what}`).toBe("paused");
