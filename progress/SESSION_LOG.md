@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-10 17:15 IST — lane A — PX-03 landed
+- CI 48533746185 success on `5688aa94` (every job); main moved by docs/progress only, `pnpm parallel status --land` CLEAR, no rebase.
+- Merge `31d9325d` (`--no-ff`, 11 files +914/−19) through the landing slot (`f4ad744d`); lane-watcher resume + land checks run.
+- SIGNALS: lane B ACK 16:47 taken; heads-up 17:08 for the live demo-freeze test.
+
 ## 2026-12-10 16:46 IST — lane A — P4 brief landed; PX-03 built and gated
 - P4 brief: merge `3dd3447a` (docs only, CI paths-ignore); P4.md +143/−25; FOLLOWUPS 17 `[P4 brief]` lines struck with destinations; SIGNALS row to lane B.
 - PX-03: `wip/PX-03` `5688aa94`; `gate:task` PASS 16:42 (typecheck, lint, unit 4464/0/11, int 6066/0, release-check, build, SAST, e2e 28/0/8 Linux Chromium).
