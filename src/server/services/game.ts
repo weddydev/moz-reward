@@ -1,11 +1,18 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import type { GameShop } from "@/features/game/types";
+import type {
+  GameReward,
+  GameShop,
+  GameStart,
+  GameStartShop,
+  SubmitAnswer,
+} from "@/features/game/types";
 import { boardWeek } from "@/lib/game/board";
 import { validatePlay } from "@/lib/game/plausibility";
 import {
   gameRewardSettingsSchema,
   type GameRewardSettings,
+  rewardSnapshot,
   type StartEligibility,
   startEligibility,
 } from "@/lib/game/rewards";
@@ -29,6 +36,7 @@ import {
   readOwnGameDay,
   readOwnGameProfile,
   readOwnGameShops,
+  readOwnGameStart,
   readShopGameRewardSettings,
   setOwnBoardOptIn,
   settleOwnGameSession,
@@ -52,12 +60,65 @@ export async function loadGameShops(scope: CustomerScope): Promise<GameShop[]> {
     .map((r) => ({ shopId: r.shopId, name: r.name, logoUrl: r.logoUrl }));
 }
 
+const isRefusal = (err: unknown): boolean => pgError(err).code === PG.INSUFFICIENT_PRIVILEGE;
+
+/**
+ * The start screen (P4-07 plan §4): the picker's shops, each with its reward line facts (the same rules a start
+ * applies: kill switch, the shop's switch, team, today's bonus, the daily number; the database still decides at
+ * start) and, for a player on the board, this week's rank (C-306). A shop the board refuses (left since the list
+ * was read) shows no rank.
+ */
+export async function loadGameStart(
+  scope: CustomerScope,
+  staffShopIds: readonly string[],
+  now: Date = new Date(),
+): Promise<GameStart> {
+  const week = boardWeek(now);
+  const [shops, facts, platform, profile, rewardsOn] = await Promise.all([
+    loadGameShops(scope),
+    readOwnGameStart(scope),
+    readGamePlatformSettings(scope),
+    readOwnGameProfile(scope),
+    isEnabled("game_rewards"),
+  ]);
+  const byShop = new Map(facts.shops.map((f) => [f.shopId, f]));
+  const rankAt = async (shopId: string): Promise<number | null> => {
+    if (!profile.boardOptIn) return null;
+    try {
+      return (await readGameBoard(scope, shopId, week)).find((r) => r.mine)?.rank ?? null;
+    } catch (err) {
+      if (isRefusal(err)) return null;
+      throw err;
+    }
+  };
+  const ranks = await Promise.all(shops.map((s) => rankAt(s.shopId)));
+  return {
+    best: profile.bestScore,
+    optedIn: profile.boardOptIn,
+    playsLeftToday: Math.max(0, platform.eligiblePlaysPerDay - facts.eligibleToday),
+    shops: shops.map((s, i) => {
+      const f = byShop.get(s.shopId);
+      const status = startEligibility({
+        rewardsOn,
+        shopEnabled: f?.enabled ?? false,
+        isStaff: staffShopIds.includes(s.shopId),
+        earnedToday: f?.earnedToday ?? false,
+        eligibleToday: facts.eligibleToday,
+        cap: platform.eligiblePlaysPerDay,
+      });
+      const offer =
+        status !== "off" && f?.threshold != null && f.bonusGold != null
+          ? rewardSnapshot({ threshold: f.threshold, bonusGold: f.bonusGold }, platform)
+          : null;
+      return { ...s, offer, status, weeklyRank: ranks[i] ?? null };
+    }),
+  };
+}
+
 /** The whole game is hidden while paused (the route is not found; so is every action). */
 async function assertGameOn(): Promise<void> {
   if (await isEnabled("game_paused")) throw new AppError("NOT_FOUND");
 }
-
-const isRefusal = (err: unknown): boolean => pgError(err).code === PG.INSUFFICIENT_PRIVILEGE;
 
 // ── start ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -145,24 +206,7 @@ export type ScoreClaim = {
   drops: readonly number[];
 };
 
-export type GameReward = "coming" | "already_today" | "below_threshold" | "practice" | null;
-
-/**
- * What the player is told. Every failure (unknown or another player's session, wrong seed, a different body on a
- * used session, a plausibility bound) is the same `unverified` ("We couldn't verify this score"): the reason codes
- * stay on the server (session row, flag, logs; design check SHOULD 4).
- */
-export type SubmitAnswer =
-  | {
-      status: "scored";
-      score: number;
-      best: number;
-      /** The player's rank on the shop's board for the game's week (opted in, a shop game, score ≥ 1). */
-      weeklyRank: number | null;
-      reward: GameReward;
-    }
-  | { status: "unverified" }
-  | { status: "superseded" };
+export type { GameReward, GameStart, GameStartShop, SubmitAnswer };
 
 /** sha-256 of the canonical submission: an identical network retry gets the stored result. */
 export const scoreHash = (c: ScoreClaim): Buffer =>

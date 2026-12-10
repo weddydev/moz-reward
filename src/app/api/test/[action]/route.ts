@@ -43,6 +43,7 @@ import {
   userPointRequests,
 } from "@/server/testing/factories";
 import { runFeedbackJobs, seedFeedback } from "@/server/testing/feedback";
+import { seedBoardPlayer, setGameRewards } from "@/server/testing/game";
 import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
 import { pushSubscriptionCount, seedInbox } from "@/server/testing/notifications";
 import {
@@ -80,6 +81,25 @@ import { sendWeeklyOwnerEmailNow } from "@/server/testing/weekly-unsubscribe";
  * as any role without driving the UI. Returns 404 in every other environment (proved by a test).
  */
 const notFound = (): Response => new Response("Not found", { status: 404 });
+
+const gameRewardsInput = z
+  .object({
+    shopId: z.uuid(),
+    enabled: z.boolean(),
+    threshold: z.number().int().min(1).max(1_000),
+    bonusGold: z.number().int().min(1).max(100),
+  })
+  .strict();
+
+const boardPlayerInput = z
+  .object({
+    shopId: z.uuid(),
+    fullName: z.string().min(1).max(80),
+    adult: z.boolean(),
+    optIn: z.boolean(),
+    score: z.number().int().min(0).max(2_000),
+  })
+  .strict();
 
 const sessionInput = z
   .object({
@@ -612,6 +632,21 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = userOnlyInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ rewards: await userRewards(parsed.data.userId) });
+    }
+    case "game-rewards": {
+      // P4-07: a shop's Stack the Gold reward settings, as the owner's save stores them.
+      const parsed = gameRewardsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      const { shopId, ...settings } = parsed.data;
+      await setGameRewards(shopId, settings);
+      return NextResponse.json({ ok: true });
+    }
+    case "game-board-player": {
+      // P4-07: another customer of the shop with a scored game this week (on the board when opted in).
+      const parsed = boardPlayerInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      const { shopId, ...player } = parsed.data;
+      return NextResponse.json(await seedBoardPlayer(shopId, player));
     }
     case "mute-member": {
       const parsed = shopUserInput.safeParse(body);

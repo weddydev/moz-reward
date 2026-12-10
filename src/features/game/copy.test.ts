@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { type CopyShop, overLines, rankLine, startLine } from "./copy";
+
+const shop = (over: Partial<CopyShop> = {}): CopyShop => ({
+  name: "Café Rio",
+  offer: { threshold: 20, bonusGold: 10 },
+  status: "eligible",
+  ...over,
+});
+
+describe("[P4-07] Stack the Gold start and game-over copy", () => {
+  it("[P4-07] start: what a play earns and the rewarded plays left, before play", () => {
+    expect(startLine(shop(), 7)).toBe(
+      "Reach 20 for +10 gold at Café Rio, once a day · 7 rewarded plays left today",
+    );
+    expect(startLine(shop(), 1)).toBe(
+      "Reach 20 for +10 gold at Café Rio, once a day · 1 rewarded play left today",
+    );
+    expect(startLine(shop({ status: "used_up" }), 0)).toBe(
+      "Rewarded plays used up today: this one is practice",
+    );
+    expect(startLine(shop({ status: "earned_today" }), 6)).toBe(
+      "Today's bonus at Café Rio is earned: this one is for the board",
+    );
+    expect(startLine(shop({ status: "staff" }), 6)).toBe(
+      "You're on the team at Café Rio: games here are for the board",
+    );
+    // No reward at the shop: nothing promised.
+    expect(startLine(shop({ status: "off", offer: null }), 6)).toBeNull();
+    // Practice (no shop): never earns, on no board.
+    expect(startLine(null, 6)).toBe("Practice: no rewards and no leaderboard");
+  });
+
+  it("[P4-07] start: the weekly rank (C-306), or how to get one", () => {
+    expect(rankLine("Café Rio", true, 3)).toBe("#3 this week at Café Rio");
+    expect(rankLine("Café Rio", true, null)).toBe("No score this week at Café Rio yet");
+    expect(rankLine("Café Rio", false, null)).toBe("Join the leaderboard to see your rank");
+    expect(rankLine(null, true, null)).toBeNull();
+  });
+
+  it("[P4-07] game over: the reward outcome, the rank, and one generic line for every refusal", () => {
+    const ctx = { shopName: "Café Rio", offer: { threshold: 20, bonusGold: 10 } };
+    const scored = (reward: "coming" | "already_today" | "below_threshold" | "practice" | null) =>
+      ({ status: "scored", score: 21, best: 30, weeklyRank: 2, reward }) as const;
+    expect(overLines({ kind: "answer", answer: scored("coming") }, ctx)).toEqual({
+      reward: "+10 gold on its way",
+      rank: "#2 this week at Café Rio",
+    });
+    expect(overLines({ kind: "answer", answer: scored("already_today") }, ctx).reward).toBe(
+      "Today's bonus at Café Rio is already earned",
+    );
+    expect(overLines({ kind: "answer", answer: scored("below_threshold") }, ctx).reward).toBe(
+      "Reach 20 for +10 gold next time",
+    );
+    expect(overLines({ kind: "answer", answer: scored("practice") }, ctx).reward).toBeNull();
+    expect(overLines({ kind: "answer", answer: scored(null) }, ctx).reward).toBeNull();
+    expect(
+      overLines({ kind: "answer", answer: { ...scored(null), weeklyRank: null } }, ctx).rank,
+    ).toBeNull();
+    expect(overLines({ kind: "answer", answer: { status: "unverified" } }, ctx)).toEqual({
+      reward: "We couldn't verify this score",
+      rank: null,
+    });
+    expect(overLines({ kind: "answer", answer: { status: "superseded" } }, ctx).reward).toBe(
+      "This game was replaced by a newer one",
+    );
+    expect(overLines({ kind: "sending" }, ctx).reward).toBe("Sending your score…");
+    expect(overLines({ kind: "kept" }, ctx).reward).toBe(
+      "Your score will be sent when you're back online",
+    );
+    expect(overLines({ kind: "offline" }, ctx).reward).toBe(
+      "Offline practice: this game isn't recorded",
+    );
+  });
+});

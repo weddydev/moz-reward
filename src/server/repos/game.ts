@@ -765,3 +765,38 @@ export async function readOwnBoardRank(
     tx,
   );
 }
+
+/** A joined shop as the start screen reads it: the shop's reward settings and whether today's bonus there is taken. */
+export type GameStartFacts = {
+  shopId: string;
+  enabled: boolean;
+  threshold: number | null;
+  bonusGold: number | null;
+  earnedToday: boolean;
+};
+
+/**
+ * What the start screen says before play (P4-07 plan §4): for each of the caller's current memberships, the shop's
+ * reward settings (members read them, RLS) and whether today's bonus there is pending or paid; and the caller's
+ * rewarded plays today (UK day, the database's clock). Customer scope: own rows only.
+ */
+export async function readOwnGameStart(
+  scope: CustomerScope,
+): Promise<{ eligibleToday: number; shops: GameStartFacts[] }> {
+  return withScope(scope, async (q) => {
+    const shopsRows = await q.execute<GameStartFacts>(sql`
+      SELECT m.shop_id AS "shopId", coalesce(g.enabled, false) AS enabled, g.threshold,
+             g.bonus_gold AS "bonusGold",
+             EXISTS (SELECT 1 FROM game_sessions s
+                      WHERE s.user_id = ${scope.userId}::uuid AND s.membership_id = m.id
+                        AND s.uk_day = ${LONDON_TODAY}
+                        AND s.reward_status IN ('pending', 'paid')) AS "earnedToday"
+        FROM memberships m
+        LEFT JOIN game_reward_settings g ON g.shop_id = m.shop_id
+       WHERE m.user_id = ${scope.userId}::uuid AND m.left_at IS NULL`);
+    const day = await q.execute<{ eligibleToday: number }>(sql`
+      SELECT count(*)::int AS "eligibleToday" FROM game_sessions s
+       WHERE s.user_id = ${scope.userId}::uuid AND s.uk_day = ${LONDON_TODAY} AND s.eligible`);
+    return { eligibleToday: [...day][0]?.eligibleToday ?? 0, shops: [...shopsRows] };
+  });
+}

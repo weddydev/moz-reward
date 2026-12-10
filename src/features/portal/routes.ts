@@ -151,6 +151,16 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
     navParent: "/wallet",
   },
   {
+    // P4-07: a joined shop's weekly Stack the Gold leaderboard (`?shop=`), opened from the game.
+    portal: "customer",
+    path: "/game/leaderboard",
+    label: "Leaderboard",
+    icon: "Wallet",
+    access: "signed-in",
+    nav: "hidden",
+    navParent: "/wallet",
+  },
+  {
     portal: "customer",
     path: "/me/security",
     label: "Your devices",

@@ -81,6 +81,7 @@ describe("[P0-12] portal route table", () => {
       "/shops/[id]",
       "/vault/[id]",
       "/game",
+      "/game/leaderboard",
       "/me/security",
     ]);
     expect(CUSTOMER_ROUTES.filter((r) => r.access === "public").map((r) => r.path)).toEqual([

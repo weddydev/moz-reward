@@ -1,0 +1,320 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { pendingKey } from "@/lib/game/pending";
+import type { GameResult, GameStart } from "./types";
+
+const actions = vi.hoisted(() => ({
+  startGameAction: vi.fn(),
+  submitGameScoreAction: vi.fn(),
+}));
+vi.mock("./actions", () => actions);
+vi.mock("@/lib/sound", () => ({ play: () => true, holdSoundBuild: () => () => undefined }));
+vi.mock("@/lib/haptics", () => ({ haptic: () => false }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: () => undefined, refresh: () => undefined }),
+  usePathname: () => "/game",
+}));
+vi.mock("@/components/motion/TransitionLink", () => ({
+  TransitionLink: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+// The engine stands in as a button that ends the game with a known result.
+const game = vi.hoisted(() => ({ seeds: [] as number[] }));
+vi.mock("next/dynamic", () => ({
+  default: () =>
+    function FakeGame({ seed, onOver }: { seed: number; onOver: (r: GameResult) => void }) {
+      game.seeds.push(seed);
+      return (
+        <button
+          type="button"
+          data-testid="fake-over"
+          onClick={() => {
+            onOver({
+              score: 21,
+              perfects: 3,
+              durationMs: 9_000,
+              drops: 22,
+              seed,
+              dropTimes: [400, 500],
+            });
+          }}
+        >
+          end
+        </button>
+      );
+    },
+}));
+
+const { GamePage } = await import("./GamePage");
+
+const USER = "5a0d3c8e-1111-4c39-9a51-6f1f2b0e7c11";
+const CAFE = "0b5f6c1e-6a4e-4c39-9a51-6f1f2b0e7c11";
+const SESSION = "7c1d2e3f-2222-4c39-9a51-6f1f2b0e7c11";
+
+const startData = (
+  over: Partial<GameStart> = {},
+  shop: Partial<GameStart["shops"][0]> = {},
+): GameStart => ({
+  best: 12,
+  optedIn: true,
+  playsLeftToday: 7,
+  shops: [
+    {
+      shopId: CAFE,
+      name: "Café Rio",
+      logoUrl: null,
+      offer: { threshold: 20, bonusGold: 10 },
+      status: "eligible",
+      weeklyRank: 3,
+      ...shop,
+    },
+  ],
+  ...over,
+});
+
+const started = {
+  sessionId: SESSION,
+  seed: 4242,
+  eligible: true,
+  reason: "eligible",
+  playsLeftToday: 6,
+  threshold: 20,
+  bonusGold: 10,
+};
+
+beforeAll(() => {
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }) as unknown as MediaQueryList;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+});
+beforeEach(() => {
+  actions.startGameAction.mockReset();
+  actions.submitGameScoreAction.mockReset();
+  game.seeds = [];
+  window.localStorage.clear();
+});
+afterEach(() => {
+  cleanup();
+});
+
+const flush = async (): Promise<void> => {
+  await act(async () => {
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+  });
+};
+
+const pickCafe = async (): Promise<void> => {
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /Café Rio/ }));
+  });
+};
+const playAndEnd = async (): Promise<void> => {
+  await act(async () => {
+    fireEvent.click(screen.getByTestId("game-play"));
+  });
+  await flush();
+  await act(async () => {
+    fireEvent.click(screen.getByTestId("fake-over"));
+  });
+  await flush();
+};
+
+describe("[P4-07] Stack the Gold start screen and game over", () => {
+  it("[P4-07] start screen: reward line with plays left and the weekly rank (C-306) for the picked shop", async () => {
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    expect(screen.getByTestId("game-reward").textContent).toBe(
+      "Practice: no rewards and no leaderboard",
+    );
+    expect(screen.queryByTestId("game-rank")).toBeNull();
+    await pickCafe();
+    expect(screen.getByTestId("game-reward").textContent).toBe(
+      "Reach 20 for +10 gold at Café Rio, once a day · 7 rewarded plays left today",
+    );
+    expect(screen.getByTestId("game-rank").textContent).toBe("#3 this week at Café Rio");
+    expect(screen.getByTestId("game-board-link").getAttribute("href")).toBe(
+      `/game/leaderboard?shop=${CAFE}`,
+    );
+    // The best kept with the account shows before this device has one.
+    expect(screen.getByTestId("game-best").textContent).toContain("12");
+  });
+
+  it("[P4-07] start screen: no rank when not on the board; plays used up says practice before play", async () => {
+    render(
+      <GamePage
+        userId={USER}
+        start={startData(
+          { optedIn: false, playsLeftToday: 0 },
+          { status: "used_up", weeklyRank: null },
+        )}
+        testHook={false}
+      />,
+    );
+    await pickCafe();
+    expect(screen.getByTestId("game-rank").textContent).toBe(
+      "Join the leaderboard to see your rank",
+    );
+    expect(screen.getByTestId("game-reward").textContent).toBe(
+      "Rewarded plays used up today: this one is practice",
+    );
+  });
+
+  it("[P4-07] a rewarded play over the threshold: the server's seed, the score sent, '+10 gold on its way', the rank", async () => {
+    actions.startGameAction.mockResolvedValue({ ok: true, data: started });
+    actions.submitGameScoreAction.mockResolvedValue({
+      ok: true,
+      data: { status: "scored", score: 21, best: 21, weeklyRank: 2, reward: "coming" },
+    });
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    await pickCafe();
+    await playAndEnd();
+    expect(actions.startGameAction).toHaveBeenCalledWith({ shopId: CAFE });
+    expect(game.seeds[0]).toBe(4242);
+    expect(actions.submitGameScoreAction).toHaveBeenCalledWith({
+      sessionId: SESSION,
+      seed: 4242,
+      score: 21,
+      drops: [400, 500],
+    });
+    expect(screen.getByTestId("game-reward").textContent).toBe("+10 gold on its way");
+    expect(screen.getByTestId("game-rank").textContent).toBe("#2 this week at Café Rio");
+    // Answered: nothing kept on the device.
+    expect(window.localStorage.getItem(pendingKey(USER))).toBeNull();
+  });
+
+  it("[P4-07] game over reward lines: below the threshold, already earned today, and none for practice", async () => {
+    for (const [reward, line] of [
+      ["below_threshold", "Reach 20 for +10 gold next time"],
+      ["already_today", "Today's bonus at Café Rio is already earned"],
+      [null, ""],
+    ] as const) {
+      actions.startGameAction.mockResolvedValue({ ok: true, data: started });
+      actions.submitGameScoreAction.mockResolvedValue({
+        ok: true,
+        data: { status: "scored", score: 21, best: 21, weeklyRank: null, reward },
+      });
+      render(<GamePage userId={USER} start={startData()} testHook={false} />);
+      await pickCafe();
+      await playAndEnd();
+      expect(screen.getByTestId("game-reward").textContent).toBe(line);
+      cleanup();
+    }
+  });
+
+  it("[P4-07] a refused score reads only 'We couldn't verify this score'", async () => {
+    actions.startGameAction.mockResolvedValue({ ok: true, data: started });
+    actions.submitGameScoreAction.mockResolvedValue({ ok: true, data: { status: "unverified" } });
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    await pickCafe();
+    await playAndEnd();
+    expect(screen.getByTestId("game-reward").textContent).toBe("We couldn't verify this score");
+    expect(screen.queryByTestId("game-rank")).toBeNull();
+  });
+
+  it("[P4-07] game over says what the next game earns before Play again: the board once today's bonus is on its way", async () => {
+    actions.startGameAction.mockResolvedValue({ ok: true, data: started });
+    actions.submitGameScoreAction.mockResolvedValue({
+      ok: true,
+      data: { status: "scored", score: 21, best: 21, weeklyRank: 2, reward: "coming" },
+    });
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    await pickCafe();
+    await playAndEnd();
+    expect(screen.getByTestId("game-next").textContent).toBe(
+      "Next game: Today's bonus at Café Rio is earned: this one is for the board",
+    );
+  });
+
+  it("[P4-07] below the threshold, the next game's line counts the play just used", async () => {
+    actions.startGameAction.mockResolvedValue({ ok: true, data: started });
+    actions.submitGameScoreAction.mockResolvedValue({
+      ok: true,
+      data: { status: "scored", score: 21, best: 21, weeklyRank: 2, reward: "below_threshold" },
+    });
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    await pickCafe();
+    await playAndEnd();
+    expect(screen.getByTestId("game-next").textContent).toBe(
+      "Next game: Reach 20 for +10 gold at Café Rio, once a day · 6 rewarded plays left today",
+    );
+  });
+
+  it("[P4-07] offline start: a local practice game, not sent", async () => {
+    actions.startGameAction.mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    await pickCafe();
+    await playAndEnd();
+    expect(game.seeds).toHaveLength(1);
+    expect(actions.submitGameScoreAction).not.toHaveBeenCalled();
+    expect(screen.getByTestId("game-reward").textContent).toBe(
+      "Offline practice: this game isn't recorded",
+    );
+  });
+
+  it("[P4-07] a score that couldn't be sent is kept, sent on the next online moment, and before the next start", async () => {
+    actions.startGameAction.mockResolvedValue({ ok: true, data: started });
+    actions.submitGameScoreAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    await pickCafe();
+    await playAndEnd();
+    expect(screen.getByTestId("game-reward").textContent).toBe(
+      "Your score will be sent when you're back online",
+    );
+    expect(JSON.parse(window.localStorage.getItem(pendingKey(USER)) ?? "null")).toMatchObject({
+      sessionId: SESSION,
+      score: 21,
+    });
+    // Back online: sent once, answered, dropped, and the game-over line updates.
+    actions.submitGameScoreAction.mockResolvedValueOnce({
+      ok: true,
+      data: { status: "scored", score: 21, best: 21, weeklyRank: 2, reward: "coming" },
+    });
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await flush();
+    expect(actions.submitGameScoreAction).toHaveBeenCalledTimes(2);
+    expect(window.localStorage.getItem(pendingKey(USER))).toBeNull();
+    expect(screen.getByTestId("game-reward").textContent).toBe("+10 gold on its way");
+  });
+
+  it("[P4-07] a kept score is sent before the next start asks for a new session", async () => {
+    const kept = { sessionId: SESSION, seed: 1, score: 4, drops: [400] };
+    window.localStorage.setItem(pendingKey(USER), JSON.stringify(kept));
+    const order: string[] = [];
+    actions.submitGameScoreAction.mockImplementation(async () => {
+      order.push("submit");
+      return {
+        ok: true,
+        data: { status: "scored", score: 4, best: 12, weeklyRank: null, reward: null },
+      };
+    });
+    actions.startGameAction.mockImplementation(async () => {
+      order.push("start");
+      return { ok: true, data: { ...started, sessionId: "8d2e3f40-3333-4c39-9a51-6f1f2b0e7c11" } };
+    });
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("game-play"));
+    });
+    await flush();
+    expect(order).toEqual(["submit", "start"]);
+    expect(actions.submitGameScoreAction).toHaveBeenCalledWith(kept);
+    expect(window.localStorage.getItem(pendingKey(USER))).toBeNull();
+  });
+});

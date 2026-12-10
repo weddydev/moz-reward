@@ -28,6 +28,7 @@ import type { GameFlagReason } from "@/server/jobs/registry";
 import { transaction } from "@/server/repos/_base";
 import {
   loadGameBoard,
+  loadGameStart,
   readGameRewardSettings,
   saveGameRewardSettings,
   type ScoreClaim,
@@ -665,6 +666,43 @@ describe("[P4-07] the weekly board", () => {
       ]);
       expect((await loadGameBoard(p.scope, shop.id, new Date(monday))).rows, monday).toEqual([]);
     }
+  });
+});
+
+describe("[P4-07] the start screen", () => {
+  it("[P4-07] each joined shop's reward line facts (offer, eligible / off / team / earned today), plays left, the account's best and the weekly rank (C-306)", async () => {
+    const cafe = await rewardShop(5, 10);
+    const plain = await makeShop();
+    const own = await rewardShop(20, 10);
+    const p = await player(cafe);
+    await makeMembership(p.id, plain.id);
+    await makeMembership(p.id, own.id);
+    const staffShops = [own.id];
+
+    const before = await loadGameStart(p.scope, staffShops);
+    expect(before).toMatchObject({ best: 0, optedIn: false, playsLeftToday: 10 });
+    const byId = (s: typeof before) => new Map(s.shops.map((x) => [x.shopId, x]));
+    expect(byId(before).get(cafe.id)).toMatchObject({
+      offer: { threshold: 5, bonusGold: 10 },
+      status: "eligible",
+      weeklyRank: null,
+    });
+    expect(byId(before).get(plain.id)).toMatchObject({ offer: null, status: "off" });
+    expect(byId(before).get(own.id)).toMatchObject({ status: "staff" });
+
+    // A rewarded game over the threshold, then on the board: today's bonus is taken, one play used, ranked #1.
+    const s = await openSession(p, cafe, 10 * MIN, { threshold: 5, bonusGold: 10 });
+    expect(await submit(p, claimFor(s))).toMatchObject({ status: "scored", reward: "coming" });
+    await transaction(p.scope, (tx) => setBoardOptIn(p.scope, true, tx));
+    const after = await loadGameStart(p.scope, staffShops);
+    expect(after).toMatchObject({ best: 6, optedIn: true, playsLeftToday: 9 });
+    expect(byId(after).get(cafe.id)).toMatchObject({ status: "earned_today", weeklyRank: 1 });
+    expect(byId(after).get(plain.id)).toMatchObject({ weeklyRank: null });
+
+    // The kill switch off: no shop offers anything.
+    await setFlag("game_rewards", false);
+    const off = await loadGameStart(p.scope, staffShops);
+    expect(off.shops.every((x) => x.status === "off" && x.offer === null)).toBe(true);
   });
 });
 
