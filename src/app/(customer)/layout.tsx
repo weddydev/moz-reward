@@ -3,7 +3,7 @@ import { PortalShell } from "@/features/portal/PortalShell";
 import { navFor } from "@/features/portal/routes";
 import { CustomerRealtime } from "@/features/realtime/CustomerRealtime";
 import { FeedbackSender } from "@/features/reviews/FeedbackSender";
-import { QueuedRequestSender } from "@/features/shop/RequestPoints";
+import { QueuedRequestSender } from "@/features/shop/QueuedRequestSender";
 import { gatePortalLayout } from "@/server/portal/gate";
 import { shellChrome } from "@/server/portal/shell";
 
