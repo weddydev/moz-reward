@@ -57,8 +57,8 @@ import { invalidateShopLanding } from "@/server/services/shop-landing";
 
 /**
  * `images:process` (P2-05, SECURITY §8, ARCHITECTURE §8): one submitted upload. The payload is the upload id only;
- * the shop, purpose, declared type and pinned ETag come from the row. Runs under the submitting team member's
- * scope, which must match the row. Order: read exactly the submitted object (If-Match, capped at 8 MB) → the image
+ * the shop, purpose, declared type and pinned ETag come from the row. Runs under the submitting team member's (or,
+ * for a listing photo, P4-01, the customer's) scope, which must match the row. Order: read exactly the submitted object (If-Match, capped at 8 MB) → the image
  * thread (magic bytes, pixel/frame limits, decode, re-encode, no metadata) → write the variants under the upload's
  * own prefix → one transaction publishes them (logo/cover/gallery go live; the old photo is released) → the raw
  * object is deleted. A failure before the publish leaves the old image live; the retry writes again.

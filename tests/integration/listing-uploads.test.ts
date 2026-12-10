@@ -15,11 +15,24 @@ import {
   systemScope,
 } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { listingPhotos, listings, outbox, uploads, users } from "@/server/db/schema";
+import {
+  listingPhotos,
+  listingReveals,
+  listings,
+  marketplaceSellers,
+  outbox,
+  uploads,
+  userBlocks,
+  users,
+} from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
 import { incomingStorage, privateStorage, storage } from "@/server/integrations/storage";
 import { runImageJob, sweepUploads, syncListingPhotos } from "@/server/jobs/images-job";
+import { ENCRYPTED_FIELDS } from "@/server/jobs/reencrypt";
 import { transaction } from "@/server/repos/_base";
+import { type OpenPhone, readDsarData } from "@/server/repos/dsar";
+import { openField, sealField } from "@/server/security/field-crypto";
+import { fieldKeyring, listingPhoneContext } from "@/server/security/field-keys";
 import { queueListingPhotoSync } from "@/server/services/listing-photos";
 import {
   issueListingUpload,
@@ -327,6 +340,10 @@ describe("[P4-01] listing photos: public copy only while the listing is active (
         ),
       );
     expect(job?.payload).toEqual({ v: 1, data: { uploadIds: [p1, p2] } });
+    // Nothing to sync (a listing with no photos): no job at all.
+    const before = await db().select({ id: outbox.id }).from(outbox);
+    await transaction(s.scope, (tx) => queueListingPhotoSync(s.scope, tx, []));
+    expect((await db().select({ id: outbox.id }).from(outbox)).length).toBe(before.length);
 
     expect(await syncListingPhotos(SYS, { uploadIds: [p1, p2, loose] })).toEqual({
       published: 2,
@@ -494,4 +511,58 @@ describe("[P4-01] uploads sweep: listing photos (plan §9 MUST 1)", () => {
     expect(await row(id)).toMatchObject({ status: "discarded", reason: "unused" });
     for (const v of files) expect(await privateStorage.get(v.key)).toBeNull();
   }, 60_000);
+});
+
+describe("[P4-01] marketplace data in a customer's export and the key rotation (DSAR, P1-04)", () => {
+  const openPhone: OpenPhone = (of, sealed) =>
+    openField(fieldKeyring(), sealed, of.kind === "listing" ? listingPhoneContext(of.id) : "x");
+
+  it("exports the customer's listings with the number opened, their seller record, blocks by display name and reveals", async () => {
+    const s = await seller();
+    const blocked = await makeUser();
+    await makeCustomerProfile(blocked.id, { fullName: "Priya Sharma-Lowe" });
+    const listingId = await listingWith(s.id, [await readyPhoto(s.scope)]);
+    const sealed = sealField(fieldKeyring(), "+447700900123", listingPhoneContext(listingId));
+    await db()
+      .update(listings)
+      .set({ contactPhoneEnc: sealed.ciphertext, contactPhoneKeyId: sealed.keyId })
+      .where(eq(listings.id, listingId));
+    await db().insert(marketplaceSellers).values({ userId: s.id, sellerCode: "abcdefghjkmn" });
+    await db().insert(userBlocks).values({ blockerId: s.id, blockedId: blocked.id });
+    const other = await seller();
+    const theirs = await listingWith(other.id, []);
+    await db().insert(listingReveals).values({ id: newId(), listingId: theirs, viewerId: s.id });
+
+    const data = await readDsarData(SYS, s.id, openPhone);
+    expect(data.marketplace_listings).toEqual([
+      expect.objectContaining({
+        title: "Oak table",
+        price_pence: 4500,
+        area: "Leeds",
+        seller_type: "private",
+        contact_phone: "+447700900123",
+        photos: 1,
+        status: "active",
+      }),
+    ]);
+    expect(data.marketplace_seller).toEqual([
+      expect.objectContaining({ seller_code: "abcdefghjkmn", listings_posted: 0 }),
+    ]);
+    expect(data.marketplace_blocks).toEqual([
+      { blocked: "Priya S.", blocked_at: expect.anything() as unknown },
+    ]);
+    expect(data.marketplace_reveals).toEqual([
+      { listing: "Oak table", revealed_at: expect.anything() as unknown },
+    ]);
+    const json = JSON.stringify(data.marketplace_listings);
+    for (const leak of [sealed.ciphertext, listingId, s.id, "Sharma-Lowe", blocked.id])
+      expect(JSON.stringify(data)).not.toContain(leak);
+    expect(json).not.toContain("contact_phone_enc");
+  }, 60_000);
+
+  it("the listing contact number is a registered encrypted field bound to its listing row", () => {
+    const f = ENCRYPTED_FIELDS.find((x) => x.table === "listings");
+    expect(f).toMatchObject({ pk: "id", enc: "contact_phone_enc", keyId: "contact_phone_key_id" });
+    expect(f?.context("L1")).toBe("listings.contact_phone|L1");
+  });
 });

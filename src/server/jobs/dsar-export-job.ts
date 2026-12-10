@@ -23,11 +23,15 @@ import {
   readDataRequestForJob,
   setDsarLink,
 } from "@/server/repos/data-requests";
-import { DSAR_SOURCES, readDsarData, readDsarFiles } from "@/server/repos/dsar";
+import { DSAR_SOURCES, type OpenPhone, readDsarData, readDsarFiles } from "@/server/repos/dsar";
 import { forgetStaleErasureNotices } from "@/server/repos/erasure";
 import { opsAlert } from "@/server/security/alert";
 import { openField } from "@/server/security/field-crypto";
-import { fieldKeyring, profilePhoneContext } from "@/server/security/field-keys";
+import {
+  fieldKeyring,
+  listingPhoneContext,
+  profilePhoneContext,
+} from "@/server/security/field-keys";
 import { audit } from "@/server/services/audit";
 
 /**
@@ -118,8 +122,12 @@ async function buildZip(
   madeAt: Date,
   maxBytes: number,
 ): Promise<{ chunks: Uint8Array[]; bytes: number; files: number } | null> {
-  const openPhone = (uid: string, sealed: { ciphertext: string; keyId: string }): string =>
-    openField(fieldKeyring(), sealed, profilePhoneContext(uid));
+  const openPhone: OpenPhone = (of, sealed) =>
+    openField(
+      fieldKeyring(),
+      sealed,
+      of.kind === "profile" ? profilePhoneContext(of.id) : listingPhoneContext(of.id),
+    );
   const data = await readDsarData(JOB_SCOPE, userId, openPhone);
   const stored = await readDsarFiles(JOB_SCOPE, userId);
   let missing = 0;

@@ -1,6 +1,7 @@
 import "server-only";
 import { type SQL, sql } from "drizzle-orm";
 import { redactFraudDetails } from "@/lib/dsar";
+import { sellerDisplayName } from "@/lib/marketplace/listing-fields";
 import { displayVariant, type UploadVariant } from "@/lib/uploads";
 import type { SystemScope } from "@/server/authz/scope";
 import { withScope } from "./_base";
@@ -35,7 +36,21 @@ export type DsarSource = {
 
 export type ShapeContext = { userId: string; openPhone: OpenPhone };
 
-export type OpenPhone = (userId: string, sealed: { ciphertext: string; keyId: string }) => string;
+/** Opens a sealed phone number: a customer's own (`profile`, by user id) or a listing's contact number (P4-01). */
+export type OpenPhone = (
+  of: { kind: "profile" | "listing"; id: string },
+  sealed: { ciphertext: string; keyId: string },
+) => string;
+
+const UNREADABLE = "(could not be read; ask us and we will look into it)";
+
+function openOrSay(open: () => string): string {
+  try {
+    return open();
+  } catch {
+    return UNREADABLE;
+  }
+}
 
 /** The role of the team member `col` names in the row's shop, never who they are. */
 const roleOf = (shopCol: SQL, userCol: SQL, userId: string): SQL =>
@@ -81,14 +96,10 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
        WHERE u.id = ${userId}::uuid`,
     shape: (row: DsarRow, { userId, openPhone }: ShapeContext): DsarRow => {
       const { phone_enc: enc, phone_key_id: keyId, ...rest } = row;
-      let phone: string | null = null;
-      if (typeof enc === "string" && typeof keyId === "string") {
-        try {
-          phone = openPhone(userId, { ciphertext: enc, keyId });
-        } catch {
-          phone = "(could not be read; ask us and we will look into it)";
-        }
-      }
+      const phone =
+        typeof enc === "string" && typeof keyId === "string"
+          ? openOrSay(() => openPhone({ kind: "profile", id: userId }, { ciphertext: enc, keyId }))
+          : null;
       return { ...rest, phone };
     },
   },
@@ -565,6 +576,78 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
                                   WHEN 'refused' THEN 'not paid' END AS bonus
         FROM public.game_sessions g LEFT JOIN public.shops s ON s.id = g.shop_id
        WHERE g.user_id = ${userId}::uuid ORDER BY g.started_at, g.id`,
+  },
+  {
+    // P4-01: the customer's marketplace listings, every status, with the contact number opened for them (photo files
+    // are step F's, in `readDsarFiles`).
+    category: "marketplace_listings",
+    tables: ["listings", "listing_photos"],
+    columns: [
+      "title",
+      "description",
+      "price_pence",
+      "category",
+      "area",
+      "seller_type",
+      "business_name",
+      "business_address",
+      "contact_phone",
+      "photos",
+      "status",
+      "listed_at",
+      "expires_at",
+      "ended_at",
+    ],
+    query: (userId) => sql`
+      SELECT l.id, l.title, l.description, l.price_pence, l.category, l.area_label AS area, l.seller_type,
+             l.business_name, l.business_address, l.contact_phone_enc, l.contact_phone_key_id,
+             (SELECT count(*)::int FROM public.listing_photos p WHERE p.listing_id = l.id) AS photos,
+             l.status, l.created_at AS listed_at, l.expires_at, l.ended_at
+        FROM public.listings l WHERE l.seller_id = ${userId}::uuid ORDER BY l.created_at, l.id`,
+    shape: (row: DsarRow, { openPhone }: ShapeContext): DsarRow => {
+      const { id, contact_phone_enc: enc, contact_phone_key_id: keyId, ...rest } = row;
+      const contact_phone =
+        typeof enc === "string" && typeof keyId === "string" && typeof id === "string"
+          ? openOrSay(() => openPhone({ kind: "listing", id }, { ciphertext: enc, keyId }))
+          : null;
+      return { ...rest, contact_phone };
+    },
+  },
+  {
+    // P4-01: the customer's seller record (the public seller code and how many listings they have posted).
+    category: "marketplace_seller",
+    tables: ["marketplace_sellers"],
+    columns: ["seller_code", "listings_posted", "started_selling_at"],
+    query: (userId) => sql`
+      SELECT m.seller_code, m.listings_posted, m.created_at AS started_selling_at
+        FROM public.marketplace_sellers m WHERE m.user_id = ${userId}::uuid`,
+  },
+  {
+    // P4-01 (design check LOW): the people the customer blocked, as a listing shows them (display name), and when.
+    category: "marketplace_blocks",
+    tables: ["user_blocks"],
+    columns: ["blocked", "blocked_at"],
+    query: (userId) => sql`
+      SELECT coalesce(p.full_name, '') AS full_name, b.created_at AS blocked_at
+        FROM public.user_blocks b LEFT JOIN public.customer_profiles p ON p.user_id = b.blocked_id
+       WHERE b.blocker_id = ${userId}::uuid ORDER BY b.created_at, b.blocked_id`,
+    shape: ({ full_name: fullName, ...rest }: DsarRow): DsarRow => ({
+      ...rest,
+      blocked: sellerDisplayName({
+        fullName: typeof fullName === "string" ? fullName : "",
+        businessName: null,
+      }),
+    }),
+  },
+  {
+    // P4-01 (P4-03 writes them): the listings whose contact number the customer revealed, and when.
+    category: "marketplace_reveals",
+    tables: ["listing_reveals"],
+    columns: ["listing", "revealed_at"],
+    query: (userId) => sql`
+      SELECT l.title AS listing, r.created_at AS revealed_at
+        FROM public.listing_reveals r JOIN public.listings l ON l.id = r.listing_id
+       WHERE r.viewer_id = ${userId}::uuid ORDER BY r.created_at, r.id`,
   },
 ];
 
