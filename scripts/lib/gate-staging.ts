@@ -323,13 +323,22 @@ export function zapEnvFile(url: string, auth: { user: string; password: string }
   ].join("\n");
 }
 
-export function zapArgs(reportDir: string, envFile: string, url: string): string[] {
+/** The caller's uid:gid, so ZAP writes the reports as this user into a 0700 folder (security review S2). */
+export type RunAs = { uid: number; gid: number };
+
+export function zapArgs(
+  reportDir: string,
+  envFile: string,
+  url: string,
+  runAs: RunAs | null = null,
+): string[] {
   const target = new URL(url);
   if (target.protocol !== "https:")
     throw new Error("refused: ZAP scans the staging https URL only");
   return [
     "run",
     "--rm",
+    ...(runAs ? ["--user", `${String(runAs.uid)}:${String(runAs.gid)}`] : []),
     "--env-file",
     envFile,
     "-v",
@@ -343,6 +352,9 @@ export function zapArgs(reportDir: string, envFile: string, url: string): string
     "zap-report.html",
     "-J",
     "zap-report.json",
+    // Running as a uid the image may not know: ZAP's home goes to the container's /tmp (gone with --rm).
+    "-z",
+    "-dir /tmp/zap-home",
   ];
 }
 
@@ -365,31 +377,71 @@ export function deployDispatchArgs(sha: string): string[] {
   ];
 }
 
-export const DEPLOY_RUNS_ARGS = [
-  "run",
-  "list",
-  "--workflow",
-  "deploy.yml",
-  "--event",
-  "workflow_dispatch",
-  "--limit",
-  "10",
-  "--json",
-  "databaseId,createdAt,status,conclusion",
-] as const;
+/** The login `gh api user --jq .login` printed, or null for anything that isn't a GitHub login. */
+export function ghLogin(stdout: string): string | null {
+  const login = stdout.trim();
+  return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(login) ? login : null;
+}
 
-type RunRow = { databaseId: number; createdAt: string; status: string; conclusion: string | null };
+/**
+ * deploy.yml's dispatched runs of main, only this user's when the login is known (security review S3: another
+ * person's dispatch in the same minute is never taken for ours).
+ */
+export function deployRunsArgs(login: string | null): string[] {
+  return [
+    "run",
+    "list",
+    "--workflow",
+    "deploy.yml",
+    "--event",
+    "workflow_dispatch",
+    "--branch",
+    "main",
+    ...(login ? ["--user", login] : []),
+    "--limit",
+    "10",
+    "--json",
+    "databaseId,createdAt,status,conclusion,headBranch,displayTitle,event",
+  ];
+}
 
-/** The run this gate dispatched: the oldest dispatched run created at or after `sinceMs` (15 s clock slack). */
+type RunRow = {
+  databaseId: number;
+  createdAt: string;
+  status: string;
+  conclusion: string | null;
+  headBranch?: unknown;
+  displayTitle?: unknown;
+  event?: unknown;
+};
+
+/**
+ * Ours: a workflow_dispatch of main (`deployDispatchArgs`), titled "Deploy" (deploy.yml has no run-name) or a title
+ * that names staging, never one naming production.
+ */
+const isOurDispatch = (r: RunRow): boolean =>
+  r.headBranch === "main" &&
+  r.event === "workflow_dispatch" &&
+  typeof r.displayTitle === "string" &&
+  /^Deploy\b/.test(r.displayTitle) &&
+  !/prod/i.test(r.displayTitle);
+
+/** The run this gate dispatched: the oldest of ours created at or after `sinceMs` (15 s clock slack). */
 export function pickDispatchedRun(json: string, sinceMs: number): number | null {
-  let rows: RunRow[];
+  let rows: unknown;
   try {
-    rows = JSON.parse(json) as RunRow[];
+    rows = JSON.parse(json);
   } catch {
     return null;
   }
-  const mine = rows
-    .filter((r) => Number.isInteger(r.databaseId) && Date.parse(r.createdAt) >= sinceMs - 15_000)
+  if (!Array.isArray(rows)) return null;
+  const mine = (rows as RunRow[])
+    .filter(
+      (r) =>
+        Number.isInteger(r.databaseId) &&
+        Date.parse(r.createdAt) >= sinceMs - 15_000 &&
+        isOurDispatch(r),
+    )
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   return mine[0]?.databaseId ?? null;
 }
@@ -509,11 +561,14 @@ export async function zapStep(deps: StagingDeps): Promise<StepResult> {
   const envFile = path.join(secretDir, "zap.env");
   try {
     writeFileSync(envFile, zapEnvFile(url, auth), { mode: 0o600 });
-    // ZAP runs as its own user in the container and writes the reports into the mounted folder.
+    // ZAP runs as this user (`--user uid:gid`) and writes the reports into the mounted folder, which stays 0700
+    // (security review S2: never opened to everyone for the run).
     const { mkdirSync } = await import("node:fs");
-    mkdirSync(reportDir, { recursive: true });
-    chmodSync(reportDir, 0o777);
-    const r = await deps.run("docker", zapArgs(reportDir, envFile, url), {
+    mkdirSync(reportDir, { recursive: true, mode: 0o700 });
+    chmodSync(reportDir, 0o700);
+    const runAs =
+      process.getuid && process.getgid ? { uid: process.getuid(), gid: process.getgid() } : null;
+    const r = await deps.run("docker", zapArgs(reportDir, envFile, url, runAs), {
       timeoutMs: 30 * 60_000,
     });
     for (const f of readdirSync(reportDir)) {
@@ -652,10 +707,13 @@ async function deployLeg(
   const d = await deps.run("gh", deployDispatchArgs(sha), { timeoutMs: 60_000 });
   if (d.code !== 0)
     return { seconds: secs(), error: `gh workflow run failed (exit ${String(d.code)})` };
+  // Who dispatched it (S3): the run list then holds only this user's runs. Unknown → main's dispatches only.
+  const me = await deps.run("gh", ["api", "user", "--jq", ".login"], { timeoutMs: 60_000 });
+  const login = me.code === 0 ? ghLogin(me.stdout) : null;
   let id: number | null = null;
   for (let i = 0; i < 12 && id === null; i++) {
     await deps.sleep(10_000);
-    const l = await deps.run("gh", [...DEPLOY_RUNS_ARGS], { timeoutMs: 60_000 });
+    const l = await deps.run("gh", deployRunsArgs(login), { timeoutMs: 60_000 });
     if (l.code === 0) id = pickDispatchedRun(l.stdout, started);
   }
   if (id === null) return { seconds: secs(), error: "the dispatched deploy run did not appear" };
