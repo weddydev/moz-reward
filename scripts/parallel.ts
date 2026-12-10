@@ -9,11 +9,14 @@
  *   done <item>                          Finished and on main: claim removed, landing slot freed.
  *   slot take <item> | slot free         The landing slot (one main push at a time).
  *   main red <why…> | main green         Mark main red (nobody else lands) or green again.
- *   staging freeze <why…> | staging open Freeze staging for a smoke, demo, load test or seed reset.
+ *   staging freeze <why…> | staging open Freeze staging for a smoke, load test or seed reset.
+ *   demo start <why…> | demo end         Demo freeze (PX-03): pause staging deploys (repo variable
+ *                                        STAGING_DEPLOY_PAUSED), freeze staging as DEMO, SIGNALS row; end reverses
+ *                                        it and deploys the newest green main if main moved (scripts/lib/demo.ts).
  *   lock <path> [item] | unlock <path>   Files only one lane may change at a time (LOCK_REQUIRED).
  *   mode on | mode off                   Switch parallel mode (only on the human's word).
  *
- * Every edit is one commit of progress/PARALLEL.md made on top of origin/main with git plumbing (the working tree
+ * Every edit is one commit of progress/PARALLEL.md (plus progress/SIGNALS.md for a demo) made on top of origin/main with git plumbing (the working tree
  * and the current branch are never touched) and pushed straight to main; a rejected push (the other lane moved
  * main) refetches, re-validates and retries. The pre-push hook sees a progress-only push and skips the gate.
  */
@@ -21,6 +24,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { demoEnd, demoStart, type DemoDeps } from "./lib/demo";
 import {
   addRow,
   type Finding,
@@ -46,6 +50,7 @@ import { DOCS_ONLY_GLOBS } from "./pre-push";
 import { isDirectRun } from "../src/lib/is-direct-run";
 
 const FILE = "progress/PARALLEL.md";
+const SIGNALS_FILE = "progress/SIGNALS.md";
 const CO_AUTHOR = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>";
 
 function git(args: string[], opts: { input?: string; env?: Record<string, string> } = {}) {
@@ -258,27 +263,31 @@ function status(flags: Set<string>): number {
 // edits: one plumbing commit on origin/main, pushed, retried on a race
 // ---------------------------------------------------------------------------------------------------------------
 
-type Edit = (ctx: Ctx) => { text: string; message: string };
+/** `signals`: SIGNALS.md's new text, committed with PARALLEL.md in the same commit (the demo freeze). */
+type Edit = (ctx: Ctx) => { text: string; message: string; signals?: string };
 
 function commitToMain(edit: Edit): void {
   for (let attempt = 1; attempt <= 4; attempt++) {
     const f = git(["fetch", "--quiet", "origin", "main"]);
     if (f.code !== 0) throw new Error(`git fetch failed: ${f.err}`);
     const ctx = load();
-    const { text, message } = edit(ctx);
-    if (text === ctx.text) {
+    const { text, message, signals } = edit(ctx);
+    const signalsNow = signals === undefined ? null : (show("origin/main", SIGNALS_FILE) ?? "");
+    if (text === ctx.text && (signals === undefined || signals === signalsNow)) {
       process.stdout.write(`[parallel] nothing to change (${message})\n`);
       return;
     }
     const parent = git(["rev-parse", "origin/main"]).out;
-    const blob = git(["hash-object", "-w", "--stdin"], {
-      input: text.endsWith("\n") ? text : `${text}\n`,
-    }).out;
+    const blobOf = (t: string): string =>
+      git(["hash-object", "-w", "--stdin"], { input: t.endsWith("\n") ? t : `${t}\n` }).out;
+    const blob = blobOf(text);
     const dir = mkdtempSync(path.join(tmpdir(), "moz-parallel-"));
     const env = { GIT_INDEX_FILE: path.join(dir, "index") };
     try {
       git(["read-tree", parent], { env });
       git(["update-index", "--cacheinfo", `100644,${blob},${FILE}`], { env });
+      if (signals !== undefined && signals !== signalsNow)
+        git(["update-index", "--cacheinfo", `100644,${blobOf(signals)},${SIGNALS_FILE}`], { env });
       const tree = git(["write-tree"], { env }).out;
       const commit = git([
         "commit-tree",
@@ -386,7 +395,50 @@ export function claimEdit(item: string, areas: string): Edit {
   };
 }
 
-function run(argv: string[]): number {
+/** The real world for scripts/lib/demo.ts: gh, origin/main's files, commitToMain, the public health URLs. */
+function demoDeps(): DemoDeps {
+  const files = () => ({
+    parallel: show("origin/main", FILE) ?? readFileSync(FILE, "utf8"),
+    signals: show("origin/main", SIGNALS_FILE) ?? "",
+  });
+  const host = /^APP_HOST=(.+)$/m
+    .exec(readFileSync("infra/deploy/staging.env", "utf8"))?.[1]
+    ?.trim();
+  return {
+    user: git(["config", "user.name"]).out,
+    gh: (args) => {
+      const r = spawnSync("gh", [...args], { encoding: "utf8", timeout: 60_000 });
+      return {
+        code: r.status ?? 1,
+        out: r.stdout.trim(),
+        err: (r.stderr || String(r.error ?? "")).trim(),
+      };
+    },
+    read: files,
+    commit: (edit) => {
+      commitToMain((ctx) => {
+        const next = edit({ parallel: ctx.text, signals: show("origin/main", SIGNALS_FILE) ?? "" });
+        return { text: next.parallel, signals: next.signals, message: next.message };
+      });
+    },
+    now,
+    health: async (p) => {
+      if (!host) return null;
+      try {
+        const res = await fetch(`https://${host}${p}`, {
+          redirect: "manual",
+          signal: AbortSignal.timeout(10_000),
+        });
+        return res.status;
+      } catch {
+        return null;
+      }
+    },
+    say: (line) => process.stdout.write(`[parallel] ${line}\n`),
+  };
+}
+
+function run(argv: string[]): number | Promise<number> {
   const [cmd = "status", ...rest] = argv;
   const flags = new Set(rest.filter((a) => a.startsWith("--")));
   const args = rest.filter((a) => !a.startsWith("--"));
@@ -502,6 +554,14 @@ function run(argv: string[]): number {
       });
       return 0;
     }
+    case "demo": {
+      const [sub, ...why] = args;
+      if (sub !== "start" && sub !== "end")
+        fail('usage: pnpm parallel demo start "<why>" | demo end');
+      git(["fetch", "--quiet", "origin", "main"]);
+      const deps = demoDeps();
+      return sub === "start" ? demoStart(deps, why.join(" ")) : demoEnd(deps);
+    }
     case "lock":
     case "unlock": {
       const [file, ...item] = args;
@@ -554,10 +614,15 @@ function run(argv: string[]): number {
 }
 
 if (isDirectRun(import.meta.url)) {
-  try {
-    process.exitCode = run(process.argv.slice(2));
-  } catch (e) {
+  const report = (e: unknown): void => {
     process.stderr.write(`[parallel] ${e instanceof Error ? e.message : String(e)}\n`);
     process.exitCode = 1;
+  };
+  try {
+    void Promise.resolve(run(process.argv.slice(2))).then((code) => {
+      process.exitCode = code;
+    }, report);
+  } catch (e) {
+    report(e);
   }
 }

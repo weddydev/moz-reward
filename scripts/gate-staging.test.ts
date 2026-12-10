@@ -712,6 +712,35 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
     expect(record.errors[0]).toMatch(/staging still runs a{40}/);
   });
 
+  it("[PX-03] rollback: a dispatched deploy that skips (staging deploys paused for a demo) fails clearly, never as good", async () => {
+    const host = (c: Call): RunResult => {
+      if (c.file === "ssh") return ok(`current: ${SHA_N}\nprevious: ${SHA_PREV}\n`);
+      if (c.args[0] === "workflow") return ok();
+      if (c.args[1] === "list")
+        return ok(
+          JSON.stringify([
+            {
+              databaseId: 8,
+              createdAt: new Date(2_000_000_000_000).toISOString(),
+              status: "completed",
+              conclusion: "skipped",
+              headBranch: "main",
+              displayTitle: "Deploy",
+              event: "workflow_dispatch",
+            },
+          ]),
+        );
+      return ok(JSON.stringify({ status: "completed", conclusion: "skipped" }));
+    };
+    const { deps: d } = deps(host, { now: () => 1_999_999_999_000 });
+    const r = await rollbackStep(d);
+    expect(r.status).toBe("fail");
+    expect(r.note).toMatch(
+      /deploy run 8 skipped: staging deploys are paused \(STAGING_DEPLOY_PAUSED/,
+    );
+    expect(r.note).toMatch(/pnpm parallel demo end/);
+  });
+
   it("[P2-16] k6: failure lines are tallied into the log and the note; at most 20 kept per flow", async () => {
     const line = (rest: string) => `time="t" level=info msg="k6-fail ${rest}" source=console`;
     const k6Out = [
