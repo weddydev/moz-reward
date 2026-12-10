@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { createRenderer } from "@/lib/game/render";
-import { newGame, type StackState, step, topOf } from "@/lib/game/stack";
+import { newGame, speedAt, STACK, type StackState, slide, step, topOf } from "@/lib/game/stack";
 import { haptic } from "@/lib/haptics";
 import { reducedMotionNow } from "@/lib/motion/anim";
 import { burst } from "@/lib/motion/fx";
@@ -26,11 +26,19 @@ declare global {
   }
 }
 
-/** Test hook only: the bar held where `aim` asked, past the spawn guard. */
+/**
+ * Test hook only: the bar held where `aim` asked, past the spawn guard. It sets the bar's time since spawn to when
+ * the closed-form slide puts it there (the top bar's centre is `w` from either spawn end, the far end `2w`; whole
+ * round trips of `4w` are added to clear the guard), so the recorded drop replays on the server (P4-07).
+ */
 function aimed(s: StackState, to: "perfect" | "miss"): StackState {
   const top = topOf(s);
-  const x = to === "perfect" ? top.x : top.x + top.w;
-  return { ...s, moving: { ...s.moving, x, dir: -1 }, sinceSpawn: Math.max(s.sinceSpawn, 1_000) };
+  const speed = speedAt(s.score);
+  let units = to === "perfect" ? top.w : 2 * top.w;
+  while ((units * 1000) / speed < STACK.spawnGuardMs) units += 4 * top.w;
+  const sinceSpawn = (units * 1000) / speed;
+  const [x, dir] = slide(s.moving, top, s.score, sinceSpawn);
+  return { ...s, moving: { ...s.moving, x, dir }, sinceSpawn };
 }
 
 /** Keys that drop the bar. */
@@ -75,6 +83,7 @@ export default function StackGame({
     let last = -1;
     let frames = 0;
     let finished = false;
+    const dropTimes: number[] = [];
     let aimTo: "perfect" | "miss" | null = null;
     const releaseSound = holdSoundBuild();
 
@@ -118,8 +127,11 @@ export default function StackGame({
       const before = state;
       state = step(state, { drop: pending }, dt, { reduced });
       pending = false;
-      if (state.drops !== before.drops) aimTo = null;
-      if (state.drops !== before.drops) feedback(before);
+      if (state.drops !== before.drops) {
+        aimTo = null;
+        if (state.lastDrop) dropTimes.push(state.lastDrop.sinceSpawn);
+        feedback(before);
+      }
       renderer.draw(state, reduced);
       if (state.phase === "over" && state.slices.length === 0) {
         finished = true;
@@ -130,6 +142,7 @@ export default function StackGame({
           durationMs: Math.round(state.t),
           drops: state.drops,
           seed: state.seed,
+          dropTimes: [...dropTimes],
         });
         return;
       }

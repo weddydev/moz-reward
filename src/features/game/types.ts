@@ -9,4 +9,6 @@ export type GameResult = {
   durationMs: number;
   drops: number;
   seed: number;
+  /** Each drop's `sinceSpawn` (ms, exact): what `submitGameScore` sends for the server's replay (P4-07). */
+  dropTimes: number[];
 };

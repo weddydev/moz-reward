@@ -6,7 +6,12 @@
  * Units are logical: the field is `fieldW` wide, a bar `barH` tall; the canvas scales them to the screen. A bar
  * slides between the two points where its overlap with the top bar is exactly zero and bounces there; a drop keeps
  * the overlap, slices the overhang off (it falls) and sends the next, narrower bar from a seeded side, faster.
- * Zero overlap ends the game.
+ * An overlap below `minOverlap` ends the game ("zero" at screen scale: without it a float position never lands
+ * exactly on an end and the game could not end; P4-07 DECISIONS).
+ *
+ * The sliding bar's position is a closed form of where it spawned and the time since (`slide`), never a sum of
+ * per-frame moves, so the server can replay a game from the seed and the recorded `sinceSpawn` at each drop
+ * (`replay.ts`) bit for bit, whatever the player's frame rate.
  */
 
 export const STACK = {
@@ -21,6 +26,11 @@ export const STACK = {
   maxDtMs: 50,
   /** A drop within this many units of the top bar is perfect: it keeps the whole width. */
   perfectPx: 3,
+  /**
+   * An overlap below this ends the game (the whole bar falls). The perfect window shrinks to `w − minOverlap` on a
+   * narrow bar, so a bar too narrow to cut is perfect-or-over and the game always ends.
+   */
+  minOverlap: 3,
   /** A new bar ignores a tap for this long: a double tap's second half doesn't drop it at its starting edge. */
   spawnGuardMs: 100,
   /** A sliced-off piece: falls (units/s²) for `fallMs`; under reduced motion it fades where it was over `fadeMs`. */
@@ -41,6 +51,14 @@ export type Slice = {
   readonly vy: number;
   readonly age: number;
 };
+/** The sliding bar: where it is now, and where and which way it spawned (`slide` computes `x`/`dir` from those). */
+export type Moving = {
+  readonly x: number;
+  readonly w: number;
+  readonly dir: 1 | -1;
+  readonly x0: number;
+  readonly dir0: 1 | -1;
+};
 export type StackState = {
   readonly phase: "playing" | "over";
   readonly seed: number;
@@ -48,7 +66,8 @@ export type StackState = {
   readonly rng: number;
   /** Placed bars, base first. */
   readonly bars: readonly Bar[];
-  readonly moving: { readonly x: number; readonly w: number; readonly dir: 1 | -1 };
+  readonly moving: Moving;
+  /** Game time since the sliding bar spawned (ms, the sum of clamped steps): a drop is recorded as this. */
   readonly sinceSpawn: number;
   readonly score: number;
   readonly perfects: number;
@@ -62,6 +81,8 @@ export type StackState = {
     readonly at: number;
     readonly perfect: boolean;
     readonly overlap: number;
+    /** The bar's `sinceSpawn` when it was dropped: the number the client sends for the score check (P4-07). */
+    readonly sinceSpawn: number;
   } | null;
 };
 export type StepInput = { readonly drop: boolean };
@@ -84,15 +105,16 @@ function next(rng: number): [number, number] {
   return [((r ^ (r >>> 14)) >>> 0) / 4_294_967_296, s];
 }
 
-function spawn(top: Bar, rng: number): [StackState["moving"], number] {
+/** The next bar, from the seeded side of the top bar's range; returns it and the next rng state. */
+export function spawn(top: Bar, rng: number): [Moving, number] {
   const [roll, state] = next(rng);
   const [left, right] = rangeOf(top);
   return roll < 0.5
-    ? [{ x: left, w: top.w, dir: 1 }, state]
-    : [{ x: right, w: top.w, dir: -1 }, state];
+    ? [{ x: left, w: top.w, dir: 1, x0: left, dir0: 1 }, state]
+    : [{ x: right, w: top.w, dir: -1, x0: right, dir0: -1 }, state];
 }
 
-const BASE: Bar = { x: STACK.startX, w: STACK.startW };
+export const BASE: Bar = { x: STACK.startX, w: STACK.startW };
 
 /** The top placed bar (there is always the base). */
 export const topOf = (s: Pick<StackState, "bars">): Bar => s.bars[s.bars.length - 1] ?? BASE;
@@ -118,7 +140,13 @@ export function newGame(seed: number): StackState {
 }
 
 /** Moves `x` by `d` inside [lo, hi], reflecting at the ends (a triangle wave, so a big `d` can't escape). */
-function bounce(x: number, d: number, dir: 1 | -1, lo: number, hi: number): [number, 1 | -1] {
+export function bounce(
+  x: number,
+  d: number,
+  dir: 1 | -1,
+  lo: number,
+  hi: number,
+): [number, 1 | -1] {
   const span = hi - lo;
   if (span <= 0) return [lo, dir];
   const period = 2 * span;
@@ -128,12 +156,43 @@ function bounce(x: number, d: number, dir: 1 | -1, lo: number, hi: number): [num
   return v <= span ? [lo + v, 1] : [lo + (period - v), -1];
 }
 
+/**
+ * Where a bar that spawned at `m.x0` going `m.dir0` is `ms` after it spawned, over `top` at `score`'s speed. Play
+ * (`step`) and the server's replay call this with the same numbers, so they agree exactly.
+ */
+export function slide(
+  m: Pick<Moving, "x0" | "dir0">,
+  top: Bar,
+  score: number,
+  ms: number,
+): [number, 1 | -1] {
+  const [lo, hi] = rangeOf(top);
+  return bounce(m.x0, (speedAt(score) * ms) / 1000, m.dir0, lo, hi);
+}
+
+export type Landing =
+  | { readonly kind: "perfect" }
+  | { readonly kind: "over" }
+  | { readonly kind: "cut"; readonly kept: Bar };
+
+/** What a bar of width `w` dropped at `x` does on `top`: perfect, cut (the overlap is kept) or game over. */
+export function land(top: Bar, x: number, w: number): Landing {
+  if (Math.abs(x - top.x) <= Math.min(STACK.perfectPx, top.w - STACK.minOverlap))
+    return { kind: "perfect" };
+  const left = Math.max(x, top.x);
+  const overlap = Math.min(x + w, top.x + top.w) - left;
+  if (!(overlap >= STACK.minOverlap)) return { kind: "over" };
+  return { kind: "cut", kept: { x: left, w: overlap } };
+}
+
 function drop(s: StackState): StackState {
   const top = topOf(s);
   const m = s.moving;
   const level = s.bars.length;
   const drops = s.drops + 1;
-  if (Math.abs(m.x - top.x) <= STACK.perfectPx) {
+  const landing = land(top, m.x, m.w);
+  const at = s.sinceSpawn;
+  if (landing.kind === "perfect") {
     const [moving, rng] = spawn(top, s.rng);
     return {
       ...s,
@@ -144,22 +203,22 @@ function drop(s: StackState): StackState {
       score: s.score + 1,
       perfects: s.perfects + 1,
       drops,
-      lastDrop: { at: s.t, perfect: true, overlap: top.w },
+      lastDrop: { at: s.t, perfect: true, overlap: top.w, sinceSpawn: at },
     };
   }
-  const left = Math.max(m.x, top.x);
-  const overlap = Math.min(m.x + m.w, top.x + top.w) - left;
-  if (overlap <= 0) {
+  if (landing.kind === "over") {
     const fall: Slice = { x: m.x, w: m.w, level, y: 0, vy: 0, age: 0 };
     return {
       ...s,
       phase: "over",
       drops,
       slices: [...s.slices, fall],
-      lastDrop: { at: s.t, perfect: false, overlap: 0 },
+      lastDrop: { at: s.t, perfect: false, overlap: 0, sinceSpawn: at },
     };
   }
-  const kept = { x: left, w: overlap };
+  const { kept } = landing;
+  const left = kept.x;
+  const overlap = kept.w;
   const cut: Slice =
     m.x < top.x
       ? { x: m.x, w: m.w - overlap, level, y: 0, vy: 0, age: 0 }
@@ -174,7 +233,7 @@ function drop(s: StackState): StackState {
     score: s.score + 1,
     drops,
     slices: [...s.slices, cut],
-    lastDrop: { at: s.t, perfect: false, overlap },
+    lastDrop: { at: s.t, perfect: false, overlap, sinceSpawn: at },
   };
 }
 
@@ -194,11 +253,11 @@ export function step(
   let g = s;
   if (input.drop && g.phase === "playing" && g.sinceSpawn >= STACK.spawnGuardMs) g = drop(g);
 
+  const sinceSpawn = g.sinceSpawn + dt;
   let moving = g.moving;
   if (g.phase === "playing") {
-    const [lo, hi] = rangeOf(topOf(g));
-    const [x, dir] = bounce(moving.x, (speedAt(g.score) * dt) / 1000, moving.dir, lo, hi);
-    moving = { x, w: moving.w, dir };
+    const [x, dir] = slide(moving, topOf(g), g.score, sinceSpawn);
+    moving = { ...moving, x, dir };
   }
 
   const life = reduced ? STACK.slice.fadeMs : STACK.slice.fallMs;
@@ -226,7 +285,7 @@ export function step(
   return {
     ...g,
     moving,
-    sinceSpawn: g.sinceSpawn + dt,
+    sinceSpawn,
     slices,
     t: g.t + dt,
     camera: Math.abs(target - camera) < 1e-3 ? target : camera,
