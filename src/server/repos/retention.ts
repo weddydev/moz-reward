@@ -118,6 +118,17 @@ export const PURGE_RULES = {
       SELECT shop_id, user_id, week_of FROM public.weekly_owner_emails WHERE created_at < now() - interval '90 days'
        ORDER BY created_at LIMIT ${n}) d
       WHERE t.shop_id = d.shop_id AND t.user_id = d.user_id AND t.week_of = d.week_of`,
+  /**
+   * P4-07: a Stack the Gold session, 12 months after it started, unless an open fraud flag points to it (design check
+   * SHOULD 9: evidence outlives the period while the flag is open); game_sessions_retention_guard repeats both.
+   */
+  gameSessions: (n: number) => sql`DELETE FROM public.game_sessions t USING (
+      SELECT s.id FROM public.game_sessions s
+       WHERE s.started_at < now() - interval '12 months'
+         AND NOT EXISTS (SELECT 1 FROM public.fraud_flags f
+                          WHERE f.status = 'open' AND ((f.entity = 'game_session' AND f.entity_id = s.id)
+                                                       OR f.details->>'sessionId' = s.id::text))
+       ORDER BY s.started_at LIMIT ${n}) d WHERE t.id = d.id`,
   /** Device signals [18]: a session's IP address and user agent, 90 days after it began (the session may live on). */
   deviceSignals: (
     n: number,

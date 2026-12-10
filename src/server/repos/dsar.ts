@@ -542,6 +542,30 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
         FROM public.referral_codes c JOIN public.shops s ON s.id = c.shop_id
        WHERE c.membership_id IN (${myMemberships(userId)}) ORDER BY c.created_at, c.id`,
   },
+  {
+    // P4-07: the player's board choice, anonymous handle and best score (Stack the Gold).
+    category: "game",
+    tables: ["game_profiles"],
+    columns: ["shown_on_leaderboards", "opted_in_at", "handle", "best_score"],
+    query: (userId) => sql`
+      SELECT p.board_opt_in AS shown_on_leaderboards, p.opted_in_at, 'Stacker ' || p.handle AS handle,
+             p.best_score
+        FROM public.game_profiles p WHERE p.user_id = ${userId}::uuid`,
+  },
+  {
+    // P4-07: each game the server issued: when, for which shop (none = practice), the score, the outcome and the
+    // bonus. A rejected game shows its status only, never the reason (design check SHOULD 4); no other player's data.
+    category: "game_sessions",
+    tables: ["game_sessions"],
+    columns: ["started_at", "shop", "status", "score", "bonus"],
+    query: (userId) => sql`
+      SELECT g.started_at, coalesce(s.trading_name, s.name) AS shop, g.status,
+             CASE WHEN g.status = 'scored' THEN g.score END AS score,
+             CASE g.reward_status WHEN 'pending' THEN 'on its way' WHEN 'paid' THEN g.bonus_gold || ' gold'
+                                  WHEN 'refused' THEN 'not paid' END AS bonus
+        FROM public.game_sessions g LEFT JOIN public.shops s ON s.id = g.shop_id
+       WHERE g.user_id = ${userId}::uuid ORDER BY g.started_at, g.id`,
+  },
 ];
 
 /**
@@ -601,6 +625,9 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   shop_notices:
     "the shop's notice-cap ledger (announcement, offer and happy-hour notice ids and times), not about a customer",
   referral_settings: "a shop's referral bonus setting, not about a customer",
+  game_platform_settings: "the platform's Stack the Gold limits (one row), not about a customer",
+  game_reward_settings:
+    "a shop's game reward setting (switch, threshold, bonus), not about a customer",
   suggestion_settings:
     "a shop's Suggestions settings (win-back threshold, offer templates), not about a customer",
   shop_gallery: "shop gallery pictures",

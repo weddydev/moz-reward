@@ -172,6 +172,10 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     referral_settings: "IS", // P3-11: team, view-as and current members read; the owner inserts and updates by column grant
     referral_codes: "IS", // P3-11: the member creates and reads their own code; never changed; erasure deletes it
     referrals: "S", // P3-11: team and both members read; only referral_attribute inserts; the approval closes one by column grant (guard)
+    game_platform_settings: "S", // P4-07: every signed-in scope reads the single row; an admin owner updates by column grant
+    game_reward_settings: "S", // P4-07: team, members and admins read; the owner inserts and updates by column grant
+    game_profiles: "S", // P4-07: the customer's own row; INSERT (user_id, board_opt_in) and UPDATE (board_opt_in) by column grant
+    game_sessions: "S", // P4-07: own rows + admin read; INSERT (user_id, shop_id, eligible) and the result columns by column grant (guard)
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {

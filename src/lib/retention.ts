@@ -29,6 +29,7 @@ export const PURGE_RULE_KEYS = [
   "marketingPushLedger",
   "monthlyRecaps",
   "weeklyOwnerSends",
+  "gameSessions",
 ] as const;
 export type PurgeRuleKey = (typeof PURGE_RULE_KEYS)[number];
 
@@ -55,7 +56,8 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   Suggestions: { by: "retention", rules: ["suggestions"] },
   // P3-11: invite codes go with their membership and at once on erasure (0108 trigger); referrals by this rule.
   Referrals: { by: "retention", rules: ["referrals"] },
-  "Game sessions": { by: "later", task: "P4-06", note: "game sessions arrive with Stack the Gold" },
+  // P4-07: kept longer while an open fraud flag points to one (0121 guard); erasure deletes them at once (trigger).
+  "Game sessions": { by: "retention", rules: ["gameSessions"] },
   "Marketplace listings": {
     by: "later",
     task: "P4-01",
