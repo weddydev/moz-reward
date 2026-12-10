@@ -2479,3 +2479,8 @@ Consequence / revisit when: the P4 brief makes the Mac's E2E step lighter (fewer
 Decision: `/api/test/offer-banner-jobs` (and the shared feed banner of `/api/test/offers`) rasterise the real `bannerSvg` / `bannerArtSvg` in the web process through `rasteriseBanner` (`src/server/images/banner-raster.ts`, now also the child's raster step), replacing the flat `#17120a` stub of "P3-04 step E" (point 1); the rest of that decision is unchanged.
 Why: Demo 4 is recorded from the E2E specs, and the stub made the owner's Offers list show a near-black box where staging (real worker) shows the gold art; the SVG loader is already allowed in the test web process (KI-224), so the same image costs ~0.1 s.
 Consequence / revisit when: none; `offers.spec` asserts the list thumbnail's pixels vary.
+
+## 2026-12-10 — P3 close: the first moment after load can be silent while it holds the sound build
+Decision: while a celebration holds the first AudioContext build (`holdSoundBuild`, KI-74), a `play()` from that moment outside the unlocking tap finds no context and stays silent; the build runs when the moment ends (or at the 10 s cap) and later moments chime. A sound asked for inside the unlocking tap still builds at once.
+Why: DESIGN §9 (context created on a gesture; nothing scheduled late) and the frame budget: the cold build is 195–470 ms and landed mid-moment as a 97 ms frame. Silence for one moment beats a dropped frame. P3 close motion review MEDIUM.
+Consequence / revisit when: a client asks that the very first celebration always chime: then pre-build on the first gesture outside any moment.

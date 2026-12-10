@@ -10,13 +10,13 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-10 12:28 IST, talha.syed (P3 close: sound fix landed)
-- **Now:** **P3 close claimed** (`9ab3a2f`), landing slot held (`c3a6cce4`). **Sound-build fix landed** as merge `090d2329` (CI 48488031087 green on `c0191fec`; spec-repeat ×15 chromium/pixel7/vault all green, 0 idle-build frames; KI-74). **Human 10 Dec: option (b)**, 74 ms for the vault reward-moment and celebration @perf tests only, `LONG_TASK_MS` 65 not raised (DECISIONS). Main CI 48482254284 green for the P3-14 landing. Every-spec 48474085726 on `dab56c65`: 8/8 shards green (criteria 1, 6; filled in `docs/evidence/P3-close.md`).
-- **Next:** (1) Check main CI for `090d2329` + the staging deploy that follows; then `pnpm parallel slot free` (slot held for P3 close). (2) P3 close (`/phase-complete`): staging smoke + Sentry + demo seed reset (`staging freeze`), DoD walk already in `docs/evidence/P3-close.md` §3 (re-check), fill the sign-off (§5) naming every NOT VERIFIED item, tick PHASES "P3 closed" + DoD, `parallel done "P3 close"`, notify. (3) Delete `wip/P3-close-sound`, `wip/P3-14-L`, `wip/P3-close-docs` after main CI is green.
-- **Half-done:** nothing unlanded. Evidence file edits are in this commit. Checkout `../moz-reward` on `wip/P3-close-sound` (merged); main worktree `../moz-main`.
-- **Not yet tested:** NOT VERIFIED: main CI + staging deploy of `090d2329` (pushed 12:28); k6 claims on staging (script fixed `624b046f`; local proof only); live email (no keys); real devices (H-72); MOZREWARDS-E (H-73).
-- **Human:** open questions in the rehearsal doc: offer creation on the Mac fallback or the video; whether to add a richer café history to the demo seed (new work, not started). Branch deletions (any time, H-93-style): see SESSION_LOG 11:30 list plus `wip/P3-close-sound` once main is green.
-- **Watch:** migrations 0116–0119 on main. Cross-lane: `progress/SIGNALS.md`. Gitleaks flags a literal UUID after `key:` in tests as an API key: generate it (`randomUUID()`).
+- **Last updated:** 2026-12-10 13:05 IST, talha.syed (P3 closed)
+- **Now:** **P3 closed 10 Dec** (Claude's sign-off, `docs/evidence/P3-close.md` §5; PHASES P3 close + DoD ticked). Main CI 48491687016 green on `e0637cc7`, staging deploy 48494847917 green, smoke 13:01 PASS. Landing slot freed; staging open.
+- **Next:** parallel mode switches off after the P3 close (`.claude/commands/parallel.md` G): the human names who continues serially; then `pnpm parallel mode off`, fold both lane blocks into the Handoff note, Baton to that developer. P4 starts with the P4 brief review (CLAUDE.md §1 "Phase start"); P4 CARRIED rows are in the table below.
+- **Half-done:** nothing. Checkout `../moz-reward` on `wip/P3-close-sound` (merged); main worktree `../moz-main`.
+- **Not yet tested:** NOT VERIFIED: Sentry glance for this release (human); k6 claims on staging (KI-236); live email (no keys); real devices (H-72, H-67 → P5-11); MOZREWARDS-E (H-73).
+- **Human:** Sentry glance (2 min); who continues serially; branch deletions (H-93-style): `wip/P3-close-sound`, `wip/P3-close-docs`, `wip/P3-14-L` and the SESSION_LOG 11:30 list.
+- **Watch:** confirmed flakes `vault.spec` pour edge cases (iphone14) → FOLLOWUPS, owner P4-A close. Cross-lane: `progress/SIGNALS.md`.
 
 ### Lane B · Badshah
 - **Last updated:** 2026-12-09 IST, Syedbadeshah76 (P2 closed)
@@ -57,6 +57,13 @@ Rows that target P2–P5 live in `progress/CARRIED_LATER.md` (moved 23 Nov 2026,
 |---|---|---|---|---|
 | C-16 | B-CR-12 | passkey UI task | Passkey re-sign-in over a stale session | E2E |
 | C-39 | P0-10 review | first P1 task that puts a menu, select or popover inside a Modal/SidePanel/BottomSheet | `Popover` portals to `<body>`, so inside a `showModal()` dialog it renders under the top layer and is inert: portal into the open dialog (or the top layer) and re-check placement | E2E: popover opened inside a modal is visible and clickable |
+| C-63 | P1-07 | P4-06 | Wallet daily game card (hidden until P4) | E2E |
+| C-98 | P1-12 design check (LOW 13) | P4-08 | Fraud rule: a staff member approving another team member's (or the owner's) customer request is flagged for review | integration |
+| C-101 | P1-12 design check (MEDIUM 4, SECURITY §12 "Alerts: fraud flags") | P4-08 | A new fraud flag raises a deduplicated `fraud.flag` ops alert (ids only) to both developers | integration: a flag → one alert row/email, dedup on repeats |
+| C-102 | P1-12 design check (MEDIUM 1) | P4-08 | Same-device rule survives sign-out: hashed device signals (IP hash, browser name, fingerprint hash per COMPLIANCE §2.8) captured at sign-in and approval, kept 90 days, used instead of the 30-day session lookback; DPIA §A/§6 updated | integration: approver signs out of the customer's account before approving → still flagged |
+| C-100 | P1-12 (receipt PDFs, private bucket) | P4-10 (moved from P2-16 (P1-18 fast close, human 27 Nov), 8 Dec: its human task is after the P3 close, human) | After H-08b: a receipt PDF downloads on staging from both routes; an anonymous GET of the private bucket and of the `cdn.` host's `receipts/` path is not 200 | curl on staging + SESSION_LOG |
+| C-127 | P2-05 security review M2 (1 Dec) | P4-10 (moved from P2-16 (from the P2-A close, human 2 Dec; with C-100, after H-08b), 8 Dec: its human task is after the P3 close, human) | `incoming/` expiry lifecycle (~2 days) applied to the R2 private bucket (`infra/storage/` rule; code part landed on main 2 Dec `9c9fca6`: delete on reject and `scope_mismatch`, MinIO twin) | R2 lifecycle rule read back (`aws s3api get-bucket-lifecycle-configuration`) + SESSION_LOG |
+| C-143 | P2-10 | P4-07 | Game rewards allowed while restricted, refused when suspended or closed (`game-reward`) | integration |
 
 ## Blockers
 - Human: none blocking; new 🟢 H-57 (plan prices). (H-48 human part done; staging deploys again). Now: H-45 (UptimeRobot staging monitors, after the `e9aa786` deploy), H-42 tail (delete the old `moz-backups` B2 key). Needed later: at the P0 close H-29 (`backup:verify`), H-13 (real devices), H-23 (drafts to the solicitor), H-14 (send demo notes).

@@ -31,6 +31,7 @@ Drafted 10 Dec 2026 (lane A, talha.syed, autopilot) from `wip/P3-14-L`. P3-14 is
 | security | P3-14 commits not reviewed at step level | APPROVE; `0308817f` (L7) APPROVE |
 | code | same | APPROVE WITH FIXES: HIGH a read inbox row still showed the unread dot (class string lacked a space; on main since `5a76152e`) → `8de0ac1d` (`cx`); MEDIUM review sheet opened from a receipt lost on refresh → `d8cd033b` (`?rate=<receipt>`); MEDIUM mutation static check counted any exit as a kill → `9ff58a50` |
 | design | same | APPROVE WITH FIXES (fixes in the same L6 batch) |
+| all three | sound-build fix `9ab3a2fc..c0191fec` (KI-74; 74 ms @perf allowance) | security APPROVE; code APPROVE WITH FIXES (49/49 unit); design (motion) APPROVE WITH FIXES. Shared MEDIUM: the first moment after unlock may be silent → DECISIONS 10 Dec + KI-74 note (doc-only fix, accepted per DESIGN §9). 5 LOWs → FOLLOWUPS `[P3 close … review 10 Dec LOW]` |
 | LOWs | all three | 8 lines in FOLLOWUPS `[P3 close review 10 Dec LOW]` (push explainer `.catch`, relay retry annotation, review draft `age >= 0`, weekly email `OwnerGoneDuringSend` order, admin_owner @visual fixed data, Back on other BottomSheets, `e2e-vapid.ts` env guard, gate-task/e2e env merge order) |
 
 Earlier P3-14 step reviews: A–C2 APPROVE (5 LOWs); B2 design check APPROVE WITH CHANGES, diff APPROVE; C2 rest–D2 APPROVE; D1+D2 design APPROVE WITH FIXES (M1, L6 fixed `1778165a`); K design check APPROVE WITH CHANGES, diff APPROVE; step L APPROVE (6 LOWs, 5 fixed `ac19774a`, LOW-6 re-decided).
@@ -76,13 +77,13 @@ Earlier P3-14 step reviews: A–C2 APPROVE (5 LOWs); B2 design check APPROVE WIT
 - T-13 `scan.spec` J4 camera-frame tests quarantined on webkit + iphone14 (P5-14; C-114).
 - T-20 weekly ZAP doesn't run; phase-gate ZAP stands in (P5-07; C-211).
 
-**Still to do in the close** (not evidence yet)
-- ~~Land `wip/P3-14-L` through the slot~~: done, `54775d6b`, P3-14 ticked (`5106b797`).
-- Staging: deploy of the landing commit, demo seed (plain `db:seed`), Sentry check.
-- FOLLOWUPS re-tag: done in the main worktree (16 lines, criterion 12), uncommitted; it is written on top of `wip/P3-14-L`'s FOLLOWUPS, so it is committed after the landing.
-- `DEMO_NOTES.md` "Demo 4" written (uncommitted); HUMAN_TASKS H-72, H-73 added, H-13/H-14 notes updated (uncommitted).
-- PROGRESS, SESSION_LOG, sign-off line.
+**Done in the close** (10 Dec)
+- P3-14 landed `54775d6b`, ticked `5106b797`; FOLLOWUPS re-tag `38c1535c`; DEMO_NOTES "Demo 4", H-72, H-73 on main.
+- Sound-build fix (KI-74) landed `090d2329`; main CI 48491687016 green on `e0637cc7` (2 confirmed flakes, `vault.spec` pour edge cases on iphone14 → FOLLOWUPS, owner P4-A close).
+- Staging: deploy 48494847917 green (`e0637cc7`, migrations applied, plain demo seed ran, web-1/web-2/worker ready); smoke 13:01 IST under `staging freeze`: health live/ready/worker 200, `/` 401 behind basic auth, CSP + HSTS headers present.
+- Sentry: NOT VERIFIED at sign-off (Claude can't see the dashboard); the human's glance is asked for in the close reply (with H-73).
+- P4 CARRIED rows (C-63, C-98, C-100, C-101, C-102, C-127, C-143) moved into PROGRESS; P4 human tasks H-74, H-75 added.
 
 ## 5. Sign-off
 
-`<P3 sign-off by Claude (lane A), date>`, on the evidence above (DECISIONS 9 Dec "Phase sign-off for P2 and P3 delegated to Claude"), once the every-spec run and the landing are filled in. The sign-off names every NOT VERIFIED item in §4.
+**P3 signed off by Claude (lane A, talha.syed), 10 Dec 2026 13:05 IST**, on the evidence above (DECISIONS 9 Dec "Phase sign-off for P2 and P3 delegated to Claude"). NOT VERIFIED at the close: live email (no keys); real-device Web Push (H-67 → P5-11, C-208); review help on staging (H-65); k6 claims on staging with the fixed script (KI-236); Demo 4 on staging and real phones (H-72); MOZREWARDS-E (H-73); Sentry glance for this release (human).

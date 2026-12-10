@@ -194,8 +194,8 @@ Details: [`docs/phases/P3.md`](phases/P3.md)
 - [x] P3-13 · Featured slots (admin)
 - [x] P3-14 · Phase hardening
 - [x] P3-D closed with `/subphase-complete`
-- [ ] P3 closed with `/phase-complete`
-- [ ] P3 definition of done met and demo delivered
+- [x] P3 closed with `/phase-complete` (10 Dec 2026, lane A; Claude signed off, DECISIONS 9 Dec; `docs/evidence/P3-close.md`)
+- [x] P3 definition of done met and demo delivered (DoD walk `docs/evidence/P3-close.md` §3; real-device push NOT VERIFIED → P5-11 (C-208, human 9 Dec); Demo 4 recorded in P3-14, real devices H-72, client hand-over H-14)
 
 ## P4 — Marketplace, game, moderation and fraud
 Details: [`docs/phases/P4.md`](phases/P4.md)
