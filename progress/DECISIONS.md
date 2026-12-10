@@ -2464,3 +2464,8 @@ Decision: H-71 (P3-14's staging part: `gate-staging-run.sh --load-test-ip --load
 Why: human (talha.syed, 9 Dec 18:05 IST): lane B is idle; Badshah ran H-88, the same procedure, and has the VPS key and Cloudflare access.
 Consequence / revisit when: lane A keeps P3-14 (step L, local `gate:phase`, Demo 4 video, the tick) and stays off staging until lane B opens it; genuine errors the run finds are lane A's P3 fixes unless lane B takes them (SIGNALS 9 Dec 18:06).
 
+
+## 2026-12-10 — P3 gate E2E evidence (10 Dec)
+Decision: the P3 `gate:phase` 5-project E2E step's evidence is CI's every-spec 5-project run (`scheduled.yml` dispatched with `suite=e2e`) on the P3-14 landing commit, as the P2 close did (scheduled run 48256400722). Every other gate step stays local (unit, integration, coverage, perf, Lighthouse, mutation).
+Why: the Mac's local 5-project run trips different load flakes each time (KI-77, load avg ~31 on 10 cores): runs 1–3 recorded (run 2 2335/2, run 3 2330/7, all failures pass alone; `.artifacts/P3-14/gate-phase-e2e-final/`).
+Consequence / revisit when: the P4 brief makes the Mac's E2E step lighter (fewer workers or one project at a time; FOLLOWUPS `[P4 brief]`).
