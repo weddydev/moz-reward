@@ -24,8 +24,17 @@ vi.mock("./ReviewSheet", () => ({
 }));
 
 const SHOP = { id: "shop-1", name: "Brew & Bloom", placeId: null };
-const rateVisit = (autoOpen = false) =>
-  render(<RateVisit shop={SHOP} userId="u1" aiHelp={false} autoOpen={autoOpen} />);
+const RECEIPT = "0193a4b2-7c1d-7e2f-8a3b-4c5d6e7f8a9b";
+const rateVisit = (autoOpen = false, autoReceiptId: string | null = null) =>
+  render(
+    <RateVisit
+      shop={SHOP}
+      userId="u1"
+      aiHelp={false}
+      autoOpen={autoOpen}
+      autoReceiptId={autoReceiptId}
+    />,
+  );
 const sheet = () => screen.findByRole("dialog");
 const where = () => `${window.location.pathname}${window.location.search}`;
 
@@ -96,17 +105,60 @@ it("[P3-14] a refresh on the sheet's own entry reopens it without adding another
   expect(where()).toBe("/shops/abc?rate=1");
 });
 
-it("[P3-14] opened from a receipt: Back closes it too; the address gets no ?rate=1 (a refresh can't lose the receipt)", async () => {
+it("[P3-14] opened from a receipt: the address carries it (a refresh reopens that receipt's sheet); Back closes it", async () => {
   rateVisit();
   act(() => {
-    rateReceipt("r-1");
+    rateReceipt(RECEIPT);
   });
-  expect((await sheet()).dataset.receipt).toBe("r-1");
-  expect(where()).toBe("/shops/abc");
+  expect((await sheet()).dataset.receipt).toBe(RECEIPT);
+  expect(where()).toBe(`/shops/abc?rate=${RECEIPT}`);
+  expect(window.history.state).toMatchObject({ mozRateSheet: true });
   act(() => {
     window.history.back();
   });
   await waitFor(() => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+  expect(where()).toBe("/shops/abc");
+});
+
+it("[P3-14] arrived with ?rate=<receipt> (a refresh): that receipt's sheet, and no second entry on its own entry", async () => {
+  window.history.replaceState({ mozRateSheet: true }, "", `/shops/abc?rate=${RECEIPT}`);
+  const before = window.history.length;
+  rateVisit(true, RECEIPT);
+  expect((await sheet()).dataset.receipt).toBe(RECEIPT);
+  await new Promise((r) => setTimeout(r, 10));
+  expect(window.history.length).toBe(before);
+  expect(where()).toBe(`/shops/abc?rate=${RECEIPT}`);
+});
+
+it("[P3-14] arrived with ?rate=<receipt> on a fresh entry: Back lands on the shop page without it", async () => {
+  window.history.replaceState(null, "", `/shops/abc?rate=${RECEIPT}`);
+  rateVisit(true, RECEIPT);
+  await sheet();
+  await waitFor(() => {
+    expect(window.history.state).toMatchObject({ mozRateSheet: true });
+  });
+  expect(where()).toBe(`/shops/abc?rate=${RECEIPT}`);
+  act(() => {
+    window.history.back();
+  });
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  expect(where()).toBe("/shops/abc");
+});
+
+it("[P3-14] a ?rate= the page didn't honour (not the caller's receipt here) leaves the address and loses the sheet's mark", async () => {
+  window.history.replaceState({ mozRateSheet: true }, "", `/shops/abc?rate=${RECEIPT}&from=x`);
+  rateVisit(false);
+  await waitFor(() => {
+    expect(where()).toBe("/shops/abc?from=x");
+  });
+  expect(window.history.state).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  // The button still opens a fresh sheet with its own entry.
+  fireEvent.click(screen.getByRole("button", { name: "Rate your visit" }));
+  await sheet();
+  expect(where()).toBe("/shops/abc?from=x&rate=1");
 });

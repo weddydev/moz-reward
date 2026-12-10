@@ -425,3 +425,48 @@ test("[P3-14] [J5] a refresh keeps the half-written review; Back closes the shee
   await expect(sheet).toBeHidden(SETTLE);
   await expect(page.getByTestId("shop-rate")).toBeVisible();
 });
+
+test("[P3-14] [J5] from a receipt: a refresh reopens that receipt's sheet with its draft; Back closes it and stays", async ({
+  page,
+  signInAs,
+}) => {
+  test.setTimeout(90_000);
+  const { userId } = await signInAs("customer", { profile: true });
+  const shop = await seedShop(page, userId);
+  // Someone else's receipt id (or any unknown one) in the address opens nothing (first: a `goto` after the Back below
+  // would cut that Back's RSC fetch, which WebKit reports as a page error, KI-64).
+  const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+  await page.goto(`/shops/${shop.shopId}?rate=0193a4b2-7c1d-7e2f-8a3b-4c5d6e7f8a9b`);
+  await hydrated(page);
+  await expect(page.getByTestId("shop-rate")).toBeVisible();
+  await expect(sheet).toBeHidden();
+  await expect(page).not.toHaveURL(/[?&]rate=/);
+
+  const view = page.viewportSize();
+  if (view) await page.mouse.move(view.width - 1, 1);
+  await page.getByTestId("shop-receipt-open").first().click();
+  await page.getByRole("button", { name: "Rate this visit" }).click();
+  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+  const note = sheet.getByLabel("Add a note (optional)");
+  const stars = sheet.getByRole("radio", { name: "2 stars" });
+  await stars.click();
+  await note.fill("About that visit");
+  // P3 close review M2: the address names the receipt, so a refresh can reopen its sheet.
+  await expect(page).toHaveURL(/[?&]rate=[0-9a-f-]{36}$/);
+  const entries = await page.evaluate(() => window.history.length);
+
+  await page.reload();
+  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+  await expect(note).toHaveValue("About that visit", SETTLE);
+  await expect(stars).toBeChecked();
+  expect(await page.evaluate(() => window.history.length)).toBe(entries);
+
+  // Back closes it on the first press and the shop page stays, without ?rate=.
+  const path = new URL(page.url()).pathname;
+  await page.goBack();
+  await expect(sheet).toBeHidden(SETTLE);
+  expect(new URL(page.url()).pathname).toBe(path);
+  await expect(page).not.toHaveURL(/[?&]rate=/);
+  await expect(page.getByTestId("shop-rate")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("moz:review-draft:v1"))).toBeNull();
+});

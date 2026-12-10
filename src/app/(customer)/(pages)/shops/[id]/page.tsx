@@ -3,6 +3,7 @@ import { ShopOffers } from "@/features/offers-feed/ShopOffers";
 import { PortalNotFound } from "@/features/portal/StatePage";
 import { InviteCard } from "@/features/referrals/InviteCard";
 import { OwnFeedback } from "@/features/reviews/OwnFeedback";
+import { rateFromQuery } from "@/features/reviews/rate-query";
 import { RateVisit } from "@/features/reviews/RateVisit";
 import { MemberShopPage } from "@/features/shop/MemberShopPage";
 import { receiptRow } from "@/features/shop/view";
@@ -32,7 +33,8 @@ import type { Metadata } from "next";
  * suspended or closed shop they aren't in) gets the same not-found page. Rendered here, not thrown: a
  * `notFound()` after the loading fallback has streamed is React error #419 in the browser (DECISIONS 19 Nov).
  * `?welcome=1` (set by the join sheet) shows the first-join welcome; it only changes copy on the caller's own
- * page. The shop's public profile comes from the cached landing data (60 s), as on `/s/[code]`.
+ * page. `?rate=1` or `?rate=<one of the caller's receipts listed here>` opens the review sheet (`rateFromQuery`).
+ * The shop's public profile comes from the cached landing data (60 s), as on `/s/[code]`.
  */
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -82,6 +84,10 @@ export default async function ShopPage({
         ? { status: open.status, requestedAt: open.requestedAt.toISOString() }
         : null;
     const query = await searchParams;
+    const rate = rateFromQuery(
+      query.rate,
+      receipts.map((r) => r.id),
+    );
     return (
       <MemberShopPage
         shop={{ shopId, name: shop.name, logoUrl: shop.logoUrl, muted: shop.muted }}
@@ -99,7 +105,8 @@ export default async function ShopPage({
               shop={{ id: shopId, name: shop.name, placeId: landing.shop.googlePlaceId }}
               userId={scope.userId}
               aiHelp={await offersReviewHelp(scope, shopId)}
-              autoOpen={query.rate === "1"}
+              autoOpen={rate !== null}
+              autoReceiptId={rate?.receiptId ?? null}
             />
           ) : null
         }
