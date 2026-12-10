@@ -1,0 +1,157 @@
+import { ListChecks, ShieldAlert, Store, Tag } from "lucide-react";
+import { TransitionLink } from "@/components/motion/TransitionLink";
+import { buttonClasses } from "@/components/ui/button-classes";
+import { Card } from "@/components/ui/Card";
+import { Icon } from "@/components/ui/Icon";
+import { StatePage } from "@/features/portal/StatePage";
+import type { MarketplaceCategory } from "@/lib/content-settings";
+import { SafetyBanner } from "./MarketPage";
+import { SellForm } from "./SellForm";
+import type { SellDraft } from "./sell-model";
+
+export type SellStandingView = {
+  adult: boolean;
+  barred: boolean;
+  activeCount: number;
+  activeMax: number;
+};
+
+/** A staff or admin account can't sell (DECISIONS 10 Dec step C (1)): one page says so. */
+export function NotASellerAccount(): React.JSX.Element {
+  return (
+    <StatePage
+      page="market-not-seller"
+      icon={Store}
+      title="Selling is for customer accounts"
+      message="Shop team and admin accounts can browse the Market but can't post listings."
+      action={{ href: "/market", label: "Back to the Market" }}
+    />
+  );
+}
+
+/** "1 of 3 active listings used" (the reference's pill). */
+export function ActiveCount({ count, max }: { count: number; max: number }): React.JSX.Element {
+  return (
+    <span
+      className="bg-champagne text-ink text-small inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-semibold whitespace-nowrap"
+      data-testid="sell-active-count"
+    >
+      <Icon icon={Tag} size={14} /> {String(count)} of {String(max)} active listings used
+    </span>
+  );
+}
+
+/** A page-wide notice in place of the form (not 18+ yet, an account that can't sell, the 3 in use). */
+function Notice({
+  testId,
+  title,
+  children,
+  action,
+}: {
+  testId: string;
+  title: string;
+  children: React.ReactNode;
+  action?: { href: string; label: string };
+}): React.JSX.Element {
+  return (
+    <Card className="flex flex-col items-start gap-3 p-5 sm:p-6" data-testid={testId}>
+      <Icon icon={ShieldAlert} size={32} className="text-gold-deep" />
+      <h2 className="text-h3">{title}</h2>
+      <div className="text-body text-ink-2 flex flex-col gap-2">{children}</div>
+      {action ? (
+        <TransitionLink
+          href={action.href}
+          prefetch={false}
+          className={buttonClasses({ variant: "orbit", className: "mt-1" })}
+        >
+          {action.label}
+        </TransitionLink>
+      ) : null}
+    </Card>
+  );
+}
+
+/**
+ * Screen 11 (DESIGN §15, PRODUCT §13): "Sell an item" or "Edit listing". The form shows only to a customer who may
+ * sell now; otherwise one notice says why (the server refuses the same cases on its own).
+ */
+export function SellPage({
+  title,
+  standing,
+  categories,
+  initial,
+  edit,
+  now,
+}: {
+  title: string;
+  standing: SellStandingView;
+  categories: readonly MarketplaceCategory[];
+  initial: SellDraft;
+  edit?: { listingId: string; version: number };
+  now: number;
+}): React.JSX.Element {
+  const full = !edit && standing.activeCount >= standing.activeMax;
+  let body: React.JSX.Element;
+  if (standing.barred)
+    body = (
+      <Notice testId="sell-barred" title="You can't post on the Marketplace right now">
+        <p>Your account can&apos;t post or change listings at the moment.</p>
+      </Notice>
+    );
+  else if (!edit && !standing.adult)
+    body = (
+      <Notice
+        testId="sell-adult"
+        title="Selling is for people aged 18 or over"
+        action={{ href: "/market", label: "Back to the Market" }}
+      >
+        <p>
+          Before your first listing we ask you to confirm you&apos;re 18 or over. Age confirmation
+          opens with the Market&apos;s next update; you can keep browsing until then.
+        </p>
+      </Notice>
+    );
+  else if (full)
+    body = (
+      <Notice
+        testId="sell-full"
+        title={`You have ${String(standing.activeMax)} active listings`}
+        action={{ href: "/market/mine", label: "My listings" }}
+      >
+        <p>End one or mark it sold to post another.</p>
+      </Notice>
+    );
+  else
+    body = (
+      <SellForm categories={categories} initial={initial} {...(edit ? { edit } : {})} now={now} />
+    );
+  return (
+    <div
+      data-page="market-sell"
+      className="mx-auto flex w-full max-w-[640px] flex-col gap-5 px-4 pt-6 pb-8 md:px-8 lg:max-w-[1200px] lg:px-10 lg:pt-10"
+    >
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="text-h1">{title}</h1>
+          <p className="text-body text-ink-2">
+            {edit
+              ? "Changes show on your listing as soon as you save."
+              : "List something in the Marketplace and reach buyers near you."}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <ActiveCount count={standing.activeCount} max={standing.activeMax} />
+          <TransitionLink
+            href="/market/mine"
+            prefetch={false}
+            className="text-small hit-44 inline-flex items-center gap-1.5 font-semibold underline"
+          >
+            <Icon icon={ListChecks} size={16} /> My listings
+          </TransitionLink>
+        </div>
+      </header>
+      <SafetyBanner compact />
+      {body}
+    </div>
+  );
+}

@@ -7,6 +7,7 @@ import {
   REJECT_MESSAGES,
   UPLOAD_MESSAGES,
   uploadImage,
+  uploadListingPhoto,
   waitForUpload,
 } from "./upload-client";
 
@@ -259,5 +260,40 @@ describe("[P3-04] waiting for a rendered banner", () => {
       },
     );
     expect(out).toEqual({ ok: false, message: UPLOAD_MESSAGES.slow, uploadId: UPLOAD });
+  });
+});
+
+describe("[P4-01] upload client: a listing photo (the customer's own, no shop)", () => {
+  it("issues, PUTs, submits and polls under /api/market/uploads with no shop id, and hands back the owner preview", async () => {
+    const preview = `/api/market/uploads/preview?uploadId=${UPLOAD}`;
+    const { fetch, calls } = scripted(
+      ok(issued, 201),
+      new Response(null, { status: 200 }),
+      ok(state("submitted")),
+      ok(state("ready", { previewUrl: preview })),
+    );
+    const out = await uploadListingPhoto({ file: photo(4321) }, { fetch, ...fast });
+    expect(out).toEqual({ ok: true, uploadId: UPLOAD, previewUrl: preview });
+    expect(calls.map((c) => c.url)).toEqual([
+      "/api/market/uploads",
+      issued.url,
+      "/api/market/uploads/submit",
+      `/api/market/uploads/state?uploadId=${UPLOAD}`,
+    ]);
+    expect(JSON.parse(calls[0]?.init.body as string)).toEqual({
+      contentType: "image/jpeg",
+      size: 4321,
+    });
+    expect(JSON.parse(calls[2]?.init.body as string)).toEqual({ uploadId: UPLOAD });
+  });
+
+  it("a rejected listing photo comes back with the job's reason in words", async () => {
+    const { fetch } = scripted(
+      ok(issued, 201),
+      new Response(null, { status: 200 }),
+      ok(state("rejected", { reason: "animated" })),
+    );
+    const out = await uploadListingPhoto({ file: photo(4321) }, { fetch, ...fast });
+    expect(out).toEqual({ ok: false, message: REJECT_MESSAGES.animated, uploadId: UPLOAD });
   });
 });

@@ -1,13 +1,16 @@
 import { and, eq, sql } from "drizzle-orm";
 import sharp, { type Sharp } from "sharp";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { GET as previewRoute } from "@/app/api/market/uploads/preview/route";
 import { newId } from "@/lib/id";
 import {
   incomingKeyOf,
+  listingPreviewPath,
   listingPublicPrefixOf,
   publishedListingKey,
   variantPrefixOf,
 } from "@/lib/uploads";
+import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import {
   type CustomerScope,
   mintCustomerScope,
@@ -25,6 +28,7 @@ import {
   userBlocks,
   users,
 } from "@/server/db/schema";
+import { env } from "@/server/env";
 import { isAppError } from "@/server/errors";
 import { incomingStorage, privateStorage, storage } from "@/server/integrations/storage";
 import { runImageJob, sweepUploads, syncListingPhotos } from "@/server/jobs/images-job";
@@ -240,9 +244,10 @@ describe("[P4-01] listing photos: issue → PUT → submit → image job (custom
     }
     expect(await incomingStorage.head(key)).toBeNull();
     expect(await publicFiles(issued.uploadId)).toEqual([]);
+    // Step G2: the owner previews it through the streamed route only (never a CDN URL while it is private).
     expect(await readUploadState(s.scope, issued.uploadId)).toMatchObject({
       status: "ready",
-      previewUrl: null,
+      previewUrl: listingPreviewPath(issued.uploadId),
     });
   }, 60_000);
 
@@ -576,4 +581,66 @@ describe("[P4-01] marketplace data in a customer's export and the key rotation (
     expect(f).toMatchObject({ pk: "id", enc: "contact_phone_enc", keyId: "contact_phone_key_id" });
     expect(f?.context("L1")).toBe("listings.contact_phone|L1");
   });
+});
+
+describe("[P4-01] step G2: the owner's streamed preview of a listing photo", () => {
+  beforeAll(() => {
+    vi.stubEnv("FLAG_MARKETPLACE", "true");
+  });
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
+  const origin = (): string => new URL(env().APP_URL).origin;
+  const asUser = (userId: string) =>
+    loadPrincipal({ userId, mfaVerified: false, sessionCreatedAt: new Date() });
+  const preview = async (userId: string, uploadId: string, accept = "image/avif,image/webp") =>
+    runAsPrincipal(await asUser(userId), () =>
+      previewRoute(
+        new Request(`${origin()}${listingPreviewPath(uploadId)}`, { headers: { accept } }),
+      ),
+    );
+
+  it("streams the owner's ready photo (narrowest variant ≥ 640, AVIF when accepted, no EXIF), never cached", async () => {
+    const s = await seller();
+    const id = await readyPhoto(s.scope);
+    const res = await preview(s.id, id);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/avif");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+    expect((await res.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    const webp = await preview(s.id, id, "image/webp,*/*");
+    expect(webp.headers.get("content-type")).toBe("image/webp");
+    const meta = await sharp(Buffer.from(await webp.arrayBuffer())).metadata();
+    expect(meta.format).toBe("webp");
+    expect(meta.exif).toBeUndefined();
+  }, 60_000);
+
+  it("another customer, a released photo, an unfinished upload and a malformed id get one 404 (cross-user)", async () => {
+    const [a, b] = await Promise.all([seller(), seller()]);
+    const id = await readyPhoto(a.scope);
+    const other = await preview(b.id, id);
+    expect(other.status).toBe(404);
+    expect(((await other.json()) as { error: { code: string } }).error.code).toBe("NOT_FOUND");
+    const pending = await uploaded(a.scope, await gradient(64, 64).jpeg().toBuffer());
+    expect((await preview(a.id, pending)).status).toBe(404);
+    expect((await preview(a.id, "not-a-uuid")).status).toBe(404);
+    await db().update(uploads).set({ releasedAt: new Date() }).where(eq(uploads.id, id));
+    expect((await preview(a.id, id)).status).toBe(404);
+  }, 60_000);
+
+  it("a visitor is refused, and with the marketplace off the route is not found", async () => {
+    const s = await seller();
+    const id = await readyPhoto(s.scope);
+    const visitor = await runAsPrincipal(null, () =>
+      previewRoute(new Request(`${origin()}${listingPreviewPath(id)}`)),
+    );
+    expect(visitor.status).toBe(401);
+    vi.stubEnv("FLAG_MARKETPLACE", "false");
+    try {
+      expect((await preview(s.id, id)).status).toBe(404);
+    } finally {
+      vi.stubEnv("FLAG_MARKETPLACE", "true");
+    }
+  }, 60_000);
 });

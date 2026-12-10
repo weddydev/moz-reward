@@ -115,6 +115,36 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
     navParent: "/market",
   },
   {
+    // P4-01 step G2: a new listing (screen 11): photos, details, seller type, the Rules box. Customer accounts sell.
+    portal: "customer",
+    path: "/market/sell",
+    label: "Sell an item",
+    icon: "Store",
+    access: "signed-in",
+    nav: "hidden",
+    navParent: "/market",
+  },
+  {
+    // P4-01 step G2: the seller's edit of one of their own open listings (anyone else's id is not found).
+    portal: "customer",
+    path: "/market/sell/[id]",
+    label: "Edit listing",
+    icon: "Store",
+    access: "signed-in",
+    nav: "hidden",
+    navParent: "/market",
+  },
+  {
+    // P4-01 step G2: the seller's own listings in every state: edit, mark sold, renew, delete.
+    portal: "customer",
+    path: "/market/mine",
+    label: "My listings",
+    icon: "Store",
+    access: "signed-in",
+    nav: "hidden",
+    navParent: "/market",
+  },
+  {
     // P3-07: notification settings (push on this device, kinds of offers, each shop's consent and mute, sounds).
     portal: "customer",
     path: "/notifications/settings",

@@ -113,6 +113,13 @@ export function publishedListingKey(uploadId: string, privateKey: string): strin
 export const LISTING_SELL_PATH = "/market/sell";
 
 /**
+ * P4-01 step G2: the owner's own view of one of their listing photos (the sell form, My listings, their listing while
+ * it waits for review): same-origin, streamed from the private bucket after the owner check, never cached.
+ */
+export const listingPreviewPath = (uploadId: string): string =>
+  `/api/market/uploads/preview?uploadId=${encodeURIComponent(uploadId)}`;
+
+/**
  * Pages whose browser code PUTs files straight to storage through a presigned URL (Settings photos, the reward
  * image, the approve form's receipt photo, a listing's photos): only these get the storage origin in CSP
  * `connect-src` (P4-01 design check LOW: the create and edit routes only, never the rest of the Market).

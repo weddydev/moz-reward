@@ -33,7 +33,7 @@ export type SellerStandingRow = {
 
 export async function readSellerStanding(
   scope: CustomerScope,
-  tx: Transaction,
+  tx?: Transaction,
 ): Promise<SellerStandingRow> {
   const [row] = await withScope(
     scope,
@@ -367,4 +367,96 @@ export async function replaceOwnListingPhotos(
     },
     tx,
   );
+}
+
+// ── the seller's own listings (step G2: My listings and the edit form) ──────────────────────────────────────
+
+/** One of the caller's listings as My listings shows it: content, state and the first photo's upload id. */
+export type OwnListingRow = {
+  id: string;
+  status: ListingStatus;
+  title: string;
+  pricePence: number;
+  category: string;
+  areaLabel: string;
+  sellerType: SellerType;
+  businessName: string | null;
+  createdAt: Date;
+  expiresAt: Date;
+  endedAt: Date | null;
+  version: number;
+  /** The first photo's upload (shown through the owner preview route: it may not be public yet). */
+  firstPhotoId: string | null;
+};
+
+/** At most this many of the caller's listings are listed (≤ 10 a day, ended ones purged 30 days later). */
+export const OWN_LISTINGS_MAX = 100;
+
+const OWN_CONTENT = {
+  id: listings.id,
+  status: listings.status,
+  title: listings.title,
+  pricePence: listings.pricePence,
+  category: listings.category,
+  areaLabel: listings.areaLabel,
+  sellerType: listings.sellerType,
+  businessName: listings.businessName,
+  createdAt: listings.createdAt,
+  expiresAt: listings.expiresAt,
+  endedAt: listings.endedAt,
+  version: listings.version,
+} as const;
+
+/**
+ * The caller's own listings in every state, newest first. Only their rows (the app filter; RLS `listings_own_*`
+ * says the same); never the sealed number (moz_app can't read it).
+ */
+export async function readOwnListings(scope: CustomerScope): Promise<OwnListingRow[]> {
+  return withScope(scope, (q) =>
+    q
+      .select({
+        ...OWN_CONTENT,
+        firstPhotoId: sql<string | null>`(
+          SELECT lp.upload_id FROM listing_photos lp
+           WHERE lp.listing_id = ${listings.id}
+           ORDER BY lp.position LIMIT 1)`,
+      })
+      .from(listings)
+      .where(ownedBy(listings.sellerId, scope))
+      .orderBy(sql`${listings.createdAt} DESC, ${listings.id} DESC`)
+      .limit(OWN_LISTINGS_MAX),
+  );
+}
+
+/** What the edit form starts from: the listing's content, its photos in order and the version it read. */
+export type OwnListingForEdit = OwnListingRow & {
+  description: string;
+  businessAddress: string | null;
+  photoIds: string[];
+};
+
+/** The caller's own listing for the edit form; null when it isn't theirs or is gone (one answer for both). */
+export async function readOwnListingForEdit(
+  scope: CustomerScope,
+  id: string,
+): Promise<OwnListingForEdit | null> {
+  return withScope(scope, async (q) => {
+    const [row] = await q
+      .select({
+        ...OWN_CONTENT,
+        description: listings.description,
+        businessAddress: listings.businessAddress,
+      })
+      .from(listings)
+      .where(and(eq(listings.id, id), ownedBy(listings.sellerId, scope)))
+      .limit(1);
+    if (!row) return null;
+    const photos = await q
+      .select({ uploadId: listingPhotos.uploadId })
+      .from(listingPhotos)
+      .where(eq(listingPhotos.listingId, id))
+      .orderBy(asc(listingPhotos.position));
+    const photoIds = photos.map((p) => p.uploadId);
+    return { ...row, photoIds, firstPhotoId: photoIds[0] ?? null };
+  });
 }

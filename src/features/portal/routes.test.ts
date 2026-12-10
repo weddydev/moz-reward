@@ -79,6 +79,9 @@ describe("[P0-12] portal route table", () => {
       "/me",
       "/market/[id]",
       "/market/sellers/[code]",
+      "/market/sell",
+      "/market/sell/[id]",
+      "/market/mine",
       "/notifications/settings",
       "/offers/saved",
       "/offers/[id]",
@@ -232,6 +235,8 @@ describe("[P4-01] the Market behind its flag", () => {
       "/market/0199d3e0",
       "/market/sellers/abc",
       "/market/sell",
+      "/market/sell/0199d3e0",
+      "/market/mine",
     ])
       expect(isMarketPath(p), p).toBe(true);
     for (const p of ["/marketplace", "/markets", "/offers", "/", "/me/market"])
@@ -241,5 +246,9 @@ describe("[P4-01] the Market behind its flag", () => {
   it("a listing and a seller profile keep the Market current", () => {
     expect(activeRoute("/market/0199d3e0-0000-7000-8000-000000000001")?.path).toBe("/market");
     expect(activeRoute("/market/sellers/abcdefghjkmn")?.path).toBe("/market");
+    // P4-01 step G2: the sell form, an edit and My listings too.
+    expect(activeRoute("/market/sell")?.path).toBe("/market");
+    expect(activeRoute("/market/sell/0199d3e0-0000-7000-8000-000000000001")?.path).toBe("/market");
+    expect(activeRoute("/market/mine")?.path).toBe("/market");
   });
 });

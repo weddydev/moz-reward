@@ -9,7 +9,7 @@ import { randomInt } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { newId } from "@/lib/id";
 import { testOwnerDb as db } from "@/server/db/client";
-import { listings, marketplaceSellers } from "@/server/db/schema";
+import { customerProfiles, listings, marketplaceSellers } from "@/server/db/schema";
 import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
 import { makeCustomerProfile, makeUser } from "./factories";
 
@@ -90,4 +90,15 @@ export async function seedMarketListings(input: {
   }
   await bumpMarketFeed();
   return { sellerUserId: userId, sellerCode: row?.code ?? code, ids };
+}
+
+/**
+ * Step G2: the customer confirmed 18+ (the confirmation screen is P4-03's), so the sell form shows for a spec's
+ * signed-in customer.
+ */
+export async function confirmMarketAdult(userId: string): Promise<void> {
+  await db()
+    .update(customerProfiles)
+    .set({ isAdultConfirmed: true, adultConfirmedAt: new Date() })
+    .where(eq(customerProfiles.userId, userId));
 }

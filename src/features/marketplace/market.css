@@ -125,3 +125,132 @@
   font-size: 13px;
   font-weight: 600;
 }
+/* The sell form's photo slots (step G2, screen 11): up to 5 tiles, the first marked as the main photo. */
+.m-sell-slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (min-width: 360px) {
+  .m-sell-slots {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 640px) {
+  .m-sell-slots {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+.m-sell-slot {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--photo-ground);
+}
+.m-sell-slot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.m-sell-wait {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  background: var(--surface-2);
+}
+.m-sell-add-slot {
+  background: none;
+}
+.m-sell-add {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  border: 1.5px dashed var(--line);
+  border-radius: 14px;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  transition:
+    border-color var(--dur-tap) var(--ease-out),
+    transform var(--dur-tap) var(--ease-out);
+}
+.m-sell-add:hover {
+  border-color: var(--gold-deep);
+  color: var(--ink);
+}
+.m-sell-add:active {
+  transform: scale(0.97);
+}
+.m-sell-add:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-sell-add:active {
+    transform: none;
+    opacity: 0.85;
+  }
+}
+.m-sell-main {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--champagne);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+/* Move earlier and remove: 44 px targets over the photo's foot (the tile itself stays a picture). */
+.m-sell-tools {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: space-between;
+  background: linear-gradient(to top, rgba(21, 16, 10, 0.72), transparent);
+}
+.m-sell-tool {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--on-obsidian);
+}
+.m-sell-tool:disabled {
+  opacity: 0.35;
+}
+.m-sell-tool:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -4px;
+  border-radius: 10px;
+}
+/* My listings: the first photo as a small square beside the listing's details. */
+.m-mine-thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: 14px;
+  color: var(--ink-2);
+  background: var(--photo-ground);
+}
+@media (min-width: 640px) {
+  .m-mine-thumb {
+    width: 88px;
+    height: 88px;
+  }
+}
+.m-mine-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

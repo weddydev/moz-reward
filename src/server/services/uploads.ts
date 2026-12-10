@@ -7,6 +7,7 @@ import {
   GALLERY_MAX,
   incomingKeyOf,
   displayVariant,
+  listingPreviewPath,
   MAX_UPLOAD_BYTES,
   PRIVATE_PURPOSES,
   STAFF_PURPOSES,
@@ -247,7 +248,10 @@ export async function readUploadState(
 
 function stateOf(row: NonNullable<Awaited<ReturnType<typeof readUpload>>>): UploadState {
   let previewUrl: string | null = null;
-  if (row.status === "ready" && row.variants && !PRIVATE_PURPOSES.includes(row.purpose)) {
+  if (row.status === "ready" && row.variants && row.purpose === "listing") {
+    // P4-01 step G2: private until its listing is live; the owner sees it through the streamed preview route.
+    if (!row.releasedAt) previewUrl = listingPreviewPath(row.id);
+  } else if (row.status === "ready" && row.variants && !PRIVATE_PURPOSES.includes(row.purpose)) {
     const best = displayVariant(row.variants);
     if (best) previewUrl = publicImageUrl(best.key);
   }

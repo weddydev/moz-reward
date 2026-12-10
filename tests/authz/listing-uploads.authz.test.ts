@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { GET as listingPhotoPreview } from "@/app/api/market/uploads/preview/route";
 import { POST as issueListingUpload } from "@/app/api/market/uploads/route";
 import { GET as listingUploadState } from "@/app/api/market/uploads/state/route";
 import { POST as submitListingUpload } from "@/app/api/market/uploads/submit/route";
@@ -70,6 +71,18 @@ authzMatrix("GET /api/market/uploads/state", {
         new Request(`${origin()}/api/market/uploads/state?uploadId=${newId()}`, {
           headers: { origin: origin() },
         }),
+      ),
+    ),
+});
+
+// Step G2: the owner's streamed preview (another customer's photo is the same 404: listing-uploads.test.ts).
+authzMatrix("GET /api/market/uploads/preview", {
+  allow: ALLOWED,
+  allowCodes: ["NOT_FOUND"],
+  run: async () =>
+    jsonResult(
+      await listingPhotoPreview(
+        new Request(`${origin()}/api/market/uploads/preview?uploadId=${newId()}`),
       ),
     ),
 });

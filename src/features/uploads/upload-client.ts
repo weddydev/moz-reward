@@ -132,9 +132,17 @@ const json = (body: unknown): RequestInit => ({
 });
 
 /** Polls the upload's state until the image job settles it (or the page gives up waiting). */
+/**
+ * Where an upload's requests go: a shop's (`/api/uploads`, with its `shopId` on every request) or, P4-01 step G2, a
+ * customer's listing photo (`/api/market/uploads`, the caller's own account decides everything).
+ */
+type Endpoint = { base: string; extra: Record<string, string> };
+const shopEndpoint = (shopId: string): Endpoint => ({ base: "/api/uploads", extra: { shopId } });
+const MARKET_ENDPOINT: Endpoint = { base: "/api/market/uploads", extra: {} };
+
 async function settle(
   d: Deps,
-  shopId: string,
+  endpoint: Endpoint,
   first: State,
   signal?: AbortSignal,
 ): Promise<UploadOutcome> {
@@ -147,8 +155,13 @@ async function settle(
       return { ok: false, message: UPLOAD_MESSAGES.slow, uploadId };
     await d.sleep(POLL_STEPS_MS[Math.min(step++, POLL_STEPS_MS.length - 1)] ?? 2_000);
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    const q = new URLSearchParams({ shopId, uploadId });
-    state = await api<State>(d, `/api/uploads/state?${q.toString()}`, { method: "GET" }, signal);
+    const q = new URLSearchParams({ ...endpoint.extra, uploadId });
+    state = await api<State>(
+      d,
+      `${endpoint.base}/state?${q.toString()}`,
+      { method: "GET" },
+      signal,
+    );
   }
   if (state.status !== "ready") return { ok: false, message: stateMessage(state), uploadId };
   return { ok: true, uploadId, previewUrl: state.previewUrl };
@@ -167,7 +180,7 @@ export async function waitForUpload(
   try {
     return await settle(
       d,
-      shopId,
+      shopEndpoint(shopId),
       { uploadId, status: "issued", reason: null, previewUrl: null },
       signal,
     );
@@ -193,8 +206,38 @@ export async function uploadImage(
   },
   deps: Partial<Deps> = {},
 ): Promise<UploadOutcome> {
-  const d = { ...DEFAULT_DEPS, ...deps };
   const { shopId, purpose, file, signal, onPhase, waitForReady = true } = args;
+  return uploadTo(shopEndpoint(shopId), { purpose }, { file, signal, onPhase, waitForReady }, deps);
+}
+
+/**
+ * P4-01 step G2: one listing photo for the sell form (`/api/market/uploads`, the customer's own account; no shop).
+ * Same checks, phases and words as a shop's photo; the ready photo's preview is the owner's streamed one.
+ */
+export async function uploadListingPhoto(
+  args: {
+    file: Blob & { name?: string };
+    signal?: AbortSignal;
+    onPhase?: (p: UploadPhase) => void;
+  },
+  deps: Partial<Deps> = {},
+): Promise<UploadOutcome> {
+  return uploadTo(MARKET_ENDPOINT, {}, { ...args, waitForReady: true }, deps);
+}
+
+async function uploadTo(
+  endpoint: Endpoint,
+  issueExtra: Record<string, string>,
+  args: {
+    file: Blob & { name?: string };
+    signal?: AbortSignal | undefined;
+    onPhase?: ((p: UploadPhase) => void) | undefined;
+    waitForReady: boolean;
+  },
+  deps: Partial<Deps>,
+): Promise<UploadOutcome> {
+  const d = { ...DEFAULT_DEPS, ...deps };
+  const { file, signal, onPhase, waitForReady } = args;
   const early = precheck(file);
   const contentType = contentTypeOf(file);
   if (early || !contentType) return { ok: false, message: early ?? UPLOAD_MESSAGES.type };
@@ -203,8 +246,8 @@ export async function uploadImage(
     onPhase?.("preparing");
     const issued = await api<Issued>(
       d,
-      "/api/uploads",
-      json({ shopId, purpose, contentType, size: file.size }),
+      endpoint.base,
+      json({ ...endpoint.extra, ...issueExtra, contentType, size: file.size }),
       signal,
     );
     uploadId = issued.uploadId;
@@ -225,9 +268,14 @@ export async function uploadImage(
     }
     if (!put.ok) return { ok: false, message: UPLOAD_MESSAGES.network, uploadId };
     onPhase?.("processing");
-    const state = await api<State>(d, "/api/uploads/submit", json({ shopId, uploadId }), signal);
+    const state = await api<State>(
+      d,
+      `${endpoint.base}/submit`,
+      json({ ...endpoint.extra, uploadId }),
+      signal,
+    );
     if (!waitForReady) return { ok: true, uploadId, previewUrl: state.previewUrl };
-    return await settle(d, shopId, state, signal);
+    return await settle(d, endpoint, state, signal);
   } catch (err) {
     if (err instanceof Refused)
       return uploadId

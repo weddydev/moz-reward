@@ -88,16 +88,28 @@ export function MarketPage({
           <h1 className="text-h1">Market</h1>
           <p className="text-body text-ink-2">Buy and sell with people near you.</p>
         </div>
-        <TransitionLink
-          href={
-            signedIn ? "/market/sell" : `/sign-in?returnTo=${encodeURIComponent("/market/sell")}`
-          }
-          prefetch={false}
-          className={buttonClasses({ size: 46, className: "shrink-0" })}
-          data-testid="market-sell"
-        >
-          <Icon icon={Plus} size={18} /> Sell
-        </TransitionLink>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          {signedIn ? (
+            <TransitionLink
+              href="/market/mine"
+              prefetch={false}
+              className="text-small hit-44 inline-flex items-center font-semibold underline"
+              data-testid="market-mine"
+            >
+              My listings
+            </TransitionLink>
+          ) : null}
+          <TransitionLink
+            href={
+              signedIn ? "/market/sell" : `/sign-in?returnTo=${encodeURIComponent("/market/sell")}`
+            }
+            prefetch={false}
+            className={buttonClasses({ size: 46, className: "shrink-0" })}
+            data-testid="market-sell"
+          >
+            <Icon icon={Plus} size={18} /> Sell
+          </TransitionLink>
+        </div>
       </header>
       <MarketSearch key={search ?? ""} search={search} category={category} />
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start lg:gap-8">

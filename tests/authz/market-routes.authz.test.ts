@@ -38,6 +38,8 @@ const MARKET_URLS = [
   "/market/0199d3e0-0000-7000-8000-000000000001",
   "/market/sellers/abcdefghjkmn",
   "/market/sell",
+  "/market/sell/0199d3e0-0000-7000-8000-000000000001",
+  "/market/mine",
 ];
 
 describe("[P4-01] the Market's pages behind the flag", () => {

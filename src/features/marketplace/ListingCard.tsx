@@ -60,10 +60,16 @@ export function ListingCard({
   listing,
   now,
   eager = false,
+  preview = false,
+  priceText,
 }: {
   listing: Card;
   now: number;
   eager?: boolean;
+  /** The sell form's live preview (step G2): the same card with no link (the listing doesn't exist yet). */
+  preview?: boolean;
+  /** Shown instead of the price label (the preview of a price still being typed). */
+  priceText?: string;
 }): React.JSX.Element {
   const place =
     listing.distanceM === null
@@ -72,7 +78,7 @@ export function ListingCard({
   return (
     <article
       className="m-offer m-listing-card"
-      data-testid="listing-card"
+      data-testid={preview ? "sell-preview-card" : "listing-card"}
       data-listing-id={listing.id}
     >
       <span className="m-listing-photo">
@@ -82,20 +88,24 @@ export function ListingCard({
           eager={eager}
         />
         <span className="m-listing-price" data-testid="listing-price">
-          {priceLabel(listing.pricePence)}
+          {priceText ?? priceLabel(listing.pricePence)}
         </span>
       </span>
       <div className="m-offer-body flex flex-1 flex-col gap-1">
         <h3 className="m-offer-title m-listing-title">
-          {/* No prefetch: a screen of cards would use up the per-IP read limit. */}
-          <TransitionLink
-            href={`/market/${listing.id}`}
-            prefetch={false}
-            direction="forward"
-            className="m-offer-link"
-          >
-            {listing.title}
-          </TransitionLink>
+          {preview ? (
+            <span className="[overflow-wrap:anywhere]">{listing.title}</span>
+          ) : (
+            // No prefetch: a screen of cards would use up the per-IP read limit.
+            <TransitionLink
+              href={`/market/${listing.id}`}
+              prefetch={false}
+              direction="forward"
+              className="m-offer-link"
+            >
+              {listing.title}
+            </TransitionLink>
+          )}
         </h3>
         <p className="m-offer-detail m-listing-meta">
           <span className="inline-flex min-w-0 items-center gap-1">
