@@ -61,7 +61,11 @@ async function openShop(page: Page, shopCode: string): Promise<string> {
   await page.getByTestId("shops-apply").click();
   await expect(page).toHaveURL(new RegExp(`[?&]q=${shopCode}`));
   await expect(page.getByTestId("shop-row")).toHaveCount(1);
-  await page.getByTestId("shop-link").first().click();
+  // The search reloads the page: its list streams in hidden and is revealed late on WebKit (KI-322), and the server's
+  // phone cards stay inert until the desktop table replaces them (KI-321), so the click waits for the live link.
+  const link = page.getByTestId("shop-link").first();
+  await expect(link).toBeVisible({ timeout: 15_000 });
+  await link.click();
   await expect(page).toHaveURL(/\/admin\/shops\/[0-9a-f-]{36}$/);
   return new URL(page.url()).pathname;
 }
@@ -137,6 +141,9 @@ test.describe("[P2-12] admin shops", () => {
       expect(res.status(), "audit-count").toBe(200);
       return ((await res.json()) as { count: number }).count;
     };
+    // A `goto` while the page before is still fetching its chunks cancels them, and WebKit raises that as a
+    // ChunkLoadError (KI-52; the view-as start and Exit are full loads): let each page settle before the next.
+    const settled = (): Promise<void> => page.waitForLoadState("networkidle");
 
     await page.getByTestId("view-as-start").click();
     await expect(page).toHaveURL(/\/dashboard$/);
@@ -144,6 +151,7 @@ test.describe("[P2-12] admin shops", () => {
     await expect(banner).toBeVisible();
     // One page view, one audit row: the layout and the page share it (review SR-L2).
     const before = await pageViews();
+    await settled();
     await page.goto("/dashboard/customers");
     await expect(banner).toBeVisible();
     expect(await pageViews()).toBe(before + 1);
@@ -164,6 +172,7 @@ test.describe("[P2-12] admin shops", () => {
       // A server error under the view would show the error state (and only sometimes log to the console).
       await expect(page.getByText("Something went wrong"), `an error on ${path}`).toHaveCount(0);
       await expect(enabled, `an enabled control on ${path}`).toHaveCount(0);
+      await settled();
     }
     await page.goto("/dashboard/settings");
     await expect(page.locator("main button").first()).toBeDisabled();
@@ -172,6 +181,7 @@ test.describe("[P2-12] admin shops", () => {
 
     await banner.getByRole("button", { name: "Exit view" }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await settled();
     // The view is over: the dashboard is no longer the admin's to open.
     await page.goto("/dashboard");
     await expect(page.getByTestId("view-as-banner")).toHaveCount(0);
