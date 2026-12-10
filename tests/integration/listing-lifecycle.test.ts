@@ -11,6 +11,7 @@ import {
   mintCustomerScope,
   systemScope,
 } from "@/server/authz/scope";
+import { cacheKey, cacheRedis } from "@/server/cache";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import {
   listingPhotos,
@@ -406,8 +407,12 @@ describe("[P4-01] erasure removes the customer's marketplace data at once (COMPL
       ip: IP,
     });
     const owner = await admin("owner");
+    const generation = () => cacheRedis().get(cacheKey("market-feed:generation"));
+    const cachedBefore = await generation();
     const result = await runCustomerEraseJob({ requestId: opened.request.id }, owner);
     expect(result).toMatchObject({ erased: true });
+    // The Market's cached visitor pages drop the erased seller at once (security review L6).
+    expect(await generation()).not.toBe(cachedBefore);
     // Their five ready listing photos' files (two published, one on an ended listing, a released and a loose one).
     expect("files" in result && result.files).toBe(5);
 

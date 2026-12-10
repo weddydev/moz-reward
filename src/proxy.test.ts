@@ -195,6 +195,54 @@ describe("[P1-02] proxy: shop landing /s/[code]", () => {
   });
 });
 
+describe("[P4-01] proxy: the Market's public pages have a per-IP limit (SECURITY ยง6, 300/min, fails open)", () => {
+  const over = () =>
+    Promise.resolve({ ok: false, remaining: 0, resetAt: new Date(Date.now() + 30_000) });
+
+  it("over the limit: home, a search, a listing, a seller and the sell form answer 429 (raw and decoded paths)", async () => {
+    for (const path of [
+      "/market",
+      "/market?q=bike",
+      "/market/0b0c1d9e-0000-4000-8000-000000000000",
+      "/market/seller/ABCD2345",
+      "/market/sell",
+      "/%6Darket",
+      "/%6darket/mine",
+    ]) {
+      vi.doMock("@/server/security/landing-limit", () => ({
+        checkLandingLimit: vi.fn(),
+        checkOffersLimit: vi.fn(),
+        checkMarketLimit: over,
+      }));
+      const { res } = await run(path);
+      vi.doUnmock("@/server/security/landing-limit");
+      expect(res.status, path).toBe(429);
+      expect(res.headers.get("x-middleware-next"), path).toBeNull();
+      expect(await res.text()).toContain("a lot of Market pages");
+    }
+  });
+
+  it("under the limit the page goes on; other paths never consult it; prefetches are matched too", async () => {
+    const check = vi.fn(() => Promise.resolve(null));
+    vi.doMock("@/server/security/landing-limit", () => ({
+      checkLandingLimit: vi.fn(),
+      checkOffersLimit: vi.fn(),
+      checkMarketLimit: check,
+    }));
+    const { res } = await run("/market");
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(check).toHaveBeenCalledTimes(1);
+    check.mockClear();
+    await run("/wallet");
+    await run("/marketx");
+    await run("/api/market/uploads");
+    vi.doUnmock("@/server/security/landing-limit");
+    expect(check).not.toHaveBeenCalled();
+    const { config } = await import("./proxy");
+    expect(config.matcher).toContain("/market/:path*");
+  });
+});
+
 describe("[P3-05] proxy: the public offers pages have a per-IP limit (SECURITY ยง6)", () => {
   const over = () =>
     Promise.resolve({ ok: false, remaining: 0, resetAt: new Date(Date.now() + 30_000) });
@@ -208,6 +256,7 @@ describe("[P3-05] proxy: the public offers pages have a per-IP limit (SECURITY ย
       vi.doMock("@/server/security/landing-limit", () => ({
         checkLandingLimit: vi.fn(),
         checkOffersLimit: over,
+        checkMarketLimit: vi.fn(),
       }));
       const { res } = await run(path);
       vi.doUnmock("@/server/security/landing-limit");
@@ -227,6 +276,7 @@ describe("[P3-05] proxy: the public offers pages have a per-IP limit (SECURITY ย
       vi.doMock("@/server/security/landing-limit", () => ({
         checkLandingLimit: over,
         checkOffersLimit: over,
+        checkMarketLimit: vi.fn(),
       }));
       const { res } = await run(path);
       vi.doUnmock("@/server/security/landing-limit");
@@ -240,6 +290,7 @@ describe("[P3-05] proxy: the public offers pages have a per-IP limit (SECURITY ย
     vi.doMock("@/server/security/landing-limit", () => ({
       checkLandingLimit: vi.fn(),
       checkOffersLimit: check,
+      checkMarketLimit: vi.fn(),
     }));
     await run("/wallet");
     await run("/offersx");

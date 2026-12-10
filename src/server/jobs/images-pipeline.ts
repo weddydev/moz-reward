@@ -36,6 +36,7 @@ import {
   freeGalleryPlace,
   insertGalleryRow,
   listingPhotoStates,
+  listingPhotosToResync,
   lockShopPhoto,
   lockUploadForJob,
   markFinishedWithout,
@@ -426,6 +427,8 @@ export const RELEASED_KEEP_MS = 24 * 60 * 60 * 1000;
 export const UNUSED_KEEP_MS = 24 * 60 * 60 * 1000;
 /** P4-01: a listing photo attached this long ago that no listing names any more is released by the sweep. */
 export const ORPHAN_LISTING_PHOTO_MS = 24 * 60 * 60 * 1000;
+/** P4-01 (review M2): the sweep re-syncs photos of listings that ran out or whose seller was blocked this recently. */
+export const LISTING_RESYNC_WINDOW_MS = 48 * 60 * 60 * 1000;
 /** COMPLIANCE retention: receipt photos are kept 12 months. */
 export const RECEIPT_PHOTO_MONTHS = 12;
 const SWEEP_BATCH = 100;
@@ -485,6 +488,7 @@ export async function sweepUploads(
   discarded: number;
   restored: number;
   orphaned: number;
+  withdrawn: number;
 }> {
   let expired = 0;
   let stalled = 0;
@@ -517,6 +521,17 @@ export async function sweepUploads(
     new Date(now.getTime() - ORPHAN_LISTING_PHOTO_MS),
     now,
   );
+  // P4-01 (review M2, plan §9 MUST 6): a listing that ran out, or whose seller an admin blocked, writes no job;
+  // its public copies are withdrawn here, within the hour.
+  let withdrawn = 0;
+  const resync = await listingPhotosToResync(
+    scope,
+    new Date(now.getTime() - LISTING_RESYNC_WINDOW_MS),
+    now,
+  );
+  for (let i = 0; i < resync.length; i += SWEEP_BATCH)
+    withdrawn += (await syncListingPhotos(scope, { uploadIds: resync.slice(i, i + SWEEP_BATCH) }))
+      .withdrawn;
   for (;;) {
     const due = await discardableUploads(
       scope,
@@ -533,5 +548,5 @@ export async function sweepUploads(
     }
     if (due.length < SWEEP_BATCH) break;
   }
-  return { expired, stalled, discarded, restored, orphaned };
+  return { expired, stalled, discarded, restored, orphaned, withdrawn };
 }

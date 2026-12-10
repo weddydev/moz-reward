@@ -177,7 +177,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     game_reward_settings: "S", // P4-07: team, members and admins read; the owner inserts and updates by column grant
     game_profiles: "S", // P4-07: the customer's own row; INSERT (user_id, board_opt_in) and UPDATE (board_opt_in) by column grant
     game_sessions: "S", // P4-07: own rows + admin read; INSERT (user_id, shop_id, eligible) and the result columns by column grant (guard)
-    listings: "ID", // P4-01: SELECT and UPDATE by column grant (never the sealed phone); listings_guard decides status and times
+    listings: "I", // P4-01: SELECT and UPDATE by column grant (never the sealed phone); no DELETE (soft delete)
     listing_photos: "ISD", // P4-01: UPDATE (position) by column grant; the photo guard pins the seller's own upload
     listing_reveals: "S", // P4-01: own-read only; P4-03's reveal definer writes it
     user_blocks: "ISD", // P4-01: own blocks (≤ 500); read both ways only through app_blocked_between

@@ -23,6 +23,7 @@ import {
 } from "@/server/repos/erasure";
 import { opsAlert } from "@/server/security/alert";
 import { audit } from "@/server/services/audit";
+import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
 import { dsarFileKey } from "./dsar-export-job";
 import { discardUploadsNow } from "./images-pipeline";
 
@@ -103,6 +104,8 @@ export async function runCustomerEraseJob(
   });
 
   if (done.outcome === "erased" || done.outcome === "already") {
+    // The Market's cached visitor pages drop the erased seller's listings at once (P4-01 review L6).
+    if (done.outcome === "erased") await bumpMarketFeed();
     const files = await removeErasedFiles(sys, done.userId);
     return done.outcome === "erased"
       ? { requestId, erased: true, counts: done.counts, files }

@@ -5,6 +5,7 @@ import { BLOCKED_SIGN_IN_MESSAGE } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
 import { type AdminScope, mintAdminScope, mintShopScope } from "@/server/authz/scope";
+import { cacheKey, cacheRedis } from "@/server/cache";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
   accountBlocks,
@@ -94,6 +95,22 @@ const sessionCount = async (userId: string): Promise<number> =>
 type TestHelpers = { login(o: { userId: string }): Promise<{ token: string }> };
 const helpers = async (): Promise<TestHelpers> =>
   ((await getAuth().$context) as unknown as { test: TestHelpers }).test;
+
+describe("[P4-01] a block or unblock reaches the Market at once (security review L6)", () => {
+  it("[P4-01] both replace the Market feed cache generation after their commit", async () => {
+    const generation = () => cacheRedis().get(cacheKey("market-feed:generation"));
+    const support = await admin("support");
+    const owner = await admin("owner");
+    const c = await customer();
+    const before = await generation();
+    await blockCustomer(support, { userId: c.id, reason: REASON, ip: IP });
+    const blocked = await generation();
+    expect(blocked).not.toBeNull();
+    expect(blocked).not.toBe(before);
+    await unblockCustomer(owner, { userId: c.id, reason: "Appeal accepted after review.", ip: IP });
+    expect(await generation()).not.toBe(blocked);
+  });
+});
 
 describe("[P2-13] block and unblock a customer account", () => {
   it("ends every session, refuses a new one with the support message, and unblocking lets them back in", async () => {

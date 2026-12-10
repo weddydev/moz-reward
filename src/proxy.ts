@@ -11,7 +11,11 @@ import { env } from "@/server/env";
 import { CDN_HEADERS, isDevCdnPath } from "@/server/images/cdn";
 import { presignOrigin } from "@/server/integrations/storage/origin";
 import { securityHeaders } from "@/server/security/headers";
-import { checkLandingLimit, checkOffersLimit } from "@/server/security/landing-limit";
+import {
+  checkLandingLimit,
+  checkMarketLimit,
+  checkOffersLimit,
+} from "@/server/security/landing-limit";
 import { retryAfterSec } from "@/server/security/rate-limit";
 import { colourTokens } from "@/styles/tokens";
 
@@ -72,10 +76,12 @@ const mapTilesAllowed = (pathname: string): boolean =>
 export const isLandingPath = (pathname: string): boolean => /^\/[st]\/[^/]+\/?$/.test(pathname);
 
 const isOffersPath = (pathname: string): boolean => /^\/offers(\/|$)/.test(pathname);
+const isMarketPath = (pathname: string): boolean => /^\/market(\/|$)/.test(pathname);
 
 const TOO_MANY = {
   lookups: ["Too many shop lookups", "You've looked up a lot of shops in a short time."],
   offers: ["Too many requests", "You've opened a lot of offers in a short time."],
+  market: ["Too many requests", "You've opened a lot of Market pages in a short time."],
 } as const;
 
 function tooMany(kind: keyof typeof TOO_MANY, waitSec: number, nonce: string): NextResponse {
@@ -117,11 +123,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // raw path and the decoded one (P3-B security re-review; raw too, since `/s/a%2Fb` decodes to two segments).
   const routed = decodes(pathname) ? decodeURIComponent(pathname) : pathname;
   const landing = isLandingPath(pathname) || isLandingPath(routed);
+  const market = !landing && (isMarketPath(pathname) || isMarketPath(routed));
   const lookup = landing
     ? await checkLandingLimit(request.headers)
     : isOffersPath(pathname) || isOffersPath(routed)
       ? await checkOffersLimit(request.headers)
-      : null;
+      : market
+        ? await checkMarketLimit(request.headers)
+        : null;
 
   let response: NextResponse;
   if (
@@ -132,7 +141,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   } else if (landing && !decodes(pathname)) {
     response = new NextResponse("Bad request", { status: 400 });
   } else if (lookup && !lookup.ok) {
-    response = tooMany(landing ? "lookups" : "offers", retryAfterSec(lookup), nonce);
+    response = tooMany(
+      landing ? "lookups" : market ? "market" : "offers",
+      retryAfterSec(lookup),
+      nonce,
+    );
   } else {
     const forwarded = new Headers(request.headers);
     forwarded.set("x-nonce", nonce);
@@ -175,6 +188,8 @@ export const config = {
     "/t/:id",
     // The public offers pages too (their limit is per IP as well).
     "/offers/:path*",
+    // The Market's pages (P4-01): the same per-IP limit, prefetches included.
+    "/market/:path*",
     // The weekly email unsubscribe page and endpoint: their no-store / no-referrer / noindex headers on a prefetch too
     // (P3-14 security review L5). Literals: Next reads this config statically (WEEKLY_UNSUBSCRIBE_*_PATH).
     "/email/weekly-unsubscribe",

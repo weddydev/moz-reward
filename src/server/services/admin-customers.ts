@@ -32,6 +32,7 @@ import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/sec
 import { limitOrThrow } from "@/server/security/rate-limit";
 import { audit } from "@/server/services/audit";
 import { escapeLike } from "@/server/services/customer-search";
+import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
 import { maskPhone, parseUkMobile } from "@/server/services/phone";
 
 /*
@@ -97,6 +98,8 @@ export async function blockCustomer(
       ip: input.ip,
     });
   });
+  // The Market's cached visitor pages drop the seller's listings at once (P4-01 review L6); photos: the sweep.
+  await bumpMarketFeed();
   return { blocked: true };
 }
 
@@ -129,6 +132,7 @@ export async function unblockCustomer(
       ip: input.ip,
     });
   });
+  await bumpMarketFeed();
   return { unblocked: true };
 }
 

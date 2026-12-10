@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { mintCustomerScope, mintShopScope, type Scope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { listings, uploads, userBlocks } from "@/server/db/schema";
+import { listings, marketplaceSellers, uploads, userBlocks } from "@/server/db/schema";
 import { withScope } from "@/server/repos/_base";
 import { makeCustomerProfile, makeShop, makeUser } from "@/server/testing/factories";
 
@@ -38,6 +38,15 @@ const pgCode = async (run: () => Promise<unknown>) => (await pgError(run)).code;
 const run = (scope: Scope, q: SQL) => withScope(scope, (tx) => tx.execute(q));
 const rows = async <T>(scope: Scope, q: SQL): Promise<T[]> =>
   (await withScope(scope, (tx) => tx.execute(q))) as unknown as T[];
+
+/** The seller's "listings ever posted" count (only listing_admit raises it). */
+async function postedCount(user: string): Promise<number | undefined> {
+  const [row] = await db()
+    .select({ n: marketplaceSellers.listingsPosted })
+    .from(marketplaceSellers)
+    .where(eq(marketplaceSellers.userId, user));
+  return row?.n;
+}
 
 const CODE_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
 const sellerCode = () =>
@@ -225,6 +234,23 @@ describe("[P4-01] listings: insert defaults and the admission walls", () => {
     const team = mintShopScope({ userId: a.id, shopId: shop.id, role: "owner" });
     expect(await pgCode(() => createListing({ id: a.id, scope: team }))).toBe(DENIED);
   });
+
+  it("listing_admit (definer) admits only the calling customer's own listings", async () => {
+    const a = await customer();
+    const b = await customer();
+    const call = (scope: Scope, seller: string, insert: boolean) =>
+      run(scope, sql`SELECT public.listing_admit(${seller}::uuid, ${newId()}::uuid, ${insert})`);
+    // Raw SQL as moz_app naming another seller: refused before any count moves.
+    const before = await postedCount(b.id);
+    expect(await pgCode(() => call(a.scope, b.id, true))).toBe(DENIED);
+    expect(await pgCode(() => call(a.scope, b.id, false))).toBe(DENIED);
+    expect(await postedCount(b.id)).toBe(before);
+    const shop = await makeShop();
+    const team = mintShopScope({ userId: a.id, shopId: shop.id, role: "owner" });
+    expect(await pgCode(() => call(team, a.id, false))).toBe(DENIED);
+    // The caller's own renew check still answers.
+    expect(await pgCode(() => call(a.scope, a.id, false))).toBeUndefined();
+  });
 });
 
 describe("[P4-01] listings_guard: updates", () => {
@@ -363,7 +389,7 @@ describe("[P4-01] listings RLS", () => {
     ).toHaveLength(0);
   });
 
-  it("nobody but the seller updates or deletes a listing; a removed one stays", async () => {
+  it("nobody but the seller updates a listing; the web role deletes none (a seller's delete ends it)", async () => {
     const s = await customer();
     const other = await customer();
     const id = await seedListing(s.id);
@@ -371,13 +397,19 @@ describe("[P4-01] listings RLS", () => {
       other.scope,
       sql`UPDATE listings SET title = 'Mine now', version = version + 1 WHERE id = ${id}`,
     );
-    await run(other.scope, sql`DELETE FROM listings WHERE id = ${id}`);
     expect((await listingRow(id))?.title).toBe("Seeded");
+    // Deletes are soft (ended_at; the retention purge removes the row): moz_app has no DELETE at all.
     const removed = await seedListing(s.id, { status: "removed" });
-    await run(s.scope, sql`DELETE FROM listings WHERE id = ${removed}`);
+    for (const [scope, target] of [
+      [other.scope, id],
+      [s.scope, id],
+      [s.scope, removed],
+    ] as const)
+      expect(await pgCode(() => run(scope, sql`DELETE FROM listings WHERE id = ${target}`))).toBe(
+        DENIED,
+      );
+    expect(await listingRow(id)).toBeDefined();
     expect(await listingRow(removed)).toBeDefined();
-    await run(s.scope, sql`DELETE FROM listings WHERE id = ${id}`);
-    expect(await listingRow(id)).toBeUndefined();
   });
 
   it("the web role never reads the sealed phone columns", async () => {

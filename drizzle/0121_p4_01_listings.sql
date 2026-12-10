@@ -124,7 +124,8 @@ REVOKE TRUNCATE, REFERENCES, TRIGGER ON listings, listing_photos, listing_reveal
 GRANT SELECT (id, seller_id, status, title, description, price_pence, category, area_label, area_district, area_point,
   seller_type, business_name, business_address, expires_at, ended_at, version, created_at, updated_at)
   ON listings TO moz_app;--> statement-breakpoint
-GRANT INSERT, DELETE ON listings TO moz_app;--> statement-breakpoint
+-- No DELETE: a seller's delete ends the listing (ended_at) and the retention purge removes the row (review M4).
+GRANT INSERT ON listings TO moz_app;--> statement-breakpoint
 GRANT UPDATE (status, title, description, price_pence, category, area_label, area_district, area_point, seller_type,
   business_name, business_address, contact_phone_enc, contact_phone_key_id, expires_at, ended_at, version, updated_at)
   ON listings TO moz_app;--> statement-breakpoint
@@ -180,9 +181,6 @@ CREATE POLICY listings_own_insert ON listings AS PERMISSIVE FOR INSERT TO moz_ap
 CREATE POLICY listings_own_update ON listings AS PERMISSIVE FOR UPDATE TO moz_app
   USING ((SELECT app_scope()) = 'customer' AND seller_id = (SELECT app_user_id()))
   WITH CHECK ((SELECT app_scope()) = 'customer' AND seller_id = (SELECT app_user_id()));--> statement-breakpoint
--- A removed listing stays for moderation (P4-04); the seller deletes any other.
-CREATE POLICY listings_own_delete ON listings AS PERMISSIVE FOR DELETE TO moz_app
-  USING ((SELECT app_scope()) = 'customer' AND seller_id = (SELECT app_user_id()) AND status <> 'removed');--> statement-breakpoint
 -- ── listing_photos follow their listing ─────────────────────────────────────────────────────────────────────
 CREATE POLICY listing_photos_read ON listing_photos AS PERMISSIVE FOR SELECT TO moz_app
   USING ((SELECT app_scope()) = 'customer'
@@ -250,6 +248,10 @@ DECLARE
 BEGIN
   IF p_seller IS NULL OR p_id IS NULL OR p_insert IS NULL THEN
     RAISE EXCEPTION 'listing_admit: invalid arguments' USING ERRCODE = '22023';
+  END IF;
+  -- moz_app may call this directly: it admits only the calling customer's own listing (security review M3).
+  IF public.app_scope() IS DISTINCT FROM 'customer' OR p_seller IS DISTINCT FROM public.app_user_id() THEN
+    RAISE EXCEPTION 'listing_admit: a customer admits only their own listings' USING ERRCODE = '42501';
   END IF;
   -- Each count below must see what a concurrent create committed while this one waited on the lock.
   IF pg_catalog.current_setting('transaction_isolation') <> 'read committed' THEN

@@ -420,6 +420,29 @@ export async function listingPhotoStates(
   return ids.map((id) => found.get(id) ?? { id, published: false, variants: null });
 }
 
+/**
+ * P4-01 (security review M2): listing photos whose public copy may outlive what the listing allows without any
+ * listing change to write a sync job: an `active` listing whose time ran out since `since`, or one whose seller was
+ * admin-blocked since then (an erased seller's photos go with the erasure job). The hourly sweep re-syncs them.
+ * The window covers a worker down for up to its length; `deletePrefix` is idempotent, so a repeat costs one list.
+ */
+export async function listingPhotosToResync(
+  scope: SystemScope,
+  since: Date,
+  now: Date,
+): Promise<string[]> {
+  const rows = await poolFor(scope).execute<{ id: string }>(
+    sql`SELECT DISTINCT p.upload_id AS id
+          FROM ${listingPhotos} p
+          JOIN ${listings} l ON l.id = p.listing_id
+          JOIN ${users} s ON s.id = l.seller_id
+         WHERE l.status = 'active'
+           AND ((l.expires_at <= ${now.toISOString()}::timestamptz AND l.expires_at > ${since.toISOString()}::timestamptz)
+                OR (s.blocked_at IS NOT NULL AND s.blocked_at > ${since.toISOString()}::timestamptz))`,
+  );
+  return [...rows].map((r) => r.id);
+}
+
 /** Locks the row for the publish step (the sweep and a retry can't both finish it). */
 export async function lockUploadForJob(tx: Transaction, id: string): Promise<UploadRecord | null> {
   const [row] = await tx.select(RECORD).from(uploads).where(eq(uploads.id, id)).for("update");

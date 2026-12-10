@@ -54,6 +54,8 @@ const multiLine = (s: string): string =>
 const text = (max: number, message: string, multi = false) =>
   z
     .string({ error: message })
+    // A cap on the raw string first, so normalising never runs over an outsized input (review L9).
+    .max(max * 4, { error: message })
     .refine((s) => !CONTROL.test(s), { error: message })
     .transform(multi ? multiLine : oneLine)
     .refine((s) => chars(s) >= 1 && chars(s) <= max, { error: message });

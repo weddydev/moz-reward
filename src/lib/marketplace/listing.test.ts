@@ -58,6 +58,13 @@ describe("listing fields (P4-01, PRODUCT §13)", () => {
     expect(fieldOf({ description: "" })).toBe("description");
   });
 
+  it("[P4-01] an oversized raw text is refused before it is normalised (bounded work; review L9)", () => {
+    // Whitespace would collapse to a valid length, but the raw string is over 4× the limit.
+    expect(fieldOf({ title: `a${" ".repeat(TITLE_MAX * 4)}` })).toBe("title");
+    expect(fieldOf({ description: `b${" ".repeat(DESCRIPTION_MAX * 4)}` })).toBe("description");
+    expect(fieldOf({ title: `a${" ".repeat(TITLE_MAX * 2)}b` })).toBeUndefined();
+  });
+
   it("[P4-01] refuses control characters but keeps RTL text, emoji and markup as plain text", () => {
     expect(fieldOf({ title: "bad\u0000title" })).toBe("title");
     expect(fieldOf({ description: "tab\u0007bell" })).toBe("description");

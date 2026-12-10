@@ -6,6 +6,8 @@ import { clientIp, type TrustedProxy } from "@/server/security/request";
 export const LANDING_LIMIT = { max: 60, windowSec: 60 } as const;
 /** Per-IP limit on the public offers pages, prefetches included (SECURITY §6): fails open. */
 export const OFFERS_LIMIT = { max: 300, windowSec: 60 } as const;
+/** Per-IP limit on the Market's pages, prefetches included (SECURITY §6, P4-01 plan §4): fails open. */
+export const MARKET_LIMIT = { max: 300, windowSec: 60 } as const;
 
 type LimitOptions = { trusted?: TrustedProxy; limiter?: Limiter; now?: number };
 
@@ -40,3 +42,9 @@ export const checkOffersLimit = (
   headers: Headers,
   opts: LimitOptions = {},
 ): Promise<LimitResult | null> => checkPublicPage("offers-pages", OFFERS_LIMIT, headers, opts);
+
+/** The same check for `/market` and everything under it (P4-01). */
+export const checkMarketLimit = (
+  headers: Headers,
+  opts: LimitOptions = {},
+): Promise<LimitResult | null> => checkPublicPage("market-pages", MARKET_LIMIT, headers, opts);

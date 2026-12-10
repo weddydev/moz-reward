@@ -515,6 +515,38 @@ describe("[P4-01] uploads sweep: listing photos (plan §9 MUST 1)", () => {
     expect(listingId).toBeDefined();
   }, 120_000);
 
+  it("withdraws the public copy of a listing that ran out or whose seller was blocked (no listing change needed)", async () => {
+    const out = await seller();
+    const outPhoto = await readyPhoto(out.scope);
+    const outListing = await listingWith(out.id, [outPhoto]);
+    const blocked = await seller();
+    const blockedPhoto = await readyPhoto(blocked.scope);
+    await listingWith(blocked.id, [blockedPhoto]);
+    const live = await seller();
+    const livePhoto = await readyPhoto(live.scope);
+    await listingWith(live.id, [livePhoto]);
+    await syncListingPhotos(SYS, { uploadIds: [outPhoto, blockedPhoto, livePhoto] });
+    for (const p of [outPhoto, blockedPhoto, livePhoto])
+      expect(await publicFiles(p)).not.toEqual([]);
+
+    // Time runs out on one (still `active`), an admin blocks the other's seller: no job is written for either.
+    await db()
+      .update(listings)
+      .set({ expiresAt: ago(H) })
+      .where(eq(listings.id, outListing));
+    await db()
+      .update(users)
+      .set({ blockedAt: ago(H) })
+      .where(eq(users.id, blocked.id));
+    const result = await sweepUploads(SYS);
+    expect(result.withdrawn).toBeGreaterThanOrEqual(2);
+    expect(await publicFiles(outPhoto)).toEqual([]);
+    expect(await publicFiles(blockedPhoto)).toEqual([]);
+    expect(await publicFiles(livePhoto)).not.toEqual([]);
+    // The private variants stay (a renew or an unblock publishes again).
+    expect(await row(outPhoto)).toMatchObject({ status: "ready", releasedAt: null });
+  }, 120_000);
+
   it("a listing photo never attached is discarded after a day like any unused image", async () => {
     const s = await seller();
     const id = await readyPhoto(s.scope);
