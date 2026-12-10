@@ -29,8 +29,13 @@ Run: 2026-12-10 · started 21:33 IST · ended — (running)
 ### Summary
 Running (human 21:30: "autopilot on, keep working, don't stop; communicate properly; both lanes keep working; don't depend on each other unless really necessary"). Start: P4-01 on `wip/P4-01` `d91ea43a` (rebased onto main by merge-steward; flags.ts keeps both). First: CI red on step B = KI-120 (migration creates roles `moz_blocks`, `moz_listing`; moz_owner can't): add them to bootstrap.sql, boot.ts, checks.sql. Then steps C–H. Soft stop 09:30 IST. Restart timer 04:35 IST (usage reset 04:30, human 23:37, after a weekly reset).
 ### Done
+- P4-01 steps (on `wip/P4-01`, not landed yet): B fix `5fcfbb33` (KI-120 roles + check-migrations rule), C `b9d2afc3`/`b6682d58`/`aceee89d` (listing uploads, KI-239 DSAR + key rotation; CI 48596376494 green), D `50911291` (listing service + actions), E `b0bb9082` (reads, blocks, Me entry; CI 48611268877 green), F `39253ac0` (erasure, retention, export; CI 48617253788 running)
 ### Parked (needs you)
 ### Decisions to review
+- P4-01 erasure by a trigger on the profile's erasing update instead of rewriting `customer_erase` (plan §9 MUST 8), the same pattern as lane B's game, so neither lane rewrites the function (DECISIONS 10 Dec "P4-01 step F")
+- P4-01 read definers owned by `moz_listing`, not `moz_rls`, so moz_rls never sees listings/uploads/blocks (DECISIONS "P4-01 step E")
+- An erased customer's own reveals of other people's listings stay, pseudonymous, until the 12-month rule (COMPLIANCE §2.2 reveal logs kept for safety); P4-03 may revisit (DECISIONS "P4-01 step F")
+- Marketplace is customer-only: active shop-role or admin accounts are refused; ex-staff count as customers (DECISIONS "P4-01 step C")
 ### Questions
 ### Awaiting sign-off
 - none
