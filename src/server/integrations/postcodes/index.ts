@@ -225,3 +225,25 @@ export async function lookupOutcode(
     return { kind: "unavailable" };
   }
 }
+
+/**
+ * A buyer's near-me district (P4-01 step E, plan §9 MUST 5): the same provider and 3 s timeout as `lookupOutcode`,
+ * but the district says where the buyer is, so it is **never cached or logged** (not even in the error) and only a
+ * well-formed outward code is ever sent (URL-encoded by the provider).
+ */
+export async function lookupOutcodePrivately(
+  district: string,
+  provider: OutcodeProvider = resolveOutcodeProvider(),
+): Promise<OutcodeLookup> {
+  if (!DISTRICT.test(district)) return { kind: "not_found" };
+  try {
+    const centre = await provider.lookupOutcode(district);
+    return centre ? { kind: "found", centre } : { kind: "not_found" };
+  } catch (err) {
+    log().warn(
+      { errName: err instanceof Error ? err.name : "unknown" },
+      "near me: outcode lookup unavailable",
+    );
+    return { kind: "unavailable" };
+  }
+}

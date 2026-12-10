@@ -1,18 +1,22 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import {
+  blockSellerAction,
   createListingAction,
   deleteListingAction,
   editListingAction,
   markListingSoldAction,
+  moreListingsAction,
+  nearListingsAction,
   renewListingAction,
+  unblockSellerAction,
 } from "@/features/marketplace/actions";
 import { newId } from "@/lib/id";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
 import { listings } from "@/server/db/schema";
 import { makeCustomerProfile, makeUser } from "@/server/testing/factories";
-import { authzMatrix, type Role } from "./harness";
+import { authzMatrix, ROLES, type Role } from "./harness";
 
 /**
  * P4-01 step D (plan §4, §7): the listing actions. A customer account only, while the marketplace is on: staff and
@@ -73,6 +77,31 @@ authzMatrix("deleteListingAction", {
   run: () => deleteListingAction({ listingId: newId() }),
 });
 
+// Step E: reads are open to visitors and any signed-in account (as a customer: their own blocks apply); blocks are
+// a customer account's, like selling. The cross-user cases (a block hides both ways; one customer's unblock never
+// removes another's block) are in tests/integration/listing-reads.test.ts.
+const NO_QUERY = { search: null, category: null, cursor: null };
+
+authzMatrix("moreListingsAction", {
+  allow: ROLES,
+  run: () => moreListingsAction(NO_QUERY),
+});
+
+authzMatrix("nearListingsAction", {
+  allow: ROLES,
+  run: () => nearListingsAction({ ...NO_QUERY, place: "NW1" }),
+});
+
+authzMatrix("blockSellerAction", {
+  allow: ALLOWED,
+  run: () => blockSellerAction({ listingId: newId() }),
+});
+
+authzMatrix("unblockSellerAction", {
+  allow: ALLOWED,
+  run: () => unblockSellerAction({ sellerCode: "zzzzzzzzzzzz" }),
+});
+
 async function adultCustomer() {
   const u = await makeUser();
   await makeCustomerProfile(u.id, { isAdultConfirmed: true, adultConfirmedAt: new Date() });
@@ -100,7 +129,7 @@ it("[P4-01] owner-only: another customer's edit, renew, sold and delete answer N
   });
 });
 
-it("[P4-01] with the marketplace off, every listing action answers NOT_FOUND before any role or data check", async () => {
+it("[P4-01] with the marketplace off, every listing, read and block action answers NOT_FOUND before any role or data check", async () => {
   vi.stubEnv("FLAG_MARKETPLACE", "false");
   try {
     const p = await adultCustomer();
@@ -110,8 +139,15 @@ it("[P4-01] with the marketplace off, every listing action answers NOT_FOUND bef
       await renewListingAction({ listingId: newId() }),
       await markListingSoldAction({ listingId: newId() }),
       await deleteListingAction({ listingId: newId() }),
+      await moreListingsAction(NO_QUERY),
+      await nearListingsAction({ ...NO_QUERY, place: "NW1" }),
+      await blockSellerAction({ listingId: newId() }),
+      await unblockSellerAction({ sellerCode: "zzzzzzzzzzzz" }),
     ]);
     for (const r of results) expect(r).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    // A visitor too.
+    const visitor = await runAsPrincipal(null, () => moreListingsAction(NO_QUERY));
+    expect(visitor).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
   } finally {
     vi.stubEnv("FLAG_MARKETPLACE", "true");
   }

@@ -1,17 +1,20 @@
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { DSAR_ME_REFUSALS, type DsarRefusal } from "@/features/account/link-copy";
+import { BlockedSellers } from "@/features/marketplace/BlockedSellers";
 import { DataExportNotice } from "@/features/me/DataExportNotice";
 import { RecapCard } from "@/features/me/RecapCard";
 import { RecoveryNotice } from "@/features/me/RecoveryNotice";
 import { MemberQrCard } from "@/features/member-card/MemberQrCard";
 import { formatMemberId } from "@/lib/code-format";
-import { formatDateTime, formatMonthYear } from "@/lib/format-date";
+import { formatDate, formatDateTime, formatMonthYear } from "@/lib/format-date";
 import { recapShownMonths } from "@/lib/recap";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";
 import { ownMemberCard } from "@/server/repos/profiles";
 import { readOwnLatestRecap } from "@/server/repos/recaps";
+import { isEnabled } from "@/server/services/flags";
+import { loadOwnBlocks } from "@/server/services/listing-reads";
 import { readMeNotices } from "@/server/services/me-notices";
 import type { Metadata } from "next";
 
@@ -25,17 +28,18 @@ const refusalOf = (v: string | string[] | undefined): DsarRefusal | null =>
  * keeps the placeholder. An account without a customer profile (not joined anywhere yet) has no card. P2-13: a
  * pending move of the login email (with Cancel) and a ready copy of their data (with Download) show first; a
  * refused download comes back here with `?data=<reason>`. P3-12: the latest monthly recap (last month's, else the
- * month before's) with Share as a card.
+ * month before's) with Share as a card. P4-01: while the Market is on, the sellers they blocked, with Unblock.
  */
 export default async function MePage({
   searchParams,
 }: PageProps<"/me">): Promise<React.JSX.Element> {
   const principal = await gateCustomerRoute("/me");
   const scope = await requireCustomer(principal);
-  const [card, notices, recap] = await Promise.all([
+  const [card, notices, recap, blocks] = await Promise.all([
     ownMemberCard(scope),
     readMeNotices(scope),
     readOwnLatestRecap(scope, recapShownMonths(new Date())),
+    isEnabled("marketplace").then((on) => (on ? loadOwnBlocks(scope) : null)),
   ]);
   const refusal = refusalOf((await searchParams).data);
   return (
@@ -94,6 +98,15 @@ export default async function MePage({
             />
           </Card>
         )}
+        {blocks ? (
+          <BlockedSellers
+            blocks={blocks.map((b) => ({
+              sellerCode: b.sellerCode,
+              name: b.name,
+              blockedOn: formatDate(new Date(b.blockedAt)),
+            }))}
+          />
+        ) : null}
       </div>
     </div>
   );

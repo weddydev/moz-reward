@@ -42,7 +42,8 @@ export function priceLabel(pence: number): string {
   return pence % 100 === 0 ? pounds.format(pence / 100) : poundsAndPence.format(pence / 100);
 }
 
-const capital = (word: string): string => {
+/** The word with its first letter in upper case (UK locale). */
+export const capital = (word: string): string => {
   const [first = "", ...rest] = Array.from(word);
   return first.toLocaleUpperCase("en-GB") + rest.join("");
 };

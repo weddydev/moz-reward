@@ -30,6 +30,7 @@ import {
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, listingPhoneContext } from "@/server/security/field-keys";
 import { isMarketplaceCategory } from "./content-settings";
+import { bumpMarketFeed } from "./listing-feed-cache";
 import { DAILY_LISTINGS_USED_UP, takeDailyListing } from "./listing-limits";
 import { queueListingPhotoSync } from "./listing-photos";
 
@@ -160,11 +161,15 @@ async function inTransaction<T>(
   scope: CustomerScope,
   fn: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
+  let out: T;
   try {
-    return await transaction(scope, fn);
+    out = await transaction(scope, fn);
   } catch (err) {
     throw mapListingError(err);
   }
+  // After the commit: visitors' cached Market pages (60 s) stop showing the old state at once (step E).
+  await bumpMarketFeed();
+  return out;
 }
 
 function sealPhone(listingId: string, e164: string): { enc: string; keyId: string } {

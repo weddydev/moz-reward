@@ -8,6 +8,8 @@ export const PG = {
   FOREIGN_KEY_VIOLATION: "23503",
   /** Also what a Row-Level Security WITH CHECK refuses with. */
   INSUFFICIENT_PRIVILEGE: "42501",
+  /** A statement over its `statement_timeout` (P4-01 marketplace search). */
+  QUERY_CANCELED: "57014",
 } as const;
 
 /** The SQLSTATE and constraint of a database error (postgres-js puts them on the error or Drizzle's `cause`). */
