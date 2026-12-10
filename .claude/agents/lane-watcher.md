@@ -24,7 +24,7 @@ Input: the calling lane (A or B) and the moment (resume, task-start, step, land,
 - **Healthy:** main green; the lane's latest wip CI not red for more than ~1 h without a fix in progress; no confirmed flake left without a FOLLOWUPS line; landing slot held < 2 h; staging frozen < 1 h unless a demo is on.
 - **Talking:** every SIGNALS "Waiting on" row and every untaken Signals row older than 30 min addressed to a lane; a lane waiting on the other has posted a Waiting-on row.
 - **Collision ahead:** both branches add migrations, touch the same file, or change the same shared registry/shell/admin-overview file → heads-up for the second lander.
-- **Demo freeze:** while a demo is on (SIGNALS "DEMO" row open, staging frozen for a demo, or `STAGING_DEPLOY_PAUSED` set once PX-03 lands), no new pushes to main and no running Deploy; anything else is ACT.
+- **Demo freeze:** while a demo is on (PARALLEL.md `Staging: frozen by … — DEMO …`, set by `pnpm parallel demo start`; a newer SIGNALS "DEMO — stop now" row than "DEMO over"; or `gh variable get STAGING_DEPLOY_PAUSED` = `true`), no new pushes to main and no running Deploy; anything else is ACT. The variable `true` with staging not DEMO (or the reverse) is ACT for the lane that ran `demo start`/`demo end` last: re-run `pnpm parallel demo end` (or `start`) to bring them back in step.
 
 ## Report (≤ 200 words, nothing else)
 ```

@@ -14,7 +14,7 @@ import { execFile, type ExecFileOptionsWithStringEncoding } from "node:child_pro
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { heldBy, laneFor, parseParallel } from "./parallel";
+import { heldBy, isDemo, laneFor, parseParallel } from "./parallel";
 import { parseQueueLag } from "./queue-lag-lines";
 import { redirectPath, tallyFailLines } from "../../tests/load/lib/load-report.js";
 import type { StepResult } from "./gate";
@@ -300,6 +300,8 @@ export function freezeCheck(parallelMd: string | null, gitUser: string): string 
   if (state.mode !== "parallel") return null;
   const me = laneFor(state, gitUser);
   if (!me) return `git user "${gitUser}" matches no lane in progress/PARALLEL.md`;
+  if (isDemo(state.staging))
+    return `a demo is on (staging: ${state.staging}): staging steps wait until \`pnpm parallel demo end\``;
   if (!/^frozen/i.test(state.staging) || !heldBy(state.staging, me))
     return `staging steps run only inside your freeze: \`pnpm parallel staging freeze "<why>"\` first (staging: ${state.staging})`;
   return null;
@@ -731,6 +733,11 @@ async function deployLeg(
       break;
     }
   }
+  if (conclusion === "skipped")
+    return {
+      seconds: secs(),
+      error: `deploy run ${String(id)} skipped: staging deploys are paused (STAGING_DEPLOY_PAUSED, a demo is on); after \`pnpm parallel demo end\` run this step again`,
+    };
   if (conclusion !== "success") {
     // Say whether traffic moved: moz-deploy stops before rolling web on a failed seed or migration (P2-16 K).
     const at = await releases(deps).catch(() => null);

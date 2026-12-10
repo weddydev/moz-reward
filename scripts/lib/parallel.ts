@@ -504,6 +504,13 @@ export const heldBy = (value: string, me: Lane): boolean =>
   value.toLowerCase().includes(me.developer.toLowerCase()) ||
   value.toLowerCase().includes(me.match.toLowerCase());
 
+/**
+ * A demo freeze (`pnpm parallel demo start`, PX-03): "frozen by <dev> since <time> — DEMO (green main <sha>): <why>".
+ * Literal regexes only (Semgrep).
+ */
+export const isDemo = (staging: string): boolean =>
+  /^frozen\b/i.test(staging) && /— DEMO\b/.test(staging);
+
 const heldByOther = (value: string, me: Lane, freeWord: string): boolean =>
   value.toLowerCase() !== freeWord && !heldBy(value, me);
 
@@ -529,7 +536,15 @@ export function stewardFindings(f: StewardFacts): Finding[] {
         "whoever's landing caused it marks `pnpm parallel main red <why>` and fixes it; nobody else lands",
     });
   }
-  if (/^frozen/i.test(state.staging) && heldByOther(state.staging, me, "open")) {
+  if (isDemo(state.staging)) {
+    // Both lanes, the demo-giver's included: a landing would start CI and, once the demo ends, a deploy.
+    out.push({
+      level: f.landing ? "block" : "warn",
+      what: `DEMO on: staging ${state.staging}`,
+      action:
+        "push nothing to main; checkpoint to your wip branch and stop heavy jobs until the human says it's over (`pnpm parallel demo end`)",
+    });
+  } else if (/^frozen/i.test(state.staging) && heldByOther(state.staging, me, "open")) {
     out.push({
       level: f.landing ? "block" : "warn",
       what: `staging is ${state.staging}`,
