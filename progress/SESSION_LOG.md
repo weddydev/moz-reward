@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-10 17:38 IST — lane A — P4-01 step A (plan + design check)
+- Claimed P4-01 (`fd689d4`); `wip/P4-01` from `fd689d41`; lane watcher at resume: both lanes OK.
+- `security-reviewer` design check: 8 MUST (photo attach/release, NULL-shop storage keys, `listings_guard`, two-way blocks, near-me privacy, private-bucket photos until active, `seller_code`, erasure + phone column REVOKE), 13 SHOULD, 13 LOW → plan §9.
+- Unit: `vitest src/lib/marketplace/ src/lib/content-settings.test.ts` 24 passed; `pnpm check` green (395 files, 4488 tests).
+- Step A `5ce0099a` pushed (CI running).
+
 ## 2026-12-10 17:16 IST — lane A — PX-03 live check; done
 - `demo start` (`a78451b`): variable `true`, DEMO row posted, health live/ready/worker 200, no Deploy running.
 - `gh workflow run deploy.yml -f environment=staging` → run 48538545747 conclusion `skipped` (`resolve target` skipped).
