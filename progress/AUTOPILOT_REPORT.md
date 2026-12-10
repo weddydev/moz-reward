@@ -45,6 +45,7 @@ Running. Start: P4-06 Stack the Gold on `wip/P4-06`, rebased onto main (`39d0a79
 ### Decisions to review
 - P4-07 step B fixed a P4-06 game bug: an overlap of exactly 0 never happens with real frame times and a bar narrower than the perfect window stayed "perfect", so games could not end (200 random-tap games all passed 3,000). Now an overlap under 3 units (~1–2 px on a phone) ends the game and the perfect window shrinks on narrow bars; wide bars play as before. Please judge the feel (or the design review at the P4-B close). Undo: `STACK.minOverlap` in `src/lib/game/stack.ts` (DECISIONS 10 Dec, on `wip/P4-07`).
 - P4-07: the score depends only on drop times (a mirrored bar gives the same score), so the seed only ties a submit to its session; a replayed drop list is limited by pace bounds, daily caps and P4-08's pattern rules, not by the seed. No separate 64 KB payload cap (zod bounds ≈ 50 KB under Next's 1 MB default; `next.config.ts` untouched).
+- P4-07 step C: `game_rewards` is seeded on outside production only; in production it stays off until an admin switches it on (the plan said seeded on everywhere; every shop also starts with rewards off). Undo: the seed line (DECISIONS 10 Dec "P4-07 step C").
 ### Questions
 ### Awaiting sign-off
 - none
