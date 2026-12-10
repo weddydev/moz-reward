@@ -3,15 +3,19 @@
  * regexes, constants) that tests also reach isn't skipped by `ignoreStatic`; Stryker's vitest runner then reports
  * it "Survived" though the module's tests kill it (checked by hand: every one of 24 in `announcements.ts`). This
  * script applies each static survivor from the HTML report to the source, runs the module's related unit tests,
- * restores the file, and prints each module's score with those results counted. Non-static verdicts are kept as
+ * restores the file (a SIGINT/SIGTERM restores it too), and prints each module's score with those results counted. A
+ * mutant counts as killed only when at least one test failed (`killedByRun`, P3 close review M1). Non-static verdicts are kept as
  * Stryker gave them (they run with per-test coverage and are reliable).
  *
  * `pnpm test:mutation` runs it as `--stryker`: Stryker first, then the check (KI-228). Alone, after a Stryker run:
  * `pnpm exec tsx scripts/mutation-static-check.ts [report.html] [--min 80]`. Exit 1 when a module is under `--min`.
  * Never run it while something else edits the mutated files.
  */
-import { spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import os, { constants as osConstants } from "node:os";
+import path from "node:path";
 import { isDirectRun } from "../src/lib/is-direct-run";
 
 type Position = { line: number; column: number };
@@ -82,16 +86,113 @@ export function score(
   return total === 0 ? 100 : (detected / total) * 100;
 }
 
-function relatedUnitTestsFail(file: string): boolean {
-  const r = spawnSync(
-    "pnpm",
-    ["-s", "exec", "vitest", "related", "--run", "--project", "unit", file],
-    {
-      encoding: "utf8",
-      timeout: 300_000,
+/** How one `vitest related` run on a mutated file ended. */
+export type RelatedRun = {
+  status: number | null;
+  signal: NodeJS.Signals | null;
+  /** Set when the run couldn't start (or was killed by our own timeout). */
+  error?: Error;
+  /** The JSON reporter's output, or null when the run wrote none. */
+  report: string | null;
+};
+
+/**
+ * Did the module's unit tests kill the mutant? Only when the run finished and at least one test failed (P3 close
+ * review M1): "No test files found", a crash, a transform error (failed suites, no failed test), a timeout, a spawn
+ * error or a report we can't read are not kills, so they never raise a module's score.
+ */
+export function killedByRun(run: RelatedRun): boolean {
+  if (run.error !== undefined || run.signal !== null || run.status === 0 || run.report === null)
+    return false;
+  try {
+    const parsed = JSON.parse(run.report) as { numFailedTests?: unknown };
+    return typeof parsed.numFailedTests === "number" && parsed.numFailedTests > 0;
+  } catch {
+    return false;
+  }
+}
+
+const VITEST_CLI = path.join(
+  path.dirname(createRequire(import.meta.url).resolve("vitest/package.json")),
+  "vitest.mjs",
+);
+const RELATED_TIMEOUT_MS = 300_000;
+
+/** The child running now, so a signal can stop it with us. */
+let running: ChildProcess | null = null;
+
+/** Runs the file's related unit tests with the JSON reporter (`command`: the vitest CLI; tests pass another). */
+export function runRelated(
+  file: string,
+  reportFile: string,
+  {
+    command = [process.execPath, VITEST_CLI],
+    timeoutMs = RELATED_TIMEOUT_MS,
+  }: { command?: readonly string[]; timeoutMs?: number } = {},
+): Promise<RelatedRun> {
+  rmSync(reportFile, { force: true });
+  const [bin = process.execPath, ...pre] = command;
+  return new Promise((resolve) => {
+    let settled = false;
+    let error: Error | undefined;
+    const settle = (status: number | null, signal: NodeJS.Signals | null): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      running = null;
+      const report = existsSync(reportFile) ? readFileSync(reportFile, "utf8") : null;
+      resolve({ status, signal, ...(error ? { error } : {}), report });
+    };
+    const child = spawn(
+      bin,
+      [
+        ...pre,
+        "related",
+        "--run",
+        "--project",
+        "unit",
+        "--reporter=json",
+        `--outputFile=${reportFile}`,
+        file,
+      ],
+      { stdio: "ignore" },
+    );
+    running = child;
+    const timer = setTimeout(() => {
+      error = new Error(`timed out after ${String(timeoutMs)} ms`);
+      child.kill("SIGKILL");
+    }, timeoutMs);
+    child.on("error", (e) => {
+      error = e;
+      settle(null, null);
+    });
+    child.on("close", settle);
+  });
+}
+
+/**
+ * Puts a mutated file back when the run is stopped (Ctrl-C, SIGTERM from a watchdog): `track` names the file being
+ * mutated and its original, `clear` once it is restored; `onSignal` writes the original back and gives the exit code.
+ */
+export function restorer(write: (file: string, text: string) => void = writeFileSync): {
+  track: (file: string, original: string) => void;
+  clear: () => void;
+  onSignal: (signal: "SIGINT" | "SIGTERM") => number;
+} {
+  let tracked: { file: string; original: string } | null = null;
+  return {
+    track: (file, original) => {
+      tracked = { file, original };
     },
-  );
-  return r.status !== 0;
+    clear: () => {
+      tracked = null;
+    },
+    onSignal: (signal) => {
+      if (tracked) write(tracked.file, tracked.original);
+      tracked = null;
+      return 128 + osConstants.signals[signal];
+    },
+  };
 }
 
 /** What `--stryker` does with Stryker's own exit (KI-228): Stryker's `break` is one total over every mutated file
@@ -120,7 +221,7 @@ function runStryker(reportPath: string): boolean {
   return false;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const minAt = args.indexOf("--min");
   const min = minAt >= 0 ? Number(args[minAt + 1]) : 80;
@@ -128,15 +229,25 @@ function main(): void {
     args.find((a, i) => !a.startsWith("--") && i !== minAt + 1) ?? ".artifacts/mutation/index.html";
   if (args.includes("--stryker") && !runStryker(reportPath)) return;
   const report = extractReport(readFileSync(reportPath, "utf8"));
+  const vitestReport = path.join(os.tmpdir(), `mutation-static-check-${String(process.pid)}.json`);
+  const guard = restorer();
+  for (const signal of ["SIGINT", "SIGTERM"] as const)
+    process.once(signal, () => {
+      running?.kill("SIGKILL");
+      const code = guard.onSignal(signal);
+      console.error(`[mutation] ${signal}: the mutated file is restored; stopping`);
+      process.exit(code);
+    });
   let below = 0;
   for (const [file, { mutants }] of Object.entries(report.files)) {
     const original = readFileSync(file, "utf8");
     const killed = new Set<string>();
     const left: string[] = [];
+    guard.track(file, original);
     try {
       for (const m of mutants.filter(isStaticSurvivor)) {
         writeFileSync(file, applyMutant(original, m));
-        if (relatedUnitTestsFail(file)) killed.add(m.id);
+        if (killedByRun(await runRelated(file, vitestReport))) killed.add(m.id);
         else
           left.push(
             `${file}:${String(m.location.start.line)}:${String(m.location.start.column)} ${m.mutatorName}`,
@@ -144,6 +255,7 @@ function main(): void {
       }
     } finally {
       writeFileSync(file, original);
+      guard.clear();
     }
     const adjusted = score(mutants, killed);
     if (adjusted < min) below++;
@@ -152,7 +264,12 @@ function main(): void {
     );
     for (const l of left) console.warn(`  still survives: ${l}`);
   }
+  rmSync(vitestReport, { force: true });
   process.exitCode = below > 0 ? 1 : 0;
 }
 
-if (isDirectRun(import.meta.url)) main();
+if (isDirectRun(import.meta.url))
+  main().catch((e: unknown) => {
+    console.error(e);
+    process.exitCode = 1;
+  });
