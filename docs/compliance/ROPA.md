@@ -1,6 +1,6 @@
 # Record of processing activities (ROPA)
 
-**Status: Draft — requires legal review (H-23). Not legal advice.** UK GDPR Art. 30. Last updated 5 Dec 2026.
+**Status: Draft — requires legal review (H-23). Not legal advice.** UK GDPR Art. 30. Last updated 10 Dec 2026.
 
 ## Controller details
 
@@ -44,7 +44,7 @@
 | 18 | Win-back suggestions | Customers who opted in | Last visit date compared with the shop's threshold; a draft offer | Consent for the message; LI of the shop for the suggestion | S | — | Drafts ⚠ |
 | 19 | Refer a friend | Referrer and friend | Who referred whom, when the bonus was paid; device hash for the self-referral check | Contract; LI (abuse) | S (P delivers) | — | Account life; device hash 90 days |
 | 20 | Monthly recap and share cards | Customers | Visits, gold earned, ingots, favourite shop. Cards never carry phone, email or member ID | Contract; consent for the recap push | P | — | Regenerated on demand |
-| 21 | Mini game and leaderboard | Customers | Scores, play duration, chosen shop; leaderboard name (first name and initial only if opted in and 18+ confirmed, otherwise an anonymous handle) | Contract; consent for showing a name | P | — | 12 months |
+| 21 | Mini game and leaderboard | Customers | Each game the server issued: start and send times, chosen shop (none = practice), seed, score, the drop times (to check the score is possible), outcome and any bonus; best score; leaderboard choice with the time it was switched on, and a 4-digit handle. On a shop's weekly leaderboard (only if opted in): the display name (first name and last initial only if 18+ confirmed, otherwise "Stacker" and the handle) and that week's best score | Contract for the game and any bonus; consent for the leaderboard (off by default; the switch and its time are the consent record; switching off takes the player off every board at once) | P | Other current members of the same shop see the leaderboard rows (display name, weekly best, rank); never the account, email or full name | Games 12 months after the start; open fraud evidence until the flag closes. Best score, choice and handle: account life. Erasure deletes them all; the paid bonus stays in the ledger without personal data |
 | 22 | Marketplace listings | Sellers | Photos (location data stripped), title, description, price, town or postcode district, contact number (encrypted), seller type; business name and address for business sellers | Contract | P | — | 30 days after the listing ends |
 | 23 | Marketplace safety: number reveals, blocks, reports, moderation | Buyers, sellers, reporters | Who revealed which number and when; blocks; report reason and outcome; moderation decisions, strikes, appeals | Contract; LI (safety) for reveal logs; legal obligation (Online Safety Act records) | P | — | Reveal logs 12 months. Reports and decisions ⚠ |
 | 24 | First-party analytics | Visitors and customers who agree | Page views and events with the IP address anonymised; no advertising identifiers | As built: consent. Product rule: LI with opt-out — README question 2 | P | None (self-hosted) | ⚠ |
@@ -90,6 +90,12 @@ Listed here so the Cookie Notice (Phase 5) can be written from one place. Everyt
 | Push subscription | Notifications | Asked through the browser permission, after a pre-prompt |
 | Analytics script | Visit statistics | Yes as built — README question 2 |
 | Device signal reading | Fraud and security only | README question 4 |
+
+## Notice lines drafted with a feature
+
+Lines the Privacy Policy (P5-05) must carry, drafted when the feature was built. Same status as this document: draft, for the solicitor (H-23).
+
+- **Stack the Gold leaderboard (row 21; P4-07).** "If you switch on *Show me on leaderboards*, other members of each shop you have joined can see your best Stack the Gold score that week, with your first name and the first letter of your last name if you have confirmed you are 18 or over, otherwise an anonymous name such as "Stacker 4821". We use your consent for this: it is off until you switch it on, and you can switch it off at any time on the leaderboard page, which takes you off every leaderboard at once. We keep each game for 12 months to check scores and stop cheating. The leaderboard has no prizes." The same words, shorter, sit by the switch in the app.
 
 ## International transfers
 
