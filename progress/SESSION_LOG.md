@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-10 16:46 IST — lane A — P4 brief landed; PX-03 built and gated
+- P4 brief: merge `3dd3447a` (docs only, CI paths-ignore); P4.md +143/−25; FOLLOWUPS 17 `[P4 brief]` lines struck with destinations; SIGNALS row to lane B.
+- PX-03: `wip/PX-03` `5688aa94`; `gate:task` PASS 16:42 (typecheck, lint, unit 4464/0/11, int 6066/0, release-check, build, SAST, e2e 28/0/8 Linux Chromium).
+- PX-03 tests: `scripts/demo.test.ts` (start/end, refuse while deploying, idempotent, redeploy when main moved, deploy.yml `if:` evaluated per trigger, landing block, gate refusal) + gate-staging skipped-run test; red before the code, green after.
+- `gh variable set STAGING_DEPLOY_PAUSED --body false` 16:40: talha.syed's gh can write repo variables (read back `false`).
+
 ## 2026-12-10 16:10 IST — lane B — idle FOLLOWUPS batch landed; Demo 3 invoice-details doc
 - Batch on `wip/fu-B-p4idle` (`3024f315` → rebased `99a4f1d5`): FOLLOWUPS 188 (re-enrol notice), 189 (erased job retry → failed + `job.retry_unavailable`, test-first), 213 (ZAP `--user uid:gid`, 0700; NOT VERIFIED live), 214 (own main dispatch runs only), 223 (redirect path cut). KI-119: lint peaks 4.09 GB on this laptop.
 - gate:task twice FAIL at test-int on untouched timing tests under load (avg 7–9); third run on a quiet laptop PASS on `99a4f1d5` (unit 4451, int 6066/0, build, SAST). CI 48521264332 green on `99a4f1d5`.
