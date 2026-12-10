@@ -52,6 +52,16 @@ const SIZES = [
 async function shootAll(page: Page, shoot: (n: string) => Promise<string>, name: string) {
   for (const [w, h] of SIZES) {
     await page.setViewportSize({ width: w, height: h });
+    // KI-206: a pointer left over the rail opens it over the page at 1440; park it and let the rail close
+    // (its clip-path clips hit-testing too, so the page is under x = 150 again once it has).
+    await parkPointer(page);
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          Boolean(document.elementFromPoint(150, 400)?.closest('[data-portal-nav="side"]')),
+        ),
+      )
+      .toBe(false);
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
       .toBeLessThanOrEqual(0);
