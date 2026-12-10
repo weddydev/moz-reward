@@ -147,6 +147,18 @@ SELECT 'CREATE ROLE moz_game_board' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE
 ALTER ROLE moz_game_board WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_game_board TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the two-way block check (drizzle/0121, P4-01): reads user_blocks in both directions for the marketplace.
+-- NOLOGIN; the two block columns only.
+SELECT 'CREATE ROLE moz_blocks' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_blocks') \gexec
+ALTER ROLE moz_blocks WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_blocks TO moz_owner WITH ADMIN OPTION;
+
+-- Owner of the listing admission (drizzle/0121, P4-01): under a per-seller lock, refuses a 4th active listing, an
+-- 11th of the day or a seller without the 18+ confirmation, and sets the status. NOLOGIN; the columns it counts.
+SELECT 'CREATE ROLE moz_listing' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_listing') \gexec
+ALTER ROLE moz_listing WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_listing TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)
