@@ -264,7 +264,10 @@ test("[PD-08] wallet stack: phones stack cards in threes with their header strip
   // Each card overlaps the one before, leaving its 58 px header strip in view (150 px card, −92 px).
   const tops = await visible.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
   expect(tops.slice(1).map((t, i) => Math.round(t - (tops[i] ?? 0)))).toEqual([58, 58]);
-  // The strip is the card's own: a tap on it lands on that card, not the one in front.
+  // The strip is the card's own: a tap on it lands on that card, not the one in front. The
+  // Wallet game card (P4-06) sits above the shops on phones, so bring the stack into view first:
+  // elementFromPoint only sees the viewport.
+  await visible.first().scrollIntoViewIfNeeded();
   const strip = await visible.first().evaluate((el) => {
     const r = el.getBoundingClientRect();
     return document.elementFromPoint(r.left + 60, r.top + 24)?.closest("a") === el;
