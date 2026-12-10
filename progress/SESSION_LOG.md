@@ -9,6 +9,7 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 - Merge of `wip/P3-14-L` `dab56c65` (CI 48474085458 green) onto main `c816980f` (slot taken); FOLLOWUPS re-tag `2c739e48` cherry-picked (criterion 12).
 - Every-spec 48474085726: celebrations @perf chromium 97 ms flaky; LoAF names an `IdleRequestCallback` 97 ms (new cause, not #270's showModal frame) → root cause next.
 - No CARRIED row targets P3-14. Pre-push hook re-runs gate:task on the merge.
+- Hook took CI 48474085458 (`dab56c65`, docs-only diff since): main `5106b797`; `parallel done` `826032a4`. Celebrations 97 ms = `sound.ts` `build` idle callback (first AudioContext) → fix next.
 
 ## 2026-12-10 10:45 IST — lane A (autopilot) — P3-14 finished on the branch, ready to land; P3 close prepared
 - Local gate:phase (`7fca66e5`): unit/int/coverage/perf/Lighthouse(after `4147e7ce`)/mutation (91.18%, P3 modules 88–98) green; E2E 5-project local runs flaky under Mac load (KI-77) → CI every-spec evidence (DECISIONS 10 Dec).
