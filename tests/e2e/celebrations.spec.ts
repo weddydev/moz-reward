@@ -1,6 +1,6 @@
 import { gzipSync } from "node:zlib";
 import { type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
-import { LONG_TASK_MS, medianFrameRate, throttleCpu } from "./support/cpu-throttle";
+import { medianFrameRate, throttleCpu } from "./support/cpu-throttle";
 import { relay } from "./support/relay";
 import { expect, test, testApiHeaders } from "./support/test";
 
@@ -687,7 +687,13 @@ async function celebrationRun(page: Page, info: TestInfo) {
   return { frames, rewarded: run.rewarded, fps, p95, longest };
 }
 
-test("[P1-15] the celebration plays under 4× CPU throttling with no long task over 65 ms @perf", async ({
+/** This test only (human, 10 Dec 2026, option (b), DECISIONS 10 Dec "@perf allowance for the reward and celebration
+ *  moments"): the moment's opening frame is script-less render work, every part of it starting in one frame (the dialog's `showModal()` restyle, 38–49 ms forced style + layout, KI-133),
+ *  CI peaks 71 ms on pixel7 when the runner's 4× throttle drifts. 74 ms for this test alone; `LONG_TASK_MS` (65) stays the limit
+ *  everywhere else and is not raised, and the 60 fps / p95 budgets don't move. */
+const CELEBRATION_MOMENT_MS = 74;
+
+test("[P1-15] the celebration plays under 4× CPU throttling with no long task over 74 ms @perf", async ({
   page,
   browserName,
 }) => {
@@ -700,7 +706,7 @@ test("[P1-15] the celebration plays under 4× CPU throttling with no long task o
   const run = await celebrationRun(page, test.info());
   expect(run.rewarded, "the reward moment started").toBe(true);
   expect(run.frames.length).toBeGreaterThan(30);
-  expect(run.longest).toBeLessThanOrEqual(LONG_TASK_MS);
+  expect(run.longest).toBeLessThanOrEqual(CELEBRATION_MOMENT_MS);
 });
 
 test("[P1-15] the celebration holds 60 fps under 4× CPU throttling @fps", async ({

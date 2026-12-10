@@ -642,7 +642,13 @@ async function rewardRun(page: Page, info: TestInfo) {
   return { frames, rewarded: run.rewarded, fps, p95, longest };
 }
 
-test("[PD-10] the reward moment plays under 4× CPU throttling with no long task over 65 ms @perf", async ({
+/** This test only (human, 10 Dec 2026, option (b), DECISIONS 10 Dec "@perf allowance for the reward and celebration
+ *  moments"): the moment's opening frame is script-less render work, every part of it starting in one frame (~40 ms of style + layout, no script over 5 ms),
+ *  CI peaks 72 ms when the runner's 4× throttle drifts. 74 ms for this test alone; `LONG_TASK_MS` (65) stays the limit
+ *  everywhere else and is not raised, and the 60 fps / p95 budgets don't move. */
+const REWARD_MOMENT_MS = 74;
+
+test("[PD-10] the reward moment plays under 4× CPU throttling with no long task over 74 ms @perf", async ({
   page,
   browserName,
 }) => {
@@ -652,7 +658,7 @@ test("[PD-10] the reward moment plays under 4× CPU throttling with no long task
   const run = await rewardRun(page, test.info());
   expect(run.rewarded, "the reward moment started").toBe(true);
   expect(run.frames.length).toBeGreaterThan(30);
-  expect(run.longest).toBeLessThanOrEqual(LONG_TASK_MS);
+  expect(run.longest).toBeLessThanOrEqual(REWARD_MOMENT_MS);
 });
 
 test("[PD-10] the reward moment holds 60 fps under 4× CPU throttling @fps", async ({
