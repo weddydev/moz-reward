@@ -90,7 +90,7 @@ Only two items wait on the other lane by design: P2-16 (needs lane A's P2-10 and
 
 ## 7. Switching
 
-- **On:** done at PX-01's landing (human-approved). **Off:** `/parallel off` on the human's word, or automatically after the P3 phase close: each lane checkpoints, `pnpm parallel mode off`, the Baton line goes back to `held by <who continues>`, the other lane's unfinished branch is written as **parked** (branch + HEAD) in the Handoff note, the lane blocks fold into the normal Handoff note.
+- **On:** done at PX-01's landing (human-approved). **Off:** `/parallel off` on the human's word, or automatically after the P4 phase close (extended 10 Dec 2026, human; P4 queues and the lane watcher: `docs/plans/p4-parallel.md`): each lane checkpoints, `pnpm parallel mode off`, the Baton line goes back to `held by <who continues>`, the other lane's unfinished branch is written as **parked** (branch + HEAD) in the Handoff note, the lane blocks fold into the normal Handoff note.
 
 ## 8. Edge cases covered
 

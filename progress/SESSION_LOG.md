@@ -2425,3 +2425,4 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - 13:15 IST human: P3 tick confirmed; Sentry shows a few issues, handed over at the start of P4 (H-76 added); the P4 way of working (serial/parallel, who) is the human's, given before P4 starts.
 - 13:35 IST H-76 triaged (human pasted MOZREWARDS-J, -F, -H; release `39a0cf03`, the H-71 load run): J = C-209 busy warning by design; H = load-test exemption boot notice by design; F = receipt PDF job without staging private storage (H-08b, C-100 → P4-10). No code change; H-73 (MOZREWARDS-E) stays open.
 - 13:55 IST P4 parallel plan drafted at the human's request (`docs/plans/p4-parallel.md`; split, touch points, PX-03 demo freeze); awaiting approval.
+- 14:20 IST human approved the P4 parallel plan; added the `lane-watcher` agent (read-only, both lanes) and the demo-stop rule (CLAUDE.md §1, parallel.md A–D, autopilot.md); P4 queues set in PARALLEL.md; SIGNALS row to lane B.

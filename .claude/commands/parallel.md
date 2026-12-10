@@ -10,7 +10,8 @@ Arguments: `$ARGUMENTS` — `off` (switch off, human's word only), `status`, or 
 
 1. `git fetch origin --prune`; bring main up to date as `/resume` step 1 says. Your lane: `pnpm parallel status`. If it says your git name matches no lane, stop: "Decision needed: your git name is <x>; which lane is yours?" (fix the Lanes table's Match column with the human's answer through a normal progress commit on main).
 2. No baton commit. Read the Handoff part of **your lane block** in PROGRESS (`### Lane <id> · …`), the last SESSION_LOG entry of your lane, and the status output.
-3. If the status shows any BLOCK, or a WARN that needs action (behind main by code commits, conflict with main, migration clash, lock needed, ID out of range): run the `merge-steward` agent (input: lane, branch, "check") and act on its report. Report-only items (slot held, staging frozen, main red by the other lane, stale claim) just shape what you do: keep working, don't land.
+3. Run the `lane-watcher` agent (input: your lane, "resume") and act on its ACT lines for your lane; post its "Signals to post" in `progress/SIGNALS.md`; tell the human its "For the human" line.
+3b. If the status shows any BLOCK, or a WARN that needs action (behind main by code commits, conflict with main, migration clash, lock needed, ID out of range): run the `merge-steward` agent (input: lane, branch, "check") and act on its report. Report-only items (slot held, staging frozen, main red by the other lane, stale claim) just shape what you do: keep working, don't land.
 4. `pnpm parallel next`:
    - **continue X on wip/X**: `git switch wip/X && git merge --ff-only origin/wip/X`; HEAD must equal the HEAD in your lane block, else stop and tell the human (never build on a stale copy).
    - **start X** / **fallback: take X**: `pnpm parallel claim X <areas from the task's brief and MAP.md>` (refused → re-run `pnpm parallel next`), then `git switch -c wip/X origin/main` (a close or brief uses `wip/P2-B-close`, `wip/P3-brief`). If X is a fallback item from the other lane, say so in one line.
@@ -20,6 +21,9 @@ Arguments: `$ARGUMENTS` — `off` (switch off, human's word only), `status`, or 
 
 ## B. While working
 
+- **Lane watcher** (human, 10 Dec): run `lane-watcher` (your lane, "task-start" / "step") after each claim and at each step commit, at least once an hour of work; act on ACT lines for your lane at once, post its signals, and read SIGNALS yourself at each step.
+- **Demo stop** (human, 10 Dec): on "I'm starting the demo": stop at the nearest clean point, checkpoint to your wip branch (section C), push nothing to main, stop local heavy jobs (gates, E2E, builds, servers), reply "stopped for the demo". The lane told first runs `pnpm parallel demo start` once PX-03 lands; until then checks `gh run list --workflow deploy.yml --limit 1` (no run in progress) and staging health, and posts a SIGNALS row "DEMO — stop now". On "demo over": `pnpm parallel demo end` (or close the row), then `/resume`.
+
 - Lock-required files (`pnpm parallel status` names them): `pnpm parallel lock <path>` **before** editing. Held by the other lane → leave the file alone and work around it, or wait.
 - New C-/KI-/H-/T- IDs only from your lane's ranges (PARALLEL.md Lanes table).
 - `docs/phases/`, DECISIONS, KNOWN_ISSUES, FOLLOWUPS may change on your branch; PROGRESS, SESSION_LOG and the PHASES tick only on main (CLAUDE.md, 25 Nov rule).
@@ -28,13 +32,13 @@ Arguments: `$ARGUMENTS` — `off` (switch off, human's word only), `status`, or 
 
 ## C. Checkpoint (replaces `/checkpoint` step 7's shape; `/handoff` is not used in parallel mode)
 
-1. Run the `merge-steward` agent ("check") first; then the usual checkpoint steps.
+1. Run the `merge-steward` agent ("check") and the `lane-watcher` agent ("checkpoint") first; then the usual checkpoint steps.
 2. The progress commit on main touches **only your lane block** (Last updated, Now, Next, Handoff: branch + pushed HEAD, half-done, untested, CI still running) and adds one SESSION_LOG entry headed `## <YYYY-MM-DD> (<time> <zone>) — lane <id> — <what>`. `git pull --rebase` before pushing; a conflict in the other lane's block means you edited outside yours: keep theirs.
 3. `pnpm clear:check` (it reads your lane block), quote its verdict, end with the fixed line (section F).
 
 ## D. Landing a task (replaces the merge part of CLAUDE.md §1 step 4)
 
-1. `pnpm parallel status --land`. BLOCKED by your own branch (behind main by code commits, conflict, migration clash) → `merge-steward` ("land"): rebase, renumber, push `--force-with-lease`, fresh CI. While that CI runs, keep working (the closing progress text, the next brief); never wait idle.
+1. `lane-watcher` ("land"): no ACT for either lane that your landing would make worse (main red, demo on). `pnpm parallel status --land`. BLOCKED by your own branch (behind main by code commits, conflict, migration clash) → `merge-steward` ("land"): rebase, renumber, push `--force-with-lease`, fresh CI. While that CI runs, keep working (the closing progress text, the next brief); never wait idle.
 2. `pnpm parallel slot take <item>`. Refused (other lane landing) → keep working; try again at your next natural pause.
 3. CI green on the wip HEAD (`gh run list --branch wip/<id> --limit 1`). On main (`git switch main && git pull --rebase`, or the main worktree): `git merge --no-ff wip/<id> -m "merge: <id> <name> (CI <run> green on <sha>)"`, then the closing progress commit: PHASES tick, your lane block, ≤ 5 SESSION_LOG evidence lines, Status / CARRIED / Blockers as needed. Push main; the hook verifies the CI verdict.
 4. Push rejected: `git fetch`; if origin/main moved only by docs/progress, reset your local main to origin/main and redo step 3; if it moved by code, back to step 1.
@@ -54,7 +58,7 @@ Arguments: `$ARGUMENTS` — `off` (switch off, human's word only), `status`, or 
 - `Nothing left for you until <event>. Run /resume after <event>.`
 - `Decision needed: <question>.`
 
-## G. Switching off (`/parallel off`, the human's word; or after the P3 phase close)
+## G. Switching off (`/parallel off`, the human's word; or after the P4 phase close)
 
 1. Each lane checkpoints (section C). Ask the human who continues serially.
 2. `pnpm parallel mode off`. On main: Baton line → `Baton: held by <who continues> since <time>`; fold both lane blocks into the normal Handoff note, naming the other lane's unfinished branch as **parked** (branch + pushed HEAD + what's left); keep the Status line current. Commit `chore(progress): parallel mode off`, push.

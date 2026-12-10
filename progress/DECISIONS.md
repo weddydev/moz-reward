@@ -2489,3 +2489,8 @@ Consequence / revisit when: a client asks that the very first celebration always
 Decision: after the P3 close, nothing in P4 starts until the human says how P4 is worked (parallel mode stays as is until then) and hands over the staging Sentry issues (H-76), which are triaged first.
 Why: human, 10 Dec 13:15 IST ("I'll give it to you before starting P4 … how we'll be working from P4, I will decide").
 Consequence / revisit when: at the human's word.
+
+## 2026-12-10 — P4 runs in parallel mode; lane watcher; demo stop
+Decision: parallel mode continues through the P4 close with the queues of `docs/plans/p4-parallel.md` (lane A marketplace + P4-10 + P4 close; lane B game, fraud, content settings). A read-only `lane-watcher` agent checks both lanes at every resume, task start, step, landing and checkpoint (normal work and autopilot). On "demo starting" both Claudes stop at a clean point, push nothing to main and stop heavy jobs; PX-03 (lane A, first) makes the staging deploy pause hard.
+Why: human, 10 Dec 2026 ("plan approved"; "both Claudes should know each other's status … an agent that watches both"; "nobody working while I give the demo").
+Consequence / revisit when: parallel mode switches off after the P4 close or on `/parallel off`.

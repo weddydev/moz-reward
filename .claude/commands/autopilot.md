@@ -22,7 +22,7 @@ Autopilot is **off by default** (CLAUDE.md §1 "Autopilot mode"). It is on from 
 1. **Next item:** parallel mode → `pnpm parallel next` (continue / start + `pnpm parallel claim` / fallback / idle), as parallel.md A step 4; otherwise the next unticked task in `docs/PHASES.md`. Read only your lane block (or PROGRESS "Handoff note") and the item's PHASES line. Don't open phase files, diffs, logs or source yourself.
 2. **Clock:** before starting a task or a lettered step, if it can't reach a clean point (a pushed commit that builds) before the soft stop, don't start it: go to **Soft stop**.
 3. For a **security-relevant task** (CLAUDE.md §4 list): before building, spawn `security-reviewer` for the design check of the plan, passing the task ID and the plan file/section.
-4. In parallel mode, spawn `merge-steward` ("check") at each task start.
+4. In parallel mode, spawn `merge-steward` ("check") and `lane-watcher` ("task-start") at each task start, and `lane-watcher` ("step") after each step (human, 10 Dec 2026).
 5. Spawn **one** `general-purpose` subagent for the next step (a lettered step, or the whole task if it has ≤ 3 steps) with the prompt below. One writing subagent at a time: they share the working tree.
 6. When it returns: check cheaply that it did what it says: `git status --short` (clean), `git log -1 --format='%h %s'`, `git rev-parse HEAD @{u}` (pushed). Don't re-run suites.
 7. After a security-relevant task's last step: spawn `security-reviewer` on the task diff (give it the commit range). BLOCK/HIGH → a fix subagent (test first), then a re-review of the fix diff only. Reviewers may run in the background while the next step builds, because they read the pushed commit range.

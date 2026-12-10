@@ -1,4 +1,4 @@
-# P4 in parallel mode — plan (DRAFT, awaiting the human's approval)
+# P4 in parallel mode — plan (APPROVED by the human, 10 Dec 2026)
 
 _Drafted 10 Dec 2026 by Claude (lane A, talha.syed) at the human's request: "complete P4 also in parallel mode … make sure nobody is working while I give a demo". Extends `docs/plans/parallel-mode.md` (rules, tooling, Merge Steward, landing slot, unchanged) from "through the P3 close" to "through the P4 close". Nothing about quality changes: every criterion, edge case, test, gate, review and security check stays as in CLAUDE.md and `docs/phases/P4.md`._
 
@@ -62,8 +62,15 @@ Until PX-03 lands, a demo is covered by hand: the human tells both Claudes, neit
 - `progress/PARALLEL.md`: the queues in §2 (through `pnpm parallel`/a progress commit on main), Done list keeps P3.
 - DECISIONS: "P4 in parallel mode (human, 10 Dec)".
 
-## 6. Open questions for the human
+## 6. Answers (human, 10 Dec 2026)
 
-1. The split in §2, or swap the tracks (lane A game/trust, lane B marketplace)?
-2. P4-10 + P4 close in lane A (proposed) or lane B?
-3. H-08b (storage buckets): can it be done before the P4-A close (it blocks listing photos on staging)?
+Plan approved as written: split as in §2, P4-10 and the P4 close in lane A. H-08b stays the human's open task (🟠, needed before the P4-A close).
+
+## 7. Lane watcher (human, 10 Dec 2026)
+
+The human asked that the two Claude sessions keep track of each other and that something watches both lanes are heading the right way, in normal work as well as in autopilot.
+
+- **Agent:** `.claude/agents/lane-watcher.md`, read-only. It reads PARALLEL.md, both lane blocks, SIGNALS, both claimed wip branches (commits, files, last push) and CI, and reports per lane **OK / WATCH / ACT**: right item (queue order, requirements), on scope (task Build list, claimed areas, locks, ID ranges, no progress files on wip), alive and saved (pushes, lane block current), healthy (CI, slot, staging), talking (SIGNALS rows answered within 30 min), collisions ahead (migrations, same files), demo freeze respected.
+- **When:** every `/resume`, every claim/task start, every step commit (at least once an hour of work), before every landing, every `/checkpoint`; in autopilot after each step (`.claude/commands/parallel.md` A–D, `.claude/commands/autopilot.md`).
+- **Acting on it:** the calling session fixes ACT lines for its own lane at once, writes the watcher's "Signals to post" into SIGNALS (the other lane reads SIGNALS at every step), and tells the human only the "For the human" line. A finding about the other lane is a SIGNALS row, never an edit of its branch.
+- **Later (PX-03):** the watcher's checks that need no judgment (push ages, CI age, slot/staging age, unanswered SIGNALS) can move into `pnpm parallel status` with tests; the agent keeps the judgment checks (scope, direction).
