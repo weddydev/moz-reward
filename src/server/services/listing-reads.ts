@@ -312,7 +312,7 @@ export type ListingView =
     }
   | { kind: "ended" };
 
-/** Same category, nearest first from this listing's district (newest first for a town-only listing); never itself. */
+/** Same category, nearest first from this listing's district (newest first on equal distances and for a town-only listing); never itself. */
 async function similarTo(
   scope: MarketReadScope,
   row: { id: string; category: string; areaPoint: LngLat | null },

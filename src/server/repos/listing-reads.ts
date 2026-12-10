@@ -130,7 +130,7 @@ export async function searchListingIds(
   });
 }
 
-/** Live listings whose district centre is within `radiusM` of `centre`, nearest first (ids and whole metres). */
+/** Live listings whose district centre is within `radiusM` of `centre`, nearest first, then newest (ids and whole metres). */
 export async function nearListingIds(
   scope: MarketReadScope,
   n: {

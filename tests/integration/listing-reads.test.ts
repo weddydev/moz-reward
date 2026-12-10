@@ -447,14 +447,21 @@ describe("[P4-01] near me and similar nearby", () => {
     expect(page.cards[1]?.distanceM).toBeGreaterThan(5_000);
   });
 
-  it("[P4-01] near me pages by distance and id with no duplicates or gaps", async () => {
+  it("[P4-01] near me pages by distance, newest first within a district, with no duplicates or gaps", async () => {
     const s = await seller();
-    const made: string[] = [];
-    for (let i = 0; i < MARKET_PAGE_SIZE + 2; i++)
-      made.push(await listing(s.id, { district: i % 2 ? "NW1" : "E14" }));
+    const nw1: string[] = [];
+    const e14: string[] = [];
+    for (let i = 0; i < MARKET_PAGE_SIZE + 2; i++) {
+      const district = i % 2 ? "NW1" : "E14";
+      (district === "NW1" ? nw1 : e14).push(await listing(s.id, { district }));
+    }
     const one = await loadNearListings(null, CENTRES.NW1, ALL);
+    // A listing posted between pages sorts before the cursor (nearest, newest): page two neither repeats nor skips.
+    await listing(s.id, { district: "NW1" });
     const two = await loadNearListings(null, CENTRES.NW1, { ...ALL, cursor: one.next });
-    expect([...ids(one.cards), ...ids(two.cards)].sort()).toEqual([...made].sort());
+    expect(one.cards).toHaveLength(MARKET_PAGE_SIZE);
+    // Every listing in a district shares its centre: equal distances show the newest first.
+    expect([...ids(one.cards), ...ids(two.cards)]).toEqual([...nw1.reverse(), ...e14.reverse()]);
     // A feed cursor is not a near-me cursor.
     const err = await loadNearListings(null, CENTRES.NW1, {
       ...ALL,
@@ -510,14 +517,16 @@ describe("[P4-01] near me and similar nearby", () => {
     const here = await listing(s.id, { district: "NW1" });
     const same = await listing(s.id, { district: "NW1" });
     const near = await listing(s.id, { district: "E14" });
+    const newer = await listing(s.id, { district: "NW1" });
     await listing(s.id, { district: "NW1", category: "books" });
     await listing(s.id, { district: "LE1" });
     const town = await listing(s.id, { district: null });
     const buyer = await customer();
     const view = await loadListingDetail(buyer, here);
-    expect(view?.kind === "live" && ids(view.similar)).toEqual([same, near]);
+    // Equal distances (one district centre): the newest first.
+    expect(view?.kind === "live" && ids(view.similar)).toEqual([newer, same, near]);
     const townView = await loadListingDetail(buyer, town);
-    expect(townView?.kind === "live" && ids(townView.similar)).toHaveLength(4);
+    expect(townView?.kind === "live" && ids(townView.similar)).toHaveLength(5);
     expect(townView?.kind === "live" && ids(townView.similar)).not.toContain(town);
   });
 });

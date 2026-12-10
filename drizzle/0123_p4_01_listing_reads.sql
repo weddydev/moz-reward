@@ -8,8 +8,9 @@
 -- * Read definers, owned by moz_listing (the marketplace's own definer role, created in 0121): moz_rls never reads a
 --   listing upload or a block. Each answers visitors and customers only and returns ids or public facts only:
 --   listing_feed_search (trigram, ids newest first), listing_feed_near (district centres within a radius, ids and
---   metres nearest first), listing_photo_variants (live listings' photo variants), listing_sellers and
---   listing_seller_by_code (seller code, first name, initial, member since: never the surname, email or number),
+--   metres nearest first, newest first on equal distances), listing_photo_variants (live listings' photo variants),
+--   listing_sellers and listing_seller_by_code (seller code, first name, initial, member since: never the surname,
+--   email or number),
 --   listing_public_state ('live' / 'ended' for a non-owner; NULL for pending, removed, blocked or unknown),
 --   marketplace_block_target (the user a customer's block names; customers only, never themself) and
 --   own_blocked_sellers (the caller's blocks for Me).
@@ -116,8 +117,9 @@ BEGIN
                AND (p_pattern IS NULL OR (l.title || ' ' || l.description) ILIKE p_pattern)
                AND public.listing_seller_open(l.seller_id)
                AND NOT public.app_blocked_between(v_user, l.seller_id)) d
-     WHERE p_after_m IS NULL OR (d.m, d.id) > (p_after_m, p_after_id)
-     ORDER BY d.m, d.id
+     -- Every listing in a district shares its centre, so ties are common: the newest first (ids are UUIDv7).
+     WHERE p_after_m IS NULL OR d.m > p_after_m OR (d.m = p_after_m AND d.id < p_after_id)
+     ORDER BY d.m, d.id DESC
      LIMIT p_limit;
 END;
 $$;--> statement-breakpoint
