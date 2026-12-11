@@ -7,6 +7,7 @@ import type { Transaction } from "@/server/db/client";
 import {
   listingPhotos,
   listings,
+  marketplaceSuspensions,
   receipts,
   shopGallery,
   shops,
@@ -412,7 +413,8 @@ export async function listingPhotoStates(
           JOIN ${users} s ON s.id = l.seller_id
          WHERE p.upload_id = uploads.id AND l.seller_id = uploads.owner_user_id
            AND l.status = 'active' AND l.expires_at > now()
-           AND s.blocked_at IS NULL AND s.erased_at IS NULL))`,
+           AND s.blocked_at IS NULL AND s.erased_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM ${marketplaceSuspensions} m WHERE m.user_id = l.seller_id)))`,
     })
     .from(uploads)
     .where(and(inArray(uploads.id, [...ids]), sql`${uploads.purpose}::text = 'listing'`));

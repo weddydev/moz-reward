@@ -45,6 +45,7 @@ import { runCustomerEraseJob, sendDeletionConfirmedMail } from "./erasure-job";
 import { runFailedJobAction } from "./failed-job-action";
 import { alertLowRating } from "./feedback-alert-job";
 import { checkAward } from "./fraud-award-check";
+import { sendModerationNotices } from "./moderation-notice";
 import { deliverNotificationEmail } from "./notification-email";
 import { deliverPush } from "./push-dispatch";
 import { HEARTBEAT_NAME, type JobDef, type JOBS, type JobRunAs, type QueueName } from "./registry";
@@ -145,6 +146,7 @@ export const HANDLERS: Handlers = {
     "feedback-received": ({ feedbackId }, _job, { scope }) => alertLowRating(scope, feedbackId),
     "account-recovery-approved": ({ recoveryId }, _job, { scope }) =>
       sendRecoveryApprovedNotices(scope, recoveryId),
+    "moderation-notice": (payload, _job, { scope }) => sendModerationNotices(scope, payload),
   },
   email: {
     // P2-11 (C-89): the template, and the recipient's link to the shop re-checked before any address is read.

@@ -926,6 +926,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "moderation_appeal", // P4-04: the seller's one appeal per action, within 30 days (moz_moderation)
       "moderation_appeal_decide", // P4-04: a different moderator grants or denies; strikes, suspension, restore (moz_moderation)
       "moderation_decide", // P4-04: a moderator's decision; strikes and the automatic suspension (moz_moderation)
+      "moderation_open_on_sight", // P4-04 D11: a moderator opens a listing or seller without a report (moz_moderation)
       "moderation_own_actions", // P4-04: the seller's actions against them, never the moderator (moz_moderation)
       "moderation_report", // P4-04: a report and its open item, per scope and target state (moz_moderation)
       "offer_banner_variants", // P3-05: live offers' public image variants (moz_rls, 0067)

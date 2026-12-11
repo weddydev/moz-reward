@@ -130,7 +130,7 @@ SELECT pg_temp.backup_check('definer-functions',
            OR (pg_get_userbyid(proowner) = 'moz_moderation'
                AND proname IN ('listings_enqueue', 'private_offer_flags_enqueue', 'moderation_report',
                                'moderation_decide', 'moderation_appeal', 'moderation_appeal_decide',
-                               'moderation_own_actions')))) = 0,
+                               'moderation_own_actions', 'moderation_open_on_sight')))) = 0,
          count(*) || ' SECURITY DEFINER functions, owners: ' || string_agg(DISTINCT pg_get_userbyid(proowner), ', '))
   FROM pg_proc
  WHERE pronamespace = 'public'::regnamespace AND prosecdef;

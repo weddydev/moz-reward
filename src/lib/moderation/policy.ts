@@ -103,3 +103,15 @@ export function reasonRequired(action: DecisionAction | "appeal_deny"): boolean 
 export function reportReasonAllowed(kind: ReportKind, reason: string): reason is ReportReason {
   return (REPORT_REASONS[kind] as readonly string[]).includes(reason);
 }
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * D1: when a report's review is due: 48 hours after the report, counted in real time (UTC), so a clock change in
+ * between moves nothing; the London display then shows the local time (the database sets the same, `now() + 48 h`).
+ */
+export const slaDueAt = (reportedAt: Date): Date =>
+  new Date(reportedAt.getTime() + REPORT_REVIEW_HOURS * HOUR_MS);
+
+/** Milliseconds left before the review is due (negative: breached). */
+export const slaLeftMs = (dueAt: Date, now: Date): number => dueAt.getTime() - now.getTime();

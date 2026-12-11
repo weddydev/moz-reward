@@ -40,6 +40,10 @@ export const INBOX_GROUP: { readonly [T in NotificationType]: InboxGroup | null 
   data_export_ready: null,
   account_recovery_pending: null,
   account_recovery_alert: null,
+  report_received: null,
+  report_decided: null,
+  moderation_notice: null,
+  appeal_decided: null,
 };
 
 export function inboxGroupOf(type: string): InboxGroup | null {

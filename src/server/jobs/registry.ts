@@ -237,6 +237,20 @@ export const JOBS = {
     "account-recovery-approved": defineJob(z.object({ recoveryId: z.uuid() }).strict(), {
       runAs: "tenant",
     }),
+    /**
+     * P4-04 (plan §6, D7): a moderation decision's notices (reporters' outcome, the seller's notice and appeal link,
+     * an appeal's answer). Produced by the deciding moderator's request; the job checks it is that moderator and
+     * writes the notices as the system. Ids only.
+     */
+    "moderation-notice": defineJob(
+      z
+        .object({
+          actionId: z.uuid(),
+          appeal: z.object({ appealId: z.uuid(), restored: z.boolean() }).strict().optional(),
+        })
+        .strict(),
+      { runAs: "tenant" },
+    ),
     "loyalty-change-notice": defineJob(
       z
         .object({ shopId: z.uuid(), version: z.number().int().min(1), savedAt: z.iso.datetime() })

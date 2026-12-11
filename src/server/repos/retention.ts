@@ -167,6 +167,22 @@ export const PURGE_RULES = {
   ageRefusals: (n: number) => sql`DELETE FROM public.age_refusals t USING (
       SELECT user_id FROM public.age_refusals WHERE refused_at < now() - interval '12 months'
        ORDER BY refused_at LIMIT ${n}) d WHERE t.user_id = d.user_id`,
+  /**
+   * P4-04 (D9): a decided moderation item 2 years after its decision, with its reports, actions, appeals and strikes
+   * (by cascade; `moderation_items_retention_guard` repeats the rule). An item whose action still holds a seller's
+   * suspension is skipped: the suspension names the action, and the record stays while it is in force.
+   */
+  moderationItems: (n: number) => sql`DELETE FROM public.moderation_items t USING (
+      SELECT i.id FROM public.moderation_items i
+       WHERE i.status = 'decided' AND i.decided_at < now() - interval '2 years'
+         AND NOT EXISTS (SELECT 1 FROM public.moderation_actions a
+                           JOIN public.marketplace_suspensions s ON s.action_id = a.id
+                          WHERE a.item_id = i.id)
+       ORDER BY i.decided_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** P4-04 (C-212c, D9): a removed listing's snapshot 2 years after the removal (its own guard repeats it). */
+  moderationSnapshots: (n: number) => sql`DELETE FROM public.moderation_snapshots t USING (
+      SELECT listing_id FROM public.moderation_snapshots WHERE removed_at < now() - interval '2 years'
+       ORDER BY removed_at LIMIT ${n}) d WHERE t.listing_id = d.listing_id`,
   /** Device signals [18]: a session's IP address and user agent, 90 days after it began (the session may live on). */
   deviceSignals: (
     n: number,

@@ -43,6 +43,10 @@ export const PURGE_RULE_KEYS = [
   "fraudShopAwardDays",
   "fraudCustomerDays",
   "fraudStaffCustomerWeeks",
+  // P4-04 (D9): moderation records 2 years after the decision (actions, reports, appeals and strikes go with their
+  // item); removal snapshots 2 years after the removal.
+  "moderationItems",
+  "moderationSnapshots",
 ] as const;
 export type PurgeRuleKey = (typeof PURGE_RULE_KEYS)[number];
 
@@ -80,6 +84,9 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   // P4-03: only the date of an under-18 answer (the 18+ check never stores the birth month or year); erasure deletes
   // it at once (0126 trigger).
   "Age-check refusals": { by: "retention", rules: ["ageRefusals"] },
+  // P4-04: an item whose action still holds a suspension is skipped (the suspension names the action); erasure cuts
+  // identities at once (0127 trigger).
+  "Moderation records": { by: "retention", rules: ["moderationItems", "moderationSnapshots"] },
   "Device signals": {
     by: "retention",
     // Sessions' raw IP and user agent, and P4-08's hashed device signals (C-102). Push subscriptions (P3-07) have

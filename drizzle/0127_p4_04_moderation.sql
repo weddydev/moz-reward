@@ -2,8 +2,8 @@
 -- * moderation_items (one open item per target), moderation_reports, moderation_actions (append-only),
 --   moderation_appeals, seller_strikes, marketplace_suspensions, moderation_snapshots; listings.held_terms.
 -- * Owner moz_moderation (new NOLOGIN role, KI-66 five places): the listings_enqueue and private_offer_flags_enqueue
---   triggers, moderation_report, moderation_decide, moderation_appeal, moderation_appeal_decide and
---   moderation_own_actions. The web role writes none of these tables directly; admin Owner and Moderator read them
+--   triggers, moderation_report, moderation_decide, moderation_appeal, moderation_appeal_decide,
+--   moderation_own_actions and moderation_open_on_sight (removal on sight, D11). The web role writes none of these tables directly; admin Owner and Moderator read them
 --   through RLS, a customer reads their own reports, appeals, strikes and suspension.
 -- * listings_guard: held_terms only grow (merged, sorted) under the web role and hold the listing in pending_review,
 --   also on an edit of an active listing (C-212b); a suspended seller can't edit or renew (C-218).
@@ -245,7 +245,7 @@ CREATE POLICY listings_moderation ON listings AS PERMISSIVE FOR ALL TO moz_moder
 GRANT SELECT (listing_id, upload_id, position) ON listing_photos TO moz_moderation;--> statement-breakpoint
 CREATE POLICY listing_photos_moderation ON listing_photos AS PERMISSIVE FOR SELECT TO moz_moderation
   USING (true);--> statement-breakpoint
-GRANT SELECT (user_id) ON marketplace_sellers TO moz_moderation;--> statement-breakpoint
+GRANT SELECT (user_id, seller_code) ON marketplace_sellers TO moz_moderation;--> statement-breakpoint
 CREATE POLICY marketplace_sellers_moderation ON marketplace_sellers AS PERMISSIVE FOR SELECT TO moz_moderation
   USING (true);--> statement-breakpoint
 GRANT SELECT (id, shop_id, status) ON offers TO moz_moderation;--> statement-breakpoint
@@ -935,6 +935,64 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 
+-- ── moderation_open_on_sight: a moderator opens a listing or seller without a report (D11, COMPLIANCE §4) ────
+-- Admin Owner or Moderator. A listing by id (any state but removed: a held, live, sold or ended one may still be
+-- illegal) or a seller by public code. Outcomes: ok (a new on_sight item), open (the target already has an open item:
+-- its id, nothing changes), not_found, gone (a removed listing). The service writes the audit row.
+CREATE FUNCTION public.moderation_open_on_sight(p_kind text, p_listing uuid, p_seller_code text, p_item_id uuid)
+RETURNS TABLE (outcome text, item_id uuid)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+#variable_conflict use_column
+DECLARE
+  v_target uuid;
+  v_subject uuid;
+  v_status text;
+  v_item uuid;
+BEGIN
+  IF public.app_admin_role() IS NULL OR public.app_admin_role() NOT IN ('owner', 'moderator')
+     OR public.app_user_id() IS NULL THEN
+    RAISE EXCEPTION 'moderation_open_on_sight: admin Owner or Moderator only' USING ERRCODE = '42501';
+  END IF;
+  IF p_item_id IS NULL OR p_kind IS NULL OR p_kind NOT IN ('listing', 'seller')
+     OR (p_kind = 'listing' AND (p_listing IS NULL OR p_seller_code IS NOT NULL))
+     OR (p_kind = 'seller' AND (p_seller_code IS NULL OR p_listing IS NOT NULL)) THEN
+    RAISE EXCEPTION 'moderation_open_on_sight: invalid arguments' USING ERRCODE = '22023';
+  END IF;
+  IF p_kind = 'listing' THEN
+    SELECT l.id, l.seller_id, l.status::text INTO v_target, v_subject, v_status
+      FROM public.listings l WHERE l.id = p_listing;
+    IF NOT FOUND THEN
+      RETURN QUERY SELECT 'not_found'::text, NULL::uuid;
+      RETURN;
+    END IF;
+    IF v_status = 'removed' THEN
+      RETURN QUERY SELECT 'gone'::text, NULL::uuid;
+      RETURN;
+    END IF;
+  ELSE
+    SELECT s.user_id INTO v_target FROM public.marketplace_sellers s
+     WHERE p_seller_code ~ '^[0-9a-hjkmnp-tv-z]{12}$' AND s.seller_code = p_seller_code;
+    IF NOT FOUND THEN
+      RETURN QUERY SELECT 'not_found'::text, NULL::uuid;
+      RETURN;
+    END IF;
+    v_subject := v_target;
+  END IF;
+  INSERT INTO public.moderation_items AS i (id, kind, target_id, subject_user_id, source, opened_at, sla_due_at)
+  VALUES (p_item_id, p_kind::public.moderation_item_kind, v_target, v_subject, 'on_sight', now(),
+          now() + interval '48 hours')
+  ON CONFLICT (kind, target_id) WHERE status = 'open' DO NOTHING
+  RETURNING i.id INTO v_item;
+  IF v_item IS NULL THEN
+    SELECT i.id INTO v_item FROM public.moderation_items i
+     WHERE i.kind = p_kind::public.moderation_item_kind AND i.target_id = v_target AND i.status = 'open';
+    RETURN QUERY SELECT 'open'::text, v_item;
+    RETURN;
+  END IF;
+  RETURN QUERY SELECT 'ok'::text, v_item;
+END;
+$$;--> statement-breakpoint
+
 -- ── owners and EXECUTE ──────────────────────────────────────────────────────────────────────────────────────
 GRANT CREATE ON SCHEMA public TO moz_moderation;--> statement-breakpoint
 ALTER FUNCTION public.listings_enqueue() OWNER TO moz_moderation;--> statement-breakpoint
@@ -944,6 +1002,7 @@ ALTER FUNCTION public.moderation_decide(uuid, text, text, integer, uuid) OWNER T
 ALTER FUNCTION public.moderation_appeal(uuid, text, uuid) OWNER TO moz_moderation;--> statement-breakpoint
 ALTER FUNCTION public.moderation_appeal_decide(uuid, boolean, text, uuid) OWNER TO moz_moderation;--> statement-breakpoint
 ALTER FUNCTION public.moderation_own_actions() OWNER TO moz_moderation;--> statement-breakpoint
+ALTER FUNCTION public.moderation_open_on_sight(text, uuid, text, uuid) OWNER TO moz_moderation;--> statement-breakpoint
 REVOKE CREATE ON SCHEMA public FROM moz_moderation;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.listings_enqueue() FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.private_offer_flags_enqueue() FROM PUBLIC;--> statement-breakpoint
@@ -952,11 +1011,13 @@ REVOKE ALL ON FUNCTION public.moderation_decide(uuid, text, text, integer, uuid)
 REVOKE ALL ON FUNCTION public.moderation_appeal(uuid, text, uuid) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.moderation_appeal_decide(uuid, boolean, text, uuid) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.moderation_own_actions() FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.moderation_open_on_sight(text, uuid, text, uuid) FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.moderation_report(text, uuid, text, text, uuid, uuid) TO moz_app;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.moderation_decide(uuid, text, text, integer, uuid) TO moz_app;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.moderation_appeal(uuid, text, uuid) TO moz_app;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.moderation_appeal_decide(uuid, boolean, text, uuid) TO moz_app;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.moderation_own_actions() TO moz_app;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION public.moderation_open_on_sight(text, uuid, text, uuid) TO moz_app;--> statement-breakpoint
 
 -- ── moderation_actions is append-only; retention 2 years after the decision (D9) ────────────────────────────
 -- An action row never changes (only a user's hard delete nulls actor_id by its foreign key) and is never deleted on
