@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 18:05 IST — lane A — checkpoint: P4-04 step A (plan)
+- Human (17:2x): lane B's P4-B close staging + Sentry check done ("staging looks good, no Sentry errors"); relayed as SIGNALS 17:24. New standing rule in CLAUDE.md §1 "Lanes don't wait" (4): a human check never holds a lane (`d6790610`, CLAUDE.md locked/unlocked; today's backup already there).
+- Lane watcher (resume): lane A OK; lane B ACT items (open rows, `package.json` unlocked change, `eslint.config.mjs` lock, Areas, red CI 48770861393) posted as SIGNALS 17:45.
+- P4-04 claimed (`ce75976`); `wip/P4-04` `303b9361`: `docs/phases/P4-04-plan.md` (D1–D12). Main CI 48768008670 green; `../moz-p4-02` removed.
+
 ## 2026-12-11 16:23 IST — lane A — P4-02 landed
 - P4-02: `gate:task` PASS on `2278f7fc` (typecheck, lint, unit 4713/0, int 6864/0, db:release-check, build, bundle, SAST, Linux Chromium E2E 3/3); CI 48759651084 green (every job); no rebase needed (main moved only by progress since `90b0951c`); merge `afb2a125`; C-214 closed.
 - Lane watcher (resume): lane A OK; signal 16:15 to lane B (open rows, P4-08 Areas, `eslint.config.mjs` lock under P4-B close). `../moz-p4-03` worktree removed (main CI 48759561098 green with `fd2f939f`).
