@@ -167,6 +167,26 @@ export function Overlay({
     setPhase("closed");
   }, [restoreFocus]);
 
+  // Back closes it: an entry of its own while open, taken off again when it closes any other way (P4-04 plan §9).
+  // Pushed in the layout phase, before the open effect below shows the dialog: a sheet committed outside a click (a
+  // lazy chunk's Suspense retry) runs passive effects a task later, and a Back in that gap left the page (KI-243).
+  // Taken off in a passive cleanup, after a navigation that unmounts the sheet has written its own entry.
+  const backable = historyBack && phase === "open" && hydrated;
+  const historyToken = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (backable && historyToken.current === null) {
+      historyToken.current = sheetHistory().open(requestClose);
+    }
+  }, [backable, requestClose]);
+  useEffect(() => {
+    if (!backable) return;
+    return () => {
+      const token = historyToken.current;
+      historyToken.current = null;
+      if (token !== null) sheetHistory().close(token);
+    };
+  }, [backable]);
+
   // Open: into the top layer, lock the page, move focus in (with `openOnFrame`, in the next frame).
   useLayoutEffect(() => {
     if (phase !== "open") return;
@@ -329,17 +349,6 @@ export function Overlay({
       dialog.removeEventListener("close", onNativeClose);
     };
   }, [phase, hydrated, requestClose, finish]);
-
-  // Back closes it: an entry of its own while open, taken off again when it closes any other way (P4-04 plan §9).
-  const backable = historyBack && phase === "open" && hydrated;
-  useEffect(() => {
-    if (!backable) return;
-    const sheets = sheetHistory();
-    const token = sheets.open(requestClose);
-    return () => {
-      sheets.close(token);
-    };
-  }, [backable, requestClose]);
 
   useSheetDrag(
     kind === "sheet" && phase === "open" && hydrated,
