@@ -1,6 +1,6 @@
 /**
  * P4-04 moderation (PRODUCT §13, §16; COMPLIANCE §4; plan `docs/phases/P4-04-plan.md` §2, §1.1 D1–D12). The
- * migration (0127) adds what Drizzle can't express: the `moz_moderation` definers that alone write these tables
+ * migration (0129) adds what Drizzle can't express: the `moz_moderation` definers that alone write these tables
  * (`moderation_report`, `moderation_decide`, `moderation_appeal`, `moderation_appeal_decide`, the `listings_enqueue`
  * and `private_offer_flags_enqueue` triggers), the append-only guard on `moderation_actions`, the 2-year retention
  * guards, the erasure trigger, and RLS: admin Owner and Moderator read everything here, a customer reads only their

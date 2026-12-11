@@ -172,7 +172,7 @@ SELECT 'CREATE ROLE moz_age' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolnam
 ALTER ROLE moz_age WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_age TO moz_owner WITH ADMIN OPTION;
 
--- Owner of moderation (drizzle/0127, P4-04): the report and decision definers, appeals, the queue triggers and the
+-- Owner of moderation (drizzle/0129, P4-04): the report and decision definers, appeals, the queue triggers and the
 -- seller's own actions; writes the moderation tables, a listing's status on a decision, a feedback note it removes.
 -- NOLOGIN.
 SELECT 'CREATE ROLE moz_moderation' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_moderation') \gexec

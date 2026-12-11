@@ -1116,15 +1116,16 @@ CREATE POLICY uploads_moderation_read ON uploads AS PERMISSIVE FOR SELECT TO moz
   USING ((SELECT app_admin_role()) IN ('owner', 'moderator') AND purpose::text = 'listing');--> statement-breakpoint
 
 -- ── step F: the admin Overview's moderation section (plan §8; owner + moderator) ───────────────────────────────
--- CREATE OR REPLACE of 0089's admin_overview() (owner moz_admin_overview kept). Lane B's P4-08 replaces it too with
--- a fraud section: whichever lands second writes one function with both sections (SIGNALS 11 Dec).
+-- CREATE OR REPLACE of 0127's admin_overview() (P4-08, owner moz_admin_overview kept): written from 0127's body, so
+-- P4-08's `fraudOpen` (owner, support, moderator; NULL for finance) stays word for word and the moderation section is
+-- added (P4-04 landed second, SIGNALS 12 Dec 03:47).
 GRANT SELECT (status, sla_due_at) ON moderation_items TO moz_admin_overview;--> statement-breakpoint
 GRANT SELECT (status) ON moderation_appeals TO moz_admin_overview;--> statement-breakpoint
 CREATE POLICY moderation_items_admin_overview ON moderation_items AS PERMISSIVE FOR SELECT TO moz_admin_overview
   USING ((SELECT public.app_admin_role()) IS NOT NULL);--> statement-breakpoint
 CREATE POLICY moderation_appeals_admin_overview ON moderation_appeals AS PERMISSIVE FOR SELECT TO moz_admin_overview
   USING ((SELECT public.app_admin_role()) IS NOT NULL);--> statement-breakpoint
--- 0089's numbers, plus for the owner and moderator: moderationOpen (open queue items: reports, keyword and
+-- 0127's numbers (0089's plus fraudOpen), plus for the owner and moderator: moderationOpen (open queue items: reports, keyword and
 -- new-seller holds, flags), moderationBreached (open items past their 48-hour review time), appealsWaiting.
 CREATE OR REPLACE FUNCTION public.admin_overview()
 RETURNS jsonb
@@ -1199,6 +1200,11 @@ BEGIN
       SELECT count(*) FROM public.failed_jobs f WHERE f.status = 'failed') END,
     'integrityOpen', CASE WHEN r = 'owner' THEN (
       SELECT count(*) FROM public.integrity_issues i WHERE i.resolved_at IS NULL) END,
+    'fraudOpen', CASE WHEN r IN ('owner', 'support', 'moderator') THEN (
+      SELECT jsonb_build_object('high', count(*) FILTER (WHERE ff.severity = 'high'),
+                                'medium', count(*) FILTER (WHERE ff.severity = 'medium'),
+                                'low', count(*) FILTER (WHERE ff.severity = 'low'))
+        FROM public.fraud_flags ff WHERE ff.status = 'open') END,
     'moderationOpen', CASE WHEN r IN ('owner', 'moderator') THEN (
       SELECT count(*) FROM public.moderation_items m WHERE m.status = 'open') END,
     'moderationBreached', CASE WHEN r IN ('owner', 'moderator') THEN (

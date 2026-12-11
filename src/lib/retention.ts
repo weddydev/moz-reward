@@ -85,7 +85,7 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   // it at once (0126 trigger).
   "Age-check refusals": { by: "retention", rules: ["ageRefusals"] },
   // P4-04: an item whose action still holds a suspension is skipped (the suspension names the action); erasure cuts
-  // identities at once (0127 trigger).
+  // identities at once (0129 trigger).
   "Moderation records": { by: "retention", rules: ["moderationItems", "moderationSnapshots"] },
   "Device signals": {
     by: "retention",

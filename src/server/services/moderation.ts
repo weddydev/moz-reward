@@ -32,7 +32,7 @@ export { reportContent, type ReportAnswer, type ReportDeps } from "./moderation-
 
 /**
  * Moderation service (P4-04 plan §4–§7, step D; PRODUCT §13, §16; COMPLIANCE §4). Every write is one definer call
- * (migration 0127) in the caller's transaction, plus what the definer leaves to the service there (DECISIONS 11 Dec
+ * (migration 0129) in the caller's transaction, plus what the definer leaves to the service there (DECISIONS 11 Dec
  * step C (2)): the reporter's acknowledgement row, the audit row, the `notifications:moderation-notice` job, a
  * removed offer (P3-06's path) and the listing photos' public-copy job. Walls, in order: the action's schema, the
  * role (here again), Turnstile (reports), the day and hour allowances (fail closed, a place given back for anything

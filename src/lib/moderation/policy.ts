@@ -1,7 +1,7 @@
 /**
  * P4-04 moderation policy (PRODUCT §13, §16; COMPLIANCE §4; plan `docs/phases/P4-04-plan.md` §1.1, §2, §5). Pure
  * and client-safe: the schema's enums, the report sheet's chips, the SLA timer and P4-05's Reporting page all read
- * these, so the numbers live once. The database repeats the limits in CHECKs and in the definers (migration 0127).
+ * these, so the numbers live once. The database repeats the limits in CHECKs and in the definers (migration 0129).
  */
 
 /** D1: a report is reviewed within this many hours (acknowledgement copy, SLA timer, P4-05's Reporting page). */

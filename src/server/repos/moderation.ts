@@ -22,9 +22,9 @@ import {
 import { withScope } from "./_base";
 
 /**
- * P4-04 step D (plan §4–§6): the moderation definers (migration 0127, owner moz_moderation) and the reads around
+ * P4-04 step D (plan §4–§6): the moderation definers (migration 0129, owner moz_moderation) and the reads around
  * them. The web role writes no moderation table itself: a report, a decision, an appeal and its decision are one
- * definer call each, in the caller's transaction; admin Owner and Moderator read through RLS (0127
+ * definer call each, in the caller's transaction; admin Owner and Moderator read through RLS (0129
  * `*_admin_read`, `listings_moderation_read`, `listing_photos_moderation_read`). The notice job reads as the system.
  */
 
@@ -394,7 +394,7 @@ export type OwnActionRow = {
   appealUntil: Date;
 };
 
-/** The actions taken against the caller (`moderation_own_actions`, 0127): never the moderator or the reporter. */
+/** The actions taken against the caller (`moderation_own_actions`, 0129): never the moderator or the reporter. */
 export async function readOwnActions(scope: CustomerScope): Promise<OwnActionRow[]> {
   const rows = await withScope(scope, (q) =>
     q.execute<{

@@ -73,7 +73,7 @@ import {
 
 /**
  * [P4-04] step D (plan docs/phases/P4-04-plan.md §4–§7, D1–D12; C-212, C-218): the moderation services against the
- * real database (moz_app under each scope, the 0127 definers and walls) and the real Redis allowances. The matcher on
+ * real database (moz_app under each scope, the 0129 definers and walls) and the real Redis allowances. The matcher on
  * create and edit; reports and their acknowledgement; decisions with their audit row, public-copy and notice jobs;
  * the notice job's rows; appeals; removal on sight; suspension in the listing service; retention. The database's own
  * walls (strikes under concurrency, append-only actions, erasure) are in moderation-db.test.ts.

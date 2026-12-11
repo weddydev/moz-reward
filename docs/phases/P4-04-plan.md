@@ -30,7 +30,7 @@ Steps land as lettered commits on `wip/P4-04`; progress files are written once, 
 - **D11 Removal on sight:** a moderator can open any listing or seller by link or id from the queue page and act without a report (item source `on_sight`).
 - **D12 Private offer flags** (P3-06 `private_offer_flags`, PRODUCT §16) appear in the queue as their own kind with Dismiss or Remove offer (P3-06's removal path); they add no strikes (a shop, not a seller).
 
-## 2. Data model (migration `drizzle/0127_p4_04_moderation.sql`; P4-08 also wants 0127: the second lander renumbers, KI-144)
+## 2. Data model (migration `drizzle/0129_p4_04_moderation.sql`, written as 0127 and renumbered after P4-08 landed first, KI-144)
 
 | Object | Shape | Notes |
 |---|---|---|
@@ -112,7 +112,7 @@ System-scope `notify()` per row with a dedupe key `(action_id, recipient)`; type
 ## 11. Steps
 - **A** this plan (+ DECISIONS lines D1–D12).
 - **B** matcher + content-settings keys + default term lists; unit tests incl. timing.
-- **C** migration 0127 (tables, role, guards, definers, RLS, notification policy, retention/erasure) + DB integration tests.
+- **C** migration 0129 (tables, role, guards, definers, RLS, notification policy, retention/erasure) + DB integration tests.
 - **D** services, actions, notice job, audit catalogue, limits; integration + authz tests.
 - **E** customer UI: report sheet + acknowledgement, Under review / Removed / appeal, suspension notices, BottomSheet Back; feedback and offer report entries.
 - **F** admin UI: queue, item, appeals, overview tile; E2E J9; screenshots.

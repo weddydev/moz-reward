@@ -34,7 +34,7 @@ import {
 } from "@/server/testing/factories";
 
 /**
- * [P4-04] step C (plan docs/phases/P4-04-plan.md §2, D2–D9; migration 0127; C-212, C-218): the database's own
+ * [P4-04] step C (plan docs/phases/P4-04-plan.md §2, D2–D9; migration 0129; C-212, C-218): the database's own
  * walls for moderation. Raw SQL as the web role (moz_app) under each scope: the held-terms guard, the queue
  * triggers, `moderation_report`, `moderation_decide`, `moderation_appeal`, `moderation_appeal_decide`, strikes and
  * the automatic suspension, the suspension walls, append-only actions, retention and erasure. Rows the web role
