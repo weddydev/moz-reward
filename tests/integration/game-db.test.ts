@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { boardName } from "@/lib/game/board";
 import { GAME_PLATFORM_DEFAULTS } from "@/lib/game/rewards";
 import { newId } from "@/lib/id";
@@ -38,6 +38,7 @@ import {
   makeStaff,
   makeUser,
 } from "@/server/testing/factories";
+import { clearOfUkMidnight, todayAgo } from "../support/uk-clock";
 
 /**
  * P4-07 step C: the database walls of Stack the Gold rewards and boards (migration 0121; plan docs/plans/p4-07.md
@@ -190,6 +191,9 @@ const board = (c: Customer, shop: Shop, week = londonWeekStart(new Date())) =>
   withScope(c.scope, (q) =>
     q.execute<BoardRow>(sql`SELECT * FROM game_board(${shop.id}::uuid, ${week}::date)`),
   ).then((rows) => [...rows]);
+
+// Rows dated "a minute ago" and the database's current UK day and week must agree (KI-349).
+beforeAll(() => clearOfUkMidnight(), 180_000);
 
 beforeEach(async () => {
   await setRewardsFlag(true);
@@ -742,7 +746,7 @@ describe("[P4-07] game profiles", () => {
 describe("[P4-07] the weekly board (game_board definer)", () => {
   it("[P4-07] members only: opted-in players, ranked 1, 2, 2, 4 by score then who got there first; score 0 never; names safe", async () => {
     const shop = await makeShop();
-    const t0 = Date.now() - 60_000;
+    const t0 = Date.now() - todayAgo(60_000);
     const sam = await member(shop, { fullName: "Sam Taylor", isAdultConfirmed: true });
     const ana = await member(shop, { fullName: "Ana", isAdultConfirmed: true });
     const kid = await member(shop, { fullName: "Kit Young", isAdultConfirmed: false });

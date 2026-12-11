@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { boardName } from "@/lib/game/board";
 import { validatePlay } from "@/lib/game/plausibility";
 import { GAME_PLATFORM_DEFAULTS } from "@/lib/game/rewards";
@@ -46,6 +46,7 @@ import {
   makeUser,
 } from "@/server/testing/factories";
 import { type Aim, recordGame } from "../support/game-plays";
+import { clearOfUkMidnight, todayAgo } from "../support/uk-clock";
 
 /**
  * P4-07 step D: the Stack the Gold services and jobs over the database walls of step C (plan docs/plans/p4-07.md
@@ -96,7 +97,8 @@ const submit = (p: Pick<Player, "scope">, claim: ScoreClaim) =>
 async function openSession(
   p: Player,
   shop: Shop | null,
-  agoMs = 10 * MIN,
+  // "today": 10 minutes back for the score's wall-clock bound, but never before UK midnight (KI-349).
+  agoMs: number | "today" = "today",
   reward: { threshold: number; bonusGold: number; slot?: number } | null = null,
 ) {
   const [row] = await db()
@@ -105,7 +107,7 @@ async function openSession(
       userId: p.id,
       shopId: shop?.id ?? null,
       membershipId: shop ? p.membershipId : null,
-      startedAt: new Date(Date.now() - agoMs),
+      startedAt: new Date(Date.now() - (agoMs === "today" ? todayAgo(10 * MIN) : agoMs)),
       ukDay: "2000-01-01",
       weekStart: "2000-01-01",
       eligible: !!reward,
@@ -170,6 +172,9 @@ const flagsOf = (userId: string) =>
     .where(
       and(eq(fraudFlags.rule, GAME_FLAG_RULE), sql`${fraudFlags.details}->>'userId' = ${userId}`),
     );
+
+// The file's sessions and the code's "today" must share one UK day (KI-349).
+beforeAll(() => clearOfUkMidnight(), 3 * MIN);
 
 beforeEach(async () => {
   await setFlag("game_rewards", true);
@@ -302,7 +307,7 @@ describe("[P4-07] submitting a score", () => {
     const stranger = await player(shop);
 
     // A used session sent a different body → refused, the stored game unchanged.
-    const used = await openSession(p, shop, 10 * MIN, { threshold: 5, bonusGold: 10 });
+    const used = await openSession(p, shop, "today", { threshold: 5, bonusGold: 10 });
     const honest = claimFor(used);
     expect(await submit(p, honest)).toMatchObject({ status: "scored" });
     expect(await submit(p, { ...honest, score: honest.score + 1 })).toEqual({
@@ -334,7 +339,7 @@ describe("[P4-07] submitting a score", () => {
     const s3 = await openSession(p, null);
     // Six bars claimed in 770 ms of game time (the human floor is 150 ms a bar).
     const fast = { ...claimFor(s3), drops: [110, 110, 110, 110, 110, 110, 110] };
-    const verdict = validatePlay(fast, { startedAt: Date.now() - 10 * MIN, now: Date.now() });
+    const verdict = validatePlay(fast, { startedAt: s3.startedAt.getTime(), now: Date.now() });
     expect(verdict.ok).toBe(false);
     expect(await submit(p, fast)).toEqual({ status: "unverified" });
     expect((await sessionRow(s3.id))?.rejectReason).toBe(verdict.ok ? null : verdict.reason);
@@ -355,22 +360,24 @@ describe("[P4-07] submitting a score", () => {
     // No ledger row for any of it beyond the one honest rewarded game (still pending: the worker pays).
     expect(await bonusRows(p.membershipId)).toEqual([]);
 
-    // The flags: one per player and UK day (rule + entity), the first refusal's session kept for retention.
+    // The flags: one per player and UK day (rule + entity), the first refusal's session kept for retention. A
+    // session refused for its age is flagged on the UK day it started: in the half hour after UK midnight the
+    // 31-minute-old one started yesterday, a second day and so a second flag (KI-349).
     await runFlagJobs(p, await queued("fraud", "game-flag"));
     const flags = await flagsOf(p.id);
-    expect(flags).toHaveLength(1);
+    const byDay = new Map(flags.map((f) => [f.entityId, f]));
     const ukDay = used.ukDay;
-    expect(flags[0]).toMatchObject({
+    expect(flags).toHaveLength(s4.ukDay === ukDay ? 1 : 2);
+    expect(byDay.get(playerDayId(p.id, ukDay))).toMatchObject({
       entity: "game_player_day",
-      entityId: playerDayId(p.id, ukDay),
       status: "open",
+      details: { userId: p.id, ukDay, reason: "resubmitted", sessionId: used.id },
     });
-    expect(flags[0]?.details).toMatchObject({
-      userId: p.id,
-      ukDay,
-      reason: "resubmitted",
-      sessionId: used.id,
-    });
+    if (s4.ukDay !== ukDay)
+      expect(byDay.get(playerDayId(p.id, s4.ukDay))).toMatchObject({
+        status: "open",
+        details: { userId: p.id, ukDay: s4.ukDay, reason: "expired", sessionId: s4.id },
+      });
     expect(await flagsOf(stranger.id)).toEqual([]);
   });
 
@@ -400,7 +407,7 @@ describe("[P4-07] rewards", () => {
   it("[P4-07] a rewarded game at its threshold waits, the worker pays once (+progress), a second run and a retry pay nothing", async () => {
     const shop = await rewardShop(5, 10);
     const p = await player(shop);
-    const s = await openSession(p, shop, 10 * MIN, { threshold: 5, bonusGold: 10 });
+    const s = await openSession(p, shop, "today", { threshold: 5, bonusGold: 10 });
     const claim = claimFor(s);
     expect(await submit(p, claim)).toMatchObject({ status: "scored", score: 6, reward: "coming" });
     expect((await sessionRow(s.id))?.rewardStatus).toBe("pending");
@@ -449,13 +456,13 @@ describe("[P4-07] rewards", () => {
   it("[P4-07] below the threshold no bonus; one bonus per shop per UK day: the same game sent twice in parallel → one pending, and a later game reads already earned", async () => {
     const shop = await rewardShop(5, 10);
     const p = await player(shop);
-    const low = await openSession(p, shop, 10 * MIN, { threshold: 5, bonusGold: 10, slot: 1 });
+    const low = await openSession(p, shop, "today", { threshold: 5, bonusGold: 10, slot: 1 });
     expect(await submit(p, claimFor(low, TWO))).toMatchObject({
       score: 2,
       reward: "below_threshold",
     });
 
-    const s = await openSession(p, shop, 10 * MIN, { threshold: 5, bonusGold: 10, slot: 2 });
+    const s = await openSession(p, shop, "today", { threshold: 5, bonusGold: 10, slot: 2 });
     const claim = claimFor(s);
     const [a, b] = await Promise.all([submit(p, claim), submit(p, claim)]);
     expect(a).toEqual(b);
@@ -463,7 +470,7 @@ describe("[P4-07] rewards", () => {
     expect(await payJobsOf(s.id)).toHaveLength(1);
 
     // A third rewarded game the same day (written by the owner: a start would already refuse the reward, LOW 14).
-    const third = await openSession(p, shop, 10 * MIN, { threshold: 5, bonusGold: 10, slot: 3 });
+    const third = await openSession(p, shop, "today", { threshold: 5, bonusGold: 10, slot: 3 });
     expect(await submit(p, claimFor(third))).toMatchObject({
       status: "scored",
       reward: "already_today",
@@ -488,7 +495,7 @@ describe("[P4-07] rewards", () => {
     ] as const) {
       const shop = await rewardShop(5, 10);
       const p = await player(shop);
-      const s = await openSession(p, shop, 10 * MIN, { threshold: 5, bonusGold: 10 });
+      const s = await openSession(p, shop, "today", { threshold: 5, bonusGold: 10 });
       await submit(p, claimFor(s));
       await db()
         .update(shops)
@@ -512,7 +519,7 @@ describe("[P4-07] rewards", () => {
     const refusedFor = async (change: (p: Player, shop: Shop, id: string) => Promise<unknown>) => {
       const shop = await rewardShop(5, 40);
       const p = await player(shop);
-      const s = await openSession(p, shop, 10 * MIN, { threshold: 5, bonusGold: 40 });
+      const s = await openSession(p, shop, "today", { threshold: 5, bonusGold: 40 });
       await submit(p, claimFor(s));
       await change(p, shop, s.id);
       const result = await payGameRewardJob({ sessionId: s.id }, p.scope);
@@ -562,7 +569,7 @@ describe("[P4-07] rewards", () => {
     // LOW 16: the snapshot was 40; the platform maximum is now 25 → 25 paid.
     const shop = await rewardShop(5, 40);
     const p = await player(shop);
-    const s = await openSession(p, shop, 10 * MIN, { threshold: 5, bonusGold: 40 });
+    const s = await openSession(p, shop, "today", { threshold: 5, bonusGold: 40 });
     await submit(p, claimFor(s));
     await db().update(gamePlatformSettings).set({ bonusMaxGold: 25 });
     expect(await payGameRewardJob({ sessionId: s.id }, p.scope)).toMatchObject({ paid: 25 });
@@ -691,7 +698,7 @@ describe("[P4-07] the start screen", () => {
     expect(byId(before).get(own.id)).toMatchObject({ status: "staff" });
 
     // A rewarded game over the threshold, then on the board: today's bonus is taken, one play used, ranked #1.
-    const s = await openSession(p, cafe, 10 * MIN, { threshold: 5, bonusGold: 10 });
+    const s = await openSession(p, cafe, "today", { threshold: 5, bonusGold: 10 });
     expect(await submit(p, claimFor(s))).toMatchObject({ status: "scored", reward: "coming" });
     await transaction(p.scope, (tx) => setBoardOptIn(p.scope, true, tx));
     const after = await loadGameStart(p.scope, staffShops);
@@ -717,7 +724,8 @@ describe("[P4-07] the start screen", () => {
     await transaction(p.scope, (tx) => setBoardOptIn(p.scope, true, tx));
     await transaction(rival.scope, (tx) => setBoardOptIn(rival.scope, true, tx));
     const scored = async (userId: string, shopId: string, membershipId: string, score: number) => {
-      const at = new Date(Date.now() - 5 * MIN);
+      const ago = todayAgo(5 * MIN);
+      const at = new Date(Date.now() - ago);
       await db()
         .insert(gameSessions)
         .values({
@@ -728,7 +736,7 @@ describe("[P4-07] the start screen", () => {
           ukDay: "2000-01-01",
           weekStart: "2000-01-01",
           status: "scored",
-          submittedAt: new Date(at.getTime() + 2 * MIN),
+          submittedAt: new Date(at.getTime() + ago / 2),
           score,
           gameMs: 2_000 * score,
           drops: [400],
