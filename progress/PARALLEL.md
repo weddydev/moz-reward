@@ -32,4 +32,3 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | Path | Lane | Item | Since |
 |---|---|---|---|
 | tests/e2e/portal-shells.spec.ts-snapshots/ | B | P4-B close | 2026-12-11 09:20 |
-| .claude/commands/autopilot.md | A | P4-03 | 2026-12-11 09:50 |
