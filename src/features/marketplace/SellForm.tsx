@@ -23,6 +23,7 @@ import {
   type SellerType,
   TITLE_MAX,
 } from "@/lib/marketplace/listing-fields";
+import { useHydrated } from "@/lib/use-hydrated";
 import { createListingAction, editListingAction } from "./actions";
 import { ListingCard, SellerTypeBadge } from "./ListingCard";
 import { PhotoSlots } from "./PhotoSlots";
@@ -64,6 +65,8 @@ export function SellForm({
   now: number;
 }): React.JSX.Element {
   const router = useRouter();
+  // KI-137: the form's state is React's; a field typed or a photo picked before hydration would be lost.
+  const hydrated = useHydrated();
   const [draft, setDraft] = useState<SellDraft>(initial);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -127,187 +130,194 @@ export function SellForm({
           onSubmit={(e) => void submit(e)}
           data-testid="sell-form"
         >
-          <PhotoSlots
-            photos={draft.photos}
-            onAdd={onAdd}
-            onChange={(next) => {
-              set("photos", next);
-            }}
-            onBusy={onBusy}
-            error={errors.photoIds}
-          />
-          <TextField
-            label="Title"
-            name="title"
-            value={draft.title}
-            maxLength={TITLE_MAX * 2}
-            onChange={(e) => {
-              set("title", e.target.value);
-            }}
-            hint={`${String(charCount(draft.title))} / ${String(TITLE_MAX)}`}
-            error={errors.title}
-            errorKey={tries}
-            autoComplete="off"
-            data-testid="sell-title"
-          />
-          <TextArea
-            label="Description"
-            name="description"
-            rows={5}
-            value={draft.description}
-            maxLength={DESCRIPTION_MAX * 2}
-            onChange={(e) => {
-              set("description", e.target.value);
-            }}
-            hint={`${String(charCount(draft.description))} / ${DESCRIPTION_MAX.toLocaleString("en-GB")}`}
-            error={errors.description}
-            errorKey={tries}
-            data-testid="sell-description"
-          />
-          <div className="grid gap-5 sm:grid-cols-2">
-            <TextField
-              label="Price (£)"
-              name="price"
-              inputMode="decimal"
-              value={draft.price}
-              onChange={(e) => {
-                set("price", e.target.value);
+          <fieldset
+            disabled={!hydrated}
+            data-hydrating={hydrated ? undefined : ""}
+            data-sell-form=""
+            className="contents"
+          >
+            <PhotoSlots
+              photos={draft.photos}
+              onAdd={onAdd}
+              onChange={(next) => {
+                set("photos", next);
               }}
-              hint="Enter 0 to give it away free."
-              error={priceError}
+              onBusy={onBusy}
+              error={errors.photoIds}
+            />
+            <TextField
+              label="Title"
+              name="title"
+              value={draft.title}
+              maxLength={TITLE_MAX * 2}
+              onChange={(e) => {
+                set("title", e.target.value);
+              }}
+              hint={`${String(charCount(draft.title))} / ${String(TITLE_MAX)}`}
+              error={errors.title}
               errorKey={tries}
               autoComplete="off"
-              data-testid="sell-price"
+              data-testid="sell-title"
             />
-            <Select
-              label="Category"
-              name="category"
-              value={draft.category}
-              placeholder="Choose a category"
-              options={categories.map((c) => ({ value: c.slug, label: c.label }))}
+            <TextArea
+              label="Description"
+              name="description"
+              rows={5}
+              value={draft.description}
+              maxLength={DESCRIPTION_MAX * 2}
               onChange={(e) => {
-                set("category", e.target.value);
+                set("description", e.target.value);
               }}
-              error={errors.category}
+              hint={`${String(charCount(draft.description))} / ${DESCRIPTION_MAX.toLocaleString("en-GB")}`}
+              error={errors.description}
               errorKey={tries}
-              data-testid="sell-category"
+              data-testid="sell-description"
             />
-            <TextField
-              label="Contact number"
-              name="phone"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              value={draft.phone}
-              onChange={(e) => {
-                set("phone", e.target.value);
-              }}
-              hint={
-                edit
-                  ? "Leave blank to keep the number you gave. Buyers see it only when they tap Reveal number."
-                  : "Buyers see it only when they tap Reveal number."
-              }
-              error={errors.phone}
-              errorKey={tries}
-              data-testid="sell-phone"
-            />
-            <TextField
-              label="Area"
-              name="area"
-              value={draft.area}
-              onChange={(e) => {
-                set("area", e.target.value);
-              }}
-              hint="A town or postcode district, like Camden or NW1. Never your full address."
-              error={errors.area}
-              errorKey={tries}
-              autoComplete="off"
-              data-testid="sell-area"
-            />
-          </div>
-          <Checkbox
-            label="Hide my number"
-            description="Buyers see that you've hidden it instead of Reveal number. You can change this any time in My listings."
-            checked={draft.phoneHidden}
-            onCheckedChange={(v) => {
-              set("phoneHidden", v);
-            }}
-            error={errors.phoneHidden}
-            data-testid="sell-phone-hidden"
-          />
-          <RadioGroup<SellerType>
-            variant="cards"
-            label="Seller type"
-            name="sellerType"
-            options={SELLER_TYPES}
-            value={draft.sellerType}
-            onChange={(v) => {
-              set("sellerType", v);
-            }}
-            error={errors.sellerType}
-          />
-          {business ? (
-            <div className="grid gap-5 sm:grid-cols-2" data-testid="sell-business">
+            <div className="grid gap-5 sm:grid-cols-2">
               <TextField
-                label="Business name"
-                name="businessName"
-                value={draft.businessName}
-                maxLength={BUSINESS_NAME_MAX * 2}
+                label="Price (£)"
+                name="price"
+                inputMode="decimal"
+                value={draft.price}
                 onChange={(e) => {
-                  set("businessName", e.target.value);
+                  set("price", e.target.value);
                 }}
-                hint="Shown on your listing."
-                error={errors.businessName}
+                hint="Enter 0 to give it away free."
+                error={priceError}
                 errorKey={tries}
-                autoComplete="organization"
+                autoComplete="off"
+                data-testid="sell-price"
+              />
+              <Select
+                label="Category"
+                name="category"
+                value={draft.category}
+                placeholder="Choose a category"
+                options={categories.map((c) => ({ value: c.slug, label: c.label }))}
+                onChange={(e) => {
+                  set("category", e.target.value);
+                }}
+                error={errors.category}
+                errorKey={tries}
+                data-testid="sell-category"
               />
               <TextField
-                label="Business address"
-                name="businessAddress"
-                value={draft.businessAddress}
-                maxLength={BUSINESS_ADDRESS_MAX * 2}
+                label="Contact number"
+                name="phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={draft.phone}
                 onChange={(e) => {
-                  set("businessAddress", e.target.value);
+                  set("phone", e.target.value);
                 }}
-                hint="Shown on your listing, as every business seller must."
-                error={errors.businessAddress}
+                hint={
+                  edit
+                    ? "Leave blank to keep the number you gave. Buyers see it only when they tap Reveal number."
+                    : "Buyers see it only when they tap Reveal number."
+                }
+                error={errors.phone}
                 errorKey={tries}
-                autoComplete="street-address"
+                data-testid="sell-phone"
+              />
+              <TextField
+                label="Area"
+                name="area"
+                value={draft.area}
+                onChange={(e) => {
+                  set("area", e.target.value);
+                }}
+                hint="A town or postcode district, like Camden or NW1. Never your full address."
+                error={errors.area}
+                errorKey={tries}
+                autoComplete="off"
+                data-testid="sell-area"
               />
             </div>
-          ) : null}
-          <Checkbox
-            label="I agree to the Marketplace Rules"
-            description="List only things you own and may sell, describe them honestly, and never ask a buyer to pay in advance."
-            checked={draft.rulesAccepted}
-            onCheckedChange={(v) => {
-              set("rulesAccepted", v);
-            }}
-            error={errors.rulesAccepted}
-            data-testid="sell-rules"
-          />
-          {formError ? (
-            <p role="alert" className="text-body text-danger" data-testid="sell-error">
-              {formError}
-            </p>
-          ) : null}
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <TransitionLink
-              href={edit ? "/market/mine" : "/market"}
-              prefetch={false}
-              className={buttonClasses({ variant: "ghost" })}
-            >
-              Cancel
-            </TransitionLink>
-            <Button type="submit" loading={busy} disabled={uploading} data-testid="sell-submit">
-              {edit ? "Save changes" : "Publish listing"}
-            </Button>
-          </div>
-          {uploading ? (
-            <p className="text-small text-ink-2 sm:text-right">
-              Wait for your photos to finish uploading.
-            </p>
-          ) : null}
+            <Checkbox
+              label="Hide my number"
+              description="Buyers see that you've hidden it instead of Reveal number. You can change this any time in My listings."
+              checked={draft.phoneHidden}
+              onCheckedChange={(v) => {
+                set("phoneHidden", v);
+              }}
+              error={errors.phoneHidden}
+              data-testid="sell-phone-hidden"
+            />
+            <RadioGroup<SellerType>
+              variant="cards"
+              label="Seller type"
+              name="sellerType"
+              options={SELLER_TYPES}
+              value={draft.sellerType}
+              onChange={(v) => {
+                set("sellerType", v);
+              }}
+              error={errors.sellerType}
+            />
+            {business ? (
+              <div className="grid gap-5 sm:grid-cols-2" data-testid="sell-business">
+                <TextField
+                  label="Business name"
+                  name="businessName"
+                  value={draft.businessName}
+                  maxLength={BUSINESS_NAME_MAX * 2}
+                  onChange={(e) => {
+                    set("businessName", e.target.value);
+                  }}
+                  hint="Shown on your listing."
+                  error={errors.businessName}
+                  errorKey={tries}
+                  autoComplete="organization"
+                />
+                <TextField
+                  label="Business address"
+                  name="businessAddress"
+                  value={draft.businessAddress}
+                  maxLength={BUSINESS_ADDRESS_MAX * 2}
+                  onChange={(e) => {
+                    set("businessAddress", e.target.value);
+                  }}
+                  hint="Shown on your listing, as every business seller must."
+                  error={errors.businessAddress}
+                  errorKey={tries}
+                  autoComplete="street-address"
+                />
+              </div>
+            ) : null}
+            <Checkbox
+              label="I agree to the Marketplace Rules"
+              description="List only things you own and may sell, describe them honestly, and never ask a buyer to pay in advance."
+              checked={draft.rulesAccepted}
+              onCheckedChange={(v) => {
+                set("rulesAccepted", v);
+              }}
+              error={errors.rulesAccepted}
+              data-testid="sell-rules"
+            />
+            {formError ? (
+              <p role="alert" className="text-body text-danger" data-testid="sell-error">
+                {formError}
+              </p>
+            ) : null}
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <TransitionLink
+                href={edit ? "/market/mine" : "/market"}
+                prefetch={false}
+                className={buttonClasses({ variant: "ghost" })}
+              >
+                Cancel
+              </TransitionLink>
+              <Button type="submit" loading={busy} disabled={uploading} data-testid="sell-submit">
+                {edit ? "Save changes" : "Publish listing"}
+              </Button>
+            </div>
+            {uploading ? (
+              <p className="text-small text-ink-2 sm:text-right">
+                Wait for your photos to finish uploading.
+              </p>
+            ) : null}
+          </fieldset>
         </form>
       </Card>
       <aside

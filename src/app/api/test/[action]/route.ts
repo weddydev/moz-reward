@@ -48,6 +48,7 @@ import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
 import {
   confirmMarketAdult,
   presetRevealsToday,
+  presetUploadQuotaToday,
   seedMarketListings,
 } from "@/server/testing/marketplace";
 import { pushSubscriptionCount, seedInbox } from "@/server/testing/notifications";
@@ -462,6 +463,10 @@ const revealsPresetInput = z
   .object({ userId: z.uuid(), count: z.number().int().min(0).max(20) })
   .strict();
 
+const uploadQuotaPresetInput = z
+  .object({ userId: z.uuid(), files: z.number().int().min(0).max(30) })
+  .strict();
+
 const marketListingsInput = z
   .object({
     sellerName: z.string().min(1).max(80),
@@ -607,6 +612,13 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = revealsPresetInput.safeParse(body);
       if (!parsed.success) return invalid();
       await presetRevealsToday(parsed.data.userId, parsed.data.count);
+      return NextResponse.json({ ok: true });
+    }
+    case "market-upload-quota": {
+      // P4-02: today's photo uploads already used, so the spec's next photo meets the daily quota.
+      const parsed = uploadQuotaPresetInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      await presetUploadQuotaToday(parsed.data.userId, parsed.data.files);
       return NextResponse.json({ ok: true });
     }
     case "market-listings": {

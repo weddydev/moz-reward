@@ -6,12 +6,18 @@ import type { Page } from "@playwright/test";
  * with a real photo through the upload pipeline (presigned PUT to MinIO, the image job's own steps via
  * `/api/test/process-uploads`, the owner's streamed preview), the listing waits for review (a new seller's first
  * three), then edits it and deletes it from My listings; a live listing is renewed and marked sold; the 3-active limit
- * shows on the sell page. The walls themselves (limits, field rules, photo ownership, versions) are the integration
- * suite's (tests/integration/listings.test.ts, listing-own.test.ts, listing-uploads.test.ts).
+ * shows on the sell page; P4-02: at the daily photo quota the form says so and keeps what was entered. The walls themselves (limits, field rules, photo ownership, versions) are the integration
+ * suite's (tests/integration/listings.test.ts, listing-own.test.ts, listing-uploads.test.ts, upload-quota.test.ts).
  */
 
 const hydrated = (page: Page) =>
   page.waitForFunction(() => document.documentElement.dataset.hydrated === "true");
+
+/** KI-137: the sell form hydrates after the root does (a streamed segment); its fieldset gate says when it's live. */
+const formReady = (page: Page) =>
+  expect(page.locator("[data-sell-form]")).not.toHaveAttribute("data-hydrating", {
+    timeout: 15_000,
+  });
 
 /**
  * KI-206: Playwright's pointer rests at the top left, over the customer rail, which opens on hover from 1024 px to
@@ -92,6 +98,7 @@ test("[J9] [P4-01] a customer sells an item with a photo: it waits for review, t
   await adult(page, me.userId);
   await page.goto("/market/sell");
   await hydrated(page);
+  await formReady(page);
   await parkPointer(page);
   await expect(page.getByRole("heading", { level: 1, name: "Sell an item" })).toBeVisible();
   await expect(page.getByTestId("sell-active-count")).toHaveText("0 of 3 active listings used");
@@ -250,4 +257,57 @@ test("[P4-01] the sell page: a visitor signs in first; an under-18 customer is t
   await expect(
     page.getByRole("heading", { level: 1, name: "We can't find that page" }),
   ).toBeVisible();
+});
+
+test("[P4-02] at the daily photo limit the sell form says to add more tomorrow, keeping its fields and the photos already added", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(120_000);
+  const me = await signInAs("customer");
+  await adult(page, me.userId);
+  await page.goto("/market/sell");
+  await hydrated(page);
+  await formReady(page);
+  await parkPointer(page);
+
+  // One photo on its way in under the quota, and the title typed.
+  await page.getByTestId("sell-photo-input").setInputFiles(`${__dirname}/fixtures/shop-cover.jpg`);
+  await processListingPhotos(page, me.userId);
+  await expect(page.getByTestId("sell-photo")).toHaveCount(1, { timeout: 30_000 });
+  await page.getByTestId("sell-title").fill("Oak table");
+
+  // Today's quota used up (as if 30 photos were added), then the next photo, on the smallest phone.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByTestId("sell-photo-add").scrollIntoViewIfNeeded();
+  const preset = await page.request.post("/api/test/market-upload-quota", {
+    data: { userId: me.userId, files: 30 },
+    headers: testApiHeaders(),
+  });
+  expect(preset.ok()).toBe(true);
+  const issued = page.waitForResponse(
+    (r) => r.url().endsWith("/api/market/uploads") && r.request().method() === "POST",
+  );
+  await page.getByTestId("sell-photo-input").setInputFiles(`${__dirname}/fixtures/shop-cover.jpg`);
+  const res = await issued;
+  expect(res.status()).toBe(429);
+  expect(Number(res.headers()["retry-after"])).toBeGreaterThan(0);
+  await expect(page.getByTestId("sell-photo-error")).toHaveText(
+    "You've added a lot of photos today. You can add more tomorrow.",
+  );
+  // The words are in view, not under the floating nav: the point at their centre is the message itself.
+  const error = page.getByTestId("sell-photo-error");
+  await expect
+    .poll(() =>
+      error.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return r.top >= 0 && r.bottom <= innerHeight && hit !== null && el.contains(hit);
+      }),
+    )
+    .toBe(true);
+  await expect(page.getByTestId("sell-photo")).toHaveCount(1);
+  await expect(page.getByTestId("sell-title")).toHaveValue("Oak table");
+  await shootAll(page, shoot, "sell-photo-limit");
 });

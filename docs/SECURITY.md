@@ -92,7 +92,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | All `/api/auth/*` (blanket) | Per-IP Redis limit on every auth route, in addition to the per-route limits above |
 | Second factor (TOTP / recovery code) | Counted per user; backoff after 5 failures |
 | SSE connections | Per-user and per-shop open-stream caps (ARCHITECTURE §7) |
-| Upload URL requests | Per-user limit on presigned URLs; per-user storage quota (P4) |
+| Upload URL requests | Per-user limit on presigned URLs (shop files 30 / 10 min, listing photos 20 / 10 min), fail closed · a shop's open uploads ≤ 20 per hour (`OPEN_UPLOADS_MAX`), and a customer's own ≤ 20 · **customer daily quota (P4-02): 30 files and 180 MB per account per London day** (listing photos; bytes = the size the URL signs; counted at issue, so an unused URL counts; one atomic Redis count, key kept ≥ 48 h); over it → 429 with `Retry-After` to London midnight, Redis down → 503 + `Retry-After`, nothing issued. Staff uploads for a shop keep the shop's limits and never touch a personal quota |
 | Offer publish (P3-13 follow-up, DECISIONS 7 Dec) | 20 / 24 h / shop, counted after the publish rules and the banner check pass, fails open (429 with `Retry-After`); drafts and edits not counted |
 | Offer banner render (P3-04) | 30 / 10 min / user, fails closed (503); with banner uploads, ≤ 50 offer banners no offer uses / shop / 24 h (`LIMIT_REACHED`); the open-upload cap applies too |
 | Push subscribe / unsubscribe (P3-07) | 20 / 10 min / user each, fail closed (503 + `Retry-After`); ≤ 10 subscriptions per user (oldest dropped, under a per-user lock); endpoints only on the push services' hosts (security design MUST 2) |

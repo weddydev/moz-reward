@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Spinner } from "@/components/ui/Spinner";
 import { precheck, type UploadPhase, uploadListingPhoto } from "@/features/uploads/upload-client";
 import { LISTING_PHOTOS_MAX } from "@/lib/marketplace/listing-fields";
+import { reducedMotionNow } from "@/lib/motion/anim";
 import { UPLOAD_CONTENT_TYPES } from "@/lib/uploads";
 import type { SellPhoto } from "./sell-model";
 
@@ -114,6 +115,15 @@ export function PhotoSlots({
   }
 
   const shown = error ?? message;
+  // P4-02: a refusal (the daily photo limit, a bad file) is brought into view, clear of the phone's floating nav.
+  const alertRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!shown) return;
+    alertRef.current?.scrollIntoView({
+      block: "center",
+      behavior: reducedMotionNow() ? "auto" : "smooth",
+    });
+  }, [shown]);
   return (
     <fieldset className="flex flex-col gap-2" data-testid="sell-photos" aria-describedby={labelId}>
       <legend className="text-body font-semibold">
@@ -200,7 +210,12 @@ export function PhotoSlots({
         {pending.length > 0 ? "Uploading a photo…" : said}
       </p>
       {shown ? (
-        <p role="alert" className="text-small text-danger" data-testid="sell-photo-error">
+        <p
+          ref={alertRef}
+          role="alert"
+          className="text-small text-danger"
+          data-testid="sell-photo-error"
+        >
           {shown}
         </p>
       ) : null}
