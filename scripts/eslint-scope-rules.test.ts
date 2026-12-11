@@ -320,3 +320,37 @@ describe(
     });
   },
 );
+
+describe(
+  "[P4-08] device signals only in the fraud jobs, the sign-in hook and the two capture services (C-102, COMPLIANCE §2.8)",
+  { timeout: 60_000 },
+  () => {
+    const SIGNAL = `import { sharedDeviceSignals } from "@/server/auth/device-signal";\nexport const s = sharedDeviceSignals;\n`;
+
+    it("allows the fraud jobs, the auth hook, the approvals and points-request services", async () => {
+      expect(await restricted("src/server/jobs/fraud-award-check.ts", SIGNAL)).toEqual([]);
+      expect(await restricted("src/server/jobs/fraud-referral.ts", SIGNAL)).toEqual([]);
+      expect(await restricted("src/server/auth/auth.ts", SIGNAL)).toEqual([]);
+      expect(await restricted("src/server/services/approvals.ts", SIGNAL)).toEqual([]);
+      expect(await restricted("src/server/services/point-requests.ts", SIGNAL)).toEqual([]);
+    });
+
+    it("refuses marketing, analytics, notifications, exports, other jobs, other auth code and UI", async () => {
+      expect(await restricted("src/server/services/analytics.ts", SIGNAL)).toEqual([
+        expect.stringMatching(/Device signals are for fraud rules only/),
+      ]);
+      for (const file of [
+        "src/server/services/offers.ts",
+        "src/server/services/notification-inbox.ts",
+        "src/server/services/customer-export.ts",
+        "src/server/jobs/dsar-export-job.ts",
+        "src/server/jobs/relay.ts",
+        "src/server/auth/staff-login.ts",
+        "src/server/repos/shops.ts",
+        "src/features/wallet/view.ts",
+      ]) {
+        expect(await restricted(file, SIGNAL), file).toHaveLength(1);
+      }
+    });
+  },
+);

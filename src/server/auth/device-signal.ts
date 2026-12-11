@@ -1,27 +1,345 @@
 import "server-only";
+import { createHmac } from "node:crypto";
+import { isIP } from "node:net";
 import { sql } from "drizzle-orm";
-import type { SystemScope } from "@/server/authz/scope";
-import { poolFor } from "@/server/repos/_base";
+import { headers as requestHeaders } from "next/headers";
+import { after } from "next/server";
+import { browserFamily, type DeviceBrowserFamily } from "@/lib/fraud/device";
+import {
+  authScope,
+  type CustomerScope,
+  type ShopScope,
+  type SystemScope,
+} from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
+import { adminMembers, shopStaff } from "@/server/db/schema";
+import { env } from "@/server/env";
+import { log } from "@/server/log";
+import { reportUnexpected } from "@/server/observability/sentry";
+import { poolFor, transaction } from "@/server/repos/_base";
+import { purposeKey } from "@/server/security/keys";
+import { clientIp, type TrustedProxy } from "@/server/security/request";
 
 /**
- * Device signal for the fraud rules (P1-12, PRODUCT §5 "same-device flag", COMPLIANCE §2.8: fraud and security
- * only). Session rows live in the identity layer and the worker has no auth pool (P0-20), so the comparison runs
- * inside the database: `shared_device_sessions` (migration
- * 0043, SECURITY DEFINER, EXECUTE for moz_worker only) returns a count and nothing else. No IP address or user
- * agent is returned, logged or stored by the caller. Staging MOZREWARDS-E: this used to read `sessions` through
- * an auth scope, which threw in the worker (KI-111).
+ * Device signals for the fraud rules (P1-12; P4-08 C-102, plan §3 "Device signals"; COMPLIANCE §2.8: fraud and
+ * security only, DPIA §7 option b). Server-side only: no cookie, no client script, nothing read from the device.
+ *
+ * A signal is the browser family (never the raw User-Agent), an HMAC of the client IP under its own HKDF purpose
+ * `device-ip` (never the audit log's `ip-hash`, M2; IPv6 by its /64, S3; unknown IP → NULL, never matched, M4) and,
+ * only while `FRAUD_DEVICE_FINGERPRINT=on` (off by default, H1), an HMAC of a few request headers under `device-fp`
+ * (a passive fingerprint, M3). Rows are written only through the definers of migration `p4_08_fraud` and read back
+ * only as counts by the worker. Captured at sign-in (the auth hook, moz_auth), at an approval (the approver) and at
+ * a points request (the customer), each with its `source` (S2).
+ *
+ * Capture never sits on the action's path (S5): it runs after the response where Next allows (`after()`), detached
+ * otherwise, gives up after {@link DEVICE_CAPTURE_TIMEOUT_MS} (and the database statement with it), and every error
+ * is logged and reported, never thrown. Only fraud jobs, the auth hook and the approvals / point-requests services
+ * may import this module (ESLint `deviceSignalRule` + the static test device-signal-imports.test.ts).
+ *
+ * P1-12's session comparison (`sharedDeviceSessions`, migration 0043) stays for the referral screen (P3-11).
  */
 
 /**
- * How far back a session counts as "seen". Not only live sessions: an expired session row still shows the device
- * was used (signing out deletes the row, so that gap goes to P4-08's own device signals, CARRIED_LATER). Fixed in
- * the SQL function (a caller can't widen it); this constant documents it and fraud-award-check.test.ts pins both to 30.
+ * How far back a session counts as "seen" for the referral screen's session comparison (P1-12). Fixed in the SQL
+ * function (a caller can't widen it); fraud-award-check.test.ts pins both to 30. Device signals keep 90 days
+ * (`FRAUD_LIMITS.deviceLookbackDays`).
  */
 export const DEVICE_LOOKBACK_DAYS = 30;
 
+/** A capture gives up after this long (plan §3, S5); the database statement is cancelled at the same bound. */
+export const DEVICE_CAPTURE_TIMEOUT_MS = 200;
+
+export type DeviceSignalSource = "sign_in" | "approval" | "request";
+export type DeviceCaptureOutcome = "recorded" | "capped" | "failed" | "timeout";
+
+export type DeviceSignal = {
+  browser: DeviceBrowserFamily;
+  /** HMAC-SHA256 of the client IP (IPv6 by /64), or null when the client IP is unknown (M4). */
+  ipHash: Buffer | null;
+  /** HMAC-SHA256 of the header fingerprint, or null while the switch is off (the default, H1). */
+  fpHash: Buffer | null;
+};
+
+/** The eight 16-bit groups of a valid IPv6 address (zone id dropped, a dotted IPv4 tail folded in). */
+function ipv6Groups(address: string): number[] {
+  let text = (address.split("%")[0] ?? "").toLowerCase();
+  const dotted = /^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  if (dotted) {
+    const [a, b, c, d] = dotted.slice(2).map(Number) as [number, number, number, number];
+    text = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const [head = "", tail] = text.split("::");
+  const parse = (part: string): number[] =>
+    part === "" ? [] : part.split(":").map((g) => parseInt(g, 16));
+  const left = parse(head);
+  const right = tail === undefined ? [] : parse(tail);
+  const zeros = tail === undefined ? 0 : 8 - left.length - right.length;
+  return [...left, ...Array<number>(zeros).fill(0), ...right];
+}
+
+/**
+ * What the IP hash is computed over: an IPv4 address as it is, an IPv6 address by its /64 prefix (one household or
+ * phone rotates within it, S3), an IPv4-mapped IPv6 address as its IPv4. Anything that isn't an address ("local",
+ * "unknown", blank) is null: an unknown client IP is never a shared value (M4).
+ */
+export function deviceIpKey(ip: string): string | null {
+  const version = isIP(ip);
+  if (version === 4) return ip;
+  if (version !== 6) return null;
+  const g = ipv6Groups(ip);
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) {
+    const [hi = 0, lo = 0] = g.slice(6);
+    return [hi >> 8, hi & 0xff, lo >> 8, lo & 0xff].join(".");
+  }
+  return `${g
+    .slice(0, 4)
+    .map((x) => x.toString(16))
+    .join(":")}::/64`;
+}
+
+const hmac = (purpose: "device-ip" | "device-fp", text: string): Buffer =>
+  createHmac("sha256", purposeKey(purpose)).update(text).digest();
+
+/**
+ * The signal of one request. `trusted` is the proxy setting the client IP is read under (SECURITY §6);
+ * `fingerprint` defaults to the `FRAUD_DEVICE_FINGERPRINT` switch.
+ */
+export function deviceSignalFromHeaders(
+  headers: Headers,
+  opts: { trusted: TrustedProxy; fingerprint?: boolean },
+): DeviceSignal {
+  const ipKey = deviceIpKey(clientIp(headers, opts.trusted));
+  const fingerprint = opts.fingerprint ?? env().FRAUD_DEVICE_FINGERPRINT === "on";
+  const fpText = [
+    headers.get("user-agent"),
+    headers.get("accept-language"),
+    headers.get("sec-ch-ua-platform"),
+    headers.get("sec-ch-ua-mobile"),
+  ]
+    .map((v) => v ?? "")
+    .join("\n");
+  return {
+    browser: browserFamily(headers.get("user-agent")),
+    ipHash: ipKey === null ? null : hmac("device-ip", ipKey),
+    fpHash: fingerprint ? hmac("device-fp", fpText) : null,
+  };
+}
+
+/** Postgres cancelled the statement (statement_timeout) or gave up on a lock: the capture's own bound. */
+const cancelledByBound = (err: unknown): boolean => {
+  const e = err as { code?: unknown; cause?: { code?: unknown } } | null;
+  const code = e?.code ?? e?.cause?.code;
+  return code === "57014" || code === "55P03";
+};
+
+/**
+ * Runs one capture with its bound: `recorded` (a row written or refreshed), `capped` (the definer's daily cap, no
+ * row: not an error, the device sweep flags it), `timeout` (gave up, logged) or `failed` (logged and reported).
+ * Never throws and never waits longer than the timeout.
+ */
+export async function captureDeviceSignal(
+  source: DeviceSignalSource,
+  record: () => Promise<boolean>,
+): Promise<DeviceCaptureOutcome> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const state = { timedOut: false };
+  const timeout = new Promise<DeviceCaptureOutcome>((resolve) => {
+    timer = setTimeout(() => {
+      state.timedOut = true;
+      resolve("timeout");
+    }, DEVICE_CAPTURE_TIMEOUT_MS);
+  });
+  const work = (async (): Promise<DeviceCaptureOutcome> => {
+    try {
+      return (await record()) ? "recorded" : "capped";
+    } catch (err) {
+      if (state.timedOut || cancelledByBound(err)) return "timeout";
+      log().error({ err, source }, "device signal capture failed (the action went ahead)");
+      reportUnexpected(err, { where: `device-signal:${source}` });
+      return "failed";
+    }
+  })();
+  const outcome = await Promise.race([work, timeout]);
+  clearTimeout(timer);
+  if (outcome === "timeout") {
+    log().warn(
+      { source, timeoutMs: DEVICE_CAPTURE_TIMEOUT_MS },
+      "device signal capture timed out (the action went ahead)",
+    );
+  }
+  return outcome;
+}
+
+/**
+ * Tests only (APP_ENV=test): the proxy setting and request headers a capture reads, since a test has no Next request
+ * (and runs with TRUSTED_PROXY=none, under which every client IP is unknown). `undefined` restores the default.
+ */
+type DeviceContext = { trusted: TrustedProxy; headers?: Headers; fingerprint?: boolean };
+let testContext: DeviceContext | undefined;
+
+export function setDeviceTestContext(ctx: DeviceContext | undefined): void {
+  if (ctx !== undefined && env().APP_ENV !== "test") {
+    throw new Error("setDeviceTestContext is for tests only");
+  }
+  testContext = ctx;
+}
+
+/** Captures started in the test environment, so a test can wait for them (`settleDeviceSignals`). */
+const started: Promise<DeviceCaptureOutcome>[] = [];
+
+/**
+ * Starts a capture off the action's path: after the response inside a Next request, detached outside one (tests,
+ * scripts). The statement is bounded in the database too, so a capture that gave up never writes later.
+ */
+function schedule(
+  source: DeviceSignalSource,
+  record: (tx: Transaction) => Promise<boolean>,
+  open: (fn: (tx: Transaction) => Promise<boolean>) => Promise<boolean>,
+): void {
+  let done: Promise<unknown> = Promise.resolve();
+  const bounded = (): Promise<boolean> => {
+    const run = open(async (tx) => {
+      await tx.execute(
+        sql`SELECT set_config('statement_timeout', ${String(DEVICE_CAPTURE_TIMEOUT_MS)}, true)`,
+      );
+      return record(tx);
+    });
+    done = run.catch(() => undefined);
+    return run;
+  };
+  const outcome = captureDeviceSignal(source, bounded);
+  if (env().APP_ENV === "test") {
+    // Settled only once the database has finished too, so a test sees the final state.
+    started.push(
+      outcome.then(async (o) => {
+        await done;
+        return o;
+      }),
+    );
+  }
+  void outcome;
+}
+
+const runAfter = (work: () => void): void => {
+  try {
+    after(work);
+  } catch {
+    work();
+  }
+};
+
+/** Tests: waits for every capture started since the last call and returns their outcomes in order. */
+export function settleDeviceSignals(): Promise<DeviceCaptureOutcome[]> {
+  return Promise.all(started.splice(0));
+}
+
+const SIGN_IN_SCOPE = authScope(
+  "identity: record a sign-in's hashed device signal for the fraud rules (C-102)",
+);
+
+/**
+ * Which kind of account a sign-in signal belongs to, by the roles it holds: an admin row → `admin`, any team row
+ * (active or not) → `team`, else `customer` (rule 6 counts customer accounts only). A password credential alone
+ * doesn't make an account a team member here (it does for the sign-in rules, `privilegedKind`).
+ */
+async function accountKind(userId: string): Promise<"customer" | "team" | "admin"> {
+  const [row] = await poolFor(SIGN_IN_SCOPE).execute<{ admin: boolean; team: boolean }>(
+    sql`SELECT EXISTS (SELECT 1 FROM ${adminMembers} WHERE ${adminMembers.userId} = ${userId}) AS admin,
+               EXISTS (SELECT 1 FROM ${shopStaff} WHERE ${shopStaff.userId} = ${userId}) AS team`,
+  );
+  if (row?.admin) return "admin";
+  return row?.team ? "team" : "customer";
+}
+
+const okOf = (rows: Array<{ ok: boolean | null }>): boolean => rows[0]?.ok === true;
+
+/**
+ * The auth hook's capture (session created): a `sign_in` signal for the user just signed in, recorded as moz_auth
+ * through `device_signal_record_sign_in`. `headers` null (a server-side call without a request) captures nothing.
+ */
+export function scheduleSignInSignal(userId: string, headers: Headers | null): void {
+  if (!headers) return;
+  const ctx = testContext;
+  runAfter(() => {
+    schedule(
+      "sign_in",
+      async (tx) => {
+        const signal = deviceSignalFromHeaders(headers, {
+          trusted: ctx?.trusted ?? env().TRUSTED_PROXY,
+          ...(ctx?.fingerprint === undefined ? {} : { fingerprint: ctx.fingerprint }),
+        });
+        const scopeKind = await accountKind(userId);
+        const rows = await tx.execute<{ ok: boolean | null }>(
+          sql`SELECT public.device_signal_record_sign_in(${userId}::uuid, ${signal.fpHash}, ${signal.ipHash}, ${signal.browser}, ${scopeKind}::device_signal_scope) AS ok`,
+        );
+        return okOf(rows);
+      },
+      (fn) => poolFor(SIGN_IN_SCOPE).transaction(fn),
+    );
+  });
+}
+
+/** The request headers of the current Next request, or null outside one (a job, a script, a test). */
+async function currentHeaders(): Promise<Headers | null> {
+  if (testContext) return testContext.headers ?? null;
+  try {
+    return new Headers(await requestHeaders());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The approvals and points-request services' capture: the caller's own in-shop signal (`approval` for the team
+ * member who approved or routed, `request` for the customer), recorded under the caller's scope through
+ * `device_signal_record` (which refuses any other user). Reads the request headers now; records after the response.
+ */
+export async function scheduleInShopSignal(
+  scope: ShopScope | CustomerScope,
+  source: "approval" | "request",
+): Promise<void> {
+  const headers = await currentHeaders();
+  if (!headers) return;
+  const ctx = testContext;
+  const scopeKind = scope.kind === "shop" ? "team" : "customer";
+  runAfter(() => {
+    schedule(
+      source,
+      async (tx) => {
+        const signal = deviceSignalFromHeaders(headers, {
+          trusted: ctx?.trusted ?? env().TRUSTED_PROXY,
+          ...(ctx?.fingerprint === undefined ? {} : { fingerprint: ctx.fingerprint }),
+        });
+        const rows = await tx.execute<{ ok: boolean | null }>(
+          sql`SELECT public.device_signal_record(${scope.userId}::uuid, ${signal.fpHash}, ${signal.ipHash}, ${signal.browser}, ${scopeKind}::device_signal_scope, ${source}::device_signal_source) AS ok`,
+        );
+        return okOf(rows);
+      },
+      (fn) => transaction(scope, fn),
+    );
+  });
+}
+
+/**
+ * Rule 4 (C-102, S2): how many device keys two accounts shared in the last 90 days (`FRAUD_LIMITS.deviceLookbackDays`,
+ * fixed in the SQL), and how many of those were seen outside the shop (a sign-in on either side). Counts only (definer
+ * `shared_device_signals`, moz_worker); a NULL IP hash never matches; the same user twice is 0.
+ */
+export async function sharedDeviceSignals(
+  scope: SystemScope,
+  userA: string,
+  userB: string,
+): Promise<{ shared: number; outsideShop: number }> {
+  if (userA === userB) return { shared: 0, outsideShop: 0 };
+  const rows = await poolFor(scope).execute<{ shared: number; outside_shop: number }>(
+    sql`SELECT shared, outside_shop FROM public.shared_device_signals(${userA}::uuid, ${userB}::uuid)`,
+  );
+  return { shared: rows[0]?.shared ?? 0, outsideShop: rows[0]?.outside_shop ?? 0 };
+}
+
 /**
  * How many pairs of sessions of `userA` and `userB`, each active within the lookback, share both IP address and
- * user agent. A session without either value never matches (NULL = NULL is not a match). One statement, run by
+ * user agent (the referral screen, P3-11). A session without either value never matches. One statement, run by
  * the worker's job under its system scope.
  */
 export async function sharedDeviceSessions(

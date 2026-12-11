@@ -147,6 +147,14 @@ describe("[P0-13] security review 6: no token in stack frames, logentry, tags or
     expect(JSON.stringify(event)).not.toMatch(/canary-endpoint|BCanary|canaryAuth/);
     expect(event.extra).toMatchObject({ statusCode: 410 });
   });
+
+  it("[P4-08] a device signal's hashes are dropped from extra data (C-102)", () => {
+    const event = scrubEvent({
+      extra: { ipHash: "canaryIp", signal: { fp_hash: "canaryFp", browser: "Safari" }, n: 1 },
+    });
+    expect(JSON.stringify(event)).not.toMatch(/canaryIp|canaryFp/);
+    expect(event.extra).toMatchObject({ n: 1 });
+  });
 });
 
 describe("[P3-12] the weekly email unsubscribe URLs lose their token (plan weekly-unsubscribe §2)", () => {

@@ -12,6 +12,7 @@ import {
 } from "@/lib/loyalty/engine";
 import { happyHourMultipliers } from "@/lib/loyalty/happy-hour";
 import { ingotTerms, type ProgrammeVersion, versionActiveAt } from "@/lib/loyalty/programme";
+import { scheduleInShopSignal } from "@/server/auth/device-signal";
 import type { ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import type { ReceiptData, RejectReason, ReversalReason } from "@/server/db/schema";
@@ -221,7 +222,10 @@ export async function approveRequest(
   const locked = await lockOpenRequest(scope, input.requestId, tx);
   if (locked.request.status === "awaiting_owner" && locked.team.role !== "owner")
     throw new AppError("FORBIDDEN", OWNER_ONLY);
-  return decide(scope, locked, input, tx);
+  const result = await decide(scope, locked, input, tx);
+  // P4-08 (C-102): the approver's (or router's) in-shop device signal, after the response and never blocking.
+  await scheduleInShopSignal(scope, "approval");
+  return result;
 }
 
 /**
@@ -236,7 +240,7 @@ export async function ownerApprove(
   const locked = await lockOpenRequest(scope, input.requestId, tx);
   if (locked.team.role !== "owner") throw new AppError("FORBIDDEN", OWNER_ONLY);
   if (locked.request.status !== "awaiting_owner") throw new AppError("CONFLICT", ALREADY_DECIDED);
-  return decide(
+  const result = await decide(
     scope,
     locked,
     {
@@ -247,6 +251,8 @@ export async function ownerApprove(
     },
     tx,
   );
+  await scheduleInShopSignal(scope, "approval");
+  return result;
 }
 
 async function decide(

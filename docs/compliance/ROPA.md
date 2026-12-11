@@ -67,7 +67,7 @@
 
 | # | Activity and purpose | People | Data | Basis | Controller | Other recipients | Kept for |
 |---|---|---|---|---|---|---|---|
-| 34 | Fraud and abuse prevention | Customers, staff | Device signals (fingerprint hash, browser name, hashed IP; until P4-08, session IP and user agent compared server-side, P1-12), rule results, flags and their evidence; rate-limit counters | LI — assessment in [DPIA.md](DPIA.md) §6 | P | Cloudflare (Turnstile, traffic filtering) | Signals 90 days; flags ⚠ |
+| 34 | Fraud and abuse prevention | Customers, staff | Device signals (P4-08: browser family and a keyed hash of the IP address, IPv6 by /64, with where each was captured: sign-in, approval or points request; a passive header fingerprint hash only if switched on after the solicitor's view, off, DPIA §7), rule results, flags and their evidence (ids and counts); rate-limit counters. The referral self-check still compares recent sessions' IP and user agent server-side (P1-12, P3-11) | LI — assessment in [DPIA.md](DPIA.md) §6 | P | Cloudflare (Turnstile, traffic filtering) | Signals 90 days; flags ⚠ |
 | 35 | Review-rule guard | Customers, shops | A flag when a private offer goes to a customer within 14 days of their feedback | Legal obligation; LI | P | — | With moderation records ⚠ |
 | 36 | Audit log | Staff, admins, customers by ID | Who did what to which record, when, hashed IP | LI; legal obligation where it applies | P | — | 2 years (whole months removed) |
 | 37 | Application logs | All users | Request ID, hashed user ID, shop ID, action, timing. Tokens, phones, emails and codes are redacted | LI (security, fault finding) | P | — | 30 days |
@@ -89,7 +89,7 @@ Listed here so the Cookie Notice (Phase 5) can be written from one place. Everyt
 | Offline member card and last QR token | Lets the member card show without signal | No: the person asked for it |
 | Push subscription | Notifications | Asked through the browser permission, after a pre-prompt |
 | Analytics script | Visit statistics | Yes as built — README question 2 |
-| Device signal reading | Fraud and security only | README question 4 |
+| Device signals | Fraud and security only. As built (option b): nothing stored on or read from the device; browser family and hashed IP come from the request itself. A passive header fingerprint is built but off (DPIA §7) | No for option b (draft view); the fingerprint stays off until README question 4 is answered |
 
 ## Notice lines drafted with a feature
 

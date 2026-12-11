@@ -1,6 +1,7 @@
 import "server-only";
-import { sharedDeviceSessions } from "@/server/auth/device-signal";
+import { sharedDeviceSignals } from "@/server/auth/device-signal";
 import { systemScope, type TenantScope } from "@/server/authz/scope";
+import { env } from "@/server/env";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
 import { readAwardParties, recordFraudFlag } from "@/server/repos/fraud";
@@ -12,7 +13,7 @@ export const AWARD_SAME_DEVICE = "award_same_device";
 /** moz_worker's insert into fraud_flags, after the approver's own scope has read the award. */
 const FLAG_SCOPE = systemScope("worker: record a fraud rule hit for an award");
 
-/** moz_worker's count of shared-device sessions (the SQL function returns a number only, migration 0043). */
+/** moz_worker's count of shared device keys (the definer returns counts only, migration p4_08_fraud). */
 const DEVICE_SCOPE = systemScope(
   "worker: did the award's team member and customer share a device lately",
 );
@@ -25,8 +26,10 @@ export type AwardCheckResult =
 /**
  * `fraud:award-check` (P1-12, PRODUCT §5 and §16): an award to a customer account seen on the approver's device
  * stands, but raises a flag for the fraud monitor. "Seen on the same device" = the approver (or, for an award
- * routed to the owner, the staff member who routed it) and the customer each have a session active in the last
- * 30 days with the same IP address and user agent (identity layer; only a count comes back). Runs under the
+ * routed to the owner, the staff member who routed it) and the customer share a hashed device signal (browser
+ * family + IP hash, P4-08 C-102; they survive sign-out) seen in the last 90 days (`shared_device_signals`: counts
+ * only). Every shared key seen only in-shop (approval/request captures: shop Wi-Fi) makes the flag medium, not
+ * high (S2; the severity trigger reads `outsideShop`). Runs under the
  * approving team member's scope, so it checks only an award that scope can still see; a deactivated approver,
  * another shop or a non-team scope ends the job without a retry. Idempotent: one flag (and one audit row) per
  * receipt however often it runs.
@@ -51,10 +54,14 @@ export async function checkAwardDevice(
   if (parties.routerId && parties.routerId !== parties.approverId) {
     checked.push({ party: "router", userId: parties.routerId });
   }
-  const hits: { party: AwardParty; matches: number }[] = [];
+  const hits: { party: AwardParty; matches: number; outsideShop: number }[] = [];
   for (const { party, userId } of checked) {
-    const matches = await sharedDeviceSessions(DEVICE_SCOPE, userId, parties.customerId);
-    if (matches > 0) hits.push({ party, matches });
+    const { shared, outsideShop } = await sharedDeviceSignals(
+      DEVICE_SCOPE,
+      userId,
+      parties.customerId,
+    );
+    if (shared > 0) hits.push({ party, matches: shared, outsideShop });
   }
   if (hits.length === 0) return { receiptId, flagged: false };
 
@@ -62,9 +69,11 @@ export async function checkAwardDevice(
     shopId: parties.shopId,
     requestId: parties.requestId,
     membershipId: parties.membershipId,
-    signal: "ip+ua",
+    // The device key in use: browser family + IP hash, or the fingerprint + IP hash once switched on (H1).
+    signal: env().FRAUD_DEVICE_FINGERPRINT === "on" ? "fp+ip" : "browser+ip",
     party: hits.map((h) => h.party).join("+"),
     matches: hits.reduce((n, h) => n + h.matches, 0),
+    outsideShop: hits.reduce((n, h) => n + h.outsideShop, 0),
   };
   const created = await transaction(FLAG_SCOPE, async (tx) => {
     const isNew = await recordFraudFlag(

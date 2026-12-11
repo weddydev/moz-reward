@@ -1,6 +1,7 @@
 import "server-only";
 import { versionActiveAt } from "@/lib/loyalty/programme";
 import { londonDayStart } from "@/lib/time";
+import { scheduleInShopSignal } from "@/server/auth/device-signal";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import type { PointRequestStatus } from "@/server/db/schema";
@@ -120,5 +121,7 @@ export async function requestPoints(
     ],
     { type: "request_created", data: { requestId: request.id, shopId: input.shopId } },
   );
+  // P4-08 (C-102): the customer's in-shop device signal, after the response and never blocking (S5).
+  await scheduleInShopSignal(scope, "request");
   return result(request, "created");
 }

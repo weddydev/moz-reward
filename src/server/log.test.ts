@@ -199,3 +199,16 @@ describe("[P4-03] a revealed number and the reveal's Turnstile token are redacte
       expect(raw).not.toContain(canary);
   });
 });
+
+describe("[P4-08] device signal hashes never reach a log line (C-102)", () => {
+  it("ipHash and fpHash are redacted by key at any depth", () => {
+    const sink = capture();
+    const logger = createLogger({ destination: sink.stream, level: "info" });
+    logger.info(
+      { ipHash: "canaryIpHash", signal: { fpHash: "canaryFpHash", ipHash: "canaryIpHash2" } },
+      "x",
+    );
+    const raw = sink.raw();
+    for (const canary of ["canaryIpHash", "canaryFpHash"]) expect(raw).not.toContain(canary);
+  });
+});

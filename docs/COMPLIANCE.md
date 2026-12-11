@@ -130,6 +130,8 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 
 Device signals (fingerprint hash, user agent, IP hash) are used **only** for fraud and security, never for marketing or analytics. They are disclosed in the Cookie Notice. Whether they fall under the PECR storage/access exemptions (as amended by DUAA 2025) is checked in the DPIA. Kept 90 days.
 
+**As built (P4-08, decision H1, 11 Dec 2026):** option b of DPIA §7. A signal is the browser family (not the full user agent) and a keyed hash of the IP address, taken server-side at sign-in, approval and points request; nothing is read from the device. The passive header fingerprint hash is built behind `FRAUD_DEVICE_FINGERPRINT`, off by default and in every environment, until the solicitor's view (H-23). Only fraud jobs, the sign-in hook and the two in-shop capture services may import the module (ESLint rule + static test).
+
 ## 3. Marketing messages and cookies (PECR as amended)
 
 - **Marketing goes by push and in-app inbox only, never by email** (email budget, ARCHITECTURE §10).

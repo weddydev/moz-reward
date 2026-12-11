@@ -43,7 +43,7 @@ export const sentryDataCollection = (): DataCollection => ({
 const SENSITIVE_PARAM =
   /^(token|code|otp|state|email|phone|password|secret|key|sig|signature)$|token|code|secret|password/i;
 const SENSITIVE_KEY =
-  /(email|phone|token|code|password|secret|cookie|authorization|otp|name|address|endpoint|p256dh|^auth$|^keys$)/i;
+  /(email|phone|token|code|password|secret|cookie|authorization|otp|name|address|endpoint|p256dh|^auth$|^keys$|ip_?hash|fp_?hash)/i;
 const KEPT_HEADERS = new Set(["x-request-id", "user-agent"]);
 
 const EMAIL = /[^\s@"'<>()]+@[^\s@"'<>()]+\.[^\s@"'<>()]+/g;

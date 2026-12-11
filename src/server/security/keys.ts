@@ -9,6 +9,9 @@ import { env } from "@/server/env";
  * never the master key itself (SECURITY §7, DECISIONS 10 Nov). `demo-seed` (P0-16) is the root the demo accounts'
  * passwords and TOTP secrets are derived from; the seed never runs in production. `weekly-unsubscribe` signs the
  * weekly owner email's one-click unsubscribe token (unsubscribe-token.ts), a MAC rather than a stored hash.
+ * `device-fp` and `device-ip` key the fraud rules' device signals (P4-08, C-102; auth/device-signal.ts): the header
+ * fingerprint (only while FRAUD_DEVICE_FINGERPRINT is on) and the client IP. They are never `ip-hash` (the audit log's),
+ * so a device signal can't be joined to an audit row by its hash (design check M2). No new secret.
  */
 export const PURPOSES = [
   "email-key",
@@ -17,6 +20,8 @@ export const PURPOSES = [
   "demo-seed",
   "redeem-code",
   "weekly-unsubscribe",
+  "device-fp",
+  "device-ip",
 ] as const;
 export type Purpose = (typeof PURPOSES)[number];
 

@@ -1,7 +1,12 @@
 import { and, eq, sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
-import { DEVICE_LOOKBACK_DAYS } from "@/server/auth/device-signal";
+import {
+  DEVICE_LOOKBACK_DAYS,
+  scheduleSignInSignal,
+  setDeviceTestContext,
+  settleDeviceSignals,
+} from "@/server/auth/device-signal";
 import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
 import { closeDbPools, setDbProcess, testOwnerDb as db } from "@/server/db/client";
 import {
@@ -27,8 +32,9 @@ import { approvedVisit } from "@/server/testing/visits";
 /**
  * P1-12 same-device flag (PRODUCT §5, §16): an award from a team member to a customer account seen on the same
  * device succeeds but raises a fraud flag. The approval writes a `fraud:award-check` outbox row in its own
- * transaction; the job compares the approver's and the customer's live sessions (same IP and user agent) in the
- * identity layer and records a flag holding ids and a count only.
+ * transaction; the job asks the database how many hashed device signals (browser family + IP hash, P4-08 C-102:
+ * they survive sign-out) the approver and the customer share, and records a flag holding ids and counts only. The
+ * session comparison (`shared_device_sessions`) stays for the referral rule (P3-11) and keeps its own tests here.
  */
 
 const IPHONE =
@@ -59,6 +65,32 @@ async function addSession(userId: string, opts: SessionOpts = {}): Promise<void>
       ...(opts.lastActive ? { createdAt: opts.lastActive, updatedAt: opts.lastActive } : {}),
     });
 }
+
+/**
+ * P4-08 (C-102): the award check reads hashed device signals, not sessions. A sign-in on a device (the auth hook's
+ * capture, behind Caddy as on staging), settled before the check runs.
+ */
+async function signIn(
+  userId: string,
+  opts: { ip?: string | null; userAgent?: string } = {},
+): Promise<void> {
+  const ip = opts.ip === undefined ? SHOP_IP : opts.ip;
+  setDeviceTestContext({ trusted: "caddy" });
+  scheduleSignInSignal(
+    userId,
+    new Headers({
+      "user-agent": opts.userAgent ?? IPHONE,
+      ...(ip ? { "x-forwarded-for": ip } : {}),
+    }),
+  );
+  await settleDeviceSignals();
+  setDeviceTestContext(undefined);
+}
+
+afterEach(async () => {
+  await settleDeviceSignals();
+  setDeviceTestContext(undefined);
+});
 
 /** A shop, its owner (the approver) and a member. Team rows first: a staff change deletes that user's sessions. */
 async function world() {
@@ -180,7 +212,8 @@ describe("[P1-12] fraud:award-check outbox", () => {
 describe("[P1-12] fraud:award-check job", () => {
   it("[P1-12] runs in a worker process, which has no auth pool (staging MOZREWARDS-E)", async () => {
     const w = await world();
-    await Promise.all([addSession(w.ownerUser.id), addSession(w.customerUser.id)]);
+    await signIn(w.ownerUser.id);
+    await signIn(w.customerUser.id);
     const { receiptId, requestId } = await approvedVisit(w.member);
     expect(
       await asWorkerProcess(() => checkAwardDevice({ receiptId, requestId }, w.owner)),
@@ -230,13 +263,11 @@ describe("[P1-12] fraud:award-check job", () => {
     ]);
   });
 
-  it("[P1-12] flags an award when approver and customer share a live session's IP and user agent", async () => {
+  it("[P4-08] flags an award when approver and customer share a device signal (browser + IP hash)", async () => {
     const w = await world();
-    await Promise.all([
-      addSession(w.ownerUser.id),
-      addSession(w.ownerUser.id, { ip: "198.51.100.7", userAgent: WINDOWS }),
-      addSession(w.customerUser.id),
-    ]);
+    await signIn(w.ownerUser.id);
+    await signIn(w.ownerUser.id, { ip: "198.51.100.7", userAgent: WINDOWS });
+    await signIn(w.customerUser.id);
     const { receiptId, requestId } = await approvedVisit(w.member);
 
     expect(await checkAwardDevice({ receiptId, requestId }, w.owner)).toEqual({
@@ -252,21 +283,23 @@ describe("[P1-12] fraud:award-check job", () => {
         shopId: w.shop.id,
         requestId,
         membershipId: w.member.id,
-        signal: "ip+ua",
+        signal: "browser+ip",
         party: "approver",
         matches: 1,
+        outsideShop: 1,
       },
     });
-    // Ids and a count only: no IP, user agent or user id leaves the identity layer.
+    // Ids and counts only: no IP, browser, hash or user id leaves the database.
     const details = JSON.stringify(flags[0]?.details);
-    for (const secret of [SHOP_IP, "iPhone", w.ownerUser.id, w.customerUser.id]) {
+    for (const secret of [SHOP_IP, "Safari", w.ownerUser.id, w.customerUser.id]) {
       expect(details).not.toContain(secret);
     }
   });
 
   it("[P1-12] a retry raises no second flag", async () => {
     const w = await world();
-    await Promise.all([addSession(w.ownerUser.id), addSession(w.customerUser.id)]);
+    await signIn(w.ownerUser.id);
+    await signIn(w.customerUser.id);
     const { receiptId, requestId } = await approvedVisit(w.member);
     await checkAwardDevice({ receiptId, requestId }, w.owner);
     expect(await checkAwardDevice({ receiptId, requestId }, w.owner)).toEqual({
@@ -283,32 +316,14 @@ describe("[P1-12] fraud:award-check job", () => {
     ]);
   });
 
-  it("[P1-12] an expired session still counts while it was active in the last 30 days", async () => {
-    const w = await world();
-    await Promise.all([
-      addSession(w.ownerUser.id),
-      addSession(w.customerUser.id, {
-        expiresAt: new Date(Date.now() - DAY),
-        lastActive: new Date(Date.now() - 20 * DAY),
-      }),
-    ]);
-    const { receiptId, requestId } = await approvedVisit(w.member);
-    expect(await checkAwardDevice({ receiptId, requestId }, w.owner)).toEqual({
-      receiptId,
-      flagged: true,
-    });
-  });
-
   it("[P1-12] an award routed to the owner checks the staff member who routed it", async () => {
     const w = await world();
     const staffUser = await makeUser();
     await makeStaff(w.shop.id, staffUser.id, "staff", { perAwardLimit: 1 });
     // The owner signs in elsewhere; the routing staff member shares the customer's phone.
-    await Promise.all([
-      addSession(w.ownerUser.id, { ip: "198.51.100.7", userAgent: WINDOWS }),
-      addSession(staffUser.id),
-      addSession(w.customerUser.id),
-    ]);
+    await signIn(w.ownerUser.id, { ip: "198.51.100.7", userAgent: WINDOWS });
+    await signIn(staffUser.id);
+    await signIn(w.customerUser.id);
     const staff = mintShopScope({ userId: staffUser.id, shopId: w.shop.id, role: "staff" });
     const requestId = await pendingRequest(w.member);
     const routed = await transaction(staff, (tx) =>
@@ -329,18 +344,16 @@ describe("[P1-12] fraud:award-check job", () => {
     });
   });
 
-  it.each<[string, SessionOpts, SessionOpts]>([
+  it.each<
+    [string, { ip?: string | null; userAgent?: string }, { ip?: string | null; userAgent?: string }]
+  >([
     ["a different IP", {}, { ip: "198.51.100.7" }],
-    ["a different user agent", {}, { userAgent: WINDOWS }],
-    ["a session last active over 30 days ago", {}, { lastActive: new Date(Date.now() - 31 * DAY) }],
-    ["no IP recorded on either side", { ip: null }, { ip: null }],
-    ["no user agent recorded on either side", { userAgent: null }, { userAgent: null }],
-  ])("[P1-12] no flag for %s", async (_label, approverSession, customerSession) => {
+    ["a different browser", {}, { userAgent: WINDOWS }],
+    ["no client IP on either side (M4)", { ip: null }, { ip: null }],
+  ])("[P4-08] no flag for %s", async (_label, approverDevice, customerDevice) => {
     const w = await world();
-    await Promise.all([
-      addSession(w.ownerUser.id, approverSession),
-      addSession(w.customerUser.id, customerSession),
-    ]);
+    await signIn(w.ownerUser.id, approverDevice);
+    await signIn(w.customerUser.id, customerDevice);
     const { receiptId, requestId } = await approvedVisit(w.member);
     expect(await checkAwardDevice({ receiptId, requestId }, w.owner)).toEqual({
       receiptId,
@@ -349,8 +362,10 @@ describe("[P1-12] fraud:award-check job", () => {
     expect(await flagsFor(receiptId)).toEqual([]);
   });
 
-  it("[P1-12] no flag when neither side has a session", async () => {
+  it("[P4-08] no flag when neither side has a device signal (live sessions no longer count)", async () => {
     const w = await world();
+    // A shared live session (the P1-12 signal) alone no longer flags: rule 4 reads device signals (C-102).
+    await Promise.all([addSession(w.ownerUser.id), addSession(w.customerUser.id)]);
     const { receiptId, requestId } = await approvedVisit(w.member);
     expect(await checkAwardDevice({ receiptId, requestId }, w.owner)).toEqual({
       receiptId,
@@ -360,7 +375,8 @@ describe("[P1-12] fraud:award-check job", () => {
 
   it("[P1-12] skips a receipt its scope can't see, and any scope that isn't the shop's team", async () => {
     const w = await world();
-    await Promise.all([addSession(w.ownerUser.id), addSession(w.customerUser.id)]);
+    await signIn(w.ownerUser.id);
+    await signIn(w.customerUser.id);
     const { receiptId, requestId } = await approvedVisit(w.member);
 
     const other = await world();

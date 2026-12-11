@@ -1,0 +1,388 @@
+import { and, eq, sql } from "drizzle-orm";
+import { afterEach, describe, expect, it } from "vitest";
+import { newId } from "@/lib/id";
+import { getAuth } from "@/server/auth/auth";
+import {
+  scheduleSignInSignal,
+  setDeviceTestContext,
+  settleDeviceSignals,
+  sharedDeviceSignals,
+} from "@/server/auth/device-signal";
+import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
+import { testOwnerDb as db } from "@/server/db/client";
+import { deviceSignals, fraudFlags, sessions } from "@/server/db/schema";
+import { AWARD_SAME_DEVICE, checkAwardDevice } from "@/server/jobs/fraud-award-check";
+import { transaction } from "@/server/repos/_base";
+import { approveRequest, ownerApprove } from "@/server/services/approvals";
+import { requestPoints } from "@/server/services/point-requests";
+import {
+  makeMembership,
+  makeProgramme,
+  makeShop,
+  makeStaff,
+  makeUser,
+} from "@/server/testing/factories";
+import { approvedVisit } from "@/server/testing/visits";
+import { createPasswordUser, TEST_PASSWORD } from "../fixtures/auth";
+
+/**
+ * [P4-08] C-102: hashed device signals that survive sign-out (plan §3 "Device signals", §2 rule 4; design check M2–M4,
+ * S2, S3, S5). Captured at sign-in (the auth hook, moz_auth), at approval (the approver) and at a points request (the
+ * customer), never on the action's critical path; `award_same_device` reads them through `shared_device_signals`
+ * (counts only) instead of the identity layer's sessions.
+ */
+
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+const WINDOWS =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const HOME_IP = "198.51.100.23";
+const SHOP_IP = "203.0.113.9";
+const DAY = 86_400_000;
+/** Any 32-byte hash (the length is checked separately). */
+const ANY_HASH = expect.any(Buffer) as unknown;
+
+const device = (ip: string | null, ua = IPHONE): Headers =>
+  new Headers({ "user-agent": ua, ...(ip ? { "x-forwarded-for": ip } : {}) });
+
+/** The approval and request captures read the request's headers; behind Caddy, as on staging. */
+const at = (headers: Headers): void => {
+  setDeviceTestContext({ trusted: "caddy", headers });
+};
+
+afterEach(async () => {
+  await settleDeviceSignals();
+  setDeviceTestContext(undefined);
+});
+
+async function world() {
+  const [shop, ownerUser, customerUser] = await Promise.all([
+    makeShop({ status: "active" }),
+    makeUser(),
+    makeUser(),
+  ]);
+  await Promise.all([makeStaff(shop.id, ownerUser.id, "owner"), makeProgramme(shop.id, 1_000)]);
+  const member = await makeMembership(customerUser.id, shop.id);
+  const owner = mintShopScope({ userId: ownerUser.id, shopId: shop.id, role: "owner" });
+  return { shop, member, owner, ownerUser, customerUser };
+}
+
+const signalsOf = (userId: string) =>
+  db()
+    .select({
+      browser: deviceSignals.browser,
+      fpHash: deviceSignals.fpHash,
+      ipHash: deviceSignals.ipHash,
+      scopeKind: deviceSignals.scopeKind,
+      source: deviceSignals.source,
+    })
+    .from(deviceSignals)
+    .where(eq(deviceSignals.userId, userId));
+
+const flagsFor = (receiptId: string) =>
+  db()
+    .select()
+    .from(fraudFlags)
+    .where(and(eq(fraudFlags.entity, "receipt"), eq(fraudFlags.entityId, receiptId)));
+
+/** A sign-in on `headers` (the auth hook's capture), settled. */
+async function signIn(userId: string, headers: Headers): Promise<void> {
+  setDeviceTestContext({ trusted: "caddy" });
+  scheduleSignInSignal(userId, headers);
+  await settleDeviceSignals();
+}
+
+/** While `fn` runs, `role` may not execute `fn_sig` (a forced definer error). */
+async function withoutExecute<T>(role: string, fnSig: string, fn: () => Promise<T>): Promise<T> {
+  await db().execute(sql.raw(`REVOKE EXECUTE ON FUNCTION public.${fnSig} FROM ${role}`));
+  try {
+    return await fn();
+  } finally {
+    await db().execute(sql.raw(`GRANT EXECUTE ON FUNCTION public.${fnSig} TO ${role}`));
+  }
+}
+const RECORD_SIG =
+  "device_signal_record(uuid, bytea, bytea, text, device_signal_scope, device_signal_source)";
+const SIGN_IN_SIG = "device_signal_record_sign_in(uuid, bytea, bytea, text, device_signal_scope)";
+
+describe("[P4-08] C-102 same device after sign-out", () => {
+  it("[P4-08] approver signs into the customer's account, signs out, signs back in as staff and approves → flagged", async () => {
+    const w = await world();
+    // On the approver's own phone at home: the customer's account first, then (after signing out) their own.
+    await signIn(w.customerUser.id, device(HOME_IP));
+    await signIn(w.ownerUser.id, device(HOME_IP));
+    // Signing out leaves no session behind: the P1-12 session comparison would see nothing.
+    await db().delete(sessions).where(eq(sessions.userId, w.customerUser.id));
+    expect(
+      await db().select().from(sessions).where(eq(sessions.userId, w.customerUser.id)),
+    ).toEqual([]);
+
+    at(device(SHOP_IP));
+    const { receiptId, requestId } = await approvedVisit(w.member);
+    await settleDeviceSignals();
+
+    expect(await checkAwardDevice({ receiptId, requestId }, w.owner)).toEqual({
+      receiptId,
+      flagged: true,
+    });
+    const [flag] = await flagsFor(receiptId);
+    expect(flag).toMatchObject({
+      rule: AWARD_SAME_DEVICE,
+      severity: "high",
+      details: {
+        shopId: w.shop.id,
+        requestId,
+        membershipId: w.member.id,
+        signal: "browser+ip",
+        party: "approver",
+        matches: 1,
+        outsideShop: 1,
+      },
+    });
+    // Ids and counts only: no IP, browser, hash or user id in the evidence.
+    const details = JSON.stringify(flag?.details);
+    for (const secret of [HOME_IP, SHOP_IP, "Safari", w.ownerUser.id, w.customerUser.id]) {
+      expect(details).not.toContain(secret);
+    }
+  });
+
+  it("[P4-08] what each capture stores: browser family, a 32-byte IP hash, no fingerprint (switch off), its source and scope", async () => {
+    const w = await world();
+    await signIn(w.customerUser.id, device(HOME_IP));
+    at(device(SHOP_IP, WINDOWS));
+    await approvedVisit(w.member);
+    await settleDeviceSignals();
+
+    const customer = await signalsOf(w.customerUser.id);
+    expect(customer).toEqual([
+      {
+        browser: "Safari",
+        fpHash: null,
+        ipHash: ANY_HASH,
+        scopeKind: "customer",
+        source: "sign_in",
+      },
+    ]);
+    expect(customer[0]?.ipHash).toHaveLength(32);
+    expect(await signalsOf(w.ownerUser.id)).toEqual([
+      { browser: "Chrome", fpHash: null, ipHash: ANY_HASH, scopeKind: "team", source: "approval" },
+    ]);
+  });
+
+  it("[P4-08] a points request records the customer's in-shop signal", async () => {
+    const w = await world();
+    const customer = mintCustomerScope({ userId: w.customerUser.id });
+    at(device(SHOP_IP));
+    const result = await transaction(customer, (tx) =>
+      requestPoints(customer, { shopId: w.shop.id, idempotencyKey: newId() }, tx),
+    );
+    expect(result.outcome).toBe("created");
+    await settleDeviceSignals();
+    expect(await signalsOf(w.customerUser.id)).toEqual([
+      {
+        browser: "Safari",
+        fpHash: null,
+        ipHash: ANY_HASH,
+        scopeKind: "customer",
+        source: "request",
+      },
+    ]);
+  });
+
+  it("[P4-08] a real sign-in records a sign_in signal through the auth hook (moz_auth)", async () => {
+    const user = await createPasswordUser();
+    await makeStaff((await makeShop({ status: "active" })).id, user.id, "staff");
+    setDeviceTestContext({ trusted: "caddy" });
+    const res = await getAuth().api.signInEmail({
+      body: { email: user.email, password: TEST_PASSWORD },
+      headers: device(HOME_IP),
+      asResponse: true,
+    });
+    expect(res.status).toBe(200);
+    expect(await settleDeviceSignals()).toContain("recorded");
+    // The kind comes from the roles the account holds (a team row here), not from how it signed in.
+    expect(await signalsOf(user.id)).toEqual([
+      { browser: "Safari", fpHash: null, ipHash: ANY_HASH, scopeKind: "team", source: "sign_in" },
+    ]);
+  });
+});
+
+describe("[P4-08] capture never blocks or fails the action (S5)", () => {
+  it("[P4-08] a forced definer error: the approval and the request still succeed, nothing is recorded", async () => {
+    const w = await world();
+    at(device(SHOP_IP));
+    const approved = await withoutExecute("moz_app", RECORD_SIG, async () => {
+      const visit = await approvedVisit(w.member);
+      expect(await settleDeviceSignals()).toEqual(["failed"]);
+      return visit;
+    });
+    expect(approved.outcome).toBe("approved");
+
+    const other = await world();
+    const customer = mintCustomerScope({ userId: other.customerUser.id });
+    const requested = await withoutExecute("moz_app", RECORD_SIG, async () => {
+      const r = await transaction(customer, (tx) =>
+        requestPoints(customer, { shopId: other.shop.id, idempotencyKey: newId() }, tx),
+      );
+      expect(await settleDeviceSignals()).toEqual(["failed"]);
+      return r;
+    });
+    expect(requested.outcome).toBe("created");
+    expect(await signalsOf(w.ownerUser.id)).toEqual([]);
+    expect(await signalsOf(other.customerUser.id)).toEqual([]);
+  });
+
+  it("[P4-08] a forced definer error at sign-in: the sign-in still succeeds", async () => {
+    const user = await createPasswordUser();
+    setDeviceTestContext({ trusted: "caddy" });
+    const res = await withoutExecute("moz_auth", SIGN_IN_SIG, async () => {
+      const r = await getAuth().api.signInEmail({
+        body: { email: user.email, password: TEST_PASSWORD },
+        headers: device(HOME_IP),
+        asResponse: true,
+      });
+      expect(await settleDeviceSignals()).toEqual(["failed"]);
+      return r;
+    });
+    expect(res.status).toBe(200);
+    expect(await signalsOf(user.id)).toEqual([]);
+  });
+
+  it("[P4-08] a slow definer: the approval returns at once, the capture gives up after its timeout", async () => {
+    const w = await world();
+    at(device(SHOP_IP));
+    // Another connection holds the definer's per-user lock, so the approver's capture waits on it.
+    await db().transaction(async (blocker) => {
+      await blocker.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`device_signals:${w.ownerUser.id}`}, 0))`,
+      );
+      const started = Date.now();
+      const approved = await approvedVisit(w.member);
+      expect(approved.outcome).toBe("approved");
+      expect(await settleDeviceSignals()).toEqual(["timeout"]);
+      expect(Date.now() - started).toBeLessThan(5_000);
+    });
+    expect(await signalsOf(w.ownerUser.id)).toEqual([]);
+  });
+
+  it("[P4-08] no headers to read (a script, a job): nothing is captured and nothing fails", async () => {
+    const w = await world();
+    setDeviceTestContext(undefined);
+    await approvedVisit(w.member);
+    scheduleSignInSignal(w.customerUser.id, null);
+    expect(await settleDeviceSignals()).toEqual([]);
+    expect(await signalsOf(w.ownerUser.id)).toEqual([]);
+    expect(await signalsOf(w.customerUser.id)).toEqual([]);
+  });
+});
+
+describe("[P4-08] rule 4 on shared device signals (C-102, S2, M4)", () => {
+  const DEVICE_SCOPE = systemScope("test: shared device keys as moz_worker");
+
+  it("[P4-08] only in-shop captures shared (shop Wi-Fi): flagged medium, not high", async () => {
+    const w = await world();
+    const customer = mintCustomerScope({ userId: w.customerUser.id });
+    at(device(SHOP_IP));
+    const req = await transaction(customer, (tx) =>
+      requestPoints(customer, { shopId: w.shop.id, idempotencyKey: newId() }, tx),
+    );
+    const approved = await transaction(w.owner, (tx) =>
+      approveRequest(w.owner, { requestId: req.requestId, amountPence: 450, items: null }, tx),
+    );
+    if (approved.outcome !== "approved") throw new Error(approved.outcome);
+    await settleDeviceSignals();
+
+    expect(await sharedDeviceSignals(DEVICE_SCOPE, w.ownerUser.id, w.customerUser.id)).toEqual({
+      shared: 1,
+      outsideShop: 0,
+    });
+    await checkAwardDevice({ receiptId: approved.receiptId, requestId: req.requestId }, w.owner);
+    expect((await flagsFor(approved.receiptId))[0]).toMatchObject({
+      severity: "medium",
+      details: { matches: 1, outsideShop: 0 },
+    });
+  });
+
+  it.each<[string, () => Headers, () => Headers]>([
+    ["a different IP", () => device(HOME_IP), () => device(SHOP_IP)],
+    ["a different browser", () => device(HOME_IP), () => device(HOME_IP, WINDOWS)],
+    ["no client IP on either side (M4)", () => device(null), () => device(null)],
+  ])("[P4-08] no flag for %s", async (_label, customerDevice, approverDevice) => {
+    const w = await world();
+    await signIn(w.customerUser.id, customerDevice());
+    await signIn(w.ownerUser.id, approverDevice());
+    setDeviceTestContext(undefined);
+    const { receiptId, requestId } = await approvedVisit(w.member);
+    expect(await checkAwardDevice({ receiptId, requestId }, w.owner)).toEqual({
+      receiptId,
+      flagged: false,
+    });
+    expect(await flagsFor(receiptId)).toEqual([]);
+  });
+
+  it("[P4-08] a NULL-IP signal is stored but never matches another NULL-IP signal", async () => {
+    const w = await world();
+    await signIn(w.customerUser.id, device(null));
+    await signIn(w.ownerUser.id, device(null));
+    expect((await signalsOf(w.customerUser.id))[0]?.ipHash).toBeNull();
+    expect(await sharedDeviceSignals(DEVICE_SCOPE, w.ownerUser.id, w.customerUser.id)).toEqual({
+      shared: 0,
+      outsideShop: 0,
+    });
+  });
+
+  it("[P4-08] a signal last seen 89 days ago still counts, 91 days ago doesn't (90-day window)", async () => {
+    const w = await world();
+    await signIn(w.customerUser.id, device(HOME_IP));
+    await signIn(w.ownerUser.id, device(HOME_IP));
+    const age = async (days: number): Promise<void> => {
+      const at = new Date(Date.now() - days * DAY);
+      await db()
+        .update(deviceSignals)
+        .set({ firstSeenAt: at, lastSeenAt: at })
+        .where(eq(deviceSignals.userId, w.customerUser.id));
+    };
+    await age(89);
+    expect(
+      (await sharedDeviceSignals(DEVICE_SCOPE, w.ownerUser.id, w.customerUser.id)).shared,
+    ).toBe(1);
+    await age(91);
+    expect(
+      (await sharedDeviceSignals(DEVICE_SCOPE, w.ownerUser.id, w.customerUser.id)).shared,
+    ).toBe(0);
+  });
+
+  it("[P4-08] an award routed to the owner checks the staff member who routed it, on signals", async () => {
+    const w = await world();
+    const staffUser = await makeUser();
+    await makeStaff(w.shop.id, staffUser.id, "staff", { perAwardLimit: 1 });
+    await signIn(w.customerUser.id, device(HOME_IP));
+    await signIn(staffUser.id, device(HOME_IP));
+    await signIn(w.ownerUser.id, device(SHOP_IP, WINDOWS));
+    setDeviceTestContext(undefined);
+    const staff = mintShopScope({ userId: staffUser.id, shopId: w.shop.id, role: "staff" });
+    const req = await transaction(mintCustomerScope({ userId: w.customerUser.id }), (tx) =>
+      requestPoints(
+        mintCustomerScope({ userId: w.customerUser.id }),
+        { shopId: w.shop.id, idempotencyKey: newId() },
+        tx,
+      ),
+    );
+    const routed = await transaction(staff, (tx) =>
+      approveRequest(staff, { requestId: req.requestId, amountPence: 5_000, items: null }, tx),
+    );
+    expect(routed.outcome).toBe("awaiting_owner");
+    const approved = await transaction(w.owner, (tx) =>
+      ownerApprove(w.owner, { requestId: req.requestId }, tx),
+    );
+    if (approved.outcome !== "approved") throw new Error(approved.outcome);
+    expect(
+      await checkAwardDevice({ receiptId: approved.receiptId, requestId: req.requestId }, w.owner),
+    ).toEqual({ receiptId: approved.receiptId, flagged: true });
+    expect((await flagsFor(approved.receiptId))[0]?.details).toMatchObject({
+      party: "router",
+      matches: 1,
+      outsideShop: 1,
+    });
+  });
+});

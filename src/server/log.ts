@@ -40,6 +40,9 @@ const SENSITIVE_KEYS = [
   "keys",
   "p256dh",
   "auth",
+  // P4-08 (C-102): a device signal's hashes are personal data (pseudonymous); never logged.
+  "ipHash",
+  "fpHash",
 ] as const;
 
 /** `key`, `*.key`, `*.*.key`: pino needs explicit paths; three levels covers request/user/payload shapes. */
