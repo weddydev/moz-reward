@@ -78,6 +78,7 @@ Both OAuth clients exist (H-28 in HUMAN_TASKS_DONE.md). Sign-in-only apps (scope
 1. Send the solicitor the whole `docs/compliance/` folder (start with its README: ten questions that need a decision) and COMPLIANCE §2–§4, §7.
 1a. Client side, before launch: pay the ICO data protection fee, name the data protection contact, and sign a processing agreement with each provider in `PROCESSOR_REGISTER.md`.
 2. Return the changes to Claude before real customer data (launch).
+3. Also ask (P4-08, 11 Dec, plan `docs/plans/p4-08.md` §12): (a) **H1:** may the fraud monitor use a passive browser-header fingerprint (User-Agent, language, client hints, hashed) under PECR as "strictly necessary" for fraud prevention? Built behind `FRAUD_DEVICE_FINGERPRINT`, **off** (option b, browser family + hashed IP, in use; DPIA §7); (b) the DSAR treatment of device signals (export browser family and first/last seen, withhold the hashes). A yes to (a) → Claude updates DPIA §7 first, then the switch may go on.
 
 ### H-24 — Launch support decisions (client)
 1. **Pen test:** optional and paid by the client. Without it, P5 relies on authenticated ZAP, the SECURITY checklist and our reviewers — we don't promise a pen test.
