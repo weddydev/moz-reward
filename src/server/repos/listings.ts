@@ -158,6 +158,7 @@ export type NewListingRow = {
   businessAddress: string | null;
   contactPhoneEnc: string;
   contactPhoneKeyId: string;
+  contactPhoneHidden: boolean;
 };
 
 export type ListingWritten = {
@@ -165,6 +166,8 @@ export type ListingWritten = {
   status: ListingStatus;
   expiresAt: Date;
   version: number;
+  /** P4-03: the seller hid their number (Reveal answers "hidden"); not secret, the listing page says so. */
+  contactPhoneHidden: boolean;
 };
 
 /** A locked row's update always returns it; none means the caller's lock or check is wrong. */
@@ -178,6 +181,7 @@ const WRITTEN = {
   status: listings.status,
   expiresAt: listings.expiresAt,
   version: listings.version,
+  contactPhoneHidden: listings.contactPhoneHidden,
 } as const;
 
 /**
@@ -215,12 +219,7 @@ export async function lockOwnListing(
     scope,
     async (q) => {
       const [row] = await q
-        .select({
-          id: listings.id,
-          status: listings.status,
-          expiresAt: listings.expiresAt,
-          version: listings.version,
-        })
+        .select(WRITTEN)
         .from(listings)
         .where(and(eq(listings.id, id), ownedBy(listings.sellerId, scope)))
         .limit(1)
@@ -237,7 +236,10 @@ export async function lockOwnListing(
   );
 }
 
-export type ListingContent = Omit<NewListingRow, "id" | "contactPhoneEnc" | "contactPhoneKeyId"> & {
+export type ListingContent = Omit<
+  NewListingRow,
+  "id" | "contactPhoneEnc" | "contactPhoneKeyId" | "contactPhoneHidden"
+> & {
   contactPhone: { enc: string; keyId: string } | null;
 };
 
@@ -318,6 +320,30 @@ export async function closeOwnListing(
 }
 
 /**
+ * P4-03 (plan §5.1, D8): hide or show the number on the caller's locked open listing. Only this column (and
+ * `updated_at`) changes and the version stays, so an open edit form isn't made stale (`listings_guard` refuses
+ * anything else in the same update). The reveal definer reads the column, so the next reveal sees it at once.
+ */
+export async function setOwnListingPhoneHidden(
+  scope: CustomerScope,
+  id: string,
+  hidden: boolean,
+  tx: Transaction,
+): Promise<ListingWritten> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .update(listings)
+        .set({ contactPhoneHidden: hidden, updatedAt: sql`now()` })
+        .where(and(eq(listings.id, id), ownedBy(listings.sellerId, scope)))
+        .returning(WRITTEN),
+    tx,
+  );
+  return written(row);
+}
+
+/**
  * Sets the listing's photos to `uploadIds`, in order: the rows are replaced (the guard re-checks each upload), the
  * new uploads attached beside their rows (`uploads_guard`: attach only with a `listing_photos` row of this
  * transaction), and each upload no longer named released in the same transaction (§9 MUST 1). The caller has
@@ -385,6 +411,8 @@ export type OwnListingRow = {
   expiresAt: Date;
   endedAt: Date | null;
   version: number;
+  /** P4-03: the number is hidden (My listings' switch, the edit form's checkbox). */
+  contactPhoneHidden: boolean;
   /** The first photo's upload (shown through the owner preview route: it may not be public yet). */
   firstPhotoId: string | null;
 };
@@ -405,6 +433,7 @@ const OWN_CONTENT = {
   expiresAt: listings.expiresAt,
   endedAt: listings.endedAt,
   version: listings.version,
+  contactPhoneHidden: listings.contactPhoneHidden,
 } as const;
 
 /**

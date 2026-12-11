@@ -36,6 +36,8 @@ export type OwnListing = {
   expiresAt: string;
   endedAt: string | null;
   version: number;
+  /** P4-03: the seller hid their number (My listings' switch, the edit form's checkbox). */
+  phoneHidden: boolean;
   /** The owner's preview of the first photo, or null without one. */
   photoUrl: string | null;
 };
@@ -53,6 +55,7 @@ const toOwn = (r: OwnListingRow): OwnListing => ({
   expiresAt: r.expiresAt.toISOString(),
   endedAt: r.endedAt?.toISOString() ?? null,
   version: r.version,
+  phoneHidden: r.contactPhoneHidden,
   photoUrl: r.firstPhotoId ? listingPreviewPath(r.firstPhotoId) : null,
 });
 

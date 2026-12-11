@@ -17,6 +17,8 @@ export type SellDraft = {
   category: string;
   /** Blank on an edit keeps the number already given (the form never receives it). */
   phone: string;
+  /** P4-03: "Hide my number" (buyers see that the seller hid it instead of Reveal number). */
+  phoneHidden: boolean;
   area: string;
   sellerType: SellerType;
   businessName: string;
@@ -31,6 +33,7 @@ export const emptyDraft = (): SellDraft => ({
   price: "",
   category: "",
   phone: "",
+  phoneHidden: false,
   area: "",
   sellerType: "private",
   businessName: "",
@@ -73,6 +76,7 @@ export type ListingPayload = {
   businessName?: string;
   businessAddress?: string;
   phone?: string;
+  phoneHidden: boolean;
   photoIds: string[];
   rulesAccepted: boolean;
   listingId?: string;
@@ -91,6 +95,7 @@ export function listingPayload(
     category: d.category,
     area: d.area,
     sellerType: d.sellerType,
+    phoneHidden: d.phoneHidden,
     photoIds: d.photos.map((p) => p.uploadId),
     rulesAccepted: d.rulesAccepted,
   };

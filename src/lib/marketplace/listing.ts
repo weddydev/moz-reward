@@ -99,6 +99,8 @@ const fields = {
   businessName: optionalText(BUSINESS_NAME_MAX, LISTING_MESSAGES.businessName),
   businessAddress: optionalText(BUSINESS_ADDRESS_MAX, LISTING_MESSAGES.businessAddress),
   phone,
+  /** P4-03 (plan §5.1): "Hide my number" — buyers see "The seller has hidden their number" instead of Reveal. */
+  phoneHidden: z.boolean({ error: "Choose whether to hide your number." }).default(false),
   photoIds: z
     .array(uuid(LISTING_MESSAGES.photoIds), { error: LISTING_MESSAGES.photoIds })
     .max(LISTING_PHOTOS_MAX, { error: LISTING_MESSAGES.photoIds })
@@ -163,6 +165,8 @@ export const listingEditInput = z
   .object({
     ...fields,
     phone: phone.optional(),
+    // Left out: the listing keeps its hidden or shown number (no silent un-hide).
+    phoneHidden: z.boolean({ error: "Choose whether to hide your number." }).optional(),
     listingId: uuid("Choose a listing."),
     version: z.number().int().min(1).max(VERSION_MAX),
   })
@@ -171,6 +175,15 @@ export const listingEditInput = z
 
 /** One of the caller's listings (renew, mark sold, delete). */
 export const listingRef = z.object({ listingId: uuid("Choose a listing.") }).strict();
+
+/** P4-03 (plan §5.1): My listings' "Number shown / hidden" switch. */
+export const listingPhoneHiddenInput = z
+  .object({
+    listingId: uuid("Choose a listing."),
+    hidden: z.boolean({ error: "Choose whether to hide your number." }),
+  })
+  .strict();
+export type ListingPhoneHiddenInput = z.output<typeof listingPhoneHiddenInput>;
 
 export type ListingInput = z.output<typeof listingInput>;
 export type ListingEditInput = z.output<typeof listingEditInput>;

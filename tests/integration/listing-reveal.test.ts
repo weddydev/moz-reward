@@ -25,6 +25,7 @@ import { TURNSTILE_BYPASS_TOKEN } from "@/server/security/turnstile";
 import { secondsToLondonMidnight } from "@/server/services/listing-limits";
 import { loadListingDetail, loadMarketFeed } from "@/server/services/listing-reads";
 import { RevealRefused, revealListingNumber } from "@/server/services/listing-reveal";
+import { setListingPhoneHidden } from "@/server/services/listings";
 import { makeCustomerProfile, makeUser } from "@/server/testing/factories";
 
 /**
@@ -536,12 +537,16 @@ describe("[P4-03] refusals: nothing counted, nothing logged", () => {
     await expectRefused(await buyer(), await listing(s, { phone: null }), { reason: "HIDDEN" });
   });
 
-  it("the seller hides between page load and tap: the next reveal is refused at once", async () => {
+  it("the seller hides between page load and tap: the next reveal is refused at once; showing it again reopens it", async () => {
     const s = await seller();
     const id = await listing(s);
     expect(await reveal(await buyer(), id)).toMatchObject({ e164: NUMBER });
-    await db().update(listings).set({ contactPhoneHidden: true }).where(eq(listings.id, id));
+    // Step E: through the seller's own action path (moz_app, RLS, the guard's hide rule), not the owner role.
+    const sellerScope = mintCustomerScope({ userId: s });
+    await setListingPhoneHidden(sellerScope, { listingId: id, hidden: true });
     await expectRefused(await buyer(), id, { reason: "HIDDEN" });
+    await setListingPhoneHidden(sellerScope, { listingId: id, hidden: false });
+    expect(await reveal(await buyer(), id)).toMatchObject({ e164: NUMBER });
   });
 
   it("not live: sold, ended or expired → ENDED; waiting for review, removed or unknown → NOT_FOUND", async () => {
