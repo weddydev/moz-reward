@@ -217,7 +217,7 @@ Details: [`docs/phases/P4.md`](phases/P4.md)
 
 **P4-C · Trust and platform settings**
 
-- [ ] P4-08 · Fraud monitor
+- [x] P4-08 · Fraud monitor
 - [ ] P4-09 · Content settings and broadcasts
 - [ ] P4-10 · Phase hardening
 - [ ] P4-C closed with `/subphase-complete`

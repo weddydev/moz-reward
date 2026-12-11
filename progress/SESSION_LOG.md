@@ -2566,3 +2566,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Human: staging rating sheet showed only "Send privately" and no AI suggestion. Staging DB (read-only): every shop `google_place_id` NULL (seed insert `onConflictDoNothing` never reached rows seeded before P3-14; KI-242); `ai_review_help` = f (H-65, admin card only).
 - Fix `36025f94`: every demo shop a not-real place id + seed fill of an empty one (owner's kept); tests first (2 failed, then demo-seed 36/36). gate:task P3-01 P3-02b PASS (unit 4713, int 6866, e2e 30/30); review-help int 23/23, unit 69/69.
 - CI 48833855861 green; merged `ef7f243b` through the slot; signal to lane B (demo-seed overlap). Deploy to staging follows main's CI.
+
+## 2026-12-12 03:47 IST — lane B — P4-08 Fraud monitor landed (autopilot run 2)
+- Steps A–I on `wip/P4-08` (plan `docs/plans/p4-08.md`, human decisions H1–H3 11 Dec); rebased + renumbered 0127/0128 (KI-144); merge `1b8508ff` through the slot, CI 48882428551 green on `732b36af` (earlier: 48814153609 red, node:crypto in the client bundle → `@/lib/referral-flags`, KI-328; 48834550465 cancelled, KI-54 shard time-out).
+- gate:task P4-08 PASS (WSL): unit 4824/0/2, int 7162/0, e2e P4-08 Linux Chromium 21/0, build + check:bundle + sast; earlier gate runs failed single timing tests under load, WSL clock stepping backwards (KI-302).
+- test:scale fraud rules 50k/500k PASS (62 s): index/aggregate lookups only, no Seq Scan on grown tables; small tables index-provable with seqscan off; plans in test-results/fraud-rules-explain.txt. Latency integration test (award → relay → worker → flag + alert < 60 s) PASS.
+- security-reviewer: task diff PASS (5 LOWs), delta (latency probe) PASS (5 LOWs); all 10 in FOLLOWUPS. Criteria walk: all MET except staging p95 → C-312 (P4-C close, H-97). CARRIED C-98/C-101/C-102/C-307 closed; C-219 N/A (P4-08 never reads `listing_reveals`).
+- Screenshots (fraud list/detail/actions 320+1440, request location 320/390/1440, Overview tile 320+1440) inspected in step G; linux admin_owner @visual baselines updated; darwin pair stale → lane A (SIGNALS).
