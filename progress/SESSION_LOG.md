@@ -5,6 +5,10 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 15:32 IST — lane A — checkpoint: P4-03 done; P4-02 rebased onto main
+- `pnpm parallel done P4-03` (`90b0951c`); main CI 48759561098 queued on the closing commit.
+- `wip/P4-02` rebased onto `90b0951c` → `2278f7fc` (16 files; SellForm's 169/159 is the fieldset re-indent), pushed; CI 48759651084. Next: `gate:task`, then land.
+
 ## 2026-12-11 15:30 IST — lane A — P4-03 landed; P4-02 built
 - P4-03: `wip/P4-03` rebased onto main `daf2fd2b` (clean; only the darwin snapshot + progress moved), CI 48755789367 green on `a4a89b10` (every job); merge `fd2f939f`. Earlier evidence: gate:task PASS (unit 4711, int 6844, Linux E2E 15/15, SAST, build), task security review no BLOCK/HIGH.
 - P4-02 on `wip/P4-02` `b5cfb8a6` (stacked): upload quota 30 files / 180 MB per London day, C-214 closed; int 20/20 (`upload-quota.test.ts`), listing uploads int + authz 78/78, E2E sell spec 4/4 chromium prod build; KI-137 hit in the sell form (gate added).
