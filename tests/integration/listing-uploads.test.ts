@@ -19,6 +19,7 @@ import {
 } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
+  accountBlocks,
   listingPhotos,
   listingReveals,
   listings,
@@ -546,6 +547,34 @@ describe("[P4-01] uploads sweep: listing photos (plan §9 MUST 1)", () => {
     // The private variants stay (a renew or an unblock publishes again).
     expect(await row(outPhoto)).toMatchObject({ status: "ready", releasedAt: null });
   }, 120_000);
+
+  it("[P4-04] an admin unblock republishes the seller's active listing photos within the hour (FOLLOWUPS P4-01 H1)", async () => {
+    const s = await seller();
+    const photo = await readyPhoto(s.scope);
+    await listingWith(s.id, [photo]);
+    // Blocked two hours ago: the sweep withdrew the copy, and the unblock writes no listing change.
+    await db()
+      .update(users)
+      .set({ blockedAt: ago(2 * H) })
+      .where(eq(users.id, s.id));
+    await syncListingPhotos(SYS, { uploadIds: [photo] });
+    expect(await publicFiles(photo)).toEqual([]);
+
+    await db().update(users).set({ blockedAt: null }).where(eq(users.id, s.id));
+    await db()
+      .insert(accountBlocks)
+      .values({
+        userId: s.id,
+        blockedAt: ago(2 * H),
+        blockedBy: newId(),
+        reason: "test block reason",
+        unblockedAt: ago(H / 2),
+        unblockedBy: newId(),
+        unblockReason: "test unblock reason",
+      });
+    await sweepUploads(SYS);
+    expect(await publicFiles(photo)).not.toEqual([]);
+  }, 60_000);
 
   it("a listing photo never attached is discarded after a day like any unused image", async () => {
     const s = await seller();

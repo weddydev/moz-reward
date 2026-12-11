@@ -87,6 +87,10 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Hide / show the listing's number (P4-03) | the listing write limit, 30 / min / user, fails closed |
 | Clear an under-18 answer (admin, P4-03) | 30 / h / admin (Owner, Support), fails closed; audited with a reason code |
 | Create listing | 3 active, 10 / day |
+| Report a listing, seller, offer or feedback (P4-04) | 10 / UTC hour and 30 / London day / user, counted only when a report is new (a repeat of an open report, or a refused one, gives its place back) · burst 20 / min / user before the Turnstile check · Turnstile (`action=report`) on every report · all fail closed (503 + `Retry-After`; at the limit 429 with `Retry-After` to the next hour or London midnight) |
+| Appeal a moderation decision (P4-04) | 3 / London day / user (one appeal per action, within 30 days) · burst 10 / min / user · fail closed (503 + `Retry-After`; at the limit 429 to London midnight) |
+| Moderation decisions (P4-04: decide, appeal decide, open on sight) | 120 / min / admin (Owner, Moderator), fails open (429 with `Retry-After`); every decision is audited (`moderation.decide`, `moderation.appeal_decide`, `moderation.on_sight_open`) |
+| Moderation review photos (P4-04, `/api/admin/moderation/photo`) | 300 / min / admin (Owner, Moderator), fails open (read-only; the item page view is the audited read); answers `private, no-store` |
 | Offer claim | 20 / day / user |
 | Registration form | 5 / hour / IP + 3 / 24 h / email + Turnstile |
 | All `/api/auth/*` (blanket) | Per-IP Redis limit on every auth route, in addition to the per-route limits above |

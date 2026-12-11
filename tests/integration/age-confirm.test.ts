@@ -9,7 +9,12 @@ import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import { ageRefusals, auditLogs, customerProfiles, featureFlags, users } from "@/server/db/schema";
 import { memberAcceptsMarketing } from "@/server/repos/marketing";
 import { ratelimitRedis, UNAVAILABLE_RETRY_SEC } from "@/server/security/rate-limit";
-import { AGE_MESSAGES, clearAgeRefusal, readAdminAgeCheck } from "@/server/services/age";
+import {
+  AGE_MESSAGES,
+  clearAgeRefusal,
+  readAdminAgeCheck,
+  readOwnAge,
+} from "@/server/services/age";
 import { loadOfferDetail } from "@/server/services/offers-feed";
 import { offersReviewHelp } from "@/server/services/review-help";
 import {
@@ -319,5 +324,38 @@ describe("[P4-03] the flag set by the confirmation unlocks the existing consumer
     const scope = mintCustomerScope({ userId: c.id });
     const { confirmAdult } = await import("@/server/services/age");
     await expect(confirmAdult(scope, monthFrom(30))).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("[P4-04] readOwnAge reads the lock end from SQL, as the definer counts it (FOLLOWUPS P4-03 L3)", () => {
+  /** Sets the caller's under-18 answer date by SQL (the definer writes now() only). */
+  const refusedAt = (id: string, at: ReturnType<typeof sql>) =>
+    db().execute(
+      sql`UPDATE public.age_refusals SET refused_at = ${at} WHERE user_id = ${id}::uuid`,
+    );
+
+  it("a 29 Feb answer is locked until 28 Feb (interval '12 months'), not 1 Mar (one UTC year)", async () => {
+    const c = await customer();
+    await as(c, () => confirmAdultAction(monthFrom(16)));
+    await refusedAt(c.id, sql`'2028-02-29T10:00:00Z'::timestamptz`);
+    const age = await readOwnAge(c.scope);
+    expect(age.lockedUntil?.toISOString()).toBe("2029-02-28T10:00:00.000Z");
+  });
+
+  it("locked while the definer still refuses, open the moment it would accept again", async () => {
+    const c = await customer();
+    await as(c, () => confirmAdultAction(monthFrom(16)));
+    await refusedAt(c.id, sql`now() - interval '12 months' + interval '1 minute'`);
+    expect((await readOwnAge(c.scope)).lockedUntil).toBeInstanceOf(Date);
+    expect(await as(c, () => confirmAdultAction(monthFrom(30)))).toEqual({
+      ok: true,
+      data: { outcome: "locked" },
+    });
+    await refusedAt(c.id, sql`now() - interval '12 months' - interval '1 minute'`);
+    expect((await readOwnAge(c.scope)).lockedUntil).toBeNull();
+    expect(await as(c, () => confirmAdultAction(monthFrom(30)))).toEqual({
+      ok: true,
+      data: { outcome: "confirmed" },
+    });
   });
 });

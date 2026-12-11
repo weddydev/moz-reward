@@ -522,7 +522,7 @@ export async function sweepUploads(
     now,
   );
   // P4-01 (review M2, plan §9 MUST 6): a listing that ran out, or whose seller an admin blocked, writes no job;
-  // its public copies are withdrawn here, within the hour.
+  // its public copies are withdrawn here, within the hour (and a P4-04 unblock's come back the same way).
   let withdrawn = 0;
   const resync = await listingPhotosToResync(
     scope,

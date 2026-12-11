@@ -674,6 +674,24 @@ describe("[P4-04] appeals (D4, D5)", () => {
     expect((await appealDecide(other, ap!.id, true, null)).outcome).toBe("already_decided");
   });
 
+  it("an appeal after the listing expired: a grant still revokes the strike, the listing stays removed (D4)", async () => {
+    const { seller, listing, actionId } = await removed();
+    // The removed listing's time runs out before the appeal (the owner connection, as the purge would see it).
+    await db().execute(
+      sql`UPDATE listings SET expires_at = now() - interval '1 day' WHERE id = ${listing}`,
+    );
+    expect(await appeal(seller.scope, actionId)).toBe("ok");
+    const [ap] = (await db().execute(
+      sql`SELECT id FROM moderation_appeals WHERE action_id = ${actionId}`,
+    )) as unknown as { id: string }[];
+    expect(await appealDecide(await adminScope("owner"), ap!.id, true, null)).toMatchObject({
+      outcome: "ok",
+      restored: false,
+    });
+    expect((await listingRow(listing)).status).toBe("removed");
+    expect(await activeStrikes(seller.id)).toBe(0);
+  });
+
   it("the sole active moderator may decide an appeal on their own action, recorded as such", async () => {
     // The platform always keeps an active Owner, so the sole decider is the last Owner: every other active
     // Owner/Moderator is made inactive for this test's span, then restored.

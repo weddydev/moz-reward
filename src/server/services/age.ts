@@ -48,15 +48,12 @@ export async function confirmAdult(
   }
 }
 
-/** The caller's own 18+ state: confirmed, or locked by an under-18 answer until 12 months after it. */
-export async function readOwnAge(
-  scope: CustomerScope,
-): Promise<OwnAgeState & { lockedUntil: Date | null }> {
-  const state = await readOwnAgeState(scope);
-  if (!state.refusedAt) return { ...state, lockedUntil: null };
-  const until = new Date(state.refusedAt);
-  until.setUTCFullYear(until.getUTCFullYear() + 1);
-  return { ...state, lockedUntil: until.getTime() > Date.now() ? until : null };
+/**
+ * The caller's own 18+ state: confirmed, or locked by an under-18 answer until 12 months after it (the lock end comes
+ * from SQL, counted as the definer counts it).
+ */
+export function readOwnAge(scope: CustomerScope): Promise<OwnAgeState> {
+  return readOwnAgeState(scope);
 }
 
 function requireCustomerActor(scope: AdminScope): void {

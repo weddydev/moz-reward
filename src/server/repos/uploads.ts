@@ -5,6 +5,7 @@ import type { UploadContentType, UploadPurpose, UploadStatus, UploadVariant } fr
 import type { CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import {
+  accountBlocks,
   listingPhotos,
   listings,
   marketplaceSuspensions,
@@ -425,7 +426,9 @@ export async function listingPhotoStates(
 /**
  * P4-01 (security review M2): listing photos whose public copy may outlive what the listing allows without any
  * listing change to write a sync job: an `active` listing whose time ran out since `since`, or one whose seller was
- * admin-blocked since then (an erased seller's photos go with the erasure job). The hourly sweep re-syncs them.
+ * admin-blocked since then (an erased seller's photos go with the erasure job), or one whose seller an admin unblocked
+ * since then (P4-04, FOLLOWUPS P4-01 H1: the unblock writes no listing change, so its copies come back here). The
+ * hourly sweep re-syncs them.
  * The window covers a worker down for up to its length; `deletePrefix` is idempotent, so a repeat costs one list.
  */
 export async function listingPhotosToResync(
@@ -440,7 +443,9 @@ export async function listingPhotosToResync(
           JOIN ${users} s ON s.id = l.seller_id
          WHERE l.status = 'active'
            AND ((l.expires_at <= ${now.toISOString()}::timestamptz AND l.expires_at > ${since.toISOString()}::timestamptz)
-                OR (s.blocked_at IS NOT NULL AND s.blocked_at > ${since.toISOString()}::timestamptz))`,
+                OR (s.blocked_at IS NOT NULL AND s.blocked_at > ${since.toISOString()}::timestamptz)
+                OR EXISTS (SELECT 1 FROM ${accountBlocks} b
+                            WHERE b.user_id = l.seller_id AND b.unblocked_at > ${since.toISOString()}::timestamptz))`,
   );
   return [...rows].map((r) => r.id);
 }
