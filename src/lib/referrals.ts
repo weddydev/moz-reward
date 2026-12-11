@@ -11,9 +11,11 @@
  *   is not capped.
  */
 import { CODE_ALPHABET, generateCode, normaliseCode } from "./codes";
+import { REFERRAL_FLAG_RULES } from "./referral-flags";
 import { isReferralBonus } from "./referral-invite";
 import { londonMonthStart } from "./time";
 
+export { REFERRAL_FLAG_RULES, type ReferralFlagRule } from "./referral-flags";
 export {
   isReferralBonus,
   REFERRAL_BONUS_INVALID,
@@ -45,16 +47,6 @@ export const ATTRIBUTION_OUTCOMES = [
   "not_new",
 ] as const;
 export type AttributionOutcome = (typeof ATTRIBUTION_OUTCOMES)[number];
-
-/** Fraud-monitor rule names (fraud_flags.rule; the P4-08 monitor lists flags by rule). */
-export const REFERRAL_FLAG_RULES = {
-  unknown: "referral_unknown_code",
-  other_shop: "referral_other_shop",
-  self: "referral_self",
-  sameDevice: "referral_same_device",
-  reversed: "referral_award_reversed",
-} as const;
-export type ReferralFlagRule = (typeof REFERRAL_FLAG_RULES)[keyof typeof REFERRAL_FLAG_RULES];
 
 /** The rules a join can raise. */
 export type JoinFlagRule =

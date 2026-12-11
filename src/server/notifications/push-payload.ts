@@ -193,6 +193,17 @@ const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
     body: `Your login email changes on ${day(p.changesAt)}. Not you? Cancel it in Me.`,
     path: "/me",
   }),
+  // P4-08 (M10): generic on purpose, like `feedback_reply`: the team's message stays in the inbox.
+  fraud_review: () => ({
+    title: "Message from Moz Rewards",
+    body: "The Moz Rewards team sent you a message about a points review.",
+    path: "/notifications",
+  }),
+  fraud_staff_suspended: () => ({
+    title: "Team member suspended",
+    body: "Moz Rewards suspended a team member's access after a points review. See your Team page.",
+    path: "/dashboard/team",
+  }),
   account_recovery_alert: (p) => ({
     title: "Account recovery",
     body:

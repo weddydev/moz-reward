@@ -37,6 +37,12 @@ export const PURGE_RULE_KEYS = [
   "listingReveals",
   // P4-03: an under-18 answer's date (the 12-month lock), then it goes and the customer may answer again.
   "ageRefusals",
+  // P4-08: hashed device signals (C-102) and the fraud rules' marker and counters.
+  "deviceSignalRows",
+  "fraudAwardEvents",
+  "fraudShopAwardDays",
+  "fraudCustomerDays",
+  "fraudStaffCustomerWeeks",
 ] as const;
 export type PurgeRuleKey = (typeof PURGE_RULE_KEYS)[number];
 
@@ -76,10 +82,21 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   "Age-check refusals": { by: "retention", rules: ["ageRefusals"] },
   "Device signals": {
     by: "retention",
-    rules: ["deviceSignals"],
-    // Push subscriptions (P3-07) have their own row below; marketplace device hashes (P4) join when they arrive.
+    // Sessions' raw IP and user agent, and P4-08's hashed device signals (C-102). Push subscriptions (P3-07) have
+    // their own row below; marketplace device hashes (P4) join when they arrive.
+    rules: ["deviceSignals", "deviceSignalRows"],
   },
   "Fraud flags": { by: "retention", rules: ["fraudFlags"] },
+  // P4-08: ids, days and counts only; erasure deletes a customer's counters at once (0127 trigger).
+  "Fraud rule counters": {
+    by: "retention",
+    rules: [
+      "fraudAwardEvents",
+      "fraudShopAwardDays",
+      "fraudCustomerDays",
+      "fraudStaffCustomerWeeks",
+    ],
+  },
   "Rejected shop applications": { by: "retention", rules: ["rejectedApplications"] },
   "Account recoveries and data requests": {
     by: "retention",

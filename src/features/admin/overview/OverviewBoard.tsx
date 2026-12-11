@@ -19,6 +19,7 @@ import { KpiCard } from "@/components/ui/KpiCard";
 import { DayLine } from "@/features/analytics/DayCharts";
 import { cx } from "@/lib/cx";
 import { OverviewApplications } from "./OverviewApplications";
+import { OverviewFraud } from "./OverviewFraud";
 import type { OverviewView } from "./view";
 
 /**
@@ -155,6 +156,9 @@ export function OverviewBoard({ view }: { view: OverviewView }): React.JSX.Eleme
           ) : null}
         </div>
       ) : null}
+
+      {/* P4-08: the fraud monitor's tile (owner, support, moderator). */}
+      {view.fraud ? <OverviewFraud fraud={view.fraud} /> : null}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card

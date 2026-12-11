@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { ANNOUNCEMENT_LIMITS } from "@/lib/announcements";
+import { FRAUD_CONTACT_MESSAGE_MAX } from "@/lib/fraud/flags";
 import { MARKETING_CATEGORIES, type MarketingCategory } from "@/lib/notification-preferences";
 import { codePoints } from "@/lib/offers/rules";
 import { REVERSAL_REASONS } from "@/server/db/schema/ledger";
@@ -383,6 +384,30 @@ export const NOTIFICATION_TYPES = {
     payload: z
       .object({ recoveryId: id, event: z.enum(["approved", "completed", "failed"]) })
       .strict(),
+  }),
+  /**
+   * P4-08 (plan §4 "Contact shop", design check M10): to the shop's active owners, the Moz Rewards team's message about
+   * a points review: the admin's plain text (≤ 500, no customer names: the dialog says so) and the receipt number when
+   * the flag is about one. Shown in the inbox only: the push body is generic, so the text never reaches a lock screen.
+   * Written by the monitor's worker (one per flag, dedupe `fraud-contact:<flag>`); no email (budget).
+   */
+  fraud_review: defineNotificationType({
+    category: "transactional",
+    payload: z
+      .object({
+        shopId: id,
+        receiptNumber: z.number().int().min(1).nullable(),
+        message: shopText(FRAUD_CONTACT_MESSAGE_MAX),
+      })
+      .strict(),
+  }),
+  /**
+   * P4-08 (plan §4 "Suspend staff"): to the shop's active owners, Moz Rewards suspended a team member's access after a
+   * points review (ids only; the Team page shows who). Written by the monitor's worker, once per flag.
+   */
+  fraud_staff_suspended: defineNotificationType({
+    category: "transactional",
+    payload: z.object({ shopId: id }).strict(),
   }),
 } as const satisfies Record<string, NotificationTypeDef>;
 

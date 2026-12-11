@@ -28,7 +28,16 @@ import type { Redis } from "ioredis";
 export { ALERT_KINDS, type AlertKind } from "./alert-kinds";
 export type AlertCategory = "security" | "ops";
 
-export type Alert = { kind: AlertKind; category: AlertCategory; detail: Record<string, unknown> };
+export type Alert = {
+  kind: AlertKind;
+  category: AlertCategory;
+  detail: Record<string, unknown>;
+  /**
+   * P4-08 (S1): never held back by the daily ceilings (a high-severity fraud flag). Still batched per 5 minutes: an
+   * urgent event inside an open window is counted, and the window's follow-up goes out past the ceiling too.
+   */
+  urgent?: boolean;
+};
 /** What is delivered: the alert plus how many events of its kind were held back since the last email. */
 export type DeliveredAlert = Alert & { suppressed: number; summary: boolean; at: Date };
 export type RaiseResult = "sent" | "suppressed" | "failed";
@@ -68,6 +77,11 @@ redis.call('SET', KEYS[1], '1', 'PX', base * factor)
 redis.call('PEXPIRE', KEYS[3], base * (24 + factor))
 local n = redis.call('GETDEL', KEYS[2])
 return {1, tonumber(n or '0')}`;
+/** Inside an open window: counts an urgent event (its follow-up then bypasses the ceiling). */
+const URGENT_SCRIPT = `
+redis.call('INCR', KEYS[1])
+redis.call('PEXPIRE', KEYS[1], 86400000)
+return 1`;
 /** After the window closed: the held-back count (and clear it), or 0. */
 const FLUSH_SCRIPT = `
 if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
@@ -96,8 +110,12 @@ export function createAlerter(deps: {
     `${ns}:held:${kind}`,
     `${ns}:streak:${kind}`,
   ];
+  const urgentKey = (kind: string): string => `${ns}:urgent:${kind}`;
+  /** P4-08 (S1): alerts the ceiling held back on a UK day, per pool (the next day's digest reports them). */
+  const overKey = (pool: string, day: string): string => `${ns}:over:${pool}:${day}`;
   const perKind = deps.perKindCeiling ?? ALERT_PER_KIND_CEILING;
   const memorySent = new Map<string, number>();
+  const memoryUrgent = new Map<string, number>();
 
   /** Health/quota alerts have their own pool, so a noisy security or error kind can't silence them. */
   const poolOf = (kind: AlertKind): "health" | "other" =>
@@ -132,7 +150,24 @@ export function createAlerter(deps: {
    * Delivers within the per-kind cap and its pool's daily ceiling; the first alert past the pool ceiling becomes
    * that pool's single `alert.ceiling` notice. A failed send gives its budget back.
    */
-  async function deliverBudgeted(alert: DeliveredAlert): Promise<boolean | "over"> {
+  /** Counts an alert the ceiling held back today (Redis, or this process's memory if it is down). */
+  async function countOver(kind: AlertKind): Promise<void> {
+    const key = overKey(poolOf(kind), londonDay(new Date(now())));
+    try {
+      await deps
+        .redis()
+        .multi()
+        .incr(key)
+        .expire(key, 3 * 24 * 60 * 60)
+        .exec();
+    } catch {
+      memorySent.set(key, (memorySent.get(key) ?? 0) + 1);
+    }
+  }
+
+  async function deliverBudgeted(alert: DeliveredAlert, urgent = false): Promise<boolean | "over"> {
+    // S1: an urgent alert (a high-severity fraud flag) goes out whatever the ceilings say, and uses none of them.
+    if (urgent) return deliver(alert);
     const used = await bump(alert.kind, 1);
     const overKind = used.kind > perKind && alert.kind !== "alert.ceiling";
     if (!overKind && used.pool <= ceiling) {
@@ -151,6 +186,7 @@ export function createAlerter(deps: {
       });
     }
     if (overKind) await bump(alert.kind, -1).catch(() => undefined); // the pool keeps room for other kinds
+    await countOver(alert.kind);
     log().warn(
       { alert: alert.kind, suppressed: alert.suppressed, overKind },
       "alert over the daily ceiling: log only",
@@ -175,11 +211,43 @@ export function createAlerter(deps: {
     const slot = memory.get(alert.kind);
     if (slot && slot.until > t) {
       slot.held++;
+      if (alert.urgent) memoryUrgent.set(alert.kind, (memoryUrgent.get(alert.kind) ?? 0) + 1);
       return { open: false, held: 0 };
     }
     const held = slot?.held ?? 0;
     memory.set(alert.kind, { until: t + windowMs, held: 0, category: alert.category });
     return { open: true, held };
+  }
+
+  /**
+   * S1 (P4-08): the daily digest. The first flush of a UK day reports, once per pool, how many alerts the ceiling
+   * held back the day before (an `alert.ceiling` summary, itself outside the ceiling: at most two a day).
+   */
+  async function digestYesterday(t: number): Promise<number> {
+    const yesterday = londonDay(new Date(t - 24 * 60 * 60 * 1000));
+    let sent = 0;
+    for (const pool of ["health", "other"] as const) {
+      const key = overKey(pool, yesterday);
+      let n = 0;
+      try {
+        n = Number((await deps.redis().getdel(key)) ?? 0);
+      } catch {
+        // Redis down: this process's own count.
+      }
+      n += memorySent.get(key) ?? 0;
+      memorySent.delete(key);
+      if (n <= 0) continue;
+      const ok = await deliver({
+        kind: "alert.ceiling",
+        category: "ops",
+        detail: { pool, day: yesterday, heldBackByCeiling: n },
+        suppressed: 0,
+        summary: true,
+        at: new Date(t),
+      });
+      if (ok) sent++;
+    }
+    return sent;
   }
 
   return {
@@ -200,13 +268,22 @@ export function createAlerter(deps: {
         log().warn({ err, alert: alert.kind }, "alert dedup unavailable; using process memory");
         ({ open, held } = openInMemory(alert));
       }
-      if (!open) return "suppressed";
-      const ok = await deliverBudgeted({
-        ...alert,
-        suppressed: held,
-        summary: false,
-        at: new Date(now()),
-      });
+      if (!open) {
+        // Batched: an urgent one makes the window's follow-up urgent too (S1).
+        if (alert.urgent && viaRedis) {
+          await deps
+            .redis()
+            .eval(URGENT_SCRIPT, 1, urgentKey(alert.kind))
+            .catch(() => {
+              memoryUrgent.set(alert.kind, (memoryUrgent.get(alert.kind) ?? 0) + 1);
+            });
+        }
+        return "suppressed";
+      }
+      const ok = await deliverBudgeted(
+        { ...alert, suppressed: held, summary: false, at: new Date(now()) },
+        alert.urgent === true,
+      );
       if (ok === "over") return "suppressed";
       if (ok) return "sent";
       // Not delivered: close the window again so the next event retries (the held count is kept).
@@ -231,9 +308,11 @@ export function createAlerter(deps: {
       const t = now();
       for (const kind of ALERT_KINDS) {
         let held = 0;
+        let urgent = 0;
         try {
           const [k1, k2] = keys(kind);
           held = Number(await deps.redis().eval(FLUSH_SCRIPT, 2, k1, k2));
+          if (held > 0) urgent = Number((await deps.redis().getdel(urgentKey(kind))) ?? 0);
         } catch {
           // Redis down: only this process's windows can be flushed.
         }
@@ -243,17 +322,23 @@ export function createAlerter(deps: {
           slot.held = 0;
         }
         if (held <= 0) continue;
+        urgent += memoryUrgent.get(kind) ?? 0;
+        memoryUrgent.delete(kind);
         const category: AlertCategory = kind.startsWith("auth.") ? "security" : "ops";
-        const ok = await deliverBudgeted({
-          kind,
-          category,
-          detail: {},
-          suppressed: held,
-          summary: true,
-          at: new Date(t),
-        });
+        const ok = await deliverBudgeted(
+          {
+            kind,
+            category,
+            detail: urgent > 0 ? { urgent } : {},
+            suppressed: held,
+            summary: true,
+            at: new Date(t),
+          },
+          urgent > 0,
+        );
         if (ok === true) reported++;
       }
+      reported += await digestYesterday(t);
       return reported;
     },
   };
@@ -281,26 +366,44 @@ function scrubDetail(value: unknown, depth = 0): unknown {
   return out;
 }
 
-function renderAlert(alert: DeliveredAlert): { subject: string; lines: string[] } {
+/** P4-08 (C-101, S1): a fraud flag alert (or a batch) that holds a high-severity flag. */
+const isHighFraud = (alert: DeliveredAlert): boolean =>
+  alert.kind === "fraud.flag" &&
+  (alert.detail.severity === "high" || Number(alert.detail.urgent ?? 0) > 0);
+
+/** The alert email's subject and lines (exported for its tests). */
+export function renderAlert(alert: DeliveredAlert): { subject: string; lines: string[] } {
   const e = env();
   const more = alert.suppressed > 0 ? ` (+${String(alert.suppressed)} more)` : "";
-  const subject = `[Moz ${e.APP_ENV}] ${alert.category} alert: ${alert.kind}${more}`;
-  const lines = alert.summary
+  const high = isHighFraud(alert) ? " HIGH severity" : "";
+  const subject = `[Moz ${e.APP_ENV}] ${alert.category} alert: ${alert.kind}${high}${more}`;
+  const digest =
+    alert.kind === "alert.ceiling" &&
+    alert.summary &&
+    typeof alert.detail.heldBackByCeiling === "number";
+  const lines = digest
     ? [
-        `${String(alert.suppressed)} more "${alert.kind}" events happened in the 5 minutes after the last alert email.`,
+        `Daily digest: the daily alert ceiling held back ${String(alert.detail.heldBackByCeiling)} "${String(alert.detail.pool)}" alert(s) on ${String(alert.detail.day)} (log and System page only).`,
       ]
-    : [
-        `Alert: ${alert.kind} (${alert.category})`,
-        `Time: ${formatDateTime(alert.at)} UK time`,
-        ...(alert.suppressed > 0
-          ? [
-              `Also ${String(alert.suppressed)} earlier events of this kind that were held back by deduplication.`,
-            ]
-          : []),
-        "",
-        "Detail (ids, hashes and counts only):",
-        JSON.stringify(scrubDetail(alert.detail), null, 2),
-      ];
+    : alert.summary
+      ? [
+          `${String(alert.suppressed)} more "${alert.kind}" events happened in the 5 minutes after the last alert email.`,
+          ...(Number(alert.detail.urgent ?? 0) > 0
+            ? [`${String(alert.detail.urgent)} of them high severity: review them on /admin/fraud.`]
+            : []),
+        ]
+      : [
+          `Alert: ${alert.kind} (${alert.category})`,
+          `Time: ${formatDateTime(alert.at)} UK time`,
+          ...(alert.suppressed > 0
+            ? [
+                `Also ${String(alert.suppressed)} earlier events of this kind that were held back by deduplication.`,
+              ]
+            : []),
+          "",
+          "Detail (ids, hashes and counts only):",
+          JSON.stringify(scrubDetail(alert.detail), null, 2),
+        ];
   return {
     subject,
     lines: [

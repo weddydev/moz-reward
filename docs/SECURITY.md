@@ -101,6 +101,8 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Stack the Gold start / score submit (P4-07) | 60 / h / user each, fail closed (503 + `Retry-After`; the client offers offline practice, not recorded, or keeps the score for one retry); one open game per user (a start supersedes); rewarded plays per user per UK day = the platform setting (10), counted at start (DB) |
 | Stack the Gold leaderboard opt-in switch (P4-07) | 30 / 10 min / user, fails closed (503 + `Retry-After`) |
 | Stack the Gold leaderboard read (P4-07) | 120 / min / user, fails open (read-only, members of the shop only) |
+| Fraud monitor flag writes (P4-08) | 60 / h / admin across every flag action (dismiss, confirm, reverse, suspend, contact, void, retry), counted before the flag is read; fails closed (503 + `Retry-After`) |
+| Fraud monitor list and detail reads (P4-08) | 300 / min / admin, fails open (read-only, admin-only; each page and detail still writes its `admin.read` row) |
 | Stack the Gold reward settings save (P4-07) | the Loyalty settings limit, 30 / h / user (owner), fails closed |
 | Redeem / claim code confirm | Per staff member and per shop attempt limit; backoff on repeated misses |
 | Weekly email one-click unsubscribe (`/api/email/weekly-unsubscribe` + its page's button) | bad or expired token 20 / min / IP; valid token 20 / h per shop and mailed token (its `iat`; DECISIONS 9 Dec "P3-14 L"); both fail closed (503 + `Retry-After`) |
@@ -112,7 +114,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 - [ ] Client IP comes only from `TRUSTED_PROXY` handling. In staging and production, an "unknown" client IP is one strict shared bucket, never a bypass.
 - [ ] Redemption and claim codes (6 chars Crockford base32, ~30 bits, crypto-random) are single-use, confirmable only within the issuing shop, and every wrong code counts towards the per-staff and per-shop attempt limit. The limit is set so the chance of guessing any live code in that shop stays below 1 in 1,000,000 per day; a test asserts the limit.
 - [ ] Turnstile on registration, magic-link request, reveal number (after 5/day), report forms, and the next attempt on a locked account (§2).
-- [ ] Fraud rules (PRODUCT.md §16) run as jobs after awards and game scores.
+- [ ] Fraud rules (PRODUCT.md §16) run as jobs after awards, game scores, referrals and far-from-shop requests, plus a 5-minute device-signal sweep (P4-08); none blocks the action that triggered it, and no flag acts on anyone until an admin reviews it (RUNBOOK §38).
 - [ ] Game scores validated server-side (min duration per score, max score rate); rewards capped.
 - [ ] Member QR encodes a short-lived token, encrypted and MAC'd (AES-256-CTR + HMAC-SHA256, encrypt-then-MAC, two HKDF subkeys of `MEMBER_QR_SIGNING_KEY`; 5 min, refreshed on screen every 4), never the raw member ID (P1-14).
 

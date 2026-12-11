@@ -58,7 +58,8 @@ export async function readOwnGameShops(
         .from(memberships)
         .innerJoin(shops, eq(shops.id, memberships.shopId))
         .where(and(ownedBy(memberships.userId, scope), isNull(memberships.leftAt)))
-        .orderBy(asc(shops.name)),
+        // FOLLOWUPS 306: by the name the picker shows (the trading name when the shop has one).
+        .orderBy(asc(sql`coalesce(${shops.tradingName}, ${shops.name})`)),
     tx,
   );
   return rows.map((r) => ({
@@ -810,4 +811,34 @@ export async function readOwnGameStart(
     },
     tx,
   );
+}
+
+/**
+ * P4-08 rule 8: the caller's own scored game's perfect-drop pattern (perfects, drop count, score, UK day), or null
+ * when the session isn't the caller's or isn't scored.
+ */
+export async function readOwnScoredPattern(
+  scope: CustomerScope,
+  sessionId: string,
+): Promise<{ ukDay: string; perfects: number; drops: number; score: number } | null> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({
+        ukDay: gameSessions.ukDay,
+        perfects: gameSessions.perfects,
+        drops: sql<number | null>`cardinality(${gameSessions.drops})`,
+        score: gameSessions.score,
+      })
+      .from(gameSessions)
+      .where(
+        and(
+          eq(gameSessions.id, sessionId),
+          eq(gameSessions.status, "scored"),
+          ownedBy(gameSessions.userId, scope),
+        ),
+      )
+      .limit(1),
+  );
+  if (!row || row.perfects === null || row.drops === null || row.score === null) return null;
+  return { ukDay: row.ukDay, perfects: row.perfects, drops: row.drops, score: row.score };
 }

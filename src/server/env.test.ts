@@ -153,6 +153,20 @@ describe("[P0-02] server env", () => {
     );
   });
 
+  it("[P4-08] FRAUD_DEVICE_FINGERPRINT: off unless set to on (H1: option b), anything else refused", () => {
+    expect(parseServerEnv(base).FRAUD_DEVICE_FINGERPRINT).toBe("off");
+    expect(parseServerEnv(prod).FRAUD_DEVICE_FINGERPRINT).toBe("off");
+    expect(parseServerEnv({ ...base, FRAUD_DEVICE_FINGERPRINT: "" }).FRAUD_DEVICE_FINGERPRINT).toBe(
+      "off",
+    );
+    expect(
+      parseServerEnv({ ...base, FRAUD_DEVICE_FINGERPRINT: "on" }).FRAUD_DEVICE_FINGERPRINT,
+    ).toBe("on");
+    expect(() => parseServerEnv({ ...base, FRAUD_DEVICE_FINGERPRINT: "yes" })).toThrow(
+      /FRAUD_DEVICE_FINGERPRINT/,
+    );
+  });
+
   describe("[P2-16] LOAD_TEST_IP / LOAD_TEST_UNTIL (step N, F1 + design check 7 Dec)", () => {
     const IP = "81.2.69.160";
     const staging = { ...prod, APP_ENV: "staging" };

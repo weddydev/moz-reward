@@ -13,6 +13,7 @@ import { useOnline } from "@/lib/use-online";
 import { requestPointsAction } from "./actions";
 import { QUEUE_FLUSH_EVENT, REQUEST_OPEN_TOAST } from "./QueuedRequestSender";
 import { browserQueueStorage, enqueueRequest, QUEUE_EVENT, queuedFor } from "./request-queue";
+import { RequestLocation, type RequestPosition } from "./RequestLocation";
 import { pendingRequestText } from "./view";
 
 /** The reference's toast after a request (Molten `index.html`: `.shop-body .btn-molten`). */
@@ -56,6 +57,8 @@ export function RequestPoints({
   const [queued, setQueued] = useState(false);
   // After a successful tap the button stays for its label roll before the pending state takes its place.
   const [rolling, setRolling] = useState(false);
+  // P4-08 (H2): the position the customer chose to add, for the next request only (never stored on the phone).
+  const position = useRef<RequestPosition | null>(null);
 
   useEffect(() => {
     const read = (): void => {
@@ -104,7 +107,13 @@ export function RequestPoints({
       }
       let res: Awaited<ReturnType<typeof requestPointsAction>>;
       try {
-        res = await requestPointsAction({ shopId, idempotencyKey: key, clientRequestedAt: at });
+        const pos = position.current;
+        res = await requestPointsAction({
+          shopId,
+          idempotencyKey: key,
+          clientRequestedAt: at,
+          ...(pos ? { position: pos } : {}),
+        });
       } catch {
         // No answer (offline, dropped connection): keep the tap with its key and send it later.
         queue(key, at);
@@ -114,6 +123,8 @@ export function RequestPoints({
         toast(res.error.message, "error");
         return false;
       }
+      // Sent: the position went with this one request and is forgotten.
+      position.current = null;
       if (res.data.outcome === "open") {
         toast(REQUEST_OPEN_TOAST);
         router.refresh();
@@ -179,16 +190,23 @@ export function RequestPoints({
   }
 
   return (
-    <Button
-      block
-      resultLabel="Request sent"
-      onClick={send}
-      onRollEnd={() => {
-        setRolling(false);
-      }}
-      data-testid="request-points"
-    >
-      Request points
-    </Button>
+    <>
+      <Button
+        block
+        resultLabel="Request sent"
+        onClick={send}
+        onRollEnd={() => {
+          setRolling(false);
+        }}
+        data-testid="request-points"
+      >
+        Request points
+      </Button>
+      <RequestLocation
+        onChange={(p) => {
+          position.current = p;
+        }}
+      />
+    </>
   );
 }

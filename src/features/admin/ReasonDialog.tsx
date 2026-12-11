@@ -37,6 +37,9 @@ export function ReasonDialog({
   confirmCode,
   confirmLabel,
   max = ADMIN_REASON.max,
+  min = ADMIN_REASON.min,
+  label = "Reason",
+  hint,
   confirmHint,
   onClose,
   submit,
@@ -55,6 +58,12 @@ export function ReasonDialog({
   confirmLabel?: string;
   /** The reason's longest length when the action allows fewer than the usual 500 (removing an offer: 300). */
   max?: number;
+  /** The shortest text accepted when it differs from the usual 10 (a fraud flag's note: 1, P4-08). */
+  min?: number;
+  /** The text field's label when it isn't a reason (P4-08: "Note", "Message to the shop"). */
+  label?: string;
+  /** Help under the text field; defaults to the length rule and "It is kept in the audit log." */
+  hint?: string;
   /** Help text under the typed field: what to type, so the label itself stays short enough for a 320px dialog. */
   confirmHint?: string;
   onClose: () => void;
@@ -68,7 +77,7 @@ export function ReasonDialog({
   const [busy, setBusy] = useState(false);
   const formId = useId();
   const length = reason.trim().length;
-  const fits = withoutReason || (length >= ADMIN_REASON.min && length <= max);
+  const fits = withoutReason || (length >= min && length <= max);
   // A code or member ID is short and upper case; an email address (an account with no member ID) is neither.
   const typedIsCode = (confirmCode?.length ?? 0) <= 12;
   const codeTyped = confirmCode === undefined || typed.trim().length > 0;
@@ -127,8 +136,10 @@ export function ReasonDialog({
         {withoutReason ? null : (
           <div className="flex flex-col gap-2">
             <TextArea
-              label="Reason"
-              hint={`${String(ADMIN_REASON.min)} to ${String(max)} characters. It is kept in the audit log.`}
+              label={label}
+              hint={
+                hint ?? `${String(min)} to ${String(max)} characters. It is kept in the audit log.`
+              }
               rows={4}
               value={reason}
               onChange={(e) => {

@@ -6,7 +6,7 @@ import { GameBoardView } from "@/features/game/GameBoardView";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";
 import { limitOrThrow, userKey } from "@/server/security/rate-limit";
-import { isEnabled } from "@/server/services/flags";
+import { isEnabledForRequest } from "@/server/services/flags-request";
 import { loadGameBoard, loadGameShops } from "@/server/services/game";
 import type { Metadata } from "next";
 
@@ -25,7 +25,7 @@ export default async function GameLeaderboard({
 }): Promise<React.JSX.Element> {
   const principal = await gateCustomerRoute("/game/leaderboard");
   const scope = await requireCustomer(principal);
-  if (await isEnabled("game_paused")) notFound();
+  if (await isEnabledForRequest("game_paused")) notFound();
   const shops = await loadGameShops(scope);
   const asked = (await searchParams).shop;
   const shop = shops.find((s) => s.shopId === asked) ?? shops[0];

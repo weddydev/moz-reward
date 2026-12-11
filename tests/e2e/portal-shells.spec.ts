@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, test } from "./support/test";
+import { expect, test, testApiHeaders } from "./support/test";
 import type { Locator, Page } from "@playwright/test";
 
 /**
@@ -409,8 +409,9 @@ test.describe("[P0-12] shop switcher, toasts across navigation, per-item deny", 
 /**
  * Visual snapshots of each shell (mobile 390 and desktop 1440). Tagged @visual: left out of ordinary runs and
  * CI, included when VISUAL=1 (`pnpm gate:phase`, `pnpm e2e:visual`). Per-OS baselines beside this spec.
- * Shop names come from the test factory, so the shop card text is masked (it differs per run); so is the admin
- * Overview's data board (platform-wide counts from every test's data).
+ * Shop names come from the test factory, so the shop card text is masked (it differs per run). The admin Overview's
+ * data board shows fixed numbers from the test API's Overview fixture (P4-08); only its newest-applications list and
+ * the worker row, which no fixture fixes, are hidden.
  */
 test.describe("[P0-12] portal shell visual snapshots", { tag: "@visual" }, () => {
   test.beforeEach(({}, testInfo) => {
@@ -426,6 +427,13 @@ test.describe("[P0-12] portal shell visual snapshots", { tag: "@visual" }, () =>
       test(`${role} shell looks as approved at ${String(width)}px`, async ({ page, signInAs }) => {
         await page.setViewportSize({ width, height: 844 });
         await signInAs(role);
+        // P4-08: the admin Overview's board shows fixed numbers (the role's 60 s cache, cleared after the shot).
+        const fixture = (on: boolean) =>
+          page.request.post("/api/test/overview-fixture", {
+            data: { on },
+            headers: testApiHeaders(),
+          });
+        if (role === "admin_owner") expect((await fixture(true)).ok()).toBe(true);
         await page.goto(path);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
@@ -440,9 +448,10 @@ test.describe("[P0-12] portal shell visual snapshots", { tag: "@visual" }, () =>
             page.getByTestId("visits-chart"),
             page.locator("main header p"),
           ],
-          // The admin Overview's data board is hidden at a fixed height (the stylesheet says why).
+          // The admin Overview's parts no fixture can fix are hidden (the stylesheet says why).
           stylePath: join(__dirname, "support", "visual-admin-board.css"),
         });
+        if (role === "admin_owner") await fixture(false);
       });
     }
   }

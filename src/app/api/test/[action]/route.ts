@@ -15,6 +15,7 @@ import { deliverRealtime } from "@/server/realtime/publish";
 import { deleteUserSessions } from "@/server/repos/sessions";
 import { MEMBER_QR_LIFETIME_MS, memberQrKeys, signMemberQr } from "@/server/security/member-qr";
 import { customerMemberId, runAccountRecoveryJobs } from "@/server/testing/account-recovery";
+import { setOverviewFixture } from "@/server/testing/admin-overview";
 import { runAdminInviteMail, seedFailedJobs } from "@/server/testing/admin-team";
 import { runApplicationJobs, sendPendingApplicationMail } from "@/server/testing/applications";
 import { countAuditRows } from "@/server/testing/audit";
@@ -43,6 +44,7 @@ import {
   userPointRequests,
 } from "@/server/testing/factories";
 import { runFeedbackJobs, seedFeedback } from "@/server/testing/feedback";
+import { seedFraudFlags } from "@/server/testing/fraud";
 import { seedBoardPlayer, setGameRewards } from "@/server/testing/game";
 import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
 import {
@@ -96,6 +98,12 @@ const gameRewardsInput = z
     bonusGold: z.number().int().min(1).max(100),
   })
   .strict();
+
+// P4-08 step G: the fraud monitor's E2E (src/server/testing/fraud.ts, admin-overview.ts).
+const fraudFlagsInput = z
+  .object({ customerUserId: z.uuid(), shopName: z.string().min(1).max(80) })
+  .strict();
+const overviewFixtureInput = z.object({ on: z.boolean() }).strict();
 
 const boardPlayerInput = z
   .object({
@@ -717,6 +725,19 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       if (!parsed.success) return invalid();
       const { shopId, ...settings } = parsed.data;
       await setGameRewards(shopId, settings);
+      return NextResponse.json({ ok: true });
+    }
+    case "fraud-flags": {
+      // P4-08: a shop, the customer's real approved visit and games, and four flags about them (one action_failed).
+      const parsed = fraudFlagsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json(await seedFraudFlags(parsed.data));
+    }
+    case "overview-fixture": {
+      // P4-08: fixed Overview numbers for the admin_owner @visual snapshot (60 s; `on: false` clears them).
+      const parsed = overviewFixtureInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      await setOverviewFixture(parsed.data.on);
       return NextResponse.json({ ok: true });
     }
     case "game-board-player": {

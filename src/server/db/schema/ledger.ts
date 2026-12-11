@@ -24,7 +24,10 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { FRAUD_CONTACT_MESSAGE_MAX, FRAUD_RESOLUTIONS } from "@/lib/fraud/flags";
+import { FRAUD_SEVERITIES } from "@/lib/fraud/severity";
 import { id, tz } from "./_columns";
+import { users } from "./auth";
 import { memberships, shops, uploads } from "./core";
 import { offerClaims } from "./offer-claims";
 
@@ -326,8 +329,17 @@ export const shopReceiptCounters = pgTable(
 );
 
 export const fraudFlagStatus = pgEnum("fraud_flag_status", ["open", "dismissed", "confirmed"]);
+/** P4-08: orders the review queue (src/lib/fraud/severity.ts; the SQL twin `fraud_flag_severity`). */
+export const fraudFlagSeverity = pgEnum("fraud_flag_severity", FRAUD_SEVERITIES);
+/** P4-08: how a flag was closed, incl. the worker's pending and failure states (src/lib/fraud/flags.ts). */
+export const fraudFlagResolution = pgEnum("fraud_flag_resolution", FRAUD_RESOLUTIONS);
 
-/** Rule hits for the admin fraud monitor (P4-08 adds rules and the screen). Ids and numbers only. */
+/**
+ * Rule hits for the admin fraud monitor (P1-12; P4-08 adds severity, the parties, the resolution and the screen).
+ * Ids and numbers only. Evidence (`rule` … `staffUserId`, `createdAt`) never changes; the monitor's admins set
+ * `status`, `resolution`, `resolvedBy`, `contactMessage` through a column grant and `fraud_flags_resolve_guard`;
+ * the worker sets `alertedAt` and its final or failed resolutions (migration `p4_08_fraud`).
+ */
 export const fraudFlags = pgTable(
   "fraud_flags",
   {
@@ -340,6 +352,25 @@ export const fraudFlags = pgTable(
     createdAt: tz().notNull().defaultNow(),
     /** P2-13 step F (C-103): when the flag left `open` (set by the guard trigger); retention counts 24 months from it. */
     closedAt: tz(),
+    /**
+     * P4-08: the job passes `flagSeverity`; left out, the insert trigger fills it from the SQL twin (`DEFAULT NULL`
+     * so the insert type allows that; NOT NULL is checked after the trigger).
+     */
+    severity: fraudFlagSeverity()
+      .notNull()
+      .default(sql`NULL`),
+    /** P4-08: the shop, the customer the flag is about, the team member involved (insert trigger fills the blanks). */
+    shopId: uuid().references(() => shops.id, { onDelete: "set null" }),
+    subjectUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    staffUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    resolution: fraudFlagResolution(),
+    /** The pending resolution an `action_failed` flag retries (kept by the guard, never by a caller). */
+    failedResolution: fraudFlagResolution(),
+    resolvedBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    /** "Contact shop": the admin's plain-text message (≤ 500), set once with `shop_contacted`. */
+    contactMessage: text(),
+    /** C-101: when the `fraud.flag` ops alert went out (a retry alerts only while this is null). */
+    alertedAt: tz(),
   },
   (t) => [
     uniqueIndex("fraud_flags_rule_entity_uq").on(t.rule, t.entity, t.entityId),
@@ -347,6 +378,25 @@ export const fraudFlags = pgTable(
     index("fraud_flags_closed_idx")
       .on(t.closedAt)
       .where(sql`${t.closedAt} IS NOT NULL`),
+    // P4-08: built concurrently (drizzle/concurrent/0127_fraud_flags_*): the list's queue, filters and the party lookups.
+    index("fraud_flags_status_severity_created_idx").on(t.status, t.severity, t.createdAt),
+    index("fraud_flags_shop_created_idx").on(t.shopId, t.createdAt),
+    index("fraud_flags_subject_idx").on(t.subjectUserId),
+    index("fraud_flags_staff_idx").on(t.staffUserId),
+    index("fraud_flags_resolved_by_idx").on(t.resolvedBy),
+    // FOLLOWUPS 290: the game retention guard's open-flag lookup by session.
+    index("fraud_flags_open_session_idx")
+      .on(sql`(${t.details}->>'sessionId')`)
+      .where(sql`${t.status} = 'open'`),
+    check(
+      "fraud_flags_resolution_shape",
+      sql`(${t.resolution} IS NULL OR ${t.status} <> 'open')
+          AND (${t.resolution} IS DISTINCT FROM 'dismissed' OR ${t.status} = 'dismissed')
+          AND (${t.contactMessage} IS NULL OR (${t.resolution} = 'shop_contacted'
+               AND char_length(${t.contactMessage}) BETWEEN 1 AND ${sql.raw(String(FRAUD_CONTACT_MESSAGE_MAX))}
+               AND btrim(${t.contactMessage}) <> ''
+               AND ${t.contactMessage} !~ '[\\x01-\\x09\\x0B-\\x1F\\x7F]'))`,
+    ),
   ],
 );
 

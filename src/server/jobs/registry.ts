@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { ADMIN_TEAM_ROLES } from "@/lib/admin-team";
 import { PLAY } from "@/lib/game/plausibility";
-import { GAME_REJECT_REASONS } from "@/lib/game/sessions";
+import { GAME_FLAG_REASONS, type GameFlagReason } from "@/lib/game/sessions";
 import { KIT_KINDS } from "@/lib/kit";
 import { REALTIME_EVENTS } from "@/lib/realtime/events";
 import { LOCKOUT_REASONS } from "@/server/emails/lockout-reasons";
@@ -117,6 +117,12 @@ const PUSH = z
 const RECEIPT_PDF = z.object({ receiptId: z.uuid() }).strict();
 const KIT_PDF = z.object({ kind: z.enum(KIT_KINDS) }).strict();
 
+/**
+ * P4-08 (plan §4, design check M7): an admin's money or team action on one flag. The flag id only: the worker re-reads
+ * the flag under the admin's scope, checks it still waits for this action and takes every target from the flag row.
+ */
+const FLAG_ACTION = z.object({ flagId: z.uuid() }).strict();
+
 /** P1-12: the same-device rule for one approved award (ids only; the parties are read under the approver's scope). */
 const AWARD_CHECK = z.object({ receiptId: z.uuid(), requestId: z.uuid() }).strict();
 
@@ -148,12 +154,7 @@ const REFERRAL_FLAG = z.discriminatedUnion("entity", [
  * the submit that refused it; the flag names the player and the UK day (one a day per rule), the session when the
  * player has one. Numbers only: why, the claimed score, game time and drop count.
  */
-export const GAME_FLAG_REASONS = [
-  ...GAME_REJECT_REASONS,
-  "unknown_session",
-  "resubmitted",
-] as const;
-export type GameFlagReason = (typeof GAME_FLAG_REASONS)[number];
+export { GAME_FLAG_REASONS, type GameFlagReason };
 const GAME_FLAG = z
   .object({
     sessionId: z.uuid().nullable(),
@@ -162,6 +163,24 @@ const GAME_FLAG = z
     score: z.int().min(0).max(PLAY.maxScore),
     gameMs: z.int().min(0),
     drops: z.int().min(0).max(PLAY.maxDrops),
+  })
+  .strict();
+
+/** P4-08 rule 8: a scored game whose perfect-drop pattern needs a look (the session id only; the job re-reads it). */
+const GAME_SCORE_CHECK = z.object({ sessionId: z.uuid() }).strict();
+
+/**
+ * P4-08 rule 10: a points request made further than 3.0 km from its shop (the request id and the distance rounded to
+ * 0.1 km; the customer's position never leaves the request service, design check S4).
+ */
+const REQUEST_DISTANCE = z
+  .object({
+    requestId: z.uuid(),
+    distanceKm: z
+      .number()
+      .min(0)
+      .max(25_000)
+      .refine((n) => Math.round(n * 10) / 10 === n, "distanceKm is rounded to 0.1 km"),
   })
   .strict();
 
@@ -378,6 +397,18 @@ export const JOBS = {
     "referral-flag": defineJob(REFERRAL_FLAG, { runAs: "tenant" }),
     /** P4-07: a Stack the Gold score refused (forged, replayed, too fast, expired) → one flag per player and UK day. */
     "game-flag": defineJob(GAME_FLAG, { runAs: "tenant" }),
+    /** P4-08 rule 8: written by the submit that scored a game with a suspicious perfect-drop pattern (player scope). */
+    "game-score-check": defineJob(GAME_SCORE_CHECK, { runAs: "tenant" }),
+    /** P4-08 rule 10: written by a points request > 3.0 km from its shop, only when the customer added a position. */
+    "request-distance": defineJob(REQUEST_DISTANCE, { runAs: "tenant" }),
+    /** P4-08: reverse the flagged receipt's award (the shop's reversal core), then `reversed`. */
+    "flag-reverse": defineJob(FLAG_ACTION, { runAs: "tenant" }),
+    /** P4-08: deactivate the flagged team member at the flag's shop (sessions end), tell its owners, `staff_suspended`. */
+    "flag-staff-suspend": defineJob(FLAG_ACTION, { runAs: "tenant" }),
+    /** P4-08: the admin's message (from the flag row) to the flag's shop's owners, in the inbox. */
+    "flag-contact": defineJob(FLAG_ACTION, { runAs: "tenant" }),
+    /** P4-08 (C-307): take the flagged scored game session off the board, then `session_voided` (no claw-back, H3). */
+    "game-void": defineJob(FLAG_ACTION, { runAs: "tenant" }),
   },
   scheduled: {
     /** Proves the scheduler and worker are alive; writes job_heartbeats.last_run_at. */
@@ -392,6 +423,11 @@ export const JOBS = {
     "requests-remind": defineJob(z.object({}).strict()),
     /** P1-13: daily points expiry (warnings 30/7 days before, rolling expiry, left-membership forfeit). */
     "points-expiry": defineJob(z.object({}).strict()),
+    /**
+     * P4-08 rules 6 and 6b: every 5 minutes, device signals first seen since the `fraud_cursors` bookmark (≤ 500 a
+     * run): many customer accounts on one device key, a user's daily signal cap.
+     */
+    "fraud-device": defineJob(z.object({}).strict()),
     /** P1-17: nightly data-integrity reconciliation (read-only; issues to integrity_issues, Sentry, alert). */
     "integrity-check": defineJob(z.object({}).strict()),
     /** P2-03: nightly "Top 10% by spend (90 days)" snapshot per shop for the Customers page (migration 0041). */

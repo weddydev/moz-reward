@@ -260,6 +260,7 @@ describe("[P2-15] admin_overview() on a known fixture", () => {
         "dataRequestsDue",
         "dataRequestsOverdue",
         "failedJobs",
+        "fraudOpen",
         "integrityOpen",
         "recoveriesWaiting",
       ]);

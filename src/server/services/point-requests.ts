@@ -1,10 +1,14 @@
 import "server-only";
+import { farFromShopDistance, haversineKm, type Point } from "@/lib/fraud/distance";
 import { versionActiveAt } from "@/lib/loyalty/programme";
 import { londonDayStart } from "@/lib/time";
+import { scheduleInShopSignal } from "@/server/auth/device-signal";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import type { PointRequestStatus } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
+import { writeOutbox } from "@/server/jobs/outbox";
+import { log } from "@/server/log";
 import { publishRealtime } from "@/server/realtime/publish";
 import { lockOwnAccount } from "@/server/repos/memberships";
 import {
@@ -69,9 +73,19 @@ const result = (r: OwnRequest, outcome: RequestPointsResult["outcome"]): Request
  */
 export async function requestPoints(
   scope: CustomerScope,
-  input: { shopId: string; idempotencyKey: string; clientRequestedAt?: Date | null },
+  input: {
+    shopId: string;
+    idempotencyKey: string;
+    clientRequestedAt?: Date | null;
+    /**
+     * P4-08 rule 10 (human H2): the position the customer chose to add to this one request ("Add my location"),
+     * untrusted. Used for one distance in JS and dropped: never stored, logged or queued (S4).
+     */
+    position?: unknown;
+  },
   tx: Transaction,
   now: Date = new Date(),
+  opts: { measure?: (a: Point, b: Point) => number } = {},
 ): Promise<RequestPointsResult> {
   if (!(await lockOwnAccount(scope, tx))) throw new AppError("CONFLICT", ACCOUNT_ERASED);
   const membership = await lockOwnMembershipForRequest(scope, input.shopId, tx);
@@ -111,6 +125,19 @@ export async function requestPoints(
   if (inserted.kind === "key-taken") throw new AppError("CONFLICT", KEY_IN_USE);
 
   const { request } = inserted;
+  // P4-08 rule 10: far from the shop → the rounded distance only, for the worker (no row within 3.0 km, none
+  // without a usable position; an error while measuring counts as no position and never fails the request).
+  const far = farFromShopDistance(
+    input.position,
+    membership.shopPoint,
+    measureSafely(opts.measure ?? haversineKm),
+  );
+  if (far) {
+    await writeOutbox(scope, tx, "fraud", "request-distance", {
+      requestId: request.id,
+      distanceKm: far.distanceKm,
+    });
+  }
   await publishRealtime(
     scope,
     tx,
@@ -120,5 +147,22 @@ export async function requestPoints(
     ],
     { type: "request_created", data: { requestId: request.id, shopId: input.shopId } },
   );
+  // P4-08 (C-102): the customer's in-shop device signal, after the response and never blocking (S5).
+  await scheduleInShopSignal(scope, "request");
   return result(request, "created");
+}
+
+/** The distance measure, its errors logged (without the position) and turned into "no position" (M6). */
+function measureSafely(measure: (a: Point, b: Point) => number): (a: Point, b: Point) => number {
+  return (a, b) => {
+    try {
+      return measure(a, b);
+    } catch (err) {
+      log().warn(
+        { err: err instanceof Error ? err.name : "unknown" },
+        "request distance not measured",
+      );
+      throw err;
+    }
+  };
 }

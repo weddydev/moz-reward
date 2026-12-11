@@ -118,13 +118,14 @@ const pdfkitRule = {
     "pdfkit is worker-only: render PDFs in src/server/jobs/receipt-pdf.ts, kit-pdf.ts or invoice-pdf.ts (a job), never in web code (P1-12, P2-06, P2-09).",
 };
 /**
- * P1-12 (COMPLIANCE §2.8, DPIA risk F2): device signals serve fraud and security only. The identity layer's
- * session comparison is imported by the fraud rule jobs (src/server/jobs/fraud-*.ts) and nothing else.
+ * P1-12, P4-08 C-102 (COMPLIANCE §2.8, DPIA risk F2): device signals serve fraud and security only. Imported by the
+ * fraud rule jobs (src/server/jobs/fraud-*.ts), the sign-in hook (src/server/auth/auth.ts) and the two in-shop capture
+ * services (approvals, point-requests), and nothing else (static twin: src/server/auth/device-signal-imports.test.ts).
  */
 const deviceSignalRule = {
   name: "@/server/auth/device-signal",
   message:
-    "Device signals are for fraud rules only (COMPLIANCE §2.8): use them from src/server/jobs/fraud-*.ts (P1-12).",
+    "Device signals are for fraud rules only (COMPLIANCE §2.8): src/server/jobs/fraud-*.ts, the sign-in hook and the approvals / point-requests capture (P1-12, P4-08).",
 };
 /**
  * P2-11 (static check): email HTML is built only by the template registry in src/server/emails, and only its
@@ -287,6 +288,19 @@ const eslintConfig = defineConfig([
       "no-restricted-syntax": ["error", ...londonRules, ...scopeCastRules, ...authApiRules],
     },
   },
+  // P4-08 (C-102): the approver's and the customer's in-shop device signal (COMPLIANCE §2.8).
+  {
+    files: ["src/server/services/approvals.ts", "src/server/services/point-requests.ts"],
+    rules: restrictImportsExcept(
+      deviceSignalRule,
+      dbClientRule,
+      testOwnerRule,
+      mintRule,
+      systemScopeRule,
+      authScopeRule,
+      uiBarrelRule,
+    ),
+  },
   // The one-click unsubscribe service is the only user of ownerScopeForUnsubscribe.
   {
     files: ["src/server/services/weekly-unsubscribe.ts"],
@@ -352,6 +366,11 @@ const eslintConfig = defineConfig([
     rules: restrictImports(testOwnerRule, mintRule, systemScopeRule),
   },
   { files: ["src/server/auth/lockout-email.ts"], rules: restrictImports(testOwnerRule, mintRule) },
+  // P4-08 (C-102): the sign-in hook records a device signal at session creation.
+  {
+    files: ["src/server/auth/auth.ts"],
+    rules: restrictImportsExcept(deviceSignalRule, testOwnerRule, mintRule, systemScopeRule),
+  },
   {
     files: ["src/server/authz/**/*.ts"],
     rules: restrictImports(dbClientRule, testOwnerRule, systemScopeRule, authScopeRule),

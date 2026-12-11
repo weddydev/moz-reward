@@ -41,6 +41,11 @@ export const ALERT_KINDS = [
   "email.application_ceiling",
   /** P2-16 K: redis-queue (noeviction: jobs, rate limits) uses ≥ 70% of its maxmemory; full = writes refused. */
   "health.redis_memory",
+  /**
+   * P4-08 (C-101): a new fraud flag (flag id, rule, severity only). Batched per 5 minutes like every kind; a
+   * high-severity flag is never held back by the daily ceiling (S1) and is named in the subject line.
+   */
+  "fraud.flag",
   // New kinds go just above this line: tests/integration/alerts.test.ts raises them in list order (CI 47676721065).
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",

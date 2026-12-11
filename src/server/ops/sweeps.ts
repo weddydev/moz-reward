@@ -175,6 +175,16 @@ export const SWEEPS = {
     audit: { entity: "failed_jobs", changes: ["stuck"] },
   },
   /** P1-11: every 5 minutes. */
+  /**
+   * P4-08 rules 6 and 6b: every 5 minutes, ≤ 500 new device signals a run (keyset on `fraud_cursors`), each one or
+   * two indexed counts. A run that processed signals writes its audit row (S8).
+   */
+  "fraud-device": {
+    everySec: 300,
+    graceSec: 600,
+    maxRunSec: 120,
+    audit: { entity: "device_signals", changes: ["processed", "flagged"] },
+  },
   "requests-expire": {
     everySec: 300,
     graceSec: 600,

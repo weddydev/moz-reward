@@ -65,5 +65,11 @@ export function sampleNotificationPayloads(shopId: string): {
     data_export_ready: { requestId: newId(), availableUntil: soon },
     account_recovery_pending: { recoveryId: newId(), changesAt: soon },
     account_recovery_alert: { recoveryId: newId(), event: "approved" },
+    fraud_review: {
+      shopId,
+      receiptNumber: 41,
+      message: "Please check the receipts approved on Friday evening.",
+    },
+    fraud_staff_suspended: { shopId },
   };
 }

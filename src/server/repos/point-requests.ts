@@ -40,6 +40,8 @@ const ownRequestColumns = {
 export type RequestMembership = {
   membershipId: string;
   shopStatus: (typeof shops.$inferSelect)["status"];
+  /** P4-08 rule 10: the shop's point (`{ lng, lat }`), read with the shop row; the distance is measured in JS. */
+  shopPoint: (typeof shops.$inferSelect)["location"];
   versions: ProgrammeVersion[];
 };
 
@@ -70,7 +72,7 @@ export async function lockOwnMembershipForRequest(
         .for("update");
       if (!row) return null;
       const [shop] = await q
-        .select({ status: shops.status })
+        .select({ status: shops.status, location: shops.location })
         .from(shops)
         .innerJoin(memberships, eq(memberships.shopId, shops.id))
         .where(eq(memberships.id, row.id))
@@ -81,7 +83,12 @@ export async function lockOwnMembershipForRequest(
         .from(loyaltyPrograms)
         .where(eq(loyaltyPrograms.shopId, shopId))
         .orderBy(asc(loyaltyPrograms.version));
-      return { membershipId: row.id, shopStatus: shop.status, versions: versions.map(toVersion) };
+      return {
+        membershipId: row.id,
+        shopStatus: shop.status,
+        shopPoint: shop.location,
+        versions: versions.map(toVersion),
+      };
     },
     tx,
   );
@@ -632,4 +639,19 @@ export async function readQuickPicks(scope: ShopReadScope): Promise<QuickPick[]>
     q.select({ quickPicks: shops.quickPicks }).from(shops).where(inShop(shops.id, scope)).limit(1),
   );
   return row?.quickPicks ?? [];
+}
+
+/** P4-08 rule 10: the shop of the caller's own request (RLS and the owner filter), or null. */
+export async function readOwnRequestShop(
+  scope: CustomerScope,
+  requestId: string,
+): Promise<{ shopId: string } | null> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({ shopId: pointRequests.shopId })
+      .from(pointRequests)
+      .where(ownedBy(pointRequests.userId, scope, eq(pointRequests.id, requestId)))
+      .limit(1),
+  );
+  return row ?? null;
 }

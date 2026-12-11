@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { playerDayId } from "@/lib/fraud/entity";
 import { boardName } from "@/lib/game/board";
 import { GAME_PLATFORM_DEFAULTS } from "@/lib/game/rewards";
 import { newId } from "@/lib/id";
@@ -25,7 +26,7 @@ import {
 } from "@/server/db/schema";
 import { runSeed } from "@/server/db/seed";
 import { runCustomerEraseJob } from "@/server/jobs/erasure-job";
-import { flagGameScoreJob, playerDayId } from "@/server/jobs/game-flag";
+import { flagGameScoreJob } from "@/server/jobs/game-flag";
 import { withScope } from "@/server/repos/_base";
 import { readDsarData } from "@/server/repos/dsar";
 import { openCustomerDataRequest } from "@/server/services/data-requests";

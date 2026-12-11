@@ -1,6 +1,7 @@
 import "server-only";
 import { type SQL, sql } from "drizzle-orm";
 import type { PurgeRuleKey } from "@/lib/retention";
+import { LONDON_TZ } from "@/lib/time";
 import type { SystemScope } from "@/server/authz/scope";
 import { withScope } from "./_base";
 
@@ -11,6 +12,9 @@ import { withScope } from "./_base";
  * `retention_delete_guard` (drizzle/0076, last replaced in 0082): the worker can't remove a row the schedule still keeps. Every statement
  * is a constant: no caller input reaches a table name or a condition, only the batch size.
  */
+
+/** Today's UK date, for the day- and week-keyed counters (P4-08). */
+const UK_TODAY = sql.raw(`(now() AT TIME ZONE '${LONDON_TZ}')::date`);
 
 /** Row rules: one table, one "past its period" condition, the index the scan follows. */
 export const PURGE_RULES = {
@@ -170,6 +174,36 @@ export const PURGE_RULES = {
       SELECT id FROM public.sessions
        WHERE (ip_address IS NOT NULL OR user_agent IS NOT NULL) AND created_at < now() - interval '90 days'
        ORDER BY created_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /**
+   * P4-08 (C-102): hashed device signals, 90 days after last seen (fraud_retention_guard repeats it). Not the sessions
+   * rule above (`deviceSignals`), which clears a session's raw IP and user agent.
+   */
+  deviceSignalRows: (n: number) => sql`DELETE FROM public.device_signals t USING (
+      SELECT id FROM public.device_signals WHERE last_seen_at < now() - interval '90 days'
+       ORDER BY last_seen_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** P4-08: the award-check job's replay markers, 90 days after the award was counted. */
+  fraudAwardEvents: (n: number) => sql`DELETE FROM public.fraud_award_events t USING (
+      SELECT receipt_id FROM public.fraud_award_events WHERE processed_at < now() - interval '90 days'
+       ORDER BY processed_at LIMIT ${n}) d WHERE t.receipt_id = d.receipt_id`,
+  /** P4-08 rule 1: a shop's award day, 35 UK days on (the baseline reads the previous 30 and today). */
+  fraudShopAwardDays: (n: number) => sql`DELETE FROM public.fraud_shop_award_days t USING (
+      SELECT shop_id, uk_day FROM public.fraud_shop_award_days
+       WHERE uk_day < ${UK_TODAY} - 35
+       ORDER BY uk_day LIMIT ${n}) d WHERE t.shop_id = d.shop_id AND t.uk_day = d.uk_day`,
+  /** P4-08 rule 2: a customer's award day, 7 UK days on (the rule reads today only). */
+  fraudCustomerDays: (n: number) => sql`DELETE FROM public.fraud_customer_days t USING (
+      SELECT user_id, uk_day FROM public.fraud_customer_days
+       WHERE uk_day < ${UK_TODAY} - 7
+       ORDER BY uk_day LIMIT ${n}) d WHERE t.user_id = d.user_id AND t.uk_day = d.uk_day`,
+  /** P4-08 rule 3: a team member's week with one customer, 6 weeks on (the rule reads the current week only). */
+  fraudStaffCustomerWeeks: (
+    n: number,
+  ) => sql`DELETE FROM public.fraud_staff_customer_weeks t USING (
+      SELECT staff_user_id, customer_user_id, shop_id, week_start FROM public.fraud_staff_customer_weeks
+       WHERE week_start < ${UK_TODAY} - 42
+       ORDER BY week_start LIMIT ${n}) d
+     WHERE t.staff_user_id = d.staff_user_id AND t.customer_user_id = d.customer_user_id
+       AND t.shop_id = d.shop_id AND t.week_start = d.week_start`,
 } as const satisfies Record<PurgeRuleKey, (n: number) => SQL>;
 
 export type PurgeRule = PurgeRuleKey;

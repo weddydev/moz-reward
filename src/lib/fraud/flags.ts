@@ -1,0 +1,33 @@
+/**
+ * How a fraud flag is closed (P4-08 plan §3–4; design check M8). The admin sets the review outcome; the money and
+ * team actions go through a pending state the worker finishes (or fails, `action_failed`, retryable). Migration
+ * `p4_08_fraud`'s `fraud_flags_resolve_guard` enforces the same transitions per database role.
+ */
+export const FRAUD_RESOLUTIONS = [
+  "dismissed",
+  "no_action",
+  "customer_suspended",
+  "shop_contacted",
+  "reversal_requested",
+  "staff_suspension_requested",
+  "void_requested",
+  "reversed",
+  "staff_suspended",
+  "session_voided",
+  "action_failed",
+] as const;
+export type FraudResolution = (typeof FRAUD_RESOLUTIONS)[number];
+
+/** Pending (the worker acts next) → the worker's final resolution. */
+export const FRAUD_PENDING_FINAL = {
+  reversal_requested: "reversed",
+  staff_suspension_requested: "staff_suspended",
+  void_requested: "session_voided",
+} as const satisfies Partial<Record<FraudResolution, FraudResolution>>;
+export type FraudPendingResolution = keyof typeof FRAUD_PENDING_FINAL;
+
+/** Resolutions any monitor role (owner, support, moderator) may set; the rest are the admin owner's and support's. */
+export const FRAUD_REVIEW_RESOLUTIONS = ["dismissed", "no_action"] as const;
+
+/** The admin's message to a shop (plain text; the database CHECK repeats the bound). */
+export const FRAUD_CONTACT_MESSAGE_MAX = 500;

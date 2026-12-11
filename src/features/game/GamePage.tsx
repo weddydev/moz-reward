@@ -22,7 +22,7 @@ import { type GameShareResult, shareScore } from "@/lib/game/share";
 import { haptic } from "@/lib/haptics";
 import { play } from "@/lib/sound";
 import { startGameAction, submitGameScoreAction } from "./actions";
-import { nextLine, overLines, rankLine, type SendState, startLine } from "./copy";
+import { nextLine, overLines, rankLine, type SendState, startChangedLine, startLine } from "./copy";
 import { riseAt, useOverEntrance } from "./useOverEntrance";
 import type { GameResult, GameStart, SubmitAnswer } from "./types";
 import "./game.css";
@@ -321,11 +321,14 @@ export function GamePage({
       });
       return;
     }
-    setPlaysLeft(started.playsLeftToday);
     if (forShop) {
       const reason = started.reason;
+      // What the screen showed before the press: a refused reward is said, never started silently (C7).
+      const changed = startChangedLine(forShop, shopStatus(forShop.shopId, forShop.status), reason);
+      if (changed) setSaid(changed);
       if (reason !== "practice") setStatusOf((s) => ({ ...s, [forShop.shopId]: reason }));
     }
+    setPlaysLeft(started.playsLeftToday);
     setPhase({
       kind: "play",
       seed: started.seed,

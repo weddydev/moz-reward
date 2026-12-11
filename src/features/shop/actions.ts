@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { requestPosition } from "@/lib/fraud/distance";
 import { defineAction } from "@/server/actionTemplate";
 import { requireCustomer } from "@/server/authz";
 import { leaveShop, setShopMuted } from "@/server/services/membership";
@@ -89,6 +90,8 @@ export const requestPointsAction = defineAction({
       shopId,
       idempotencyKey: z.uuid().transform((k) => k.toLowerCase()),
       clientRequestedAt: z.iso.datetime({ offset: true }).optional(),
+      // P4-08 (human H2): only when the customer tapped "Add my location" for this request; never stored.
+      position: requestPosition.optional(),
     })
     .strict(),
   authorize: (_input, p) => requireCustomer(p),
@@ -102,6 +105,7 @@ export const requestPointsAction = defineAction({
         shopId: input.shopId,
         idempotencyKey: input.idempotencyKey,
         clientRequestedAt: input.clientRequestedAt ? new Date(input.clientRequestedAt) : null,
+        ...(input.position ? { position: input.position } : {}),
       },
       tx,
     );

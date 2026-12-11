@@ -44,7 +44,7 @@ import { runDsarExportJob, sendDsarReadyMail, sweepDsarExports } from "./dsar-ex
 import { runCustomerEraseJob, sendDeletionConfirmedMail } from "./erasure-job";
 import { runFailedJobAction } from "./failed-job-action";
 import { alertLowRating } from "./feedback-alert-job";
-import { checkAwardDevice } from "./fraud-award-check";
+import { checkAward } from "./fraud-award-check";
 import { deliverNotificationEmail } from "./notification-email";
 import { deliverPush } from "./push-dispatch";
 import { HEARTBEAT_NAME, type JobDef, type JOBS, type JobRunAs, type QueueName } from "./registry";
@@ -213,13 +213,25 @@ export const HANDLERS: Handlers = {
   },
   "share-cards": {},
   fraud: {
-    "award-check": (payload, _job, { scope }) => checkAwardDevice(payload, scope),
+    "award-check": (payload, _job, { scope }) => checkAward(payload, scope),
     "referral-screen": async (payload, _job, { scope }) =>
       (await import("./fraud-referral")).screenReferralJob(payload, scope),
     "referral-flag": async (payload, _job, { scope }) =>
       (await import("./fraud-referral")).flagReferralJob(payload, scope),
     "game-flag": async (payload, _job, { scope }) =>
       (await import("./game-flag")).flagGameScoreJob(payload, scope),
+    "game-score-check": async (payload, _job, { scope }) =>
+      (await import("./fraud-game-score")).checkGameScorePattern(payload, scope),
+    "request-distance": async (payload, _job, { scope }) =>
+      (await import("./fraud-request-distance")).flagRequestDistance(payload, scope),
+    "flag-reverse": async (payload, job, { scope }) =>
+      (await import("./fraud-actions")).runFlagAction("reverse", payload, scope, job),
+    "flag-staff-suspend": async (payload, job, { scope }) =>
+      (await import("./fraud-actions")).runFlagAction("staff-suspend", payload, scope, job),
+    "flag-contact": async (payload, job, { scope }) =>
+      (await import("./fraud-actions")).runFlagAction("contact", payload, scope, job),
+    "game-void": async (payload, job, { scope }) =>
+      (await import("./fraud-actions")).runFlagAction("game-void", payload, scope, job),
   },
   scheduled: {
     heartbeat: async () => {
@@ -230,6 +242,10 @@ export const HANDLERS: Handlers = {
       (await ensureNotificationPartitions(JOBS_SCOPE, PARTITION_MONTHS_AHEAD)) +
       (await ensureAuditPartitions(JOBS_SCOPE, PARTITION_MONTHS_AHEAD)),
     "requests-expire": () => timedSweep("requests-expire", () => expirePointRequests(JOBS_SCOPE)),
+    "fraud-device": () =>
+      timedSweep("fraud-device", async () =>
+        (await import("./fraud-device-sweep")).sweepDeviceSignals(),
+      ),
     "offer-reminders": () => timedSweep("offer-reminders", () => remindSavedOffers(JOBS_SCOPE)),
     "announcements-send": () =>
       timedSweep("announcements-send", async () => {

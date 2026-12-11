@@ -41,6 +41,7 @@
 | Birthday | Only day and month, optional | Minimised |
 | Age | A tick for 13+; birth month and year used once to set an 18+ flag (P4-03) | No date of birth, month or year is stored; an under-18 answer keeps only its date, 12 months |
 | Location | Used for one search, never stored | Minimised |
+| Location on a points request (P4-08 rule 10) | A request made far from the shop is a fraud signal, but the rule only needs a distance, not a place, and most requests need no check at all | Optional and off by default: sent only when the customer taps "Add my location" on that request (a visible line says why), never automatically and never remembered. The server turns it into a distance and drops it (not stored, logged or queued); only a distance over 3.0 km, rounded to 0.1 km, is kept, with the flag. Not tapping, refusing or a browser error never blocks the request |
 | Device signals | Rules could run on account data alone, but multi-account farming and staff collusion are not detectable without a device link | Kept for fraud and security only, hashed, 90 days |
 | Review help | Optional; the customer can always type their own text | Nothing leaves our server; the draft uses only what the customer chose and wrote |
 | Marketing | Push and in-app only, opt-in per shop, limits and quiet hours | No email marketing at all |
@@ -55,10 +56,12 @@ Likelihood (L) and severity (S) are Low, Medium or High **before** safeguards. "
 | ID | Risk to people | L | S | Safeguard | Built in | Residual |
 |---|---|---|---|---|---|---|
 | F1 | A person is wrongly flagged and loses points or their account | M | M | Rules only raise a flag; a person reviews it before any action; the customer is told of a reversal; an unlocked reward is never revoked | P1-12, P4-08 | Low |
-| F2 | Device signals are reused for marketing or analytics | L | H | Used only by fraud and security code (an ESLint import rule lets only the fraud rule jobs use the session comparison, P1-12); never joined to segments or analytics; disclosed in the Cookie Notice | P4-08, P5-05 | Low |
-| F3 | A device hash links accounts of people who share a phone (family, shop tablet) | M | L | A shared device raises a flag for review, never an automatic block; the same-device staff award is allowed and flagged | P1-12, P4-08 | Low |
-| F4 | Signals kept too long | L | M | 90-day removal with a boundary test | P2-13 | Low |
+| F2 | Device signals are reused for marketing or analytics | L | H | Used only by fraud and security code: an ESLint import rule and a static test let only the fraud rule jobs, the sign-in hook and the approval / points-request capture use them (P1-12, P4-08); stored only as keyed hashes, read back only as counts by the fraud jobs; never joined to segments or analytics; disclosed in the Cookie Notice | P4-08, P5-05 | Low |
+| F3 | A device hash links accounts of people who share a phone (family, shop tablet) | M | L | A shared device raises a flag for review, never an automatic block; the same-device staff award is allowed and flagged; a match seen only in the shop (shop Wi-Fi) is medium, not high, and in-shop captures never count towards "many accounts on one device"; an unknown IP never matches | P1-12, P4-08 | Low |
+| F4 | Signals kept too long | L | M | 90 days from the last sighting, removed by the retention job with a guard and a boundary test; deleted at once when the account is erased | P2-13, P4-08 | Low |
 | F5 | People do not know the monitoring happens | M | M | Privacy Policy and Cookie Notice describe it in plain words | P5-05 | Low |
+
+**What a device signal is (P4-08, option b in use; human decision H1, 11 Dec 2026).** Taken server-side from the request the browser sends anyway, at sign-in, when a team member approves points and when a customer asks for points (each signal records which of the three): the **browser family** ("Safari", "Chrome" …, never the full user agent) and a **keyed hash of the IP address** (HMAC-SHA256 under its own derived key, never the audit log's; an IPv6 address by its /64 network; an unknown address is stored as nothing and never matches). No cookie, no script, nothing stored on or read from the device. A third item, a **passive header fingerprint** (a keyed hash of the user agent, language and two client-hint headers), is built but **switched off** (`FRAUD_DEVICE_FINGERPRINT`, default off; section 7); it is switched on only after the solicitor's view and an update of section 7.
 
 ### B. Children and age checks
 
@@ -123,14 +126,16 @@ Likelihood (L) and severity (S) are Low, Medium or High **before** safeguards. "
 ## 6. Legitimate interests assessment: fraud prevention and device signals
 
 1. **Purpose.** Points and rewards have real value to shops and customers. The interest is to stop fake requests, staff collusion, multi-account farming, referral abuse and game cheating. This protects shops and honest customers as well as the platform.
-2. **Necessity.** Account-level rules catch some abuse, but one person with several accounts, or staff awarding their own second account, can only be seen through a device link. The signals are hashed, limited to three items (fingerprint hash, browser name, hashed IP) and kept 90 days. Before those exist (P4-08), the same-device staff-award rule (P1-12) compares the IP address and browser user agent of the two accounts' recent sessions, which the sign-in service already holds for security: the comparison runs server-side, needs no access to the device, and only a match count leaves it; the flag stores ids only.
-3. **Balance.** People would expect a rewards scheme to check for cheating. The impact is low: a flag leads to human review, not automatic action; nothing is shared with shops or advertisers; the data is not used for any other purpose. Children are in scope, so the safeguards in section 5A apply to everyone equally.
+2. **Necessity.** Account-level rules catch some abuse, but one person with several accounts, or staff awarding their own second account, can only be seen through a device link. The signals are limited to two items, the browser family and a keyed hash of the IP address (section 5A; option b, section 7), captured server-side at sign-in, approval and points request, and kept 90 days from the last sighting; a fingerprint hash is added only if the switch is turned on after the solicitor's view (H1). They survive signing out, which the session records P1-12 first compared did not; that session comparison (IP address and user agent of recent sessions, server-side, a match count only) now serves only the referral self-check (P3-11). Flags store ids and counts only.
+3. **Balance.** People would expect a rewards scheme to check for cheating. The impact is low: a flag leads to human review, not automatic action; nothing is shared with advertisers; the data is not used for any other purpose. Children are in scope, so the safeguards in section 5A apply to everyone equally. **What reaches a shop (P4-08 "Contact shop").** When the platform team asks a shop to look into a flag, the shop's owners get an in-app notice with only the receipt number (when the flag is about a receipt) and the admin's own message (plain text, at most 500 characters; the dialog tells the admin not to name customers). No flag details, device signals, distances, scores or other customers' data reach the shop, and the push notification says only that a message is waiting. A team member suspended after a review is named to the owners only through their own Team page. These are the minimum a shop needs to check its own records, and the shop is already the controller of its receipts.
 4. **Outcome (draft).** Legitimate interests can be relied on. Alternative for the solicitor: the "recognised legitimate interest" for preventing crime added by the Data (Use and Access) Act 2025, which needs no balancing test.
 5. **Right to object.** A person can object; the request is handled under [COMPLAINTS_PROCESS.md](COMPLAINTS_PROCESS.md). If fraud checks cannot be switched off for one account without breaking the scheme, the practical result is closing the account, and the notice must say so.
 
 ## 7. PECR: reading information from the device
 
 Device signals involve reading information from the person's device, which PECR allows without consent only when strictly necessary for a service the person asked for, or under one of the exemptions added in 2025. Draft view: fraud prevention and security are within "strictly necessary" **only if** the signals are used for nothing else. That is why the single-purpose rule in risk F2 matters. If the solicitor disagrees, the options are (a) ask for consent, which weakens fraud detection, or (b) drop the fingerprint and keep only server-side signals (browser name, hashed IP), which need no device access.
+
+**As built (P4-08): option b is in use.** The device signals are the browser family and a keyed hash of the IP address, both from the request itself; nothing is stored on or read from the device. The keyed hash of request headers (user agent, language, two client hints) is a **passive fingerprint**, not option b: it is built behind `FRAUD_DEVICE_FINGERPRINT`, **off by default** and off on staging and production, and is switched on only after the solicitor answers README question 4 (H-23 pack, decision H1) and this section is updated.
 
 ## 8. Children's code: where each standard is met
 
@@ -145,7 +150,7 @@ Device signals involve reading information from the person's device, which PECR 
 | Default settings | Marketing off; leaderboard off; location not stored |
 | Data minimisation | Section 4 |
 | Data sharing | Only with shops the person joined; no advertisers |
-| Geolocation | Asked only on tap, used once, never stored |
+| Geolocation | Asked only on tap, used once, never stored. "Near me" search and the points-request distance check (P4-08) are both off by default and per use: the request form shows a visible line and an "Add my location" button, the browser is asked only on that tap, for that one request; no setting keeps it on; the position becomes a distance on the server and is dropped |
 | Parental controls | None offered; not needed for the features open to under-18s |
 | Profiling | Shop segments by visits and spend only; README question 5 asks whether to exclude under-18s |
 | Nudge techniques | Risk C6 |

@@ -16,7 +16,7 @@ Removal is a scheduled job that deletes or anonymises row by row, except audit l
 | Game sessions and scores | 12 months | Creation | Retention job (added in P4-07) | Leaderboards are weekly; a year covers abuse review |
 | Marketplace listings and seller contact number | 30 days after the listing ends | Expiry, sale or removal | Retention job (added in P4-01) | Appeals and reports after a listing ends |
 | Number-reveal logs | 12 months | Reveal | Retention job (added in P4-03) | Safety investigations |
-| Device signals | 90 days | Capture | Retention job | Fraud patterns are short-lived |
+| Device signals | 90 days | Last sighting (a repeat capture of the same signal moves it); account erasure deletes them at once | Retention job (added in P4-08, with a guard that refuses younger rows) | Fraud patterns are short-lived |
 | Receipt photos | 12 months | Upload | Retention job | Refund and dispute window |
 | Audit logs | 2 years | Month of the event | Whole monthly partition dropped | Accountability; security investigations |
 | Application logs | 30 days | Written | Log rotation on the server | Fault finding |

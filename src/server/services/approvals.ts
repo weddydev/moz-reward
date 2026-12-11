@@ -12,6 +12,7 @@ import {
 } from "@/lib/loyalty/engine";
 import { happyHourMultipliers } from "@/lib/loyalty/happy-hour";
 import { ingotTerms, type ProgrammeVersion, versionActiveAt } from "@/lib/loyalty/programme";
+import { scheduleInShopSignal } from "@/server/auth/device-signal";
 import type { ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import type { ReceiptData, RejectReason, ReversalReason } from "@/server/db/schema";
@@ -30,6 +31,7 @@ import {
   insertRewards,
   isReversed,
   type LedgerRow,
+  type LedgerWriter,
   lockTeamMembership,
   lockTeamRequest,
   memberAccountOpen,
@@ -42,6 +44,7 @@ import {
   rejectTeamRequest,
   routeTeamRequest,
   type TeamMembership,
+  type TeamReceipt,
   type TeamRequest,
   transactionNow,
   updateMembershipLoyalty,
@@ -221,7 +224,10 @@ export async function approveRequest(
   const locked = await lockOpenRequest(scope, input.requestId, tx);
   if (locked.request.status === "awaiting_owner" && locked.team.role !== "owner")
     throw new AppError("FORBIDDEN", OWNER_ONLY);
-  return decide(scope, locked, input, tx);
+  const result = await decide(scope, locked, input, tx);
+  // P4-08 (C-102): the approver's (or router's) in-shop device signal, after the response and never blocking.
+  await scheduleInShopSignal(scope, "approval");
+  return result;
 }
 
 /**
@@ -236,7 +242,7 @@ export async function ownerApprove(
   const locked = await lockOpenRequest(scope, input.requestId, tx);
   if (locked.team.role !== "owner") throw new AppError("FORBIDDEN", OWNER_ONLY);
   if (locked.request.status !== "awaiting_owner") throw new AppError("CONFLICT", ALREADY_DECIDED);
-  return decide(
+  const result = await decide(
     scope,
     locked,
     {
@@ -247,6 +253,8 @@ export async function ownerApprove(
     },
     tx,
   );
+  await scheduleInShopSignal(scope, "approval");
+  return result;
 }
 
 async function decide(
@@ -576,12 +584,50 @@ export async function reverseAward(
     seen.createdBy === scope.userId &&
     now.getTime() - seen.createdAt.getTime() < STAFF_REVERSAL_WINDOW_MS;
   if (team.role !== "owner" && !ownRecent) throw new AppError("FORBIDDEN", REVERSAL_TOO_LATE);
-  if (await isReversed(scope, seen.id, tx)) throw new AppError("CONFLICT", ALREADY_REVERSED);
+  return reverseAwardCore(
+    {
+      writer: scope,
+      receipt: seen,
+      membership,
+      reason: input.reason,
+      flagReferral: () => flagReversedReferral(scope, seen.id, tx),
+    },
+    tx,
+  );
+}
 
-  const gold = await awardedGold(scope, seen.requestId, tx);
+/** What the shared reversal is given: who writes, the receipt and its locked membership, and the referral hook. */
+export type ReversalInput = {
+  /** The shop's team (RLS, 0029's guards) or, P4-08, the fraud monitor's worker for an admin. */
+  writer: LedgerWriter;
+  receipt: TeamReceipt;
+  /** Locked by the caller (`lockTeamMembership`): it serialises two reversals of one receipt. */
+  membership: TeamMembership;
+  reason: ReversalReason;
+  /** P3-11: a referral's qualifying award reversed → its bonuses stay, the referral goes to review. */
+  flagReferral: () => Promise<boolean>;
+  /** Extra audit meta (P4-08: the admin and the flag behind a monitor reversal). */
+  auditMeta?: Record<string, string>;
+};
+
+/**
+ * The reversal itself, shared by the shop (`reverseAward`) and the fraud monitor's worker (P4-08 plan §4: one core, so
+ * the floor at 0, the shortfall, the referral flag, the customer's notice and the idempotency key `<receipt>:reversal`
+ * can't drift apart). The caller has found the receipt, locked its membership and checked who may reverse. Throws
+ * CONFLICT `ALREADY_REVERSED` when the receipt already has its reversal row.
+ */
+export async function reverseAwardCore(
+  input: ReversalInput,
+  tx: Transaction,
+): Promise<ReverseResult> {
+  const { writer, receipt: seen, membership } = input;
+  const actor = writer.kind === "worker" ? writer.scope : writer;
+  if (await isReversed(writer, seen.id, tx)) throw new AppError("CONFLICT", ALREADY_REVERSED);
+
+  const gold = await awardedGold(writer, seen.requestId, tx);
   if (gold <= 0) throw new AppError("CONFLICT", ALREADY_REVERSED);
   await insertLedgerRows(
-    scope,
+    writer,
     [
       {
         membershipId: membership.id,
@@ -598,7 +644,7 @@ export async function reverseAward(
   );
   const outcome = applyReversal(memberState(membership), points(gold));
   await updateMembershipLoyalty(
-    scope,
+    writer,
     membership.id,
     {
       progressGold: outcome.state.progress,
@@ -613,17 +659,16 @@ export async function reverseAward(
     tx,
   );
 
-  // P3-11: a referral's qualifying award reversed → its bonuses stay, the referral goes to review.
-  const referralFlagged = await flagReversedReferral(scope, seen.id, tx);
+  const referralFlagged = await input.flagReferral();
 
   // A member who has left gets no notifications from the shop (RLS refuses the row): the reversal still
   // stands, and they see it in their history if they rejoin (DECISIONS 27 Nov, P1-18).
   if (!membership.leftAt)
-    await notify(scope, tx, [membership.userId], {
+    await notify(actor, tx, [membership.userId], {
       type: "award_reversed",
-      shopId: scope.shopId,
+      shopId: writer.shopId,
       payload: {
-        shopId: scope.shopId,
+        shopId: writer.shopId,
         receiptId: seen.id,
         receiptNumber: seen.number,
         gold,
@@ -632,7 +677,7 @@ export async function reverseAward(
       },
     });
   await audit(tx, {
-    actor: scope,
+    actor,
     action: "ledger.reverse",
     entity: "receipt",
     entityId: seen.id,
@@ -644,6 +689,7 @@ export async function reverseAward(
       toShortfall: outcome.toShortfall,
       reason: input.reason,
       ...(referralFlagged ? { referralFlagged } : {}),
+      ...input.auditMeta,
     },
   });
   return {

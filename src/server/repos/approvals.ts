@@ -1,7 +1,7 @@
 import "server-only";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { MilestonePercent } from "@/lib/loyalty/programme";
-import type { ShopScope, ShopReadScope } from "@/server/authz/scope";
+import type { ShopReadScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import {
   ledgerEntries,
@@ -18,6 +18,35 @@ import {
   users,
 } from "@/server/db/schema";
 import { inShop, transaction, withScope } from "./_base";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
+
+/**
+ * P4-08 (plan docs/plans/p4-08.md §4, design check M7): the fraud monitor's worker reverses an award an admin asked
+ * for with the same core as the shop (`reverseAwardCore`). It runs as moz_worker (no RLS, so no team), naming the
+ * flag's shop and the admin as the ledger row's author. Only the reversal's own functions below take it; every other
+ * function here stays the shop team's.
+ */
+export type WorkerShopWriter = Readonly<{
+  kind: "worker";
+  scope: SystemScope;
+  shopId: string;
+  userId: string;
+}>;
+/** Who writes a reversal: the shop's team (RLS and 0029's guards), or the monitor's worker for an admin. */
+export type LedgerWriter = ShopScope | WorkerShopWriter;
+
+/** The database scope a writer's queries run under. */
+export const dbScopeOf = (w: LedgerWriter): ShopScope | SystemScope =>
+  w.kind === "worker" ? w.scope : w;
+/** `column = the writer's shop` (and the extra conditions). */
+export const inWriterShop = (
+  column: AnyPgColumn,
+  w: LedgerWriter,
+  ...extra: (SQL | undefined)[]
+): SQL =>
+  w.kind === "worker"
+    ? (and(eq(column, w.shopId), ...extra) ?? sql`false`)
+    : inShop(column, w, ...extra);
 
 /**
  * Approvals, rejections and reversals (P1-12, PRODUCT §5, §11). Everything runs as the shop's team (moz_app in a
@@ -140,12 +169,12 @@ export async function memberAccountOpen(
 
 /** Locks a membership of the scoped shop (FOR UPDATE) and returns its loyalty state, or null. */
 export async function lockTeamMembership(
-  scope: ShopScope,
+  writer: LedgerWriter,
   membershipId: string,
   tx: Transaction,
 ): Promise<TeamMembership | null> {
   const [row] = await withScope(
-    scope,
+    dbScopeOf(writer),
     (q) =>
       q
         .select({
@@ -165,7 +194,7 @@ export async function lockTeamMembership(
           streakLastWeekStart: memberships.streakLastWeekStart,
         })
         .from(memberships)
-        .where(inShop(memberships.shopId, scope, eq(memberships.id, membershipId)))
+        .where(inWriterShop(memberships.shopId, writer, eq(memberships.id, membershipId)))
         .limit(1)
         .for("update"),
     tx,
@@ -381,37 +410,37 @@ export type LedgerRow = {
 
 /** Appends ledger rows written by the caller (the database stamps `created_at` and `tx_id`). */
 export async function insertLedgerRows(
-  scope: ShopScope,
+  writer: LedgerWriter,
   rows: readonly LedgerRow[],
   tx: Transaction,
 ): Promise<void> {
   if (rows.length === 0) return;
   await withScope(
-    scope,
+    dbScopeOf(writer),
     (q) =>
       q
         .insert(ledgerEntries)
-        .values(rows.map((r) => ({ ...r, shopId: scope.shopId, createdBy: scope.userId }))),
+        .values(rows.map((r) => ({ ...r, shopId: writer.shopId, createdBy: writer.userId }))),
     tx,
   );
 }
 
 /** Gold the request's approval put on the ledger (earn + streak bonus). */
 export async function awardedGold(
-  scope: ShopScope,
+  writer: LedgerWriter,
   requestId: string,
   tx: Transaction,
 ): Promise<number> {
   const [row] = await withScope(
-    scope,
+    dbScopeOf(writer),
     (q) =>
       q
         .select({ n: sql<number>`coalesce(sum(${ledgerEntries.points}), 0)::int` })
         .from(ledgerEntries)
         .where(
-          inShop(
+          inWriterShop(
             ledgerEntries.shopId,
-            scope,
+            writer,
             eq(ledgerEntries.requestId, requestId),
             inArray(ledgerEntries.type, ["earn", "bonus_streak"]),
           ),
@@ -423,20 +452,20 @@ export async function awardedGold(
 
 /** Whether the receipt was already reversed. */
 export async function isReversed(
-  scope: ShopScope,
+  writer: LedgerWriter,
   receiptId: string,
   tx: Transaction,
 ): Promise<boolean> {
   const [row] = await withScope(
-    scope,
+    dbScopeOf(writer),
     (q) =>
       q
         .select({ id: ledgerEntries.id })
         .from(ledgerEntries)
         .where(
-          inShop(
+          inWriterShop(
             ledgerEntries.shopId,
-            scope,
+            writer,
             eq(ledgerEntries.receiptId, receiptId),
             eq(ledgerEntries.type, "reversal"),
           ),
@@ -462,7 +491,7 @@ export type MembershipLoyaltyUpdate = {
 
 /** Writes the engine's new member state (after this transaction's ledger row: the guard checks it). */
 export async function updateMembershipLoyalty(
-  scope: ShopScope,
+  writer: LedgerWriter,
   membershipId: string,
   next: MembershipLoyaltyUpdate,
   tx: Transaction,
@@ -474,7 +503,7 @@ export async function updateMembershipLoyalty(
       }
     : {};
   await withScope(
-    scope,
+    dbScopeOf(writer),
     (q) =>
       q
         .update(memberships)
@@ -490,7 +519,7 @@ export async function updateMembershipLoyalty(
           updatedAt: sql`now()`,
           ...visit,
         })
-        .where(inShop(memberships.shopId, scope, eq(memberships.id, membershipId))),
+        .where(inWriterShop(memberships.shopId, writer, eq(memberships.id, membershipId))),
     tx,
   );
 }
@@ -597,12 +626,12 @@ export type TeamReceipt = {
 
 /** A receipt of the scoped shop, or null. */
 export async function findTeamReceipt(
-  scope: ShopScope,
+  writer: LedgerWriter,
   receiptId: string,
   tx: Transaction,
 ): Promise<TeamReceipt | null> {
   const [row] = await withScope(
-    scope,
+    dbScopeOf(writer),
     (q) =>
       q
         .select({
@@ -614,7 +643,7 @@ export async function findTeamReceipt(
           createdAt: receipts.createdAt,
         })
         .from(receipts)
-        .where(and(inShop(receipts.shopId, scope), eq(receipts.id, receiptId)))
+        .where(inWriterShop(receipts.shopId, writer, eq(receipts.id, receiptId)))
         .limit(1),
     tx,
   );

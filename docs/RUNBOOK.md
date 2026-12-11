@@ -38,6 +38,7 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 | `health.backup` | (from P0-15) last dump > 26 h, WAL archive > 10 min, or restore drill > 35 days. | §6 backups; P0-15 backup scripts. |
 | `quota.email` | ≥ 70% of today's combined email cap used. | §10. |
 | `quota.sentry` | ≥ 70% of Sentry's monthly error quota used (our own count). | §11. |
+| `fraud.flag` | *(P4-08, C-101)* A fraud rule raised a new flag. Detail: `flagId`, `rule`, `severity` only (ids, never names). One email per flag, batched per 5 min; `HIGH severity` in the subject when the batch holds a high flag, which the daily ceiling never holds back (flags it did hold back are counted in the next day's `alert.ceiling` digest). | §38: open `/admin/fraud/<flagId>`. High: the same working day. |
 | `alert.ceiling` | A pool's daily alert budget (12 deliveries; detail names the pool) is used up: later alerts until UK midnight are in the logs and on the System page only. | Open the System page now; something is badly wrong or an attack is under way (§1 kinds by frequency in the logs). |
 
 ## 2. Reading the System page
@@ -765,27 +766,98 @@ quiet hours park the 100 push jobs (counted as settled; the inbox leg is the sam
   staging has no storage for banners (KI-235). The smoke's `k6-claims: ok 0` = claim flow NOT VERIFIED. `remove`
   deletes the offers, claims and codes with the shop; the consent records stay (append-only, §31).
 
-## 38. Fraud flag `referral_award_reversed` (P3-11): a referral's qualifying award was reversed
+## 38. Fraud monitor: flag review and actions (P4-08)
 
-**When:** a `fraud_flags` row with rule `referral_award_reversed` (entity `referral`): the owner (or the approver within
-15 min) reversed the visit that qualified a referral.
+**When:** a `fraud.flag` alert email (§1), the Overview's "Fraud flags" tile shows open flags, or the daily review.
+Nothing happens to a customer, a team member or an award until an admin acts on the flag (DPIA: review first).
 
-**Accepted risk (DECISIONS 4 Dec "P3 brief review: defaults where PRODUCT is silent" (9), 6 Dec "P3-11 Refer a friend
-(step B)"; P3-D close security review L5):** the reversal takes back only the visit's own gold. Both referral bonuses
-stay on the ledger (the friend's `bonus_referral` row, key `<referral>:referee`, and the referrer's bonus-only award,
-`<referral>:referrer`), and so does any reward they unlocked; the referral is flagged for review instead. Exposure is
-bounded: one bonus pair per friend, at most `REFERRER_MONTHLY_CAP` (10) paid referrals per referrer per London month,
-at most the shop's bonus (1–1,000 gold) each side, at one shop.
+**Where flags come from.** Every rule runs in a `fraud` worker job after the action committed, so a failing rule never
+blocks an award (it retries, then dead-letters: `health.failed_jobs`). One flag per rule and entity ever (a dismissed
+flag isn't raised again for the same receipt, day or week). Rules and thresholds: `src/lib/fraud/rules.ts`; words on
+the screen: `src/features/admin/fraud/view.ts`.
 
-**Steps (until the Fraud monitor screen, P4-08):**
-1. Read the flag (read-only, on the host): `sudo docker exec moz-<env>-postgres-1 psql -U postgres -d moz -XAtc
-   "SELECT id, entity_id, details, status, created_at FROM fraud_flags WHERE rule = 'referral_award_reversed' AND
-   status = 'open' ORDER BY created_at"`. `entity_id` is the referral; `details` holds `shopId`, `referralId` and the
-   reversed `receiptId`.
-2. A one-off (a genuine mistake reversed by the owner) needs nothing more. A pattern (the same referrer behind several
-   flags, or a shared-device flag on the same referral) is referral farming: tell the shop owner, and block the accounts from the
-   admin Customers screen if the owner agrees.
-3. Never edit or delete ledger rows by hand: the ledger is append-only (ARCHITECTURE §4; a DB trigger blocks it).
+| Job | Rules (`rule`) |
+|---|---|
+| `fraud:award-check` (each approved award, from the approval's outbox row) | `award_over_shop_average`, `customer_daily_awards`, `staff_customer_weekly`, `award_same_device`, `award_to_team_member`, `referral_velocity` |
+| `fraud:referral-screen`, `fraud:referral-flag` (P3-11) | `referral_self`, `referral_same_device`, `referral_unknown_code`, `referral_other_shop`, `referral_award_reversed` |
+| `fraud:game-flag` (P4-07), `fraud:game-score-check` | `game_score_implausible`, `game_score_pattern` |
+| `fraud:request-distance` (only when the customer tapped "Add my location" and was > 3.0 km away) | `request_far_from_shop` |
+| `scheduled:fraud-device` (every 5 min, ≤ 500 new device signals a run; `health.sweep` if late) | `device_many_accounts`, `device_signal_cap` |
 
-**How you know it worked:** the flag is reviewed (P4-08 adds the status change; until then note it in SESSION_LOG),
-and no new flag appears for the same referrer.
+Device signals are the browser family and a keyed hash of the IP (`src/server/auth/device-signal.ts`), kept 90 days.
+`FRAUD_DEVICE_FINGERPRINT` stays `off` (unset) in every environment: turning on the passive header fingerprint needs
+the solicitor's yes first (decision H1, H-23) and the DPIA §7 text updated before the switch. Location (rule
+`request_far_from_shop`) is asked only when the customer taps "Add my location" on that one request (decision H2);
+the flag holds the rounded distance, never the position. A flag holds ids and numbers only.
+
+**Who:** `/admin/fraud` is for the admin owner, support and moderator (finance sees nothing). A moderator dismisses or
+confirms; the money and team actions are owner/support only. Limits: 60 flag actions an hour per admin (fails closed:
+503, wait and retry; redis-queue down → §7), 300 reads a minute.
+
+**Daily review (and within the working day for a high flag):**
+1. `/admin/fraud` (Open tab, newest first). Filter by severity, rule, shop or date; the Overview tile links here.
+2. Open a flag (`/admin/fraud/<flagId>`; the alert's `flagId`). It explains the rule in plain words, shows the
+   evidence numbers, the linked shop, receipt and member (owner/support), and whether the receipt was reversed since.
+3. Look for a pattern before acting: the same shop, team member or customer behind other flags (filter by shop).
+   Low-severity device flags are often families or a shared phone; an `award_same_device` flag is medium when every
+   shared key was seen only in the shop (shop Wi-Fi).
+4. Decide, one outcome per flag (each writes a `fraud_flag.*` audit row; two admins at once → the second gets
+   "already handled"):
+   - **Dismiss** (note required, 1–500 characters; audit row only): a false positive.
+   - **Confirm, no action** (optional note): real, but nothing to do.
+   - **Reverse the award** (receipt flags only; preset reason; owner/support; a fresh authenticator code): runs the
+     shop's own reversal core (`reverseAwardCore`, `src/server/services/approvals.ts`): floored at 0, the customer
+     told, a referral it qualified flagged; already reversed by the shop → no second row. Shows "Reversal in
+     progress" until the worker finishes, then "Award reversed".
+   - **Suspend the customer** (owner/support; reason 10–500): the P2-13 account block, in the same transaction as
+     the flag. Undo from the customer's admin page (Unblock).
+   - **Suspend the team member** (owner/support; a fresh authenticator code): deactivates them at the flag's shop,
+     ends their team sessions there and tells the shop's owners. An owner can't be suspended here: use Shops →
+     suspend shop.
+   - **Contact the shop** (owner/support; ≤ 500 characters, plain text, no customer names): an in-app notice
+     (`fraud_review`) to the shop's owners with the message; the push says only that the team sent a message.
+   - **Void the game** (game flags with a scored session; owner/support): the session leaves the leaderboard and the
+     best score is recomputed. The game bonus is **not** taken back (decision H3; `voidSessionBonus` in
+     `src/server/services/fraud-void.ts` is the one place a claw-back would go).
+5. Never edit `fraud_flags`, ledger or team rows by hand (the ledger is append-only, ARCHITECTURE §4; the
+   `fraud_flags_resolve_guard` trigger allows only the transitions above).
+
+**Pending and failed actions.** Pending and failed flags are on the Confirmed tab. A reversal, staff suspension or
+void runs as a worker job (`fraud:flag-reverse`, `fraud:flag-staff-suspend`, `fraud:game-void`; jobs in
+`src/server/jobs/fraud-actions.ts`), normally within seconds:
+- **Still "… in progress" after 10 min:** the outbox or worker is stuck (§21, §8); the action runs once they move.
+- **"Action failed"** (the job's last attempt failed; audit `fraud_flag.action_failed`): read the error on the System
+  page (failed jobs, `fraud:<job>`) or in Sentry (`where: job fraud:<job>`). Fix the cause, then an owner/support
+  admin presses **Retry the action** on the flag (audit `fraud_flag.retry`; a reversal or staff suspension asks for
+  the code again). The retry can only repeat the same action.
+- **Retry fails again:** the fit no longer holds, and the error says why: the admin who asked lost owner/support (a
+  current owner/support retries), the team member became an owner (Shops → suspend shop) or is no longer on that
+  shop's team (nothing more to do), the receipt or game session is gone or no longer scored. Leave the flag as
+  "Action failed" and note what you did in SESSION_LOG.
+- **Contact shop** closes the flag at once; a failed `fraud:flag-contact` job is retried from the System page (the
+  notice can't be sent twice).
+- Every step is in `/admin/audit` (admin owner): Entity ID = the flag id; the worker's finish is
+  `fraud_flag.action_done` with the asking admin in meta.
+
+**Rule `referral_award_reversed` (P3-11): accepted risk** (DECISIONS 4 Dec "P3 brief review: defaults where PRODUCT is
+silent" (9), 6 Dec "P3-11 Refer a friend (step B)"; P3-D close security review L5). The owner (or the approver within
+15 min) reversed the visit that qualified a referral. The reversal takes back only the visit's own gold. Both referral
+bonuses stay on the ledger (the friend's `bonus_referral` row, key `<referral>:referee`, and the referrer's bonus-only
+award, `<referral>:referrer`), and so does any reward they unlocked; the referral is flagged for review instead.
+Exposure is bounded: one bonus pair per friend, at most `REFERRER_MONTHLY_CAP` (10) paid referrals per referrer per
+London month, at most the shop's bonus (1–1,000 gold) each side, at one shop. Review: a one-off (a genuine mistake) →
+Dismiss with a note. A pattern (the same referrer behind several flags, a `referral_same_device` or
+`referral_velocity` flag) is referral farming → Contact the shop, and Suspend the customer if the owner agrees.
+
+**How you know it worked:** the flag shows its outcome (Dismissed, Confirmed, Award reversed, Customer suspended,
+Team member suspended, Shop contacted, Game voided), the Overview tile's open count drops, and the audit log has the
+row. On staging the demo seed adds one flag per rule for practice (`seedFraudFlags`, `src/server/db/demo-fraud.ts`;
+fixed ids, so a flag handled once stays handled, even after `pnpm db:seed --reset`).
+
+**Flag latency on staging (target: p95 < 60 s from the award to its check).** In the worker container, inside
+`pnpm parallel staging freeze`: `pnpm fraud:latency --make-awards 20` makes 20 awards at Brew & Bloom itself (the six
+seed-only demo members ask, the demo staff account approves; each receipt reads "fraud:latency probe"; at most 5 per
+member a UK day, so up to 30 a day) and measures exactly those; `pnpm fraud:latency` alone only reads the newest 20
+awards. `--make-awards` refuses anything but `APP_ENV=staging`/`test` (production by name) and any shop but the demo
+shop. FAIL "fewer awards made than asked" → a member hit the daily cap or has a request waiting: run after UK
+midnight or `pnpm db:seed --reset` first.

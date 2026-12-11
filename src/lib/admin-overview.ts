@@ -22,6 +22,8 @@ export const OVERVIEW_SECTIONS = {
   recoveries: ["owner", "support"],
   /** Failed jobs, a stale worker and open integrity issues (the System page is the owner's). */
   system: ["owner"],
+  /** P4-08: open fraud flags by severity, for the fraud monitor's admins (route matrix, DECISIONS 12 Nov). */
+  fraud: ["owner", "support", "moderator"],
 } as const satisfies Record<string, readonly OverviewRole[]>;
 
 export type OverviewSection = keyof typeof OVERVIEW_SECTIONS;
@@ -67,6 +69,7 @@ export const overviewAggregatesSchema = z.object({
   recoveriesWaiting: maybe,
   failedJobs: maybe,
   integrityOpen: maybe,
+  fraudOpen: z.object({ high: count, medium: count, low: count }).nullable(),
 });
 
 export type OverviewAggregates = z.infer<typeof overviewAggregatesSchema>;
@@ -83,5 +86,6 @@ export function maskForRole(role: OverviewRole, a: OverviewAggregates): Overview
     recoveriesWaiting: show("recoveries", a.recoveriesWaiting),
     failedJobs: show("system", a.failedJobs),
     integrityOpen: show("system", a.integrityOpen),
+    fraudOpen: canSeeSection(role, "fraud") ? a.fraudOpen : null,
   };
 }

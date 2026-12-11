@@ -21,6 +21,15 @@ const VIEW: OverviewView = {
   applications: [],
   activity: { points: [], total: "0", empty: true },
   regions: { rows: [], max: 0, empty: true },
+  fraud: {
+    total: "3",
+    href: "/admin/fraud",
+    rows: [
+      { key: "high", label: "High", value: "1", href: "/admin/fraud?severity=high" },
+      { key: "medium", label: "Medium", value: "1", href: "/admin/fraud?severity=medium" },
+      { key: "low", label: "Low", value: "1", href: "/admin/fraud?severity=low" },
+    ],
+  },
 };
 
 /** The server-rendered link whose text includes `text`. */
@@ -51,6 +60,16 @@ describe("[P2-11] admin text links are 44px touch targets that look like links a
     const c = classOf(html, "2 recovery requests waiting");
     expect(c).toMatch(/\bmin-h-11\b/);
     expect(linkIn(html, "2 recovery requests waiting").outerHTML).toContain("lucide-chevron-right");
+  });
+
+  it("[P4-08] Overview: the Fraud flags tile's links are 44px targets; each severity opens the list filtered", () => {
+    const html = renderToString(<OverviewBoard view={VIEW} />);
+    const c = classOf(html, "Open the monitor");
+    expect(c).toMatch(/\bhit-44\b/);
+    expect(c).toMatch(/(^|\s)underline(\s|$)/);
+    const high = linkIn(html, "High");
+    expect(high.getAttribute("href")).toBe("/admin/fraud?severity=high");
+    expect(high.getAttribute("class")).toMatch(/\bmin-h-11\b/);
   });
 
   it("[P2-11] System: 'Older failed jobs' carries hit-44 and an underline", () => {

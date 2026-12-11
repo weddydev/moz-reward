@@ -7,6 +7,7 @@ import type {
   GameStartShop,
   SubmitAnswer,
 } from "@/features/game/types";
+import { implausibleGamePattern } from "@/lib/fraud/rules";
 import { boardWeek } from "@/lib/game/board";
 import { validatePlay } from "@/lib/game/plausibility";
 import {
@@ -325,6 +326,10 @@ export async function submitGameScore(
     },
     tx,
   );
+  // P4-08 rule 8: a suspicious perfect-drop pattern is looked at by the worker after commit (the score stands).
+  if (implausibleGamePattern({ perfects: verdict.perfects, drops: claim.drops.length })) {
+    await writeOutbox(scope, tx, "fraud", "game-score-check", { sessionId: s.id });
+  }
   let reward: GameReward = s.shopId ? null : "practice";
   if (s.eligible && s.threshold !== null) {
     if (verdict.score < s.threshold) reward = "below_threshold";

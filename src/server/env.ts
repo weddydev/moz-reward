@@ -105,6 +105,16 @@ export const serverEnvSchema = z
     }),
     /** Which proxy sets the client IP header (SECURITY §6): none (local/test), caddy, cloudflare. */
     TRUSTED_PROXY: z.enum(["none", "caddy", "cloudflare"]).default("none"),
+    /**
+     * P4-08 (C-102, design check M3, human decision H1 11 Dec 2026): `on` adds a passive header fingerprint (an HMAC
+     * of User-Agent, Accept-Language and two client hints) to the fraud rules' device signals. Off (the default, and
+     * what staging and production run): browser family + hashed IP only, DPIA §7 option b. Turning it on needs the
+     * solicitor's PECR view first (H-23) and the DPIA §7 text updated.
+     */
+    FRAUD_DEVICE_FINGERPRINT: z.preprocess(
+      (v) => (v === "" ? undefined : v),
+      z.enum(["off", "on"]).default("off"),
+    ),
 
     DATA_ENCRYPTION_KEY: key32,
     /**
