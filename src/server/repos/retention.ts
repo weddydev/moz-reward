@@ -152,10 +152,17 @@ export const PURGE_RULES = {
   listings: (n: number) => sql`DELETE FROM public.listings t USING (
       SELECT id FROM public.listings WHERE coalesce(ended_at, expires_at) < now() - interval '30 days'
        ORDER BY coalesce(ended_at, expires_at) LIMIT ${n}) d WHERE t.id = d.id`,
-  /** P4-01 / P4-03: who revealed a listing's number, 12 months after the reveal (its own guard repeats it). */
+  /**
+   * P4-01 / P4-03: who revealed a listing's number, 12 months after the reveal (its own guard repeats it). C-215: no
+   * longer cut short by the listing's purge (no foreign key to the listing).
+   */
   listingReveals: (n: number) => sql`DELETE FROM public.listing_reveals t USING (
       SELECT id FROM public.listing_reveals WHERE created_at < now() - interval '12 months'
        ORDER BY created_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** P4-03: an under-18 answer's date, 12 months after it was given (age_refusals_retention_guard repeats it). */
+  ageRefusals: (n: number) => sql`DELETE FROM public.age_refusals t USING (
+      SELECT user_id FROM public.age_refusals WHERE refused_at < now() - interval '12 months'
+       ORDER BY refused_at LIMIT ${n}) d WHERE t.user_id = d.user_id`,
   /** Device signals [18]: a session's IP address and user agent, 90 days after it began (the session may live on). */
   deviceSignals: (
     n: number,

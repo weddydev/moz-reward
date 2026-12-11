@@ -159,6 +159,19 @@ SELECT 'CREATE ROLE moz_listing' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE ro
 ALTER ROLE moz_listing WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_listing TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of the number reveal (drizzle/0126, P4-03): under a per-buyer lock, checks the buyer (open, 18+), the listing
+-- (live, open seller, no block, not their own, number shown) and the 20-a-day limit, logs the reveal and returns the
+-- sealed number. NOLOGIN; the columns it checks, the caller's own rows.
+SELECT 'CREATE ROLE moz_reveal' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_reveal') \gexec
+ALTER ROLE moz_reveal WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_reveal TO moz_owner WITH ADMIN OPTION;
+
+-- Owner of the 18+ confirmation (drizzle/0126, P4-03): checks a birth month and year once (never stored), sets the
+-- caller's 18+ flag or keeps only the date of an under-18 answer. NOLOGIN; the caller's own rows.
+SELECT 'CREATE ROLE moz_age' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_age') \gexec
+ALTER ROLE moz_age WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_age TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)

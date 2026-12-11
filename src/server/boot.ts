@@ -107,7 +107,8 @@ export function redisPairProblem(queue: RedisFacts, cache: RedisFacts): string |
  * failed-job list and retry / discard, P2-15), moz_admin_overview (the admin Overview's aggregates, P2-15) and
  * moz_push (the push subscription move, P3-07), moz_referral (the referral attribution at join, P3-11), moz_game (a game
  * start's facts and supersede, the best score, P4-07), moz_game_board (the weekly game board, P4-07), moz_blocks (the
- * two-way block check, P4-01) and moz_listing (the listing admission and the Market's read definers, P4-01). They
+ * two-way block check, P4-01), moz_listing (the listing admission and the Market's read definers, P4-01), moz_reveal
+ * (the number reveal, P4-03) and moz_age (the 18+ confirmation, P4-03). They
  * must stay NOLOGIN (C-32), and no login may be a member of one.
  * `infra/backup/checks.sql` "definer-functions" pins which function each may own.
  */
@@ -134,6 +135,8 @@ export const DEFINER_OWNERS = [
   "moz_game_board",
   "moz_blocks",
   "moz_listing",
+  "moz_reveal",
+  "moz_age",
 ] as const;
 export type DefinerOwner = (typeof DEFINER_OWNERS)[number];
 

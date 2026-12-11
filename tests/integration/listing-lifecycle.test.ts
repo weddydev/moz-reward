@@ -211,7 +211,7 @@ async function filesThere(p: { id: string; variants: UploadVariant[] }): Promise
 }
 
 describe("[P4-01] retention: a listing goes 30 days after it ends, with its photos and number", () => {
-  it("day 29 kept, day 31 gone: the row, its sealed number, its photo rows and objects, its reveals", async () => {
+  it("day 29 kept, day 31 gone: the row, its sealed number, its photo rows and objects (its reveals stay, C-215)", async () => {
     const s = await seller();
     const viewer = await makeUser();
     const due: { listing: string; photo: { id: string; variants: UploadVariant[] } }[] = [];
@@ -237,10 +237,15 @@ describe("[P4-01] retention: a listing goes 30 days after it ends, with its phot
       const id = await listing(s.id, { ...o, phone: "+447700900456" });
       kept.push({ listing: id, photo: await photo(s.id, id, { published: true }) });
     }
-    // A recent reveal of a listing past its period goes with the listing (cascade, not the 12-month rule).
-    await db()
-      .insert(listingReveals)
-      .values({ id: newId(), listingId: due[0]!.listing, viewerId: viewer.id });
+    // P4-03 (C-215): a recent reveal of a listing past its period stays for its own 12 months (no cascade).
+    const keptReveal = newId();
+    await db().insert(listingReveals).values({
+      id: keptReveal,
+      listingId: due[0]!.listing,
+      viewerId: viewer.id,
+      sellerId: s.id,
+      revealDay: "2026-12-01",
+    });
     const sealedBefore = await db()
       .select({ enc: sql<string>`contact_phone_enc` })
       .from(listings)
@@ -267,8 +272,13 @@ describe("[P4-01] retention: a listing goes 30 days after it ends, with its phot
       expect(await filesGone(d.photo), `photo ${d.photo.id} files gone`).toBe(true);
     }
     expect(
-      await db().select().from(listingReveals).where(eq(listingReveals.listingId, due[0]!.listing)),
-    ).toEqual([]);
+      (
+        await db()
+          .select({ id: listingReveals.id })
+          .from(listingReveals)
+          .where(eq(listingReveals.listingId, due[0]!.listing))
+      ).map((r) => r.id),
+    ).toEqual([keptReveal]);
     // The sealed numbers are nowhere any more.
     for (const { enc } of sealedBefore) {
       const left = await db().execute<{ n: number }>(
@@ -288,7 +298,7 @@ describe("[P4-01] retention: a listing goes 30 days after it ends, with its phot
     expect(again.listingPhotos).toBe(0);
   }, 120_000);
 
-  it("the worker can't delete a listing before its 30 days, nor a reveal log before 12 months", async () => {
+  it("the worker can't delete a listing before its 30 days, nor a reveal log before 12 months (day 364 kept, 366 gone, after the listing's purge)", async () => {
     const s = await seller();
     const viewer = await makeUser();
     const young = await listing(s.id, { status: "sold", endedAt: ago(29 * DAY) });
@@ -300,15 +310,23 @@ describe("[P4-01] retention: a listing goes 30 days after it ends, with its phot
         ),
       ).toBe(DENIED);
 
-    const other = await listing(s.id);
+    // [P4-03] C-215: the reveals of a listing this run purges (ended 31 days ago) follow their own 12 months.
+    const other = await listing(s.id, { status: "ended", endedAt: ago(31 * DAY) });
     const reveal = async (at: Date) => {
       const id = newId();
       await db()
         .insert(listingReveals)
-        .values({ id, listingId: other, viewerId: viewer.id, createdAt: at });
+        .values({
+          id,
+          listingId: other,
+          viewerId: viewer.id,
+          sellerId: s.id,
+          revealDay: at.toISOString().slice(0, 10),
+          createdAt: at,
+        });
       return id;
     };
-    const old = await reveal(new Date(Date.now() - 366 * DAY - DAY));
+    const old = await reveal(new Date(Date.now() - 366 * DAY));
     const recent = await reveal(new Date(Date.now() - 364 * DAY));
     expect(
       await pgCode(() =>
@@ -323,6 +341,7 @@ describe("[P4-01] retention: a listing goes 30 days after it ends, with its phot
       .from(listingReveals)
       .where(inArray(listingReveals.id, [old, recent]));
     expect(left.map((r) => r.id)).toEqual([recent]);
+    expect(await listingExists(other)).toBe(false);
     expect(await listingExists(young)).toBe(true);
     expect(await listingExists(live)).toBe(true);
   }, 60_000);
@@ -351,7 +370,7 @@ async function piiHits(needles: readonly string[]): Promise<string[]> {
 }
 
 describe("[P4-01] erasure removes the customer's marketplace data at once (COMPLIANCE §2.7)", () => {
-  it("deletes their listings, photos and files, blocks both ways and seller record; ends open uploads; others untouched", async () => {
+  it("deletes their listings, photos and files, blocks both ways and seller record; ends open uploads; others untouched; reveals stay their 12 months", async () => {
     const s = await seller();
     const t = { title: tag(), description: tag(), business: tag(), address: tag() };
     const active = await listing(s.id, {
@@ -391,11 +410,33 @@ describe("[P4-01] erasure removes the customer's marketplace data at once (COMPL
     const third = await seller();
     await db().insert(userBlocks).values({ blockerId: other.id, blockedId: third.id });
     const revealId = newId();
-    await db().insert(listingReveals).values({ id: revealId, listingId: theirs, viewerId: s.id });
-    // Someone else's reveal of the erased customer's listing goes with the listing.
-    await db()
-      .insert(listingReveals)
-      .values({ id: newId(), listingId: active, viewerId: other.id });
+    await db().insert(listingReveals).values({
+      id: revealId,
+      listingId: theirs,
+      viewerId: s.id,
+      sellerId: other.id,
+      revealDay: "2026-12-01",
+    });
+    // P4-03 (C-215): someone else's reveals of the erased customer's listing stay, pseudonymous, for their own 12
+    // months: one from 364 days ago is kept, one from 366 days ago goes with the next retention run.
+    const ofTheirsRecent = newId();
+    const ofTheirsOld = newId();
+    for (const [id, days] of [
+      [ofTheirsRecent, 364],
+      [ofTheirsOld, 366],
+    ] as const)
+      await db()
+        .insert(listingReveals)
+        .values({
+          id,
+          listingId: active,
+          viewerId: other.id,
+          sellerId: s.id,
+          revealDay: ago(days * DAY)
+            .toISOString()
+            .slice(0, 10),
+          createdAt: ago(days * DAY),
+        });
 
     const needles = [t.title, t.description, t.business, t.address];
     expect((await piiHits(needles)).length).toBeGreaterThanOrEqual(needles.length);
@@ -461,6 +502,20 @@ describe("[P4-01] erasure removes the customer's marketplace data at once (COMPL
     expect(
       await db().select().from(listingReveals).where(eq(listingReveals.id, revealId)),
     ).toHaveLength(1);
+
+    // The reveals of the erased customer's (now deleted) listing are still there, then follow the 12-month rule.
+    const ofTheirs = async () =>
+      (
+        await db()
+          .select({ id: listingReveals.id })
+          .from(listingReveals)
+          .where(eq(listingReveals.listingId, active))
+      )
+        .map((r) => r.id)
+        .sort();
+    expect(await ofTheirs()).toEqual([ofTheirsRecent, ofTheirsOld].sort());
+    await runRetention(SCOPE);
+    expect(await ofTheirs()).toEqual([ofTheirsRecent]);
 
     // A retry finds no files left to remove.
     expect(await removeErasedFiles(SCOPE, s.id)).toBe(0);

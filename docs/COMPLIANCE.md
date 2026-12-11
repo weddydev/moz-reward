@@ -94,7 +94,8 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Private feedback | 24 months |
 | Game sessions | 12 months |
 | Marketplace listings | 30 days after end |
-| Reveal logs | 12 months |
+| Reveal logs | 12 months (a marketplace reveal log keeps ids, the day and the time only, and stays its 12 months after the listing is purged or the seller erased, pseudonymous; C-215) |
+| Age-check refusals | The date of an under-18 answer to the 18+ check, nothing else (the birth month and year are never stored): 12 months, so the customer isn't asked again; deleted at once on erasure (P4-03) |
 | Device signals | 90 days |
 | Fraud flags | 24 months after the flag is closed (dismissed or confirmed); open flags stay |
 | Rejected shop applications | 12 months after the rejection, with their review notes (C-134) |
