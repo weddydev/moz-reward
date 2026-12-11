@@ -27,7 +27,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ## Lane A · talha.syed
 Run: 2026-12-10 · started 21:33 IST · ended — (running)
 ### Summary
-Running (human 21:30: "autopilot on, keep working, don't stop; communicate properly; both lanes keep working; don't depend on each other unless really necessary"). Start: P4-01 on `wip/P4-01` `d91ea43a` (rebased onto main by merge-steward; flags.ts keeps both). First: CI red on step B = KI-120 (migration creates roles `moz_blocks`, `moz_listing`; moz_owner can't): add them to bootstrap.sql, boot.ts, checks.sql. Then steps C–H. Soft stop 09:30 IST. Usage limit hit ~01:25 (during P4-01 H1); restarted 04:35 by the timer. No further timer: the next reset (~09:30) is at the soft stop.
+Running (human 21:30: "autopilot on, keep working, don't stop; communicate properly; both lanes keep working; don't depend on each other unless really necessary"). Start: P4-01 on `wip/P4-01` `d91ea43a` (rebased onto main by merge-steward; flags.ts keeps both). First: CI red on step B = KI-120 (migration creates roles `moz_blocks`, `moz_listing`; moz_owner can't): add them to bootstrap.sql, boot.ts, checks.sql. Then steps C–H. Soft stop 09:30 IST. Usage limit hit ~01:25 (during P4-01 H1); restarted 04:35 by the timer. Second usage limit ~07:00 (during P4-03 step D), reset 09:30; soft stop 09:30 passed with the human present ("limit is back", 09:46): run continues.
 ### Done
 - P4-01 Listings: create, browse, detail, manage — main `61f00e6c`, CI 48678098135 (green on `35f238ef`). Security review: no BLOCK/HIGH, 4 MEDIUM fixed, re-review OK.
 - P4-03 started (local, `../moz-p4-03`): plan + security design check (build may start) + step B (migration 0126, `moz_reveal`/`moz_age`).
