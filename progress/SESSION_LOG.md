@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 18:25 IST — lane A — checkpoint: P4-04 step B (matcher)
+- Lane watcher (resume 18:04): lane A WATCH (migration number: write step C at the next free number), lane B ACT items posted as SIGNALS 18:10 (`ac997c1b`); checkpoint 18:20: lane A OK, nothing new to post.
+- `wip/P4-04` `2bdb0450`: matcher, contact details (C-212a), COMPLIANCE §4 default lists, two content-settings keys; `vitest src/lib/moderation src/lib/content-settings.test.ts` 21/21; timing p95 0.16 ms (1,000 terms × 1,000 chars).
+- KI-128 again: the worktree had no `.env.local` (52 unit tests "Invalid server environment"); linked, the 24 affected files green.
+- Next: CI on `2bdb0450`, then step C (migration, next free number).
+
 ## 2026-12-11 17:28 IST — lane B — P4-B closed; P4-08 steps B–E pushed
 P4-B close: code-review done (reviews + QA in `docs/evidence/P4-B-close.md`, fix batches A/B landed `ff238dd2`); staging smoke partial (health, release, Deploy checks); Sentry (human, 17:28): 7 unresolved issues all last seen before the 11:26 release (private storage until H-08b, T-30 load-test warning, C-209) → none from P4-B; signed-in screens NOT VERIFIED → H-13.
 P4-08: B rules `72ab6ba6`, C data model `1118d54a` + drill fix `143dc0ca` (KI-350), D device signals `038e3ef2`, E rule jobs `f59a8ba6`; CI green through D, E running.
