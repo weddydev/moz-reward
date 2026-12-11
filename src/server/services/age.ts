@@ -1,5 +1,5 @@
 import "server-only";
-import type { AgeClearReason, YearMonth } from "@/lib/age";
+import { AGE_MESSAGES, type AgeClearReason, type YearMonth } from "@/lib/age";
 import type { AdminScope, CustomerScope } from "@/server/authz/scope";
 import { AppError } from "@/server/errors";
 import { adminRead, transaction } from "@/server/repos/_base";
@@ -22,13 +22,7 @@ import { audit } from "@/server/services/audit";
  * same flag unlocks age-restricted offers, 18+ announcements, review help and the leaderboard name.
  */
 
-export const AGE_MESSAGES = {
-  under18:
-    "Selling and contacting sellers on the Market are for people aged 18 or over. You can still browse listings.",
-  under13: "Moz Rewards is for people aged 13 or over.",
-  invalid: "Please choose the month and year you were born.",
-  noRefusal: "This account has no under-18 answer to clear.",
-} as const;
+export { AGE_MESSAGES };
 
 /** What the customer's answer led to; the age sheet shows the matching message (or carries on). */
 export type ConfirmAdultResult = {

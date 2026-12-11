@@ -39,7 +39,7 @@
 |---|---|---|
 | Mobile number | Staff need a way to identify a customer at the counter when the QR fails, and shops expect a contact detail | Kept, but encrypted, masked to staff by default, each reveal logged, never in exports beyond the shop's own list |
 | Birthday | Only day and month, optional | Minimised |
-| Age | A tick for 13+; birth year used once to set an 18+ flag | No date of birth is stored |
+| Age | A tick for 13+; birth month and year used once to set an 18+ flag (P4-03) | No date of birth, month or year is stored; an under-18 answer keeps only its date, 12 months |
 | Location | Used for one search, never stored | Minimised |
 | Device signals | Rules could run on account data alone, but multi-account farming and staff collusion are not detectable without a device link | Kept for fraud and security only, hashed, 90 days |
 | Review help | Optional; the customer can always type their own text | Nothing leaves our server; the draft uses only what the customer chose and wrote |
@@ -70,7 +70,8 @@ Likelihood (L) and severity (S) are Low, Medium or High **before** safeguards. "
 | C4 | A child deals with an adult stranger through the marketplace | L | H | Listing and number reveal both need the 18+ flag; without it only browsing is possible | P4-01, P4-03 | Low |
 | C5 | A child's name appears on a public leaderboard | M | M | Leaderboard is opt-in (off by default) and seen only by current members of that shop; anyone without the 18+ flag always shows as an anonymous handle; a name that looks like an email or has digits shows the handle; switching off removes the player at once | P4-07 | Low |
 | C6 | Streaks and the game push a child to keep coming back or to hand over more data | M | L | The game is free, has no purchases or stakes, and is never required; streaks need a real purchase approved by staff; no feature asks for extra data as a condition | P1-06, P4-06 | Low |
-| C7 | The birth year is used for something else | L | M | It sets the 18+ flag and its date and nothing else; never shown to shops, never a segment | P1-04, P4-03 | Low |
+| C7 | The birth month and year are used for something else | L | M | Checked once against this month (UK time) by the database and not stored, logged or audited; they set the 18+ flag and its date and nothing else; never shown to shops, never a segment. An under-18 answer keeps only its date (12 months, so the person isn't asked again); the form says so for both outcomes; the double-check before sending is the same neutral question whatever the answer | P1-04, P4-03 | Low |
+| C8 | A child under 13 answers the 18+ check | L | M | The same refusal record as an under-18 answer and nothing more; they are told "Moz Rewards is for people aged 13 or over" with a link to delete the account (P5-01 builds the page). The 13+ tick stays a declaration (C1) | P4-03 | Medium — solicitor to confirm (H-23) |
 
 ### C. Review help (P3-02b: built-in draft writer)
 
@@ -94,10 +95,10 @@ Likelihood (L) and severity (S) are Low, Medium or High **before** safeguards. "
 
 | ID | Risk to people | L | S | Safeguard | Built in | Residual |
 |---|---|---|---|---|---|---|
-| R1 | Seller phone numbers are harvested | M | M | Number is never in the page until revealed; sign-in and 18+ required; 20 reveals a day; bot check after 5; every reveal logged | P4-03 | Low |
+| R1 | Seller phone numbers are harvested | M | M | Number is never in the page, its data or a cache until revealed (sealed in the database, opened only in the reveal answer, `no-store`); sign-in and 18+ required; 20 listings a day per person and 60 per connection; bot check after 5; every reveal logged; the seller can hide the number at any time; never in logs or error reports (tested) | P4-03 | Low |
 | R2 | A photo gives away where the seller lives | M | H | Every upload is re-encoded and location data stripped; area is a town or postcode district, never a full address for private sellers | P2-05, P4-01 | Low |
 | R3 | Harassment after a reveal | L | H | Block stops either side revealing the other's number; report on every listing and profile; three upheld violations suspend the seller | P4-01, P4-04 | Low |
-| R4 | Reveal logs are a record of who was interested in what | L | M | Used for safety only; 12 months; in the data export | P2-13, P4-03 | Low |
+| R4 | Reveal logs are a record of who was interested in what | L | M | Used for safety only; keep only ids, the day and the time (no title, number, IP or device); 12 months, also after the listing is purged or either side is erased (pseudonymous: legitimate interests, safety; C-215); in the data export (a seller sees reveals of their number without the buyer's identity); sellers never see who revealed it; any moderator read is audited (P4-04/P4-08). Solicitor to confirm keeping them after a seller's erasure (H-23) | P2-13, P4-03 | Low |
 
 ### F. Shops and the platform team
 

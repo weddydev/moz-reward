@@ -44,6 +44,7 @@ export const REVEAL_MESSAGES = {
   check: "Please complete the security check to reveal this number.",
   checkFailed: "The security check didn't work. Please try it again.",
   checkDown: "We couldn't run the security check. Please try again in a minute.",
+  retry: "We couldn't show the number just now. Please try again in a minute.",
 } as const;
 
 /** What the seller card does next: open the age sheet, show the check, or show the matching state. */
@@ -95,3 +96,63 @@ export function revealSignInPath(listingId: string): string {
 
 /** The answer to a reveal: the number in E.164 (for the `tel:` link) and as written in the UK. */
 export type RevealedNumber = { e164: string; display: string };
+
+/** What the seller card shows after a reveal request (plan §7 "Screens"). */
+export type RevealCardState =
+  | { kind: "shown"; number: RevealedNumber }
+  | { kind: "age" }
+  | { kind: "check"; message: string }
+  | { kind: "signIn"; href: string }
+  | { kind: "hidden" }
+  | { kind: "own" }
+  | { kind: "ended" }
+  | { kind: "gone" }
+  | { kind: "limit"; message: string }
+  | { kind: "error"; message: string };
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
+/** A sign-in link from the answer, kept to this site's own `/sign-in` (never another origin). */
+const sameSiteSignIn = (v: unknown): string => {
+  const href = text(v);
+  return href?.startsWith("/sign-in") && !href.startsWith("//") ? href : "/sign-in";
+};
+
+/**
+ * The route's answer (`revealNumberRoute`) as the card's next state. Only a 200 answer with both forms of the
+ * number shows one; anything unreadable is a retry line, never a guess.
+ */
+export function revealAnswer(status: number, body: unknown): RevealCardState {
+  const retry: RevealCardState = { kind: "error", message: REVEAL_MESSAGES.retry };
+  if (!isRecord(body)) return retry;
+  if (status === 200) {
+    const data = body.data;
+    if (!isRecord(data)) return retry;
+    const e164 = text(data.e164);
+    const display = text(data.display);
+    return e164 && display ? { kind: "shown", number: { e164, display } } : retry;
+  }
+  const error = isRecord(body.error) ? body.error : {};
+  const message = text(error.message);
+  if (status === 401 || error.code === "UNAUTHENTICATED")
+    return { kind: "signIn", href: sameSiteSignIn(body.signIn) };
+  switch (error.reason) {
+    case "ADULT_REQUIRED":
+      return { kind: "age" };
+    case "TURNSTILE_REQUIRED":
+      return { kind: "check", message: message ?? REVEAL_MESSAGES.check };
+    case "HIDDEN":
+      return { kind: "hidden" };
+    case "OWN":
+      return { kind: "own" };
+    case "ENDED":
+      return { kind: "ended" };
+    case "DAILY_LIMIT":
+      return { kind: "limit", message: message ?? REVEAL_MESSAGES.daily };
+    default:
+      break;
+  }
+  if (error.code === "NOT_FOUND") return { kind: "gone" };
+  return message ? { kind: "error", message } : retry;
+}

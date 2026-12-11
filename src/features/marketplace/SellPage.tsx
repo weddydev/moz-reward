@@ -3,7 +3,10 @@ import { TransitionLink } from "@/components/motion/TransitionLink";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
+import type { AgeRefusal } from "@/features/age/AgeCheck";
+import { SellAgeGate } from "@/features/age/SellAgeGate";
 import { StatePage } from "@/features/portal/StatePage";
+import type { YearMonth } from "@/lib/age";
 import type { MarketplaceCategory } from "@/lib/content-settings";
 import { SafetyBanner } from "./MarketPage";
 import { SellForm } from "./SellForm";
@@ -81,6 +84,7 @@ export function SellPage({
   categories,
   initial,
   edit,
+  age,
   now,
 }: {
   title: string;
@@ -88,6 +92,8 @@ export function SellPage({
   categories: readonly MarketplaceCategory[];
   initial: SellDraft;
   edit?: { listingId: string; version: number };
+  /** P4-03: for a new listing, this London month and any under-18 answer still locking the question. */
+  age?: { today: YearMonth; refusal: AgeRefusal | null };
   now: number;
 }): React.JSX.Element {
   const full = !edit && standing.activeCount >= standing.activeMax;
@@ -98,19 +104,8 @@ export function SellPage({
         <p>Your account can&apos;t post or change listings at the moment.</p>
       </Notice>
     );
-  else if (!edit && !standing.adult)
-    body = (
-      <Notice
-        testId="sell-adult"
-        title="Selling is for people aged 18 or over"
-        action={{ href: "/market", label: "Back to the Market" }}
-      >
-        <p>
-          Before your first listing we ask you to confirm you&apos;re 18 or over. Age confirmation
-          opens with the Market&apos;s next update; you can keep browsing until then.
-        </p>
-      </Notice>
-    );
+  else if (!edit && !standing.adult && age)
+    body = <SellAgeGate today={age.today} refusal={age.refusal} />;
   else if (full)
     body = (
       <Notice

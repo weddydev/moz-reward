@@ -70,7 +70,8 @@ export class RevealRefused extends AppError {
 const DAY_KEY_TTL_SEC = 48 * 60 * 60;
 const BURST_SCOPE = "market.reveal";
 
-const dayKeys = (userId: string, ip: string, day: string): [string, string] => [
+/** The buyer's and the IP's day sets (exported for the E2E preset `/api/test/market-reveals-preset`). */
+export const dayKeys = (userId: string, ip: string, day: string): [string, string] => [
   `${env().REDIS_KEY_PREFIX}reveals-day:${day}:${userId}`,
   `${env().REDIS_KEY_PREFIX}reveals-ip-day:${day}:${ipBucket(ip)}`,
 ];

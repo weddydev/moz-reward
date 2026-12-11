@@ -23,6 +23,7 @@ Delivered as JSON and CSV, built by a background job, with a download link by em
 | Category | Included |
 |---|---|
 | Profile | Name, email, phone, member ID, birthday day and month, 18+ flag and date, preferences |
+| Age check | The date of an under-18 answer, if one is held (P4-03; no birth data is stored) |
 | Memberships | Shops joined, dates, progress, tier, streak |
 | Consents | Every marketing opt-in change: when, how, wording version |
 | Ledger | Every gold entry for the person's memberships |
@@ -62,7 +63,9 @@ Completed within **30 days** of the request. The person is signed out at once.
 
 | Data | What happens |
 |---|---|
-| User account and customer profile | Anonymised: name, email, phone (ciphertext and lookup hash), birthday, birth year removed |
+| User account and customer profile | Anonymised: name, email, phone (ciphertext and lookup hash), birthday, the 18+ flag and its date removed |
+| Under-18 answer date (P4-03) | Deleted |
+| Reveal logs (P4-03) | Kept pseudonymous (ids, day and time only) until their 12 months end, whichever side was erased (safety; C-215) |
 | Sessions and push subscriptions | Revoked at once |
 | Open points requests | Cancelled |
 | Live redemption and claim codes | Voided |

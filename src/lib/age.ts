@@ -70,6 +70,30 @@ export function birthYearOptions(today: YearMonth): number[] {
 export const monthName = (month: number): string => MONTH_NAMES[month - 1] ?? "";
 
 /**
+ * The 18+ words (plan §4, §9 MUST 5, 7, 8): one place for the server's answers and the age sheet. Neutral: nothing
+ * here tells which answer passes before it is sent. The month and year are checked once and never kept.
+ */
+export const AGE_MESSAGES = {
+  under18:
+    "Selling and contacting sellers on the Market are for people aged 18 or over. You can still browse listings.",
+  under13: "Moz Rewards is for people aged 13 or over.",
+  invalid: "Please choose the month and year you were born.",
+  noRefusal: "This account has no under-18 answer to clear.",
+  /** What is kept, for both outcomes (§9 MUST 7). */
+  kept: "We only keep that you're 18 or over and the date you told us. We don't store your date of birth.",
+  keptUnder18:
+    "If you're under 18 we keep only the date you answered, for 12 months, so you aren't asked again.",
+} as const;
+
+/** The neutral double-check before sending (§9 MUST 5): the same words whatever the answer means. */
+export const ageDoubleCheck = (born: YearMonth): string =>
+  `${monthName(born.month)} ${String(born.year)}, is that right?`;
+
+/** P5-01 builds both pages (DECISIONS 11 Dec "P4-03 step F"); the paths are fixed here so they stay in step. */
+export const PRIVACY_PATH = "/privacy";
+export const DELETE_ACCOUNT_PATH = "/delete-account";
+
+/**
  * Why support cleared an under-18 answer (plan §4, §9 SHOULD 3): a code only, so the audit row holds no free text and
  * no birth data. Clearing never sets the flag: the customer answers again.
  */

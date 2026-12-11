@@ -82,7 +82,10 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Staff/admin login | 10 / 15 min / IP, backoff per account |
 | Points request | 5 / day / customer / shop, 1 pending |
 | Review help | 5 / day / user (admin owner sets 1–20; per London day, fails closed) · route 20 / h / user |
-| Reveal seller number | 20 / day / user |
+| Reveal seller number (P4-03) | 20 distinct listings / London day / user (Redis day set, the DB definer counts again), Turnstile (`action=reveal`) from the 6th, a same-day repeat free · 60 distinct listings / London day / IP (unknown IP: one strict bucket of 15) · burst 10 / min / user and 100 / h / IP · all fail closed (503 + `Retry-After`; daily limit 429 with `Retry-After` to London midnight); answers `private, no-store`, `Vary: Cookie` |
+| Confirm 18+ (P4-03) | 10 / h / user, fails closed (503 + `Retry-After`); an under-18 answer locks the question for 12 months (support can clear it) |
+| Hide / show the listing's number (P4-03) | the listing write limit, 30 / min / user, fails closed |
+| Clear an under-18 answer (admin, P4-03) | 30 / h / admin (Owner, Support), fails closed; audited with a reason code |
 | Create listing | 3 active, 10 / day |
 | Offer claim | 20 / day / user |
 | Registration form | 5 / hour / IP + 3 / 24 h / email + Turnstile |
