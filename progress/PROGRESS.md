@@ -10,7 +10,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-11 18:25 IST, talha.syed (P4-04 step B pushed; checkpoint)
+- **Last updated:** 2026-12-11 21:15 IST, talha.syed (resume: CI 48786796308 green on `2bdb0450`; SIGNALS 20:04 + 21:04 taken; step C next)
 - **Now:** **P4-04** (moderation) claimed (`ce75976`); `wip/P4-04` HEAD `2bdb0450` (worktree `../moz-p4-04`, `.env.local` linked per KI-128): step A plan (`303b9361`) + **step B** = `src/lib/moderation/{normalise,contact,matcher,default-terms}.ts` + `prohibited_keywords`/`allowed_keyword_exceptions` keys in `src/lib/content-settings.ts` (seeded by `db:seed` through the key list), 21 unit tests (matcher p95 0.16 ms vs 5 ms), DECISIONS D1–D12 + matcher entry.
 - **Next:** (1) look at `wip/P4-04` CI for `2bdb0450` before the next push. (2) P4-04 **step C**: migration at the **next free number** (main ends at 0126; P4-08 will hold 0127/0128 after its rebase: whichever lands second runs `pnpm parallel:migrations`, KI-144) with tables, `moz_moderation` role (KI-66 five places + KI-120 owner wrap), CREATE OR REPLACE of `listings_guard` (0126), `listing_admit` (0122), `listing_seller_open` (0124), `listing_reveal` (0126), `listings_enqueue`, report/decide/appeal definers, RLS, notification INSERT policy, retention/erasure; DB integration tests (plan §2, §10). Then D, E, F, G per plan §11; P4-04 merges its moderation section into lane B's `admin_overview()` if P4-08 lands first. (3) Then P4-05, P4-A close.
 - **Half-done:** P4-04 (steps C–G). Worktrees: `../moz-reward` (main), `../moz-p4-04` (`wip/P4-04`), `../moz-fix-ready` (remove once its branch is gone).
