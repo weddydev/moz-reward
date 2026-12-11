@@ -63,10 +63,10 @@ Steps land as lettered commits on `wip/P4-04`; progress files are written once, 
 
 1. `normalise(text)`: NFKD, strip combining marks (`vápe → vape`), drop zero-width and format characters (`\p{Cf}`), lower-case, map leetspeak (`4→a 3→e 1→i 0→o 5→s 7→t $→s @→a !→i`), everything else non-alphanumeric → space.
 2. **Spaced/dotted letters**: runs of single characters separated by one separator (`v a p e`, `V.A.P.E`, `v-a-p-e`) are joined into a word before matching.
-3. Terms are normalised the same way and matched on word boundaries, with plural `s`/`es` and `-ing` forms (`vape` hits `vapes`, `vaping`; nothing else is stemmed); multi-word terms match as token sequences.
+3. Terms are normalised the same way and matched on word boundaries, with plural `s`/`es`/`-ies` and `-ing` forms (`vape` hits `vapes`, `vaping`; `puppy` hits `puppies`; nothing else is stemmed); multi-word terms match as token sequences.
 4. **Allowed exceptions** (content setting `allowed_keyword_exceptions`, e.g. "vapour barrier"): a term hit inside a span covered by a listed allowed phrase doesn't count; nothing else is exempt.
 5. Contact details (D8) run on the raw and normalised text.
-6. Compiled once per settings version (one alternation regex over the term set + a Set lookup), so 1,000 terms × 1,000 chars stays < 5 ms p95 (unit timing, 200 runs, warm).
+6. Compiled once per settings version (a map from first token to candidate terms, so a check is one pass with O(1) lookups), so 1,000 terms × 1,000 chars stays < 5 ms p95 (unit timing, 200 runs, warm).
 7. Returns the sorted unique matched terms (the stored `held_terms`), never the text.
 Content settings keys (`src/lib/content-settings.ts`): `prohibited_keywords` (array of 1–60-char terms, ≤ 2,000, unique after normalising; default = COMPLIANCE §4's categories as a term list, documented in `src/lib/moderation/default-terms.ts`), `allowed_keyword_exceptions` (≤ 500 phrases; default list incl. "vapour barrier", "knife edge", "gun metal grey", "fire extinguisher"…). An empty keyword list matches nothing (edge case) but contact details still hold.
 

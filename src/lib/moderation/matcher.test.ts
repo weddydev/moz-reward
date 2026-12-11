@@ -1,0 +1,253 @@
+import { describe, expect, it } from "vitest";
+import {
+  ALLOWED_KEYWORD_EXCEPTIONS_DEFAULT,
+  PROHIBITED_KEYWORDS_DEFAULT,
+  PROHIBITED_TERM_GROUPS,
+} from "./default-terms";
+import { compileMatcher, lastTokenForms, listingText, matcherFor } from "./matcher";
+import { normalise, tokens } from "./normalise";
+
+const defaults = compileMatcher(PROHIBITED_KEYWORDS_DEFAULT, ALLOWED_KEYWORD_EXCEPTIONS_DEFAULT);
+const only = (terms: string[], allowed: string[] = []) => compileMatcher(terms, allowed);
+
+describe("moderation normaliser (P4-04 plan §3)", () => {
+  it("[P4-04] folds case, accents, invisible characters, look-alikes, leetspeak and spaced letters", () => {
+    expect(normalise("VAPE")).toBe("vape");
+    expect(normalise("vápé")).toBe("vape");
+    expect(normalise("va​pe")).toBe("vape");
+    expect(normalise("va­p⁠e﻿")).toBe("vape");
+    expect(normalise("v4pe")).toBe("vape");
+    expect(normalise("v@p3")).toBe("vape");
+    expect(normalise("V.A.P.E")).toBe("vape");
+    expect(normalise("v a p e")).toBe("vape");
+    expect(normalise("v-4-p-e")).toBe("vape");
+    expect(normalise("варе")).toBe("bape"); // Cyrillic в а р е
+    expect(normalise("ріѕtol")).toBe("pistol"); // Cyrillic р і ѕ
+    expect(normalise("ｖａｐｅ")).toBe("vape"); // full-width
+  });
+
+  it("[P4-04] keeps numbers as numbers and edge punctuation out of words", () => {
+    expect(tokens("Sold for £100! Size 10, 2 for 1.")).toEqual([
+      "sold",
+      "for",
+      "100",
+      "size",
+      "10",
+      "2",
+      "for",
+      "1",
+    ]);
+    expect(normalise("Great knife!")).toBe("great knife");
+    expect(normalise("$5 each")).toBe("5 each");
+    // up to two single characters in a row are left alone (8 x 10); three or more are a spaced-out word
+    expect(tokens("8 x 10")).toEqual(["8", "x", "10"]);
+    expect(tokens("a 6 b")).toEqual(["a6b"]);
+    expect(tokens("g u n")).toEqual(["gun"]);
+    expect(normalise("")).toBe("");
+    expect(normalise(" .-!@ ")).toBe("");
+  });
+});
+
+describe("prohibited-keyword matcher (P4-04)", () => {
+  it("[P4-04] catches the brief's obfuscation fixtures (v4pe, V.A.P.E, v a p e, vápe, zero-width, mixed case)", () => {
+    for (const text of [
+      "v4pe",
+      "V.A.P.E",
+      "v a p e",
+      "vápe",
+      "va​pe",
+      "Va‌p‍e",
+      "vApE",
+      "Brand new VAPE kit, barely used",
+      "selling my old vapes",
+      "vaping starter set",
+    ]) {
+      expect(only(["vape"]).match(text), text).toEqual(["vape"]);
+    }
+  });
+
+  it("[P4-04] matches whole words only, with plural and -ing forms, and multi-word terms as a sequence", () => {
+    const m = only(["gun", "air rifle", "puppy", "e cig"]);
+    expect(m.match("It has begun, gunther")).toEqual([]);
+    expect(m.match("two guns")).toEqual(["gun"]);
+    expect(m.match("an AIR-RIFLE scope")).toEqual(["air rifle"]);
+    expect(m.match("an air or a rifle")).toEqual([]);
+    expect(m.match("three puppies left")).toEqual(["puppy"]);
+    expect(m.match("e-cigs and more")).toEqual(["e cig"]);
+    expect(lastTokenForms("vape")).toEqual(
+      expect.arrayContaining(["vape", "vapes", "vaping", "vapeing", "vapees"]),
+    );
+    expect(lastTokenForms("puppy")).toContain("puppies");
+    expect(lastTokenForms("key")).not.toContain("kies");
+  });
+
+  it("[P4-04] has no obvious false positives: the documented allowed phrases don't hold a listing", () => {
+    for (const text of [
+      "Vapour barrier membrane, 25 m roll",
+      "Gun metal grey sofa, three seater",
+      "Gunmetal grey kettle",
+      "Hot glue gun with 20 sticks",
+      "Cordless nail gun, two batteries",
+      "Knife block with sharpener",
+      "Living on a knife edge (DVD)",
+      "Fire extinguisher, in date",
+      "Official replica shirt, 2024 home",
+      "Leather passport holder",
+      "Puppy training pads, pack of 50",
+      "Kitten heels, size 5",
+      "Weed killer, 5 litres",
+      "Snake plant in a ceramic pot",
+      "Hyaluronic acid serum, unopened",
+      "Acid wash denim jacket",
+      "Car seat cover for a Ford Focus",
+      "Medicine cabinet with mirror",
+    ]) {
+      expect(defaults.match(text), text).toEqual([]);
+    }
+    // ordinary listings with no prohibited word
+    for (const text of [
+      "iPhone 13, 128 GB, unlocked, small scratch on the back",
+      "Mountain bike, 21 gears, size M, collection only from Leeds",
+      "Children's books bundle (10), ages 4 to 7",
+      "Begun knitting? Wool bundle, 12 balls",
+      "Wine glasses, set of six",
+      "Sizes 6 8 10 12 14 available",
+    ]) {
+      expect(defaults.match(text), text).toEqual([]);
+    }
+  });
+
+  it("[P4-04] an allowed phrase exempts only the term inside it, not the same term elsewhere in the text", () => {
+    expect(defaults.match("Glue gun and a real gun")).toEqual(["gun"]);
+    expect(defaults.match("Knife block. Also a hunting knife")).toEqual(["knife"]);
+  });
+
+  it("[P4-04] the default list holds an item from every COMPLIANCE §4 category", () => {
+    const samples: Record<string, string> = {
+      "Weapons and bladed items, crossbows, air guns, replica firearms, ammunition, fireworks":
+        "Crossbow with 6 bolts",
+      "Tobacco, vapes, e-liquids, alcohol": "E-liquid 10 ml, mixed flavours",
+      "Medicines, prescription items, controlled drugs, paraphernalia, cure claims":
+        "Leftover prescription painkillers",
+      "Live animals": "Two kittens looking for a home",
+      "Counterfeit or replica goods, pirated software and media": "Counterfeit trainers, size 9",
+      "Stolen goods, ID documents, bank cards, accounts and logins": "Netflix account for a year",
+      "Adult products and services": "Escort services",
+      "Recalled or unsafe products, used child car seats and helmets": "Used child car seat",
+      "Event tickets, gift cards, vouchers": "Two tickets for Saturday's match",
+      "Loans, investments, crypto, gambling, jobs with upfront fees": "Bitcoin mining rig",
+      "Hazardous chemicals, gas canisters, ivory or protected wildlife": "Propane gas bottle, full",
+    };
+    expect(Object.keys(samples).sort()).toEqual(Object.keys(PROHIBITED_TERM_GROUPS).sort());
+    for (const [group, text] of Object.entries(samples)) {
+      expect(defaults.match(text).length, `${group}: ${text}`).toBeGreaterThan(0);
+    }
+  });
+
+  it("[P4-04] records the matched terms in normalised form, sorted and unique, never the text", () => {
+    expect(only(["Vape", "Knife"]).match("knife, KNIFE and a v4pe and vapes")).toEqual([
+      "knife",
+      "vape",
+    ]);
+    expect(only(["E-Liquid"]).match("eliquid? no: e liquid")).toEqual(["e liquid"]);
+  });
+
+  it("[P4-04] an empty keyword list matches nothing, but contact details still hold", () => {
+    const empty = only([]);
+    expect(empty.match("vape gun knife")).toEqual([]);
+    expect(empty.match("call 07700 900123")).toEqual(["contact:phone"]);
+  });
+
+  it("[P4-04] runs on title and description together (listingText)", () => {
+    expect(defaults.match(listingText("Spares", "an old air rifle"))).toEqual([
+      "air rifle",
+      "rifle",
+    ]);
+    expect(defaults.match(listingText("Sofa", "Grey, two seats"))).toEqual([]);
+  });
+});
+
+describe("contact details in listing text (C-212a, plan D8)", () => {
+  const m = only([]);
+
+  it("[P4-04] holds UK phone numbers in their usual and disguised shapes", () => {
+    for (const text of [
+      "Call 07700 900123",
+      "07700900123",
+      "ring 0161 496 0000 after 5pm",
+      "+44 7700 900123",
+      "+44 (0) 7700 900 123",
+      "0044 7700 900123",
+      "0 7 7 0 0 9 0 0 1 2 3",
+      "077.009.001.23",
+      "O77OO 9OO123",
+      "07700​900123",
+      "０７７００ ９００１２３",
+    ]) {
+      expect(m.match(text), text).toEqual(["contact:phone"]);
+    }
+  });
+
+  it("[P4-04] holds links and emails, also spelled out", () => {
+    expect(m.match("see https://example.org/item")).toEqual(["contact:url"]);
+    expect(m.match("more on www.example.co.uk")).toEqual(["contact:url"]);
+    expect(m.match("more on www . example . com")).toEqual(["contact:url"]);
+    expect(m.match("visit myshop.co.uk")).toEqual(["contact:url"]);
+    expect(m.match("visit myshop dot com")).toEqual(["contact:url"]);
+    expect(m.match("w w w . m y s h o p . c o m")).toEqual(["contact:url"]);
+    expect(m.match("email jo.bloggs+x@example.com")).toEqual(["contact:email"]);
+    expect(m.match("jo at example dot com")).toEqual(["contact:email", "contact:url"]);
+    expect(m.match("jo(at)example.com")).toEqual(["contact:email"]);
+    expect(m.match("jo [at] example [dot] com")).toEqual(["contact:email", "contact:url"]);
+    expect(m.match("add me, jobloggs on gmail")).toEqual(["contact:email"]);
+  });
+
+  it("[P4-04] leaves prices, sizes, dates, model numbers and ordinary sentences alone", () => {
+    for (const text of [
+      "£1,250 or near offer",
+      "Size 10, 12 and 14",
+      "Bought 7 Nov 2026, receipt included",
+      "Model XR-2000, serial on request",
+      "Collect at home. Great condition",
+      "Look at the pictures. Dot to dot book included",
+      "Measures 120 x 60 x 75 cm",
+      "Year 2019, 45,000 miles",
+      "Approx. 3.5 kg",
+    ]) {
+      expect(m.match(text), text).toEqual([]);
+    }
+  });
+});
+
+describe("matcher speed and compilation (P4-04 criterion: < 5 ms p95)", () => {
+  it("[P4-04] matches a 1,000-character description against 1,000 terms in < 5 ms p95", () => {
+    const terms = [...PROHIBITED_KEYWORDS_DEFAULT];
+    for (let i = 0; terms.length < 1000; i++) {
+      terms.push(i % 3 === 0 ? `zq${String(i)} item` : `zq${String(i)}term`);
+    }
+    const matcher = compileMatcher(terms, ALLOWED_KEYWORD_EXCEPTIONS_DEFAULT);
+    const base =
+      "Lovely solid oak dining table with six chairs, a few marks on the top from everyday use, otherwise in great condition. Collection only, cash on pickup. Measures 180 x 90 cm. v a p e. Call 0 7 7 0 0 9 0 0 1 2 3 or see www.example.com. ";
+    const text = base.repeat(Math.ceil(1000 / base.length)).slice(0, 1000);
+    expect(text).toHaveLength(1000);
+    for (let i = 0; i < 20; i++) matcher.match(text); // warm up
+    const times: number[] = [];
+    for (let i = 0; i < 200; i++) {
+      const t0 = performance.now();
+      matcher.match(text);
+      times.push(performance.now() - t0);
+    }
+    times.sort((a, b) => a - b);
+    const p95 = times[Math.floor(times.length * 0.95)]!;
+    expect(p95).toBeLessThan(5);
+    expect(matcher.match(text)).toEqual(["contact:phone", "contact:url", "vape"]);
+  });
+
+  it("[P4-04] matcherFor compiles once per list pair and recognises equal copies", () => {
+    const a = matcherFor(["vape"], []);
+    expect(matcherFor(["vape"], [])).toBe(a);
+    const b = matcherFor(["knife"], []);
+    expect(b).not.toBe(a);
+    expect(b.match("vape knife")).toEqual(["knife"]);
+  });
+});
