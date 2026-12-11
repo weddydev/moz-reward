@@ -15,6 +15,7 @@ import {
   readOwnListings,
   readSellerStanding,
 } from "@/server/repos/listings";
+import { readOwnSuspension } from "@/server/repos/moderation";
 
 /**
  * The seller's own listings (P4-01 step G2): My listings, the sell form's standing and the edit form's starting
@@ -78,18 +79,25 @@ export type SellStanding = {
   barred: boolean;
   activeCount: number;
   activeMax: number;
+  /** P4-04 (C-218): suspended from the Marketplace, and the action whose appeal page explains it. */
+  suspension: { actionId: string } | null;
 };
 
 export async function loadSellStanding(
   scope: CustomerScope,
   now: Date = new Date(),
 ): Promise<SellStanding> {
-  const [standing, own] = await Promise.all([readSellerStanding(scope), readOwnListings(scope)]);
+  const [standing, own, suspension] = await Promise.all([
+    readSellerStanding(scope),
+    readOwnListings(scope),
+    readOwnSuspension(scope),
+  ]);
   return {
     adult: standing.adult,
     barred: standing.blocked || standing.erased,
     activeCount: own.map(toOwn).filter((l) => countsTowardsLimit(l, now.getTime())).length,
     activeMax: ACTIVE_LISTINGS_MAX,
+    suspension: suspension ? { actionId: suspension.actionId } : null,
   };
 }
 

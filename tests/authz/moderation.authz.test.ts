@@ -5,7 +5,8 @@ import {
   decideModerationAction,
   openOnSightAction,
 } from "@/features/admin/moderation/actions";
-import { appealAction, reportAction } from "@/features/moderation/actions";
+import { appealAction } from "@/features/moderation/actions";
+import { reportAction } from "@/features/moderation/report-action";
 import { newId } from "@/lib/id";
 import { TURNSTILE_BYPASS_TOKEN } from "@/lib/turnstile";
 import { runAsPrincipal } from "@/server/authz/principal";

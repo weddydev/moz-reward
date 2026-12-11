@@ -380,3 +380,60 @@ export async function readAppealNoticeFacts(
   );
   return row ?? null;
 }
+
+// ── the seller's own side (step E: My listings, the appeal page, the suspension notice) ─────────────────────────────
+
+export type OwnActionRow = {
+  actionId: string;
+  itemKind: "listing" | "seller";
+  targetId: string;
+  action: "remove" | "warn" | "suspend";
+  reason: string | null;
+  createdAt: Date;
+  appealStatus: "open" | "granted" | "denied" | null;
+  appealUntil: Date;
+};
+
+/** The actions taken against the caller (`moderation_own_actions`, 0127): never the moderator or the reporter. */
+export async function readOwnActions(scope: CustomerScope): Promise<OwnActionRow[]> {
+  const rows = await withScope(scope, (q) =>
+    q.execute<{
+      action_id: string;
+      item_kind: "listing" | "seller";
+      target_id: string;
+      action: "remove" | "warn" | "suspend";
+      reason: string | null;
+      created_at: Date | string;
+      appeal_status: "open" | "granted" | "denied" | null;
+      appeal_until: Date | string;
+    }>(sql`SELECT * FROM public.moderation_own_actions()`),
+  );
+  return rows.map((r) => ({
+    actionId: r.action_id,
+    itemKind: r.item_kind,
+    targetId: r.target_id,
+    action: r.action,
+    reason: r.reason,
+    createdAt: new Date(r.created_at),
+    appealStatus: r.appeal_status,
+    appealUntil: new Date(r.appeal_until),
+  }));
+}
+
+/** The caller's marketplace suspension, if any (RLS `marketplace_suspensions_own_read`). */
+export async function readOwnSuspension(
+  scope: CustomerScope,
+): Promise<{ actionId: string; automatic: boolean; suspendedAt: Date } | null> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({
+        actionId: marketplaceSuspensions.actionId,
+        automatic: marketplaceSuspensions.automatic,
+        suspendedAt: marketplaceSuspensions.suspendedAt,
+      })
+      .from(marketplaceSuspensions)
+      .where(eq(marketplaceSuspensions.userId, scope.userId))
+      .limit(1),
+  );
+  return row ?? null;
+}

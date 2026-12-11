@@ -6,6 +6,7 @@ import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Modal } from "@/components/ui/Modal";
+import { leaveSheets } from "@/components/ui/sheet-history";
 import { withNetworkGuard } from "@/features/auth/network";
 import { landingJoinPath } from "@/lib/referral-invite";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
@@ -133,6 +134,7 @@ export function JoinSheet({
       const { error } = res.value;
       if (error.code === "UNAUTHENTICATED") {
         // The session ended while the sheet was open: sign in again and come back to it (P1-A QA minor 3).
+        await leaveSheets();
         router.push(
           `/sign-in?returnTo=${encodeURIComponent(landingJoinPath(shopCode, referralCode))}`,
         );
@@ -154,6 +156,8 @@ export function JoinSheet({
       return;
     }
     const { shopId, firstJoin } = res.value.data;
+    // The sheet's own history entry goes first: Back from the shop page lands on the landing, not an empty sheet entry.
+    await leaveSheets();
     router.push(`/shops/${shopId}${firstJoin ? "?welcome=1" : ""}`);
   }
 
@@ -166,6 +170,7 @@ export function JoinSheet({
       <Overlay
         open={open}
         onClose={close}
+        historyBack
         title={`Join ${shopName}`}
         description={
           needsProfile

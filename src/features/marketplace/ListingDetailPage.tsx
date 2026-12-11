@@ -17,7 +17,7 @@ import { SellerActions } from "./SellerActions";
 import { categoryLabel, postedLabel } from "./view";
 
 const OWN_STATUS: Record<ListingStatus, string> = {
-  pending_review: "Waiting for review. Buyers can't see it yet.",
+  pending_review: "Under review. Buyers can't see it yet.",
   active: "Live. Buyers can see it.",
   sold: "Marked as sold. Buyers can't see it any more.",
   ended: "Ended. Buyers can't see it any more.",

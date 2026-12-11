@@ -3,7 +3,7 @@ import { TransitionLink } from "@/components/motion/TransitionLink";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Icon } from "@/components/ui/Icon";
 import { MyListings } from "@/features/marketplace/MyListings";
-import { ActiveCount, NotASellerAccount } from "@/features/marketplace/SellPage";
+import { ActiveCount, NotASellerAccount, SuspensionNotice } from "@/features/marketplace/SellPage";
 import { PortalNotFound } from "@/features/portal/StatePage";
 import { ACTIVE_LISTINGS_MAX } from "@/lib/marketplace/listing-fields";
 import { gateCustomerRoute, marketplaceOn } from "@/server/portal/gate";
@@ -12,18 +12,26 @@ import {
   loadMyListings,
   marketSellerScope,
 } from "@/server/services/listing-own";
+import { loadOwnModeration, removalsByListing } from "@/server/services/moderation-own";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "My listings", robots: { index: false, follow: false } };
 
-/** The seller's own listings in every state, with edit, renew, mark sold and delete (P4-01 step G2). */
+/**
+ * The seller's own listings in every state, with edit, renew, mark sold and delete (P4-01 step G2); a removed one with
+ * the moderator's reason and its appeal, and the suspension notice while suspended (P4-04 step E).
+ */
 export default async function Mine(): Promise<React.JSX.Element> {
   const principal = await gateCustomerRoute("/market/mine");
   if (!(await marketplaceOn())) return <PortalNotFound portal="customer" />;
   const scope = await marketSellerScope(principal);
   if (!scope) return <NotASellerAccount />;
   const now = new Date().getTime();
-  const listings = await loadMyListings(scope);
+  const [listings, moderation] = await Promise.all([
+    loadMyListings(scope),
+    loadOwnModeration(scope),
+  ]);
+  const removals = Object.fromEntries(removalsByListing(moderation.actions));
   const active = listings.filter((l) => countsTowardsLimit(l, now)).length;
   return (
     <div
@@ -39,7 +47,7 @@ export default async function Mine(): Promise<React.JSX.Element> {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <ActiveCount count={active} max={ACTIVE_LISTINGS_MAX} />
-          {listings.length > 0 ? (
+          {listings.length > 0 && !moderation.suspension ? (
             <TransitionLink
               href="/market/sell"
               prefetch={false}
@@ -51,7 +59,15 @@ export default async function Mine(): Promise<React.JSX.Element> {
           ) : null}
         </div>
       </header>
-      <MyListings listings={listings} now={now} />
+      {moderation.suspension ? (
+        <SuspensionNotice actionId={moderation.suspension.actionId} />
+      ) : null}
+      <MyListings
+        listings={listings}
+        removals={removals}
+        suspended={moderation.suspension !== null}
+        now={now}
+      />
     </div>
   );
 }

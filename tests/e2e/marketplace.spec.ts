@@ -216,12 +216,14 @@ test("[P4-01] seller profile: Report and Block; the blocked seller's listings le
   await expect(page.getByTestId("seller-name")).toHaveText("Bilal R.");
   await shootAll(page, shoot, "seller");
 
-  // Report: the sheet (its reason form is P4-04's) offers the block.
+  // Report opens P4-04's report form (its flow: moderation.spec.ts); Block is its own button.
   await page.getByTestId("market-report").click();
   const report = page.getByRole("dialog", { name: "Report this seller" });
-  await expect(report).toBeVisible();
+  await expect(report.getByTestId("report-form")).toBeVisible();
   await shoot("report-sheet");
-  await report.getByTestId("market-report-block").click();
+  await report.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(report).toBeHidden();
+  await page.getByTestId("market-block").click();
   const confirm = page.getByRole("dialog", { name: "Block Bilal R.?" });
   await expect(confirm).toContainText("unblock them from Me");
   await confirm.getByTestId("market-block-confirm").click();

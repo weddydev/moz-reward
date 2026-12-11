@@ -9,6 +9,10 @@ const coins = vi.fn();
 vi.mock("./actions", () => ({ replyToFeedbackAction: reply }));
 vi.mock("@/lib/motion/press", () => ({ celebrate: coins, ripple: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+// P4-04: the report sheet itself is tested on its own (moderation.spec.ts); here only that its button is there.
+vi.mock("@/features/moderation/ReportButton", () => ({
+  ReportButton: () => <button type="button">Report this feedback</button>,
+}));
 
 const { FeedbackDetail } = await import("./FeedbackDetail");
 
@@ -48,10 +52,11 @@ describe("[P3-03] a piece of feedback", () => {
     expect(screen.getByRole("img", { name: "2 out of 5 stars" })).toBeInTheDocument();
   });
 
-  it("[P3-03] the only control is the reply, for every rating", () => {
+  it("[P3-03] the only controls are the reply and (P4-04) the report, for every rating", () => {
     for (const stars of [1, 2, 3, 4, 5]) {
       const { container, unmount } = show({ stars });
       expect([...container.querySelectorAll("a, button")].map((el) => el.textContent)).toEqual([
+        "Report this feedback",
         "Send reply",
       ]);
       unmount();
@@ -69,7 +74,7 @@ describe("[P3-03] a piece of feedback", () => {
     show({ customerLeft: true });
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Aisha");
     expect(screen.getByText(/This customer has left/)).toBeInTheDocument();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send reply" })).toBeNull();
   });
 
   it("[P3-14] view-as (an admin looking at the shop): no reply form, and it says why", () => {
@@ -87,7 +92,7 @@ describe("[P3-03] a piece of feedback", () => {
     const { container } = show({ reply: { body: "<b>Sorry</b>", at } });
     expect(screen.getByText("<b>Sorry</b>")).toBeInTheDocument();
     expect(container.querySelector("b")).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send reply" })).toBeNull();
   });
 
   it("[P3-03] a lapsed plan pauses the reply and says why", () => {

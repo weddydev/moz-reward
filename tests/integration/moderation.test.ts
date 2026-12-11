@@ -39,6 +39,7 @@ import { sendModerationNotices } from "@/server/jobs/moderation-notice";
 import { transaction } from "@/server/repos/_base";
 import { purgeBatch } from "@/server/repos/retention";
 import { limiterRedis } from "@/server/security/rate-limit";
+import { loadSellStanding } from "@/server/services/listing-own";
 import {
   createListing,
   editListing,
@@ -55,6 +56,11 @@ import {
   reportContent,
 } from "@/server/services/moderation";
 import { MODERATION_LIMITS } from "@/server/services/moderation-limits";
+import {
+  loadOwnAction,
+  loadOwnModeration,
+  removalsByListing,
+} from "@/server/services/moderation-own";
 import {
   makeAdmin,
   makeCustomerProfile,
@@ -709,6 +715,62 @@ describe("[P4-04] decisions: audit, public copies, notices (§4.2, §6, §7)", (
     await sendModerationNotices(m, { actionId: out.actionId });
     const [notice] = await inbox(s.id, "moderation_notice");
     expect(notice!.payload).toMatchObject({ action: "suspend", suspended: true });
+  });
+});
+
+describe("[P4-04] the seller's own record (step E: My listings, the appeal page, the suspension notice)", () => {
+  it("a removal and a suspension read back with reason and appeal state, never the moderator; another customer reads none of it", async () => {
+    const s = await seller();
+    const removed = await reported(s);
+    const m = await moderator();
+    const removal = await decide(m, {
+      itemId: removed.itemId,
+      action: "remove",
+      reason: "Counterfeit goods",
+    });
+    expect(await loadSellStanding(s.scope)).toMatchObject({ suspension: null });
+
+    const own = await loadOwnModeration(s.scope);
+    expect(own.suspension).toBeNull();
+    expect(own.actions).toEqual([
+      {
+        actionId: removal.actionId,
+        itemKind: "listing",
+        targetId: removed.listingId,
+        action: "remove",
+        reason: "Counterfeit goods",
+        createdAt: expect.any(String) as string,
+        appealStatus: null,
+        appealUntil: expect.any(String) as string,
+      },
+    ]);
+    const until = Date.parse(own.actions[0]?.appealUntil ?? "");
+    const at = Date.parse(own.actions[0]?.createdAt ?? "");
+    expect(until - at).toBe(30 * DAY);
+    expect(JSON.stringify(own)).not.toContain(m.userId);
+    expect(removalsByListing(own.actions).get(removed.listingId)?.actionId).toBe(removal.actionId);
+
+    await appealDecision(s.scope, { actionId: removal.actionId, text: "It is genuine." });
+    expect((await loadOwnAction(s.scope, removal.actionId))?.appealStatus).toBe("open");
+
+    const second = await reported(s);
+    const suspension = await decide(m, {
+      itemId: second.itemId,
+      action: "suspend",
+      reason: "Repeated counterfeits",
+    });
+    expect(await loadSellStanding(s.scope)).toMatchObject({
+      suspension: { actionId: suspension.actionId },
+    });
+    expect((await loadOwnModeration(s.scope)).suspension).toMatchObject({
+      actionId: suspension.actionId,
+      automatic: false,
+    });
+
+    // Another customer: none of it, by list or by id.
+    const other = await customer();
+    expect(await loadOwnModeration(other)).toEqual({ actions: [], suspension: null });
+    expect(await loadOwnAction(other, removal.actionId)).toBeNull();
   });
 });
 

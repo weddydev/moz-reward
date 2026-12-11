@@ -40,6 +40,7 @@ const MARKET_URLS = [
   "/market/sell",
   "/market/sell/0199d3e0-0000-7000-8000-000000000001",
   "/market/mine",
+  "/market/appeals/0199d3e0-0000-7000-8000-000000000001",
 ];
 
 describe("[P4-01] the Market's pages behind the flag", () => {

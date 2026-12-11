@@ -124,6 +124,7 @@ describe("[P4-01] step G2: the seller's own listings", () => {
       barred: false,
       activeCount: 2,
       activeMax: 3,
+      suspension: null,
     });
     const minor = await seller({ adult: false });
     expect(await loadSellStanding(minor.scope)).toMatchObject({ adult: false, activeCount: 0 });

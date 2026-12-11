@@ -138,14 +138,14 @@ test("[J9] [P4-01] a customer sells an item with a photo: it waits for review, t
 
   await page.getByTestId("sell-submit").click();
   await expect(page).toHaveURL(/\/market\/mine$/);
-  await expect(page.getByText("Your listing is waiting for review.").first()).toBeVisible();
+  await expect(page.getByText("Your listing is under review.").first()).toBeVisible();
   const row = page.getByTestId("my-listing").filter({ hasText: `Oak table ${tag}` });
-  await expect(row.getByTestId("my-listing-state")).toHaveText("Waiting for review");
+  await expect(row.getByTestId("my-listing-state")).toHaveText("Under review");
   await expect(page.getByTestId("sell-active-count")).toHaveText("1 of 3 active listings used");
   await expect
     .poll(() => row.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
-  // Waiting for review: no renew or mark sold yet.
+  // Under review: no renew or mark sold yet.
   await expect(row.getByTestId("my-listing-renew")).toHaveCount(0);
   await expect(row.getByTestId("my-listing-sold")).toHaveCount(0);
   await shootAll(page, shoot, "mine");

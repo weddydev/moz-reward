@@ -19,6 +19,7 @@ import { trapTab } from "./focus-trap";
 import { IconButton } from "./IconButton";
 import { currentTrigger, trackTriggers } from "./overlay-trigger";
 import { lockScroll } from "./scroll-lock";
+import { sheetHistory } from "./sheet-history";
 import { useSheetDrag } from "./use-sheet-drag";
 
 export type OverlayKind = "modal" | "panel" | "sheet";
@@ -55,6 +56,12 @@ export type OverlayProps = {
    * the opening frame back for a second or more (KI-10).
    */
   onOpened?: () => void;
+  /**
+   * Back closes it (P4-04 plan §9): while open it has a history entry of its own on the same address
+   * (`sheet-history.ts`). Customer sheets turn this on; a flow that navigates from inside the open overlay calls
+   * `leaveSheets()` first.
+   */
+  historyBack?: boolean;
   className?: string;
 };
 
@@ -97,6 +104,7 @@ export function Overlay({
   fallbackFocus,
   openOnFrame = false,
   onOpened,
+  historyBack = false,
   className,
 }: OverlayProps & { kind: OverlayKind }): React.JSX.Element | null {
   const [phase, setPhase] = useState<Phase>(open ? "open" : "closed");
@@ -321,6 +329,17 @@ export function Overlay({
       dialog.removeEventListener("close", onNativeClose);
     };
   }, [phase, hydrated, requestClose, finish]);
+
+  // Back closes it: an entry of its own while open, taken off again when it closes any other way (P4-04 plan §9).
+  const backable = historyBack && phase === "open" && hydrated;
+  useEffect(() => {
+    if (!backable) return;
+    const sheets = sheetHistory();
+    const token = sheets.open(requestClose);
+    return () => {
+      sheets.close(token);
+    };
+  }, [backable, requestClose]);
 
   useSheetDrag(
     kind === "sheet" && phase === "open" && hydrated,

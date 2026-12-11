@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Icon } from "@/components/ui/Icon";
 import { areaLine, knownStatusLabel } from "@/features/landing/view";
+import { ReportButton } from "@/features/moderation/ReportButton";
 import { ClaimFlow } from "@/features/offer-claims/ClaimFlow";
 import { directionsUrl, telHref } from "@/lib/shop-links";
 import type { ShopLandingData } from "@/server/repos/shops";
@@ -111,6 +112,7 @@ export function OfferDetailPage({
             ) : null
           }
         />
+        {signedIn ? <ReportButton target={{ kind: "offer", targetId: offer.id }} /> : null}
         {offer.more.length > 0 ? (
           <section className="flex flex-col gap-2" data-testid="offer-more">
             <h2 className="text-h2 break-words">More from {offer.shopName}</h2>

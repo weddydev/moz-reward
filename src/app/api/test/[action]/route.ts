@@ -53,6 +53,7 @@ import {
   presetUploadQuotaToday,
   seedMarketListings,
 } from "@/server/testing/marketplace";
+import { moderateListing } from "@/server/testing/moderation";
 import { pushSubscriptionCount, seedInbox } from "@/server/testing/notifications";
 import {
   makeFeaturedRoom,
@@ -628,6 +629,19 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       if (!parsed.success) return invalid();
       await presetUploadQuotaToday(parsed.data.userId, parsed.data.files);
       return NextResponse.json({ ok: true });
+    }
+    case "moderation-decide": {
+      // P4-04 step E: a moderator removes, warns or suspends on a listing (the queue's UI is step F).
+      const parsed = z
+        .object({
+          listingId: z.uuid(),
+          action: z.enum(["remove", "warn", "suspend"]),
+          reason: z.string().min(3).max(500),
+        })
+        .strict()
+        .safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json(await moderateListing(parsed.data));
     }
     case "market-listings": {
       const parsed = marketListingsInput.safeParse(body);

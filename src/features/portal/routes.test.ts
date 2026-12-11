@@ -82,6 +82,7 @@ describe("[P0-12] portal route table", () => {
       "/market/sell",
       "/market/sell/[id]",
       "/market/mine",
+      "/market/appeals/[id]",
       "/notifications/settings",
       "/offers/saved",
       "/offers/[id]",

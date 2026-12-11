@@ -194,6 +194,11 @@ test.describe("[P0-12] portal pages", () => {
         url: `/market/sell/${ownListing.ids[0] ?? ""}`,
         heading: "Edit listing",
       },
+      // P4-04: a decision that isn't the caller's (or doesn't exist) is the not-found page.
+      "/market/appeals/[id]": {
+        url: "/market/appeals/0199d3e0-0000-7000-8000-00000000dead",
+        heading: "We can't find that page",
+      },
       // P3-05: an unknown offer is a page, not an error.
       "/offers/[id]": {
         url: "/offers/0199d3e0-0000-7000-8000-00000000dead",

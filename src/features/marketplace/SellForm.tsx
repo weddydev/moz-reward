@@ -110,9 +110,15 @@ export function SellForm({
       return;
     }
     setErrors({});
-    if (edit) toast("Your changes are saved.", "success");
+    if (edit)
+      toast(
+        res.data.status === "pending_review"
+          ? "Your changes are saved. Your listing is under review: buyers see it once it's checked."
+          : "Your changes are saved.",
+        "success",
+      );
     else if (res.data.status === "pending_review")
-      toast("Your listing is waiting for review. It goes live once it's checked.", "success");
+      toast("Your listing is under review. It goes live once it's checked.", "success");
     else toast("Your listing is live.", "success");
     router.push("/market/mine");
   }

@@ -27,6 +27,7 @@ export default function RedeemSheet({
     <Overlay
       open={open}
       onClose={onClose}
+      historyBack
       title="Redeem your reward"
       description={`At the till, show the code to the team at ${reward.shopName}. ${reward.validUntil}.`}
     >

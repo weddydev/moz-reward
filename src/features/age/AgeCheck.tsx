@@ -202,6 +202,7 @@ export function AgeSheet({
     <ResponsiveDialog
       open={open}
       onClose={onClose}
+      historyBack
       title="Confirm you're 18 or over"
       description="We ask once, before you sell or contact a seller on the Market."
     >
