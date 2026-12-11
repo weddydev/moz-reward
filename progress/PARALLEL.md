@@ -23,7 +23,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| P4-B close | B | wip/P4-B-close | 2026-12-10 22:32 | progress/ docs/PHASES.md docs/phases/P4.md progress/DECISIONS.md src/features/game/ src/lib/game/ src/server/repos/game.ts src/server/services/game.ts src/features/wallet/GameCard.tsx tests/e2e/game* tests/e2e/support/occlusion.ts tests/integration/game-play.test.ts tests/integration/game-db.test.ts tests/support/game-plays.ts tests/support/uk-clock.ts (P4-B close; fix batch on wip/P4-B-close) |
 | P4-08 | B | wip/P4-08 | 2026-12-11 10:52 | src/server/jobs/fraud-award-check.ts src/server/jobs/fraud-referral.ts src/server/repos/fraud.ts src/server/services/fraud* src/features/admin/fraud* src/app/(admin) docs/plans/p4-08.md docs/phases/P4.md tests/integration/fraud-award-check.test.ts tests/e2e/admin-fraud* src/lib/fraud/ src/lib/game/sessions.ts src/lib/game/test-hook.ts src/app/(customer)/(pages)/game/page.tsx src/server/jobs/game-flag.ts src/server/jobs/registry.ts tests/integration/game-db.test.ts tests/integration/game-play.test.ts drizzle/ (0126) src/server/db/schema/ src/lib/sentry-scrub.ts src/server/log.ts src/server/security/keys.ts progress/DECISIONS.md |
 | P4-04 | A | wip/P4-04 | 2026-12-11 17:23 | docs/phases/P4-04-plan.md docs/phases/P4.md drizzle/ (0128+) src/server/db/schema/moderation.ts src/server/db/schema/index.ts src/lib/moderation/ src/lib/content-settings.ts src/server/{repos,services}/content-settings.ts src/server/{repos,services}/moderation* src/server/{repos,services}/reports* src/server/services/listings.ts src/server/repos/listings.ts src/server/services/listing-reveal.ts src/server/services/marketplace-gate.ts src/features/marketplace/ src/features/admin/moderation/ src/app/(admin)/(pages)/admin/moderation/ src/features/admin/overview/ src/lib/admin-overview.ts src/server/{repos,services}/admin-overview.ts src/lib/audit-catalog.ts src/server/notifications/ src/components/ui/BottomSheet* src/features/{join/JoinSheet,shop/ReceiptSheet}.tsx src/server/repos/{retention,dsar}.ts docs/COMPLIANCE.md docs/SECURITY.md infra/backup/checks.sql infra/postgres/bootstrap.sql src/server/boot.ts tests/integration/{moderation*,reports*,rls,db-foundation,admin-overview}* tests/authz/moderation* tests/e2e/{marketplace*,moderation*,bottom-sheet*} progress/DECISIONS.md |
 
@@ -32,4 +31,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 
 | Path | Lane | Item | Since |
 |---|---|---|---|
-| eslint.config.mjs | B | P4-B close | 2026-12-11 12:35 |
+| — | — | — | — |
