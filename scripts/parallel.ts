@@ -157,6 +157,10 @@ function mainCi(): "green" | "red" | "running" | "unknown" {
       "main",
       "--workflow",
       "CI",
+      // Push runs only (human, 11 Dec 2026, CLAUDE.md "Lanes don't wait on each other"): a red manual every-spec,
+      // nightly or spec-repeat run is its test owner's to fix and blocks no landing.
+      "--event",
+      "push",
       "--limit",
       "1",
       "--json",
