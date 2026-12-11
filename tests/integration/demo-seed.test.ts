@@ -738,6 +738,39 @@ describe("[P3-14] demo seed: everything Demo 4 and the phase gate show", () => {
     expect(validatePlaceId(shop?.placeId ?? "")).toEqual({ ok: true, value: shop?.placeId });
     expect(shop?.placeId).not.toBeNull();
   });
+
+  it("(fix 11 Dec) every demo shop has its own Google place id, so 'Post on Google' shows on each", async () => {
+    await resetDemo(dbAs("system"));
+    await seed();
+    const rows = await db()
+      .select({ placeId: shops.googlePlaceId })
+      .from(shops)
+      .where(
+        inArray(
+          shops.id,
+          DEMO_SHOPS.map((s) => s.id),
+        ),
+      );
+    expect(rows).toHaveLength(DEMO_SHOPS.length);
+    for (const { placeId } of rows)
+      expect(validatePlaceId(placeId ?? "")).toEqual({ ok: true, value: placeId });
+    expect(new Set(rows.map((r) => r.placeId)).size).toBe(DEMO_SHOPS.length);
+  });
+
+  it("(fix 11 Dec) a re-run fills a demo shop's empty place id (shops seeded before it existed) and keeps an owner's own", async () => {
+    await seed();
+    const [brewShop, patel] = DEMO_SHOPS;
+    const OWNERS = "ChIJOwnersOwnPlaceIdKept1234";
+    await db().update(shops).set({ googlePlaceId: null }).where(eq(shops.id, brewShop.id));
+    await db().update(shops).set({ googlePlaceId: OWNERS }).where(eq(shops.id, patel.id));
+    const before = await counts();
+    await seed();
+    expect(await counts()).toEqual(before);
+    const placeOf = async (id: (typeof DEMO_SHOPS)[number]["id"]) =>
+      (await db().select({ p: shops.googlePlaceId }).from(shops).where(eq(shops.id, id)))[0]?.p;
+    expect(await placeOf(brewShop.id)).toBe(brewShop.googlePlaceId);
+    expect(await placeOf(patel.id)).toBe(OWNERS);
+  });
 });
 
 describe("[P3-14] demo seed: Brew & Bloom's offers, published as its demo owner (step B2, human chose option a)", () => {

@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-11 — Every demo shop gets a not-real Google place id; the seed fills an empty one (human: rating showed only "Send privately")
+Decision: all five demo shops carry a place id of the right shape that names no real place (was Brew & Bloom only, DECISIONS 7 Dec), and every seed run (each staging deploy) sets it on a demo shop whose `google_place_id` is NULL, never over an id its owner set. Review help stays switched on only from the admin card (H-65, the human's TOTP).
+Why: staging's shops were seeded before P3-14 added the id, and the shop insert is `onConflictDoNothing`, so every shop kept NULL and the rating sheet showed only "Send to the shop privately" (correct for a shop without an id, COMPLIANCE §1 unchanged). The human expects "Post on Google" at whichever demo shop they rate.
+Consequence / revisit when: a demo owner who clears the id in Settings gets it back at the next deploy (demo data only). Google opens its "place not found" page for these ids; a real shop's owner enters their real id in Settings → Business.
+
 ## 2026-12-11 — P4-02: the customer upload quota is 30 files and 180 MB per London day, on listing photos
 Decision: SECURITY §6 named a per-user quota without numbers; it is 30 files and 180 MB per customer account per London day (`UPLOAD_QUOTA`, `src/server/security/upload-quota.ts`), counted when `/api/market/uploads` issues the URL (declared size). It sits on the listing-photo route, not `/api/uploads`: customers upload only there (C-214); shop staff keep the shop's limits (30 / 10 min per user, 20 open per shop) and never touch a personal quota. The same issue now refuses admin-blocked, erased and not-18+-confirmed accounts (C-214).
 Why: the floor is 3 new listings (15 photos at 8 MB = 120 MB); 30 files leave room for retries and replaced photos, and 180 MB lets the bytes rule bite before 30 full-size files (240 MB). The day key lives 48 h, so it outlasts a 25 h DST day.

@@ -94,8 +94,12 @@ export type DemoShop = {
    */
   logoUrl: string | null;
   coverUrl: string | null;
-  /** P3-14: Brew & Bloom only, so Demo 4's "Post on Google" shows (`DEMO_BREW_PLACE_ID`: names no real place). */
-  googlePlaceId?: string;
+  /**
+   * A Google place id of the right shape that names no real place, so "Post on Google" shows at every demo shop
+   * (P3-14 gave Brew & Bloom `DEMO_BREW_PLACE_ID`; every demo shop since the 11 Dec fix, human: the rating showed only
+   * "Send to the shop privately"). Google opens its own "place not found" page, never a real business's reviews.
+   */
+  googlePlaceId: string;
 };
 
 const photos = (key: string): { logoUrl: string; coverUrl: string } => ({
@@ -131,6 +135,7 @@ export const DEMO_SHOPS = [
     postcode: "LE1 6AA",
     location: { lng: -1.1332, lat: 52.6344 },
     ...photos("patel"),
+    googlePlaceId: "ChIJDemoPatelsCornerStoreNotReal",
   },
   {
     id: fixedShopId("0199d3e0-0000-7000-8000-000000000013"),
@@ -144,6 +149,7 @@ export const DEMO_SHOPS = [
     postcode: "M4 1AA",
     location: { lng: -2.2361, lat: 53.4839 },
     ...photos("glow"),
+    googlePlaceId: "ChIJDemoGlowStudioNotReal",
   },
   // The Molten reference's other two shops, with its photos (human, 23 Nov 2026; DECISIONS "PD-08 demo shops"):
   // the demo Wallet shows the photo cards and "Show all" (five shops). Every demo shop has photos (human, 27 Nov).
@@ -159,6 +165,7 @@ export const DEMO_SHOPS = [
     postcode: "NW1 8AB",
     location: { lng: -0.1531, lat: 51.5421 },
     ...photos("bake"),
+    googlePlaceId: "ChIJDemoCamdenBakehouseNotReal",
   },
   {
     id: fixedShopId("0199d3e0-0000-7000-8000-000000000015"),
@@ -172,6 +179,7 @@ export const DEMO_SHOPS = [
     postcode: "NW5 2AA",
     location: { lng: -0.1415, lat: 51.5502 },
     ...photos("pedal"),
+    googlePlaceId: "ChIJDemoPedalAndCoNotReal",
   },
 ] as const satisfies readonly DemoShop[];
 
@@ -519,6 +527,13 @@ export async function runDemoSeed(
       .onConflictDoNothing({ target: shops.id })
       .returning({ id: shops.id });
     result.shops = insertedShops.length;
+    // A demo shop seeded before it had a place id gets it now (staging kept NULL after P3-14, fix 11 Dec); an id
+    // the shop's owner set stays theirs.
+    for (const shop of DEMO_SHOPS)
+      await tx
+        .update(shops)
+        .set({ googlePlaceId: shop.googlePlaceId })
+        .where(and(eq(shops.id, shop.id), isNull(shops.googlePlaceId)));
 
     for (const { account, email, passwordHash, totp } of prepared) {
       const [created] = await tx
