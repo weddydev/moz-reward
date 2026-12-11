@@ -114,7 +114,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 - [ ] Client IP comes only from `TRUSTED_PROXY` handling. In staging and production, an "unknown" client IP is one strict shared bucket, never a bypass.
 - [ ] Redemption and claim codes (6 chars Crockford base32, ~30 bits, crypto-random) are single-use, confirmable only within the issuing shop, and every wrong code counts towards the per-staff and per-shop attempt limit. The limit is set so the chance of guessing any live code in that shop stays below 1 in 1,000,000 per day; a test asserts the limit.
 - [ ] Turnstile on registration, magic-link request, reveal number (after 5/day), report forms, and the next attempt on a locked account (§2).
-- [ ] Fraud rules (PRODUCT.md §16) run as jobs after awards and game scores.
+- [ ] Fraud rules (PRODUCT.md §16) run as jobs after awards, game scores, referrals and far-from-shop requests, plus a 5-minute device-signal sweep (P4-08); none blocks the action that triggered it, and no flag acts on anyone until an admin reviews it (RUNBOOK §38).
 - [ ] Game scores validated server-side (min duration per score, max score rate); rewards capped.
 - [ ] Member QR encodes a short-lived token, encrypted and MAC'd (AES-256-CTR + HMAC-SHA256, encrypt-then-MAC, two HKDF subkeys of `MEMBER_QR_SIGNING_KEY`; 5 min, refreshed on screen every 4), never the raw member ID (P1-14).
 
