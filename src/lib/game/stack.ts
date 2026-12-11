@@ -24,17 +24,22 @@ export const STACK = {
   speed: { base: 150, perBar: 7, max: 416 },
   /** One step never covers more than this: a long stall (a slow frame, a debugger) can't jump the bar. */
   maxDtMs: 50,
-  /** A drop within this many units of the top bar is perfect: it keeps the whole width. */
-  perfectPx: 3,
   /**
-   * An overlap below this ends the game (the whole bar falls). The perfect window shrinks to `w − minOverlap` on a
-   * narrow bar, so a bar too narrow to cut is perfect-or-over and the game always ends.
+   * A drop within `ms` of the bar's travel of the top bar (`speedAt(score) × ms / 1000` units, never under `minPx`)
+   * is perfect: it keeps the whole width. By time, so the window is as easy to hit at top speed as at the start
+   * (P4-B close: a 3-unit window was ±20 ms at the start and ±7 ms at top speed, under one frame).
    */
-  minOverlap: 3,
+  perfect: { ms: 25, minPx: 3 },
+  /**
+   * An overlap below this ends the game (the whole bar falls): 6 units, ≈ 4 px at 320 (P4-B close; 3 left a 1.9 px
+   * sliver). The perfect window shrinks to `w − minOverlap` on a narrow bar, so a bar too narrow to cut is
+   * perfect-or-over and the game always ends.
+   */
+  minOverlap: 6,
   /** A new bar ignores a tap for this long: a double tap's second half doesn't drop it at its starting edge. */
   spawnGuardMs: 100,
   /** A sliced-off piece: falls (units/s²) for `fallMs`; under reduced motion it fades where it was over `fadeMs`. */
-  slice: { gravity: 2_400, fallMs: 900, fadeMs: 160 },
+  slice: { gravity: 2_400, fallMs: 900, fadeMs: 150 },
   /** The camera keeps this many placed bars below the top in view and eases there (ms time constant). */
   cameraLag: 4,
   cameraTauMs: 140,
@@ -175,10 +180,18 @@ export type Landing =
   | { readonly kind: "over" }
   | { readonly kind: "cut"; readonly kept: Bar };
 
-/** What a bar of width `w` dropped at `x` does on `top`: perfect, cut (the overlap is kept) or game over. */
-export function land(top: Bar, x: number, w: number): Landing {
-  if (Math.abs(x - top.x) <= Math.min(STACK.perfectPx, top.w - STACK.minOverlap))
-    return { kind: "perfect" };
+/** How far (units) from the top bar a drop at `score` is still perfect, on a top bar `topW` wide. */
+export function perfectWindow(score: number, topW: number): number {
+  const bySpeed = Math.max(STACK.perfect.minPx, (speedAt(score) * STACK.perfect.ms) / 1000);
+  return Math.min(bySpeed, topW - STACK.minOverlap);
+}
+
+/**
+ * What a bar of width `w` dropped at `x` on `top` at `score` does: perfect, cut (the overlap is kept) or game over.
+ * Play (`step`) and the server's replay call this with the same numbers.
+ */
+export function land(top: Bar, x: number, w: number, score: number): Landing {
+  if (Math.abs(x - top.x) <= perfectWindow(score, top.w)) return { kind: "perfect" };
   const left = Math.max(x, top.x);
   const overlap = Math.min(x + w, top.x + top.w) - left;
   if (!(overlap >= STACK.minOverlap)) return { kind: "over" };
@@ -190,7 +203,7 @@ function drop(s: StackState): StackState {
   const m = s.moving;
   const level = s.bars.length;
   const drops = s.drops + 1;
-  const landing = land(top, m.x, m.w);
+  const landing = land(top, m.x, m.w, s.score);
   const at = s.sinceSpawn;
   if (landing.kind === "perfect") {
     const [moving, rng] = spawn(top, s.rng);

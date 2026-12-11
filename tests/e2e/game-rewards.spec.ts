@@ -6,6 +6,7 @@ import {
   recordAnimations,
   started,
 } from "./support/animations";
+import { expectNothingCovers } from "./support/occlusion";
 import { expect, test, testApiHeaders } from "./support/test";
 
 // P4-07 Stack the Gold rewards and the weekly leaderboard on the production build: the start screen's reward line
@@ -85,6 +86,20 @@ async function tap(page: Page, to: "perfect" | "miss"): Promise<void> {
   );
 }
 
+/** Game over at rest: the score's count-up has reached the score the screen reader copy holds (P4-B close D5). */
+const countedUp = (page: Page) =>
+  expect
+    .poll(() =>
+      page
+        .getByTestId("game-final")
+        .evaluate(
+          (el) =>
+            el.querySelector("span")?.textContent ===
+            el.querySelector(".sr-only")?.textContent.split(" ")[0],
+        ),
+    )
+    .toBe(true);
+
 async function playScore(page: Page, score: number): Promise<void> {
   await page.getByTestId("game-play").click();
   await page.waitForFunction(() => (window as unknown as GameWindow).__mozGame?.running() === true);
@@ -105,7 +120,7 @@ test("[P4-07] rewarded play end to end: reward line before play, opt in, +10 gol
 
   await openGameFor(page, "Rio Café");
   await expect(page.getByTestId("game-reward")).toHaveText(
-    "Reach 5 for +10 gold at Rio Café, once a day · 10 rewarded plays left today",
+    "Stack 5 bars for +10 gold at Rio Café (once a day) · 10 rewarded plays left today",
   );
   await expect(page.getByTestId("game-rank")).toHaveText("Join the leaderboard to see your rank");
 
@@ -138,7 +153,7 @@ test("[P4-07] rewarded play end to end: reward line before play, opt in, +10 gol
   await expect(page.getByTestId("game-reward")).toHaveText("+10 gold on its way");
   await expect(page.getByTestId("game-rank")).toHaveText("#2 this week at Rio Café");
   await expect(page.getByTestId("game-next")).toHaveText(
-    "Next game: Today's bonus at Rio Café is earned: this one is for the board",
+    "Next game is for the board: today's bonus at Rio Café is already earned",
   );
 
   // The player's own row on the board, marked; the rank on the start screen (C-306).
@@ -214,10 +229,13 @@ test("[P4-07] reduced motion: the opt-in switch changes with nothing that moves 
 
 for (const size of [
   { width: 320, height: 640 },
-  { width: 390, height: 844 },
+  { width: 320, height: 720 },
+  // An iPhone 14's page area under Safari's bars.
+  { width: 390, height: 664 },
   { width: 1440, height: 900 },
 ]) {
-  test(`[P4-07] at ${String(size.width)}: no sideways scroll; buttons ≥ 44 px (in the lower half of the game on phones); start, rewarded game over and board (screens)`, async ({
+  const at = `${String(size.width)}x${String(size.height)}`;
+  test(`[P4-07] at ${at}: no sideways scroll; buttons ≥ 44 px (in the lower half of the game on phones, none under the dock); start, rewarded game over and board (screens)`, async ({
     page,
     request,
     signInAs,
@@ -251,20 +269,23 @@ for (const size of [
         expect(box.width).toBeGreaterThanOrEqual(44);
         if (lowerHalf) expect(box.y + box.height / 2).toBeGreaterThan(size.height / 2);
       }
+      // The game's screens fit above the dock and its Scan coin before scrolling (P4-B close Q3/D11).
+      if (lowerHalf) await expectNothingCovers(page.getByTestId(panel));
     };
     await page.goto(`/game/leaderboard?shop=${shopId}`);
     await page.getByRole("switch", { name: "Show me on leaderboards" }).click();
     await expect(page.getByTestId("game-board-said")).toHaveText("You're on the leaderboard.");
     await openGameFor(page, "Thumb Café");
     await check("game-start", true);
-    await shoot(`start-${String(size.width)}`, { fullPage: false });
+    await shoot(`start-${at}`, { fullPage: false });
     await playScore(page, 5);
     await expect(page.getByTestId("game-reward")).toHaveText("+10 gold on its way");
     await check("game-over", true);
-    await shoot(`over-${String(size.width)}`, { fullPage: false });
+    await countedUp(page);
+    await shoot(`over-${at}`, { fullPage: false });
     await page.getByTestId("game-board-link").click();
     await expect(page.getByTestId("board-row")).toHaveCount(3);
     await check("game-board", false);
-    await shoot(`board-${String(size.width)}`, { fullPage: true });
+    await shoot(`board-${at}`, { fullPage: true });
   });
 }

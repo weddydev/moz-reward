@@ -31,7 +31,7 @@ export function recordGame(
     let found = -1;
     for (let d = minMs; d <= 600_000; d += stepMs) {
       const [x] = slide(m, top, score, d);
-      if (land(top, x, m.w).kind === aim) {
+      if (land(top, x, m.w, score).kind === aim) {
         found = d;
         break;
       }
@@ -40,7 +40,7 @@ export function recordGame(
       throw new Error(`no ${aim} drop for seed ${String(seed)} at score ${String(score)}`);
     drops.push(found);
     gameMs += found;
-    const landing = land(top, slide(m, top, score, found)[0], m.w);
+    const landing = land(top, slide(m, top, score, found)[0], m.w, score);
     if (landing.kind === "over") break;
     if (landing.kind === "perfect") perfects += 1;
     else top = landing.kept;

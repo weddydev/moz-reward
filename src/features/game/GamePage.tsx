@@ -14,13 +14,16 @@ import {
   pendingKey,
   readPending,
   startAfterPending,
+  tooOldToCount,
+  wireBody,
 } from "@/lib/game/pending";
 import type { StartEligibility } from "@/lib/game/rewards";
 import { type GameShareResult, shareScore } from "@/lib/game/share";
 import { haptic } from "@/lib/haptics";
 import { play } from "@/lib/sound";
 import { startGameAction, submitGameScoreAction } from "./actions";
-import { overLines, rankLine, type SendState, startLine } from "./copy";
+import { nextLine, overLines, rankLine, type SendState, startLine } from "./copy";
+import { riseAt, useOverEntrance } from "./useOverEntrance";
 import type { GameResult, GameStart, SubmitAnswer } from "./types";
 import "./game.css";
 
@@ -28,8 +31,34 @@ import "./game.css";
 const loadEngine = () => import("./StackGame");
 const StackGame = dynamic(loadEngine, {
   ssr: false,
-  loading: () => <div className="m-game-surface" data-testid="game-loading" />,
+  loading: () => (
+    <div className="m-game-frame">
+      <div className="m-game-surface" data-testid="game-loading" />
+    </div>
+  ),
 });
+/** The md-up screens' still stack: in the engine's chunk, drawn only from md up (P4-B close D2). */
+const StackStill = dynamic(() => loadEngine().then((m) => m.StackStill), {
+  ssr: false,
+  loading: () => (
+    <div className="m-game-frame">
+      <div className="m-game-surface m-game-still" />
+    </div>
+  ),
+});
+
+/** Bars in the still: enough to reach the foot of its card at its tallest (520 px). */
+const STILL_BARS = 18;
+
+/** From md up the start and game-over screens are two columns (game.css). */
+const WIDE = "(min-width: 768px)";
+const subscribeWide = (changed: () => void): (() => void) => {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", changed);
+  return () => {
+    query.removeEventListener("change", changed);
+  };
+};
 
 const PRACTICE = "practice";
 
@@ -59,6 +88,8 @@ const subscribeStorage = (changed: () => void): (() => void) => {
 type Session = {
   sessionId: string;
   seed: number;
+  /** This device's clock just before the start was asked for (the kept score's age limit counts from it). */
+  startedAt: number;
   shopId: string | null;
   offer: { threshold: number; bonusGold: number } | null;
 };
@@ -82,16 +113,31 @@ const localSeed = (): number => (Math.random() * 2 ** 31) | 0;
 /** Answers that mean "try again later": the kept score stays on the device. */
 const RETRY = new Set(["RATE_LIMITED", "UNAVAILABLE", "INTERNAL"]);
 
-/** Sends a score: the server's answer, or "retry" when it never arrived or asked to wait. */
-async function sendScore(body: PendingSubmit): Promise<SubmitAnswer | "retry"> {
+/** What sending a score gave: the server's answer, or the score stays kept ("retry"; "signin": signed out). */
+type Sent = SubmitAnswer | "retry" | "signin";
+
+/**
+ * Sends a score: the server's answer, "retry" when it never arrived or asked to wait, "signin" when the sign-in
+ * ended meanwhile (the score is kept and sent once signed in again; P4-B close Q4).
+ */
+async function sendScore(body: PendingSubmit): Promise<Sent> {
   try {
-    const res = await submitGameScoreAction(body);
+    const res = await submitGameScoreAction(wireBody(body));
     if (res.ok) return res.data;
+    if (res.error.code === "UNAUTHENTICATED") return "signin";
     return RETRY.has(res.error.code) ? "retry" : { status: "unverified" };
   } catch {
     return "retry";
   }
 }
+
+/** The game-over state a send leaves. */
+const sendStateOf = (sent: Sent): SendState =>
+  sent === "retry"
+    ? { kind: "kept" }
+    : sent === "signin"
+      ? { kind: "signin" }
+      : { kind: "answer", answer: sent };
 
 /**
  * Stack the Gold (P4-06; PRODUCT §12, DESIGN §13): the start screen (best score, which shop to play for, what a play
@@ -125,6 +171,10 @@ export function GamePage({
   const [statusOf, setStatusOf] = useState<Record<string, StartEligibility>>({});
   const [rankOf, setRankOf] = useState<Record<string, number | null>>({});
   const games = useRef(0);
+  // A tap while a start (and the kept score's send before it) is still running does nothing (P4-B close C5).
+  const inFlight = useRef(false);
+  // One send per session at a time: a second ask for the same body waits for the first (P4-B close C9).
+  const sending = useRef(new Map<string, Promise<Sent>>());
   const key = bestKey(userId);
   const keptKey = pendingKey(userId);
   const shop = shops.find((s) => s.shopId === shopId) ?? null;
@@ -142,6 +192,21 @@ export function GamePage({
     () => 0,
   );
   const best = Math.max(deviceBest, serverBest);
+  // Two columns from md up (false on the server and until hydrated: the still is decorative).
+  const wide = useSyncExternalStore(
+    subscribeWide,
+    () => window.matchMedia(WIDE).matches,
+    () => false,
+  );
+  const overPanel = useRef<HTMLDivElement>(null);
+  const overDigits = useRef<HTMLSpanElement>(null);
+  const overHeading = useRef<HTMLHeadingElement>(null);
+  const overNewBest = useRef<HTMLSpanElement>(null);
+  useOverEntrance(
+    { panel: overPanel, digits: overDigits, heading: overHeading, newBest: overNewBest },
+    phase.kind === "over" ? phase.game : null,
+    phase.kind === "over" ? phase.result.score : 0,
+  );
 
   useEffect(() => {
     // Fetch the engine while the customer reads the start screen, so Play starts at once.
@@ -166,36 +231,58 @@ export function GamePage({
       setStatusOf((s) => ({ ...s, [id]: "earned_today" }));
   }, []);
 
-  /** Sends the kept score of an earlier game; true once the server answered it (any answer). */
-  const sendKept = useCallback(async (body: PendingSubmit): Promise<boolean> => {
-    const answer = await sendScore(body);
-    if (answer === "retry") return false;
-    setPhase((p) =>
-      p.kind === "over" && p.session?.sessionId === body.sessionId
-        ? { ...p, send: { kind: "answer", answer } }
-        : p,
-    );
-    if (answer.status === "scored") setServerBest((b) => Math.max(b, answer.best));
-    return true;
+  /** Sends a score, or joins the send of the same session already on its way. */
+  const submit = useCallback((body: PendingSubmit): Promise<Sent> => {
+    const open = sending.current.get(body.sessionId);
+    if (open) return open;
+    const sent = sendScore(body).finally(() => {
+      sending.current.delete(body.sessionId);
+    });
+    sending.current.set(body.sessionId, sent);
+    return sent;
   }, []);
+
+  /** Shows `send` on the game over of session `sessionId`, if that is still the one showing. */
+  const showSend = useCallback((sessionId: string, send: SendState): void => {
+    setPhase((p) => (p.kind === "over" && p.session?.sessionId === sessionId ? { ...p, send } : p));
+  }, []);
+
+  /** Sends the kept score of an earlier game; true once the server answered it (any answer). */
+  const sendKept = useCallback(
+    async (body: PendingSubmit): Promise<boolean> => {
+      const answer = await submit(body);
+      if (answer === "retry") return false;
+      showSend(body.sessionId, sendStateOf(answer));
+      if (answer === "signin") return false;
+      if (answer.status === "scored") setServerBest((b) => Math.max(b, answer.best));
+      return true;
+    },
+    [showSend, submit],
+  );
 
   // A kept score is sent once on the next online moment (and always before the next start).
   useEffect(() => {
     const online = (): void => {
       const kept = readPending(storage(), keptKey);
       if (!kept) return;
+      if (tooOldToCount(kept, Date.now())) {
+        dropPending(storage(), keptKey, kept.sessionId);
+        showSend(kept.sessionId, { kind: "expired" });
+        return;
+      }
       void sendKept(kept).then((answered) => {
-        if (answered) dropPending(storage(), keptKey);
+        if (answered) dropPending(storage(), keptKey, kept.sessionId);
       });
     };
     window.addEventListener("online", online);
     return () => {
       window.removeEventListener("online", online);
     };
-  }, [keptKey, sendKept]);
+  }, [keptKey, sendKept, showSend]);
 
   const start = async (): Promise<void> => {
-    if (starting) return;
+    if (inFlight.current) return;
+    inFlight.current = true;
     // Play is the gesture that wakes sound: its first build happens here, before the game runs.
     play("tick");
     haptic("press");
@@ -203,11 +290,15 @@ export function GamePage({
     setSaid("");
     setShareSaid("");
     const forShop = shop;
+    // Set just before the start is asked for (read only when it was answered).
+    let startedAt = 0;
     const started = await startAfterPending({
       storage: storage(),
       key: keptKey,
+      now: Date.now,
       send: sendKept,
       start: async () => {
+        startedAt = Date.now();
         try {
           const res = await startGameAction({ shopId: forShop?.shopId ?? null });
           return res.ok ? res.data : null;
@@ -215,8 +306,10 @@ export function GamePage({
           return null;
         }
       },
+    }).finally(() => {
+      inFlight.current = false;
+      setStarting(false);
     });
-    setStarting(false);
     games.current += 1;
     if (!started) {
       // Offline, busy or refused: a local practice game, not sent.
@@ -240,6 +333,7 @@ export function GamePage({
       session: {
         sessionId: started.sessionId,
         seed: started.seed,
+        startedAt,
         shopId: forShop?.shopId ?? null,
         offer:
           started.eligible && started.threshold !== null && started.bonusGold !== null
@@ -253,6 +347,8 @@ export function GamePage({
     (result: GameResult, game: number, session: Session | null) => {
       const kept = recordScore(storage(), key, result.score);
       const isNew = kept.isNew && result.score > serverBest;
+      // Past the server's age limit the score can't count: say so, don't send it (P4-B close C1).
+      const expired = session !== null && tooOldToCount(session, Date.now());
       setPhase({
         kind: "over",
         game,
@@ -260,41 +356,41 @@ export function GamePage({
         best: Math.max(kept.best, serverBest),
         isNew,
         session,
-        send: session ? { kind: "sending" } : { kind: "offline" },
+        send: !session ? { kind: "offline" } : expired ? { kind: "expired" } : { kind: "sending" },
       });
       setSaid(
         `Game over. You stacked ${result.score.toLocaleString("en-GB")} ${result.score === 1 ? "bar" : "bars"}.${isNew ? " A new best." : ""}`,
       );
-      if (!session) return;
+      if (!session || expired) return;
       const body: PendingSubmit = {
         sessionId: session.sessionId,
         seed: session.seed,
         score: result.score,
         drops: result.dropTimes,
+        startedAt: session.startedAt,
       };
       // Kept first: a send that never arrives is sent again later (once online, and before the next start).
       keepPending(storage(), keptKey, body);
-      void sendScore(body).then((answer) => {
-        if (answer !== "retry") {
-          dropPending(storage(), keptKey);
+      void submit(body).then((answer) => {
+        const answered = answer !== "retry" && answer !== "signin";
+        if (answered) {
+          // Only this game's body: a later game's kept score stays (P4-B close C2).
+          dropPending(storage(), keptKey, body.sessionId);
           learn(session, answer);
         }
-        const send: SendState = answer === "retry" ? { kind: "kept" } : { kind: "answer", answer };
         setPhase((p) =>
           p.kind === "over" && p.game === game
             ? {
                 ...p,
-                send,
+                send: sendStateOf(answer),
                 best:
-                  answer !== "retry" && answer.status === "scored"
-                    ? Math.max(p.best, answer.best)
-                    : p.best,
+                  answered && answer.status === "scored" ? Math.max(p.best, answer.best) : p.best,
               }
             : p,
         );
       });
     },
-    [key, keptKey, learn, serverBest],
+    [key, keptKey, learn, serverBest, submit],
   );
 
   const share = async (score: number): Promise<void> => {
@@ -312,9 +408,13 @@ export function GamePage({
   // A game over is for the shop its session was for (an offline game is practice, whatever was picked).
   const overShopId = phase.kind === "over" ? (phase.session?.shopId ?? null) : null;
   const overShop = overShopId ? (shops.find((s) => s.shopId === overShopId) ?? null) : null;
+  // Signed out: the next game can't start until signed in again, so nothing is said about it (P4-B close Q4).
   const nextText =
-    overShop && phase.kind === "over" && phase.send.kind !== "sending"
-      ? startLine({ ...overShop, status: shopStatus(overShop.shopId, overShop.status) }, playsLeft)
+    overShop &&
+    phase.kind === "over" &&
+    phase.send.kind !== "sending" &&
+    phase.send.kind !== "signin"
+      ? nextLine({ ...overShop, status: shopStatus(overShop.shopId, overShop.status) }, playsLeft)
       : null;
   const overText =
     phase.kind === "over"
@@ -324,9 +424,11 @@ export function GamePage({
         })
       : null;
 
+  const newBest = phase.kind === "over" && phase.isNew && phase.result.score > 0;
+
   return (
     <div className="m-game" data-testid="game" data-phase={phase.kind}>
-      <h1 className={phase.kind === "play" ? "sr-only" : "text-h1"}>Stack the Gold</h1>
+      {phase.kind === "play" ? <h1 className="sr-only">Stack the Gold</h1> : null}
       <p className="sr-only" aria-live="polite" data-testid="game-live">
         {said}
       </p>
@@ -344,155 +446,214 @@ export function GamePage({
 
       {phase.kind === "start" ? (
         <div className="m-game-panel" data-testid="game-start">
-          <div className="m-game-intro">
-            <p className="text-body text-ink-2">
-              Tap to drop each gold bar onto the stack. Only the part that overlaps stays, and the
-              bars speed up.
-            </p>
-            <p className="text-body" data-testid="game-best">
-              Your best: <strong className="tabular-nums">{best.toLocaleString("en-GB")}</strong>
-            </p>
-            {startText ? (
-              <p className="text-body text-ink" data-testid="game-reward">
-                {startText}
+          {wide ? (
+            <div className="m-game-aside">
+              <StackStill height={STILL_BARS} />
+            </div>
+          ) : null}
+          <div className="m-game-side">
+            <div className="m-game-intro">
+              <h1 className="text-h1">Stack the Gold</h1>
+              <p className="text-body text-ink-2">
+                Tap to drop each gold bar onto the stack. Only the part that overlaps stays, and the
+                bars speed up.
               </p>
-            ) : null}
-            {startRank ? (
-              <p className="text-body text-ink-2" data-testid="game-rank">
-                {startRank}
+              <p className="text-body" data-testid="game-best">
+                Your best: <strong className="tabular-nums">{best.toLocaleString("en-GB")}</strong>
               </p>
-            ) : null}
-          </div>
-          <div className="m-game-actions">
-            {shops.length > 0 ? (
-              <ChipGroup label="Play for" wrap={false}>
-                <Chip
-                  selected={shopId === PRACTICE}
-                  onToggle={() => {
-                    setShopId(PRACTICE);
-                  }}
-                >
-                  Practice
-                </Chip>
-                {shops.map((s) => (
+              {startText ? (
+                <p className="text-body text-ink" data-testid="game-reward">
+                  {startText}
+                </p>
+              ) : null}
+              {startRank ? (
+                <p className="text-body text-ink-2" data-testid="game-rank">
+                  {startRank}
+                </p>
+              ) : null}
+            </div>
+            <div className="m-game-actions">
+              {shops.length > 0 ? (
+                <ChipGroup label="Play for" wrap={false}>
                   <Chip
-                    key={s.shopId}
-                    selected={shopId === s.shopId}
+                    selected={shopId === PRACTICE}
                     onToggle={() => {
-                      setShopId(s.shopId);
+                      setShopId(PRACTICE);
                     }}
                   >
-                    {s.name}
+                    Practice
                   </Chip>
-                ))}
-              </ChipGroup>
-            ) : null}
-            <Button
-              block
-              celebrate={false}
-              loading={starting}
-              onClick={start}
-              data-testid="game-play"
-            >
-              {shop ? `Play for ${shop.name}` : "Play"}
-            </Button>
-            <div className={shops.length > 0 ? "grid grid-cols-2 gap-3" : "contents"}>
-              {shops.length > 0 ? (
-                <TransitionLink
-                  href={boardHref}
-                  direction="forward"
-                  className={buttonClasses({ variant: "orbit" })}
-                  data-testid="game-board-link"
-                >
-                  Leaderboard
-                </TransitionLink>
+                  {shops.map((s) => (
+                    <Chip
+                      key={s.shopId}
+                      selected={shopId === s.shopId}
+                      onToggle={() => {
+                        setShopId(s.shopId);
+                      }}
+                    >
+                      {s.name}
+                    </Chip>
+                  ))}
+                </ChipGroup>
               ) : null}
-              <TransitionLink
-                href="/wallet"
-                direction="back"
-                className={buttonClasses({ variant: "ghost", block: true })}
-                data-testid="game-skip"
+              <Button
+                block
+                celebrate={false}
+                loading={starting}
+                onClick={start}
+                className="m-game-play"
+                data-testid="game-play"
               >
-                Skip for now
-              </TransitionLink>
+                {/* One line: a long shop name ends in an ellipsis, the whole name stays the button's name. */}
+                {shop ? <span className="m-game-play-name">Play for {shop.name}</span> : "Play"}
+              </Button>
+              <div className={shops.length > 0 ? "grid grid-cols-2 gap-3" : "contents"}>
+                {shops.length > 0 ? (
+                  <TransitionLink
+                    href={boardHref}
+                    direction="forward"
+                    className={buttonClasses({ variant: "orbit" })}
+                    data-testid="game-board-link"
+                  >
+                    Leaderboard
+                  </TransitionLink>
+                ) : null}
+                <TransitionLink
+                  href="/wallet"
+                  direction="back"
+                  className={buttonClasses({ variant: "ghost", block: true })}
+                  data-testid="game-skip"
+                >
+                  Skip for now
+                </TransitionLink>
+              </div>
             </div>
           </div>
         </div>
       ) : null}
 
       {phase.kind === "over" ? (
-        <div className="m-game-panel" data-testid="game-over">
-          <div className="m-game-intro">
-            <p className="text-body text-ink-2">
-              {overShop ? `You played for ${overShop.name}.` : "Practice game."}
-            </p>
-            <p className="m-game-final" data-testid="game-final">
-              <span className="tabular-nums">{phase.result.score.toLocaleString("en-GB")}</span>
-              <span className="text-body text-ink-2">
-                {phase.result.score === 1 ? "bar stacked" : "bars stacked"}
-              </span>
-            </p>
-            <p className="text-body" data-testid="game-best">
-              {phase.isNew && phase.result.score > 0 ? (
-                "A new best!"
-              ) : (
-                <>
-                  Your best:{" "}
-                  <strong className="tabular-nums">{phase.best.toLocaleString("en-GB")}</strong>
-                </>
-              )}
-            </p>
-            {/* The reward outcome is announced when it arrives (the score is sent after game over). */}
-            <p className="text-body text-ink font-semibold" role="status" data-testid="game-reward">
-              {overText?.reward ?? ""}
-            </p>
-            {overText?.rank ? (
-              <p className="text-body text-ink-2" data-testid="game-rank">
-                {overText.rank}
-              </p>
-            ) : null}
-            {/* Play again skips the start screen, so its line for the next game shows here (before play). */}
-            {nextText ? (
-              <p className="text-small text-ink-2" data-testid="game-next">
-                Next game: {nextText}
-              </p>
-            ) : null}
-          </div>
-          <div className="m-game-actions">
-            <Button block celebrate={false} onClick={start} data-testid="game-again">
-              Play again
-            </Button>
-            <div className="grid grid-cols-2 gap-3">
-              <Button
-                variant="orbit"
-                celebrate={false}
-                onClick={() => share(phase.result.score)}
-                data-testid="game-share"
-              >
-                Share
-              </Button>
-              <TransitionLink
-                href="/wallet"
-                direction="back"
-                className={buttonClasses({ variant: "orbit" })}
-                data-testid="game-back"
-              >
-                Wallet
-              </TransitionLink>
+        <div className="m-game-panel" data-testid="game-over" ref={overPanel}>
+          {wide ? (
+            <div className="m-game-aside m-game-in" style={riseAt(0)}>
+              <StackStill height={Math.max(STILL_BARS, Math.min(phase.result.score + 1, 40))} />
             </div>
-            {overShop ? (
-              <TransitionLink
-                href={`/game/leaderboard?shop=${overShop.shopId}`}
-                direction="forward"
-                className={buttonClasses({ variant: "ghost", block: true })}
-                data-testid="game-board-link"
+          ) : null}
+          <div className="m-game-side">
+            <div className="m-game-intro">
+              <h1 className="text-h1 m-game-in" style={riseAt(0)}>
+                Stack the Gold
+              </h1>
+              {/* The result heading: focus lands here on game over (P4-B close Q5). */}
+              <h2
+                ref={overHeading}
+                tabIndex={-1}
+                className="text-body text-ink-2 m-game-in font-sans font-normal outline-none"
+                style={riseAt(1)}
+                data-testid="game-over-heading"
               >
-                See the leaderboard
-              </TransitionLink>
-            ) : null}
-            <p className="text-small text-ink-2" role="status" data-testid="game-share-said">
-              {shareSaid}
-            </p>
+                <span className="sr-only">Game over. </span>
+                {overShop ? `You played for ${overShop.name}.` : "Practice game."}
+              </h2>
+              <p className="m-game-final m-game-in" style={riseAt(2)} data-testid="game-final">
+                {/* The digits count up (hidden from assistive technology); the sr-only copy holds the score. */}
+                <span ref={overDigits} className="tabular-nums" aria-hidden="true">
+                  {phase.result.score.toLocaleString("en-GB")}
+                </span>
+                <span className="text-body text-ink-2" aria-hidden="true">
+                  {phase.result.score === 1 ? "bar stacked" : "bars stacked"}
+                </span>
+                <span className="sr-only">
+                  {`${phase.result.score.toLocaleString("en-GB")} ${phase.result.score === 1 ? "bar stacked" : "bars stacked"}`}
+                </span>
+              </p>
+              <p className="text-body m-game-in" style={riseAt(3)} data-testid="game-best">
+                {newBest ? (
+                  // The burst comes from the words themselves, not the middle of the line.
+                  <span ref={overNewBest}>A new best!</span>
+                ) : (
+                  <>
+                    Your best:{" "}
+                    <strong className="tabular-nums">{phase.best.toLocaleString("en-GB")}</strong>
+                  </>
+                )}
+              </p>
+              {/* The reward outcome is announced when it arrives (the score is sent after game over). */}
+              <p
+                className="text-body text-ink m-game-in font-semibold"
+                style={riseAt(4)}
+                role="status"
+                data-testid="game-reward"
+              >
+                {overText?.reward ?? ""}
+              </p>
+              {overText?.rank ? (
+                <p
+                  className="text-body text-ink-2 m-game-in"
+                  style={riseAt(5)}
+                  data-testid="game-rank"
+                >
+                  {overText.rank}
+                </p>
+              ) : null}
+              {/* Play again skips the start screen, so its line for the next game shows here (before play). */}
+              {nextText ? (
+                <p
+                  className="text-small text-ink-2 m-game-in"
+                  style={riseAt(6)}
+                  data-testid="game-next"
+                >
+                  {nextText}
+                </p>
+              ) : null}
+            </div>
+            <div className="m-game-actions">
+              <div className="m-game-in" style={riseAt(7)}>
+                <Button
+                  block
+                  celebrate={false}
+                  loading={starting}
+                  onClick={start}
+                  data-testid="game-again"
+                >
+                  Play again
+                </Button>
+              </div>
+              {/* With a shop, the leaderboard pairs with Share (the Wallet is one tap away in the dock and the
+                  sidebar), so every button fits above the dock on a short phone (P4-B close Q3/D11). */}
+              <div className="m-game-in grid grid-cols-2 gap-3" style={riseAt(8)}>
+                <Button
+                  variant="orbit"
+                  celebrate={false}
+                  onClick={() => share(phase.result.score)}
+                  data-testid="game-share"
+                >
+                  Share
+                </Button>
+                {overShop ? (
+                  <TransitionLink
+                    href={`/game/leaderboard?shop=${overShop.shopId}`}
+                    direction="forward"
+                    className={buttonClasses({ variant: "orbit" })}
+                    data-testid="game-board-link"
+                  >
+                    Leaderboard
+                  </TransitionLink>
+                ) : (
+                  <TransitionLink
+                    href="/wallet"
+                    direction="back"
+                    className={buttonClasses({ variant: "orbit" })}
+                    data-testid="game-back"
+                  >
+                    Wallet
+                  </TransitionLink>
+                )}
+              </div>
+              <p className="text-small text-ink-2" role="status" data-testid="game-share-said">
+                {shareSaid}
+              </p>
+            </div>
           </div>
         </div>
       ) : null}

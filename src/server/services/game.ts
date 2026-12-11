@@ -23,6 +23,7 @@ import { PG, pgError } from "@/server/db/pg-error";
 import { AppError, validationError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
 import type { GameFlagReason } from "@/server/jobs/registry";
+import { transaction } from "@/server/repos/_base";
 import {
   type BoardRow,
   insertGameSession,
@@ -53,8 +54,8 @@ import { assertPlanAllows } from "@/server/services/plan-guard";
  * that both allow it, so no plan read is needed here. P4-07 checks the effective status again when a rewarded
  * game starts.
  */
-export async function loadGameShops(scope: CustomerScope): Promise<GameShop[]> {
-  const rows = await readOwnGameShops(scope);
+export async function loadGameShops(scope: CustomerScope, tx?: Transaction): Promise<GameShop[]> {
+  const rows = await readOwnGameShops(scope, tx);
   return rows
     .filter((r) => planAllows("game-reward", r.status))
     .map((r) => ({ shopId: r.shopId, name: r.name, logoUrl: r.logoUrl }));
@@ -66,7 +67,8 @@ const isRefusal = (err: unknown): boolean => pgError(err).code === PG.INSUFFICIE
  * The start screen (P4-07 plan §4): the picker's shops, each with its reward line facts (the same rules a start
  * applies: kill switch, the shop's switch, team, today's bonus, the daily number; the database still decides at
  * start) and, for a player on the board, this week's rank (C-306). A shop the board refuses (left since the list
- * was read) shows no rank.
+ * was read) shows no rank. Every read runs in turn in one transaction (one pooled connection, however many shops
+ * were joined; P4-B close C3); each rank comes from the `game_board` definer itself, so it is the board's rank.
  */
 export async function loadGameStart(
   scope: CustomerScope,
@@ -74,24 +76,19 @@ export async function loadGameStart(
   now: Date = new Date(),
 ): Promise<GameStart> {
   const week = boardWeek(now);
-  const [shops, facts, platform, profile, rewardsOn] = await Promise.all([
-    loadGameShops(scope),
-    readOwnGameStart(scope),
-    readGamePlatformSettings(scope),
-    readOwnGameProfile(scope),
-    isEnabled("game_rewards"),
-  ]);
+  const rewardsOn = await isEnabled("game_rewards");
+  const { shops, facts, platform, profile, ranks } = await transaction(scope, async (tx) => {
+    const shops = await loadGameShops(scope, tx);
+    const facts = await readOwnGameStart(scope, tx);
+    const platform = await readGamePlatformSettings(scope, tx);
+    const profile = await readOwnGameProfile(scope, tx);
+    const ranks: (number | null)[] = [];
+    // In a savepoint each: a refusal (left the shop since the list was read) is no rank, the rest goes on.
+    for (const s of shops)
+      ranks.push(profile.boardOptIn ? await readOwnBoardRank(scope, s.shopId, week, tx) : null);
+    return { shops, facts, platform, profile, ranks };
+  });
   const byShop = new Map(facts.shops.map((f) => [f.shopId, f]));
-  const rankAt = async (shopId: string): Promise<number | null> => {
-    if (!profile.boardOptIn) return null;
-    try {
-      return (await readGameBoard(scope, shopId, week)).find((r) => r.mine)?.rank ?? null;
-    } catch (err) {
-      if (isRefusal(err)) return null;
-      throw err;
-    }
-  };
-  const ranks = await Promise.all(shops.map((s) => rankAt(s.shopId)));
   return {
     best: profile.bestScore,
     optedIn: profile.boardOptIn,

@@ -26,7 +26,7 @@ export function replayGame(seed: number, drops: readonly number[]): Replay {
     if (!Number.isFinite(d) || d < STACK.spawnGuardMs)
       return { score, perfects, overAt: -1, badAt: i };
     const [x] = slide(moving, top, score, d);
-    const landing = land(top, x, moving.w);
+    const landing = land(top, x, moving.w, score);
     if (landing.kind === "over") return { score, perfects, overAt: i, badAt: -1 };
     if (landing.kind === "perfect") perfects += 1;
     else top = landing.kept;

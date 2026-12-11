@@ -1,6 +1,7 @@
 import { gzipSync } from "node:zlib";
 import { type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { LONG_TASK_MS, medianFrameRate, throttleCpu } from "./support/cpu-throttle";
+import { expectNothingCovers } from "./support/occlusion";
 import { expect, test, testApiHeaders } from "./support/test";
 import { STACK } from "../../src/lib/game/stack";
 
@@ -75,6 +76,32 @@ async function toGameOver(page: Page): Promise<void> {
 }
 
 /**
+ * From md up the start and game-over screens show the game's card with a still stack (P4-B close D2): it comes from
+ * the engine's lazy chunk, so it is waited for (a shot taken earlier shows an empty card) and checked to be drawn
+ * (some painted pixels on its canvas).
+ */
+async function stillDrawn(page: Page, panel: string): Promise<void> {
+  const still = page.getByTestId(panel).getByTestId("game-still");
+  await expect(still).toBeVisible();
+  await expect
+    .poll(() =>
+      still.evaluate((c: HTMLCanvasElement) => {
+        const copy = document.createElement("canvas");
+        copy.width = c.width;
+        copy.height = c.height;
+        const ctx = copy.getContext("2d");
+        if (!ctx || c.width < 1 || c.height < 1) return 0;
+        ctx.drawImage(c, 0, 0);
+        const px = ctx.getImageData(0, 0, c.width, c.height).data;
+        let painted = 0;
+        for (let i = 3; i < px.length; i += 4) if ((px[i] ?? 0) > 0) painted++;
+        return painted;
+      }),
+    )
+    .toBeGreaterThan(0);
+}
+
+/**
  * Scores past 999 fit (edge case): written as a five-digit score, the number stays on one line inside its box and
  * a label beside it stays whole (on a narrow phone it may move under the number, never break). Reaching 99,999 by
  * play would take hours, so the check writes the formatted text the screen shows (`toLocaleString("en-GB")`) and
@@ -107,6 +134,20 @@ async function bigScoreFits(page: Page, testId: string, inside: string): Promise
   }, inside);
   expect(fit.ok, `${testId}: ${fit.why}`).toBe(true);
 }
+
+/** Game over at rest: the score's count-up has reached the score the screen reader copy holds (P4-B close D5). */
+const countedUp = (page: Page) =>
+  expect
+    .poll(() =>
+      page
+        .getByTestId("game-final")
+        .evaluate(
+          (el) =>
+            el.querySelector("span")?.textContent ===
+            el.querySelector(".sr-only")?.textContent.split(" ")[0],
+        ),
+    )
+    .toBe(true);
 
 // The same frame-starved WebKit plays every game in this file slowly (KI-10): its tests get the slow allowance.
 test.beforeEach(({ browserName }) => {
@@ -188,6 +229,7 @@ test("[P4-06] share on game over: Web Share with no personal data, else the link
 });
 
 for (const size of [
+  { width: 320, height: 720, slot: 0 },
   { width: 390, height: 844, slot: 0 },
   { width: 1440, height: 900, slot: 1 },
 ]) {
@@ -204,7 +246,7 @@ for (const size of [
     const cards = page.getByTestId("wallet-game-card");
     await expect(cards.nth(size.slot)).toBeVisible();
     await expect(cards.nth(1 - size.slot)).toBeHidden();
-    if (size.width === 390) {
+    if (size.width < 768) {
       // Below the summary strip, above the shop cards.
       const card = await cards.nth(0).boundingBox();
       const shops = await page.getByRole("heading", { name: /Your shops/ }).boundingBox();
@@ -218,6 +260,18 @@ for (const size of [
       const card = await cards.nth(1).boundingBox();
       expect(card && aside && card.x >= aside.x).toBe(true);
     }
+    // Shot at rest: the pointer off the nav rail (it opens on hover) and off the cards (P4-B close D6).
+    await page.mouse.move(size.width - 4, size.height - 4);
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every(
+          (a) =>
+            a.playState !== "running" ||
+            a.effect?.getTiming().iterations === Infinity ||
+            a.timeline !== document.timeline,
+        ),
+    );
     await shoot(`wallet-game-card-${String(size.width)}`, { fullPage: false });
     await cards.nth(size.slot).getByTestId("wallet-game-play").click();
     await expect(page).toHaveURL(/\/game$/);
@@ -352,10 +406,13 @@ test("[P4-06] the game engine is its own chunk, ≤ 40 KB gzip, fetched before P
 
 for (const size of [
   { width: 320, height: 640 },
-  { width: 390, height: 844 },
+  { width: 320, height: 720 },
+  // An iPhone 14's page area under Safari's bars.
+  { width: 390, height: 664 },
   { width: 1440, height: 900 },
 ]) {
-  test(`[P4-06] at ${String(size.width)}: no sideways scroll; on phones every button ≥ 44 px in the lower half (screens)`, async ({
+  const at = `${String(size.width)}x${String(size.height)}`;
+  test(`[P4-06] at ${at}: no sideways scroll; on phones every button ≥ 44 px in the lower half, none under the dock (screens)`, async ({
     page,
     signInAs,
     request,
@@ -385,19 +442,33 @@ for (const size of [
         expect(box.width).toBeGreaterThanOrEqual(44);
         expect(box.y + box.height / 2).toBeGreaterThan(size.height / 2);
       }
+      // Nothing under the dock or its Scan coin before scrolling (P4-B close Q3).
+      await expectNothingCovers(page.getByTestId(panel));
     };
     await check("game-start");
-    await shoot(`start-${String(size.width)}`, { fullPage: false });
+    if (size.width >= 768) {
+      await stillDrawn(page, "game-start");
+      // Shot at rest: the pointer off the nav rail, which opens on hover (P4-B close D6).
+      await page.mouse.move(size.width - 4, size.height - 4);
+      await page.waitForFunction(() =>
+        document
+          .getAnimations()
+          .every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+      );
+    }
+    await shoot(`start-${at}`, { fullPage: false });
     await play(page);
     await tap(page, "perfect");
     await tap(page, "perfect");
     // The whole game area takes the tap: its box spans the content width.
     const area = await page.getByTestId("game-surface").boundingBox();
     expect(area && area.width).toBeGreaterThanOrEqual(Math.min(size.width, 560) - 32);
-    await shoot(`play-${String(size.width)}`, { fullPage: false });
+    await shoot(`play-${at}`, { fullPage: false });
     await toGameOver(page);
     await check("game-over");
-    await shoot(`over-${String(size.width)}`, { fullPage: false });
+    await countedUp(page);
+    if (size.width >= 768) await stillDrawn(page, "game-over");
+    await shoot(`over-${at}`, { fullPage: false });
     // Last, as it rewrites the shown numbers: a score past 999 fits, in play and on game over.
     await bigScoreFits(page, "game-final", "game-over");
     await page.getByTestId("game-again").click();
@@ -405,6 +476,145 @@ for (const size of [
     await bigScoreFits(page, "game-score", "game-surface");
   });
 }
+
+test("[P4-06] game over arrives: lines rise 8 px and fade in 60 ms apart, the score counts up, focus on the result heading", async ({
+  page,
+  signInAs,
+}) => {
+  test.skip(test.info().project.name !== "chromium", "motion values: one engine is enough");
+  await signInAs("customer");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openGame(page);
+  await play(page);
+  for (let i = 0; i < 3; i += 1) await tap(page, "perfect");
+  await toGameOver(page);
+  // Focus lands on the result heading, never on the page body or a button (P4-B close Q5).
+  await expect(page.getByTestId("game-over-heading")).toBeFocused();
+  await expect(page.getByTestId("game-over-heading")).toHaveText("Game over. Practice game.");
+  const rises = await page.getByTestId("game-over").evaluate((root) =>
+    [...root.querySelectorAll<HTMLElement>(".m-game-in")].map((el) => {
+      const a = el.getAnimations().find((x) => (x as CSSAnimation).animationName === "m-game-rise");
+      const k = a?.effect instanceof KeyframeEffect ? a.effect.getKeyframes() : [];
+      const t = a?.effect?.getTiming();
+      return {
+        place: el.style.getPropertyValue("--i"),
+        duration: t?.duration,
+        delay: t?.delay,
+        from: { opacity: k[0]?.opacity, transform: k[0]?.transform },
+        to: { opacity: k.at(-1)?.opacity, transform: k.at(-1)?.transform },
+      };
+    }),
+  );
+  expect(rises.length).toBeGreaterThanOrEqual(6);
+  for (const r of rises) {
+    expect(r.duration).toBe(380);
+    expect(r.delay).toBe(Number(r.place) * 60);
+    expect(r.from).toEqual({ opacity: "0", transform: "translateY(8px)" });
+    expect(r.to).toEqual({ opacity: "1", transform: "none" });
+  }
+  // Ease out (DESIGN §7.1), read from the rule (the keyframes carry it per frame).
+  const easing = await page
+    .getByTestId("game-final")
+    .evaluate((el) => getComputedStyle(el).animationTimingFunction);
+  expect(easing).toBe("cubic-bezier(0.22, 1, 0.36, 1)");
+  // End state: every line at rest, the score at its final value.
+  await expectNothingCovers(page.getByTestId("game-over"));
+  for (const el of await page.getByTestId("game-over").locator(".m-game-in").all()) {
+    expect(await el.evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+    // At rest: no offset left (the fill holds the end frame's identity matrix).
+    expect(
+      await el.evaluate((e) => {
+        const t = getComputedStyle(e).transform;
+        return t === "none" || new DOMMatrixReadOnly(t).isIdentity;
+      }),
+    ).toBe(true);
+  }
+  await expect(page.getByTestId("game-final").locator("span").first()).toHaveText("3");
+});
+
+test("[P4-06] game over: a tap ends the entrance at once and Play again works mid-entrance; reduced motion starts visible", async ({
+  page,
+  signInAs,
+}) => {
+  test.skip(test.info().project.name !== "chromium", "motion values: one engine is enough");
+  await signInAs("customer");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openGame(page);
+  await play(page);
+  await tap(page, "perfect");
+  await toGameOver(page);
+  // Mid-entrance: Play again starts the next game straight away (the entrance never blocks it). A real click
+  // where the button is now (`force`: Playwright would otherwise wait for the rise to end).
+  await page.getByTestId("game-again").click({ force: true });
+  await expect(page.getByTestId("game-surface")).toBeVisible();
+  await page.waitForFunction(() => (window as unknown as GameWindow).__mozGame?.running() === true);
+  await tap(page, "perfect");
+  await tap(page, "perfect");
+  await toGameOver(page);
+  const panel = page.getByTestId("game-over");
+  await panel.dispatchEvent("pointerdown");
+  await expect(panel).toHaveAttribute("data-entered", "");
+  expect(
+    await panel.evaluate(
+      (root) => [...root.querySelectorAll(".m-game-in")].flatMap((el) => el.getAnimations()).length,
+    ),
+  ).toBe(0);
+  await expect(page.getByTestId("game-final").locator("span").first()).toHaveText("2");
+
+  // Reduced motion: no rise at all, every line visible from the first frame.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openGame(page);
+  await play(page);
+  await toGameOver(page);
+  const still = await page.getByTestId("game-over").evaluate((root) =>
+    [...root.querySelectorAll(".m-game-in")].map((el) => ({
+      animations: el.getAnimations().length,
+      opacity: getComputedStyle(el).opacity,
+    })),
+  );
+  for (const s of still) expect(s).toEqual({ animations: 0, opacity: "1" });
+});
+
+test("[P4-06] a long shop name: 'Play for <name>' stays one line inside the button at 320, the whole name its accessible name", async ({
+  page,
+  signInAs,
+  request,
+}) => {
+  test.skip(test.info().project.name !== "chromium", "layout check: one browser is enough");
+  const me = await signInAs("customer");
+  const name = "The Extremely Long Named Golden Owl Coffee House and Bakery of Upper Street N1 X";
+  expect(name).toHaveLength(80);
+  await seedShop(request, me.userId, name);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openGame(page);
+  await page.getByRole("button", { name, exact: true }).click();
+  const playButton = page.getByTestId("game-play");
+  await expect(playButton).toHaveAccessibleName(`Play for ${name}`);
+  const fit = await playButton.evaluate((b) => {
+    const label = b.querySelector(".m-game-play-name");
+    const box = b.getBoundingClientRect();
+    const l = label?.getBoundingClientRect();
+    return {
+      height: box.height,
+      truncated: label ? label.scrollWidth > label.clientWidth : false,
+      inside: l ? l.left >= box.left && l.right <= box.right : false,
+      lineHeight: label ? parseFloat(getComputedStyle(label).lineHeight) || 20 : 0,
+      labelHeight: l?.height ?? 0,
+    };
+  });
+  expect(fit.height).toBe(54);
+  expect(fit.truncated).toBe(true);
+  expect(fit.inside).toBe(true);
+  expect(fit.labelHeight).toBeLessThanOrEqual(fit.lineHeight * 1.5);
+  await expect(page.getByTestId("game-play").locator(".m-game-play-name")).toHaveCSS(
+    "text-overflow",
+    "ellipsis",
+  );
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});
 
 /** A 30 s game under the calibrated 4× CPU with a real tap every ~600 ms (each a perfect drop, so it lasts). */
 async function throttledGame(page: Page, info: TestInfo) {

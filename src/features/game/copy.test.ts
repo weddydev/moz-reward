@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CopyShop, overLines, rankLine, startLine } from "./copy";
+import { type CopyShop, nextLine, overLines, rankLine, startLine } from "./copy";
 
 const shop = (over: Partial<CopyShop> = {}): CopyShop => ({
   name: "Café Rio",
@@ -11,10 +11,14 @@ const shop = (over: Partial<CopyShop> = {}): CopyShop => ({
 describe("[P4-07] Stack the Gold start and game-over copy", () => {
   it("[P4-07] start: what a play earns and the rewarded plays left, before play", () => {
     expect(startLine(shop(), 7)).toBe(
-      "Reach 20 for +10 gold at Café Rio, once a day · 7 rewarded plays left today",
+      "Stack 20 bars for +10 gold at Café Rio (once a day) · 7 rewarded plays left today",
     );
     expect(startLine(shop(), 1)).toBe(
-      "Reach 20 for +10 gold at Café Rio, once a day · 1 rewarded play left today",
+      "Stack 20 bars for +10 gold at Café Rio (once a day) · 1 rewarded play left today",
+    );
+    // A one-bar target reads "1 bar".
+    expect(startLine(shop({ offer: { threshold: 1, bonusGold: 5 } }), 7)).toBe(
+      "Stack 1 bar for +5 gold at Café Rio (once a day) · 7 rewarded plays left today",
     );
     expect(startLine(shop({ status: "used_up" }), 0)).toBe(
       "Rewarded plays used up today: this one is practice",
@@ -29,6 +33,24 @@ describe("[P4-07] Stack the Gold start and game-over copy", () => {
     expect(startLine(shop({ status: "off", offer: null }), 6)).toBeNull();
     // Practice (no shop): never earns, on no board.
     expect(startLine(null, 6)).toBe("Practice: no rewards and no leaderboard");
+  });
+
+  it("[P4-07] game over: the next game's line, one colon at most (P4-B close D10)", () => {
+    expect(nextLine(shop(), 6)).toBe(
+      "Next game: Stack 20 bars for +10 gold at Café Rio (once a day) · 6 rewarded plays left today",
+    );
+    expect(nextLine(shop({ status: "earned_today" }), 6)).toBe(
+      "Next game is for the board: today's bonus at Café Rio is already earned",
+    );
+    expect(nextLine(shop({ status: "used_up" }), 0)).toBe(
+      "Next game is practice: today's rewarded plays are used up",
+    );
+    expect(nextLine(shop({ status: "staff" }), 6)).toBe(
+      "Next game is for the board: you're on the team at Café Rio",
+    );
+    expect(nextLine(shop({ status: "off", offer: null }), 6)).toBeNull();
+    for (const status of ["eligible", "earned_today", "used_up", "staff"] as const)
+      expect((nextLine(shop({ status }), 6) ?? "").split(":").length).toBeLessThanOrEqual(2);
   });
 
   it("[P4-07] start: the weekly rank (C-306), or how to get one", () => {
@@ -50,7 +72,7 @@ describe("[P4-07] Stack the Gold start and game-over copy", () => {
       "Today's bonus at Café Rio is already earned",
     );
     expect(overLines({ kind: "answer", answer: scored("below_threshold") }, ctx).reward).toBe(
-      "Reach 20 for +10 gold next time",
+      "Stack 20 bars for +10 gold next time",
     );
     expect(overLines({ kind: "answer", answer: scored("practice") }, ctx).reward).toBeNull();
     expect(overLines({ kind: "answer", answer: scored(null) }, ctx).reward).toBeNull();
@@ -71,5 +93,13 @@ describe("[P4-07] Stack the Gold start and game-over copy", () => {
     expect(overLines({ kind: "offline" }, ctx).reward).toBe(
       "Offline practice: this game isn't recorded",
     );
+    expect(overLines({ kind: "expired" }, ctx)).toEqual({
+      reward: "This game took too long to count",
+      rank: null,
+    });
+    expect(overLines({ kind: "signin" }, ctx)).toEqual({
+      reward: "You've been signed out. Sign in again to send this score",
+      rank: null,
+    });
   });
 });

@@ -40,20 +40,26 @@ export type GameShopRow = {
  * each shop's public name, logo and stored status. Customer scope + RLS: only their own rows. The service filters
  * by the PRODUCT §15 matrix.
  */
-export async function readOwnGameShops(scope: CustomerScope): Promise<GameShopRow[]> {
-  const rows = await withScope(scope, (q) =>
-    q
-      .select({
-        shopId: shops.id,
-        name: shops.name,
-        tradingName: shops.tradingName,
-        logoUrl: shops.logoUrl,
-        status: shops.status,
-      })
-      .from(memberships)
-      .innerJoin(shops, eq(shops.id, memberships.shopId))
-      .where(and(ownedBy(memberships.userId, scope), isNull(memberships.leftAt)))
-      .orderBy(asc(shops.name)),
+export async function readOwnGameShops(
+  scope: CustomerScope,
+  tx?: Transaction,
+): Promise<GameShopRow[]> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({
+          shopId: shops.id,
+          name: shops.name,
+          tradingName: shops.tradingName,
+          logoUrl: shops.logoUrl,
+          status: shops.status,
+        })
+        .from(memberships)
+        .innerJoin(shops, eq(shops.id, memberships.shopId))
+        .where(and(ownedBy(memberships.userId, scope), isNull(memberships.leftAt)))
+        .orderBy(asc(shops.name)),
+    tx,
   );
   return rows.map((r) => ({
     shopId: r.shopId,
@@ -782,9 +788,12 @@ export type GameStartFacts = {
  */
 export async function readOwnGameStart(
   scope: CustomerScope,
+  tx?: Transaction,
 ): Promise<{ eligibleToday: number; shops: GameStartFacts[] }> {
-  return withScope(scope, async (q) => {
-    const shopsRows = await q.execute<GameStartFacts>(sql`
+  return withScope(
+    scope,
+    async (q) => {
+      const shopsRows = await q.execute<GameStartFacts>(sql`
       SELECT m.shop_id AS "shopId", coalesce(g.enabled, false) AS enabled, g.threshold,
              g.bonus_gold AS "bonusGold",
              EXISTS (SELECT 1 FROM game_sessions s
@@ -794,9 +803,11 @@ export async function readOwnGameStart(
         FROM memberships m
         LEFT JOIN game_reward_settings g ON g.shop_id = m.shop_id
        WHERE m.user_id = ${scope.userId}::uuid AND m.left_at IS NULL`);
-    const day = await q.execute<{ eligibleToday: number }>(sql`
+      const day = await q.execute<{ eligibleToday: number }>(sql`
       SELECT count(*)::int AS "eligibleToday" FROM game_sessions s
        WHERE s.user_id = ${scope.userId}::uuid AND s.uk_day = ${LONDON_TODAY} AND s.eligible`);
-    return { eligibleToday: [...day][0]?.eligibleToday ?? 0, shops: [...shopsRows] };
-  });
+      return { eligibleToday: [...day][0]?.eligibleToday ?? 0, shops: [...shopsRows] };
+    },
+    tx,
+  );
 }
