@@ -94,7 +94,7 @@ async function stillDrawn(page: Page, panel: string): Promise<void> {
         ctx.drawImage(c, 0, 0);
         const px = ctx.getImageData(0, 0, c.width, c.height).data;
         let painted = 0;
-        for (let i = 3; i < px.length; i += 4) if (px[i] > 0) painted++;
+        for (let i = 3; i < px.length; i += 4) if ((px[i] ?? 0) > 0) painted++;
         return painted;
       }),
     )
