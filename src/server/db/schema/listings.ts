@@ -95,6 +95,12 @@ export const listings = pgTable(
      * nothing else and keeps the version (`listings_guard`, plan D8). Not secret: the listing page says so.
      */
     contactPhoneHidden: boolean().notNull().default(false),
+    /**
+     * P4-04: the matcher's hits on the title and description (sorted unique terms, `src/lib/moderation/matcher.ts`),
+     * set by the service on create and on every text edit. Non-empty holds the listing in `pending_review`
+     * (`listings_guard`); the web role never clears it, only `moderation_decide`'s approval does (plan §2, C-212).
+     */
+    heldTerms: text().array(),
     expiresAt: tz().notNull(),
     endedAt: tz(),
     /** Optimistic lock: an edit names the version it read (stale → CONFLICT). */

@@ -726,6 +726,58 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
       SELECT 'You told us you were under 18' AS answer, a.refused_at AS answered_at
         FROM public.age_refusals a WHERE a.user_id = ${userId}::uuid`,
   },
+  {
+    // P4-04 (D9): the reports the customer (or, for feedback, the team member) made: what, why, the outcome.
+    category: "moderation_reports_made",
+    tables: ["moderation_reports"],
+    columns: ["about", "reason", "details", "outcome", "reported_at", "decided_at"],
+    query: (userId) => sql`
+      SELECT i.kind::text AS about, r.reason::text AS reason, r.details, r.status::text AS outcome,
+             r.created_at AS reported_at, r.decided_at
+        FROM public.moderation_reports r JOIN public.moderation_items i ON i.id = r.item_id
+       WHERE r.reporter_id = ${userId}::uuid ORDER BY r.created_at, r.id`,
+  },
+  {
+    // P4-04 (D9): moderation decisions about the customer's listings or seller profile, with their appeals; never
+    // the moderator or who reported.
+    category: "moderation_actions",
+    tables: ["moderation_items", "moderation_actions", "moderation_appeals"],
+    columns: ["about", "action", "reason", "acted_at", "appeal", "appeal_status", "appealed_at"],
+    query: (userId) => sql`
+      SELECT i.kind::text AS about, a.action::text AS action, a.reason, a.created_at AS acted_at,
+             ap.text AS appeal, ap.status::text AS appeal_status, ap.created_at AS appealed_at
+        FROM public.moderation_actions a JOIN public.moderation_items i ON i.id = a.item_id
+        LEFT JOIN public.moderation_appeals ap ON ap.action_id = a.id
+       WHERE i.subject_user_id = ${userId}::uuid AND a.action IN ('remove', 'warn', 'suspend')
+       ORDER BY a.created_at, a.id`,
+  },
+  {
+    // P4-04 (D2): the customer's marketplace strikes, active or revoked.
+    category: "marketplace_strikes",
+    tables: ["seller_strikes"],
+    columns: ["given_at", "revoked_at"],
+    query: (userId) => sql`
+      SELECT k.created_at AS given_at, k.revoked_at
+        FROM public.seller_strikes k WHERE k.user_id = ${userId}::uuid ORDER BY k.created_at, k.id`,
+  },
+  {
+    // P4-04 (D3): a current marketplace suspension.
+    category: "marketplace_suspension",
+    tables: ["marketplace_suspensions"],
+    columns: ["suspended_at", "automatic"],
+    query: (userId) => sql`
+      SELECT s.suspended_at, s.automatic
+        FROM public.marketplace_suspensions s WHERE s.user_id = ${userId}::uuid`,
+  },
+  {
+    // P4-04 (C-212c): the customer's listings a moderator removed, as they were at the removal.
+    category: "removed_listings",
+    tables: ["moderation_snapshots"],
+    columns: ["title", "description", "reason", "removed_at"],
+    query: (userId) => sql`
+      SELECT s.title, s.description, s.reason, s.removed_at
+        FROM public.moderation_snapshots s WHERE s.seller_id = ${userId}::uuid ORDER BY s.removed_at, s.listing_id`,
+  },
 ];
 
 /**

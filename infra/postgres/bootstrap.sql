@@ -172,6 +172,13 @@ SELECT 'CREATE ROLE moz_age' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolnam
 ALTER ROLE moz_age WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_age TO moz_owner WITH ADMIN OPTION;
 
+-- Owner of moderation (drizzle/0127, P4-04): the report and decision definers, appeals, the queue triggers and the
+-- seller's own actions; writes the moderation tables, a listing's status on a decision, a feedback note it removes.
+-- NOLOGIN.
+SELECT 'CREATE ROLE moz_moderation' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_moderation') \gexec
+ALTER ROLE moz_moderation WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_moderation TO moz_owner WITH ADMIN OPTION;
+
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.
 SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)

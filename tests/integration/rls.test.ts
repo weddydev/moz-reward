@@ -918,10 +918,16 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "listing_seller_by_code", // P4-01 E: a profile's seller by public code (moz_listing)
       "listing_seller_open", // P4-01 E: the seller's account isn't blocked or erased, for policies (moz_listing)
       "listing_sellers", // P4-01 E: sellers' code, first name, initial, member since (moz_listing)
+      "listings_enqueue", // P4-04 trigger: a held listing opens or joins its queue item; edits raise its version (moz_moderation)
       "lock_claim_offer", // P3-06: the confirming team's lock on a claim's offer, true while it's live (moz_rls, 0068)
       "lock_feedback_account", // P3-A close: KEY SHARE on a feedback author's users row against erasure (moz_rls, 0085)
       "lock_own_account", // P2-16 K: a customer's own users row, KEY SHARE, against erasure (moz_rls, 0113)
       "marketplace_block_target", // P4-01 E: the user a customer's block names, never themself (moz_listing)
+      "moderation_appeal", // P4-04: the seller's one appeal per action, within 30 days (moz_moderation)
+      "moderation_appeal_decide", // P4-04: a different moderator grants or denies; strikes, suspension, restore (moz_moderation)
+      "moderation_decide", // P4-04: a moderator's decision; strikes and the automatic suspension (moz_moderation)
+      "moderation_own_actions", // P4-04: the seller's actions against them, never the moderator (moz_moderation)
+      "moderation_report", // P4-04: a report and its open item, per scope and target state (moz_moderation)
       "offer_banner_variants", // P3-05: live offers' public image variants (moz_rls, 0067)
       "offer_claims_count", // P3-06 trigger: one claim adds 1 to claimed_count (moz_rls, 0068)
       "offer_claims_insert_guard", // P3-06 trigger: locks the offer, then every claim rule (moz_rls, 0068)
@@ -930,6 +936,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "offer_feed_search", // P3-05: live offers matching an escaped pattern, ids only (moz_rls, 0067)
       "own_blocked_sellers", // P4-01 E: the caller's blocks for Me (moz_listing)
       "owner_invite_plan",
+      "private_offer_flags_enqueue", // P4-04 trigger: a private offer flag opens its queue item (moz_moderation)
       "push_subscription_move", // P3-07 MUST 6: the same browser's subscription to the signed-in user (moz_push)
       "record_backup_heartbeat",
       "record_backup_metric",
