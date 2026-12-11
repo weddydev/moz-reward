@@ -5,6 +5,10 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 20:02 IST — lane B — P4-B server-side smoke; P4-08 step F pushed
+P4-B server smoke (freeze `d6810ae` → open `80a5caf`, human's ssh-agent): staging `ca66d1bc` (contains `ff238dd2`); /game, /game/leaderboard, /wallet 307 → /sign-in; /admin/game, /dashboard/loyalty 307 → /staff/sign-in; /api/test/shop 404; health 200; 127 migrations; moz_game + moz_game_board; 0 level ≥ 50 logs since 05:56 UTC.
+P4-08 step F `3cad54ef` (admin actions server) CI 48778382263 green (also fixes step E's red list test).
+
 ## 2026-12-11 18:25 IST — lane A — checkpoint: P4-04 step B (matcher)
 - Lane watcher (resume 18:04): lane A WATCH (migration number: write step C at the next free number), lane B ACT items posted as SIGNALS 18:10 (`ac997c1b`); checkpoint 18:20: lane A OK, nothing new to post.
 - `wip/P4-04` `2bdb0450`: matcher, contact details (C-212a), COMPLIANCE §4 default lists, two content-settings keys; `vitest src/lib/moderation src/lib/content-settings.test.ts` 21/21; timing p95 0.16 ms (1,000 terms × 1,000 chars).
