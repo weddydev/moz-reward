@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 11:33 IST — lane B — main's red every-spec fixed (fu-B-ann landed); P4-B staging smoke; P4-08 planned
+fu-B-ann merge `b9f04b13` (CI 48722192494 green): announcements iphone14 2/10 was the journey's time budget (all 10 runs 211–234 s vs ~224 s; KI-10) → 300 s on webkit/phones, spec-repeat 48717947510 10/10; landing check reads push CI only.
+P4-B staging smoke inside freeze `4c7283de`/`d5b35278`: `68dececc` released, health 200, Deploy checks OK; signed-in screens + Sentry NOT VERIFIED (human).
+P4-08: plan + security design check PASS (10 MUST, 9 SHOULD folded in), human decisions H1–H3 recorded (`7df872bf`).
+
 ## 2026-12-11 10:51 IST — lane B — P4-B close fix batch landed (autopilot run 2)
 Red CI on batch B was a P4-07 test bug: day-bound game tests failed just after UK midnight (sessions dated minutes back fell on yesterday) → `tests/support/uk-clock.ts` + KI-349; 42/42 game int tests, helper unit 3/3.
 Batch B checked item by item (D1, D2, D5, Q5, Q3/D11 occlusion, Q1, D9, D10, D6): all met; @perf 60.0 fps, 0 long tasks; evidence fixes `694972e3`; linux shell-customer baselines `98d74c0e`.
