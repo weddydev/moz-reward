@@ -35,7 +35,7 @@ Human fix first: the rating sheet on staging showed only "Send privately" (every
 ### Decisions to review
 - Every demo shop gets a not-real Google place id (was Brew & Bloom only) and each seed run fills an empty one, never over an owner's — instead of Brew only / a manual `seed-reset` — undo: drop the ids from DEMO_SHOPS 1–4 (DECISIONS 11 Dec "Every demo shop gets a not-real Google place id")
 ### Questions
-- none
+- P4-04 step D added a COMPLIANCE §2.6 "Moderation records" retention row (the purge rules need it) — went with: the plan's periods, solicitor to confirm with the H-23 items
 ### Awaiting sign-off
 - none
 
