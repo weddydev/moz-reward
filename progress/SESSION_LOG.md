@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 15:30 IST — lane A — P4-03 landed; P4-02 built
+- P4-03: `wip/P4-03` rebased onto main `daf2fd2b` (clean; only the darwin snapshot + progress moved), CI 48755789367 green on `a4a89b10` (every job); merge `fd2f939f`. Earlier evidence: gate:task PASS (unit 4711, int 6844, Linux E2E 15/15, SAST, build), task security review no BLOCK/HIGH.
+- P4-02 on `wip/P4-02` `b5cfb8a6` (stacked): upload quota 30 files / 180 MB per London day, C-214 closed; int 20/20 (`upload-quota.test.ts`), listing uploads int + authz 78/78, E2E sell spec 4/4 chromium prod build; KI-137 hit in the sell form (gate added).
+- Signals: lane B's P4-08 CI red with no pause note (row 15:04); P4-08 renumbers to 0127+ now that 0126 is on main.
+
 ## 2026-12-11 11:46 IST — lane A — checkpoint: P4-03 step E pushed; darwin shell baseline regenerated
 - `wip/P4-03` rebased onto main `3f5c4e9e` (clean; 0126 still newest), step E `e609edd2` pushed: hide/show action + My listings switch + sell form box; int+authz 270/270 local (new `listing-hide.test.ts` 12), sell-model unit 10/10, typecheck clean; CI 48726935679 queued.
 - Darwin `shell-customer-1440` baseline regenerated (SIGNALS 10:51, taken): `wip/A-darwin-shell` `05f7af65`, 390 still matched; inspected (only the Stack the Gold card changed); lock held; CI 48725937248 running.
