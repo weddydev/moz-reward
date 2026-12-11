@@ -137,7 +137,7 @@ Plus "RLS without the app filter" tests for `age_refusals` and the new listing c
 - **C** age rule + `confirmAdultAction` + limit + admin clear (audit) + authz rows; unit + integration.
 - **D** reveal route + service (Redis script, Turnstile action, burst/IP limits, definer, open, no-store, redaction); integration (limits, parallel, DST, Redis down, leak checks) + authz.
 - **E** hide/show action + My listings switch + form checkbox; tests.
-- **F** screens (seller card states, age sheet, under-18, sell page, Me row), E2E `[J9][P4-03]`, screenshots 320/390/1440 inspected against the references.
+- **F** screens (seller card states, age sheet, under-18, sell page, Me row; the admin customer page's age-check row with Clear, on step C's `readAdminAgeCheck` / `clearAgeRefusalAction`), E2E `[J9][P4-03]`, screenshots 320/390/1440 inspected against the references.
 - **G** docs: SECURITY §6 rows (D7), COMPLIANCE §2.6 registry row, ROPA/DPIA/DSAR_AND_ERASURE, FOLLOWUPS/CARRIED (P4-04 suspension).
 - **H** `pnpm gate:task`, `security-reviewer` on the task diff, criteria walk (incl. C-215), landing.
 
