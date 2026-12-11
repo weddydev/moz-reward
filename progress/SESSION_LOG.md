@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 21:48 IST — lane A — checkpoint: P4-04 step C (migration 0127)
+- Resume 21:14: lane watcher ACTs done (SIGNALS 20:04 + 21:04 taken `2a45e013`; rebased `wip/P4-04` on main); checkpoint watcher: Areas widened `16bed330`, signal to lane B (P4-08 CI red, step C overlap).
+- `wip/P4-04` `93d89ab4`: 0127 (7 tables, moz_moderation definers + triggers, guards, RLS, retention, erasure), DSAR sources, DECISIONS step C. `test:int` moderation-db 28/28; rls, db-foundation, listings, reveals, lifecycle 107/107; erasure, retention, backup-verify, private-offers, dsar-export green; `checks.sql` pass; `db:release-check` PASS; `pnpm check` green.
+- Fixed on the way: RETURNS TABLE definers need `#variable_conflict use_column` (ON CONFLICT column vs OUT name); the sole appeal decider must be the last active Owner (platform keeps one).
+- CI 48817375469 green on `491aafb0`; CI on `93d89ab4` running. Next: step D (services, actions, notice job, matcher wired into listings).
+
 ## 2026-12-11 20:02 IST — lane B — P4-B server-side smoke; P4-08 step F pushed
 P4-B server smoke (freeze `d6810ae` → open `80a5caf`, human's ssh-agent): staging `ca66d1bc` (contains `ff238dd2`); /game, /game/leaderboard, /wallet 307 → /sign-in; /admin/game, /dashboard/loyalty 307 → /staff/sign-in; /api/test/shop 404; health 200; 127 migrations; moz_game + moz_game_board; 0 level ≥ 50 logs since 05:56 UTC.
 P4-08 step F `3cad54ef` (admin actions server) CI 48778382263 green (also fixes step E's red list test).
