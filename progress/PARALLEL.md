@@ -4,7 +4,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 
 Mode: parallel
 Landing: free
-Main: RED by Badshah — main CI 48887662778 (P4-08 merge 8b3975cb): gilded-gate [PD-09] @perf long task 82/78.5 ms > 75 on desktop1440 (KI-70 contention suspected; P4-08 touches no gate file); spec-repeat x15 + failed-job rerun dispatched
+Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google
 
