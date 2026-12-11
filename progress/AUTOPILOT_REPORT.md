@@ -25,23 +25,17 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-10 · started 21:33 IST · ended 11 Dec 10:03 IST (autopilot off: human checkpoint, continues later)
+Run: 2026-12-11 · started 22:57 IST · ended — (running; restart timers 02:15 and 07:15 IST; soft stop 12 Dec 09:30)
 ### Summary
-P4-01 Listings landed (merge `61f00e6c`, CI green; security review no BLOCK/HIGH, 4 MEDIUM fixed + re-reviewed). P4-03 started: plan + security design check + steps B–D pushed on `wip/P4-03` `3b7870bc` (D's CI 48714050358 running at the stop). Usage limits ~01:25–04:35 and ~07:00–09:30; both restarts resumed the cut-off step. Human's new rule written: lanes don't wait on each other (CLAUDE.md `8ff39485`). Next: P4-03 step E.
+Human fix first: the rating sheet on staging showed only "Send privately" (every staging shop had no Google place id) and no AI help (review help switched off). Seed fix landed (`ef7f243b`) and deploys to staging with main's CI; review help is your switch (H-65). Then P4-04 step D.
 ### Done
-- P4-01 Listings: create, browse, detail, manage — main `61f00e6c`, CI 48678098135 (green on `35f238ef`). Security review: no BLOCK/HIGH, 4 MEDIUM fixed, re-review OK.
-- P4-03 steps A–D on `wip/P4-03` `3b7870bc` (pushed): plan + design check, B migration 0126, C 18+ confirmation, D reveal route.
-- CLAUDE.md rule "Lanes don't wait on each other" + autopilot.md restart after soft stop — `8ff39485` (human, 11 Dec).
+- fix-rate-google — merge `ef7f243b` (CI 48833855861 green on `36025f94`; gate:task PASS: unit 4713, int 6866, e2e P3-01/P3-02b 30/30)
 ### Parked (needs you)
+- H-65 — review help ("Help me write it") is OFF on staging (`feature_flags.ai_review_help = f`), by design switchable only from the admin card with your TOTP. Do: sign in on staging as the demo admin owner → Content settings → Review help on; then rate a visit as the demo customer (18+). Self-registered customers (13+ declared) never see it.
 ### Decisions to review
-- P4-01 erasure by a trigger on the profile's erasing update instead of rewriting `customer_erase` (plan §9 MUST 8), the same pattern as lane B's game, so neither lane rewrites the function (DECISIONS 10 Dec "P4-01 step F")
-- P4-01 read definers owned by `moz_listing`, not `moz_rls`, so moz_rls never sees listings/uploads/blocks (DECISIONS "P4-01 step E")
-- An erased customer's own reveals of other people's listings stay, pseudonymous, until the 12-month rule (COMPLIANCE §2.2 reveal logs kept for safety); P4-03 may revisit (DECISIONS "P4-01 step F")
-- Marketplace is customer-only: active shop-role or admin accounts are refused; ex-staff count as customers (DECISIONS "P4-01 step C")
+- Every demo shop gets a not-real Google place id (was Brew & Bloom only) and each seed run fills an empty one, never over an owner's — instead of Brew only / a manual `seed-reset` — undo: drop the ids from DEMO_SHOPS 1–4 (DECISIONS 11 Dec "Every demo shop gets a not-real Google place id")
 ### Questions
-- P4-03 step B edited `docs/COMPLIANCE.md` §2.6 (new "Age-check refusals" row, 12 months; "Reveal logs" kept pseudonymous after listing purge / seller erasure, 12 months) — stricter or equal to before; OK? — went with: keep, as the design check required.
-- PRODUCT §3's optional birth year was never built; P4-03 rewords docs to "birth month and year, checked once, not stored" instead of building it (design check (c)) — went with: reword.
-- For the solicitor (H-23): 12-month lock after an under-18 answer; under-13 answers (refusal record + delete-account link); reveal logs kept 12 months after a seller's erasure — went with: build these defaults, DPIA entries.
+- none
 ### Awaiting sign-off
 - none
 

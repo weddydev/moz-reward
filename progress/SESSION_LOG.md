@@ -2561,3 +2561,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - 13:44 IST P4 parallel plan drafted at the human's request (`docs/plans/p4-parallel.md`; split, touch points, PX-03 demo freeze); awaiting approval.
 - 13:51 IST human approved the P4 parallel plan; added the `lane-watcher` agent (read-only, both lanes) and the demo-stop rule (CLAUDE.md §1, parallel.md A–D, autopilot.md); P4 queues set in PARALLEL.md; SIGNALS row to lane B.
 - 13:55 IST first `lane-watcher` run (via general-purpose; the agent type loads in the next session): A WATCH (lock workflows before deploy.yml; guessed times fixed), B WATCH (idle by plan, ack 13:51 signal); B→A FYI rows marked taken.
+
+## 2026-12-11 23:25 IST — lane A — human fix: rating sheet on staging (fix-rate-google), autopilot on
+- Human: staging rating sheet showed only "Send privately" and no AI suggestion. Staging DB (read-only): every shop `google_place_id` NULL (seed insert `onConflictDoNothing` never reached rows seeded before P3-14; KI-242); `ai_review_help` = f (H-65, admin card only).
+- Fix `36025f94`: every demo shop a not-real place id + seed fill of an empty one (owner's kept); tests first (2 failed, then demo-seed 36/36). gate:task P3-01 P3-02b PASS (unit 4713, int 6866, e2e 30/30); review-help int 23/23, unit 69/69.
+- CI 48833855861 green; merged `ef7f243b` through the slot; signal to lane B (demo-seed overlap). Deploy to staging follows main's CI.
