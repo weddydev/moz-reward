@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { GET as moderationPhoto } from "@/app/api/admin/moderation/photo/route";
 import {
   decideAppealAction,
   decideModerationAction,
@@ -9,11 +10,18 @@ import { appealAction } from "@/features/moderation/actions";
 import { reportAction } from "@/features/moderation/report-action";
 import { newId } from "@/lib/id";
 import { TURNSTILE_BYPASS_TOKEN } from "@/lib/turnstile";
+import type { ActionResult } from "@/server/actionTemplate";
 import { runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
 import { feedback, moderationReports } from "@/server/db/schema";
+import {
+  readAppealsPage,
+  readItemPage,
+  readQueueCounts,
+  readQueuePage,
+} from "@/server/services/moderation-queue";
 import { makeMembership, makeUser } from "@/server/testing/factories";
-import { authzMatrix, type Role, world } from "./harness";
+import { adminServiceResult, authzMatrix, type Role, world } from "./harness";
 
 /**
  * P4-04 step D (plan §5, §10; D6, D10, D11): the moderation actions. Reports: a listing or seller by a customer account
@@ -110,6 +118,51 @@ authzMatrix("openOnSightAction", {
   allow: MODERATORS,
   allowCodes: ["NOT_FOUND"],
   run: () => openOnSightAction({ ref: `/market/${newId()}` }),
+});
+
+// Step F (plan §4.2): the moderator's pages (behind the admin gate) and the photo route: Owner and Moderator only.
+authzMatrix("service readQueuePage (moderation queue page)", {
+  allow: MODERATORS,
+  run: () =>
+    adminServiceResult((scope) =>
+      readQueuePage(scope, { status: "open", kind: null, breached: false, after: null }),
+    ),
+});
+
+authzMatrix("service readItemPage (moderation item page)", {
+  allow: MODERATORS,
+  allowCodes: ["NOT_FOUND"],
+  run: () => adminServiceResult((scope) => readItemPage(scope, newId())),
+});
+
+authzMatrix("service readAppealsPage (moderation appeals tab)", {
+  allow: MODERATORS,
+  run: () => adminServiceResult((scope) => readAppealsPage(scope, { status: "open", after: null })),
+});
+
+authzMatrix("service readQueueCounts (moderation live offers tab)", {
+  allow: MODERATORS,
+  run: () => adminServiceResult((scope) => readQueueCounts(scope)),
+});
+
+async function jsonResult(res: Response): Promise<ActionResult<unknown>> {
+  if (res.status === 200) {
+    await res.body?.cancel();
+    return { ok: true, data: null };
+  }
+  const body = (await res.json()) as { error: { code: never; message: string } };
+  return { ok: false, error: body.error };
+}
+
+authzMatrix("GET /api/admin/moderation/photo", {
+  allow: MODERATORS,
+  allowCodes: ["NOT_FOUND"],
+  run: async () =>
+    jsonResult(
+      await moderationPhoto(
+        new Request(`http://localhost:3100/api/admin/moderation/photo?uploadId=${newId()}`),
+      ),
+    ),
 });
 
 it("[P4-04] a shop team reports only its own shop's feedback: another shop's note is refused and nothing is written", async () => {

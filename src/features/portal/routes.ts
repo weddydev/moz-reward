@@ -451,6 +451,15 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
     mobile: true,
   },
   {
+    // P4-04 step F: one queue item's review page (plan §4.2), inside the Moderation area.
+    portal: "admin",
+    path: "/admin/moderation/[id]",
+    label: "Moderation item",
+    icon: "ShieldCheck",
+    roles: ["owner", "moderator"],
+    nav: "hidden",
+  },
+  {
     portal: "admin",
     path: "/admin/fraud",
     label: "Fraud monitor",

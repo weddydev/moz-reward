@@ -270,7 +270,7 @@ test("[P3-06] the owner sends a private offer from a member's profile; a moderat
     await expect(form).toHaveCount(0);
 
     await signInAs("admin_moderator");
-    await page.goto(`/admin/moderation?q=${shop.shopCode}`);
+    await page.goto(`/admin/moderation?tab=offers&q=${shop.shopCode}`);
     await hydrated(page);
     const row = page.locator(`[data-offer-id="${offerId ?? ""}"]`);
     await atSizes(page, [SIZES[0], SIZES[2]], (w) => shoot(`moderation-${String(w)}`));

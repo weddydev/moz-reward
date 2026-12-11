@@ -33,7 +33,8 @@ async function onEmptyPlatform(fn: (tx: Transaction) => Promise<void>): Promise<
     await db().transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL session_replication_role = replica`);
       await tx.execute(sql`TRUNCATE shops, users, customer_profiles, ledger_entries, applications, plans,
-        data_requests, account_recoveries, failed_jobs, integrity_issues, admin_members CASCADE`);
+        data_requests, account_recoveries, failed_jobs, integrity_issues, admin_members, moderation_items,
+        moderation_appeals CASCADE`);
       await fn(tx);
       throw new Rollback();
     });
@@ -199,10 +200,35 @@ async function fixture(tx: Transaction): Promise<Record<OverviewRole, string>> {
   return admins;
 }
 
+/** P4-04 plan §8: queue items (open, one past its due time, one decided) and appeals (two open, one denied). */
+async function moderationFixture(tx: Transaction, actorId: string): Promise<void> {
+  const target = () => sql`gen_random_uuid()`;
+  await tx.execute(sql`INSERT INTO moderation_items (id, kind, target_id, source, opened_at, sla_due_at)
+    VALUES (${target()}, 'listing', ${target()}, 'keyword', now(), now() + interval '48 hours'),
+           (${target()}, 'seller', ${target()}, 'report', now() - interval '50 hours', now() - interval '2 hours'),
+           (${target()}, 'offer', ${target()}, 'report', now(), now() + interval '1 hour')`);
+  const [decided] = await tx.execute<{ id: string }>(sql`INSERT INTO moderation_items
+      (id, kind, target_id, source, status, opened_at, sla_due_at, decided_at)
+    VALUES (${target()}, 'listing', ${target()}, 'report', 'decided', now() - interval '60 hours',
+            now() - interval '12 hours', now()) RETURNING id`);
+  if (!decided) throw new Error("no item");
+  const actions = await tx.execute<{
+    id: string;
+  }>(sql`INSERT INTO moderation_actions (id, item_id, actor_id, action, reason)
+    SELECT gen_random_uuid(), ${decided.id}, ${actorId}, 'remove', 'Prohibited item' FROM generate_series(1, 3)
+    RETURNING id`);
+  const [a1, a2, a3] = actions.map((a) => a.id);
+  await tx.execute(sql`INSERT INTO moderation_appeals (id, action_id, text, status, decided_at)
+    VALUES (gen_random_uuid(), ${a1}, 'Please look again', 'open', NULL),
+           (gen_random_uuid(), ${a2}, 'It was allowed', 'open', NULL),
+           (gen_random_uuid(), ${a3}, 'Mistake', 'denied', now())`);
+}
+
 describe("[P2-15] admin_overview() on a known fixture", () => {
   it("[P2-15] every number, UK days at their edges, regions top 10 + other, and each role's NULL sections (L2)", async () => {
     await onEmptyPlatform(async (tx) => {
       const admins = await fixture(tx);
+      await moderationFixture(tx, admins.moderator);
       const [{ today } = { today: "" }] = await tx.execute<{ today: string }>(
         sql`SELECT to_char((now() AT TIME ZONE 'Europe/London')::date, 'YYYY-MM-DD') AS today`,
       );
@@ -240,6 +266,10 @@ describe("[P2-15] admin_overview() on a known fixture", () => {
         recoveriesWaiting: 1,
         failedJobs: 2,
         integrityOpen: 1,
+        // P4-04 plan §8: 3 open items (1 past its 48 hours; the decided one isn't counted), 2 open appeals.
+        moderationOpen: 3,
+        moderationBreached: 1,
+        appealsWaiting: 2,
       });
 
       const hidden = (o: Record<string, unknown>) =>
@@ -249,7 +279,14 @@ describe("[P2-15] admin_overview() on a known fixture", () => {
           .sort();
       expect(hidden(owner)).toEqual([]);
       const support = await overviewAs(tx, admins.support);
-      expect(hidden(support)).toEqual(["failedJobs", "integrityOpen", "plansExpiring"]);
+      expect(hidden(support)).toEqual([
+        "appealsWaiting",
+        "failedJobs",
+        "integrityOpen",
+        "moderationBreached",
+        "moderationOpen",
+        "plansExpiring",
+      ]);
       expect(support).toMatchObject({
         dataRequestsDue: 1,
         dataRequestsOverdue: 1,
@@ -257,11 +294,14 @@ describe("[P2-15] admin_overview() on a known fixture", () => {
       });
       const finance = await overviewAs(tx, admins.finance);
       expect(hidden(finance)).toEqual([
+        "appealsWaiting",
         "dataRequestsDue",
         "dataRequestsOverdue",
         "failedJobs",
         "fraudOpen",
         "integrityOpen",
+        "moderationBreached",
+        "moderationOpen",
         "recoveriesWaiting",
       ]);
       expect(finance["plansExpiring"]).toBe(3);
@@ -274,6 +314,11 @@ describe("[P2-15] admin_overview() on a known fixture", () => {
         "plansExpiring",
         "recoveriesWaiting",
       ]);
+      expect(moderator).toMatchObject({
+        moderationOpen: 3,
+        moderationBreached: 1,
+        appealsWaiting: 2,
+      });
       // The shared sections are the same for every role.
       for (const o of [support, finance, moderator]) {
         expect(o["kpis"]).toEqual(owner["kpis"]);

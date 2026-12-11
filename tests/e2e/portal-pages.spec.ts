@@ -125,6 +125,23 @@ test.describe("[P0-12] portal pages", () => {
     });
     expect(fraud.ok()).toBe(true);
     const { flags } = (await fraud.json()) as { flags: { receipt: string } };
+    // P4-04 step F: a moderation item's page needs an item (the heading is the listing's title).
+    const lampTitle = `Route moderated lamp ${String(Date.now())}`;
+    const market = await request.post("/api/test/market-listings", {
+      data: {
+        sellerName: "Route Seller",
+        listings: [{ title: lampTitle, pricePence: 1_000, category: "home" }],
+      },
+      headers: testApiHeaders(),
+    });
+    expect(market.ok()).toBe(true);
+    const { ids: lampIds } = (await market.json()) as { ids: string[] };
+    const decided = await request.post("/api/test/moderation-decide", {
+      data: { listingId: lampIds[0], action: "remove", reason: "Route table check" },
+      headers: testApiHeaders(),
+    });
+    expect(decided.ok()).toBe(true);
+    const { itemId } = (await decided.json()) as { itemId: string };
     await signInAs("admin_owner");
     await page.goto("/admin/applications");
     const row = page.getByTestId("application-row").filter({ hasText: business });
@@ -143,6 +160,7 @@ test.describe("[P0-12] portal pages", () => {
         url: `/admin/fraud/${flags.receipt}`,
         heading: "Award far above the shop's average",
       },
+      "/admin/moderation/[id]": { url: `/admin/moderation/${itemId}`, heading: lampTitle },
     });
   });
 

@@ -1101,4 +1101,111 @@ $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.moderation_erase_person() FROM PUBLIC;--> statement-breakpoint
 CREATE TRIGGER customer_profiles_erase_moderation AFTER UPDATE OF erased_at ON customer_profiles
   FOR EACH ROW WHEN (OLD.erased_at IS NULL AND NEW.erased_at IS NOT NULL)
-  EXECUTE FUNCTION public.moderation_erase_person();
+  EXECUTE FUNCTION public.moderation_erase_person();--> statement-breakpoint
+
+-- ── step F: what the queue's item page reads beyond the moderation tables (RLS, owner + moderator) ──────────────
+-- A seller's public code (the seller card and "Open by link"); a reported feedback row's note (only a row
+-- that has a moderation item); a listing photo's private variants (the moderator's photo route, plan §4.2).
+CREATE POLICY marketplace_sellers_moderation_read ON marketplace_sellers AS PERMISSIVE FOR SELECT TO moz_app
+  USING ((SELECT app_admin_role()) IN ('owner', 'moderator'));--> statement-breakpoint
+CREATE POLICY feedback_moderation_read ON feedback AS PERMISSIVE FOR SELECT TO moz_app
+  USING ((SELECT app_admin_role()) IN ('owner', 'moderator')
+         AND EXISTS (SELECT 1 FROM public.moderation_items i
+                      WHERE i.kind = 'feedback' AND i.target_id = feedback.id));--> statement-breakpoint
+CREATE POLICY uploads_moderation_read ON uploads AS PERMISSIVE FOR SELECT TO moz_app
+  USING ((SELECT app_admin_role()) IN ('owner', 'moderator') AND purpose::text = 'listing');--> statement-breakpoint
+
+-- ── step F: the admin Overview's moderation section (plan §8; owner + moderator) ───────────────────────────────
+-- CREATE OR REPLACE of 0089's admin_overview() (owner moz_admin_overview kept). Lane B's P4-08 replaces it too with
+-- a fraud section: whichever lands second writes one function with both sections (SIGNALS 11 Dec).
+GRANT SELECT (status, sla_due_at) ON moderation_items TO moz_admin_overview;--> statement-breakpoint
+GRANT SELECT (status) ON moderation_appeals TO moz_admin_overview;--> statement-breakpoint
+CREATE POLICY moderation_items_admin_overview ON moderation_items AS PERMISSIVE FOR SELECT TO moz_admin_overview
+  USING ((SELECT public.app_admin_role()) IS NOT NULL);--> statement-breakpoint
+CREATE POLICY moderation_appeals_admin_overview ON moderation_appeals AS PERMISSIVE FOR SELECT TO moz_admin_overview
+  USING ((SELECT public.app_admin_role()) IS NOT NULL);--> statement-breakpoint
+-- 0089's numbers, plus for the owner and moderator: moderationOpen (open queue items: reports, keyword and
+-- new-seller holds, flags), moderationBreached (open items past their 48-hour review time), appealsWaiting.
+CREATE OR REPLACE FUNCTION public.admin_overview()
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+  r text := public.app_admin_role();
+  today date := (now() AT TIME ZONE 'Europe/London')::date;
+  week_from timestamptz := ((today - 6)::timestamp AT TIME ZONE 'Europe/London');
+  month_from timestamptz := ((today - 29)::timestamp AT TIME ZONE 'Europe/London');
+  kpis jsonb;
+  activity jsonb;
+  regions jsonb;
+BEGIN
+  IF r IS NULL THEN
+    RAISE EXCEPTION 'admin_overview: admins only' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  SELECT jsonb_build_object(
+           'shopsActive', count(*) FILTER (WHERE s.status IN ('active', 'expiring', 'grace')),
+           'shopsRestricted', count(*) FILTER (WHERE s.status = 'restricted'),
+           'shopsSuspended', count(*) FILTER (WHERE s.status = 'suspended'))
+    INTO kpis FROM public.shops s;
+  kpis := kpis || jsonb_build_object(
+    'members', (SELECT count(*) FROM public.customer_profiles cp JOIN public.users u ON u.id = cp.user_id
+                 WHERE u.erased_at IS NULL),
+    'applicationsWaiting', (SELECT count(*) FROM public.applications a WHERE a.status = 'pending'));
+  SELECT kpis || jsonb_build_object(
+           'visits7d', count(*) FILTER (WHERE l.type = 'earn'),
+           'gold7d', coalesce(sum(l.points) FILTER (
+             WHERE l.type IN ('earn', 'bonus_streak', 'bonus_referral', 'bonus_game', 'reversal')), 0))
+    INTO kpis FROM public.ledger_entries l WHERE l.created_at >= week_from;
+  SELECT jsonb_agg(jsonb_build_object('date', to_char(d.day, 'YYYY-MM-DD'), 'visits', coalesce(v.n, 0))
+                   ORDER BY d.day)
+    INTO activity
+    FROM generate_series(today - 29, today, interval '1 day') AS d(day)
+    LEFT JOIN (
+      SELECT (l.created_at AT TIME ZONE 'Europe/London')::date AS day, count(*) AS n
+        FROM public.ledger_entries l
+       WHERE l.created_at >= month_from AND l.type = 'earn'
+       GROUP BY 1
+    ) v ON v.day = d.day::date;
+  WITH areas AS (
+    SELECT upper(substring(btrim(s.postcode) FROM '^([A-Za-z]{1,2})[0-9]')) AS area, count(*) AS n
+      FROM public.shops s
+     WHERE s.status IN ('active', 'expiring', 'grace')
+     GROUP BY 1
+  ), ranked AS (
+    SELECT a.area, a.n, row_number() OVER (ORDER BY a.n DESC, a.area) AS rk FROM areas a WHERE a.area IS NOT NULL
+  )
+  SELECT jsonb_build_object(
+           'top', coalesce((SELECT jsonb_agg(jsonb_build_object('area', k.area, 'shops', k.n) ORDER BY k.rk)
+                              FROM ranked k WHERE k.rk <= 10), '[]'::jsonb),
+           'other', coalesce((SELECT sum(k.n) FROM ranked k WHERE k.rk > 10), 0)
+                    + coalesce((SELECT sum(a.n) FROM areas a WHERE a.area IS NULL), 0))
+    INTO regions;
+  RETURN jsonb_build_object(
+    'kpis', kpis,
+    'activity', activity,
+    'regions', regions,
+    'plansExpiring', CASE WHEN r IN ('owner', 'finance') THEN (
+      SELECT count(*) FROM public.plans p JOIN public.shops s ON s.id = p.shop_id
+       WHERE p.expires_on BETWEEN today AND today + 14
+         AND s.status IN ('active', 'expiring', 'grace', 'restricted')) END,
+    'dataRequestsDue', CASE WHEN r IN ('owner', 'support') THEN (
+      SELECT count(*) FROM public.data_requests d
+       WHERE d.status = 'pending' AND d.due_at >= now() AND d.due_at <= now() + interval '7 days') END,
+    'dataRequestsOverdue', CASE WHEN r IN ('owner', 'support') THEN (
+      SELECT count(*) FROM public.data_requests d WHERE d.status = 'pending' AND d.due_at < now()) END,
+    'recoveriesWaiting', CASE WHEN r IN ('owner', 'support') THEN (
+      SELECT count(*) FROM public.account_recoveries ar
+       WHERE ar.status = 'open' AND ar.new_email_confirmed_at IS NOT NULL) END,
+    'failedJobs', CASE WHEN r = 'owner' THEN (
+      SELECT count(*) FROM public.failed_jobs f WHERE f.status = 'failed') END,
+    'integrityOpen', CASE WHEN r = 'owner' THEN (
+      SELECT count(*) FROM public.integrity_issues i WHERE i.resolved_at IS NULL) END,
+    'moderationOpen', CASE WHEN r IN ('owner', 'moderator') THEN (
+      SELECT count(*) FROM public.moderation_items m WHERE m.status = 'open') END,
+    'moderationBreached', CASE WHEN r IN ('owner', 'moderator') THEN (
+      SELECT count(*) FROM public.moderation_items m WHERE m.status = 'open' AND m.sla_due_at < now()) END,
+    'appealsWaiting', CASE WHEN r IN ('owner', 'moderator') THEN (
+      SELECT count(*) FROM public.moderation_appeals a WHERE a.status = 'open') END);
+END;
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.admin_overview() FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION public.admin_overview() TO moz_app;

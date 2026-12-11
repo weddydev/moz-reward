@@ -1,12 +1,13 @@
-import { expect, test, testApiHeaders } from "./support/test";
-import type { Page } from "@playwright/test";
+import { expect, newClientContext, test, testApiHeaders } from "./support/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 /**
  * P4-04 step E (plan §4.3, §5) on the production build: the customer's side of moderation. A buyer reports a listing
  * (reason required, details, the security check) and gets the acknowledgement with the review timeframe on screen and
  * in the inbox; a repeat gets the same answer. A seller whose listing a moderator removed sees the reason on My
  * listings and appeals once from the appeal page; a suspended seller sees the notice in place of the sell form. The
- * moderator's side (queue, item, appeals) and journey 9 end to end are step F's. The E2E server runs with the Market on.
+ * moderator's side (step F): journey 9 end to end below (queue, item, removal, appeal by another moderator). The E2E
+ * server runs with the Market on.
  */
 
 type Seeded = { sellerUserId: string; sellerCode: string; ids: string[] };
@@ -261,4 +262,238 @@ test("[P4-04] a suspended seller: the Sell page and My listings show the suspens
     page.getByRole("heading", { level: 1, name: "Marketplace suspension" }),
   ).toBeVisible();
   await expect(page.getByTestId("appeal-form")).toBeVisible();
+});
+
+// ── step F: journey 9 end to end (plan §4.2, §10) ────────────────────────────────────────────────────────────────────
+
+/** A second person, signed in on their own phone-sized browser. */
+async function person(
+  browser: Browser,
+  baseURL: string,
+): Promise<{ context: BrowserContext; page: Page; userId: string }> {
+  const context = await newClientContext(browser, baseURL, {
+    viewport: { width: 390, height: 844 },
+  });
+  const res = await context.request.post("/api/test/session", {
+    data: { role: "customer", profile: true },
+    headers: testApiHeaders(),
+  });
+  expect(res.status(), "test session").toBe(200);
+  const { userId } = (await res.json()) as { userId: string };
+  return { context, page: await context.newPage(), userId };
+}
+
+/** The image job for the seller's submitted listing photos (E2E runs no worker). */
+async function processListingPhotos(page: Page, ownerUserId: string): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const res = await page.request.post("/api/test/process-uploads", {
+          data: { ownerUserId },
+          headers: testApiHeaders(),
+        });
+        expect(res.ok(), "process uploads").toBe(true);
+        return ((await res.json()) as { results: unknown[] }).results.length;
+      },
+      { timeout: 30_000 },
+    )
+    .toBeGreaterThan(0);
+}
+
+/** The worker's moderation notices for one seller's decisions (E2E runs no worker). */
+async function runNotices(page: Page, sellerUserId: string): Promise<void> {
+  const res = await page.request.post("/api/test/moderation-notice-jobs", {
+    data: { sellerUserId },
+    headers: testApiHeaders(),
+  });
+  expect(res.ok(), "moderation notices").toBe(true);
+}
+
+/** Admin pages at 320 and 1440 (CLAUDE.md "Screenshots"), no sideways scroll at either. */
+async function shootAdmin(
+  page: Page,
+  shoot: (n: string, opts?: { fullPage?: boolean }) => Promise<string>,
+  name: string,
+): Promise<void> {
+  for (const [w, h] of [SIZES[0], SIZES[2]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await parkPointer(page);
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+      .toBeLessThanOrEqual(0);
+    await shoot(`${name}-${String(w)}`);
+  }
+}
+
+/** A moderator opens a listing's queue item by its link (the item a hold or a report already opened is reused). */
+async function openByLink(page: Page, listingId: string): Promise<void> {
+  await page.goto("/admin/moderation");
+  await hydrated(page);
+  await page.getByTestId("open-by-link-ref").fill(`/market/${listingId}`);
+  await page.getByTestId("open-by-link-go").click();
+  await expect(page).toHaveURL(/\/admin\/moderation\/[0-9a-f-]{36}$/);
+  await expect(page.getByTestId("moderation-item")).toBeVisible();
+  await hydrated(page);
+}
+
+test("[J9] [P4-04] a prohibited keyword is held; a report is acknowledged; a moderator removes; the seller appeals and another moderator grants it", async ({
+  page,
+  browser,
+  baseURL,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(240_000);
+  const tag = unique();
+  const seller = await person(browser, baseURL ?? "");
+  const buyer = await person(browser, baseURL ?? "");
+  try {
+    // 1. The seller lists "v4pe" with a photo: held, "Under review" (the matched term is never shown to them).
+    const s = seller.page;
+    await s.request.post("/api/test/market-adult", {
+      data: { userId: seller.userId },
+      headers: testApiHeaders(),
+    });
+    await s.goto("/market/sell");
+    await hydrated(s);
+    await expect(s.locator("[data-sell-form]")).not.toHaveAttribute("data-hydrating", {
+      timeout: 15_000,
+    });
+    await s.getByTestId("sell-photo-input").setInputFiles(`${__dirname}/fixtures/shop-cover.jpg`);
+    await processListingPhotos(s, seller.userId);
+    await expect(s.getByTestId("sell-photo")).toHaveCount(1, { timeout: 15_000 });
+    const heldTitle = `Mint v4pe starter kit ${tag}`;
+    await s.getByTestId("sell-title").fill(heldTitle);
+    await s.getByTestId("sell-description").fill("Hardly used, with charger.");
+    await s.getByTestId("sell-price").fill("15");
+    await s.getByTestId("sell-category").selectOption("home");
+    await s.getByTestId("sell-phone").fill("07911 123456");
+    await s.getByTestId("sell-area").fill("Camden, NW1");
+    await s.getByRole("checkbox", { name: "I agree to the Marketplace Rules" }).check();
+    await s.getByTestId("sell-submit").click();
+    await expect(s).toHaveURL(/\/market\/mine$/);
+    const held = s.getByTestId("my-listing").filter({ hasText: heldTitle });
+    await expect(held.getByTestId("my-listing-state")).toHaveText("Under review");
+    await expect(held).not.toContainText("vape");
+    const heldId = (await held.getAttribute("data-listing-id")) ?? "";
+
+    // 2. A live listing of the same seller; a buyer reports it and is acknowledged at once.
+    const { ids } = await seedListing(page, {
+      sellerName: "Test customer",
+      sellerUserId: seller.userId,
+      title: `Designer handbag ${tag}`,
+    });
+    const reportedId = ids[0] ?? "";
+    const b = buyer.page;
+    await b.goto(`/market/${reportedId}`);
+    await hydrated(b);
+    await b.getByTestId("market-report").click();
+    const sheet = b.getByRole("dialog", { name: "Report this listing" });
+    await sheet.getByRole("button", { name: "Scam or fraud" }).click();
+    await sheet.getByLabel("More details (optional)").fill("Counterfeit: the logo is wrong.");
+    await sheet.getByTestId("report-send").click();
+    await expect(
+      b.getByRole("dialog", { name: "Thanks for reporting" }).getByTestId("report-ack"),
+    ).toContainText("within 48 hours");
+
+    // 3. A moderator: the queue, then the held listing by link: the matched term and the private photo.
+    await signInAs("admin_moderator");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/admin/moderation?kind=listing");
+    await hydrated(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Moderation" })).toBeVisible();
+    await expect(page.getByTestId("queue-item").first()).toBeVisible();
+    await shootAdmin(page, shoot, "moderation-queue");
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openByLink(page, heldId);
+    await expect(page.getByRole("heading", { level: 1, name: heldTitle })).toBeVisible();
+    await expect(page.getByTestId("item-terms")).toContainText("vape");
+    const photo = page.getByTestId("item-photo");
+    await expect(photo).toHaveCount(1);
+    await expect
+      .poll(() => photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+      .toBe(true);
+    await page.getByTestId("decide-remove").click();
+    await page.getByTestId("decide-reason-reason").fill("Vapes can't be sold on the Marketplace.");
+    await page.getByTestId("decide-reason-confirm").click();
+    await expect(page.getByTestId("item-decided")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("item-action")).toContainText("Removed");
+
+    // 4. The reported listing: the report with the reporter's first name and member ID. A second tab opened before
+    // the decision gets "Already decided".
+    await openByLink(page, reportedId);
+    const itemUrl = page.url();
+    await expect(page.getByTestId("item-report")).toContainText("Scam or fraud");
+    await expect(page.getByTestId("item-reporter")).toHaveText(/^\S+ · [2-9A-HJKMNP-TV-Z]{6}$/);
+    await expect(page.getByTestId("item-strikes")).toHaveText("1 of 3 active");
+    await expect(page.getByTestId("decide-remove")).toBeVisible();
+    await shootAdmin(page, shoot, "moderation-item");
+    const stale = await page.context().newPage();
+    await stale.goto(itemUrl);
+    await hydrated(stale);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByTestId("decide-remove").click();
+    const reason = "Counterfeit designer goods.";
+    await page.getByTestId("decide-reason-reason").fill(reason);
+    await page.getByTestId("decide-reason-confirm").click();
+    await expect(page.getByTestId("item-decided")).toBeVisible({ timeout: 15_000 });
+    await stale.getByTestId("decide-dismiss").click();
+    await expect(stale.getByTestId("decision-error")).toHaveText(
+      "Already decided: another moderator got there first.",
+    );
+    await stale.close();
+
+    // 5. The notices: the seller is told the reason and can appeal; the reporter is told the outcome.
+    await runNotices(page, seller.userId);
+    await b.goto("/notifications");
+    await expect(b.getByTestId("inbox-row").filter({ hasText: "Report reviewed" })).toContainText(
+      "we took it down",
+    );
+    await s.goto("/notifications");
+    const notice = s.getByTestId("inbox-row").filter({ hasText: "Listing removed" });
+    await expect(notice).toHaveCount(2);
+    await s.goto("/market/mine");
+    await hydrated(s);
+    const bag = s.getByTestId("my-listing").filter({ hasText: `Designer handbag ${tag}` });
+    await expect(bag.getByTestId("my-listing-removal")).toContainText(`Reason: ${reason}`);
+    // The seller never sees who reported.
+    await expect(bag).not.toContainText("Test ·");
+    await bag.getByTestId("my-listing-appeal").click();
+    await expect(s).toHaveURL(/\/market\/appeals\//);
+    await hydrated(s);
+    await s.getByLabel("Your appeal").fill("It's genuine: I have the receipt from the shop.");
+    await s.getByTestId("appeal-send").click();
+    await expect(s.getByTestId("appeal-state")).toContainText("Your appeal is with a moderator");
+
+    // 6. The first moderator sees it as their own decision; a different moderator grants it.
+    await page.goto("/admin/moderation?tab=appeals");
+    await hydrated(page);
+    const mine = page.getByTestId("appeal-item").filter({ hasText: `Designer handbag ${tag}` });
+    await expect(mine.getByTestId("appeal-mine")).toBeVisible();
+    await signInAs("admin_moderator");
+    await page.goto("/admin/moderation?tab=appeals");
+    await hydrated(page);
+    const appeal = page.getByTestId("appeal-item").filter({ hasText: `Designer handbag ${tag}` });
+    await expect(appeal.getByTestId("appeal-text")).toHaveText(
+      "It's genuine: I have the receipt from the shop.",
+    );
+    await expect(appeal.getByTestId("appeal-mine")).toHaveCount(0);
+    // Visible, not only in the DOM: a streamed segment sits hidden until React reveals it.
+    await expect(appeal.getByTestId("appeal-grant")).toBeVisible();
+    await shootAdmin(page, shoot, "moderation-appeals");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await appeal.getByTestId("appeal-grant").click();
+    await expect(appeal).toHaveCount(0, { timeout: 15_000 });
+
+    // 7. Granted: the strike is gone and the listing is live again; the seller is told.
+    await runNotices(page, seller.userId);
+    await s.goto("/market/mine");
+    await expect(bag.getByTestId("my-listing-state")).toHaveText("Live");
+    await s.goto("/notifications");
+    await expect(s.getByTestId("inbox-row").filter({ hasText: "Appeal decided" })).toHaveCount(1);
+  } finally {
+    await seller.context.close();
+    await buyer.context.close();
+  }
 });

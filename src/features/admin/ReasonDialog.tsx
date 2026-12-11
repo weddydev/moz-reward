@@ -36,10 +36,11 @@ export function ReasonDialog({
   withoutReason = false,
   confirmCode,
   confirmLabel,
-  max = ADMIN_REASON.max,
   min = ADMIN_REASON.min,
+  max = ADMIN_REASON.max,
   label = "Reason",
   hint,
+  reasonHint,
   confirmHint,
   onClose,
   submit,
@@ -56,14 +57,16 @@ export function ReasonDialog({
   confirmCode?: string;
   /** The typed field's label, e.g. "Type the shop code ABC123 to confirm". */
   confirmLabel?: string;
+  /** The shortest text accepted when it differs from the usual 10 (a moderation reason: 3, P4-04; a fraud flag's note: 1, P4-08). */
+  min?: number;
   /** The reason's longest length when the action allows fewer than the usual 500 (removing an offer: 300). */
   max?: number;
-  /** The shortest text accepted when it differs from the usual 10 (a fraud flag's note: 1, P4-08). */
-  min?: number;
   /** The text field's label when it isn't a reason (P4-08: "Note", "Message to the shop"). */
   label?: string;
   /** Help under the text field; defaults to the length rule and "It is kept in the audit log." */
   hint?: string;
+  /** Who reads the reason, when it isn't only the audit log (a moderation reason goes to the seller). */
+  reasonHint?: string;
   /** Help text under the typed field: what to type, so the label itself stays short enough for a 320px dialog. */
   confirmHint?: string;
   onClose: () => void;
@@ -138,7 +141,8 @@ export function ReasonDialog({
             <TextArea
               label={label}
               hint={
-                hint ?? `${String(min)} to ${String(max)} characters. It is kept in the audit log.`
+                hint ??
+                `${String(min)} to ${String(max)} characters. ${reasonHint ?? "It is kept in the audit log."}`
               }
               rows={4}
               value={reason}

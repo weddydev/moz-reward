@@ -1,6 +1,7 @@
 import { type ChartPoint, fmt, longDay } from "@/features/analytics/view";
 import { canSeeSection, type OverviewAggregates, type OverviewRole } from "@/lib/admin-overview";
 import { formatDate } from "@/lib/format-date";
+import { REPORT_REVIEW_HOURS } from "@/lib/moderation/policy";
 
 /**
  * The admin Overview's view model (screen 19; P2-15 plan §6, §10; design check LOW 2): built on the server from the
@@ -34,7 +35,7 @@ export type OverviewFraud = {
 
 export type OverviewView = {
   kpis: OverviewKpi[];
-  /** Null when the role has no alert kind yet (moderator until P4): the card isn't drawn. */
+  /** Null when the role has no alert kind: the card isn't drawn. */
   alerts: OverviewAlert[] | null;
   /** Null when the role may not read applications. */
   applications: OverviewApplicationRow[] | null;
@@ -63,7 +64,8 @@ function alertsFor(input: OverviewInput): OverviewAlert[] | null {
     canSeeSection(role, "plansExpiring") ||
     canSeeSection(role, "dataRequests") ||
     canSeeSection(role, "recoveries") ||
-    canSeeSection(role, "system");
+    canSeeSection(role, "system") ||
+    canSeeSection(role, "moderation");
   if (!kinds) return null;
   const out: OverviewAlert[] = [];
   const add = (
@@ -84,6 +86,25 @@ function alertsFor(input: OverviewInput): OverviewAlert[] | null {
     );
     add(a.integrityOpen, { key: "integrity", href: "/admin/system", tone: "danger" }, (n) =>
       plural(n, "open data-integrity issue", "open data-integrity issues"),
+    );
+  }
+  if (canSeeSection(role, "moderation")) {
+    // P4-04 plan §8: each links to the queue's own filter.
+    add(
+      a.moderationBreached,
+      { key: "moderation-breached", href: "/admin/moderation?sla=breached", tone: "danger" },
+      (n) =>
+        `${plural(n, "moderation item is", "moderation items are")} past the ${String(REPORT_REVIEW_HOURS)}-hour review time`,
+    );
+    add(
+      a.moderationOpen,
+      { key: "moderation-open", href: "/admin/moderation", tone: "warning" },
+      (n) => `${plural(n, "item waits", "items wait")} in the moderation queue`,
+    );
+    add(
+      a.appealsWaiting,
+      { key: "appeals", href: "/admin/moderation?tab=appeals", tone: "warning" },
+      (n) => `${plural(n, "appeal waits", "appeals wait")} for a moderator`,
     );
   }
   if (canSeeSection(role, "dataRequests")) {

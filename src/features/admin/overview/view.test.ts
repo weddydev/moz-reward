@@ -27,6 +27,9 @@ const full = (): OverviewAggregates => ({
   failedJobs: 8,
   integrityOpen: 9,
   fraudOpen: { high: 1, medium: 2, low: 3 },
+  moderationOpen: 10,
+  moderationBreached: 2,
+  appealsWaiting: 3,
 });
 
 const apps = [
@@ -69,6 +72,9 @@ describe("admin Overview view model (P2-15 plan §6, design check LOW 2)", () =>
       "worker",
       "failed-jobs",
       "integrity",
+      "moderation-breached",
+      "moderation-open",
+      "appeals",
       "data-overdue",
       "data-due",
       "recoveries",
@@ -95,11 +101,52 @@ describe("admin Overview view model (P2-15 plan §6, design check LOW 2)", () =>
     expect(view("finance").applications).toHaveLength(1);
   });
 
-  it("[P2-15] moderator: no alert card (fraud and moderation join in P4) and no applications", () => {
+  it("[P4-04] moderator: the moderation alerts only (queue, past 48 hours, appeals), linked to the queue's filters; no applications", () => {
     const v = view("moderator");
-    expect(v.alerts).toBeNull();
+    expect(v.alerts).toEqual([
+      {
+        key: "moderation-breached",
+        text: "2 moderation items are past the 48-hour review time",
+        href: "/admin/moderation?sla=breached",
+        tone: "danger",
+      },
+      {
+        key: "moderation-open",
+        text: "10 items wait in the moderation queue",
+        href: "/admin/moderation",
+        tone: "warning",
+      },
+      {
+        key: "appeals",
+        text: "3 appeals wait for a moderator",
+        href: "/admin/moderation?tab=appeals",
+        tone: "warning",
+      },
+    ]);
     expect(v.applications).toBeNull();
     expect(JSON.stringify(v)).not.toContain("Brew & Bloom");
+  });
+
+  it("[P4-04] support and finance never get a moderation alert; one of each reads singular", () => {
+    expect(alertKeys("support")).not.toContain("moderation-open");
+    expect(alertKeys("finance")).not.toContain("appeals");
+    const one: OverviewAggregates = {
+      ...full(),
+      moderationOpen: 1,
+      moderationBreached: 1,
+      appealsWaiting: 1,
+    };
+    const v = overviewView({
+      role: "moderator",
+      aggregates: one,
+      applications: null,
+      worker: null,
+    });
+    expect(v.alerts?.map((a) => a.text)).toEqual([
+      "1 moderation item is past the 48-hour review time",
+      "1 item waits in the moderation queue",
+      "1 appeal waits for a moderator",
+    ]);
   });
 
   it("[P2-15] masking drops each hidden section to NULL before the view (the definer's rule again)", () => {
@@ -110,12 +157,20 @@ describe("admin Overview view model (P2-15 plan §6, design check LOW 2)", () =>
       recoveriesWaiting: null,
       failedJobs: null,
       integrityOpen: null,
+      moderationOpen: 10,
     });
-    expect(maskForRole("finance", full())).toMatchObject({ plansExpiring: 4, failedJobs: null });
+    expect(maskForRole("finance", full())).toMatchObject({
+      plansExpiring: 4,
+      failedJobs: null,
+      moderationOpen: null,
+      moderationBreached: null,
+      appealsWaiting: null,
+    });
     expect(maskForRole("support", full())).toMatchObject({
       plansExpiring: null,
       recoveriesWaiting: 7,
       integrityOpen: null,
+      appealsWaiting: null,
     });
     expect(maskForRole("owner", full())).toEqual(full());
   });
@@ -164,6 +219,9 @@ describe("admin Overview view model (P2-15 plan §6, design check LOW 2)", () =>
       recoveriesWaiting: 0,
       failedJobs: 0,
       integrityOpen: 0,
+      moderationOpen: 0,
+      moderationBreached: 0,
+      appealsWaiting: 0,
     };
     const v = overviewView({
       role: "owner",
