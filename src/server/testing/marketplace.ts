@@ -14,6 +14,7 @@ import { customerProfiles, listings, marketplaceSellers } from "@/server/db/sche
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, listingPhoneContext } from "@/server/security/field-keys";
 import { limiterRedis } from "@/server/security/rate-limit";
+import { UPLOAD_QUOTA, uploadQuotaKey } from "@/server/security/upload-quota";
 import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
 import { dayKeys } from "@/server/services/listing-reveal";
 import { makeCustomerProfile, makeUser } from "./factories";
@@ -122,4 +123,15 @@ export async function presetRevealsToday(userId: string, count: number): Promise
   await limiterRedis().del(key);
   if (count > 0) await limiterRedis().sadd(key, ...Array.from({ length: count }, () => newId()));
   await limiterRedis().expire(key, 48 * 60 * 60);
+}
+
+/**
+ * P4-02 E2E: today's upload quota already used (`files` of it, the byte budget untouched), so the next photo meets the
+ * daily limit without 30 real uploads.
+ */
+export async function presetUploadQuotaToday(userId: string, files: number): Promise<void> {
+  const key = uploadQuotaKey(userId, Date.now());
+  await limiterRedis().del(key);
+  if (files > 0) await limiterRedis().hset(key, { f: files, b: 0 });
+  await limiterRedis().expire(key, UPLOAD_QUOTA.keyTtlSec);
 }

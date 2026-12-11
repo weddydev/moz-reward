@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-11 — P4-02: the customer upload quota is 30 files and 180 MB per London day, on listing photos
+Decision: SECURITY §6 named a per-user quota without numbers; it is 30 files and 180 MB per customer account per London day (`UPLOAD_QUOTA`, `src/server/security/upload-quota.ts`), counted when `/api/market/uploads` issues the URL (declared size). It sits on the listing-photo route, not `/api/uploads`: customers upload only there (C-214); shop staff keep the shop's limits (30 / 10 min per user, 20 open per shop) and never touch a personal quota. The same issue now refuses admin-blocked, erased and not-18+-confirmed accounts (C-214).
+Why: the floor is 3 new listings (15 photos at 8 MB = 120 MB); 30 files leave room for retries and replaced photos, and 180 MB lets the bytes rule bite before 30 full-size files (240 MB). The day key lives 48 h, so it outlasts a 25 h DST day.
+Consequence / revisit when: real usage (Sentry/429 counts) shows sellers hitting it, or P4-04 adds marketplace suspension (it joins the same standing check).
+
 ## 2026-12-10 — @perf allowance for the reward and celebration moments (human, option (b), this case only)
 Decision: `vault.spec` "[PD-10] the reward moment plays under 4× CPU throttling …" (`REWARD_MOMENT_MS`) and `celebrations.spec` "[P1-15] the celebration plays under 4× CPU throttling …" (`CELEBRATION_MOMENT_MS`) allow one task up to 74 ms; both titles now say 74 ms. `LONG_TASK_MS` stays 65 for every other throttled spec and is not raised (human, talha.syed, 10 Dec: "allow it with option B, but just for this case. Don't raise the ceiling").
 Why: both frames are script-less render work on CI's drifting 4× throttle (vault: every part of the moment starting in one frame, ~40 ms style + layout, CI peak 72; celebration on pixel7: the dialog's `showModal()` restyle, KI-133, CI peak 71); locally 51–67. The celebrations 97 ms frame was a separate bug (the sound's first AudioContext built mid-moment, KI-74) and was fixed, not allowed.

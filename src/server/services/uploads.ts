@@ -23,6 +23,7 @@ import { publicImageUrl } from "@/server/images/cdn";
 import { incomingStorage, PRESIGN_EXPIRES_S } from "@/server/integrations/storage";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { transaction } from "@/server/repos/_base";
+import { readSellerStanding } from "@/server/repos/listings";
 import { canManageOffers } from "@/server/repos/offers";
 import {
   countGalleryPlaces,
@@ -33,6 +34,7 @@ import {
   readUpload,
   type UploaderScope,
 } from "@/server/repos/uploads";
+import { reserveUploadQuota, UploadQuotaUnavailable } from "@/server/security/upload-quota";
 import { assertPlanAllows } from "./plan-guard";
 
 /**
@@ -100,6 +102,19 @@ export const TOO_MANY_BANNERS =
   "You've made a lot of banners today. Use one you've already made, or try again tomorrow." as const;
 export const NOT_RECEIVED = "The photo didn't finish uploading. Please try again." as const;
 export const LINK_EXPIRED = "This upload has expired. Please choose the photo again." as const;
+/** P4-02: the customer's daily upload quota is used up (the route adds Retry-After to the next UK midnight). */
+export const UPLOAD_QUOTA_REACHED =
+  "You've added a lot of photos today. You can add more tomorrow." as const;
+/** P4-02: the quota can't be checked (Redis down): nothing is issued (fails closed). */
+export const UPLOAD_QUOTA_UNAVAILABLE =
+  "Photo uploads are briefly unavailable. Please try again in a minute." as const;
+/** C-214: the sell form's words for an account that may not sell (admin-blocked or erased) or isn't 18+ confirmed. */
+export const LISTING_UPLOAD_ACCOUNT =
+  "Your account can't post on the Marketplace right now." as const;
+export const LISTING_UPLOAD_ADULT =
+  "Please confirm you're 18 or over to sell on the Marketplace." as const;
+/** Retry-After for a 503 while the quota can't be checked. */
+const QUOTA_UNAVAILABLE_RETRY_SEC = 30;
 
 export type IssuedUpload = {
   uploadId: string;
@@ -173,6 +188,8 @@ export async function issueUpload(
 /**
  * P4-01 (plan §3): a presigned PUT for one of the customer's listing photos, at `incoming/listings/<uploadId>`. At
  * most `OPEN_UPLOADS_MAX` of theirs on their way at once; the route's per-user limit (fail closed) caps the URLs.
+ * C-214: an admin-blocked, erased or not-18+-confirmed account gets none. P4-02: within the daily quota (files and
+ * bytes per UK day, `UPLOAD_QUOTA`; Redis down → 503, nothing issued).
  * The row is the customer's own (`owner_user_id`, no shop; RLS `uploads_owner_insert`); the image job processes it
  * into the private bucket, and a listing's photos are published only while it is active (`listing-photos.ts`).
  */
@@ -181,9 +198,14 @@ export async function issueListingUpload(
   input: ListingIssueInput,
   tx: Transaction,
 ): Promise<IssuedUpload> {
+  // C-214: only an account that may sell gets a URL (the sell form's own walls, before anything is counted).
+  const standing = await readSellerStanding(scope, tx);
+  if (standing.blocked || standing.erased) throw new AppError("FORBIDDEN", LISTING_UPLOAD_ACCOUNT);
+  if (!standing.adult) throw new AppError("FORBIDDEN", LISTING_UPLOAD_ADULT);
   const since = new Date(Date.now() - OPEN_WINDOW_MS);
   if ((await countOpenUploads(scope, since, tx)) >= OPEN_UPLOADS_MAX)
     throw new AppError("LIMIT_REACHED", TOO_MANY_OPEN);
+  await takeUploadQuota(scope.userId, input.size);
   const id = newId();
   const { expiresAt } = await insertIssuedUpload(
     scope,
@@ -201,6 +223,27 @@ export async function issueListingUpload(
     headers: signed.headers,
     expiresAt: expiresAt.toISOString(),
   };
+}
+
+/**
+ * P4-02: one upload of `size` bytes against the customer's daily quota (files and bytes, UK day), counted when the
+ * URL is issued (one never used still counts). Last of the checks, so a refusal by any other rule counts nothing.
+ */
+async function takeUploadQuota(userId: string, size: number): Promise<void> {
+  let decision: Awaited<ReturnType<typeof reserveUploadQuota>>;
+  try {
+    decision = await reserveUploadQuota({ userId, size });
+  } catch (err) {
+    if (err instanceof UploadQuotaUnavailable)
+      throw new AppError("UNAVAILABLE", UPLOAD_QUOTA_UNAVAILABLE, undefined, {
+        retryAfterSec: QUOTA_UNAVAILABLE_RETRY_SEC,
+      });
+    throw err;
+  }
+  if (decision.kind === "over")
+    throw new AppError("RATE_LIMITED", UPLOAD_QUOTA_REACHED, undefined, {
+      retryAfterSec: decision.retryAfterSec,
+    });
 }
 
 export type UploadState = {

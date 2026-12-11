@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { GET as listingPhotoPreview } from "@/app/api/market/uploads/preview/route";
 import { POST as issueListingUpload } from "@/app/api/market/uploads/route";
@@ -5,17 +6,21 @@ import { GET as listingUploadState } from "@/app/api/market/uploads/state/route"
 import { POST as submitListingUpload } from "@/app/api/market/uploads/submit/route";
 import { newId } from "@/lib/id";
 import type { ActionResult } from "@/server/actionTemplate";
-import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
+import { currentPrincipal, loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
+import { testOwnerDb as db } from "@/server/db/client";
+import { customerProfiles } from "@/server/db/schema";
 import { env } from "@/server/env";
 import { LISTING_UPLOAD_LIMITS } from "@/server/services/uploads";
-import { makeUser } from "@/server/testing/factories";
+import { makeCustomerProfile, makeUser } from "@/server/testing/factories";
 import { authzMatrix, type Role } from "./harness";
 
 /**
  * P4-01 (plan §3, §7): the listing photo upload routes. A customer account only, while the marketplace is on:
  * staff and admin accounts are refused (`decideMarketCustomer`); a staff member whose membership was ended holds a
  * plain customer account again. A random upload id reaches the caller's own lookup and is NOT_FOUND; another
- * customer's id is NOT_FOUND too (tests/integration/listing-uploads.test.ts, cross-user).
+ * customer's id is NOT_FOUND too (tests/integration/listing-uploads.test.ts, cross-user). The issue also needs an
+ * 18+-confirmed account that may sell (C-214, P4-02; tests/integration/upload-quota.test.ts): the allowed roles here
+ * confirm first, so the matrix tests the policy alone.
  */
 
 const ALLOWED: Role[] = ["customer", "staff_own_shop_inactive"];
@@ -48,9 +53,24 @@ const post = (path: string, body: unknown): Request =>
 const issue = () =>
   issueListingUpload(post("/api/market/uploads", { contentType: "image/jpeg", size: 1024 }));
 
+/** The account confirms it is 18+ (C-214: a listing photo URL is a seller's), with a customer profile if it has none. */
+async function confirmAdult(userId: string): Promise<void> {
+  const adult = { isAdultConfirmed: true, adultConfirmedAt: new Date() };
+  const done = await db()
+    .update(customerProfiles)
+    .set(adult)
+    .where(eq(customerProfiles.userId, userId))
+    .returning({ userId: customerProfiles.userId });
+  if (done.length === 0) await makeCustomerProfile(userId, adult);
+}
+
 authzMatrix("POST /api/market/uploads", {
   allow: ALLOWED,
-  run: async () => jsonResult(await issue()),
+  run: async () => {
+    const p = await currentPrincipal();
+    if (p) await confirmAdult(p.userId);
+    return jsonResult(await issue());
+  },
 });
 
 authzMatrix("POST /api/market/uploads/submit", {
@@ -87,12 +107,11 @@ authzMatrix("GET /api/market/uploads/preview", {
     ),
 });
 
-const customerPrincipal = async () =>
-  loadPrincipal({
-    userId: (await makeUser()).id,
-    mfaVerified: false,
-    sessionCreatedAt: new Date(),
-  });
+const customerPrincipal = async () => {
+  const userId = (await makeUser()).id;
+  await confirmAdult(userId);
+  return loadPrincipal({ userId, mfaVerified: false, sessionCreatedAt: new Date() });
+};
 
 it("[P4-01] with the marketplace off, every upload route answers NOT_FOUND, before any role check", async () => {
   vi.stubEnv("FLAG_MARKETPLACE", "false");
