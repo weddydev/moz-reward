@@ -1,5 +1,7 @@
 import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { parseFlagEvidence } from "@/lib/fraud/details";
+import { FRAUD_RULES } from "@/lib/fraud/rules";
 import { recapRunMonth } from "@/lib/recap";
 import { validatePlaceId } from "@/lib/shop-settings";
 import { londonDate } from "@/lib/time";
@@ -7,6 +9,7 @@ import { getAuth } from "@/server/auth/auth";
 import { ownerScopeForDemoSeed, systemScope } from "@/server/authz/scope";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import { DEMO_MEMBERS, DEMO_OFFER_TITLES } from "@/server/db/demo-engagement";
+import { DEMO_FRAUD_FLAGS } from "@/server/db/demo-fraud";
 import {
   DEMO_ACCOUNTS,
   DEMO_FRIENDS,
@@ -995,5 +998,43 @@ describe("[P3-14] demo seed: Brew & Bloom's offers, published as its demo owner 
       q.select({ id: offers.id }).from(offers).where(eq(offers.shopId, patel.id)),
     );
     expect(seen).toEqual([]);
+  });
+});
+
+describe("[P4-08] demo seed: one fraud flag per rule", () => {
+  it("[P4-08] after the seed every fraud rule has a flag (ids and numbers only); a re-run adds none", async () => {
+    await seed();
+    const ids = DEMO_FRAUD_FLAGS.map((f) => f.entityId);
+    const rows = await db()
+      .select({
+        rule: fraudFlags.rule,
+        details: fraudFlags.details,
+        severity: fraudFlags.severity,
+        status: fraudFlags.status,
+      })
+      .from(fraudFlags)
+      .where(inArray(fraudFlags.entityId, ids));
+    const rules = new Set(rows.map((r) => r.rule));
+    for (const rule of Object.values(FRAUD_RULES)) expect(rules, rule).toContain(rule);
+    // Each passes its rule's allow-list; every severity is there for the monitor's filters; some are closed.
+    for (const r of rows) expect(() => parseFlagEvidence(r.rule, r.details)).not.toThrow();
+    expect(new Set(rows.map((r) => r.severity))).toEqual(new Set(["low", "medium", "high"]));
+    expect(rows.some((r) => r.status !== "open")).toBe(true);
+    await seed();
+    const again = await db()
+      .select({ id: fraudFlags.id })
+      .from(fraudFlags)
+      .where(inArray(fraudFlags.entityId, ids));
+    expect(again).toHaveLength(rows.length);
+  });
+
+  it("[P4-08] demo flags come only through the demo seed's guard (never in production or the web process)", async () => {
+    const { assertDemoSeedRuns } = await import("@/server/db/demo-seed");
+    expect(() => {
+      assertDemoSeedRuns("production", "worker");
+    }).toThrow();
+    expect(() => {
+      assertDemoSeedRuns("staging", "web");
+    }).toThrow();
   });
 });

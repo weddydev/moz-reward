@@ -17,7 +17,7 @@ import {
   sessions,
   shopStaff,
 } from "@/server/db/schema";
-import { AWARD_SAME_DEVICE, checkAwardDevice } from "@/server/jobs/fraud-award-check";
+import { AWARD_SAME_DEVICE, checkAward } from "@/server/jobs/fraud-award-check";
 import { poolFor, transaction } from "@/server/repos/_base";
 import { approveRequest, ownerApprove } from "@/server/services/approvals";
 import {
@@ -215,9 +215,7 @@ describe("[P1-12] fraud:award-check job", () => {
     await signIn(w.ownerUser.id);
     await signIn(w.customerUser.id);
     const { receiptId, requestId } = await approvedVisit(w.member);
-    expect(
-      await asWorkerProcess(() => checkAwardDevice({ receiptId, requestId }, w.owner)),
-    ).toEqual({
+    expect(await asWorkerProcess(() => checkAward({ receiptId, requestId }, w.owner))).toEqual({
       receiptId,
       flagged: true,
     });
@@ -270,7 +268,7 @@ describe("[P1-12] fraud:award-check job", () => {
     await signIn(w.customerUser.id);
     const { receiptId, requestId } = await approvedVisit(w.member);
 
-    expect(await checkAwardDevice({ receiptId, requestId }, w.owner)).toEqual({
+    expect(await checkAward({ receiptId, requestId }, w.owner)).toEqual({
       receiptId,
       flagged: true,
     });
@@ -301,8 +299,8 @@ describe("[P1-12] fraud:award-check job", () => {
     await signIn(w.ownerUser.id);
     await signIn(w.customerUser.id);
     const { receiptId, requestId } = await approvedVisit(w.member);
-    await checkAwardDevice({ receiptId, requestId }, w.owner);
-    expect(await checkAwardDevice({ receiptId, requestId }, w.owner)).toEqual({
+    await checkAward({ receiptId, requestId }, w.owner);
+    expect(await checkAward({ receiptId, requestId }, w.owner)).toEqual({
       receiptId,
       flagged: true,
     });
@@ -334,7 +332,7 @@ describe("[P1-12] fraud:award-check job", () => {
     if (approved.outcome !== "approved") throw new Error(approved.outcome);
 
     expect(await checkRows(requestId)).toHaveLength(1);
-    expect(await checkAwardDevice({ receiptId: approved.receiptId, requestId }, w.owner)).toEqual({
+    expect(await checkAward({ receiptId: approved.receiptId, requestId }, w.owner)).toEqual({
       receiptId: approved.receiptId,
       flagged: true,
     });
@@ -355,7 +353,7 @@ describe("[P1-12] fraud:award-check job", () => {
     await signIn(w.ownerUser.id, approverDevice);
     await signIn(w.customerUser.id, customerDevice);
     const { receiptId, requestId } = await approvedVisit(w.member);
-    expect(await checkAwardDevice({ receiptId, requestId }, w.owner)).toEqual({
+    expect(await checkAward({ receiptId, requestId }, w.owner)).toEqual({
       receiptId,
       flagged: false,
     });
@@ -367,7 +365,7 @@ describe("[P1-12] fraud:award-check job", () => {
     // A shared live session (the P1-12 signal) alone no longer flags: rule 4 reads device signals (C-102).
     await Promise.all([addSession(w.ownerUser.id), addSession(w.customerUser.id)]);
     const { receiptId, requestId } = await approvedVisit(w.member);
-    expect(await checkAwardDevice({ receiptId, requestId }, w.owner)).toEqual({
+    expect(await checkAward({ receiptId, requestId }, w.owner)).toEqual({
       receiptId,
       flagged: false,
     });
@@ -380,17 +378,17 @@ describe("[P1-12] fraud:award-check job", () => {
     const { receiptId, requestId } = await approvedVisit(w.member);
 
     const other = await world();
-    expect(await checkAwardDevice({ receiptId, requestId }, other.owner)).toEqual({
+    expect(await checkAward({ receiptId, requestId }, other.owner)).toEqual({
       receiptId,
       skipped: "not-visible",
     });
     const customer = mintCustomerScope({ userId: w.customerUser.id });
-    expect(await checkAwardDevice({ receiptId, requestId }, customer)).toEqual({
+    expect(await checkAward({ receiptId, requestId }, customer)).toEqual({
       receiptId,
       skipped: "not-visible",
     });
     // A payload naming another request than the receipt's is refused, not checked.
-    expect(await checkAwardDevice({ receiptId, requestId: newId() }, w.owner)).toEqual({
+    expect(await checkAward({ receiptId, requestId: newId() }, w.owner)).toEqual({
       receiptId,
       skipped: "not-visible",
     });
@@ -411,7 +409,7 @@ describe("[P1-12] fraud:award-check job", () => {
       .update(shopStaff)
       .set({ active: false })
       .where(and(eq(shopStaff.shopId, w.shop.id), eq(shopStaff.userId, staffUser.id)));
-    expect(await checkAwardDevice({ receiptId: result.receiptId, requestId }, staff)).toEqual({
+    expect(await checkAward({ receiptId: result.receiptId, requestId }, staff)).toEqual({
       receiptId: result.receiptId,
       skipped: "not-visible",
     });

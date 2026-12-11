@@ -184,6 +184,8 @@ export const AUDIT_CATALOG = {
   "fraud_flag.raise": entry("Fraud flag raised", "receipt", "security"),
   "fraud_flag.raise_referral": entry("Referral fraud flag raised", null, "security"),
   "fraud_flag.raise_game": entry("Game score fraud flag raised", "game_player_day", "security"),
+  "fraud_flag.raise_request": entry("Far-from-shop fraud flag raised", "point_request", "security"),
+  "fraud_flag.raise_device": entry("Device fraud flag raised", null, "security"),
 
   // Offers
   "offer.create": entry("Offer created", "offer", "offer"),

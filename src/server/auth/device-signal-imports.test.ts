@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 /**
  * [P4-08] C-102 / DPIA F2 (static test): device signals serve fraud and security only (COMPLIANCE §2.8). Whatever
  * the ESLint rule says, this reads every source file and lists who imports the device-signal module: exactly the
- * fraud rule jobs, the sign-in hook and the two in-shop capture services, and nothing in marketing, analytics,
+ * fraud rule jobs (incl. the device sweep), the sign-in hook and the two in-shop capture services, and nothing in marketing, analytics,
  * segments, notifications or exports.
  */
 
@@ -31,6 +31,7 @@ describe("[P4-08] device signals are imported by fraud and security code only (s
     expect(importers).toEqual([
       "src/server/auth/auth.ts",
       "src/server/jobs/fraud-award-check.ts",
+      "src/server/jobs/fraud-device-sweep.ts",
       "src/server/jobs/fraud-referral.ts",
       "src/server/services/approvals.ts",
       "src/server/services/point-requests.ts",

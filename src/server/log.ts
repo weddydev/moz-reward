@@ -43,6 +43,13 @@ const SENSITIVE_KEYS = [
   // P4-08 (C-102): a device signal's hashes are personal data (pseudonymous); never logged.
   "ipHash",
   "fpHash",
+  // P4-08 (S4): the position a customer may add to one points request; never logged (only the rounded distance is).
+  "position",
+  "lat",
+  "lng",
+  "latitude",
+  "longitude",
+  "accuracy",
 ] as const;
 
 /** `key`, `*.key`, `*.*.key`: pino needs explicit paths; three levels covers request/user/payload shapes. */

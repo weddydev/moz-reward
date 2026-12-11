@@ -1,0 +1,82 @@
+/**
+ * `pnpm fraud:latency [--awards N] [--timeout S]` (P4-08 acceptance "flag raised p95 < 60 s after the triggering award
+ * on staging"; plan §5 "Test-only tooling", design check S9). Read-only: it measures the last N awards (default 20) at
+ * the demo shops, made just before by the staging run (step I), from the award's receipt to the moment its
+ * `fraud:award-check` job ran (the replay marker and any flag are written in that one transaction; the flag's own time
+ * when there is one). It waits until every one of them was checked or the timeout passes, then prints p50 / p95 / max.
+ * Exit codes: 0 = every award checked and p95 < 60 s; 1 = slower, or awards not checked in time; 2 = bad arguments
+ * or refused (APP_ENV other than local, test or staging: never production).
+ */
+import "./load-env";
+import { sql } from "drizzle-orm";
+import { systemScope } from "@/server/authz/scope";
+import { bootOrExit, runBootChecks } from "@/server/boot";
+import { setDbProcess } from "@/server/db/client";
+import { DEMO_BREW_SHOP_ID } from "@/server/demo-ids";
+import { env } from "@/server/env";
+import { readSnapshot } from "@/server/repos/_base";
+import { assertLatencyRunAllowed, latencyVerdict, parseLatencyArgs } from "./lib/fraud-latency";
+
+type Row = { receipt_id: string; awarded_at: Date; checked_at: Date | null };
+
+async function main(): Promise<number> {
+  let args: { awards: number; timeoutMs: number };
+  try {
+    assertLatencyRunAllowed(env().APP_ENV);
+    args = parseLatencyArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(`fraud:latency: ${(err as Error).message}`);
+    return 2;
+  }
+  setDbProcess("worker");
+  await bootOrExit(runBootChecks);
+  const scope = systemScope("fraud-latency cli: read award check times");
+  const deadline = Date.now() + args.timeoutMs;
+  let rows: Row[] = [];
+  for (;;) {
+    rows = await readSnapshot(scope, (q) =>
+      q.execute<Row>(sql`
+        SELECT r.id AS receipt_id, r.created_at AS awarded_at,
+               coalesce((SELECT min(f.created_at) FROM fraud_flags f
+                          WHERE f.entity = 'receipt' AND f.entity_id = r.id), e.processed_at) AS checked_at
+          FROM receipts r
+          LEFT JOIN fraud_award_events e ON e.receipt_id = r.id
+         WHERE r.shop_id = ${DEMO_BREW_SHOP_ID}::uuid
+         ORDER BY r.created_at DESC
+         LIMIT ${args.awards}`),
+    );
+    if (rows.length === args.awards && rows.every((r) => r.checked_at !== null)) break;
+    if (Date.now() >= deadline) break;
+    await new Promise((r) => setTimeout(r, 2_000));
+  }
+  if (rows.length < args.awards) {
+    console.error(
+      `fraud:latency: only ${String(rows.length)} award(s) at the demo shop; make ${String(args.awards)} first`,
+    );
+    return 1;
+  }
+  const latencies = rows
+    .filter((r) => r.checked_at !== null)
+    .map((r) => new Date(r.checked_at as Date).getTime() - new Date(r.awarded_at).getTime());
+  const v = latencyVerdict(latencies, rows.length - latencies.length);
+  const s = (ms: number) => (Number.isFinite(ms) ? `${(ms / 1000).toFixed(1)} s` : "n/a");
+  console.warn(
+    `fraud:latency: ${String(latencies.length)}/${String(rows.length)} awards checked; p50 ${s(v.p50)}, p95 ${s(v.p95)}, max ${s(v.max)}`,
+  );
+  if (!v.pass) {
+    console.error(
+      `fraud:latency: FAIL (${v.missing > 0 ? `${String(v.missing)} not checked in time` : "p95 ≥ 60 s"})`,
+    );
+    return 1;
+  }
+  console.warn("fraud:latency: PASS, p95 < 60 s");
+  return 0;
+}
+
+main().then(
+  (code) => process.exit(code),
+  (err: unknown) => {
+    console.error(`fraud:latency: ${(err as Error).message}`);
+    process.exit(1);
+  },
+);

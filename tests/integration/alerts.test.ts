@@ -17,6 +17,7 @@ import {
   LOCKOUT_EMAILS_PER_DAY,
   LOCKOUT_EMAILS_PER_DAY_TOTAL,
   lockoutEmailAllowed,
+  renderAlert,
 } from "@/server/ops/alerts";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { testEmail } from "../fixtures/auth";
@@ -333,5 +334,121 @@ describe("[P0-13] security review HIGH-2: lockout emails have a global daily cap
       if (await lockoutEmailAllowed(newId(), day)) allowed++;
     }
     expect(allowed).toBe(LOCKOUT_EMAILS_PER_DAY_TOTAL);
+  });
+});
+
+describe("[P4-08] C-101 + S1: fraud.flag alerts and the daily ceiling", () => {
+  const pause = () => new Promise((r) => setTimeout(r, 5));
+
+  it("[P4-08] past the ceiling a high-severity (urgent) flag still goes out; others are held back and counted in the next day's digest", async () => {
+    const box = capture();
+    let t = Date.parse("2026-12-11T12:00:00Z");
+    const alerter = createAlerter({
+      redis: limiterRedis,
+      send: box.send,
+      windowMs: 1,
+      dailyCeiling: 2,
+      perKindCeiling: 10,
+      keyPrefix: `t-${newId()}`,
+      now: () => t,
+    });
+    expect(await alerter.raise({ kind: "outbox.stale", category: "ops", detail: {} })).toBe("sent");
+    expect(await alerter.raise({ kind: "outbox.lost", category: "ops", detail: {} })).toBe("sent");
+    // The pool is full: the next one becomes the single ceiling notice; a medium flag is held back.
+    expect(await alerter.raise({ kind: "codes.exhausted", category: "ops", detail: {} })).toBe(
+      "suppressed",
+    );
+    const medium = { flagId: newId(), rule: "customer_daily_awards", severity: "medium" };
+    expect(await alerter.raise({ kind: "fraud.flag", category: "ops", detail: medium })).toBe(
+      "suppressed",
+    );
+    await pause();
+    const high = { flagId: newId(), rule: "award_to_team_member", severity: "high" };
+    expect(
+      await alerter.raise({ kind: "fraud.flag", category: "ops", detail: high, urgent: true }),
+    ).toBe("sent");
+    expect(box.sent.map((a) => [a.kind, a.detail])).toEqual([
+      ["outbox.stale", {}],
+      ["outbox.lost", {}],
+      ["alert.ceiling", { ceiling: 2, pool: "other", firstHeldBack: "codes.exhausted" }],
+      ["fraud.flag", high],
+    ]);
+    // The next UK day's first flush reports what the ceiling held back the day before (2: the notice's trigger
+    // and the medium flag), once.
+    t += 24 * 60 * 60 * 1000;
+    await alerter.flush();
+    expect(box.sent.at(-1)).toMatchObject({
+      kind: "alert.ceiling",
+      summary: true,
+      detail: { pool: "other", day: "2026-12-11", heldBackByCeiling: 2 },
+    });
+    const count = box.sent.length;
+    await alerter.flush();
+    expect(box.sent).toHaveLength(count);
+  });
+
+  it("[P4-08] an urgent flag batched inside an open window is reported at the flush even past the ceiling", async () => {
+    const box = capture();
+    const alerter = createAlerter({
+      redis: limiterRedis,
+      send: box.send,
+      windowMs: 300,
+      dailyCeiling: 1,
+      perKindCeiling: 10,
+      keyPrefix: `t-${newId()}`,
+    });
+    const detail = (severity: string) => ({ flagId: newId(), rule: "x", severity });
+    expect(
+      await alerter.raise({ kind: "fraud.flag", category: "ops", detail: detail("low") }),
+    ).toBe("sent");
+    // Inside the window: batched (counted), one of them urgent.
+    await alerter.raise({ kind: "fraud.flag", category: "ops", detail: detail("low") });
+    await alerter.raise({
+      kind: "fraud.flag",
+      category: "ops",
+      detail: detail("high"),
+      urgent: true,
+    });
+    await new Promise((r) => setTimeout(r, 400));
+    await alerter.flush();
+    expect(box.sent.at(-1)).toMatchObject({
+      kind: "fraud.flag",
+      summary: true,
+      suppressed: 2,
+      detail: { urgent: 1 },
+    });
+  });
+
+  it("[P4-08] a high-severity flag is named in the subject line; the body carries ids only", () => {
+    const at = new Date("2026-12-11T12:00:00Z");
+    const flagId = newId();
+    const high = renderAlert({
+      kind: "fraud.flag",
+      category: "ops",
+      detail: { flagId, rule: "award_to_team_member", severity: "high" },
+      suppressed: 0,
+      summary: false,
+      at,
+    });
+    expect(high.subject).toMatch(/HIGH severity/);
+    expect(high.lines.join("\n")).toContain(flagId);
+    const low = renderAlert({
+      kind: "fraud.flag",
+      category: "ops",
+      detail: { flagId, rule: "device_signal_cap", severity: "low" },
+      suppressed: 0,
+      summary: false,
+      at,
+    });
+    expect(low.subject).not.toMatch(/HIGH/);
+    const batch = renderAlert({
+      kind: "fraud.flag",
+      category: "ops",
+      detail: { urgent: 2 },
+      suppressed: 5,
+      summary: true,
+      at,
+    });
+    expect(batch.subject).toMatch(/HIGH severity/);
   });
 });

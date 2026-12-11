@@ -155,6 +155,31 @@ describe("[P0-13] security review 6: no token in stack frames, logentry, tags or
     expect(JSON.stringify(event)).not.toMatch(/canaryIp|canaryFp/);
     expect(event.extra).toMatchObject({ n: 1 });
   });
+
+  it("[P4-08] a points request's position (lat, lng, accuracy) is dropped even as numbers (S4)", () => {
+    const event = scrubEvent({
+      extra: {
+        lat: 53.123456,
+        lng: -2.654321,
+        accuracy: 31.5,
+        position: { lat: 51.987654, lng: -0.123987, accuracy: 12 },
+        input: { shopId: "x", latitude: 52.111111, longitude: -1.222222 },
+        distanceKm: 4.2,
+      },
+    });
+    const text = JSON.stringify(event);
+    for (const n of [
+      "53.123456",
+      "2.654321",
+      "31.5",
+      "51.987654",
+      "0.123987",
+      "52.111111",
+      "1.222222",
+    ])
+      expect(text).not.toContain(n);
+    expect(event.extra).toMatchObject({ distanceKm: 4.2 });
+  });
 });
 
 describe("[P3-12] the weekly email unsubscribe URLs lose their token (plan weekly-unsubscribe §2)", () => {

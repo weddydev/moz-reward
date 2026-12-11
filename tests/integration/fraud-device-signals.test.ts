@@ -11,7 +11,7 @@ import {
 import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { deviceSignals, fraudFlags, sessions } from "@/server/db/schema";
-import { AWARD_SAME_DEVICE, checkAwardDevice } from "@/server/jobs/fraud-award-check";
+import { AWARD_SAME_DEVICE, checkAward } from "@/server/jobs/fraud-award-check";
 import { transaction } from "@/server/repos/_base";
 import { approveRequest, ownerApprove } from "@/server/services/approvals";
 import { requestPoints } from "@/server/services/point-requests";
@@ -121,7 +121,7 @@ describe("[P4-08] C-102 same device after sign-out", () => {
     const { receiptId, requestId } = await approvedVisit(w.member);
     await settleDeviceSignals();
 
-    expect(await checkAwardDevice({ receiptId, requestId }, w.owner)).toEqual({
+    expect(await checkAward({ receiptId, requestId }, w.owner)).toEqual({
       receiptId,
       flagged: true,
     });
@@ -296,7 +296,7 @@ describe("[P4-08] rule 4 on shared device signals (C-102, S2, M4)", () => {
       shared: 1,
       outsideShop: 0,
     });
-    await checkAwardDevice({ receiptId: approved.receiptId, requestId: req.requestId }, w.owner);
+    await checkAward({ receiptId: approved.receiptId, requestId: req.requestId }, w.owner);
     expect((await flagsFor(approved.receiptId))[0]).toMatchObject({
       severity: "medium",
       details: { matches: 1, outsideShop: 0 },
@@ -313,7 +313,7 @@ describe("[P4-08] rule 4 on shared device signals (C-102, S2, M4)", () => {
     await signIn(w.ownerUser.id, approverDevice());
     setDeviceTestContext(undefined);
     const { receiptId, requestId } = await approvedVisit(w.member);
-    expect(await checkAwardDevice({ receiptId, requestId }, w.owner)).toEqual({
+    expect(await checkAward({ receiptId, requestId }, w.owner)).toEqual({
       receiptId,
       flagged: false,
     });
@@ -377,7 +377,7 @@ describe("[P4-08] rule 4 on shared device signals (C-102, S2, M4)", () => {
     );
     if (approved.outcome !== "approved") throw new Error(approved.outcome);
     expect(
-      await checkAwardDevice({ receiptId: approved.receiptId, requestId: req.requestId }, w.owner),
+      await checkAward({ receiptId: approved.receiptId, requestId: req.requestId }, w.owner),
     ).toEqual({ receiptId: approved.receiptId, flagged: true });
     expect((await flagsFor(approved.receiptId))[0]?.details).toMatchObject({
       party: "router",

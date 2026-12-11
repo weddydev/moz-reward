@@ -69,6 +69,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "*/5 * * * *",
     data: {},
   }),
+  // P4-08 rules 6 and 6b: the device sweep (plan §2; a flag within 5 minutes of the sign-in that tripped it).
+  defineSchedule({
+    id: "fraud-device",
+    queue: "scheduled",
+    name: "fraud-device",
+    pattern: "*/5 * * * *",
+    data: {},
+  }),
   // P3-08 (PRODUCT §9): scheduled announcements go out within a minute of their UK time.
   defineSchedule({
     id: "announcements-send",

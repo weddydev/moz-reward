@@ -28,6 +28,7 @@ import {
   seedDemoOffers,
   seedEngagement,
 } from "./demo-engagement";
+import { seedFraudFlags } from "./demo-fraud";
 import { LOAD_EMAIL_DOMAIN, loadIdLike } from "./load-seed";
 import { type DbProcess, dbProcess } from "./process";
 import {
@@ -714,6 +715,8 @@ export async function runDemoSeed(
       .returning({ id: loyaltyPrograms.id });
     result.programmes = programmes.length;
     result.referrals = await seedReferrals(tx, config.emailBase);
+    // P4-08: one fraud flag per rule for the monitor (not counted in the result: flags outlive a reset).
+    await seedFraudFlags(tx);
     result.recaps = recapEarnsWritten ? await seedRecap(tx, now, recapEarnsWritten) : 0;
     const customer = ACCOUNTS.find((a) => a.key === "customer");
     if (!customer) throw new Error("demo seed: no customer account");

@@ -212,3 +212,33 @@ describe("[P4-08] device signal hashes never reach a log line (C-102)", () => {
     for (const canary of ["canaryIpHash", "canaryFpHash"]) expect(raw).not.toContain(canary);
   });
 });
+
+describe("[P4-08] a points request's position never reaches a log line (S4)", () => {
+  it("lat, lng, accuracy and position are redacted by key at any depth", () => {
+    const sink = capture();
+    const logger = createLogger({ destination: sink.stream, level: "info" });
+    logger.info(
+      {
+        lat: 53.123456,
+        lng: -2.654321,
+        accuracy: 31.5,
+        input: { position: { lat: 51.987654, lng: -0.123987, accuracy: 12 } },
+        req: { body: { lat: 52.111111, lng: -1.222222 } },
+        distanceKm: 4.2,
+      },
+      "x",
+    );
+    const raw = sink.raw();
+    for (const n of [
+      "53.123456",
+      "2.654321",
+      "31.5",
+      "51.987654",
+      "0.123987",
+      "52.111111",
+      "1.222222",
+    ])
+      expect(raw).not.toContain(n);
+    expect(raw).toContain("4.2");
+  });
+});

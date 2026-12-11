@@ -41,6 +41,7 @@
 | Birthday | Only day and month, optional | Minimised |
 | Age | A tick for 13+; birth month and year used once to set an 18+ flag (P4-03) | No date of birth, month or year is stored; an under-18 answer keeps only its date, 12 months |
 | Location | Used for one search, never stored | Minimised |
+| Location on a points request (P4-08 rule 10) | A request made far from the shop is a fraud signal, but the rule only needs a distance, not a place, and most requests need no check at all | Optional and off by default: sent only when the customer taps "Add my location" on that request (a visible line says why), never automatically and never remembered. The server turns it into a distance and drops it (not stored, logged or queued); only a distance over 3.0 km, rounded to 0.1 km, is kept, with the flag. Not tapping, refusing or a browser error never blocks the request |
 | Device signals | Rules could run on account data alone, but multi-account farming and staff collusion are not detectable without a device link | Kept for fraud and security only, hashed, 90 days |
 | Review help | Optional; the customer can always type their own text | Nothing leaves our server; the draft uses only what the customer chose and wrote |
 | Marketing | Push and in-app only, opt-in per shop, limits and quiet hours | No email marketing at all |
@@ -149,7 +150,7 @@ Device signals involve reading information from the person's device, which PECR 
 | Default settings | Marketing off; leaderboard off; location not stored |
 | Data minimisation | Section 4 |
 | Data sharing | Only with shops the person joined; no advertisers |
-| Geolocation | Asked only on tap, used once, never stored |
+| Geolocation | Asked only on tap, used once, never stored. "Near me" search and the points-request distance check (P4-08) are both off by default and per use: the request form shows a visible line and an "Add my location" button, the browser is asked only on that tap, for that one request; no setting keeps it on; the position becomes a distance on the server and is dropped |
 | Parental controls | None offered; not needed for the features open to under-18s |
 | Profiling | Shop segments by visits and spend only; README question 5 asks whether to exclude under-18s |
 | Nudge techniques | Risk C6 |

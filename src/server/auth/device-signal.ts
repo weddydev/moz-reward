@@ -1,7 +1,7 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
-import { sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, sql } from "drizzle-orm";
 import { headers as requestHeaders } from "next/headers";
 import { after } from "next/server";
 import { browserFamily, type DeviceBrowserFamily } from "@/lib/fraud/device";
@@ -12,11 +12,11 @@ import {
   type SystemScope,
 } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { adminMembers, shopStaff } from "@/server/db/schema";
+import { adminMembers, deviceSignals, shopStaff } from "@/server/db/schema";
 import { env } from "@/server/env";
 import { log } from "@/server/log";
 import { reportUnexpected } from "@/server/observability/sentry";
-import { poolFor, transaction } from "@/server/repos/_base";
+import { poolFor, transaction, withScope } from "@/server/repos/_base";
 import { purposeKey } from "@/server/security/keys";
 import { clientIp, type TrustedProxy } from "@/server/security/request";
 
@@ -352,4 +352,79 @@ export async function sharedDeviceSessions(
     sql`SELECT public.shared_device_sessions(${userA}::uuid, ${userB}::uuid) AS n`,
   );
   return rows[0]?.n ?? 0;
+}
+
+/** A device signal as the device sweep reads it (worker only; the hashes never leave the fraud jobs). */
+export type SweptSignal = {
+  id: string;
+  userId: string;
+  browser: string;
+  fpHash: Buffer | null;
+  ipHash: Buffer | null;
+  scopeKind: "customer" | "team" | "admin";
+  source: DeviceSignalSource;
+  /** Postgres's own text of `first_seen_at` (the sweep's keyset keeps its microseconds). */
+  firstSeenAt: string;
+};
+
+/**
+ * The device sweep's next batch (P4-08 rules 6 and 6b, S8): signals first seen after the keyset `after`, oldest first
+ * (index `device_signals_first_idx`), at most `limit`.
+ */
+export async function newDeviceSignals(
+  scope: SystemScope,
+  after: { createdAt: string; id: string } | null,
+  limit: number,
+): Promise<SweptSignal[]> {
+  return withScope(scope, (q) =>
+    q
+      .select({
+        id: deviceSignals.id,
+        userId: deviceSignals.userId,
+        browser: deviceSignals.browser,
+        fpHash: deviceSignals.fpHash,
+        ipHash: deviceSignals.ipHash,
+        scopeKind: deviceSignals.scopeKind,
+        source: deviceSignals.source,
+        firstSeenAt: sql<string>`${deviceSignals.firstSeenAt}::text`,
+      })
+      .from(deviceSignals)
+      .where(
+        after
+          ? sql`(${deviceSignals.firstSeenAt}, ${deviceSignals.id}) > (${after.createdAt}::timestamptz, ${after.id}::uuid)`
+          : undefined,
+      )
+      .orderBy(asc(deviceSignals.firstSeenAt), asc(deviceSignals.id))
+      .limit(limit),
+  );
+}
+
+/**
+ * Rule 6 (S2): distinct customer accounts that signed in on one device key since `since` (definer
+ * `device_accounts_seen`: a count; in-shop captures and NULL IP hashes never count).
+ */
+export async function deviceAccountsSeen(
+  scope: SystemScope,
+  key: { kind: "browser" | "fp"; browser: string; fpHash: Buffer | null; ipHash: Buffer },
+  since: Date,
+): Promise<number> {
+  const rows = await poolFor(scope).execute<{ n: number | string }>(
+    sql`SELECT public.device_accounts_seen(${key.kind}, ${key.browser}, ${key.fpHash}::bytea, ${key.ipHash}::bytea, ${since.toISOString()}::timestamptz) AS n`,
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
+/** Rule 6b: a user's device signals first seen since `since` (index `device_signals_user_first_idx`). */
+export async function signalsFirstSeenSince(
+  scope: SystemScope,
+  userId: string,
+  since: Date,
+): Promise<number> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({ n: count() })
+      .from(deviceSignals)
+      .where(and(eq(deviceSignals.userId, userId), gte(deviceSignals.firstSeenAt, since))),
+  );
+  return row?.n ?? 0;
 }

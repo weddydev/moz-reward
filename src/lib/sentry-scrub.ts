@@ -44,6 +44,8 @@ const SENSITIVE_PARAM =
   /^(token|code|otp|state|email|phone|password|secret|key|sig|signature)$|token|code|secret|password/i;
 const SENSITIVE_KEY =
   /(email|phone|token|code|password|secret|cookie|authorization|otp|name|address|endpoint|p256dh|^auth$|^keys$|ip_?hash|fp_?hash)/i;
+/** P4-08 (S4): a position is hidden whatever its type (coordinates are numbers, which the key rule above keeps). */
+const POSITION_KEY = /^(position|coords|lat|lng|latitude|longitude|accuracy)$/i;
 const KEPT_HEADERS = new Set(["x-request-id", "user-agent"]);
 
 const EMAIL = /[^\s@"'<>()]+@[^\s@"'<>()]+\.[^\s@"'<>()]+/g;
@@ -105,7 +107,10 @@ function scrubDeep(value: unknown, byKey = true, depth = 0): unknown {
   if (Array.isArray(value)) return value.map((v) => scrubDeep(v, byKey, depth + 1));
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    const hide = byKey && SENSITIVE_KEY.test(k) && typeof v !== "number" && typeof v !== "boolean";
+    const hide =
+      byKey &&
+      (POSITION_KEY.test(k) ||
+        (SENSITIVE_KEY.test(k) && typeof v !== "number" && typeof v !== "boolean"));
     out[k] = hide ? REDACTED : scrubDeep(v, byKey, depth + 1);
   }
   return out;
