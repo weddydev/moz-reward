@@ -16,6 +16,7 @@ import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
 import { inboxGroupOf, inboxTypesFor } from "@/server/notifications/inbox";
 import { notificationContent } from "@/server/notifications/push-payload";
+import { NOTIFICATION_TYPES } from "@/server/notifications/types";
 import { readOwnReplyBodies } from "@/server/repos/feedback";
 import {
   countOwnUnreadByType,
@@ -73,6 +74,16 @@ const feedbackIdOf = (r: InboxRow): string | null => {
   return parsed.success ? parsed.data : null;
 };
 
+/**
+ * P4-08 (M10): the Moz Rewards team's message to a shop shows in the inbox only (its push body is generic). Plain text
+ * from the validated payload, through the same reply cleaner as a shop's reply; "" for any other row.
+ */
+const teamMessageOf = (r: InboxRow): string => {
+  if (r.type !== "fraud_review") return "";
+  const parsed = NOTIFICATION_TYPES.fraud_review.payload.safeParse(r.payload);
+  return parsed.success ? plainReplyText(parsed.data.message) : "";
+};
+
 async function toItems(scope: CustomerScope, rows: readonly InboxRow[]): Promise<InboxItem[]> {
   const shopIds = [...new Set(rows.flatMap((r) => (r.shopId ? [r.shopId] : [])))];
   const replyIds = rows.flatMap((r) => {
@@ -96,7 +107,7 @@ async function toItems(scope: CustomerScope, rows: readonly InboxRow[]): Promise
       group: inboxGroupOf(r.type),
       shopName,
       title: copy.title,
-      body: replyText || copy.body,
+      body: replyText || teamMessageOf(r) || copy.body,
       path: copy.path,
       createdAt: r.createdAt.toISOString(),
       unread: r.readAt === null,

@@ -186,6 +186,35 @@ export const AUDIT_CATALOG = {
   "fraud_flag.raise_game": entry("Game score fraud flag raised", "game_player_day", "security"),
   "fraud_flag.raise_request": entry("Far-from-shop fraud flag raised", "point_request", "security"),
   "fraud_flag.raise_device": entry("Device fraud flag raised", null, "security"),
+  // P4-08 (plan §4): the fraud monitor's review outcomes (admin) and the worker's finish of a money or team action.
+  "fraud_flag.dismiss": entry("Fraud flag dismissed", "fraud_flag", "security", {
+    freeText: ["note"],
+  }),
+  "fraud_flag.confirm": entry("Fraud flag confirmed, no action", "fraud_flag", "security", {
+    freeText: ["note"],
+  }),
+  "fraud_flag.reverse": entry(
+    "Award reversal asked for from a fraud flag",
+    "fraud_flag",
+    "reversal",
+  ),
+  "fraud_flag.act": entry("Customer suspended from a fraud flag", "fraud_flag", "security"),
+  "fraud_flag.suspend_staff": entry(
+    "Team member suspension asked for from a fraud flag",
+    "fraud_flag",
+    "security",
+    { freeText: ["note"] },
+  ),
+  "fraud_flag.contact_shop": entry("Shop contacted about a fraud flag", "fraud_flag", "security"),
+  "fraud_flag.void_game_session": entry(
+    "Game session void asked for from a fraud flag",
+    "fraud_flag",
+    "security",
+    { freeText: ["note"] },
+  ),
+  "fraud_flag.retry": entry("Failed fraud flag action retried", "fraud_flag", "security"),
+  "fraud_flag.action_done": entry("Fraud flag action carried out", "fraud_flag", "security"),
+  "fraud_flag.action_failed": entry("Fraud flag action failed", "fraud_flag", "security"),
 
   // Offers
   "offer.create": entry("Offer created", "offer", "offer"),

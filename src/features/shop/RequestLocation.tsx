@@ -18,11 +18,16 @@ export const LOCATION_UNAVAILABLE = "Location not available. You can still send 
 
 export type RequestPosition = { lat: number; lng: number; accuracy: number };
 
-/** The browser's position, or null on refusal, timeout, error or a value out of range. */
+/** The page's geolocation, or null where there is none. */
+const browserGeolocation = (): Geolocation | null =>
+  typeof navigator !== "undefined" && "geolocation" in navigator ? navigator.geolocation : null;
+
+/**
+ * The browser's position, or null on refusal, timeout, error or a value out of range. (The default is a call, not an
+ * `in` test: SWC refuses `in` inside a parameter default, KI-353.)
+ */
 export function askPosition(
-  geo: Geolocation | null = typeof navigator !== "undefined" && "geolocation" in navigator
-    ? navigator.geolocation
-    : null,
+  geo: Geolocation | null = browserGeolocation(),
 ): Promise<RequestPosition | null> {
   return new Promise((resolve) => {
     if (!geo) {

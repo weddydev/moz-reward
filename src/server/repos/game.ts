@@ -58,7 +58,8 @@ export async function readOwnGameShops(
         .from(memberships)
         .innerJoin(shops, eq(shops.id, memberships.shopId))
         .where(and(ownedBy(memberships.userId, scope), isNull(memberships.leftAt)))
-        .orderBy(asc(shops.name)),
+        // FOLLOWUPS 306: by the name the picker shows (the trading name when the shop has one).
+        .orderBy(asc(sql`coalesce(${shops.tradingName}, ${shops.name})`)),
     tx,
   );
   return rows.map((r) => ({

@@ -11,6 +11,7 @@ import {
   markOutboxFailed,
   outboxJobFacts,
 } from "@/server/repos/outbox";
+import { isFinalAttempt } from "./attempts";
 import { bullPrefix, createRedis } from "./connection";
 import { JobDeferral } from "./defer";
 import { isEnvelope, openEnvelope } from "./envelope";
@@ -36,8 +37,7 @@ export type RecordFailure = typeof recordFailedJob;
 
 const DLQ_SCOPE = systemScope("dead-letter bookkeeping for failed background jobs");
 
-export const isFinalAttempt = (job: Pick<Job, "attemptsMade" | "opts">, err: unknown): boolean =>
-  err instanceof UnrecoverableError || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+export { isFinalAttempt };
 
 const log = (event: string, fields: Record<string, unknown>): void => {
   appLog()

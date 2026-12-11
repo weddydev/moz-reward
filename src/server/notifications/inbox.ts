@@ -34,6 +34,8 @@ export const INBOX_GROUP: { readonly [T in NotificationType]: InboxGroup | null 
   plan_reminder: "shops",
   shop_status_changed: "shops",
   offer_removed: "shops",
+  fraud_review: "shops",
+  fraud_staff_suspended: "shops",
   feedback_alert: "shops",
   data_export_ready: null,
   account_recovery_pending: null,

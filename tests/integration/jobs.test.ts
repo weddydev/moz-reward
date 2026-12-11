@@ -317,6 +317,7 @@ describe("[P0-04] scheduler", () => {
       "customer-exports-sweep",
       "dsar-exports-sweep",
       "failed-jobs-stuck",
+      "fraud-device",
       "heartbeat",
       "integrity-check",
       "monthly-recap",
@@ -342,6 +343,7 @@ describe("[P0-04] scheduler", () => {
       "customer-exports-sweep": "41 * * * *", // P2-03: hourly
       "dsar-exports-sweep": "43 * * * *", // P2-13: hourly
       "failed-jobs-stuck": "29 * * * *", // P2-15: hourly
+      "fraud-device": "*/5 * * * *", // P4-08: rules 6 and 6b, every 5 minutes
       heartbeat: "* * * * *",
       "integrity-check": "0 4 * * *", // P1-17: daily
       "monthly-recap": "0 9 1 * *", // P3-12: monthly, the 1st
@@ -375,6 +377,7 @@ describe("[P0-04] scheduler", () => {
       "customer-exports-sweep",
       "dsar-exports-sweep",
       "failed-jobs-stuck",
+      "fraud-device",
       "heartbeat",
       "integrity-check",
       "monthly-recap",
@@ -404,6 +407,7 @@ describe("[P0-04] scheduler", () => {
       "customer-exports-sweep",
       "dsar-exports-sweep",
       "failed-jobs-stuck",
+      "fraud-device",
       "heartbeat",
       "integrity-check",
       "monthly-recap",

@@ -117,6 +117,12 @@ const PUSH = z
 const RECEIPT_PDF = z.object({ receiptId: z.uuid() }).strict();
 const KIT_PDF = z.object({ kind: z.enum(KIT_KINDS) }).strict();
 
+/**
+ * P4-08 (plan §4, design check M7): an admin's money or team action on one flag. The flag id only: the worker re-reads
+ * the flag under the admin's scope, checks it still waits for this action and takes every target from the flag row.
+ */
+const FLAG_ACTION = z.object({ flagId: z.uuid() }).strict();
+
 /** P1-12: the same-device rule for one approved award (ids only; the parties are read under the approver's scope). */
 const AWARD_CHECK = z.object({ receiptId: z.uuid(), requestId: z.uuid() }).strict();
 
@@ -395,6 +401,14 @@ export const JOBS = {
     "game-score-check": defineJob(GAME_SCORE_CHECK, { runAs: "tenant" }),
     /** P4-08 rule 10: written by a points request > 3.0 km from its shop, only when the customer added a position. */
     "request-distance": defineJob(REQUEST_DISTANCE, { runAs: "tenant" }),
+    /** P4-08: reverse the flagged receipt's award (the shop's reversal core), then `reversed`. */
+    "flag-reverse": defineJob(FLAG_ACTION, { runAs: "tenant" }),
+    /** P4-08: deactivate the flagged team member at the flag's shop (sessions end), tell its owners, `staff_suspended`. */
+    "flag-staff-suspend": defineJob(FLAG_ACTION, { runAs: "tenant" }),
+    /** P4-08: the admin's message (from the flag row) to the flag's shop's owners, in the inbox. */
+    "flag-contact": defineJob(FLAG_ACTION, { runAs: "tenant" }),
+    /** P4-08 (C-307): take the flagged scored game session off the board, then `session_voided` (no claw-back, H3). */
+    "game-void": defineJob(FLAG_ACTION, { runAs: "tenant" }),
   },
   scheduled: {
     /** Proves the scheduler and worker are alive; writes job_heartbeats.last_run_at. */

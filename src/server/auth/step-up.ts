@@ -42,6 +42,8 @@ export const STEP_UP_PURPOSES = [
   "admin-2fa-reset",
   "audit-export",
   "award-cap",
+  "fraud-reverse",
+  "fraud-staff-suspend",
 ] as const;
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
 
@@ -129,8 +131,19 @@ export type AwardCapStepUpTarget = {
   capTarget: string;
   purpose: "award-cap";
 };
+/**
+ * P4-08 (plan §4): an admin owner/support's reversal of a flagged award or suspension of a flagged team member, bound
+ * to that flag's id (the action reads every other target from the flag row, design check M7).
+ */
+export type FraudFlagStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  flagId: string;
+  purpose: "fraud-reverse" | "fraud-staff-suspend";
+};
 export type StepUpTarget =
   | AdminTeamStepUpTarget
+  | FraudFlagStepUpTarget
   | AwardCapStepUpTarget
   | AuditExportStepUpTarget
   | ShopStepUpTarget
@@ -142,21 +155,23 @@ export type StepUpTarget =
 
 /** The one id a grant is bound to (each purpose names its own kind of id, so two kinds never share a key). */
 const targetId = (t: StepUpTarget): string =>
-  "teamTarget" in t
-    ? t.teamTarget
-    : "capTarget" in t
-      ? t.capTarget
-      : "filtersHash" in t
-        ? `export:${t.filtersHash}`
-        : "shopId" in t
-          ? t.shopId
-          : "applicationId" in t
-            ? t.applicationId
-            : "recoveryId" in t
-              ? t.recoveryId
-              : "customerId" in t
-                ? t.customerId
-                : t.invoiceId;
+  "flagId" in t
+    ? `flag:${t.flagId}`
+    : "teamTarget" in t
+      ? t.teamTarget
+      : "capTarget" in t
+        ? t.capTarget
+        : "filtersHash" in t
+          ? `export:${t.filtersHash}`
+          : "shopId" in t
+            ? t.shopId
+            : "applicationId" in t
+              ? t.applicationId
+              : "recoveryId" in t
+                ? t.recoveryId
+                : "customerId" in t
+                  ? t.customerId
+                  : t.invoiceId;
 
 const grantKey = (t: StepUpTarget): string =>
   limiterKey(`stepup:${t.sessionId}:${t.userId}:${targetId(t)}:${t.purpose}`);

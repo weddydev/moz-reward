@@ -11,6 +11,7 @@ import type { CustomerScope, ShopReadScope, ShopScope, SystemScope } from "@/ser
 import type { Transaction } from "@/server/db/client";
 import { memberships, referralCodes, referralSettings, referrals } from "@/server/db/schema";
 import { inShop, ownedBy, withScope } from "./_base";
+import { dbScopeOf, inWriterShop, type LedgerWriter } from "./approvals";
 
 /**
  * Refer a friend reads and writes (P3-11; migration 0108; plan docs/plans/P3-11.md). The friend's attribution goes
@@ -436,20 +437,20 @@ export async function closeReferral(
 
 /** The rewarded referral whose qualifying award was this receipt, or null (the reversal's flag). */
 export async function referralQualifiedBy(
-  scope: ShopScope,
+  writer: LedgerWriter,
   receiptId: string,
   tx: Transaction,
 ): Promise<string | null> {
   const [row] = await withScope(
-    scope,
+    dbScopeOf(writer),
     (q) =>
       q
         .select({ id: referrals.id })
         .from(referrals)
         .where(
-          inShop(
+          inWriterShop(
             referrals.shopId,
-            scope,
+            writer,
             eq(referrals.receiptId, receiptId),
             eq(referrals.status, "rewarded"),
           ),

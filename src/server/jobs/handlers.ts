@@ -224,6 +224,14 @@ export const HANDLERS: Handlers = {
       (await import("./fraud-game-score")).checkGameScorePattern(payload, scope),
     "request-distance": async (payload, _job, { scope }) =>
       (await import("./fraud-request-distance")).flagRequestDistance(payload, scope),
+    "flag-reverse": async (payload, job, { scope }) =>
+      (await import("./fraud-actions")).runFlagAction("reverse", payload, scope, job),
+    "flag-staff-suspend": async (payload, job, { scope }) =>
+      (await import("./fraud-actions")).runFlagAction("staff-suspend", payload, scope, job),
+    "flag-contact": async (payload, job, { scope }) =>
+      (await import("./fraud-actions")).runFlagAction("contact", payload, scope, job),
+    "game-void": async (payload, job, { scope }) =>
+      (await import("./fraud-actions")).runFlagAction("game-void", payload, scope, job),
   },
   scheduled: {
     heartbeat: async () => {

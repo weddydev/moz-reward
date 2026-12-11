@@ -64,4 +64,17 @@ describe("[P4-06] game shop picker", () => {
       "Corner Café",
     ]);
   });
+
+  it("[P4-08] sorts by the name shown: the trading name when there is one (FOLLOWUPS 306)", async () => {
+    const me = await makeUser();
+    const [zed, mid] = await Promise.all([
+      makeShop({ status: "active", name: "Aardvark Holdings Ltd", tradingName: "Zed's Bakes" }),
+      makeShop({ status: "active", name: "Middle Market", tradingName: null }),
+    ]);
+    await Promise.all([makeMembership(me.id, zed.id), makeMembership(me.id, mid.id)]);
+    expect((await loadGameShops(mintCustomerScope({ userId: me.id }))).map((x) => x.name)).toEqual([
+      "Middle Market",
+      "Zed's Bakes",
+    ]);
+  });
 });

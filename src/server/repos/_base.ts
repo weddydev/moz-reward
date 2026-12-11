@@ -179,7 +179,13 @@ export function adminSnapshot<T>(
  */
 export function adminRead<T>(
   scope: AdminScope,
-  what: { entity: string; entityId?: string; reason: string },
+  what: {
+    entity: string;
+    entityId?: string;
+    reason: string;
+    /** Ids and names only (P4-08 M1: the filter names a list used, never their values). */
+    meta?: Record<string, string | readonly string[]>;
+  },
   fn: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
   return transaction(scope, async (tx) => {
@@ -189,7 +195,7 @@ export function adminRead<T>(
       action: "admin.read",
       entity: what.entity,
       entityId: what.entityId ?? null,
-      meta: { reason: what.reason },
+      meta: { ...what.meta, reason: what.reason },
     });
     return result;
   });
