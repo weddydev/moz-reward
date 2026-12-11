@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 08:55 IST — lane B — autopilot soft stop (P4-07 landed; P4-B close mid fix batch)
+- P4-07 landed `e5eec3f6` (CI 48646515416; gate unit 4588 / int 6236 / E2E 18; security review PASS, MEDIUM fixed test-first); main CI 48663262070 green, Deploy on `5ba1ebfa` green. KI-348 (clear:check dates by WSL's UTC clock).
+- P4-B close: code review APPROVE WITH FIXES (3 MED), design PASS with fixes (6 MED), P4-06 security PASS (4 LOW), QA no MAJOR (5 MINOR; its scratch specs ran read-only SQL on the local E2E DB, the safety check's flag reviewed: benign). Findings `docs/evidence/P4-B-close.md`.
+- Fix batch A `97b2f0de` (CI green; check 4599, int 123, E2E 17); batch B `7ff54f15` pushed at the usage limit, CI 48679679818 red (game-play "forged…" expected 1 flag got 2). Next: fix it, verify batch B, gate, land, staging smoke, close commit.
+
 ## 2026-12-11 06:31 IST — lane A — P4-01 Listings landed (autopilot)
 - `wip/P4-01` `35f238ef` → main merge `61f00e6c` (CI 48678098135 green, attempt 2; attempt 1 red only on lane B's game-play.test after UK midnight, passes locally 15/15). `pnpm gate:task` PASS on `35f238ef`: unit 4657/0/11, int 6675/0, db:release-check/build/check:bundle/sast/lint:sh pass, E2E P4-01 Linux Chromium 18/0.
 - Steps C–H: listing uploads + public copies (KI-239 DSAR + key rotation), service + actions, reads + blocks, erasure trigger + retention + export, Market screens + sell form + My listings (J9), near-me ties newest first; KI-120 roles + check-migrations rule, KI-206 pointer park.

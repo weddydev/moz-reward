@@ -45,9 +45,9 @@ Running (human 21:30: "autopilot on, keep working, don't stop; communicate prope
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-10 · started 19:59 IST · ended — (running)
+Run: 2026-12-10 · started 19:59 IST · ended 11 Dec 08:55 IST (soft stop)
 ### Summary
-Running. Start: P4-06 Stack the Gold on `wip/P4-06`, rebased onto main (`39d0a793`), closing steps left (gate:task, CI on the rebased HEAD, criteria walk, landing). Restart timers 22:59 IST (the human's 11 pm) and 23:55 IST backup (limit resets ~23:50). P4-06 landed (`bc777ebb`); P4-07 steps A–B pushed (`636b692c`).
+P4-06 and P4-07 landed (P4-07 is security-relevant: design check + task review PASS). P4-B close started: reviews and QA done, fix batch A pushed (CI green), batch B pushed at the usage limit with CI red on one integration test (expected 1 fraud flag, got 2): first job of the next session (lane block Next). Usage limits hit at ~22:30 and ~03:50 IST; both restarts resumed the cut-off step. Nothing running now.
 ### Done
 - P4-06 Stack the Gold — `bc777ebb` on main, CI 48571090294 (+ C-63 closed; C-306 carried to P4-07)
 - P4-07 Leaderboards, game rewards, anti-cheat — `e5eec3f6` on main, CI 48646515416 (C-143, C-306 closed; C-307 → P4-08, C-308/C-309 → P5-05)
