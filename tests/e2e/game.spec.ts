@@ -76,6 +76,32 @@ async function toGameOver(page: Page): Promise<void> {
 }
 
 /**
+ * From md up the start and game-over screens show the game's card with a still stack (P4-B close D2): it comes from
+ * the engine's lazy chunk, so it is waited for (a shot taken earlier shows an empty card) and checked to be drawn
+ * (some painted pixels on its canvas).
+ */
+async function stillDrawn(page: Page, panel: string): Promise<void> {
+  const still = page.getByTestId(panel).getByTestId("game-still");
+  await expect(still).toBeVisible();
+  await expect
+    .poll(() =>
+      still.evaluate((c: HTMLCanvasElement) => {
+        const copy = document.createElement("canvas");
+        copy.width = c.width;
+        copy.height = c.height;
+        const ctx = copy.getContext("2d");
+        if (!ctx || c.width < 1 || c.height < 1) return 0;
+        ctx.drawImage(c, 0, 0);
+        const px = ctx.getImageData(0, 0, c.width, c.height).data;
+        let painted = 0;
+        for (let i = 3; i < px.length; i += 4) if (px[i] > 0) painted++;
+        return painted;
+      }),
+    )
+    .toBeGreaterThan(0);
+}
+
+/**
  * Scores past 999 fit (edge case): written as a five-digit score, the number stays on one line inside its box and
  * a label beside it stays whole (on a narrow phone it may move under the number, never break). Reaching 99,999 by
  * play would take hours, so the check writes the formatted text the screen shows (`toLocaleString("en-GB")`) and
@@ -203,6 +229,7 @@ test("[P4-06] share on game over: Web Share with no personal data, else the link
 });
 
 for (const size of [
+  { width: 320, height: 720, slot: 0 },
   { width: 390, height: 844, slot: 0 },
   { width: 1440, height: 900, slot: 1 },
 ]) {
@@ -219,7 +246,7 @@ for (const size of [
     const cards = page.getByTestId("wallet-game-card");
     await expect(cards.nth(size.slot)).toBeVisible();
     await expect(cards.nth(1 - size.slot)).toBeHidden();
-    if (size.width === 390) {
+    if (size.width < 768) {
       // Below the summary strip, above the shop cards.
       const card = await cards.nth(0).boundingBox();
       const shops = await page.getByRole("heading", { name: /Your shops/ }).boundingBox();
@@ -419,6 +446,16 @@ for (const size of [
       await expectNothingCovers(page.getByTestId(panel));
     };
     await check("game-start");
+    if (size.width >= 768) {
+      await stillDrawn(page, "game-start");
+      // Shot at rest: the pointer off the nav rail, which opens on hover (P4-B close D6).
+      await page.mouse.move(size.width - 4, size.height - 4);
+      await page.waitForFunction(() =>
+        document
+          .getAnimations()
+          .every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+      );
+    }
     await shoot(`start-${at}`, { fullPage: false });
     await play(page);
     await tap(page, "perfect");
@@ -430,6 +467,7 @@ for (const size of [
     await toGameOver(page);
     await check("game-over");
     await countedUp(page);
+    if (size.width >= 768) await stillDrawn(page, "game-over");
     await shoot(`over-${at}`, { fullPage: false });
     // Last, as it rewrites the shown numbers: a score past 999 fits, in play and on game over.
     await bigScoreFits(page, "game-final", "game-over");
