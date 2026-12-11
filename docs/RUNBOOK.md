@@ -853,3 +853,11 @@ Dismiss with a note. A pattern (the same referrer behind several flags, a `refer
 Team member suspended, Shop contacted, Game voided), the Overview tile's open count drops, and the audit log has the
 row. On staging the demo seed adds one flag per rule for practice (`seedFraudFlags`, `src/server/db/demo-fraud.ts`;
 fixed ids, so a flag handled once stays handled, even after `pnpm db:seed --reset`).
+
+**Flag latency on staging (target: p95 < 60 s from the award to its check).** In the worker container, inside
+`pnpm parallel staging freeze`: `pnpm fraud:latency --make-awards 20` makes 20 awards at Brew & Bloom itself (the six
+seed-only demo members ask, the demo staff account approves; each receipt reads "fraud:latency probe"; at most 5 per
+member a UK day, so up to 30 a day) and measures exactly those; `pnpm fraud:latency` alone only reads the newest 20
+awards. `--make-awards` refuses anything but `APP_ENV=staging`/`test` (production by name) and any shop but the demo
+shop. FAIL "fewer awards made than asked" → a member hit the daily cap or has a request waiting: run after UK
+midnight or `pnpm db:seed --reset` first.

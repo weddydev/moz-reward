@@ -1,9 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { windowEntityId } from "@/lib/fraud/entity";
 import { FRAUD_LIMITS, FRAUD_RULES } from "@/lib/fraud/rules";
 import { testOwnerDb as db } from "@/server/db/client";
-import { fraudFlags, outbox, receipts } from "@/server/db/schema";
+import { fraudAwardEvents, fraudFlags, outbox, pointRequests, receipts } from "@/server/db/schema";
 import { closeQueues, getQueue } from "@/server/jobs/queues";
 import { QUEUE_NAMES } from "@/server/jobs/registry";
 import { relayOnce } from "@/server/jobs/relay";
@@ -16,6 +16,8 @@ import {
   makeUser,
 } from "@/server/testing/factories";
 import { approvedVisit } from "@/server/testing/visits";
+import { LATENCY_PROBE_ITEM } from "../../scripts/lib/fraud-latency";
+import { makeProbeAwards } from "../../scripts/lib/fraud-latency-awards";
 import { clearOfUkMidnight } from "../support/uk-clock";
 import type { Job } from "bullmq";
 
@@ -129,5 +131,72 @@ describe("[P4-08] fraud latency: award → outbox relay → worker → flag", ()
       .where(and(eq(outbox.queue, "fraud"), eq(outbox.jobName, "award-check")));
     expect(rows).toHaveLength(FRAUD_LIMITS.staffCustomerWeekly + 1);
     expect(rows.every((r) => r.completedAt !== null)).toBe(true);
+  });
+});
+
+describe("[P4-08] pnpm fraud:latency --make-awards: probe awards through the request and approval services", () => {
+  it("[P4-08] each customer asks, the staff member approves; receipts carry the probe line; a waiting request is left alone; the worker checks every probe", async () => {
+    const [shop, ownerUser, staffUser, a, b, waiting] = await Promise.all([
+      makeShop({ status: "active" }),
+      makeUser(),
+      makeUser(),
+      makeUser(),
+      makeUser(),
+      makeUser(),
+    ]);
+    await Promise.all([
+      makeStaff(shop.id, ownerUser.id, "owner"),
+      makeStaff(shop.id, staffUser.id, "staff"),
+      makeProgramme(shop.id, 1_000),
+    ]);
+    const [, , w] = await Promise.all([
+      makeMembership(a.id, shop.id),
+      makeMembership(b.id, shop.id),
+      makeMembership(waiting.id, shop.id),
+    ]);
+    // The demo's own open request: the probe must not approve it.
+    const [open] = await db()
+      .insert(pointRequests)
+      .values({
+        membershipId: w.id,
+        userId: waiting.id,
+        shopId: shop.id,
+        idempotencyKey: crypto.randomUUID(),
+      })
+      .returning({ id: pointRequests.id });
+
+    const outcome = await makeProbeAwards({
+      shopId: shop.id,
+      approverId: staffUser.id,
+      customerIds: [a.id, waiting.id, b.id],
+      n: 4,
+    });
+    expect(outcome.skipped).toEqual([{ customerId: waiting.id, why: "request open" }]);
+    expect(outcome.made.map((m) => m.customerId).sort()).toEqual([a.id, a.id, b.id].sort());
+    const [still] = await db()
+      .select({ status: pointRequests.status })
+      .from(pointRequests)
+      .where(eq(pointRequests.id, open?.id ?? ""));
+    expect(still?.status).toBe("pending");
+
+    const ids = outcome.made.map((m) => m.receiptId);
+    const made = await db()
+      .select({ id: receipts.id, data: receipts.data, shopId: receipts.shopId })
+      .from(receipts)
+      .where(inArray(receipts.id, ids));
+    expect(made).toHaveLength(3);
+    for (const r of made) {
+      expect(r.shopId).toBe(shop.id);
+      expect(r.data.items).toEqual([LATENCY_PROBE_ITEM]);
+    }
+
+    // The probe's awards reach the worker like any other: one relay pass, one worker pass, every one checked.
+    await relayOnce();
+    await runFraudWorkerOnce();
+    const checked = await db()
+      .select({ receiptId: fraudAwardEvents.receiptId })
+      .from(fraudAwardEvents)
+      .where(inArray(fraudAwardEvents.receiptId, ids));
+    expect(checked).toHaveLength(3);
   });
 });
