@@ -1,4 +1,4 @@
-import { REFERRAL_FLAG_RULES } from "@/lib/referrals";
+import { REFERRAL_FLAG_RULES } from "@/lib/referral-flags";
 
 /**
  * Fraud monitor rules (P4-08, PRODUCT §16; plan docs/plans/p4-08.md §2). Pure predicates over numbers the rule
