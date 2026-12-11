@@ -143,4 +143,39 @@ Plus "RLS without the app filter" tests for `age_refusals` and the new listing c
 
 ## 9. Security design check
 
-_(to be filled by `security-reviewer`: MUST / SHOULD / LOW and the resolutions, which override §1–§8)_
+_security-reviewer, 11 Dec 2026, on plan `4ddd59af`. Read SECURITY §1–§7, §14; COMPLIANCE §2, §4, §7; PRODUCT §3, §13; P4-01's 0122/0124/0125, marketplace-gate, policies, turnstile, field-keys, dsar.ts, log.ts, sentry-scrub. **§9 overrides §1–§8 wherever they differ.** Verdict: **build may start**._
+
+**MUST (8)**
+1. **Reveal transaction:** open the ciphertext inside the reveal transaction, before COMMIT; if the open fails (missing key, bad tag) roll back the reveal row and refund the Redis slot (a log row saying a number was revealed when it wasn't is inaccurate personal data, Art 5(1)(d)). AAD = `listingPhoneContext(<the request's validated listingId>)`, never an id the definer returns.
+2. **Sentry leak:** DOM breadcrumbs record `aria-label`/`title`/`name`/`alt` (`@sentry/browser-utils` 11.11 `htmlTreeAsString.js:103`) and `sentry-scrub.ts` `LONG_DIGITS = /\d{10,}/` misses "07700 900123" and "+44 7700 900123": the `tel:` link and copy button carry no number in those attributes; the scrubber also catches spaced, national and E.164 UK numbers; a browser-scrub test clicks the revealed link and checks all three forms are gone from the breadcrumb.
+3. **listing_reveals read grant:** revoke 0122's table-level `GRANT SELECT ON listing_reveals TO moz_app` (it would cover the new `seller_id`); no web code reads the table (only the dsar and retention repos). Sellers never get a read of who revealed their number.
+4. **C-215, keep only what's needed:** rows that outlive the listing purge or the seller's erasure keep only id, viewer_id, seller_id, listing_id, reveal_day, created_at (no title, phone, phone hash, IP, UA, token). Lawful as default (COMPLIANCE §2.2 legitimate interests, §2.6 12 months, not in §2.7's deletion list). Record in DPIA (LIA), ROPA and DSAR_AND_ERASURE as "kept pseudonymous after erasure, 12 months". Any later moderator read uses AdminScope and is audited per read (carry to P4-04/P4-08).
+5. **Neutral age gate:** D2's client double-check never shows the outcome before sending; the same neutral confirm for every answer ("January 2009, is that right?"); selects start empty, no default year that passes.
+6. **confirmAdultAction authz:** `requireCustomer` lets staff/admin through: use the market-customer decision without the flag; `customer_confirm_adult` also refuses `users.blocked_at`.
+7. **Transparency:** the sheet says what is kept for both outcomes (adult, and "If you're under 18 we keep only the date you answered, for 12 months, so you aren't asked again"); ROPA row 4 and DPIA C7 → "month and year used once; refusal date 12 months".
+8. **Under-13 answers:** same refusal record and nothing more; show "Moz Rewards is for people aged 13 or over" with a link to `/delete-account`; record in the DPIA; flag for the solicitor (H-23).
+
+**SHOULD (6)**
+1. Per-IP cap on distinct reveals per UK day (e.g. 60), failing closed, with the unknown-IP strict bucket; SECURITY §6 row.
+2. Definer policies scoped to the caller: customer_profiles and age_refusals `user_id = app_user_id()`; listing_reveals INSERT `WITH CHECK (viewer_id = app_user_id())`.
+3. Admin read/clear of refusals: AdminScope, audit row per read, Owner/Support only; the clear's audit row has a reason code and no birth data.
+4. More leak tests: 500 body never carries the ciphertext or key id; no number in analytics events; `no-store` + `Vary: Cookie`; the 401 `returnTo` built only from the validated uuid.
+5. Unique index (viewer_id, reveal_day, listing_id) so it also serves the DB daily count.
+6. Me row copy neutral; doesn't list the perks it unlocks.
+
+**LOW (4)** → FOLLOWUPS
+1. age_refusals erasure in its own trigger function, not by widening `listings_erase_seller`.
+2. Require `Content-Type: application/json` on the reveal route.
+3. If slow-query logging is ever turned on, set `log_parameter_max_length=0`; keep a logger-spy test on a forced definer error.
+4. After a Redis flush a same-day repeat costs a slot (stricter than D1; accepted).
+
+**D1–D10:** all accepted, with conditions: D2 needs MUST 5, 7, 8; D4 needs MUST 6; D7 needs SHOULD 1; D10: `moz_reveal` and `moz_age` NOLOGIN, never granted to moz_app, their functions EXECUTE for moz_app only; D5 holds (a declaration; erasure clears it; support can clear a refusal but never set the flag).
+
+**Open questions, resolved**
+- (a) Under-18 answer: **lock** (retries make the gate meaningless; the brief requires the under-18 path to block). 12-month length is a judgement: default + DECISIONS + DPIA; solicitor confirms via H-23. Not blocking.
+- (b) Me row outside the flag: **build it** (PRODUCT §3 puts age on the profile; COMPLIANCE §7 uses the flag for age-restricted offers and the leaderboard). Same rules as MUST 5–8.
+- (c) Birth year: **reword, don't build**: PRODUCT §3/§13, COMPLIANCE §2, §2.2, §2.7, §7, ROPA/DPIA → "birth month and year, checked once, not stored". COMPLIANCE change is stricter (allowed); the PRODUCT §3 change needs a DECISIONS line and a mention to the human at the next review stop.
+- (d) Open failure after the row is written: **roll back** (MUST 1).
+- (e) Marketplace suspension: CARRIED row C-218 + P4-04 criteria (suspension joins `listing_reveal`'s viewer check and `listing_seller_open`, blocks create/edit/renew; hide/show and confirm-age stay allowed; P4-04 lands before the `marketplace` flag goes on in any shared environment).
+
+For the solicitor (H-23, not blocking): the 12-month refusal lock, under-13 handling, reveal logs kept after a seller's erasure.
