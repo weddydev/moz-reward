@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 06:31 IST — lane A — P4-01 Listings landed (autopilot)
+- `wip/P4-01` `35f238ef` → main merge `61f00e6c` (CI 48678098135 green, attempt 2; attempt 1 red only on lane B's game-play.test after UK midnight, passes locally 15/15). `pnpm gate:task` PASS on `35f238ef`: unit 4657/0/11, int 6675/0, db:release-check/build/check:bundle/sast/lint:sh pass, E2E P4-01 Linux Chromium 18/0.
+- Steps C–H: listing uploads + public copies (KI-239 DSAR + key rotation), service + actions, reads + blocks, erasure trigger + retention + export, Market screens + sell form + My listings (J9), near-me ties newest first; KI-120 roles + check-migrations rule, KI-206 pointer park.
+- Security: full diff review no BLOCK/HIGH; M1 Market 300/min/IP, M2 sweep withdraws public copies, M3 listing_admit own-only, M4 no DELETE for moz_app — fixed test-first, re-review OK; LOWs → FOLLOWUPS, C-214/C-215.
+- Criteria 14/14 (`docs/evidence/P4-01-criteria.md`); C-216, C-217 → P4-10. Rebased over P4-07 (migrations 0122–0125). Screens 320/390/1440 inspected; darwin shell baselines regenerated.
+
 ## 2026-12-11 04:00 IST — lane B — P4-07 Leaderboards, game rewards, anti-cheat landed
 - `wip/P4-07` `af21f724` → main merge `e5eec3f6` (CI 48646515416 green on `af21f724`). Closing `pnpm gate:task` PASS: unit 4588/0/2, int 6236/0, db:release-check/build/check:bundle/sast/lint:sh pass, E2E P4-07 Linux Chromium 18/0/6.
 - Task `security-reviewer` PASS: MEDIUM (same-day forged sessions held while the flag is open) fixed test-first in `f78f3dfa`; LOW 2–4 → FOLLOWUPS.

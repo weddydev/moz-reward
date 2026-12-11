@@ -29,7 +29,8 @@ Run: 2026-12-10 · started 21:33 IST · ended — (running)
 ### Summary
 Running (human 21:30: "autopilot on, keep working, don't stop; communicate properly; both lanes keep working; don't depend on each other unless really necessary"). Start: P4-01 on `wip/P4-01` `d91ea43a` (rebased onto main by merge-steward; flags.ts keeps both). First: CI red on step B = KI-120 (migration creates roles `moz_blocks`, `moz_listing`; moz_owner can't): add them to bootstrap.sql, boot.ts, checks.sql. Then steps C–H. Soft stop 09:30 IST. Usage limit hit ~01:25 (during P4-01 H1); restarted 04:35 by the timer. No further timer: the next reset (~09:30) is at the soft stop.
 ### Done
-- P4-01 steps (on `wip/P4-01`, not landed yet): B fix `5fcfbb33` (KI-120 roles + check-migrations rule), C `b9d2afc3`/`b6682d58`/`aceee89d` (listing uploads, KI-239 DSAR + key rotation; CI 48596376494 green), D `50911291` (listing service + actions), E `b0bb9082` (reads, blocks, Me entry; CI 48611268877 green), F `39253ac0` (erasure, retention, export; CI 48617253788 green), G1 `1e20ef6b` (Market home, listing page, seller profile, Report/Block), G2 `44ca8f92` + `18d3ea59` (sell form, My listings, J9 spec; KI-206 fix). Step H (gate, security review, landing) running
+- P4-01 Listings: create, browse, detail, manage — main `61f00e6c`, CI 48678098135 (green on `35f238ef`). Security review: no BLOCK/HIGH, 4 MEDIUM fixed, re-review OK.
+- P4-03 started (local, `../moz-p4-03`): plan + security design check (build may start) + step B (migration 0126, `moz_reveal`/`moz_age`).
 ### Parked (needs you)
 ### Decisions to review
 - P4-01 erasure by a trigger on the profile's erasing update instead of rewriting `customer_erase` (plan §9 MUST 8), the same pattern as lane B's game, so neither lane rewrites the function (DECISIONS 10 Dec "P4-01 step F")
@@ -37,6 +38,9 @@ Running (human 21:30: "autopilot on, keep working, don't stop; communicate prope
 - An erased customer's own reveals of other people's listings stay, pseudonymous, until the 12-month rule (COMPLIANCE §2.2 reveal logs kept for safety); P4-03 may revisit (DECISIONS "P4-01 step F")
 - Marketplace is customer-only: active shop-role or admin accounts are refused; ex-staff count as customers (DECISIONS "P4-01 step C")
 ### Questions
+- P4-03 step B edited `docs/COMPLIANCE.md` §2.6 (new "Age-check refusals" row, 12 months; "Reveal logs" kept pseudonymous after listing purge / seller erasure, 12 months) — stricter or equal to before; OK? — went with: keep, as the design check required.
+- PRODUCT §3's optional birth year was never built; P4-03 rewords docs to "birth month and year, checked once, not stored" instead of building it (design check (c)) — went with: reword.
+- For the solicitor (H-23): 12-month lock after an under-18 answer; under-13 answers (refusal record + delete-account link); reveal logs kept 12 months after a seller's erasure — went with: build these defaults, DPIA entries.
 ### Awaiting sign-off
 - none
 

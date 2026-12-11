@@ -202,7 +202,7 @@ Details: [`docs/phases/P4.md`](phases/P4.md)
 
 **P4-A · Marketplace**
 
-- [ ] P4-01 · Listings: create, browse, detail, manage
+- [x] P4-01 · Listings: create, browse, detail, manage
 - [ ] P4-02 · Upload pipeline hardening and CDN origin
 - [ ] P4-03 · Reveal number, seller types, 18+ confirmation
 - [ ] P4-04 · Moderation: keywords, pre-moderation, reports, actions, appeals, strikes
