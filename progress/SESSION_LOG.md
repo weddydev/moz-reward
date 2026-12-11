@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 11:46 IST — lane A — checkpoint: P4-03 step E pushed; darwin shell baseline regenerated
+- `wip/P4-03` rebased onto main `3f5c4e9e` (clean; 0126 still newest), step E `e609edd2` pushed: hide/show action + My listings switch + sell form box; int+authz 270/270 local (new `listing-hide.test.ts` 12), sell-model unit 10/10, typecheck clean; CI 48726935679 queued.
+- Darwin `shell-customer-1440` baseline regenerated (SIGNALS 10:51, taken): `wip/A-darwin-shell` `05f7af65`, 390 still matched; inspected (only the Stack the Gold card changed); lock held; CI 48725937248 running.
+- Signals: lane B's UTC stamps (fixed by B 11:33); P4-08 plan reuses 0126 + edits 3 P4-03 files (row 11:46).
+
 ## 2026-12-11 11:33 IST — lane B — main's red every-spec fixed (fu-B-ann landed); P4-B staging smoke; P4-08 planned
 fu-B-ann merge `b9f04b13` (CI 48722192494 green): announcements iphone14 2/10 was the journey's time budget (all 10 runs 211–234 s vs ~224 s; KI-10) → 300 s on webkit/phones, spec-repeat 48717947510 10/10; landing check reads push CI only.
 P4-B staging smoke inside freeze `4c7283de`/`d5b35278`: `68dececc` released, health 200, Deploy checks OK; signed-in screens + Sentry NOT VERIFIED (human).
