@@ -10,12 +10,12 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-11 16:25 IST, talha.syed (P4-02 landed + done; P4-04 next)
+- **Last updated:** 2026-12-11 17:40 IST, talha.syed (P4-04 claimed, `wip/P4-04` from main `ce75976`; plan first)
 - **Now:** **P4-02 landed** (merge `afb2a125`, CI 48759651084 green on `2278f7fc`; `gate:task` PASS on `2278f7fc`): daily upload quota 30 files / 180 MB per London day (`src/server/security/upload-quota.ts`) in `issueListingUpload`; C-214 closed; sell form hydration gate (KI-137). Not on the security list: its diff is reviewed at the P4-A close. Main CI on `afb2a125` + the closing commit: running at the stop.
 - **Next:** (1) **P4-04** (moderation) in a fresh context: `pnpm parallel claim P4-04 <areas>`, `wip/P4-04` from main; large task → write `docs/phases/P4-04-plan.md` first (like P4-01/P4-03), then build in lettered steps. CARRIED in: C-212, C-218 (CARRIED_LATER); FOLLOWUPS `[P4-04]` (age lock end from SQL). P4-04 merges its moderation section into lane B's `admin_overview()` if P4-08 lands first (SIGNALS 12:30). (2) Then P4-05, P4-A close.
 - **Half-done:** nothing. Worktrees: `../moz-reward` (main), `../moz-p4-02` (remove once main CI on `afb2a125` is green), `../moz-fix-ready` (remove once its branch is gone). `../moz-p4-03` removed.
 - **Not yet tested:** main CI on `afb2a125`. Reveal-route statement timeout → FOLLOWUPS (P4-10). NOT VERIFIED → CARRIED: C-216 + C-217 (P4-10), C-218 (P4-04), C-219 (P4-08), C-220 (P5-01). Unchanged: Sentry F until H-08b; live email; real devices (H-72, H-67 → P5-11); MOZREWARDS-E (H-73).
-- **Human:** autopilot report "Decisions to review" + "Questions" (COMPLIANCE §2.6 rows from P4-03 step B; PRODUCT §3 birth year reworded); H-23 solicitor items (12-month under-18 lock, under-13 handling, reveal logs after seller erasure); branch deletions (`wip/P4-01`, `wip/A-darwin-shell`, `wip/P4-03`, `wip/P4-02` once main CI on `afb2a125` is green, plus the older list); lane B's P4-B close waits on your staging + Sentry check (asked 11:40).
+- **Human:** autopilot report "Decisions to review" + "Questions" (COMPLIANCE §2.6 rows from P4-03 step B; PRODUCT §3 birth year reworded); H-23 solicitor items (12-month under-18 lock, under-13 handling, reveal logs after seller erasure); branch deletions (`wip/P4-01`, `wip/A-darwin-shell`, `wip/P4-03`, `wip/P4-02` once main CI on `afb2a125` is green, plus the older list). Lane B's P4-B close staging + Sentry check: done (human 17:2x, "staging looks good, no Sentry errors"; SIGNALS 17:24).
 - **Watch:** Times: `TZ=Asia/Kolkata date`, never guessed. Cross-lane: `progress/SIGNALS.md` (row 16:15 to lane B open: P4-08 areas, eslint lock); never wait on lane B, a red manual/nightly run doesn't block landing.
 
 ### Lane B · Badshah
