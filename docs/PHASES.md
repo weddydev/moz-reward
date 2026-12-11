@@ -213,7 +213,7 @@ Details: [`docs/phases/P4.md`](phases/P4.md)
 
 - [x] P4-06 · Stack the Gold game
 - [x] P4-07 · Leaderboards, game rewards, anti-cheat
-- [ ] P4-B closed with `/subphase-complete`
+- [x] P4-B closed with `/subphase-complete` (11 Dec, lane B: merge `ff238dd2`; signed-in staging screens NOT VERIFIED → H-13)
 
 **P4-C · Trust and platform settings**
 

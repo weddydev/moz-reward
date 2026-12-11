@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 17:28 IST — lane B — P4-B closed; P4-08 steps B–E pushed
+P4-B close: code-review done (reviews + QA in `docs/evidence/P4-B-close.md`, fix batches A/B landed `ff238dd2`); staging smoke partial (health, release, Deploy checks); Sentry (human, 17:28): 7 unresolved issues all last seen before the 11:26 release (private storage until H-08b, T-30 load-test warning, C-209) → none from P4-B; signed-in screens NOT VERIFIED → H-13.
+P4-08: B rules `72ab6ba6`, C data model `1118d54a` + drill fix `143dc0ca` (KI-350), D device signals `038e3ef2`, E rule jobs `f59a8ba6`; CI green through D, E running.
+HUMAN_TASKS reviewed: H-13 P4-B line added; H-93 lists the merged lane B branches; H-23 gained H1/H2 (P4-08). docker:tidy deferred (step F's tests use Docker).
+
 ## 2026-12-11 18:05 IST — lane A — checkpoint: P4-04 step A (plan)
 - Human (17:2x): lane B's P4-B close staging + Sentry check done ("staging looks good, no Sentry errors"); relayed as SIGNALS 17:24. New standing rule in CLAUDE.md §1 "Lanes don't wait" (4): a human check never holds a lane (`d6790610`, CLAUDE.md locked/unlocked; today's backup already there).
 - Lane watcher (resume): lane A OK; lane B ACT items (open rows, `package.json` unlocked change, `eslint.config.mjs` lock, Areas, red CI 48770861393) posted as SIGNALS 17:45.
