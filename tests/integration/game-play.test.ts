@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { playerDayId } from "@/lib/fraud/entity";
 import { boardName } from "@/lib/game/board";
 import { validatePlay } from "@/lib/game/plausibility";
 import { GAME_PLATFORM_DEFAULTS } from "@/lib/game/rewards";
@@ -22,7 +23,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
-import { flagGameScoreJob, GAME_FLAG_RULE, playerDayId } from "@/server/jobs/game-flag";
+import { flagGameScoreJob, GAME_FLAG_RULE } from "@/server/jobs/game-flag";
 import { payGameRewardJob } from "@/server/jobs/game-reward";
 import type { GameFlagReason } from "@/server/jobs/registry";
 import { transaction } from "@/server/repos/_base";

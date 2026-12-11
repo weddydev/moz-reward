@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { GamePage } from "@/features/game/GamePage";
+import { gameTestHookOn } from "@/lib/game/test-hook";
 import { requireCustomer } from "@/server/authz";
 import { env } from "@/server/env";
 import { gateCustomerRoute } from "@/server/portal/gate";
@@ -23,12 +24,5 @@ export default async function Game(): Promise<React.JSX.Element> {
     scope,
     (principal?.shopRoles ?? []).map((r) => r.shopId),
   );
-  const appEnv = env().APP_ENV;
-  return (
-    <GamePage
-      userId={scope.userId}
-      start={start}
-      testHook={appEnv === "test" || appEnv === "local"}
-    />
-  );
+  return <GamePage userId={scope.userId} start={start} testHook={gameTestHookOn(env().APP_ENV)} />;
 }

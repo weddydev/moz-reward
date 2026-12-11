@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { ADMIN_TEAM_ROLES } from "@/lib/admin-team";
 import { PLAY } from "@/lib/game/plausibility";
-import { GAME_REJECT_REASONS } from "@/lib/game/sessions";
+import { GAME_FLAG_REASONS, type GameFlagReason } from "@/lib/game/sessions";
 import { KIT_KINDS } from "@/lib/kit";
 import { REALTIME_EVENTS } from "@/lib/realtime/events";
 import { LOCKOUT_REASONS } from "@/server/emails/lockout-reasons";
@@ -148,12 +148,7 @@ const REFERRAL_FLAG = z.discriminatedUnion("entity", [
  * the submit that refused it; the flag names the player and the UK day (one a day per rule), the session when the
  * player has one. Numbers only: why, the claimed score, game time and drop count.
  */
-export const GAME_FLAG_REASONS = [
-  ...GAME_REJECT_REASONS,
-  "unknown_session",
-  "resubmitted",
-] as const;
-export type GameFlagReason = (typeof GAME_FLAG_REASONS)[number];
+export { GAME_FLAG_REASONS, type GameFlagReason };
 const GAME_FLAG = z
   .object({
     sessionId: z.uuid().nullable(),

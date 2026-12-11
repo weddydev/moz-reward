@@ -26,6 +26,14 @@ export const GAME_REJECT_REASONS = [
 ] as const satisfies readonly (RejectReason | "seed_mismatch")[];
 export type GameRejectReason = (typeof GAME_REJECT_REASONS)[number];
 
+/** Why a refused score became a `game_score_implausible` flag (P4-07): a rejection, or a session that isn't the player's / was already scored. */
+export const GAME_FLAG_REASONS = [
+  ...GAME_REJECT_REASONS,
+  "unknown_session",
+  "resubmitted",
+] as const;
+export type GameFlagReason = (typeof GAME_FLAG_REASONS)[number];
+
 /** A session is scored only within this long of its start (the guard repeats it). */
 export const GAME_SESSION_MAX_AGE_MINUTES = PLAY.maxAgeMs / 60_000;
 

@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash } from "node:crypto";
+import { playerDayId } from "@/lib/fraud/entity";
 import { systemScope, type TenantScope } from "@/server/authz/scope";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
@@ -12,20 +12,6 @@ import type { GameFlagReason } from "./registry";
 export const GAME_FLAG_RULE = "game_score_implausible";
 
 const FLAG_SCOPE = systemScope("worker: record a game score fraud flag");
-
-/**
- * The flag's entity id for one player and UK day: a name-based UUID (sha-256, version 8) of both, so a burst of
- * forged bodies on one day is one open flag per rule (design check SHOULD 10). The details carry both in the clear.
- */
-export function playerDayId(userId: string, ukDay: string): string {
-  const h = createHash("sha256")
-    .update(`game_player_day:${userId.toLowerCase()}:${ukDay}`)
-    .digest();
-  h[6] = ((h[6] ?? 0) & 0x0f) | 0x80;
-  h[8] = ((h[8] ?? 0) & 0x3f) | 0x80;
-  const x = h.subarray(0, 16).toString("hex");
-  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`;
-}
 
 export type GameFlagPayload = {
   sessionId: string | null;
