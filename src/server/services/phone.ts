@@ -34,6 +34,13 @@ export function parseUkMobile(input: string): PhoneParse {
   return { ok: true, e164: parsed.number };
 }
 
+/** "+447700900123" → "07700 900123": a UK number as people write it (P4-03 reveal); E.164 comes back unchanged otherwise. */
+export function formatUkNational(e164: string): string {
+  const parsed = parsePhoneNumberFromString(e164);
+  if (parsed?.countryCallingCode === "44") return parsed.formatNational();
+  return e164;
+}
+
 /** "+447400123456" → "07••• •••456": what staff see unless they choose to reveal (P2 CRM). */
 export function maskPhone(e164: string): string {
   const national = e164.startsWith("+44") ? `0${e164.slice(3)}` : e164;

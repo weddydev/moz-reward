@@ -161,3 +161,61 @@ describe("[P3-12] the weekly email unsubscribe URLs lose their token (plan weekl
     }
   });
 });
+
+describe("[P4-03] a revealed seller number never reaches Sentry (§9 MUST 2)", () => {
+  const NBSP = String.fromCharCode(0xa0);
+  const NNBSP = String.fromCharCode(0x202f);
+  const FORMS = [
+    "07700 900123",
+    "07700900123",
+    "+447700900123",
+    "+44 7700 900123",
+    "+44 7700 900 123",
+    "+44 (0)7700 900123",
+    "0044 7700 900123",
+    "07700-900-123",
+    "07700.900.123",
+    "(07700) 900123",
+    `07700${NBSP}900123`,
+    `+44${NNBSP}7700${NNBSP}900123`,
+  ];
+  const DIGITS = /7700\s?900|900\s?123/;
+
+  it("free text: national, spaced and E.164 UK numbers are all scrubbed", () => {
+    for (const form of FORMS) {
+      const out = scrubText(`Call ${form} now`);
+      expect(out, form).toBe("Call [redacted] now");
+      expect(out, form).not.toMatch(DIGITS);
+    }
+  });
+
+  it("a click breadcrumb on the tel: link or the copy button keeps no number (attributes, href, data)", () => {
+    for (const form of FORMS) {
+      const crumb = scrubBreadcrumb({
+        category: "ui.click",
+        message: `div.seller-card > a.reveal-call[aria-label="Call ${form}"][title="${form}"]`,
+        data: { href: `tel:${form.replace(/\s/g, "")}`, e164: "+447700900123", display: form },
+      });
+      expect(JSON.stringify(crumb), form).not.toMatch(DIGITS);
+      expect(crumb?.message, form).toContain("[redacted]");
+    }
+  });
+
+  it("an event's message, exception, extra and breadcrumbs lose the number in every form", () => {
+    const event = scrubEvent({
+      message: "revealed 07700 900123",
+      exception: { values: [{ type: "Error", value: "copy failed for +44 7700 900123" }] },
+      extra: { note: "07700900123", nested: { text: "tel:+447700900123" } },
+      breadcrumbs: [{ category: "ui.input", message: 'input[name="+44 (0)7700 900123"]' }],
+    });
+    expect(JSON.stringify(event)).not.toMatch(DIGITS);
+  });
+
+  it("an ordinary price, date, count or request id is kept (fewer than 10 digits, or a uuid)", () => {
+    expect(scrubText("£120.00 on 11 Dec 2026, 20 reveals")).toBe(
+      "£120.00 on 11 Dec 2026, 20 reveals",
+    );
+    const id = "0b9a3c4e-1f2d-4a5b-8c6d-7e8f9a0b1c2d";
+    expect(scrubText(`request ${id}`)).toBe(`request ${id}`);
+  });
+});

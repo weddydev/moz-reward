@@ -7,12 +7,19 @@ export { TURNSTILE_BYPASS_TOKEN };
 
 /**
  * Cloudflare Turnstile server check (P0-05, SECURITY §6). Fails closed: a missing/oversized token, a
- * Cloudflare error, a timeout or a token issued for another hostname is a rejection. The bypass token works
+ * Cloudflare error, a timeout, a token issued for another hostname or (when the caller names one) another action is
+ * a rejection. The bypass token works
  * only in local/test with no secret configured. Cloudflare's public always-pass test secrets are refused
  * outside local/test, so a copied example key can't silently disable the check.
  */
 export type TurnstileResult = { ok: true } | { ok: false; reason: string };
-type Verify = (token: string | null | undefined, ip: string) => Promise<TurnstileResult>;
+/** `action`: the widget's action the token must carry (Cloudflare echoes it); unchecked when absent. */
+export type TurnstileExpect = { action?: string };
+type Verify = (
+  token: string | null | undefined,
+  ip: string,
+  expect?: TurnstileExpect,
+) => Promise<TurnstileResult>;
 
 const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const TIMEOUT_MS = 5_000;
@@ -30,7 +37,7 @@ export function createTurnstileVerifier(opts: {
   const isLocal = opts.appEnv === "local" || opts.appEnv === "test";
   const usable = Boolean(opts.secret) && (isLocal || !PUBLIC_TEST_SECRET.test(opts.secret ?? ""));
 
-  return async (token, ip) => {
+  return async (token, ip, expect = {}) => {
     if (!opts.secret && isLocal) {
       return token === TURNSTILE_BYPASS_TOKEN ? { ok: true } : { ok: false, reason: "missing" };
     }
@@ -50,10 +57,15 @@ export function createTurnstileVerifier(opts: {
       const data = (await res.json()) as {
         success?: boolean;
         hostname?: string;
+        action?: string;
         "error-codes"?: string[];
       };
       if (!data.success) return { ok: false, reason: data["error-codes"]?.[0] ?? "failed" };
       if (data.hostname !== opts.expectedHostname) return { ok: false, reason: "hostname" };
+      // P4-03: a token solved for another form (sign-in, a report) can't be spent on a reveal.
+      if (expect.action !== undefined && data.action !== expect.action) {
+        return { ok: false, reason: "action" };
+      }
       return { ok: true };
     } catch (err) {
       log().warn({ err }, "turnstile verification unavailable");
@@ -68,6 +80,7 @@ let shared: Verify | undefined;
 export function verifyTurnstile(
   token: string | null | undefined,
   ip: string,
+  expect?: TurnstileExpect,
 ): Promise<TurnstileResult> {
   const e = env();
   shared ??= createTurnstileVerifier({
@@ -75,7 +88,7 @@ export function verifyTurnstile(
     appEnv: e.APP_ENV,
     expectedHostname: new URL(e.APP_URL).hostname,
   });
-  return shared(token, ip);
+  return shared(token, ip, expect);
 }
 
 /** Cloudflare itself failed (timeout, network, 5xx), as opposed to a missing or rejected token. */

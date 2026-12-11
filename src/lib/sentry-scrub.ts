@@ -4,7 +4,9 @@
  * `beforeSend` and `beforeBreadcrumb`; the browser's events pass the tunnel route as they were scrubbed here.
  *  - URLs: sensitive query parameters (token, code, otp, state, email, phone, password, secret, key, sig and any
  *    name containing token/code) are replaced; the fragment is dropped (OAuth tokens can sit there).
- *  - Free text: emails, phone numbers (10+ digits), bearer tokens and sensitive URL parameters.
+ *  - Free text: emails, phone numbers (10+ digits in a run with spaces, dots, dashes or brackets between them: a
+ *    UK number national, spaced or E.164, e.g. a revealed seller number in a click breadcrumb, P4-03 §9 MUST 2),
+ *    bearer tokens and sensitive URL parameters.
  *  - Events: no `user`, no cookies, no body, no query string; headers reduced to the request id + user agent.
  */
 import type { BrowserOptions } from "@sentry/browser";

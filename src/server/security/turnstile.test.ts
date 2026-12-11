@@ -101,3 +101,35 @@ describe("[P0-05] Turnstile verification (server)", () => {
     expect(await withTestKey("tok", "1.2.3.4")).toEqual({ ok: false, reason: "not-configured" });
   });
 });
+
+describe("[P4-03] Turnstile action check (reveal number, plan §3 step 4)", () => {
+  it("accepts a token issued for the expected action, refuses one for another action or none", async () => {
+    const reveal = fakeFetch({ success: true, hostname: "mozrewards.co.uk", action: "reveal" });
+    expect(await verifier(reveal.fetch)("tok", "1.2.3.4", { action: "reveal" })).toEqual({
+      ok: true,
+    });
+    const other = fakeFetch({ success: true, hostname: "mozrewards.co.uk", action: "sign-in" });
+    expect(await verifier(other.fetch)("tok", "1.2.3.4", { action: "reveal" })).toEqual({
+      ok: false,
+      reason: "action",
+    });
+    const none = fakeFetch({ success: true, hostname: "mozrewards.co.uk" });
+    expect(await verifier(none.fetch)("tok", "1.2.3.4", { action: "reveal" })).toEqual({
+      ok: false,
+      reason: "action",
+    });
+  });
+
+  it("without an expected action the reply's action is not looked at (existing callers unchanged)", async () => {
+    const any = fakeFetch({ success: true, hostname: "mozrewards.co.uk", action: "whatever" });
+    expect(await verifier(any.fetch)("tok", "1.2.3.4")).toEqual({ ok: true });
+  });
+
+  it("the local/test bypass token passes whatever the action (no Cloudflare to issue one)", async () => {
+    const { fetch } = fakeFetch({ success: true });
+    const local = verifier(fetch, { appEnv: "test", secret: undefined });
+    expect(await local(TURNSTILE_BYPASS_TOKEN, "local", { action: "reveal" })).toEqual({
+      ok: true,
+    });
+  });
+});
