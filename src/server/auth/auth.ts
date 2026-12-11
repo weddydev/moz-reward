@@ -247,8 +247,10 @@ function createAuth() {
           // the password step alone is not (failures are throttled and counted in staff-login.ts).
           after: async (session, ctx) => {
             // P4-08 (C-102): a hashed device signal for the fraud rules, recorded after the response and bounded,
-            // so it never delays or fails the sign-in (S5).
-            scheduleSignInSignal(session.userId, hookHeaders(ctx));
+            // so it never delays or fails the sign-in (S5). Staff/admins only from the MFA-verified session.
+            scheduleSignInSignal(session.userId, hookHeaders(ctx), {
+              mfaVerified: session.mfaVerified === true,
+            });
             if (session.mfaVerified !== true) return;
             const kind = await privilegedKind(session.userId);
             if (!kind) return;

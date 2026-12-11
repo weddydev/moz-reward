@@ -82,6 +82,8 @@ async function signIn(
       "user-agent": opts.userAgent ?? IPHONE,
       ...(ip ? { "x-forwarded-for": ip } : {}),
     }),
+    // A full sign-in (a team member past the second factor).
+    { mfaVerified: true },
   );
   await settleDeviceSignals();
   setDeviceTestContext(undefined);

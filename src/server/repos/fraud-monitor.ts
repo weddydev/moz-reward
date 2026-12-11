@@ -118,6 +118,8 @@ export type MonitorFlagDetail = MonitorFlag & {
   /** The receipt's number and whether it has its reversal row (receipt flags only). */
   receiptNumber: number | null;
   receiptReversed: boolean;
+  /** The flag's subject holds a team row at any shop (active or not): not a customer to suspend. */
+  subjectOnTeam: boolean;
 };
 
 /** One flag with its shop's name and, for a receipt flag, the receipt's number and reversal state. */
@@ -137,6 +139,8 @@ export async function readMonitorFlag(
           receiptNumber: receipts.number,
           receiptReversed: sql<boolean>`EXISTS (SELECT 1 FROM ${ledgerEntries}
             WHERE ${ledgerEntries.receiptId} = ${fraudFlags.entityId} AND ${ledgerEntries.type} = 'reversal')`,
+          subjectOnTeam: sql<boolean>`EXISTS (SELECT 1 FROM ${shopStaff}
+            WHERE ${shopStaff.userId} = ${fraudFlags.subjectUserId})`,
         })
         .from(fraudFlags)
         .leftJoin(shops, eq(shops.id, fraudFlags.shopId))
@@ -153,6 +157,7 @@ export async function readMonitorFlag(
     ...(row as MonitorFlag & { shopName: string | null }),
     receiptNumber: row.receiptNumber,
     receiptReversed: row.entity === "receipt" && row.receiptReversed,
+    subjectOnTeam: row.subjectOnTeam,
   };
 }
 
@@ -234,6 +239,22 @@ export async function readTeamRowForAdmin(
     tx,
   );
   return row ?? null;
+}
+
+/** Whether a user holds a team row at any shop, active or not (the customer-suspension fit check). */
+export async function onAnyTeamForAdmin(
+  scope: AdminScope,
+  userId: string,
+  tx: Transaction,
+): Promise<boolean> {
+  // admin-scope: the flag's own subject, read for this audited action's fit check
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q.select({ id: shopStaff.id }).from(shopStaff).where(eq(shopStaff.userId, userId)).limit(1),
+    tx,
+  );
+  return row !== undefined;
 }
 
 /** A game session's owner and status as an admin reads it (the void fit check). */

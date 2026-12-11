@@ -109,6 +109,12 @@ describe("[P4-08] captureDeviceSignal never fails or delays the action (S5)", ()
     );
   });
 
+  it("[P4-08] a capture that chooses not to record (a sign-in before its second factor) is `skipped`", async () => {
+    await expect(
+      captureDeviceSignal("sign_in", () => Promise.resolve("skipped" as const)),
+    ).resolves.toBe("skipped");
+  });
+
   it("a failing definer is logged and reported, never thrown", async () => {
     const error = vi.spyOn(log(), "error").mockImplementation(() => undefined);
     const outcome = await captureDeviceSignal("request", () =>

@@ -26,6 +26,7 @@ import {
   type MonitorListItem,
   readGameSessionForAdmin,
   readMonitorFlag,
+  onAnyTeamForAdmin,
   readTeamRowForAdmin,
   resolveMonitorFlag,
 } from "@/server/repos/fraud-monitor";
@@ -65,6 +66,7 @@ export const FRAUD_MESSAGES = {
   noteTooLong: `Keep the note under ${String(FRAUD_NOTE_MAX)} characters.`,
   notReceipt: "Only a flag about a receipt can have its award reversed.",
   noSubject: "This flag doesn't name a customer account.",
+  teamSubject: "This account is on a shop's team, so it can't be suspended as a customer.",
   noShop: "This flag doesn't name a shop.",
   noStaff: "This flag doesn't name a team member.",
   ownerStaff: "This member is the shop's owner. Use Shops → suspend shop instead.",
@@ -342,7 +344,7 @@ export async function readFraudFlagDetail(
     ...flag,
     fits: {
       reverse: open && flag.entity === "receipt" && !flag.receiptReversed,
-      suspendCustomer: open && flag.subjectUserId !== null,
+      suspendCustomer: open && flag.subjectUserId !== null && !flag.subjectOnTeam,
       suspendStaff: open && flag.staffUserId !== null && flag.shopId !== null,
       contactShop: open && flag.shopId !== null,
       voidGameSession:
@@ -444,6 +446,9 @@ export async function suspendFraudFlagCustomer(
     const userId = flag.subjectUserId;
     if (userId === null) throw new AppError("VALIDATION", FRAUD_MESSAGES.noSubject);
     requireOpen(flag);
+    // A customer only: rule 6b can name a team member, whose whole account a block would shut (review L3).
+    if (await onAnyTeamForAdmin(scope, userId, tx))
+      throw new AppError("VALIDATION", FRAUD_MESSAGES.teamSubject);
     const blockId = newId();
     // admin-scope: the definer blocks the one account the flag names
     const outcome = await blockUser(scope, tx, { id: blockId, userId, reason });

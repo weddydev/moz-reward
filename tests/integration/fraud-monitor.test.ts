@@ -399,6 +399,39 @@ describe("[P4-08] fraud monitor: suspend the customer in one transaction (M9)", 
     expect(err).toMatchObject({ code: "VALIDATION", message: FRAUD_MESSAGES.noSubject });
   });
 
+  it("[P4-08] refuses a device-cap flag (rule 6b) on a team member: nothing changes, the detail hides the action", async () => {
+    const w = await world();
+    const owner = await admin("owner");
+    for (const teamUser of [w.staffer, w.owner]) {
+      const f = await flag({
+        rule: "device_signal_cap",
+        entity: "user_day",
+        details: { userId: teamUser.id, ukDay: "2026-12-11", rows: 12 },
+      });
+      expect(f.subjectUserId).toBe(teamUser.id);
+      expect((await readFraudFlagDetail(owner, f.id)).fits.suspendCustomer).toBe(false);
+      const err = await appError(() =>
+        suspendFraudFlagCustomer(owner, { flagId: f.id, reason: REASON, ip: IP }),
+      );
+      expect(err).toMatchObject({ code: "VALIDATION", message: FRAUD_MESSAGES.teamSubject });
+      const [u] = await db().select().from(users).where(eq(users.id, teamUser.id));
+      expect(u?.blockedAt).toBeNull();
+      expect(
+        await db().select().from(accountBlocks).where(eq(accountBlocks.userId, teamUser.id)),
+      ).toHaveLength(0);
+      expect(await flagRow(f.id)).toMatchObject({ status: "open", resolution: null });
+      expect(await audits("customer.block", teamUser.id)).toHaveLength(0);
+      expect(await audits("fraud_flag.act", f.id)).toHaveLength(0);
+    }
+    // The same rule on a customer still fits.
+    const c = await flag({
+      rule: "device_signal_cap",
+      entity: "user_day",
+      details: { userId: w.customer.id, ukDay: "2026-12-11", rows: 12 },
+    });
+    expect((await readFraudFlagDetail(owner, c.id)).fits.suspendCustomer).toBe(true);
+  });
+
   it("blocks the flag's customer, closes the flag and writes both audit rows together", async () => {
     const w = await world();
     const support = await admin("support");
