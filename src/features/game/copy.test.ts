@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CopyShop, nextLine, overLines, rankLine, startLine } from "./copy";
+import { type CopyShop, nextLine, overLines, rankLine, startChangedLine, startLine } from "./copy";
 
 const shop = (over: Partial<CopyShop> = {}): CopyShop => ({
   name: "Café Rio",
@@ -101,5 +101,32 @@ describe("[P4-07] Stack the Gold start and game-over copy", () => {
       reward: "You've been signed out. Sign in again to send this score",
       rank: null,
     });
+  });
+});
+
+describe("[P4-08] Stack the Gold: a reward the server refuses at start is said (FOLLOWUPS C7)", () => {
+  it("[P4-08] expected a rewarded play, the server says otherwise: one line naming why", () => {
+    const s = shop();
+    expect(startChangedLine(s, "eligible", "earned_today")).toBe(
+      "This game is for the board: today's bonus at Café Rio is already earned",
+    );
+    expect(startChangedLine(s, "eligible", "used_up")).toBe(
+      "This game is practice: today's rewarded plays are used up",
+    );
+    expect(startChangedLine(s, "eligible", "staff")).toBe(
+      "This game is for the board: you're on the team at Café Rio",
+    );
+    expect(startChangedLine(s, "eligible", "off")).toBe(
+      "This game is for the board: Café Rio isn't giving game rewards right now",
+    );
+  });
+
+  it("[P4-08] nothing is said when the answer is what the screen already said", () => {
+    const s = shop();
+    expect(startChangedLine(s, "eligible", "eligible")).toBeNull();
+    expect(startChangedLine(s, "earned_today", "earned_today")).toBeNull();
+    // Not expecting a reward: the start screen already said so.
+    expect(startChangedLine(s, "staff", "off")).toBeNull();
+    expect(startChangedLine(null, "eligible", "practice")).toBeNull();
   });
 });

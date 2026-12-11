@@ -25,6 +25,13 @@ export type OverviewApplicationRow = {
   applied: string;
 };
 
+/** P4-08: open fraud flags by severity (the tile links to the monitor's list, filtered). */
+export type OverviewFraud = {
+  total: string;
+  href: string;
+  rows: { key: "high" | "medium" | "low"; label: string; value: string; href: string }[];
+};
+
 export type OverviewView = {
   kpis: OverviewKpi[];
   /** Null when the role has no alert kind yet (moderator until P4): the card isn't drawn. */
@@ -33,6 +40,8 @@ export type OverviewView = {
   applications: OverviewApplicationRow[] | null;
   activity: { points: ChartPoint[]; total: string; empty: boolean };
   regions: { rows: { area: string; shops: string; n: number }[]; max: number; empty: boolean };
+  /** Null when the role doesn't open the fraud monitor (finance). */
+  fraud: OverviewFraud | null;
 };
 
 export type OverviewInput = {
@@ -107,6 +116,23 @@ function alertsFor(input: OverviewInput): OverviewAlert[] | null {
   return out;
 }
 
+const SEVERITY_LABEL = { high: "High", medium: "Medium", low: "Low" } as const;
+
+function fraudFor(input: OverviewInput): OverviewFraud | null {
+  const open = input.aggregates.fraudOpen;
+  if (!canSeeSection(input.role, "fraud") || !open) return null;
+  return {
+    total: fmt(open.high + open.medium + open.low),
+    href: "/admin/fraud",
+    rows: (["high", "medium", "low"] as const).map((key) => ({
+      key,
+      label: SEVERITY_LABEL[key],
+      value: fmt(open[key]),
+      href: `/admin/fraud?severity=${key}`,
+    })),
+  };
+}
+
 export function overviewView(input: OverviewInput): OverviewView {
   const { role, aggregates: a } = input;
   const days = a.activity;
@@ -162,5 +188,6 @@ export function overviewView(input: OverviewInput): OverviewView {
       empty: visits30 === 0,
     },
     regions: { rows, max: Math.max(1, ...rows.map((r) => r.n)), empty: rows.length === 0 },
+    fraud: fraudFor(input),
   };
 }

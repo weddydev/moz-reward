@@ -1,11 +1,17 @@
 /*
- * portal-shells.spec @visual (admin_owner): the admin Overview's board shows platform-wide counts, alerts and
- * applications that every other test's data changes, and its cards grow with them. Transparent at a fixed height
- * (past the fold at 390 and 1440), so the page's height is fixed too and only the shell is judged. Not a Playwright
- * mask: a mask is drawn over the phone's fixed tab bar as well.
+ * portal-shells.spec @visual (admin_owner): the admin Overview's numbers come from the test API's fixed Overview
+ * fixture (P4-08, `/api/test/overview-fixture`), so the KPIs, alerts, chart, regions and the Fraud flags tile are in
+ * the snapshot. Two parts no fixture fixes are kept out: the newest pending applications (every spec's applications;
+ * hidden at a fixed height, so the page's height stays fixed) and the worker row (the E2E server runs no worker; its
+ * text carries a time). Not a Playwright mask: a mask is drawn over the phone's fixed tab bar as well.
  */
-[data-testid="overview-board"] {
-  opacity: 0 !important;
-  height: 1600px !important;
+[data-testid="overview-applications"] {
+  height: 420px !important;
   overflow: hidden !important;
+}
+[data-testid="overview-applications"] > :not(:first-child) {
+  visibility: hidden !important;
+}
+[data-alert="worker"] {
+  display: none !important;
 }

@@ -5,7 +5,7 @@ import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";
 import { ownMemberCard } from "@/server/repos/profiles";
 import { readOwnReadyRewards } from "@/server/repos/redemptions";
-import { isEnabled } from "@/server/services/flags";
+import { isEnabledForRequest } from "@/server/services/flags-request";
 import { countInboxUnread } from "@/server/services/notification-inbox";
 import { loadWallet } from "@/server/services/wallet";
 import type { Metadata } from "next";
@@ -25,7 +25,7 @@ export default async function Wallet(): Promise<React.JSX.Element> {
     ownMemberCard(scope),
     readOwnReadyRewards(scope, { now }),
     countInboxUnread(scope),
-    isEnabled("game_paused"),
+    isEnabledForRequest("game_paused"),
   ]);
   return (
     <WalletPage

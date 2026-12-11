@@ -178,6 +178,40 @@ describe("[P4-07] Stack the Gold start screen and game over", () => {
     );
   });
 
+  it("[P4-08] the server refuses the reward the screen showed: the game starts and the reason is said (C7)", async () => {
+    actions.startGameAction.mockResolvedValue({
+      ok: true,
+      data: {
+        ...started,
+        eligible: false,
+        reason: "earned_today",
+        threshold: null,
+        bonusGold: null,
+      },
+    });
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    await pickCafe();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("game-play"));
+    });
+    await flush();
+    expect(game.seeds[0]).toBe(4242);
+    expect(screen.getByTestId("game-live").textContent).toBe(
+      "This game is for the board: today's bonus at Café Rio is already earned",
+    );
+  });
+
+  it("[P4-08] a rewarded start as the screen said: nothing extra is announced (C7)", async () => {
+    actions.startGameAction.mockResolvedValue({ ok: true, data: started });
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    await pickCafe();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("game-play"));
+    });
+    await flush();
+    expect(screen.getByTestId("game-live").textContent).toBe("");
+  });
+
   it("[P4-07] a rewarded play over the threshold: the server's seed, the score sent, '+10 gold on its way', the rank", async () => {
     actions.startGameAction.mockResolvedValue({ ok: true, data: started });
     actions.submitGameScoreAction.mockResolvedValue({

@@ -126,6 +126,32 @@ describe("admin Overview view model (P2-15 plan §6, design check LOW 2)", () =>
     expect(maskForRole("finance", full()).fraudOpen).toBeNull();
   });
 
+  it("[P4-08] the Fraud flags tile: open flags by severity, each linking to the list filtered; none for finance", () => {
+    for (const role of ["owner", "support", "moderator"] as const) {
+      expect(view(role).fraud).toEqual({
+        total: "6",
+        href: "/admin/fraud",
+        rows: [
+          { key: "high", label: "High", value: "1", href: "/admin/fraud?severity=high" },
+          { key: "medium", label: "Medium", value: "2", href: "/admin/fraud?severity=medium" },
+          { key: "low", label: "Low", value: "3", href: "/admin/fraud?severity=low" },
+        ],
+      });
+    }
+    expect(view("finance").fraud).toBeNull();
+    // A leaked section is dropped by the role table even when the numbers arrive.
+    expect(
+      overviewView({ role: "finance", aggregates: full(), applications: null, worker: null }).fraud,
+    ).toBeNull();
+    const none = overviewView({
+      role: "moderator",
+      aggregates: { ...full(), fraudOpen: { high: 0, medium: 0, low: 0 } },
+      applications: null,
+      worker: null,
+    });
+    expect(none.fraud?.total).toBe("0");
+  });
+
   it("[P2-15] empty platform: zeros, no alert rows, an empty chart and no regions (empty states)", () => {
     const empty: OverviewAggregates = {
       ...full(),

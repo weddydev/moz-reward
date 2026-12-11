@@ -448,6 +448,15 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
     roles: ["owner", "support", "moderator"],
   },
   {
+    // P4-08: one fraud flag (plan §6), inside the Fraud monitor area (Fraud monitor stays the current nav item).
+    portal: "admin",
+    path: "/admin/fraud/[id]",
+    label: "Fraud flag",
+    icon: "TriangleAlert",
+    roles: ["owner", "support", "moderator"],
+    nav: "hidden",
+  },
+  {
     portal: "admin",
     path: "/admin/featured",
     label: "Featured slots",

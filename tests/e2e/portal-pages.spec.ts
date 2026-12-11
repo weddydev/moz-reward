@@ -116,6 +116,15 @@ test.describe("[P0-12] portal pages", () => {
     const { shopId } = (await seeded.json()) as { shopId: string };
     // P2-13: the customer page needs an account (the heading is its name).
     const customer = await createUser("route-customer");
+    // P4-08: a fraud flag's page needs a flag (the heading is its rule's label).
+    // Its own account: the seed gives the customer a profile, which would rename the customer page above.
+    const flagged = await createUser("route-fraud-customer");
+    const fraud = await request.post("/api/test/fraud-flags", {
+      data: { customerUserId: flagged.userId, shopName: `Route Fraud Café ${String(Date.now())}` },
+      headers: testApiHeaders(),
+    });
+    expect(fraud.ok()).toBe(true);
+    const { flags } = (await fraud.json()) as { flags: { receipt: string } };
     await signInAs("admin_owner");
     await page.goto("/admin/applications");
     const row = page.getByTestId("application-row").filter({ hasText: business });
@@ -129,6 +138,10 @@ test.describe("[P0-12] portal pages", () => {
       "/admin/customers/[id]": {
         url: `/admin/customers/${customer.userId}`,
         heading: "Test Staff",
+      },
+      "/admin/fraud/[id]": {
+        url: `/admin/fraud/${flags.receipt}`,
+        heading: "Award far above the shop's average",
       },
     });
   });

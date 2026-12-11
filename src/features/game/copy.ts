@@ -1,3 +1,4 @@
+import type { StartEligibility } from "@/lib/game/rewards";
 import type { GameStartShop, SubmitAnswer } from "./types";
 
 /**
@@ -26,6 +27,30 @@ export function startLine(shop: CopyShop | null, playsLeftToday: number): string
       return `You're on the team at ${shop.name}: games here are for the board`;
     case "off":
       return null;
+  }
+}
+
+/**
+ * Said when Play is pressed for a shop the screen showed as rewarded, and the server's start says otherwise (the
+ * daily bonus earned on another tab, the plays used up, the shop's rewards switched off): the game still starts, and
+ * the player hears why it isn't rewarded (P4-B close review C7). `null` when nothing changed.
+ */
+export function startChangedLine(
+  shop: Pick<CopyShop, "name"> | null,
+  expected: StartEligibility,
+  reason: StartEligibility | "practice",
+): string | null {
+  if (!shop || expected !== "eligible" || reason === "eligible" || reason === "practice")
+    return null;
+  switch (reason) {
+    case "used_up":
+      return "This game is practice: today's rewarded plays are used up";
+    case "earned_today":
+      return `This game is for the board: today's bonus at ${shop.name} is already earned`;
+    case "staff":
+      return `This game is for the board: you're on the team at ${shop.name}`;
+    case "off":
+      return `This game is for the board: ${shop.name} isn't giving game rewards right now`;
   }
 }
 

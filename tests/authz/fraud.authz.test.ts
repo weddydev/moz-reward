@@ -68,7 +68,7 @@ authzMatrix("service listFraudFlags (/admin/fraud)", {
   run: () => adminServiceResult((scope) => listFraudFlags(scope, { status: "open" })),
 });
 
-authzMatrix("service readFraudFlagDetail (/admin/fraud/[flagId])", {
+authzMatrix("service readFraudFlagDetail (/admin/fraud/[id])", {
   allow: READERS,
   allowCodes: ["NOT_FOUND"],
   run: () => adminServiceResult((scope) => readFraudFlagDetail(scope, newId())),
