@@ -25,12 +25,13 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-10 · started 21:33 IST · ended — (running)
+Run: 2026-12-10 · started 21:33 IST · ended 11 Dec 10:03 IST (autopilot off: human checkpoint, continues later)
 ### Summary
-Running (human 21:30: "autopilot on, keep working, don't stop; communicate properly; both lanes keep working; don't depend on each other unless really necessary"). Start: P4-01 on `wip/P4-01` `d91ea43a` (rebased onto main by merge-steward; flags.ts keeps both). First: CI red on step B = KI-120 (migration creates roles `moz_blocks`, `moz_listing`; moz_owner can't): add them to bootstrap.sql, boot.ts, checks.sql. Then steps C–H. Soft stop 09:30 IST. Usage limit hit ~01:25 (during P4-01 H1); restarted 04:35 by the timer. Second usage limit ~07:00 (during P4-03 step D), reset 09:30; soft stop 09:30 passed with the human present ("limit is back", 09:46): run continues.
+P4-01 Listings landed (merge `61f00e6c`, CI green; security review no BLOCK/HIGH, 4 MEDIUM fixed + re-reviewed). P4-03 started: plan + security design check + steps B–D pushed on `wip/P4-03` `3b7870bc` (D's CI 48714050358 running at the stop). Usage limits ~01:25–04:35 and ~07:00–09:30; both restarts resumed the cut-off step. Human's new rule written: lanes don't wait on each other (CLAUDE.md `8ff39485`). Next: P4-03 step E.
 ### Done
 - P4-01 Listings: create, browse, detail, manage — main `61f00e6c`, CI 48678098135 (green on `35f238ef`). Security review: no BLOCK/HIGH, 4 MEDIUM fixed, re-review OK.
-- P4-03 started (local, `../moz-p4-03`): plan + security design check (build may start) + step B (migration 0126, `moz_reveal`/`moz_age`).
+- P4-03 steps A–D on `wip/P4-03` `3b7870bc` (pushed): plan + design check, B migration 0126, C 18+ confirmation, D reveal route.
+- CLAUDE.md rule "Lanes don't wait on each other" + autopilot.md restart after soft stop — `8ff39485` (human, 11 Dec).
 ### Parked (needs you)
 ### Decisions to review
 - P4-01 erasure by a trigger on the profile's erasing update instead of rewriting `customer_erase` (plan §9 MUST 8), the same pattern as lane B's game, so neither lane rewrites the function (DECISIONS 10 Dec "P4-01 step F")

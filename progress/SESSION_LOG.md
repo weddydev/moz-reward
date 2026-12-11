@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 10:03 IST — lane A — checkpoint: P4-03 steps A–D pushed; autopilot off
+- `wip/P4-03` `3b7870bc` (pushed): plan + security design check (build may start), B migration 0126 (C-215: reveal rows outlive purge/erasure, 12 months), C 18+ confirmation (unit 7, int+authz 59), D reveal route (int+authz 82 incl. 25 parallel → exactly 20). CI green on B (48687450737); D's CI 48714050358 running.
+- P4-01 landed earlier this run (61f00e6c); every-spec on main red only on two intermittents lane B owns.
+- Human rule (11 Dec): CLAUDE.md "Lanes don't wait on each other" + autopilot.md restart timer after the soft stop (`8ff39485`, backup `docs/backup/CLAUDE.md.2026-12-11.bak`); signalled to lane B.
+- Usage limits ~01:25–04:35 and ~07:00–09:30 (both restarts resumed the cut-off subagent; work kept).
+
 ## 2026-12-11 08:55 IST — lane B — autopilot soft stop (P4-07 landed; P4-B close mid fix batch)
 - P4-07 landed `e5eec3f6` (CI 48646515416; gate unit 4588 / int 6236 / E2E 18; security review PASS, MEDIUM fixed test-first); main CI 48663262070 green, Deploy on `5ba1ebfa` green. KI-348 (clear:check dates by WSL's UTC clock).
 - P4-B close: code review APPROVE WITH FIXES (3 MED), design PASS with fixes (6 MED), P4-06 security PASS (4 LOW), QA no MAJOR (5 MINOR; its scratch specs ran read-only SQL on the local E2E DB, the safety check's flag reviewed: benign). Findings `docs/evidence/P4-B-close.md`.
