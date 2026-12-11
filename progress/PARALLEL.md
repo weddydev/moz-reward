@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: P4-02 by talha.syed since 2026-12-11 16:23
+Landing: free
 Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03
@@ -25,7 +25,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 |---|---|---|---|---|
 | P4-B close | B | wip/P4-B-close | 2026-12-10 22:32 | progress/ docs/PHASES.md docs/phases/P4.md progress/DECISIONS.md src/features/game/ src/lib/game/ src/server/repos/game.ts src/server/services/game.ts src/features/wallet/GameCard.tsx tests/e2e/game* tests/e2e/support/occlusion.ts tests/integration/game-play.test.ts tests/integration/game-db.test.ts tests/support/game-plays.ts tests/support/uk-clock.ts (P4-B close; fix batch on wip/P4-B-close) |
 | P4-08 | B | wip/P4-08 | 2026-12-11 10:52 | src/server/jobs/fraud-award-check.ts src/server/jobs/fraud-referral.ts src/server/repos/fraud.ts src/server/services/fraud* src/features/admin/fraud* src/app/(admin) docs/plans/p4-08.md docs/phases/P4.md tests/integration/fraud-award-check.test.ts tests/e2e/admin-fraud* src/lib/fraud/ src/lib/game/sessions.ts src/lib/game/test-hook.ts src/app/(customer)/(pages)/game/page.tsx src/server/jobs/game-flag.ts src/server/jobs/registry.ts tests/integration/game-db.test.ts tests/integration/game-play.test.ts drizzle/ (0126) src/server/db/schema/ src/lib/sentry-scrub.ts src/server/log.ts src/server/security/keys.ts progress/DECISIONS.md |
-| P4-02 | A | wip/P4-02 | 2026-12-11 15:24 | src/server/services/uploads.ts src/server/security/upload-quota.ts src/app/api/uploads/ src/app/api/market/uploads/ src/features/marketplace/{PhotoSlots,SellForm}.tsx src/features/marketplace/sell-hydration.test.tsx src/app/api/test/[action]/route.ts (market-upload-quota) src/server/testing/marketplace.ts docs/SECURITY.md (§6 Upload URL row) docs/phases/P4.md (P4-02 section) progress/{DECISIONS,KNOWN_ISSUES,MAP,CARRIED_LATER}.md tests/integration/upload-quota.test.ts tests/authz/listing-uploads.authz.test.ts tests/e2e/marketplace-sell.spec.ts (stacked on wip/P4-03) |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
