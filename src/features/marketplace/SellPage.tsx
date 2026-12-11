@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import type { AgeRefusal } from "@/features/age/AgeCheck";
 import { SellAgeGate } from "@/features/age/SellAgeGate";
 import { StatePage } from "@/features/portal/StatePage";
-import type { YearMonth } from "@/lib/age";
+import { londonYearMonth, type YearMonth } from "@/lib/age";
 import type { MarketplaceCategory } from "@/lib/content-settings";
 import { SafetyBanner } from "./MarketPage";
 import { SellForm } from "./SellForm";
@@ -104,8 +104,14 @@ export function SellPage({
         <p>Your account can&apos;t post or change listings at the moment.</p>
       </Notice>
     );
-  else if (!edit && !standing.adult && age)
-    body = <SellAgeGate today={age.today} refusal={age.refusal} />;
+  else if (!edit && !standing.adult)
+    // Without `age` (no caller does this) the gate still holds: the question shows with no lock.
+    body = (
+      <SellAgeGate
+        today={age?.today ?? londonYearMonth(new Date(now))}
+        refusal={age?.refusal ?? null}
+      />
+    );
   else if (full)
     body = (
       <Notice

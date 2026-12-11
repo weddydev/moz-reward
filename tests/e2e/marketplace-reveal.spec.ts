@@ -146,6 +146,14 @@ test("[J9] [P4-03] an adult buyer reveals a seller's number: age sheet first, th
   }
   await shootAt(page, shoot, "reveal-shown");
 
+  // §9 SHOULD 4: analytics (Umami, after consent) sends page views (URL, title, referrer) and `data-umami-event`
+  // clicks only; after a reveal none of them carries the number.
+  expect(await page.getByTestId("reveal-card").locator("[data-umami-event]").count()).toBe(0);
+  for (const form of FORMS) {
+    expect(page.url()).not.toContain(form.replace(/\s/g, ""));
+    expect(await page.title()).not.toContain(form);
+  }
+
   // §9 MUST 2: clicks on the link and Copy leave no number in what the browser SDK sends.
   await page.waitForFunction(() => "__SENTRY__" in window, undefined, { timeout: 10_000 });
   await page.evaluate(() => {
