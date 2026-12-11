@@ -10,7 +10,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-11 16:40 IST, talha.syed (P4-02 landed; P4-04 next)
+- **Last updated:** 2026-12-11 16:25 IST, talha.syed (P4-02 landed + done; P4-04 next)
 - **Now:** **P4-02 landed** (merge `afb2a125`, CI 48759651084 green on `2278f7fc`; `gate:task` PASS on `2278f7fc`): daily upload quota 30 files / 180 MB per London day (`src/server/security/upload-quota.ts`) in `issueListingUpload`; C-214 closed; sell form hydration gate (KI-137). Not on the security list: its diff is reviewed at the P4-A close. Main CI on `afb2a125` + the closing commit: running at the stop.
 - **Next:** (1) **P4-04** (moderation) in a fresh context: `pnpm parallel claim P4-04 <areas>`, `wip/P4-04` from main; large task → write `docs/phases/P4-04-plan.md` first (like P4-01/P4-03), then build in lettered steps. CARRIED in: C-212, C-218 (CARRIED_LATER); FOLLOWUPS `[P4-04]` (age lock end from SQL). P4-04 merges its moderation section into lane B's `admin_overview()` if P4-08 lands first (SIGNALS 12:30). (2) Then P4-05, P4-A close.
 - **Half-done:** nothing. Worktrees: `../moz-reward` (main), `../moz-p4-02` (remove once main CI on `afb2a125` is green), `../moz-fix-ready` (remove once its branch is gone). `../moz-p4-03` removed.
