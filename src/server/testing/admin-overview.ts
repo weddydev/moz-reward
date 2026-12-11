@@ -44,6 +44,11 @@ export const OVERVIEW_FIXTURE: OverviewAggregates = overviewAggregatesSchema.par
   failedJobs: 0,
   integrityOpen: 0,
   fraudOpen: { high: 2, medium: 5, low: 9 },
+  // P4-04: no moderation alerts in the shot, so the admin_owner @visual baselines stay P4-08's (the alerts are
+  // covered by view.test.ts and admin-overview.test.ts).
+  moderationOpen: 0,
+  moderationBreached: 0,
+  appealsWaiting: 0,
 });
 
 export async function setOverviewFixture(on: boolean): Promise<void> {
