@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-11 10:51 IST — lane B — P4-B close fix batch landed (autopilot run 2)
+Red CI on batch B was a P4-07 test bug: day-bound game tests failed just after UK midnight (sessions dated minutes back fell on yesterday) → `tests/support/uk-clock.ts` + KI-349; 42/42 game int tests, helper unit 3/3.
+Batch B checked item by item (D1, D2, D5, Q5, Q3/D11 occlusion, Q1, D9, D10, D6): all met; @perf 60.0 fps, 0 long tasks; evidence fixes `694972e3`; linux shell-customer baselines `98d74c0e`.
+gate:task PASS on `f603b78b` (unit 4686, int 6676, e2e 51/0/24, perf 3/0); CI 48715613149 + every-spec 48715663982 green; merge `ff238dd2`.
+Main's red every-spec 48686785345 taken from lane A: celebrations contention (spec-repeat 48711872102 30/30); announcements iphone14 2/10 = time budget (KI-10), fix on `wip/dbg-B-ann`.
+
 ## 2026-12-11 10:03 IST — lane A — checkpoint: P4-03 steps A–D pushed; autopilot off
 - `wip/P4-03` `3b7870bc` (pushed): plan + security design check (build may start), B migration 0126 (C-215: reveal rows outlive purge/erasure, 12 months), C 18+ confirmation (unit 7, int+authz 59), D reveal route (int+authz 82 incl. 25 parallel → exactly 20). CI green on B (48687450737); D's CI 48714050358 running.
 - P4-01 landed earlier this run (61f00e6c); every-spec on main red only on two intermittents lane B owns.

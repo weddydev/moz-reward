@@ -48,6 +48,7 @@ P4-01 Listings landed (merge `61f00e6c`, CI green; security review no BLOCK/HIGH
 ## Lane B · Badshah
 Run: 2026-12-11 · started 09:07 IST · ended — (running; soft stop 12 Dec 09:00)
 - 09:40: red CI on the P4-B close fixed (KI-349, a UK-midnight test bug, not batch B); batch B checked item by item, all met; closing gate:task running.
+- 10:51: P4-B close fix batch landed (merge `ff238dd2`); staging smoke + close commit next.
 - 09:55: CI 48708545196 on `fdc3cfa6` green (WebKit + Chromium); main red from lane A's every-spec run taken by lane B (spec-repeat 48711872102, 48711876307).
 
 Previous run: 2026-12-10 · started 19:59 IST · ended 11 Dec 08:55 IST (soft stop)
