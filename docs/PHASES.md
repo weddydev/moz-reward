@@ -203,7 +203,7 @@ Details: [`docs/phases/P4.md`](phases/P4.md)
 **P4-A · Marketplace**
 
 - [x] P4-01 · Listings: create, browse, detail, manage
-- [ ] P4-02 · Upload pipeline hardening and CDN origin
+- [x] P4-02 · Upload pipeline hardening and CDN origin
 - [x] P4-03 · Reveal number, seller types, 18+ confirmation
 - [ ] P4-04 · Moderation: keywords, pre-moderation, reports, actions, appeals, strikes
 - [ ] P4-05 · Marketplace legal drafts and OSA risk-assessment template
