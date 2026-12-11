@@ -51,7 +51,7 @@ Autopilot is **off by default** (CLAUDE.md §1 "Autopilot mode"). It is on from 
 
 - The human says "autopilot off" or presses Esc.
 - **Soft stop** reached: finish to a clean point, full `/checkpoint`, `pnpm clear:check` passing (quote its verdict), report section finished (Summary written), `caffeinate` stopped, then stop with the usual last line (CLAUDE.md §1; parallel mode: parallel.md section F). The human opens a new chat and runs `/resume`.
-- **Usage limit: not an Off event any more (human, 6 Dec 2026).** See **Usage-limit restarts**. Only a **weekly** limit, or a reset after the soft stop, ends the run; then it just ends (every step's work is already pushed) and the human resumes with `/resume`.
+- **Usage limit: not an Off event any more (human, 6 Dec 2026).** See **Usage-limit restarts**. Only a **weekly** limit ends the run. **A reset after the soft stop still gets its timer (human, 11 Dec 2026):** the restart finishes the cut-off step to a clean point and does the soft-stop checkpoint, so the lane is never left mid-step and silent. While paused, the lane block's Last updated line says `paused: usage limit until HH:MM IST` (written when the limit is first seen, if the orchestrator can still write; else at the restart), so the other lane reads "paused", never "waiting" (CLAUDE.md §1 "Lanes don't wait on each other").
 
 ## Usage-limit restarts (human, 6 Dec 2026)
 
