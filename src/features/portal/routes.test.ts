@@ -5,8 +5,10 @@ import {
   PORTAL_ROUTES,
   SHOP_ROUTES,
   activeRoute,
+  customerNav,
   defaultPortalPath,
   isDynamicPath,
+  isMarketPath,
   isPortalPath,
   navFor,
   returnPathOf,
@@ -75,6 +77,11 @@ describe("[P0-12] portal route table", () => {
       "/market",
       "/notifications",
       "/me",
+      "/market/[id]",
+      "/market/sellers/[code]",
+      "/market/sell",
+      "/market/sell/[id]",
+      "/market/mine",
       "/notifications/settings",
       "/offers/saved",
       "/offers/[id]",
@@ -87,6 +94,8 @@ describe("[P0-12] portal route table", () => {
     expect(CUSTOMER_ROUTES.filter((r) => r.access === "public").map((r) => r.path)).toEqual([
       "/offers",
       "/market",
+      "/market/[id]",
+      "/market/sellers/[code]",
       "/offers/[id]",
     ]);
   });
@@ -208,5 +217,38 @@ describe("[P1-04] dynamic table routes (/shops/[id])", () => {
     expect(isDynamicPath(shop.path)).toBe(true);
     expect(returnPathOf(shop)).toBe("/wallet");
     expect(returnPathOf(me)).toBe("/me/security");
+  });
+});
+
+describe("[P4-01] the Market behind its flag", () => {
+  it("customerNav drops the Market while the flag is off and keeps every other item in order", () => {
+    const on = customerNav(true).map((r) => r.path);
+    expect(on).toEqual(navFor("customer", null).map((r) => r.path));
+    expect(on).toContain("/market");
+    expect(customerNav(false).map((r) => r.path)).toEqual(on.filter((p) => p !== "/market"));
+  });
+
+  it("isMarketPath: the Market and every page under it, never a look-alike", () => {
+    for (const p of [
+      "/market",
+      "/market/",
+      "/market/0199d3e0",
+      "/market/sellers/abc",
+      "/market/sell",
+      "/market/sell/0199d3e0",
+      "/market/mine",
+    ])
+      expect(isMarketPath(p), p).toBe(true);
+    for (const p of ["/marketplace", "/markets", "/offers", "/", "/me/market"])
+      expect(isMarketPath(p), p).toBe(false);
+  });
+
+  it("a listing and a seller profile keep the Market current", () => {
+    expect(activeRoute("/market/0199d3e0-0000-7000-8000-000000000001")?.path).toBe("/market");
+    expect(activeRoute("/market/sellers/abcdefghjkmn")?.path).toBe("/market");
+    // P4-01 step G2: the sell form, an edit and My listings too.
+    expect(activeRoute("/market/sell")?.path).toBe("/market");
+    expect(activeRoute("/market/sell/0199d3e0-0000-7000-8000-000000000001")?.path).toBe("/market");
+    expect(activeRoute("/market/mine")?.path).toBe("/market");
   });
 });

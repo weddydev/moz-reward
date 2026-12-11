@@ -2,9 +2,17 @@ import "server-only";
 import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
 import type { UploadContentType, UploadPurpose, UploadStatus, UploadVariant } from "@/lib/uploads";
-import type { ShopScope, SystemScope } from "@/server/authz/scope";
+import type { CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { receipts, shopGallery, shops, uploads } from "@/server/db/schema";
+import {
+  listingPhotos,
+  listings,
+  receipts,
+  shopGallery,
+  shops,
+  uploads,
+  users,
+} from "@/server/db/schema";
 import { poolFor, withScope } from "./_base";
 
 /**
@@ -15,7 +23,9 @@ import { poolFor, withScope } from "./_base";
 
 export type UploadRecord = {
   id: string;
-  shopId: string;
+  /** Null only for a customer's `listing` photo (P4-01), which has `ownerUserId` instead (DB CHECK). */
+  shopId: string | null;
+  ownerUserId: string | null;
   requestedBy: string | null;
   purpose: UploadPurpose;
   contentType: UploadContentType;
@@ -36,6 +46,7 @@ export type UploadRecord = {
 const RECORD = {
   id: uploads.id,
   shopId: uploads.shopId,
+  ownerUserId: uploads.ownerUserId,
   requestedBy: uploads.requestedBy,
   purpose: uploads.purpose,
   contentType: sql<UploadContentType>`${uploads.contentType}`,
@@ -88,11 +99,27 @@ export async function countLooseBanners(
   return row?.n ?? 0;
 }
 
-// ── Web side (the scoped shop's team, RLS) ─────────────────────────────────────────────────────────────────
+// ── Web side (the scoped shop's team, or a customer's own listing photos; RLS) ─────────────────────────────
 
-/** The shop's uploads still on their way (issued or submitted), created at or after `since`. */
+/** Who uploads from the browser: a shop's team (the shop's files) or a customer (their listing photos, P4-01). */
+export type UploaderScope = ShopScope | CustomerScope;
+
+/**
+ * The uploader's own rows: the scoped shop's, or (P4-01) the customer's `listing` uploads, which have no shop. RLS
+ * (0044, 0122 `uploads_owner_*`) says the same; this keeps every query explicit.
+ */
+const ownedBy = (scope: UploaderScope) =>
+  scope.kind === "shop"
+    ? eq(uploads.shopId, scope.shopId)
+    : and(
+        isNull(uploads.shopId),
+        eq(uploads.ownerUserId, scope.userId),
+        sql`${uploads.purpose}::text = 'listing'`,
+      );
+
+/** The uploader's uploads still on their way (issued or submitted), created at or after `since`. */
 export async function countOpenUploads(
-  scope: ShopScope,
+  scope: UploaderScope,
   since: Date,
   tx: Transaction,
 ): Promise<number> {
@@ -102,13 +129,7 @@ export async function countOpenUploads(
       q
         .select({ n: count() })
         .from(uploads)
-        .where(
-          and(
-            eq(uploads.shopId, scope.shopId),
-            inArray(uploads.status, OPEN),
-            gte(uploads.createdAt, since),
-          ),
-        ),
+        .where(and(ownedBy(scope), inArray(uploads.status, OPEN), gte(uploads.createdAt, since))),
     tx,
   );
   return row?.n ?? 0;
@@ -151,9 +172,12 @@ export async function countGalleryPlaces(scope: ShopScope, tx: Transaction): Pro
   return (placed?.n ?? 0) + (coming?.n ?? 0);
 }
 
-/** A fresh upload in the caller's name; its URL lives `ttlSec` from the database's clock (guard: ≤ 10 min). */
+/**
+ * A fresh upload in the caller's name; its URL lives `ttlSec` from the database's clock (guard: ≤ 10 min). A shop's
+ * belongs to the shop; a customer's (purpose `listing` only, CHECK `uploads_owner_shape`) to the customer.
+ */
 export async function insertIssuedUpload(
-  scope: ShopScope,
+  scope: UploaderScope,
   row: {
     id: string;
     purpose: UploadPurpose;
@@ -172,7 +196,8 @@ export async function insertIssuedUpload(
         .insert(uploads)
         .values({
           ...row,
-          shopId: scope.shopId,
+          shopId: scope.kind === "shop" ? scope.shopId : null,
+          ownerUserId: scope.kind === "customer" ? scope.userId : null,
           requestedBy: scope.userId,
           expiresAt: sql`now() + make_interval(secs => ${ttlSec})`,
         })
@@ -183,9 +208,9 @@ export async function insertIssuedUpload(
   return made;
 }
 
-/** One of the shop's uploads the caller may see (staff: receipt photos only), or null. */
+/** One of the uploader's uploads the caller may see (staff: receipt photos only), or null. */
 export async function readUpload(
-  scope: ShopScope,
+  scope: UploaderScope,
   id: string,
   tx?: Transaction,
 ): Promise<UploadRecord | null> {
@@ -195,7 +220,7 @@ export async function readUpload(
       q
         .select(RECORD)
         .from(uploads)
-        .where(and(eq(uploads.id, id), eq(uploads.shopId, scope.shopId)))
+        .where(and(eq(uploads.id, id), ownedBy(scope)))
         .limit(1),
     tx,
   );
@@ -232,7 +257,7 @@ export async function readTeamReceiptPhoto(
  * submits race to one winner; the guard (0044) also refuses it past an hour after the URL expired.
  */
 export async function markSubmitted(
-  scope: ShopScope,
+  scope: UploaderScope,
   id: string,
   etag: string,
   tx: Transaction,
@@ -246,7 +271,7 @@ export async function markSubmitted(
         .where(
           and(
             eq(uploads.id, id),
-            eq(uploads.shopId, scope.shopId),
+            ownedBy(scope),
             eq(uploads.status, "issued"),
             sql`now() < ${uploads.expiresAt} + interval '1 hour'`,
           ),
@@ -352,6 +377,70 @@ export async function markRenderSubmitted(
     )
     .returning({ id: uploads.id });
   return rows.length === 1;
+}
+
+/**
+ * P4-01 (plan §9 MUST 8): a customer whose account is gone, erased or blocked by an admin takes no new file; the
+ * image job refuses their listing photo before reading it.
+ */
+export async function uploadOwnerClosed(scope: SystemScope, userId: string): Promise<boolean> {
+  const [row] = await poolFor(scope)
+    .select({ blockedAt: users.blockedAt, erasedAt: users.erasedAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return !row || row.blockedAt !== null || row.erasedAt !== null;
+}
+
+/**
+ * P4-01 (plan §9 MUST 6): whether each of these listing photos should have a public copy now: a ready, unreleased
+ * `listing` upload that a listing names while that listing is `active`, unexpired, and its seller neither blocked nor
+ * erased. Unknown ids come back with `published: false` and no variants (nothing to copy, only a copy to remove).
+ */
+export async function listingPhotoStates(
+  scope: SystemScope,
+  ids: readonly string[],
+): Promise<{ id: string; published: boolean; variants: UploadVariant[] | null }[]> {
+  if (ids.length === 0) return [];
+  const rows = await poolFor(scope)
+    .select({
+      id: uploads.id,
+      variants: uploads.variants,
+      published: sql<boolean>`(${uploads.status} = 'ready' AND ${uploads.releasedAt} IS NULL AND EXISTS (
+        SELECT 1 FROM ${listingPhotos} p
+          JOIN ${listings} l ON l.id = p.listing_id
+          JOIN ${users} s ON s.id = l.seller_id
+         WHERE p.upload_id = uploads.id AND l.seller_id = uploads.owner_user_id
+           AND l.status = 'active' AND l.expires_at > now()
+           AND s.blocked_at IS NULL AND s.erased_at IS NULL))`,
+    })
+    .from(uploads)
+    .where(and(inArray(uploads.id, [...ids]), sql`${uploads.purpose}::text = 'listing'`));
+  const found = new Map(rows.map((r) => [r.id, r]));
+  return ids.map((id) => found.get(id) ?? { id, published: false, variants: null });
+}
+
+/**
+ * P4-01 (security review M2): listing photos whose public copy may outlive what the listing allows without any
+ * listing change to write a sync job: an `active` listing whose time ran out since `since`, or one whose seller was
+ * admin-blocked since then (an erased seller's photos go with the erasure job). The hourly sweep re-syncs them.
+ * The window covers a worker down for up to its length; `deletePrefix` is idempotent, so a repeat costs one list.
+ */
+export async function listingPhotosToResync(
+  scope: SystemScope,
+  since: Date,
+  now: Date,
+): Promise<string[]> {
+  const rows = await poolFor(scope).execute<{ id: string }>(
+    sql`SELECT DISTINCT p.upload_id AS id
+          FROM ${listingPhotos} p
+          JOIN ${listings} l ON l.id = p.listing_id
+          JOIN ${users} s ON s.id = l.seller_id
+         WHERE l.status = 'active'
+           AND ((l.expires_at <= ${now.toISOString()}::timestamptz AND l.expires_at > ${since.toISOString()}::timestamptz)
+                OR (s.blocked_at IS NOT NULL AND s.blocked_at > ${since.toISOString()}::timestamptz))`,
+  );
+  return [...rows].map((r) => r.id);
 }
 
 /** Locks the row for the publish step (the sweep and a retry can't both finish it). */
@@ -476,11 +565,15 @@ export async function insertGalleryRow(
 
 // ── Sweep (moz_worker) ──────────────────────────────────────────────────────────────────────────────────────
 
-export type SweepRow = Pick<UploadRecord, "id" | "shopId" | "purpose" | "status" | "variants">;
+export type SweepRow = Pick<
+  UploadRecord,
+  "id" | "shopId" | "ownerUserId" | "purpose" | "status" | "variants"
+>;
 
 const SWEEP = {
   id: uploads.id,
   shopId: uploads.shopId,
+  ownerUserId: uploads.ownerUserId,
   purpose: uploads.purpose,
   status: uploads.status,
   variants: uploads.variants,
@@ -572,6 +665,56 @@ export async function releaseUnusedBanners(
         noOfferNames,
       ),
     );
+}
+
+/**
+ * P4-01 (plan §9 MUST 1) safety net: every unlink releases its listing photo in the same transaction; a `listing`
+ * upload attached before `before` that no `listing_photos` row names any more (a missed release) is released here,
+ * so `discardableUploads` removes its files a day later. Returns how many.
+ */
+export async function releaseOrphanListingPhotos(
+  scope: SystemScope,
+  before: Date,
+  now: Date,
+): Promise<number> {
+  const rows = await poolFor(scope)
+    .update(uploads)
+    .set({ releasedAt: now })
+    .where(
+      and(
+        sql`${uploads.purpose}::text = 'listing'`,
+        eq(uploads.status, "ready"),
+        isNull(uploads.releasedAt),
+        lt(uploads.attachedAt, before),
+        sql`NOT EXISTS (SELECT 1 FROM ${listingPhotos} p WHERE p.upload_id = uploads.id)`,
+      ),
+    )
+    .returning({ id: uploads.id });
+  return rows.length;
+}
+
+/**
+ * P4-01 step F: released listing photos no listing names (a purged or erased seller's, or one an edit took out). A
+ * released photo can never be attached again (uploads guard, photo guard), so the retention run deletes their files
+ * at once rather than a day later; the hourly sweep's discard stays the safety net.
+ */
+export async function releasedListingPhotos(
+  scope: SystemScope,
+  limit: number,
+): Promise<SweepRow[]> {
+  return poolFor(scope)
+    .select(SWEEP)
+    .from(uploads)
+    .where(
+      and(
+        sql`${uploads.purpose}::text = 'listing'`,
+        eq(uploads.status, "ready"),
+        isNotNull(uploads.releasedAt),
+        sql`NOT EXISTS (SELECT 1 FROM ${listingPhotos} p WHERE p.upload_id = uploads.id)`,
+      ),
+    )
+    .orderBy(asc(uploads.releasedAt), asc(uploads.id))
+    .limit(limit);
 }
 
 /**

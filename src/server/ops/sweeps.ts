@@ -163,6 +163,7 @@ export const SWEEPS = {
         "auditMonths",
         "inactiveFlagged",
         "inactiveCleared",
+        "listingPhotoFiles",
       ],
     },
   },

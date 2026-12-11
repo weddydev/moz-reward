@@ -10,6 +10,7 @@ export const UPLOAD_PURPOSES = [
   "reward",
   "receipt",
   "offer_banner",
+  "listing",
 ] as const;
 export type UploadPurpose = (typeof UPLOAD_PURPOSES)[number];
 
@@ -33,8 +34,12 @@ export const GALLERY_MAX = 6;
  */
 export const STAFF_PURPOSES: readonly UploadPurpose[] = ["receipt"];
 
-/** Receipt photos never become public: the app streams them to the shop's team (COMPLIANCE: 12 months). */
-export const PRIVATE_PURPOSES: readonly UploadPurpose[] = ["receipt"];
+/**
+ * Variants written to the private bucket: receipt photos never become public (the app streams them to the shop's
+ * team, COMPLIANCE: 12 months); a listing photo is copied to the public bucket only once its listing is active
+ * (P4-01 plan §9 MUST 6: no unmoderated public images).
+ */
+export const PRIVATE_PURPOSES: readonly UploadPurpose[] = ["receipt", "listing"];
 
 export const UPLOAD_STATUSES = [
   "issued",
@@ -61,22 +66,62 @@ export function displayVariant(variants: readonly UploadVariant[]): UploadVarian
   return webp[0] ?? variants[0] ?? null;
 }
 
+/**
+ * What a storage key is derived from (P4-01 plan §9 MUST 2): a shop's upload lives under its shop; a customer's
+ * `listing` photo (no shop) under its upload id only, so no user id ever appears in a path.
+ */
+export type UploadKeyRef = { id: string; purpose: UploadPurpose; shopId: string | null };
+
+/** A shop purpose's shop (the DB CHECK `uploads_owner_shape` makes null impossible there; checked, never `!`). */
+export function uploadShopId(u: UploadKeyRef): string {
+  if (u.shopId === null) throw new Error(`upload ${u.id}: purpose ${u.purpose} needs a shop`);
+  return u.shopId;
+}
+
 /** The raw upload's key in the private bucket: derived from the row, never taken from a request. */
-export const incomingKeyOf = (u: { shopId: string; id: string }): string =>
-  `incoming/${u.shopId}/${u.id}`;
+export const incomingKeyOf = (u: UploadKeyRef): string =>
+  u.purpose === "listing" ? `incoming/listings/${u.id}` : `incoming/${uploadShopId(u)}/${u.id}`;
 
 /** Every processed file of one upload lives under this prefix, so a discard removes them all (retries too). */
-export const variantPrefixOf = (u: {
-  shopId: string;
-  id: string;
-  purpose: UploadPurpose;
-}): string =>
-  PRIVATE_PURPOSES.includes(u.purpose)
-    ? `receipt-photos/${u.shopId}/${u.id}/`
-    : `public/shops/${u.shopId}/${u.id}/`;
+export function variantPrefixOf(u: UploadKeyRef): string {
+  if (u.purpose === "listing") return `listing-photos/${u.id}/`;
+  return u.purpose === "receipt"
+    ? `receipt-photos/${uploadShopId(u)}/${u.id}/`
+    : `public/shops/${uploadShopId(u)}/${u.id}/`;
+}
+
+/** Where an active listing's photo is published (public bucket); removed when the listing ends (§9 MUST 6). */
+export const listingPublicPrefixOf = (u: { id: string }): string => `public/listings/${u.id}/`;
+
+/** One file name: no directories, no dot segments (a variant key ends `<hash>-<width>.<format>`). */
+const VARIANT_FILE = /^[\w-]+\.(?:avif|webp)$/;
+
+/**
+ * The public copy of one of a listing photo's private variants (P4-01 plan §9 MUST 6): the same file name under
+ * `public/listings/<uploadId>/`. A key outside the upload's own private prefix is refused, so a corrupt row can never
+ * publish another file.
+ */
+export function publishedListingKey(uploadId: string, privateKey: string): string {
+  const prefix = variantPrefixOf({ id: uploadId, purpose: "listing", shopId: null });
+  const file = privateKey.startsWith(prefix) ? privateKey.slice(prefix.length) : "";
+  if (!VARIANT_FILE.test(file))
+    throw new Error(`listing photo ${uploadId}: variant key outside its own prefix`);
+  return `${listingPublicPrefixOf({ id: uploadId })}${file}`;
+}
+
+/** P4-01: the sell form, `/market/sell` (create) and `/market/sell/<listingId>` (edit), uploads listing photos. */
+export const LISTING_SELL_PATH = "/market/sell";
+
+/**
+ * P4-01 step G2: the owner's own view of one of their listing photos (the sell form, My listings, their listing while
+ * it waits for review): same-origin, streamed from the private bucket after the owner check, never cached.
+ */
+export const listingPreviewPath = (uploadId: string): string =>
+  `/api/market/uploads/preview?uploadId=${encodeURIComponent(uploadId)}`;
 
 /**
  * Pages whose browser code PUTs files straight to storage through a presigned URL (Settings photos, the reward
- * image, the approve form's receipt photo): only these get the storage origin in CSP `connect-src`.
+ * image, the approve form's receipt photo, a listing's photos): only these get the storage origin in CSP
+ * `connect-src` (P4-01 design check LOW: the create and edit routes only, never the rest of the Market).
  */
-export const UPLOAD_PAGE_PATHS: readonly string[] = ["/dashboard"];
+export const UPLOAD_PAGE_PATHS: readonly string[] = ["/dashboard", LISTING_SELL_PATH];

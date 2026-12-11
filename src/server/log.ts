@@ -14,6 +14,8 @@ export type { Logger };
 const SENSITIVE_KEYS = [
   "email",
   "phone",
+  // P4-01: a listing's contact number (sealed at rest; never logged, plan §4).
+  "contactPhone",
   "mobile",
   "token",
   "accessToken",

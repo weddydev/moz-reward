@@ -346,6 +346,15 @@ export const JOBS = {
      * `renderBannerAction` under the requesting team member's scope.
      */
     "offer-banner": defineJob(z.object({ uploadId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
+     * P4-01 (plan §9 MUST 6): brings these listing photos' public copies in line with their listings (ids only; a
+     * photo is public exactly while an active listing names it). Written by the listing change that moved them
+     * (before and after an edit: at most 10), under the seller's (or, P4-04, the moderator's) scope.
+     */
+    "listing-photos": defineJob(
+      z.object({ uploadIds: z.array(z.uuid()).min(1).max(10) }).strict(),
+      { runAs: "tenant" },
+    ),
   },
   pdf: {
     /** P1-12: a receipt's PDF into the private bucket (written by the approval, or by a download that found none). */

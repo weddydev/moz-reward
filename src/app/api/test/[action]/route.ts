@@ -45,6 +45,7 @@ import {
 import { runFeedbackJobs, seedFeedback } from "@/server/testing/feedback";
 import { seedBoardPlayer, setGameRewards } from "@/server/testing/game";
 import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
+import { confirmMarketAdult, seedMarketListings } from "@/server/testing/marketplace";
 import { pushSubscriptionCount, seedInbox } from "@/server/testing/notifications";
 import {
   makeFeaturedRoom,
@@ -300,6 +301,11 @@ const expireRedeemCodesInput = z.object({ shopId: z.uuid() }).strict();
 
 /** P1-12: what the worker's `pdf:receipt` jobs leave behind for a shop's receipts (stub files; no worker in E2E). */
 const receiptPdfsInput = z.object({ shopId: z.uuid() }).strict();
+const userIdInput = z.object({ userId: z.uuid() }).strict();
+const processUploadsInput = z.union([
+  receiptPdfsInput,
+  z.object({ ownerUserId: z.uuid() }).strict(),
+]);
 /** P1-12: deliver the realtime hints a shop's actions queued (the worker's publish job; no worker in E2E). */
 const relayRealtimeInput = z.object({ shopId: z.uuid() }).strict();
 const seedFeedbackInput = z
@@ -447,6 +453,33 @@ const recapInput = z
   })
   .strict();
 
+/** P4-01 step G: a seller and their listings (the Market's E2E). */
+const marketListingsInput = z
+  .object({
+    sellerName: z.string().min(1).max(80),
+    sellerUserId: z.uuid().optional(),
+    listings: z
+      .array(
+        z
+          .object({
+            title: z.string().min(1).max(70),
+            description: z.string().min(1).max(1000).optional(),
+            pricePence: z.number().int().min(0).max(10_000_000),
+            category: z.string().min(1).max(40),
+            district: z.enum(["NW1", "E14", "LE1"]).optional(),
+            status: z.enum(["active", "pending_review", "sold", "ended"]).optional(),
+            business: z
+              .object({ name: z.string().min(1).max(80), address: z.string().min(1).max(200) })
+              .strict()
+              .optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(30),
+  })
+  .strict();
+
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   if (!testApiAllowed(req)) return notFound();
   const { action } = await ctx.params;
@@ -549,11 +582,24 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       if (!parsed.success) return invalid();
       return NextResponse.json({ ids: await seedOffers(parsed.data.shopId, parsed.data.offers) });
     }
-    case "process-uploads": {
-      // P2-05: the worker's `images:process` for the shop's submitted uploads (no worker in E2E).
-      const parsed = receiptPdfsInput.safeParse(body);
+    case "market-adult": {
+      // P4-01 step G2: the spec's customer confirmed 18+ (P4-03 builds the confirmation itself).
+      const parsed = userIdInput.safeParse(body);
       if (!parsed.success) return invalid();
-      return NextResponse.json({ results: await processSubmittedUploads(parsed.data.shopId) });
+      await confirmMarketAdult(parsed.data.userId);
+      return NextResponse.json({ ok: true });
+    }
+    case "market-listings": {
+      const parsed = marketListingsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json(await seedMarketListings(parsed.data));
+    }
+    case "process-uploads": {
+      // P2-05: the worker's `images:process` for the shop's submitted uploads (no worker in E2E); P4-01 step G2:
+      // or a customer's listing photos.
+      const parsed = processUploadsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ results: await processSubmittedUploads(parsed.data) });
     }
     case "dsar-ready-export": {
       // P2-13 step G3: a ready DSAR export + the emailed link's token for the account (no worker or system pool).

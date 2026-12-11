@@ -1,0 +1,233 @@
+"use client";
+
+import { ImageOff, Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { TransitionLink } from "@/components/motion/TransitionLink";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { buttonClasses } from "@/components/ui/button-classes";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Icon } from "@/components/ui/Icon";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
+import { toast } from "@/components/ui/Toast";
+import { callAction, type Result } from "@/features/offers/call-action";
+import { priceLabel } from "@/lib/marketplace/listing-fields";
+import { deleteListingAction, markListingSoldAction, renewListingAction } from "./actions";
+import { myListingView } from "./sell-model";
+
+/** One of the seller's listings as the page hands it over (the service's `OwnListing`). */
+export type MyListingItem = {
+  id: string;
+  status: "pending_review" | "active" | "sold" | "ended" | "removed";
+  title: string;
+  pricePence: number;
+  expiresAt: string;
+  endedAt: string | null;
+  photoUrl: string | null;
+};
+
+type Act = "renew" | "sold" | "remove";
+
+const DONE: Readonly<Record<Act, string>> = {
+  renew: "Renewed: your listing runs for 30 more days.",
+  sold: "Marked sold. It has left the Market.",
+  remove: "Deleted. It has left the Market.",
+};
+
+/**
+ * My listings (P4-01 step G2, PRODUCT §13 "renew one tap"): every one of the seller's listings with its state and
+ * the actions that state allows (edit, renew, mark sold, delete; the service decides again). Delete asks once; the
+ * rest act at once. Each change refreshes the page from the server.
+ */
+export function MyListings({
+  listings,
+  now,
+}: {
+  listings: readonly MyListingItem[];
+  now: number;
+}): React.JSX.Element {
+  const router = useRouter();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
+  const [confirm, setConfirm] = useState<MyListingItem | null>(null);
+
+  async function act(l: MyListingItem, what: Act): Promise<void> {
+    if (busy) return;
+    setBusy(`${l.id}:${what}`);
+    setErrors((e) => ({ ...e, [l.id]: "" }));
+    const run = (): Promise<Result<unknown>> =>
+      what === "renew"
+        ? renewListingAction({ listingId: l.id })
+        : what === "sold"
+          ? markListingSoldAction({ listingId: l.id })
+          : deleteListingAction({ listingId: l.id });
+    const res = await callAction(run);
+    setBusy(null);
+    if (!res.ok) {
+      setErrors((e) => ({ ...e, [l.id]: res.error.message }));
+      return;
+    }
+    setConfirm(null);
+    toast(DONE[what], "success");
+    router.refresh();
+  }
+
+  if (listings.length === 0)
+    return (
+      <Card className="p-2">
+        <EmptyState
+          title="No listings yet"
+          message="Sell something you no longer need to people near you."
+          action={
+            <TransitionLink href="/market/sell" prefetch={false} className={buttonClasses()}>
+              <Icon icon={Plus} size={18} /> Sell an item
+            </TransitionLink>
+          }
+        />
+      </Card>
+    );
+
+  return (
+    <>
+      <ul className="flex flex-col gap-3" data-testid="my-listings">
+        {listings.map((l) => {
+          const v = myListingView(l, now);
+          const error = errors[l.id];
+          return (
+            <li key={l.id}>
+              <Card
+                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4"
+                data-testid="my-listing"
+                data-listing-id={l.id}
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center sm:gap-4">
+                  <span className="m-mine-thumb">
+                    {l.photoUrl ? (
+                      // The owner's own streamed preview (photos are private until a listing is live).
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={l.photoUrl} alt="" loading="lazy" decoding="async" />
+                    ) : (
+                      <Icon icon={ImageOff} size={24} />
+                    )}
+                  </span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Badge tone={v.tone} data-testid="my-listing-state">
+                        {v.label}
+                      </Badge>
+                      <span className="text-body font-semibold">{priceLabel(l.pricePence)}</span>
+                    </span>
+                    <TransitionLink
+                      href={`/market/${l.id}`}
+                      prefetch={false}
+                      className="text-body font-semibold [overflow-wrap:anywhere] underline-offset-2 hover:underline"
+                    >
+                      {l.title}
+                    </TransitionLink>
+                    <span className="text-small text-ink-2">{v.line}</span>
+                    {error ? (
+                      <p role="alert" className="text-small text-danger">
+                        {error}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 sm:justify-end">
+                  {v.edit ? (
+                    <TransitionLink
+                      href={`/market/sell/${l.id}`}
+                      prefetch={false}
+                      className={buttonClasses({ variant: "orbit", size: 46 })}
+                      aria-label={`Edit ${l.title}`}
+                      data-testid="my-listing-edit"
+                    >
+                      Edit
+                    </TransitionLink>
+                  ) : null}
+                  {v.renew ? (
+                    <Button
+                      variant="orbit"
+                      size={46}
+                      celebrate={false}
+                      loading={busy === `${l.id}:renew`}
+                      onClick={() => void act(l, "renew")}
+                      aria-label={`Renew ${l.title}`}
+                      data-testid="my-listing-renew"
+                    >
+                      Renew
+                    </Button>
+                  ) : null}
+                  {v.sold ? (
+                    <Button
+                      variant="orbit"
+                      size={46}
+                      celebrate={false}
+                      loading={busy === `${l.id}:sold`}
+                      onClick={() => void act(l, "sold")}
+                      aria-label={`Mark ${l.title} sold`}
+                      data-testid="my-listing-sold"
+                    >
+                      Mark sold
+                    </Button>
+                  ) : null}
+                  {v.remove ? (
+                    <Button
+                      variant="ghost"
+                      size={46}
+                      onClick={() => {
+                        setConfirm(l);
+                      }}
+                      aria-label={`Delete ${l.title}`}
+                      data-testid="my-listing-delete"
+                    >
+                      Delete
+                    </Button>
+                  ) : null}
+                </div>
+              </Card>
+            </li>
+          );
+        })}
+      </ul>
+      <ResponsiveDialog
+        open={confirm !== null}
+        onClose={() => {
+          setConfirm(null);
+        }}
+        title="Delete this listing?"
+        description="It leaves the Market at once and can't be brought back. Its photos and contact number are removed 30 days later."
+        footer={
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <Button
+              variant="ghost"
+              celebrate={false}
+              onClick={() => {
+                setConfirm(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              loading={confirm !== null && busy === `${confirm.id}:remove`}
+              onClick={() => {
+                if (confirm) void act(confirm, "remove");
+              }}
+              data-testid="my-listing-delete-confirm"
+            >
+              Delete
+            </Button>
+          </div>
+        }
+      >
+        {confirm && errors[confirm.id] ? (
+          <p role="alert" className="text-small text-danger">
+            {errors[confirm.id]}
+          </p>
+        ) : null}
+      </ResponsiveDialog>
+    </>
+  );
+}

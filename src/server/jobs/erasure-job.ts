@@ -18,10 +18,12 @@ import {
   eraseCustomerRow,
   type ErasureCounts,
   readErasureNotice,
+  readyListingPhotosOfUser,
   readyReceiptPhotosOfUser,
 } from "@/server/repos/erasure";
 import { opsAlert } from "@/server/security/alert";
 import { audit } from "@/server/services/audit";
+import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
 import { dsarFileKey } from "./dsar-export-job";
 import { discardUploadsNow } from "./images-pipeline";
 
@@ -50,7 +52,10 @@ async function auditSystem(
   await withScope(scope, (q) => audit(q, { actor: scope, entity: "user", ...entry }));
 }
 
-/** Deletes an erased account's stored files (idempotent): ready DSAR exports and receipt photos. */
+/**
+ * Deletes an erased account's stored files (idempotent): ready DSAR exports, receipt photos and (P4-01) listing
+ * photos with their public copies.
+ */
 export async function removeErasedFiles(scope: SystemScope, userId: string): Promise<number> {
   let files = 0;
   for (const r of await dsarFilesOfUser(scope, userId)) {
@@ -59,6 +64,7 @@ export async function removeErasedFiles(scope: SystemScope, userId: string): Pro
     if (await markDsarSwept(scope, r.id)) files += 1;
   }
   files += await discardUploadsNow(scope, await readyReceiptPhotosOfUser(scope, userId), "erased");
+  files += await discardUploadsNow(scope, await readyListingPhotosOfUser(scope, userId), "erased");
   return files;
 }
 
@@ -98,6 +104,8 @@ export async function runCustomerEraseJob(
   });
 
   if (done.outcome === "erased" || done.outcome === "already") {
+    // The Market's cached visitor pages drop the erased seller's listings at once (P4-01 review L6).
+    if (done.outcome === "erased") await bumpMarketFeed();
     const files = await removeErasedFiles(sys, done.userId);
     return done.outcome === "erased"
       ? { requestId, erased: true, counts: done.counts, files }

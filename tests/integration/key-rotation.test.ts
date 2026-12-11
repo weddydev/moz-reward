@@ -3,7 +3,7 @@ import { and, eq, gte, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mintCustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { auditLogs, customerProfiles } from "@/server/db/schema";
+import { auditLogs, customerProfiles, listings } from "@/server/db/schema";
 import { env } from "@/server/env";
 import {
   ENCRYPTED_FIELDS,
@@ -41,6 +41,9 @@ const NEW_ID = keyIdOf(NEW_KEY);
 const rotated = (): Keyring => parseKeyring({ key: NEW_KEY, old: OLD_KEY });
 const newOnly = (): Keyring => parseKeyring({ key: NEW_KEY });
 const FIELD = "customer_profiles.phone_enc";
+/** P4-01: listings' contact numbers are registered too; these tests clear them, so that field has no rows. */
+const LISTING = "listings.contact_phone_enc";
+const NO_LISTINGS = { field: LISTING, rewritten: 0, batches: 0, left: 0 };
 
 type Seeded = { userId: string; phone: string };
 
@@ -83,6 +86,7 @@ const readAs = (userId: string) => readOwnProfile(mintCustomerScope({ userId }))
 
 beforeEach(async () => {
   await db().delete(customerProfiles);
+  await db().update(listings).set({ contactPhoneEnc: null, contactPhoneKeyId: null });
 });
 afterEach(() => {
   setFieldKeyringForTests(undefined);
@@ -91,7 +95,10 @@ afterEach(() => {
 describe("[P1-04] data-key rotation and the re-encryption job", () => {
   it("every *_enc column in the database is registered, with its key-id column", async () => {
     expect(await unregisteredEncryptedColumns()).toEqual([]);
-    expect(await unregisteredEncryptedColumns([])).toEqual([`${FIELD} is not registered`]);
+    expect((await unregisteredEncryptedColumns([])).sort()).toEqual([
+      `${FIELD} is not registered`,
+      `${LISTING} is not registered`,
+    ]);
     const ghost = { ...ENCRYPTED_FIELDS[0]!, table: "no_such_table" };
     expect(await unregisteredEncryptedColumns([...ENCRYPTED_FIELDS, ghost])).toEqual([
       "no_such_table.phone_enc is registered but the column or its key-id column is missing",
@@ -100,13 +107,13 @@ describe("[P1-04] data-key rotation and the re-encryption job", () => {
 
   it("rotates: new writes use the new key id, old rows still open, the job leaves none on the old id, a second run changes nothing, blind index still matches", async () => {
     const before = await seed(5);
-    expect(await keyIdCounts()).toEqual({ [FIELD]: { [OLD_ID]: 5 } });
+    expect(await keyIdCounts()).toEqual({ [FIELD]: { [OLD_ID]: 5 }, [LISTING]: {} });
     const sealedBefore = new Map((await rows()).map((r) => [r.userId, r.enc]));
 
     setFieldKeyringForTests(rotated());
     const [fresh] = await seed(1, 5);
     const all = [...before, fresh!];
-    expect(await keyIdCounts()).toEqual({ [FIELD]: { [OLD_ID]: 5, [NEW_ID]: 1 } });
+    expect(await keyIdCounts()).toEqual({ [FIELD]: { [OLD_ID]: 5, [NEW_ID]: 1 }, [LISTING]: {} });
     for (const c of all) expect((await readAs(c.userId))?.phoneE164).toBe(c.phone);
 
     // The database's clock, which stamps audit_logs.at (KI-323): a host-clock start can sit after the first
@@ -119,9 +126,9 @@ describe("[P1-04] data-key rotation and the re-encryption job", () => {
     expect(first).toEqual({
       current: NEW_ID,
       left: 0,
-      fields: [{ field: FIELD, rewritten: 5, batches: 3, left: 0 }],
+      fields: [{ field: FIELD, rewritten: 5, batches: 3, left: 0 }, NO_LISTINGS],
     });
-    expect(await keyIdCounts()).toEqual({ [FIELD]: { [NEW_ID]: 6 } });
+    expect(await keyIdCounts()).toEqual({ [FIELD]: { [NEW_ID]: 6 }, [LISTING]: {} });
 
     const after = await rows();
     for (const r of after) {
@@ -158,7 +165,10 @@ describe("[P1-04] data-key rotation and the re-encryption job", () => {
     }
 
     const second = await reencryptAll({ ring: rotated(), batchSize: 2 });
-    expect(second.fields).toEqual([{ field: FIELD, rewritten: 0, batches: 0, left: 0 }]);
+    expect(second.fields).toEqual([
+      { field: FIELD, rewritten: 0, batches: 0, left: 0 },
+      NO_LISTINGS,
+    ]);
     expect(await rows()).toEqual(after);
     expect(await rotationAudits(startedAt)).toHaveLength(3);
   });
@@ -173,10 +183,13 @@ describe("[P1-04] data-key rotation and the re-encryption job", () => {
           batch === 2 ? Promise.reject(new Error("killed mid-batch")) : Promise.resolve(),
       }),
     ).rejects.toThrow("killed mid-batch");
-    expect(await keyIdCounts()).toEqual({ [FIELD]: { [OLD_ID]: 3, [NEW_ID]: 2 } });
+    expect(await keyIdCounts()).toEqual({ [FIELD]: { [OLD_ID]: 3, [NEW_ID]: 2 }, [LISTING]: {} });
 
     const resumed = await reencryptAll({ ring: rotated(), batchSize: 2 });
-    expect(resumed.fields).toEqual([{ field: FIELD, rewritten: 3, batches: 2, left: 0 }]);
+    expect(resumed.fields).toEqual([
+      { field: FIELD, rewritten: 3, batches: 2, left: 0 },
+      NO_LISTINGS,
+    ]);
     setFieldKeyringForTests(newOnly());
     for (const c of seeded) expect((await readAs(c.userId))?.phoneE164).toBe(c.phone);
   });

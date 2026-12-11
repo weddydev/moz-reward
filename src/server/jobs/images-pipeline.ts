@@ -5,8 +5,11 @@ import { BANNER_SPEC, type BannerSpec } from "@/lib/offers/banner-spec";
 import {
   displayVariant,
   incomingKeyOf,
+  listingPublicPrefixOf,
   MAX_UPLOAD_BYTES,
   PRIVATE_PURPOSES,
+  publishedListingKey,
+  uploadShopId,
   type UploadVariant,
   variantPrefixOf,
 } from "@/lib/uploads";
@@ -32,6 +35,8 @@ import {
   discardableUploads,
   freeGalleryPlace,
   insertGalleryRow,
+  listingPhotoStates,
+  listingPhotosToResync,
   lockShopPhoto,
   lockUploadForJob,
   markFinishedWithout,
@@ -40,19 +45,21 @@ import {
   markRenderSubmitted,
   markSwept,
   readUploadForJob,
+  releaseOrphanListingPhotos,
   releaseUnusedBanners,
   restoreNamedBanners,
   setShopPhoto,
   stalledUploads,
   type SweepRow,
   type UploadRecord,
+  uploadOwnerClosed,
 } from "@/server/repos/uploads";
 import { invalidateShopLanding } from "@/server/services/shop-landing";
 
 /**
  * `images:process` (P2-05, SECURITY §8, ARCHITECTURE §8): one submitted upload. The payload is the upload id only;
- * the shop, purpose, declared type and pinned ETag come from the row. Runs under the submitting team member's
- * scope, which must match the row. Order: read exactly the submitted object (If-Match, capped at 8 MB) → the image
+ * the shop, purpose, declared type and pinned ETag come from the row. Runs under the submitting team member's (or,
+ * for a listing photo, P4-01, the customer's) scope, which must match the row. Order: read exactly the submitted object (If-Match, capped at 8 MB) → the image
  * thread (magic bytes, pixel/frame limits, decode, re-encode, no metadata) → write the variants under the upload's
  * own prefix → one transaction publishes them (logo/cover/gallery go live; the old photo is released) → the raw
  * object is deleted. A failure before the publish leaves the old image live; the retry writes again.
@@ -65,7 +72,13 @@ export type ImageJobResult =
   | { uploadId: string; status: "rejected"; reason: string }
   | {
       uploadId: string;
-      skipped: "not-found" | "not-submitted" | "scope-mismatch" | "shop-closed" | "lost-race";
+      skipped:
+        | "not-found"
+        | "not-submitted"
+        | "scope-mismatch"
+        | "shop-closed"
+        | "owner-closed"
+        | "lost-race";
     };
 
 const bucketFor = (row: Pick<UploadRecord, "purpose">): StorageProvider =>
@@ -121,7 +134,8 @@ export async function publishIn(
   const locked = await lockUploadForJob(tx, row.id);
   if (!locked || locked.status !== "submitted") return { lost: true };
   if (row.purpose === "logo" || row.purpose === "cover") {
-    const current = await lockShopPhoto(tx, row.shopId, row.purpose);
+    const shopId = uploadShopId(row);
+    const current = await lockShopPhoto(tx, shopId, row.purpose);
     // An older upload finishing after a newer one never replaces it (the owner's latest choice wins).
     const newer =
       !current ||
@@ -133,17 +147,18 @@ export async function publishIn(
       await markReleased(tx, row.id);
       return { live: false };
     }
-    const shopCode = await setShopPhoto(tx, row.shopId, row.purpose, row.id, liveUrl(variants));
+    const shopCode = await setShopPhoto(tx, shopId, row.purpose, row.id, liveUrl(variants));
     if (current?.uploadId) await markReleased(tx, current.uploadId);
     return shopCode === null ? { live: true } : { live: true, shopCode };
   }
   if (row.purpose === "gallery") {
-    const place = await freeGalleryPlace(tx, row.shopId);
+    const shopId = uploadShopId(row);
+    const place = await freeGalleryPlace(tx, shopId);
     if (place === null) return { full: true };
     await markReady(tx, row.id, variants, true);
     await insertGalleryRow(tx, {
       id: newId(),
-      shopId: row.shopId,
+      shopId,
       uploadId: row.id,
       position: place,
     });
@@ -189,22 +204,11 @@ export async function runImageJobWith(
   const row = await readUploadForJob(JOB_SCOPE, uploadId);
   if (!row) return { uploadId, skipped: "not-found" };
   if (row.status !== "submitted") return { uploadId, skipped: "not-submitted" };
-  if (scope.kind !== "shop" || scope.shopId !== row.shopId || scope.userId !== row.requestedBy) {
-    // Never reachable through the app (the submitting request wrote both); refuse rather than publish.
-    log().error({ uploadId, scope: scope.kind }, "image job: scope does not match the upload row");
+  const refused = await refusedBeforeReading(row, scope);
+  if (refused) {
     await incomingStorage.delete(incomingKeyOf(row)); // C-127: original first, as in reject()
-    await markFinishedWithout(JOB_SCOPE, row.id, "failed", "scope_mismatch");
-    return { uploadId, skipped: "scope-mismatch" };
-  }
-  // P2-12 (C-99): a closed shop takes no new file (the archive job removes them all 30 days after closing).
-  if (
-    await transaction(JOB_SCOPE, (tx) =>
-      shopFilesRefused(JOB_SCOPE, tx, { shopId: row.shopId, kind: "closed" }),
-    )
-  ) {
-    await incomingStorage.delete(incomingKeyOf(row));
-    await markFinishedWithout(JOB_SCOPE, row.id, "failed", "shop_closed");
-    return { uploadId, skipped: "shop-closed" };
+    await markFinishedWithout(JOB_SCOPE, row.id, "failed", REFUSED_REASON[refused]);
+    return { uploadId, skipped: refused };
   }
 
   const bytes = await readIncoming(row);
@@ -218,6 +222,42 @@ export async function runImageJobWith(
   }
 
   return finishProcessed(row, processed, true);
+}
+
+const REFUSED_REASON = {
+  "scope-mismatch": "scope_mismatch",
+  "shop-closed": "shop_closed",
+  "owner-closed": "owner_closed",
+} as const;
+
+/**
+ * Why an upload is refused before its bytes are read, or null. The job runs under the submitting request's scope,
+ * which must match the row (never reachable through the app: the request wrote both): a shop's file under that
+ * shop's member, a customer's listing photo (P4-01) under that customer. A closed shop (P2-12, C-99), or an erased or
+ * blocked customer (P4-01 plan §9 MUST 8), takes no new file.
+ */
+async function refusedBeforeReading(
+  row: UploadRecord,
+  scope: TenantScope,
+): Promise<"scope-mismatch" | "shop-closed" | "owner-closed" | null> {
+  const owner = row.ownerUserId;
+  const matches =
+    row.purpose === "listing"
+      ? scope.kind === "customer" && owner !== null && scope.userId === owner
+      : scope.kind === "shop" && scope.shopId === row.shopId;
+  if (!matches || scope.userId !== row.requestedBy) {
+    log().error(
+      { uploadId: row.id, scope: scope.kind },
+      "image job: scope does not match the upload row",
+    );
+    return "scope-mismatch";
+  }
+  if (owner !== null) return (await uploadOwnerClosed(JOB_SCOPE, owner)) ? "owner-closed" : null;
+  if (scope.kind !== "shop") return "scope-mismatch"; // narrowed above; kept for the type
+  const closed = await transaction(JOB_SCOPE, (tx) =>
+    shopFilesRefused(JOB_SCOPE, tx, { shopId: scope.shopId, kind: "closed" }),
+  );
+  return closed ? "shop-closed" : null;
 }
 
 /**
@@ -255,6 +295,57 @@ async function finishProcessed(
   return { uploadId, status: "ready", live: outcome.live, variants: variants.length };
 }
 
+// ── Listing photos: the public copy (P4-01 plan §9 MUST 6) ─────────────────────────────────────────────────────
+
+export type ListingPhotoSync = { published: number; withdrawn: number };
+
+/** Copies one photo's private variants to its public prefix (same file names; the CDN serves them). */
+async function publishListingPhoto(id: string, variants: readonly UploadVariant[]): Promise<void> {
+  for (const v of variants) {
+    const file = await privateStorage.get(v.key);
+    if (!file) throw new Error(`listing photo ${id}: a private variant is missing`); // retried
+    await storage.put(publishedListingKey(id, v.key), file.body, `image/${v.format}`);
+  }
+}
+
+/**
+ * `images:listing-photos` (P4-01 plan §9 MUST 6): brings these listing photos' public copies in line with their
+ * listings. A photo has a public copy exactly while a listing that is `active`, unexpired and whose seller is neither
+ * blocked nor erased names it (`listingPhotoStates`); anything else has its copy removed. State-based, so a retry or
+ * an out-of-order run converges: after copying, the state is read again, and a photo withdrawn meanwhile has its
+ * copy removed (a withdrawal's own job, written after the change, removes it in any order). The listing service
+ * writes this job beside every change of a listing's photos or status; the sweep's discard removes any copy left.
+ */
+export async function syncListingPhotos(
+  scope: SystemScope,
+  { uploadIds }: { uploadIds: readonly string[] },
+): Promise<ListingPhotoSync> {
+  let published = 0;
+  let withdrawn = 0;
+  const states = await listingPhotoStates(scope, uploadIds);
+  for (const st of states) {
+    if (st.published && st.variants?.length) {
+      await publishListingPhoto(st.id, st.variants);
+      published += 1;
+    }
+  }
+  const after = new Map(
+    (await listingPhotoStates(scope, uploadIds)).map((st) => [st.id, st.published]),
+  );
+  for (const id of uploadIds) {
+    if (after.get(id) === true) continue;
+    await storage.deletePrefix(listingPublicPrefixOf({ id }));
+    withdrawn += 1;
+  }
+  return { published, withdrawn };
+}
+
+/** Every file of one upload: its variants, and (a listing photo) its public copy. Idempotent. */
+async function deleteUploadFiles(r: SweepRow): Promise<void> {
+  await bucketFor(r).deletePrefix(variantPrefixOf(r));
+  if (r.purpose === "listing") await storage.deletePrefix(listingPublicPrefixOf(r));
+}
+
 // ── Banner renders (P3-04) ──────────────────────────────────────────────────────────────────────────────────
 
 /** Renders a banner spec to its 1600 × 900 PNG (the worker: `banner-render.ts`, a child process). */
@@ -288,7 +379,7 @@ export async function runBannerJobWith(
   }
   if (
     await transaction(JOB_SCOPE, (tx) =>
-      shopFilesRefused(JOB_SCOPE, tx, { shopId: row.shopId, kind: "closed" }),
+      shopFilesRefused(JOB_SCOPE, tx, { shopId: scope.shopId, kind: "closed" }),
     )
   ) {
     await markFinishedWithout(JOB_SCOPE, row.id, "failed", "shop_closed", undefined, open);
@@ -334,6 +425,10 @@ export const STALLED_MS = 60 * 60 * 1000;
 export const RELEASED_KEEP_MS = 24 * 60 * 60 * 1000;
 /** A ready image nothing uses (reward never saved, receipt never approved) goes after this. */
 export const UNUSED_KEEP_MS = 24 * 60 * 60 * 1000;
+/** P4-01: a listing photo attached this long ago that no listing names any more is released by the sweep. */
+export const ORPHAN_LISTING_PHOTO_MS = 24 * 60 * 60 * 1000;
+/** P4-01 (review M2): the sweep re-syncs photos of listings that ran out or whose seller was blocked this recently. */
+export const LISTING_RESYNC_WINDOW_MS = 48 * 60 * 60 * 1000;
 /** COMPLIANCE retention: receipt photos are kept 12 months. */
 export const RECEIPT_PHOTO_MONTHS = 12;
 const SWEEP_BATCH = 100;
@@ -372,7 +467,7 @@ export async function discardUploadsNow(
 ): Promise<number> {
   let discarded = 0;
   for (const r of rows) {
-    await bucketFor(r).deletePrefix(variantPrefixOf(r));
+    await deleteUploadFiles(r);
     if (await markSwept(scope, r.id, "ready", reason)) discarded += 1;
   }
   return discarded;
@@ -387,7 +482,14 @@ export async function discardUploadsNow(
 export async function sweepUploads(
   scope: SystemScope,
   now: Date = new Date(),
-): Promise<{ expired: number; stalled: number; discarded: number; restored: number }> {
+): Promise<{
+  expired: number;
+  stalled: number;
+  discarded: number;
+  restored: number;
+  orphaned: number;
+  withdrawn: number;
+}> {
   let expired = 0;
   let stalled = 0;
   let discarded = 0;
@@ -413,6 +515,23 @@ export async function sweepUploads(
 
   await releaseUnusedBanners(scope, new Date(now.getTime() - UNUSED_KEEP_MS), now);
   const restored = await restoreNamedBanners(scope);
+  // P4-01 (plan §9 MUST 1) safety net: a listing photo no listing names for a day is released (files a day later).
+  const orphaned = await releaseOrphanListingPhotos(
+    scope,
+    new Date(now.getTime() - ORPHAN_LISTING_PHOTO_MS),
+    now,
+  );
+  // P4-01 (review M2, plan §9 MUST 6): a listing that ran out, or whose seller an admin blocked, writes no job;
+  // its public copies are withdrawn here, within the hour.
+  let withdrawn = 0;
+  const resync = await listingPhotosToResync(
+    scope,
+    new Date(now.getTime() - LISTING_RESYNC_WINDOW_MS),
+    now,
+  );
+  for (let i = 0; i < resync.length; i += SWEEP_BATCH)
+    withdrawn += (await syncListingPhotos(scope, { uploadIds: resync.slice(i, i + SWEEP_BATCH) }))
+      .withdrawn;
   for (;;) {
     const due = await discardableUploads(
       scope,
@@ -424,10 +543,10 @@ export async function sweepUploads(
       SWEEP_BATCH,
     );
     for (const r of due) {
-      await bucketFor(r).deletePrefix(variantPrefixOf(r));
+      await deleteUploadFiles(r);
       if (await markSwept(scope, r.id, "ready", r.why)) discarded += 1;
     }
     if (due.length < SWEEP_BATCH) break;
   }
-  return { expired, stalled, discarded, restored };
+  return { expired, stalled, discarded, restored, orphaned, withdrawn };
 }

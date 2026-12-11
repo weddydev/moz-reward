@@ -1,7 +1,7 @@
 import "server-only";
 /**
  * Test-only (APP_ENV=test, `/api/test/process-uploads`): the worker's `images:process` for a shop's submitted
- * uploads, since E2E runs no worker and the web process has no system pool (P0-20). It runs the job's own steps:
+ * uploads (or, P4-01 step G2, a customer's listing photos), since E2E runs no worker and the web process has no system pool (P0-20). It runs the job's own steps:
  * the If-Match read of the submitted object, the same image pipeline (`processImage`: magic bytes, limits,
  * re-encode without metadata), `writeVariants` and `publishIn`. Two differences from the worker: the pipeline runs
  * in this process instead of the isolated image thread (whose entry exists only in the worker bundle), and the
@@ -9,7 +9,7 @@ import "server-only";
  * (original deleted, row `rejected` with its reason: P3-04's rejected-upload E2E); retries and the sweep are the
  * integration suite's (tests/integration/uploads.test.ts). sharp loads on the first call only.
  */
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { incomingKeyOf, MAX_UPLOAD_BYTES } from "@/lib/uploads";
 import { testOwnerDb as db } from "@/server/db/client";
 import { uploads } from "@/server/db/schema";
@@ -22,13 +22,20 @@ import { testImagePipeline } from "./image-pipeline";
 
 export type ProcessedUpload = { uploadId: string; status: "ready" | "rejected"; reason?: string };
 
-export async function processSubmittedUploads(shopId: string): Promise<ProcessedUpload[]> {
+/** A shop's uploads, or (P4-01 step G2) a customer's own listing photos (no shop). */
+export type UploadsOf = { shopId: string } | { ownerUserId: string };
+
+export async function processSubmittedUploads(of: UploadsOf): Promise<ProcessedUpload[]> {
   const { processImage } = await testImagePipeline();
   const { ImageRejected } = await import("@/server/images/rejected");
+  const whose =
+    "shopId" in of
+      ? eq(uploads.shopId, of.shopId)
+      : and(isNull(uploads.shopId), eq(uploads.ownerUserId, of.ownerUserId));
   const submitted = await db()
     .select({ id: uploads.id })
     .from(uploads)
-    .where(and(eq(uploads.shopId, shopId), eq(uploads.status, "submitted")))
+    .where(and(whose, eq(uploads.status, "submitted")))
     .orderBy(asc(uploads.submittedAt));
   const out: ProcessedUpload[] = [];
   for (const { id } of submitted) {

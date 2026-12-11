@@ -24,3 +24,7 @@ export function phoneBlindIndex(e164: string): string {
 
 /** AAD context of a customer's phone (field-crypto: binds the value to its row). */
 export const profilePhoneContext = (userId: string): string => `customer_profiles.phone|${userId}`;
+
+/** P4-01 (plan §9 SHOULD): AAD context of a listing's contact number (bound to the listing's row). */
+export const listingPhoneContext = (listingId: string): string =>
+  `listings.contact_phone|${listingId}`;

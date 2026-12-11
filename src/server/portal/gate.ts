@@ -1,12 +1,13 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
-import { forbidden, redirect } from "next/navigation";
+import { forbidden, notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import {
   type AdminRoute,
   type AdminRouteRole,
   type CustomerRoute,
   defaultPortalPath,
+  isMarketPath,
   type Portal,
   type PortalRoute,
   routeByPath,
@@ -26,6 +27,7 @@ import { lookupViewSession, viewAsScopeFor } from "@/server/authz/view-as";
 import { env } from "@/server/env";
 import { type OpenViewSession, recordViewAsPageView } from "@/server/repos/view-as";
 import { currentAdminAccess } from "@/server/security/admin-access";
+import { isEnabled } from "@/server/services/flags";
 import { endExpiredView } from "@/server/services/view-as";
 import { activeShopCookie } from "./active-shop";
 import {
@@ -240,6 +242,21 @@ export async function gatePortalLayout(portal: Portal): Promise<{
     ...(d.view ? { viewAs: d.view.session } : {}),
   };
 }
+
+/**
+ * P4-01: the customer layout's Market check, before anything streams. While the `marketplace` flag is off a Market
+ * page is a real 404 (no shell), and the answer tells the shell to leave the Market out of the nav. A client
+ * navigation doesn't re-run the layout, so every Market page checks again (`marketplaceOn`).
+ */
+export async function gateMarketplaceLayout(): Promise<boolean> {
+  const on = await isEnabled("marketplace");
+  const path = await requestPathname();
+  if (!on && path !== null && isMarketPath(path)) notFound();
+  return on;
+}
+
+/** P4-01: a Market page's own flag check (shown as the in-shell not-found page while off). */
+export const marketplaceOn = (): Promise<boolean> => isEnabled("marketplace");
 
 /**
  * Where a signed-in staff member or admin opening a sign-in page should go instead (C-05), or null to show

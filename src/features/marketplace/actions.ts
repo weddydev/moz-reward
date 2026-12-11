@@ -1,0 +1,129 @@
+"use server";
+
+import { listingEditInput, listingInput, listingRef } from "@/lib/marketplace/listing";
+import { defineAction } from "@/server/actionTemplate";
+import { requireCustomer } from "@/server/authz";
+import type { Principal } from "@/server/authz/policies";
+import { type CustomerScope, type PublicScope, publicScope } from "@/server/authz/scope";
+import {
+  blockSeller,
+  findNearListings,
+  loadMarketFeed,
+  type MarketViewer,
+  unblockSeller,
+} from "@/server/services/listing-reads";
+import {
+  createListing,
+  deleteListing,
+  editListing,
+  markListingSold,
+  renewListing,
+} from "@/server/services/listings";
+import {
+  assertMarketplaceOn,
+  requireMarketplaceCustomer,
+} from "@/server/services/marketplace-gate";
+import {
+  blockSellerInput,
+  moreListingsInput,
+  nearListingsInput,
+  unblockSellerInput,
+} from "./input";
+
+/**
+ * Marketplace listing actions (P4-01 plan §4, step D). Each one: the `marketplace` flag (off → NOT_FOUND), then a
+ * customer account (staff and admin accounts refused), then a per-user burst limit that fails closed. Create also
+ * takes one of today's 10 places (Redis, fail closed: 503 + Retry-After) inside the service. Owner-only changes on
+ * someone else's listing answer NOT_FOUND and change nothing. No audit row: the listing row is its own record, and
+ * the contact number must never reach an audit payload.
+ */
+const BURST = { max: 30, windowSec: 60, failMode: "closed" } as const;
+
+export const createListingAction = defineAction({
+  name: "market.listing.create",
+  input: listingInput,
+  authorize: (_input, p) => requireMarketplaceCustomer(p),
+  rateLimit: BURST,
+  handler: (input, scope) => createListing(scope, input),
+});
+
+export const editListingAction = defineAction({
+  name: "market.listing.edit",
+  input: listingEditInput,
+  authorize: (_input, p) => requireMarketplaceCustomer(p),
+  rateLimit: BURST,
+  handler: (input, scope) => editListing(scope, input),
+});
+
+export const renewListingAction = defineAction({
+  name: "market.listing.renew",
+  input: listingRef,
+  authorize: (_input, p) => requireMarketplaceCustomer(p),
+  rateLimit: BURST,
+  handler: ({ listingId }, scope) => renewListing(scope, listingId),
+});
+
+export const markListingSoldAction = defineAction({
+  name: "market.listing.sold",
+  input: listingRef,
+  authorize: (_input, p) => requireMarketplaceCustomer(p),
+  rateLimit: BURST,
+  handler: ({ listingId }, scope) => markListingSold(scope, listingId),
+});
+
+export const deleteListingAction = defineAction({
+  name: "market.listing.delete",
+  input: listingRef,
+  authorize: (_input, p) => requireMarketplaceCustomer(p),
+  rateLimit: BURST,
+  handler: ({ listingId }, scope) => deleteListing(scope, listingId),
+});
+
+// ── reads and blocks (step E) ───────────────────────────────────────────────────────────────────────────────
+
+const VISITOR = publicScope("P4-01: the Market's public reads (live listings for everyone)");
+
+/** Reads: the flag first (off → NOT_FOUND), then a visitor or any signed-in account as a customer. */
+async function anyone(p: Principal | null): Promise<CustomerScope | PublicScope> {
+  await assertMarketplaceOn();
+  return p ? requireCustomer(p) : VISITOR;
+}
+
+const viewerOf = (scope: CustomerScope | PublicScope): MarketViewer =>
+  scope.kind === "customer" ? scope : null;
+
+export const moreListingsAction = defineAction({
+  name: "market.listings.more",
+  public: true,
+  input: moreListingsInput,
+  authorize: (_input, p) => anyone(p),
+  // Public reads (plan §4): 300 a minute per IP (per user when signed in), open when Redis is down.
+  rateLimit: { max: 300, windowSec: 60, failMode: "open" },
+  handler: (input, scope) => loadMarketFeed(viewerOf(scope), input),
+});
+
+export const nearListingsAction = defineAction({
+  name: "market.listings.near",
+  public: true,
+  input: nearListingsInput,
+  authorize: (_input, p) => anyone(p),
+  // Each call asks postcodes.io (3 s timeout): the P3-05 near-me limit, open when Redis is down.
+  rateLimit: { max: 60, windowSec: 60 * 10, failMode: "open" },
+  handler: ({ place, ...query }, scope) => findNearListings(viewerOf(scope), place, query),
+});
+
+export const blockSellerAction = defineAction({
+  name: "market.seller.block",
+  input: blockSellerInput,
+  authorize: (_input, p) => requireMarketplaceCustomer(p),
+  rateLimit: BURST,
+  handler: (input, scope) => blockSeller(scope, input),
+});
+
+export const unblockSellerAction = defineAction({
+  name: "market.seller.unblock",
+  input: unblockSellerInput,
+  authorize: (_input, p) => requireMarketplaceCustomer(p),
+  rateLimit: BURST,
+  handler: ({ sellerCode }, scope) => unblockSeller(scope, sellerCode),
+});

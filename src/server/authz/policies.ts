@@ -40,6 +40,16 @@ export function decideCustomer(p: Principal | null): Decision<{ userId: string }
   return allow({ userId: p.userId });
 }
 
+/**
+ * P4-01 (plan §7): the marketplace is for customer accounts. An account with an active shop role or an admin role is
+ * refused (staff and admin accounts are business accounts, MFA-bound; they never list, upload or block as sellers).
+ */
+export function decideMarketCustomer(p: Principal | null): Decision<{ userId: string }> {
+  if (!p) return deny("unauthenticated");
+  if (p.adminRole !== null || p.shopRoles.length > 0) return deny("forbidden");
+  return allow({ userId: p.userId });
+}
+
 export function decideShopRole(
   p: Principal | null,
   shopId: string,

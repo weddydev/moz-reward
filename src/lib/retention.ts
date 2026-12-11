@@ -30,6 +30,11 @@ export const PURGE_RULE_KEYS = [
   "monthlyRecaps",
   "weeklyOwnerSends",
   "gameSessions",
+  // P4-01 step F: a purged listing's photos are released first, then the listing goes (its photo rows and reveals by
+  // cascade), then the job deletes the released photos' files.
+  "listingPhotos",
+  "listings",
+  "listingReveals",
 ] as const;
 export type PurgeRuleKey = (typeof PURGE_RULE_KEYS)[number];
 
@@ -58,16 +63,11 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   Referrals: { by: "retention", rules: ["referrals"] },
   // P4-07: kept longer while an open fraud flag points to one (0121 guard); erasure deletes them at once (trigger).
   "Game sessions": { by: "retention", rules: ["gameSessions"] },
-  "Marketplace listings": {
-    by: "later",
-    task: "P4-01",
-    note: "listings arrive with the marketplace",
-  },
-  "Reveal logs": {
-    by: "retention",
-    rules: ["revealLogs"],
-    // Marketplace number reveals (P4-03) join this rule when their table arrives.
-  },
+  // P4-01: the row, its sealed number, photo rows and files 30 days after it ended (sold, ended, removed) or, never
+  // ended, expired; erasure deletes a customer's listings at once (0125 trigger).
+  "Marketplace listings": { by: "retention", rules: ["listingPhotos", "listings"] },
+  // Staff phone reveals (C-116) and marketplace number reveals (P4-01's table, written by P4-03).
+  "Reveal logs": { by: "retention", rules: ["revealLogs", "listingReveals"] },
   "Device signals": {
     by: "retention",
     rules: ["deviceSignals"],

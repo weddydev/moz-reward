@@ -4,7 +4,11 @@ import { systemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { poolFor, transaction } from "@/server/repos/_base";
 import { type Keyring, openField, sealField } from "@/server/security/field-crypto";
-import { fieldKeyring, profilePhoneContext } from "@/server/security/field-keys";
+import {
+  fieldKeyring,
+  listingPhoneContext,
+  profilePhoneContext,
+} from "@/server/security/field-keys";
 import { audit } from "@/server/services/audit";
 
 /**
@@ -40,6 +44,15 @@ export const ENCRYPTED_FIELDS: readonly EncryptedField[] = [
     enc: "phone_enc",
     keyId: "phone_key_id",
     context: profilePhoneContext,
+  },
+  {
+    // P4-01: a listing's contact number (sealed by the listing service; never read by moz_app).
+    table: "listings",
+    pk: "id",
+    pkType: "uuid",
+    enc: "contact_phone_enc",
+    keyId: "contact_phone_key_id",
+    context: listingPhoneContext,
   },
 ];
 

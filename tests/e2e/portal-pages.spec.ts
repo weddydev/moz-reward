@@ -150,7 +150,37 @@ test.describe("[P0-12] portal pages", () => {
     });
     expect(seeded.ok()).toBe(true);
     const { shopId } = (await seeded.json()) as { shopId: string };
+    // P4-01: a live listing and its seller's profile (the Market is on in E2E).
+    const market = await page.request.post("/api/test/market-listings", {
+      data: {
+        sellerName: "Route Seller",
+        listings: [{ title: "Route table lamp", pricePence: 1_000, category: "home" }],
+      },
+      headers: testApiHeaders(),
+    });
+    expect(market.ok()).toBe(true);
+    const listing = (await market.json()) as { sellerCode: string; ids: string[] };
+    // P4-01 step G2: one of the customer's own listings, for its edit page.
+    const own = await page.request.post("/api/test/market-listings", {
+      data: {
+        sellerName: "Test customer",
+        sellerUserId: customer.userId,
+        listings: [{ title: "Route own lamp", pricePence: 500, category: "home" }],
+      },
+      headers: testApiHeaders(),
+    });
+    expect(own.ok()).toBe(true);
+    const ownListing = (await own.json()) as { ids: string[] };
     await expectPages(page, CUSTOMER_ROUTES, {
+      "/market/[id]": { url: `/market/${listing.ids[0] ?? ""}`, heading: "Route table lamp" },
+      "/market/sellers/[code]": {
+        url: `/market/sellers/${listing.sellerCode}`,
+        heading: "Route S.",
+      },
+      "/market/sell/[id]": {
+        url: `/market/sell/${ownListing.ids[0] ?? ""}`,
+        heading: "Edit listing",
+      },
       // P3-05: an unknown offer is a page, not an error.
       "/offers/[id]": {
         url: "/offers/0199d3e0-0000-7000-8000-00000000dead",

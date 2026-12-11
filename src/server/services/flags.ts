@@ -12,6 +12,7 @@ export const FLAGS = {
   google_business_replies: "Reply to Google reviews via Business Profile API",
   game_rewards: "Shop rewards for Stack the Gold scores",
   game_paused: "Pause Stack the Gold: hides the Wallet game card and the game",
+  marketplace: "Marketplace: customers list, browse and contact sellers (the Market tab)",
 } as const;
 export type FlagKey = keyof typeof FLAGS;
 export const FLAG_KEYS = Object.keys(FLAGS) as [FlagKey, ...FlagKey[]];
@@ -20,6 +21,9 @@ export function envOverride(
   key: FlagKey,
   source: Readonly<Record<string, string | undefined>> = process.env,
 ): boolean | undefined {
+  // P4-01 (design check SHOULD 11): the marketplace stays off in production until its legal pages ship. C-213: P4-05
+  // replaces this hard guard with its legal-pages check.
+  if (key === "marketplace" && source.APP_ENV === "production") return false;
   const raw = source[`FLAG_${key.toUpperCase()}`]?.trim().toLowerCase();
   if (!raw) return undefined;
   if (raw === "true" || raw === "1" || raw === "on")

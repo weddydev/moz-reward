@@ -194,6 +194,9 @@ export const HANDLERS: Handlers = {
       (await import("./images-job")).runImageJob(payload, scope),
     "offer-banner": async (payload, _job, { scope }) =>
       (await import("./images-job")).runBannerJob(payload, scope),
+    // P4-01: storage copies only (no image thread); state-based, so the producer's scope needs no check.
+    "listing-photos": async (payload) =>
+      (await import("./images-pipeline")).syncListingPhotos(JOBS_SCOPE, payload),
   },
   pdf: {
     // Loaded on first use: pdfkit stays in the worker (nothing the web imports reaches the renderer).

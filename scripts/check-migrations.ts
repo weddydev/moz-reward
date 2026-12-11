@@ -77,6 +77,32 @@ export function checkOwnerChanges(name: string, body: string): string[] {
 }
 
 /**
+ * New roles (KI-120, KI-66; 3 Dec 0056/0057, 10 Dec 0121): `moz_owner` has no CREATEROLE, so a migration's
+ * `CREATE ROLE` works only where the superuser migrates (local, CI). Staging and production get every role from
+ * infra/postgres/bootstrap.sql, which the deploy runs before migrating; a role a migration creates must be created
+ * there too, or the release fails with `permission denied to create role`.
+ */
+export const BOOTSTRAP_SQL = path.join("infra", "postgres", "bootstrap.sql");
+const CREATE_ROLE = /\bCREATE\s+ROLE\s+"?(\w+)"?/gi;
+const createdRoles = (sql: string): string[] =>
+  [...stripComments(sql).matchAll(CREATE_ROLE)].map((m) => (m[1] ?? "").toLowerCase());
+
+export function checkRolesBootstrapped(
+  files: readonly { name: string; sql: string }[],
+  bootstrapSql: string,
+): string[] {
+  const bootstrapped = new Set(createdRoles(bootstrapSql));
+  return files.flatMap(({ name, sql }) =>
+    [...new Set(createdRoles(sql))]
+      .filter((role) => !bootstrapped.has(role))
+      .map(
+        (role) =>
+          `${name}: CREATE ROLE ${role} is not in ${BOOTSTRAP_SQL} (\\gexec create + GRANT ${role} TO moz_owner WITH ADMIN OPTION): moz_owner can't create roles, so the release fails (KI-120; a definer owner also goes in KI-66's other places).`,
+      ),
+  );
+}
+
+/**
  * Locking rules (P0-14, TESTING §6, CR-L6) apply from migration 0007. 0001–0006 were applied before the rules
  * existed; Drizzle tracks applied migrations by hash, so they can't be edited (DECISIONS 2026-11-09).
  * From P0-18 (C-18): an index on an existing table is built CONCURRENTLY in drizzle/concurrent/ (see
@@ -434,7 +460,7 @@ function journalProblems(dir: string, sqlNames: readonly string[]): string[] {
 }
 
 /** Every committed migration, both kinds. Empty when all pass. */
-export function checkAllMigrations(dir = "drizzle"): string[] {
+export function checkAllMigrations(dir = "drizzle", bootstrapPath = BOOTSTRAP_SQL): string[] {
   const sqlFiles = (d: string): string[] => {
     try {
       return readdirSync(d)
@@ -452,6 +478,7 @@ export function checkAllMigrations(dir = "drizzle"): string[] {
   return [
     ...migrations.flatMap((m) => checkMigration(m.name, m.sql)),
     ...checkRls(migrations),
+    ...checkRolesBootstrapped(migrations, readFileSync(bootstrapPath, "utf8")),
     ...journalProblems(
       dir,
       migrations.map((m) => m.name),
@@ -468,7 +495,7 @@ function main(): void {
   const problems = checkAllMigrations();
   if (problems.length > 0) {
     console.error(
-      `[migrations] problems (expand-only, locking, RLS, journal order):\n${problems.map((p) => `  - ${p}`).join("\n")}`,
+      `[migrations] problems (expand-only, locking, RLS, roles, journal order):\n${problems.map((p) => `  - ${p}`).join("\n")}`,
     );
     process.exit(1);
   }

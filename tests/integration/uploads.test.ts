@@ -89,7 +89,10 @@ const jpegWithGps = (): Promise<Buffer> =>
     })
     .toBuffer();
 
-async function issue(scope: ShopScope, purpose: UploadPurpose, body: Buffer, type = "image/jpeg") {
+/** A shop's purposes (a listing photo is a customer's, tests/integration/listing-uploads.test.ts). */
+type ShopPurpose = Exclude<UploadPurpose, "listing">;
+
+async function issue(scope: ShopScope, purpose: ShopPurpose, body: Buffer, type = "image/jpeg") {
   return transaction(scope, (tx) =>
     issueUpload(
       scope,
@@ -116,7 +119,7 @@ async function put(issued: { url: string; headers: Record<string, string> }, bod
 /** Issue, PUT and submit: the browser's part. */
 async function uploaded(
   scope: ShopScope,
-  purpose: UploadPurpose,
+  purpose: ShopPurpose,
   body: Buffer,
   type = "image/jpeg",
 ): Promise<string> {
@@ -157,7 +160,7 @@ describe("[P2-05] upload pipeline: issue → PUT → submit → images job", () 
     const body = await jpegWithGps();
     expect((await sharp(body).metadata()).exif).toBeDefined(); // the fixture really carries EXIF
     const issued = await issue(t.owner, "logo", body);
-    const key = incomingKeyOf({ shopId: t.shopId, id: issued.uploadId });
+    const key = incomingKeyOf({ purpose: "logo", shopId: t.shopId, id: issued.uploadId });
     expect(new URL(issued.url).pathname.endsWith(`/${key}`)).toBe(true);
     expect(await row(issued.uploadId)).toMatchObject({
       status: "issued",
@@ -259,7 +262,9 @@ describe("[P2-05] upload pipeline: issue → PUT → submit → images job", () 
       reason: "type_mismatch",
       variants: null,
     });
-    expect(await incomingStorage.head(incomingKeyOf({ shopId: t.shopId, id: bad }))).toBeNull();
+    expect(
+      await incomingStorage.head(incomingKeyOf({ purpose: "logo", shopId: t.shopId, id: bad })),
+    ).toBeNull();
     expect((await shopRow(t.shopId)).coverUploadId).toBe(live);
     expect(await readUploadState(t.owner, bad)).toMatchObject({
       status: "rejected",
@@ -294,7 +299,9 @@ describe("[P2-05] upload pipeline: issue → PUT → submit → images job", () 
     });
     expect(await row(id)).toMatchObject({ status: "failed", reason: "scope_mismatch" });
     // C-127: the refused original never outlives its row.
-    expect(await incomingStorage.head(incomingKeyOf({ shopId: t.shopId, id }))).toBeNull();
+    expect(
+      await incomingStorage.head(incomingKeyOf({ purpose: "logo", shopId: t.shopId, id })),
+    ).toBeNull();
     expect(await runImageJob({ uploadId: id }, t.owner)).toEqual({
       uploadId: id,
       skipped: "not-submitted",
@@ -313,7 +320,9 @@ describe("[P2-05] upload pipeline: issue → PUT → submit → images job", () 
       skipped: "shop-closed",
     });
     expect(await row(id)).toMatchObject({ status: "failed", reason: "shop_closed" });
-    expect(await incomingStorage.head(incomingKeyOf({ shopId: t.shopId, id }))).toBeNull();
+    expect(
+      await incomingStorage.head(incomingKeyOf({ purpose: "logo", shopId: t.shopId, id })),
+    ).toBeNull();
   }, 30_000);
 
   it("C-127: a raw original is deleted before its row is finished, so a failed delete leaves it to the stalled sweep", async () => {
@@ -339,10 +348,14 @@ describe("[P2-05] upload pipeline: issue → PUT → submit → images job", () 
     // Neither row is finished, so neither original is orphaned: both are still the job's (retry) or the sweep's.
     for (const id of [bad, mismatched]) {
       expect(await row(id)).toMatchObject({ status: "submitted", reason: null });
-      expect(await incomingStorage.head(incomingKeyOf({ shopId: t.shopId, id }))).not.toBeNull();
+      expect(
+        await incomingStorage.head(incomingKeyOf({ purpose: "logo", shopId: t.shopId, id })),
+      ).not.toBeNull();
     }
     expect(await runImageJob({ uploadId: bad }, t.owner)).toMatchObject({ status: "rejected" });
-    expect(await incomingStorage.head(incomingKeyOf({ shopId: t.shopId, id: bad }))).toBeNull();
+    expect(
+      await incomingStorage.head(incomingKeyOf({ purpose: "logo", shopId: t.shopId, id: bad })),
+    ).toBeNull();
   }, 60_000);
 });
 
@@ -441,7 +454,7 @@ describe("[P2-05] uploads: who may do what (service)", () => {
         expiresAt: new Date(Date.now() + 300_000),
       });
     await incomingStorage
-      .presignPut(incomingKeyOf({ shopId: t.shopId, id: extra }), {
+      .presignPut(incomingKeyOf({ purpose: "logo", shopId: t.shopId, id: extra }), {
         contentType: "image/jpeg",
         size: body.length,
       })
@@ -661,7 +674,9 @@ describe("[P2-05] uploads sweep (hourly)", () => {
 
     expect(await row(abandoned.uploadId)).toMatchObject({ status: "expired" });
     expect(
-      await incomingStorage.head(incomingKeyOf({ shopId: t.shopId, id: abandoned.uploadId })),
+      await incomingStorage.head(
+        incomingKeyOf({ purpose: "logo", shopId: t.shopId, id: abandoned.uploadId }),
+      ),
     ).toBeNull();
     expect(await row(stalled)).toMatchObject({ status: "failed", reason: "stalled" });
     expect(await row(old)).toMatchObject({ status: "discarded", reason: "released" });

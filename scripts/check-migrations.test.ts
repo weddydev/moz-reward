@@ -5,6 +5,7 @@ import {
   checkConcurrentMigration,
   checkMigration,
   checkRls,
+  checkRolesBootstrapped,
   rlsState,
 } from "./check-migrations";
 
@@ -375,5 +376,62 @@ describe("[P2-04] owner changes need CREATE on the schema (KI-120)", () => {
       "",
     );
     expect(checkMigration("0042_p2_04_staff.sql", original)).toHaveLength(7);
+  });
+});
+
+describe("[P4-01] a role a migration creates is created in infra/postgres/bootstrap.sql too (KI-120, KI-66)", () => {
+  const bootstrap = [
+    "SELECT 'CREATE ROLE moz_referral' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_referral') \\gexec",
+    "GRANT moz_referral TO moz_owner WITH ADMIN OPTION;",
+  ].join("\n");
+  const migration = (role: string): string =>
+    [
+      "DO $$ BEGIN",
+      `  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN`,
+      `    CREATE ROLE ${role} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;`,
+      "  END IF;",
+      "END $$;",
+    ].join("\n");
+
+  it("passes a role bootstrap.sql creates", () => {
+    expect(
+      checkRolesBootstrapped([{ name: "0108_x.sql", sql: migration("moz_referral") }], bootstrap),
+    ).toEqual([]);
+  });
+
+  it("flags a role bootstrap.sql does not create, once per migration (the 0121 CI failure, 10 Dec)", () => {
+    expect(
+      checkRolesBootstrapped(
+        [{ name: "0121_x.sql", sql: `${migration("moz_blocks")}\n${migration("moz_listing")}` }],
+        bootstrap,
+      ),
+    ).toEqual([
+      expect.stringMatching(/^0121_x\.sql: CREATE ROLE moz_blocks .*bootstrap\.sql.*KI-120/),
+      expect.stringMatching(/^0121_x\.sql: CREATE ROLE moz_listing /),
+    ]);
+  });
+
+  it("ignores a CREATE ROLE in a comment, and a role bootstrap.sql only mentions in a comment", () => {
+    expect(
+      checkRolesBootstrapped(
+        [{ name: "0121_x.sql", sql: "-- CREATE ROLE moz_x NOLOGIN;\nSELECT 1;" }],
+        "-- CREATE ROLE moz_x is made later\n",
+      ),
+    ).toEqual([]);
+    expect(
+      checkRolesBootstrapped(
+        [{ name: "0121_x.sql", sql: migration("moz_x") }],
+        "-- 'CREATE ROLE moz_x'\n",
+      ),
+    ).toEqual([expect.stringContaining("CREATE ROLE moz_x ")]);
+  });
+
+  it("passes every committed migration against the committed bootstrap.sql", () => {
+    const files = readdirSync("drizzle")
+      .filter((f) => f.endsWith(".sql"))
+      .map((name) => ({ name, sql: readFileSync(`drizzle/${name}`, "utf8") }));
+    expect(
+      checkRolesBootstrapped(files, readFileSync("infra/postgres/bootstrap.sql", "utf8")),
+    ).toEqual([]);
   });
 });

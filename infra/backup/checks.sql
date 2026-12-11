@@ -78,7 +78,9 @@ SELECT pg_temp.backup_check('definer-functions',
          -- second-factor reset; moz_audit_customer only the customer page's audit history; moz_ops_admin only the
          -- System page's failed-job definers and moz_admin_overview only the Overview's aggregates (P2-15);
          -- moz_push only the push subscription move (P3-07); moz_referral only the referral attribution (P3-11);
-         -- moz_game only a game start's facts and the best score, moz_game_board only the weekly board (P4-07).
+         -- moz_game only a game start's facts and the best score, moz_game_board only the weekly board (P4-07),
+         -- moz_blocks only the two-way block check and moz_listing only the listing admission and the marketplace's
+         -- read definers (P4-01).
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
            OR (pg_get_userbyid(proowner) = 'moz_partitions'
                AND proname IN ('ensure_notifications_partitions', 'drop_expired_notifications_partitions',
@@ -116,7 +118,12 @@ SELECT pg_temp.backup_check('definer-functions',
            OR (pg_get_userbyid(proowner) = 'moz_referral' AND proname = 'referral_attribute')
            OR (pg_get_userbyid(proowner) = 'moz_game'
                AND proname IN ('game_session_begin', 'game_profiles_raise_best'))
-           OR (pg_get_userbyid(proowner) = 'moz_game_board' AND proname = 'game_board'))) = 0,
+           OR (pg_get_userbyid(proowner) = 'moz_game_board' AND proname = 'game_board')
+           OR (pg_get_userbyid(proowner) = 'moz_blocks' AND proname = 'app_blocked_between')
+           OR (pg_get_userbyid(proowner) = 'moz_listing'
+               AND proname IN ('listing_admit', 'listing_seller_open', 'listing_feed_search', 'listing_feed_near',
+                               'listing_photo_variants', 'listing_sellers', 'listing_seller_by_code',
+                               'listing_public_state', 'marketplace_block_target', 'own_blocked_sellers')))) = 0,
          count(*) || ' SECURITY DEFINER functions, owners: ' || string_agg(DISTINCT pg_get_userbyid(proowner), ', '))
   FROM pg_proc
  WHERE pronamespace = 'public'::regnamespace AND prosecdef;

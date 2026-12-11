@@ -9,6 +9,7 @@ import {
   type ShopRole,
   decideAdminRole,
   decideCustomer,
+  decideMarketCustomer,
   decideShopRole,
   decideStaffAwardLimit,
 } from "./policies";
@@ -63,6 +64,12 @@ function unwrap<T>(d: Decision<T>): T {
 export async function requireCustomer(principal?: Principal | null): Promise<CustomerScope> {
   const p = principal === undefined ? await currentPrincipal() : principal;
   return mintCustomerScope(unwrap(decideCustomer(p)));
+}
+
+/** P4-01: a customer account in the marketplace (staff and admin accounts refused, `decideMarketCustomer`). */
+export async function requireMarketCustomer(principal?: Principal | null): Promise<CustomerScope> {
+  const p = principal === undefined ? await currentPrincipal() : principal;
+  return mintCustomerScope(unwrap(decideMarketCustomer(p)));
 }
 
 /**

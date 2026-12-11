@@ -30,3 +30,4 @@ export * from "./happy-hours";
 export * from "./referrals";
 export * from "./weekly-emails";
 export * from "./game";
+export * from "./listings";

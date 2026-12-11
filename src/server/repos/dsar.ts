@@ -1,6 +1,7 @@
 import "server-only";
 import { type SQL, sql } from "drizzle-orm";
 import { redactFraudDetails } from "@/lib/dsar";
+import { sellerDisplayName } from "@/lib/marketplace/listing-fields";
 import { displayVariant, type UploadVariant } from "@/lib/uploads";
 import type { SystemScope } from "@/server/authz/scope";
 import { withScope } from "./_base";
@@ -35,7 +36,21 @@ export type DsarSource = {
 
 export type ShapeContext = { userId: string; openPhone: OpenPhone };
 
-export type OpenPhone = (userId: string, sealed: { ciphertext: string; keyId: string }) => string;
+/** Opens a sealed phone number: a customer's own (`profile`, by user id) or a listing's contact number (P4-01). */
+export type OpenPhone = (
+  of: { kind: "profile" | "listing"; id: string },
+  sealed: { ciphertext: string; keyId: string },
+) => string;
+
+const UNREADABLE = "(could not be read; ask us and we will look into it)";
+
+function openOrSay(open: () => string): string {
+  try {
+    return open();
+  } catch {
+    return UNREADABLE;
+  }
+}
 
 /** The role of the team member `col` names in the row's shop, never who they are. */
 const roleOf = (shopCol: SQL, userCol: SQL, userId: string): SQL =>
@@ -46,6 +61,39 @@ const roleOf = (shopCol: SQL, userCol: SQL, userId: string): SQL =>
 /** The user's memberships (every shop, left ones included). */
 const myMemberships = (userId: string): SQL =>
   sql`SELECT m.id FROM public.memberships m WHERE m.user_id = ${userId}::uuid`;
+
+/**
+ * The zip path of a listing photo (P4-01 step F): the listing's place in the export (oldest first, as in
+ * `marketplace_listings`) and the photo's place in the listing, both from 1; no internal id.
+ */
+export function listingPhotoPath(listing: number, photo: number, format: string): string {
+  return `files/listing-photos/listing-${String(listing)}-photo-${String(photo)}.${format}`;
+}
+
+/** A listing photo as the export query returns it: its position and its ready upload's variants. */
+type ListingPhotoRef = { position: number; variants: UploadVariant[] | null };
+
+/** The listing's place among the seller's listings in the export's order (oldest first). */
+const LISTING_NUMBER = sql`row_number() OVER (ORDER BY l.created_at, l.id)`;
+
+/** A listing's photos with stored files (ready uploads only), by position, as JSON. */
+const listingPhotoFiles = (listingId: SQL): SQL => sql`
+  SELECT json_agg(json_build_object('position', p.position, 'variants', u.variants) ORDER BY p.position)
+    FROM public.listing_photos p JOIN public.uploads u ON u.id = p.upload_id AND u.status = 'ready'
+   WHERE p.listing_id = ${listingId}`;
+
+/** The stored file (display variant) and zip path of each of a listing's photos. */
+function listingPhotoFilesOf(
+  listing: number,
+  photos: readonly ListingPhotoRef[] | null,
+): DsarFile[] {
+  const files: DsarFile[] = [];
+  for (const [i, ref] of (photos ?? []).entries()) {
+    const v = displayVariant(ref.variants ?? []);
+    if (v) files.push({ key: v.key, path: listingPhotoPath(listing, i + 1, v.format) });
+  }
+  return files;
+}
 
 export const DSAR_SOURCES: readonly DsarSource[] = [
   {
@@ -81,14 +129,10 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
        WHERE u.id = ${userId}::uuid`,
     shape: (row: DsarRow, { userId, openPhone }: ShapeContext): DsarRow => {
       const { phone_enc: enc, phone_key_id: keyId, ...rest } = row;
-      let phone: string | null = null;
-      if (typeof enc === "string" && typeof keyId === "string") {
-        try {
-          phone = openPhone(userId, { ciphertext: enc, keyId });
-        } catch {
-          phone = "(could not be read; ask us and we will look into it)";
-        }
-      }
+      const phone =
+        typeof enc === "string" && typeof keyId === "string"
+          ? openOrSay(() => openPhone({ kind: "profile", id: userId }, { ciphertext: enc, keyId }))
+          : null;
       return { ...rest, phone };
     },
   },
@@ -566,6 +610,90 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
         FROM public.game_sessions g LEFT JOIN public.shops s ON s.id = g.shop_id
        WHERE g.user_id = ${userId}::uuid ORDER BY g.started_at, g.id`,
   },
+  {
+    // P4-01: the customer's marketplace listings, every status, with the contact number opened for them and the zip
+    // paths of their photos (the files themselves come from `readDsarFiles`, numbered the same way).
+    category: "marketplace_listings",
+    tables: ["listings", "listing_photos"],
+    columns: [
+      "title",
+      "description",
+      "price_pence",
+      "category",
+      "area",
+      "seller_type",
+      "business_name",
+      "business_address",
+      "contact_phone",
+      "photos",
+      "photo_files",
+      "status",
+      "listed_at",
+      "expires_at",
+      "ended_at",
+    ],
+    query: (userId) => sql`
+      SELECT l.id, l.title, l.description, l.price_pence, l.category, l.area_label AS area, l.seller_type,
+             l.business_name, l.business_address, l.contact_phone_enc, l.contact_phone_key_id,
+             (SELECT count(*)::int FROM public.listing_photos p WHERE p.listing_id = l.id) AS photos,
+             ${LISTING_NUMBER} AS listing_number, (${listingPhotoFiles(sql`l.id`)}) AS photo_variants,
+             l.status, l.created_at AS listed_at, l.expires_at, l.ended_at
+        FROM public.listings l WHERE l.seller_id = ${userId}::uuid ORDER BY l.created_at, l.id`,
+    shape: (row: DsarRow, { openPhone }: ShapeContext): DsarRow => {
+      const {
+        id,
+        contact_phone_enc: enc,
+        contact_phone_key_id: keyId,
+        listing_number: n,
+        photo_variants: photos,
+        ...rest
+      } = row;
+      const contact_phone =
+        typeof enc === "string" && typeof keyId === "string" && typeof id === "string"
+          ? openOrSay(() => openPhone({ kind: "listing", id }, { ciphertext: enc, keyId }))
+          : null;
+      const paths = listingPhotoFilesOf(Number(n), photos as ListingPhotoRef[] | null).map(
+        (f) => f.path,
+      );
+      return { ...rest, contact_phone, photo_files: paths.length > 0 ? paths.join("; ") : null };
+    },
+  },
+  {
+    // P4-01: the customer's seller record (the public seller code and how many listings they have posted).
+    category: "marketplace_seller",
+    tables: ["marketplace_sellers"],
+    columns: ["seller_code", "listings_posted", "started_selling_at"],
+    query: (userId) => sql`
+      SELECT m.seller_code, m.listings_posted, m.created_at AS started_selling_at
+        FROM public.marketplace_sellers m WHERE m.user_id = ${userId}::uuid`,
+  },
+  {
+    // P4-01 (design check LOW): the people the customer blocked, as a listing shows them (display name), and when.
+    category: "marketplace_blocks",
+    tables: ["user_blocks"],
+    columns: ["blocked", "blocked_at"],
+    query: (userId) => sql`
+      SELECT coalesce(p.full_name, '') AS full_name, b.created_at AS blocked_at
+        FROM public.user_blocks b LEFT JOIN public.customer_profiles p ON p.user_id = b.blocked_id
+       WHERE b.blocker_id = ${userId}::uuid ORDER BY b.created_at, b.blocked_id`,
+    shape: ({ full_name: fullName, ...rest }: DsarRow): DsarRow => ({
+      ...rest,
+      blocked: sellerDisplayName({
+        fullName: typeof fullName === "string" ? fullName : "",
+        businessName: null,
+      }),
+    }),
+  },
+  {
+    // P4-01 (P4-03 writes them): the listings whose contact number the customer revealed, and when.
+    category: "marketplace_reveals",
+    tables: ["listing_reveals"],
+    columns: ["listing", "revealed_at"],
+    query: (userId) => sql`
+      SELECT l.title AS listing, r.created_at AS revealed_at
+        FROM public.listing_reveals r JOIN public.listings l ON l.id = r.listing_id
+       WHERE r.viewer_id = ${userId}::uuid ORDER BY r.created_at, r.id`,
+  },
 ];
 
 /**
@@ -657,7 +785,7 @@ export function receiptPhotoPath(shopSlug: string, number: number, format: strin
 /** One stored file the zip carries: its private-bucket key and its path in the zip. */
 export type DsarFile = { key: string; path: string };
 
-/** The user's stored files (receipt PDFs, receipt photos), with their zip paths. */
+/** The user's stored files (receipt PDFs, receipt photos, listing photos), with their zip paths. */
 export async function readDsarFiles(scope: SystemScope, userId: string): Promise<DsarFile[]> {
   const rows = await withScope(scope, (q) =>
     q.execute<{
@@ -678,6 +806,12 @@ export async function readDsarFiles(scope: SystemScope, userId: string): Promise
     const v = displayVariant(r.variants ?? []);
     if (v) files.push({ key: v.key, path: receiptPhotoPath(r.slug, r.number, v.format) });
   }
+  const listingRows = await withScope(scope, (q) =>
+    q.execute<{ n: number; photos: ListingPhotoRef[] | null }>(sql`
+      SELECT ${LISTING_NUMBER}::int AS n, (${listingPhotoFiles(sql`l.id`)}) AS photos
+        FROM public.listings l WHERE l.seller_id = ${userId}::uuid ORDER BY l.created_at, l.id`),
+  );
+  for (const r of listingRows) files.push(...listingPhotoFilesOf(r.n, r.photos));
   return files;
 }
 

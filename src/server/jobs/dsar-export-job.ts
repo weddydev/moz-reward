@@ -23,11 +23,15 @@ import {
   readDataRequestForJob,
   setDsarLink,
 } from "@/server/repos/data-requests";
-import { DSAR_SOURCES, readDsarData, readDsarFiles } from "@/server/repos/dsar";
+import { DSAR_SOURCES, type OpenPhone, readDsarData, readDsarFiles } from "@/server/repos/dsar";
 import { forgetStaleErasureNotices } from "@/server/repos/erasure";
 import { opsAlert } from "@/server/security/alert";
 import { openField } from "@/server/security/field-crypto";
-import { fieldKeyring, profilePhoneContext } from "@/server/security/field-keys";
+import {
+  fieldKeyring,
+  listingPhoneContext,
+  profilePhoneContext,
+} from "@/server/security/field-keys";
 import { audit } from "@/server/services/audit";
 
 /**
@@ -35,7 +39,7 @@ import { audit } from "@/server/services/audit";
  * the payload is the request id only; the user comes from the row. The job runs as the admin or customer who asked
  * (the outbox row's scope, re-checked against the row; an admin must still be an active owner or support), reads
  * every source with the worker role, and writes one zip to the private bucket: `data.json`, one CSV per category,
- * `about.txt` and the stored files (receipt PDFs and photos). Over 200 MB it fails and alerts (support answers by
+ * `about.txt` and the stored files (receipt PDFs and photos, listing photos). Over 200 MB it fails and alerts (support answers by
  * hand). Ready → an in-app notice and `email:data-export-ready`, whose job mints the link token when it sends.
  * Erasure race [11]: an erased account's request is cancelled; after the upload the account is checked again and
  * the file deleted if it was erased meanwhile.
@@ -92,7 +96,7 @@ const ABOUT = (madeAt: Date, missing: number): string =>
     "",
     "data.json holds everything; each CSV file holds one category of it, for spreadsheets.",
     `Categories: ${DSAR_SOURCES.map((s) => s.category).join(", ")}.`,
-    "files/ holds your receipt PDFs and receipt photos.",
+    "files/ holds your receipt PDFs, receipt photos and marketplace listing photos.",
     "",
     "Other people's details are left out: where a shop's team member wrote a note, made a decision or viewed",
     "your phone number, you see the shop and their role, not who they are.",
@@ -118,8 +122,12 @@ async function buildZip(
   madeAt: Date,
   maxBytes: number,
 ): Promise<{ chunks: Uint8Array[]; bytes: number; files: number } | null> {
-  const openPhone = (uid: string, sealed: { ciphertext: string; keyId: string }): string =>
-    openField(fieldKeyring(), sealed, profilePhoneContext(uid));
+  const openPhone: OpenPhone = (of, sealed) =>
+    openField(
+      fieldKeyring(),
+      sealed,
+      of.kind === "profile" ? profilePhoneContext(of.id) : listingPhoneContext(of.id),
+    );
   const data = await readDsarData(JOB_SCOPE, userId, openPhone);
   const stored = await readDsarFiles(JOB_SCOPE, userId);
   let missing = 0;
