@@ -2,7 +2,8 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { replayGame } from "@/lib/game/replay";
-import StackGame from "./StackGame";
+import { STACK } from "@/lib/game/stack";
+import StackGame, { stillState } from "./StackGame";
 import type { GameResult } from "./types";
 
 const sound = vi.hoisted(() => ({ held: 0, played: [] as string[] }));
@@ -41,6 +42,14 @@ beforeAll(() => {
       constructor(cb: () => void) {
         resized = cb;
       }
+      observe(): void {}
+      disconnect(): void {}
+    },
+  );
+  // The game's card carries the gilded edge, which sleeps off screen (P4-B close D1).
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
       observe(): void {}
       disconnect(): void {}
     },
@@ -246,5 +255,22 @@ describe("[P4-06] Stack the Gold engine", () => {
       overAt: 3,
       badAt: -1,
     });
+  });
+});
+
+describe("[P4-06] the md-up screens' still stack (P4-B close D2)", () => {
+  it("[P4-06] a still of `height` bars: each overlaps the one below by more than the game's minimum, the top in view", () => {
+    for (const height of [1, 7, 22, 40]) {
+      const s = stillState(height);
+      expect(s.bars).toHaveLength(height);
+      for (let i = 1; i < s.bars.length; i += 1) {
+        const [a, b] = [s.bars[i - 1], s.bars[i]];
+        if (!a || !b) throw new Error("bar missing");
+        const overlap = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+        expect(overlap).toBeGreaterThan(STACK.minOverlap);
+        expect(b.w).toBeLessThanOrEqual(a.w);
+      }
+      expect(s.camera).toBe(Math.max(0, height - 1 - STACK.cameraLag));
+    }
   });
 });

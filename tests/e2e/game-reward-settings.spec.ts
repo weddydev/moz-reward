@@ -106,6 +106,21 @@ test("[P4-07] owner: game rewards switch on, save with an audit row, come back a
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await noHorizontalScroll(page);
       await card.scrollIntoViewIfNeeded();
+      // Shot at rest: the tile's scroll-driven rise has ended (no transform left on the card or around it;
+      // P4-B close D6).
+      await expect
+        .poll(
+          () =>
+            card.evaluate((el) => {
+              for (let e: Element | null = el; e; e = e.parentElement) {
+                const t = getComputedStyle(e).transform;
+                if (t !== "none" && !new DOMMatrixReadOnly(t).isIdentity) return false;
+              }
+              return true;
+            }),
+          { timeout: 5_000 },
+        )
+        .toBe(true);
       await shoot(`game-reward-settings-${String(width)}`, { fullPage: false });
     }
 
@@ -115,7 +130,7 @@ test("[P4-07] owner: game rewards switch on, save with an audit row, come back a
     await expect(player.getByTestId("game-play")).toBeEnabled();
     await player.getByRole("button", { name: "Gold Owl Café", exact: true }).click();
     await expect(player.getByTestId("game-reward")).toHaveText(
-      "Reach 30 for +15 gold at Gold Owl Café, once a day · 10 rewarded plays left today",
+      "Stack 30 bars for +15 gold at Gold Owl Café (once a day) · 10 rewarded plays left today",
     );
   } finally {
     await member.close();

@@ -8,6 +8,7 @@ import type { GameStartShop, SubmitAnswer } from "./types";
 export type CopyShop = Pick<GameStartShop, "name" | "offer" | "status">;
 
 const plays = (n: number): string => `${String(n)} rewarded ${n === 1 ? "play" : "plays"}`;
+const bars = (n: number): string => `${String(n)} ${n === 1 ? "bar" : "bars"}`;
 
 /** The start screen's line for the picked shop (`null` = Practice), said before play. */
 export function startLine(shop: CopyShop | null, playsLeftToday: number): string | null {
@@ -15,7 +16,7 @@ export function startLine(shop: CopyShop | null, playsLeftToday: number): string
   switch (shop.status) {
     case "eligible":
       return shop.offer
-        ? `Reach ${String(shop.offer.threshold)} for +${String(shop.offer.bonusGold)} gold at ${shop.name}, once a day · ${plays(playsLeftToday)} left today`
+        ? `Stack ${bars(shop.offer.threshold)} for +${String(shop.offer.bonusGold)} gold at ${shop.name} (once a day) · ${plays(playsLeftToday)} left today`
         : null;
     case "used_up":
       return "Rewarded plays used up today: this one is practice";
@@ -23,6 +24,27 @@ export function startLine(shop: CopyShop | null, playsLeftToday: number): string
       return `Today's bonus at ${shop.name} is earned: this one is for the board`;
     case "staff":
       return `You're on the team at ${shop.name}: games here are for the board`;
+    case "off":
+      return null;
+  }
+}
+
+/**
+ * Game over's line for the next game (Play again skips the start screen, so it is said here, before play), with
+ * one colon at most (P4-B close D10). `null` when the shop gives no reward.
+ */
+export function nextLine(shop: CopyShop, playsLeftToday: number): string | null {
+  switch (shop.status) {
+    case "eligible": {
+      const line = startLine(shop, playsLeftToday);
+      return line ? `Next game: ${line}` : null;
+    }
+    case "used_up":
+      return "Next game is practice: today's rewarded plays are used up";
+    case "earned_today":
+      return `Next game is for the board: today's bonus at ${shop.name} is already earned`;
+    case "staff":
+      return `Next game is for the board: you're on the team at ${shop.name}`;
     case "off":
       return null;
   }
@@ -87,6 +109,6 @@ export function overLines(
   else if (a.reward === "already_today" && ctx.shopName)
     reward = `Today's bonus at ${ctx.shopName} is already earned`;
   else if (a.reward === "below_threshold" && ctx.offer)
-    reward = `Reach ${String(ctx.offer.threshold)} for +${String(ctx.offer.bonusGold)} gold next time`;
+    reward = `Stack ${bars(ctx.offer.threshold)} for +${String(ctx.offer.bonusGold)} gold next time`;
   return { reward, rank };
 }

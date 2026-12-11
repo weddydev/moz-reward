@@ -1,8 +1,19 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { GildedEdge } from "@/components/motion/GildedEdge";
 import { createRenderer } from "@/lib/game/render";
-import { newGame, speedAt, STACK, type StackState, slide, step, topOf } from "@/lib/game/stack";
+import {
+  BASE,
+  type Bar,
+  newGame,
+  speedAt,
+  STACK,
+  type StackState,
+  slide,
+  step,
+  topOf,
+} from "@/lib/game/stack";
 import { haptic } from "@/lib/haptics";
 import { reducedMotionNow } from "@/lib/motion/anim";
 import { burst } from "@/lib/motion/fx";
@@ -88,7 +99,8 @@ export default function StackGame({
     const releaseSound = holdSoundBuild();
 
     const fit = (): void => {
-      const box = el.getBoundingClientRect();
+      // The canvas's own box: the card's 1 px hairline border sits around it (P4-B close D1).
+      const box = canvas.getBoundingClientRect();
       renderer.resize({ cssW: box.width, cssH: box.height, dpr: window.devicePixelRatio || 1 });
       renderer.draw(state, reducedMotionNow());
     };
@@ -223,25 +235,98 @@ export default function StackGame({
   }, [seed, testHook]);
 
   return (
-    <div
-      ref={surface}
-      tabIndex={-1}
-      className="m-game-surface"
-      data-testid="game-surface"
-      aria-label="Stack the Gold. Tap, or press Space or Enter, to drop the bar."
-      role="application"
-    >
-      <canvas
-        ref={canvasRef}
-        className="m-game-canvas"
-        data-testid="game-canvas"
-        aria-hidden="true"
-      />
-      <p className="m-game-score" aria-hidden="true">
-        <span ref={scoreRef} data-testid="game-score">
-          0
-        </span>
-      </p>
+    <GameFrame>
+      <div
+        ref={surface}
+        tabIndex={-1}
+        className="m-game-surface"
+        data-testid="game-surface"
+        aria-label="Stack the Gold. Tap, or press Space or Enter, to drop the bar."
+        role="application"
+      >
+        <canvas
+          ref={canvasRef}
+          className="m-game-canvas"
+          data-testid="game-canvas"
+          aria-hidden="true"
+        />
+        <p className="m-game-score" aria-hidden="true">
+          <span ref={scoreRef} data-testid="game-score">
+            0
+          </span>
+        </p>
+      </div>
+    </GameFrame>
+  );
+}
+
+/**
+ * The game's placed card (DESIGN §6.1–§6.2, P4-B close D1): the frame doesn't clip, so the gilded edge's gem sits
+ * on its corner; the surface inside it carries the placed fill, hairline, bevel and lift, and clips the canvas.
+ */
+export function GameFrame({ children }: { children: React.ReactNode }): React.JSX.Element {
+  return (
+    <div className="m-game-frame">
+      {children}
+      <GildedEdge />
     </div>
+  );
+}
+
+/**
+ * A still stack of `height` bars (each a little narrower, set off left and right), the top bar's game unplayed.
+ * The screens ask for enough bars to reach the card's foot (the top bar sits at 58% of its height).
+ */
+export function stillState(height: number): StackState {
+  const s = newGame(1);
+  const bars: Bar[] = [BASE];
+  for (let i = 1; i < height; i += 1) {
+    const prev = bars[i - 1] ?? BASE;
+    const w = Math.max(STACK.minOverlap * 4, prev.w - 3 - (i % 3) * 2);
+    const x = prev.x + (i % 2 === 0 ? 0 : prev.w - w);
+    bars.push({ x, w });
+  }
+  const top = bars[bars.length - 1] ?? BASE;
+  return {
+    ...s,
+    bars,
+    score: height - 1,
+    moving: { ...s.moving, x: top.x + top.w * 0.55, w: top.w },
+    camera: Math.max(0, bars.length - 1 - STACK.cameraLag),
+  };
+}
+
+/**
+ * The start and game-over screens' picture from `md` up (P4-B close D2): the game's own card with a still stack,
+ * drawn once (and again on a resize); decorative. Lives in the engine's chunk, so the start screen's JS doesn't grow.
+ */
+export function StackStill({ height }: { height: number }): React.JSX.Element {
+  const surface = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const el = surface.current;
+    const canvas = canvasRef.current;
+    if (!el || !canvas) return;
+    const renderer = createRenderer(canvas);
+    const state = stillState(height);
+    const fit = (): void => {
+      const box = canvas.getBoundingClientRect();
+      if (box.width < 1 || box.height < 1) return;
+      renderer.resize({ cssW: box.width, cssH: box.height, dpr: window.devicePixelRatio || 1 });
+      renderer.draw(state, true);
+    };
+    fit();
+    const resize = new ResizeObserver(fit);
+    resize.observe(el);
+    return () => {
+      resize.disconnect();
+    };
+  }, [height]);
+  return (
+    <GameFrame>
+      <div ref={surface} className="m-game-surface m-game-still" aria-hidden="true">
+        <canvas ref={canvasRef} className="m-game-canvas" data-testid="game-still" />
+      </div>
+    </GameFrame>
   );
 }

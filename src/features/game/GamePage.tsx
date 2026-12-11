@@ -22,7 +22,8 @@ import { type GameShareResult, shareScore } from "@/lib/game/share";
 import { haptic } from "@/lib/haptics";
 import { play } from "@/lib/sound";
 import { startGameAction, submitGameScoreAction } from "./actions";
-import { overLines, rankLine, type SendState, startLine } from "./copy";
+import { nextLine, overLines, rankLine, type SendState, startLine } from "./copy";
+import { riseAt, useOverEntrance } from "./useOverEntrance";
 import type { GameResult, GameStart, SubmitAnswer } from "./types";
 import "./game.css";
 
@@ -30,8 +31,34 @@ import "./game.css";
 const loadEngine = () => import("./StackGame");
 const StackGame = dynamic(loadEngine, {
   ssr: false,
-  loading: () => <div className="m-game-surface" data-testid="game-loading" />,
+  loading: () => (
+    <div className="m-game-frame">
+      <div className="m-game-surface" data-testid="game-loading" />
+    </div>
+  ),
 });
+/** The md-up screens' still stack: in the engine's chunk, drawn only from md up (P4-B close D2). */
+const StackStill = dynamic(() => loadEngine().then((m) => m.StackStill), {
+  ssr: false,
+  loading: () => (
+    <div className="m-game-frame">
+      <div className="m-game-surface m-game-still" />
+    </div>
+  ),
+});
+
+/** Bars in the still: enough to reach the foot of its card at its tallest (520 px). */
+const STILL_BARS = 18;
+
+/** From md up the start and game-over screens are two columns (game.css). */
+const WIDE = "(min-width: 768px)";
+const subscribeWide = (changed: () => void): (() => void) => {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", changed);
+  return () => {
+    query.removeEventListener("change", changed);
+  };
+};
 
 const PRACTICE = "practice";
 
@@ -165,6 +192,21 @@ export function GamePage({
     () => 0,
   );
   const best = Math.max(deviceBest, serverBest);
+  // Two columns from md up (false on the server and until hydrated: the still is decorative).
+  const wide = useSyncExternalStore(
+    subscribeWide,
+    () => window.matchMedia(WIDE).matches,
+    () => false,
+  );
+  const overPanel = useRef<HTMLDivElement>(null);
+  const overDigits = useRef<HTMLSpanElement>(null);
+  const overHeading = useRef<HTMLHeadingElement>(null);
+  const overNewBest = useRef<HTMLSpanElement>(null);
+  useOverEntrance(
+    { panel: overPanel, digits: overDigits, heading: overHeading, newBest: overNewBest },
+    phase.kind === "over" ? phase.game : null,
+    phase.kind === "over" ? phase.result.score : 0,
+  );
 
   useEffect(() => {
     // Fetch the engine while the customer reads the start screen, so Play starts at once.
@@ -372,7 +414,7 @@ export function GamePage({
     phase.kind === "over" &&
     phase.send.kind !== "sending" &&
     phase.send.kind !== "signin"
-      ? startLine({ ...overShop, status: shopStatus(overShop.shopId, overShop.status) }, playsLeft)
+      ? nextLine({ ...overShop, status: shopStatus(overShop.shopId, overShop.status) }, playsLeft)
       : null;
   const overText =
     phase.kind === "over"
@@ -382,9 +424,11 @@ export function GamePage({
         })
       : null;
 
+  const newBest = phase.kind === "over" && phase.isNew && phase.result.score > 0;
+
   return (
     <div className="m-game" data-testid="game" data-phase={phase.kind}>
-      <h1 className={phase.kind === "play" ? "sr-only" : "text-h1"}>Stack the Gold</h1>
+      {phase.kind === "play" ? <h1 className="sr-only">Stack the Gold</h1> : null}
       <p className="sr-only" aria-live="polite" data-testid="game-live">
         {said}
       </p>
@@ -402,161 +446,214 @@ export function GamePage({
 
       {phase.kind === "start" ? (
         <div className="m-game-panel" data-testid="game-start">
-          <div className="m-game-intro">
-            <p className="text-body text-ink-2">
-              Tap to drop each gold bar onto the stack. Only the part that overlaps stays, and the
-              bars speed up.
-            </p>
-            <p className="text-body" data-testid="game-best">
-              Your best: <strong className="tabular-nums">{best.toLocaleString("en-GB")}</strong>
-            </p>
-            {startText ? (
-              <p className="text-body text-ink" data-testid="game-reward">
-                {startText}
+          {wide ? (
+            <div className="m-game-aside">
+              <StackStill height={STILL_BARS} />
+            </div>
+          ) : null}
+          <div className="m-game-side">
+            <div className="m-game-intro">
+              <h1 className="text-h1">Stack the Gold</h1>
+              <p className="text-body text-ink-2">
+                Tap to drop each gold bar onto the stack. Only the part that overlaps stays, and the
+                bars speed up.
               </p>
-            ) : null}
-            {startRank ? (
-              <p className="text-body text-ink-2" data-testid="game-rank">
-                {startRank}
+              <p className="text-body" data-testid="game-best">
+                Your best: <strong className="tabular-nums">{best.toLocaleString("en-GB")}</strong>
               </p>
-            ) : null}
-          </div>
-          <div className="m-game-actions">
-            {shops.length > 0 ? (
-              <ChipGroup label="Play for" wrap={false}>
-                <Chip
-                  selected={shopId === PRACTICE}
-                  onToggle={() => {
-                    setShopId(PRACTICE);
-                  }}
-                >
-                  Practice
-                </Chip>
-                {shops.map((s) => (
+              {startText ? (
+                <p className="text-body text-ink" data-testid="game-reward">
+                  {startText}
+                </p>
+              ) : null}
+              {startRank ? (
+                <p className="text-body text-ink-2" data-testid="game-rank">
+                  {startRank}
+                </p>
+              ) : null}
+            </div>
+            <div className="m-game-actions">
+              {shops.length > 0 ? (
+                <ChipGroup label="Play for" wrap={false}>
                   <Chip
-                    key={s.shopId}
-                    selected={shopId === s.shopId}
+                    selected={shopId === PRACTICE}
                     onToggle={() => {
-                      setShopId(s.shopId);
+                      setShopId(PRACTICE);
                     }}
                   >
-                    {s.name}
+                    Practice
                   </Chip>
-                ))}
-              </ChipGroup>
-            ) : null}
-            <Button
-              block
-              celebrate={false}
-              loading={starting}
-              onClick={start}
-              data-testid="game-play"
-            >
-              {shop ? `Play for ${shop.name}` : "Play"}
-            </Button>
-            <div className={shops.length > 0 ? "grid grid-cols-2 gap-3" : "contents"}>
-              {shops.length > 0 ? (
-                <TransitionLink
-                  href={boardHref}
-                  direction="forward"
-                  className={buttonClasses({ variant: "orbit" })}
-                  data-testid="game-board-link"
-                >
-                  Leaderboard
-                </TransitionLink>
+                  {shops.map((s) => (
+                    <Chip
+                      key={s.shopId}
+                      selected={shopId === s.shopId}
+                      onToggle={() => {
+                        setShopId(s.shopId);
+                      }}
+                    >
+                      {s.name}
+                    </Chip>
+                  ))}
+                </ChipGroup>
               ) : null}
-              <TransitionLink
-                href="/wallet"
-                direction="back"
-                className={buttonClasses({ variant: "ghost", block: true })}
-                data-testid="game-skip"
+              <Button
+                block
+                celebrate={false}
+                loading={starting}
+                onClick={start}
+                className="m-game-play"
+                data-testid="game-play"
               >
-                Skip for now
-              </TransitionLink>
+                {/* One line: a long shop name ends in an ellipsis, the whole name stays the button's name. */}
+                {shop ? <span className="m-game-play-name">Play for {shop.name}</span> : "Play"}
+              </Button>
+              <div className={shops.length > 0 ? "grid grid-cols-2 gap-3" : "contents"}>
+                {shops.length > 0 ? (
+                  <TransitionLink
+                    href={boardHref}
+                    direction="forward"
+                    className={buttonClasses({ variant: "orbit" })}
+                    data-testid="game-board-link"
+                  >
+                    Leaderboard
+                  </TransitionLink>
+                ) : null}
+                <TransitionLink
+                  href="/wallet"
+                  direction="back"
+                  className={buttonClasses({ variant: "ghost", block: true })}
+                  data-testid="game-skip"
+                >
+                  Skip for now
+                </TransitionLink>
+              </div>
             </div>
           </div>
         </div>
       ) : null}
 
       {phase.kind === "over" ? (
-        <div className="m-game-panel" data-testid="game-over">
-          <div className="m-game-intro">
-            <p className="text-body text-ink-2">
-              {overShop ? `You played for ${overShop.name}.` : "Practice game."}
-            </p>
-            <p className="m-game-final" data-testid="game-final">
-              <span className="tabular-nums">{phase.result.score.toLocaleString("en-GB")}</span>
-              <span className="text-body text-ink-2">
-                {phase.result.score === 1 ? "bar stacked" : "bars stacked"}
-              </span>
-            </p>
-            <p className="text-body" data-testid="game-best">
-              {phase.isNew && phase.result.score > 0 ? (
-                "A new best!"
-              ) : (
-                <>
-                  Your best:{" "}
-                  <strong className="tabular-nums">{phase.best.toLocaleString("en-GB")}</strong>
-                </>
-              )}
-            </p>
-            {/* The reward outcome is announced when it arrives (the score is sent after game over). */}
-            <p className="text-body text-ink font-semibold" role="status" data-testid="game-reward">
-              {overText?.reward ?? ""}
-            </p>
-            {overText?.rank ? (
-              <p className="text-body text-ink-2" data-testid="game-rank">
-                {overText.rank}
-              </p>
-            ) : null}
-            {/* Play again skips the start screen, so its line for the next game shows here (before play). */}
-            {nextText ? (
-              <p className="text-small text-ink-2" data-testid="game-next">
-                Next game: {nextText}
-              </p>
-            ) : null}
-          </div>
-          <div className="m-game-actions">
-            <Button
-              block
-              celebrate={false}
-              loading={starting}
-              onClick={start}
-              data-testid="game-again"
-            >
-              Play again
-            </Button>
-            <div className="grid grid-cols-2 gap-3">
-              <Button
-                variant="orbit"
-                celebrate={false}
-                onClick={() => share(phase.result.score)}
-                data-testid="game-share"
-              >
-                Share
-              </Button>
-              <TransitionLink
-                href="/wallet"
-                direction="back"
-                className={buttonClasses({ variant: "orbit" })}
-                data-testid="game-back"
-              >
-                Wallet
-              </TransitionLink>
+        <div className="m-game-panel" data-testid="game-over" ref={overPanel}>
+          {wide ? (
+            <div className="m-game-aside m-game-in" style={riseAt(0)}>
+              <StackStill height={Math.max(STILL_BARS, Math.min(phase.result.score + 1, 40))} />
             </div>
-            {overShop ? (
-              <TransitionLink
-                href={`/game/leaderboard?shop=${overShop.shopId}`}
-                direction="forward"
-                className={buttonClasses({ variant: "ghost", block: true })}
-                data-testid="game-board-link"
+          ) : null}
+          <div className="m-game-side">
+            <div className="m-game-intro">
+              <h1 className="text-h1 m-game-in" style={riseAt(0)}>
+                Stack the Gold
+              </h1>
+              {/* The result heading: focus lands here on game over (P4-B close Q5). */}
+              <h2
+                ref={overHeading}
+                tabIndex={-1}
+                className="text-body text-ink-2 m-game-in font-sans font-normal outline-none"
+                style={riseAt(1)}
+                data-testid="game-over-heading"
               >
-                See the leaderboard
-              </TransitionLink>
-            ) : null}
-            <p className="text-small text-ink-2" role="status" data-testid="game-share-said">
-              {shareSaid}
-            </p>
+                <span className="sr-only">Game over. </span>
+                {overShop ? `You played for ${overShop.name}.` : "Practice game."}
+              </h2>
+              <p className="m-game-final m-game-in" style={riseAt(2)} data-testid="game-final">
+                {/* The digits count up (hidden from assistive technology); the sr-only copy holds the score. */}
+                <span ref={overDigits} className="tabular-nums" aria-hidden="true">
+                  {phase.result.score.toLocaleString("en-GB")}
+                </span>
+                <span className="text-body text-ink-2" aria-hidden="true">
+                  {phase.result.score === 1 ? "bar stacked" : "bars stacked"}
+                </span>
+                <span className="sr-only">
+                  {`${phase.result.score.toLocaleString("en-GB")} ${phase.result.score === 1 ? "bar stacked" : "bars stacked"}`}
+                </span>
+              </p>
+              <p className="text-body m-game-in" style={riseAt(3)} data-testid="game-best">
+                {newBest ? (
+                  // The burst comes from the words themselves, not the middle of the line.
+                  <span ref={overNewBest}>A new best!</span>
+                ) : (
+                  <>
+                    Your best:{" "}
+                    <strong className="tabular-nums">{phase.best.toLocaleString("en-GB")}</strong>
+                  </>
+                )}
+              </p>
+              {/* The reward outcome is announced when it arrives (the score is sent after game over). */}
+              <p
+                className="text-body text-ink m-game-in font-semibold"
+                style={riseAt(4)}
+                role="status"
+                data-testid="game-reward"
+              >
+                {overText?.reward ?? ""}
+              </p>
+              {overText?.rank ? (
+                <p
+                  className="text-body text-ink-2 m-game-in"
+                  style={riseAt(5)}
+                  data-testid="game-rank"
+                >
+                  {overText.rank}
+                </p>
+              ) : null}
+              {/* Play again skips the start screen, so its line for the next game shows here (before play). */}
+              {nextText ? (
+                <p
+                  className="text-small text-ink-2 m-game-in"
+                  style={riseAt(6)}
+                  data-testid="game-next"
+                >
+                  {nextText}
+                </p>
+              ) : null}
+            </div>
+            <div className="m-game-actions">
+              <div className="m-game-in" style={riseAt(7)}>
+                <Button
+                  block
+                  celebrate={false}
+                  loading={starting}
+                  onClick={start}
+                  data-testid="game-again"
+                >
+                  Play again
+                </Button>
+              </div>
+              {/* With a shop, the leaderboard pairs with Share (the Wallet is one tap away in the dock and the
+                  sidebar), so every button fits above the dock on a short phone (P4-B close Q3/D11). */}
+              <div className="m-game-in grid grid-cols-2 gap-3" style={riseAt(8)}>
+                <Button
+                  variant="orbit"
+                  celebrate={false}
+                  onClick={() => share(phase.result.score)}
+                  data-testid="game-share"
+                >
+                  Share
+                </Button>
+                {overShop ? (
+                  <TransitionLink
+                    href={`/game/leaderboard?shop=${overShop.shopId}`}
+                    direction="forward"
+                    className={buttonClasses({ variant: "orbit" })}
+                    data-testid="game-board-link"
+                  >
+                    Leaderboard
+                  </TransitionLink>
+                ) : (
+                  <TransitionLink
+                    href="/wallet"
+                    direction="back"
+                    className={buttonClasses({ variant: "orbit" })}
+                    data-testid="game-back"
+                  >
+                    Wallet
+                  </TransitionLink>
+                )}
+              </div>
+              <p className="text-small text-ink-2" role="status" data-testid="game-share-said">
+                {shareSaid}
+              </p>
+            </div>
           </div>
         </div>
       ) : null}

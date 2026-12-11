@@ -1,7 +1,9 @@
 /*
- * Stack the Gold (P4-06). The page fills the screen above the dock (mobile) so the game area and the buttons sit
- * where a thumb reaches: every button in the lower half. The surface owns every touch (no scroll, zoom, text
- * selection or callout) so a tap is a drop and nothing else.
+ * Stack the Gold (P4-06). Below md the page fills the screen above the dock so the game area and the buttons sit
+ * where a thumb reaches: every button in the lower half, and none under the dock or its Scan coin (P4-B close Q3).
+ * From md up the start and game-over screens are two columns: the game's card with a still stack on the left, the
+ * words and buttons on the right (P4-B close D2). The surface owns every touch (no scroll, zoom, text selection or
+ * callout) so a tap is a drop and nothing else.
  */
 .m-game {
   display: flex;
@@ -14,10 +16,24 @@
   /* The viewport less the header (~64 px) and the dock's clearance (below md; 0 above). */
   min-height: calc(100dvh - 64px - var(--dock-top, 0px) - 16px);
 }
+@media (width < 768px) {
+  /* Keyboard focus and find-in-page scroll a control clear of the dock, not under it. */
+  html:has(.m-game) {
+    scroll-padding-bottom: var(--bottom-bar-clear);
+  }
+}
 @media (width >= 768px) {
   .m-game {
-    min-height: calc(100dvh - 96px);
+    min-height: 0;
     padding-top: 32px;
+  }
+  /* Playing: the game area fills the screen under the header. */
+  .m-game[data-phase="play"] {
+    min-height: calc(100dvh - 96px);
+  }
+  .m-game:not([data-phase="play"]) {
+    max-width: 960px;
+    padding-inline: 32px;
   }
 }
 
@@ -27,18 +43,116 @@
   flex-direction: column;
   gap: 24px;
 }
+/* The words and buttons: the whole panel below md, the right column from md up. */
+.m-game-side {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+.m-game-aside {
+  display: none;
+}
+@media (width >= 768px) {
+  .m-game-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    align-items: center;
+    gap: 40px;
+  }
+  .m-game-aside {
+    display: flex;
+    flex-direction: column;
+    height: min(520px, calc(100dvh - 160px));
+    min-height: 360px;
+  }
+}
 .m-game-intro {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-/* The actions sit at the bottom of the panel: the lower half on every screen. */
+/* The actions sit at the bottom of the panel below md: the lower half, just above the dock. */
 .m-game-actions {
   display: flex;
   flex-direction: column;
   gap: 12px;
   margin-top: auto;
   padding-bottom: 16px;
+}
+@media (width >= 768px) {
+  .m-game-actions {
+    margin-top: 0;
+    padding-bottom: 0;
+  }
+}
+/* "Play for <shop>": one line, a long name ends in an ellipsis (the whole name stays the button's name). */
+.m-game-play .m-txt {
+  min-width: 0;
+  max-width: 100%;
+}
+.m-game-play-name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/*
+ * A short phone (320×640, an iPhone with Safari's bars): tighter gaps and a smaller final score, so the buttons
+ * fit above the dock without scrolling.
+ */
+@media (width < 768px) and (height < 760px) {
+  .m-game {
+    padding-top: 8px;
+  }
+  .m-game-panel,
+  .m-game-side {
+    gap: 16px;
+  }
+  .m-game-intro,
+  .m-game-actions {
+    gap: 8px;
+  }
+  .m-game-actions {
+    padding-bottom: 8px;
+  }
+  .m-game .m-game-final {
+    font-size: 48px;
+  }
+}
+
+/*
+ * Game over arrives (P4-B close D5): each line and button rises 8 px and fades in, 60 ms apart (expressive tier,
+ * ease out). Opacity and transform only; the buttons work from the first frame. A tap or key on the panel ends it
+ * (`data-entered`); under reduced motion it starts from the visible state.
+ */
+.m-game-in {
+  animation: m-game-rise var(--dur-expressive) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+@keyframes m-game-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+[data-entered] .m-game-in,
+html:root.rm .m-game-in {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduce-motion="false"]) .m-game-in {
+    animation: none;
+  }
+}
+:root[data-reduce-motion="true"] .m-game-in {
+  animation: none;
 }
 .m-game-final {
   display: flex;
@@ -57,12 +171,25 @@
   white-space: nowrap;
 }
 
+/* The game's placed card (DESIGN §6.1–§6.2, P4-B close D1): the frame holds the gilded edge and doesn't clip. */
+.m-game-frame {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 360px;
+  border-radius: var(--r-lg);
+}
 .m-game-surface {
   position: relative;
   flex: 1;
-  min-height: 360px;
-  border-radius: var(--r-lg);
-  background: var(--surface-2);
+  border-radius: inherit;
+  /* The placed card's pearl fill, gold hairline, bevel and lift (molten.css `.m-placed`); clips the canvas. */
+  background:
+    var(--surface-placed) padding-box,
+    var(--edge) border-box;
+  border: 1px solid transparent;
+  box-shadow: var(--inner), var(--lift);
   overflow: hidden;
   outline: none;
   touch-action: none;
@@ -72,8 +199,13 @@
   -webkit-tap-highlight-color: transparent;
   cursor: pointer;
 }
+/* The app's focus ring (P4-B close D8): outside the card, so the clip doesn't cut it. */
 .m-game-surface:focus-visible {
-  box-shadow: 0 0 0 3px var(--gold);
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.m-game-still {
+  cursor: default;
 }
 .m-game-canvas {
   position: absolute;
