@@ -9,6 +9,7 @@ import {
   moreListingsAction,
   nearListingsAction,
   renewListingAction,
+  setListingPhoneHiddenAction,
   unblockSellerAction,
 } from "@/features/marketplace/actions";
 import { newId } from "@/lib/id";
@@ -77,6 +78,13 @@ authzMatrix("deleteListingAction", {
   run: () => deleteListingAction({ listingId: newId() }),
 });
 
+// P4-03 step E (plan §7 matrix): the hide/show switch is a seller's, like edit; a listing that isn't theirs: NOT_FOUND.
+authzMatrix("setListingPhoneHiddenAction", {
+  allow: ALLOWED,
+  allowCodes: ["NOT_FOUND"],
+  run: () => setListingPhoneHiddenAction({ listingId: newId(), hidden: true }),
+});
+
 // Step E: reads are open to visitors and any signed-in account (as a customer: their own blocks apply); blocks are
 // a customer account's, like selling. The cross-user cases (a block hides both ways; one customer's unblock never
 // removes another's block) are in tests/integration/listing-reads.test.ts.
@@ -108,7 +116,7 @@ async function adultCustomer() {
   return loadPrincipal({ userId: u.id, mfaVerified: false, sessionCreatedAt: new Date() });
 }
 
-it("[P4-01] owner-only: another customer's edit, renew, sold and delete answer NOT_FOUND and change nothing", async () => {
+it("[P4-01][P4-03] owner-only: another customer's edit, renew, sold, delete and hide/show answer NOT_FOUND and change nothing", async () => {
   const [owner, other] = [await adultCustomer(), await adultCustomer()];
   const made = await runAsPrincipal(owner, () => createListingAction(fields));
   if (!made.ok) throw new Error(JSON.stringify(made.error));
@@ -119,6 +127,7 @@ it("[P4-01] owner-only: another customer's edit, renew, sold and delete answer N
     await renewListingAction({ listingId }),
     await markListingSoldAction({ listingId }),
     await deleteListingAction({ listingId }),
+    await setListingPhoneHiddenAction({ listingId, hidden: true }),
   ]);
   for (const r of results) expect(r).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
   expect(await db().select().from(listings).where(eq(listings.id, listingId))).toEqual(before);
@@ -139,6 +148,7 @@ it("[P4-01] with the marketplace off, every listing, read and block action answe
       await renewListingAction({ listingId: newId() }),
       await markListingSoldAction({ listingId: newId() }),
       await deleteListingAction({ listingId: newId() }),
+      await setListingPhoneHiddenAction({ listingId: newId(), hidden: true }),
       await moreListingsAction(NO_QUERY),
       await nearListingsAction({ ...NO_QUERY, place: "NW1" }),
       await blockSellerAction({ listingId: newId() }),

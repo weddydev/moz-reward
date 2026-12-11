@@ -16,6 +16,10 @@ const SENSITIVE_KEYS = [
   "phone",
   // P4-01: a listing's contact number (sealed at rest; never logged, plan §4).
   "contactPhone",
+  // P4-03: a revealed number's two forms and the reveal's Turnstile token (plan §3.5); the route never logs either.
+  "e164",
+  "display",
+  "turnstileToken",
   "mobile",
   "token",
   "accessToken",

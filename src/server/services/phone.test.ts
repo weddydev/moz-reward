@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maskPhone, parseUkMobile, phoneBlindIndexWith } from "./phone";
+import { formatUkNational, maskPhone, parseUkMobile, phoneBlindIndexWith } from "./phone";
 
 describe("[P1-04] UK mobile numbers (stored E.164)", () => {
   it.each([
@@ -42,5 +42,14 @@ describe("[P1-04] UK mobile numbers (stored E.164)", () => {
     expect(phoneBlindIndexWith(k, "+447400123456")).toBe(a);
     expect(phoneBlindIndexWith(k, "+447400123457")).not.toBe(a);
     expect(phoneBlindIndexWith(Buffer.alloc(32, 4), "+447400123456")).not.toBe(a);
+  });
+});
+
+describe("[P4-03] a revealed number as people write it", () => {
+  it("UK mobiles in national format; anything else stays E.164", () => {
+    expect(formatUkNational("+447700900123")).toBe("07700 900123");
+    expect(formatUkNational("+447400123456")).toBe("07400 123456");
+    expect(formatUkNational("+33612345678")).toBe("+33612345678");
+    expect(formatUkNational("not a number")).toBe("not a number");
   });
 });

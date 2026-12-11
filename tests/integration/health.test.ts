@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { Redis } from "ioredis";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { mintAdminScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -22,6 +22,13 @@ const dead = new Redis("redis://127.0.0.1:1", {
   retryStrategy: () => null,
 });
 const TOKEN = "t".repeat(40);
+
+// KI-241: the first probe in a fresh worker opens its Postgres and Redis connections inside the 1.5 s probe
+// deadline; under the full parallel run that cold start can pass 1.5 s. These tests check the ready logic, not
+// connect latency, so the connections are opened once first.
+beforeAll(async () => {
+  await checkReady();
+});
 
 afterAll(() => {
   dead.disconnect();

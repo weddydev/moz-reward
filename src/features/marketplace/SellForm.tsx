@@ -225,6 +225,16 @@ export function SellForm({
               data-testid="sell-area"
             />
           </div>
+          <Checkbox
+            label="Hide my number"
+            description="Buyers see that you've hidden it instead of Reveal number. You can change this any time in My listings."
+            checked={draft.phoneHidden}
+            onCheckedChange={(v) => {
+              set("phoneHidden", v);
+            }}
+            error={errors.phoneHidden}
+            data-testid="sell-phone-hidden"
+          />
           <RadioGroup<SellerType>
             variant="cards"
             label="Seller type"

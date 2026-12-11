@@ -179,9 +179,10 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     game_sessions: "S", // P4-07: own rows + admin read; INSERT (user_id, shop_id, eligible) and the result columns by column grant (guard)
     listings: "I", // P4-01: SELECT and UPDATE by column grant (never the sealed phone); no DELETE (soft delete)
     listing_photos: "ISD", // P4-01: UPDATE (position) by column grant; the photo guard pins the seller's own upload
-    listing_reveals: "S", // P4-01: own-read only; P4-03's reveal definer writes it
+    listing_reveals: "", // P4-01; P4-03 (§9 MUST 3): no web read or write; only listing_reveal (moz_reveal) writes it
     user_blocks: "ISD", // P4-01: own blocks (≤ 500); read both ways only through app_blocked_between
     marketplace_sellers: "IS", // P4-01: own row at 0 posted; only listing_admit raises listings_posted
+    age_refusals: "SD", // P4-03: own read; admin owner/support read and clear; only customer_confirm_adult (moz_age) writes
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {

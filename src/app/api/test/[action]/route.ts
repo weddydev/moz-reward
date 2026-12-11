@@ -45,7 +45,11 @@ import {
 import { runFeedbackJobs, seedFeedback } from "@/server/testing/feedback";
 import { seedBoardPlayer, setGameRewards } from "@/server/testing/game";
 import { makeNfcTag, storeStubKitPdfs } from "@/server/testing/kit";
-import { confirmMarketAdult, seedMarketListings } from "@/server/testing/marketplace";
+import {
+  confirmMarketAdult,
+  presetRevealsToday,
+  seedMarketListings,
+} from "@/server/testing/marketplace";
 import { pushSubscriptionCount, seedInbox } from "@/server/testing/notifications";
 import {
   makeFeaturedRoom,
@@ -454,6 +458,10 @@ const recapInput = z
   .strict();
 
 /** P4-01 step G: a seller and their listings (the Market's E2E). */
+const revealsPresetInput = z
+  .object({ userId: z.uuid(), count: z.number().int().min(0).max(20) })
+  .strict();
+
 const marketListingsInput = z
   .object({
     sellerName: z.string().min(1).max(80),
@@ -472,6 +480,11 @@ const marketListingsInput = z
               .object({ name: z.string().min(1).max(80), address: z.string().min(1).max(200) })
               .strict()
               .optional(),
+            phone: z
+              .string()
+              .regex(/^\+44\d{10}$/)
+              .optional(),
+            phoneHidden: z.boolean().optional(),
           })
           .strict(),
       )
@@ -587,6 +600,13 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = userIdInput.safeParse(body);
       if (!parsed.success) return invalid();
       await confirmMarketAdult(parsed.data.userId);
+      return NextResponse.json({ ok: true });
+    }
+    case "market-reveals-preset": {
+      // P4-03: today's reveals already used, so the spec meets the 6th-reveal check or the 21st-reveal limit.
+      const parsed = revealsPresetInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      await presetRevealsToday(parsed.data.userId, parsed.data.count);
       return NextResponse.json({ ok: true });
     }
     case "market-listings": {

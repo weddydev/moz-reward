@@ -593,7 +593,7 @@ describe("[P4-01] blocks, sellers and reveals", () => {
     ).toBe("23001"); // restrict_violation (reject_mutation), for the owner role too
   });
 
-  it("the web role reads only its own reveals and never writes one", async () => {
+  it("the web role never writes a reveal (P4-03: nor reads one; only listing_reveal writes)", async () => {
     const s = await customer();
     const viewer = await customer({ seller: false });
     const id = await seedListing(s.id);
@@ -601,7 +601,8 @@ describe("[P4-01] blocks, sellers and reveals", () => {
       await pgCode(() =>
         run(
           viewer.scope,
-          sql`INSERT INTO listing_reveals (id, listing_id, viewer_id) VALUES (${newId()}, ${id}, ${viewer.id})`,
+          sql`INSERT INTO listing_reveals (id, listing_id, viewer_id, seller_id, reveal_day)
+              VALUES (${newId()}, ${id}, ${viewer.id}, ${s.id}, current_date)`,
         ),
       ),
     ).toBe(DENIED);

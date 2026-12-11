@@ -265,7 +265,7 @@ export const DEFAULT_MAX_BODY_BYTES = 64 * 1024;
  * The JSON body, refused with 413 past `maxBytes`: by Content-Length up front, and by counting while reading
  * (a chunked body declares no length), so an oversized body is never buffered whole.
  */
-async function readJsonBody(request: Request, maxBytes: number): Promise<unknown> {
+export async function readJsonBody(request: Request, maxBytes: number): Promise<unknown> {
   const declared = Number(request.headers.get("content-length") ?? Number.NaN);
   if (Number.isFinite(declared) && declared > maxBytes) throw new AppError("PAYLOAD_TOO_LARGE");
   const chunks: Uint8Array[] = [];

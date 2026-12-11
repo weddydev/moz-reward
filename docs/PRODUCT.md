@@ -38,9 +38,9 @@ A user can be a customer and also staff of a shop (separate role contexts, expli
 - **Entry animation** plays when arriving from `src=qr|nfc` (see DESIGN.md §Motion "Gilded Gate").
 - **Sign-in**: Google OAuth or email magic link (single-use, 15-minute expiry). No passwords for customers.
   - The magic link opens a confirm page ("Sign in to Moz Rewards" button). Opening the link (GET) never consumes the token; only the button's POST does. Mail scanners that pre-fetch links therefore cannot use it up.
-- **Complete profile** (first sign-in): full name (required), UK mobile (required, stored encrypted, not SMS-verified), birthday day+month (optional), birth year (optional).
+- **Complete profile** (first sign-in): full name (required), UK mobile (required, stored encrypted, not SMS-verified), birthday day+month (optional).
   - **13+ declaration** (required tick: "I am 13 or over"). If not ticked, sign-up stops and no profile is stored.
-  - **Birth year** is used only to set the 18+ flag (`is_adult_confirmed` + confirmation date). It is never shown to shops, never used for segments, offers or ads. Without it, the customer is treated as not 18+ confirmed.
+  - **18+ confirmation** (P4-03): the customer gives their birth month and year once (from the Market, or the "Confirm you're 18 or over" row on Me); they are checked against this month (UK time) and not stored. Only the 18+ flag (`is_adult_confirmed` + confirmation date) is kept; an under-18 answer keeps only its date, for 12 months, so the customer isn't asked again. The flag is never shown to shops, never used for segments, offers or ads. Without it, the customer is treated as not 18+ confirmed.
 - **Marketing consent is per membership and asked at join**: `membership.marketing_opt_in` defaults to false; the join sheet asks clearly ("Get offers and news from {shop}?", unticked). It can be changed any time in the shop's settings. The full rule is in §9.
 - On sign-in from a shop landing page, the shop is joined automatically (membership created, consent asked on the join sheet) and the user returns to the shop page.
 - **Member ID**: 6 chars Crockford base32 formatted `XXX-XXX`, unique, immutable. Customer member QR encodes a signed token, not the raw ID.
@@ -184,7 +184,7 @@ Our app does not display public star ratings for shops at launch (avoids publish
 - **Photos**: every upload is re-encoded and has EXIF/GPS metadata stripped before it is served.
 - **Moderation**: prohibited-items keyword filter (admin-editable list) → held for review; a new seller's first 3 listings are pre-moderated; reports go to moderation queue; takedown notifies seller with reason + appeal link; 3 upheld violations → suspension.
 - **Reporter acknowledgement**: every report gets an in-app acknowledgement with the stated timeframe ("We'll review this within 48 hours"; 48 h is the default — client to confirm) and an update when it is decided.
-- **18+ only for listing AND reveal**: before the first listing or first reveal, the customer confirms they are 18+ by giving their birth year (§3). Stored as `is_adult_confirmed` + confirmation date. Without it, both actions are blocked with a clear message; browsing stays open.
+- **18+ only for listing AND reveal**: before the first listing or first reveal, the customer confirms they are 18+ by giving their birth month and year (§3), checked once and not stored. Stored as `is_adult_confirmed` + confirmation date. Without it, both actions are blocked with a clear message; browsing stays open.
 - Marketplace Rules, Prohibited Items and Reporting and Complaints pages ship with the marketplace and are linked from the create-listing form, the rules checkbox and the Report sheet.
 - No chat, no payments in app (COMPLIANCE.md §4).
 
@@ -253,7 +253,7 @@ Navigation: Overview, Applications, Shops, Plans & payments, QR & NFC, Customers
 
 - Me: profile edit, member card (QR), stats, monthly recap, receipts, saved offers, my listings, refer a friend, notifications settings, sounds toggle, install app, privacy & data (export, delete account), help & policies, sign out.
 - **Data export (DSAR)** covers: profile, memberships (incl. consents and opt-in history), ledger, requests, redemptions, claims, feedback, marketplace listings, reveal logs, notifications, devices / push subscriptions, fraud flags (where lawful to disclose), and shop notes about the customer. Delivered as JSON + CSV via a job; download link by email and in-app.
-- **Delete account**: confirms unredeemed rewards will be lost; deletes personal data within 30 days. Erasure anonymises the user and customer profile (name, email, phone ciphertext, birthday, birth year removed); ledger and audit rows stay, pseudonymous (they hold only membership/subject IDs).
+- **Delete account**: confirms unredeemed rewards will be lost; deletes personal data within 30 days. Erasure anonymises the user and customer profile (name, email, phone ciphertext, birthday, the 18+ flag and any under-18 answer's date removed); ledger and audit rows stay, pseudonymous (they hold only membership/subject IDs).
   - Cascade: marketplace listings removed; feedback text redacted (rating and date kept for the shop's averages); live redeem and claim codes voided; open requests cancelled; sessions and push subscriptions revoked; backups age out within 35 days.
   - A customer who is the **sole owner** of a shop must transfer ownership or close the shop first; deletion is blocked with that message.
 - **Web deletion page** `/delete-account` (public URL, listed in Google Play Console): explains what is deleted, asks the customer to sign in, then starts the same deletion flow. Works without the Android app installed.

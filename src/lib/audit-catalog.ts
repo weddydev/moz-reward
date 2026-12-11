@@ -234,6 +234,7 @@ export const AUDIT_CATALOG = {
   "customer.search_refused": entry("Customer search refused", "user", "account"),
   "customer.block": entry("Customer account blocked", "user", "account", S),
   "customer.unblock": entry("Customer account unblocked", "user", "account"),
+  "customer.age_refusal_cleared": entry("Under-18 answer cleared", "user", "account"),
   "customer.recovery_open": entry("Account recovery opened", "user", "account"),
   "customer.recovery_refused": entry("Account recovery refused", "user", "account"),
   "customer.recovery_email_confirmed": entry(

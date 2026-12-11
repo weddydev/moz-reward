@@ -12,6 +12,7 @@ import { priceLabel } from "@/lib/marketplace/listing-fields";
 import type { ListingDetail, SellerCard } from "@/server/services/listing-reads";
 import { ListingGrid, SellerTypeBadge } from "./ListingCard";
 import { ListingGallery } from "./ListingGallery";
+import { RevealNumber, type RevealViewer } from "./RevealNumber";
 import { SellerActions } from "./SellerActions";
 import { categoryLabel, postedLabel } from "./view";
 
@@ -98,6 +99,7 @@ export function ListingDetailPage({
   similar,
   categories,
   signedIn,
+  reveal,
   now,
 }: {
   listing: ListingDetail;
@@ -105,6 +107,8 @@ export function ListingDetailPage({
   similar: readonly ListingCardData[];
   categories: readonly MarketplaceCategory[];
   signedIn: boolean;
+  /** Who is looking, for the contact card (P4-03); never the number, which only a tap fetches. */
+  reveal: RevealViewer;
   now: number;
 }): React.JSX.Element {
   const category = categoryLabel(listing.category, categories);
@@ -166,6 +170,9 @@ export function ListingDetailPage({
             </Card>
           ) : null}
           {seller ? <SellerCardView seller={seller} /> : null}
+          {seller || listing.own ? (
+            <RevealNumber listingId={listing.id} viewer={reveal} hidden={listing.phoneHidden} />
+          ) : null}
           <SafetyTips />
           {!listing.own && seller ? (
             <SellerActions

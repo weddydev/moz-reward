@@ -11,10 +11,16 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
+import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toast";
 import { callAction, type Result } from "@/features/offers/call-action";
 import { priceLabel } from "@/lib/marketplace/listing-fields";
-import { deleteListingAction, markListingSoldAction, renewListingAction } from "./actions";
+import {
+  deleteListingAction,
+  markListingSoldAction,
+  renewListingAction,
+  setListingPhoneHiddenAction,
+} from "./actions";
 import { myListingView } from "./sell-model";
 
 /** One of the seller's listings as the page hands it over (the service's `OwnListing`). */
@@ -25,6 +31,8 @@ export type MyListingItem = {
   pricePence: number;
   expiresAt: string;
   endedAt: string | null;
+  /** P4-03: the seller hid their number on this listing. */
+  phoneHidden: boolean;
   photoUrl: string | null;
 };
 
@@ -52,6 +60,7 @@ export function MyListings({
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [confirm, setConfirm] = useState<MyListingItem | null>(null);
+  const [hiddenNow, setHiddenNow] = useState<Readonly<Record<string, boolean>>>({});
 
   async function act(l: MyListingItem, what: Act): Promise<void> {
     if (busy) return;
@@ -71,6 +80,26 @@ export function MyListings({
     }
     setConfirm(null);
     toast(DONE[what], "success");
+    router.refresh();
+  }
+
+  /** P4-03 (plan §5.1): hide or show the number; the switch shows the new state at once and goes back on a refusal. */
+  async function setHidden(l: MyListingItem, hidden: boolean): Promise<void> {
+    if (busy) return;
+    setBusy(`${l.id}:hidden`);
+    setHiddenNow((h) => ({ ...h, [l.id]: hidden }));
+    setErrors((e) => ({ ...e, [l.id]: "" }));
+    const res = await callAction(() => setListingPhoneHiddenAction({ listingId: l.id, hidden }));
+    setBusy(null);
+    if (!res.ok) {
+      setHiddenNow(({ [l.id]: _gone, ...rest }) => rest);
+      setErrors((e) => ({ ...e, [l.id]: res.error.message }));
+      return;
+    }
+    toast(
+      hidden ? "Your number is hidden on this listing." : "Your number is shown again.",
+      "success",
+    );
     router.refresh();
   }
 
@@ -127,6 +156,21 @@ export function MyListings({
                       {l.title}
                     </TransitionLink>
                     <span className="text-small text-ink-2">{v.line}</span>
+                    {v.edit ? (
+                      <div data-testid="my-listing-phone">
+                        <Switch
+                          label="Hide my number"
+                          description={
+                            (hiddenNow[l.id] ?? l.phoneHidden)
+                              ? "Hidden: buyers see that you've hidden it."
+                              : "Shown: buyers who are 18 or over can reveal it."
+                          }
+                          checked={hiddenNow[l.id] ?? l.phoneHidden}
+                          disabled={busy !== null}
+                          onCheckedChange={(hidden) => void setHidden(l, hidden)}
+                        />
+                      </div>
+                    ) : null}
                     {error ? (
                       <p role="alert" className="text-small text-danger">
                         {error}

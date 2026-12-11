@@ -1,7 +1,9 @@
 import { emptyDraft } from "@/features/marketplace/sell-model";
 import { NotASellerAccount, SellPage } from "@/features/marketplace/SellPage";
 import { PortalNotFound } from "@/features/portal/StatePage";
+import { londonYearMonth } from "@/lib/age";
 import { gateCustomerRoute, marketplaceOn } from "@/server/portal/gate";
+import { readOwnAge } from "@/server/services/age";
 import { readSetting } from "@/server/services/content-settings";
 import { loadSellStanding, marketSellerScope } from "@/server/services/listing-own";
 import type { Metadata } from "next";
@@ -21,9 +23,10 @@ export default async function Sell(): Promise<React.JSX.Element> {
   const scope = await marketSellerScope(principal);
   if (!scope) return <NotASellerAccount />;
   const now = new Date();
-  const [categories, standing] = await Promise.all([
+  const [categories, standing, age] = await Promise.all([
     readSetting("marketplace_categories"),
     loadSellStanding(scope, now),
+    readOwnAge(scope),
   ]);
   return (
     <SellPage
@@ -31,6 +34,10 @@ export default async function Sell(): Promise<React.JSX.Element> {
       standing={standing}
       categories={categories}
       initial={emptyDraft()}
+      age={{
+        today: londonYearMonth(now),
+        refusal: !age.adult && age.lockedUntil ? "under_18" : null,
+      }}
       now={now.getTime()}
     />
   );

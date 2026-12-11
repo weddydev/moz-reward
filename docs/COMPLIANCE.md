@@ -20,7 +20,7 @@ These are product rules the code must enforce. They are not legal advice; the cl
 
 - Privacy notice explains: what we collect, why, sharing with the joined shop (name, phone, member ID, visit history, birthday day+month if given), retention, rights.
 - Data export and deletion available in-app; admin queue tracks deadlines (1 month).
-- Minimise: no precise location stored; birthday day+month only; birth year used only for the 18+ flag; phone not shown in share cards or public pages.
+- Minimise: no precise location stored; birthday day+month only; the birth month and year asked by the 18+ check are checked once and not stored (only the flag and its date); phone not shown in share cards or public pages.
 - Shops are told (Shop Terms) how they may use customer data (only for their own loyalty/offers, no export for other purposes). Customer list export is owner-only, 2FA re-auth, audit-logged.
 
 **Drafts and review.** Claude drafts the ROPA, DPIA, processor register and retention schedule in task P0-21 under `docs/compliance/`. The client's solicitor reviews them (human task H-23). Code follows the defaults below until the solicitor confirms or changes them.
@@ -46,7 +46,7 @@ The ROPA lists every purpose. Lawful basis per purpose (draft, solicitor to conf
 | Private feedback, review help | Contract (feature the customer chooses) | Platform; shop for feedback it receives |
 | Marketplace listings, reveal logs, reports | Contract; legitimate interests (safety) for reveal logs | Platform |
 | Game and leaderboard | Contract; consent for leaderboard display (opt-in) | Platform |
-| 18+ flag (birth year), 13+ declaration | Legitimate interests (child safety) | Platform |
+| 18+ flag (birth month and year, checked once, not stored; an under-18 answer's date for 12 months), 13+ declaration | Legitimate interests (child safety) | Platform |
 | Birthday treats | Consent (optional field + marketing opt-in) | Shop |
 | "Near me" location | Consent on tap; never stored | Platform |
 | First-party analytics | Legitimate interests (statistical purposes, with opt-out) | Platform |
@@ -94,7 +94,8 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Private feedback | 24 months |
 | Game sessions | 12 months |
 | Marketplace listings | 30 days after end |
-| Reveal logs | 12 months |
+| Reveal logs | 12 months (a marketplace reveal log keeps ids, the day and the time only, and stays its 12 months after the listing is purged or the seller erased, pseudonymous; C-215) |
+| Age-check refusals | The date of an under-18 answer to the 18+ check, nothing else (the birth month and year are never stored): 12 months, so the customer isn't asked again; deleted at once on erasure (P4-03) |
 | Device signals | 90 days |
 | Fraud flags | 24 months after the flag is closed (dismissed or confirmed); open flags stay |
 | Rejected shop applications | 12 months after the rejection, with their review notes (C-134) |
@@ -119,7 +120,7 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 ### 2.7 Ledger, erasure and DSAR
 
 - The ledger holds no personal data: membership / subject IDs only. Receipts carry the approving staff member's initials (at most 3 letters), kept after that staff member's erasure.
-- **Erasure** anonymises the user and the customer profile (name, email, phone ciphertext, birthday, birth year). Ledger and audit rows stay, pseudonymous.
+- **Erasure** anonymises the user and the customer profile (name, email, phone ciphertext, birthday, the 18+ flag and its date, any under-18 answer's date). Ledger and audit rows stay, pseudonymous.
 - **Deletion cascade**: marketplace listings removed; feedback text redacted; live redeem and claim codes voided; sessions and push subscriptions revoked; a sole shop owner must transfer or close the shop first; backups age out within 35 days. Completed within 1 month of the request.
 - **DSAR export scope**: profile, memberships, ledger, requests (incl. a reject's preset reason and the shop's note), receipts (incl. their PDFs), rewards, redemptions, claims, feedback, listings, reveal logs, notifications, consents, devices, fraud flags (where lawful to disclose), notes about the customer, referrals and invite codes (P3-11).
 - Google Play requires a public web URL for account deletion: `/delete-account` (PRODUCT.md §17).
@@ -169,7 +170,7 @@ Device signals (fingerprint hash, user agent, IP hash) are used **only** for fra
 ## 7. Children
 
 - Customer app 13+: a required "I am 13 or over" declaration at sign-up; without it no profile is stored.
-- Optional birth year is used only to set an 18+ flag (`is_adult_confirmed` + date). It is never shown to shops or used for segments, offers or ads.
+- The 18+ confirmation asks for the birth month and year once (P4-03): they are checked against this month (UK time) and not stored; only the 18+ flag (`is_adult_confirmed` + date) is kept, or for an under-18 answer only the date it was given (12 months, so the customer isn't asked again; an under-13 answer is told "Moz Rewards is for people aged 13 or over"). The flag is never shown to shops or used for segments, offers or ads.
 - Age-restricted offers (alcohol, etc.) are hidden unless 18+ is confirmed.
 - Marketplace listing AND number reveal require 18+ confirmation.
 - Leaderboard is opt-in; names of anyone not 18+ confirmed are always hidden (anonymous handle).

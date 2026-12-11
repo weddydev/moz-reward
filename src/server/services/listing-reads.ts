@@ -300,6 +300,8 @@ export type ListingDetail = ListingCard & {
   businessAddress: string | null;
   photos: ListingPhoto[];
   version: number;
+  /** P4-03: the seller hid their number; the card shows that instead of Reveal number. */
+  phoneHidden: boolean;
   own: boolean;
 };
 
@@ -404,6 +406,7 @@ export async function loadListingDetail(
       businessAddress: row.sellerType === "business" ? row.businessAddress : null,
       photos: gallery,
       version: row.version,
+      phoneHidden: row.contactPhoneHidden,
       own: row.own,
     },
     seller: seller

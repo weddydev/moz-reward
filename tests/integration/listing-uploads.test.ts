@@ -565,7 +565,7 @@ describe("[P4-01] marketplace data in a customer's export and the key rotation (
   const openPhone: OpenPhone = (of, sealed) =>
     openField(fieldKeyring(), sealed, of.kind === "listing" ? listingPhoneContext(of.id) : "x");
 
-  it("exports the customer's listings with the number opened, their seller record, blocks by display name and reveals", async () => {
+  it("[P4-03] exports the customer's listings with the number opened, their seller record, blocks by display name and reveals both ways (never who)", async () => {
     const s = await seller();
     const blocked = await makeUser();
     await makeCustomerProfile(blocked.id, { fullName: "Priya Sharma-Lowe" });
@@ -579,7 +579,32 @@ describe("[P4-01] marketplace data in a customer's export and the key rotation (
     await db().insert(userBlocks).values({ blockerId: s.id, blockedId: blocked.id });
     const other = await seller();
     const theirs = await listingWith(other.id, []);
-    await db().insert(listingReveals).values({ id: newId(), listingId: theirs, viewerId: s.id });
+    await db().insert(listingReveals).values({
+      id: newId(),
+      listingId: theirs,
+      viewerId: s.id,
+      sellerId: other.id,
+      revealDay: "2026-12-10",
+    });
+    // P4-03: someone revealed the customer's own listing's number (the seller sees when, never who), and a reveal of
+    // a listing purged since (C-215: the log outlives it).
+    await db().insert(listingReveals).values({
+      id: newId(),
+      listingId,
+      viewerId: other.id,
+      sellerId: s.id,
+      revealDay: "2026-12-10",
+    });
+    await db()
+      .insert(listingReveals)
+      .values({
+        id: newId(),
+        listingId: newId(),
+        viewerId: s.id,
+        sellerId: other.id,
+        revealDay: "2026-12-09",
+        createdAt: new Date(Date.now() - 2 * 86_400_000),
+      });
 
     const data = await readDsarData(SYS, s.id, openPhone);
     expect(data.marketplace_listings).toEqual([
@@ -589,6 +614,7 @@ describe("[P4-01] marketplace data in a customer's export and the key rotation (
         area: "Leeds",
         seller_type: "private",
         contact_phone: "+447700900123",
+        number_hidden: false,
         photos: 1,
         status: "active",
       }),
@@ -600,10 +626,14 @@ describe("[P4-01] marketplace data in a customer's export and the key rotation (
       { blocked: "Priya S.", blocked_at: expect.anything() as unknown },
     ]);
     expect(data.marketplace_reveals).toEqual([
+      { listing: "A listing that has ended", revealed_at: expect.anything() as unknown },
+      { listing: "Oak table", revealed_at: expect.anything() as unknown },
+    ]);
+    expect(data.marketplace_reveals_of_my_listings).toEqual([
       { listing: "Oak table", revealed_at: expect.anything() as unknown },
     ]);
     const json = JSON.stringify(data.marketplace_listings);
-    for (const leak of [sealed.ciphertext, listingId, s.id, "Sharma-Lowe", blocked.id])
+    for (const leak of [sealed.ciphertext, listingId, s.id, other.id, "Sharma-Lowe", blocked.id])
       expect(JSON.stringify(data)).not.toContain(leak);
     expect(json).not.toContain("contact_phone_enc");
   }, 60_000);

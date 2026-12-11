@@ -180,3 +180,22 @@ describe("[P3-07] push endpoints and keys never reach a log line (security desig
       expect(raw).not.toContain(canary);
   });
 });
+
+describe("[P4-03] a revealed number and the reveal's Turnstile token are redacted by key (plan §3.5)", () => {
+  it("e164, display and turnstileToken at any depth, and the number in the message text", () => {
+    const sink = capture();
+    const logger = createLogger({ destination: sink.stream, level: "info" });
+    logger.info(
+      {
+        e164: "+447700900123",
+        display: "07700 900123",
+        turnstileToken: "canary-turnstile-token",
+        answer: { data: { e164: "+447700900123", display: "07700 900123" } },
+      },
+      "reveal answered 07700 900123",
+    );
+    const raw = sink.raw();
+    for (const canary of ["7700900123", "7700 900123", "canary-turnstile-token"])
+      expect(raw).not.toContain(canary);
+  });
+});

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
+import { CustomerAgeCheck } from "@/features/admin/customers/CustomerAgeCheck";
 import { CustomerBlockActions } from "@/features/admin/customers/CustomerBlockActions";
 import { CustomerDataActions } from "@/features/admin/customers/CustomerDataActions";
 import { CustomerRecoveryActions } from "@/features/admin/customers/CustomerRecoveryActions";
@@ -20,6 +21,7 @@ import {
 import { formatDate, formatDateTime } from "@/lib/format-date";
 import { gateAdminRoute } from "@/server/portal/gate";
 import { readAdminCustomerDetail } from "@/server/services/admin-customers";
+import { readAdminAgeCheck } from "@/server/services/age";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Customer" };
@@ -64,7 +66,7 @@ const None = ({ children }: { children: React.ReactNode }) => (
 
 /**
  * One customer's admin page (P2-13, PRODUCT §16; plan §2, §8): profile (phone masked), memberships, data requests,
- * recoveries, blocks and the last 20 audit rows about them, with the actions on them (block, recovery approve /
+ * recoveries, blocks, the 18+ check (P4-03) and the last 20 audit rows about them, with the actions on them (block, recovery approve /
  * cancel, export and deletion requests, erase for the admin owner). Readers: admin owner and support; each view is
  * audited. An erased account shows "Former member" and no personal data. An unknown or malformed id is the 404
  * page; an admin account is managed on the Team page.
@@ -82,6 +84,8 @@ export default async function AdminCustomerPage({
   const erased = c.state === "erased";
   const name = displayName(c.name);
   const live = !erased && !c.isAdmin;
+  // P4-03: the 18+ row (an audited read of its own; none for an erased or admin account).
+  const age = live ? await readAdminAgeCheck(scope, c.userId) : null;
   const exportOpen = c.requests.some((r) => r.kind === "export" && r.status === "pending");
   const state =
     CUSTOMER_STATE[
@@ -149,6 +153,16 @@ export default async function AdminCustomerPage({
               </dl>
             )}
           </Section>
+
+          {age ? (
+            <Section id="customer-age-check" title="Age check">
+              <CustomerAgeCheck
+                userId={c.userId}
+                confirmedOn={age.adultConfirmedAt ? formatDate(age.adultConfirmedAt) : null}
+                refusedOn={age.refusedAt ? formatDate(age.refusedAt) : null}
+              />
+            </Section>
+          ) : null}
 
           <Section id="customer-memberships" title="Memberships">
             {c.memberships.length === 0 ? (

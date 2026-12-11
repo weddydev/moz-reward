@@ -10,7 +10,9 @@
  */
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
+  date,
   index,
   integer,
   pgEnum,
@@ -88,6 +90,11 @@ export const listings = pgTable(
     contactPhoneEnc: text(),
     /** Id of the data key that sealed `contact_phone_enc` (rotation, `pnpm keys:reencrypt`). */
     contactPhoneKeyId: text(),
+    /**
+     * P4-03: the seller hid their number; `listing_reveal` then answers `hidden`. A toggle on an open listing changes
+     * nothing else and keeps the version (`listings_guard`, plan D8). Not secret: the listing page says so.
+     */
+    contactPhoneHidden: boolean().notNull().default(false),
     expiresAt: tz().notNull(),
     endedAt: tz(),
     /** Optimistic lock: an edit names the version it read (stale → CONFLICT). */
@@ -169,17 +176,27 @@ export const listingPhotos = pgTable(
   ],
 );
 
-/** Who revealed a seller's number (P4-03 writes it through a definer; RLS on, own-read only). */
+/**
+ * Who revealed a seller's number, and when (P4-03; written only by the `listing_reveal` definer, owner moz_reveal).
+ * One row per buyer, listing and London day (`reveal_day`): a same-day repeat is free (plan D1) and the definer's
+ * second count of the 20-a-day limit counts these rows. C-215: `listing_id` is a plain pseudonymous reference (no
+ * foreign key), so a log outlives the listing's 30-day purge and the seller's erasure for its own 12 months; the
+ * row holds ids, the day and the time only (§9 MUST 4). moz_app has no grant on it (§9 MUST 3).
+ */
 export const listingReveals = pgTable(
   "listing_reveals",
   {
     id: id(),
-    listingId: uuid()
-      .notNull()
-      .references(() => listings.id, { onDelete: "cascade" }),
+    listingId: uuid().notNull(),
     viewerId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    /** The listing's seller at the time of the reveal (snapshot: the seller-side DSAR and later moderation reads). */
+    sellerId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The London date of `created_at` (set by the definer): the daily limit's day. */
+    revealDay: date({ mode: "string" }).notNull(),
     createdAt: tz().defaultNow().notNull(),
   },
   (t) => [
@@ -187,6 +204,11 @@ export const listingReveals = pgTable(
     index("listing_reveals_viewer_idx").on(t.viewerId, t.createdAt),
     // P4-01 step F: the 12-month retention rule's scan (drizzle/concurrent/0125).
     index("listing_reveals_created_idx").on(t.createdAt),
+    // P4-03 (drizzle/concurrent/0126_…): one row per buyer, day and listing, which also serves the daily count
+    // (§9 SHOULD 5); the seller-side DSAR source.
+    uniqueIndex("listing_reveals_viewer_day_uq").on(t.viewerId, t.revealDay, t.listingId),
+    index("listing_reveals_seller_idx").on(t.sellerId, t.createdAt),
+    check("listing_reveals_not_own", sql`${t.viewerId} <> ${t.sellerId}`),
   ],
 );
 

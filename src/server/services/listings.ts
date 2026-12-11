@@ -6,6 +6,7 @@ import {
   ACTIVE_LISTINGS_MAX,
   type ListingEditInput,
   type ListingInput,
+  type ListingPhoneHiddenInput,
   type ListingStatus,
 } from "@/lib/marketplace/listing";
 import type { CustomerScope } from "@/server/authz/scope";
@@ -25,6 +26,7 @@ import {
   readSellerStanding,
   renewOwnListing,
   replaceOwnListingPhotos,
+  setOwnListingPhoneHidden,
   updateOwnListingContent,
 } from "@/server/repos/listings";
 import { sealField } from "@/server/security/field-crypto";
@@ -67,6 +69,7 @@ export type ListingChangeResult = {
   status: ListingStatus;
   expiresAt: string;
   version: number;
+  phoneHidden: boolean;
 };
 
 const result = (row: ListingWritten): ListingChangeResult => ({
@@ -74,6 +77,7 @@ const result = (row: ListingWritten): ListingChangeResult => ({
   status: row.status,
   expiresAt: row.expiresAt.toISOString(),
   version: row.version,
+  phoneHidden: row.contactPhoneHidden,
 });
 
 const OPEN: readonly ListingStatus[] = ["pending_review", "active"];
@@ -215,6 +219,7 @@ export async function createListing(
           ...contentOf(input, areaPoint),
           contactPhoneEnc: phone.enc,
           contactPhoneKeyId: phone.keyId,
+          contactPhoneHidden: input.phoneHidden,
         },
         tx,
       );
@@ -274,7 +279,28 @@ export async function editListing(
       tx,
     );
     await setPhotos(scope, input.listingId, current.photoIds, input.photoIds, tx);
-    return result(row);
+    // The guard takes a hide/show change on its own (version unchanged), so it is a second update in this transaction.
+    if (input.phoneHidden === undefined || input.phoneHidden === row.contactPhoneHidden)
+      return result(row);
+    return result(await setOwnListingPhoneHidden(scope, input.listingId, input.phoneHidden, tx));
+  });
+}
+
+/**
+ * P4-03 (plan §5.1): hide or show the number on one of the caller's open listings. Same walls as an edit (admin-blocked
+ * or erased → FORBIDDEN; another customer's or a missing listing → NOT_FOUND; sold, ended or removed → CONFLICT); the
+ * version stays, so an open edit form isn't made stale. The next reveal sees it at once (the definer reads the
+ * column). Asking for the state it already has changes nothing.
+ */
+export async function setListingPhoneHidden(
+  scope: CustomerScope,
+  input: ListingPhoneHiddenInput,
+): Promise<ListingChangeResult> {
+  return inTransaction(scope, async (tx) => {
+    await assertMaySell(scope, tx, { creating: false });
+    const current = await lockOpen(scope, input.listingId, tx);
+    if (current.contactPhoneHidden === input.hidden) return result(current);
+    return result(await setOwnListingPhoneHidden(scope, input.listingId, input.hidden, tx));
   });
 }
 

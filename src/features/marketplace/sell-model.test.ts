@@ -63,10 +63,26 @@ describe("[P4-01] sell form model", () => {
       area: "Camden, NW1",
       sellerType: "private",
       phone: "07911 123456",
+      phoneHidden: false,
       photoIds: [PHOTO],
       rulesAccepted: true,
     });
     expect(listingInput.safeParse(body).success).toBe(true);
+  });
+
+  it('[P4-03] "Hide my number" travels in create and edit payloads; the server keeps it (no default un-hide on edit)', () => {
+    const created = listingPayload(draft({ phoneHidden: true }));
+    expect(created.phoneHidden).toBe(true);
+    expect(listingInput.parse(created).phoneHidden).toBe(true);
+    // A create without the field (an older client) shows the number, as before P4-03.
+    const { phoneHidden: _omit, ...older } = created;
+    expect(listingInput.parse(older).phoneHidden).toBe(false);
+    const edited = listingPayload(draft({ phoneHidden: true }), { listingId: ID, version: 2 });
+    expect(listingEditInput.parse(edited).phoneHidden).toBe(true);
+    // An edit that leaves it out keeps the listing's current state (undefined, not false).
+    const { phoneHidden: _gone, ...bare } = edited;
+    expect(listingEditInput.parse(bare).phoneHidden).toBeUndefined();
+    expect(listingInput.safeParse({ ...created, phoneHidden: "yes" }).success).toBe(false);
   });
 
   it("a business payload carries the business name and address", () => {

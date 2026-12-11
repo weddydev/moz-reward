@@ -73,6 +73,9 @@ export function listingPhotoPath(listing: number, photo: number, format: string)
 /** A listing photo as the export query returns it: its position and its ready upload's variants. */
 type ListingPhotoRef = { position: number; variants: UploadVariant[] | null };
 
+/** A revealed listing purged since (C-215: the reveal log outlives it). */
+const LISTING_GONE = "A listing that has ended";
+
 /** The listing's place among the seller's listings in the export's order (oldest first). */
 const LISTING_NUMBER = sql`row_number() OVER (ORDER BY l.created_at, l.id)`;
 
@@ -625,6 +628,7 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
       "business_name",
       "business_address",
       "contact_phone",
+      "number_hidden",
       "photos",
       "photo_files",
       "status",
@@ -635,6 +639,7 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
     query: (userId) => sql`
       SELECT l.id, l.title, l.description, l.price_pence, l.category, l.area_label AS area, l.seller_type,
              l.business_name, l.business_address, l.contact_phone_enc, l.contact_phone_key_id,
+             l.contact_phone_hidden AS number_hidden,
              (SELECT count(*)::int FROM public.listing_photos p WHERE p.listing_id = l.id) AS photos,
              ${LISTING_NUMBER} AS listing_number, (${listingPhotoFiles(sql`l.id`)}) AS photo_variants,
              l.status, l.created_at AS listed_at, l.expires_at, l.ended_at
@@ -685,14 +690,35 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
     }),
   },
   {
-    // P4-01 (P4-03 writes them): the listings whose contact number the customer revealed, and when.
+    // P4-03: the listings whose contact number the customer revealed, and when. C-215: a log outlives its listing's
+    // purge, so a listing that is gone shows as such.
     category: "marketplace_reveals",
     tables: ["listing_reveals"],
     columns: ["listing", "revealed_at"],
     query: (userId) => sql`
-      SELECT l.title AS listing, r.created_at AS revealed_at
-        FROM public.listing_reveals r JOIN public.listings l ON l.id = r.listing_id
+      SELECT coalesce(l.title, ${LISTING_GONE}) AS listing, r.created_at AS revealed_at
+        FROM public.listing_reveals r LEFT JOIN public.listings l ON l.id = r.listing_id
        WHERE r.viewer_id = ${userId}::uuid ORDER BY r.created_at, r.id`,
+  },
+  {
+    // P4-03: when the seller's own listings' number was revealed, and which listing; never who revealed it (other
+    // people's data [6]).
+    category: "marketplace_reveals_of_my_listings",
+    tables: ["listing_reveals"],
+    columns: ["listing", "revealed_at"],
+    query: (userId) => sql`
+      SELECT coalesce(l.title, ${LISTING_GONE}) AS listing, r.created_at AS revealed_at
+        FROM public.listing_reveals r LEFT JOIN public.listings l ON l.id = r.listing_id
+       WHERE r.seller_id = ${userId}::uuid ORDER BY r.created_at, r.id`,
+  },
+  {
+    // P4-03: an under-18 answer to the 18+ check: only its date is kept (the birth month and year never are).
+    category: "age_check",
+    tables: ["age_refusals"],
+    columns: ["answer", "answered_at"],
+    query: (userId) => sql`
+      SELECT 'You told us you were under 18' AS answer, a.refused_at AS answered_at
+        FROM public.age_refusals a WHERE a.user_id = ${userId}::uuid`,
   },
 ];
 

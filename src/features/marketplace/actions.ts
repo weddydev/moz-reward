@@ -1,6 +1,11 @@
 "use server";
 
-import { listingEditInput, listingInput, listingRef } from "@/lib/marketplace/listing";
+import {
+  listingEditInput,
+  listingInput,
+  listingPhoneHiddenInput,
+  listingRef,
+} from "@/lib/marketplace/listing";
 import { defineAction } from "@/server/actionTemplate";
 import { requireCustomer } from "@/server/authz";
 import type { Principal } from "@/server/authz/policies";
@@ -18,6 +23,7 @@ import {
   editListing,
   markListingSold,
   renewListing,
+  setListingPhoneHidden,
 } from "@/server/services/listings";
 import {
   assertMarketplaceOn,
@@ -77,6 +83,15 @@ export const deleteListingAction = defineAction({
   authorize: (_input, p) => requireMarketplaceCustomer(p),
   rateLimit: BURST,
   handler: ({ listingId }, scope) => deleteListing(scope, listingId),
+});
+
+/** P4-03 (plan §5.1): My listings' hide/show switch; the owner only, an open listing only (version unchanged). */
+export const setListingPhoneHiddenAction = defineAction({
+  name: "market.listing.phone_hidden",
+  input: listingPhoneHiddenInput,
+  authorize: (_input, p) => requireMarketplaceCustomer(p),
+  rateLimit: BURST,
+  handler: (input, scope) => setListingPhoneHidden(scope, input),
 });
 
 // ── reads and blocks (step E) ───────────────────────────────────────────────────────────────────────────────

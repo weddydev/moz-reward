@@ -35,6 +35,8 @@ export const PURGE_RULE_KEYS = [
   "listingPhotos",
   "listings",
   "listingReveals",
+  // P4-03: an under-18 answer's date (the 12-month lock), then it goes and the customer may answer again.
+  "ageRefusals",
 ] as const;
 export type PurgeRuleKey = (typeof PURGE_RULE_KEYS)[number];
 
@@ -66,8 +68,12 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   // P4-01: the row, its sealed number, photo rows and files 30 days after it ended (sold, ended, removed) or, never
   // ended, expired; erasure deletes a customer's listings at once (0125 trigger).
   "Marketplace listings": { by: "retention", rules: ["listingPhotos", "listings"] },
-  // Staff phone reveals (C-116) and marketplace number reveals (P4-01's table, written by P4-03).
+  // Staff phone reveals (C-116) and marketplace number reveals (P4-03). C-215: a marketplace reveal log outlives its
+  // listing's purge and the seller's erasure (no foreign key), pseudonymous, for its own 12 months.
   "Reveal logs": { by: "retention", rules: ["revealLogs", "listingReveals"] },
+  // P4-03: only the date of an under-18 answer (the 18+ check never stores the birth month or year); erasure deletes
+  // it at once (0126 trigger).
+  "Age-check refusals": { by: "retention", rules: ["ageRefusals"] },
   "Device signals": {
     by: "retention",
     rules: ["deviceSignals"],

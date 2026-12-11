@@ -887,6 +887,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "app_staff_award_limit",
       "app_viewas_shop_id", // P2-12 [1]: the open view's shop, re-checked per statement
       "audit_actor_names", // P2-15 L5: the Audit log's actor names, owner only, ≤ 50 ids (moz_admin_team)
+      "customer_confirm_adult", // P4-03: the 18+ check, month and year never stored; refusal date only (moz_age)
       "customer_erase", // P2-13: the erasure, worker only (moz_erasure)
       "customer_erasure_blocker", // P2-13: who can be erased, the admin's pre-check (moz_erasure)
       "customer_segment_offers", // P3-05: the calling customer's own segment offers (moz_rls, 0067)
@@ -908,6 +909,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "listing_feed_search", // P4-01 E: live listings matching an escaped pattern, ids only (moz_listing)
       "listing_photo_variants", // P4-01 E: live listings' photo variants (moz_listing)
       "listing_public_state", // P4-01 E: 'live' / 'ended' / NULL for a non-owner's listing page (moz_listing)
+      "listing_reveal", // P4-03: the reveal's walls, the 20-a-day count and its log; the sealed number for ok (moz_reveal)
       "listing_seller_by_code", // P4-01 E: a profile's seller by public code (moz_listing)
       "listing_seller_open", // P4-01 E: the seller's account isn't blocked or erased, for policies (moz_listing)
       "listing_sellers", // P4-01 E: sellers' code, first name, initial, member since (moz_listing)

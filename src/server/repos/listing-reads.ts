@@ -258,6 +258,8 @@ export type ListingDetailRow = ListingCardRow & {
   areaPoint: LngLat | null;
   version: number;
   updatedAt: Date;
+  /** P4-03: the seller hid their number (not secret: the card says so instead of Reveal). */
+  contactPhoneHidden: boolean;
   /** The caller's own listing (any status). */
   own: boolean;
 };
@@ -278,6 +280,7 @@ export async function readListingDetail(
         areaPoint: listings.areaPoint,
         version: listings.version,
         updatedAt: listings.updatedAt,
+        contactPhoneHidden: listings.contactPhoneHidden,
         own: user ? sql<boolean>`${listings.sellerId} = ${user}::uuid` : sql<boolean>`false`,
       })
       .from(listings)

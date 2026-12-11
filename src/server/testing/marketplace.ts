@@ -7,10 +7,15 @@ import "server-only";
  */
 import { randomInt } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { londonDay } from "@/lib/format-date";
 import { newId } from "@/lib/id";
 import { testOwnerDb as db } from "@/server/db/client";
 import { customerProfiles, listings, marketplaceSellers } from "@/server/db/schema";
+import { sealField } from "@/server/security/field-crypto";
+import { fieldKeyring, listingPhoneContext } from "@/server/security/field-keys";
+import { limiterRedis } from "@/server/security/rate-limit";
 import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
+import { dayKeys } from "@/server/services/listing-reveal";
 import { makeCustomerProfile, makeUser } from "./factories";
 
 const DAY = 86_400_000;
@@ -30,6 +35,9 @@ export type SeedListing = {
   district?: keyof typeof CENTRES | undefined;
   status?: "active" | "pending_review" | "sold" | "ended" | undefined;
   business?: { name: string; address: string } | undefined;
+  /** P4-03: the contact number (UK, E.164), sealed as the sell form seals it; none when left out. */
+  phone?: string | undefined;
+  phoneHidden?: boolean | undefined;
 };
 
 export type SeededSeller = { sellerUserId: string; sellerCode: string; ids: string[] };
@@ -64,6 +72,7 @@ export async function seedMarketListings(input: {
     const id = newId();
     const status = l.status ?? "active";
     const district = l.district ?? "NW1";
+    const sealed = l.phone ? sealField(fieldKeyring(), l.phone, listingPhoneContext(id)) : null;
     await db()
       .insert(listings)
       .values({
@@ -80,8 +89,9 @@ export async function seedMarketListings(input: {
         sellerType: l.business ? "business" : "private",
         businessName: l.business?.name ?? null,
         businessAddress: l.business?.address ?? null,
-        contactPhoneEnc: null,
-        contactPhoneKeyId: null,
+        contactPhoneEnc: sealed?.ciphertext ?? null,
+        contactPhoneKeyId: sealed?.keyId ?? null,
+        contactPhoneHidden: l.phoneHidden ?? false,
         createdAt: new Date(base + i * 1_000),
         expiresAt: new Date(Date.now() + 30 * DAY),
         endedAt: status === "active" || status === "pending_review" ? null : new Date(),
@@ -101,4 +111,15 @@ export async function confirmMarketAdult(userId: string): Promise<void> {
     .update(customerProfiles)
     .set({ isAdultConfirmed: true, adultConfirmedAt: new Date() })
     .where(eq(customerProfiles.userId, userId));
+}
+
+/**
+ * P4-03 E2E: the buyer has already revealed `count` other listings today (made-up ids in the day set), so the next
+ * distinct reveal meets the daily limit (20) or the security check (from the 6th) without 20 real listings.
+ */
+export async function presetRevealsToday(userId: string, count: number): Promise<void> {
+  const [key] = dayKeys(userId, "local", londonDay(new Date()));
+  await limiterRedis().del(key);
+  if (count > 0) await limiterRedis().sadd(key, ...Array.from({ length: count }, () => newId()));
+  await limiterRedis().expire(key, 48 * 60 * 60);
 }
