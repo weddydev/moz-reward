@@ -32,4 +32,3 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | Path | Lane | Item | Since |
 |---|---|---|---|
 | eslint.config.mjs | B | P4-B close | 2026-12-11 12:35 |
-| CLAUDE.md | A | — | 2026-12-11 17:21 |
