@@ -45,7 +45,10 @@ Running (human 21:30: "autopilot on, keep working, don't stop; communicate prope
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-10 · started 19:59 IST · ended 11 Dec 08:55 IST (soft stop)
+Run: 2026-12-11 · started 09:07 IST · ended — (running; soft stop 12 Dec 09:00)
+- 09:40: red CI on the P4-B close fixed (KI-349, a UK-midnight test bug, not batch B); batch B checked item by item, all met; closing gate:task running.
+
+Previous run: 2026-12-10 · started 19:59 IST · ended 11 Dec 08:55 IST (soft stop)
 ### Summary
 P4-06 and P4-07 landed (P4-07 is security-relevant: design check + task review PASS). P4-B close started: reviews and QA done, fix batch A pushed (CI green), batch B pushed at the usage limit with CI red on one integration test (expected 1 fraud flag, got 2): first job of the next session (lane block Next). Usage limits hit at ~22:30 and ~03:50 IST; both restarts resumed the cut-off step. Nothing running now.
 ### Done
