@@ -363,32 +363,38 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
        WHERE n.user_id = ${userId}::uuid ORDER BY n.created_at, n.id`,
   },
   {
+    // P4-08 (S7): closed flags about the requester, as the customer (`subject_user_id`) or as the team member
+    // (`staff_user_id`), plus a referral's flags for the member who referred (P3-11). No party column leaves and
+    // `redactFraudDetails` drops every id in the details, so neither side's export names the other. Open flags are
+    // withheld (DPA 2018 Sch 2 para 2).
     category: "fraud_checks",
     tables: ["fraud_flags"],
-    columns: ["shop", "receipt_number", "rule", "outcome", "details", "raised_at"],
+    columns: ["shop", "receipt_number", "rule", "your_part", "outcome", "details", "raised_at"],
     query: (userId) => sql`
-      SELECT sh.name AS shop, r.number AS receipt_number, f.rule, f.status AS outcome, f.details,
-             f.created_at AS raised_at
+      SELECT sh.name AS shop, r.number AS receipt_number, f.rule,
+             CASE WHEN f.staff_user_id = ${userId}::uuid AND f.subject_user_id IS DISTINCT FROM ${userId}::uuid
+                  THEN 'team member' ELSE 'customer' END AS your_part,
+             f.status AS outcome, f.details, f.created_at AS raised_at
         FROM public.fraud_flags f
-        JOIN public.receipts r ON f.entity = 'receipt' AND r.id = f.entity_id
-        JOIN public.shops sh ON sh.id = r.shop_id
-       WHERE r.membership_id IN (${myMemberships(userId)}) AND f.status <> 'open'
-      UNION ALL
-      -- P3-11: a join's referral flag names the friend's membership; a screen or reversal flag the referral (both sides).
-      SELECT sh.name, NULL::integer, f.rule, f.status, f.details, f.created_at
-        FROM public.fraud_flags f
-        JOIN public.memberships m ON f.entity = 'membership' AND m.id = f.entity_id
-        JOIN public.shops sh ON sh.id = m.shop_id
-       WHERE m.id IN (${myMemberships(userId)}) AND f.status <> 'open'
-      UNION ALL
-      SELECT sh.name, NULL::integer, f.rule, f.status, f.details, f.created_at
-        FROM public.fraud_flags f
-        JOIN public.referrals x ON f.entity = 'referral' AND x.id = f.entity_id
-        JOIN public.shops sh ON sh.id = x.shop_id
-       WHERE (x.referee_membership_id IN (${myMemberships(userId)})
-              OR x.referrer_membership_id IN (${myMemberships(userId)})) AND f.status <> 'open'
-       ORDER BY raised_at`,
+        LEFT JOIN public.shops sh ON sh.id = f.shop_id
+        LEFT JOIN public.receipts r ON f.entity = 'receipt' AND r.id = f.entity_id
+       WHERE f.status <> 'open'
+         AND (f.subject_user_id = ${userId}::uuid OR f.staff_user_id = ${userId}::uuid
+              OR (f.entity = 'referral' AND EXISTS (
+                    SELECT 1 FROM public.referrals x
+                     WHERE x.id = f.entity_id AND x.referrer_membership_id IN (${myMemberships(userId)}))))
+       ORDER BY f.created_at, f.id`,
     shape: (row: DsarRow): DsarRow => ({ ...row, details: redactFraudDetails(row.details) }),
+  },
+  {
+    // P4-08 (C-102, S7): the device signals kept about the account, as browser family and when first and last seen;
+    // the IP and fingerprint hashes are withheld (DPA 2018 Sch 2 para 2, fraud prevention; DSAR_AND_ERASURE.md).
+    category: "device_signals",
+    tables: ["device_signals"],
+    columns: ["browser", "first_seen_at", "last_seen_at"],
+    query: (userId) => sql`
+      SELECT d.browser, d.first_seen_at, d.last_seen_at
+        FROM public.device_signals d WHERE d.user_id = ${userId}::uuid ORDER BY d.first_seen_at, d.id`,
   },
   {
     category: "shop_notes",
@@ -780,6 +786,16 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
     "the shop's notice-cap ledger (announcement, offer and happy-hour notice ids and times), not about a customer",
   referral_settings: "a shop's referral bonus setting, not about a customer",
   game_platform_settings: "the platform's Stack the Gold limits (one row), not about a customer",
+  fraud_award_events:
+    "the fraud rules' replay marker per receipt (ids and a time; 90 days), not about a customer; the flags themselves are in fraud_checks",
+  fraud_shop_award_days:
+    "a shop's daily award count and gold for the fraud rules (P4-08), not about a customer",
+  fraud_customer_days:
+    "a daily award count per account for the fraud rules (ids, a day, a number; 7 days); withheld under DPA 2018 Sch 2 para 2 (fraud prevention); any flag it raised is in fraud_checks once closed",
+  fraud_staff_customer_weeks:
+    "a weekly award count per team member and customer for the fraud rules (ids, a week, a number; 6 weeks); withheld under DPA 2018 Sch 2 para 2 (fraud prevention); any flag it raised is in fraud_checks once closed",
+  fraud_cursors:
+    "worker bookkeeping: where the fraud device sweep stopped (P4-08); no personal data",
   game_reward_settings:
     "a shop's game reward setting (switch, threshold, bonus), not about a customer",
   suggestion_settings:

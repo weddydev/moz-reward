@@ -5,8 +5,17 @@ import { PLAY, type RejectReason } from "./plausibility";
  * schema's CHECKs and the guard read these lists, so the code and the database agree on every value.
  */
 
-/** `open` until scored or rejected once; a newer start supersedes the caller's open one. */
-export const GAME_SESSION_STATUSES = ["open", "scored", "rejected", "superseded"] as const;
+/**
+ * `open` until scored or rejected once; a newer start supersedes the caller's open one. `voided` (P4-08, C-307): an
+ * admin took a scored game off the board after a fraud flag; its bonus stays (H3).
+ */
+export const GAME_SESSION_STATUSES = [
+  "open",
+  "scored",
+  "rejected",
+  "superseded",
+  "voided",
+] as const;
 export type GameSessionStatus = (typeof GAME_SESSION_STATUSES)[number];
 
 /** A rewarded play's bonus: `pending` at submit, then the worker pays it or refuses it. */

@@ -96,8 +96,9 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Marketplace listings | 30 days after end |
 | Reveal logs | 12 months (a marketplace reveal log keeps ids, the day and the time only, and stays its 12 months after the listing is purged or the seller erased, pseudonymous; C-215) |
 | Age-check refusals | The date of an under-18 answer to the 18+ check, nothing else (the birth month and year are never stored): 12 months, so the customer isn't asked again; deleted at once on erasure (P4-03) |
-| Device signals | 90 days |
+| Device signals | 90 days (a session's IP address and user agent; the hashed device signals of the fraud rules, from when last seen; deleted at once on erasure) |
 | Fraud flags | 24 months after the flag is closed (dismissed or confirmed); open flags stay |
+| Fraud rule counters | The fraud rules' award markers and counts, ids only (P4-08): award markers 90 days; a shop's daily award totals 35 days; a customer's daily award count 7 days; a team member's weekly count per customer 6 weeks. A customer's counts are deleted at once on erasure |
 | Rejected shop applications | 12 months after the rejection, with their review notes (C-134) |
 | Account recoveries and data requests | 24 months after they finished (an export's file goes after 7 days) |
 | Receipts and receipt PDFs | With the shop's records; removed with the shop's receipts when the shop is closed or deleted |

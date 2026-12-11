@@ -190,12 +190,12 @@ export const gameSessions = pgTable(
           AND (${t.eligibleSlot} IS NULL OR ${t.eligibleSlot} BETWEEN 1 AND ${sql.raw(n(GAME_LIMITS.eligiblePlaysPerDay.max))})
           AND (${t.threshold} IS NULL OR ${t.threshold} BETWEEN ${sql.raw(n(GAME_LIMITS.threshold.min))} AND ${sql.raw(n(GAME_LIMITS.threshold.max))})
           AND (${t.bonusGold} IS NULL OR ${t.bonusGold} BETWEEN ${sql.raw(n(GAME_LIMITS.bonusMaxGold.min))} AND ${sql.raw(n(GAME_LIMITS.bonusMaxGold.max))})
-          AND (${t.status} IN ('scored', 'rejected')) = (${t.submittedAt} IS NOT NULL)
+          AND (${t.status} IN ('scored', 'rejected', 'voided')) = (${t.submittedAt} IS NOT NULL)
           AND (${t.status} = 'rejected') = (${t.rejectReason} IS NOT NULL)
           AND (${t.rejectReason} IS NULL OR ${t.rejectReason} IN (${sql.raw(list(GAME_REJECT_REASONS))}))
-          AND (${t.status} <> 'scored' OR (${t.score} IS NOT NULL AND ${t.gameMs} IS NOT NULL
+          AND (${t.status} NOT IN ('scored', 'voided') OR (${t.score} IS NOT NULL AND ${t.gameMs} IS NOT NULL
                AND ${t.drops} IS NOT NULL AND ${t.perfects} IS NOT NULL AND ${t.payloadHash} IS NOT NULL))
-          AND (${t.status} IN ('scored', 'rejected') OR (${t.score} IS NULL AND ${t.gameMs} IS NULL
+          AND (${t.status} IN ('scored', 'rejected', 'voided') OR (${t.score} IS NULL AND ${t.gameMs} IS NULL
                AND ${t.drops} IS NULL AND ${t.perfects} IS NULL AND ${t.payloadHash} IS NULL))`,
     ),
     check(
@@ -209,7 +209,7 @@ export const gameSessions = pgTable(
     check(
       "game_sessions_reward",
       sql`(${t.rewardStatus} IS NULL OR (${t.rewardStatus} IN (${sql.raw(list(GAME_REWARD_STATUSES))})
-               AND ${t.status} = 'scored' AND ${t.eligible} AND ${t.score} >= ${t.threshold}))
+               AND ${t.status} IN ('scored', 'voided') AND ${t.eligible} AND ${t.score} >= ${t.threshold}))
           AND (coalesce(${t.rewardStatus}, '') = 'paid') = (${t.rewardLedgerId} IS NOT NULL)
           AND (coalesce(${t.rewardStatus}, '') = 'refused') = (${t.rewardRefusedReason} IS NOT NULL)
           AND (${t.rewardRefusedReason} IS NULL OR ${t.rewardRefusedReason} ~ '^[a-z_]{1,40}$')`,

@@ -891,6 +891,10 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "customer_erase", // P2-13: the erasure, worker only (moz_erasure)
       "customer_erasure_blocker", // P2-13: who can be erased, the admin's pre-check (moz_erasure)
       "customer_segment_offers", // P3-05: the calling customer's own segment offers (moz_rls, 0067)
+      "device_accounts_seen", // P4-08 rule 6: customer sign-ins on one device key, a count, worker only (moz_rls)
+      "device_signal_record", // P4-08 C-102: the web role's own in-shop signal, via the upsert (moz_rls)
+      "device_signal_record_sign_in", // P4-08 C-102: the identity layer's sign-in signal, moz_auth only (moz_rls)
+      "device_signal_upsert", // P4-08 S3: the one writer, input checks and the 50-a-day cap; no EXECUTE (moz_rls)
       "drop_expired_audit_partitions", // P2-13 F2: whole audit months past 24, worker only (moz_partitions)
       "drop_expired_notifications_partitions", // P2-13 C-90: whole months past 12, worker only (moz_partitions)
       "dsar_devices", // P2-13: a DSAR export's sessions, safe columns, worker only (moz_data_request)
@@ -904,6 +908,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "game_board", // P4-07: a shop's weekly board for its members: rank, display, score, mine (moz_game_board)
       "game_profiles_raise_best", // P4-07 trigger: the best score rises beside a scored game (moz_game)
       "game_session_begin", // P4-07 MUST 1/3: a start's membership, eligibility, snapshot; supersede (moz_game)
+      "game_session_void", // P4-08 C-307: a scored game off the board, best recomputed, worker only (moz_game)
       "listing_admit", // P4-01: the 3-active, daily and 18+ walls for a listing insert or renew (moz_listing)
       "listing_feed_near", // P4-01 E: live listings near a district centre, ids and metres only (moz_listing)
       "listing_feed_search", // P4-01 E: live listings matching an escaped pattern, ids only (moz_listing)
@@ -938,6 +943,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "reveal_member_phone",
       "revoke_sessions_on_privilege_change",
       "shared_device_sessions",
+      "shared_device_signals", // P4-08 rule 4: shared device keys and those seen outside the shop, counts only (moz_rls)
       "shop_customer_directory",
       "shop_customer_segment_counts",
       "shop_happy_hours", // P3-09: happy hours of listed shops for visitors and customers (0106)

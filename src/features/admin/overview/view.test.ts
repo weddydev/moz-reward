@@ -26,6 +26,7 @@ const full = (): OverviewAggregates => ({
   recoveriesWaiting: 7,
   failedJobs: 8,
   integrityOpen: 9,
+  fraudOpen: { high: 1, medium: 2, low: 3 },
 });
 
 const apps = [
@@ -117,6 +118,12 @@ describe("admin Overview view model (P2-15 plan §6, design check LOW 2)", () =>
       integrityOpen: null,
     });
     expect(maskForRole("owner", full())).toEqual(full());
+  });
+
+  it("[P4-08] the fraud section is the fraud monitor's admins' (owner, support, moderator), never finance's", () => {
+    for (const role of ["owner", "support", "moderator"] as const)
+      expect(maskForRole(role, full()).fraudOpen).toEqual({ high: 1, medium: 2, low: 3 });
+    expect(maskForRole("finance", full()).fraudOpen).toBeNull();
   });
 
   it("[P2-15] empty platform: zeros, no alert rows, an empty chart and no regions (empty states)", () => {

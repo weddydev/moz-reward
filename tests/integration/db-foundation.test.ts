@@ -117,7 +117,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     rewards: "IS", // P1-12: unlocked by the approval (guard); P1-16: UPDATE (redeemed_at) by column grant, beside a confirm
     receipts: "IS", // P1-12: written once by the approval; pdf_key by the worker only
     shop_receipt_counters: "IS", // P1-12: UPDATE (last_number) by column grant, +1 only (guard)
-    fraud_flags: "S", // P1-12: admins read; the worker writes
+    fraud_flags: "S", // P1-12: the worker writes; P4-08: owner/support/moderator read, resolve by column grant (guard)
     points_expiry_warnings: "S", // P1-13: admins read (RLS); only the worker writes
     plan_reminders: "S", // P2-10: admins read (RLS); only the worker writes
     integrity_issues: "S", // P1-17: admins read (RLS); only the worker writes
@@ -183,6 +183,12 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     user_blocks: "ISD", // P4-01: own blocks (≤ 500); read both ways only through app_blocked_between
     marketplace_sellers: "IS", // P4-01: own row at 0 posted; only listing_admit raises listings_posted
     age_refusals: "SD", // P4-03: own read; admin owner/support read and clear; only customer_confirm_adult (moz_age) writes
+    fraud_award_events: "", // P4-08: the award rules' replay marker; worker only (RLS forced)
+    fraud_shop_award_days: "", // P4-08: rule 1's aggregate; worker only
+    fraud_customer_days: "", // P4-08: rule 2's aggregate; worker only
+    fraud_staff_customer_weeks: "", // P4-08: rule 3's aggregate; worker only
+    fraud_cursors: "", // P4-08 S8: the device sweep's bookmark; worker only
+    device_signals: "", // P4-08 C-102: written by device_signal_record*, read as counts by worker definers only
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {
