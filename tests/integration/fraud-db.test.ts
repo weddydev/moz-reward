@@ -43,7 +43,7 @@ import {
 import { approvedVisit } from "@/server/testing/visits";
 
 /**
- * P4-08 step C: the fraud monitor's database walls (migration 0126; plan docs/plans/p4-08.md §3, design check 11 Dec
+ * P4-08 step C: the fraud monitor's database walls (migration 0127; plan docs/plans/p4-08.md §3, design check 11 Dec
  * M8, S2, S3, S7, S8): severity (SQL twin of `flagSeverity`) and parties filled on insert and backfilled once, the
  * narrowed flag reads, the per-role resolve guard, the worker-only aggregates and cursor, device signals through
  * their definers only, the void definer, retention, erasure, the DSAR export and the overview's fraud section.

@@ -6,8 +6,8 @@
 --   and `action_failed` states), who resolved it, the "Contact shop" message and the alert stamp. Existing rows are
 --   backfilled by `fraud_flags_backfill()` (idempotent). Reads narrow to the monitor's admins (owner, support,
 --   moderator); writes go through column grants and `fraud_flags_resolve_guard`, per role (M8). Its new indexes
---   are built concurrently (drizzle/concurrent/0126_fraud_flags_*.sql, FOLLOWUPS 290 included); its new foreign keys
---   and CHECK are NOT VALID here and validated in 0127.
+--   are built concurrently (drizzle/concurrent/0127_fraud_flags_*.sql, FOLLOWUPS 290 included); its new foreign keys
+--   and CHECK are NOT VALID here and validated in 0128.
 -- * fraud_award_events, fraud_shop_award_days, fraud_customer_days, fraud_staff_customer_weeks: the award rules'
 --   replay marker and incremental aggregates; fraud_cursors: the device sweep's bookmark (S8). Worker only.
 -- * device_signals (C-102): written only through `device_signal_record` (moz_app, the caller's own signal) and

@@ -1,5 +1,5 @@
 -- P4-08 step C: validate the fraud_flags foreign keys and CHECK and the wider game_sessions CHECKs added NOT VALID in
--- 0126 (SHARE UPDATE EXCLUSIVE: reads and writes go on). Every existing flag names only ids that exist (0126's
+-- 0127 (SHARE UPDATE EXCLUSIVE: reads and writes go on). Every existing flag names only ids that exist (0127's
 -- backfill checks each) and has no resolution on an open row; every game session meets the wider rules.
 -- contract: none needed.
 SET lock_timeout = '5s';--> statement-breakpoint

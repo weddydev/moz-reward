@@ -87,7 +87,7 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
     rules: ["deviceSignals", "deviceSignalRows"],
   },
   "Fraud flags": { by: "retention", rules: ["fraudFlags"] },
-  // P4-08: ids, days and counts only; erasure deletes a customer's counters at once (0126 trigger).
+  // P4-08: ids, days and counts only; erasure deletes a customer's counters at once (0127 trigger).
   "Fraud rule counters": {
     by: "retention",
     rules: [

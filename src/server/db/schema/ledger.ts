@@ -378,7 +378,7 @@ export const fraudFlags = pgTable(
     index("fraud_flags_closed_idx")
       .on(t.closedAt)
       .where(sql`${t.closedAt} IS NOT NULL`),
-    // P4-08: built concurrently (drizzle/concurrent/0126_*): the list's queue, filters and the party lookups.
+    // P4-08: built concurrently (drizzle/concurrent/0127_fraud_flags_*): the list's queue, filters and the party lookups.
     index("fraud_flags_status_severity_created_idx").on(t.status, t.severity, t.createdAt),
     index("fraud_flags_shop_created_idx").on(t.shopId, t.createdAt),
     index("fraud_flags_subject_idx").on(t.subjectUserId),
