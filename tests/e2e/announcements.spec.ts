@@ -43,9 +43,16 @@ test("[P3-08] compose, schedule, cancel and send now; staff read-only; a restric
   page,
   signInAs,
   shoot,
+  browserName,
+  isMobile,
 }) => {
   // KI-10: six full-page shot sets on a frame-starved WebKit/phone project.
   test.setTimeout(180_000);
+  // Six shot sets (eighteen full-page shots, the 1440 ones at DPR 3 on iphone14), ~15 clicks at 5–8 s each and three
+  // contexts: on CI iphone14 every run took 211–234 s against a budget of 180 s plus the resize waits (~224 s), so the
+  // journey stopped wherever the budget ran out (KI-10; spec-repeat 48711876307, 2 of 10, in `hydrated()` after the
+  // last goto or reload, no hang). An end-state limit, not a timing check.
+  if (browserName === "webkit" || isMobile) test.setTimeout(300_000);
   const tag = unique();
   const { shopId } = await post<{ shopId: string }>(page, "shop", {
     status: "active",
