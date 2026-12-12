@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: free
+Landing: fix-qa-1212-2 by talha.syed since 2026-12-13 01:42
 Main: RED by talha.syed — CI 48998621937 unit: parallel.test queue items (KI-249); fix e19ad3e0 is progress-only, proven by the next code push (fix-qa-1212-2)
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1
