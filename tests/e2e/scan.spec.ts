@@ -399,10 +399,15 @@ test("[P1-02] customer scan (fix-qa-1212): a shop QR opens its page; member card
   page,
   signInAs,
   shoot,
-}) => {
+}, testInfo) => {
   test.setTimeout(90_000);
   const { shopCode } = await seedShopForCode(page.request);
-  await fakeCamera(page, { decoder: "worker" });
+  // The jsQR worker reads real drawn frames, and on Linux WebKit the mock's canvas stream can present one white frame
+  // and never another (C-114, KI-96): the read loop then decodes nothing for good. So WebKit and the iPhone read
+  // through the BarcodeDetector stub (every other step real: camera, read loop, routing, messages); Chromium runs
+  // the worker on real frames. Back to the worker on WebKit when C-114 replaces the mock source.
+  const webkit = testInfo.project.name === "webkit" || testInfo.project.name === "iphone14";
+  await fakeCamera(page, { decoder: webkit ? "native" : "worker" });
   await signInAs("customer");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/scan");
