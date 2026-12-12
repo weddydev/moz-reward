@@ -4,6 +4,7 @@ import { newId } from "@/lib/id";
 import { systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { failedJobs, jobHeartbeats } from "@/server/db/schema";
+import { createRedis } from "@/server/jobs/connection";
 import { closeQueues, EnqueueInTransactionError, enqueue, getQueue } from "@/server/jobs/queues";
 import { REDACTED } from "@/server/jobs/redact";
 import { registerSchedules, SCHEDULE_TZ, type ScheduleDef } from "@/server/jobs/scheduler";
@@ -436,5 +437,47 @@ describe("[P0-04] scheduler", () => {
     await expect(registerSchedules(base.SCHEDULES, ["heartbeat"])).rejects.toThrow(
       /both defined and retired/,
     );
+  });
+
+  it("[fix-qa-1212] a restart while a schedule's run is already taken still starts (KI-247)", async () => {
+    // CI 48987726465: the worker registers schedules after its workers start, so a run that fired at the
+    // boundary is already taken (active or done, not delayed) while the upsert, a moment earlier by its own
+    // clock, computes that same run's slot. BullMQ refuses with SchedulerJobIdCollision (-10) and the worker
+    // died with worker.start_failed. Every second here, so the slot is under a second away.
+    const queue = getQueue("scheduled");
+    await queue.obliterate({ force: true });
+    const defs: ScheduleDef[] = [
+      { id: "race", queue: "scheduled", name: "heartbeat", pattern: "* * * * * *", data: {} },
+    ];
+    // Start just after a second boundary, so the next slot is ~950 ms away whatever the timing.
+    await new Promise((resolve) => setTimeout(resolve, 1_050 - (Date.now() % 1_000)));
+    await registerSchedules(defs);
+    const slot = (await queue.getJobScheduler("race"))?.next ?? 0;
+    expect(slot).toBeGreaterThan(Date.now());
+    // The run at `slot` is taken: out of the delayed set, its job still there (what an active run looks like).
+    const redis = createRedis("producer");
+    try {
+      if (redis.status !== "ready") await new Promise((resolve) => redis.once("ready", resolve));
+      expect(await redis.zrem(queue.toKey("delayed"), `repeat:race:${String(slot)}`)).toBe(1);
+    } finally {
+      redis.disconnect();
+    }
+
+    const again = await registerSchedules(defs);
+    expect(again.upserted).toEqual(["race"]);
+    expect((await queue.getJobScheduler("race"))?.next ?? 0).toBeGreaterThan(slot);
+    expect(await queue.getJob(`repeat:race:${String(slot)}`)).toBeDefined();
+    await queue.obliterate({ force: true });
+  });
+
+  it("[fix-qa-1212] any other upsert failure still stops the start at once (KI-247)", async () => {
+    const queue = getQueue("scheduled");
+    const defs: ScheduleDef[] = [
+      { id: "bad", queue: "scheduled", name: "heartbeat", pattern: "not a cron", data: {} },
+    ];
+    const started = Date.now();
+    await expect(registerSchedules(defs)).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(1_000);
+    await queue.obliterate({ force: true });
   });
 });

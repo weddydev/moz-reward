@@ -245,6 +245,39 @@ function sealed(def: ScheduleDef): unknown {
  */
 export const RETIRED_SCHEDULES: readonly string[] = [];
 
+/** BullMQ's SchedulerJobIdCollision (-10) message (finished-errors.js). */
+const SLOT_TAKEN = "Cannot create job scheduler iteration - job ID already exists";
+const SLOT_TRIES = 3;
+const SLOT_WAIT_MAX_MS = 2_000;
+
+/**
+ * One upsert, riding out the start-up race (KI-247): the worker's queues start before registration, so a run
+ * that fires at the boundary can already be taken (active or done) while this upsert, a moment earlier by its
+ * own clock, computes that same slot; BullMQ then refuses with SchedulerJobIdCollision and the worker would
+ * die at start. The slot is in the past within milliseconds, so wait until just after it and try again
+ * (bounded). Every other error, and a slot still taken after the tries, is thrown as before.
+ */
+async function upsertSchedule(def: ScheduleDef): Promise<void> {
+  const queue = getQueue(def.queue);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await queue.upsertJobScheduler(
+        def.id,
+        { pattern: def.pattern, tz: SCHEDULE_TZ },
+        { name: def.name, data: sealed(def), opts: DEFAULT_JOB_OPTIONS },
+      );
+      return;
+    } catch (err) {
+      if (!(err instanceof Error) || !err.message.startsWith(SLOT_TAKEN) || attempt >= SLOT_TRIES) {
+        throw err;
+      }
+      const slot = (await queue.getJobScheduler(def.id))?.next ?? 0;
+      const wait = Math.min(Math.max(slot - Date.now(), 0) + 25, SLOT_WAIT_MAX_MS);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
+
 export async function registerSchedules(
   defs: readonly ScheduleDef[] = SCHEDULES,
   retired: readonly string[] = RETIRED_SCHEDULES,
@@ -255,11 +288,7 @@ export async function registerSchedules(
   if (clash.length > 0) throw new Error(`Schedule both defined and retired: ${clash.join(", ")}`);
   const upserted: string[] = [];
   for (const def of defs) {
-    await getQueue(def.queue).upsertJobScheduler(
-      def.id,
-      { pattern: def.pattern, tz: SCHEDULE_TZ },
-      { name: def.name, data: sealed(def), opts: DEFAULT_JOB_OPTIONS },
-    );
+    await upsertSchedule(def);
     upserted.push(def.id);
   }
   const retiredIds = new Set(retired);
