@@ -65,6 +65,8 @@ export type OwnActionView = {
   createdAt: string;
   appealStatus: "open" | "granted" | "denied" | null;
   appealUntil: string;
+  /** A refused appeal's reason, as the moderator wrote it (QA Q1). */
+  appealReason: string | null;
 };
 
 export type AppealState = "can_appeal" | "open" | "granted" | "denied" | "expired";
@@ -77,6 +79,8 @@ export type AppealPageView = {
   on: string;
   until: string;
   state: AppealState;
+  /** Why the appeal was refused (only for a refused one). */
+  refusal: string | null;
 };
 
 export function appealView(a: OwnActionView, now: number): AppealPageView {
@@ -90,6 +94,7 @@ export function appealView(a: OwnActionView, now: number): AppealPageView {
     on: formatDate(new Date(a.createdAt)),
     until: formatDate(new Date(a.appealUntil)),
     state,
+    refusal: state === "denied" ? a.appealReason : null,
   };
 }
 

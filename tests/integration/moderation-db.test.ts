@@ -792,6 +792,38 @@ describe("[P4-04] moderation invariants (P4-A close code review C1–C4)", () =>
     expect(await listingRow(listing)).toMatchObject({ status: "active", heldTerms: null });
   });
 
+  it("QA Q1: the seller reads a refused appeal's reason with their own action, and only then", async () => {
+    const seller = await customer();
+    const mod = await adminScope("moderator");
+    const { item } = await reportedListing(seller);
+    const actionId = newId();
+    await decide(mod, item, "remove", "Prohibited item", 1, actionId);
+    const own = async () =>
+      (
+        await rows<{
+          action_id: string;
+          appeal_status: string | null;
+          appeal_reason: string | null;
+        }>(
+          seller.scope,
+          sql`SELECT action_id, appeal_status, appeal_reason FROM moderation_own_actions()`,
+        )
+      ).find((r) => r.action_id === actionId)!;
+    expect(await own()).toMatchObject({ appeal_status: null, appeal_reason: null });
+    await appeal(seller.scope, actionId);
+    expect(await own()).toMatchObject({ appeal_status: "open", appeal_reason: null });
+    await appealDecide(
+      await adminScope("owner"),
+      await appealId(actionId),
+      false,
+      "Still a vape kit",
+    );
+    expect(await own()).toMatchObject({
+      appeal_status: "denied",
+      appeal_reason: "Still a vape kit",
+    });
+  });
+
   it("C2: lifting a manual suspension that replaced an automatic one puts the automatic one back at 3 strikes", async () => {
     const seller = await customer();
     const mod = await adminScope("moderator");

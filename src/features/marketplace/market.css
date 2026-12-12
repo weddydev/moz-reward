@@ -78,7 +78,10 @@
   outline: none;
   box-shadow: none;
 }
-.m-listing-card .m-offer-link:focus-visible::after {
+/* The ring goes on the card itself: the card clips its children (`.m-offer` overflow: hidden), so a ring on the
+   link's ::after was cut away and keyboard focus was invisible (P4-A close QA Q2, WCAG 2.4.7). An element's own
+   outline and shadow are never clipped by its own overflow. */
+.m-listing-card:has(.m-offer-link:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
   box-shadow: 0 0 0 5px var(--focus-ring);

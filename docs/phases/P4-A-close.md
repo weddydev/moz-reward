@@ -38,12 +38,20 @@ Molten shows none of these screens: layout judged against design/reference image
 - LOW L3 a restore kept `held_terms` (next edit back to review) → fixed: cleared as on approve, test.
 - LOW L4 `app_blocked_between` false with no signed-in user → FOLLOWUPS (P4-10). L5 explicit `app_user_id` grant is redundant (PUBLIC has it): kept. L6 hand-picked look-alikes → FOLLOWUPS (P5-07).
 
-## qa-engineer (Market, legal, moderation screens)
-_pending_
+## qa-engineer (Market, legal, moderation screens) — 2 MAJOR, 8 MINOR
+Production build (APP_ENV=test), Chromium + WebKit, 320/390/1440 (admin 320/1440); 331 shots in `.artifacts/screens/P4-A-close/`. Console clean (expected 403/429/offline only), 0 responses ≥ 500, 0 hydration warnings, 0 serious/critical axe on ~20 screens and dialogs, no horizontal overflow. Passed: Market search/near me/Show more/back+refresh, report sheet, Block, age sheet incl. under-18/under-13, reveal incl. the 21st, sell form offline/double submit/two tabs, hide-number switch, suspension notice and appeal states, admin tabs/ReasonDialog/grant/refuse, overview alerts, legal pages 200 with draft banners, reduced motion.
+- MAJOR Q1 a refused appeal's reason never reaches the seller though the refuse dialog says it does → fixed: 0130 `moderation_own_actions` returns `appeal_reason` for a refused appeal; `/market/appeals/<id>` shows "Why: …" (integration + unit tests). The notice text → FOLLOWUPS (P4-09's area).
+- MAJOR Q2 keyboard focus on a listing card invisible (ring on `::after` clipped by the card's overflow) → fixed: ring on the card via `:has(:focus-visible)` (E2E asserts it).
+- MINOR Q3–Q10 → FOLLOWUPS (P4-10).
+- Admin full-page background: screenshot artifact only (fixed layers); FOLLOWUPS line closed.
+- Not checked: slow 3G on WebKit (CDP only), SLA-breached alert (no test API to age an item), session expiry mid-action, report/reveal/appeal in two tabs, a gallery with photos, DB/audit/outbox rows (UI evidence only).
 
 ## FOLLOWUPS owned by this close
 - Done: vault pour flake (KI-10, `pourStarted` 15 s readiness wait), KI-204 apt diagnosis, `parallel:migrations` concurrent renames (KI-144), matcher timing test (DECISIONS 12 Dec).
 - Open: `[P4-01 H1, L5]` `app_blocked_between` / `listing_seller_open` caller check; `[P4-01 H2, L-new]` resync watermark; `[P4-01 F]` cdn Cache-Control (needs H-08b staging); admin full-page background (QA to look).
 
-## Batch plan
-_after all reviews_
+## Batch (wip/P4-A-close)
+- Step 1 `da8bcc4d`: FOLLOWUPS owned by the close (vault flake, matcher timing, concurrent renames, apt diagnosis).
+- Steps 2–6: C1–C4 + S1 (0130, normaliser), D1–D5, `app_blocked_between` caller rule, CI fix (apt-cache knob), re-review L1–L3.
+- Step 7: QA Q1 (appeal reason) + Q2 (card focus ring).
+- LOWs and MINORs: FOLLOWUPS, owners named.

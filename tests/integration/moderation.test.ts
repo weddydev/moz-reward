@@ -743,6 +743,7 @@ describe("[P4-04] the seller's own record (step E: My listings, the appeal page,
         createdAt: expect.any(String) as string,
         appealStatus: null,
         appealUntil: expect.any(String) as string,
+        appealReason: null,
       },
     ]);
     const until = Date.parse(own.actions[0]?.appealUntil ?? "");

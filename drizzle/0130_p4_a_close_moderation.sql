@@ -10,6 +10,9 @@
 -- * app_blocked_between (CREATE OR REPLACE of 0122's): answers only when one side is the caller (FOLLOWUPS P4-01 H1
 --   L5): every policy and definer asks as the viewer, so a customer can no longer learn whether two others block
 --   each other. listing_seller_open is unchanged (DECISIONS 12 Dec "P4-A close").
+-- * moderation_own_actions (DROP + CREATE of 0129's, same owner and grants): one more column, `appeal_reason`, the
+--   refusal's reason for a refused appeal (QA Q1: the refuse dialog tells the moderator the seller sees it). Old code
+--   during the rolling deploy reads `SELECT *` and ignores the extra column.
 -- contract: CREATE OR REPLACE keeps the three functions' signatures, return types, owners and grants; new outcome
 -- 'held' is handled by the service in the same release.
 SET lock_timeout = '5s';--> statement-breakpoint
@@ -276,4 +279,40 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
      AND EXISTS (
     SELECT 1 FROM public.user_blocks b
      WHERE (b.blocker_id = p_a AND b.blocked_id = p_b) OR (b.blocker_id = p_b AND b.blocked_id = p_a))
-$$;
+$$;--> statement-breakpoint
+
+-- QA Q1: the seller's own actions carry a refused appeal's reason (one decision per item, so one refusal per item).
+DROP FUNCTION public.moderation_own_actions();--> statement-breakpoint
+CREATE FUNCTION public.moderation_own_actions()
+RETURNS TABLE (action_id uuid, item_kind text, target_id uuid, action text, reason text, created_at timestamptz,
+  appeal_status text, appeal_until timestamptz, appeal_reason text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+#variable_conflict use_column
+DECLARE
+  v_user uuid := public.app_user_id();
+BEGIN
+  IF public.app_scope() IS DISTINCT FROM 'customer' OR v_user IS NULL THEN
+    RAISE EXCEPTION 'moderation_own_actions: a signed-in customer only' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY
+    SELECT a.id, i.kind::text, i.target_id, a.action::text, a.reason, a.created_at, ap.status::text,
+           a.created_at + interval '30 days',
+           CASE WHEN ap.status = 'denied' THEN
+             (SELECT d.reason FROM public.moderation_actions d
+               WHERE d.item_id = a.item_id AND d.action = 'appeal_deny'
+               ORDER BY d.created_at DESC, d.id DESC LIMIT 1)
+           END
+      FROM public.moderation_actions a
+      JOIN public.moderation_items i ON i.id = a.item_id
+      LEFT JOIN public.moderation_appeals ap ON ap.action_id = a.id
+     WHERE i.subject_user_id = v_user AND i.kind IN ('listing', 'seller')
+       AND a.action IN ('remove', 'warn', 'suspend')
+     ORDER BY a.created_at DESC, a.id DESC
+     LIMIT 200;
+END;
+$$;--> statement-breakpoint
+GRANT CREATE ON SCHEMA public TO moz_moderation;--> statement-breakpoint
+ALTER FUNCTION public.moderation_own_actions() OWNER TO moz_moderation;--> statement-breakpoint
+REVOKE CREATE ON SCHEMA public FROM moz_moderation;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.moderation_own_actions() FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION public.moderation_own_actions() TO moz_app;

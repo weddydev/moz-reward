@@ -18,6 +18,7 @@ const action = (over: Partial<OwnActionView> = {}): OwnActionView => ({
   createdAt: "2026-12-10T12:00:00Z",
   appealStatus: null,
   appealUntil: "2027-01-09T12:00:00Z",
+  appealReason: null,
   ...over,
 });
 
@@ -71,6 +72,16 @@ describe("[P4-04] appeal page model", () => {
     expect(appealView(action({ appealStatus: "open" }), NOW).state).toBe("open");
     expect(appealView(action({ appealStatus: "granted" }), NOW).state).toBe("granted");
     expect(appealView(action({ appealStatus: "denied" }), NOW).state).toBe("denied");
+  });
+
+  it("[P4-04] (P4-A close QA Q1) a refused appeal shows the moderator's reason; no other state does", () => {
+    expect(
+      appealView(action({ appealStatus: "denied", appealReason: "Still a vape" }), NOW).refusal,
+    ).toBe("Still a vape");
+    expect(
+      appealView(action({ appealStatus: "granted", appealReason: "x" }), NOW).refusal,
+    ).toBeNull();
+    expect(appealView(action({ appealStatus: "open" }), NOW).refusal).toBeNull();
   });
 
   it("[P4-04] past the 30 days with no appeal: expired (also after the listing ended)", () => {
