@@ -19,8 +19,8 @@ export type BroadcastStatus = (typeof BROADCAST_STATUSES)[number];
 export const BROADCAST_LIMITS = { title: 60, body: 300, showDaysMax: 14 } as const;
 
 /** C0 controls, DEL, LRM/RLM, the embedding/override and isolate characters (body: `\n` allowed). */
-const TITLE_BANNED = String.raw`[\x01-\x1F\x7F‎‏‪-‮⁦-⁩]`;
-const BODY_BANNED = String.raw`[\x01-\x09\x0B-\x1F\x7F‎‏‪-‮⁦-⁩]`;
+const TITLE_BANNED = String.raw`[\x01-\x1F\x7F\u200E\u200F\u202A-\u202E\u2066-\u2069]`;
+const BODY_BANNED = String.raw`[\x01-\x09\x0B-\x1F\x7F\u200E\u200F\u202A-\u202E\u2066-\u2069]`;
 const LINK = String.raw`(https?://|www\.)`;
 
 export const broadcasts = pgTable(

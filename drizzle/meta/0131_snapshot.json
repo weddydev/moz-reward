@@ -17240,7 +17240,7 @@
         },
         "broadcasts_plain_text": {
           "name": "broadcasts_plain_text",
-          "value": "\"broadcasts\".\"title\" !~ '[\\x01-\\x1F\\x7F‎‏‪-‮⁦-⁩]' AND \"broadcasts\".\"body\" !~ '[\\x01-\\x09\\x0B-\\x1F\\x7F‎‏‪-‮⁦-⁩]'\n          AND \"broadcasts\".\"title\" !~* '(https?://|www\\.)' AND \"broadcasts\".\"body\" !~* '(https?://|www\\.)'"
+          "value": "\"broadcasts\".\"title\" !~ '[\\x01-\\x1F\\x7F\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]' AND \"broadcasts\".\"body\" !~ '[\\x01-\\x09\\x0B-\\x1F\\x7F\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]'\n          AND \"broadcasts\".\"title\" !~* '(https?://|www\\.)' AND \"broadcasts\".\"body\" !~* '(https?://|www\\.)'"
         },
         "broadcasts_window": {
           "name": "broadcasts_window",

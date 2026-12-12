@@ -48,7 +48,7 @@ CREATE TABLE "broadcasts" (
 	CONSTRAINT "broadcasts_text" CHECK (char_length("broadcasts"."title") BETWEEN 1 AND 60
           AND char_length("broadcasts"."body") BETWEEN 1 AND 300
           AND char_length(btrim("broadcasts"."title")) > 0 AND char_length(btrim("broadcasts"."body")) > 0),
-	CONSTRAINT "broadcasts_plain_text" CHECK ("broadcasts"."title" !~ '[\x01-\x1F\x7F‎‏‪-‮⁦-⁩]' AND "broadcasts"."body" !~ '[\x01-\x09\x0B-\x1F\x7F‎‏‪-‮⁦-⁩]'
+	CONSTRAINT "broadcasts_plain_text" CHECK ("broadcasts"."title" !~ '[\x01-\x1F\x7F\u200E\u200F\u202A-\u202E\u2066-\u2069]' AND "broadcasts"."body" !~ '[\x01-\x09\x0B-\x1F\x7F\u200E\u200F\u202A-\u202E\u2066-\u2069]'
           AND "broadcasts"."title" !~* '(https?://|www\.)' AND "broadcasts"."body" !~* '(https?://|www\.)'),
 	CONSTRAINT "broadcasts_window" CHECK ("broadcasts"."send_at" < "broadcasts"."show_until"
           AND "broadcasts"."show_until" <= "broadcasts"."send_at" + interval '14 days'),
