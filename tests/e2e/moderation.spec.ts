@@ -114,12 +114,12 @@ test("[P4-04] report a listing: a reason is required; sent, the sheet acknowledg
   await expect(sheet.getByTestId("report-reason-error")).toHaveCount(0);
   const details = sheet.getByLabel("More details (optional)");
   await details.fill("Asks for payment by bank transfer before viewing.");
-  await expect(sheet.getByText("49/500")).toBeVisible();
+  await expect(sheet.getByText("49 / 500")).toBeVisible();
   await shootAll(page, shoot, "report-sheet", { fullPage: false });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await sheet.getByTestId("report-send").click();
-  const done = page.getByRole("dialog", { name: "Thanks for reporting" });
+  const done = page.getByRole("dialog", { name: "Report sent" });
   await expect(done.getByTestId("report-ack")).toContainText(
     "Thanks. We'll review this within 48 hours and let you know the outcome.",
   );
@@ -235,7 +235,7 @@ test("[P4-04] a suspended seller: the Sell page and My listings show the suspens
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/market/sell");
   const notice = page.getByTestId("sell-suspended");
-  await expect(notice).toContainText("You're suspended from the Marketplace");
+  await expect(notice).toContainText("You're suspended from the Market");
   await expect(page.getByTestId("sell-form")).toHaveCount(0);
   await expect(notice.getByRole("link", { name: "See why and appeal" })).toHaveAttribute(
     "href",
@@ -258,9 +258,7 @@ test("[P4-04] a suspended seller: the Sell page and My listings show the suspens
   await shootAll(page, shoot, "mine-suspended");
 
   await page.goto(`/market/appeals/${actionId}`);
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Marketplace suspension" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Market suspension" })).toBeVisible();
   await expect(page.getByTestId("appeal-form")).toBeVisible();
 });
 
@@ -393,7 +391,7 @@ test("[J9] [P4-04] a prohibited keyword is held; a report is acknowledged; a mod
     await sheet.getByLabel("More details (optional)").fill("Counterfeit: the logo is wrong.");
     await sheet.getByTestId("report-send").click();
     await expect(
-      b.getByRole("dialog", { name: "Thanks for reporting" }).getByTestId("report-ack"),
+      b.getByRole("dialog", { name: "Report sent" }).getByTestId("report-ack"),
     ).toContainText("within 48 hours");
 
     // 3. A moderator: the queue, then the held listing by link: the matched term and the private photo.

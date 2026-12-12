@@ -34,18 +34,18 @@ describe("[P4-04] moderation notice copy (plan §5, §6; D1, D7)", () => {
     const removed = { action: "remove", kind: "listing", suspended: false } as const;
     expect(sellerNoticeTitle(removed)).toBe("Listing removed");
     expect(sellerNoticeText(removed)).toBe(
-      "We removed your listing from the Marketplace. See why and appeal within 30 days.",
+      "We removed your listing from the Market. See why and appeal within 30 days.",
     );
     expect(sellerNoticeText({ ...removed, suspended: true })).toContain(
-      "You're now suspended from the Marketplace.",
+      "You're now suspended from the Market.",
     );
     const suspended = { action: "suspend", kind: "seller", suspended: true } as const;
-    expect(sellerNoticeTitle(suspended)).toBe("Marketplace suspension");
+    expect(sellerNoticeTitle(suspended)).toBe("Market suspension");
     expect(sellerNoticeText(suspended)).toBe(
-      "You're suspended from the Marketplace. See why and appeal within 30 days.",
+      "You're suspended from the Market. See why and appeal within 30 days.",
     );
     expect(sellerNoticeText({ action: "warn", kind: "seller", suspended: false })).toContain(
-      "your Marketplace account",
+      "your Market account",
     );
     expect(appealPath("8b0c1b52-61c4-4cf4-9a0e-0c3c3c0d1e2f")).toBe(
       "/market/appeals/8b0c1b52-61c4-4cf4-9a0e-0c3c3c0d1e2f",

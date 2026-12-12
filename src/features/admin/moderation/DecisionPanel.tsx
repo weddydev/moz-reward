@@ -51,12 +51,15 @@ export function DecisionPanel({
   kind,
   version,
   disabledReason,
+  held = false,
 }: {
   itemId: string;
   kind: ModerationItemKind;
   version: number;
   /** Why this moderator can't decide (they reported it), or null. */
   disabledReason: string | null;
+  /** A listing waiting for review: no Warn or Suspend (the definer answers `held`; P4-A close C1). */
+  held?: boolean;
 }): React.JSX.Element {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -85,7 +88,7 @@ export function DecisionPanel({
     }
   }
 
-  const buttons = decisionButtons(kind);
+  const buttons = decisionButtons(kind, held);
   const dialog =
     asking && asking.action !== "approve" && asking.action !== "dismiss" ? asking : null;
   const bounds = dialog ? removeReasonBounds(kind, dialog.action) : { min: 3, max: 500 };
@@ -97,7 +100,8 @@ export function DecisionPanel({
           {disabledReason}
         </p>
       ) : null}
-      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+      {/* One full-width column below `sm`: in two columns the ghost buttons floated without an edge (D-LOW). */}
+      <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
         {buttons.map((b) => (
           <Button
             key={b.action}

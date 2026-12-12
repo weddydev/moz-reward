@@ -85,7 +85,7 @@ export function SuspensionNotice({ actionId }: { actionId: string }): React.JSX.
   return (
     <Notice
       testId="sell-suspended"
-      title="You're suspended from the Marketplace"
+      title="You're suspended from the Market"
       action={{ href: appealPath(actionId), label: "See why and appeal" }}
     >
       <p>
@@ -122,7 +122,7 @@ export function SellPage({
   let body: React.JSX.Element;
   if (standing.barred)
     body = (
-      <Notice testId="sell-barred" title="You can't post on the Marketplace right now">
+      <Notice testId="sell-barred" title="You can't post on the Market right now">
         <p>Your account can&apos;t post or change listings at the moment.</p>
       </Notice>
     );

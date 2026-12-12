@@ -51,9 +51,9 @@ import { queueListingPhotoSync } from "./listing-photos";
 
 export const LISTING_ERRORS = {
   activeLimit: `You can have ${String(ACTIVE_LISTINGS_MAX)} active listings. End one or mark it sold to post another.`,
-  adult: "Please confirm you're 18 or over to sell on the Marketplace.",
-  account: "Your account can't post on the Marketplace right now.",
-  category: "Choose one of the Marketplace categories.",
+  adult: "Please confirm you're 18 or over to sell on the Market.",
+  account: "Your account can't post on the Market right now.",
+  category: "Choose one of the Market categories.",
   districtUnknown: "We couldn't find that postcode district. Check it, or use your town instead.",
   areaUnavailable: "We couldn't check that area just now. Please try again in a minute.",
   photoNotYours: "One of these photos isn't yours to use.",
@@ -64,7 +64,7 @@ export const LISTING_ERRORS = {
   closed: "This listing has ended, so it can't be changed.",
   notLive: "Only a live listing can be renewed or marked sold. This one is waiting for review.",
   suspended:
-    "Your Marketplace account is suspended, so you can't post, edit or renew listings. You can still end them or mark them sold.",
+    "Your Market account is suspended, so you can't post, edit or renew listings. You can still end them or mark them sold.",
 } as const;
 
 export type ListingChangeResult = {

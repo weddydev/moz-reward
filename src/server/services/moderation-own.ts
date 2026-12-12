@@ -53,13 +53,3 @@ export async function loadOwnAction(
   const { actions } = await loadOwnModeration(scope);
   return actions.find((a) => a.actionId === actionId) ?? null;
 }
-
-/** The latest removal of each of the caller's listings (My listings shows its reason and appeal). */
-export function removalsByListing(actions: readonly OwnActionView[]): Map<string, OwnActionView> {
-  const out = new Map<string, OwnActionView>();
-  // Newest first from the definer: the first removal seen for a listing is its latest.
-  for (const a of actions)
-    if (a.itemKind === "listing" && a.action === "remove" && !out.has(a.targetId))
-      out.set(a.targetId, a);
-  return out;
-}

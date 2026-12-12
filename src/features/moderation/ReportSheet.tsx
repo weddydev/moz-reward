@@ -4,7 +4,7 @@ import { CircleCheck } from "lucide-react";
 import { useRef, useState } from "react";
 import { Turnstile } from "@/components/security/Turnstile";
 import { Button } from "@/components/ui/Button";
-import { Chip, ChipGroup } from "@/components/ui/Chip";
+import { Chip } from "@/components/ui/Chip";
 import { Icon } from "@/components/ui/Icon";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextArea } from "@/components/ui/TextField";
@@ -65,7 +65,7 @@ export function ReportSheet({
       open={open}
       onClose={onClose}
       historyBack
-      title={sent ? "Thanks for reporting" : reportSheetTitle(target.kind)}
+      title={sent ? "Report sent" : reportSheetTitle(target.kind)}
       description={
         sent ? undefined : "Tell us what's wrong. The person you report won't know it was you."
       }
@@ -193,7 +193,8 @@ function ReportForm({
     >
       <fieldset className="flex flex-col gap-3">
         <legend className="text-body mb-3 font-semibold">What&apos;s the problem?</legend>
-        <ChipGroup label="What's the problem?">
+        {/* The legend names the group (one name, read once): plain chips, not a second labelled ChipGroup. */}
+        <div className="flex flex-wrap gap-2">
           {REPORT_REASONS[kind].map((r) => (
             <Chip
               key={r}
@@ -206,7 +207,7 @@ function ReportForm({
               {REPORT_REASON_LABELS[r]}
             </Chip>
           ))}
-        </ChipGroup>
+        </div>
         {problems.reason ? (
           <p role="alert" className="text-small text-danger" data-testid="report-reason-error">
             {problems.reason}
@@ -218,7 +219,7 @@ function ReportForm({
         dir="auto"
         value={details}
         maxLength={REPORT_DETAILS_MAX}
-        hint={`${String(detailsLength)}/${String(REPORT_DETAILS_MAX)}`}
+        hint={`${String(detailsLength)} / ${String(REPORT_DETAILS_MAX)}`}
         error={problems.details}
         onChange={(e) => {
           setDetails(e.target.value);

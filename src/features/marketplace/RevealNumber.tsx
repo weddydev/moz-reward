@@ -193,9 +193,8 @@ export function RevealNumber({
   else if (state?.kind === "own") body = <Line testId="reveal-own">{REVEAL_MESSAGES.own}</Line>;
   else if (state?.kind === "limit")
     body = (
-      <Line testId="reveal-limit" alert>
-        {state.message}
-      </Line>
+      // The day's limit is a fact about today, not a failure: a status line (P4-A close design LOW).
+      <Line testId="reveal-limit">{state.message}</Line>
     );
   else
     body = (

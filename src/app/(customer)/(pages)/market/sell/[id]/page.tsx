@@ -37,7 +37,7 @@ export default async function EditListing({
     readSetting("marketplace_categories"),
     loadSellStanding(scope, now),
   ]);
-  if (!values) return <PortalNotFound portal="customer" />;
+  if (!values) return <PortalNotFound portal="customer" back="/market" />;
   return (
     <SellPage
       title="Edit listing"

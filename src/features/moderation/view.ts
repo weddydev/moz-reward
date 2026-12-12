@@ -105,3 +105,16 @@ export const APPEAL_STATE_TEXT: Readonly<Record<Exclude<AppealState, "can_appeal
   denied: "We reviewed your appeal and the decision stands.",
   expired: `The ${String(APPEAL_WINDOW_DAYS)} days to appeal this decision have passed.`,
 };
+
+/**
+ * My listings (P4-A close QA Q3): each listing's latest removal or warning, newest first as the definer returns them,
+ * so a warned live listing shows its warning and appeal link as a removed one does ("appeal from My listings", the
+ * complaints page). A seller suspension is the page-wide notice, not a listing line.
+ */
+export function decisionsByListing(actions: readonly OwnActionView[]): Map<string, OwnActionView> {
+  const out = new Map<string, OwnActionView>();
+  for (const a of actions)
+    if (a.itemKind === "listing" && a.action !== "suspend" && !out.has(a.targetId))
+      out.set(a.targetId, a);
+  return out;
+}

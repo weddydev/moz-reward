@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   actionLabel,
+  appealTag,
   decisionButtons,
   kindLabel,
   queueHref,
@@ -68,6 +69,17 @@ describe("admin moderation view (P4-04 plan §4.2)", () => {
       "suspend",
       "dismiss",
     ]);
+    // P4-A close C1: a listing waiting for review can't be warned or suspended from (the definer answers held).
+    expect(decisionButtons("listing", true).map((b) => b.action)).toEqual([
+      "approve",
+      "remove",
+      "dismiss",
+    ]);
+    expect(decisionButtons("seller", true).map((b) => b.action)).toEqual([
+      "warn",
+      "suspend",
+      "dismiss",
+    ]);
     expect(decisionButtons("seller").map((b) => [b.action, b.reasoned])).toEqual([
       ["warn", true],
       ["suspend", true],
@@ -84,5 +96,14 @@ describe("admin moderation view (P4-04 plan §4.2)", () => {
     expect(removeReasonBounds("private_offer_flag", "remove")).toEqual({ min: 10, max: 300 });
     expect(removeReasonBounds("listing", "remove")).toEqual({ min: 3, max: 500 });
     expect(removeReasonBounds("seller", "suspend")).toEqual({ min: 3, max: 500 });
+  });
+});
+
+describe("[P4-10] Appeals tab tag (P4-A close QA Q9)", () => {
+  it("[P4-10] a suspension appeal says Suspension, from a listing or a seller item; others say the item kind", () => {
+    expect(appealTag({ action: "suspend", itemKind: "listing" })).toBe("Suspension");
+    expect(appealTag({ action: "suspend", itemKind: "seller" })).toBe("Suspension");
+    expect(appealTag({ action: "remove", itemKind: "listing" })).toBe("Listing");
+    expect(appealTag({ action: "warn", itemKind: "seller" })).toBe(kindLabel("seller"));
   });
 });

@@ -307,6 +307,7 @@ export default async function ModerationItemPage({
                 kind={item.kind}
                 version={item.version}
                 disabledReason={p.viewerReported ? MODERATION_MESSAGES.reporter : null}
+                held={p.target?.kind === "listing" && p.target.status === "pending_review"}
               />
             </Section>
           ) : null}

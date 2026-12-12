@@ -118,6 +118,7 @@ export function SellerActions({
         footer={
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
             <Button
+              className="w-full sm:w-auto"
               variant="ghost"
               celebrate={false}
               onClick={() => {
@@ -127,6 +128,7 @@ export function SellerActions({
               Cancel
             </Button>
             <Button
+              className="w-full sm:w-auto"
               variant="destructive"
               loading={busy}
               onClick={() => void block()}

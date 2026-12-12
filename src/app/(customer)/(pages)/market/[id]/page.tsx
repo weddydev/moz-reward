@@ -53,7 +53,7 @@ export default async function Listing({
   const viewer = principal ? await requireCustomer(principal) : null;
   const now = new Date();
   const view = id.success ? await loadListingDetail(viewer, id.data, now) : null;
-  if (!view) return <PortalNotFound portal="customer" />;
+  if (!view) return <PortalNotFound portal="customer" back="/market" />;
   if (view.kind === "ended")
     return (
       <StatePage

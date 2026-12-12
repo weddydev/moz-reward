@@ -45,8 +45,8 @@ export type SellerNotice = {
 /** The seller's notice title (plan §4.3). */
 export function sellerNoticeTitle(n: SellerNotice): string {
   if (n.action === "remove") return "Listing removed";
-  if (n.action === "warn") return "Marketplace warning";
-  return "Marketplace suspension";
+  if (n.action === "warn") return "Market warning";
+  return "Market suspension";
 }
 
 /** The seller's notice body: what happened, and the appeal (the link opens the reason and the form). */
@@ -54,14 +54,14 @@ export function sellerNoticeText(n: SellerNotice): string {
   const appeal = `See why and appeal within ${String(APPEAL_WINDOW_DAYS)} days.`;
   const what =
     n.action === "remove"
-      ? "We removed your listing from the Marketplace."
+      ? "We removed your listing from the Market."
       : n.action === "warn"
         ? n.kind === "listing"
           ? "We've warned you about one of your listings."
-          : "We've warned you about your Marketplace account."
-        : "You're suspended from the Marketplace.";
+          : "We've warned you about your Market account."
+        : "You're suspended from the Market.";
   const also =
-    n.suspended && n.action !== "suspend" ? " You're now suspended from the Marketplace." : "";
+    n.suspended && n.action !== "suspend" ? " You're now suspended from the Market." : "";
   return `${what}${also} ${appeal}`;
 }
 

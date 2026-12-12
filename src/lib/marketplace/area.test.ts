@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AREA_MAX, parseArea } from "./area";
+import { AREA_MAX, AREA_MESSAGES, parseArea } from "./area";
 
 describe("listing area (P4-01: town or postcode district, never a full address)", () => {
   it("[P4-01] accepts a postcode district in any case and spacing, normalised to upper case", () => {
@@ -42,7 +42,10 @@ describe("listing area (P4-01: town or postcode district, never a full address)"
     expect(parseArea("")).toMatchObject({ ok: false, reason: "empty" });
     expect(parseArea("   ")).toMatchObject({ ok: false, reason: "empty" });
     expect(parseArea("a")).toMatchObject({ ok: false, reason: "invalid" });
-    expect(parseArea("x".repeat(AREA_MAX + 1))).toMatchObject({ ok: false, reason: "invalid" });
+    // P4-A close QA Q5: too long has its own words (not "use a town"), and exactly AREA_MAX is kept.
+    expect(parseArea("x".repeat(AREA_MAX + 1))).toMatchObject({ ok: false, reason: "too_long" });
+    expect(AREA_MESSAGES.too_long).toContain(String(AREA_MAX));
+    expect(parseArea(`Saint ${"a".repeat(AREA_MAX - 6)}`)).toMatchObject({ ok: true });
     expect(parseArea("<script>")).toMatchObject({ ok: false, reason: "invalid" });
     expect(parseArea("Camden; DROP")).toMatchObject({ ok: false, reason: "invalid" });
   });
