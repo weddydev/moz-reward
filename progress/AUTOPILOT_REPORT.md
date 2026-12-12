@@ -8,6 +8,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ### Summary
 <2–4 lines: what got done, what stopped the run, anything still running (CI, deploy)>
 ### Done
+- fu-B-p4c P4-C close LOW follow-ups + shop/customer shell dock scroll-padding — merge `46606158`, CI 49035801830 green on `b7d9d403`
 - <task> — <commit on main>, CI <run id>
 ### Parked (needs you)
 - vault [PD-10] + celebrations [P1-15] @perf on slow CI runners (71–97 ms vs 65): optimise or a per-spec allowance? Blocks a fully green every-spec run (FOLLOWUPS #266). Suggested: optimise the celebration's `showModal()` frame first (KI-133); allowance only if that fails.
@@ -48,7 +49,7 @@ _From the 11–12 Dec run, not yet read:_
 ## Lane B · Badshah
 Run: 2026-12-13 · started 00:07 IST · ended — (running)
 ### Summary
-P4-C close fix batch (review + QA fixes) landed 03:52; the close itself waits for H-97 (C-312, host smoke, Sentry). Idle batch fu-B-p4c building. Restart timers 01:31 (fired, run still going) and 06:37 IST.
+P4-C close fix batch (review + QA fixes) landed 03:52; the close itself waits for H-97 (C-312, host smoke, Sentry). Idle batch fu-B-p4c landed 04:45. Restart timers 01:31 (fired, run still going) and 06:37 IST.
 ### Done
 - P4-C close review + QA fix batch — merge `64bf9924`, CI 49029126972 green on `5289b22c` (gate:task PASS; scoped QA PASS, 1 major + 2 minor fixed)
 ### Parked (needs you)

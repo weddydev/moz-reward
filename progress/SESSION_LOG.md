@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-13 04:45 IST — lane B — idle batch fu-B-p4c landed (merge 46606158) (autopilot)
+- P4-C close LOWs: fraud "Show flags" folds with its filters below md (FiltersDisclosure submit slot; ShopsBoard label-sized), `closed` badge tone, chip cap keeps old retired ids id-only (cap 1,000, save never fails for size), `pg_proc` pin of the 90-day device lookback, outer `requireRole` dropped in reverse/retry; shop + customer shells get the dock scroll-padding (WCAG 2.4.11, per-shell CSS; E2E red 4/4 before, green after).
+- gate:task PASS (P0-12 P2-12 P2-15 P2-16 P4-08 P4-09: unit 5134, int 7827, e2e 177/0 Linux Chromium); CI 49035801830 green on `b7d9d403`; lane watcher GO; merged as `46606158`. DECISIONS 13 Dec "fu-B-p4c".
+- Main CI 49033746468 green on `291af918` (P4-C close fix batch); staging Deploy 49038047207 success.
+
 ## 2026-12-13 03:52 IST — lane B — P4-C close fix batch landed (merge 64bf9924); close held for H-97 (autopilot)
 - Review fix batch (6 MEDIUM + D6/C6 + P4-09 security L1–L4, `774ffe35`): gate:task PASS on `0dedb057` (unit 5112, int 7803, task E2E 33/0 Linux Chromium); CI 49012960587 green (also proved KI-249's fix on main).
 - Scoped QA (qa-engineer, local production build, Chromium + WebKit; admin content, broadcasts, dashboard banner, fraud monitor; 320/390/1440): all PASS, axe 0 over 22 states per browser; 1 MAJOR (admin shell focus behind the dock, WCAG 2.4.11) + 2 minor (content double save → retired chip ids; broadcasts focus first invalid field), all fixed test first (`cca15d8b`): gate:task PASS (unit 5115, int 7803, e2e 35/0; two runs before hit P3 int timing flakes that pass alone, KNOWN_ISSUES updated).
