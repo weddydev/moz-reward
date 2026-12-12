@@ -10,7 +10,7 @@ import {
 } from "@/server/auth/device-signal";
 import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { deviceSignals, fraudFlags, sessions } from "@/server/db/schema";
+import { deviceSignals, fraudFlags, sessions, users } from "@/server/db/schema";
 import { AWARD_SAME_DEVICE, checkAward } from "@/server/jobs/fraud-award-check";
 import { transaction } from "@/server/repos/_base";
 import { approveRequest, ownerApprove } from "@/server/services/approvals";
@@ -23,7 +23,15 @@ import {
   makeUser,
 } from "@/server/testing/factories";
 import { approvedVisit } from "@/server/testing/visits";
-import { createPasswordUser, TEST_PASSWORD } from "../fixtures/auth";
+import {
+  confirmSignInLink,
+  cookieHeaderFrom,
+  createPasswordUser,
+  TEST_PASSWORD,
+  testEmail,
+  totpFromUri,
+} from "../fixtures/auth";
+import { firstLink, latestEmailTo } from "../support/mailpit";
 
 /**
  * [P4-08] C-102: hashed device signals that survive sign-out (plan §3 "Device signals", §2 rule 4; design check M2–M4,
@@ -88,8 +96,66 @@ const flagsFor = (receiptId: string) =>
 /** A sign-in on `headers` (the auth hook's capture), settled. */
 async function signIn(userId: string, headers: Headers): Promise<void> {
   setDeviceTestContext({ trusted: "caddy" });
-  scheduleSignInSignal(userId, headers);
+  // A full sign-in: a team member has passed the second factor (a customer has none).
+  scheduleSignInSignal(userId, headers, { mfaVerified: true });
   await settleDeviceSignals();
+}
+
+/** A staff member with a password and an enrolled authenticator app (no device signal left behind). */
+async function enrolledStaff() {
+  const user = await createPasswordUser();
+  await makeStaff((await makeShop({ status: "active" })).id, user.id, "staff");
+  const first = await getAuth().api.signInEmail({
+    body: { email: user.email, password: TEST_PASSWORD },
+    asResponse: true,
+  });
+  const headers = cookieHeaderFrom(first);
+  const enabled = await getAuth().api.enableTwoFactor({
+    body: { password: TEST_PASSWORD },
+    headers,
+  });
+  if (enabled.method !== "totp") throw new Error("expected TOTP enrolment");
+  await getAuth().api.verifyTOTP({ body: { code: totpFromUri(enabled.totpURI) }, headers });
+  await settleDeviceSignals();
+  return { user, totpURI: enabled.totpURI };
+}
+
+/** The second step of a staff sign-in: the authenticator code with the challenge's cookie, on `device`. */
+function verifyTotp(challenge: Response, totpURI: string, device: Headers): Promise<Response> {
+  const headers = cookieHeaderFrom(challenge);
+  device.forEach((value, key) => {
+    headers.set(key, value);
+  });
+  return getAuth().api.verifyTOTP({
+    body: { code: totpFromUri(totpURI) },
+    headers,
+    asResponse: true,
+  });
+}
+
+/** Password, then the authenticator code: the full staff sign-in, both steps on `device`. */
+async function mfaSignIn(email: string, totpURI: string, device: Headers): Promise<Response> {
+  const challenge = await getAuth().api.signInEmail({
+    body: { email, password: TEST_PASSWORD },
+    headers: device,
+    asResponse: true,
+  });
+  return verifyTotp(challenge, totpURI, device);
+}
+
+/** A new customer signs in by an emailed link, opened on `device` (the confirm route's 303). */
+async function customerLinkSignIn(device: Headers): Promise<{ res: Response; userId: string }> {
+  const email = testEmail("device-customer");
+  await getAuth().api.signInMagicLink({
+    body: { email, callbackURL: "/wallet" },
+    headers: new Headers({ origin: "http://localhost:3000" }),
+  });
+  const link = firstLink((await latestEmailTo(email)).text);
+  if (!link) throw new Error("no sign-in link");
+  const res = await confirmSignInLink(link, { headers: Object.fromEntries(device) });
+  const [user] = await db().select({ id: users.id }).from(users).where(eq(users.email, email));
+  if (!user) throw new Error("the link created no account");
+  return { res, userId: user.id };
 }
 
 /** While `fn` runs, `role` may not execute `fn_sig` (a forced definer error). */
@@ -190,19 +256,64 @@ describe("[P4-08] C-102 same device after sign-out", () => {
   });
 
   it("[P4-08] a real sign-in records a sign_in signal through the auth hook (moz_auth)", async () => {
-    const user = await createPasswordUser();
-    await makeStaff((await makeShop({ status: "active" })).id, user.id, "staff");
+    const { user, totpURI } = await enrolledStaff();
     setDeviceTestContext({ trusted: "caddy" });
-    const res = await getAuth().api.signInEmail({
-      body: { email: user.email, password: TEST_PASSWORD },
-      headers: device(HOME_IP),
-      asResponse: true,
-    });
+    const res = await mfaSignIn(user.email, totpURI, device(HOME_IP));
     expect(res.status).toBe(200);
     expect(await settleDeviceSignals()).toContain("recorded");
     // The kind comes from the roles the account holds (a team row here), not from how it signed in.
     expect(await signalsOf(user.id)).toEqual([
       { browser: "Safari", fpHash: null, ipHash: ANY_HASH, scopeKind: "team", source: "sign_in" },
+    ]);
+  });
+});
+
+describe("[P4-08] only a full sign-in records a team member's signal (security review L1)", () => {
+  it("[P4-08] a privileged password-only sign-in records nothing; after the second factor it does", async () => {
+    const { user, totpURI } = await enrolledStaff();
+    setDeviceTestContext({ trusted: "caddy" });
+    // The password step alone (the two-factor challenge): a session row comes and goes, no signal.
+    const challenge = await getAuth().api.signInEmail({
+      body: { email: user.email, password: TEST_PASSWORD },
+      headers: device(HOME_IP),
+      asResponse: true,
+    });
+    expect(challenge.status).toBe(200);
+    expect(await settleDeviceSignals()).not.toContain("recorded");
+    expect(await signalsOf(user.id)).toEqual([]);
+    // A staff password on an account with no second factor yet: a password-only session, still no signal.
+    const bare = await createPasswordUser();
+    await makeStaff((await makeShop({ status: "active" })).id, bare.id, "staff");
+    const passwordOnly = await getAuth().api.signInEmail({
+      body: { email: bare.email, password: TEST_PASSWORD },
+      headers: device(HOME_IP),
+      asResponse: true,
+    });
+    expect(passwordOnly.status).toBe(200);
+    expect(await settleDeviceSignals()).not.toContain("recorded");
+    expect(await signalsOf(bare.id)).toEqual([]);
+
+    // The code from the authenticator app: the MFA-verified session records the signal.
+    await verifyTotp(challenge, totpURI, device(HOME_IP));
+    expect(await settleDeviceSignals()).toContain("recorded");
+    expect(await signalsOf(user.id)).toEqual([
+      { browser: "Safari", fpHash: null, ipHash: ANY_HASH, scopeKind: "team", source: "sign_in" },
+    ]);
+  });
+
+  it("[P4-08] a customer's email-link sign-in (no second factor) still records its signal", async () => {
+    setDeviceTestContext({ trusted: "caddy" });
+    const { res, userId } = await customerLinkSignIn(device(HOME_IP));
+    expect(res.status).toBe(303);
+    expect(await settleDeviceSignals()).toContain("recorded");
+    expect(await signalsOf(userId)).toEqual([
+      {
+        browser: "Safari",
+        fpHash: null,
+        ipHash: ANY_HASH,
+        scopeKind: "customer",
+        source: "sign_in",
+      },
     ]);
   });
 });
@@ -233,19 +344,15 @@ describe("[P4-08] capture never blocks or fails the action (S5)", () => {
   });
 
   it("[P4-08] a forced definer error at sign-in: the sign-in still succeeds", async () => {
-    const user = await createPasswordUser();
     setDeviceTestContext({ trusted: "caddy" });
-    const res = await withoutExecute("moz_auth", SIGN_IN_SIG, async () => {
-      const r = await getAuth().api.signInEmail({
-        body: { email: user.email, password: TEST_PASSWORD },
-        headers: device(HOME_IP),
-        asResponse: true,
-      });
+    const { res, userId } = await withoutExecute("moz_auth", SIGN_IN_SIG, async () => {
+      const r = await customerLinkSignIn(device(HOME_IP));
       expect(await settleDeviceSignals()).toEqual(["failed"]);
       return r;
     });
-    expect(res.status).toBe(200);
-    expect(await signalsOf(user.id)).toEqual([]);
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).not.toContain("expired");
+    expect(await signalsOf(userId)).toEqual([]);
   });
 
   it("[P4-08] a slow definer: the approval returns at once, the capture gives up after its timeout", async () => {
@@ -269,7 +376,7 @@ describe("[P4-08] capture never blocks or fails the action (S5)", () => {
     const w = await world();
     setDeviceTestContext(undefined);
     await approvedVisit(w.member);
-    scheduleSignInSignal(w.customerUser.id, null);
+    scheduleSignInSignal(w.customerUser.id, null, { mfaVerified: false });
     expect(await settleDeviceSignals()).toEqual([]);
     expect(await signalsOf(w.ownerUser.id)).toEqual([]);
     expect(await signalsOf(w.customerUser.id)).toEqual([]);

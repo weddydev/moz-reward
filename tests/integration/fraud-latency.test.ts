@@ -168,6 +168,7 @@ describe("[P4-08] pnpm fraud:latency --make-awards: probe awards through the req
     const outcome = await makeProbeAwards({
       shopId: shop.id,
       approverId: staffUser.id,
+      ownerId: ownerUser.id,
       customerIds: [a.id, waiting.id, b.id],
       n: 4,
     });
@@ -198,5 +199,35 @@ describe("[P4-08] pnpm fraud:latency --make-awards: probe awards through the req
       .from(fraudAwardEvents)
       .where(inArray(fraudAwardEvents.receiptId, ids));
     expect(checked).toHaveLength(3);
+  });
+
+  it("[P4-08] an award the probe can't approve (routed to the owner) is declined before it throws: nothing left in the queue", async () => {
+    const [shop, ownerUser, staffUser, a] = await Promise.all([
+      makeShop({ status: "active" }),
+      makeUser(),
+      makeUser(),
+      makeUser(),
+    ]);
+    await Promise.all([
+      makeStaff(shop.id, ownerUser.id, "owner"),
+      // Any probe award is above this member's per-award limit, so it goes to the owner.
+      makeStaff(shop.id, staffUser.id, "staff", { perAwardLimit: 1 }),
+      makeProgramme(shop.id, 1_000),
+    ]);
+    await makeMembership(a.id, shop.id);
+    await expect(
+      makeProbeAwards({
+        shopId: shop.id,
+        approverId: staffUser.id,
+        ownerId: ownerUser.id,
+        customerIds: [a.id],
+        n: 1,
+      }),
+    ).rejects.toThrow(/awaiting_owner/);
+    const rows = await db()
+      .select({ status: pointRequests.status, rejectReason: pointRequests.rejectReason })
+      .from(pointRequests)
+      .where(eq(pointRequests.userId, a.id));
+    expect(rows).toEqual([{ status: "rejected", rejectReason: "other" }]);
   });
 });

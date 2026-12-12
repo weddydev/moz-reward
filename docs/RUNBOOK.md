@@ -860,4 +860,10 @@ seed-only demo members ask, the demo staff account approves; each receipt reads 
 member a UK day, so up to 30 a day) and measures exactly those; `pnpm fraud:latency` alone only reads the newest 20
 awards. `--make-awards` refuses anything but `APP_ENV=staging`/`test` (production by name) and any shop but the demo
 shop. FAIL "fewer awards made than asked" → a member hit the daily cap or has a request waiting: run after UK
-midnight or `pnpm db:seed --reset` first.
+midnight or `pnpm db:seed --reset` first. An award the probe can't approve (sent to the owner, or refused) is declined
+as the demo owner (reason "other", note "fraud:latency probe: not approved…") before the run stops, so nothing waits
+in the demo queue. Two things to expect (accepted for staging, P4-08 delta review L3+L5): the probe's awards are
+audited as the demo staff member like any approval (only the receipt line "fraud:latency probe" marks them), and a
+second `--make-awards` run in the same ISO week trips rule 3 (`staff_customer_weekly`: more than 5 awards by one team
+member to one member): up to 6 medium flags and a `fraud.flag` alert email on staging. Dismiss them in the monitor
+with the note "fraud:latency probe".

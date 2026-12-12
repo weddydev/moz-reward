@@ -12,7 +12,7 @@ import {
   type SystemScope,
 } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { adminMembers, deviceSignals, shopStaff } from "@/server/db/schema";
+import { accounts, adminMembers, deviceSignals, shopStaff } from "@/server/db/schema";
 import { env } from "@/server/env";
 import { log } from "@/server/log";
 import { reportUnexpected } from "@/server/observability/sentry";
@@ -50,7 +50,7 @@ export const DEVICE_LOOKBACK_DAYS = 30;
 export const DEVICE_CAPTURE_TIMEOUT_MS = 200;
 
 export type DeviceSignalSource = "sign_in" | "approval" | "request";
-export type DeviceCaptureOutcome = "recorded" | "capped" | "failed" | "timeout";
+export type DeviceCaptureOutcome = "recorded" | "capped" | "skipped" | "failed" | "timeout";
 
 export type DeviceSignal = {
   browser: DeviceBrowserFamily;
@@ -134,12 +134,13 @@ const cancelledByBound = (err: unknown): boolean => {
 
 /**
  * Runs one capture with its bound: `recorded` (a row written or refreshed), `capped` (the definer's daily cap, no
- * row: not an error, the device sweep flags it), `timeout` (gave up, logged) or `failed` (logged and reported).
+ * row: not an error, the device sweep flags it), `skipped` (the capture chose not to record: a team member's
+ * sign-in before its second factor), `timeout` (gave up, logged) or `failed` (logged and reported).
  * Never throws and never waits longer than the timeout.
  */
 export async function captureDeviceSignal(
   source: DeviceSignalSource,
-  record: () => Promise<boolean>,
+  record: () => Promise<boolean | "skipped">,
 ): Promise<DeviceCaptureOutcome> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const state = { timedOut: false };
@@ -151,7 +152,9 @@ export async function captureDeviceSignal(
   });
   const work = (async (): Promise<DeviceCaptureOutcome> => {
     try {
-      return (await record()) ? "recorded" : "capped";
+      const done = await record();
+      if (done === "skipped") return "skipped";
+      return done ? "recorded" : "capped";
     } catch (err) {
       if (state.timedOut || cancelledByBound(err)) return "timeout";
       log().error({ err, source }, "device signal capture failed (the action went ahead)");
@@ -191,13 +194,15 @@ const started: Promise<DeviceCaptureOutcome>[] = [];
  * Starts a capture off the action's path: after the response inside a Next request, detached outside one (tests,
  * scripts). The statement is bounded in the database too, so a capture that gave up never writes later.
  */
+type RecordFn = (tx: Transaction) => Promise<boolean | "skipped">;
+
 function schedule(
   source: DeviceSignalSource,
-  record: (tx: Transaction) => Promise<boolean>,
-  open: (fn: (tx: Transaction) => Promise<boolean>) => Promise<boolean>,
+  record: RecordFn,
+  open: (fn: RecordFn) => Promise<boolean | "skipped">,
 ): void {
   let done: Promise<unknown> = Promise.resolve();
-  const bounded = (): Promise<boolean> => {
+  const bounded = (): Promise<boolean | "skipped"> => {
     const run = open(async (tx) => {
       await tx.execute(
         sql`SELECT set_config('statement_timeout', ${String(DEVICE_CAPTURE_TIMEOUT_MS)}, true)`,
@@ -240,15 +245,24 @@ const SIGN_IN_SCOPE = authScope(
 /**
  * Which kind of account a sign-in signal belongs to, by the roles it holds: an admin row → `admin`, any team row
  * (active or not) → `team`, else `customer` (rule 6 counts customer accounts only). A password credential alone
- * doesn't make an account a team member here (it does for the sign-in rules, `privilegedKind`).
+ * doesn't make an account a team member here; it does make it `privileged` (as for the sign-in rules,
+ * `privilegedKind`: only staff and admins have one), which decides whether a sign-in needs its second factor first.
  */
-async function accountKind(userId: string): Promise<"customer" | "team" | "admin"> {
-  const [row] = await poolFor(SIGN_IN_SCOPE).execute<{ admin: boolean; team: boolean }>(
+async function accountKind(
+  userId: string,
+): Promise<{ kind: "customer" | "team" | "admin"; privileged: boolean }> {
+  const [row] = await poolFor(SIGN_IN_SCOPE).execute<{
+    admin: boolean;
+    team: boolean;
+    credential: boolean;
+  }>(
     sql`SELECT EXISTS (SELECT 1 FROM ${adminMembers} WHERE ${adminMembers.userId} = ${userId}) AS admin,
-               EXISTS (SELECT 1 FROM ${shopStaff} WHERE ${shopStaff.userId} = ${userId}) AS team`,
+               EXISTS (SELECT 1 FROM ${shopStaff} WHERE ${shopStaff.userId} = ${userId}) AS team,
+               EXISTS (SELECT 1 FROM ${accounts} WHERE ${accounts.userId} = ${userId}
+                         AND ${accounts.providerId} = 'credential') AS credential`,
   );
-  if (row?.admin) return "admin";
-  return row?.team ? "team" : "customer";
+  const kind = row?.admin ? "admin" : row?.team ? "team" : "customer";
+  return { kind, privileged: kind !== "customer" || row?.credential === true };
 }
 
 const okOf = (rows: Array<{ ok: boolean | null }>): boolean => rows[0]?.ok === true;
@@ -256,8 +270,15 @@ const okOf = (rows: Array<{ ok: boolean | null }>): boolean => rows[0]?.ok === t
 /**
  * The auth hook's capture (session created): a `sign_in` signal for the user just signed in, recorded as moz_auth
  * through `device_signal_record_sign_in`. `headers` null (a server-side call without a request) captures nothing.
+ * A staff or admin account records only from its MFA-verified session (`mfaVerified`): the password step alone (the
+ * two-factor challenge, or a password-only session) is not a sign-in and plants no signal (P4-08 security review
+ * L1). Customers have no second factor and always record.
  */
-export function scheduleSignInSignal(userId: string, headers: Headers | null): void {
+export function scheduleSignInSignal(
+  userId: string,
+  headers: Headers | null,
+  opts: { mfaVerified: boolean },
+): void {
   if (!headers) return;
   const ctx = testContext;
   runAfter(() => {
@@ -268,7 +289,9 @@ export function scheduleSignInSignal(userId: string, headers: Headers | null): v
           trusted: ctx?.trusted ?? env().TRUSTED_PROXY,
           ...(ctx?.fingerprint === undefined ? {} : { fingerprint: ctx.fingerprint }),
         });
-        const scopeKind = await accountKind(userId);
+        const account = await accountKind(userId);
+        if (account.privileged && !opts.mfaVerified) return "skipped";
+        const scopeKind = account.kind;
         const rows = await tx.execute<{ ok: boolean | null }>(
           sql`SELECT public.device_signal_record_sign_in(${userId}::uuid, ${signal.fpHash}, ${signal.ipHash}, ${signal.browser}, ${scopeKind}::device_signal_scope) AS ok`,
         );

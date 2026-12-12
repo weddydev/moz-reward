@@ -20,7 +20,7 @@ import { bootOrExit, runBootChecks } from "@/server/boot";
 import { setDbProcess } from "@/server/db/client";
 import { DEMO_MEMBERS } from "@/server/db/demo-engagement";
 import { DEMO_ACCOUNTS } from "@/server/db/demo-seed";
-import { DEMO_BREW_SHOP_ID } from "@/server/demo-ids";
+import { DEMO_BREW_OWNER_ID, DEMO_BREW_SHOP_ID } from "@/server/demo-ids";
 import { env } from "@/server/env";
 import { readSnapshot } from "@/server/repos/_base";
 import {
@@ -34,13 +34,15 @@ import { makeProbeAwards } from "./lib/fraud-latency-awards";
 
 type Row = { receipt_id: string; awarded_at: Date; checked_at: Date | null };
 
+/** The shop `--make-awards` awards at: the one checked against the demo shop is the one awarded at (review L2). */
+const probeShopId: string = DEMO_BREW_SHOP_ID;
+
 async function main(): Promise<number> {
   let args: LatencyArgs;
   try {
     assertLatencyRunAllowed(env().APP_ENV);
     args = parseLatencyArgs(process.argv.slice(2));
-    if (args.makeAwards > 0)
-      assertMakeAwardsAllowed(env().APP_ENV, DEMO_BREW_SHOP_ID, DEMO_BREW_SHOP_ID);
+    if (args.makeAwards > 0) assertMakeAwardsAllowed(env().APP_ENV, probeShopId, DEMO_BREW_SHOP_ID);
   } catch (err) {
     console.error(`fraud:latency: ${(err as Error).message}`);
     return 2;
@@ -53,8 +55,9 @@ async function main(): Promise<number> {
     if (!staff) throw new Error("the demo staff account is missing from DEMO_ACCOUNTS");
     // The seed-only demo members (no credential, never sign in), not the demo customer whose inbox is real.
     const outcome = await makeProbeAwards({
-      shopId: DEMO_BREW_SHOP_ID,
+      shopId: probeShopId,
       approverId: staff.id,
+      ownerId: DEMO_BREW_OWNER_ID,
       customerIds: DEMO_MEMBERS.map((m) => m.id),
       n: args.makeAwards,
     });
