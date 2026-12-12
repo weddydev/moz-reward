@@ -20,7 +20,7 @@ import {
 } from "@/server/testing/factories";
 
 /**
- * [P4-09] step D (plan docs/plans/p4-09.md §3, §10 MUST 5, MUST 7, SHOULD 9, SHOULD 12; migration 0131): the
+ * [P4-09] step D (plan docs/plans/p4-09.md §3, §10 MUST 5, MUST 7, SHOULD 9, SHOULD 12; migration 0132): the
  * database's own walls for platform broadcasts. Raw SQL under each scope: the plain-text CHECKs, the admin owner's
  * insert and cancel, broadcasts_status_guard per role and transition (by clock_timestamp()), the shop-scope reads
  * through app_read_shop_id() (team and view-as; cross-shop), broadcast_shops, listing_category_in_use and the

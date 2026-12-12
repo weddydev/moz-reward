@@ -6,7 +6,7 @@ import { type BroadcastStatus, broadcasts } from "@/server/db/schema";
 import { withScope } from "./_base";
 
 /**
- * Platform broadcasts (P4-09; migration 0131). The admin owner inserts and cancels (RLS `broadcasts_admin_*`, column
+ * Platform broadcasts (P4-09; migration 0132). The admin owner inserts and cancels (RLS `broadcasts_admin_*`, column
  * grants, `broadcasts_status_guard` by the database clock); the send job (moz_worker) reads due rows, pages the shops
  * in id order, writes `broadcast_shops` and moves the row on. Every "is it due" question is asked of the database
  * clock (`clock_timestamp()`), never the web server's (security design check SHOULD 9).

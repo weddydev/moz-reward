@@ -1,7 +1,7 @@
 /**
  * P4-09 Platform broadcasts (PRODUCT §16; plan docs/plans/p4-09.md §3, §10 MUST 5, MUST 7, SHOULD 9, SHOULD 12;
- * migration 0131). An admin owner schedules a short notice to every active shop's team (inbox + push) and a banner
- * on the shop dashboard until `show_until`. Migration 0131 adds the status guard (`broadcasts_status_guard`, by the
+ * migration 0132). An admin owner schedules a short notice to every active shop's team (inbox + push) and a banner
+ * on the shop dashboard until `show_until`. Migration 0132 adds the status guard (`broadcasts_status_guard`, by the
  * database clock), RLS, the column grants and the retention guard. Text is plain: the database refuses control and
  * bidi-override characters and `http(s)://` / `www.` (the second wall behind the service's `linkLike`).
  *

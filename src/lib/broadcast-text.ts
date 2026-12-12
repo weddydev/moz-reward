@@ -3,7 +3,7 @@ import { z } from "zod";
 /**
  * Platform broadcasts' text and draft rules (P4-09; PRODUCT §16; plan docs/plans/p4-09.md §2 decision 7, §10 MUST 7).
  * Shared by the composer (live counters and errors), the actions' input and the service, which re-parses every draft:
- * the service is the wall, the database's CHECKs (migration 0131) the second one.
+ * the service is the wall, the database's CHECKs (migration 0132) the second one.
  *
  * Plain text only: NFC, control and bidi/format characters removed (the zero-width joiner stays so emoji hold
  * together), trimmed; the title is one line, the body keeps its line breaks. No link-like text at all (`linkLike`):

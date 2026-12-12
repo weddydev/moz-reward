@@ -11,7 +11,7 @@ import { broadcastStepUp, cancelBroadcast, createBroadcast } from "@/server/serv
 
 /**
  * Platform broadcasts (P4-09; PRODUCT §16; plan §2 decisions 7 and 10, §4). Admin owner only: the admin gate
- * (requireAdminRole: MFA session, IP allowlist C-24), the service's check, RLS and the guard (migration 0131). The
+ * (requireAdminRole: MFA session, IP allowlist C-24), the service's check, RLS and the guard (migration 0132). The
  * composer asks for the step-up first (`stepUpForBroadcastAction`, bound to the exact normalised content), then
  * sends. The service holds the 10-a-day limit and the 5-waiting cap; the limits here only stop a flood. All fail closed.
  *
