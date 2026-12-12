@@ -5,6 +5,10 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-12 19:15 IST — lane A — checkpoint: fix-qa-1212 group 1 data layer pushed
+- `wip/fix-qa-1212-1` `46bd0047` pushed (CI 48978830917 green on `2ca80b91`; CI on `46bd0047` running): S1 built in the definer (a `failed_jobs` row `retrying` → not failed; not by clearing `outbox.failed_at`, which would re-enter replay); file-jobs-failed int 11/11; KI-245 (drizzle `.desc()` = `DESC NULLS LAST`).
+- Next: services (`readFailedFileRefs` per screen), then the screens, M6, M7, offer banner; then gate:task + rebase onto main + land.
+
 ## 2026-12-12 19:07 IST — lane A — fu-A-p410b landed
 - Merge `c8b692b0` (CI 48978381555 green on `65509a00`; gate:task P4-01 P4-03 P4-04 P4-05 PASS: unit 5050, int 7703, e2e 69/0, perf none tagged). Lane watcher "land": OK (no migrations, none of lane B's Areas).
 - fix-qa-1212 group 1 (local on `wip/fix-qa-1212-1`): migration 0133 `file_jobs_failed` (int 10/10; rls/db-foundation 52/52; boot-db-role/backup-verify 23/23), export M5 `runCustomerExportAttempt` (export tests 33/33).
