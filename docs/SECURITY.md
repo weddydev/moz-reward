@@ -107,6 +107,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Stack the Gold leaderboard read (P4-07) | 120 / min / user, fails open (read-only, members of the shop only) |
 | Fraud monitor flag writes (P4-08) | 60 / h / admin across every flag action (dismiss, confirm, reverse, suspend, contact, void, retry), counted before the flag is read; fails closed (503 + `Retry-After`) |
 | Fraud monitor list and detail reads (P4-08) | 300 / min / admin, fails open (read-only, admin-only; each page and detail still writes its `admin.read` row) |
+| Content settings saves (P4-09: categories, keywords, allowed phrases, review chips, banner template texts, Stack the Gold platform settings) | 60 / h / admin across every save (Owner, Moderator; game settings Owner only), counted after the value passes its schema, fails closed (503 + `Retry-After`); burst 20 / min / admin per action; a save from a stale version is refused ("Changed elsewhere"); every save is audited (`content.setting_update`, `game.platform_settings_update`) |
 | Stack the Gold reward settings save (P4-07) | the Loyalty settings limit, 30 / h / user (owner), fails closed |
 | Redeem / claim code confirm | Per staff member and per shop attempt limit; backoff on repeated misses |
 | Weekly email one-click unsubscribe (`/api/email/weekly-unsubscribe` + its page's button) | bad or expired token 20 / min / IP; valid token 20 / h per shop and mailed token (its `iat`; DECISIONS 9 Dec "P3-14 L"); both fail closed (503 + `Retry-After`) |

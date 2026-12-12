@@ -2766,3 +2766,9 @@ Migration `0131_p4_09_content_broadcasts` follows plan §3 with these choices:
 4. Extra CHECKs beyond the plan's: title/body not blank after trim; status shape (`sent` ⇔ `sent_at`, `cancelled` ⇔ `cancelled_at`, counts ≥ 0). Retention: two rules (`broadcastShops`, then `broadcasts`) and one guard for both tables; COMPLIANCE §2.6 row "Platform broadcasts".
 Why: least privilege with the existing role split; the simplest shape that meets MUST 5/7 and SHOULD 9/12.
 Consequence / revisit when: step G's service must select only the three banner columns for shop scopes (its test pins it).
+
+## 2026-12-12 — P4-09 step E: content settings and game settings saves, as built (lane B)
+1. **Version = `updated_at` as text to the µs in UTC** (`to_char(... 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`, `SETTING_VERSION`); `null` = no row yet. A missing row is created by the save itself (`INSERT … ON CONFLICT DO NOTHING`; nothing returned → CONFLICT), so no default row is inserted first.
+2. **Keyword fingerprints are colon-separated hex bytes** (`3f:a0:…`, sha-256 of `JSON.stringify` of the list sorted by code unit): the audit scrubber cuts 7+ digit runs (phone rule), which a plain 64-char hex hash often has; the colon form can't match it (unit test finds such a list and proves it survives).
+3. **One shared limit** `content-settings:<admin>` 60/h fail-closed for every content key and the game settings card (SECURITY §6 row), plus a 20/min burst per action; readers `readContentSettingsEditor` (values, versions, category live counts) and `readGamePlatformSettingsCard` added for step F.
+Why: the simplest shapes that meet plan §4, SHOULD 13 and decision 8 exactly. Consequence / revisit when: step F's editor sends back `version` as `baseUpdatedAt`.

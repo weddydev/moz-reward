@@ -202,6 +202,45 @@ export const CONTENT_SETTING_EDITORS: Readonly<
   game_platform_settings: ["owner"],
 };
 
+/**
+ * The editor's chip list (P4-09 plan §2 decision 5): the active chips in their new order, `{ id?, label }`; an entry
+ * without an id is a new chip. The server merges it into the stored list (`mergeChips`) and checks the result against
+ * `review_chips`, so the stored shape (ids, retired chips) is never the client's to write.
+ */
+export const chipEditList = z
+  .array(
+    z
+      .object({
+        id: z.string().regex(CHIP_ID).optional(),
+        label: z.string().trim().min(1).max(CHIP_LABEL_MAX),
+      })
+      .strict(),
+  )
+  .min(1)
+  .max(CHIPS_ACTIVE_MAX);
+
+/** What the editor sends per key: the stored schema, except chips (the active list, merged on the server). */
+export const CONTENT_SETTING_INPUTS = {
+  ...CONTENT_SETTING_SCHEMAS,
+  review_chips: chipEditList,
+} as const;
+
+/**
+ * A setting's version as the editor read it: the row's `updated_at` to the microsecond, in UTC
+ * (`2026-12-12T10:00:00.123456Z`), compared as text with the locked row's, so a JavaScript `Date` (milliseconds)
+ * never makes two different versions look the same. `null`: no row yet (the default is in force).
+ */
+export const SETTING_VERSION = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+export const settingVersion = z.string().regex(SETTING_VERSION);
+
+export const CONTENT_SETTING_MESSAGES = {
+  conflict: "Changed elsewhere. Reload to see the latest, then try again.",
+  categoryInUse: (inUse: readonly { label: string; n: number }[]): string =>
+    `A category live listings use can't be removed: ${inUse
+      .map((c) => `${c.label} (${String(c.n)} ${c.n === 1 ? "listing" : "listings"})`)
+      .join(", ")}. Keep it, or rename it instead.`,
+} as const;
+
 /** The value in force for a key: the stored one when it passes the key's schema, else the default. */
 export function contentSettingValue<K extends ContentSettingKey>(
   key: K,
