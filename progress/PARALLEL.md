@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: P4-05 by talha.syed since 2026-12-12 08:53
+Landing: free
 Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google
@@ -23,7 +23,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| P4-05 | A | wip/P4-05 | 2026-12-12 06:04 | src/content/legal/ src/app/(public)/legal/ docs/phases/P4.md docs/COMPLIANCE.md docs/legal/ src/features/marketplace/ src/components/shell/Footer.tsx |
 | P4-09 | B | wip/P4-09 | 2026-12-12 06:14 | docs/plans/p4-09.md docs/phases/P4.md src/lib/content-settings.ts src/server/services/content-settings* src/server/services/broadcasts.ts src/server/services/feedback.ts src/server/services/review-help.ts src/server/services/game.ts src/server/services/fraud-monitor.ts src/server/repos/fraud-monitor.ts src/server/auth/device-signal* src/lib/feedback.ts src/lib/plan-state.ts src/features/admin/content/ src/features/admin/broadcasts/ src/app/(admin)/(pages)/admin/content/ src/app/(admin)/(pages)/admin/broadcasts/ src/features/reviews/ src/features/offers/BannerBuilder.tsx src/lib/offers/ src/features/dashboard/ src/server/notifications/ src/server/jobs/ src/server/db/schema/broadcasts.ts src/server/db/schema/index.ts src/server/testing/ src/app/api/test/[action]/route.ts drizzle/ (0130/0131) src/lib/retention.ts src/server/repos/retention* scripts/lib/fraud-latency-awards* tests/integration/content-settings* tests/integration/broadcasts* tests/integration/fraud-device-signals.test.ts tests/integration/fraud-monitor.test.ts tests/authz/content.authz.test.ts tests/authz/broadcasts.authz.test.ts tests/e2e/admin-content.spec.ts tests/e2e/broadcasts.spec.ts docs/SECURITY.md docs/COMPLIANCE.md docs/RUNBOOK.md |
 
 ## Shared-file locks
