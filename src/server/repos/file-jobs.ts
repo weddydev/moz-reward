@@ -49,3 +49,19 @@ export async function readFailedFileRefs(
   );
   return new Set([...rows].map((r) => r.ref));
 }
+
+/** The same read for a longer list (a page of up to 50 rows): asked in chunks of FILE_REFS_MAX, in order. */
+export async function readFailedFileRefsChunked(
+  scope: Scope,
+  job: FileJob,
+  refs: readonly string[],
+  tx?: Transaction,
+): Promise<Set<string>> {
+  const wanted = [...new Set(refs)];
+  const failed = new Set<string>();
+  for (let i = 0; i < wanted.length; i += FILE_REFS_MAX) {
+    for (const ref of await readFailedFileRefs(scope, job, wanted.slice(i, i + FILE_REFS_MAX), tx))
+      failed.add(ref);
+  }
+  return failed;
+}

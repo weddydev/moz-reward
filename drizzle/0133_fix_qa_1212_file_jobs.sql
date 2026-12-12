@@ -11,7 +11,9 @@
 --    error text. Scope and role checked inside (customer/shop/admin with a user; per-job roles); a kit is always the
 --    caller's own shop (app_shop_id(), NULL unless a real shop scope). The callers pass only refs they have already
 --    read under their own scope (src/server/services/file-jobs.ts).
--- contract: none needed (new role, functions, grant and policy only; the index is built CONCURRENTLY afterwards).
+-- 4. nfc_tag_batches_guard: a failed batch may also be taken over at once (M6, below).
+-- contract: none needed (new role, functions, grant and policy, a replaced guard function; the index is built
+-- CONCURRENTLY afterwards).
 CREATE OR REPLACE FUNCTION public.outbox_file_ref(p_queue text, p_job text, p_payload jsonb, p_shop uuid)
 RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   SELECT CASE
@@ -109,3 +111,30 @@ ALTER FUNCTION public.file_jobs_failed(text, text[]) OWNER TO moz_file_state;-->
 REVOKE CREATE ON SCHEMA public FROM moz_file_state;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.file_jobs_failed(text, text[]) FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.file_jobs_failed(text, text[]) TO moz_app;
+--> statement-breakpoint
+-- 4. M6 (tag batches): a batch whose newest `pdf:tag-batch` job failed for good may be taken over at once, not only
+--    after 10 minutes. The guard asks the same definer (owner/support only; the batch's own id), so the database
+--    wall and the service agree; every other rule of 0112's guard is unchanged.
+CREATE OR REPLACE FUNCTION public.nfc_tag_batches_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+  IF OLD.status = 'generating' AND NEW.status = 'generating' THEN
+    IF NEW.created_by IS NOT NULL AND NEW.created_by = public.app_user_id()
+       AND NEW.shop_ids = OLD.shop_ids AND NEW.tags_per_shop = OLD.tags_per_shop
+       AND NEW.sheet_key IS NULL AND NEW.ready_at IS NULL AND NEW.created_at = OLD.created_at
+       AND (OLD.updated_at <= now() - interval '10 minutes'
+            OR EXISTS (SELECT 1 FROM public.file_jobs_failed('pdf/tag-batch', ARRAY[OLD.id::text]))) THEN
+      RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'nfc_tag_batches: only an admin regenerating a batch stuck for 10 minutes (or failed) may take it over'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF NOT (OLD.status = 'generating' AND NEW.status = 'ready' AND NEW.ready_at = now()
+          AND NEW.sheet_key = 'tag-sheets/' || NEW.id::text || '.pdf') THEN
+    RAISE EXCEPTION 'nfc_tag_batches: a batch only moves from generating to ready, with its sheet'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END;
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.nfc_tag_batches_guard() FROM PUBLIC;
