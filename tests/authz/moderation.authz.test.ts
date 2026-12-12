@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET as moderationPhoto } from "@/app/api/admin/moderation/photo/route";
 import {
   decideAppealAction,
@@ -94,6 +94,22 @@ authzMatrix("appealAction", {
   allow: MARKET_CUSTOMERS,
   allowCodes: ["NOT_FOUND"],
   run: () => appealAction({ actionId: newId(), text: "Please look again." }),
+});
+
+// P4-10 (FOLLOWUPS P4-A close S6, OSA complaints duty): with the Market switched off a seller can still appeal a past
+// decision; the account rule (a customer account in the marketplace sense) is unchanged.
+describe("[P4-10] appealAction with the marketplace flag off", () => {
+  beforeAll(() => {
+    vi.stubEnv("FLAG_MARKETPLACE", "false");
+  });
+  afterAll(() => {
+    vi.stubEnv("FLAG_MARKETPLACE", "true");
+  });
+  authzMatrix("appealAction (marketplace off)", {
+    allow: MARKET_CUSTOMERS,
+    allowCodes: ["NOT_FOUND"],
+    run: () => appealAction({ actionId: newId(), text: "Please look again." }),
+  });
 });
 
 authzMatrix("decideModerationAction", {

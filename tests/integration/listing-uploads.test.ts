@@ -106,9 +106,7 @@ async function seller(): Promise<{ id: string; scope: CustomerScope }> {
 }
 
 const issue = (scope: CustomerScope, body: Buffer) =>
-  transaction(scope, (tx) =>
-    issueListingUpload(scope, { contentType: "image/jpeg", size: body.length }, tx),
-  );
+  issueListingUpload(scope, { contentType: "image/jpeg", size: body.length });
 
 async function put(issued: { url: string; headers: Record<string, string> }, body: Buffer) {
   const res = await fetch(issued.url, {

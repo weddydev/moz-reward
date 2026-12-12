@@ -706,6 +706,23 @@ describe("[P4-03] POST /api/market/reveal (plan D6, §9 SHOULD 4, LOW 2)", () =>
     );
   });
 
+  it("[P4-10] a statement timeout on the definer call → 503 + Retry-After; nothing logged, the place given back", async () => {
+    const b = await buyer();
+    const id = await listing(await seller());
+    // Another session holds listing_reveals so the definer's insert waits past the pool's statement_timeout
+    // (5 s in test, `src/server/db/client.ts`): Postgres cancels it with 57014 (FOLLOWUPS P4-03 handoff).
+    const res = await db().transaction(async (tx) => {
+      await tx.execute(sql`LOCK TABLE listing_reveals IN EXCLUSIVE MODE`);
+      return asBuyer(b, post({ listingId: id }));
+    });
+    expect(res.status).toBe(503);
+    expectPrivate(res);
+    expect(res.headers.get("retry-after")).toBe(String(UNAVAILABLE_RETRY_SEC));
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("UNAVAILABLE");
+    expect(await used(b.id)).toBe(0);
+    expect(await rowsOf(b.id)).toHaveLength(0);
+  }, 30_000);
+
   it("a visitor: 401 with a sign-in link back to the listing, built from the validated id only", async () => {
     const id = await listing(await seller());
     const res = await runAsPrincipal(null, () =>

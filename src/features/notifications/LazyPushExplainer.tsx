@@ -1,6 +1,7 @@
 "use client";
 
 import { type ComponentType, useEffect, useState } from "react";
+import { reportUnlessChunkLoad } from "@/lib/chunk-load";
 
 type Props = { hasPoints: boolean };
 
@@ -13,12 +14,13 @@ export function LazyPushExplainer(props: Props): React.JSX.Element | null {
   const [Explainer, setExplainer] = useState<ComponentType<Props> | null>(null);
   useEffect(() => {
     let live = true;
-    // A failed chunk fetch (offline) leaves the card out until the next load; push stays in Settings.
+    // A failed chunk fetch (offline) leaves the card out until the next load; push stays in Settings. Anything
+    // else is reported.
     import("./PushExplainer")
       .then((m) => {
         if (live) setExplainer(() => m.PushExplainer);
       })
-      .catch(() => undefined);
+      .catch(reportUnlessChunkLoad);
     return () => {
       live = false;
     };

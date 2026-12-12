@@ -25,14 +25,11 @@ export const issueListingUploadRoute = defineRoute({
   input: LISTING_ISSUE_INPUT,
   authorize: (_input, p) => requireMarketplaceCustomer(p),
   rateLimit: { ...LISTING_UPLOAD_LIMITS.issue, failMode: "closed" },
-  transaction: true,
+  // Not transactional: the service opens its own two, with the quota's Redis call between them (P4-A close C8).
   maxBodyBytes: 256,
   headers: NO_STORE,
   status: 201,
-  handler: async (input, scope, { tx }): Promise<IssuedUpload> => {
-    if (!tx) throw new Error("market.uploads.issue runs in a transaction");
-    return issueListingUpload(scope, input, tx);
-  },
+  handler: (input, scope): Promise<IssuedUpload> => issueListingUpload(scope, input),
 });
 
 /** `POST /api/market/uploads/submit`: the browser's PUT finished; queue the image job. JSON `{ uploadId }`. */

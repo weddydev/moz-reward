@@ -33,6 +33,7 @@ import {
 } from "./lib/gate";
 import { writeStamp, workingTreeHash } from "./lib/gate-stamp";
 import { isDirectRun } from "../src/lib/is-direct-run";
+import { e2eServerEnv } from "../tests/e2e/support/server-env";
 
 // Phase tasks (P1-10), design-phase tasks (PD-01, phase PD), security items (S-03), journeys (J2).
 export const TASK_ID = /\b((?:P\d|PD|PX|S)-\d{2}[a-z]?|J\d{1,2})\b/g;
@@ -155,7 +156,7 @@ export function e2eStep(
     // The build's throwaway VAPID pair when the env has none (KI-218; one pair per process).
     env: {
       ...process.env,
-      ...e2eVapid(process.env).add,
+      ...e2eVapid({ ...process.env, ...e2eServerEnv() }).add,
       ...env,
       E2E_MODE: "prod",
       PLAYWRIGHT_JSON_OUTPUT_NAME: report,

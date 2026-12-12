@@ -218,7 +218,12 @@ export const listingReveals = pgTable(
   ],
 );
 
-/** A customer's own blocks (separate from admin `account_blocks`); hides listings both ways. ≤ 500 per user. */
+/**
+ * A customer's own blocks (separate from admin `account_blocks`); hides listings both ways. ≤ 500 per user.
+ * `app_blocked_between(a, b)` (0122, caller rule 0130) answers only when one side is the signed-in user
+ * (`app_user_id()`): with nobody signed in (a worker, an admin action, a system job) it answers false, so such a caller
+ * would silently skip blocks. A new non-customer caller queries `user_blocks` itself (P4-A close re-review L4).
+ */
 export const userBlocks = pgTable(
   "user_blocks",
   {

@@ -561,6 +561,14 @@ export function navFor(
 export const isMarketPath = (pathname: string): boolean =>
   pathname === "/market" || pathname.startsWith("/market/");
 
+/**
+ * P4-10 (FOLLOWUPS P4-A close S6, OSA complaints duty): a seller's appeal page (`/market/appeals/<id>`, one segment)
+ * stays open while the `marketplace` flag is off, so a past decision can still be appealed. Every other Market page
+ * is behind the flag.
+ */
+export const isAppealPath = (pathname: string): boolean =>
+  /^\/market\/appeals\/[^/]+$/.test(pathname);
+
 /** The customer nav, without the Market while the `marketplace` flag is off (P4-01 brief). */
 export const customerNav = (marketOn: boolean): readonly CustomerRoute[] =>
   navFor("customer", null).filter((r) => marketOn || !isMarketPath(r.path));

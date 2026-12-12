@@ -1,6 +1,6 @@
+import { type APIRequestContext, test } from "@playwright/test";
 import { retryOnReset } from "./route-fetch";
 import { testApiHeaders } from "./test";
-import type { APIRequestContext } from "@playwright/test";
 
 const RELAY = "/api/test/relay-realtime";
 
@@ -13,7 +13,8 @@ const RELAY = "/api/test/relay-realtime";
  *    transaction rolls back and it answers 500; one more try after `pauseMs`. CI has never needed it.
  * Both are safe: `relayShopRealtime` marks rows dispatched in the same transaction that publishes them, so a failed
  * run leaves them queued, and a retry after a run that did commit finds nothing and fails the callers' `>= 1`.
- * A 4xx (a bad request) and a second 5xx fail with the status and body.
+ * A 4xx (a bad request) and a second 5xx fail with the status and body. A run that needed the 5xx retry says so:
+ * a `warning` annotation on the test (P4-10 criterion 13), so a passing report still shows the load it met.
  */
 export async function relay(
   request: APIRequestContext,
@@ -24,11 +25,24 @@ export async function relay(
     retryOnReset(() => request.post(RELAY, { data: { shopId }, headers: testApiHeaders() }));
   let res = await send();
   if (res.status() >= 500) {
+    const first = res.status();
     await new Promise((resolve) => setTimeout(resolve, pauseMs));
     res = await send();
+    annotateRetry(`${RELAY} answered ${String(first)}, retried once → ${String(res.status())}`);
   }
   if (!res.ok()) {
     throw new Error(`POST ${RELAY} answered ${String(res.status())}: ${await res.text()}`);
   }
   return ((await res.json()) as { delivered: number }).delivered;
+}
+
+/** Adds the retry note to the running test's report; outside a test (a global setup) there is no report to add to. */
+function annotateRetry(description: string): void {
+  let info: ReturnType<typeof test.info>;
+  try {
+    info = test.info();
+  } catch {
+    return;
+  }
+  info.annotations.push({ type: "warning", description });
 }

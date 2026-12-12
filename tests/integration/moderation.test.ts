@@ -6,6 +6,7 @@ import { newId } from "@/lib/id";
 import { type ListingInput, listingEditInput, listingInput } from "@/lib/marketplace/listing";
 import { reportInput } from "@/lib/moderation/input";
 import { REPORT_ACKNOWLEDGEMENT } from "@/lib/moderation/notices";
+import { REPORT_REVIEW_HOURS } from "@/lib/moderation/policy";
 import {
   type AdminScope,
   type CustomerScope,
@@ -346,7 +347,7 @@ describe("[P4-04] reports: acknowledged at once, one per reporter and target (§
       "  Asked me to pay by bank transfer first  ",
     );
     expect(first).toEqual({ acknowledged: REPORT_ACKNOWLEDGEMENT, repeat: false });
-    expect(REPORT_ACKNOWLEDGEMENT).toContain("48 hours");
+    expect(REPORT_ACKNOWLEDGEMENT).toContain(`${String(REPORT_REVIEW_HOURS)} hours`);
     const rows = await inbox(reporter.userId, "report_received");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ category: "transactional", shopId: null });
@@ -367,9 +368,12 @@ describe("[P4-04] reports: acknowledged at once, one per reporter and target (§
     expect(await inbox(reporter.userId, "report_received")).toHaveLength(1);
     expect(await counted(keys.hour)).toBe(1);
     expect(await counted(keys.day)).toBe(1);
-    // The item's SLA runs 48 hours from the report, in UTC (a clock change in between moves nothing).
+    // The item's SLA runs REPORT_REVIEW_HOURS (48) from the report (SQL writes it as a literal: a change of the
+    // constant alone fails here, FOLLOWUPS P4-A close C5), in UTC (a clock change in between moves nothing).
     const item = await openItem("listing", made.listingId);
-    expect(item!.slaDueAt.getTime() - item!.openedAt.getTime()).toBe(48 * 3_600_000);
+    expect(item!.slaDueAt.getTime() - item!.openedAt.getTime()).toBe(
+      REPORT_REVIEW_HOURS * 3_600_000,
+    );
   });
 
   it("own listing, a removed listing, an ended one and a failed security check are refused; nothing is written, no place is kept", async () => {

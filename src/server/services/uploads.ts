@@ -22,7 +22,7 @@ import { AppError } from "@/server/errors";
 import { publicImageUrl } from "@/server/images/cdn";
 import { incomingStorage, PRESIGN_EXPIRES_S } from "@/server/integrations/storage";
 import { writeOutbox } from "@/server/jobs/outbox";
-import { transaction } from "@/server/repos/_base";
+import { isInsideTransaction, transaction } from "@/server/repos/_base";
 import { readSellerStanding } from "@/server/repos/listings";
 import { canManageOffers } from "@/server/repos/offers";
 import {
@@ -113,6 +113,9 @@ export const LISTING_UPLOAD_ACCOUNT =
   "Your account can't post on the Marketplace right now." as const;
 export const LISTING_UPLOAD_ADULT =
   "Please confirm you're 18 or over to sell on the Marketplace." as const;
+/** C-218: a seller suspended from the Marketplace gets no photo URL (the listing services refuse the post too). */
+export const LISTING_UPLOAD_SUSPENDED =
+  "Your Marketplace account is suspended, so you can't add photos or post listings." as const;
 /** Retry-After for a 503 while the quota can't be checked. */
 const QUOTA_UNAVAILABLE_RETRY_SEC = 30;
 
@@ -188,30 +191,44 @@ export async function issueUpload(
 /**
  * P4-01 (plan §3): a presigned PUT for one of the customer's listing photos, at `incoming/listings/<uploadId>`. At
  * most `OPEN_UPLOADS_MAX` of theirs on their way at once; the route's per-user limit (fail closed) caps the URLs.
- * C-214: an admin-blocked, erased or not-18+-confirmed account gets none. P4-02: within the daily quota (files and
- * bytes per UK day, `UPLOAD_QUOTA`; Redis down → 503, nothing issued).
+ * C-214: an admin-blocked, erased or not-18+-confirmed account gets none; C-218: nor does a seller suspended from
+ * the Marketplace. P4-02: within the daily quota (files and bytes per UK day, `UPLOAD_QUOTA`; Redis down → 503,
+ * nothing issued).
+ * Three steps, so the quota's Redis call never runs inside a database transaction (P4-A close C8, as listings.ts
+ * keeps network calls out of transactions): the walls in one read-only transaction, then the quota (counted only
+ * when every wall passed), then the row in a second transaction. The open-uploads count was never a lock, so the
+ * split adds no race the single transaction didn't have; the route's per-user limit caps it.
  * The row is the customer's own (`owner_user_id`, no shop; RLS `uploads_owner_insert`); the image job processes it
  * into the private bucket, and a listing's photos are published only while it is active (`listing-photos.ts`).
  */
 export async function issueListingUpload(
   scope: CustomerScope,
   input: ListingIssueInput,
-  tx: Transaction,
 ): Promise<IssuedUpload> {
-  // C-214: only an account that may sell gets a URL (the sell form's own walls, before anything is counted).
-  const standing = await readSellerStanding(scope, tx);
-  if (standing.blocked || standing.erased) throw new AppError("FORBIDDEN", LISTING_UPLOAD_ACCOUNT);
-  if (!standing.adult) throw new AppError("FORBIDDEN", LISTING_UPLOAD_ADULT);
-  const since = new Date(Date.now() - OPEN_WINDOW_MS);
-  if ((await countOpenUploads(scope, since, tx)) >= OPEN_UPLOADS_MAX)
-    throw new AppError("LIMIT_REACHED", TOO_MANY_OPEN);
+  if (isInsideTransaction())
+    throw new Error(
+      "issueListingUpload runs outside a transaction (its quota call is a network call)",
+    );
+  await transaction(scope, async (tx) => {
+    // C-214: only an account that may sell gets a URL (the sell form's own walls, before anything is counted).
+    const standing = await readSellerStanding(scope, tx);
+    if (standing.blocked || standing.erased)
+      throw new AppError("FORBIDDEN", LISTING_UPLOAD_ACCOUNT);
+    if (!standing.adult) throw new AppError("FORBIDDEN", LISTING_UPLOAD_ADULT);
+    if (standing.suspended) throw new AppError("FORBIDDEN", LISTING_UPLOAD_SUSPENDED);
+    const since = new Date(Date.now() - OPEN_WINDOW_MS);
+    if ((await countOpenUploads(scope, since, tx)) >= OPEN_UPLOADS_MAX)
+      throw new AppError("LIMIT_REACHED", TOO_MANY_OPEN);
+  });
   await takeUploadQuota(scope.userId, input.size);
   const id = newId();
-  const { expiresAt } = await insertIssuedUpload(
-    scope,
-    { id, purpose: "listing", contentType: input.contentType, size: input.size },
-    PRESIGN_EXPIRES_S,
-    tx,
+  const { expiresAt } = await transaction(scope, (tx) =>
+    insertIssuedUpload(
+      scope,
+      { id, purpose: "listing", contentType: input.contentType, size: input.size },
+      PRESIGN_EXPIRES_S,
+      tx,
+    ),
   );
   const signed = await incomingStorage.presignPut(
     incomingKeyOf({ id, purpose: "listing", shopId: null }),

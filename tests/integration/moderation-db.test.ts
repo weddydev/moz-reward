@@ -4,6 +4,7 @@ import path from "node:path";
 import { eq, type SQL, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
+import { REPORT_REVIEW_HOURS } from "@/lib/moderation/policy";
 import {
   type AdminScope,
   mintAdminScope,
@@ -210,7 +211,9 @@ describe("[P4-04] held terms and the queue (listings_guard, listings_enqueue; C-
       version: 1,
     });
     expect(item!.matchedTerms).toEqual(["contact:phone", "vape"]);
-    expect(item!.slaDueAt.getTime() - item!.openedAt.getTime()).toBe(48 * 3_600_000);
+    expect(item!.slaDueAt.getTime() - item!.openedAt.getTime()).toBe(
+      REPORT_REVIEW_HOURS * 3_600_000,
+    );
 
     const clean = await createListing(c);
     expect((await listingRow(clean)).status).toBe("active");

@@ -2,15 +2,23 @@ import { eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as issueListingRoute } from "@/app/api/market/uploads/route";
+import { newId } from "@/lib/id";
 import { MAX_UPLOAD_BYTES } from "@/lib/uploads";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { type CustomerScope, mintCustomerScope, mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { uploads, users } from "@/server/db/schema";
+import {
+  marketplaceSuspensions,
+  moderationActions,
+  moderationItems,
+  uploads,
+  users,
+} from "@/server/db/schema";
 import { env } from "@/server/env";
 import { isAppError } from "@/server/errors";
-import { transaction } from "@/server/repos/_base";
+import { isInsideTransaction, transaction } from "@/server/repos/_base";
 import type * as RateLimitModule from "@/server/security/rate-limit";
+import type * as UploadQuotaModule from "@/server/security/upload-quota";
 import {
   reserveUploadQuota,
   secondsToLondonMidnight,
@@ -23,6 +31,7 @@ import {
   issueUpload,
   LISTING_UPLOAD_ACCOUNT,
   LISTING_UPLOAD_ADULT,
+  LISTING_UPLOAD_SUSPENDED,
   OPEN_UPLOADS_MAX,
   UPLOAD_QUOTA_REACHED,
   UPLOAD_QUOTA_UNAVAILABLE,
@@ -43,6 +52,21 @@ const faults = vi.hoisted(() => ({ down: null as Redis | null }));
 vi.mock("@/server/security/rate-limit", async (importOriginal) => {
   const actual = await importOriginal<typeof RateLimitModule>();
   return { ...actual, limiterRedis: () => faults.down ?? actual.limiterRedis() };
+});
+
+// Records whether each quota reservation ran inside a database transaction (FOLLOWUPS P4-A close C8: the Redis
+// call is reserved before the issue transaction opens, as listings.ts keeps network calls out of transactions).
+const quotaCalls = vi.hoisted(() => ({ insideTx: [] as boolean[] }));
+vi.mock("@/server/security/upload-quota", async (importOriginal) => {
+  const actual = await importOriginal<typeof UploadQuotaModule>();
+  const base = await import("@/server/repos/_base");
+  return {
+    ...actual,
+    reserveUploadQuota: (...args: Parameters<typeof actual.reserveUploadQuota>) => {
+      quotaCalls.insideTx.push(base.isInsideTransaction());
+      return actual.reserveUploadQuota(...args);
+    },
+  };
 });
 
 const dead = new Redis("redis://127.0.0.1:1", {
@@ -80,7 +104,7 @@ async function adultCustomer(): Promise<{ id: string; scope: CustomerScope }> {
 }
 
 const issue = (scope: CustomerScope, size = 2 * MB) =>
-  transaction(scope, (tx) => issueListingUpload(scope, { contentType: "image/jpeg", size }, tx));
+  issueListingUpload(scope, { contentType: "image/jpeg", size });
 
 async function refusal(p: Promise<unknown>) {
   const err = await p.then(
@@ -312,6 +336,51 @@ describe("[P4-02] C-214: who may get a listing photo URL", () => {
     const err = await refusal(issue(s.scope));
     expect(err.code).toBe("FORBIDDEN");
     expect(err.message).toBe(LISTING_UPLOAD_ACCOUNT);
+    expect(await today(s.id)).toBeNull();
+  });
+
+  it("[P4-10] a seller suspended from the Marketplace is refused and nothing is counted (C-218; FOLLOWUPS C7/S3)", async () => {
+    const s = await adultCustomer();
+    const itemId = newId();
+    const actionId = newId();
+    await db().insert(moderationItems).values({
+      id: itemId,
+      kind: "seller",
+      targetId: s.id,
+      subjectUserId: s.id,
+      source: "report",
+      status: "decided",
+      decidedAt: new Date(),
+      slaDueAt: new Date(),
+    });
+    await db()
+      .insert(moderationActions)
+      .values({ id: actionId, itemId, action: "suspend", reason: "Repeated scams" });
+    await db().insert(marketplaceSuspensions).values({ userId: s.id, actionId, automatic: false });
+    const err = await refusal(issue(s.scope));
+    expect(err.code).toBe("FORBIDDEN");
+    expect(err.message).toBe(LISTING_UPLOAD_SUSPENDED);
+    expect(await today(s.id)).toBeNull();
+    expect(await rowsOf(s.id)).toHaveLength(0);
+  });
+});
+
+describe("[P4-10] the quota's Redis call stays out of the database transaction (FOLLOWUPS P4-A close C8)", () => {
+  it("[P4-10] the reservation runs before the issue transaction opens, through the service and the route", async () => {
+    const s = await adultCustomer();
+    quotaCalls.insideTx.length = 0;
+    await issue(s.scope);
+    expect((await postIssue(s.id, { contentType: "image/jpeg", size: MB })).status).toBe(201);
+    expect(quotaCalls.insideTx).toEqual([false, false]);
+    expect(isInsideTransaction()).toBe(false);
+    expect(await rowsOf(s.id)).toHaveLength(2);
+  });
+
+  it("[P4-10] a caller's own transaction can't wrap the issue: it refuses before counting", async () => {
+    const s = await adultCustomer();
+    await expect(transaction(s.scope, () => issue(s.scope))).rejects.toThrow(
+      /outside a transaction/,
+    );
     expect(await today(s.id)).toBeNull();
   });
 });

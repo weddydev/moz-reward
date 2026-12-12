@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
+import { REPORT_REVIEW_HOURS } from "@/lib/moderation/policy";
 import { type AdminScope, mintAdminScope, mintCustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { feedback, listingPhotos, uploads } from "@/server/db/schema";
@@ -79,7 +80,7 @@ async function item(
         opened_at, sla_due_at)
       VALUES (${id}, ${kind}::moderation_item_kind, ${targetId}, ${over.subject ?? null},
               ${over.source ?? "report"}::moderation_source, ${`{${(over.terms ?? []).join(",")}}`}::text[],
-              ${due}::timestamptz - interval '48 hours', ${due}::timestamptz)`);
+              ${due}::timestamptz - make_interval(hours => ${REPORT_REVIEW_HOURS}), ${due}::timestamptz)`);
   });
   return id;
 }

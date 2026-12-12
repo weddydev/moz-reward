@@ -20,6 +20,9 @@ const oncePerProcess = (): Pair => (processPair ??= generateVapidKeys());
  * partial config, left to the env schema to report). A reused ephemeral build keeps an earlier run's public key; the
  * E2E specs stub the browser's PushManager and never send a real push, so only "a key is present" matters there.
  * A child run that inherits the pair (`E2E_VAPID=ephemeral` passed down with it) keeps it.
+ * `env` is the env the build or server will run with: a pair is made only for `APP_ENV=test` and the call throws
+ * otherwise (P4-10 criterion 13: the throwaway pair never reaches another environment).
+ * Callers merge in one order (P4-10 criterion 1): the runner's env, then `add`, then their own values.
  */
 export function e2eVapid(
   env: Record<string, string | undefined>,
@@ -33,6 +36,10 @@ export function e2eVapid(
     const hash = createHash("sha256").update(browserKey).digest("hex").slice(0, 16);
     return { add: {}, marker: `configured:${hash}` };
   }
+  if (env.APP_ENV !== "test")
+    throw new Error(
+      `e2eVapid: a throwaway VAPID pair is only for APP_ENV=test builds and servers (got ${env.APP_ENV ?? "unset"})`,
+    );
   const pair = generate();
   return {
     add: {

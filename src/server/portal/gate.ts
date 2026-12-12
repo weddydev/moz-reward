@@ -7,6 +7,7 @@ import {
   type AdminRouteRole,
   type CustomerRoute,
   defaultPortalPath,
+  isAppealPath,
   isMarketPath,
   type Portal,
   type PortalRoute,
@@ -251,7 +252,7 @@ export async function gatePortalLayout(portal: Portal): Promise<{
 export async function gateMarketplaceLayout(): Promise<boolean> {
   const on = await isEnabled("marketplace");
   const path = await requestPathname();
-  if (!on && path !== null && isMarketPath(path)) notFound();
+  if (!on && path !== null && isMarketPath(path) && !isAppealPath(path)) notFound();
   return on;
 }
 
