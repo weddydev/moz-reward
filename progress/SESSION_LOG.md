@@ -2583,3 +2583,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - P4-09 waited for P4-04, so lane B fixed P4-08's security LOWs on `wip/fu-B-p408`: MFA-gated sign-in device signal, customer-only suspend, `makeProbeAwards` self-guard + one shop id + decline-before-throw, RUNBOOK §38 notes; +10 `fraud-monitor.ts` tests (branches 77.44 → 96.99%, lane A 05:50, KI-73). Each fix test first.
 - gate:task P4-08 PASS after the rebase onto P4-04: unit 4890/0/2, int 7485/0, e2e P4-08 21/0; security review PASS (4 LOWs, folded into P4-09 step B). CI 48912447416 green on `dc8b499a`; merged `34c7506b` through the slot.
 - Also this run: main CI on the P4-08 merge red on gilded-gate @perf (KI-70: rerun green, spec-repeat 29/30 on main, control 15/15 pre-merge); P4-08 staging Deploy 48893873817 green; P4-09 claimed, plan + design check (7 MUST) folded in (`52170e40`).
+
+## 2026-12-12 09:20 IST — lane A — autopilot: P4-05 landed; soft stop
+- P4-05 drafts at `/legal/{marketplace-rules,prohibited-items,reporting-and-complaints}` marked "Draft — requires legal review", `noindex`; 48 h from `REPORT_REVIEW_HOURS`; links from the Market footer, sell form Rules box and report sheet (new tab). OSA template `docs/legal-templates/osa-risk-assessment.md`.
+- C-213: P4-01's production force-off replaced by `marketplaceLegalProblem`; orchestrator review found drafts counted as live → fixed test first (`8f71a6ad`): production refuses/reads off/boot-stops while a page is missing or still a draft. `marketplace-legal-flag` 6/6.
+- gate:task P4-05 PASS (unit 4899, int 7491, e2e 15/15 Linux Chromium); CI 48922523133 green on `6d174b19`; merged `5b9590e5`. KI-206 again (footer click under the rail).
+- Subagent safety flag reviewed: only wip/P4-05 pushes; one `ls` of main checkout `.env.local` blocked by the deny rule, not retried, nothing read.

@@ -10,11 +10,11 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-12 07:20 IST, talha.syed (autopilot; restarted 07:15 after the usage limit; P4-04 on staging; P4-05 in progress)
-- **Now:** **P4-04 Moderation landed** 12 Dec (merge `a19cd41a`, CI 48903344347 green on `2f66b2e4`; migration **0129** after P4-08's 0127/0128; `admin_overview()` carries fraud + moderation). fix-rate-google landed 11 Dec (`ef7f243b`, staging verified: five demo shops have place ids).
-- **Next:** (1) **P4-05** in progress on `wip/P4-05` (worktree `../moz-p4-04`, claimed `9d656fb0`). (2) (marketplace legal drafts + OSA risk-assessment template): claim, read its P4.md section, plan. (3) then P4-A close (`/subphase-complete`: reviews of P4-01..P4-05 commits not reviewed at task level, scoped QA, staging smoke).
-- **Half-done:** none. Worktrees: `../moz-reward` (main), `../moz-p4-04` (`wip/P4-04`, merged: remove after main's CI is green), `../moz-fix-ready` (remove once its branch is gone).
-- **Not yet tested:** (P4-04 main CI 48906682748 green; staging Deploy 48909422155 green on `b9015fbf`.) Overview moderation tile in E2E (unit + integration only, DECISIONS "P4-04 step F"). Seller inbox notice → appeal page end to end (worker job; J9 opens by link).
+- **Last updated:** 2026-12-12 09:20 IST, talha.syed (autopilot soft stop; **P4-05 landed** 5b9590e5)
+- **Now:** **P4-05 landed** 12 Dec (merge `5b9590e5`, CI 48922523133 green on `6d174b19`): `/legal/{marketplace-rules,prohibited-items,reporting-and-complaints}` drafts, OSA template `docs/legal-templates/osa-risk-assessment.md`, C-213 closed (production marketplace refused while a page is missing **or still a draft**). P4-04 landed earlier (`a19cd41a`, on staging).
+- **Next:** (1) main CI + staging Deploy for `5b9590e5` (look before the next main push; then check `/legal/marketplace-rules` on staging answers 200). (2) **P4-A close** (`/subphase-complete`: code review of P4-01..P4-05 commits not reviewed at task level, scoped QA of the Market/legal/moderation screens, staging smoke, Sentry, HUMAN_TASKS review). (3) P4-10.
+- **Half-done:** none. Worktrees: `../moz-reward` (main), `../moz-p4-04` (`wip/P4-05`, merged: reuse or remove), `../moz-fix-ready` (remove once its branch is gone).
+- **Not yet tested:** main CI + staging Deploy of `5b9590e5`; the P4-05 startup check inside a real production boot (pure function unit-tested only); P4-04's overview tile in E2E (unit + integration only).
 - **Human:** autopilot report "Decisions to review" + "Questions" (COMPLIANCE §2.6 rows from P4-03 step B; PRODUCT §3 birth year reworded); H-23 solicitor items (12-month under-18 lock, under-13 handling, reveal logs after seller erasure); branch deletions (`wip/P4-01`, `wip/A-darwin-shell`, `wip/P4-03`, `wip/P4-02` once main CI on `afb2a125` is green, plus the older list). Lane B's P4-B close staging + Sentry check: done (human 17:2x, "staging looks good, no Sentry errors"; SIGNALS 17:24).
 - **Watch:** Times: `TZ=Asia/Kolkata date`, never guessed. Cross-lane: `progress/SIGNALS.md` (row 16:15 to lane B open: P4-08 areas, eslint lock); never wait on lane B, a red manual/nightly run doesn't block landing.
 
