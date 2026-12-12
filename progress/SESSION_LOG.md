@@ -2573,3 +2573,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - test:scale fraud rules 50k/500k PASS (62 s): index/aggregate lookups only, no Seq Scan on grown tables; small tables index-provable with seqscan off; plans in test-results/fraud-rules-explain.txt. Latency integration test (award → relay → worker → flag + alert < 60 s) PASS.
 - security-reviewer: task diff PASS (5 LOWs), delta (latency probe) PASS (5 LOWs); all 10 in FOLLOWUPS. Criteria walk: all MET except staging p95 → C-312 (P4-C close, H-97). CARRIED C-98/C-101/C-102/C-307 closed; C-219 N/A (P4-08 never reads `listing_reveals`).
 - Screenshots (fraud list/detail/actions 320+1440, request location 320/390/1440, Overview tile 320+1440) inspected in step G; linux admin_owner @visual baselines updated; darwin pair stale → lane A (SIGNALS).
+
+## 2026-12-12 06:10 IST — lane A — autopilot: P4-04 Moderation landed
+- Steps D `58f71194` (services, actions, notice job, matcher, limits, retention), E `ba0348a7` (report sheet, appeal page, suspension notices, Back closes sheets), F `8dee37a5` (admin queue/item/appeals, overview tile, J9), G `5d6aa4f3` (COMPLIANCE §2.6/§2.7, ROPA 23, SECURITY §6, MAP; FOLLOWUPS 318 + 299 closed). Criteria 13/13, edge cases 9/9, C-212 + C-218 met (rows closed).
+- Red CI fixed: WebKit Back race (sheet entry pushed after `showModal`, lazy receipt sheet) `9027a322` KI-243, 150/150 repeats; admin-console moderator Alerts spec updated; services branch coverage 89.81% after the P4-08 rebase → 90.52% `2f66b2e4` (KI-73).
+- Rebased onto P4-08: 0127 → 0129, `admin_overview()` fraud + moderation merged; gate:task P4-04 PASS (unit 4877, int 7460, e2e 30/30); CI 48903344347 green; merged `a19cd41a` (FOLLOWUPS append conflict, both kept).

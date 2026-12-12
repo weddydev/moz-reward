@@ -29,6 +29,7 @@ Run: 2026-12-11 · started 22:57 IST · ended — (running; restart timers 02:15
 ### Summary
 Human fix first: the rating sheet on staging showed only "Send privately" (every staging shop had no Google place id) and no AI help (review help switched off). Seed fix landed (`ef7f243b`) and deploys to staging with main's CI; review help is your switch (H-65). Then P4-04 step D.
 ### Done
+- P4-04 Moderation — merge `a19cd41a`, CI 48903344347 green on `2f66b2e4` (gate:task PASS; fixes on the way: KI-243 WebKit Back race, services coverage)
 - fix-rate-google — merge `ef7f243b` (CI 48833855861 green on `36025f94`; gate:task PASS: unit 4713, int 6866, e2e P3-01/P3-02b 30/30)
 ### Parked (needs you)
 - H-65 — review help ("Help me write it") is OFF on staging (`feature_flags.ai_review_help = f`), by design switchable only from the admin card with your TOTP. Do: sign in on staging as the demo admin owner → Content settings → Review help on; then rate a visit as the demo customer (18+). Self-registered customers (13+ declared) never see it.
