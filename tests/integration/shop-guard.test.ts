@@ -55,6 +55,8 @@ const CLASSIFIED = {
     "notify_owner_approvals",
     "notify_feedback",
     "weekly_email",
+    // fix-qa-1212 Visitor 3 (0134): the shop's social links, edited in Settings.
+    "social_links",
   ],
   // weekly_email_enabled_at (P3-14, 0116): set by its trigger when weekly_email goes off → on; nobody writes it.
   dbMaintained: ["updated_at", "weekly_email_enabled_at"],
@@ -125,6 +127,17 @@ describe("[P1-02] shops: who may change which column (P1-A close, security revie
     }
     const [row] = await db().select().from(shops).where(eq(shops.id, t.shop.id));
     expect(row).toMatchObject({ status: "active", shopCode: t.shop.shopCode, slug: t.shop.slug });
+  });
+
+  it("[P2-05] lets the shop owner set the social links (fix-qa-1212, 0134); refuses staff", async () => {
+    const t = await team();
+    const set = {
+      socialLinks: { instagram: "https://www.instagram.com/brew.bake" },
+    } satisfies ShopSet;
+    expect(await pgCode(() => update(t.staff, t.shop.id, set))).toBe(DENIED);
+    expect(await update(t.owner, t.shop.id, set)).toHaveLength(1);
+    const [row] = await db().select().from(shops).where(eq(shops.id, t.shop.id));
+    expect(row?.socialLinks).toEqual(set.socialLinks);
   });
 
   it("[P3-14] refuses the owner writing weekly_email_enabled_at; turning the email back on sets it", async () => {
