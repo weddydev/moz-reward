@@ -67,9 +67,10 @@ describe("[P4-01] the Market's pages behind the flag", () => {
     expect(await marketplaceOn()).toBe(true);
   });
 
-  it("[P4-01] production: the Market stays off whatever the environment says (C-213 until P4-05)", async () => {
+  it("[P4-05] production: the Market stays off while its legal pages are drafts, whatever the env says (C-213)", async () => {
     vi.stubEnv("APP_ENV", "production");
     vi.stubEnv("FLAG_MARKETPLACE", "true");
     expect(await layoutAnswer("/market")).toBe("404");
+    expect(await marketplaceOn()).toBe(false);
   });
 });

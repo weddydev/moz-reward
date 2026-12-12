@@ -3,6 +3,7 @@ import postgres from "postgres";
 import { type DbProcess, dbProcess, processPoolMax } from "@/server/db/client";
 import { env } from "@/server/env";
 import { cacheUrl } from "@/server/jobs/connection";
+import { marketplaceBootProblem } from "@/server/services/flags";
 import type { Redis } from "ioredis";
 
 /**
@@ -15,6 +16,7 @@ import type { Redis } from "ioredis";
  *   - Staging/production: the web process holds no worker credentials; the connection budget fits
  *     max_connections (P0-18); redis-queue and redis-cache are two different servers with the right eviction
  *     policies (P0-18, AC3).
+ *   - Production: the marketplace flag isn't on while one of its legal pages is missing (P4-05, C-213).
  */
 export async function runBootChecks(): Promise<void> {
   const e = env();
@@ -50,6 +52,14 @@ export async function runBootChecks(): Promise<void> {
       CONNECTION_BUDGET[e.APP_ENV],
     );
     if (budget) throw new Error(`connection budget: ${budget} (infra/RESOURCES.md)`);
+    // P4-05 (C-213, COMPLIANCE §4): a production marketplace can't run without its legal pages.
+    const [flag] = await sql<{ enabled: boolean }[]>`
+      SELECT enabled FROM feature_flags WHERE key = 'marketplace'`;
+    const legal = marketplaceBootProblem(flag?.enabled ?? false, {
+      ...process.env,
+      APP_ENV: e.APP_ENV,
+    });
+    if (legal) throw new Error(legal);
   } finally {
     await sql.end({ timeout: 5 });
   }

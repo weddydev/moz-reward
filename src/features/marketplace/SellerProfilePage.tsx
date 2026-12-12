@@ -5,6 +5,7 @@ import type { SellerProfile } from "@/server/services/listing-reads";
 import { ListingGrid } from "./ListingCard";
 import { SellerCardView } from "./ListingDetailPage";
 import { SafetyBanner } from "./MarketPage";
+import { MarketPolicyLinks } from "./MarketPolicyLinks";
 import { SellerActions } from "./SellerActions";
 
 /**
@@ -52,6 +53,7 @@ export function SellerProfilePage({
         <h2 className="text-h2">Listings from {seller.name}</h2>
         <ListingGrid listings={listings} now={now} eager testId="seller-listings" />
       </section>
+      <MarketPolicyLinks />
     </div>
   );
 }

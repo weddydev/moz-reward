@@ -12,6 +12,7 @@ import { priceLabel } from "@/lib/marketplace/listing-fields";
 import type { ListingDetail, SellerCard } from "@/server/services/listing-reads";
 import { ListingGrid, SellerTypeBadge } from "./ListingCard";
 import { ListingGallery } from "./ListingGallery";
+import { MarketPolicyLinks } from "./MarketPolicyLinks";
 import { RevealNumber, type RevealViewer } from "./RevealNumber";
 import { SellerActions } from "./SellerActions";
 import { categoryLabel, postedLabel } from "./view";
@@ -191,6 +192,7 @@ export function ListingDetailPage({
           <ListingGrid listings={similar} now={now} testId="listing-similar-grid" />
         </section>
       ) : null}
+      <MarketPolicyLinks />
     </div>
   );
 }

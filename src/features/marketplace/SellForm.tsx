@@ -13,8 +13,10 @@ import { RadioGroup } from "@/components/ui/Radio";
 import { Select } from "@/components/ui/Select";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { PolicyLinkNewTab } from "@/features/legal/PolicyLinkNewTab";
 import { callAction } from "@/features/offers/call-action";
 import type { MarketplaceCategory } from "@/lib/content-settings";
+import { MARKETPLACE_RULES_PATH, PROHIBITED_ITEMS_PATH } from "@/lib/legal-paths";
 import {
   BUSINESS_ADDRESS_MAX,
   BUSINESS_NAME_MAX,
@@ -299,8 +301,23 @@ export function SellForm({
                 set("rulesAccepted", v);
               }}
               error={errors.rulesAccepted}
+              aria-describedby="sell-rules-links"
               data-testid="sell-rules"
             />
+            <p
+              id="sell-rules-links"
+              className="text-small text-ink-2 -mt-2 pl-[calc(var(--chk-box,28px)+var(--chk-gap,14px))]"
+            >
+              Read the{" "}
+              <PolicyLinkNewTab href={MARKETPLACE_RULES_PATH} testId="sell-rules-link">
+                Marketplace Rules
+              </PolicyLinkNewTab>{" "}
+              and the{" "}
+              <PolicyLinkNewTab href={PROHIBITED_ITEMS_PATH} testId="sell-prohibited-link">
+                Prohibited items
+              </PolicyLinkNewTab>{" "}
+              list.
+            </p>
             {formError ? (
               <p role="alert" className="text-body text-danger" data-testid="sell-error">
                 {formError}

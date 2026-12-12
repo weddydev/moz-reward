@@ -8,7 +8,9 @@ import { Chip, ChipGroup } from "@/components/ui/Chip";
 import { Icon } from "@/components/ui/Icon";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextArea } from "@/components/ui/TextField";
+import { PolicyLinkNewTab } from "@/features/legal/PolicyLinkNewTab";
 import { callAction } from "@/features/offers/call-action";
+import { REPORTING_PATH } from "@/lib/legal-paths";
 import { REPORT_ACKNOWLEDGEMENT } from "@/lib/moderation/notices";
 import {
   REPORT_DETAILS_MAX,
@@ -93,19 +95,36 @@ export function ReportSheet({
           <p className="text-small text-ink-2">
             We&apos;ve put this in your inbox too, and the outcome will arrive there.
           </p>
+          <ReportPolicyLink />
         </div>
       ) : open ? (
-        <ReportForm
-          key={run}
-          target={target}
-          pending={pending}
-          setPending={setPending}
-          onSent={() => {
-            setSent(true);
-          }}
-        />
+        <div className="flex flex-col gap-4">
+          <ReportForm
+            key={run}
+            target={target}
+            pending={pending}
+            setPending={setPending}
+            onSent={() => {
+              setSent(true);
+            }}
+          />
+          <ReportPolicyLink />
+        </div>
       ) : null}
     </ResponsiveDialog>
+  );
+}
+
+/** P4-05: the Reporting and complaints page, in a new tab so the open sheet keeps the report. */
+function ReportPolicyLink(): React.JSX.Element {
+  return (
+    <p className="text-small text-ink-2">
+      Read{" "}
+      <PolicyLinkNewTab href={REPORTING_PATH} testId="report-policy">
+        how we handle reports and appeals
+      </PolicyLinkNewTab>
+      .
+    </p>
   );
 }
 
