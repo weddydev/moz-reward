@@ -2599,3 +2599,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Gate: gate:task P4-01 P4-03 P4-04 P4-05 P1-08 PASS on de352e53 (unit 4902, int 7499, E2E 117/0, perf 3/0, tree unchanged); CI 48948857705 green.
 - Process slip: the first gate run was edited under (tree changed mid-gate); re-run on an untouched tree. Findings: `docs/phases/P4-A-close.md`.
 
+## 2026-12-12 15:42 IST — lane A — idle batch fu-A-p410a landed (P4-10 LOWs while P4-09 is open)
+- Resume 14:06 (light path): lane watcher OK; signal to lane B 14:20 (`ad6d31e7`); `pnpm parallel next` idle → FOLLOWUPS batches in lane A files.
+- `fu-A-p410a`: gate:task P4-01 P4-04 PASS on `9d0a7897` (unit 4921, int 7520, e2e 48/0); security review PASS (L1 wording, L2 test already there, L3 encoded paths fixed); CI 48955285042 perf job red (PD-09 confirmed flake; PD-08 wipe 90 ms in 1/5) → spec-repeat ×10 branch 48958168649 10/10, main 48958171981 10/10; CI 48958562131 green on `cbd2907a`; merge `8cf22a94`.
+- `fu-A-p410b` (design D6–D21, QA Q3–Q10, C1): CI 48958041996 green on `ab39290d`; unit 217/217, moderation int 22/22, E2E 18/18 chromium, screenshots inspected; rebase + gate next.
+- Answered the human: a signed-out visitor sees a shop at `/s/<code>` (QR) or `/t/<tag id>` → `/s/<code>?src=nfc` (NFC); staging asks for the site-gate password first.
+
