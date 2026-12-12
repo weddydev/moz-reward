@@ -59,16 +59,20 @@ export const setNotificationCategoryAction = defineAction({
 /**
  * fix-qa-1212 Customer 6: the one-tap "Get offers" card (shop page, Offers page). An opt-in only, recorded with source
  * `prompt` and the wording the card shows (`marketingConsentParts`, the same text and version as the join sheet's).
+ * The card sends the version it showed; a stale one is refused like join's (CONFLICT), and so is a shop that isn't live.
  */
 export const acceptShopMarketingAction = defineAction({
   name: "membership.marketing-prompt",
-  input: z.object({ shopId: id }).strict(),
+  input: z.object({ shopId: id, consentVersion: z.string().min(1).max(32) }).strict(),
   authorize: (_input, p) => requireCustomer(p),
   rateLimit: { ...PREFERENCE_WRITES, failMode: "closed" },
   transaction: true,
   handler: async (input, scope, { tx, afterCommit }) => {
     if (!tx) throw new Error("membership.marketing-prompt runs in a transaction");
-    const result = await setShopMarketing(scope, input.shopId, true, tx, "prompt");
+    const result = await setShopMarketing(scope, input.shopId, true, tx, {
+      source: "prompt",
+      consentVersion: input.consentVersion,
+    });
     afterCommit(() => {
       revalidatePath("/shops/[id]", "page");
       revalidatePath("/offers");

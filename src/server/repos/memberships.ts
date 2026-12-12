@@ -5,6 +5,7 @@ import type { Transaction } from "@/server/db/client";
 import { memberships, shops } from "@/server/db/schema";
 import { ownedBy, withScope } from "./_base";
 import { forfeitOwnLeftProgress } from "./points-expiry";
+import { isLandingLive } from "./shops";
 
 /** Whether the caller is a current member of `shopId` (P1-02 landing: per request, never cached). */
 export async function isOwnMember(scope: CustomerScope, shopId: string): Promise<boolean> {
@@ -270,19 +271,22 @@ export async function setOwnMembershipMuted(
 
 export type MarketingOutcome =
   | { kind: "not-member" }
+  | { kind: "not-live" }
   | { kind: "unchanged" }
   | { kind: "changed"; membershipId: string; shopName: string };
 
 /**
  * A shop's marketing opt-in from the notification settings (P3-07; COMPLIANCE §3): the caller's own current
  * membership, locked, then changed only when it differs. The caller records the consent change in the same
- * transaction (the deferred trigger from 0020 refuses the commit otherwise).
+ * transaction (the deferred trigger from 0020 refuses the commit otherwise). `liveOnly` (the one-tap prompt) refuses a
+ * shop whose landing isn't live (pending, suspended, closed) before anything changes.
  */
 export async function setOwnMembershipMarketing(
   scope: CustomerScope,
   shopId: string,
   optedIn: boolean,
   tx: Transaction,
+  { liveOnly = false }: { liveOnly?: boolean } = {},
 ): Promise<MarketingOutcome> {
   return withScope(
     scope,
@@ -293,6 +297,7 @@ export async function setOwnMembershipMarketing(
           marketingOptIn: memberships.marketingOptIn,
           name: shops.name,
           tradingName: shops.tradingName,
+          status: shops.status,
         })
         .from(memberships)
         .innerJoin(shops, eq(shops.id, memberships.shopId))
@@ -306,6 +311,7 @@ export async function setOwnMembershipMarketing(
         .limit(1)
         .for("update", { of: memberships });
       if (!row) return { kind: "not-member" };
+      if (liveOnly && !isLandingLive(row.status)) return { kind: "not-live" };
       if (row.marketingOptIn === optedIn) return { kind: "unchanged" };
       await q
         .update(memberships)
@@ -322,6 +328,8 @@ export type NotificationShop = {
   name: string;
   marketingOptIn: boolean;
   muted: boolean;
+  /** The shop's landing is live (`LANDING_LIVE_STATUSES`): only then does the one-tap offers prompt show. */
+  live: boolean;
 };
 
 /** The caller's current shops with their opt-in and mute (the notification settings, P3-07), by name. */
@@ -334,6 +342,7 @@ export async function listOwnNotificationShops(scope: CustomerScope): Promise<No
         tradingName: shops.tradingName,
         marketingOptIn: memberships.marketingOptIn,
         muted: memberships.muted,
+        status: shops.status,
       })
       .from(memberships)
       .innerJoin(shops, eq(shops.id, memberships.shopId))
@@ -345,6 +354,7 @@ export async function listOwnNotificationShops(scope: CustomerScope): Promise<No
       name: r.tradingName ?? r.name,
       marketingOptIn: r.marketingOptIn === true,
       muted: r.muted,
+      live: isLandingLive(r.status),
     }))
     .sort((a, b) => a.name.localeCompare(b.name, "en-GB"));
 }

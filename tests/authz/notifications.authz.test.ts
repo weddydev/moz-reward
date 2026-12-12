@@ -8,6 +8,7 @@ import {
   setShopMarketingAction,
 } from "@/features/notifications/actions";
 import { newId } from "@/lib/id";
+import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
 import { runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
 import { memberships, notifications } from "@/server/db/schema";
@@ -60,7 +61,8 @@ authzMatrix("setShopMarketingAction", {
 authzMatrix("acceptShopMarketingAction", {
   allow: SIGNED_IN,
   allowCodes: ["NOT_FOUND"],
-  run: (w) => acceptShopMarketingAction({ shopId: w.shopA.id }),
+  run: (w) =>
+    acceptShopMarketingAction({ shopId: w.shopA.id, consentVersion: MARKETING_CONSENT_VERSION }),
 });
 
 it("[P3-07] the one-tap Get offers (fix-qa-1212) acts on the caller's own membership only; an opt-out can't ride on it", async () => {
@@ -68,15 +70,40 @@ it("[P3-07] the one-tap Get offers (fix-qa-1212) acts on the caller's own member
   const victim = await makeUser();
   const theirs = await makeMembership(victim.id, w.shopA.id, { marketingOptIn: false });
   const res = await runAsPrincipal(w.principals.customer, () =>
-    acceptShopMarketingAction({ shopId: w.shopA.id }),
+    acceptShopMarketingAction({ shopId: w.shopA.id, consentVersion: MARKETING_CONSENT_VERSION }),
   );
   expect(res).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
   const [row] = await db().select().from(memberships).where(eq(memberships.id, theirs.id));
   expect(row?.marketingOptIn).toBe(false);
   const extra = await runAsPrincipal(w.principals.customer, () =>
-    acceptShopMarketingAction({ shopId: w.shopA.id, optedIn: false }),
+    acceptShopMarketingAction({
+      shopId: w.shopA.id,
+      consentVersion: MARKETING_CONSENT_VERSION,
+      optedIn: false,
+    }),
   );
   expect(extra).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+  const unbound = await runAsPrincipal(w.principals.customer, () =>
+    acceptShopMarketingAction({ shopId: w.shopA.id }),
+  );
+  expect(unbound).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+});
+
+it("[P3-07] the one-tap Get offers (fix-qa-1212) binds the wording version: a stale one is refused like join's (CONFLICT) and records nothing", async () => {
+  const w = await world();
+  const me = w.principals.customer;
+  if (!me) throw new Error("the matrix world has a customer");
+  const mine = await makeMembership(me.userId, w.shopB.id, { marketingOptIn: false });
+  const stale = await runAsPrincipal(w.principals.customer, () =>
+    acceptShopMarketingAction({ shopId: w.shopB.id, consentVersion: "2020-01-01" }),
+  );
+  expect(stale).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+  const [row] = await db().select().from(memberships).where(eq(memberships.id, mine.id));
+  expect(row?.marketingOptIn).toBe(false);
+  const fresh = await runAsPrincipal(w.principals.customer, () =>
+    acceptShopMarketingAction({ shopId: w.shopB.id, consentVersion: MARKETING_CONSENT_VERSION }),
+  );
+  expect(fresh).toMatchObject({ ok: true, data: { optedIn: true, changed: true } });
 });
 
 it("[P3-07] another customer's notification can't be marked read, and a userId in the input is refused", async () => {

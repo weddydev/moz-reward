@@ -119,7 +119,15 @@ export default async function ShopPage({
           <>
             {/* fix-qa-1212 Customer 6: a live shop's member who hasn't opted in gets the one-tap consent card. */}
             {landing.kind === "live" && !shop.marketingOptIn ? (
-              <OffersPrompt shopId={shopId} shopName={shop.name} testId="shop-offers-prompt" />
+              <OffersPrompt
+                shopId={shopId}
+                shopName={shop.name}
+                consent={{
+                  version: MARKETING_CONSENT_VERSION,
+                  ...marketingConsentParts(shop.name),
+                }}
+                testId="shop-offers-prompt"
+              />
             ) : null}
             {/* P3-11: while the shop is live and has referrals on. */}
             {landing.kind === "live" && referralBonus !== null ? (

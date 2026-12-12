@@ -1,42 +1,50 @@
 "use client";
 
 import { Megaphone } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { toast } from "@/components/ui/Toast";
-import { marketingConsentParts } from "@/lib/marketing-consent";
 import { acceptShopMarketingAction } from "./actions";
 
 /**
  * fix-qa-1212 Customer 6 (human, 12 Dec; PECR, COMPLIANCE §3): a member who hasn't opted in to a shop's offers sees
  * the consent question and one clear "Get offers" button. Nothing is on by default: the tap is the consent, recorded
  * with this exact wording (the join sheet's text and version) and source `prompt`. Once given, the card goes; turning
- * it off again is in the notification settings.
+ * it off again is in the notification settings. The wording and its version come from the server render, and the tap
+ * sends the version shown: a stale one is refused (CONFLICT) and `router.refresh()` brings the current wording, as the
+ * join sheet does (security design L11).
  */
 export function OffersPrompt({
   shopId,
   shopName,
+  consent,
   testId = "offers-prompt",
 }: {
   shopId: string;
   shopName: string;
+  /** `MARKETING_CONSENT_VERSION` and `marketingConsentParts(shopName)`, rendered on the server. */
+  consent: { version: string; question: string; details: string };
   testId?: string;
 }): React.JSX.Element | null {
+  const router = useRouter();
   const [state, setState] = useState<"ask" | "busy" | "done">("ask");
-  const { question, details } = marketingConsentParts(shopName);
+  const { question, details } = consent;
   if (state === "done") return null;
 
   const accept = async (): Promise<void> => {
     setState("busy");
-    const res = await acceptShopMarketingAction({ shopId });
+    const res = await acceptShopMarketingAction({ shopId, consentVersion: consent.version });
     if (res.ok) {
       setState("done");
       toast(`You'll get offers from ${shopName}.`, "success");
     } else {
       setState("ask");
       toast(res.error.message, "error");
+      // The wording changed since this page was rendered: fetch the current text and ask again.
+      if (res.error.code === "CONFLICT") router.refresh();
     }
   };
 

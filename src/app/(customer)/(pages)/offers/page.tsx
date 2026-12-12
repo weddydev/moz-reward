@@ -1,6 +1,7 @@
 import { OffersPrompt } from "@/features/notifications/OffersPrompt";
 import type { OffersQuery } from "@/features/offers-feed/href";
 import { OffersPage } from "@/features/offers-feed/OffersPage";
+import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketing-consent";
 import { isFeedCategory, normaliseSearch } from "@/lib/offers/feed";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";
@@ -28,10 +29,12 @@ export default async function Offers({
     whole ? loadFeatured(viewer, now) : [],
   ]);
   const savedIds = await loadSavedIds(viewer, [...page.cards, ...drops, ...featured]);
-  // fix-qa-1212 Customer 6: the viewer's shops that don't send them offers yet, as one-tap consent cards (three at
-  // most: the rest are in the notification settings).
+  // fix-qa-1212 Customer 6: the viewer's live shops that don't send them offers yet, as one-tap consent cards (three
+  // at most: the rest are in the notification settings). A suspended or closed shop gets no card, as on its page.
   const notOptedIn = viewer
-    ? (await listOwnNotificationShops(viewer)).filter((s) => !s.marketingOptIn).slice(0, 3)
+    ? (await listOwnNotificationShops(viewer))
+        .filter((s) => s.live && !s.marketingOptIn)
+        .slice(0, 3)
     : [];
   return (
     <OffersPage
@@ -50,7 +53,12 @@ export default async function Offers({
             data-testid="offers-prompts"
           >
             {notOptedIn.map((s) => (
-              <OffersPrompt key={s.shopId} shopId={s.shopId} shopName={s.name} />
+              <OffersPrompt
+                key={s.shopId}
+                shopId={s.shopId}
+                shopName={s.name}
+                consent={{ version: MARKETING_CONSENT_VERSION, ...marketingConsentParts(s.name) }}
+              />
             ))}
           </section>
         ) : null
