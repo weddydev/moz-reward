@@ -20,6 +20,8 @@ export const FLAGS = {
   game_rewards: "Shop rewards for Stack the Gold scores",
   game_paused: "Pause Stack the Gold: hides the Wallet game card and the game",
   marketplace: "Marketplace: customers list, browse and contact sellers (the Market tab)",
+  broadcasts_paused:
+    "Emergency stop for platform broadcasts: nothing is sent while on (a send in progress resumes when it goes off)",
 } as const;
 export type FlagKey = keyof typeof FLAGS;
 export const FLAG_KEYS = Object.keys(FLAGS) as [FlagKey, ...FlagKey[]];

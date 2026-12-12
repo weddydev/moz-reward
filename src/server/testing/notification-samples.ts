@@ -75,5 +75,10 @@ export function sampleNotificationPayloads(shopId: string): {
     report_decided: { reportId: newId(), kind: "listing", outcome: "removed" },
     moderation_notice: { actionId: newId(), action: "remove", kind: "listing", suspended: false },
     appeal_decided: { appealId: newId(), actionId: newId(), granted: true, restored: true },
+    broadcast: {
+      broadcastId: newId(),
+      title: "Planned maintenance tonight",
+      body: "The app may be slow from 10pm to 11pm.\nApprovals still work.",
+    },
   };
 }

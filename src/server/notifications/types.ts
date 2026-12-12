@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { ANNOUNCEMENT_LIMITS } from "@/lib/announcements";
+import { BROADCAST_TEXT } from "@/lib/broadcast-text";
 import { FRAUD_CONTACT_MESSAGE_MAX } from "@/lib/fraud/flags";
 import { REPORT_KINDS } from "@/lib/moderation/policy";
 import { MARKETING_CATEGORIES, type MarketingCategory } from "@/lib/notification-preferences";
@@ -445,6 +446,23 @@ export const NOTIFICATION_TYPES = {
         action: z.enum(["remove", "warn", "suspend"]),
         kind: z.enum(["listing", "seller"]),
         suspended: z.boolean(),
+      })
+      .strict(),
+  }),
+  /**
+   * P4-09 (PRODUCT §16; plan §2 decision 7): an admin owner's platform broadcast to every active shop's team (owners and
+   * staff), sent by the broadcast job (`src/server/services/broadcasts.ts`). In-app and push, never email (email
+   * budget, ARCHITECTURE §10). The same plain text for every recipient (no personal data; no link-like text, refused at
+   * compose and by the database's CHECKs); the shop isn't named (`shopId` null: one notice per person across shops).
+   */
+  broadcast: defineNotificationType({
+    category: "transactional",
+    email: null,
+    payload: z
+      .object({
+        broadcastId: id,
+        title: shopText(BROADCAST_TEXT.title),
+        body: shopText(BROADCAST_TEXT.body),
       })
       .strict(),
   }),

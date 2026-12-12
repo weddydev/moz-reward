@@ -46,6 +46,11 @@ export const ALERT_KINDS = [
    * high-severity flag is never held back by the daily ceiling (S1) and is named in the subject line.
    */
   "fraud.flag",
+  /**
+   * P4-09 (plan §10 MUST 7): an admin owner scheduled a platform broadcast (broadcast id, send time, admin id): a
+   * tripwire for a hijacked owner account, so a developer can cancel it (any admin owner may) before it sends.
+   */
+  "broadcast.scheduled",
   // New kinds go just above this line: tests/integration/alerts.test.ts raises them in list order (CI 47676721065).
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",

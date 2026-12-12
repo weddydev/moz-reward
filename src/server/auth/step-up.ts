@@ -44,6 +44,7 @@ export const STEP_UP_PURPOSES = [
   "award-cap",
   "fraud-reverse",
   "fraud-staff-suspend",
+  "broadcast",
 ] as const;
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
 
@@ -141,8 +142,20 @@ export type FraudFlagStepUpTarget = {
   flagId: string;
   purpose: "fraud-reverse" | "fraud-staff-suspend";
 };
+/**
+ * P4-09 (plan §2 decision 10, design check SHOULD 8): an admin owner's broadcast to every active shop's team, bound to
+ * the exact content (`broadcastHash` from `src/lib/broadcast-hash.ts`: sha-256 of the normalised title, body, send
+ * time and banner days), so a grant for one text can't send another.
+ */
+export type BroadcastStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  broadcastHash: string;
+  purpose: "broadcast";
+};
 export type StepUpTarget =
   | AdminTeamStepUpTarget
+  | BroadcastStepUpTarget
   | FraudFlagStepUpTarget
   | AwardCapStepUpTarget
   | AuditExportStepUpTarget
@@ -153,28 +166,33 @@ export type StepUpTarget =
   | RecoveryStepUpTarget
   | EraseStepUpTarget;
 
-/** The one id a grant is bound to (each purpose names its own kind of id, so two kinds never share a key). */
-const targetId = (t: StepUpTarget): string =>
-  "flagId" in t
-    ? `flag:${t.flagId}`
-    : "teamTarget" in t
-      ? t.teamTarget
-      : "capTarget" in t
-        ? t.capTarget
-        : "filtersHash" in t
-          ? `export:${t.filtersHash}`
-          : "shopId" in t
-            ? t.shopId
-            : "applicationId" in t
-              ? t.applicationId
-              : "recoveryId" in t
-                ? t.recoveryId
-                : "customerId" in t
-                  ? t.customerId
-                  : t.invoiceId;
+/**
+ * The one id a grant is bound to (each purpose names its own kind of id, so two kinds never share a key). Exported
+ * for its unit test only.
+ */
+export const stepUpTargetId = (t: StepUpTarget): string =>
+  "broadcastHash" in t
+    ? `broadcast:${t.broadcastHash}`
+    : "flagId" in t
+      ? `flag:${t.flagId}`
+      : "teamTarget" in t
+        ? t.teamTarget
+        : "capTarget" in t
+          ? t.capTarget
+          : "filtersHash" in t
+            ? `export:${t.filtersHash}`
+            : "shopId" in t
+              ? t.shopId
+              : "applicationId" in t
+                ? t.applicationId
+                : "recoveryId" in t
+                  ? t.recoveryId
+                  : "customerId" in t
+                    ? t.customerId
+                    : t.invoiceId;
 
 const grantKey = (t: StepUpTarget): string =>
-  limiterKey(`stepup:${t.sessionId}:${t.userId}:${targetId(t)}:${t.purpose}`);
+  limiterKey(`stepup:${t.sessionId}:${t.userId}:${stepUpTargetId(t)}:${t.purpose}`);
 const usedStepKey = (userId: string, step: number): string =>
   limiterKey(`stepup-step:${userId}:${String(step)}`);
 

@@ -342,6 +342,11 @@ export const AUDIT_CATALOG = {
     "game_platform_settings",
     "security",
   ),
+  // P4-09 (plan §4): a platform broadcast scheduled (or sent now) and cancelled by an admin owner, and sent by the job
+  // (shops reached and notices written). The text stays on the broadcast row.
+  "broadcast.scheduled": entry("Broadcast scheduled", "broadcast", "security"),
+  "broadcast.cancelled": entry("Broadcast cancelled", "broadcast", "security"),
+  "broadcast.sent": entry("Broadcast sent", "broadcast", "system"),
   // P4-04 (plan §7; SECURITY §12 "moderation actions"): a decision on a queue item, an appeal's decision, and a
   // moderator opening a listing or seller without a report. The reason is the moderator's own words.
   "moderation.decide": entry("Moderation decision", "moderation_item", "moderation", {

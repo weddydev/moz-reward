@@ -20,7 +20,7 @@ export const emptyNoticeSweep = (): NoticeSweepRun => ({
  * its id, reported, counted and skipped until the next sweep, and never stops the ones after it.
  */
 export async function sweepNotices(
-  kind: "announcement" | "offer_notice",
+  kind: "announcement" | "offer_notice" | "broadcast",
   ids: readonly string[],
   send: (id: string) => Promise<{ status: string; recipients: number }>,
 ): Promise<NoticeSweepRun> {

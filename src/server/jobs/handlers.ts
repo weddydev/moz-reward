@@ -13,6 +13,7 @@ import { ensureNotificationPartitions } from "@/server/repos/notifications";
 import { ensureAuditPartitions } from "@/server/repos/partitions";
 import { sendDueAnnouncements, sendShopAnnouncement } from "@/server/services/announcements";
 import { auditAs } from "@/server/services/audit";
+import { sendBroadcast, sendDueBroadcasts } from "@/server/services/broadcasts";
 import { runHappyHourNotices } from "@/server/services/happy-hour-notices";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
 import { emptyNoticeSweep, type NoticeSweepRun } from "@/server/services/notice-sweep";
@@ -132,6 +133,12 @@ export const HANDLERS: Handlers = {
       // The shop comes from the owner's scope; the job sends only that shop's announcement.
       if (scope.kind !== "shop") throw new Error("announcement: not a shop team's send");
       return sendShopAnnouncement(JOBS_SCOPE, { announcementId, shopId: scope.shopId });
+    },
+    broadcast: ({ broadcastId }, _job, { scope }) => {
+      // Only an admin owner's "Send now" (re-checked here); the send itself reaches every shop, so it runs as the system.
+      if (scope.kind !== "admin" || scope.role !== "owner")
+        throw new Error("broadcast: not an admin owner's send");
+      return sendBroadcast(JOBS_SCOPE, broadcastId);
     },
     offer_new: ({ offerId }, _job, { scope }) => {
       // As an announcement: the shop comes from the publishing manager's scope.
@@ -263,6 +270,7 @@ export const HANDLERS: Handlers = {
           failed: a.failed + o.failed + h.failed,
         };
       }),
+    "broadcasts-send": () => timedSweep("broadcasts-send", () => sendDueBroadcasts(JOBS_SCOPE)),
     "suggestions-birthday": () =>
       timedSweep("suggestions-birthday", () => createBirthdaySuggestions(JOBS_SCOPE)),
     "suggestions-winback": () =>

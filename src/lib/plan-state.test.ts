@@ -311,6 +311,8 @@ describe("[P2-10] the shop state matrix, cell by cell (PRODUCT §15)", () => {
     "owner-customer-export": { active: true, restricted: true, suspended: false, closed: false },
     "customer-own-export": { active: true, restricted: true, suspended: true, closed: true },
     "dashboard-edit": { active: true, restricted: false, suspended: false, closed: false },
+    // P4-09 (DECISIONS 12 Dec "P4-09" 3): platform broadcasts reach the active column only.
+    "platform-broadcast": { active: true, restricted: false, suspended: false, closed: false },
   };
   const now = at("2027-03-01T12:00:00Z");
   const closedRecently = { closedAt: at("2027-02-10T12:00:00Z"), now };

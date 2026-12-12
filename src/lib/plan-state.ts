@@ -107,6 +107,7 @@ export const PLAN_ACTIONS = [
   "owner-customer-export",
   "customer-own-export",
   "dashboard-edit",
+  "platform-broadcast",
 ] as const;
 export type PlanAction = (typeof PLAN_ACTIONS)[number];
 
@@ -137,6 +138,9 @@ export const PLAN_MATRIX: Record<PlanAction, Record<MatrixColumn, Cell>> = {
   "owner-customer-export": { active: true, restricted: true, suspended: false, closed: false },
   "customer-own-export": { active: true, restricted: true, suspended: true, closed: true },
   "dashboard-edit": { active: true, restricted: false, suspended: false, closed: false },
+  // P4-09 (PRODUCT §16 "to all shops' staff", read against this matrix: DECISIONS 12 Dec "P4-09" 3): a platform
+  // broadcast reaches only shops in the active column (active, expiring, grace).
+  "platform-broadcast": { active: true, restricted: false, suspended: false, closed: false },
 };
 
 const columnFor = (status: ShopStatus): MatrixColumn | null => {

@@ -31,7 +31,8 @@ export type OpsAlertEvent =
   | "recovery.failed"
   | "erasure.refused"
   | "push.refused"
-  | "email.application_ceiling";
+  | "email.application_ceiling"
+  | "broadcast.scheduled";
 
 export function opsAlert(event: OpsAlertEvent, detail: Record<string, unknown>): void {
   log().warn({ alert: event, category: "ops", ...detail }, `ops alert: ${event}`);

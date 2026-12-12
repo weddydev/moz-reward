@@ -44,6 +44,8 @@ export const INBOX_GROUP: { readonly [T in NotificationType]: InboxGroup | null 
   report_decided: null,
   moderation_notice: null,
   appeal_decided: null,
+  // P4-09: from Moz Rewards itself, about no one shop (decision 7: under "All" only).
+  broadcast: null,
 };
 
 export function inboxGroupOf(type: string): InboxGroup | null {
