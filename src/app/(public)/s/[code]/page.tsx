@@ -15,7 +15,9 @@ import { LandingFooter, ShopLanding } from "@/features/landing/ShopLanding";
 import { areaLine } from "@/features/landing/view";
 import { TodaysOffer } from "@/features/offers-feed/TodaysOffer";
 import { StandaloneStatePage } from "@/features/portal/StateBody";
+import { RateVisit } from "@/features/reviews/RateVisit";
 import { normaliseShopCode } from "@/lib/code-format";
+import { activeChips } from "@/lib/feedback";
 import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketing-consent";
 import { gateEntrySource } from "@/lib/motion/gilded-gate";
 import { inviteRef, landingJoinPath } from "@/lib/referral-invite";
@@ -25,6 +27,7 @@ import { env } from "@/server/env";
 import { isOwnMember } from "@/server/repos/memberships";
 import { ownMemberId } from "@/server/repos/profiles";
 import type { ShopLandingData } from "@/server/repos/shops";
+import { readSetting } from "@/server/services/content-settings";
 import { loadTodaysOffer } from "@/server/services/offers-feed";
 import { noteNfcArrival } from "@/server/services/shop-kit";
 import { loadShopLanding } from "@/server/services/shop-landing";
@@ -176,10 +179,21 @@ export default async function ShopLandingPage({
       member={visitor.kind === "member"}
       now={now}
       offer={offer ? <TodaysOffer offer={offer} /> : null}
-      rateHref={
-        visitor.kind === "signed-out"
-          ? `/sign-in?returnTo=${encodeURIComponent(`${shopPage}?rate=1`)}`
-          : `${shopPage}?rate=1`
+      rateHref={`${shopPage}?rate=1`}
+      rate={
+        // fix-qa-1212 Visitor 1: a visitor rates and posts on Google without an account; sending it to the shop
+        // privately (and review help, 18+ members only) goes through sign-in, back to the shop page's sheet.
+        visitor.kind === "signed-out" ? (
+          <RateVisit
+            trigger="button"
+            shop={{ id: data.shop.id, name: data.shop.name, placeId: data.shop.googlePlaceId }}
+            chipList={activeChips(await readSetting("review_chips"))}
+            userId={null}
+            aiHelp={false}
+            autoOpen={false}
+            visitorSignIn={`/sign-in?returnTo=${encodeURIComponent(`${shopPage}?rate=1`)}`}
+          />
+        ) : null
       }
     />
   );

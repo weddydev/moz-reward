@@ -48,6 +48,7 @@ test("[P3-03] 1 star badges Feedback on the owner's open dashboard; opening the 
     await member.goto(`/s/${shopCode}`);
     await member.getByTestId("landing-rate").click();
     await member.getByRole("radio", { name: "1 star" }).click();
+    await member.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
     await member.getByRole("button", { name: "Send to the shop privately" }).click();
     await expect(member.getByRole("status").filter({ hasText: "Thank you" })).toBeVisible({
       timeout: SERVER_MS,

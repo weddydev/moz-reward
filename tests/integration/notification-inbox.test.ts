@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
-import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
+import { MARKETING_CONSENT_VERSION, marketingConsentText } from "@/lib/marketing-consent";
 import { INBOX_PAGE_MAX } from "@/lib/notification-inbox";
 import { encodeCursor } from "@/lib/page-cursor";
 import { mintCustomerScope } from "@/server/authz/scope";
@@ -12,12 +13,15 @@ import {
   marketingConsents,
   memberships,
   notifications,
+  shops,
 } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { INBOX_GROUP, inboxTypesFor } from "@/server/notifications/inbox";
 import { NOTIFICATION_TYPES, type NotificationType } from "@/server/notifications/types";
 import { transaction } from "@/server/repos/_base";
+import { listOwnNotificationShops } from "@/server/repos/memberships";
 import { listOwnInbox } from "@/server/repos/notifications";
+import { CONSENT_OUTDATED } from "@/server/services/join";
 import { setShopMarketing } from "@/server/services/membership";
 import {
   countInboxUnread,
@@ -412,5 +416,85 @@ describe("[P3-07] the settings' offers-and-news switch (MUST 15)", () => {
     });
     expect(records[0]?.wordingHash).toMatch(/^[0-9a-f]{64}$/);
     await expect(set(false, (await makeShop()).id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("[P3-07] the one-tap Get offers (fix-qa-1212) records source prompt with the join sheet's wording; it can only opt in", async () => {
+    const shop = await makeShop({ name: "Bean & Leaf" });
+    const me = await makeUser();
+    const m = await makeMembership(me.id, shop.id, { marketingOptIn: false });
+    const scope = mintCustomerScope({ userId: me.id });
+    const prompt = (optedIn: boolean) =>
+      transaction(scope, (tx) =>
+        setShopMarketing(scope, shop.id, optedIn, tx, {
+          source: "prompt",
+          consentVersion: MARKETING_CONSENT_VERSION,
+        }),
+      );
+    await expect(prompt(false)).rejects.toMatchObject({ code: "VALIDATION" });
+    expect(await prompt(true)).toEqual({ optedIn: true, changed: true });
+    expect(await prompt(true)).toEqual({ optedIn: true, changed: false }); // a double tap records once
+    const records = await db()
+      .select()
+      .from(marketingConsents)
+      .where(and(eq(marketingConsents.membershipId, m.id), eq(marketingConsents.source, "prompt"))); // the factory's join row aside
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      optedIn: true,
+      source: "prompt",
+      wordingVersion: MARKETING_CONSENT_VERSION,
+      wordingHash: createHash("sha256")
+        .update(marketingConsentText("Bean & Leaf"), "utf8")
+        .digest("hex"),
+    });
+  });
+
+  it("[P3-07] the one-tap Get offers (fix-qa-1212) refuses wording the person didn't see: a stale version is CONFLICT and nothing is recorded", async () => {
+    const shop = await makeShop({ name: "Old Words Deli" });
+    const me = await makeUser();
+    const m = await makeMembership(me.id, shop.id, { marketingOptIn: false });
+    const scope = mintCustomerScope({ userId: me.id });
+    await expect(
+      transaction(scope, (tx) =>
+        setShopMarketing(scope, shop.id, true, tx, {
+          source: "prompt",
+          consentVersion: "2020-01-01",
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "CONFLICT", message: CONSENT_OUTDATED });
+    const [row] = await db().select().from(memberships).where(eq(memberships.id, m.id));
+    expect(row?.marketingOptIn).toBe(false);
+    const records = await db()
+      .select()
+      .from(marketingConsents)
+      .where(and(eq(marketingConsents.membershipId, m.id), eq(marketingConsents.source, "prompt")));
+    expect(records).toHaveLength(0);
+  });
+
+  it("[P3-07] the one-tap Get offers (fix-qa-1212) is refused for a suspended or closed shop; the settings switch still works there, and the Offers list marks it not live", async () => {
+    const me = await makeUser();
+    const scope = mintCustomerScope({ userId: me.id });
+    for (const status of ["suspended", "closed"] as const) {
+      const shop = await makeShop({ name: `Gone ${status}` });
+      const m = await makeMembership(me.id, shop.id, { marketingOptIn: false });
+      await db().update(shops).set({ status }).where(eq(shops.id, shop.id));
+      await expect(
+        transaction(scope, (tx) =>
+          setShopMarketing(scope, shop.id, true, tx, {
+            source: "prompt",
+            consentVersion: MARKETING_CONSENT_VERSION,
+          }),
+        ),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      const [row] = await db().select().from(memberships).where(eq(memberships.id, m.id));
+      expect(row?.marketingOptIn).toBe(false);
+    }
+    const live = await makeShop({ name: "Live Larder" });
+    await makeMembership(me.id, live.id, { marketingOptIn: false });
+    const list = await listOwnNotificationShops(scope);
+    expect(list.map((s) => [s.name, s.live])).toEqual([
+      ["Gone closed", false],
+      ["Gone suspended", false],
+      ["Live Larder", true],
+    ]);
   });
 });

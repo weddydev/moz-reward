@@ -48,14 +48,21 @@ export function RateVisit({
   aiHelp,
   autoOpen,
   autoReceiptId = null,
+  trigger = "card",
+  visitorSignIn = null,
 }: {
   shop: ReviewShop;
   /** The active review chips (P4-09), read by the server page. */
   chipList: readonly FeedbackChip[];
-  userId: string;
+  /** null: a signed-out visitor on the shop's landing page (fix-qa-1212 Visitor 1). */
+  userId: string | null;
   aiHelp: boolean;
   autoOpen: boolean;
   autoReceiptId?: string | null;
+  /** "button": just the Rate your visit button (the landing page's action stack); "card": the shop page's card. */
+  trigger?: "card" | "button";
+  /** A visitor's sign-in link, for "Send to the shop privately" and review help. */
+  visitorSignIn?: string | null;
 }): React.JSX.Element {
   // `run` counts the openings: each one is a fresh sheet.
   const [visit, setVisit] = useState({
@@ -118,43 +125,57 @@ export function RateVisit({
     };
   }, [autoOpen, autoReceiptId]);
 
+  const button = (
+    <Button
+      variant="orbit"
+      block
+      onPointerDown={() => {
+        void loadSheet();
+      }}
+      onClick={() => {
+        setVisit((v) => ({ run: v.run + 1, receiptId: null, open: true }));
+        pushEntry(entry, null);
+      }}
+      data-testid={trigger === "button" ? "landing-rate" : undefined}
+    >
+      Rate your visit
+    </Button>
+  );
+  const sheet =
+    visit.run > 0 ? (
+      <Suspense fallback={null}>
+        <ReviewSheet
+          key={visit.run}
+          shop={shop}
+          chipList={chipList}
+          userId={userId}
+          aiHelp={aiHelp}
+          visitorSignIn={visitorSignIn}
+          receiptId={visit.receiptId}
+          open={visit.open}
+          onClose={() => {
+            setVisit((v) => ({ ...v, open: false }));
+            // Closed on the page (✕, Escape): its entry goes, as Back would.
+            if (entry.current) {
+              entry.current = false;
+              window.history.back();
+            }
+          }}
+        />
+      </Suspense>
+    ) : null;
+  if (trigger === "button")
+    return (
+      <>
+        {button}
+        {sheet}
+      </>
+    );
   return (
     <Card className="flex flex-col gap-3 p-5" data-testid="shop-rate">
       <h2 className="text-h2">How was your visit?</h2>
-      <Button
-        variant="orbit"
-        block
-        onPointerDown={() => {
-          void loadSheet();
-        }}
-        onClick={() => {
-          setVisit((v) => ({ run: v.run + 1, receiptId: null, open: true }));
-          pushEntry(entry, null);
-        }}
-      >
-        Rate your visit
-      </Button>
-      {visit.run > 0 ? (
-        <Suspense fallback={null}>
-          <ReviewSheet
-            key={visit.run}
-            shop={shop}
-            chipList={chipList}
-            userId={userId}
-            aiHelp={aiHelp}
-            receiptId={visit.receiptId}
-            open={visit.open}
-            onClose={() => {
-              setVisit((v) => ({ ...v, open: false }));
-              // Closed on the page (✕, Escape): its entry goes, as Back would.
-              if (entry.current) {
-                entry.current = false;
-                window.history.back();
-              }
-            }}
-          />
-        </Suspense>
-      ) : null}
+      {button}
+      {sheet}
     </Card>
   );
 }

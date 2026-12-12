@@ -1,4 +1,5 @@
 import "server-only";
+import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
@@ -12,9 +13,11 @@ import {
 } from "@/server/repos/memberships";
 import { cancelOwnOpenRequests } from "@/server/repos/point-requests";
 import { ownMembershipIdsAt, voidOwnLiveCodes } from "@/server/repos/redemptions";
+import { CONSENT_OUTDATED } from "@/server/services/join";
 
 /** Shown when the caller isn't a current member of the shop (never joined, left, or no such shop). */
 export const NOT_A_MEMBER = "You're not a member of this shop.";
+export const SHOP_NOT_SENDING_OFFERS = "This shop isn't sending offers on Moz Rewards right now.";
 
 /**
  * "Leave shop" (PRODUCT §4, P1-09): allowed any time, no minimum membership. In the caller's transaction:
@@ -91,9 +94,25 @@ export async function setShopMarketing(
   shopId: string,
   optedIn: boolean,
   tx: Transaction,
+  /**
+   * fix-qa-1212 Customer 6: `prompt` when the one-tap "Get offers" card gave it: an opt-in only, bound to the wording
+   * version the card showed (a stale one is CONFLICT, as join), and only for a live shop (the card shows for no other).
+   */
+  via: { source: "settings" } | { source: "prompt"; consentVersion: string } = {
+    source: "settings",
+  },
 ): Promise<{ optedIn: boolean; changed: boolean }> {
-  const outcome = await setOwnMembershipMarketing(scope, shopId, optedIn, tx);
+  const { source } = via;
+  if (via.source === "prompt") {
+    if (!optedIn) throw new AppError("VALIDATION", "The prompt only opts in.");
+    if (via.consentVersion !== MARKETING_CONSENT_VERSION)
+      throw new AppError("CONFLICT", CONSENT_OUTDATED);
+  }
+  const outcome = await setOwnMembershipMarketing(scope, shopId, optedIn, tx, {
+    liveOnly: source === "prompt",
+  });
   if (outcome.kind === "not-member") throw new AppError("NOT_FOUND", NOT_A_MEMBER);
+  if (outcome.kind === "not-live") throw new AppError("FORBIDDEN", SHOP_NOT_SENDING_OFFERS);
   if (outcome.kind === "unchanged") return { optedIn, changed: false };
   await recordConsentChange(
     scope,
@@ -101,7 +120,7 @@ export async function setShopMarketing(
       membershipId: outcome.membershipId,
       shopId,
       optedIn,
-      source: "settings",
+      source,
       shopName: outcome.shopName,
     },
     tx,

@@ -44,8 +44,11 @@ const sheet = (
       onClose={() => undefined}
     />,
   );
+/** Picks the stars, then "Submit rating" the first time (fix-qa-1212 Customer 8): the choices appear after it. */
 const rate = (n: number) => {
   fireEvent.click(screen.getByRole("radio", { name: n === 1 ? "1 star" : `${String(n)} stars` }));
+  const submit = screen.queryByRole("button", { name: "Submit rating" });
+  if (submit) fireEvent.click(submit);
 };
 const press = async (name: string) => {
   await act(async () => {
@@ -100,6 +103,64 @@ const says = (line: string) =>
 const fetchDraft = vi.fn<typeof fetch>();
 const answer = (body: object, status = 200) => Response.json(body, { status });
 
+describe("[P3-01] a Submit step before the choices (fix-qa-1212 Customer 8)", () => {
+  it("[fix-qa-1212] Submit is off until a star is picked; the choices appear only once it's pressed", () => {
+    sheet(SHOP.placeId);
+    const submit = screen.getByRole("button", { name: "Submit rating" });
+    expect(submit).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: "2 stars" }));
+    expect(submit).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Post on Google" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send to the shop privately" })).toBeNull();
+    fireEvent.click(submit);
+    expect(screen.queryByRole("button", { name: "Submit rating" })).toBeNull();
+    expect(
+      screen
+        .getByTestId("review-actions")
+        .querySelector(".m-rate-actions")
+        ?.hasAttribute("data-show"),
+    ).toBe(true);
+    expect(screen.getByRole("button", { name: "Post on Google" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send to the shop privately" })).toBeEnabled();
+  });
+
+  it("[fix-qa-1212] before Submit the footer is byte-identical for ratings 1 to 5 too", () => {
+    const seen = [1, 2, 3, 4, 5].map((n) => {
+      const { unmount } = sheet(SHOP.placeId);
+      fireEvent.click(
+        screen.getByRole("radio", { name: n === 1 ? "1 star" : `${String(n)} stars` }),
+      );
+      const html = screen.getByTestId("review-actions").outerHTML;
+      unmount();
+      localStorage.clear(); // a fresh sheet per rating: no kept draft from the one before
+      return html;
+    });
+    expect(new Set(seen).size).toBe(1);
+    expect(seen[0]).toContain("Submit rating");
+    expect(seen[0]).not.toContain("Post on Google");
+    expect(seen[0]).not.toContain("Send to the shop privately");
+  });
+
+  it("[fix-qa-1212] a kept draft reopens on the same two choices for ratings 1 to 5", () => {
+    const seen = [1, 2, 3, 4, 5].map((n) => {
+      const first = sheet(SHOP.placeId);
+      fireEvent.click(
+        screen.getByRole("radio", { name: n === 1 ? "1 star" : `${String(n)} stars` }),
+      );
+      first.unmount(); // a refresh: the draft stays on the device
+      const { unmount } = sheet(SHOP.placeId);
+      expect(screen.queryByRole("button", { name: "Submit rating" })).toBeNull();
+      const html = screen.getByTestId("review-actions").outerHTML;
+      unmount();
+      localStorage.clear();
+      return html;
+    });
+    expect(new Set(seen).size).toBe(1);
+    expect(seen[0]).toContain("Post on Google");
+    expect(seen[0]).toContain("Send to the shop privately");
+  });
+});
+
 describe("[P3-01] COMPLIANCE §1: no review gating", () => {
   it.each([
     ["with a Place ID", SHOP.placeId],
@@ -108,8 +169,11 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
     const seen = [1, 2, 3, 4, 5].map((n) => {
       const { unmount } = sheet(placeId);
       rate(n);
+      expect(screen.queryByRole("button", { name: "Submit rating" })).toBeNull();
       const html = screen.getByTestId("review-actions").outerHTML;
       unmount();
+      // A fresh sheet per rating: each goes stars → Submit (a kept draft has its own test above).
+      localStorage.clear();
       return html;
     });
     expect(new Set(seen).size).toBe(1);
@@ -178,6 +242,9 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
       "src/server/services/content-settings.ts",
       "src/server/db/demo-engagement.ts",
       "src/app/(customer)/(pages)/shops/[id]/page.tsx",
+      // fix-qa-1212 Visitor 1: the landing page's sheet for a signed-out visitor.
+      "src/app/(public)/s/[code]/page.tsx",
+      "src/features/landing/ShopLanding.tsx",
     ];
     const found: string[] = [];
     const named = (n: ts.Node): boolean =>
@@ -207,6 +274,8 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
           .replaceAll("rating === 0", "")
           .replaceAll("review.stars === 0", "")
           .replaceAll("draft.stars === 0", "")
+          // Submit is off until a star is picked (fix-qa-1212 Customer 8): any star 1 to 5 turns it on alike.
+          .replaceAll(/(?<![\w$.])stars === 0(?![\w.])/g, "")
           // No kept draft: the sheet starts unrated.
           .replaceAll("draft?.stars ?? 0", "")
           // The kept draft's shape check: 0 to 5, every value alike.
@@ -258,7 +327,94 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
 
   it("[P3-01] before a rating the actions can't be reached", () => {
     sheet();
-    expect(screen.getByTestId("review-actions").firstElementChild).toHaveAttribute("inert");
+    const footer = screen.getByTestId("review-actions");
+    // fix-qa-1212 Customer 8: not drawn at all before Submit (stronger than the inert row they replace).
+    expect(footer.querySelector(".m-rate-actions")).toBeNull();
+    expect(footer).not.toHaveTextContent("Post on Google");
+    expect(footer).not.toHaveTextContent("Send to the shop privately");
+    const submit = screen.getByRole("button", { name: "Submit rating" });
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
+    expect(footer.querySelector(".m-rate-actions")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Post on Google" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send to the shop privately" })).toBeNull();
+  });
+});
+
+const SIGN_IN = "/sign-in?returnTo=%2Fshops%2Fshop-1%3Frate%3D1";
+/** A signed-out visitor on the shop's landing page (fix-qa-1212 Visitor 1). */
+const visitorSheet = (placeId: string | null = SHOP.placeId, aiHelp = false) =>
+  render(
+    <ReviewSheet
+      shop={{ ...SHOP, placeId }}
+      chipList={FEEDBACK_CHIPS}
+      userId={null}
+      aiHelp={aiHelp}
+      visitorSignIn={SIGN_IN}
+      receiptId={null}
+      open
+      onClose={() => undefined}
+    />,
+  );
+
+describe("[P3-01] a visitor rates without signing in (fix-qa-1212 Visitor 1)", () => {
+  it.each([
+    ["with a Place ID", SHOP.placeId],
+    ["without a Place ID", null],
+  ])(
+    "[fix-qa-1212] the actions, and what sending privately says, are byte-identical for ratings 1 to 5 (%s)",
+    async (_name, placeId) => {
+      const seen: string[] = [];
+      for (const n of [1, 2, 3, 4, 5]) {
+        const { unmount } = visitorSheet(placeId);
+        rate(n);
+        const before = screen.getByTestId("review-actions").outerHTML;
+        await press("Send to the shop privately");
+        expect(screen.getByTestId("review-actions")).toHaveTextContent(
+          `Sign in to send this to ${SHOP.name} privately.`,
+        );
+        seen.push(before + screen.getByTestId("review-actions").outerHTML);
+        unmount();
+      }
+      expect(new Set(seen).size).toBe(1);
+      expect(seen[0]).toContain("Send to the shop privately");
+      expect(seen[0]?.includes("Post on Google")).toBe(placeId !== null);
+      // Nothing is sent without an account.
+      expect(action).not.toHaveBeenCalled();
+    },
+  );
+
+  it("[fix-qa-1212] sending privately links to sign-in, back to the shop page's sheet; nothing is kept on the device", async () => {
+    visitorSheet();
+    rate(2);
+    fireEvent.change(screen.getByLabelText(NOTE), { target: { value: "Cold tea" } });
+    await press("Send to the shop privately");
+    expect(screen.getByTestId("review-visitor-sign-in")).toHaveAttribute("href", SIGN_IN);
+    expect(action).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("[fix-qa-1212] a visitor never gets review help (18+ members only), even if a caller passes it on", () => {
+    visitorSheet(SHOP.placeId, true);
+    expect(screen.queryByTestId("review-help")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Help me write it/ })).toBeNull();
+    expect(screen.getByTestId("review-visitor-help")).toHaveTextContent(
+      "Want help writing it? Sign in to use review help.",
+    );
+    expect(screen.getByTestId("review-visitor-help").querySelector("a")).toHaveAttribute(
+      "href",
+      SIGN_IN,
+    );
+  });
+
+  it("[fix-qa-1212] Post on Google works without an account", async () => {
+    visitorSheet();
+    rate(4);
+    fireEvent.change(screen.getByLabelText(NOTE), { target: { value: "Lovely" } });
+    await press("Post on Google");
+    expect(writeText).toHaveBeenCalledWith("Lovely");
+    expect(openTab).toHaveBeenCalled();
+    expect(action).not.toHaveBeenCalled();
   });
 });
 

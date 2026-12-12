@@ -149,6 +149,8 @@ export async function shopSummary(
 /** Shop statuses whose landing page works normally (PRODUCT §14: a restricted plan still shows its landing). */
 export const LANDING_LIVE_STATUSES = ["active", "expiring", "grace", "restricted"] as const;
 type LandingLiveStatus = (typeof LANDING_LIVE_STATUSES)[number];
+export const isLandingLive = (status: string): status is LandingLiveStatus =>
+  (LANDING_LIVE_STATUSES as readonly string[]).includes(status);
 
 /** The public profile behind `/s/[code]` (P1-02). Public data only: nothing about any user. */
 export type ShopLandingData =

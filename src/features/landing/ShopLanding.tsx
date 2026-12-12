@@ -35,6 +35,7 @@ export function ShopLanding({
   now,
   offer = null,
   rateHref,
+  rate = null,
 }: {
   data: Live;
   /** The "Collect points" CTA for this visitor (sign-in link, join sheet, or the member's shop page link). */
@@ -43,8 +44,10 @@ export function ShopLanding({
   now: Date;
   /** P3-05: "Today's offer"; null when the shop has none. */
   offer?: React.ReactNode;
-  /** P3-01: "Rate your visit" (through sign-in for a signed-out visitor). */
+  /** P3-01: "Rate your visit" for a signed-in visitor: the shop page with the sheet open. */
   rateHref: string;
+  /** fix-qa-1212 Visitor 1: a signed-out visitor rates right here (the sheet on this page) instead of the link. */
+  rate?: React.ReactNode;
 }): React.JSX.Element {
   const { shop } = data;
   /** The cards row rises in reading order: reward 4 (when shown), then hours, then Find us. */
@@ -91,13 +94,15 @@ export function ShopLanding({
           <div className="flex flex-col gap-3" {...rise(3)}>
             {collect}
             {offer}
-            <a
-              href={rateHref}
-              className={buttonClasses({ variant: "orbit", block: true })}
-              data-testid="landing-rate"
-            >
-              Rate your visit
-            </a>
+            {rate ?? (
+              <a
+                href={rateHref}
+                className={buttonClasses({ variant: "orbit", block: true })}
+                data-testid="landing-rate"
+              >
+                Rate your visit
+              </a>
+            )}
           </div>
         </section>
       </div>
