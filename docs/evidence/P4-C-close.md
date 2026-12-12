@@ -34,7 +34,7 @@ All P4-08/P4-09 criteria met except C-312 (staging, H-97).
 - L3 category labels and banner template names have no control/bidi check
 - L4 `testWorkerTransaction` not in ESLint's restricted imports like `testOwnerDb`
 
-## Fixed in the batch (`wip/P4-C-close`, commit `5903317e`; test first for every logic fix)
+## Fixed in the batch (`wip/P4-C-close`, commit `774ffe35` after the rebase onto main `79456739`, was `5903317e`; test first for every logic fix)
 | Finding | Fix | Tests |
 |---|---|---|
 | D1 | `BroadcastBanner` is the placed `Card` (`m-placed m-card`), testid kept | `broadcast-banner.test.tsx` "[P4-09] is a note with…" (class checks); composer outerHTML test unchanged and green |
@@ -55,6 +55,18 @@ Also: `src/features/feedback/guard.test.ts` (P3-03 star-rating readers) drops `c
 D5, D7, D8, C3, C5, C7 → `fu-B` idle batch; C4 → P5-11 (load run).
 
 ## Batch evidence
-GATE_LINE
+`pnpm gate:task P4-08 P4-09` on `0dedb057` (12 Dec 2026, 19:25 UTC, WSL2) → `[gate:task] PASS`: typecheck PASS ·
+lint PASS · format:check PASS · test:titles:strict PASS · test-unit 5112/0/2/0 · test-int 7803/0/0/0 · db:release-check
+PASS · production build PASS (.next-e2e) · check:bundle PASS · sast PASS · lint:sh PASS · e2e P4-08,P4-09 (Linux
+Chromium) 33/0/0/0 · e2e perf 0/0/0/0 (no @perf spec carries these tags) · working tree unchanged PASS (pass/fail/skip/flaky).
+Every fix-batch test above is in those counts and passed (read from `.artifacts/gate/test-unit.json` and
+`test-int.json`: the 10 unit titles, 21 cases; the 4 `fraud-device-sweep` integration cases).
 
-E2E_LINE
+Task E2E (production build, chromium + pixel7 + desktop1440 in the Linux container): 33 passed, 0 failed, 0 flaky —
+`admin-fraud.spec.ts` 21 (incl. `flagLayout` at 320 and 1440), `admin-content.spec.ts` 6 (incl. `cardColumns`),
+`broadcasts.spec.ts` 6 (dashboard banner `role` = note). WebKit (webkit + iphone14) for these specs runs on CI on the push.
+
+Files outside the claim's Areas that are part of this close (the fix batch needed them): `src/server/repos/fraud.ts`
+(C1/C2 repo reads), `src/features/feedback/guard.test.ts` (P3-03 reader list), `tests/e2e/admin-fraud.spec.ts` (D2
+layout check), and `scripts/eslint-scope-rules.test.ts` with `eslint.config.mjs` (L4; the `eslint.config.mjs` lock held
+by lane B).
