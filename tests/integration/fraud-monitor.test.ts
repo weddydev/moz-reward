@@ -3,6 +3,7 @@ import path from "node:path";
 import { and, count, eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
+import { londonDate } from "@/lib/time";
 import { storeStepUpGrant } from "@/server/auth/step-up";
 import {
   type AdminScope,
@@ -31,6 +32,7 @@ import { type AppError, isAppError } from "@/server/errors";
 import { runFlagAction } from "@/server/jobs/fraud-actions";
 import { notificationContent } from "@/server/notifications/push-payload";
 import { transaction } from "@/server/repos/_base";
+import { ADMIN_CUSTOMER_MESSAGES } from "@/server/services/admin-customers";
 import { approveRequest, reverseAward } from "@/server/services/approvals";
 import type * as AuditModule from "@/server/services/audit";
 import {
@@ -761,6 +763,232 @@ describe("[P4-08] fraud monitor: void a game session (C-307, H3: no claw-back)",
       .map((f) => f.replaceAll("\\", "/"))
       .sort();
     expect(others).toEqual(["server/jobs/fraud-actions.ts", "server/services/fraud-void.ts"]);
+  });
+
+  it("the detail offers a void only for an open game flag naming its player and a session", async () => {
+    const mod = await admin("moderator");
+    const player = await makeUser();
+    const session = await scored(player.id, 25);
+    const withSession = await gameFlag(player.id, session);
+    const noSession = await gameFlag(player.id, undefined);
+    const noPlayer = await flag({
+      rule: "game_score_implausible",
+      entity: "game_session",
+      entityId: newId(),
+      details: { sessionId: newId() },
+    });
+    expect((await readFraudFlagDetail(mod, withSession.id)).fits.voidGameSession).toBe(true);
+    expect((await readFraudFlagDetail(mod, noSession.id)).fits.voidGameSession).toBe(false);
+    const orphan = await readFraudFlagDetail(mod, noPlayer.id);
+    expect(orphan.subjectUserId).toBeNull();
+    expect(orphan.fits.voidGameSession).toBe(false);
+  });
+
+  it("a void without a note keeps no note in the audit row; a failed void retries with no step-up", async () => {
+    const owner = await admin("owner");
+    const player = await makeUser();
+    const session = await scored(player.id, 18);
+    const f = await gameFlag(player.id, session);
+    await voidFraudFlagGameSession(owner, { flagId: f.id, note: "  ", ip: IP });
+    const [row] = await audits("fraud_flag.void_game_session", f.id);
+    expect(row?.meta).toEqual({ rule: "game_score_pattern" });
+
+    // As the worker leaves it after a void's last attempt failed (the guard keeps the pending state).
+    const failed = await gameFlag(player.id, await scored(player.id, 19));
+    await db()
+      .update(fraudFlags)
+      .set({ status: "confirmed", resolution: "action_failed", failedResolution: "void_requested" })
+      .where(eq(fraudFlags.id, failed.id));
+    const support = await admin("support");
+    expect((await readFraudFlagDetail(support, failed.id)).fits.retry).toBe(true);
+    const out = await retryFraudFlagAction(support, {
+      flagId: failed.id,
+      sessionId: undefined,
+      ip: IP,
+    });
+    expect(out.resolution).toBe("void_requested");
+    expect(await flagRow(failed.id)).toMatchObject({
+      resolution: "void_requested",
+      failedResolution: null,
+    });
+    expect(await jobsFor("game-void", failed.id)).toHaveLength(1);
+  });
+});
+
+describe("[P4-08] fraud monitor: list filters and paging", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const listFlag = (shopId: string, rule: string, createdAt = new Date()) =>
+    flag({ rule, entity: "device_month", entityId: newId(), shopId, createdAt, details: {} });
+  const filtersOf = async (userId: string) => {
+    const reads = await db()
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.actorId, userId), eq(auditLogs.action, "admin.read")))
+      .orderBy(auditLogs.at, auditLogs.id);
+    return reads.map((r) => (r.meta as { filters: string[] }).filters);
+  };
+
+  it("filters by rule and UK day range; unknown values fall back to the default view, never an error", async () => {
+    const shop = await makeShop();
+    const old = new Date(Date.now() - 10 * DAY_MS);
+    const far = await listFlag(shop.id, "request_far_from_shop");
+    const device = await listFlag(shop.id, "device_many_accounts", old);
+    const mod = await admin("moderator");
+    const ids = async (q: Parameters<typeof listFraudFlags>[1]) =>
+      (await listFraudFlags(mod, { shopId: shop.id, ...q })).items.map((i) => i.id).sort();
+
+    expect(await ids({ status: "bogus", rule: "request_far_from_shop" })).toEqual([far.id]);
+    expect(await ids({ rule: "no_such_rule", from: "2026-13-45", to: "yesterday" })).toEqual(
+      [far.id, device.id].sort(),
+    );
+    const today = londonDate(new Date());
+    expect(await ids({ from: today, to: today })).toEqual([far.id]);
+    expect(await ids({ to: londonDate(old) })).toEqual([device.id]);
+    expect(await ids({ from: londonDate(old), to: londonDate(old) })).toEqual([device.id]);
+    expect(await ids({ status: "dismissed" })).toEqual([]);
+
+    expect(await filtersOf(mod.userId)).toEqual([
+      ["status", "rule", "shop"],
+      ["status", "shop"],
+      ["status", "shop", "from", "to"],
+      ["status", "shop", "to"],
+      ["status", "shop", "from", "to"],
+      ["status", "shop"],
+    ]);
+  });
+
+  it("pages 50 at a time, newest first, with a cursor to the next page and none after the last", async () => {
+    const shop = await makeShop();
+    const base = Date.now() - 60 * 60 * 1000;
+    const rows = await db()
+      .insert(fraudFlags)
+      .values(
+        Array.from({ length: 51 }, (_, i) => ({
+          rule: "device_many_accounts",
+          entity: "device_month",
+          entityId: newId(),
+          shopId: shop.id,
+          createdAt: new Date(base + i * 1000),
+          details: {},
+        })),
+      )
+      .returning({ id: fraudFlags.id });
+    const support = await admin("support");
+    const first = await listFraudFlags(support, { shopId: shop.id });
+    expect(first.items).toHaveLength(50);
+    expect(first.items[0]?.id).toBe(rows[50]?.id);
+    expect(first.next).not.toBeNull();
+    const second = await listFraudFlags(support, { shopId: shop.id, before: first.next ?? "" });
+    expect(second.items.map((i) => i.id)).toEqual([rows[0]?.id]);
+    expect(second.next).toBeNull();
+    expect((await filtersOf(support.userId)).at(-1)).toEqual(["status", "shop", "page"]);
+  });
+});
+
+describe("[P4-08] fraud monitor: refusals and edge cases", () => {
+  it("a malformed flag id is NOT_FOUND for a read and a write, before any database work", async () => {
+    const owner = await admin("owner");
+    expect(await appError(() => readFraudFlagDetail(owner, "not-a-flag"))).toMatchObject({
+      code: "NOT_FOUND",
+      message: FRAUD_MESSAGES.notFound,
+    });
+    expect(
+      (await appError(() => dismissFraudFlag(owner, { flagId: "1; drop", note: NOTE, ip: IP })))
+        .code,
+    ).toBe("NOT_FOUND");
+  });
+
+  it("notes: over 500 characters is refused; a confirm keeps a given note and omits a missing one", async () => {
+    const w = await world();
+    const support = await admin("support");
+    const f = await receiptFlag(w);
+    const long = await appError(() =>
+      dismissFraudFlag(support, { flagId: f.id, note: "n".repeat(501), ip: IP }),
+    );
+    expect(long).toMatchObject({ code: "VALIDATION", message: FRAUD_MESSAGES.noteTooLong });
+    expect(long.fieldErrors?.["note"]).toEqual([FRAUD_MESSAGES.noteTooLong]);
+    expect((await flagRow(f.id))?.status).toBe("open");
+
+    await confirmFraudFlag(support, { flagId: f.id, note: ` ${NOTE}​ `, ip: IP });
+    expect((await audits("fraud_flag.confirm", f.id))[0]?.meta).toEqual({
+      rule: "award_to_team_member",
+      note: NOTE,
+    });
+    const g = await staffFlag(w);
+    await confirmFraudFlag(support, { flagId: g.id, ip: IP });
+    expect((await audits("fraud_flag.confirm", g.id))[0]?.meta).toEqual({
+      rule: "staff_customer_weekly",
+    });
+  });
+
+  it("a reversal with no session to step up from is MFA_REQUIRED and nothing is kept", async () => {
+    const w = await world();
+    const owner = await admin("owner");
+    const f = await receiptFlag(w);
+    const err = await appError(() =>
+      reverseFraudFlagAward(owner, {
+        flagId: f.id,
+        reason: "mistake",
+        sessionId: undefined,
+        ip: IP,
+      }),
+    );
+    expect(err).toMatchObject({ code: "MFA_REQUIRED", message: FRAUD_MESSAGES.stepUp });
+    expect(await flagRow(f.id)).toMatchObject({ status: "open", resolution: null });
+    expect(await jobsFor("flag-reverse", f.id)).toHaveLength(0);
+    expect(await audits("fraud_flag.reverse", f.id)).toHaveLength(0);
+  });
+
+  it("an admin demoted to moderator since the session began: the database refuses the action (FORBIDDEN)", async () => {
+    const w = await world();
+    const f = await receiptFlag(w);
+    const u = await makeUser();
+    await makeAdmin(u.id, "moderator");
+    // The session still says support; the database's role is the one that counts.
+    const stale = mintAdminScope({ userId: u.id, role: "support" });
+    const sid = await grant(stale, f.id, "fraud-reverse");
+    const err = await appError(() =>
+      reverseFraudFlagAward(stale, { flagId: f.id, reason: "mistake", sessionId: sid, ip: IP }),
+    );
+    expect(err.code).toBe("FORBIDDEN");
+    expect(await flagRow(f.id)).toMatchObject({ status: "open", resolution: null });
+    expect(await jobsFor("flag-reverse", f.id)).toHaveLength(0);
+  });
+
+  it("suspend customer: a too-short reason is a field error; an account already blocked is a CONFLICT, the flag stays open", async () => {
+    const w = await world();
+    const support = await admin("support");
+    const first = await staffFlag(w);
+    const short = await appError(() =>
+      suspendFraudFlagCustomer(support, { flagId: first.id, reason: "bad", ip: IP }),
+    );
+    expect(short.code).toBe("VALIDATION");
+    expect(Object.keys(short.fieldErrors ?? {})).toEqual(["reason"]);
+    expect(await audits("customer.block", w.customer.id)).toHaveLength(0);
+
+    await suspendFraudFlagCustomer(support, { flagId: first.id, reason: REASON, ip: IP });
+    const second = await staffFlag(w);
+    const again = await appError(() =>
+      suspendFraudFlagCustomer(support, { flagId: second.id, reason: REASON, ip: IP }),
+    );
+    expect(again).toMatchObject({
+      code: "CONFLICT",
+      message: ADMIN_CUSTOMER_MESSAGES.already,
+    });
+    expect(await flagRow(second.id)).toMatchObject({ status: "open", resolution: null });
+    expect(
+      await db().select().from(accountBlocks).where(eq(accountBlocks.userId, w.customer.id)),
+    ).toHaveLength(1);
+  });
+
+  it("suspend staff: a flag that names no shop or no team member is refused before any step-up", async () => {
+    const owner = await admin("owner");
+    const f = await flag({ rule: "device_many_accounts", entity: "device_month", details: {} });
+    const err = await appError(() =>
+      suspendFraudFlagStaff(owner, { flagId: f.id, sessionId: undefined, ip: IP }),
+    );
+    expect(err).toMatchObject({ code: "VALIDATION", message: FRAUD_MESSAGES.noStaff });
+    expect((await flagRow(f.id))?.status).toBe("open");
   });
 });
 
