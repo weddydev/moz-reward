@@ -55,7 +55,7 @@ const CLASSIFIED = {
     "notify_owner_approvals",
     "notify_feedback",
     "weekly_email",
-    // fix-qa-1212 Visitor 3 (0134): the shop's social links, edited in Settings.
+    // fix-qa-1212 Visitor 3 (0135): the shop's social links, edited in Settings.
     "social_links",
   ],
   // weekly_email_enabled_at (P3-14, 0116): set by its trigger when weekly_email goes off → on; nobody writes it.
@@ -129,7 +129,7 @@ describe("[P1-02] shops: who may change which column (P1-A close, security revie
     expect(row).toMatchObject({ status: "active", shopCode: t.shop.shopCode, slug: t.shop.slug });
   });
 
-  it("[P2-05] lets the shop owner set the social links (fix-qa-1212, 0134); refuses staff", async () => {
+  it("[P2-05] lets the shop owner set the social links (fix-qa-1212, 0135); refuses staff", async () => {
     const t = await team();
     const set = {
       socialLinks: { instagram: "https://www.instagram.com/brew.bake" },

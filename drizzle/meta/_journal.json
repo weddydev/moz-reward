@@ -946,6 +946,13 @@
       "when": 1797101664333,
       "tag": "0134_fix_qa_1212_consent_prompt",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1797110245069,
+      "tag": "0135_fix_qa_1212_social_links",
+      "breakpoints": true
     }
   ]
 }
