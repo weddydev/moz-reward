@@ -414,8 +414,31 @@ test("[P1-02] customer scan (fix-qa-1212): a shop QR opens its page; member card
   await startCamera(page);
 
   const message = page.getByTestId("scanner-message");
+  // DBG probe (fix-qa-1212-2): count the frames the <video> presents.
+  await page.locator("video").evaluate((v: HTMLVideoElement) => {
+    const w = window as unknown as { __frames: number };
+    w.__frames = 0;
+    const cb = (): void => {
+      w.__frames++;
+      v.requestVideoFrameCallback(cb);
+    };
+    v.requestVideoFrameCallback(cb);
+  });
   await showQr(page, `MQ1.${"A".repeat(58)}`);
-  await expect(message).toContainText("That's a member card", { timeout: FRAMES_MS });
+  try {
+    await expect(message).toContainText("That's a member card", { timeout: FRAMES_MS });
+  } catch (e) {
+    const frames = await page.evaluate(() => (window as unknown as { __frames: number }).__frames);
+    const state = await page
+      .getByTestId("scanner-view")
+      .evaluate((el) => [el.getAttribute("data-state"), el.getAttribute("data-decoder")]);
+    throw new Error(
+      `DBG presented frames after QR: ${String(frames)}; view ${JSON.stringify(state)}; ${String(e)}`,
+    );
+  }
+  console.warn(
+    `DBG ok frames=${String(await page.evaluate(() => (window as unknown as { __frames: number }).__frames))}`,
+  );
   await showQr(page, "https://example.com/menu");
   await expect(message).toContainText("isn't a Moz Rewards shop QR", { timeout: FRAMES_MS });
   await expect(page).toHaveURL(/\/scan$/);
