@@ -774,6 +774,11 @@ describe("[P4-01] the database's refusals in the form's words", () => {
       code: "FORBIDDEN",
       message: LISTING_ERRORS.adult,
     });
+    // P4-04 (C-218): a seller suspended between the service's check and the write.
+    expect(mapListingError(pg("42501", "listings_suspended"))).toMatchObject({
+      code: "FORBIDDEN",
+      message: LISTING_ERRORS.suspended,
+    });
     expect(mapListingError(pg("42501", "listing_photos_upload_owner"))).toMatchObject({
       code: "FORBIDDEN",
       message: LISTING_ERRORS.photoNotYours,

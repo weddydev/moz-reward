@@ -71,5 +71,9 @@ export function sampleNotificationPayloads(shopId: string): {
       message: "Please check the receipts approved on Friday evening.",
     },
     fraud_staff_suspended: { shopId },
+    report_received: { reportId: newId(), kind: "listing" },
+    report_decided: { reportId: newId(), kind: "listing", outcome: "removed" },
+    moderation_notice: { actionId: newId(), action: "remove", kind: "listing", suspended: false },
+    appeal_decided: { appealId: newId(), actionId: newId(), granted: true, restored: true },
   };
 }

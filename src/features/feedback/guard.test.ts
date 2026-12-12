@@ -42,8 +42,10 @@ describe("[P3-03] review-incentive guard", () => {
       ...files(join(SRC, "features/feedback")),
     ]);
     expect(modules).toContain("server/services/feedback-inbox.ts");
-    expect(modules.filter((f) => /^\s*"use server";/m.test(read(join(SRC, f))))).toEqual([
+    expect(modules.filter((f) => /^\s*"use server";/m.test(read(join(SRC, f)))).sort()).toEqual([
       "features/feedback/actions.ts",
+      // P4-04: the team reports abusive feedback (moderation); it reaches no decision, offer or claim (below).
+      "features/moderation/report-action.ts",
     ]);
     expect(
       modules.filter((f) =>

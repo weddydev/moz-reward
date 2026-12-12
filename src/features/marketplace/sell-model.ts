@@ -133,7 +133,7 @@ export type MyListingView = {
 
 /**
  * What My listings shows for a listing and which actions it offers, as the service allows them (DECISIONS 10 Dec
- * step D (4)): waiting for review → edit, delete; live → edit, renew, mark sold, delete; expired (still `active`
+ * step D (4)): under review → edit, delete; live → edit, renew, mark sold, delete; expired (still `active`
  * past its date) → edit, renew, delete; sold, ended or removed → nothing.
  */
 export function myListingView(
@@ -146,12 +146,12 @@ export function myListingView(
   switch (l.status) {
     case "pending_review":
       return {
-        label: "Waiting for review",
+        label: "Under review",
         tone: "warning",
         ...none,
         edit: true,
         remove: true,
-        line: "We check a new seller's first listings before they go live.",
+        line: "We check it before buyers can see it.",
       };
     case "active":
       if (Date.parse(l.expiresAt) <= now)

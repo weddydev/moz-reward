@@ -29,6 +29,7 @@ export const AUDIT_CATEGORIES = {
   membership: "Memberships",
   tags: "Tags and kits",
   security: "Security and flags",
+  moderation: "Moderation",
 } as const;
 export type AuditCategory = keyof typeof AUDIT_CATEGORIES;
 
@@ -332,6 +333,21 @@ export const AUDIT_CATALOG = {
     "Platform cap per award changed",
     "content_setting",
     "security",
+  ),
+  // P4-04 (plan §7; SECURITY §12 "moderation actions"): a decision on a queue item, an appeal's decision, and a
+  // moderator opening a listing or seller without a report. The reason is the moderator's own words.
+  "moderation.decide": entry("Moderation decision", "moderation_item", "moderation", {
+    ...S,
+    freeText: ["reason"],
+  }),
+  "moderation.appeal_decide": entry("Appeal decided", "moderation_appeal", "moderation", {
+    ...S,
+    freeText: ["reason"],
+  }),
+  "moderation.on_sight_open": entry(
+    "Opened for moderation without a report",
+    "moderation_item",
+    "moderation",
   ),
 } as const satisfies Record<string, AuditCatalogEntry>;
 

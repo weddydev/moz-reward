@@ -145,6 +145,16 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
     navParent: "/market",
   },
   {
+    // P4-04 step E: a moderation decision against the seller: what happened, the reason, and the appeal.
+    portal: "customer",
+    path: "/market/appeals/[id]",
+    label: "Appeal a decision",
+    icon: "Store",
+    access: "signed-in",
+    nav: "hidden",
+    navParent: "/market",
+  },
+  {
     // P3-07: notification settings (push on this device, kinds of offers, each shop's consent and mute, sounds).
     portal: "customer",
     path: "/notifications/settings",
@@ -439,6 +449,15 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
     icon: "ShieldCheck",
     roles: ["owner", "moderator"],
     mobile: true,
+  },
+  {
+    // P4-04 step F: one queue item's review page (plan §4.2), inside the Moderation area.
+    portal: "admin",
+    path: "/admin/moderation/[id]",
+    label: "Moderation item",
+    icon: "ShieldCheck",
+    roles: ["owner", "moderator"],
+    nav: "hidden",
   },
   {
     portal: "admin",

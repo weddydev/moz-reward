@@ -13,8 +13,10 @@ import { Icon } from "@/components/ui/Icon";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toast";
+import { appealView, type OwnActionView } from "@/features/moderation/view";
 import { callAction, type Result } from "@/features/offers/call-action";
 import { priceLabel } from "@/lib/marketplace/listing-fields";
+import { appealPath } from "@/lib/moderation/notices";
 import {
   deleteListingAction,
   markListingSoldAction,
@@ -51,9 +53,15 @@ const DONE: Readonly<Record<Act, string>> = {
  */
 export function MyListings({
   listings,
+  removals = {},
+  suspended = false,
   now,
 }: {
   listings: readonly MyListingItem[];
+  /** P4-04: a removed listing's moderation action (its reason and appeal), by listing id. */
+  removals?: Readonly<Record<string, OwnActionView>>;
+  /** P4-04 (C-218): suspended sellers can't edit or renew; mark sold, delete and hide/show stay. */
+  suspended?: boolean;
   now: number;
 }): React.JSX.Element {
   const router = useRouter();
@@ -122,7 +130,9 @@ export function MyListings({
     <>
       <ul className="flex flex-col gap-3" data-testid="my-listings">
         {listings.map((l) => {
-          const v = myListingView(l, now);
+          const base = myListingView(l, now);
+          const v = suspended ? { ...base, edit: false, renew: false } : base;
+          const removal = l.status === "removed" ? removals[l.id] : undefined;
           const error = errors[l.id];
           return (
             <li key={l.id}>
@@ -156,7 +166,8 @@ export function MyListings({
                       {l.title}
                     </TransitionLink>
                     <span className="text-small text-ink-2">{v.line}</span>
-                    {v.edit ? (
+                    {removal ? <RemovalLine removal={removal} now={now} /> : null}
+                    {base.edit ? (
                       <div data-testid="my-listing-phone">
                         <Switch
                           label="Hide my number"
@@ -240,6 +251,7 @@ export function MyListings({
         onClose={() => {
           setConfirm(null);
         }}
+        historyBack
         title="Delete this listing?"
         description="It leaves the Market at once and can't be brought back. Its photos and contact number are removed 30 days later."
         footer={
@@ -273,5 +285,34 @@ export function MyListings({
         ) : null}
       </ResponsiveDialog>
     </>
+  );
+}
+
+/** A removed listing's reason and its appeal (P4-04 plan §4.3): the reason the seller was given, and where to appeal. */
+function RemovalLine({ removal, now }: { removal: OwnActionView; now: number }): React.JSX.Element {
+  const view = appealView(removal, now);
+  const appeal: Readonly<Record<typeof view.state, string>> = {
+    can_appeal: `See why and appeal by ${view.until}`,
+    open: "Appeal sent",
+    granted: "Appeal successful",
+    denied: "Appeal decided: the removal stands",
+    expired: "See the decision",
+  };
+  return (
+    <span className="text-small flex flex-col gap-1" data-testid="my-listing-removal">
+      {removal.reason ? (
+        <span className="[overflow-wrap:anywhere]" dir="auto">
+          Reason: {removal.reason}
+        </span>
+      ) : null}
+      <TransitionLink
+        href={appealPath(removal.actionId)}
+        prefetch={false}
+        className="hit-44 self-start font-semibold underline"
+        data-testid="my-listing-appeal"
+      >
+        {appeal[view.state]}
+      </TransitionLink>
+    </span>
   );
 }

@@ -19,6 +19,7 @@ import { trapTab } from "./focus-trap";
 import { IconButton } from "./IconButton";
 import { currentTrigger, trackTriggers } from "./overlay-trigger";
 import { lockScroll } from "./scroll-lock";
+import { sheetHistory } from "./sheet-history";
 import { useSheetDrag } from "./use-sheet-drag";
 
 export type OverlayKind = "modal" | "panel" | "sheet";
@@ -55,6 +56,12 @@ export type OverlayProps = {
    * the opening frame back for a second or more (KI-10).
    */
   onOpened?: () => void;
+  /**
+   * Back closes it (P4-04 plan §9): while open it has a history entry of its own on the same address
+   * (`sheet-history.ts`). Customer sheets turn this on; a flow that navigates from inside the open overlay calls
+   * `leaveSheets()` first.
+   */
+  historyBack?: boolean;
   className?: string;
 };
 
@@ -97,6 +104,7 @@ export function Overlay({
   fallbackFocus,
   openOnFrame = false,
   onOpened,
+  historyBack = false,
   className,
 }: OverlayProps & { kind: OverlayKind }): React.JSX.Element | null {
   const [phase, setPhase] = useState<Phase>(open ? "open" : "closed");
@@ -158,6 +166,26 @@ export function Overlay({
     restoreFocus(dialog);
     setPhase("closed");
   }, [restoreFocus]);
+
+  // Back closes it: an entry of its own while open, taken off again when it closes any other way (P4-04 plan §9).
+  // Pushed in the layout phase, before the open effect below shows the dialog: a sheet committed outside a click (a
+  // lazy chunk's Suspense retry) runs passive effects a task later, and a Back in that gap left the page (KI-243).
+  // Taken off in a passive cleanup, after a navigation that unmounts the sheet has written its own entry.
+  const backable = historyBack && phase === "open" && hydrated;
+  const historyToken = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (backable && historyToken.current === null) {
+      historyToken.current = sheetHistory().open(requestClose);
+    }
+  }, [backable, requestClose]);
+  useEffect(() => {
+    if (!backable) return;
+    return () => {
+      const token = historyToken.current;
+      historyToken.current = null;
+      if (token !== null) sheetHistory().close(token);
+    };
+  }, [backable]);
 
   // Open: into the top layer, lock the page, move focus in (with `openOnFrame`, in the next frame).
   useLayoutEffect(() => {

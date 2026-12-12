@@ -24,6 +24,8 @@ export const OVERVIEW_SECTIONS = {
   system: ["owner"],
   /** P4-08: open fraud flags by severity, for the fraud monitor's admins (route matrix, DECISIONS 12 Nov). */
   fraud: ["owner", "support", "moderator"],
+  /** P4-04: open queue items, those past the 48-hour review time, appeals waiting (plan §8). */
+  moderation: ["owner", "moderator"],
 } as const satisfies Record<string, readonly OverviewRole[]>;
 
 export type OverviewSection = keyof typeof OVERVIEW_SECTIONS;
@@ -70,6 +72,9 @@ export const overviewAggregatesSchema = z.object({
   failedJobs: maybe,
   integrityOpen: maybe,
   fraudOpen: z.object({ high: count, medium: count, low: count }).nullable(),
+  moderationOpen: maybe,
+  moderationBreached: maybe,
+  appealsWaiting: maybe,
 });
 
 export type OverviewAggregates = z.infer<typeof overviewAggregatesSchema>;
@@ -87,5 +92,8 @@ export function maskForRole(role: OverviewRole, a: OverviewAggregates): Overview
     failedJobs: show("system", a.failedJobs),
     integrityOpen: show("system", a.integrityOpen),
     fraudOpen: canSeeSection(role, "fraud") ? a.fraudOpen : null,
+    moderationOpen: show("moderation", a.moderationOpen),
+    moderationBreached: show("moderation", a.moderationBreached),
+    appealsWaiting: show("moderation", a.appealsWaiting),
   };
 }

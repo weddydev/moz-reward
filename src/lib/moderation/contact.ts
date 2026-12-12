@@ -1,0 +1,78 @@
+/**
+ * Contact details in listing text (C-212a, P4-04 plan D8): buyers reach a seller only through the reveal flow
+ * (P4-03), so a phone number, link or email typed into a title or description holds the listing for review.
+ * Runs on `cleanText` (accents, invisible characters and look-alikes already folded; `@`, `.` and digits intact) and
+ * on the matcher's tokens (spaced-out `w w w` / `dot com` spellings). A hit is a hold for a moderator, not a
+ * refusal, so the patterns lean towards catching: a rare false positive (a run of clothing sizes starting with 0)
+ * costs one approval.
+ */
+import { cleanText } from "./normalise";
+
+export const CONTACT_TERMS = {
+  phone: "contact:phone",
+  url: "contact:url",
+  email: "contact:email",
+} as const;
+export type ContactTerm = (typeof CONTACT_TERMS)[keyof typeof CONTACT_TERMS];
+
+const SEP = "[\\s.()\\-]*";
+/** +44 / 0044, an optional (0), then 9–10 digits, separators allowed between every digit. */
+const PHONE_INTL = new RegExp(`(?:\\+|\\b00)${SEP}44${SEP}(?:0${SEP})?(?:\\d${SEP}){8,9}\\d`);
+/** A national number: 0, a non-zero digit, 8–9 more digits (10 or 11 in all), none glued to other digits. */
+const PHONE_NATIONAL = new RegExp(`(?<!\\d)0${SEP}[1-9](?:${SEP}\\d){8,9}(?!\\d)`);
+/** "o" or "O" written for zero next to digits ("O77OO 9OO123"). */
+const LETTER_O_AS_ZERO = /o(?=[\s.-]*\d)|(?<=\d[\s.-]*)o/g;
+
+const TLD =
+  "(?:com|co\\.uk|org\\.uk|uk|org|net|io|me|info|biz|shop|store|online|site|app|ly|link|gg|tv|xyz)";
+const URL_SCHEME = /\bhttps?:\/\/\S/;
+const URL_WWW = /\bwww\s*\.\s*[a-z0-9-]/;
+const URL_BARE = new RegExp(
+  `\\b[a-z0-9][a-z0-9-]{0,62}(?:\\.[a-z0-9-]{1,63}){0,3}\\.${TLD}(?![a-z0-9])`,
+);
+const URL_SPELLED = new RegExp(
+  `\\b[a-z0-9-]{1,63}\\s*(?:[([{]\\s*dot\\s*[)\\]}]|\\sdot\\s)\\s*(?:com|co|uk|net|org|io)\\b`,
+);
+
+const EMAIL = /[a-z0-9._%+-]{1,64}@[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})*\.[a-z]{2,}/;
+/** "jo at mail dot com", "jo(at)mail.com", "jo [at] mail [dot] com". A plain "." after a spelled-out "at" isn't
+ * enough ("collect at home. Great condition"), so the spelled form needs a spelled "dot" or a bracketed "at". */
+const EMAIL_SPELLED = new RegExp(
+  "\\b[a-z0-9._%+-]{1,64}\\s*(?:[([{]\\s*at\\s*[)\\]}]|\\sat\\s)\\s*[a-z0-9-]{1,63}\\s*(?:[([{]\\s*dot\\s*[)\\]}]|\\sdot\\s)\\s*[a-z]{2,}",
+);
+const EMAIL_BRACKET_AT = /\b[a-z0-9._%+-]{1,64}\s*[([{]\s*at\s*[)\]}]\s*[a-z0-9-]{1,63}\.[a-z]{2,}/;
+const MAIL_PROVIDERS = new Set(["gmail", "googlemail", "hotmail", "icloud", "yahoo", "protonmail"]);
+const DOT_TLDS = new Set(["com", "co", "uk", "net", "org", "io"]);
+
+/** Contact-detail terms found in a text (cleaned here) and its matcher tokens, in `CONTACT_TERMS` order. */
+export function findContactDetails(text: string, toks: readonly string[]): ContactTerm[] {
+  const clean = cleanText(text);
+  const found = new Set<ContactTerm>();
+
+  const digitsSide = clean.replace(LETTER_O_AS_ZERO, "0");
+  if (PHONE_INTL.test(digitsSide) || PHONE_NATIONAL.test(digitsSide))
+    found.add(CONTACT_TERMS.phone);
+
+  if (EMAIL.test(clean) || EMAIL_SPELLED.test(clean) || EMAIL_BRACKET_AT.test(clean)) {
+    found.add(CONTACT_TERMS.email);
+  }
+
+  if (
+    URL_SCHEME.test(clean) ||
+    URL_WWW.test(clean) ||
+    URL_SPELLED.test(clean) ||
+    // an email's domain also looks like a bare domain: only count it when no email was seen
+    (!found.has(CONTACT_TERMS.email) && URL_BARE.test(clean))
+  ) {
+    found.add(CONTACT_TERMS.url);
+  }
+
+  for (const [i, t] of toks.entries()) {
+    if (MAIL_PROVIDERS.has(t)) found.add(CONTACT_TERMS.email);
+    // "w w w . s h o p . c o m" is joined into one token by the normaliser
+    if (t.length >= 6 && t.startsWith("www")) found.add(CONTACT_TERMS.url);
+    if (t === "dot" && i > 0 && DOT_TLDS.has(toks[i + 1] ?? "")) found.add(CONTACT_TERMS.url);
+  }
+
+  return [CONTACT_TERMS.phone, CONTACT_TERMS.url, CONTACT_TERMS.email].filter((c) => found.has(c));
+}

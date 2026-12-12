@@ -7,7 +7,9 @@ import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
+import { leaveSheets } from "@/components/ui/sheet-history";
 import { toast } from "@/components/ui/Toast";
+import { ReportSheet } from "@/features/moderation/ReportSheet";
 import { callAction } from "@/features/offers/call-action";
 import { blockSellerAction } from "./actions";
 
@@ -16,8 +18,8 @@ type Target = { listingId: string } | { sellerCode: string };
 /**
  * Report and Block on a listing and on a seller's profile (PRODUCT §13). Block asks once, then hides the seller's
  * listings from this customer (and stops either side revealing the other's number, P4-03); it is undone from Me.
- * Report opens its sheet: the report form (reasons, free text, acknowledgement with the 48 h timeframe) is P4-04's;
- * until then the sheet offers the block, which takes effect at once. Visitors are asked to sign in for either.
+ * Report opens P4-04's report sheet (reasons, free text, the acknowledgement with the review timeframe). Visitors are
+ * asked to sign in for either.
  */
 export function SellerActions({
   target,
@@ -51,6 +53,8 @@ export function SellerActions({
       setError(res.error.message);
       return;
     }
+    // The dialog's own history entry goes first, so Back from the Market lands on this page, not on the dialog's entry.
+    await leaveSheets();
     setOpen(null);
     toast(`${sellerName} is blocked. You won't see their listings.`, "success");
     router.push("/market");
@@ -92,42 +96,23 @@ export function SellerActions({
       >
         <Icon icon={Ban} size={16} /> Block {sellerName}
       </button>
-      <ResponsiveDialog
+      <ReportSheet
+        target={
+          "listingId" in target
+            ? { kind: "listing", targetId: target.listingId }
+            : { kind: "seller", sellerCode: target.sellerCode }
+        }
         open={open === "report"}
         onClose={() => {
           setOpen(null);
         }}
-        title={reportLabel}
-        description="Reporting with a reason opens with the Market's moderation. Until then you can block this seller: their listings leave your Market at once."
-        footer={
-          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-            <Button
-              variant="ghost"
-              celebrate={false}
-              onClick={() => {
-                setOpen(null);
-              }}
-            >
-              Close
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                setError(null);
-                setOpen("block");
-              }}
-              data-testid="market-report-block"
-            >
-              Block {sellerName}
-            </Button>
-          </div>
-        }
       />
       <ResponsiveDialog
         open={open === "block"}
         onClose={() => {
           setOpen(null);
         }}
+        historyBack
         title={`Block ${sellerName}?`}
         description="You won't see their listings, and neither of you can reveal the other's number. You can unblock them from Me."
         footer={

@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
+import { ReportButton } from "@/features/moderation/ReportButton";
 import { formatDateTime } from "@/lib/format-date";
 import type { InboxRow } from "@/server/repos/feedback-inbox";
 import { customerLabel, visitText } from "./inbox";
@@ -54,6 +55,11 @@ export function FeedbackDetail({
           </p>
         ) : (
           <p className="text-body text-ink-2">No note.</p>
+        )}
+        {/* P4-04 (plan §5, D6): the shop's own team reports abusive feedback (an admin viewing the shop can't; an erased
+            customer's words are already gone). */}
+        {viewAs || former ? null : (
+          <ReportButton target={{ kind: "feedback", targetId: row.id, shopId }} />
         )}
       </Card>
       <Card className="flex flex-col gap-3 p-5" data-testid="feedback-reply">

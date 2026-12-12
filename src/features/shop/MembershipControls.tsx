@@ -7,6 +7,7 @@ import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
+import { leaveSheets } from "@/components/ui/sheet-history";
 import { Switch } from "@/components/ui/Switch";
 import { withNetworkGuard } from "@/features/auth/network";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
@@ -73,7 +74,9 @@ export function MembershipControls({
       setLeaving(false);
       return;
     }
-    // Left now, or already left elsewhere (NOT_FOUND): either way the shop is no longer the member's.
+    // Left now, or already left elsewhere (NOT_FOUND): either way the shop is no longer the member's. The confirm
+    // sheet's own history entry goes first, so the Wallet replaces the shop page, not the sheet's entry.
+    await leaveSheets();
     router.replace("/wallet");
   }
 
@@ -111,6 +114,7 @@ export function MembershipControls({
       <Overlay
         open={open}
         onClose={close}
+        historyBack
         title={`Leave ${shopName}?`}
         description="You can rejoin at any time by scanning the shop's QR code."
         footer={

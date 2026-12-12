@@ -2,6 +2,14 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { formatDate, formatIsoDay, formatMonthYear, formatTime } from "@/lib/format-date";
 import { multiplierLabel, timeLabel } from "@/lib/loyalty/happy-hour";
+import {
+  appealDecidedText,
+  appealPath,
+  REPORT_ACKNOWLEDGEMENT,
+  reportDecidedText,
+  sellerNoticeText,
+  sellerNoticeTitle,
+} from "@/lib/moderation/notices";
 import { NOTIFICATION_TYPES, type NotificationType } from "./types";
 import type { z } from "zod";
 
@@ -213,6 +221,27 @@ const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
           ? "An account recovery was completed."
           : "An account recovery failed its last check.",
     path: "/admin/customers/requests",
+  }),
+  // P4-04: the words live in `src/lib/moderation/notices.ts` (the report sheet shows the same acknowledgement).
+  report_received: () => ({
+    title: "Report received",
+    body: REPORT_ACKNOWLEDGEMENT,
+    path: PUSH_FALLBACK_PATH,
+  }),
+  report_decided: (p) => ({
+    title: "Report reviewed",
+    body: reportDecidedText(p.kind, p.outcome),
+    path: PUSH_FALLBACK_PATH,
+  }),
+  moderation_notice: (p) => ({
+    title: sellerNoticeTitle(p),
+    body: sellerNoticeText(p),
+    path: appealPath(p.actionId),
+  }),
+  appeal_decided: (p) => ({
+    title: "Appeal decided",
+    body: appealDecidedText(p.granted, p.restored),
+    path: appealPath(p.actionId),
   }),
 };
 

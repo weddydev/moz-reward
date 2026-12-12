@@ -189,6 +189,13 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     fraud_staff_customer_weeks: "", // P4-08: rule 3's aggregate; worker only
     fraud_cursors: "", // P4-08 S8: the device sweep's bookmark; worker only
     device_signals: "", // P4-08 C-102: written by device_signal_record*, read as counts by worker definers only
+    moderation_items: "S", // P4-04: admin owner/moderator read; only the moz_moderation definers and triggers write
+    moderation_reports: "S", // P4-04: admin read + the reporter's own; only moderation_report writes
+    moderation_actions: "S", // P4-04: admin read; append-only (guard), written by the decision definers
+    moderation_appeals: "S", // P4-04: admin read + the seller's own; only moderation_appeal writes
+    seller_strikes: "S", // P4-04: admin read + own; only the decision definers write
+    marketplace_suspensions: "S", // P4-04: admin read + own; only the decision definers write
+    moderation_snapshots: "S", // P4-04: admin read; written at a removal, kept 2 years
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {

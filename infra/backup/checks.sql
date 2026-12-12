@@ -80,7 +80,8 @@ SELECT pg_temp.backup_check('definer-functions',
          -- moz_push only the push subscription move (P3-07); moz_referral only the referral attribution (P3-11);
          -- moz_game only a game start's facts, the best score and the fraud monitor's void (P4-08), moz_game_board only the weekly board (P4-07),
          -- moz_blocks only the two-way block check and moz_listing only the listing admission and the marketplace's
-         -- read definers (P4-01); moz_reveal only the number reveal and moz_age only the 18+ confirmation (P4-03).
+         -- read definers (P4-01); moz_reveal only the number reveal and moz_age only the 18+ confirmation (P4-03);
+         -- moz_moderation only moderation's report, decision, appeal and queue definers (P4-04).
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
            OR (pg_get_userbyid(proowner) = 'moz_partitions'
                AND proname IN ('ensure_notifications_partitions', 'drop_expired_notifications_partitions',
@@ -125,7 +126,11 @@ SELECT pg_temp.backup_check('definer-functions',
                                'listing_photo_variants', 'listing_sellers', 'listing_seller_by_code',
                                'listing_public_state', 'marketplace_block_target', 'own_blocked_sellers'))
            OR (pg_get_userbyid(proowner) = 'moz_reveal' AND proname = 'listing_reveal')
-           OR (pg_get_userbyid(proowner) = 'moz_age' AND proname = 'customer_confirm_adult'))) = 0,
+           OR (pg_get_userbyid(proowner) = 'moz_age' AND proname = 'customer_confirm_adult')
+           OR (pg_get_userbyid(proowner) = 'moz_moderation'
+               AND proname IN ('listings_enqueue', 'private_offer_flags_enqueue', 'moderation_report',
+                               'moderation_decide', 'moderation_appeal', 'moderation_appeal_decide',
+                               'moderation_own_actions', 'moderation_open_on_sight')))) = 0,
          count(*) || ' SECURITY DEFINER functions, owners: ' || string_agg(DISTINCT pg_get_userbyid(proowner), ', '))
   FROM pg_proc
  WHERE pronamespace = 'public'::regnamespace AND prosecdef;

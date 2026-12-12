@@ -9,6 +9,7 @@ import {
   type ListingPhoneHiddenInput,
   type ListingStatus,
 } from "@/lib/marketplace/listing";
+import { listingText, matcherFor } from "@/lib/moderation/matcher";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { PG, pgError } from "@/server/db/pg-error";
@@ -31,7 +32,7 @@ import {
 } from "@/server/repos/listings";
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, listingPhoneContext } from "@/server/security/field-keys";
-import { isMarketplaceCategory } from "./content-settings";
+import { isMarketplaceCategory, readSetting } from "./content-settings";
 import { bumpMarketFeed } from "./listing-feed-cache";
 import { DAILY_LISTINGS_USED_UP, takeDailyListing } from "./listing-limits";
 import { queueListingPhotoSync } from "./listing-photos";
@@ -62,6 +63,8 @@ export const LISTING_ERRORS = {
   stale: "This listing changed elsewhere. Reload to see the latest, then try again.",
   closed: "This listing has ended, so it can't be changed.",
   notLive: "Only a live listing can be renewed or marked sold. This one is waiting for review.",
+  suspended:
+    "Your Marketplace account is suspended, so you can't post, edit or renew listings. You can still end them or mark them sold.",
 } as const;
 
 export type ListingChangeResult = {
@@ -107,14 +110,20 @@ async function checkPlace(input: {
   return { lng: found.centre.lng, lat: found.centre.lat };
 }
 
-/** Admin-blocked or erased accounts can't create, edit or renew (P4-04 adds the marketplace suspension here). */
+/**
+ * Admin-blocked or erased accounts can't create, edit or renew; nor can a seller suspended from the marketplace
+ * (P4-04, C-218), who may still hide or show the number (`suspendedMay`), end a listing or mark it sold. The database
+ * refuses the same (`listing_admit`, `listings_guard`: constraint `listings_suspended`).
+ */
 async function assertMaySell(
   scope: CustomerScope,
   tx: Transaction,
-  o: { creating: boolean },
+  o: { creating: boolean; suspendedMay?: boolean },
 ): Promise<void> {
   const standing = await readSellerStanding(scope, tx);
   if (standing.blocked || standing.erased) throw new AppError("FORBIDDEN", LISTING_ERRORS.account);
+  if (standing.suspended && !o.suspendedMay)
+    throw new AppError("FORBIDDEN", LISTING_ERRORS.suspended);
   if (o.creating && !standing.adult) throw new AppError("FORBIDDEN", LISTING_ERRORS.adult);
   if (o.creating && !standing.hasSellerRow) await ensureSellerRow(scope, newSellerCode, tx);
 }
@@ -154,6 +163,8 @@ export function mapListingError(err: unknown): unknown {
     return new AppError("RATE_LIMITED", DAILY_LISTINGS_USED_UP);
   if (code === PG.INSUFFICIENT_PRIVILEGE && constraint === "listings_adult_required")
     return new AppError("FORBIDDEN", LISTING_ERRORS.adult);
+  if (code === PG.INSUFFICIENT_PRIVILEGE && constraint === "listings_suspended")
+    return new AppError("FORBIDDEN", LISTING_ERRORS.suspended);
   if (code === PG.INSUFFICIENT_PRIVILEGE && constraint === "listing_photos_upload_owner")
     return new AppError("FORBIDDEN", LISTING_ERRORS.photoNotYours);
   if (code === PG.UNIQUE_VIOLATION && constraint === "listing_photos_uploadId_unique")
@@ -196,6 +207,20 @@ const contentOf = (input: ListingInput | ListingEditInput, areaPoint: LngLat | n
 });
 
 /**
+ * P4-04 (plan §3, §4.1; C-212): the prohibited keywords and contact details in a title and description, with the
+ * lists in force (content settings, read before the transaction). Null when clean. The seller never sees the terms:
+ * a hit only holds the listing for review ("Under review").
+ */
+async function heldTermsOf(title: string, description: string): Promise<string[] | null> {
+  const [terms, allowed] = await Promise.all([
+    readSetting("prohibited_keywords"),
+    readSetting("allowed_keyword_exceptions"),
+  ]);
+  const hits = matcherFor(terms, allowed).match(listingText(title, description));
+  return hits.length > 0 ? hits : null;
+}
+
+/**
  * A new listing (screen 11). Its first status is the database's: the seller's first 3 ever wait for review, later
  * ones go live. `now` is injectable for the daily count's London-day tests.
  */
@@ -205,6 +230,7 @@ export async function createListing(
   now: Date = new Date(),
 ): Promise<ListingChangeResult> {
   const areaPoint = await checkPlace(input);
+  const heldTerms = await heldTermsOf(input.title, input.description);
   const id = newId();
   const phone = sealPhone(id, input.phone);
   const slot = await takeDailyListing(scope.userId, now);
@@ -220,6 +246,7 @@ export async function createListing(
           contactPhoneEnc: phone.enc,
           contactPhoneKeyId: phone.keyId,
           contactPhoneHidden: input.phoneHidden,
+          heldTerms,
         },
         tx,
       );
@@ -259,23 +286,33 @@ async function lockOpen(
   return row;
 }
 
-/** An edit from the version the form read; a stale tab's save is refused with "changed elsewhere". */
+/**
+ * An edit from the version the form read; a stale tab's save is refused with "changed elsewhere". A changed title or
+ * description is checked again (C-212b): a hit holds even a live listing for review, and a listing already under
+ * review is reviewed on its new text (the queue item's version rises, so a decision on the old text is refused).
+ */
 export async function editListing(
   scope: CustomerScope,
   input: ListingEditInput,
 ): Promise<ListingChangeResult> {
   const areaPoint = await checkPlace(input);
+  const terms = await heldTermsOf(input.title, input.description);
   const phone = input.phone === undefined ? null : sealPhone(input.listingId, input.phone);
   return inTransaction(scope, async (tx) => {
     await assertMaySell(scope, tx, { creating: false });
     const current = await lockOpen(scope, input.listingId, tx);
     if (current.version !== input.version) throw new AppError("CONFLICT", LISTING_ERRORS.stale);
     await checkPhotos(scope, input.photoIds, current.photoIds, tx);
+    const textChanged = current.title !== input.title || current.description !== input.description;
     const row = await updateOwnListingContent(
       scope,
       input.listingId,
       input.version,
-      { ...contentOf(input, areaPoint), contactPhone: phone },
+      {
+        ...contentOf(input, areaPoint),
+        contactPhone: phone,
+        heldTerms: textChanged ? terms : null,
+      },
       tx,
     );
     await setPhotos(scope, input.listingId, current.photoIds, input.photoIds, tx);
@@ -297,7 +334,7 @@ export async function setListingPhoneHidden(
   input: ListingPhoneHiddenInput,
 ): Promise<ListingChangeResult> {
   return inTransaction(scope, async (tx) => {
-    await assertMaySell(scope, tx, { creating: false });
+    await assertMaySell(scope, tx, { creating: false, suspendedMay: true });
     const current = await lockOpen(scope, input.listingId, tx);
     if (current.contactPhoneHidden === input.hidden) return result(current);
     return result(await setOwnListingPhoneHidden(scope, input.listingId, input.hidden, tx));

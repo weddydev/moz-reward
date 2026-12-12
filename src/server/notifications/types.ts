@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { ANNOUNCEMENT_LIMITS } from "@/lib/announcements";
 import { FRAUD_CONTACT_MESSAGE_MAX } from "@/lib/fraud/flags";
+import { REPORT_KINDS } from "@/lib/moderation/policy";
 import { MARKETING_CATEGORIES, type MarketingCategory } from "@/lib/notification-preferences";
 import { codePoints } from "@/lib/offers/rules";
 import { REVERSAL_REASONS } from "@/server/db/schema/ledger";
@@ -408,6 +409,51 @@ export const NOTIFICATION_TYPES = {
   fraud_staff_suspended: defineNotificationType({
     category: "transactional",
     payload: z.object({ shopId: id }).strict(),
+  }),
+  /**
+   * P4-04 (D7, plan §5): to the reporter at once, their report was received and is reviewed within 48 hours. Written
+   * in the report's own transaction by the reporter's scope (RLS `notifications_report_received`): inbox only, no push.
+   * A feedback report's row names the reporting team's shop.
+   */
+  report_received: defineNotificationType({
+    category: "transactional",
+    payload: z.object({ reportId: id, kind: z.enum(REPORT_KINDS) }).strict(),
+  }),
+  /**
+   * P4-04 (plan §6): to each reporter, the item they reported was decided: taken down (`removed`), another action
+   * (`actioned`: a warning or suspension) or no breach. Never names the moderator or the other reporters.
+   */
+  report_decided: defineNotificationType({
+    category: "transactional",
+    payload: z
+      .object({
+        reportId: id,
+        kind: z.enum(REPORT_KINDS),
+        outcome: z.enum(["removed", "actioned", "no_breach"]),
+      })
+      .strict(),
+  }),
+  /**
+   * P4-04 (plan §4.3, §6): to the seller, a moderator removed their listing, warned or suspended them; the reason is read
+   * on the appeal page (`moderation_own_actions`), never carried here. `suspended`: the 3rd strike suspended them too.
+   */
+  moderation_notice: defineNotificationType({
+    category: "transactional",
+    payload: z
+      .object({
+        actionId: id,
+        action: z.enum(["remove", "warn", "suspend"]),
+        kind: z.enum(["listing", "seller"]),
+        suspended: z.boolean(),
+      })
+      .strict(),
+  }),
+  /** P4-04 (plan §6): to the seller, their appeal was granted (strike gone; `restored`: the listing is live) or denied. */
+  appeal_decided: defineNotificationType({
+    category: "transactional",
+    payload: z
+      .object({ appealId: id, actionId: id, granted: z.boolean(), restored: z.boolean() })
+      .strict(),
   }),
 } as const satisfies Record<string, NotificationTypeDef>;
 

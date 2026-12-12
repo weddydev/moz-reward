@@ -143,7 +143,7 @@ describe("[P4-01] sell form model", () => {
       line: "Ended 10 Dec 2026. Renew it for 30 more days.",
     });
     expect(myListingView({ status: "pending_review", expiresAt: later }, now)).toMatchObject({
-      label: "Waiting for review",
+      label: "Under review",
       tone: "warning",
       edit: true,
       renew: false,

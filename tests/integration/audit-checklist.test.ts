@@ -90,6 +90,15 @@ const CHECKLIST: Partial<Record<AuditAction, Proof>> = {
     "offers.test.ts",
     "[P3-04] a draft saves without a banner or dates; publishing it runs every rule with the publish clock",
   ),
+  // Moderation actions (P4-04)
+  "moderation.decide": T(
+    "moderation.test.ts",
+    "remove: the listing is removed with a snapshot, audited with actor, action, target and reason; the job tells the reporter and the seller once",
+  ),
+  "moderation.appeal_decide": T(
+    "moderation.test.ts",
+    "the seller appeals once; the moderator who acted can't decide it while another exists; a different one grants: strike gone, listing live, notice",
+  ),
   // Role changes in shop teams
   "staff.role_changed": T(
     "staff.test.ts",

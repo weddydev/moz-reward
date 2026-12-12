@@ -10,6 +10,7 @@ import {
   listingPhotos,
   listings,
   marketplaceSellers,
+  marketplaceSuspensions,
   uploads,
   users,
 } from "@/server/db/schema";
@@ -29,6 +30,8 @@ export type SellerStandingRow = {
   erased: boolean;
   adult: boolean;
   hasSellerRow: boolean;
+  /** P4-04 (C-218): a marketplace suspension (own row, RLS `marketplace_suspensions_own_read`). */
+  suspended: boolean;
 };
 
 export async function readSellerStanding(
@@ -45,10 +48,12 @@ export async function readSellerStanding(
           adult: customerProfiles.isAdultConfirmed,
           profileErasedAt: customerProfiles.erasedAt,
           seller: marketplaceSellers.userId,
+          suspendedBy: marketplaceSuspensions.userId,
         })
         .from(users)
         .leftJoin(customerProfiles, eq(customerProfiles.userId, users.id))
         .leftJoin(marketplaceSellers, eq(marketplaceSellers.userId, users.id))
+        .leftJoin(marketplaceSuspensions, eq(marketplaceSuspensions.userId, users.id))
         .where(eq(users.id, scope.userId))
         .limit(1),
     tx,
@@ -58,6 +63,7 @@ export async function readSellerStanding(
     erased: !row || row.erasedAt !== null || row.profileErasedAt != null,
     adult: row?.adult === true,
     hasSellerRow: row?.seller != null,
+    suspended: row?.suspendedBy != null,
   };
 }
 
@@ -159,6 +165,11 @@ export type NewListingRow = {
   contactPhoneEnc: string;
   contactPhoneKeyId: string;
   contactPhoneHidden: boolean;
+  /**
+   * P4-04 (C-212): the keyword matcher's hits on the title and description, or null when clean. The guard merges them
+   * into what the row holds and holds the listing for review; the web role never reads them back.
+   */
+  heldTerms: string[] | null;
 };
 
 export type ListingWritten = {
@@ -207,7 +218,12 @@ export async function insertOwnListing(
   return made;
 }
 
-export type OwnListingForChange = ListingWritten & { photoIds: string[] };
+/** P4-04: the text is read too, so an edit that leaves the title and description alone isn't checked again. */
+export type OwnListingForChange = ListingWritten & {
+  photoIds: string[];
+  title: string;
+  description: string;
+};
 
 /** The caller's listing, locked for this change, with its photos in order; null when it isn't theirs or is gone. */
 export async function lockOwnListing(
@@ -219,7 +235,7 @@ export async function lockOwnListing(
     scope,
     async (q) => {
       const [row] = await q
-        .select(WRITTEN)
+        .select({ ...WRITTEN, title: listings.title, description: listings.description })
         .from(listings)
         .where(and(eq(listings.id, id), ownedBy(listings.sellerId, scope)))
         .limit(1)
@@ -254,7 +270,8 @@ export async function updateOwnListingContent(
   content: ListingContent,
   tx: Transaction,
 ): Promise<ListingWritten> {
-  const { contactPhone, ...rest } = content;
+  // A clean text sends no terms: the guard keeps what the row holds (terms only grow under the web role).
+  const { contactPhone, heldTerms, ...rest } = content;
   const [row] = await withScope(
     scope,
     (q) =>
@@ -262,6 +279,7 @@ export async function updateOwnListingContent(
         .update(listings)
         .set({
           ...rest,
+          ...(heldTerms ? { heldTerms } : {}),
           ...(contactPhone
             ? { contactPhoneEnc: contactPhone.enc, contactPhoneKeyId: contactPhone.keyId }
             : {}),

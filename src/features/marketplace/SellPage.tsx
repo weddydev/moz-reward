@@ -8,6 +8,7 @@ import { SellAgeGate } from "@/features/age/SellAgeGate";
 import { StatePage } from "@/features/portal/StatePage";
 import { londonYearMonth, type YearMonth } from "@/lib/age";
 import type { MarketplaceCategory } from "@/lib/content-settings";
+import { appealPath } from "@/lib/moderation/notices";
 import { SafetyBanner } from "./MarketPage";
 import { SellForm } from "./SellForm";
 import type { SellDraft } from "./sell-model";
@@ -17,6 +18,8 @@ export type SellStandingView = {
   barred: boolean;
   activeCount: number;
   activeMax: number;
+  /** P4-04 (C-218): suspended from the Marketplace; the action's appeal page says why. */
+  suspension?: { actionId: string } | null;
 };
 
 /** A staff or admin account can't sell (DECISIONS 10 Dec step C (1)): one page says so. */
@@ -75,6 +78,25 @@ function Notice({
 }
 
 /**
+ * P4-04 (plan §4.3, D3, C-218): a suspended seller can't post, edit or renew; their listings are hidden from buyers.
+ * Hide/show of the number stays on My listings. The appeal page has the reason and the appeal.
+ */
+export function SuspensionNotice({ actionId }: { actionId: string }): React.JSX.Element {
+  return (
+    <Notice
+      testId="sell-suspended"
+      title="You're suspended from the Marketplace"
+      action={{ href: appealPath(actionId), label: "See why and appeal" }}
+    >
+      <p>
+        You can&apos;t post, edit or renew listings, and buyers can&apos;t see your listings while
+        you&apos;re suspended.
+      </p>
+    </Notice>
+  );
+}
+
+/**
  * Screen 11 (DESIGN §15, PRODUCT §13): "Sell an item" or "Edit listing". The form shows only to a customer who may
  * sell now; otherwise one notice says why (the server refuses the same cases on its own).
  */
@@ -104,6 +126,7 @@ export function SellPage({
         <p>Your account can&apos;t post or change listings at the moment.</p>
       </Notice>
     );
+  else if (standing.suspension) body = <SuspensionNotice actionId={standing.suspension.actionId} />;
   else if (!edit && !standing.adult)
     // Without `age` (no caller does this) the gate still holds: the question shows with no lock.
     body = (

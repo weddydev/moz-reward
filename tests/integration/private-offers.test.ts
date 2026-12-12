@@ -3,11 +3,18 @@ import { describe, expect, it } from "vitest";
 import type { ShopId } from "@/lib/brand";
 import { newId } from "@/lib/id";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
-import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
+import {
+  mintAdminScope,
+  mintCustomerScope,
+  mintShopScope,
+  systemScope,
+} from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
   feedback,
   memberships,
+  moderationActions,
+  moderationItems,
   notifications,
   offerClaims,
   offers,
@@ -16,12 +23,15 @@ import {
   privateOffers,
   privateOfferTargets,
   savedOffers,
+  sellerStrikes,
   shops,
 } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";
 import { insertPrivateRecipients } from "@/server/repos/marketing";
 import { readDelivery } from "@/server/repos/private-offers";
+import { decideItem } from "@/server/services/moderation";
+import { readItemPage, readQueuePage } from "@/server/services/moderation-queue";
 import { CLAIM_MESSAGES, claimOffer } from "@/server/services/offer-claims";
 import { remindSavedOffers } from "@/server/services/offer-reminders-job";
 import {
@@ -30,6 +40,7 @@ import {
   skipPrivateOffer,
 } from "@/server/services/private-offers";
 import {
+  makeAdmin,
   makeCustomerProfile,
   makeMembership,
   makeOffer,
@@ -322,6 +333,87 @@ describe("[P3-06] delivering a private offer (marketing consent)", () => {
       .from(privateOfferFlags)
       .where(eq(privateOfferFlags.offerId, offerId));
     expect(flags.map((f) => f.membershipId)).toEqual([recent.membershipId]);
+  });
+});
+
+describe("[P4-04] a private offer flag in the moderation queue (plan D12; PRODUCT §16)", () => {
+  it("a flag opens one private-offer-flag item the moderator sees in the queue; Dismiss decides it with no strike", async () => {
+    const shop = await makeShop({ status: "active" });
+    const owner = await team(shop.id);
+    const [a, b] = await Promise.all([member(shop.id), member(shop.id)]);
+    const now = Date.now();
+    await db()
+      .insert(feedback)
+      .values(
+        [a, b].map((m) => ({
+          shopId: shop.id,
+          membershipId: m.membershipId,
+          stars: 2,
+          idempotencyKey: newId(),
+          createdAt: new Date(now - 2 * DAY),
+        })),
+      );
+    const { offerId } = await send(owner, offerInput({ segment: "new" }));
+    expect(
+      await db().select().from(privateOfferFlags).where(eq(privateOfferFlags.offerId, offerId)),
+    ).toHaveLength(2);
+    // Two flagged recipients, one open item for the offer (one open item per target).
+    const items = await db()
+      .select()
+      .from(moderationItems)
+      .where(
+        and(eq(moderationItems.kind, "private_offer_flag"), eq(moderationItems.targetId, offerId)),
+      );
+    expect(items).toHaveLength(1);
+    const [item] = items;
+    expect(item).toMatchObject({
+      source: "flag",
+      status: "open",
+      shopId: shop.id,
+      subjectUserId: null,
+    });
+
+    const mod = await makeUser();
+    await makeAdmin(mod.id, "moderator");
+    const scope = mintAdminScope({ userId: mod.id, role: "moderator" });
+    let after: Parameters<typeof readQueuePage>[1]["after"] = null;
+    const listed: string[] = [];
+    for (let page = 0; page < 20; page++) {
+      const q = await readQueuePage(scope, {
+        status: "open",
+        kind: "private_offer_flag",
+        breached: false,
+        after,
+      });
+      listed.push(...q.items.map((i) => i.id));
+      if (!q.next) break;
+      after = q.next;
+    }
+    expect(listed).toContain(item!.id);
+    expect((await readItemPage(scope, item!.id)).item).toMatchObject({
+      kind: "private_offer_flag",
+    });
+
+    await transaction(scope, (tx) =>
+      decideItem(
+        scope,
+        { itemId: item!.id, action: "dismiss", reason: null, expectedVersion: item!.version },
+        { tx, ip: "local", afterCommit: () => undefined, bumpFeed: async () => {} },
+      ),
+    );
+    const [decided] = await db()
+      .select()
+      .from(moderationItems)
+      .where(eq(moderationItems.id, item!.id));
+    expect(decided?.status).toBe("decided");
+    const actions = await db()
+      .select()
+      .from(moderationActions)
+      .where(eq(moderationActions.itemId, item!.id));
+    expect(actions.map((x) => x.action)).toEqual(["dismiss"]);
+    expect(
+      await db().select().from(sellerStrikes).where(eq(sellerStrikes.actionId, actions[0]!.id)),
+    ).toEqual([]);
   });
 });
 

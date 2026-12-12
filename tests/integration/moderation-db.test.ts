@@ -1,0 +1,862 @@
+import { randomInt } from "node:crypto";
+import { eq, type SQL, sql } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { newId } from "@/lib/id";
+import {
+  type AdminScope,
+  mintAdminScope,
+  mintCustomerScope,
+  mintShopScope,
+  type Scope,
+} from "@/server/authz/scope";
+import { dbAs, testOwnerDb as db } from "@/server/db/client";
+import {
+  feedback,
+  listings,
+  marketplaceSuspensions,
+  moderationActions,
+  moderationItems,
+  moderationReports,
+  moderationSnapshots,
+  sellerStrikes,
+} from "@/server/db/schema";
+import { runCustomerEraseJob } from "@/server/jobs/erasure-job";
+import { withScope } from "@/server/repos/_base";
+import { openCustomerDataRequest } from "@/server/services/data-requests";
+import {
+  makeAdmin,
+  makeCustomerProfile,
+  makeMembership,
+  makeOffer,
+  makeShop,
+  makeStaff,
+  makeUser,
+} from "@/server/testing/factories";
+
+/**
+ * [P4-04] step C (plan docs/phases/P4-04-plan.md §2, D2–D9; migration 0129; C-212, C-218): the database's own
+ * walls for moderation. Raw SQL as the web role (moz_app) under each scope: the held-terms guard, the queue
+ * triggers, `moderation_report`, `moderation_decide`, `moderation_appeal`, `moderation_appeal_decide`, strikes and
+ * the automatic suspension, the suspension walls, append-only actions, retention and erasure. Rows the web role
+ * can't write (history, old actions) are seeded by the owner role.
+ */
+
+const DENIED = "42501";
+const INVALID = "22023";
+const DAY = 86_400_000;
+
+type PgError = { code?: string; constraint_name?: string };
+
+async function pgError(fn: () => Promise<unknown>): Promise<PgError> {
+  try {
+    await fn();
+  } catch (err) {
+    const e = err as PgError & { cause?: PgError };
+    return e.cause?.code ? e.cause : e;
+  }
+  return {};
+}
+const pgCode = async (fn: () => Promise<unknown>) => (await pgError(fn)).code;
+
+const run = (scope: Scope, q: SQL) => withScope(scope, (tx) => tx.execute(q));
+const rows = async <T>(scope: Scope, q: SQL): Promise<T[]> =>
+  (await withScope(scope, (tx) => tx.execute(q))) as unknown as T[];
+
+const CODE_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
+const sellerCode = () =>
+  Array.from({ length: 12 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
+
+type Customer = { id: string; scope: Scope };
+
+/** An 18+ customer with a seller record; `posted` listings already posted (3 = past pre-moderation). */
+async function customer(o: { posted?: number } = {}): Promise<Customer> {
+  const u = await makeUser({ password: null });
+  await makeCustomerProfile(u.id, { isAdultConfirmed: true, adultConfirmedAt: new Date() });
+  await db().execute(
+    sql`INSERT INTO marketplace_sellers (user_id, seller_code, listings_posted)
+        VALUES (${u.id}, ${sellerCode()}, ${o.posted ?? 3})`,
+  );
+  return { id: u.id, scope: mintCustomerScope({ userId: u.id }) };
+}
+
+/** A listing created through the web role (the guard decides the status); `terms` are the matcher's hits. */
+async function createListing(c: Customer, terms: string[] | null = null): Promise<string> {
+  const id = newId();
+  const held = terms === null ? sql`NULL` : sql`${`{${terms.join(",")}}`}::text[]`;
+  await run(
+    c.scope,
+    sql`INSERT INTO listings (id, seller_id, status, title, description, price_pence, category, area_label,
+          seller_type, expires_at, held_terms)
+        VALUES (${id}, ${c.id}, 'active', 'Oak table', 'Solid oak, seats four.', 4500, 'home_furniture',
+          'Leeds', 'private', now(), ${held})`,
+  );
+  return id;
+}
+
+/** A content edit through the web role (version + 1), with the matcher's hits on the new text. */
+const editListing = (c: Customer, id: string, title: string, terms: string[] | null = null) =>
+  run(
+    c.scope,
+    sql`UPDATE listings SET title = ${title}, version = version + 1, updated_at = now(),
+          held_terms = ${terms === null ? sql`NULL` : sql`${`{${terms.join(",")}}`}::text[]`}
+        WHERE id = ${id}`,
+  );
+
+async function listingRow(id: string) {
+  const [row] = await db().select().from(listings).where(eq(listings.id, id));
+  return row!;
+}
+
+async function itemOf(kind: string, targetId: string) {
+  const r = await db()
+    .select()
+    .from(moderationItems)
+    .where(sql`${moderationItems.kind} = ${kind} AND ${moderationItems.targetId} = ${targetId}`)
+    .orderBy(moderationItems.openedAt);
+  return r;
+}
+
+async function adminScope(role: AdminScope["role"]): Promise<AdminScope> {
+  const u = await makeUser();
+  await makeAdmin(u.id, role);
+  return mintAdminScope({ userId: u.id, role });
+}
+
+type Report = { outcome: string; report_id: string | null; item_id: string | null };
+async function report(
+  scope: Scope,
+  kind: string,
+  target: string,
+  reason: string,
+  details: string | null = null,
+): Promise<Report> {
+  const [r] = await rows<Report>(
+    scope,
+    sql`SELECT outcome, report_id, item_id FROM moderation_report(${kind}, ${target}::uuid, ${reason}, ${details},
+          ${newId()}::uuid, ${newId()}::uuid)`,
+  );
+  return r!;
+}
+
+type Decision = { outcome: string; subject_user_id: string | null; suspended: boolean };
+async function decide(
+  scope: Scope,
+  item: string,
+  action: string,
+  reason: string | null,
+  version = 1,
+  actionId: string = newId(),
+): Promise<Decision> {
+  const [r] = await rows<Decision>(
+    scope,
+    sql`SELECT outcome, subject_user_id, suspended FROM moderation_decide(${item}::uuid, ${action}, ${reason},
+          ${version}, ${actionId}::uuid)`,
+  );
+  return r!;
+}
+
+const appeal = async (scope: Scope, action: string, text = "Please look again.") => {
+  const [r] = await rows<{ o: string }>(
+    scope,
+    sql`SELECT moderation_appeal(${action}::uuid, ${text}, ${newId()}::uuid) AS o`,
+  );
+  return r!.o;
+};
+
+type AppealDecision = { outcome: string; lifted: boolean; restored: boolean };
+async function appealDecide(scope: Scope, appealId: string, grant: boolean, reason: string | null) {
+  const [r] = await rows<AppealDecision>(
+    scope,
+    sql`SELECT outcome, lifted, restored FROM moderation_appeal_decide(${appealId}::uuid, ${grant}, ${reason},
+          ${newId()}::uuid)`,
+  );
+  return r!;
+}
+
+/** An open item on a listing (a customer's report), ready to decide. */
+async function reportedListing(seller: Customer): Promise<{ listing: string; item: string }> {
+  const l = await createListing(seller);
+  const reporter = await customer();
+  const r = await report(reporter.scope, "listing", l, "scam");
+  expect(r.outcome).toBe("ok");
+  return { listing: l, item: r.item_id! };
+}
+
+const suspended = async (user: string) =>
+  (
+    await db().select().from(marketplaceSuspensions).where(eq(marketplaceSuspensions.userId, user))
+  )[0];
+const activeStrikes = async (user: string) =>
+  (
+    await db()
+      .select()
+      .from(sellerStrikes)
+      .where(sql`${sellerStrikes.userId} = ${user} AND ${sellerStrikes.revokedAt} IS NULL`)
+  ).length;
+
+describe("[P4-04] held terms and the queue (listings_guard, listings_enqueue; C-212a/b)", () => {
+  it("a listing with matcher hits is held for review with its terms; the 4th without hits goes live", async () => {
+    const c = await customer();
+    const held = await createListing(c, ["vape", "contact:phone", "vape"]);
+    expect((await listingRow(held)).status).toBe("pending_review");
+    expect((await listingRow(held)).heldTerms).toEqual(["contact:phone", "vape"]);
+    const [item] = await itemOf("listing", held);
+    expect(item).toMatchObject({
+      source: "keyword",
+      status: "open",
+      subjectUserId: c.id,
+      version: 1,
+    });
+    expect(item!.matchedTerms).toEqual(["contact:phone", "vape"]);
+    expect(item!.slaDueAt.getTime() - item!.openedAt.getTime()).toBe(48 * 3_600_000);
+
+    const clean = await createListing(c);
+    expect((await listingRow(clean)).status).toBe("active");
+    expect(await itemOf("listing", clean)).toEqual([]);
+  });
+
+  it("a new seller's first listings are queued as new_seller", async () => {
+    const c = await customer({ posted: 0 });
+    const l = await createListing(c);
+    expect((await listingRow(l)).status).toBe("pending_review");
+    expect((await itemOf("listing", l))[0]).toMatchObject({
+      source: "new_seller",
+      matchedTerms: [],
+    });
+  });
+
+  it("an edit of an active listing that hits a term goes back to review; the web role never clears terms", async () => {
+    const c = await customer();
+    const l = await createListing(c);
+    await editListing(c, l, "Oak table, email me", ["contact:email"]);
+    expect(await listingRow(l)).toMatchObject({
+      status: "pending_review",
+      heldTerms: ["contact:email"],
+    });
+    expect((await itemOf("listing", l))[0]).toMatchObject({ source: "keyword", version: 1 });
+
+    // Editing the term away keeps it (merged), and the open item's version rises (a decision on v1 is stale).
+    await editListing(c, l, "Oak table", null);
+    expect(await listingRow(l)).toMatchObject({
+      status: "pending_review",
+      heldTerms: ["contact:email"],
+    });
+    expect((await itemOf("listing", l))[0]!.version).toBe(2);
+    await editListing(c, l, "Oak table, vape", ["vape"]);
+    expect((await listingRow(l)).heldTerms).toEqual(["contact:email", "vape"]);
+    expect((await itemOf("listing", l))[0]).toMatchObject({
+      version: 3,
+      matchedTerms: ["contact:email", "vape"],
+    });
+  });
+
+  it("the web role can write held_terms but never read them back (the term is for moderators)", async () => {
+    const c = await customer();
+    const l = await createListing(c, ["vape"]);
+    expect(
+      await pgCode(() => run(c.scope, sql`SELECT held_terms FROM listings WHERE id = ${l}`)),
+    ).toBe(DENIED);
+  });
+});
+
+describe("[P4-04] moderation_report (D6, §5)", () => {
+  it("a customer reports a live listing once; a repeat gets the same answer; own, pending, removed, ended refused kindly", async () => {
+    const seller = await customer();
+    const l = await createListing(seller);
+    const r1 = await customer();
+    const first = await report(r1.scope, "listing", l, "scam", "Asked me to pay by bank transfer.");
+    expect(first.outcome).toBe("ok");
+    const again = await report(r1.scope, "listing", l, "misleading");
+    expect(again).toEqual({
+      outcome: "repeat",
+      report_id: first.report_id,
+      item_id: first.item_id,
+    });
+    const r2 = await customer();
+    expect((await report(r2.scope, "listing", l, "offensive")).item_id).toBe(first.item_id);
+    const [item] = await itemOf("listing", l);
+    expect(item).toMatchObject({ source: "report", subjectUserId: seller.id });
+    expect(
+      (await db().select().from(moderationReports).where(eq(moderationReports.itemId, item!.id)))
+        .length,
+    ).toBe(2);
+
+    expect((await report(seller.scope, "listing", l, "scam")).outcome).toBe("own");
+    const pending = await createListing(seller, ["vape"]);
+    expect((await report(r1.scope, "listing", pending, "scam")).outcome).toBe("not_found");
+    expect((await report(r1.scope, "listing", newId(), "scam")).outcome).toBe("not_found");
+    await db()
+      .update(listings)
+      .set({ status: "removed", endedAt: new Date() })
+      .where(eq(listings.id, l));
+    expect((await report(r2.scope, "listing", l, "scam")).outcome).toBe("gone");
+    const sold = await createListing(seller);
+    await db()
+      .update(listings)
+      .set({ status: "sold", endedAt: new Date() })
+      .where(eq(listings.id, sold));
+    expect((await report(r1.scope, "listing", sold, "scam")).outcome).toBe("ended");
+  });
+
+  it("reasons are checked per target, details ≤ 500, and the scope per kind", async () => {
+    const seller = await customer();
+    const l = await createListing(seller);
+    const r = await customer();
+    expect(await pgCode(() => report(r.scope, "listing", l, "harassment"))).toBe(INVALID);
+    expect(await pgCode(() => report(r.scope, "listing", l, "scam", "x".repeat(501)))).toBe(
+      INVALID,
+    );
+    expect(await pgCode(() => report(r.scope, "listing", l, "scam", ""))).toBe(INVALID);
+    expect(await pgCode(() => report(r.scope, "nonsense", l, "scam"))).toBe(INVALID);
+    expect((await report(r.scope, "seller", seller.id, "harassment")).outcome).toBe("ok");
+    expect((await report(seller.scope, "seller", seller.id, "scam")).outcome).toBe("own");
+    expect(await pgCode(() => report(r.scope, "feedback", newId(), "abusive"))).toBe(DENIED);
+    expect(await pgCode(async () => report(await adminScope("owner"), "listing", l, "scam"))).toBe(
+      DENIED,
+    );
+  });
+
+  it("an offer is reported while live; a shop team reports only its own shop's feedback", async () => {
+    const shop = await makeShop({ status: "active" });
+    const offer = await makeOffer(shop.id);
+    const r = await customer();
+    const ok = await report(r.scope, "offer", offer, "misleading");
+    expect(ok.outcome).toBe("ok");
+    expect((await itemOf("offer", offer))[0]).toMatchObject({
+      shopId: shop.id,
+      subjectUserId: null,
+    });
+
+    const author = await customer();
+    const m = await makeMembership(author.id, shop.id);
+    const [fb] = await db()
+      .insert(feedback)
+      .values({
+        shopId: shop.id,
+        membershipId: m.id,
+        stars: 1,
+        note: "Rude words",
+        idempotencyKey: newId(),
+      })
+      .returning();
+    const staff = await makeUser();
+    await makeStaff(shop.id, staff.id, "owner");
+    const team = mintShopScope({ userId: staff.id, shopId: shop.id, role: "owner" });
+    const got = await report(team, "feedback", fb!.id, "abusive");
+    expect(got.outcome).toBe("ok");
+    const [rep] = await db()
+      .select()
+      .from(moderationReports)
+      .where(eq(moderationReports.id, got.report_id!));
+    expect(rep).toMatchObject({ reporterId: staff.id, reporterShopId: shop.id });
+    expect((await itemOf("feedback", fb!.id))[0]!.subjectUserId).toBe(author.id);
+
+    const other = await makeShop({ status: "active" });
+    const otherStaff = await makeUser();
+    await makeStaff(other.id, otherStaff.id, "owner");
+    const otherTeam = mintShopScope({ userId: otherStaff.id, shopId: other.id, role: "owner" });
+    expect((await report(otherTeam, "feedback", fb!.id, "abusive")).outcome).toBe("not_found");
+    expect(await pgCode(() => report(r.scope, "feedback", fb!.id, "abusive"))).toBe(DENIED);
+  });
+
+  it("the acknowledgement goes only into the reporter's own inbox (D7)", async () => {
+    const r = await customer();
+    const other = await customer();
+    const insert = (userId: string, type: string) =>
+      run(
+        r.scope,
+        sql`INSERT INTO notifications (id, user_id, type, category, payload)
+            VALUES (${newId()}, ${userId}, ${type}, 'transactional', '{}'::jsonb)`,
+      );
+    await insert(r.id, "report_received");
+    expect(await pgCode(() => insert(other.id, "report_received"))).toBe(DENIED);
+    expect(await pgCode(() => insert(r.id, "report_decided"))).toBe(DENIED);
+  });
+});
+
+describe("[P4-04] moderation_decide (§4.2, D2, D3, C-212c/d)", () => {
+  it("only an admin Owner or Moderator decides; a reason is required for remove, warn and suspend", async () => {
+    const seller = await customer();
+    const { item } = await reportedListing(seller);
+    for (const scope of [await adminScope("support"), await adminScope("finance"), seller.scope]) {
+      expect(await pgCode(() => decide(scope, item, "dismiss", null))).toBe(DENIED);
+    }
+    const mod = await adminScope("moderator");
+    expect(await pgCode(() => decide(mod, item, "remove", null))).toBe(INVALID);
+    expect(await pgCode(() => decide(mod, item, "remove", "no"))).toBe(INVALID);
+    expect(await pgCode(() => decide(mod, item, "appeal_grant", null))).toBe(INVALID);
+    expect((await decide(mod, item, "approve", null, 1)).outcome).toBe("ok");
+  });
+
+  it("approve puts a held listing live and clears its terms; the reports are dismissed", async () => {
+    const seller = await customer();
+    const l = await createListing(seller, ["vape"]);
+    const [item] = await itemOf("listing", l);
+    const mod = await adminScope("moderator");
+    expect(await decide(mod, item!.id, "approve", null)).toMatchObject({
+      outcome: "ok",
+      suspended: false,
+    });
+    expect(await listingRow(l)).toMatchObject({ status: "active", heldTerms: null });
+    expect((await itemOf("listing", l))[0]).toMatchObject({ status: "decided" });
+    expect(await activeStrikes(seller.id)).toBe(0);
+    expect((await decide(mod, item!.id, "approve", null)).outcome).toBe("already_decided");
+  });
+
+  it("remove ends the listing as removed, keeps a snapshot past the purge, upholds the reports and adds a strike", async () => {
+    const seller = await customer();
+    const { listing: l, item } = await reportedListing(seller);
+    const mod = await adminScope("owner");
+    expect((await decide(mod, item, "remove", "Prohibited item")).outcome).toBe("ok");
+    const row = await listingRow(l);
+    expect(row.status).toBe("removed");
+    expect(row.endedAt).not.toBeNull();
+    const [snap] = await db()
+      .select()
+      .from(moderationSnapshots)
+      .where(eq(moderationSnapshots.listingId, l));
+    expect(snap).toMatchObject({
+      sellerId: seller.id,
+      title: "Oak table",
+      reason: "Prohibited item",
+    });
+    const reps = await db()
+      .select()
+      .from(moderationReports)
+      .where(eq(moderationReports.itemId, item));
+    expect(reps.map((r) => r.status)).toEqual(["upheld"]);
+    expect(await activeStrikes(seller.id)).toBe(1);
+
+    // The 30-day purge takes the listing; the snapshot and the action stay.
+    await db().execute(sql`DELETE FROM listings WHERE id = ${l}`);
+    expect(
+      await db().select().from(moderationSnapshots).where(eq(moderationSnapshots.listingId, l)),
+    ).toHaveLength(1);
+    expect(
+      await db().select().from(moderationActions).where(eq(moderationActions.itemId, item)),
+    ).toHaveLength(1);
+  });
+
+  it("an item edited since the moderator read it is refused as changed; the new version decides", async () => {
+    const seller = await customer();
+    const l = await createListing(seller, ["vape"]);
+    const [item] = await itemOf("listing", l);
+    await editListing(seller, l, "Oak table v2");
+    const mod = await adminScope("moderator");
+    expect((await decide(mod, item!.id, "approve", null, 1)).outcome).toBe("changed");
+    expect((await decide(mod, item!.id, "approve", null, 2)).outcome).toBe("ok");
+  });
+
+  it("a moderator who reported the item can't decide it; an action that doesn't fit the kind is invalid", async () => {
+    const seller = await customer();
+    const l = await createListing(seller);
+    const u = await makeUser();
+    await makeAdmin(u.id, "moderator");
+    await makeCustomerProfile(u.id);
+    const asCustomer = mintCustomerScope({ userId: u.id });
+    const r = await report(asCustomer, "listing", l, "scam");
+    const asMod = mintAdminScope({ userId: u.id, role: "moderator" });
+    expect((await decide(asMod, r.item_id!, "dismiss", null)).outcome).toBe("conflict");
+
+    const sellerReport = await report((await customer()).scope, "seller", seller.id, "scam");
+    const other = await adminScope("moderator");
+    expect((await decide(other, sellerReport.item_id!, "approve", null)).outcome).toBe("invalid");
+    expect((await decide(other, sellerReport.item_id!, "remove", "Scam seller")).outcome).toBe(
+      "invalid",
+    );
+  });
+
+  it("two moderators deciding the same item at once: one decides, the other is told it's already decided", async () => {
+    const seller = await customer();
+    const { item } = await reportedListing(seller);
+    const [a, b] = [await adminScope("moderator"), await adminScope("owner")];
+    const out = await Promise.all([
+      decide(a, item, "warn", "Misleading photos"),
+      decide(b, item, "remove", "Prohibited item"),
+    ]);
+    expect(out.map((o) => o.outcome).sort()).toEqual(["already_decided", "ok"]);
+    expect(
+      await db().select().from(moderationActions).where(eq(moderationActions.itemId, item)),
+    ).toHaveLength(1);
+    expect(await activeStrikes(seller.id)).toBe(1);
+  });
+
+  it("the 3rd active strike suspends the seller exactly once, also when two decisions land together", async () => {
+    const seller = await customer();
+    const mod = await adminScope("moderator");
+    const first = await reportedListing(seller);
+    expect((await decide(mod, first.item, "warn", "First warning")).suspended).toBe(false);
+    const [x, y] = [await reportedListing(seller), await reportedListing(seller)];
+    const out = await Promise.all([
+      decide(mod, x.item, "warn", "Second warning"),
+      decide(await adminScope("owner"), y.item, "remove", "Prohibited item"),
+    ]);
+    expect(out.map((o) => o.outcome)).toEqual(["ok", "ok"]);
+    expect(out.filter((o) => o.suspended)).toHaveLength(1);
+    expect(await activeStrikes(seller.id)).toBe(3);
+    expect(await suspended(seller.id)).toMatchObject({ automatic: true });
+  });
+
+  it("suspend suspends at once; feedback remove clears the note; dismiss changes nothing and adds no strike", async () => {
+    const seller = await customer();
+    const sr = await report((await customer()).scope, "seller", seller.id, "harassment");
+    const mod = await adminScope("moderator");
+    expect(await decide(mod, sr.item_id!, "suspend", "Harassing buyers")).toMatchObject({
+      outcome: "ok",
+      suspended: true,
+    });
+    expect(await suspended(seller.id)).toMatchObject({ automatic: false });
+
+    const shop = await makeShop({ status: "active" });
+    const author = await customer();
+    const m = await makeMembership(author.id, shop.id);
+    const [fb] = await db()
+      .insert(feedback)
+      .values({
+        shopId: shop.id,
+        membershipId: m.id,
+        stars: 1,
+        note: "Abuse",
+        idempotencyKey: newId(),
+      })
+      .returning();
+    const staff = await makeUser();
+    await makeStaff(shop.id, staff.id, "owner");
+    const fr = await report(
+      mintShopScope({ userId: staff.id, shopId: shop.id, role: "owner" }),
+      "feedback",
+      fb!.id,
+      "abusive",
+    );
+    expect((await decide(mod, fr.item_id!, "remove", "Abusive language")).outcome).toBe("ok");
+    const [after] = await db().select().from(feedback).where(eq(feedback.id, fb!.id));
+    expect(after).toMatchObject({ note: null, stars: 1 });
+    expect(await activeStrikes(author.id)).toBe(0);
+
+    const other = await customer();
+    const { listing: l, item } = await reportedListing(other);
+    expect((await decide(mod, item, "dismiss", null)).outcome).toBe("ok");
+    expect((await listingRow(l)).status).toBe("active");
+    expect(await activeStrikes(other.id)).toBe(0);
+  });
+});
+
+describe("[P4-04] suspension walls (D3, C-218)", () => {
+  async function suspendedSeller() {
+    const seller = await customer();
+    const live = await createListing(seller);
+    const sr = await report((await customer()).scope, "seller", seller.id, "scam");
+    expect(
+      (await decide(await adminScope("moderator"), sr.item_id!, "suspend", "Scam reports"))
+        .suspended,
+    ).toBe(true);
+    return { seller, live };
+  }
+
+  it("a suspended seller's listings vanish from buyers at once; they can't create, edit or renew", async () => {
+    const { seller, live } = await suspendedSeller();
+    const buyer = await customer();
+    expect(await rows(buyer.scope, sql`SELECT id FROM listings WHERE id = ${live}`)).toEqual([]);
+    expect(
+      (
+        await rows<{ s: string | null }>(
+          buyer.scope,
+          sql`SELECT listing_public_state(${live}::uuid) AS s`,
+        )
+      )[0]!.s,
+    ).toBeNull();
+    expect((await pgError(() => createListing(seller))).constraint_name).toBe("listings_suspended");
+    expect((await pgError(() => editListing(seller, live, "New title"))).constraint_name).toBe(
+      "listings_suspended",
+    );
+    expect(
+      (
+        await pgError(() =>
+          run(
+            seller.scope,
+            sql`UPDATE listings SET expires_at = now() + interval '30 days', version = version + 1
+                WHERE id = ${live}`,
+          ),
+        )
+      ).constraint_name,
+    ).toBe("listings_suspended");
+  });
+
+  it("a suspended seller may still hide their number and end a listing", async () => {
+    const { seller, live } = await suspendedSeller();
+    await run(
+      seller.scope,
+      sql`UPDATE listings SET contact_phone_hidden = true WHERE id = ${live}`,
+    );
+    await run(
+      seller.scope,
+      sql`UPDATE listings SET status = 'ended', ended_at = now(), version = version + 1 WHERE id = ${live}`,
+    );
+    expect((await listingRow(live)).status).toBe("ended");
+  });
+
+  it("a suspended buyer can't reveal a number", async () => {
+    const { seller } = await suspendedSeller();
+    const other = await customer();
+    const l = await createListing(other);
+    const [r] = await rows<{ outcome: string }>(
+      seller.scope,
+      sql`SELECT outcome FROM listing_reveal(${l}::uuid, ${newId()}::uuid)`,
+    );
+    expect(r!.outcome).toBe("forbidden");
+  });
+});
+
+describe("[P4-04] appeals (D4, D5)", () => {
+  async function removed(role: "moderator" | "owner" = "moderator") {
+    const seller = await customer();
+    const { listing, item } = await reportedListing(seller);
+    const mod = await makeUser();
+    await makeAdmin(mod.id, role);
+    const modScope = mintAdminScope({ userId: mod.id, role });
+    const actionId = newId();
+    expect((await decide(modScope, item, "remove", "Prohibited item", 1, actionId)).outcome).toBe(
+      "ok",
+    );
+    return { seller, listing, item, actionId, modScope };
+  }
+
+  it("the seller appeals once within 30 days; nobody else can", async () => {
+    const { seller, actionId } = await removed();
+    expect(await appeal((await customer()).scope, actionId)).toBe("not_found");
+    expect(await appeal(seller.scope, actionId)).toBe("ok");
+    expect(await appeal(seller.scope, actionId)).toBe("repeat");
+    expect(await pgCode(() => appeal(seller.scope, actionId, "x".repeat(1001)))).toBe(INVALID);
+  });
+
+  it("an appeal more than 30 days after the action is refused as expired", async () => {
+    const seller = await customer();
+    const [item] = await db()
+      .insert(moderationItems)
+      .values({
+        kind: "listing",
+        targetId: newId(),
+        subjectUserId: seller.id,
+        source: "report",
+        status: "decided",
+        openedAt: new Date(Date.now() - 40 * DAY),
+        slaDueAt: new Date(Date.now() - 38 * DAY),
+        decidedAt: new Date(Date.now() - 31 * DAY),
+      })
+      .returning();
+    const [old] = await db()
+      .insert(moderationActions)
+      .values({
+        itemId: item!.id,
+        action: "warn",
+        reason: "Old warning",
+        createdAt: new Date(Date.now() - 31 * DAY),
+      })
+      .returning();
+    expect(await appeal(seller.scope, old!.id)).toBe("expired");
+  });
+
+  it("a different moderator decides; a grant revokes the strike and restores a listing that hasn't expired", async () => {
+    const { seller, listing, actionId, modScope } = await removed();
+    await appeal(seller.scope, actionId);
+    const [ap] = (await db().execute(
+      sql`SELECT id FROM moderation_appeals WHERE action_id = ${actionId}`,
+    )) as unknown as { id: string }[];
+    expect((await appealDecide(modScope, ap!.id, true, null)).outcome).toBe("conflict");
+    const other = await adminScope("owner");
+    expect(await pgCode(() => appealDecide(other, ap!.id, false, null))).toBe(INVALID);
+    expect(await appealDecide(other, ap!.id, true, null)).toMatchObject({
+      outcome: "ok",
+      restored: true,
+    });
+    expect((await listingRow(listing)).status).toBe("active");
+    expect(await activeStrikes(seller.id)).toBe(0);
+    expect((await appealDecide(other, ap!.id, true, null)).outcome).toBe("already_decided");
+  });
+
+  it("an appeal after the listing expired: a grant still revokes the strike, the listing stays removed (D4)", async () => {
+    const { seller, listing, actionId } = await removed();
+    // The removed listing's time runs out before the appeal (the owner connection, as the purge would see it).
+    await db().execute(
+      sql`UPDATE listings SET expires_at = now() - interval '1 day' WHERE id = ${listing}`,
+    );
+    expect(await appeal(seller.scope, actionId)).toBe("ok");
+    const [ap] = (await db().execute(
+      sql`SELECT id FROM moderation_appeals WHERE action_id = ${actionId}`,
+    )) as unknown as { id: string }[];
+    expect(await appealDecide(await adminScope("owner"), ap!.id, true, null)).toMatchObject({
+      outcome: "ok",
+      restored: false,
+    });
+    expect((await listingRow(listing)).status).toBe("removed");
+    expect(await activeStrikes(seller.id)).toBe(0);
+  });
+
+  it("the sole active moderator may decide an appeal on their own action, recorded as such", async () => {
+    // The platform always keeps an active Owner, so the sole decider is the last Owner: every other active
+    // Owner/Moderator is made inactive for this test's span, then restored.
+    const { seller, actionId, modScope } = await removed("owner");
+    await appeal(seller.scope, actionId);
+    const [ap] = (await db().execute(
+      sql`SELECT id FROM moderation_appeals WHERE action_id = ${actionId}`,
+    )) as unknown as { id: string }[];
+    const others = (await db().execute(
+      sql`UPDATE admin_members SET active = false
+           WHERE active AND role IN ('owner', 'moderator') AND user_id <> ${modScope.userId}
+       RETURNING user_id`,
+    )) as unknown as { user_id: string }[];
+    try {
+      expect((await appealDecide(modScope, ap!.id, false, "The item is prohibited")).outcome).toBe(
+        "ok",
+      );
+    } finally {
+      for (const o of others)
+        await db().execute(
+          sql`UPDATE admin_members SET active = true WHERE user_id = ${o.user_id}`,
+        );
+    }
+    const acts = await db()
+      .select()
+      .from(moderationActions)
+      .where(
+        sql`${moderationActions.action} = 'appeal_deny' AND ${moderationActions.actorId} = ${modScope.userId}`,
+      );
+    expect(acts.map((a) => a.soleModerator)).toEqual([true]);
+  });
+
+  it("a granted appeal lifts an automatic suspension once active strikes fall below 3", async () => {
+    const seller = await customer();
+    const mod = await adminScope("moderator");
+    const ids: string[] = [];
+    for (const reason of ["One", "Two", "Three"]) {
+      const { item } = await reportedListing(seller);
+      const id = newId();
+      await decide(mod, item, "warn", `Warning ${reason}`, 1, id);
+      ids.push(id);
+    }
+    expect(await suspended(seller.id)).toMatchObject({ automatic: true });
+    await appeal(seller.scope, ids[0]!);
+    const [ap] = (await db().execute(
+      sql`SELECT id FROM moderation_appeals WHERE action_id = ${ids[0]!}`,
+    )) as unknown as { id: string }[];
+    expect(await appealDecide(await adminScope("owner"), ap!.id, true, null)).toMatchObject({
+      outcome: "ok",
+      lifted: true,
+    });
+    expect(await suspended(seller.id)).toBeUndefined();
+  });
+});
+
+describe("[P4-04] records: reads, append-only actions, retention, erasure (D9)", () => {
+  it("admin Owner and Moderator read the queue; Support and customers don't; a customer reads their own reports", async () => {
+    const seller = await customer();
+    const { item } = await reportedListing(seller);
+    const count = async (scope: Scope) =>
+      (await rows(scope, sql`SELECT id FROM moderation_items WHERE id = ${item}`)).length;
+    expect(await count(await adminScope("moderator"))).toBe(1);
+    expect(await count(await adminScope("owner"))).toBe(1);
+    expect(await count(await adminScope("support"))).toBe(0);
+    expect(await count(seller.scope)).toBe(0);
+    const reporter = await customer();
+    await report(reporter.scope, "listing", (await reportedListing(seller)).listing, "scam");
+    expect((await rows(reporter.scope, sql`SELECT id FROM moderation_reports`)).length).toBe(1);
+    expect((await rows(seller.scope, sql`SELECT id FROM moderation_reports`)).length).toBe(0);
+    expect(
+      await pgCode(() =>
+        run(reporter.scope, sql`INSERT INTO moderation_items (id) VALUES (${newId()})`),
+      ),
+    ).toBe(DENIED);
+  });
+
+  it("the seller sees actions against them with the reason, never the moderator", async () => {
+    const seller = await customer();
+    const { item } = await reportedListing(seller);
+    await decide(await adminScope("moderator"), item, "warn", "Misleading photos");
+    const got = await rows<Record<string, unknown>>(
+      seller.scope,
+      sql`SELECT * FROM moderation_own_actions()`,
+    );
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({
+      action: "warn",
+      reason: "Misleading photos",
+      item_kind: "listing",
+    });
+    expect(Object.keys(got[0]!)).not.toContain("actor_id");
+    expect(
+      await pgCode(async () =>
+        run(await adminScope("owner"), sql`SELECT * FROM moderation_own_actions()`),
+      ),
+    ).toBe(DENIED);
+  });
+
+  it("an action is never changed or deleted on its own; the worker purges an item only 2 years after its decision", async () => {
+    const seller = await customer();
+    const { item } = await reportedListing(seller);
+    await decide(await adminScope("moderator"), item, "dismiss", null);
+    expect(
+      await pgCode(() =>
+        db().execute(sql`UPDATE moderation_actions SET reason = 'x' WHERE item_id = ${item}`),
+      ),
+    ).toBe(DENIED);
+    expect(
+      await pgCode(() => db().execute(sql`DELETE FROM moderation_actions WHERE item_id = ${item}`)),
+    ).toBe(DENIED);
+    const worker = dbAs("system");
+    expect(
+      await pgCode(() => worker.execute(sql`DELETE FROM moderation_items WHERE id = ${item}`)),
+    ).toBe(DENIED);
+    await db().execute(
+      sql`ALTER TABLE moderation_items DISABLE TRIGGER moderation_items_retention_guard`,
+    );
+    try {
+      await db().execute(
+        sql`UPDATE moderation_items SET decided_at = now() - interval '2 years 1 day' WHERE id = ${item}`,
+      );
+    } finally {
+      await db().execute(
+        sql`ALTER TABLE moderation_items ENABLE TRIGGER moderation_items_retention_guard`,
+      );
+    }
+    await worker.execute(sql`DELETE FROM moderation_items WHERE id = ${item}`);
+    expect(
+      await db().select().from(moderationActions).where(eq(moderationActions.itemId, item)),
+    ).toEqual([]);
+  });
+
+  it("erasure keeps the records without the person: reporter and seller ids go, strikes and suspension go", async () => {
+    const seller = await customer();
+    const reporter = await customer();
+    const l = await createListing(seller);
+    const r = await report(reporter.scope, "listing", l, "scam");
+    await decide(await adminScope("moderator"), r.item_id!, "suspend", "Scam listing");
+    const support = await adminScope("support");
+    for (const who of [reporter.id, seller.id]) {
+      const opened = await openCustomerDataRequest(support, {
+        userId: who,
+        kind: "deletion",
+        ip: "203.0.113.42",
+      });
+      expect(
+        await runCustomerEraseJob({ requestId: opened.request.id }, await adminScope("owner")),
+      ).toMatchObject({
+        erased: true,
+      });
+    }
+    const [rep] = await db()
+      .select()
+      .from(moderationReports)
+      .where(eq(moderationReports.id, r.report_id!));
+    expect(rep).toMatchObject({ reporterId: null, reason: "scam" });
+    const [itm] = await db()
+      .select()
+      .from(moderationItems)
+      .where(eq(moderationItems.id, r.item_id!));
+    expect(itm!.subjectUserId).toBeNull();
+    expect(await activeStrikes(seller.id)).toBe(0);
+    expect(await suspended(seller.id)).toBeUndefined();
+    expect(
+      await db().select().from(moderationActions).where(eq(moderationActions.itemId, r.item_id!)),
+    ).toHaveLength(1);
+  });
+});

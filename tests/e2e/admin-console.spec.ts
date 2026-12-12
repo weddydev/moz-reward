@@ -71,7 +71,7 @@ test.describe("[P2-15] admin Overview", () => {
     }
   });
 
-  test("a moderator gets the shared sections only: no alerts card, no applications", async ({
+  test("[P4-04] a moderator gets the shared sections and moderation alerts only: no other alerts, no applications", async ({
     page,
     signInAs,
   }) => {
@@ -80,7 +80,15 @@ test.describe("[P2-15] admin Overview", () => {
     await expect(page.getByRole("list", { name: "Key numbers" })).toBeVisible();
     await expect(page.getByTestId("overview-activity")).toBeVisible();
     await expect(page.getByTestId("overview-regions")).toBeVisible();
-    await expect(page.getByTestId("overview-alerts")).toHaveCount(0);
+    // P4-04 plan §8: the Alerts card now carries the moderation counts for a moderator, and nothing else.
+    const alerts = page.getByTestId("overview-alerts");
+    await expect(alerts).toBeVisible();
+    const keys = await alerts
+      .locator("[data-alert]")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-alert")));
+    expect(
+      keys.filter((k) => !["moderation-breached", "moderation-open", "appeals"].includes(k ?? "")),
+    ).toEqual([]);
     await expect(page.getByTestId("overview-applications")).toHaveCount(0);
   });
 });

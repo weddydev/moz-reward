@@ -7,6 +7,7 @@ import { buttonClasses } from "@/components/ui/button-classes";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { ReceiptCard } from "@/components/ui/ReceiptCard";
+import { leaveSheets } from "@/components/ui/sheet-history";
 import { rateReceipt } from "@/features/reviews/RateVisit";
 import type { CelebrationReceipt } from "@/lib/celebration";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
@@ -40,6 +41,7 @@ export default function ReceiptSheet({
     <Overlay
       open={open}
       onClose={onClose}
+      historyBack
       title={`Receipt ${receipt.number.toLocaleString("en-GB")}`}
       footer={
         <div className="flex w-full flex-col gap-2">
@@ -48,8 +50,11 @@ export default function ReceiptSheet({
               size={46}
               block
               onClick={() => {
-                onClose();
-                rateReceipt(rateId);
+                // The review sheet takes the receipt's place in history, not a place above it.
+                void leaveSheets().then(() => {
+                  onClose();
+                  rateReceipt(rateId);
+                });
               }}
             >
               Rate this visit

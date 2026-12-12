@@ -28,9 +28,13 @@ export async function confirmAdultInDb(
   return rows[0]?.outcome ?? "forbidden";
 }
 
-export type OwnAgeState = { adult: boolean; refusedAt: Date | null };
+export type OwnAgeState = { adult: boolean; refusedAt: Date | null; lockedUntil: Date | null };
 
-/** The caller's own 18+ flag and under-18 answer date (the Me row and the age sheet's lock). */
+/**
+ * The caller's own 18+ flag, under-18 answer date and lock end (the Me row and the age sheet's lock). The lock end is
+ * SQL's `refused_at + interval '12 months'` while `customer_confirm_adult` still refuses (`refused_at > now() -
+ * interval '12 months'`), so the screen and the definer agree to the minute (a 29 Feb answer ends on 28 Feb).
+ */
 export async function readOwnAgeState(scope: CustomerScope): Promise<OwnAgeState> {
   return withScope(scope, async (db) => {
     const [profile] = await db
@@ -38,10 +42,19 @@ export async function readOwnAgeState(scope: CustomerScope): Promise<OwnAgeState
       .from(customerProfiles)
       .where(ownedBy(customerProfiles.userId, scope));
     const [refusal] = await db
-      .select({ refusedAt: ageRefusals.refusedAt })
+      .select({
+        refusedAt: ageRefusals.refusedAt,
+        lockedUntil:
+          sql<Date | null>`CASE WHEN ${ageRefusals.refusedAt} > now() - interval '12 months'
+          THEN ${ageRefusals.refusedAt} + interval '12 months' END`.mapWith(ageRefusals.refusedAt),
+      })
       .from(ageRefusals)
       .where(ownedBy(ageRefusals.userId, scope));
-    return { adult: profile?.adult ?? false, refusedAt: refusal?.refusedAt ?? null };
+    return {
+      adult: profile?.adult ?? false,
+      refusedAt: refusal?.refusedAt ?? null,
+      lockedUntil: refusal?.lockedUntil ?? null,
+    };
   });
 }
 
