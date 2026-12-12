@@ -6,7 +6,8 @@
 --    job. IMMUTABLE: the definer and the partial index (drizzle/concurrent/0133_outbox_file_ref_idx.sql) share it.
 -- 2. moz_file_state: NOLOGIN NOBYPASSRLS owner of the definer, column SELECT on outbox, a SELECT policy limited to the
 --    allowlisted rows (outbox has FORCE RLS, 0009).
--- 3. file_jobs_failed(job, refs[] ≤ 20): the refs whose newest row has failed_at set; a boolean per ref, never the
+-- 3. file_jobs_failed(job, refs[] ≤ 20): the refs whose newest row has failed_at set and isn't being retried from
+--    the System page (S1: failed_jobs `retrying`, matched by job_id = outbox id); a boolean per ref, never the
 --    error text. Scope and role checked inside (customer/shop/admin with a user; per-job roles); a kit is always the
 --    caller's own shop (app_shop_id(), NULL unless a real shop scope). The callers pass only refs they have already
 --    read under their own scope (src/server/services/file-jobs.ts).
@@ -40,6 +41,8 @@ GRANT EXECUTE ON FUNCTION public.app_shop_role() TO moz_file_state;--> statement
 GRANT EXECUTE ON FUNCTION public.app_admin_role() TO moz_file_state;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.outbox_file_ref(text, text, jsonb, uuid) TO moz_file_state;--> statement-breakpoint
 GRANT SELECT (id, queue, job_name, payload, created_at, failed_at, scope_shop_id) ON outbox TO moz_file_state;--> statement-breakpoint
+-- S1: a dead letter an admin owner is retrying (System page) is not "failed" (failed_jobs has no RLS, 0009).
+GRANT SELECT (queue, job_id, status) ON failed_jobs TO moz_file_state;--> statement-breakpoint
 CREATE POLICY outbox_file_state ON outbox AS PERMISSIVE FOR SELECT TO moz_file_state
   USING (public.outbox_file_ref(queue, job_name, payload, scope_shop_id) IS NOT NULL);--> statement-breakpoint
 
@@ -87,7 +90,7 @@ BEGIN
     SELECT r.ref
     FROM (SELECT DISTINCT x AS ref FROM unnest(p_refs) AS x WHERE x IS NOT NULL) AS r
     CROSS JOIN LATERAL (
-      SELECT o.failed_at
+      SELECT o.id, o.failed_at
       FROM outbox o
       WHERE o.queue = v_queue
         AND o.job_name = v_name
@@ -96,7 +99,9 @@ BEGIN
       ORDER BY o.created_at DESC NULLS LAST, o.id DESC NULLS LAST
       LIMIT 1
     ) AS newest
-    WHERE newest.failed_at IS NOT NULL;
+    WHERE newest.failed_at IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM failed_jobs fj
+                      WHERE fj.queue = v_queue AND fj.job_id = newest.id::text AND fj.status = 'retrying');
 END;
 $$;--> statement-breakpoint
 GRANT CREATE ON SCHEMA public TO moz_file_state;--> statement-breakpoint

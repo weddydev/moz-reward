@@ -9,7 +9,7 @@ import {
   type Scope,
 } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { outbox } from "@/server/db/schema";
+import { failedJobs, outbox } from "@/server/db/schema";
 import { type FileJob, readFailedFileRefs } from "@/server/repos/file-jobs";
 import { makeAdmin, makeShop, makeStaff, makeUser } from "../fixtures/factories";
 
@@ -27,11 +27,12 @@ async function row(o: {
   shopId?: string | null;
   at: Date;
   failed: boolean;
-}): Promise<void> {
+}): Promise<string> {
+  const id = newId();
   await db()
     .insert(outbox)
     .values({
-      id: newId(),
+      id,
       queue: o.queue ?? "pdf",
       jobName: o.job,
       payload: { v: 1, data: o.data },
@@ -41,6 +42,7 @@ async function row(o: {
       scopeKind: o.shopId ? "shop" : "system",
       scopeShopId: o.shopId ?? null,
     });
+  return id;
 }
 
 async function shopScope(role: "owner" | "staff") {
@@ -160,6 +162,36 @@ describe("[P1-12] file_jobs_failed: refs, roles and limits (fix-qa-1212)", () =>
     expect(await failed((await shopScope("owner")).scope, "pdf/tag-batch", [batch])).toEqual(
       new Set(),
     );
+  });
+
+  it("S1: a dead letter an admin owner is retrying isn't failed; failed again, it is", async () => {
+    const r = newId();
+    const outboxId = await row({
+      job: "receipt",
+      data: { receiptId: r },
+      at: new Date(),
+      failed: true,
+    });
+    const [dl] = await db()
+      .insert(failedJobs)
+      .values({
+        queue: "pdf",
+        jobName: "receipt",
+        jobId: outboxId,
+        payload: {},
+        error: "Error: storage down",
+        attempts: 3,
+        status: "retrying",
+        retryingSince: new Date(),
+      })
+      .returning({ id: failedJobs.id });
+    const customer = mintCustomerScope({ userId: (await makeUser()).id });
+    expect(await failed(customer, "pdf/receipt", [r])).toEqual(new Set());
+    await db()
+      .update(failedJobs)
+      .set({ status: "failed", retryingSince: null })
+      .where(sql`${failedJobs.id} = ${dl?.id ?? ""}`);
+    expect(await failed(customer, "pdf/receipt", [r])).toEqual(new Set([r]));
   });
 
   it("a ref of another job never matches (queue and job name both checked)", async () => {
