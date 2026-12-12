@@ -67,3 +67,36 @@ help seed) wait for P4-09 to land or go in with a SIGNALS row naming the files; 
 3. Landing: social links (migration + owner editor), game card, install button.
 4. After P4-09 lands: rating Submit step, visitor rating, one-tap offers prompt, review help on in the staging seed.
 5. Repro-first items (shop entry lag, late card images) with traces; fix what they show.
+
+## Group 1 design (12 Dec, lane A, `wip/fix-qa-1212-1`)
+
+**One read for "failed for good".** Every file job is written through the outbox (`writeOutbox`), and the worker
+already stamps the row's `failed_at` when it dead-letters it (`closeFailedOutboxRow`). The web role (`moz_app`) has
+INSERT only on `outbox`, so a new migration adds `file_job_failed(p_job text, p_ref text)` (SECURITY DEFINER,
+`search_path` pinned, EXECUTE to `moz_app` only): true when the **newest** outbox row for that job and reference has
+`failed_at` set (a newer try → false again). `p_job` must be one of an allowlist inside the function (`pdf/kit`,
+`pdf/tag-batch`, `pdf/invoice`, `pdf/receipt`, `pdf/credit-note`, `exports/customer-list`, `images/offer-banner`),
+each with its one payload key (`kind`, `batchId`, `invoiceId`, `receiptId`, `creditNoteId`, `exportId`, `uploadId`);
+anything else raises. The kit's reference is `kind` **plus the caller's shop** (`scope_shop_id =
+current_setting('app.shop_id')`), never a shop id the caller passes. Every other reference is an id the TS service has
+already read under the caller's own scope and RLS (the receipt, the invoice, the batch…) before it asks; the function
+answers only a boolean, no error text, no payload. An index on `(job_name, created_at DESC)` keeps it cheap. Outbox
+rows are pruned 7 days after they finish (`OUTBOX_RETENTION_DAYS`): a pruned failure reads as "not failed" and the
+screen falls back to today's behaviour (poll limit → "Check again"), which is safe.
+
+**Screens (all: "Couldn't prepare the file." + Try again, `role="alert"`, never a spinner after a failure):**
+- Kit (Staff 1): `prepareKitFiles` returns `failed` per file; Try again clears that file's request key (rate-limited
+  as today: the action's 60 / 10 min) and asks again.
+- Tag batches (Admin 2): `readTagBatchStatuses` adds `failed`; the badge says "Couldn't generate" and Regenerate is
+  offered at once (no 10-minute wait when the job is known dead).
+- Customer export (Owner 1): `customerExportStateAction` answers `failed` as soon as the job dead-letters (the hourly
+  30-minute sweep stays as the backstop); the dialog's existing failed step gets Try again.
+- Invoices (Admin 1, admin + shop lists) and credit notes: the link becomes a button that fetches the route; 303 →
+  open the file, 409 → "Still being prepared", failed → "Couldn't prepare the file" + Try again (the route's 409 already
+  asks the worker again).
+- Receipt (Customer 4): same button pattern; no navigation to the API's JSON.
+- Offer banner (Owner 3): in lane B's P4-09 Areas (`src/features/offers/`): done after P4-09 lands, same read.
+
+**Also in group 1:** System page bulk "Discard all like this" (FOLLOWUPS, admin owner, step-up as the single
+discard, audited once per batch with the count), and 2–3 more public demo offers in `demo-seed.ts` (only if the
+offers live there; `demo-engagement.ts` is P4-09's: after it lands).
