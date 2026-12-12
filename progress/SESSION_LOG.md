@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-12 19:50 IST — lane A — checkpoint: fix-qa-1212 group 1 services, screens, M6, M7 pushed
+- `wip/fix-qa-1212-1` `c7c519ee` pushed (6 step commits since `46bd0047`; CI 48981397187 green on `46bd0047`; CI 48984633501 on `c7c519ee` running, NOT VERIFIED).
+- Kit / tag batches / invoices / credit notes / receipts: failed for good shown (never a spinner), Try again server-decided (one per failed job, own 10/10 min limit fail closed); 0133 also replaces `nfc_tag_batches_guard` and adds the M7 bulk-discard definers (step-up `jobs-discard` bound to example + count + time).
+- Evidence: kit int 21/21, tag-batches + file-jobs 49/49, billing-jobs + invoice + credit-notes + receipt 38/38, system-discard-like 5/5 + failed-jobs/rls 58/58, authz kit 60/60, system 76/76, unit admin 280/280, shop + files 36/36, export 19/19 + int 53/53.
+- Next: offer banner, `db:reset` locally, security review, rebase + gate:task + land.
+
 ## 2026-12-12 19:15 IST — lane A — checkpoint: fix-qa-1212 group 1 data layer pushed
 - `wip/fix-qa-1212-1` `46bd0047` pushed (CI 48978830917 green on `2ca80b91`; CI on `46bd0047` running): S1 built in the definer (a `failed_jobs` row `retrying` → not failed; not by clearing `outbox.failed_at`, which would re-enter replay); file-jobs-failed int 11/11; KI-245 (drizzle `.desc()` = `DESC NULLS LAST`).
 - Next: services (`readFailedFileRefs` per screen), then the screens, M6, M7, offer banner; then gate:task + rebase onto main + land.
