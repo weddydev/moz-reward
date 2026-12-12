@@ -225,6 +225,49 @@ test("[P3-06] [J6] saved offers: private offers accepted or skipped, claims and 
   await expect(claim.getByTestId("claim-card")).toBeVisible({ timeout: SERVER_MS });
 });
 
+test("[P3-06] a private offer's notification link opens it for its recipient only (fix-qa-1212 Owner 2)", async ({
+  page,
+  browser,
+  baseURL,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(90_000);
+  const { userId } = await signInAs("customer", { profile: true });
+  const shop = await seedShop(page, userId);
+  const tag = unique();
+  const [id = ""] = await shop.offers([{ title: `Free coffee on us ${tag}`, privateFor: userId }]);
+  // `private_offer` / `birthday_offer` / `winback_offer` push to /offers/{id}.
+  await page.goto(`/offers/${id}`);
+  await hydrated(page);
+  const card = page.getByTestId("private-offer");
+  await expect(
+    card.getByRole("heading", { level: 1, name: `Free coffee on us ${tag}` }),
+  ).toBeVisible();
+  await expect(card.getByTestId("claim-button")).toHaveText("Accept");
+  await expect(card.getByTestId("claim-skip")).toBeVisible();
+  await atSizes(page, SIZES, (w) => shoot(`private-offer-page-${String(w)}`));
+  await card.getByTestId("claim-button").click();
+  await expect(card.getByTestId("claim-card")).toBeVisible({ timeout: SERVER_MS });
+  await page.reload();
+  await hydrated(page);
+  await expect(page.getByTestId("private-offer").getByTestId("claim-button")).toHaveText(
+    "Show code",
+  );
+
+  // Another customer: the same page as an unknown id.
+  const other = await phone(browser, baseURL ?? "");
+  try {
+    await other.page.goto(`/offers/${id}`);
+    await expect(
+      other.page.getByRole("heading", { name: "This offer is no longer available" }),
+    ).toBeVisible();
+    await expect(other.page.getByTestId("private-offer")).toHaveCount(0);
+  } finally {
+    await other.context.close();
+  }
+});
+
 test("[P3-06] C-201: the offers feed sends no claim script", async ({ page, signInAs }) => {
   await signInAs("customer", { profile: true });
   const html = await (await page.request.get("/offers")).text();

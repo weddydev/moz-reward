@@ -392,3 +392,79 @@ test("[P2-02] J4: a member with a request waiting is sent to that request's appr
     await member.context.close();
   }
 });
+
+// fix-qa-1212 Customer 7: the customer's Scan tab. A shop's entry QR opens that shop's page here (whatever host the
+// sticker names); a member card or other text gets a message and stays; a denied camera leaves "Enter shop code".
+test("[P1-02] customer scan (fix-qa-1212): a shop QR opens its page; member cards and other text are explained", async ({
+  page,
+  signInAs,
+  shoot,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  const { shopCode } = await seedShopForCode(page.request);
+  // The jsQR worker reads real drawn frames, and on Linux WebKit the mock's canvas stream can present one white frame
+  // and never another (C-114, KI-96): the read loop then decodes nothing for good. So WebKit and the iPhone read
+  // through the BarcodeDetector stub (every other step real: camera, read loop, routing, messages); Chromium runs
+  // the worker on real frames. Back to the worker on WebKit when C-114 replaces the mock source.
+  const webkit = testInfo.project.name === "webkit" || testInfo.project.name === "iphone14";
+  await fakeCamera(page, { decoder: webkit ? "native" : "worker" });
+  await signInAs("customer");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/scan");
+  await expect(page.getByRole("heading", { level: 1, name: "Scan" })).toBeVisible();
+  await expect(page.getByTestId("scanner-explainer")).toContainText(
+    "shop's QR code at the counter",
+  );
+  await shoot("customer-scan-390", { fullPage: false });
+  await startCamera(page);
+
+  const message = page.getByTestId("scanner-message");
+  await showQr(page, `MQ1.${"A".repeat(58)}`);
+  await expect(message).toContainText("That's a member card", { timeout: FRAMES_MS });
+  await showQr(page, "https://example.com/menu");
+  await expect(message).toContainText("isn't a Moz Rewards shop QR", { timeout: FRAMES_MS });
+  await expect(page).toHaveURL(/\/scan$/);
+
+  await showQr(page, `https://elsewhere.example/s/${shopCode.toLowerCase()}?src=nfc`);
+  await page.waitForURL(`**/s/${shopCode}?src=qr`, { timeout: FRAMES_MS });
+});
+
+test("[P1-02] customer scan (fix-qa-1212): camera denied → enter the shop code (format checked, then the shop page)", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  const { shopCode } = await seedShopForCode(page.request);
+  await fakeCamera(page, { decoder: "worker", deny: true });
+  await signInAs("customer");
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/scan");
+    await page.getByTestId("scanner-start").click();
+    await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "denied");
+    await expect(page.getByTestId("scanner-explainer")).toContainText("enter the shop code below");
+    await noHorizontalScroll(page);
+    await shoot(`customer-scan-denied-${String(width)}`, { fullPage: false });
+  }
+  const field = page.getByLabel("Shop code");
+  await field.fill("BRE0O1");
+  await page.getByTestId("scanner-open").click();
+  await expect(page.getByTestId("scanner-code")).toContainText(
+    "Shop codes are 6 letters and numbers",
+  );
+  await expect(page).toHaveURL(/\/scan$/);
+  await field.fill(`${shopCode.slice(0, 3).toLowerCase()} ${shopCode.slice(3).toLowerCase()}`);
+  await page.getByTestId("scanner-open").click();
+  await page.waitForURL(`**/s/${shopCode}?src=code`);
+});
+
+async function seedShopForCode(
+  request: APIRequestContext,
+): Promise<{ shopId: string; shopCode: string }> {
+  const res = await request.post("/api/test/shop", {
+    data: { status: "active", name: "Brew & Bloom Café", details: true, programme: "sample" },
+    headers: testApiHeaders(),
+  });
+  expect(res.ok()).toBe(true);
+  return (await res.json()) as { shopId: string; shopCode: string };
+}

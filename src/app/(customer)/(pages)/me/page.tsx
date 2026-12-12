@@ -6,6 +6,7 @@ import { AgeRow } from "@/features/me/AgeRow";
 import { DataExportNotice } from "@/features/me/DataExportNotice";
 import { RecapCard } from "@/features/me/RecapCard";
 import { RecoveryNotice } from "@/features/me/RecoveryNotice";
+import { SettingsCard } from "@/features/me/SettingsCard";
 import { MemberQrCard } from "@/features/member-card/MemberQrCard";
 import { londonYearMonth } from "@/lib/age";
 import { formatMemberId } from "@/lib/code-format";
@@ -27,8 +28,8 @@ const refusalOf = (v: string | string[] | undefined): DsarRefusal | null =>
   typeof v === "string" && Object.hasOwn(DSAR_ME_REFUSALS, v) ? (v as DsarRefusal) : null;
 
 /**
- * Me (P1-14: the member card with the live member QR, DESIGN §6). Profile and settings arrive later; their slot
- * keeps the placeholder. An account without a customer profile (not joined anywhere yet) has no card. P2-13: a
+ * Me (P1-14: the member card with the live member QR, DESIGN §6). fix-qa-1212: a Settings card (notification
+ * settings) in the slot the placeholder kept; the profile arrives with P5-01. An account without a customer profile (not joined anywhere yet) has no card. P2-13: a
  * pending move of the login email (with Cancel) and a ready copy of their data (with Download) show first; a
  * refused download comes back here with `?data=<reason>`. P3-12: the latest monthly recap (last month's, else the
  * month before's) with Share as a card. P4-01: while the Market is on, the sellers they blocked, with Unblock. P4-03: "Confirm you're 18 or over" until
@@ -92,18 +93,9 @@ export default async function MePage({
             />
           </Card>
         )}
-        {/* The placeholder only fills an empty column: "Nothing here yet" above a recap, the age row or the blocked
-            sellers read wrong (P3-D close design; P4-A close D2). */}
-        {recap ? (
-          <RecapCard recap={recap} />
-        ) : (card && !age.adult) || blocks ? null : (
-          <Card data-testid="placeholder-card">
-            <EmptyState
-              title="Nothing here yet"
-              message="Your profile and settings will show here."
-            />
-          </Card>
-        )}
+        {recap ? <RecapCard recap={recap} /> : null}
+        {/* fix-qa-1212 Customer 5: Settings fills the slot the "Nothing here yet" placeholder kept. */}
+        <SettingsCard />
         {card && !age.adult ? (
           <AgeRow
             today={londonYearMonth(new Date())}

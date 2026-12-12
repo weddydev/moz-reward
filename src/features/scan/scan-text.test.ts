@@ -5,7 +5,13 @@ import {
   MEMBER_QR_TOKEN_LENGTH,
   signMemberQr,
 } from "@/server/security/member-qr";
-import { MEMBER_ID_TYPING, MEMBER_QR_SHAPE, readScanText, typedMemberId } from "./scan-text";
+import {
+  MEMBER_ID_TYPING,
+  MEMBER_QR_SHAPE,
+  readScanText,
+  shopPathOf,
+  typedMemberId,
+} from "./scan-text";
 
 const keys = deriveMemberQrKeys(Buffer.alloc(32, 7).toString("base64"));
 
@@ -44,5 +50,24 @@ describe("[P2-02] scanned text", () => {
     expect(MEMBER_ID_TYPING.test("K7Q-42M1")).toBe(false);
     expect(MEMBER_ID_TYPING.test("K7--42")).toBe(false);
     expect(MEMBER_ID_TYPING.test("K7Q 42")).toBe(false);
+  });
+});
+
+describe("[P1-02] the customer's scanner (fix-qa-1212 Customer 7)", () => {
+  it("[P1-02] a shop's QR opens that shop's page here, whatever host the QR names; anything else opens nothing", () => {
+    expect(shopPathOf("https://mozrewards.com/s/K7Q42M?src=qr")).toBe("/s/K7Q42M?src=qr");
+    expect(shopPathOf(" http://localhost:3100/s/k7q42m \n")).toBe("/s/K7Q42M?src=qr");
+    expect(shopPathOf("https://elsewhere.example/s/K7Q42M#x")).toBe("/s/K7Q42M?src=qr");
+    for (const other of [
+      "",
+      "K7Q42M",
+      "https://mozrewards.com/s/K7Q4",
+      "https://mozrewards.com/s/I0O1LL",
+      "https://mozrewards.com/shops/K7Q42M",
+      "javascript:alert(1)//s/K7Q42M",
+      "MQ1." + "A".repeat(58),
+    ]) {
+      expect(shopPathOf(other), other).toBeNull();
+    }
   });
 });

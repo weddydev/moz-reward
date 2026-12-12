@@ -139,6 +139,23 @@ test("[P1-14] Me shows the member card; the QR is the signed token, never the me
   }
 });
 
+test("[P1-14] Me has a Settings row to notification and offer settings (fix-qa-1212 Customer 5)", async ({
+  page,
+  signInAs,
+}) => {
+  await signInAs("customer");
+  await page.goto("/me");
+  const settings = page.getByTestId("me-settings");
+  await expect(settings.getByRole("heading", { name: "Settings" })).toBeVisible();
+  // The empty-column placeholder is gone: settings fill that slot now.
+  await expect(page.getByTestId("placeholder-card")).toHaveCount(0);
+  await settings.getByRole("link", { name: /Notifications and offers/ }).click();
+  await expect(page).toHaveURL(/\/notifications\/settings$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Notification settings" }),
+  ).toBeVisible();
+});
+
 test("[P1-14] the card renders offline after one online visit; deep links fall back to it", async ({
   page,
   context,

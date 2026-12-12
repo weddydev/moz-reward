@@ -10,7 +10,8 @@ import { readDailyTotals } from "@/server/repos/dashboard";
 import { loadAnalytics } from "@/server/services/analytics";
 import { leaveShop } from "@/server/services/membership";
 import { claimOffer } from "@/server/services/offer-claims";
-import { loadClaimPanel, loadMyOffers } from "@/server/services/own-offers";
+import { loadClaimPanel, loadMyOffers, loadOwnPrivateOffer } from "@/server/services/own-offers";
+import { skipPrivateOffer } from "@/server/services/private-offers";
 import {
   makeCustomerProfile,
   makeMembership,
@@ -119,6 +120,40 @@ describe("[P3-06] Saved offers page", () => {
     await m.claim(offerId);
     expect(await waiting(m)).toEqual([]);
     expect((await loadMyOffers(m.scope)).claims.map((c) => c.state)).toEqual(["ready"]);
+  });
+
+  it("[P3-06] a private offer's own page (fix-qa-1212 Owner 2): its recipient gets Accept until answered, Show code once accepted; nobody else, never after Skip or its end", async () => {
+    const shop = await makeShop({ status: "active" });
+    const m = await customer(shop.id);
+    const other = await customer(shop.id);
+    const stranger = await customer();
+    const offerId = await makeOffer(shop.id, { audience: "private", bannerUploadId: null });
+    await db()
+      .insert(privateOffers)
+      .values({ offerId, membershipId: m.membershipId, shopId: shop.id });
+    const mine = await loadOwnPrivateOffer(m.scope, offerId);
+    expect(mine).toMatchObject({
+      offer: { offerId, shopName: shop.name },
+      step: { kind: "claim" },
+      memberId: formatMemberId(m.memberId),
+    });
+    expect(await loadOwnPrivateOffer(other.scope, offerId)).toBeNull();
+    expect(await loadOwnPrivateOffer(stranger.scope, offerId)).toBeNull();
+    expect(
+      await loadOwnPrivateOffer(m.scope, offerId, new Date(Date.now() + 60 * 86_400_000)),
+    ).toBeNull();
+    const { claimId } = await m.claim(offerId);
+    expect((await loadOwnPrivateOffer(m.scope, offerId))?.step).toEqual({ kind: "show", claimId });
+
+    const second = await makeOffer(shop.id, { audience: "private", bannerUploadId: null });
+    await db()
+      .insert(privateOffers)
+      .values({ offerId: second, membershipId: m.membershipId, shopId: shop.id });
+    await transaction(m.scope, (tx) => skipPrivateOffer(m.scope, second, tx));
+    expect(await loadOwnPrivateOffer(m.scope, second)).toBeNull();
+    // A public offer is never answered here (its own page reads the feed).
+    const open = await makeOffer(shop.id);
+    expect(await loadOwnPrivateOffer(m.scope, open)).toBeNull();
   });
 
   it("[P3-13] Just for you follows the shop's state: a restricted shop's offer stays, a suspended or closed one's goes", async () => {

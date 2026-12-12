@@ -1,4 +1,4 @@
-import { normaliseMemberId } from "@/lib/code-format";
+import { normaliseMemberId, normaliseShopCode } from "@/lib/code-format";
 
 /**
  * What a scanned QR says, before anything goes to the server (P2-02). Only text shaped like a member-QR token
@@ -23,3 +23,16 @@ export const typedMemberId = (text: string): string | null => normaliseMemberId(
 
 /** Text-input shape while typing a member ID: letters, digits, one optional dash, at most 7 characters. */
 export const MEMBER_ID_TYPING = /^[A-Za-z0-9]{0,3}-?[A-Za-z0-9]{0,3}$/;
+
+const SHOP_CODE_IN_LINK = /^https?:\/\/[^/\s]+\/s\/([A-Za-z0-9-]{4,16})(?:[/?#]|$)/i;
+
+/**
+ * fix-qa-1212 Customer 7: the customer's scanner opens a shop's entry QR as that shop's page on this site, never the
+ * host the QR names (a sticker pointing elsewhere still lands here, or nowhere), marked `src=qr`. Null for anything
+ * else: a member card, a plain code, another link.
+ */
+export function shopPathOf(raw: string): string | null {
+  const m = SHOP_CODE_IN_LINK.exec(raw.trim());
+  const code = m?.[1] ? normaliseShopCode(m[1]) : null;
+  return code ? `/s/${code}?src=qr` : null;
+}

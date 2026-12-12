@@ -10,6 +10,7 @@ import {
   type OwnClaimRow,
   type OwnPrivateOffer,
   readOwnClaimFacts,
+  readOwnPrivateOffer,
 } from "@/server/repos/own-offers";
 import { ownMemberId } from "@/server/repos/profiles";
 import { loadSavedOffers } from "./offers-feed";
@@ -34,6 +35,30 @@ export async function loadClaimPanel(
   if (!facts) return null;
   const { shopStatus, ...rest } = facts;
   return { step: claimStep({ ...rest, open: planAllows("offer-claim", shopStatus) }), memberId };
+}
+
+export type OwnPrivateOfferPage = {
+  offer: OwnPrivateOffer;
+  step: ClaimStep;
+  memberId: string | null;
+};
+
+/**
+ * fix-qa-1212 Owner 2: the private offer a notification opens (`private_offer`, `birthday_offer`, `winback_offer` push
+ * to `/offers/{id}`, whose feed never lists private offers). Waiting → Accept / Skip; accepted → its claim's step (Show
+ * code, or used). Null for anyone but its recipient, after Skip, or once over: the page then says "no longer available".
+ */
+export async function loadOwnPrivateOffer(
+  scope: CustomerScope,
+  offerId: string,
+  now: Date = new Date(),
+): Promise<OwnPrivateOfferPage | null> {
+  const own = await readOwnPrivateOffer(scope, offerId, now);
+  if (!own) return null;
+  const { accepted, ...offer } = own;
+  if (!accepted) return { offer, step: { kind: "claim" }, memberId: await shownMemberId(scope) };
+  const panel = await loadClaimPanel(scope, offerId);
+  return panel && { offer, ...panel };
 }
 
 /** Claims listed (the newest). */
