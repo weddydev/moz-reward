@@ -2714,3 +2714,20 @@ Consequence / revisit when: P4-08's landing merges `admin_overview()` (KI-144); 
 Decision: P4-08 landed first (merge `1b8508ff`, 0127/0128), so P4-04's migration is renumbered `0129_p4_04_moderation` by `pnpm parallel:migrations` (KI-144; P4-04 has no `drizzle/concurrent/` file to rename). Its `CREATE OR REPLACE admin_overview()` is now written from 0127's body word for word (P4-08's `fraudOpen`: owner, support, moderator; NULL for finance) plus the three moderation counts (owner, moderator; NULL for the rest); the TS side (`OVERVIEW_SECTIONS`, schema, `maskForRole`) keeps both sections with their own role lists. `ReasonDialog` keeps both branches' props: P4-08's `label`/`hint`/`min` and P4-04's `reasonHint` (used when `hint` isn't given).
 Why: the second lander merges both bodies (SIGNALS 11 Dec 03:25, 12 Dec 03:47); no behaviour contradicted, so no masking choice was needed.
 Consequence / revisit when: a later migration replacing `admin_overview()` starts from 0129's body.
+
+## 2026-12-12 — P4-A close: the matcher speed test judges the median of three batches
+Decision: `matcher.test.ts` "< 5 ms p95" measures three batches of 200 runs and passes when the median batch p95 is under 5 ms (the budget itself is unchanged; median, not best, per the close's code review C6).
+Why: a busy laptop only adds time (10.4 ms once under load 11 on WSL, lane B 12 Dec, KI-302), so one noisy batch is not a slow matcher; a matcher that is really slow fails at least two of three.
+Consequence / revisit when: if it fails on CI, look at the matcher (two of three batches were slow), not at the test.
+
+
+## 2026-12-12 — P4-A close: moderation invariants (0130) and the matcher's wider normaliser
+Decision: (1) `moderation_decide` answers `held` to warn/suspend on a listing waiting for review (C3). (2) A granted appeal restores a removed listing only while the seller has < 3 other live listings, under `listing_admit`'s lock; at the limit the strike still goes, the listing stays down and the seller gets the existing "we removed the strike" text (C1). (3) Lifting a manual suspension with 3+ active strikes left puts the automatic one back (C2). (4) Held listings from before 0129 get their open item (an INSERT in 0130 under `SET LOCAL ROLE moz_moderation`, no function kept; its test runs the migration's block); private offer flags from before 0129 are not queued, because P3-06's Live offers tab shows each offer's flag count (C4). (5) The normaliser strips every Default_Ignorable code point and the Braille blank, folds every script's decimal digits to ASCII and folds more look-alikes (S1).
+Why: P4-A close code review C1–C4 and security review S1 (docs/phases/P4-A-close.md). A notice naming the 3-listing limit would need a new payload field in `src/server/notifications/` (lane B's P4-09 claim) for a case the truthful existing text already covers.
+Consequence / revisit when: a migration replacing these two definers starts from 0130's bodies; if sellers ask why a granted listing stayed down, add the limit line to the appeal notice (FOLLOWUPS).
+
+## 2026-12-12 — P4-A close: `app_blocked_between` asks as the caller; `listing_seller_open` accepted as is
+Decision: 0130 makes `app_blocked_between(a, b)` false unless one side is `app_user_id()` (every policy and definer already asks as the viewer). `listing_seller_open(seller)` stays callable with any id: it answers only whether an account is open, and a customer never sees another user's id (pages use seller codes), so it is not an oracle in practice.
+Why: FOLLOWUPS `[P4-01 H1, security review L5]`, owned by the P4-A close.
+Consequence / revisit when: if a customer-facing read ever returns user ids, add the same caller rule to `listing_seller_open`.
+

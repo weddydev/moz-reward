@@ -1,43 +1,15 @@
-import {
-  Baby,
-  Bike,
-  BookOpen,
-  Car,
-  Gem,
-  LayoutGrid,
-  type LucideIcon,
-  Plus,
-  ShieldCheck,
-  Shirt,
-  Smartphone,
-  Sofa,
-  Laptop,
-  Tag,
-} from "lucide-react";
+import { LayoutGrid, type LucideIcon, Plus, ShieldCheck } from "lucide-react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { chipClasses } from "@/components/ui/chip-classes";
 import { Icon } from "@/components/ui/Icon";
 import type { MarketplaceCategory } from "@/lib/content-settings";
 import type { ListingPage } from "@/lib/marketplace/feed";
+import { categoryIcon } from "./category-icon";
 import { MarketBrowser } from "./MarketBrowser";
 import { MarketPolicyLinks } from "./MarketPolicyLinks";
 import { MarketSearch } from "./MarketSearch";
 import { marketHref, type MarketHrefQuery } from "./view";
-
-/** An icon per seeded category slug; a category added later in content settings gets the tag. */
-const CATEGORY_ICON: Record<string, LucideIcon> = {
-  electronics: Laptop,
-  mobiles: Smartphone,
-  home: Sofa,
-  fashion: Shirt,
-  kids: Baby,
-  sports: Bike,
-  books: BookOpen,
-  vehicles: Car,
-  collectibles: Gem,
-  other: LayoutGrid,
-};
 
 /** The safety line every Market screen carries (PRODUCT §13, COMPLIANCE §4). */
 export function SafetyBanner({ compact = false }: { compact?: boolean }): React.JSX.Element {
@@ -77,7 +49,7 @@ export function MarketPage({
   const { search, category } = query;
   const chips: readonly (readonly [string | null, string, LucideIcon])[] = [
     [null, "All", LayoutGrid],
-    ...categories.map((c) => [c.slug, c.label, CATEGORY_ICON[c.slug] ?? Tag] as const),
+    ...categories.map((c) => [c.slug, c.label, categoryIcon(c.slug)] as const),
   ];
   return (
     <div

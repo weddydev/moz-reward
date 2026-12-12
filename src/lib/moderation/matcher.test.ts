@@ -170,6 +170,39 @@ describe("prohibited-keyword matcher (P4-04)", () => {
 describe("contact details in listing text (C-212a, plan D8)", () => {
   const m = only([]);
 
+  it("[P4-04] (P4-A close) invisible fillers, more look-alikes and other scripts' digits don't get past it (security review S1)", () => {
+    // Hangul fillers and the Braille blank aren't format characters (\p{Cf}) but render as nothing or a space.
+    for (const text of [
+      "va\u3164pe",
+      "va\u115Fpe",
+      "va\uFFA0pe",
+      "va\u2800pe",
+      "va\u2060pe",
+      "va\uFE0Fpe",
+    ]) {
+      expect(only(["vape"]).match(text), JSON.stringify(text)).toEqual(["vape"]);
+    }
+    // Look-alikes: dotless i, script g, small capitals, Armenian o/u, Cyrillic shha/komi de.
+    expect(only(["knife"]).match("kn\u0131fe")).toEqual(["knife"]);
+    expect(only(["gun"]).match("\u0261un")).toEqual(["gun"]);
+    expect(only(["vape"]).match("\u1D20\u1D00\u1D18\u1D07")).toEqual(["vape"]);
+    expect(only(["cocaine"]).match("c\u0585caine")).toEqual(["cocaine"]);
+    expect(only(["hash"]).match("\u04BBash")).toEqual(["hash"]);
+    expect(only(["weed"]).match("wee\u0501")).toEqual(["weed"]);
+    expect(only(["pills"]).match("p\u026Al\u029Fs")).toEqual(["pills"]);
+    // Digits of other scripts are digits: phones are caught, and a price stays a number token.
+    for (const text of [
+      "07700\u3164900\u3164123",
+      "07700\u2800900123",
+      "\u0660\u0667\u0667\u0660\u0660 \u0669\u0660\u0660\u0661\u0662\u0663",
+      "\u0966\u096D\u096D\u0966\u0966 \u096F\u0966\u0966\u0967\u0968\u0969",
+      "\u06F0\u06F7\u06F7\u06F0\u06F0\u06F9\u06F0\u06F0\u06F1\u06F2\u06F3",
+    ]) {
+      expect(m.match(text), JSON.stringify(text)).toEqual(["contact:phone"]);
+    }
+    expect(tokens("\u0661\u0662\u0660 pounds")).toEqual(["120", "pounds"]);
+  });
+
   it("[P4-04] holds UK phone numbers in their usual and disguised shapes", () => {
     for (const text of [
       "Call 07700 900123",
@@ -231,15 +264,21 @@ describe("matcher speed and compilation (P4-04 criterion: < 5 ms p95)", () => {
     const text = base.repeat(Math.ceil(1000 / base.length)).slice(0, 1000);
     expect(text).toHaveLength(1000);
     for (let i = 0; i < 20; i++) matcher.match(text); // warm up
-    const times: number[] = [];
-    for (let i = 0; i < 200; i++) {
-      const t0 = performance.now();
-      matcher.match(text);
-      times.push(performance.now() - t0);
-    }
-    times.sort((a, b) => a - b);
-    const p95 = times[Math.floor(times.length * 0.95)]!;
-    expect(p95).toBeLessThan(5);
+    const batchP95 = (): number => {
+      const times: number[] = [];
+      for (let i = 0; i < 200; i++) {
+        const t0 = performance.now();
+        matcher.match(text);
+        times.push(performance.now() - t0);
+      }
+      times.sort((a, b) => a - b);
+      return times[Math.floor(times.length * 0.95)]!;
+    };
+    // The median of three batches: a busy machine only adds time (10.4 ms once under load 11 on WSL, lane B
+    // 12 Dec; KI-302), so one noisy batch doesn't fail it, while a matcher that is really slow fails at least
+    // two of the three (DECISIONS 12 Dec "P4-A close").
+    const seen = [batchP95(), batchP95(), batchP95()].sort((a, b) => a - b);
+    expect(seen[1], `batch p95s ${seen.map((t) => t.toFixed(2)).join(", ")} ms`).toBeLessThan(5);
     expect(matcher.match(text)).toEqual(["contact:phone", "contact:url", "vape"]);
   });
 

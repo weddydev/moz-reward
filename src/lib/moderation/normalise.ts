@@ -2,18 +2,69 @@
  * Text normalisation for the prohibited-keyword matcher (P4-04 plan §3). Pure and client-safe: the same function
  * normalises listing text, the configured terms and the allowed exceptions, so the three always compare alike.
  *
- * Steps: NFKD and strip combining marks (`vápe` → `vape`, full-width digits → ASCII); drop invisible format characters
- * (`\p{Cf}`: zero-width space and joiners, soft hyphen, BOM); lower-case; fold the common Cyrillic/Greek look-alikes
- * to Latin; split into tokens on anything but letters, digits and the leetspeak symbols; join runs of 3+ single
+ * Steps: NFKD and strip combining marks (`vápe` → `vape`, full-width digits → ASCII); drop invisible characters
+ * (`\p{Cf}` and every Default_Ignorable code point: zero-width space and joiners, soft hyphen, BOM, variation
+ * selectors, Hangul fillers; plus the Braille blank U+2800); fold every script's decimal digits to ASCII; lower-case;
+ * fold the common Cyrillic/Greek/Armenian look-alikes, dotless i, script g and small capitals to Latin; split into tokens on anything but letters, digits and the leetspeak symbols; join runs of 3+ single
  * characters (`v a p e`, `V.A.P.E`, `v-a-p-e`); map leetspeak inside tokens that contain a letter (`v4pe` → `vape`),
  * leaving all-digit tokens alone so prices and sizes stay numbers.
  */
 
-const FORMAT_CHARS = /\p{Cf}/gu;
+/** Characters that draw as nothing (or a blank) and would split a word: P4-A close security review S1. */
+const INVISIBLE_CHARS = /[\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+const DECIMAL_DIGIT = /\p{Nd}/u;
+const NON_ASCII_DIGITS = /(?![0-9])\p{Nd}/gu;
+
+/**
+ * A decimal digit's value in any script. Unicode encodes decimal digits only in contiguous runs of ten, 0 to 9
+ * (a stability guarantee), so the value is the distance from the start of the run, mod 10.
+ */
+function digitValue(c: string): string {
+  const cp = c.codePointAt(0) ?? 0;
+  let back = 0;
+  while (back < 60 && DECIMAL_DIGIT.test(String.fromCodePoint(cp - back - 1))) back += 1;
+  return String(back % 10);
+}
 const COMBINING_MARKS = /\p{M}/gu;
 
-/** Cyrillic and Greek lower-case letters that render like Latin ones (after `toLowerCase`). */
+/**
+ * Letters that render like Latin ones (after `toLowerCase`): Cyrillic, Greek and Armenian look-alikes, dotless i,
+ * script g and the small capitals (P4-A close security review S1).
+ */
 const CONFUSABLES: Readonly<Record<string, string>> = {
+  ı: "i",
+  ɡ: "g",
+  ɑ: "a",
+  һ: "h",
+  ԁ: "d",
+  ԛ: "q",
+  ԝ: "w",
+  օ: "o",
+  ս: "u",
+  ᴀ: "a",
+  ʙ: "b",
+  ᴄ: "c",
+  ᴅ: "d",
+  ᴇ: "e",
+  ꜰ: "f",
+  ɢ: "g",
+  ʜ: "h",
+  ɪ: "i",
+  ᴊ: "j",
+  ᴋ: "k",
+  ʟ: "l",
+  ᴍ: "m",
+  ɴ: "n",
+  ᴏ: "o",
+  ᴘ: "p",
+  ʀ: "r",
+  ꜱ: "s",
+  ᴛ: "t",
+  ᴜ: "u",
+  ᴠ: "v",
+  ᴡ: "w",
+  ʏ: "y",
+  ᴢ: "z",
   а: "a",
   в: "b",
   е: "e",
@@ -63,14 +114,15 @@ const HAS_LETTER = /[a-z]/;
 const MIN_SPACED_RUN = 3;
 
 /**
- * NFKD, combining marks and format characters removed, lower-cased, look-alikes folded. Used as is by the contact
+ * NFKD, combining marks and invisible characters removed, digits folded to ASCII, lower-cased, look-alikes folded. Used as is by the contact
  * detector (which needs `@`, `.` and digits intact) and as the first step of `tokens`.
  */
 export function cleanText(text: string): string {
   return text
     .normalize("NFKD")
     .replace(COMBINING_MARKS, "")
-    .replace(FORMAT_CHARS, "")
+    .replace(INVISIBLE_CHARS, "")
+    .replace(NON_ASCII_DIGITS, digitValue)
     .toLowerCase()
     .replace(CONFUSABLE_RE, (c) => CONFUSABLES[c] ?? c);
 }

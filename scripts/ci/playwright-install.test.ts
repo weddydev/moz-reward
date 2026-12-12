@@ -61,6 +61,10 @@ exit 0
 `,
   );
   chmodSync(fake, 0o755);
+  // Fake `apt-cache`: the runner's real one reads the whole package cache (seconds), too slow for these tests.
+  const aptCache = path.join(dir, "apt-cache");
+  writeFileSync(aptCache, `#!/usr/bin/env bash\necho "fake policy: $*"\n`);
+  chmodSync(aptCache, 0o755);
   const run = (...browsers: string[]) =>
     spawnSync("bash", [SCRIPT, ...browsers], {
       encoding: "utf8",
@@ -73,6 +77,7 @@ exit 0
         PW_BROWSER_SECONDS: "5",
         PW_DEPS_SECONDS: "1",
         PW_KILL_AFTER_SECONDS: "1",
+        PW_APT_CACHE: aptCache,
       },
     });
   const calls = () => readFileSync(path.join(dir, "calls"), "utf8").trim().split("\n");
@@ -115,6 +120,26 @@ describe.skipIf(!linux)("[P0-14] CI Playwright install survives a slow apt mirro
     expect(s.read("sources.list.d/ubuntu.sources")).toMatch(
       /URIs: http:\/\/archive\.ubuntu\.com\/ubuntu\//,
     );
+  });
+
+  it("[P4-A close] before a retry the log names every apt source file and its URIs (KI-204: runner or mirror?)", () => {
+    const s = sandbox({ hangDeps: 1 });
+    const r = s.run("chromium");
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/apt sources before the retry:/);
+    expect(r.stdout).toMatch(/apt-mirrors\.txt: http:\/\/azure\.archive\.ubuntu\.com\/ubuntu\//);
+    expect(r.stdout).toMatch(/sources\.list\.d\/ubuntu\.sources: URIs: http:\/\/azure\.archive/);
+    expect(r.stdout).toMatch(/fake policy: policy/);
+    // Logged before the switch, so it shows what the stalled attempt used.
+    expect(r.stdout.indexOf("apt sources before the retry")).toBeLessThan(
+      r.stdout.indexOf("apt switched"),
+    );
+  });
+
+  it("[P4-A close] a fast run logs no apt diagnosis", () => {
+    const r = sandbox({}).run("chromium");
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).not.toMatch(/apt sources before the retry/);
   });
 
   it("[P0-14] a mirror list with only the Azure host is rewritten, not emptied", () => {

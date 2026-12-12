@@ -13,9 +13,12 @@ import { ListingImage } from "./ListingCard";
 export function ListingGallery({
   photos,
   title,
+  category,
 }: {
   photos: readonly ListingPhoto[];
   title: string;
+  /** The glyph shown when the listing has no photo (a short banner, not a full 4:3 slab; P4-A close D1). */
+  category?: string | undefined;
 }): React.JSX.Element {
   const slides = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
@@ -36,8 +39,8 @@ export function ListingGallery({
 
   if (photos.length === 0)
     return (
-      <div className="m-listing-gallery" data-testid="listing-gallery">
-        <ListingImage photo={null} sizes="100vw" />
+      <div className="m-listing-gallery m-listing-gallery-empty" data-testid="listing-gallery">
+        <ListingImage photo={null} sizes="100vw" category={category} />
       </div>
     );
   return (

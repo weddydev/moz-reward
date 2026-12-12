@@ -131,7 +131,7 @@ export function ListingDetailPage({
         </p>
       ) : null}
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-10">
-        <ListingGallery photos={listing.photos} title={listing.title} />
+        <ListingGallery photos={listing.photos} title={listing.title} category={listing.category} />
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-2">
             <p className="text-display font-display" data-testid="listing-detail-price">

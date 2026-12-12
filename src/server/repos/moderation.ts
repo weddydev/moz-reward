@@ -107,7 +107,7 @@ export async function callAppeal(
 // ── decisions (admin Owner or Moderator) ─────────────────────────────────────────────────────────────────────────
 
 export type DecideOutcome =
-  "ok" | "not_found" | "already_decided" | "changed" | "conflict" | "invalid";
+  "ok" | "not_found" | "already_decided" | "changed" | "conflict" | "invalid" | "held";
 
 export async function callDecide(
   scope: AdminScope,
@@ -392,9 +392,11 @@ export type OwnActionRow = {
   createdAt: Date;
   appealStatus: "open" | "granted" | "denied" | null;
   appealUntil: Date;
+  /** A refused appeal's reason (0130, QA Q1); null otherwise. */
+  appealReason: string | null;
 };
 
-/** The actions taken against the caller (`moderation_own_actions`, 0129): never the moderator or the reporter. */
+/** The actions taken against the caller (`moderation_own_actions`, 0130): never the moderator or the reporter. */
 export async function readOwnActions(scope: CustomerScope): Promise<OwnActionRow[]> {
   const rows = await withScope(scope, (q) =>
     q.execute<{
@@ -406,6 +408,7 @@ export async function readOwnActions(scope: CustomerScope): Promise<OwnActionRow
       created_at: Date | string;
       appeal_status: "open" | "granted" | "denied" | null;
       appeal_until: Date | string;
+      appeal_reason: string | null;
     }>(sql`SELECT * FROM public.moderation_own_actions()`),
   );
   return rows.map((r) => ({
@@ -417,6 +420,7 @@ export async function readOwnActions(scope: CustomerScope): Promise<OwnActionRow
     createdAt: new Date(r.created_at),
     appealStatus: r.appeal_status,
     appealUntil: new Date(r.appeal_until),
+    appealReason: r.appeal_reason,
   }));
 }
 

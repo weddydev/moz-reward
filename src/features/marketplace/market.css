@@ -37,12 +37,14 @@
   height: 100%;
   object-fit: cover;
 }
+/* No photo: the category's line-art glyph in gold on the card surface, never a dark "broken image" slab (D1). */
 .m-listing-nophoto {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  color: var(--ink-2);
+  color: var(--gold-deep);
+  background: linear-gradient(160deg, var(--surface), var(--surface-placed));
 }
 .m-listing-price {
   position: absolute;
@@ -76,7 +78,10 @@
   outline: none;
   box-shadow: none;
 }
-.m-listing-card .m-offer-link:focus-visible::after {
+/* The ring goes on the card itself: the card clips its children (`.m-offer` overflow: hidden), so a ring on the
+   link's ::after was cut away and keyboard focus was invisible (P4-A close QA Q2, WCAG 2.4.7). An element's own
+   outline and shadow are never clipped by its own overflow. */
+.m-listing-card:has(.m-offer-link:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
   box-shadow: 0 0 0 5px var(--focus-ring);
@@ -101,6 +106,10 @@
   overflow: hidden;
   border-radius: var(--radius-lg);
   background: var(--photo-ground);
+}
+/* A listing with no photo gets a short banner on its page, not a full 4:3 block (D1). */
+.m-listing-gallery-empty {
+  aspect-ratio: 16 / 5;
 }
 .m-listing-slides {
   display: flex;

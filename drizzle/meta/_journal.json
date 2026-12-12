@@ -911,6 +911,13 @@
       "when": 1797029509591,
       "tag": "0129_p4_04_moderation",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1797056329637,
+      "tag": "0130_p4_a_close_moderation",
+      "breakpoints": true
     }
   ]
 }

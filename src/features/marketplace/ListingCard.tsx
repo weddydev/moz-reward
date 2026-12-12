@@ -1,26 +1,32 @@
-import { Building2, Clock, ImageOff, MapPin, User } from "lucide-react";
+import { Building2, Clock, MapPin, User } from "lucide-react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/Icon";
 import { type ListingCard as Card, type ListingPhoto } from "@/lib/marketplace/feed";
 import { priceLabel } from "@/lib/marketplace/listing-fields";
+import { categoryIcon } from "./category-icon";
 import { nearLabel, postedShort, sellerTypeLabel } from "./view";
 import "./market.css";
 
-/** A listing's photo (already sized variants on `cdn.`), or a quiet placeholder. Decorative: the title says what. */
+/**
+ * A listing's photo (already sized variants on `cdn.`), or, with none, its category's line-art glyph in gold on the
+ * card surface (DESIGN §6.4: no bare placeholder; P4-A close D1). Decorative: the title says what.
+ */
 export function ListingImage({
   photo,
   sizes,
   eager = false,
+  category,
 }: {
   photo: ListingPhoto | null;
   sizes: string;
   eager?: boolean;
+  category?: string | undefined;
 }): React.JSX.Element {
   if (!photo)
     return (
       <span className="m-listing-nophoto" data-testid="listing-nophoto">
-        <Icon icon={ImageOff} size={32} />
+        <Icon icon={categoryIcon(category)} size={32} />
       </span>
     );
   return (
@@ -71,10 +77,6 @@ export function ListingCard({
   /** Shown instead of the price label (the preview of a price still being typed). */
   priceText?: string;
 }): React.JSX.Element {
-  const place =
-    listing.distanceM === null
-      ? listing.areaLabel
-      : `${listing.areaLabel} · ${nearLabel(listing.distanceM)}`;
   return (
     <article
       className="m-offer m-listing-card"
@@ -86,6 +88,7 @@ export function ListingCard({
           photo={listing.photo}
           sizes="(min-width: 1280px) 260px, (min-width: 1024px) 25vw, 50vw"
           eager={eager}
+          category={listing.category}
         />
         <span className="m-listing-price" data-testid="listing-price">
           {priceText ?? priceLabel(listing.pricePence)}
@@ -110,8 +113,14 @@ export function ListingCard({
         <p className="m-offer-detail m-listing-meta">
           <span className="inline-flex min-w-0 items-center gap-1">
             <Icon icon={MapPin} size={14} />
-            <span className="truncate">{place}</span>
+            <span className="truncate">{listing.areaLabel}</span>
           </span>
+          {listing.distanceM === null ? null : (
+            // Its own item: on a narrow card it wraps to the next line instead of being cut off (P4-A close D3).
+            <span className="whitespace-nowrap" data-testid="listing-distance">
+              {nearLabel(listing.distanceM)}
+            </span>
+          )}
           <span className="inline-flex items-center gap-1 whitespace-nowrap">
             <Icon icon={Clock} size={14} />
             {postedShort(listing.postedAt, now)}

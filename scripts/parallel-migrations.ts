@@ -8,12 +8,14 @@
  *   2. resets drizzle/meta to origin/main's and deletes the branch's own .sql and snapshot files;
  *   3. for each own migration in order, `drizzle-kit generate --name <name>` (or `--custom` when the schema has no
  *      further change), which writes the next number, a fresh `when`, a snapshot chained to main's; then puts the
- *      kept SQL back into the new file, so the database effect is exactly what was reviewed.
+ *      kept SQL back into the new file, so the database effect is exactly what was reviewed;
+ *   4. renames the branch's own `drizzle/concurrent/<nnnn>_*.sql` files (main's are never touched) to the new
+ *      number of the migration they belong to (P4-A close; the merge-steward did this by hand on 11 Dec).
  * Then: `pnpm db:reset` (the local DB applied the old numbers), `pnpm lint`, commit, push, fresh CI.
  * drizzle-kit may ask an interactive question (a column rename): it then stops and says to run it by hand.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isDirectRun } from "../src/lib/is-direct-run";
 import type { JournalEntry } from "./check-migrations";
@@ -63,6 +65,27 @@ export function ownMigrations(
     .map((f) => f.replace(/\.sql$/, ""))
     .filter((t) => !named.has(t));
   return [...new Set([...fromJournal, ...orphans])].sort();
+}
+
+/**
+ * The branch's own `drizzle/concurrent/` files to rename after its migrations were renumbered: a file main lacks
+ * whose number is an old own migration's takes that migration's new number. All read from the old numbers in one
+ * pass, so 0127 → 0128 and 0128 → 0129 don't chain. Files main has, and numbers no own migration had, stay.
+ */
+export function concurrentRenames(
+  moved: readonly { oldTag: string; newTag: string }[],
+  baseConcurrent: readonly string[],
+  headConcurrent: readonly string[],
+): { from: string; to: string }[] {
+  const num = (tag: string): string => tag.slice(0, 4);
+  const newNumber = new Map(moved.map((m) => [num(m.oldTag), num(m.newTag)]));
+  return headConcurrent
+    .filter((f) => /^\d{4}_[\w-]+\.sql$/.test(f) && !baseConcurrent.includes(f))
+    .flatMap((f) => {
+      const to = newNumber.get(num(f));
+      return to && to !== num(f) ? [{ from: f, to: `${to}${f.slice(4)}` }] : [];
+    })
+    .sort((a, b) => a.from.localeCompare(b.from));
 }
 
 /** `0057_p2_12_admin_shops` → `p2_12_admin_shops`. */
@@ -132,7 +155,7 @@ function main(argv: string[]): void {
   if (sh("git", ["checkout", BASE, "--", "drizzle/meta"]).code !== 0)
     throw new Error(`couldn't restore drizzle/meta from ${BASE}`);
 
-  const moved: string[] = [];
+  const moved: { oldTag: string; newTag: string }[] = [];
   for (const k of kept) {
     const before = journalAt(readFileSync(JOURNAL, "utf8")).length;
     let r = sh("pnpm", ["exec", "drizzle-kit", "generate", `--name=${k.name}`]);
@@ -150,10 +173,25 @@ function main(argv: string[]): void {
     const file = path.join(DIR, `${added.tag}.sql`);
     if (!existsSync(file)) throw new Error(`expected ${file}`);
     writeFileSync(file, k.sql);
-    moved.push(`${k.oldTag} → ${added.tag}`);
+    moved.push({ oldTag: k.oldTag, newTag: added.tag });
   }
+  const concurrentDir = path.join(DIR, "concurrent");
+  const baseConcurrent = sh("git", ["ls-tree", "--name-only", BASE, `${concurrentDir}/`])
+    .out.split("\n")
+    .map((f) => path.basename(f));
+  const renames = existsSync(concurrentDir)
+    ? concurrentRenames(moved, baseConcurrent, readdirSync(concurrentDir))
+    : [];
+  // Two steps (via a temporary name), so a new name never lands on a file still waiting to move.
+  for (const r of renames)
+    renameSync(path.join(concurrentDir, r.from), path.join(concurrentDir, `${r.from}.moving`));
+  for (const r of renames)
+    renameSync(path.join(concurrentDir, `${r.from}.moving`), path.join(concurrentDir, r.to));
   process.stdout.write(
-    `[parallel:migrations] renumbered after main: ${moved.join(", ")}\n` +
+    `[parallel:migrations] renumbered after main: ${moved.map((m) => `${m.oldTag} → ${m.newTag}`).join(", ")}\n` +
+      (renames.length
+        ? `[parallel:migrations] concurrent: ${renames.map((r) => `${r.from} → ${r.to}`).join(", ")}\n`
+        : "") +
       "[parallel:migrations] next: pnpm db:reset · pnpm lint · commit (chore(<task>): renumber migrations after main) · push --force-with-lease · fresh CI\n",
   );
 }

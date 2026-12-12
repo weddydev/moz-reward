@@ -1,4 +1,6 @@
 import { randomInt } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { eq, type SQL, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
@@ -744,6 +746,163 @@ describe("[P4-04] appeals (D4, D5)", () => {
       lifted: true,
     });
     expect(await suspended(seller.id)).toBeUndefined();
+  });
+});
+
+describe("[P4-04] moderation invariants (P4-A close code review C1–C4)", () => {
+  const appealId = async (actionId: string) => {
+    const [ap] = (await db().execute(
+      sql`SELECT id FROM moderation_appeals WHERE action_id = ${actionId}`,
+    )) as unknown as { id: string }[];
+    return ap!.id;
+  };
+
+  it("C1: a granted appeal doesn't restore a removed listing while the seller already has 3 live ones", async () => {
+    const seller = await customer();
+    const mod = await adminScope("moderator");
+    const { listing, item } = await reportedListing(seller);
+    const actionId = newId();
+    expect((await decide(mod, item, "remove", "Prohibited item", 1, actionId)).outcome).toBe("ok");
+    for (let i = 0; i < 3; i++) await createListing(seller);
+    expect(await appeal(seller.scope, actionId)).toBe("ok");
+    expect(
+      await appealDecide(await adminScope("owner"), await appealId(actionId), true, null),
+    ).toMatchObject({
+      outcome: "ok",
+      restored: false,
+    });
+    expect((await listingRow(listing)).status).toBe("removed");
+    expect(await activeStrikes(seller.id)).toBe(0); // the strike still goes
+  });
+
+  it("C1: with 2 other live listings the removed one is restored (the 3rd), its old held terms cleared", async () => {
+    const seller = await customer();
+    const mod = await adminScope("moderator");
+    const { listing, item } = await reportedListing(seller);
+    const actionId = newId();
+    await decide(mod, item, "remove", "Prohibited item", 1, actionId);
+    for (let i = 0; i < 2; i++) await createListing(seller);
+    // Terms the matcher once held it for go with the restore, as with an approval (re-review L3).
+    await db().execute(
+      sql`UPDATE listings SET held_terms = '{vape}'::text[] WHERE id = ${listing}`,
+    );
+    await appeal(seller.scope, actionId);
+    expect(
+      (await appealDecide(await adminScope("owner"), await appealId(actionId), true, null))
+        .restored,
+    ).toBe(true);
+    expect(await listingRow(listing)).toMatchObject({ status: "active", heldTerms: null });
+  });
+
+  it("QA Q1: the seller reads a refused appeal's reason with their own action, and only then", async () => {
+    const seller = await customer();
+    const mod = await adminScope("moderator");
+    const { item } = await reportedListing(seller);
+    const actionId = newId();
+    await decide(mod, item, "remove", "Prohibited item", 1, actionId);
+    const own = async () =>
+      (
+        await rows<{
+          action_id: string;
+          appeal_status: string | null;
+          appeal_reason: string | null;
+        }>(
+          seller.scope,
+          sql`SELECT action_id, appeal_status, appeal_reason FROM moderation_own_actions()`,
+        )
+      ).find((r) => r.action_id === actionId)!;
+    expect(await own()).toMatchObject({ appeal_status: null, appeal_reason: null });
+    await appeal(seller.scope, actionId);
+    expect(await own()).toMatchObject({ appeal_status: "open", appeal_reason: null });
+    await appealDecide(
+      await adminScope("owner"),
+      await appealId(actionId),
+      false,
+      "Still a vape kit",
+    );
+    expect(await own()).toMatchObject({
+      appeal_status: "denied",
+      appeal_reason: "Still a vape kit",
+    });
+  });
+
+  it("C2: lifting a manual suspension that replaced an automatic one puts the automatic one back at 3 strikes", async () => {
+    const seller = await customer();
+    const mod = await adminScope("moderator");
+    const items = [];
+    for (let i = 0; i < 3; i++) items.push((await reportedListing(seller)).item);
+    const sellerItem = await report((await customer()).scope, "seller", seller.id, "scam");
+    expect(sellerItem.outcome).toBe("ok");
+    for (const [i, it] of items.entries()) await decide(mod, it, "warn", `Warning ${String(i)}`);
+    expect(await suspended(seller.id)).toMatchObject({ automatic: true });
+    const manual = newId();
+    expect(
+      (await decide(mod, sellerItem.item_id!, "suspend", "Repeated scams", 1, manual)).outcome,
+    ).toBe("ok");
+    expect(await suspended(seller.id)).toMatchObject({ automatic: false, actionId: manual });
+    expect(await appeal(seller.scope, manual)).toBe("ok");
+    expect(
+      await appealDecide(await adminScope("owner"), await appealId(manual), true, null),
+    ).toMatchObject({
+      outcome: "ok",
+      lifted: false,
+    });
+    expect(await activeStrikes(seller.id)).toBe(3);
+    expect(await suspended(seller.id)).toMatchObject({ automatic: true });
+  });
+
+  it("C3: warn or suspend on a held listing is refused as held; approve still works", async () => {
+    const seller = await customer({ posted: 0 });
+    const listing = await createListing(seller);
+    expect((await listingRow(listing)).status).toBe("pending_review");
+    const [item] = await itemOf("listing", listing);
+    const mod = await adminScope("moderator");
+    for (const action of ["warn", "suspend"]) {
+      expect((await decide(mod, item!.id, action, "Not allowed here")).outcome).toBe("held");
+    }
+    expect((await itemOf("listing", listing))[0]!.status).toBe("open");
+    expect(await activeStrikes(seller.id)).toBe(0);
+    expect(await suspended(seller.id)).toBeUndefined();
+    expect((await decide(mod, item!.id, "approve", null)).outcome).toBe("ok");
+    expect((await listingRow(listing)).status).toBe("active");
+  });
+
+  it("C4: a held listing with no open item (made before 0129's trigger) gets one from 0130's backfill, once", async () => {
+    const seller = await customer({ posted: 0 });
+    const listing = newId();
+    await db().transaction(async (tx) => {
+      await tx.execute(sql`ALTER TABLE listings DISABLE TRIGGER listings_enqueue`);
+      await tx.execute(
+        sql`INSERT INTO listings (id, seller_id, status, title, description, price_pence, category, area_label,
+              seller_type, expires_at)
+            VALUES (${listing}, ${seller.id}, 'pending_review', 'Oak table', 'Solid oak.', 4500, 'home_furniture',
+              'Leeds', 'private', now() + interval '30 days')`,
+      );
+      await tx.execute(sql`ALTER TABLE listings ENABLE TRIGGER listings_enqueue`);
+    });
+    expect(await itemOf("listing", listing)).toEqual([]);
+    // The migration's own statements, as written (between its markers), run twice.
+    const file = readFileSync(path.join("drizzle", "0130_p4_a_close_moderation.sql"), "utf8");
+    const block = file.slice(file.indexOf("-- backfill:begin"), file.indexOf("-- backfill:end"));
+    const statements = block
+      .split("--> statement-breakpoint")
+      .map((t) => t.replace(/^--.*$/gm, "").trim())
+      .filter((t) => t !== "");
+    expect(statements).toHaveLength(3);
+    const backfill = () =>
+      db().transaction(async (tx) => {
+        for (const t of statements) await tx.execute(sql.raw(t));
+      });
+    await backfill();
+    const items = await itemOf("listing", listing);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      status: "open",
+      source: "new_seller",
+      subjectUserId: seller.id,
+    });
+    await backfill();
+    expect(await itemOf("listing", listing)).toHaveLength(1);
   });
 });
 

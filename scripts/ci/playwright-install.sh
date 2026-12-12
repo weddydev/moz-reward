@@ -8,7 +8,7 @@
 #      dpkg run is finished.
 # Usage: scripts/ci/playwright-install.sh chromium [webkit ...]
 # Knobs (tests and one-off tuning only): PW_CMD, APT_DIR, SUDO, PW_BROWSER_ATTEMPTS, PW_BROWSER_SECONDS,
-# PW_DEPS_ATTEMPTS, PW_DEPS_SECONDS, PW_KILL_AFTER_SECONDS, PW_SKIP_APT_CLEANUP.
+# PW_DEPS_ATTEMPTS, PW_DEPS_SECONDS, PW_KILL_AFTER_SECONDS, PW_SKIP_APT_CLEANUP, PW_APT_CACHE.
 set -euo pipefail
 
 if [ "$#" -eq 0 ]; then
@@ -26,6 +26,7 @@ PW_BROWSER_SECONDS="${PW_BROWSER_SECONDS:-120}"
 PW_DEPS_ATTEMPTS="${PW_DEPS_ATTEMPTS:-3}"
 PW_DEPS_SECONDS="${PW_DEPS_SECONDS:-200}"
 PW_KILL_AFTER_SECONDS="${PW_KILL_AFTER_SECONDS:-15}"
+PW_APT_CACHE="${PW_APT_CACHE:-apt-cache}"
 
 # Any regional mirror (<labels>.archive.ubuntu.com: azure., us-west-2.ec2., us., …), never archive.ubuntu.com
 # itself (ERE; the label before ".archive" can't contain "/" or ":", so a bare archive.ubuntu.com URL never matches).
@@ -111,7 +112,24 @@ attempt_loop() {
   return 1
 }
 
+# Before a retry, logs where apt fetches from: every sources file's URI lines and the head of `apt-cache policy`,
+# so a log tells a broken runner from a stalled mirror (KI-204 recurred twice on 10 Dec; P4-A close). Log only:
+# never fails the step, and limited like the attempts.
+apt_diagnose() {
+  local f
+  log "apt sources before the retry:"
+  for f in "$APT_DIR/apt-mirrors.txt" "$APT_DIR/sources.list" "$APT_DIR"/sources.list.d/*.list "$APT_DIR"/sources.list.d/*.sources; do
+    [ -f "$f" ] || continue
+    grep -E '^[[:space:]]*(deb|URIs:|[a-z]+:)' "$f" 2>/dev/null | sed "s#^#[playwright-install]   ${f#"$APT_DIR"/}: #" || true
+  done
+  if command -v "$PW_APT_CACHE" >/dev/null 2>&1; then
+    log "apt-cache policy (head):"
+    { limited 10 "$PW_APT_CACHE" policy 2>&1 || true; } | head -n 15 | sed 's/^/[playwright-install]   /' || true
+  fi
+}
+
 retry_deps() {
+  apt_diagnose
   apt_cleanup
   switch_mirror
 }

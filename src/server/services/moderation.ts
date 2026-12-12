@@ -111,6 +111,8 @@ export async function decideItem(
       throw new AppError("FORBIDDEN", MODERATION_MESSAGES.reporter);
     case "invalid":
       throw new AppError("VALIDATION", MODERATION_MESSAGES.invalid);
+    case "held":
+      throw new AppError("VALIDATION", MODERATION_MESSAGES.held);
   }
   const item = await readItemFacts(scope, tx, input.itemId);
   if (!item) throw new Error("moderation: a decided item has no row");

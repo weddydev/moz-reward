@@ -15,6 +15,7 @@ export const MODERATION_MESSAGES = {
   changed: "This listing was edited since you opened it. Reload to review the new version.",
   reporter: "You reported this, so another moderator needs to decide it.",
   invalid: "That action doesn't apply to this item.",
+  held: "This listing is waiting for review. Approve or remove it first, then warn or suspend the seller.",
   appealOwn: "You made this decision, so another moderator needs to decide the appeal.",
   appealRepeat: "You've already appealed this decision.",
   appealExpired: "The 30 days to appeal this decision have passed.",

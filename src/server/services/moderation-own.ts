@@ -33,6 +33,7 @@ export async function loadOwnModeration(scope: CustomerScope): Promise<OwnModera
       createdAt: a.createdAt.toISOString(),
       appealStatus: a.appealStatus,
       appealUntil: a.appealUntil.toISOString(),
+      appealReason: a.appealReason,
     })),
     suspension: suspension
       ? {

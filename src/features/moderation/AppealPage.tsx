@@ -83,9 +83,22 @@ export function AppealPage({
             }}
           />
         ) : (
-          <p className="text-body" role={sent ? "status" : undefined} data-testid="appeal-state">
-            {APPEAL_STATE_TEXT[state]}
-          </p>
+          <>
+            <p className="text-body" role={sent ? "status" : undefined} data-testid="appeal-state">
+              {APPEAL_STATE_TEXT[state]}
+            </p>
+            {view.refusal ? (
+              // The moderator's reason for refusing, as the refuse dialog promises (P4-A close QA Q1).
+              <p
+                className="text-body [overflow-wrap:anywhere] whitespace-pre-wrap"
+                dir="auto"
+                data-testid="appeal-refusal"
+              >
+                <span className="text-ink-2">Why: </span>
+                {view.refusal}
+              </p>
+            ) : null}
+          </>
         )}
       </Card>
     </div>
