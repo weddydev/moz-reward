@@ -35,3 +35,11 @@ export function missingMarketplaceLegalPages(pages: LegalRegistry = LEGAL_PAGES)
     );
   });
 }
+
+/**
+ * The marketplace's legal pages still marked "Draft — requires legal review" (H-74 not signed off). Production treats
+ * them as not live (COMPLIANCE §4, fail safe: the replacement for P4-01's force-off must not be weaker).
+ */
+export function draftMarketplaceLegalPages(pages: LegalRegistry = LEGAL_PAGES): string[] {
+  return MARKETPLACE_LEGAL_SLUGS.filter((slug) => findLegalPage(slug, pages)?.draft === true);
+}

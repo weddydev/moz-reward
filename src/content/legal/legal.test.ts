@@ -4,7 +4,12 @@ import { MARKETPLACE_LEGAL_SLUGS } from "@/lib/legal-paths";
 import { PROHIBITED_TERM_GROUPS } from "@/lib/moderation/default-terms";
 import { APPEAL_WINDOW_DAYS, REPORT_REVIEW_HOURS } from "@/lib/moderation/policy";
 import type * as PolicyModule from "@/lib/moderation/policy";
-import { findLegalPage, LEGAL_PAGES, missingMarketplaceLegalPages } from ".";
+import {
+  draftMarketplaceLegalPages,
+  findLegalPage,
+  LEGAL_PAGES,
+  missingMarketplaceLegalPages,
+} from ".";
 import { PROHIBITED_CATEGORIES, PROHIBITED_ITEMS } from "./prohibited-items";
 import type { LegalPage } from "./types";
 
@@ -40,6 +45,19 @@ describe("[P4-05] marketplace legal drafts", () => {
         /services\/flags|marketplaceOn|isEnabled|gate|authz|principal/i,
       );
     }
+  });
+
+  it("every page ships as a draft; a signed-off page (draft false) or a missing one is not listed as a draft", () => {
+    expect(draftMarketplaceLegalPages()).toEqual([...MARKETPLACE_LEGAL_SLUGS]);
+    const rules = LEGAL_PAGES["marketplace-rules"];
+    if (!rules) throw new Error("rules page missing");
+    expect(
+      draftMarketplaceLegalPages({
+        ...LEGAL_PAGES,
+        "marketplace-rules": { ...rules, draft: false },
+      }),
+    ).toEqual(["prohibited-items", "reporting-and-complaints"]);
+    expect(draftMarketplaceLegalPages({})).toEqual([]);
   });
 
   it("an unknown or inherited slug is no page (the route answers 404)", () => {

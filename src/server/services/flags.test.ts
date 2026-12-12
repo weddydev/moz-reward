@@ -49,10 +49,29 @@ describe("[P0-14] feature flag env override (FLAG_<KEY> wins over the DB)", () =
 describe("[P4-05] the marketplace legal-pages check (C-213, COMPLIANCE §4)", () => {
   const { "prohibited-items": _gone, ...withoutProhibited } = LEGAL_PAGES;
   const prod = { APP_ENV: "production" };
+  /** The pages as they will be once the solicitor signs them off (H-74): present and no longer drafts. */
+  const signedOff = Object.fromEntries(
+    Object.entries(LEGAL_PAGES).map(([slug, page]) => [slug, page && { ...page, draft: false }]),
+  );
+  const DRAFTS =
+    "The marketplace can't be turned on until its legal pages are signed off. Still a draft (H-74): /legal/marketplace-rules, /legal/prohibited-items, /legal/reporting-and-complaints.";
 
-  it("production with every page: no problem", () => {
-    expect(marketplaceLegalProblem(prod)).toBeNull();
-    expect(marketplaceBootProblem(true, { ...prod, FLAG_MARKETPLACE: "true" })).toBeNull();
+  it("production with every page signed off: no problem", () => {
+    expect(marketplaceLegalProblem(prod, signedOff)).toBeNull();
+    expect(
+      marketplaceBootProblem(true, { ...prod, FLAG_MARKETPLACE: "true" }, signedOff),
+    ).toBeNull();
+  });
+
+  it("production with all three pages present but still drafts (as shipped): refused, naming each draft", () => {
+    expect(marketplaceLegalProblem(prod)).toBe(DRAFTS);
+    expect(marketplaceBootProblem(true, prod)).toBe(`marketplace flag is on: ${DRAFTS}`);
+    expect(marketplaceBootProblem(false, { ...prod, FLAG_MARKETPLACE: "on" })).toBe(
+      `marketplace flag is on: ${DRAFTS}`,
+    );
+    expect(marketplaceBootProblem(false, prod)).toBeNull();
+    // Staging and the laptops run the drafts.
+    expect(marketplaceLegalProblem({ APP_ENV: "staging" })).toBeNull();
   });
 
   it("production with a page missing: the reason names the missing address", () => {

@@ -1,5 +1,10 @@
 import "server-only";
-import { LEGAL_PAGES, type LegalRegistry, missingMarketplaceLegalPages } from "@/content/legal";
+import {
+  draftMarketplaceLegalPages,
+  LEGAL_PAGES,
+  type LegalRegistry,
+  missingMarketplaceLegalPages,
+} from "@/content/legal";
 import { type AdminScope, publicScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
@@ -34,17 +39,24 @@ export function envOverride(
 
 /**
  * P4-05 (C-213, COMPLIANCE §4: the marketplace can't go live without its Rules, Prohibited Items and Reporting
- * pages): why the `marketplace` flag can't be on in this environment, or null. Production only; staging and the
- * laptops run the Market while the drafts are reviewed. Replaces P4-01's hard production force-off.
+ * pages): why the `marketplace` flag can't be on in this environment, or null: a page missing, or still a draft
+ * (until the solicitor signs it off, H-74). Production only; staging and the laptops run the Market on the drafts while
+ * they are reviewed. Replaces P4-01's hard production force-off and is never weaker: as shipped, every page is a draft.
  */
 export function marketplaceLegalProblem(
   source: Readonly<Record<string, string | undefined>> = process.env,
   pages: LegalRegistry = LEGAL_PAGES,
 ): string | null {
   if (source.APP_ENV !== "production") return null;
+  const paths = (slugs: string[]): string => slugs.map((slug) => `/legal/${slug}`).join(", ");
   const missing = missingMarketplaceLegalPages(pages);
-  if (missing.length === 0) return null;
-  return `The marketplace can't be turned on until its legal pages are live. Missing: ${missing.map((slug) => `/legal/${slug}`).join(", ")}.`;
+  if (missing.length > 0)
+    return `The marketplace can't be turned on until its legal pages are live. Missing: ${paths(missing)}.`;
+  // A draft isn't live text: production waits for the solicitor's sign-off (H-74), which drops `draft`.
+  const drafts = draftMarketplaceLegalPages(pages);
+  if (drafts.length > 0)
+    return `The marketplace can't be turned on until its legal pages are signed off. Still a draft (H-74): ${paths(drafts)}.`;
+  return null;
 }
 
 /**

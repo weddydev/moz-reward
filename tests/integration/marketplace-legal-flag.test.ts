@@ -10,6 +10,10 @@ import { makeAdmin, makeUser } from "../fixtures/factories";
 
 const KEY = "marketplace";
 const { "reporting-and-complaints": _gone, ...withoutReporting } = LEGAL_PAGES;
+/** The pages once the solicitor signs them off (H-74): present and no longer drafts. */
+const signedOff = Object.fromEntries(
+  Object.entries(LEGAL_PAGES).map(([slug, page]) => [slug, page && { ...page, draft: false }]),
+);
 
 async function adminScope() {
   const user = await makeUser();
@@ -69,17 +73,43 @@ describe("[P4-05] marketplace flag guard against the real DB", () => {
     expect(await isEnabled(KEY, withoutReporting)).toBe(false);
     vi.stubEnv("FLAG_MARKETPLACE", "true");
     expect(await isEnabled(KEY, withoutReporting)).toBe(false);
-    expect(await isEnabled(KEY)).toBe(true);
+    expect(await isEnabled(KEY, signedOff)).toBe(true);
   });
 
-  it("production with every page: the toggle works and the read follows the DB (no hard guard)", async () => {
+  it("production with all three pages present but still drafts (as shipped): refused, and read as off", async () => {
+    const scope = await adminScope();
+    await setFlag(scope, { key: KEY, enabled: true }); // a row left on from before
+    vi.stubEnv("APP_ENV", "production");
+    expect(await isEnabled(KEY)).toBe(false);
+    vi.stubEnv("FLAG_MARKETPLACE", "true");
+    expect(await isEnabled(KEY)).toBe(false);
+    await db().delete(featureFlags).where(eq(featureFlags.key, KEY));
+    const refused = await setFlag(scope, { key: KEY, enabled: true }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(isAppError(refused) && refused.code).toBe("CONFLICT");
+    expect(refused instanceof Error && refused.message).toBe(
+      "The marketplace can't be turned on until its legal pages are signed off. Still a draft (H-74): /legal/marketplace-rules, /legal/prohibited-items, /legal/reporting-and-complaints.",
+    );
+    expect(await stored()).toBeUndefined();
+  });
+
+  it("production with every page signed off: the toggle works and the read follows the DB (no hard guard)", async () => {
     const scope = await adminScope();
     vi.stubEnv("APP_ENV", "production");
-    await setFlag(scope, { key: KEY, enabled: true });
+    await setFlag(scope, { key: KEY, enabled: true }, undefined, signedOff);
     expect(await stored()).toBe(true);
-    expect(await isEnabled(KEY)).toBe(true);
+    expect(await isEnabled(KEY, signedOff)).toBe(true);
     vi.stubEnv("FLAG_MARKETPLACE", "off");
-    expect(await isEnabled(KEY)).toBe(false);
+    expect(await isEnabled(KEY, signedOff)).toBe(false);
+  });
+
+  it("staging with the drafts: the toggle works and the read follows the DB", async () => {
+    const scope = await adminScope();
+    vi.stubEnv("APP_ENV", "staging");
+    await setFlag(scope, { key: KEY, enabled: true });
+    expect(await isEnabled(KEY)).toBe(true);
   });
 
   it("staging with a page missing: allowed (the drafts are reviewed there)", async () => {
