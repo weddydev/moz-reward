@@ -5,8 +5,8 @@ import { MARKETPLACE_CATEGORIES_DEFAULT } from "@/lib/content-settings";
 import { newId } from "@/lib/id";
 import { testOwnerDb as db } from "@/server/db/client";
 import { runMigrations } from "@/server/db/migrate";
-import { auditLogs, contentSettings, shops, users } from "@/server/db/schema";
-import { runSeed } from "@/server/db/seed";
+import { auditLogs, contentSettings, featureFlags, shops, users } from "@/server/db/schema";
+import { runSeed, seedStagingReviewHelp } from "@/server/db/seed";
 import { makeMembership, makeShop, makeStaff, makeUser } from "@/server/testing/factories";
 
 /** Postgres error code from a Drizzle-wrapped driver error. */
@@ -356,6 +356,37 @@ describe("[P0-03] seed", () => {
       .where(eq(contentSettings.key, "marketplace_categories"));
     expect(await runSeed(db())).toEqual({ flags: 0, content: 0, repaired: 0 });
     expect(await categories()).toEqual(edited);
+  });
+
+  it("[P3-02b] staging turns review help (fix-qa-1212) on while no admin set it; never elsewhere; an admin's off stays", async () => {
+    await runSeed(db());
+    const flag = async () =>
+      (await db().select().from(featureFlags).where(eq(featureFlags.key, "ai_review_help")))[0];
+    const reset = () =>
+      db()
+        .update(featureFlags)
+        .set({ enabled: false, updatedBy: null })
+        .where(eq(featureFlags.key, "ai_review_help"));
+    try {
+      await reset();
+      for (const appEnv of ["local", "test", "production", undefined]) {
+        expect(await seedStagingReviewHelp(db(), appEnv)).toBe(false);
+        expect((await flag())?.enabled).toBe(false);
+      }
+      expect(await seedStagingReviewHelp(db(), "staging")).toBe(true);
+      expect((await flag())?.enabled).toBe(true);
+      expect(await seedStagingReviewHelp(db(), "staging")).toBe(false); // already on
+
+      const admin = await makeUser();
+      await db()
+        .update(featureFlags)
+        .set({ enabled: false, updatedBy: admin.id })
+        .where(eq(featureFlags.key, "ai_review_help"));
+      expect(await seedStagingReviewHelp(db(), "staging")).toBe(false);
+      expect((await flag())?.enabled).toBe(false);
+    } finally {
+      await reset();
+    }
   });
 
   it("[P4-01] replaces a stored value that fails its schema (the P0-03 plain-label categories) with the default", async () => {

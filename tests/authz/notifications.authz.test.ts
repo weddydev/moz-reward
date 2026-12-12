@@ -4,6 +4,7 @@ import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
   setNotificationCategoryAction,
+  acceptShopMarketingAction,
   setShopMarketingAction,
 } from "@/features/notifications/actions";
 import { newId } from "@/lib/id";
@@ -54,6 +55,28 @@ authzMatrix("setShopMarketingAction", {
   allow: SIGNED_IN,
   allowCodes: ["NOT_FOUND"],
   run: (w) => setShopMarketingAction({ shopId: w.shopA.id, optedIn: true }),
+});
+
+authzMatrix("acceptShopMarketingAction", {
+  allow: SIGNED_IN,
+  allowCodes: ["NOT_FOUND"],
+  run: (w) => acceptShopMarketingAction({ shopId: w.shopA.id }),
+});
+
+it("[P3-07] the one-tap Get offers (fix-qa-1212) acts on the caller's own membership only; an opt-out can't ride on it", async () => {
+  const w = await world();
+  const victim = await makeUser();
+  const theirs = await makeMembership(victim.id, w.shopA.id, { marketingOptIn: false });
+  const res = await runAsPrincipal(w.principals.customer, () =>
+    acceptShopMarketingAction({ shopId: w.shopA.id }),
+  );
+  expect(res).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+  const [row] = await db().select().from(memberships).where(eq(memberships.id, theirs.id));
+  expect(row?.marketingOptIn).toBe(false);
+  const extra = await runAsPrincipal(w.principals.customer, () =>
+    acceptShopMarketingAction({ shopId: w.shopA.id, optedIn: false }),
+  );
+  expect(extra).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
 });
 
 it("[P3-07] another customer's notification can't be marked read, and a userId in the input is refused", async () => {

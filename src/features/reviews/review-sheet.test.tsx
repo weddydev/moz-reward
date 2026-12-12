@@ -44,8 +44,11 @@ const sheet = (
       onClose={() => undefined}
     />,
   );
+/** Picks the stars, then "Submit rating" the first time (fix-qa-1212 Customer 8): the choices appear after it. */
 const rate = (n: number) => {
   fireEvent.click(screen.getByRole("radio", { name: n === 1 ? "1 star" : `${String(n)} stars` }));
+  const submit = screen.queryByRole("button", { name: "Submit rating" });
+  if (submit) fireEvent.click(submit);
 };
 const press = async (name: string) => {
   await act(async () => {
@@ -99,6 +102,41 @@ const says = (line: string) =>
   });
 const fetchDraft = vi.fn<typeof fetch>();
 const answer = (body: object, status = 200) => Response.json(body, { status });
+
+describe("[P3-01] a Submit step before the choices (fix-qa-1212 Customer 8)", () => {
+  it("[fix-qa-1212] Submit is off until a star is picked; the choices appear only once it's pressed", () => {
+    sheet(SHOP.placeId);
+    const submit = screen.getByRole("button", { name: "Submit rating" });
+    expect(submit).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: "2 stars" }));
+    expect(submit).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Post on Google" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send to the shop privately" })).toBeNull();
+    fireEvent.click(submit);
+    expect(screen.queryByRole("button", { name: "Submit rating" })).toBeNull();
+    expect(
+      screen
+        .getByTestId("review-actions")
+        .querySelector(".m-rate-actions")
+        ?.hasAttribute("data-show"),
+    ).toBe(true);
+    expect(screen.getByRole("button", { name: "Post on Google" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send to the shop privately" })).toBeEnabled();
+  });
+
+  it("[fix-qa-1212] before Submit the footer is byte-identical for ratings 1 to 5 too", () => {
+    const seen = [1, 2, 3, 4, 5].map((n) => {
+      const { unmount } = sheet(SHOP.placeId);
+      fireEvent.click(
+        screen.getByRole("radio", { name: n === 1 ? "1 star" : `${String(n)} stars` }),
+      );
+      const html = screen.getByTestId("review-actions").outerHTML;
+      unmount();
+      return html;
+    });
+    expect(new Set(seen).size).toBe(1);
+  });
+});
 
 describe("[P3-01] COMPLIANCE §1: no review gating", () => {
   it.each([

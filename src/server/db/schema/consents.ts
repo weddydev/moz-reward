@@ -10,7 +10,14 @@ import { sql } from "drizzle-orm";
 import { boolean, check, index, pgEnum, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { id, tz } from "./_columns";
 
-export const consentSource = pgEnum("consent_source", ["join", "rejoin", "settings", "leave"]);
+export const consentSource = pgEnum("consent_source", [
+  "join",
+  "rejoin",
+  "settings",
+  "leave",
+  /** fix-qa-1212 Customer 6: the one-tap "Get offers" card on the shop page or the Offers page. */
+  "prompt",
+]);
 
 export const marketingConsents = pgTable(
   "marketing_consents",

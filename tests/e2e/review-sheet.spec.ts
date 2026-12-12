@@ -64,6 +64,7 @@ for (const stars of [1, 5]) {
     const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
     await expect(sheet).toBeVisible({ timeout: SERVER_MS });
     await sheet.getByRole("radio", { name: stars === 1 ? "1 star" : "5 stars" }).click();
+    await sheet.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
     await sheet.getByRole("button", { name: "Quick service" }).click();
     await sheet.getByLabel("Add a note (optional)").fill("In and out in five minutes.");
     // Not confirmed 18+: no review help, whether or not another spec has turned the flag on.
@@ -139,6 +140,7 @@ test("[P3-01] [J5] from a receipt, clipboard refused: copy field and link; Esc c
   const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
   await expect(sheet).toBeVisible({ timeout: SERVER_MS });
   await sheet.getByRole("radio", { name: "3 stars" }).click();
+  await sheet.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
   await sheet.getByLabel("Add a note (optional)").fill("Good tea.");
   await sheet.getByRole("button", { name: "Post on Google" }).click();
   await expect(sheet.getByLabel("Your review")).toHaveValue("Good tea.");
@@ -174,6 +176,9 @@ for (const [presses, to] of [
     await firstStar.focus();
     for (let i = 0; i < presses; i++) await page.keyboard.press("ArrowRight");
     await expect(sheet.getByRole("radio", { name: to })).toBeChecked();
+    // fix-qa-1212 Customer 8: Submit by keyboard, then the choices.
+    await sheet.getByTestId("review-submit").focus();
+    await page.keyboard.press("Enter");
     const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
     await toShop.focus();
     await page.keyboard.press("Enter");
@@ -218,6 +223,7 @@ for (const stars of [1, 5]) {
     const button = help.getByRole("button", { name: "Help me write it" });
     await expect(button).toBeDisabled();
     await sheet.getByRole("radio", { name: stars === 1 ? "1 star" : "5 stars" }).click();
+    await sheet.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
     await expect(button).toBeDisabled();
     await sheet.getByRole("button", { name: "Long wait" }).click();
     await note.fill("The tea was cold.");
@@ -283,6 +289,7 @@ test.describe("Review help unavailable", () => {
     const { userId } = await signInAs("customer", { profile: true });
     const { shop, sheet, help } = await openSheet(page, userId);
     await sheet.getByRole("radio", { name: "2 stars" }).click();
+    await sheet.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
     // The route answers as it does when the day's counter can't be reached (fails closed).
     await page.route("**/api/me/review-help", (route) =>
       route.fulfill({
@@ -343,6 +350,7 @@ test.describe("Review sheet, session ended", () => {
     const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
     await expect(sheet).toBeVisible({ timeout: SERVER_MS });
     await sheet.getByRole("radio", { name: "2 stars" }).click();
+    await sheet.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
     await sheet.getByLabel("Add a note (optional)").fill("Cold coffee today.");
     // The session ends while the sheet is open (P3-A close QA): no cookie on the send.
     const session = await page.context().cookies();
@@ -468,5 +476,49 @@ test("[P3-14] [J5] from a receipt: a refresh reopens that receipt's sheet with i
   expect(new URL(page.url()).pathname).toBe(path);
   await expect(page).not.toHaveURL(/[?&]rate=/);
   await expect(page.getByTestId("shop-rate")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("moz:review-draft:v1"))).toBeNull();
+});
+
+// fix-qa-1212 Visitor 1: a signed-out visitor rates on the shop's own page: stars, chips, Submit, Post on Google with
+// no account; "Send to the shop privately" asks them to sign in (back to the shop page's sheet), for every rating.
+test("[fix-qa-1212] [J5] a visitor rates without signing in; sending privately asks to sign in", async ({
+  page,
+  shoot,
+}) => {
+  test.setTimeout(60_000);
+  const name = `Brew & Bloom ${Math.random().toString(36).slice(2, 8)}`;
+  const res = await page.request.post("/api/test/shop", {
+    data: { status: "active", name, details: true, programme: "sample" },
+    headers: testApiHeaders(),
+  });
+  expect(res.status()).toBe(200);
+  const shop = { name, ...((await res.json()) as { shopId: string; shopCode: string }) };
+  await stubGoogle(page, "allowed");
+  await page.goto(`/s/${shop.shopCode}`);
+  await hydrated(page);
+  await page.getByTestId("landing-rate").click();
+  const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+  await expect(page).toHaveURL(new RegExp(`/s/${shop.shopCode}`));
+  await sheet.getByRole("radio", { name: "4 stars" }).click();
+  await sheet.getByTestId("review-submit").click();
+  await expect(sheet.getByTestId("review-visitor-help")).toContainText("Sign in");
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    await shoot(`review-visitor-${String(width)}`, { fullPage: false });
+  }
+
+  await sheet.getByRole("button", { name: "Post on Google" }).click();
+  await expect(sheet.getByRole("status")).toContainText("choose 4 out of 5 stars", SETTLE);
+
+  await sheet.getByRole("button", { name: "Send to the shop privately" }).click();
+  await expect(sheet.getByRole("status")).toContainText(
+    `Sign in to send this to ${shop.name} privately.`,
+  );
+  await expect(sheet.getByTestId("review-visitor-sign-in")).toHaveAttribute(
+    "href",
+    `/sign-in?returnTo=${encodeURIComponent(`/shops/${shop.shopId}?rate=1`)}`,
+  );
+  // Nothing about a visitor's rating is kept on the device.
   expect(await page.evaluate(() => localStorage.getItem("moz:review-draft:v1"))).toBeNull();
 });

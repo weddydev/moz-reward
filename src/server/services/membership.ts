@@ -91,7 +91,10 @@ export async function setShopMarketing(
   shopId: string,
   optedIn: boolean,
   tx: Transaction,
+  /** fix-qa-1212 Customer 6: `prompt` when the one-tap "Get offers" card gave it (an opt-in only). */
+  source: "settings" | "prompt" = "settings",
 ): Promise<{ optedIn: boolean; changed: boolean }> {
+  if (source === "prompt" && !optedIn) throw new AppError("VALIDATION", "The prompt only opts in.");
   const outcome = await setOwnMembershipMarketing(scope, shopId, optedIn, tx);
   if (outcome.kind === "not-member") throw new AppError("NOT_FOUND", NOT_A_MEMBER);
   if (outcome.kind === "unchanged") return { optedIn, changed: false };
@@ -101,7 +104,7 @@ export async function setShopMarketing(
       membershipId: outcome.membershipId,
       shopId,
       optedIn,
-      source: "settings",
+      source,
       shopName: outcome.shopName,
     },
     tx,

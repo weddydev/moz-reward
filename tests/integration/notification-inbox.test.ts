@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
-import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
+import { MARKETING_CONSENT_VERSION, marketingConsentText } from "@/lib/marketing-consent";
 import { INBOX_PAGE_MAX } from "@/lib/notification-inbox";
 import { encodeCursor } from "@/lib/page-cursor";
 import { mintCustomerScope } from "@/server/authz/scope";
@@ -412,5 +413,30 @@ describe("[P3-07] the settings' offers-and-news switch (MUST 15)", () => {
     });
     expect(records[0]?.wordingHash).toMatch(/^[0-9a-f]{64}$/);
     await expect(set(false, (await makeShop()).id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("[P3-07] the one-tap Get offers (fix-qa-1212) records source prompt with the join sheet's wording; it can only opt in", async () => {
+    const shop = await makeShop({ name: "Bean & Leaf" });
+    const me = await makeUser();
+    const m = await makeMembership(me.id, shop.id, { marketingOptIn: false });
+    const scope = mintCustomerScope({ userId: me.id });
+    const prompt = (optedIn: boolean) =>
+      transaction(scope, (tx) => setShopMarketing(scope, shop.id, optedIn, tx, "prompt"));
+    await expect(prompt(false)).rejects.toMatchObject({ code: "VALIDATION" });
+    expect(await prompt(true)).toEqual({ optedIn: true, changed: true });
+    expect(await prompt(true)).toEqual({ optedIn: true, changed: false }); // a double tap records once
+    const records = await db()
+      .select()
+      .from(marketingConsents)
+      .where(eq(marketingConsents.membershipId, m.id));
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      optedIn: true,
+      source: "prompt",
+      wordingVersion: MARKETING_CONSENT_VERSION,
+      wordingHash: createHash("sha256")
+        .update(marketingConsentText("Bean & Leaf"), "utf8")
+        .digest("hex"),
+    });
   });
 });

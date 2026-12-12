@@ -33,6 +33,8 @@ export type OwnMemberShop = {
   joinedAt: Date;
   /** P1-09: "Mute notifications" on the shop page. */
   muted: boolean;
+  /** fix-qa-1212 Customer 6: not opted in → the shop page shows the one-tap "Get offers" card. */
+  marketingOptIn: boolean;
 };
 
 /**
@@ -55,6 +57,7 @@ export async function readOwnMemberShop(
         status: shops.status,
         joinedAt: memberships.joinedAt,
         muted: memberships.muted,
+        marketingOptIn: memberships.marketingOptIn,
       })
       .from(memberships)
       .innerJoin(shops, eq(shops.id, memberships.shopId))
@@ -69,7 +72,8 @@ export async function readOwnMemberShop(
   );
   if (!row) return null;
   const { tradingName, ...rest } = row;
-  return { ...rest, name: tradingName ?? row.name };
+  // null = never asked: the same as not opted in (COMPLIANCE §3).
+  return { ...rest, name: tradingName ?? row.name, marketingOptIn: row.marketingOptIn === true };
 }
 
 export type JoinOutcome =

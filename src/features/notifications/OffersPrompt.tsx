@@ -1,0 +1,65 @@
+"use client";
+
+import { Megaphone } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Icon } from "@/components/ui/Icon";
+import { toast } from "@/components/ui/Toast";
+import { marketingConsentParts } from "@/lib/marketing-consent";
+import { acceptShopMarketingAction } from "./actions";
+
+/**
+ * fix-qa-1212 Customer 6 (human, 12 Dec; PECR, COMPLIANCE §3): a member who hasn't opted in to a shop's offers sees
+ * the consent question and one clear "Get offers" button. Nothing is on by default: the tap is the consent, recorded
+ * with this exact wording (the join sheet's text and version) and source `prompt`. Once given, the card goes; turning
+ * it off again is in the notification settings.
+ */
+export function OffersPrompt({
+  shopId,
+  shopName,
+  testId = "offers-prompt",
+}: {
+  shopId: string;
+  shopName: string;
+  testId?: string;
+}): React.JSX.Element | null {
+  const [state, setState] = useState<"ask" | "busy" | "done">("ask");
+  const { question, details } = marketingConsentParts(shopName);
+  if (state === "done") return null;
+
+  const accept = async (): Promise<void> => {
+    setState("busy");
+    const res = await acceptShopMarketingAction({ shopId });
+    if (res.ok) {
+      setState("done");
+      toast(`You'll get offers from ${shopName}.`, "success");
+    } else {
+      setState("ask");
+      toast(res.error.message, "error");
+    }
+  };
+
+  return (
+    <Card className="flex flex-col gap-3 p-5" data-testid={testId} data-shop={shopId}>
+      <div className="flex items-start gap-3">
+        <span className="bg-champagne text-gold-deep flex size-10 shrink-0 items-center justify-center rounded-full">
+          <Icon icon={Megaphone} size={20} />
+        </span>
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 className="text-body font-semibold">{question}</h2>
+          <p className="text-small text-ink-2">{details}</p>
+        </div>
+      </div>
+      <Button
+        variant="orbit"
+        size={46}
+        loading={state === "busy"}
+        onClick={() => void accept()}
+        data-testid={`${testId}-accept`}
+      >
+        Get offers from {shopName}
+      </Button>
+    </Card>
+  );
+}

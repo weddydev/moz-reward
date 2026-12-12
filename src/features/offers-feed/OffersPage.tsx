@@ -21,6 +21,7 @@ export function OffersPage({
   savedIds,
   signedIn,
   now,
+  prompts = null,
 }: {
   query: OffersQuery;
   page: FeedPage;
@@ -29,6 +30,8 @@ export function OffersPage({
   savedIds: readonly string[];
   signedIn: boolean;
   now: Date;
+  /** fix-qa-1212 Customer 6: "Get offers" cards for the viewer's shops not opted in (at most three). */
+  prompts?: React.ReactNode;
 }): React.JSX.Element {
   const at = now.toISOString();
   const { search, category } = query;
@@ -54,6 +57,7 @@ export function OffersPage({
           </TransitionLink>
         ) : null}
       </header>
+      {prompts}
       <SavedOffers signedIn={signedIn} initial={savedIds}>
         <OffersBrowser
           page={page}

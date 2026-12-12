@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { Button } from "@/components/ui/Button";
 import { Chip, ChipGroup } from "@/components/ui/Chip";
 import { Modal } from "@/components/ui/Modal";
 import { RATING_CHOICES, type RatingChoice, RatingChoices } from "@/components/ui/RatingChoices";
@@ -70,17 +71,24 @@ export default function ReviewSheet({
   receiptId,
   open,
   onClose,
+  visitorSignIn = null,
 }: {
   shop: ReviewShop;
   /** The active chips of the `review_chips` setting (P4-09), from the server page: the same for every rating. */
   chipList: readonly FeedbackChip[];
-  userId: string;
+  /** null: a signed-out visitor (fix-qa-1212 Visitor 1): stars, chips, a note and Post on Google, nothing stored. */
+  userId: string | null;
   /** Review help is on and the customer is 18+ (P3-02). */
   aiHelp: boolean;
   /** The receipt it was opened from. */
   receiptId: string | null;
   open: boolean;
   onClose: () => void;
+  /**
+   * A visitor's way to sign in (back to the shop page with the sheet open): "Send to the shop privately" and review
+   * help need an account, for every rating alike (DECISIONS 12 Dec, fix-qa-1212).
+   */
+  visitorSignIn?: string | null;
 }): React.JSX.Element {
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const online = useOnline();
@@ -88,11 +96,18 @@ export default function ReviewSheet({
   // page went can't arrive twice (P3-14, FOLLOWUPS #184). The server render has no storage, and draws nothing of the
   // sheet before hydration (Overlay), so the two can't disagree.
   const [draft] = useState(() =>
-    readReviewDraft(browserQueueStorage(), { userId, shopId: shop.id, receiptId }, new Date()),
+    userId === null
+      ? null
+      : readReviewDraft(browserQueueStorage(), { userId, shopId: shop.id, receiptId }, new Date()),
   );
   const [key] = useState(() => draft?.key ?? newId());
   const inFlight = useRef(false);
   const [stars, setStars] = useState(draft?.stars ?? 0);
+  /**
+   * fix-qa-1212 Customer 8 (human, 12 Dec): stars, chips and a note first, then one "Submit rating"; only then the
+   * same two equal choices appear, for every rating (COMPLIANCE §1). A restored draft was already submitted once.
+   */
+  const [submitted, setSubmitted] = useState((draft?.stars ?? 0) > 0);
   const [chips, setChips] = useState<string[]>(draft?.chips ?? []);
   const [note, setNote] = useState(draft?.note ?? "");
   /** The customer's own words, while a suggested draft has their place in the note. */
@@ -103,10 +118,13 @@ export default function ReviewSheet({
   const [signIn, setSignIn] = useState(false);
   /** What the customer finishes by hand: words the phone wouldn't copy, a page it wouldn't open. */
   const [byHand, setByHand] = useState<{ text: string | null } | null>(null);
+  /** A visitor pressed "Send to the shop privately": the status line asks them to sign in. */
+  const [visitorAsked, setVisitorAsked] = useState(false);
   const statusRef = useRef<HTMLParagraphElement>(null);
   // Kept while the sheet is open and unsent; closing it (Back too) or sending it lets the draft go.
   useEffect(() => {
     const storage = browserQueueStorage();
+    if (userId === null) return; // a visitor's rating is never stored on the device
     if (!open || sent) clearReviewDraft(storage);
     else
       writeReviewDraft(storage, {
@@ -163,6 +181,12 @@ export default function ReviewSheet({
   }
 
   async function sendPrivately(): Promise<void> {
+    if (userId === null) {
+      setVisitorAsked(true);
+      setStatus(`Sign in to send this to ${shop.name} privately.`);
+      return;
+    }
+    const uid = userId;
     if (inFlight.current) return;
     inFlight.current = true;
     const input: FeedbackInput = {
@@ -175,7 +199,7 @@ export default function ReviewSheet({
       idempotencyKey: key,
     };
     const later = (): void => {
-      const saved = saveForLater(userId, input);
+      const saved = saveForLater(uid, input);
       setSent(saved);
       setStatus(
         saved
@@ -192,7 +216,7 @@ export default function ReviewSheet({
       const res = await sendFeedbackAction(input);
       if (!res.ok && res.error.code === "UNAUTHENTICATED") {
         // Kept with its key for the same account: the customer layout's FeedbackSender sends it once signed in.
-        const saved = saveForLater(userId, input);
+        const saved = saveForLater(uid, input);
         setSent(saved);
         setSignIn(true);
         setStatus(
@@ -224,15 +248,29 @@ export default function ReviewSheet({
       className="lg:w-[860px] lg:max-w-full"
       footer={
         <div className="flex w-full flex-col gap-3" data-testid="review-actions">
-          <RatingChoices
-            rating={stars}
-            choices={shop.placeId ? RATING_CHOICES : [PRIVATE]}
-            disabled={disabled}
-            onChoice={(choice) => {
-              if (choice === PRIVATE) void sendPrivately();
-              else if (shop.placeId) void postOnGoogle(shop.placeId);
-            }}
-          />
+          {submitted ? (
+            // Mounted on Submit with the rating set, so the choices pop in once (and again per new rating).
+            <RatingChoices
+              rating={stars}
+              choices={shop.placeId ? RATING_CHOICES : [PRIVATE]}
+              disabled={disabled}
+              onChoice={(choice) => {
+                if (choice === PRIVATE) void sendPrivately();
+                else if (shop.placeId) void postOnGoogle(shop.placeId);
+              }}
+            />
+          ) : (
+            <Button
+              block
+              disabled={stars === 0}
+              onClick={() => {
+                setSubmitted(true);
+              }}
+              data-testid="review-submit"
+            >
+              Submit rating
+            </Button>
+          )}
           {byHand && shop.placeId ? (
             <div className="flex flex-col gap-2" data-testid="review-by-hand">
               {byHand.text ? (
@@ -262,6 +300,18 @@ export default function ReviewSheet({
             className="text-small text-ink-2 text-center shadow-none! outline-none! empty:hidden"
           >
             {status}
+            {visitorAsked && visitorSignIn ? (
+              <>
+                {" "}
+                <a
+                  href={visitorSignIn}
+                  className="hit-44 font-semibold underline underline-offset-4"
+                  data-testid="review-visitor-sign-in"
+                >
+                  Sign in
+                </a>
+              </>
+            ) : null}
             {signIn ? (
               <>
                 {" "}
@@ -312,6 +362,15 @@ export default function ReviewSheet({
               setNote(e.target.value);
             }}
           />
+          {userId === null && visitorSignIn ? (
+            <p className="text-small text-ink-2" data-testid="review-visitor-help">
+              Want help writing it?{" "}
+              <a href={visitorSignIn} className="hit-44 font-semibold underline underline-offset-4">
+                Sign in
+              </a>{" "}
+              to use review help.
+            </p>
+          ) : null}
           {aiHelp ? (
             <ReviewHelp
               review={{ shopId: shop.id, stars, chips, note }}

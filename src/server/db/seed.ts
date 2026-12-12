@@ -1,6 +1,6 @@
 import "../../../scripts/load-env";
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
   CONTENT_SETTING_DEFAULTS,
   CONTENT_SETTING_DESCRIPTIONS,
@@ -42,6 +42,30 @@ export function seedPlan(): {
       description: CONTENT_SETTING_DESCRIPTIONS[key],
     })),
   };
+}
+
+/**
+ * fix-qa-1212 Customer 5 (human, 12 Dec; H-65): on staging the seed turns review help on, so the demo shows "Help me
+ * write it ✦". Only while no admin has set the flag (`updated_by` NULL): an admin's off stays off. Never anywhere
+ * else: production keeps it off until launch (H-65), and local/test start from the baseline.
+ */
+export async function seedStagingReviewHelp(
+  database: Database,
+  appEnv: string | undefined,
+): Promise<boolean> {
+  if (appEnv !== "staging") return false;
+  const turned = await database
+    .update(featureFlags)
+    .set({ enabled: true })
+    .where(
+      and(
+        eq(featureFlags.key, "ai_review_help"),
+        eq(featureFlags.enabled, false),
+        isNull(featureFlags.updatedBy),
+      ),
+    )
+    .returning({ key: featureFlags.key });
+  return turned.length > 0;
 }
 
 export function assertSeedAllowed(appEnv: string | undefined): void {
@@ -127,6 +151,8 @@ async function main(): Promise<void> {
   setDbProcess("worker");
   const database = dbAs("system");
   const inserted = await runSeed(database);
+  if (await seedStagingReviewHelp(database, appEnv))
+    console.warn("[db] staging: review help switched on (no admin had set it; H-65)");
   console.warn(
     `[db] seed done: ${String(inserted.flags)} feature flags and ${String(inserted.content)} content settings inserted (existing rows kept)`,
   );

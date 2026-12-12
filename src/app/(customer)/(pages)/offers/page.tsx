@@ -1,8 +1,10 @@
+import { OffersPrompt } from "@/features/notifications/OffersPrompt";
 import type { OffersQuery } from "@/features/offers-feed/href";
 import { OffersPage } from "@/features/offers-feed/OffersPage";
 import { isFeedCategory, normaliseSearch } from "@/lib/offers/feed";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";
+import { listOwnNotificationShops } from "@/server/repos/memberships";
 import { loadDrops, loadFeatured, loadFeed, loadSavedIds } from "@/server/services/offers-feed";
 import type { Metadata } from "next";
 
@@ -26,6 +28,11 @@ export default async function Offers({
     whole ? loadFeatured(viewer, now) : [],
   ]);
   const savedIds = await loadSavedIds(viewer, [...page.cards, ...drops, ...featured]);
+  // fix-qa-1212 Customer 6: the viewer's shops that don't send them offers yet, as one-tap consent cards (three at
+  // most: the rest are in the notification settings).
+  const notOptedIn = viewer
+    ? (await listOwnNotificationShops(viewer)).filter((s) => !s.marketingOptIn).slice(0, 3)
+    : [];
   return (
     <OffersPage
       query={query}
@@ -35,6 +42,19 @@ export default async function Offers({
       savedIds={savedIds}
       signedIn={viewer !== null}
       now={now}
+      prompts={
+        notOptedIn.length > 0 ? (
+          <section
+            aria-label="Get offers from your shops"
+            className="grid gap-3 md:grid-cols-2 lg:grid-cols-3"
+            data-testid="offers-prompts"
+          >
+            {notOptedIn.map((s) => (
+              <OffersPrompt key={s.shopId} shopId={s.shopId} shopName={s.name} />
+            ))}
+          </section>
+        ) : null
+      }
     />
   );
 }

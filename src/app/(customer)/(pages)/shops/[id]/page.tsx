@@ -1,4 +1,5 @@
 import { JoinCta } from "@/features/join/JoinCta";
+import { OffersPrompt } from "@/features/notifications/OffersPrompt";
 import { ShopOffers } from "@/features/offers-feed/ShopOffers";
 import { PortalNotFound } from "@/features/portal/StatePage";
 import { InviteCard } from "@/features/referrals/InviteCard";
@@ -115,17 +116,23 @@ export default async function ShopPage({
         }
         feedback={feedback.length > 0 ? <OwnFeedback shopName={shop.name} rows={feedback} /> : null}
         invite={
-          // P3-11: while the shop is live and has referrals on.
-          landing.kind === "live" && referralBonus !== null ? (
-            <InviteCard
-              shopId={shopId}
-              shopName={shop.name}
-              shopCode={shop.shopCode}
-              origin={env().APP_URL}
-              bonusGold={referralBonus}
-              code={inviteCode}
-            />
-          ) : null
+          <>
+            {/* fix-qa-1212 Customer 6: a live shop's member who hasn't opted in gets the one-tap consent card. */}
+            {landing.kind === "live" && !shop.marketingOptIn ? (
+              <OffersPrompt shopId={shopId} shopName={shop.name} testId="shop-offers-prompt" />
+            ) : null}
+            {/* P3-11: while the shop is live and has referrals on. */}
+            {landing.kind === "live" && referralBonus !== null ? (
+              <InviteCard
+                shopId={shopId}
+                shopName={shop.name}
+                shopCode={shop.shopCode}
+                origin={env().APP_URL}
+                bonusGold={referralBonus}
+                code={inviteCode}
+              />
+            ) : null}
+          </>
         }
         now={now}
       />

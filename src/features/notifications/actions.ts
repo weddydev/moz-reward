@@ -56,6 +56,27 @@ export const setNotificationCategoryAction = defineAction({
   },
 });
 
+/**
+ * fix-qa-1212 Customer 6: the one-tap "Get offers" card (shop page, Offers page). An opt-in only, recorded with source
+ * `prompt` and the wording the card shows (`marketingConsentParts`, the same text and version as the join sheet's).
+ */
+export const acceptShopMarketingAction = defineAction({
+  name: "membership.marketing-prompt",
+  input: z.object({ shopId: id }).strict(),
+  authorize: (_input, p) => requireCustomer(p),
+  rateLimit: { ...PREFERENCE_WRITES, failMode: "closed" },
+  transaction: true,
+  handler: async (input, scope, { tx, afterCommit }) => {
+    if (!tx) throw new Error("membership.marketing-prompt runs in a transaction");
+    const result = await setShopMarketing(scope, input.shopId, true, tx, "prompt");
+    afterCommit(() => {
+      revalidatePath("/shops/[id]", "page");
+      revalidatePath("/offers");
+    });
+    return result;
+  },
+});
+
 /** One shop's "offers and news" opt-in, with its consent record (source `settings`, MUST 15). Current members only. */
 export const setShopMarketingAction = defineAction({
   name: "membership.marketing",
