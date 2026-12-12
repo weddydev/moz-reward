@@ -5,7 +5,7 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
-## 2026-12-12 20:58 IST — lane A — checkpoint (human stop): group 1 CI red on worker-process, groups queued + claimed
+## 2026-12-12 20:44 IST — lane A — checkpoint (human stop): group 1 CI red on worker-process, groups queued + claimed
 - Human 20:40: fix-qa-1212 groups 1–5 are lane A queue items (`737055cf`, DECISIONS); claimed `fix-qa-1212-1` (`3d69fbb`) and `-2` (`6056b06`) with Areas.
 - CI 48987726465 on `649660eb` red: only `tests/integration/worker-process.test.ts` [P1-10] — the real worker exits at start: BullMQ `addJobScheduler` "Cannot create job scheduler iteration - job ID already exists" (12887 other tests pass). Not root-caused; no KI entry matches. Branch touches `handlers.ts` (customer-list → `runCustomerExportAttempt`) and `boot.ts` (moz_file_state), not the schedulers.
 - gate:task run 2 stopped by me at the human's stop (CI red → HEAD will change anyway); leftover `moz-pw-linux` container removed.
