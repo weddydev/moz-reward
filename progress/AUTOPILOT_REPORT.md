@@ -50,6 +50,7 @@ Run: 2026-12-11 · started 09:07 IST · ended — (running; soft stop 12 Dec 09:
 - 10:51: P4-B close fix batch landed (merge `ff238dd2`); staging smoke + close commit next.
 - 11:33: fu-B-ann landed (`b9f04b13`); P4-B staging smoke partial (signed-in screens + Sentry need the human); P4-08 plan + design check + human decisions done, step B running.
 - 17:28: **P4-B closed** (Sentry clean per the human; signed-in staging screens → H-13). P4-08 steps B–E pushed; F running.
+- 12 Dec 12:24: P4-09 steps F (`728cdc1c`) and G (`dc4fa6e9`) pushed; step H next. CI on F red only on a KI-70 perf flake (celebration 76 ms > 74).
 - 12 Dec 11:18: run 3 after `/clear` (human: `/resume` + `/autopilot`); P4-09 step F resumed from its staged work; restart timer 16:17 IST.
 - 09:55: CI 48708545196 on `fdc3cfa6` green (WebKit + Chromium); main red from lane A's every-spec run taken by lane B (spec-repeat 48711872102, 48711876307).
 
