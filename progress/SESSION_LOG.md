@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-12 20:32 IST — lane A — checkpoint: group 1 reviewed + rebased (649660eb), group 2 started (32a26c27)
+- `wip/fix-qa-1212-1`: offer banner failed state (`3f03b6c8`: `readUploadState` reads `file_jobs_failed('images/offer-banner')`, banner words); security review PASS (0 BLOCK/HIGH/MEDIUM; L2/L3/L5 fixed, L1/L4/L6 → FOLLOWUPS); KI-246 audit hash redaction fixed; CI 48984633501 red on `c7c519ee` = `requests.spec` C-96 still read `a[href]` (fixed: `data-href`). Rebased onto main (0133 still free) → `649660eb`, pre-push check + sast PASS; CI 48987726465 running.
+- gate:task (P1-12 P1-15 P2-05 P2-06 P2-09 P2-12 P2-15 P3-04) run 1: unit 5080, int 7796/1 (erasure PII scan timed out at 15 s while the group 2 push's check ran beside it; passes alone 1/1) → run 2 started 20:30, NOT VERIFIED.
+- `wip/fix-qa-1212-2` (worktree `../moz-fu-A-b`, from main): Owner 2 private offer page (`a5d40117`, int own-offers 7/7), Customer 5 Me Settings card (`ebf3fd82`), Customer 7 step 1 `shopPathOf` (`32a26c27`, unit 4/4); typecheck + lint PASS; pushed, CI 48988830590 running (first run of the new E2E cases).
+- Staging basic auth (from the human, chat only): `/` 401 without, 200 with.
+
 ## 2026-12-12 19:50 IST — lane A — checkpoint: fix-qa-1212 group 1 services, screens, M6, M7 pushed
 - `wip/fix-qa-1212-1` `c7c519ee` pushed (6 step commits since `46bd0047`; CI 48981397187 green on `46bd0047`; CI 48984633501 on `c7c519ee` running, NOT VERIFIED).
 - Kit / tag batches / invoices / credit notes / receipts: failed for good shown (never a spinner), Try again server-decided (one per failed job, own 10/10 min limit fail closed); 0133 also replaces `nfc_tag_batches_guard` and adds the M7 bulk-discard definers (step-up `jobs-discard` bound to example + count + time).
