@@ -100,3 +100,40 @@ screen falls back to today's behaviour (poll limit → "Check again"), which is 
 **Also in group 1:** System page bulk "Discard all like this" (FOLLOWUPS, admin owner, step-up as the single
 discard, audited once per batch with the count), and 2–3 more public demo offers in `demo-seed.ts` (only if the
 offers live there; `demo-engagement.ts` is P4-09's: after it lands).
+
+### Security design check (12 Dec, folded in; build follows these, not the paragraphs above where they differ)
+
+- **M1 owner.** New NOLOGIN NOBYPASSRLS role `moz_file_state` (as 0088's `moz_ops_admin`) owns the definer:
+  column-limited `SELECT (id, queue, job_name, payload, created_at, failed_at, scope_shop_id)` on `outbox` + a
+  `FOR SELECT TO moz_file_state` policy. Function STABLE, `search_path = pg_catalog, public, pg_temp`, REVOKE ALL FROM
+  PUBLIC, EXECUTE to `moz_app` only. Allowlist as CASE literals → (queue, job_name, key); filter on both queue and
+  job_name; ref read at `payload->'data'->>key` (envelope). No dynamic SQL.
+- **M2 index.** IMMUTABLE `outbox_file_ref(queue, job_name, payload)` used by the definer and a partial expression index
+  `(queue, job_name, outbox_file_ref(…), created_at DESC, id DESC) WHERE <allowlisted pairs>`, built CONCURRENTLY
+  (`drizzle/concurrent/`). EXPLAIN test: index scan, LIMIT 1.
+- **M3 kit.** `scope_shop_id = app_shop_id()` and `app_shop_role() IN ('owner','staff')`; always inside
+  `transaction(scope, …)` (outside it the answer is silently false: a test proves the helper refuses to run outside).
+- **M4 refs.** One TS helper takes rows already read (typed), never a client id: tag batches only ids
+  `readBatchStatuses` returned as generating; invoices only after the shop check. Definer also requires
+  `app_scope() IN ('customer','shop','admin')`, `app_user_id()` set and per-job roles (tag-batch: admin owner/support;
+  invoice, credit-note: admin owner/finance or shop owner). Tests: another tenant's id → NOT_FOUND before the read;
+  public/auth scope never true; unknown job raises; another shop's kit false.
+- **M5 export.** The worker marks the `customer_exports` row `failed` on the final failed attempt of
+  `exports/customer-list` (idempotent); exports don't use the outbox read. Try again is a new export: step-up,
+  `EXPORTS_PER_DAY` and the audit row unchanged (a failed one still counts: the copy says so).
+- **M6 Try again.** Server-decided: the service re-checks failed and not ready before clearing a request slot, at most
+  once per newest failed outbox row (slot keyed on the outbox id), own fail-closed limit 10 / 10 min per user and per
+  shop. Tag batches: `takeOverStuckBatch` allows "older than 10 min **or** failed", under the batch lock, audited with
+  `meta.reason`.
+- **M7 bulk discard.** Input: one example `failedJobId` only. A `moz_ops_admin` definer matches exactly (queue,
+  job_name, error) of that row, `status='failed'`, `failed_at <=` the time the count was shown, ≤ 500 rows,
+  `FOR UPDATE SKIP LOCKED`, returns the count; **file jobs only** (the allowlist above: never erasure, DSAR or
+  recovery jobs). Admin owner + TOTP step-up tied to (example id, count) (S7), own fail-closed limit 10 / hour, one
+  audit row per batch (queue, job, count, error hash, example id) in the same transaction; each row's
+  resolved_by/resolved_at as today; worker removal stays replay-safe per row.
+- **Accepted SHOULDs:** S1 a System-page retry clears the outbox row's `failed_at` (worker, by outbox id); S2 JSON mode
+  (`Accept: application/json` → `{ url }`, one audit row, no-store) for invoices and credit notes, and the shop owner's
+  invoice list gets no Try again ("Couldn't prepare the file. Our team has been told." — regeneration is admin-only);
+  S3 `file_jobs_failed(p_job, uuid[])` ≤ 20 refs; S4 `ORDER BY created_at DESC, id DESC`; S5 one fixed code
+  `FILE_FAILED` and message, never the error text; S6 tests for a failed `markOutboxFailed` and a pruned row (poll
+  limit → "Check again"). NOTEs N1–N6 accepted (authz matrix rows for every new action/route).
