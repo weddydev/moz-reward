@@ -45,30 +45,13 @@ Rating fix first (staging verified: five demo shops show "Post on Google"; AI he
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-11 · started 09:07 IST · ended 12 Dec 20:45 IST (human: "stop autopilot then continue")
-- 09:40: red CI on the P4-B close fixed (KI-349, a UK-midnight test bug, not batch B); batch B checked item by item, all met; closing gate:task running.
-- 10:51: P4-B close fix batch landed (merge `ff238dd2`); staging smoke + close commit next.
-- 11:33: fu-B-ann landed (`b9f04b13`); P4-B staging smoke partial (signed-in screens + Sentry need the human); P4-08 plan + design check + human decisions done, step B running.
-- 17:28: **P4-B closed** (Sentry clean per the human; signed-in staging screens → H-13). P4-08 steps B–E pushed; F running.
-- 12 Dec 20:45: autopilot off (human). P4-09 landed + verified (main CI 48977843306, Deploy 48980136612 green); P4-C close: reviews in (0 BLOCK/HIGH), fix batch `5903317e` in its gate; H-97 (ssh-add + Sentry glance) asked.
-- 12 Dec 18:40: **P4-09 landed** (merge `51a7aed0`, CI 48973507724 green; gate:task PASS; security review PASS, 4 LOWs → FOLLOWUPS). Landing waited ~15 min for lane A's staging freeze (human relayed talha.syed's go). Next: P4-C close.
-- 12 Dec 13:21: P4-09 step H pushed (`c251c8fe`, broadcast UI; KI-352 worker-bundle recurrence fixed); step I (docs, gate, security review, landing) next.
-- 12 Dec 12:24: P4-09 steps F (`728cdc1c`) and G (`dc4fa6e9`) pushed; step H next. CI on F red only on a KI-70 perf flake (celebration 76 ms > 74).
-- 12 Dec 11:18: run 3 after `/clear` (human: `/resume` + `/autopilot`); P4-09 step F resumed from its staged work; restart timer 16:17 IST.
-- 09:55: CI 48708545196 on `fdc3cfa6` green (WebKit + Chromium); main red from lane A's every-spec run taken by lane B (spec-repeat 48711872102, 48711876307).
-
-Previous run: 2026-12-10 · started 19:59 IST · ended 11 Dec 08:55 IST (soft stop)
+Run: 2026-12-13 · started 00:07 IST · ended — (running)
 ### Summary
-P4-06 and P4-07 landed (P4-07 is security-relevant: design check + task review PASS). P4-B close started: reviews and QA done, fix batch A pushed (CI green), batch B pushed at the usage limit with CI red on one integration test (expected 1 fraud flag, got 2): first job of the next session (lane block Next). Usage limits hit at ~22:30 and ~03:50 IST; both restarts resumed the cut-off step. Nothing running now.
+Running: P4-C close (fix batch `5903317e` + evidence `98bf960d`; rebase, push, gate:task, CI, staging smoke, landing, close commit). Main RED by lane A (KI-249): no landing until green. Restart timer 01:31 IST (human: limit resets 01:20).
 ### Done
-- P4-06 Stack the Gold — `bc777ebb` on main, CI 48571090294 (+ C-63 closed; C-306 carried to P4-07)
-- P4-07 Leaderboards, game rewards, anti-cheat — `e5eec3f6` on main, CI 48646515416 (C-143, C-306 closed; C-307 → P4-08, C-308/C-309 → P5-05)
 ### Parked (needs you)
+- H-97 — C-312 staging latency p95 + P4-C host smoke + Sentry glance need `ssh-add` of the VPS key and you at the terminal; NOT VERIFIED (awaiting human), the lane goes on.
 ### Decisions to review
-- P4-07 step B fixed a P4-06 game bug: an overlap of exactly 0 never happens with real frame times and a bar narrower than the perfect window stayed "perfect", so games could not end (200 random-tap games all passed 3,000). Now an overlap under 3 units (~1–2 px on a phone) ends the game and the perfect window shrinks on narrow bars; wide bars play as before. Please judge the feel (or the design review at the P4-B close). Undo: `STACK.minOverlap` in `src/lib/game/stack.ts` (DECISIONS 10 Dec, on `wip/P4-07`).
-- P4-07: the score depends only on drop times (a mirrored bar gives the same score), so the seed only ties a submit to its session; a replayed drop list is limited by pace bounds, daily caps and P4-08's pattern rules, not by the seed. No separate 64 KB payload cap (zod bounds ≈ 50 KB under Next's 1 MB default; `next.config.ts` untouched).
-- P4-07 step C: `game_rewards` is seeded on outside production only; in production it stays off until an admin switches it on (the plan said seeded on everywhere; every shop also starts with rewards off). Undo: the seed line (DECISIONS 10 Dec "P4-07 step C").
-- P4-07 step E: the leaderboard opt-in switch lives on the leaderboard page (the start screen links there: "Join the leaderboard to see your rank"); game over shows a "Next game: …" line because Play again skips the start screen; any failed start falls back to a local "Offline practice" game that is never sent (DECISIONS 10 Dec "P4-07 step E").
 ### Questions
 ### Awaiting sign-off
 - none
