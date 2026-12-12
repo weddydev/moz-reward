@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: P4-04 by talha.syed since 2026-12-12 06:00
+Landing: free
 Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google
@@ -23,7 +23,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| P4-04 | A | wip/P4-04 | 2026-12-11 17:23 | docs/phases/P4-04-plan.md docs/phases/P4.md drizzle/ (0127, renumbered by whoever lands second) src/server/db/schema/listings.ts tests/integration/moderation-db.test.ts tests/integration/dsar-export.test.ts src/server/db/schema/moderation.ts src/server/db/schema/index.ts src/lib/moderation/ src/lib/content-settings.ts src/server/{repos,services}/content-settings.ts src/server/{repos,services}/moderation* src/server/{repos,services}/reports* src/server/services/listings.ts src/server/repos/listings.ts src/server/services/listing-reveal.ts src/server/services/marketplace-gate.ts src/features/marketplace/ src/features/admin/moderation/ src/app/(admin)/(pages)/admin/moderation/ src/features/admin/overview/ src/lib/admin-overview.ts src/server/{repos,services}/admin-overview.ts src/lib/audit-catalog.ts src/server/notifications/ src/components/ui/BottomSheet* src/features/{join/JoinSheet,shop/ReceiptSheet}.tsx src/server/repos/{retention,dsar}.ts docs/COMPLIANCE.md docs/SECURITY.md infra/backup/checks.sql infra/postgres/bootstrap.sql src/server/boot.ts tests/integration/{moderation*,reports*,rls,db-foundation,admin-overview}* tests/authz/moderation* tests/e2e/{marketplace*,moderation*,bottom-sheet*} progress/DECISIONS.md src/components/ui/Overlay.tsx src/components/ui/sheet-history.ts src/features/age/AgeCheck.tsx src/features/feedback/FeedbackDetail.tsx src/features/rewards/RedeemSheet.tsx src/features/offers-feed/OfferDetailPage.tsx src/features/shop/MembershipControls.tsx src/features/shop/ReceiptSheet.tsx src/app/(customer)/(pages)/market/ src/server/services/listing-own.ts src/server/testing/moderation.ts tests/authz/market-routes* tests/integration/listing-own* src/features/portal/routes* tests/e2e/portal-pages.spec.ts src/app/api/test/[action]/route.ts src/app/(admin)/ src/lib/admin-overview.ts | src/features/moderation/ src/server/jobs/moderation-notice.ts src/server/jobs/handlers.ts src/server/jobs/registry.ts src/lib/retention.ts src/server/repos/uploads.ts src/server/security/counted-places.ts src/server/services/listing-limits.ts src/server/services/listing-photos.ts src/server/testing/notification-samples.ts tests/integration/audit-checklist.test.ts docs/COMPLIANCE.md
+| — | — | — | — | — |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
