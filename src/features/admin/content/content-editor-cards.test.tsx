@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  CHIP_NUDGE_MESSAGE,
   CONTENT_SETTING_DEFAULTS,
   CONTENT_SETTING_MESSAGES,
   MARKETPLACE_CATEGORIES_DEFAULT,
@@ -243,9 +244,7 @@ describe("[P4-09] review chips card", () => {
     fireEvent.change(labels[9]!, { target: { value: "5 stars" } });
     fireEvent.change(labels[1]!, { target: { value: "friendly STAFF" } });
     click(scope.getByTestId("content-chips-save"));
-    expect(
-      await scope.findByText("No numbers, stars, £, or the words star, review, reward or free."),
-    ).toBeVisible();
+    expect(await scope.findByText(CHIP_NUDGE_MESSAGE)).toBeVisible();
     expect(scope.getByText("Another chip already says this.")).toBeVisible();
     expect(save).not.toHaveBeenCalled();
   });
@@ -269,6 +268,57 @@ describe("[P4-09] review chips card", () => {
     expect(sent.value[0]).toEqual({ id: "great-coffee", label: "Great coffee" });
     expect(sent.value.map((c) => c.id)).not.toContain("too-noisy");
     expect(sent.value.at(-1)).toEqual({ label: "Lovely music" });
+  });
+
+  it("[P4-09] P4-C close: keyboard focus survives remove and move: next row's field, the other arrow at an end, a polite line", async () => {
+    render(<ReviewChipsCard chips={chips} version={V1} />);
+    const scope = within(card("content-chips"));
+    await hydratedField(() => scope.getByTestId("content-chips-add"));
+    const live = scope.getByTestId("content-chips-live");
+    expect(live).toHaveAttribute("aria-live", "polite");
+    expect(live).toHaveTextContent("");
+
+    // Remove a middle row: focus moves to the field of the row that took its place.
+    const removeCoffee = scope.getByRole("button", { name: "Remove Great coffee" });
+    removeCoffee.focus();
+    click(removeCoffee);
+    const labels = scope.getAllByTestId<HTMLInputElement>("content-chips-label");
+    expect(document.activeElement).toBe(labels[1]);
+    expect(labels[1]!.value).toBe(chips[2]!.label);
+    expect(live).toHaveTextContent("Removed Great coffee");
+
+    // Move the second row up to the top: its up arrow is now disabled, so focus goes to its down arrow.
+    const name = labels[1]!.value;
+    const up = scope.getByRole("button", { name: `Move ${name} up` });
+    up.focus();
+    click(up);
+    expect(document.activeElement).toBe(scope.getByRole("button", { name: `Move ${name} down` }));
+    expect(live).toHaveTextContent(`Moved ${name} to position 1`);
+
+    // Move it down once (not to the end): focus stays on its down arrow, which React may have moved in the DOM.
+    click(scope.getByRole("button", { name: `Move ${name} down` }));
+    expect(document.activeElement).toBe(scope.getByRole("button", { name: `Move ${name} down` }));
+    expect(live).toHaveTextContent(`Moved ${name} to position 2`);
+
+    // Remove the last row: no next row, so focus goes to "Add a chip".
+    const rows = scope.getAllByTestId<HTMLInputElement>("content-chips-label");
+    const lastName = rows.at(-1)!.value;
+    click(scope.getByRole("button", { name: `Remove ${lastName}` }));
+    expect(document.activeElement).toBe(scope.getByTestId("content-chips-add"));
+    expect(live).toHaveTextContent(`Removed ${lastName}`);
+  });
+
+  it("[P4-09] P4-C close: moving the last-but-one row to the end puts focus on its up arrow", async () => {
+    render(<ReviewChipsCard chips={chips} version={V1} />);
+    const scope = within(card("content-chips"));
+    await hydratedField(() => scope.getByTestId("content-chips-add"));
+    const labels = scope.getAllByTestId<HTMLInputElement>("content-chips-label");
+    const name = labels.at(-2)!.value;
+    click(scope.getByRole("button", { name: `Move ${name} down` }));
+    expect(document.activeElement).toBe(scope.getByRole("button", { name: `Move ${name} up` }));
+    expect(scope.getByTestId("content-chips-live")).toHaveTextContent(
+      `Moved ${name} to position ${String(labels.length)}`,
+    );
   });
 
   it("[P4-09] a conflict says 'Changed elsewhere' and keeps the edits", async () => {

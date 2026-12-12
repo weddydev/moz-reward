@@ -60,6 +60,38 @@ async function openContent(page: Page): Promise<void> {
   await expect(page.locator("[data-hydrating]")).toHaveCount(0, { timeout: SERVER_MS });
 }
 
+/**
+ * [P4-C close] design MEDIUM 3: at 1440 the related cards sit side by side (the two label lists, the two phrase lists)
+ * and the banner texts take both columns; at 320 one column in the same order.
+ */
+async function cardColumns(page: Page, width: number): Promise<void> {
+  const box = async (id: string) => {
+    const b = await page.getByTestId(id).first().boundingBox();
+    expect(b, id).not.toBeNull();
+    return b ?? { x: 0, y: 0, width: 0, height: 0 };
+  };
+  const [cats, chips, kw, ex, banner] = await Promise.all(
+    [
+      "content-categories",
+      "content-chips",
+      "content-keywords",
+      "content-exceptions",
+      "content-banner-texts",
+    ].map(box),
+  );
+  if (width >= 1280) {
+    expect(Math.abs(chips!.y - cats!.y)).toBeLessThanOrEqual(1);
+    expect(chips!.x).toBeGreaterThanOrEqual(cats!.x + cats!.width);
+    expect(Math.abs(ex!.y - kw!.y)).toBeLessThanOrEqual(1);
+    expect(ex!.x).toBeGreaterThanOrEqual(kw!.x + kw!.width);
+    expect(banner!.width).toBeGreaterThan(cats!.width + chips!.width);
+  } else {
+    expect(chips!.y).toBeGreaterThanOrEqual(cats!.y + cats!.height);
+    expect(kw!.y).toBeGreaterThanOrEqual(chips!.y + chips!.height);
+    expect(Math.abs(chips!.x - cats!.x)).toBeLessThanOrEqual(1);
+  }
+}
+
 async function shootSizes(
   page: Page,
   shoot: (name: string, opts?: { fullPage?: boolean }) => Promise<string>,
@@ -70,6 +102,7 @@ async function shootSizes(
     await openContent(page);
     await expect(page.getByTestId("content-game")).toBeVisible();
     await noHorizontalScroll(page);
+    await cardColumns(page, width);
     await shoot(`content-${who}-${String(width)}`, { fullPage: true });
   }
 }

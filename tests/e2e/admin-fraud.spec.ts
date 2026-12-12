@@ -84,9 +84,36 @@ async function shootWidths(
       window.scrollTo(0, 0);
     });
     await noHorizontalScroll(page);
+    if ((await page.getByTestId("fraud-flag-layout").count()) > 0) await flagLayout(page, width);
     await shoot(`${name}-${String(width)}`, { fullPage: true });
   }
   if (before) await page.setViewportSize(before);
+}
+
+/**
+ * [P4-C close] design MEDIUM 2: on a phone the flag's actions come right after the evidence (before the records and
+ * history); from lg they sit in the right column level with the evidence, as before.
+ */
+async function flagLayout(page: Page, width: number): Promise<void> {
+  const box = async (id: string) => {
+    const b = await page.getByTestId(id).boundingBox();
+    expect(b, id).not.toBeNull();
+    return b ?? { x: 0, y: 0, width: 0, height: 0 };
+  };
+  const evidence = await box("fraud-evidence");
+  const actions = await box("fraud-flag-actions-column");
+  const records = await box("fraud-records");
+  const history = await box("fraud-history");
+  if (width >= 1024) {
+    expect(actions.x).toBeGreaterThanOrEqual(evidence.x + evidence.width);
+    expect(Math.abs(actions.y - evidence.y)).toBeLessThanOrEqual(1);
+    expect(records.y).toBeGreaterThanOrEqual(evidence.y + evidence.height);
+    expect(Math.abs(records.x - evidence.x)).toBeLessThanOrEqual(1);
+  } else {
+    expect(actions.y).toBeGreaterThanOrEqual(evidence.y + evidence.height);
+    expect(records.y).toBeGreaterThanOrEqual(actions.y + actions.height);
+  }
+  expect(history.y).toBeGreaterThanOrEqual(records.y + records.height);
 }
 
 /** A fresh code that isn't the current one (a wrong code). */

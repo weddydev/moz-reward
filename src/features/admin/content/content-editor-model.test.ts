@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CHIP_NUDGE_MESSAGE } from "@/lib/content-settings";
 import {
   bannerTextErrors,
   categoryErrors,
@@ -86,8 +87,8 @@ describe("[P4-09] content editor model", () => {
     expect(rows).toEqual([
       undefined,
       "Another chip already says this.",
-      "No numbers, stars, £, or the words star, review, reward or free.",
-      "No numbers, stars, £, or the words star, review, reward or free.",
+      CHIP_NUDGE_MESSAGE,
+      CHIP_NUDGE_MESSAGE,
       "Enter a phrase.",
       "Up to 30 characters.",
     ]);
@@ -95,6 +96,26 @@ describe("[P4-09] content editor model", () => {
     expect(
       chipErrors(Array.from({ length: 21 }, (_, i) => ({ label: "a".repeat(i + 1) }))).form,
     ).toBe("Up to 20 chips.");
+  });
+
+  it("[P4-09] P4-C close: security L1–L3: hidden characters and link-like chips are field errors in words", () => {
+    const hidden = "Remove the hidden or control character.";
+    const link = "No links, web or email addresses.";
+    expect(
+      chipErrors([
+        { label: "Clean\u200B" },
+        { label: "moz.co.uk" },
+        { label: "Gold bars" },
+        { label: "Cosy space" },
+      ]).rows,
+    ).toEqual([hidden, link, CHIP_NUDGE_MESSAGE, undefined]);
+    expect(categoryErrors([{ label: "Cafe\u202Etxt" }, { label: "Fashion" }]).rows).toEqual([
+      hidden,
+      undefined,
+    ]);
+    expect(
+      bannerTextErrors({ molten: { name: "Mol\u200Bten", headline: "Fine" } })["molten"],
+    ).toEqual({ name: hidden });
   });
 
   it("[P4-09] banner texts: name and headline required, bounded, and only characters the banner font has", () => {

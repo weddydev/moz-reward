@@ -93,9 +93,13 @@ describe("[P4-09] broadcast composer", () => {
       ),
     );
     const preview = within(screen.getByTestId("broadcast-preview"));
-    expect(preview.getByTestId("broadcast-banner")).toHaveAttribute("role", "status");
-    // The live preview repeats the fields, so assistive tech isn't read every keystroke.
-    expect(screen.getByTestId("broadcast-preview")).toHaveAttribute("aria-hidden", "true");
+    expect(preview.getByTestId("broadcast-banner")).toHaveAttribute("role", "note");
+    // P4-C close (code LOW): the banner is a note (no live region), so the preview is open to assistive tech as a
+    // labelled group a screen reader user can check, and typing reads nothing aloud.
+    const group = screen.getByRole("group", { name: "How it looks on a shop's dashboard" });
+    expect(group).toBe(screen.getByTestId("broadcast-preview"));
+    expect(group).not.toHaveAttribute("aria-hidden");
+    expect(group.querySelector("[aria-live], [role=status], [role=alert]")).toBeNull();
   });
 
   it("[P4-09] says the text is shown on lock screens (NOTE 16)", async () => {

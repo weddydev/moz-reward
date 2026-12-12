@@ -2,7 +2,7 @@
 
 import { BellRing, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -52,6 +52,7 @@ export function BroadcastComposer({
     ...schedule,
     showDays: BROADCAST_TEXT.showDaysDefault,
   };
+  const previewLabel = useId();
   const [fields, setFields] = useState<ComposerFields>(empty);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [tries, setTries] = useState(0);
@@ -206,10 +207,12 @@ export function BroadcastComposer({
         </fieldset>
 
         <div className="flex flex-col gap-2">
-          <span className="text-small text-ink-2">How it looks on a shop&apos;s dashboard</span>
-          {/* The dashboard's own banner, hidden from assistive tech here: it repeats the fields above, and its
-              status role would read every keystroke aloud. */}
-          <div aria-hidden="true" data-testid="broadcast-preview">
+          <span id={previewLabel} className="text-small text-ink-2">
+            How it looks on a shop&apos;s dashboard
+          </span>
+          {/* The dashboard's own banner as a labelled group (P4-C close, DECISIONS 12 Dec): the banner is a note, not
+              a live region, so a screen reader user can check the preview and typing reads nothing aloud. */}
+          <div role="group" aria-labelledby={previewLabel} data-testid="broadcast-preview">
             <BroadcastBanner title={preview.title} body={preview.body} />
           </div>
         </div>

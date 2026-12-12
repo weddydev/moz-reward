@@ -1,7 +1,7 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
-import { and, asc, count, eq, gte, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, lt, sql } from "drizzle-orm";
 import { headers as requestHeaders } from "next/headers";
 import { after } from "next/server";
 import { browserFamily, type DeviceBrowserFamily } from "@/lib/fraud/device";
@@ -388,16 +388,22 @@ export type SweptSignal = {
   source: DeviceSignalSource;
   /** Postgres's own text of `first_seen_at` (the sweep's keyset keeps its microseconds). */
   firstSeenAt: string;
+  /** The same instant as a Date (rule 6b counts the signal's own UK day, P4-C close). */
+  seenAt: Date;
 };
 
 /**
  * The device sweep's next batch (P4-08 rules 6 and 6b, S8): signals first seen after the keyset `after`, oldest first
- * (index `device_signals_first_idx`), at most `limit`.
+ * (index `device_signals_first_idx`), at most `limit`. Only signals first seen more than `settleMs` before the
+ * database's own clock (P4-C close, code review MEDIUM 5): `first_seen_at` is its capture transaction's start
+ * (`DEFAULT now()`), so a capture still open when the bookmark moves past its time would commit behind it and never be
+ * read; captures are short, so waiting out the margin means every row is committed before the bookmark passes it.
  */
 export async function newDeviceSignals(
   scope: SystemScope,
   after: { createdAt: string; id: string } | null,
   limit: number,
+  settleMs: number,
 ): Promise<SweptSignal[]> {
   return withScope(scope, (q) =>
     q
@@ -410,12 +416,16 @@ export async function newDeviceSignals(
         scopeKind: deviceSignals.scopeKind,
         source: deviceSignals.source,
         firstSeenAt: sql<string>`${deviceSignals.firstSeenAt}::text`,
+        seenAt: deviceSignals.firstSeenAt,
       })
       .from(deviceSignals)
       .where(
-        after
-          ? sql`(${deviceSignals.firstSeenAt}, ${deviceSignals.id}) > (${after.createdAt}::timestamptz, ${after.id}::uuid)`
-          : undefined,
+        and(
+          sql`${deviceSignals.firstSeenAt} < clock_timestamp() - make_interval(secs => ${settleMs / 1000})`,
+          after
+            ? sql`(${deviceSignals.firstSeenAt}, ${deviceSignals.id}) > (${after.createdAt}::timestamptz, ${after.id}::uuid)`
+            : undefined,
+        ),
       )
       .orderBy(asc(deviceSignals.firstSeenAt), asc(deviceSignals.id))
       .limit(limit),
@@ -437,17 +447,26 @@ export async function deviceAccountsSeen(
   return Number(rows[0]?.n ?? 0);
 }
 
-/** Rule 6b: a user's device signals first seen since `since` (index `device_signals_user_first_idx`). */
-export async function signalsFirstSeenSince(
+/**
+ * Rule 6b: a user's device signals first seen in `[from, until)`, one UK day (index `device_signals_user_first_idx`).
+ */
+export async function signalsFirstSeenBetween(
   scope: SystemScope,
   userId: string,
-  since: Date,
+  from: Date,
+  until: Date,
 ): Promise<number> {
   const [row] = await withScope(scope, (q) =>
     q
       .select({ n: count() })
       .from(deviceSignals)
-      .where(and(eq(deviceSignals.userId, userId), gte(deviceSignals.firstSeenAt, since))),
+      .where(
+        and(
+          eq(deviceSignals.userId, userId),
+          gte(deviceSignals.firstSeenAt, from),
+          lt(deviceSignals.firstSeenAt, until),
+        ),
+      ),
   );
   return row?.n ?? 0;
 }
