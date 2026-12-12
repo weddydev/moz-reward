@@ -5,7 +5,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 Mode: parallel
 Landing: free
 Main: green
-Staging: frozen by Badshah since 2026-12-12 15:29 — DEMO (green main 7280ebfcea5b): P2 + P3 client demo (Badshah), 12 Dec ~20:50 IST
+Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b
 
 ## Lanes
