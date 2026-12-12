@@ -19,6 +19,7 @@ import { buttonClasses } from "@/components/ui/button-classes";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { KpiCard } from "@/components/ui/KpiCard";
+import { BroadcastBanner } from "@/features/broadcasts/BroadcastBanner";
 import {
   type KpiKey,
   overviewView,
@@ -40,6 +41,7 @@ import { readDailyTotals } from "@/server/repos/dashboard";
 import { listProgrammeVersions } from "@/server/repos/loyalty";
 import { listTeamOpenRequests } from "@/server/repos/point-requests";
 import { shopSummary } from "@/server/repos/shops";
+import { loadBroadcastBanner } from "@/server/services/broadcasts";
 import { listFeedback } from "@/server/services/feedback-inbox";
 import { readPlanView } from "@/server/services/plan-guard";
 import { REQUEST_TTL_MS } from "@/server/services/point-request-jobs";
@@ -65,23 +67,26 @@ const KPI_ICONS: Record<KpiKey, LucideIcon> = {
  * 7-day sparklines, the live request queue (the top 5, approve/reject in place; the layout's shop stream
  * refreshes it), the suggestions waiting (P3-10: drafts per kind, each with a Review link), happy hour, the weekly
  * visits chart and the latest feedback. Owner and staff share the page; the plan banner is the owner's, decided here on the server, so a staff
- * render never carries the plan state (DECISIONS 28 Nov "P2-01 dashboard KPIs").
+ * render never carries the plan state (DECISIONS 28 Nov "P2-01 dashboard KPIs"). Above it, the newest live platform
+ * broadcast (P4-09, PRODUCT §16) for the owner and staff alike (and an admin viewing as the shop).
  */
 export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
   const { shopId, scope, role } = await gateShopRoute("/dashboard");
   const now = new Date();
   const days = londonDays(now);
   const range = { from: days[0]?.start ?? now, to: days.at(-1)?.end ?? now };
-  const [shop, totals, requests, versions, planView, feedback, suggestions] = await Promise.all([
-    shopSummary(scope),
-    readDailyTotals(scope, range),
-    listTeamOpenRequests(scope, { requestedAfter: new Date(now.getTime() - REQUEST_TTL_MS) }),
-    listProgrammeVersions(scope),
-    // P2-10: the owner's banner reads the effective status (dates at `now`) and the plan; staff never get it.
-    role === "owner" ? readPlanView(scope, now) : null,
-    listFeedback(scope, { limit: OVERVIEW_FEEDBACK_ROWS }),
-    loadSuggestionsPreview(scope),
-  ]);
+  const [shop, totals, requests, versions, planView, feedback, suggestions, broadcast] =
+    await Promise.all([
+      shopSummary(scope),
+      readDailyTotals(scope, range),
+      listTeamOpenRequests(scope, { requestedAfter: new Date(now.getTime() - REQUEST_TTL_MS) }),
+      listProgrammeVersions(scope),
+      // P2-10: the owner's banner reads the effective status (dates at `now`) and the plan; staff never get it.
+      role === "owner" ? readPlanView(scope, now) : null,
+      listFeedback(scope, { limit: OVERVIEW_FEEDBACK_ROWS }),
+      loadSuggestionsPreview(scope),
+      loadBroadcastBanner(scope),
+    ]);
   const suggestionLines = previewLines(suggestions.counts, suggestions.winbackDays);
   const view = overviewView({ days, totals, now });
   const rows = queueRows(requests, { versions, role, now });
@@ -113,6 +118,8 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
           </TransitionLink>
         </div>
       </header>
+
+      {broadcast ? <BroadcastBanner title={broadcast.title} body={broadcast.body} /> : null}
 
       {banner ? <PlanNotice banner={banner} /> : null}
 

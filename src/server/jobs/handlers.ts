@@ -13,7 +13,7 @@ import { ensureNotificationPartitions } from "@/server/repos/notifications";
 import { ensureAuditPartitions } from "@/server/repos/partitions";
 import { sendDueAnnouncements, sendShopAnnouncement } from "@/server/services/announcements";
 import { auditAs } from "@/server/services/audit";
-import { sendBroadcast, sendDueBroadcasts } from "@/server/services/broadcasts";
+import { sendBroadcast, sendDueBroadcasts } from "@/server/services/broadcast-send";
 import { runHappyHourNotices } from "@/server/services/happy-hour-notices";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
 import { emptyNoticeSweep, type NoticeSweepRun } from "@/server/services/notice-sweep";

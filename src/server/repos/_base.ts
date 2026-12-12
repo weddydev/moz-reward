@@ -11,6 +11,7 @@ import type {
 } from "@/server/authz/scope";
 import { type Database, dbAs, type DbRole, type Transaction } from "@/server/db/client";
 // Cycle is safe: services/audit uses withScope only inside a function body.
+import { env } from "@/server/env";
 import { audit } from "@/server/services/audit";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
@@ -110,6 +111,30 @@ export function transaction<T>(scope: Scope, fn: (tx: Transaction) => Promise<T>
       txScopes.set(tx, scope);
       return fn(tx);
     }, txConfig(scope)),
+  );
+}
+
+/**
+ * Test hooks only (APP_ENV=test, `src/server/testing`): E2E runs no worker and the web process has no system pool
+ * (P0-20), so a hook that must run a job's own repository code (P4-09 `broadcast-deliver` → `deliverToShops`) opens
+ * its transaction on the owner connection it is given (`testOwnerDb()`, which only test code may import) and switches
+ * to `moz_worker` (`SET LOCAL ROLE`) before `fn`, so the walls and guards are the worker's own. `setup` runs first,
+ * as the connection's role, for fixture rows the worker may not write. Refused anywhere but APP_ENV=test.
+ */
+export function testWorkerTransaction<T>(
+  owner: Database,
+  scope: SystemScope,
+  setup: (tx: Transaction) => Promise<void>,
+  fn: (tx: Transaction) => Promise<T>,
+): Promise<T> {
+  if (env().APP_ENV !== "test") throw new Error("testWorkerTransaction is for test hooks only");
+  return insideTransaction.run(true, () =>
+    owner.transaction(async (tx) => {
+      await setup(tx);
+      await tx.execute(sql`SET LOCAL ROLE moz_worker`);
+      txScopes.set(tx, scope);
+      return fn(tx);
+    }),
   );
 }
 

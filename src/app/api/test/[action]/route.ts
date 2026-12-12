@@ -19,6 +19,7 @@ import { setOverviewFixture } from "@/server/testing/admin-overview";
 import { runAdminInviteMail, seedFailedJobs } from "@/server/testing/admin-team";
 import { runApplicationJobs, sendPendingApplicationMail } from "@/server/testing/applications";
 import { countAuditRows } from "@/server/testing/audit";
+import { deliverE2eBroadcast, dropE2eBroadcasts } from "@/server/testing/broadcasts";
 import { dropE2eChips } from "@/server/testing/content-settings";
 import { makeReadyDsarExport } from "@/server/testing/dsar";
 import {
@@ -108,6 +109,16 @@ const fraudFlagsInput = z
 const overviewFixtureInput = z.object({ on: z.boolean() }).strict();
 // P4-09 step F: one Playwright project's own E2E review chips (src/server/testing/content-settings.ts).
 const e2eChipsInput = z.object({ tag: z.string().regex(/^[a-z]{1,12}$/) }).strict();
+// P4-09 step H: one sent broadcast to the spec's own shop; one project's own E2E broadcasts dropped
+// (src/server/testing/broadcasts.ts). The text rules are the composer's (the hook re-parses it).
+const broadcastDeliverInput = z
+  .object({
+    shopId: z.uuid(),
+    title: z.string().min(1).max(240),
+    body: z.string().min(1).max(1200),
+    showDays: z.number().int().min(1).max(14),
+  })
+  .strict();
 
 const boardPlayerInput = z
   .object({
@@ -770,6 +781,20 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = e2eChipsInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json(await dropE2eChips(parsed.data.tag));
+    }
+    case "broadcast-deliver": {
+      // P4-09: a sent broadcast delivered to this one shop only (banner, team inbox, pushes) via deliverToShops.
+      const parsed = broadcastDeliverInput.safeParse(body);
+      const shopId = parsed.success ? parseShopId(parsed.data.shopId) : null;
+      if (!parsed.success || !shopId) return invalid();
+      const delivered = await deliverE2eBroadcast({ ...parsed.data, shopId });
+      return delivered ? NextResponse.json(delivered) : invalid();
+    }
+    case "broadcasts-drop": {
+      // P4-09: drop this project's `Test broadcast <tag> …` rows (any status), so none holds the 5-waiting cap.
+      const parsed = e2eChipsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json(await dropE2eBroadcasts(parsed.data.tag));
     }
     case "game-board-player": {
       // P4-07: another customer of the shop with a scored game this week (on the board when opted in).

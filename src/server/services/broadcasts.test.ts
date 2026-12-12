@@ -24,6 +24,7 @@ describe("[P4-09] broadcasts never go by email (PRODUCT §16, ARCHITECTURE §10)
   it("[P4-09] static: the broadcast service, repo and actions import nothing from src/server/emails", () => {
     for (const file of [
       "src/server/services/broadcasts.ts",
+      "src/server/services/broadcast-send.ts",
       "src/server/repos/broadcasts.ts",
       "src/features/admin/broadcasts/actions.ts",
     ]) {
@@ -33,6 +34,17 @@ describe("[P4-09] broadcasts never go by email (PRODUCT §16, ARCHITECTURE §10)
         [],
       );
     }
+  });
+
+  it("[P4-09] static: the worker's send module imports no auth code and not the admin side (KI-352: argon2)", () => {
+    const imports = importsOf("src/server/services/broadcast-send.ts");
+    expect(imports.length).toBeGreaterThan(0);
+    expect(
+      imports.filter(
+        (s) => s.includes("/auth/") || s === "./broadcasts" || s === "@/server/services/broadcasts",
+      ),
+    ).toEqual([]);
+    expect(importsOf("src/server/jobs/handlers.ts")).not.toContain("@/server/services/broadcasts");
   });
 
   it("[P4-09] the push: the admin's title, the body's first line, the dashboard; control characters stripped", () => {
