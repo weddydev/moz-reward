@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-13 01:45 IST — lane A — fix-qa-1212-2 landed (merge 182bbd27)
+- Root cause of the iPhone scan-spec failure (CI 49011452531): KI-96, Linux WebKit's fake-camera canvas stream stalls; the spec now uses the native decoder (BarcodeDetector) stub on WebKit.
+- Evidence: spec-repeat 20/20 in runs 49015811078 and 49015814486, against 9/20 failing before in 49015077930 and 49015081017.
+- gate:task PASS on 7e6f88d1 (`pnpm gate:task P1-02 P3-05 P3-07`: unit 5085/0, int 7800/0, e2e 78/0); CI 49017593462 green; lane watcher 01:40 OK to land; merge-steward: no rebase, no migrations.
+- Merged to main as 182bbd27; main CI on it proves KI-249's fix (e19ad3e0) before `pnpm parallel main green`.
+
 ## 2026-12-13 00:30 IST — lane A — checkpoint (human stop): main red (KI-249), groups 2–3 pushed, group 4 local
 - Main CI 48998621937 red: ad-hoc items in the Queue line broke `parallel.test` (KI-249); fixed on main in e19ad3e0, which is progress-only, so CI and the Deploy wait for the next code push; `pnpm parallel main red`.
 - Demo freeze 22:17–00:06 (talha.syed demoed from this laptop; staging live/ready/worker 200); no deploy, no landing.
