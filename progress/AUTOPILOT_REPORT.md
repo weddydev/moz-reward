@@ -27,7 +27,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ## Lane A · talha.syed
 Run: 2026-12-13 · started 00:33 IST · ended — (running)
 ### Summary
-Running. First item: land fix-qa-1212-2 (group 2) to turn main green again (KI-249). Groups 3–5 stay on hold (human, 12 Dec).
+Running. **Human, 00:40:** usage reset 05:30 (timer 05:35), next 10:30 (timer 10:35); no soft stop this run ("don't stop"); groups 3–5 released from hold: finish all fix-qa groups, then P4 (P4-10, P4 close) and on into the next phase. First item: fix-qa-1212-2 (iPhone scan-spec failure on CI 49011452531, being fixed), landing it turns main green (KI-249).
 ### Done
 ### Parked (needs you)
 - H-74 / H-75 / H-77 — the marketplace legal drafts and the OSA template are on main for the solicitor and the client; production keeps the Market off until the drafts are signed off (`draft: false`). Do: send H-74 to the solicitor, H-75 + H-77 to the client.
