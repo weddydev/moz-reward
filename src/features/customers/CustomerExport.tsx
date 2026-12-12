@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { TextField } from "@/components/ui/TextField";
+import { EXPORTS_PER_DAY } from "@/lib/customer-export";
 import {
   customerExportStateAction,
   customerExportTokenAction,
@@ -162,6 +163,11 @@ export function CustomerExport({
       >
         Download CSV
       </Button>
+    ) : step.kind === "failed" ? (
+      // fix-qa-1212 Owner 1 (M5): a new export, so the code is asked for again (step-up) and the limit applies.
+      <Button block onClick={start} data-testid="export-retry">
+        Try again
+      </Button>
     ) : (
       <Button
         block
@@ -247,7 +253,8 @@ export function CustomerExport({
             </p>
           ) : (
             <p className="text-body text-danger" role="alert" data-testid="export-status">
-              We couldn&apos;t prepare the file. Please try again.
+              Couldn’t prepare the file. Try again for a new export: it asks for your code again,
+              and this one still counts towards today’s {EXPORTS_PER_DAY} exports.
             </p>
           )}
         </div>

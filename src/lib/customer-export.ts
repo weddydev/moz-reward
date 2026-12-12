@@ -7,6 +7,9 @@ import { CSV_BOM, csvRow } from "./csv";
 import { formatDate } from "./format-date";
 import { LONDON_TZ } from "./time";
 
+/** Exports per shop per 24 hours (a failed one counts too: the dialog says so, fix-qa-1212 M5). */
+export const EXPORTS_PER_DAY = 5;
+
 export const CUSTOMER_EXPORT_HEADER = [
   "Name",
   "Joined",

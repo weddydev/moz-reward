@@ -10,7 +10,7 @@ const actions = vi.hoisted(() => ({
 }));
 vi.mock("./actions", () => actions);
 
-const { CustomerExport, EXPORT_FOOTER_HOLD_MS } = await import("./CustomerExport");
+const { CustomerExport, EXPORT_FOOTER_HOLD_MS, EXPORT_POLL_MS } = await import("./CustomerExport");
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -65,5 +65,34 @@ describe("[P2-16] CustomerExport: the footer after a step change", () => {
       await vi.advanceTimersByTimeAsync(400);
     });
     expect(dialog).not.toHaveAttribute("open");
+  });
+});
+
+describe("[P2-16] CustomerExport: a file that couldn't be prepared (fix-qa-1212 Owner 1)", () => {
+  it("the failed step says so, that it counted towards today's exports, and Try again starts a new export from the code", async () => {
+    actions.customerExportStateAction.mockResolvedValue({
+      ok: true,
+      data: { status: "failed", downloadable: false, rowCount: null },
+    });
+    render(<CustomerExport shopId="s1" members={3} />);
+    fireEvent.click(screen.getByTestId("customers-export"));
+    fireEvent.change(screen.getByLabelText("Authenticator code"), { target: { value: "123456" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("export-confirm"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(EXPORT_POLL_MS + 10);
+    });
+    expect(screen.getByTestId("export-dialog")).toHaveAttribute("data-step", "failed");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("Couldn’t prepare the file.");
+    expect(alert.textContent).toContain("still counts towards today’s 5 exports");
+    fireEvent.click(screen.getByTestId("export-retry"));
+    expect(screen.getByTestId("export-dialog")).toHaveAttribute("data-step", "code");
+    expect(screen.getByLabelText<HTMLInputElement>("Authenticator code").value).toBe("");
+    // A new export: the code is asked for again (step-up), then a new request.
+    expect(actions.requestCustomerExportAction).toHaveBeenCalledTimes(1);
   });
 });
