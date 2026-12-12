@@ -10,7 +10,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-12 11:40 IST, talha.syed (in session; `/resume`, claimed the P4-A close)
+- **Last updated:** 2026-12-12 13:28 IST, talha.syed (in session; P4-A close fix batch pushed, `wip/P4-A-close` HEAD `de352e53`; gate:task and CI 48948857705 running, landing next)
 - **Now:** **P4-A close** claimed 11:40 (`wip/P4-A-close` from main `19c0c13f`). Main CI 48924880605 green on `7e3471ee`, staging Deploy 48927507333 green on `7ba85b42` (includes P4-05 `5b9590e5`). Completeness: P4-01..P4-05 ticked; C-215 was resolved in P4-03 (0126, COMPLIANCE §2.2 row) but its CARRIED_LATER row is still there: drop it in the close commit.
 - **Next:** reviews by task ID (code-reviewer on P4-01..P4-05; security-reviewer on P4-02, P4-04, P4-05 + P4-01/P4-03 commits after their task reviews; design-reviewer on Market/legal/moderation screens), scoped QA, staging smoke inside a freeze, Sentry (human), FOLLOWUPS tagged P4-A close (vault pour flake, admin page background, matcher timing test), fix batch, tick. Then P4-10.
 - **Half-done:** none. Worktrees: `../moz-reward` (main), `../moz-p4-04` (`wip/P4-05`, merged: reuse or remove), `../moz-fix-ready` (remove once its branch is gone).
