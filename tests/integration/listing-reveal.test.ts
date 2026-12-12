@@ -1,16 +1,17 @@
 import { Writable } from "node:stream";
 import { and, eq, sql } from "drizzle-orm";
+import { Redis } from "ioredis";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as revealRoute } from "@/app/api/market/reveal/route";
 import { newId } from "@/lib/id";
 import { REVEAL_LIMITS, REVEAL_MESSAGES, REVEAL_TURNSTILE_ACTION } from "@/lib/marketplace/reveal";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { type CustomerScope, mintCustomerScope } from "@/server/authz/scope";
-import { cacheRedis } from "@/server/cache";
 import { testOwnerDb as db } from "@/server/db/client";
 import { listingReveals, listings, userBlocks, users } from "@/server/db/schema";
 import { env } from "@/server/env";
 import { type AppError, isAppError } from "@/server/errors";
+import { cacheUrl } from "@/server/jobs/connection";
 import { createLogger, type Logger } from "@/server/log";
 import type * as SentryModule from "@/server/observability/sentry";
 import { type Keyring, parseKeyring, sealField } from "@/server/security/field-crypto";
@@ -824,20 +825,28 @@ describe("[P4-03] POST /api/market/reveal (plan D6, §9 SHOULD 4, LOW 2)", () =>
     expect(JSON.stringify(sentry.calls)).not.toMatch(NUMBER_FORMS);
     expect(await reads()).not.toMatch(NUMBER_FORMS);
     // Both Redis instances: the day sets hold listing ids only; the feed cache holds public card data only.
-    for (const redis of [limiterRedis(), cacheRedis()]) {
-      const keys = await redis.keys(`${env().REDIS_KEY_PREFIX}*`);
-      expect(keys.join("\n")).not.toMatch(NUMBER_FORMS);
-      const values = await Promise.all(
-        keys.map(async (k) => {
-          const type = await redis.type(k);
-          if (type === "string") return (await redis.get(k)) ?? "";
-          if (type === "set") return (await redis.smembers(k)).join(",");
-          if (type === "zset") return (await redis.zrange(k, "0", "-1")).join(",");
-          if (type === "hash") return JSON.stringify(await redis.hgetall(k));
-          return "";
-        }),
-      );
-      expect(values.join("\n")).not.toMatch(NUMBER_FORMS);
+    // Read on plain connections, not the app's clients: those carry tight deadlines by design (cache 250 ms,
+    // limiter 750 ms), and a whole-keyspace KEYS plus a read per key outlasts them under a gate's load
+    // (KI-248). The app's own reads and writes above still go through the real clients.
+    const scanners = [new Redis(env().REDIS_URL), new Redis(cacheUrl())];
+    try {
+      for (const redis of scanners) {
+        const keys = await redis.keys(`${env().REDIS_KEY_PREFIX}*`);
+        expect(keys.join("\n")).not.toMatch(NUMBER_FORMS);
+        const values = await Promise.all(
+          keys.map(async (k) => {
+            const type = await redis.type(k);
+            if (type === "string") return (await redis.get(k)) ?? "";
+            if (type === "set") return (await redis.smembers(k)).join(",");
+            if (type === "zset") return (await redis.zrange(k, "0", "-1")).join(",");
+            if (type === "hash") return JSON.stringify(await redis.hgetall(k));
+            return "";
+          }),
+        );
+        expect(values.join("\n")).not.toMatch(NUMBER_FORMS);
+      }
+    } finally {
+      for (const redis of scanners) redis.disconnect();
     }
     expect(await limiterRedis().smembers(userSet(b.id))).toEqual([id]);
     const [row] = await db()
