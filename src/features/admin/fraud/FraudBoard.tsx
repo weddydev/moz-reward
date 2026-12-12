@@ -162,6 +162,21 @@ export function FraudBoard({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto] lg:items-start">
               <FiltersDisclosure
                 active={[form.severity, form.rule, form.from, form.to].filter(Boolean).length}
+                submit={
+                  // Every field folds below md, so the button folds with them (FiltersDisclosure `submit`).
+                  // Level with the fields (58px) rather than with their hints below.
+                  <div className="lg:mt-1.5">
+                    <Button
+                      type="submit"
+                      size={46}
+                      celebrate={false}
+                      block
+                      data-testid="fraud-apply"
+                    >
+                      Show flags
+                    </Button>
+                  </div>
+                }
               >
                 <Select
                   label="Severity"
@@ -195,12 +210,6 @@ export function FraudBoard({
                   data-testid="fraud-to"
                 />
               </FiltersDisclosure>
-              {/* Level with the fields (58px) rather than with their hints below. */}
-              <div className="lg:mt-1.5">
-                <Button type="submit" size={46} celebrate={false} block data-testid="fraud-apply">
-                  Show flags
-                </Button>
-              </div>
             </div>
           </form>
           {form.shop ? (

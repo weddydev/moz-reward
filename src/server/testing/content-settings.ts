@@ -24,7 +24,7 @@ export async function dropE2eChips(tag: string): Promise<{ dropped: number }> {
       .for("update");
     if (!row) return 0;
     const list = contentSettingValue("review_chips", row.value);
-    const kept = list.filter((c) => !c.label.startsWith(prefix));
+    const kept = list.filter((c) => !("label" in c && c.label.startsWith(prefix)));
     if (kept.length === list.length) return 0;
     await tx
       .update(contentSettings)

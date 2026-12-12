@@ -9,7 +9,7 @@ import {
   type ContentSettingKey,
   MARKETPLACE_CATEGORIES_DEFAULT,
 } from "@/lib/content-settings";
-import { activeChips, FEEDBACK_CHIPS } from "@/lib/feedback";
+import { activeChips, CHIPS_TOTAL_MAX, FEEDBACK_CHIPS } from "@/lib/feedback";
 import { GAME_PLATFORM_DEFAULTS } from "@/lib/game/rewards";
 import { newId } from "@/lib/id";
 import { listingEditInput, listingInput } from "@/lib/marketplace/listing";
@@ -410,10 +410,46 @@ describe("[P4-09] content settings editor: categories and keywords (decisions 1,
       first!.id,
       second!.id,
     ]);
-    expect(stored.find((c) => c.label === "Lovely music")).toMatchObject({ id: "lovely-music" });
-    expect(stored.find((c) => c.label === "Really friendly")?.id).not.toBe(first!.id);
+    const byLabel = (label: string) => stored.find((c) => "label" in c && c.label === label);
+    expect(byLabel("Lovely music")).toMatchObject({ id: "lovely-music" });
+    expect(byLabel("Really friendly")?.id).not.toBe(first!.id);
     const [audit] = await auditsBy(owner.userId, "content.setting_update");
     expect(audit?.meta).toMatchObject({ from: CONTENT_SETTING_DEFAULTS.review_chips, to: stored });
+  });
+  it("[P4-09] chips at the 200-entry cap: the next rewording saves, the oldest retired keeps only its reserved id, never minted again (P4-C close L1)", async () => {
+    const owner = await admin();
+    // Letters, not numbers: the oldest one's words come back as an active chip below (no digits on the sheet).
+    const tag = (i: number) =>
+      String.fromCharCode(97 + Math.floor(i / 26)) + String.fromCharCode(97 + (i % 26));
+    const retired = Array.from({ length: CHIPS_TOTAL_MAX - 1 }, (_, i) => ({
+      id: `old-${tag(i)}`,
+      label: `Old ${tag(i)}`,
+      retired: true as const,
+    }));
+    const full = [{ id: "kind", label: "Kind" }, ...retired];
+    await db().insert(contentSettings).values({ key: "review_chips", value: full });
+    const base = await versionOf(owner, "review_chips");
+    const saved = await save(owner, "review_chips", [{ id: "kind", label: "Kind words" }], base);
+    const stored = await readSetting("review_chips");
+    expect(stored).toEqual(saved.value);
+    expect(stored.filter((c) => "label" in c)).toHaveLength(CHIPS_TOTAL_MAX);
+    const oldest = retired.at(-1)!;
+    expect(stored.at(-1)).toEqual({ id: oldest.id, retired: true });
+    expect(activeChips(stored)).toEqual([{ id: "kind-words", label: "Kind words" }]);
+    // The reserved id stays taken: a chip with that entry's words still gets a fresh id.
+    const next = await save(
+      owner,
+      "review_chips",
+      [{ id: "kind-words", label: "Kind words" }, { label: oldest.label }],
+      saved.version,
+    );
+    const ids = (next.value as { id: string }[]).map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain(oldest.id);
+    expect(activeChips(next.value as typeof stored)[1]).toEqual({
+      id: `${oldest.id}-2`,
+      label: oldest.label,
+    });
   });
 });
 

@@ -181,8 +181,10 @@ export function ShopsBoard({
                 data-testid="shops-category"
               />
             </FiltersDisclosure>
-            {/* Level with the fields (58px) rather than with their hints below. */}
-            <div className="lg:mt-1.5">
+            {/* Level with the fields (58px) rather than with their hints below. Below md it stays out of the
+                fold (the search box needs it) but sizes to its label, as the audit page's Apply, rather than
+                a full-width bar under folded filters (P4-C close design review L1). */}
+            <div className="justify-self-start md:justify-self-stretch lg:mt-1.5">
               <Button type="submit" size={46} celebrate={false} block data-testid="shops-apply">
                 Show shops
               </Button>

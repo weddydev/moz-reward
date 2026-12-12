@@ -9,6 +9,7 @@ import {
   CHIP_ID,
   CHIP_LABEL_MAX,
   CHIPS_ACTIVE_MAX,
+  CHIPS_RESERVED_MAX,
   CHIPS_TOTAL_MAX,
   FEEDBACK_CHIPS,
   type ReviewChip,
@@ -87,25 +88,37 @@ const chipLabel = z
   .refine((s) => !linkLike(s), "a link, web or email address");
 
 /**
- * `review_chips` (P4-09 plan §2 decision 5): strict `{ id, label, retired? }`, so no chip can carry a rating or
+ * `review_chips` (P4-09 plan §2 decision 5): strict `{ id, label, retired? }` or a reserved `{ id, retired: true }`, so no chip can carry a rating or
  * anything that could depend on one. Ids unique across every entry (retired ones too, never reused); labels 1–30;
- * 1–20 active chips, their labels unique in any case and never nudging; ≤ 200 entries in all. The nudge and
+ * 1–20 active chips, their labels unique in any case and never nudging; ≤ 200 labelled entries and ≤ 1,000 id-only
+ * (reserved) retired ones, which `mergeChips` keeps within both so a save never runs out (P4-C close L1). The nudge and
  * uniqueness rules read active chips only, so a retired chip can never make the whole list fall back.
  */
 const reviewChips = z
   .array(
-    z
-      .object({
-        id: z.string().regex(CHIP_ID),
-        label: chipLabel,
-        retired: z.literal(true).optional(),
-      })
-      .strict(),
+    z.union([
+      z
+        .object({
+          id: z.string().regex(CHIP_ID),
+          label: chipLabel,
+          retired: z.literal(true).optional(),
+        })
+        .strict(),
+      z.object({ id: z.string().regex(CHIP_ID), retired: z.literal(true) }).strict(),
+    ]),
   )
-  .max(CHIPS_TOTAL_MAX)
+  .max(CHIPS_TOTAL_MAX + CHIPS_RESERVED_MAX)
+  .refine(
+    (list) => list.filter((c) => "label" in c).length <= CHIPS_TOTAL_MAX,
+    `at most ${String(CHIPS_TOTAL_MAX)} chips with a label`,
+  )
+  .refine(
+    (list) => list.filter((c) => !("label" in c)).length <= CHIPS_RESERVED_MAX,
+    `at most ${String(CHIPS_RESERVED_MAX)} reserved chip ids`,
+  )
   .refine((list) => new Set(list.map((c) => c.id)).size === list.length, "two chips share an id")
   .superRefine((list, ctx) => {
-    const active = list.filter((c) => c.retired !== true);
+    const active = list.filter((c): c is ReviewChip => "label" in c && c.retired !== true);
     if (active.length < 1 || active.length > CHIPS_ACTIVE_MAX)
       ctx.addIssue({ code: "custom", message: `between 1 and ${String(CHIPS_ACTIVE_MAX)} chips` });
     const labels = active.map((c) => c.label.toLowerCase());

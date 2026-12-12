@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { CONTENT_SETTING_INPUTS, CONTENT_SETTING_SCHEMAS } from "@/lib/content-settings";
-import { CHIPS_ACTIVE_MAX, CHIPS_TOTAL_MAX, mergeChips, type ReviewChip } from "@/lib/feedback";
+import {
+  CHIPS_ACTIVE_MAX,
+  CHIPS_RESERVED_MAX,
+  CHIPS_TOTAL_MAX,
+  mergeChips,
+  type ReviewChip,
+} from "@/lib/feedback";
 import { cached } from "@/server/cache";
 import { scrubAuditMeta } from "./audit";
 import { CONTENT_SETTING_TTL_S } from "./content-settings";
@@ -81,17 +87,45 @@ describe("[P4-09] content settings editor: chips (MUST 6)", () => {
       CONTENT_SETTING_INPUTS.review_chips.safeParse([{ label: "Kind", minStars: 4 }]).success,
     ).toBe(false);
 
-    // Retired chips count towards the 200 entries: a merge past it is refused by the stored schema.
+    // Retired chips count towards the 200 labelled entries; a merge past it keeps the oldest retired as a
+    // reserved id, so the stored schema still takes it (P4-C close L1). A list past either cap is refused.
     const full: ReviewChip[] = Array.from({ length: CHIPS_TOTAL_MAX - 1 }, (_, i) => ({
       id: `old-${String(i)}`,
       label: `Old ${String(i)}`,
       retired: true,
     }));
-    const active: ReviewChip[] = [...full, { id: "kind", label: "Kind" }];
+    const active: ReviewChip[] = [{ id: "kind", label: "Kind" }, ...full];
     expect(CONTENT_SETTING_SCHEMAS.review_chips.safeParse(active).success).toBe(true);
+    const past = mergeChips(active, [{ label: "Warm" }]);
+    expect(CONTENT_SETTING_SCHEMAS.review_chips.safeParse(past).success).toBe(true);
+    expect(past.filter((c) => "label" in c)).toHaveLength(CHIPS_TOTAL_MAX);
+    expect(past.at(-1)).toEqual({ id: "old-198", retired: true });
     expect(
-      CONTENT_SETTING_SCHEMAS.review_chips.safeParse(mergeChips(active, [{ label: "Warm" }]))
+      CONTENT_SETTING_SCHEMAS.review_chips.safeParse([
+        ...active,
+        { id: "spare", label: "Spare", retired: true },
+      ]).success,
+    ).toBe(false);
+    const reserved = Array.from({ length: CHIPS_RESERVED_MAX + 1 }, (_, i) => ({
+      id: `gone-${String(i)}`,
+      retired: true as const,
+    }));
+    expect(
+      CONTENT_SETTING_SCHEMAS.review_chips.safeParse([{ id: "kind", label: "Kind" }, ...reserved])
         .success,
+    ).toBe(false);
+    expect(
+      CONTENT_SETTING_SCHEMAS.review_chips.safeParse([
+        { id: "kind", label: "Kind" },
+        ...reserved.slice(1),
+      ]).success,
+    ).toBe(true);
+    // A reserved entry is id-only: it can't be active or carry anything else.
+    expect(
+      CONTENT_SETTING_SCHEMAS.review_chips.safeParse([
+        { id: "kind", label: "Kind" },
+        { id: "bare" },
+      ]).success,
     ).toBe(false);
   });
 });

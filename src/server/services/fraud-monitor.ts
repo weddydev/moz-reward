@@ -177,7 +177,10 @@ async function readLimit(scope: AdminScope): Promise<void> {
 
 /**
  * One write: the role, the shared write limit (counted before the flag is read), then the flag row-locked in the
- * admin's transaction for `fn`. A flag the admin can't see is NOT_FOUND.
+ * admin's transaction for `fn`. A flag the admin can't see is NOT_FOUND. An action that cleans its input first
+ * checks the role before that as well (P4-C close code review L5): a role that may not act is told FORBIDDEN, never a
+ * VALIDATION that would describe the form it can't use; the check here keeps every write behind the role, whatever
+ * its caller did first.
  */
 async function onFlag<T>(
   scope: AdminScope,
@@ -416,7 +419,6 @@ export async function reverseFraudFlagAward(
   scope: AdminScope,
   input: { flagId: string; reason: ReversalReason; sessionId: string | undefined } & Ip,
 ): Promise<{ resolution: "reversal_requested" }> {
-  requireRole(scope, FRAUD_ACTORS);
   return onFlag(scope, FRAUD_ACTORS, input.flagId, async (tx, flag) => {
     if (flag.entity !== "receipt") throw new AppError("VALIDATION", FRAUD_MESSAGES.notReceipt);
     requireOpen(flag);
@@ -606,7 +608,6 @@ export async function retryFraudFlagAction(
   scope: AdminScope,
   input: { flagId: string; sessionId: string | undefined } & Ip,
 ): Promise<{ resolution: FraudPendingResolution }> {
-  requireRole(scope, FRAUD_ACTORS);
   return onFlag(scope, FRAUD_ACTORS, input.flagId, async (tx, flag) => {
     const pending = flag.failedResolution;
     if (flag.resolution !== "action_failed" || pending === null || !(pending in PENDING_JOB))

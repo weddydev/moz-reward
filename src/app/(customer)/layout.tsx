@@ -1,3 +1,4 @@
+import "@/features/portal/shell/customer-shell.css";
 import { PushRebind } from "@/features/notifications/PushRebind";
 import { PortalShell } from "@/features/portal/PortalShell";
 import { customerNav } from "@/features/portal/routes";

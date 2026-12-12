@@ -12,7 +12,7 @@ import {
   contentSettingValue,
   type MarketplaceCategory,
 } from "@/lib/content-settings";
-import { mergeChips, type ReviewChip } from "@/lib/feedback";
+import { mergeChips, type StoredChip } from "@/lib/feedback";
 import type { AdminScope } from "@/server/authz/scope";
 import { AppError, validationError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";
@@ -202,7 +202,7 @@ export async function saveContentSetting(
     let to: unknown = parsed.data;
     if (key === "review_chips") {
       const merged = mergeChips(
-        from as ReviewChip[],
+        from as StoredChip[],
         parsed.data as { id?: string; label: string }[],
       );
       const checked = CONTENT_SETTING_SCHEMAS.review_chips.safeParse(merged);
