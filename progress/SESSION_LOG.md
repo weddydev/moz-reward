@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-12 18:48 IST — lane A — resume: fu-A-p410b rebased, fix-qa-1212 group 1 started
+- Lane watcher at resume: lane B landed P4-09 (`51a7aed0`); act on it: rebase `fu-A-p410b` and land after. Merge-steward rebased `fu-A-p410b` twice, no conflicts → `65509a00` (pre-push check + sast PASS; CI 48978381555 running); gate:task P4-01 P4-03 P4-04 P4-05 started 18:47.
+- fix-qa-1212 group 1 on `wip/fix-qa-1212-1` `2ca80b91`: design (outbox "failed for good" read for the file screens) + security design check (7 MUST, 7 SHOULD, folded into the plan). Demo seed: two more public offers (seed int 41/41). `src/lib/file-download.ts` (unit 15/15; share cards 28/28 with it).
+- NOT VERIFIED: CI on `65509a00` and on `2ca80b91`, the fu-A-p410b gate (running).
+
 ## 2026-12-12 18:40 IST — lane B — P4-09 landed (Content settings and broadcasts)
 Steps A–I on `wip/P4-09` (A plan + design check, B block lock order + fu-B-p408 LOWs, C chip/banner keys, D broadcasts data model, E save services, F editor cards, G broadcast server, H broadcast UI, I docs + rebase); merge `51a7aed0`, CI 48973507724 green on `1777d0f7` (earlier 48970233945 green on `017b585d`, 48948956561 on `c251c8fe`).
 Evidence: gate:task P4-09 PASS (unit 5054, int 7703, e2e 12); E2E `admin-content.spec` 10/10 and `broadcasts.spec` 10/10 on 5 projects (production build); screenshots 320/390/1440 inspected; task security review PASS (4 LOWs → FOLLOWUPS).
