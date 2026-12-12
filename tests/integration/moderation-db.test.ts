@@ -1,4 +1,6 @@
 import { randomInt } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { eq, type SQL, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
@@ -865,7 +867,7 @@ describe("[P4-04] moderation invariants (P4-A close code review C1–C4)", () =>
     expect((await listingRow(listing)).status).toBe("active");
   });
 
-  it("C4: a held listing with no open item (made before 0129's trigger) gets one from the backfill, once", async () => {
+  it("C4: a held listing with no open item (made before 0129's trigger) gets one from 0130's backfill, once", async () => {
     const seller = await customer({ posted: 0 });
     const listing = newId();
     await db().transaction(async (tx) => {
@@ -879,10 +881,19 @@ describe("[P4-04] moderation invariants (P4-A close code review C1–C4)", () =>
       await tx.execute(sql`ALTER TABLE listings ENABLE TRIGGER listings_enqueue`);
     });
     expect(await itemOf("listing", listing)).toEqual([]);
-    const [first] = (await db().execute(
-      sql`SELECT moderation_backfill_held_listings() AS n`,
-    )) as unknown as { n: number }[];
-    expect(first!.n).toBeGreaterThanOrEqual(1);
+    // The migration's own statements, as written (between its markers), run twice.
+    const file = readFileSync(path.join("drizzle", "0130_p4_a_close_moderation.sql"), "utf8");
+    const block = file.slice(file.indexOf("-- backfill:begin"), file.indexOf("-- backfill:end"));
+    const statements = block
+      .split("--> statement-breakpoint")
+      .map((t) => t.replace(/^--.*$/gm, "").trim())
+      .filter((t) => t !== "");
+    expect(statements).toHaveLength(3);
+    const backfill = () =>
+      db().transaction(async (tx) => {
+        for (const t of statements) await tx.execute(sql.raw(t));
+      });
+    await backfill();
     const items = await itemOf("listing", listing);
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({
@@ -890,12 +901,8 @@ describe("[P4-04] moderation invariants (P4-A close code review C1–C4)", () =>
       source: "new_seller",
       subjectUserId: seller.id,
     });
-    await db().execute(sql`SELECT moderation_backfill_held_listings()`);
+    await backfill();
     expect(await itemOf("listing", listing)).toHaveLength(1);
-    // The web role can't run it.
-    expect(
-      await pgCode(() => run(seller.scope, sql`SELECT moderation_backfill_held_listings()`)),
-    ).toBe("42501");
   });
 });
 

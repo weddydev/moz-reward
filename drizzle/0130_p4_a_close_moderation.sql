@@ -5,7 +5,7 @@
 --   the seller has fewer than 3 other live listings, under listing_admit's per-seller lock (C1); a lifted manual
 --   suspension with 3+ active strikes left puts the automatic one back (C2).
 -- * Backfill (C4): a listing held in pending_review with no open item (made before 0129's trigger) gets its item,
---   through a moz_moderation definer run here (kept, the migrator only, for its idempotency test). Private offer flags from before 0129 are not
+--   inserted as moz_moderation (SET LOCAL ROLE; no function kept). Private offer flags from before 0129 are not
 --   queued: P3-06's Live offers tab shows each offer's flag count (DECISIONS 12 Dec "P4-A close").
 -- * app_blocked_between (CREATE OR REPLACE of 0122's): answers only when one side is the caller (FOLLOWUPS P4-01 H1
 --   L5): every policy and definer asks as the viewer, so a customer can no longer learn whether two others block
@@ -244,31 +244,22 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 
--- C4: held listings from before 0129's trigger get their open item (idempotent: a second run adds nothing). The
--- migrator only (EXECUTE revoked from PUBLIC; moz_owner holds moz_moderation).
-CREATE FUNCTION public.moderation_backfill_held_listings() RETURNS integer
-LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-DECLARE
-  n integer;
-BEGIN
-  INSERT INTO public.moderation_items (id, kind, target_id, subject_user_id, source, matched_terms, opened_at, sla_due_at)
-  SELECT gen_random_uuid(), 'listing', l.id, l.seller_id,
-         CASE WHEN l.held_terms IS NOT NULL THEN 'keyword' ELSE 'new_seller' END::public.moderation_source,
-         coalesce(l.held_terms, '{}'::text[]), now(), now() + interval '48 hours'
-    FROM public.listings l
-   WHERE l.status = 'pending_review'
-     AND NOT EXISTS (SELECT 1 FROM public.moderation_items i
-                      WHERE i.kind = 'listing' AND i.target_id = l.id AND i.status = 'open')
-  ON CONFLICT DO NOTHING;
-  GET DIAGNOSTICS n = ROW_COUNT;
-  RETURN n;
-END;
-$$;--> statement-breakpoint
-GRANT CREATE ON SCHEMA public TO moz_moderation;--> statement-breakpoint
-ALTER FUNCTION public.moderation_backfill_held_listings() OWNER TO moz_moderation;--> statement-breakpoint
-REVOKE CREATE ON SCHEMA public FROM moz_moderation;--> statement-breakpoint
-REVOKE ALL ON FUNCTION public.moderation_backfill_held_listings() FROM PUBLIC;--> statement-breakpoint
-SELECT public.moderation_backfill_held_listings();--> statement-breakpoint
+-- C4: held listings from before 0129's trigger get their open item (idempotent: a second run adds nothing). Run as
+-- moz_moderation (the migrator holds it; its policy is the only writer of moderation_items), no function kept: the
+-- definer registry stays as it was. The test runs the block between the markers as written.
+-- backfill:begin
+SET LOCAL ROLE moz_moderation;--> statement-breakpoint
+INSERT INTO public.moderation_items (id, kind, target_id, subject_user_id, source, matched_terms, opened_at, sla_due_at)
+SELECT gen_random_uuid(), 'listing', l.id, l.seller_id,
+       CASE WHEN l.held_terms IS NOT NULL THEN 'keyword' ELSE 'new_seller' END::public.moderation_source,
+       coalesce(l.held_terms, '{}'::text[]), now(), now() + interval '48 hours'
+  FROM public.listings l
+ WHERE l.status = 'pending_review'
+   AND NOT EXISTS (SELECT 1 FROM public.moderation_items i
+                    WHERE i.kind = 'listing' AND i.target_id = l.id AND i.status = 'open')
+ON CONFLICT DO NOTHING;--> statement-breakpoint
+RESET ROLE;--> statement-breakpoint
+-- backfill:end
 
 -- L5: only the caller's own blocks (one side must be app_user_id(); none signed in → false).
 GRANT EXECUTE ON FUNCTION public.app_user_id() TO moz_blocks;--> statement-breakpoint
