@@ -9,6 +9,7 @@ import { presignKitDownload, privateStorage } from "@/server/integrations/storag
 import { writeOutbox } from "@/server/jobs/outbox";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
+import { readFailedFileRefs } from "@/server/repos/file-jobs";
 import {
   markReplacementRequested,
   openReplacementTask,
@@ -19,6 +20,7 @@ import {
 import { type KitShop, readKitShop } from "@/server/repos/shops";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { audit } from "@/server/services/audit";
+import { claimFileRetry, limitFileRetry } from "@/server/services/file-jobs";
 import { assertPlanAllows } from "@/server/services/plan-guard";
 import { shopEntryUrl } from "@/server/services/shop-qr";
 
@@ -118,9 +120,37 @@ export async function readKitPage(scope: ShopReadScope): Promise<KitPage> {
 }
 
 /**
+ * The files not ready whose newest job failed for good read as `failed` (fix-qa-1212). The definer adds the
+ * caller's own shop to the kind. A failing read leaves them "being prepared" (today's behaviour, never an error).
+ */
+async function withFailed(scope: ShopScope, files: KitFiles): Promise<KitFiles> {
+  const open = KIT_KINDS.filter((kind) => files[kind] !== "ready");
+  if (open.length === 0) return files;
+  try {
+    const failed = await transaction(scope, (tx) => readFailedFileRefs(scope, "pdf/kit", open, tx));
+    return Object.fromEntries(
+      KIT_KINDS.map((kind) => [kind, failed.has(kind) ? "failed" : files[kind]]),
+    ) as KitFiles;
+  } catch (err) {
+    log().warn(
+      { err, shopId: scope.shopId },
+      "kit failed-state read failed: shown as being prepared",
+    );
+    return files;
+  }
+}
+
+const requestSlot = (key: string): string => `${env().REDIS_KEY_PREFIX}kit-pdf:${key}`;
+
+async function requestKitFile(scope: ShopScope, shop: KitShop, kind: KitKind): Promise<void> {
+  await transaction(scope, (tx) => writeOutbox(scope, tx, "pdf", "kit", { kind }));
+  log().info({ shopId: shop.id, kind }, "kit pdf requested");
+}
+
+/**
  * Asks the worker for each kit file the shop doesn't have yet (at most once per KIT_REQUEST_EVERY_SEC per file;
  * with Redis unreachable nothing is written and the page keeps saying "being prepared"). The job runs under the
- * caller's scope. Returns each file's state.
+ * caller's scope. Returns each file's state; a file whose newest job failed for good is `failed`.
  */
 export async function prepareKitFiles(scope: ShopScope): Promise<KitFiles> {
   const shop = await requireShop(scope);
@@ -131,22 +161,42 @@ export async function prepareKitFiles(scope: ShopScope): Promise<KitFiles> {
     let first = false;
     try {
       first =
-        (await limiterRedis().set(
-          `${env().REDIS_KEY_PREFIX}kit-pdf:${key}`,
-          "1",
-          "EX",
-          KIT_REQUEST_EVERY_SEC,
-          "NX",
-        )) === "OK";
+        (await limiterRedis().set(requestSlot(key), "1", "EX", KIT_REQUEST_EVERY_SEC, "NX")) ===
+        "OK";
     } catch (err) {
       log().warn({ err, shopId: shop.id, kind }, "kit pdf request skipped: redis unavailable");
       continue;
     }
     if (!first) continue;
-    await transaction(scope, (tx) => writeOutbox(scope, tx, "pdf", "kit", { kind }));
-    log().info({ shopId: shop.id, kind }, "kit pdf requested");
+    await requestKitFile(scope, shop, kind);
   }
-  return files;
+  return withFailed(scope, files);
+}
+
+/**
+ * The page's Try again for one file (fix-qa-1212 M6). Server-decided: only a file that isn't ready and whose
+ * newest job failed for good is asked for again, once per failed job (`claimFileRetry`), under the retry limit.
+ * The request slot is restarted, so the page's own polling doesn't ask a second time. Answers every file's state.
+ */
+export async function retryKitFile(scope: ShopScope, kind: KitKind): Promise<KitFiles> {
+  await limitFileRetry(scope);
+  const shop = await requireShop(scope);
+  const files = await withFailed(scope, await filesOf(shop));
+  if (files[kind] !== "failed") return files;
+  if (await claimFileRetry(scope, "pdf/kit", kind)) {
+    try {
+      await limiterRedis().set(
+        requestSlot(kitFileKey(shop, kind)),
+        "1",
+        "EX",
+        KIT_REQUEST_EVERY_SEC,
+      );
+    } catch (err) {
+      log().warn({ err, shopId: shop.id, kind }, "kit request slot not restarted");
+    }
+    await requestKitFile(scope, shop, kind);
+  }
+  return { ...files, [kind]: "preparing" };
 }
 
 /** A short-lived signed URL for the shop's current kit file, or null while it is being prepared. */

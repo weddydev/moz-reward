@@ -14,7 +14,8 @@ import { privateStorage, storage } from "@/server/integrations/storage";
 import { renderKitJob } from "@/server/jobs/kit-pdf-job";
 import { withScope } from "@/server/repos/_base";
 import { readKitShop } from "@/server/repos/shops";
-import { limiterRedis } from "@/server/security/rate-limit";
+import { limiterRedis, ratelimitRedis } from "@/server/security/rate-limit";
+import { FILE_RETRY_MAX } from "@/server/services/file-jobs";
 import { downloadKitFile } from "@/server/services/kit-download";
 import {
   kitDisplayName,
@@ -24,6 +25,7 @@ import {
   prepareKitFiles,
   readKitPage,
   requestTagReplacement,
+  retryKitFile,
 } from "@/server/services/shop-kit";
 import { makeAdmin, makeShop, makeStaff, makeUser } from "@/server/testing/factories";
 import { decodeQr, pdfPageText, renderPdfPage } from "../support/pdf-render";
@@ -525,5 +527,87 @@ describe("[P2-06] kit download route", () => {
     expect(kitDisplayName({ name: "Legal Ltd", tradingName: "Bean There" })).toBe("Bean There");
     expect(kitDisplayName({ name: "Legal Ltd", tradingName: "  " })).toBe("Legal Ltd");
     expect(kitDisplayName({ name: "Legal Ltd", tradingName: null })).toBe("Legal Ltd");
+  });
+});
+
+describe("[P2-06] kit file failed for good: shown, Try again (fix-qa-1212 M6)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** Dead-letters the shop's newest kit row for `kind`, as the worker's closeFailedOutboxRow does. */
+  async function failNewest(shopId: string, kind: string): Promise<void> {
+    await db().execute(sql`
+      UPDATE outbox SET failed_at = now()
+      WHERE id = (SELECT id FROM outbox WHERE queue = 'pdf' AND job_name = 'kit' AND scope_shop_id = ${shopId}
+                    AND payload -> 'data' ->> 'kind' = ${kind}
+                  ORDER BY created_at DESC, id DESC LIMIT 1)`);
+  }
+
+  const kitRows = async (shopId: string) =>
+    (
+      await db()
+        .select({ n: sql<number>`count(*)::int` })
+        .from(outbox)
+        .where(
+          and(eq(outbox.queue, "pdf"), eq(outbox.jobName, "kit"), eq(outbox.scopeShopId, shopId)),
+        )
+    )[0]?.n;
+
+  it("a file whose job failed for good reads as failed (never 'being prepared'); the other shop's team sees its own only", async () => {
+    const w = await world();
+    await prepareKitFiles(w.owner);
+    await failNewest(w.shopA.id, "poster");
+    expect(await prepareKitFiles(w.staff)).toEqual({ poster: "failed", tent: "preparing" });
+    expect((await prepareKitFiles(w.ownerB)).poster).not.toBe("failed");
+    // A ready file is ready, whatever an older row says.
+    await renderKitJob({ kind: "poster" }, w.owner);
+    expect((await prepareKitFiles(w.owner)).poster).toBe("ready");
+  });
+
+  it("Try again asks the worker once for a failed file; a second press before the new job fails asks for nothing", async () => {
+    const w = await world();
+    await prepareKitFiles(w.owner);
+    await failNewest(w.shopA.id, "tent");
+    expect(await kitRows(w.shopA.id)).toBe(2);
+    expect(await retryKitFile(w.staff, "tent")).toEqual({ poster: "preparing", tent: "preparing" });
+    expect(await kitRows(w.shopA.id)).toBe(3);
+    // The newest row is no longer failed: Try again is refused by the server, not just hidden.
+    expect(await retryKitFile(w.staff, "tent")).toEqual({ poster: "preparing", tent: "preparing" });
+    expect(await kitRows(w.shopA.id)).toBe(3);
+    // The page's own polling doesn't ask again inside the window either.
+    await prepareKitFiles(w.owner);
+    expect(await kitRows(w.shopA.id)).toBe(3);
+  });
+
+  it("Try again on a file that isn't failed (preparing or ready) asks for nothing", async () => {
+    const w = await world();
+    await prepareKitFiles(w.owner);
+    expect(await retryKitFile(w.owner, "poster")).toEqual({
+      poster: "preparing",
+      tent: "preparing",
+    });
+    await renderKitJob({ kind: "tent" }, w.owner);
+    expect((await retryKitFile(w.owner, "tent")).tent).toBe("ready");
+    expect(await kitRows(w.shopA.id)).toBe(2);
+  });
+
+  it("two presses at once write one job", async () => {
+    const w = await world();
+    await prepareKitFiles(w.owner);
+    await failNewest(w.shopA.id, "poster");
+    await Promise.all([retryKitFile(w.owner, "poster"), retryKitFile(w.staff, "poster")]);
+    expect(await kitRows(w.shopA.id)).toBe(3);
+  });
+
+  it("Try again has its own limit per user and per shop (10 / 10 min), and fails closed when Redis is down", async () => {
+    const w = await world();
+    for (let i = 0; i < FILE_RETRY_MAX; i++) await retryKitFile(w.owner, "poster");
+    expect(await appCode(() => retryKitFile(w.owner, "poster"))).toBe("RATE_LIMITED");
+    // The staff member's own bucket has room, but the shop's is full.
+    expect(await appCode(() => retryKitFile(w.staff, "poster"))).toBe("RATE_LIMITED");
+    const w2 = await world();
+    vi.spyOn(ratelimitRedis(), "eval").mockRejectedValue(new Error("redis down"));
+    expect(await appCode(() => retryKitFile(w2.owner, "poster"))).toBe("UNAVAILABLE");
   });
 });
