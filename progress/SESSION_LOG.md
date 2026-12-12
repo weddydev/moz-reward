@@ -5,6 +5,13 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-12 18:40 IST — lane A — fix-qa-1212-storage landed; H-08b done (staging on R2)
+- Merge `3d9e9e7b` (CI 48969410903 green on `b656a4c5`; gate:task PASS: unit 4926, int 7520, release-check, build, sast); deploy-env.test 21/21 incl. 5 H-08b tests.
+- Keys probed: each R2 key reads/writes its own bucket, 403 on the other; `cdn-staging.` serves with all 6 headers of infra/cdn/headers.json.
+- Deploy 48974101346 green: web.env has only the private pair, worker.env both; seeded banners `ready`, `/offers` shows them from the CDN (image/avif 200).
+- Human retested posters, table tent, NFC batch, export, invoice, receipt, bannered offer: all working; 0 `not configured` errors since the restart.
+- fu-A-p410b gate: 68/1, the 1 a renderer crash (KI-244), the spec alone 4/4; needs a rebase + CI after P4-09 lands.
+
 ## 2026-12-11 21:48 IST — lane A — checkpoint: P4-04 step C (migration 0127)
 - Resume 21:14: lane watcher ACTs done (SIGNALS 20:04 + 21:04 taken `2a45e013`; rebased `wip/P4-04` on main); checkpoint watcher: Areas widened `16bed330`, signal to lane B (P4-08 CI red, step C overlap).
 - `wip/P4-04` `93d89ab4`: 0127 (7 tables, moz_moderation definers + triggers, guards, RLS, retention, erasure), DSAR sources, DECISIONS step C. `test:int` moderation-db 28/28; rls, db-foundation, listings, reveals, lifecycle 107/107; erasure, retention, backup-verify, private-offers, dsar-export green; `checks.sql` pass; `db:release-check` PASS; `pnpm check` green.
