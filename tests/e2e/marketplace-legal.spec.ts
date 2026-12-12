@@ -25,6 +25,12 @@ const SIZES = [
 const hydrated = (page: Page) =>
   page.waitForFunction(() => document.documentElement.dataset.hydrated === "true");
 
+/** KI-206: park the pointer off the customer rail (it opens on hover at ≥ 1024 px and covers the left column). */
+async function parkPointer(page: Page): Promise<void> {
+  const width = page.viewportSize()?.width ?? 1440;
+  await page.mouse.move(width - 1, 1);
+}
+
 const unique = (): string => Math.random().toString(36).slice(2, 8);
 
 async function seedListing(
@@ -55,6 +61,7 @@ async function expectMarketFooter(page: Page, follow: (typeof PAGES)[number]): P
   await expect(footer.getByRole("link")).toHaveText(PAGES.map((l) => l.heading));
   for (const l of PAGES)
     await expectLinkTo(page, footer.getByRole("link", { name: l.heading }), l.path);
+  await parkPointer(page);
   await footer.getByRole("link", { name: follow.heading }).click();
   await expect(page).toHaveURL(follow.path);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(follow.heading);
@@ -69,6 +76,7 @@ async function expectNewTabLink(
   await expectLinkTo(page, link, to.path);
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAccessibleName(/\(opens in a new tab\)$/);
+  await parkPointer(page);
   const [tab] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
   await tab.waitForLoadState();
   await expect(tab).toHaveURL(new RegExp(`${to.path}$`));
