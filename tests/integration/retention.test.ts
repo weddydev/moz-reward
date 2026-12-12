@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { systemScope } from "@/server/authz/scope";
@@ -988,5 +988,34 @@ describe("[P2-13] inactive accounts: flagged for review at 24 months, never dele
     expect(run.inactiveCleared).toBeGreaterThanOrEqual(1);
     expect((await flags())[idle.id]).toBe(false);
     expect(await exists("users", idle.id)).toBe(true);
+  });
+});
+
+describe("[P4-09] platform broadcasts go 24 months after the banner's last day", () => {
+  it("[P4-09] purges a broadcast and its deliveries past 24 months after show_until; a younger one stays", async () => {
+    const shop = await makeShop({ status: "active" });
+    const seed = async (until: SQL) => {
+      const id = newId();
+      await db().execute(sql`
+        INSERT INTO broadcasts (id, title, body, send_at, show_until, status, sent_at)
+        VALUES (${id}::uuid, 'Notice', 'Body', ${until} - interval '7 days', ${until}, 'sent', ${until} - interval '7 days')`);
+      await db().execute(
+        sql`INSERT INTO broadcast_shops (broadcast_id, shop_id) VALUES (${id}::uuid, ${shop.id}::uuid)`,
+      );
+      return id;
+    };
+    const deliveries = async (id: string) =>
+      [
+        ...(await db().execute<{ n: number }>(
+          sql`SELECT count(*)::int AS n FROM broadcast_shops WHERE broadcast_id = ${id}::uuid`,
+        )),
+      ][0]?.n ?? 0;
+    const old = await seed(past("24 months"));
+    const young = await seed(kept("24 months"));
+
+    const result = await runRetention(SCOPE);
+    expect(result.broadcastShops + result.broadcasts).toBeGreaterThanOrEqual(2);
+    expect([await exists("broadcasts", old), await deliveries(old)]).toEqual([false, 0]);
+    expect([await exists("broadcasts", young), await deliveries(young)]).toEqual([true, 1]);
   });
 });

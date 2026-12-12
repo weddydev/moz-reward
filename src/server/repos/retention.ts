@@ -220,6 +220,16 @@ export const PURGE_RULES = {
        ORDER BY week_start LIMIT ${n}) d
      WHERE t.staff_user_id = d.staff_user_id AND t.customer_user_id = d.customer_user_id
        AND t.shop_id = d.shop_id AND t.week_start = d.week_start`,
+  /** P4-09: a broadcast's deliveries, 24 months after its banner's last day (broadcasts_retention_guard repeats it). */
+  broadcastShops: (n: number) => sql`DELETE FROM public.broadcast_shops t USING (
+      SELECT s.broadcast_id, s.shop_id FROM public.broadcast_shops s
+        JOIN public.broadcasts b ON b.id = s.broadcast_id
+       WHERE b.show_until < now() - interval '24 months'
+       ORDER BY b.show_until LIMIT ${n}) d WHERE t.broadcast_id = d.broadcast_id AND t.shop_id = d.shop_id`,
+  /** P4-09: a platform broadcast, 24 months after its banner's last day (its deliveries go first, or by cascade). */
+  broadcasts: (n: number) => sql`DELETE FROM public.broadcasts t USING (
+      SELECT id FROM public.broadcasts WHERE show_until < now() - interval '24 months'
+       ORDER BY show_until LIMIT ${n}) d WHERE t.id = d.id`,
 } as const satisfies Record<PurgeRuleKey, (n: number) => SQL>;
 
 export type PurgeRule = PurgeRuleKey;

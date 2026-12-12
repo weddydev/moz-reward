@@ -196,6 +196,8 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     seller_strikes: "S", // P4-04: admin read + own; only the decision definers write
     marketplace_suspensions: "S", // P4-04: admin read + own; only the decision definers write
     moderation_snapshots: "S", // P4-04: admin read; written at a removal, kept 2 years
+    broadcasts: "S", // P4-09: admin owner + delivered shops read; INSERT and cancel by column grant (status guard)
+    broadcast_shops: "S", // P4-09: admin owner + the shop read; only the send job writes
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {

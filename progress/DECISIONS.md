@@ -2757,3 +2757,12 @@ Plan: `docs/plans/p4-09.md` §2. Brief: P4-09 criteria 4 and edge cases ("decide
 Security design check folded in 12 Dec (plan §10); open options chosen by the lane B orchestrator as the simplest sensible.
 Why: the simplest behaviour that meets each criterion without inventing scope (CLAUDE.md §3); P2-12 matrix for roles.
 Consequence / revisit when: plan review (decision 4); a request to re-scan live listings or retarget restricted shops.
+
+## 2026-12-12 — P4-09 step D: broadcasts data model, as built (lane B)
+Migration `0131_p4_09_content_broadcasts` follows plan §3 with these choices:
+1. **`listing_category_in_use` is owned by `moz_listing`, not `moz_rls`** (plan said moz_rls): moz_rls never reads listings (0124 rule), while moz_listing already reads `listings.status`/`category` (0122/0124 grants, `listings_admit_read`); only `EXECUTE app_admin_role()` is added. Allow-listed in `infra/backup/checks.sql` (KI-350). search_path `pg_catalog, public, pg_temp` (the project's definer rule, rls.test) rather than the plan's two entries. It returns one row per distinct requested slug (0 when unused).
+2. **Inserts by column grant** `(id, title, body, send_at, show_until, status, created_by)`, so counts, cursor, sent and cancel columns can't be set at insert; the guard also refuses any non-scheduled or non-self insert. The guard stamps `cancelled_at` and `sent_at` itself from `clock_timestamp()`.
+3. **Shop reads**: table SELECT + row policy (sent, delivered to `app_read_shop_id()`, `now() < show_until`); the "title, body, show_until only" rule is the service's column list (plan §3/§4, `readBroadcastBanner`, step G), not a column grant (the admin owner reads every column through the same role).
+4. Extra CHECKs beyond the plan's: title/body not blank after trim; status shape (`sent` ⇔ `sent_at`, `cancelled` ⇔ `cancelled_at`, counts ≥ 0). Retention: two rules (`broadcastShops`, then `broadcasts`) and one guard for both tables; COMPLIANCE §2.6 row "Platform broadcasts".
+Why: least privilege with the existing role split; the simplest shape that meets MUST 5/7 and SHOULD 9/12.
+Consequence / revisit when: step G's service must select only the three banner columns for shop scopes (its test pins it).
