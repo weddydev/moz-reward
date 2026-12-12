@@ -207,7 +207,7 @@ Details: [`docs/phases/P4.md`](phases/P4.md)
 - [x] P4-03 · Reveal number, seller types, 18+ confirmation
 - [x] P4-04 · Moderation: keywords, pre-moderation, reports, actions, appeals, strikes
 - [x] P4-05 · Marketplace legal drafts and OSA risk-assessment template
-- [ ] P4-A closed with `/subphase-complete`
+- [x] P4-A closed with `/subphase-complete`
 
 **P4-B · Mini game**
 

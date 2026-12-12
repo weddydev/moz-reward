@@ -2589,3 +2589,13 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - C-213: P4-01's production force-off replaced by `marketplaceLegalProblem`; orchestrator review found drafts counted as live → fixed test first (`8f71a6ad`): production refuses/reads off/boot-stops while a page is missing or still a draft. `marketplace-legal-flag` 6/6.
 - gate:task P4-05 PASS (unit 4899, int 7491, e2e 15/15 Linux Chromium); CI 48922523133 green on `6d174b19`; merged `5b9590e5`. KI-206 again (footer click under the rail).
 - Subagent safety flag reviewed: only wip/P4-05 pushes; one `ls` of main checkout `.env.local` blocked by the deny rule, not retried, nothing read.
+
+## 2026-12-12 13:43 IST — lane A — P4-A closed (`/subphase-complete`)
+- Completeness: P4-01..P4-05 ticked; C-215 row removed from CARRIED_LATER (resolved in P4-03, 0126). CI 48948857705 green on `de352e53`; `pnpm ci:usage`: public repo, nothing pauses.
+- Staging: Deploy 48927507333 green (P4-05 release), health live/ready 200; legal pages with Draft banners and Sentry (no new errors except the known private-bucket one, H-08b) checked by the human 12 Dec.
+- Reviews by task ID (P4-01..P4-05): code APPROVE WITH FIXES (C1–C4 MED fixed in 0130), security PASS WITH FIXES (S1 normaliser MED fixed), design PASS WITH FIXES (D1–D5 MED fixed), security re-review of the fix diff PASS (L1–L3 fixed). code-review done `de352e53`; security-reviewed `de352e53`.
+- QA (Chromium + WebKit, 320/390/1440, 331 shots `.artifacts/screens/P4-A-close/`): 0 console/5xx/hydration/serious axe; MAJOR Q1 (refused appeal's reason) + Q2 (card focus ring) fixed; Q3–Q10 → FOLLOWUPS (P4-10). Admin full-page background: screenshot artifact.
+- FOLLOWUPS owned by the close: vault pour flake (KI-10, 15 s readiness wait), matcher timing (median of 3), `parallel:migrations` concurrent renames, apt diagnosis (KI-204; CI 48940734330 timed out → `PW_APT_CACHE` fake), `app_blocked_between` caller rule; resync watermark + cdn Cache-Control moved to P4-10.
+- Gate: gate:task P4-01 P4-03 P4-04 P4-05 P1-08 PASS on de352e53 (unit 4902, int 7499, E2E 117/0, perf 3/0, tree unchanged); CI 48948857705 green.
+- Process slip: the first gate run was edited under (tree changed mid-gate); re-run on an untouched tree. Findings: `docs/phases/P4-A-close.md`.
+
