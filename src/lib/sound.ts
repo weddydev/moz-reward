@@ -166,8 +166,16 @@ function build(): AudioContext {
     () => {
       if (routing === mine) routing = null;
       plainOnly = true;
-      if (ctx === audio) ctx = null; // the next gesture builds a plain one
       audio.close().catch(() => undefined);
+      // No output device to switch to (CI's runners): a plain context now, on the tap's sticky activation, so
+      // the tap still sounds; it pays the old cost on such a machine only.
+      if (ctx === audio) {
+        try {
+          ctx = new AudioContext();
+        } catch {
+          ctx = null; // audio blocked: the next gesture tries again
+        }
+      }
     },
   );
   routing = mine;
@@ -182,12 +190,13 @@ function wake(): void {
       disarm();
       return;
     }
-    // Stay armed until it really runs: a refused resume is tried again on the next gesture.
+    // Stay armed until it really runs: a refused resume is tried again on the next gesture. After the output
+    // switch, `ctx` may be the plain context that replaced a refused one: that is the one resumed and judged.
     const settle = (): void => {
       if (waking === mine) waking = null; // a later gesture may have started a newer one
-      if (ctx === audio && audio.state === "running" && !routing) disarm();
+      if (ctx?.state === "running" && !routing) disarm();
     };
-    const resume = (): Promise<void> => audio.resume();
+    const resume = (): Promise<void> => (ctx ?? audio).resume();
     const mine: Promise<void> = (routing ? routing.then(resume) : resume()).then(settle, settle);
     waking = mine;
   } catch {
@@ -252,8 +261,9 @@ export function play(name: SoundName): boolean {
   const asked = Date.now();
   void waking.then(() => {
     const fresh = Date.now() - asked < LATE_MS;
-    const live = ctx === audio && audio.state === "running" && !routing;
-    if (fresh && live && readSoundPreference()) schedule(audio, name);
+    const live = ctx; // the plain context that replaced a refused switch, if it came to that
+    if (fresh && live?.state === "running" && !routing && readSoundPreference())
+      schedule(live, name);
   });
   return true;
 }

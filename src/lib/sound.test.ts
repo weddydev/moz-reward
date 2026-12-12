@@ -681,22 +681,24 @@ describe("[P1-15] sound: the first context opens no output device on the main th
     expect(only().resume).toHaveBeenCalledTimes(2); // the second gesture came while it was still switching
   });
 
-  it("[P1-15] a refused switch closes that context; the next gesture builds a plain one and plays", async () => {
-    SinkContext.switching = Promise.reject(new Error("NotAllowedError"));
+  it("[P1-15] a refused switch (no output device: CI's runners) closes that context and builds a plain one at once; the tap's sound plays", async () => {
+    SinkContext.switching = Promise.reject(new Error("NotFoundError"));
     SinkContext.switching.catch(() => undefined);
     armSound();
     gesture();
-    const first = contexts[0] as SinkContext;
+    expect(play("tick")).toBe(true); // asked inside the unlocking tap
     await flush();
-    expect(first.closed).toBe(true);
-    expect(play("tick")).toBe(false);
-    SinkContext.switching = null;
-    gesture();
+    const [first, plain] = contexts as SinkContext[];
+    expect(first?.closed).toBe(true);
     expect(contexts).toHaveLength(2);
     expect(SinkContext.options[1], "the plain constructor, as before").toBeUndefined();
-    await flush();
-    expect(play("tick")).toBe(true);
-    expect((contexts[1] as SinkContext).oscillators).toHaveLength(1);
+    expect(plain?.state).toBe("running");
+    expect(plain?.oscillators, "the tap's sound, on the plain context").toHaveLength(1);
+    expect(first?.oscillators).toHaveLength(0);
+    gesture(); // armed no more: one plain context, no third
+    expect(contexts).toHaveLength(2);
+    expect(play("credit")).toBe(true);
+    expect(plain?.oscillators).toHaveLength(3);
   });
 
   it("[P1-15] without setSinkId (WebKit, Firefox) it is the plain constructor, as before", () => {
