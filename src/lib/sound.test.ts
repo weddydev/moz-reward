@@ -596,3 +596,114 @@ describe("[P1-15] sound: the first context is built off the tap (C-86 review: 19
     expect(contexts).toHaveLength(1);
   });
 });
+
+describe("[P1-15] sound: the first context opens no output device on the main thread (fix-qa-1212: 160 ms at 4× entering a shop)", () => {
+  /** Chromium's AudioContext: `setSinkId` exists, so the context is built with no device and switched after. */
+  class SinkContext extends FakeContext {
+    static options: unknown[] = [];
+    static switching: Promise<void> | null = null;
+    sinkId: unknown = "";
+    closed = false;
+    sinkCalls: string[] = [];
+    // On the prototype, as in Chromium (the code feature-detects it there).
+    setSinkId(id: string): Promise<void> {
+      this.sinkCalls.push(id);
+      const done = (): void => {
+        this.sinkId = id;
+      };
+      return SinkContext.switching
+        ? SinkContext.switching.then(done)
+        : Promise.resolve().then(done);
+    }
+    close = vi.fn(() => {
+      this.closed = true;
+      this.state = "closed";
+      return Promise.resolve();
+    });
+    constructor(options?: { sinkId?: unknown }) {
+      super();
+      SinkContext.options.push(options);
+      this.sinkId = options?.sinkId ?? "";
+    }
+  }
+  beforeEach(() => {
+    SinkContext.options = [];
+    SinkContext.switching = null;
+    vi.stubGlobal("AudioContext", SinkContext);
+  });
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  };
+
+  it("[P1-15] builds it with no output device, then switches to the default one off the main thread and plays", async () => {
+    armSound();
+    gesture();
+    const ctx = only() as SinkContext;
+    expect(SinkContext.options[0]).toEqual({ sinkId: { type: "none" } });
+    expect(ctx.sinkCalls).toEqual([""]);
+    await flush();
+    expect(ctx.sinkId).toBe("");
+    expect(ctx.state).toBe("running");
+    expect(play("tick")).toBe(true);
+    expect(ctx.oscillators).toHaveLength(1);
+  });
+
+  it("[P1-15] nothing is scheduled while the switch runs (it would go to no device); a sound asked in the tap plays once it lands", async () => {
+    FakeContext.startState = "running"; // a context with no device can report running at once
+    let land: () => void = () => undefined;
+    SinkContext.switching = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    armSound();
+    gesture();
+    const ctx = only() as SinkContext;
+    expect(play("credit")).toBe(true); // asked inside the unlocking tap: waits for the switch
+    expect(ctx.oscillators, "nothing on the silent device").toHaveLength(0);
+    land();
+    await vi.waitFor(() => {
+      expect(ctx.oscillators).toHaveLength(2);
+    });
+  });
+
+  it("[P1-15] stays armed until the switch has landed, then one context however many gestures", async () => {
+    let land: () => void = () => undefined;
+    SinkContext.switching = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    armSound();
+    gesture();
+    gesture("keydown");
+    expect(contexts).toHaveLength(1);
+    land();
+    await flush();
+    gesture();
+    expect(contexts).toHaveLength(1);
+    expect(only().resume).toHaveBeenCalledTimes(2); // the second gesture came while it was still switching
+  });
+
+  it("[P1-15] a refused switch closes that context; the next gesture builds a plain one and plays", async () => {
+    SinkContext.switching = Promise.reject(new Error("NotAllowedError"));
+    SinkContext.switching.catch(() => undefined);
+    armSound();
+    gesture();
+    const first = contexts[0] as SinkContext;
+    await flush();
+    expect(first.closed).toBe(true);
+    expect(play("tick")).toBe(false);
+    SinkContext.switching = null;
+    gesture();
+    expect(contexts).toHaveLength(2);
+    expect(SinkContext.options[1], "the plain constructor, as before").toBeUndefined();
+    await flush();
+    expect(play("tick")).toBe(true);
+    expect((contexts[1] as SinkContext).oscillators).toHaveLength(1);
+  });
+
+  it("[P1-15] without setSinkId (WebKit, Firefox) it is the plain constructor, as before", () => {
+    vi.stubGlobal("AudioContext", FakeContext);
+    armSound();
+    gesture();
+    expect(only().resume).toHaveBeenCalledTimes(1);
+    expect(SinkContext.options).toHaveLength(0);
+  });
+});

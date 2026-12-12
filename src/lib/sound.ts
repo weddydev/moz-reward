@@ -47,6 +47,10 @@ const SILENT = 0.0001; // exponential ramps can't reach 0
 const LATE_MS = 500;
 
 let ctx: AudioContext | null = null;
+/** The new context's switch to the default output while it runs (`build`); nothing plays before it lands. */
+let routing: Promise<void> | null = null;
+/** A switch was refused once: build the plain way from then on. */
+let plainOnly = false;
 let armed = false;
 /** Settles when a `resume()` asked for inside a gesture has finished (either way). */
 let waking: Promise<void> | null = null;
@@ -142,20 +146,49 @@ function unlock(event: Event): void {
     }, 0);
 }
 
+type SinkSwitch = AudioContext & { setSinkId(id: string): Promise<void> };
+
+/**
+ * A new context. Chromium opens the audio output device inside `new AudioContext()`: one main-thread task of
+ * ~160 ms at 4× CPU (195–470 ms cold, KI-74), which landed as soon as a shop page's pour ended after the first
+ * tap of a visit (fix-qa-1212 Customer 2, "a small frame lag entering a shop"). Where `setSinkId` exists, the
+ * context is built with no output device (1 ms) and switched to the default one by the promise, off the main
+ * thread; it counts as woken only when that has landed. A refused switch closes it, and every later build is
+ * the plain constructor (as WebKit and Firefox, which have no `setSinkId`, always do).
+ */
+function build(): AudioContext {
+  if (plainOnly || !("setSinkId" in AudioContext.prototype)) return new AudioContext();
+  const audio = new AudioContext({ sinkId: { type: "none" } } as AudioContextOptions) as SinkSwitch;
+  const mine: Promise<void> = audio.setSinkId("").then(
+    () => {
+      if (routing === mine) routing = null;
+    },
+    () => {
+      if (routing === mine) routing = null;
+      plainOnly = true;
+      if (ctx === audio) ctx = null; // the next gesture builds a plain one
+      audio.close().catch(() => undefined);
+    },
+  );
+  routing = mine;
+  return audio;
+}
+
 /** Builds the context if needed and asks it to run; stays armed until it really runs. */
 function wake(): void {
   try {
-    const audio = (ctx ??= new AudioContext());
-    if (audio.state === "running") {
+    const audio = (ctx ??= build());
+    if (audio.state === "running" && !routing) {
       disarm();
       return;
     }
     // Stay armed until it really runs: a refused resume is tried again on the next gesture.
     const settle = (): void => {
       if (waking === mine) waking = null; // a later gesture may have started a newer one
-      if (audio.state === "running") disarm();
+      if (ctx === audio && audio.state === "running" && !routing) disarm();
     };
-    const mine: Promise<void> = audio.resume().then(settle, settle);
+    const resume = (): Promise<void> => audio.resume();
+    const mine: Promise<void> = (routing ? routing.then(resume) : resume()).then(settle, settle);
     waking = mine;
   } catch {
     // Audio blocked: stay silent, try again on the next gesture.
@@ -209,7 +242,7 @@ export function play(name: SoundName): boolean {
   }
   const audio = ctx;
   if (!audio || !readSoundPreference() || document.hidden) return false;
-  if (audio.state === "running") {
+  if (audio.state === "running" && !routing) {
     schedule(audio, name);
     return true;
   }
@@ -219,7 +252,8 @@ export function play(name: SoundName): boolean {
   const asked = Date.now();
   void waking.then(() => {
     const fresh = Date.now() - asked < LATE_MS;
-    if (fresh && audio.state === "running" && readSoundPreference()) schedule(audio, name);
+    const live = ctx === audio && audio.state === "running" && !routing;
+    if (fresh && live && readSoundPreference()) schedule(audio, name);
   });
   return true;
 }
@@ -233,6 +267,8 @@ export function soundTestMode(mode: { trustSynthetic: boolean; buildNow: boolean
 export function resetSoundForTest(): void {
   if (typeof window !== "undefined") disarm();
   ctx = null;
+  routing = null;
+  plainOnly = false;
   waking = null;
   building = false;
   tapping = false;

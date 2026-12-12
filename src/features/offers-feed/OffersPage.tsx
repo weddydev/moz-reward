@@ -85,7 +85,7 @@ export function OffersPage({
               {drops.length > 0 ? (
                 <section className="flex flex-col gap-2" data-testid="offers-drops">
                   <h2 className="text-h2">Today&rsquo;s Drops</h2>
-                  <OfferStrip label="Today's Drops" offers={drops} now={at} eager />
+                  <OfferStrip label="Today's Drops" offers={drops} now={at} eager priority />
                 </section>
               ) : null}
               {featured.length > 0 ? (
@@ -96,7 +96,8 @@ export function OffersPage({
                     offers={featured}
                     now={at}
                     featured
-                    eager={drops.length === 0}
+                    eager
+                    priority={drops.length === 0}
                   />
                 </section>
               ) : null}
