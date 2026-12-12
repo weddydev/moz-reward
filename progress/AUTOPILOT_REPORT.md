@@ -45,11 +45,12 @@ Rating fix first (staging verified: five demo shops show "Post on Google"; AI he
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-11 · started 09:07 IST · ended — (running; soft stop 12 Dec 09:00)
+Run: 2026-12-11 · started 09:07 IST · ended 12 Dec 20:45 IST (human: "stop autopilot then continue")
 - 09:40: red CI on the P4-B close fixed (KI-349, a UK-midnight test bug, not batch B); batch B checked item by item, all met; closing gate:task running.
 - 10:51: P4-B close fix batch landed (merge `ff238dd2`); staging smoke + close commit next.
 - 11:33: fu-B-ann landed (`b9f04b13`); P4-B staging smoke partial (signed-in screens + Sentry need the human); P4-08 plan + design check + human decisions done, step B running.
 - 17:28: **P4-B closed** (Sentry clean per the human; signed-in staging screens → H-13). P4-08 steps B–E pushed; F running.
+- 12 Dec 20:45: autopilot off (human). P4-09 landed + verified (main CI 48977843306, Deploy 48980136612 green); P4-C close: reviews in (0 BLOCK/HIGH), fix batch `5903317e` in its gate; H-97 (ssh-add + Sentry glance) asked.
 - 12 Dec 18:40: **P4-09 landed** (merge `51a7aed0`, CI 48973507724 green; gate:task PASS; security review PASS, 4 LOWs → FOLLOWUPS). Landing waited ~15 min for lane A's staging freeze (human relayed talha.syed's go). Next: P4-C close.
 - 12 Dec 13:21: P4-09 step H pushed (`c251c8fe`, broadcast UI; KI-352 worker-bundle recurrence fixed); step I (docs, gate, security review, landing) next.
 - 12 Dec 12:24: P4-09 steps F (`728cdc1c`) and G (`dc4fa6e9`) pushed; step H next. CI on F red only on a KI-70 perf flake (celebration 76 ms > 74).
