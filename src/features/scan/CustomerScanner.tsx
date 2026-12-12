@@ -1,0 +1,304 @@
+"use client";
+
+import { ArrowRight, Camera, CameraOff, Flashlight } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Icon } from "@/components/ui/Icon";
+import { IconButton } from "@/components/ui/IconButton";
+import { TextField } from "@/components/ui/TextField";
+import { setTorch, startCamera, stopCamera } from "./camera";
+import {
+  CUSTOMER_SCAN_COPY,
+  customerScanResult,
+  SHOP_CODE_TYPING,
+  typedShopPath,
+} from "./customer-scan";
+import type { Decoder } from "./decoder";
+import "./scan.css";
+
+type Cam = "idle" | "starting" | "live" | "denied" | "unavailable";
+
+/** How often a frame is read while the camera is live (the same pace as the staff scanner). */
+const READ_EVERY_MS = 150;
+/** The same unusable code isn't answered again for this long (the camera sees it many times a second). */
+const SAME_CODE_MS = 3_000;
+
+/**
+ * The customer's scanner (fix-qa-1212 Customer 7, PRODUCT §3): point the camera at a shop's entry QR and that shop's
+ * page opens here, or type the shop code. Same camera and decoder as the staff scanner (P2-02): the camera starts
+ * only on a tap, stops when the page is hidden, and the decoder (native BarcodeDetector, else the jsQR worker)
+ * loads on first use. Nothing is sent anywhere while scanning: a shop QR is a link on this site.
+ */
+export function CustomerScanner(): React.JSX.Element {
+  const router = useRouter();
+  const [cam, setCam] = useState<Cam>("idle");
+  const [torch, setTorchState] = useState<{ supported: boolean; on: boolean }>({
+    supported: false,
+    on: false,
+  });
+  const [message, setMessage] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [typedError, setTypedError] = useState<string | undefined>();
+  const [tries, setTries] = useState(0);
+  const [decoderKind, setDecoderKind] = useState<Decoder["kind"] | null>(null);
+
+  const video = useRef<HTMLVideoElement>(null);
+  const stream = useRef<MediaStream | null>(null);
+  const decoder = useRef<Decoder | null>(null);
+  const last = useRef<{ text: string; at: number } | null>(null);
+  const resume = useRef(false);
+
+  const stop = useCallback((): void => {
+    stopCamera(stream.current);
+    stream.current = null;
+    if (video.current) video.current.srcObject = null;
+    setTorchState({ supported: false, on: false });
+  }, []);
+
+  const start = useCallback(async (): Promise<void> => {
+    setMessage(null);
+    setCam("starting");
+    const started = await startCamera();
+    if (!started.ok) {
+      setCam(started.reason);
+      return;
+    }
+    stream.current = started.stream;
+    setTorchState({ supported: started.torch, on: false });
+    const v = video.current;
+    if (v) {
+      v.srcObject = started.stream;
+      // Not awaited: `play()` settles on the first frame, which a busy device can be slow to draw (KI-95).
+      void v.play().catch(() => undefined);
+    }
+    if (!decoder.current) {
+      const { createDecoder } = await import("./decoder");
+      decoder.current = await createDecoder();
+      setDecoderKind(decoder.current.kind);
+    }
+    setCam("live");
+  }, []);
+
+  useEffect(
+    () => () => {
+      stop();
+      decoder.current?.close();
+      decoder.current = null;
+    },
+    [stop],
+  );
+
+  // A hidden page never keeps the camera: it stops, and starts again when the page is back.
+  useEffect(() => {
+    const onVisibility = (): void => {
+      if (document.visibilityState === "hidden") {
+        if (stream.current) {
+          resume.current = true;
+          stop();
+          setCam("idle");
+        }
+      } else if (resume.current) {
+        resume.current = false;
+        void start();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [start, stop]);
+
+  const open = useCallback(
+    (path: string): void => {
+      setOpening(true);
+      stop();
+      router.push(path);
+    },
+    [router, stop],
+  );
+
+  const reading = cam === "live" && !opening;
+  useEffect(() => {
+    if (!reading) return;
+    let timer = 0;
+    let stopped = false;
+    const next = (): void => {
+      timer = window.setTimeout(() => void tick(), READ_EVERY_MS);
+    };
+    const tick = async (): Promise<void> => {
+      const v = video.current;
+      const text = v && decoder.current ? await decoder.current.read(v) : null;
+      if (stopped) return;
+      if (text) {
+        const now = Date.now();
+        const seen = last.current;
+        if (!seen || seen.text !== text || now - seen.at > SAME_CODE_MS) {
+          last.current = { text, at: now };
+          const scan = customerScanResult(text);
+          if (scan.kind === "open") {
+            open(scan.path);
+            return;
+          }
+          setMessage(scan.text);
+        }
+      }
+      next();
+    };
+    next();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [reading, open]);
+
+  const submitTyped = (): void => {
+    const path = typedShopPath(typed);
+    if (!path) {
+      setTypedError(CUSTOMER_SCAN_COPY.codeInvalid);
+      setTries((n) => n + 1);
+      return;
+    }
+    setTypedError(undefined);
+    open(path);
+  };
+
+  const toggleTorch = async (): Promise<void> => {
+    const on = !torch.on;
+    const ok = await setTorch(stream.current, on);
+    setTorchState(ok ? { supported: true, on } : { supported: false, on: false });
+  };
+
+  const live = cam === "live" || cam === "starting";
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      <Card className="flex flex-col gap-3 p-4" data-testid="customer-scanner">
+        <div
+          className="m-scan-view"
+          data-state={cam}
+          data-decoder={decoderKind ?? undefined}
+          data-testid="scanner-view"
+        >
+          <video
+            ref={video}
+            muted
+            playsInline
+            aria-hidden="true"
+            // Hidden by opacity, never `visibility: hidden`: WebKit never loads a stream attached to a
+            // visibility-hidden video (KI-96, C-114).
+            className={live ? undefined : "opacity-0"}
+          />
+          {live ? (
+            <div className="m-scan-frame" aria-hidden="true">
+              {reading ? <span className="m-scan-line" /> : null}
+            </div>
+          ) : (
+            <div className="text-ivory absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
+              <Icon icon={cam === "idle" ? Camera : CameraOff} size={32} />
+              <p className="text-body max-w-sm" data-testid="scanner-explainer">
+                {cam === "denied"
+                  ? CUSTOMER_SCAN_COPY.denied
+                  : cam === "unavailable"
+                    ? CUSTOMER_SCAN_COPY.noCamera
+                    : CUSTOMER_SCAN_COPY.explainer}
+              </p>
+            </div>
+          )}
+          {opening ? (
+            <p className="m-scan-note text-small" aria-hidden="true">
+              Opening the shop…
+            </p>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {live ? (
+            <Button
+              variant="ghost"
+              size={46}
+              icon={<Icon icon={CameraOff} size={18} />}
+              onClick={() => {
+                stop();
+                setCam("idle");
+              }}
+              data-testid="scanner-stop"
+            >
+              Stop camera
+            </Button>
+          ) : (
+            <Button
+              size={46}
+              icon={<Icon icon={Camera} size={18} />}
+              onClick={() => void start()}
+              disabled={cam === "unavailable"}
+              data-testid="scanner-start"
+            >
+              {cam === "denied" ? "Try the camera again" : "Start camera"}
+            </Button>
+          )}
+          {torch.supported && cam === "live" ? (
+            <IconButton
+              icon={Flashlight}
+              label="Torch"
+              pressed={torch.on}
+              onPressedChange={() => void toggleTorch()}
+              data-testid="scanner-torch"
+            />
+          ) : null}
+        </div>
+        <div aria-live="polite">
+          {message ? (
+            <p className="text-small text-danger font-semibold" data-testid="scanner-message">
+              {message}
+            </p>
+          ) : null}
+        </div>
+      </Card>
+      <Card className="flex flex-col gap-3 p-4">
+        <h2 className="text-h3">Enter shop code</h2>
+        <p className="text-small text-ink-2">
+          No camera to hand? Every shop&rsquo;s code is printed under its QR.
+        </p>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitTyped();
+          }}
+          data-testid="scanner-code"
+        >
+          <TextField
+            label="Shop code"
+            name="shopCode"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            placeholder="BREW42"
+            value={typed}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (SHOP_CODE_TYPING.test(v)) {
+                setTyped(v.toUpperCase());
+                setTypedError(undefined);
+              }
+            }}
+            hint={CUSTOMER_SCAN_COPY.codeHint}
+            error={typedError}
+            errorKey={tries}
+          />
+          <Button
+            type="submit"
+            variant="orbit"
+            icon={<Icon icon={ArrowRight} size={18} />}
+            loading={opening && cam !== "live"}
+            data-testid="scanner-open"
+          >
+            Open shop
+          </Button>
+        </form>
+      </Card>
+    </div>
+  );
+}
