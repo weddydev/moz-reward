@@ -31,7 +31,11 @@ import {
 import { env } from "@/server/env";
 import { isAppError } from "@/server/errors";
 import { privateStorage } from "@/server/integrations/storage";
-import { runCustomerExportJob, sweepCustomerExports } from "@/server/jobs/customer-export-job";
+import {
+  runCustomerExportAttempt,
+  runCustomerExportJob,
+  sweepCustomerExports,
+} from "@/server/jobs/customer-export-job";
 import { customerExportKey } from "@/server/repos/customer-exports";
 import { readMemberNote } from "@/server/repos/customers";
 import { sealField } from "@/server/security/field-crypto";
@@ -601,6 +605,43 @@ describe("[P2-03] export job", () => {
     expect(
       await privateStorage.get(customerExportKey({ id: req.exportId, shopId: s.id })),
     ).toBeNull();
+  });
+
+  it("fix-qa-1212 M5: a job that fails on its last attempt leaves the export failed (job_failed, audited); an earlier attempt leaves it pending for the retry", async () => {
+    const s = await makeShop();
+    const o = await teamMember(s.id, "owner");
+    const t = target(o);
+    await storeStepUpGrant(t);
+    const req = await requestCustomerExport(o, { sessionId: t.sessionId, ip: nextIp() });
+    const put = vi.spyOn(privateStorage, "put").mockRejectedValue(new Error("storage down"));
+    try {
+      const payload = { exportId: req.exportId };
+      await expect(
+        runCustomerExportAttempt(payload, o, { attemptsMade: 0, opts: { attempts: 3 } }),
+      ).rejects.toThrow("storage down");
+      const statusOf = async () =>
+        (
+          await db()
+            .select({ status: customerExports.status, failure: customerExports.failure })
+            .from(customerExports)
+            .where(eq(customerExports.id, req.exportId))
+        )[0];
+      expect(await statusOf()).toEqual({ status: "pending", failure: null });
+      await expect(
+        runCustomerExportAttempt(payload, o, { attemptsMade: 2, opts: { attempts: 3 } }),
+      ).rejects.toThrow("storage down");
+      expect(await statusOf()).toEqual({ status: "failed", failure: "job_failed" });
+      const audits = await db()
+        .select({ meta: auditLogs.meta })
+        .from(auditLogs)
+        .where(
+          and(eq(auditLogs.entityId, req.exportId), eq(auditLogs.action, "customer.export_failed")),
+        );
+      expect(audits).toHaveLength(1);
+      expect(audits[0]?.meta).toMatchObject({ reason: "job_failed", shopId: s.id });
+    } finally {
+      put.mockRestore();
+    }
   });
 
   it("a second run of a finished export does nothing", async () => {
