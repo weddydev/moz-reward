@@ -39,6 +39,7 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 | `quota.email` | ≥ 70% of today's combined email cap used. | §10. |
 | `quota.sentry` | ≥ 70% of Sentry's monthly error quota used (our own count). | §11. |
 | `fraud.flag` | *(P4-08, C-101)* A fraud rule raised a new flag. Detail: `flagId`, `rule`, `severity` only (ids, never names). One email per flag, batched per 5 min; `HIGH severity` in the subject when the batch holds a high flag, which the daily ceiling never holds back (flags it did hold back are counted in the next day's `alert.ceiling` digest). | §38: open `/admin/fraud/<flagId>`. High: the same working day. |
+| `broadcast.scheduled` | *(P4-09)* An admin owner scheduled a platform broadcast or chose "Send now". Detail: `broadcastId`, `sendAt`, `adminId`. A tripwire for a hijacked admin owner account. | Expected (one of us sent it): nothing. Otherwise §39: cancel it while ahead, or the emergency stop once sending; then §9. |
 | `alert.ceiling` | A pool's daily alert budget (12 deliveries; detail names the pool) is used up: later alerts until UK midnight are in the logs and on the System page only. | Open the System page now; something is badly wrong or an attack is under way (§1 kinds by frequency in the logs). |
 
 ## 2. Reading the System page
@@ -873,3 +874,45 @@ audited as the demo staff member like any approval (only the receipt line "fraud
 second `--make-awards` run in the same ISO week trips rule 3 (`staff_customer_weekly`: more than 5 awards by one team
 member to one member): up to 6 medium flags and a `fraud.flag` alert email on staging. Dismiss them in the monitor
 with the note "fraud:latency probe".
+
+## 39. Broadcasts: cancel, stuck sends, resend, emergency stop (P4-09)
+
+*(P4-09; `src/server/services/broadcasts.ts` (admin side), `src/server/services/broadcast-send.ts` (the send))* An
+admin owner's platform broadcast reaches the team (owners and staff) of every shop whose plan is active, expiring or in
+grace (PRODUCT §15, `platform-broadcast`): an inbox notice ("All" tab), a push to devices with push on, and the
+dashboard banner until its last day. Never email. It goes out page by page (`status` `scheduled` → `sending` → `sent`,
+100 shops per transaction behind `send_cursor`); the minute sweep `broadcasts-send` (and "Send now"'s own
+`notifications:broadcast` job) picks up anything due, a half-sent one included, and carries on from the cursor, so
+nobody gets it twice. Read-only SQL below runs in `sudo docker exec -i moz-<env>-postgres-1 psql -U postgres -d moz -X`.
+
+- **`broadcast.scheduled` alert (§1)** is the tripwire for a hijacked admin owner account: every scheduled or "Send
+  now" broadcast raises it (detail: `broadcastId`, `sendAt`, `adminId`). If neither developer scheduled it: cancel it
+  (below) if it is still ahead, switch on the emergency stop if it is already sending, then treat it as a key/account
+  incident (§9: revoke the admin's sessions and passkeys, rotate their authenticator). Expected ones need nothing.
+- **Cancel:** `/admin/broadcasts` → Scheduled → Cancel. Any admin owner may cancel any scheduled broadcast while its
+  send time is ahead (audited `broadcast.cancelled`). From its send time on, cancel answers "already sent or sending"
+  (the database guard checks with its own clock): use the emergency stop instead. A scheduled broadcast can't be
+  edited: cancel it and compose a new one.
+- **Stuck in `sending`:** `SELECT id, status, send_at, send_cursor, shops_reached, recipients, updated_at FROM
+  broadcasts WHERE status IN ('scheduled','sending') AND send_at < now() - interval '10 minutes';`. Rows here are
+  stuck. Check, in order: is `broadcasts_paused` on (below; then it is paused, not stuck); is the worker running (§8;
+  `health.sweep` names `broadcasts-send` when the sweep is late); is the outbox moving (§21; a dead-lettered
+  `notifications:broadcast` is re-run from the System page). A page that keeps failing logs `notice send failed` (`kind: broadcast`,
+  with the broadcast id): capture the error, fix forward; the next sweep resumes from the cursor. **Never** edit `status`,
+  `send_cursor` or the counts by hand: the cursor and `broadcast_shops` are what stop double sends (the guard refuses
+  most hand edits anyway).
+- **Resend after a failure:** there is no resend. A failed page is retried by the next sweep from its cursor, and a
+  shop already reached is never reached again (`broadcast_shops` primary key; notices deduped per person by
+  `broadcast:<id>`). If a sent broadcast must reach shops that were not active at send time, or its text was wrong,
+  compose a new broadcast (limits: 10 per admin per day, 5 scheduled at once).
+- **Emergency stop (`broadcasts_paused`):** while the flag is on, the sweep and "Send now" do nothing; a send in
+  progress stops at the next page boundary and resumes from its cursor when the flag goes off (cancel the row first if
+  it must never finish: only possible while it is still `scheduled` and ahead). There is no switch on the admin pages
+  yet; set it as the database owner (takes effect at the next page, no restart):
+  `INSERT INTO feature_flags (key, enabled, description) VALUES ('broadcasts_paused', true, 'Emergency stop for
+  platform broadcasts') ON CONFLICT (key) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now();` and the same
+  with `false` to resume. A hand write leaves no audit row: note who, when and why in SESSION_LOG / the incident note.
+  Alternative: `FLAG_BROADCASTS_PAUSED=true` in the worker's environment file and restart the worker (the environment
+  wins over the database; remove it and restart to resume).
+- **Worked when:** the row reaches `sent` with `shops_reached` and `recipients` set, the audit log shows
+  `broadcast.sent`, and a team member's dashboard shows the banner (push may lag).

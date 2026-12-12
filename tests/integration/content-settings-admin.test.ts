@@ -13,6 +13,7 @@ import { activeChips, FEEDBACK_CHIPS } from "@/lib/feedback";
 import { GAME_PLATFORM_DEFAULTS } from "@/lib/game/rewards";
 import { newId } from "@/lib/id";
 import { listingEditInput, listingInput } from "@/lib/marketplace/listing";
+import { listingText, matcherFor } from "@/lib/moderation/matcher";
 import {
   type AdminScope,
   mintAdminScope,
@@ -370,6 +371,28 @@ describe("[P4-09] content settings editor: categories and keywords (decisions 1,
         toUpdatedAt: v2,
       },
     });
+  });
+
+  it("[P4-09] 1,000 keywords save; the saved list checks a 2 KB listing in < 50 ms (matcherFor)", async () => {
+    const owner = await admin();
+    const terms = Array.from({ length: 1_000 }, (_, i) => `term${String(i)}x`);
+    await save(owner, "prohibited_keywords", terms, null);
+    const stored = await readSetting("prohibited_keywords");
+    expect(stored).toHaveLength(1_000);
+    const allowed = await readSetting("allowed_keyword_exceptions");
+    const base =
+      "Lovely solid oak dining table with six chairs, a few marks on the top, collection only. ";
+    const text = listingText("Oak table", `${base.repeat(30).slice(0, 2_000)} term999x`);
+    expect(text.length).toBeGreaterThan(2_000);
+    expect(matcherFor(stored, allowed).match(text)).toEqual(["term999x"]);
+    const times: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const t0 = performance.now();
+      matcherFor(stored, allowed).match(text);
+      times.push(performance.now() - t0);
+    }
+    times.sort((a, b) => a - b);
+    expect(times[10]!).toBeLessThan(50);
   });
 
   it("[P4-09] chips: the editor's list is merged (removed → retired, relabelled → retired + new id) and audited from/to", async () => {
