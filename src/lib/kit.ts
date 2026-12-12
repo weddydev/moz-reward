@@ -21,4 +21,5 @@ export const KIT_FILENAMES: Record<KitKind, string> = {
   tent: "moz-rewards-table-tent-a5.pdf",
 };
 
-export type KitFileState = "ready" | "preparing";
+/** `failed`: the file's newest job failed for good (fix-qa-1212): the page offers Try again, never a spinner. */
+export type KitFileState = "ready" | "preparing" | "failed";

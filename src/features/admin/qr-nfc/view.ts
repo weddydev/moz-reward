@@ -28,7 +28,9 @@ export type BatchView = {
   progress: string;
   canShip: boolean;
   canActivate: boolean;
-  /** Still generating 10 minutes on (P2-16): "Regenerate" is offered. */
+  /** Its job failed for good (fix-qa-1212): "Couldn't generate", and "Regenerate" at once. */
+  failed: boolean;
+  /** Still generating 10 minutes on (P2-16), or failed: "Regenerate" is offered. */
   canRegenerate: boolean;
 };
 
@@ -95,10 +97,10 @@ export function shouldPoll(ids: readonly string[], elapsedMs: number): boolean {
   return ids.length > 0 && elapsedMs < BATCH_POLL_FOR_MS;
 }
 
-/** True when a polled batch is ready or no longer listed: time to refresh the page once. */
+/** True when a polled batch is ready, failed for good or no longer listed: time to refresh the page once. */
 export function anyFinished(
   ids: readonly string[],
-  statuses: readonly { id: string; status: "generating" | "ready" }[],
+  statuses: readonly { id: string; status: "generating" | "ready" | "failed" }[],
 ): boolean {
   const byId = new Map(statuses.map((s) => [s.id.toLowerCase(), s.status] as const));
   return ids.some((id) => byId.get(id.toLowerCase()) !== "generating");

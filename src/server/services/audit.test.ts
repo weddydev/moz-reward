@@ -18,6 +18,19 @@ describe("[P1-04] audit meta scrubbing", () => {
     expect(scrubAuditMeta({ toKeyId: real })).toEqual({ toKeyId: real });
   });
 
+  it("keeps a hex hash under a *Hash key whole even with 7+ digits in a row (fix-qa-1212 job.discard_like, ~3% of error hashes)", () => {
+    const meta = { errorHash: "fee1234567a733c2", nested: { fileHash: "0123456789abcdef0123" } };
+    expect(scrubAuditMeta(meta)).toEqual(meta);
+    // Only a hash-shaped value under a hash key: free text there, or the same hex under another key, is scrubbed.
+    expect(scrubAuditMeta({ errorHash: "call 07400123456" })).toEqual({
+      errorHash: "call [redacted]",
+    });
+    expect(scrubAuditMeta({ note: "fee1234567a733c2", errorHash: "fee1234567" })).toEqual({
+      note: "fee[redacted]a733c2",
+      errorHash: "fee[redacted]",
+    });
+  });
+
   it("still scrubs phone numbers and emails in free text, and anything only resembling a key id", () => {
     expect(scrubAuditMeta({ note: "call 07400123456 or a@b.co" })).toEqual({
       note: "call [redacted] or [redacted]",

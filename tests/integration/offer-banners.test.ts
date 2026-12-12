@@ -282,6 +282,49 @@ describe("[P3-04] banner render through the upload pipeline", () => {
     });
     expect(await uploadRow(uploadId)).toMatchObject({ status: "failed", reason: "bad_spec" });
   });
+
+  it("[P3-04] a render whose job failed for good reads as failed (fix-qa-1212 Owner 3); until then, and for another shop, it doesn't", async () => {
+    const t = await team({ staffCanManage: true });
+    const other = await team();
+    const { uploadId } = await render(t.owner);
+    expect((await readUploadState(t.owner, uploadId)).status).toBe("issued");
+    // The worker dead-letters the job after its last attempt: the outbox row is marked failed, the upload stays issued.
+    await db()
+      .update(outbox)
+      .set({ failedAt: new Date() })
+      .where(
+        and(
+          eq(outbox.queue, "images"),
+          eq(outbox.jobName, "offer-banner"),
+          sql`${outbox.payload} -> 'data' ->> 'uploadId' = ${uploadId}`,
+        ),
+      );
+    expect((await uploadRow(uploadId)).status).toBe("issued");
+    expect(await readUploadState(t.owner, uploadId)).toEqual({
+      uploadId,
+      status: "failed",
+      reason: null,
+      previewUrl: null,
+    });
+    expect((await readUploadState(t.staff, uploadId)).status).toBe("failed");
+    await expect(readUploadState(other.owner, uploadId)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    // A render still being made is untouched by another render's failure.
+    const fresh = await render(t.owner);
+    expect((await readUploadState(t.owner, fresh.uploadId)).status).toBe("issued");
+    // Security review L5: when the job state can't be read, the banner is still rendering, never an error.
+    await db().execute(
+      sql`REVOKE EXECUTE ON FUNCTION public.file_jobs_failed(text, text[]) FROM moz_app`,
+    );
+    try {
+      expect((await readUploadState(t.owner, uploadId)).status).toBe("issued");
+    } finally {
+      await db().execute(
+        sql`GRANT EXECUTE ON FUNCTION public.file_jobs_failed(text, text[]) TO moz_app`,
+      );
+    }
+  });
 });
 
 describe("[P3-04] render and banner limits (step C security review)", () => {

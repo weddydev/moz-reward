@@ -2,8 +2,8 @@
 
 import { defineAction } from "@/server/actionTemplate";
 import { requireShopRole } from "@/server/authz";
-import { prepareKitFiles, requestTagReplacement } from "@/server/services/shop-kit";
-import { kitShopInput, tagReplacementInput } from "./input";
+import { prepareKitFiles, requestTagReplacement, retryKitFile } from "@/server/services/shop-kit";
+import { kitFileInput, kitShopInput, tagReplacementInput } from "./input";
 
 /**
  * The QR & NFC kit page's actions (P2-06, PRODUCT §14). The kit is the whole team's (owner and staff: the
@@ -18,6 +18,18 @@ export const prepareKitAction = defineAction({
   // The page asks while a file is being prepared (a few polls); this only stops a runaway client.
   rateLimit: { max: 60, windowSec: 60 * 10, failMode: "open" },
   handler: (_input, scope) => prepareKitFiles(scope),
+});
+
+/**
+ * A failed file's Try again (fix-qa-1212 M6): the service re-checks that it failed and isn't ready, allows one
+ * retry per failed job and has its own fail-closed limit per user and per shop (FILE_RETRY_MAX / 10 min).
+ */
+export const retryKitAction = defineAction({
+  name: "kit.retry",
+  input: kitFileInput,
+  authorize: ({ shopId }, p) => requireShopRole(shopId, ["owner", "staff"], p),
+  rateLimit: { max: 30, windowSec: 60 * 10, failMode: "closed" },
+  handler: ({ kind }, scope) => retryKitFile(scope, kind),
 });
 
 export const requestTagReplacementAction = defineAction({

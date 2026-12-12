@@ -38,3 +38,12 @@ describe("[P4-09] step-up bound to a broadcast's exact content (SHOULD 8)", () =
     ).toBe("flag:x");
   });
 });
+
+describe("[P2-15] step-up bound to a bulk discard's example, count and time (fix-qa-1212 M7, S7)", () => {
+  it("[P2-15] its own kind of id: example, count and time all in the key", () => {
+    const key = (discardTarget: string) =>
+      stepUpTargetId({ sessionId: "s1", userId: "u1", discardTarget, purpose: "jobs-discard" });
+    expect(key("e1:3:2026-12-12T14:00:00.000Z")).toBe("discard:e1:3:2026-12-12T14:00:00.000Z");
+    expect(key("e1:300:2026-12-12T14:00:00.000Z")).not.toBe(key("e1:3:2026-12-12T14:00:00.000Z"));
+  });
+});

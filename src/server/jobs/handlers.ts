@@ -40,7 +40,7 @@ import {
 import { sendAdminInviteMail, sendAdminOwnerAlert, sendAdminTeamNotice } from "./admin-team-mail";
 import { sendApplicationReceived } from "./application-received";
 import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
-import { runCustomerExportJob, sweepCustomerExports } from "./customer-export-job";
+import { runCustomerExportAttempt, sweepCustomerExports } from "./customer-export-job";
 import { runDsarExportJob, sendDsarReadyMail, sweepDsarExports } from "./dsar-export-job";
 import { runCustomerEraseJob, sendDeletionConfirmedMail } from "./erasure-job";
 import { runFailedJobAction } from "./failed-job-action";
@@ -328,7 +328,7 @@ export const HANDLERS: Handlers = {
     },
   },
   exports: {
-    "customer-list": (payload, _job, { scope }) => runCustomerExportJob(payload, scope),
+    "customer-list": (payload, job, { scope }) => runCustomerExportAttempt(payload, scope, job),
     "dsar-export": (payload, _job, { scope }) => runDsarExportJob(payload, scope),
     "customer-erase": (payload, _job, { scope }) => runCustomerEraseJob(payload, scope),
   },

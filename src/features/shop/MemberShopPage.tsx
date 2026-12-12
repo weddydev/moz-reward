@@ -19,6 +19,7 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { MiniVault } from "@/components/ui/MiniVault";
+import { FileDownloadButton } from "@/features/files/FileDownloadButton";
 import { addressLine, areaLine, knownStatusLabel, weekRows } from "@/features/landing/view";
 import { MemberQrCard } from "@/features/member-card/MemberQrCard";
 import { owedText, type VaultView } from "@/features/vault/view";
@@ -248,15 +249,16 @@ export function MemberShopPage({
                           <span className="text-small text-gold-deep font-semibold tabular-nums">
                             {r.gold}
                           </span>
-                          <a
+                          {/* fix-qa-1212 Customer 4: fetched in the page (no JSON in a tab). */}
+                          <FileDownloadButton
                             href={r.pdfHref}
-                            download
                             className="text-caption text-ink-2 hover:text-ink inline-flex min-h-11 min-w-11 items-center justify-center gap-1 underline underline-offset-2"
-                            aria-label={`Download ${r.title} (PDF)`}
-                            data-testid="shop-receipt-pdf"
+                            ariaLabel={`Download ${r.title} (PDF)`}
+                            testId="shop-receipt-pdf"
+                            retry
                           >
                             <Icon icon={Download} className="size-3.5" /> PDF
-                          </a>
+                          </FileDownloadButton>
                         </span>
                       </li>
                     ))}

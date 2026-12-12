@@ -58,6 +58,8 @@ export const OFFER_MESSAGES = {
   bannerNeeded: "Add a banner before you publish.",
   bannerNotReady: "The banner isn't ready yet. Try again in a moment.",
   bannerExpired: "This banner has expired. Please make or upload it again.",
+  bannerFailed: "We couldn't make the banner. Please try again.",
+  bannerSlow: "Your banner is taking longer than usual. Please try again in a minute.",
   datesNeeded: "Choose when the offer ends.",
   notEditable: "This offer has ended, so it can't be changed.",
   notDraft: "Only a draft can be deleted. Use End early to stop a live offer.",

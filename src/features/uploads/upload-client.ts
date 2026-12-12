@@ -140,11 +140,15 @@ type Endpoint = { base: string; extra: Record<string, string> };
 const shopEndpoint = (shopId: string): Endpoint => ({ base: "/api/uploads", extra: { shopId } });
 const MARKET_ENDPOINT: Endpoint = { base: "/api/market/uploads", extra: {} };
 
+/** Words a caller may put in place of the photo words: for a failed (or unexplained) and a slow result. */
+export type SettleWords = { failed: string; slow: string };
+
 async function settle(
   d: Deps,
   endpoint: Endpoint,
   first: State,
   signal?: AbortSignal,
+  words?: SettleWords,
 ): Promise<UploadOutcome> {
   const { uploadId } = first;
   let state = first;
@@ -152,7 +156,7 @@ async function settle(
   let step = 0;
   while (!SETTLED.includes(state.status)) {
     if (d.now() - started > POLL_LIMIT_MS)
-      return { ok: false, message: UPLOAD_MESSAGES.slow, uploadId };
+      return { ok: false, message: words?.slow ?? UPLOAD_MESSAGES.slow, uploadId };
     await d.sleep(POLL_STEPS_MS[Math.min(step++, POLL_STEPS_MS.length - 1)] ?? 2_000);
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const q = new URLSearchParams({ ...endpoint.extra, uploadId });
@@ -163,26 +167,35 @@ async function settle(
       signal,
     );
   }
-  if (state.status !== "ready") return { ok: false, message: stateMessage(state), uploadId };
+  if (state.status !== "ready") {
+    const message = stateMessage(state);
+    return {
+      ok: false,
+      message: words && message === UPLOAD_MESSAGES.failed ? words.failed : message,
+      uploadId,
+    };
+  }
   return { ok: true, uploadId, previewUrl: state.previewUrl };
 }
 
 /**
  * P3-04: waits for an upload the server made itself (a rendered offer banner: `renderBannerAction` issued it and
- * queued the job) until it is ready. Same polling and words as a photo; never throws but for an abort.
+ * queued the job) until it is ready. Same polling as a photo; `words` replaces the photo words for a failed (a job
+ * that failed for good reads as `failed`, fix-qa-1212 Owner 3) or slow render. Never throws but for an abort.
  */
 export async function waitForUpload(
-  args: { shopId: string; uploadId: string; signal?: AbortSignal },
+  args: { shopId: string; uploadId: string; signal?: AbortSignal; words?: SettleWords },
   deps: Partial<Deps> = {},
 ): Promise<UploadOutcome> {
   const d = { ...DEFAULT_DEPS, ...deps };
-  const { shopId, uploadId, signal } = args;
+  const { shopId, uploadId, signal, words } = args;
   try {
     return await settle(
       d,
       shopEndpoint(shopId),
       { uploadId, status: "issued", reason: null, previewUrl: null },
       signal,
+      words,
     );
   } catch (err) {
     if (err instanceof Refused) return { ok: false, message: err.message, uploadId };

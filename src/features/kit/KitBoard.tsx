@@ -12,7 +12,7 @@ import { toast } from "@/components/ui/Toast";
 import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { KIT_KINDS, KIT_LABELS, type KitFileState, type KitKind } from "@/lib/kit";
-import { prepareKitAction, requestTagReplacementAction } from "./actions";
+import { prepareKitAction, requestTagReplacementAction, retryKitAction } from "./actions";
 
 /** How often the page asks again while a file is being prepared, and how many times before it stops asking. */
 export const KIT_POLL_MS = 3_000;
@@ -33,21 +33,29 @@ const STATUS: Record<KitTagView["status"], { label: string; tone: BadgeTone }> =
   replacement_sent: { label: "New tag on its way", tone: "business" },
 };
 
-const allReady = (files: Record<KitKind, KitFileState>): boolean =>
-  KIT_KINDS.every((k) => files[k] === "ready");
+type KitFiles = Record<KitKind, KitFileState>;
+
+/** Nothing left to wait for: every file is ready or failed for good (fix-qa-1212: a failed one never spins). */
+const settled = (files: KitFiles): boolean => KIT_KINDS.every((k) => files[k] !== "preparing");
 
 /**
- * Asks for the files the shop doesn't have yet and keeps asking every KIT_POLL_MS until both are ready, at most
- * KIT_MAX_POLLS times (the worker may be down: the page then says so and offers to check again, never hangs).
+ * Asks for the files the shop doesn't have yet and keeps asking every KIT_POLL_MS until none is being prepared,
+ * at most KIT_MAX_POLLS times (the worker may be down: the page then says so and offers to check again, never
+ * hangs). `retryFile` is a failed file's Try again: the server decides whether it may be asked for again.
  */
 function useKitFiles(
   shopId: string,
-  initial: Record<KitKind, KitFileState>,
-): { files: Record<KitKind, KitFileState>; gaveUp: boolean; retry: () => void } {
+  initial: KitFiles,
+): {
+  files: KitFiles;
+  gaveUp: boolean;
+  retry: () => void;
+  retryFile: (kind: KitKind) => Promise<boolean>;
+} {
   const [files, setFiles] = useState(initial);
   const [gaveUp, setGaveUp] = useState(false);
   const [round, setRound] = useState(0);
-  const ready = allReady(files);
+  const ready = settled(files);
 
   useEffect(() => {
     if (ready) return;
@@ -60,7 +68,7 @@ function useKitFiles(
       polls += 1;
       if (res?.ok) {
         setFiles(res.data);
-        if (allReady(res.data)) return;
+        if (settled(res.data)) return;
       }
       if (polls >= KIT_MAX_POLLS) {
         setGaveUp(true);
@@ -76,12 +84,23 @@ function useKitFiles(
     // `round` restarts the asking after "Check again"; `ready` stops it.
   }, [shopId, ready, round]);
 
+  const retry = (): void => {
+    setGaveUp(false);
+    setRound((n) => n + 1);
+  };
   return {
     files,
     gaveUp: gaveUp && !ready,
-    retry: () => {
-      setGaveUp(false);
-      setRound((n) => n + 1);
+    retry,
+    retryFile: async (kind) => {
+      const res = await retryKitAction({ shopId, kind }).catch(() => null);
+      if (!res?.ok) {
+        toast(res?.error.message ?? "Couldn’t reach Moz Rewards. Please try again.", "error");
+        return false;
+      }
+      setFiles(res.data);
+      retry();
+      return true;
     },
   };
 }
@@ -90,12 +109,28 @@ function FileTile({
   shopId,
   kind,
   state,
+  onRetry,
 }: {
   shopId: string;
   kind: KitKind;
   state: KitFileState;
+  onRetry: (kind: KitKind) => Promise<boolean>;
 }): React.JSX.Element {
   const label = KIT_LABELS[kind];
+  // One Try again at a time: a double tap must not send twice (the server allows one retry per failed job).
+  const inFlight = useRef(false);
+  const [busy, setBusy] = useState(false);
+  async function tryAgain(): Promise<boolean> {
+    if (inFlight.current) return false;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      return await onRetry(kind);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
   return (
     <li
       className="border-line flex flex-col gap-3 rounded-[var(--r-md)] border p-4"
@@ -120,6 +155,22 @@ function FileTile({
           <Download aria-hidden size={18} />
           Download PDF
         </a>
+      ) : state === "failed" ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-small text-ink-2" role="alert" data-testid={`kit-failed-${kind}`}>
+            Couldn’t prepare the file.
+          </p>
+          <Button
+            variant="ghost"
+            size={46}
+            celebrate={false}
+            loading={busy}
+            onClick={tryAgain}
+            data-testid={`kit-retry-${kind}`}
+          >
+            Try again
+          </Button>
+        </div>
       ) : (
         <p
           className="text-small text-ink-2 flex h-[46px] items-center gap-2"
@@ -229,7 +280,7 @@ export function KitBoard({
   /** P2-10: why the plan pauses replacement requests (the buttons are disabled), or null. */
   planLock?: string | null;
 }): React.JSX.Element {
-  const { files, gaveUp, retry } = useKitFiles(shopId, initialFiles);
+  const { files, gaveUp, retry, retryFile } = useKitFiles(shopId, initialFiles);
   return (
     <>
       <SettingsCard
@@ -251,7 +302,13 @@ export function KitBoard({
       >
         <ul className="grid gap-3 sm:grid-cols-2">
           {KIT_KINDS.map((kind) => (
-            <FileTile key={kind} shopId={shopId} kind={kind} state={files[kind]} />
+            <FileTile
+              key={kind}
+              shopId={shopId}
+              kind={kind}
+              state={files[kind]}
+              onRetry={retryFile}
+            />
           ))}
         </ul>
       </SettingsCard>

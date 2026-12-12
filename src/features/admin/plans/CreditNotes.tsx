@@ -13,6 +13,7 @@ import { type Column, Table } from "@/components/ui/Table";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { isNetworkError, networkErrorMessage, thrownErrorMessage } from "@/features/auth/network";
+import { FileDownloadButton } from "@/features/files/FileDownloadButton";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { codePoints, CREDIT_NOTE_REASON, creditReasonProblem } from "@/lib/credit-notes";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
@@ -361,26 +362,30 @@ function CreditStepUpDialog({
   );
 }
 
-/** The latest credit notes with their PDFs (admin owner/finance); a PDF still being made says so. */
+/** The latest credit notes with their PDFs (admin owner/finance); a PDF still being made, or failed, says so. */
 export function CreditNotesList({ notes }: { notes: CreditNoteRowView[] }): React.JSX.Element {
   const desktop = useMediaQuery(DESKTOP_QUERY);
-  // Until the PDF exists there is nothing to download: plain words, not a link that answers "not ready yet".
-  const link = (r: CreditNoteRowView): React.JSX.Element =>
-    r.pdfReady ? (
-      <a
-        href={`/api/admin/credit-notes/${r.id}`}
-        className="hit-44 text-small inline-flex items-center gap-1 font-semibold underline underline-offset-2"
-        aria-label={`Download credit note ${r.number} (PDF)`}
-        data-testid="credit-note-download"
-      >
-        <Icon icon={Download} size={16} />
-        PDF
-      </a>
-    ) : (
-      <span className="text-small text-ink-2" data-testid="credit-note-preparing" data-id={r.id}>
-        PDF being prepared
-      </span>
-    );
+  // Fetched in the page (fix-qa-1212 Admin 1): not ready → "being prepared" beside it; failed → Try again.
+  const link = (r: CreditNoteRowView): React.JSX.Element => (
+    <FileDownloadButton
+      href={`/api/admin/credit-notes/${r.id}`}
+      ariaLabel={`Download credit note ${r.number} (PDF)`}
+      testId={r.pdfReady ? "credit-note-download" : "credit-note-preparing"}
+      retry
+      {...(r.pdfReady
+        ? {}
+        : { className: "hit-44 text-small text-ink-2 underline underline-offset-2" })}
+    >
+      {r.pdfReady ? (
+        <>
+          <Icon icon={Download} size={16} />
+          PDF
+        </>
+      ) : (
+        "PDF being prepared"
+      )}
+    </FileDownloadButton>
+  );
   const columns: ReadonlyArray<Column<CreditNoteRowView>> = [
     {
       key: "number",

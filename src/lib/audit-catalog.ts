@@ -318,6 +318,7 @@ export const AUDIT_CATALOG = {
   "demo.seed_as_owner": entry("Demo seed published offers as the demo owner", "shop", "system"),
   "job.retry": entry("Failed job retried", "failed_job", "system"),
   "job.discard": entry("Failed job discarded", "failed_job", "system"),
+  "job.discard_like": entry("Failed file jobs discarded in bulk", "failed_job", "system"),
   "job.retry_succeeded": entry("Retried job succeeded", "failed_job", "system"),
   "job.retry_failed_again": entry("Retried job failed again", "failed_job", "system"),
   "job.retry_unavailable": entry("Retry not possible (job data expired)", "failed_job", "system"),

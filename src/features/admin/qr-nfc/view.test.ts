@@ -36,6 +36,7 @@ describe("[P2-16] the batches' status poll", () => {
   const batch = (id: string, ready: boolean, canRegenerate = false) => ({
     id,
     ready,
+    failed: false,
     canRegenerate,
   });
 
@@ -79,5 +80,7 @@ describe("[P2-16] the batches' status poll", () => {
     ).toBe(true);
     expect(anyFinished(["a", "b"], [{ id: "a", ...generating }])).toBe(true);
     expect(anyFinished(["A"], [{ id: "a", ...generating }])).toBe(false);
+    // fix-qa-1212: a batch whose job failed for good refreshes the page too (it then offers Regenerate).
+    expect(anyFinished(["a"], [{ id: "a", status: "failed" }])).toBe(true);
   });
 });

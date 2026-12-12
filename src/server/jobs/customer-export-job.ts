@@ -18,6 +18,8 @@ import {
   readExportForJob,
 } from "@/server/repos/customer-exports";
 import { audit } from "@/server/services/audit";
+import { isFinalAttempt } from "./attempts";
+import type { Job } from "bullmq";
 
 /**
  * `exports:customer-list` (P2-03): one owner's customer CSV. The payload is the export id only; the shop and the
@@ -97,6 +99,42 @@ export async function runCustomerExportJob(
     meta: { rows, shopId: row.shopId },
   });
   return { exportId, rows, bytes: body.length };
+}
+
+/**
+ * The worker's entry (fix-qa-1212, security design check M5): a failure on the job's last attempt marks the export
+ * `failed` (`job_failed`, audited once), so the owner's dialog says so at once and a new export can be asked for
+ * (one pending export per shop) instead of waiting for the 30-minute sweep. An earlier attempt leaves it pending
+ * for the retry. The job's own error is rethrown either way (dead-lettered as before).
+ */
+export async function runCustomerExportAttempt(
+  payload: { exportId: string },
+  scope: TenantScope,
+  job: Pick<Job, "attemptsMade" | "opts">,
+): Promise<CustomerExportResult> {
+  try {
+    return await runCustomerExportJob(payload, scope);
+  } catch (err) {
+    if (isFinalAttempt(job, err)) {
+      try {
+        const row = await readExportForJob(JOB_SCOPE, payload.exportId);
+        if (row && (await failExport(JOB_SCOPE, row, "job_failed"))) {
+          await auditSystem(JOB_SCOPE, {
+            action: "customer.export_failed",
+            entityId: row.id,
+            meta: { reason: "job_failed", shopId: row.shopId },
+          });
+        }
+      } catch (markErr) {
+        // Keep the job's own error; the hourly sweep still fails the export after 30 minutes.
+        log().warn(
+          { exportId: payload.exportId, err: markErr },
+          "customer export: failed mark not written",
+        );
+      }
+    }
+    throw err;
+  }
 }
 
 /** Files are kept this long after the export finished. */

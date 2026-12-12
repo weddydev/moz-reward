@@ -103,12 +103,12 @@ test.describe("[P2-12] credit notes", () => {
     await expect(noteRow).toHaveCount(1);
     await expect(noteRow).toContainText(invoiceNumber);
     await expect(noteRow).toContainText("£5.00");
-    // [P2-16] Before the worker made the PDF there is no link, only words.
+    // [P2-16] Before the worker made the PDF there is no download link, only words (fix-qa-1212: a button that asks).
     const preparing = noteRow.getByTestId("credit-note-preparing");
     await expect(preparing).toHaveText("PDF being prepared");
     await expect(noteRow.getByTestId("credit-note-download")).toHaveCount(0);
     // Asking for the PDF before the worker made it: "being prepared" (the route also asks for it again).
-    const id = (await preparing.getAttribute("data-id")) ?? "";
+    const id = ((await preparing.getAttribute("data-href")) ?? "").split("/").pop() ?? "";
     expect(
       (await page.request.get(`/api/admin/credit-notes/${id}`, { maxRedirects: 0 })).status(),
     ).toBe(409);

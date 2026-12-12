@@ -45,6 +45,7 @@ export const STEP_UP_PURPOSES = [
   "fraud-reverse",
   "fraud-staff-suspend",
   "broadcast",
+  "jobs-discard",
 ] as const;
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
 
@@ -153,8 +154,20 @@ export type BroadcastStepUpTarget = {
   broadcastHash: string;
   purpose: "broadcast";
 };
+/**
+ * fix-qa-1212 M7 (S7): an admin owner's bulk discard of file-job dead letters like one example, bound to the example's
+ * id, the count the owner was shown and the time of that count (`discardLikeTarget`), so a grant for 3 jobs can't
+ * discard 300, nor jobs that failed after the count was shown.
+ */
+export type DiscardLikeStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  discardTarget: string;
+  purpose: "jobs-discard";
+};
 export type StepUpTarget =
   | AdminTeamStepUpTarget
+  | DiscardLikeStepUpTarget
   | BroadcastStepUpTarget
   | FraudFlagStepUpTarget
   | AwardCapStepUpTarget
@@ -171,25 +184,27 @@ export type StepUpTarget =
  * for its unit test only.
  */
 export const stepUpTargetId = (t: StepUpTarget): string =>
-  "broadcastHash" in t
-    ? `broadcast:${t.broadcastHash}`
-    : "flagId" in t
-      ? `flag:${t.flagId}`
-      : "teamTarget" in t
-        ? t.teamTarget
-        : "capTarget" in t
-          ? t.capTarget
-          : "filtersHash" in t
-            ? `export:${t.filtersHash}`
-            : "shopId" in t
-              ? t.shopId
-              : "applicationId" in t
-                ? t.applicationId
-                : "recoveryId" in t
-                  ? t.recoveryId
-                  : "customerId" in t
-                    ? t.customerId
-                    : t.invoiceId;
+  "discardTarget" in t
+    ? `discard:${t.discardTarget}`
+    : "broadcastHash" in t
+      ? `broadcast:${t.broadcastHash}`
+      : "flagId" in t
+        ? `flag:${t.flagId}`
+        : "teamTarget" in t
+          ? t.teamTarget
+          : "capTarget" in t
+            ? t.capTarget
+            : "filtersHash" in t
+              ? `export:${t.filtersHash}`
+              : "shopId" in t
+                ? t.shopId
+                : "applicationId" in t
+                  ? t.applicationId
+                  : "recoveryId" in t
+                    ? t.recoveryId
+                    : "customerId" in t
+                      ? t.customerId
+                      : t.invoiceId;
 
 const grantKey = (t: StepUpTarget): string =>
   limiterKey(`stepup:${t.sessionId}:${t.userId}:${stepUpTargetId(t)}:${t.purpose}`);

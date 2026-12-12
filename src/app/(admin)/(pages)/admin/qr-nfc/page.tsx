@@ -44,7 +44,8 @@ export default async function AdminQrNfcPage(): Promise<React.JSX.Element> {
     progress: batchProgress(b.counts),
     canShip: (b.counts["generated"] ?? 0) > 0,
     canActivate: (b.counts["generated"] ?? 0) + (b.counts["shipped"] ?? 0) > 0,
-    canRegenerate: isStuckBatch(b, now),
+    failed: b.failed,
+    canRegenerate: b.failed || isStuckBatch(b, now),
   }));
 
   return (

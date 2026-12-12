@@ -440,7 +440,7 @@ test("[P1-15] opening a receipt prints it (800 ms clip reveal and stamp); the da
   await expect(card).toContainText(SHOP);
   await expect(card.getByTestId("receipt-number")).toHaveText("1");
   await expect(sheet.getByTestId("receipt-sheet-pdf")).toHaveAttribute(
-    "href",
+    "data-href",
     /^\/api\/me\/receipts\/[0-9a-f-]+\/pdf$/,
   );
   // The animation itself (TESTING §7): the print's keyframes and timing, and the stamp's press.

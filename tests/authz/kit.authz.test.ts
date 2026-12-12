@@ -10,7 +10,8 @@ vi.mock("next/headers", () => ({
   cookies: () => Promise.resolve({ get: () => undefined, set: () => undefined }),
 }));
 
-const { prepareKitAction, requestTagReplacementAction } = await import("@/features/kit/actions");
+const { prepareKitAction, requestTagReplacementAction, retryKitAction } =
+  await import("@/features/kit/actions");
 const { GET: kitPdf } = await import("@/app/api/shops/[shopId]/kit/[kind]/route");
 
 /**
@@ -29,6 +30,12 @@ beforeAll(async () => {
 authzMatrix("prepareKitAction", {
   allow: TEAM,
   run: (w) => prepareKitAction({ shopId: w.shopA.id }),
+});
+
+// fix-qa-1212 M6: a failed kit file's Try again is the whole team's, like the files themselves.
+authzMatrix("retryKitAction", {
+  allow: TEAM,
+  run: (w) => retryKitAction({ shopId: w.shopA.id, kind: "poster" }),
 });
 
 authzMatrix("requestTagReplacementAction", {

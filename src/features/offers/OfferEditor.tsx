@@ -218,7 +218,11 @@ export function OfferEditor({
       setErrors((e) => ({ ...e, banner: res.error.message }));
       return { ok: false };
     }
-    const out = await waitForUpload({ shopId, uploadId: res.data.uploadId });
+    const out = await waitForUpload({
+      shopId,
+      uploadId: res.data.uploadId,
+      words: { failed: OFFER_MESSAGES.bannerFailed, slow: OFFER_MESSAGES.bannerSlow },
+    });
     if (!out.ok) {
       setErrors((e) => ({ ...e, banner: out.message }));
       return { ok: false };

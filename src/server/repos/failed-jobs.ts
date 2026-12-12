@@ -115,6 +115,64 @@ export async function requestFailedJob(
   return { outcome: row.outcome, status: row.status ?? "failed" };
 }
 
+/** fix-qa-1212 M7: the file-job dead letters like one example (definer: owner only, file jobs only, ≤ 500). */
+export type DiscardLikePreview = {
+  queue: string;
+  jobName: string;
+  matching: number;
+  shownAt: Date;
+  /** First 16 hex of the error's SHA-256: the audit row names the error without its text. */
+  errorHash: string;
+} | null;
+
+// admin-scope: the platform's own dead letters (no shop data), owner only (definer); a count and a hash, no rows
+export async function previewDiscardLike(
+  scope: AdminScope,
+  tx: Transaction,
+  exampleId: string,
+): Promise<DiscardLikePreview> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q.execute<{
+        queue: string;
+        job_name: string;
+        matching: number;
+        shown_at: string | Date;
+        error_hash: string;
+      }>(sql`SELECT * FROM public.failed_jobs_like(${exampleId}::uuid)`),
+    tx,
+  );
+  if (!row) return null;
+  return {
+    queue: row.queue,
+    jobName: row.job_name,
+    matching: row.matching,
+    shownAt: new Date(row.shown_at),
+    errorHash: row.error_hash,
+  };
+}
+
+/** Discards at most `max` of them that failed at or before `shownAt`; each discarded row's id and retry count. */
+// admin-scope: an audited bulk discard of platform dead letters, owner only (definer), file jobs only
+export async function discardLike(
+  scope: AdminScope,
+  tx: Transaction,
+  exampleId: string,
+  shownAt: Date,
+  max: number,
+): Promise<{ id: string; retryCount: number }[]> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ id: string; retry_count: number }>(
+        sql`SELECT * FROM public.failed_jobs_discard_like(${exampleId}::uuid, ${shownAt.toISOString()}::timestamptz, ${max}::integer)`,
+      ),
+    tx,
+  );
+  return [...rows].map((r) => ({ id: r.id, retryCount: r.retry_count }));
+}
+
 // ── Worker side (system scope) ──────────────────────────────────────────────────────────────────────────────
 
 export type FailedJobState = {

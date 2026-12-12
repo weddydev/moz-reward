@@ -178,6 +178,10 @@ GRANT moz_age TO moz_owner WITH ADMIN OPTION;
 SELECT 'CREATE ROLE moz_moderation' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_moderation') \gexec
 ALTER ROLE moz_moderation WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
 GRANT moz_moderation TO moz_owner WITH ADMIN OPTION;
+-- moz_file_state (fix-qa-1212): owns file_jobs_failed; reads only outbox's allowlisted file-job rows. NOLOGIN.
+SELECT 'CREATE ROLE moz_file_state' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'moz_file_state') \gexec
+ALTER ROLE moz_file_state WITH NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL;
+GRANT moz_file_state TO moz_owner WITH ADMIN OPTION;
 
 -- No runtime login is a member of another (a web login must not SET ROLE to moz_worker or moz_auth; boot
 -- checks it too). Any such membership, however it was granted, is removed.

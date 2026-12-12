@@ -8,6 +8,7 @@ import { KpiCard } from "@/components/ui/KpiCard";
 import { poundsText } from "@/features/admin/billing-view";
 import { ShopActions } from "@/features/admin/shops/ShopActions";
 import { SHOP_STATUS } from "@/features/admin/shops/view";
+import { FileDownloadButton } from "@/features/files/FileDownloadButton";
 import { categoryLabel } from "@/features/landing/view";
 import { formatDay } from "@/lib/billing";
 import { formatDate } from "@/lib/format-date";
@@ -239,16 +240,16 @@ export default async function AdminShopPage({
                   <ul className="divide-line flex flex-col divide-y">
                     {page.billing.invoices.map((inv) => (
                       <li key={inv.id} className="flex flex-wrap justify-between gap-2 py-2">
-                        {inv.pdfReady ? (
-                          <a
-                            href={`/api/admin/invoices/${inv.id}`}
-                            className="font-mono font-semibold underline underline-offset-2"
-                          >
-                            {inv.number}
-                          </a>
-                        ) : (
-                          <span className="font-mono">{inv.number}</span>
-                        )}
+                        {/* fix-qa-1212 Admin 1: fetched in the page; not ready or failed says so. */}
+                        <FileDownloadButton
+                          href={`/api/admin/invoices/${inv.id}`}
+                          ariaLabel={`Download invoice ${inv.number} (PDF)`}
+                          testId="shop-invoice-download"
+                          retry
+                          className="hit-44 font-mono font-semibold underline underline-offset-2"
+                        >
+                          {inv.number}
+                        </FileDownloadButton>
                         <span className="tabular-nums">
                           {formatDay(inv.issuedOn)} · £{poundsText(inv.totalPence)}
                         </span>

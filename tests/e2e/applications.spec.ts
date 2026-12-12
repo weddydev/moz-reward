@@ -188,7 +188,7 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
     await expect(planRow.getByTestId("plan-renew")).toBeVisible();
     const invoiceRow = page.getByTestId("invoice-row").filter({ hasText: business });
     await expect(invoiceRow).toHaveCount(1);
-    const download = await invoiceRow.getByTestId("invoice-download").getAttribute("href");
+    const download = await invoiceRow.getByTestId("invoice-download").getAttribute("data-href");
     const adminPdf = await page.request.get(download ?? "", { maxRedirects: 0 });
     expect(adminPdf.status()).toBe(303);
     await shootWidths(page, shoot, "plans");

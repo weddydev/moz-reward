@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { customerExportFileName } from "@/lib/customer-export";
+import { customerExportFileName, EXPORTS_PER_DAY } from "@/lib/customer-export";
 import { newId } from "@/lib/id";
 import { consumeStepUp } from "@/server/auth/step-up";
 import type { ShopScope } from "@/server/authz/scope";
@@ -35,7 +35,7 @@ import { audit } from "@/server/services/audit";
  * Audit: requested, ready (worker), downloaded.
  */
 
-export const EXPORTS_PER_DAY = 5;
+export { EXPORTS_PER_DAY };
 export const DOWNLOAD_TOKEN_SEC = 15 * 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const UNIQUE_VIOLATION = "23505";

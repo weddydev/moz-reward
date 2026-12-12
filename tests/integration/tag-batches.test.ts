@@ -597,7 +597,7 @@ describe("[P2-16] Regenerate a stuck batch (P2-C close code review L1)", () => {
       {
         action: "nfc_tag_batch.regenerated",
         actorId: owner.userId,
-        meta: { oldProducer: creator.userId, newProducer: owner.userId },
+        meta: { oldProducer: creator.userId, newProducer: owner.userId, reason: "stuck" },
       },
     ]);
 
@@ -1033,5 +1033,70 @@ describe("[P2-14] replacement requests (C-129)", () => {
         .where(inArray(adminTasks.id, [w.taskId]))
         .then((r) => r.length),
     ).toBe(1);
+  });
+});
+
+describe("[P2-16] a batch whose job failed for good (fix-qa-1212 Admin 2, M6)", () => {
+  /** Dead-letters the batch's newest `pdf:tag-batch` row, as the worker's closeFailedOutboxRow does. */
+  async function failNewest(batchId: string): Promise<void> {
+    await db().execute(sql`
+      UPDATE outbox SET failed_at = now()
+      WHERE id = (SELECT id FROM outbox WHERE queue = 'pdf' AND job_name = 'tag-batch'
+                    AND payload -> 'data' ->> 'batchId' = ${batchId}
+                  ORDER BY created_at DESC, id DESC LIMIT 1)`);
+  }
+
+  it("the status read and the page say failed (not generating) for owner/support; moderator sees nothing", async () => {
+    const support = await admin("support");
+    const shop = await makeShop();
+    const failed = (await createTagBatch(support, { shops: shop.shopCode, tagsPerShop: 1 }, IP))
+      .batchId;
+    const running = (await createTagBatch(support, { shops: shop.shopCode, tagsPerShop: 1 }, IP))
+      .batchId;
+    await failNewest(failed);
+    const owner = await admin("owner");
+    const answer = await readTagBatchStatuses(owner, { ids: [failed, running] });
+    expect(new Map(answer.map((r) => [r.id, r.status]))).toEqual(
+      new Map([
+        [failed, "failed"],
+        [running, "generating"],
+      ]),
+    );
+    const page = await readQrNfcPage(owner);
+    expect(page.batches.find((b) => b.id === failed)?.failed).toBe(true);
+    expect(page.batches.find((b) => b.id === running)?.failed).toBe(false);
+    expect(await readTagBatchStatuses(await admin("moderator"), { ids: [failed] })).toEqual([]);
+  });
+
+  it("a failed batch regenerates at once (no 10-minute wait), audited with the reason; a second click queues nothing", async () => {
+    const support = await admin("support");
+    const owner = await admin("owner");
+    const shop = await makeShop();
+    const batchId = (await createTagBatch(support, { shops: shop.shopCode, tagsPerShop: 1 }, IP))
+      .batchId;
+    await failNewest(batchId);
+    expect(await regenerateTagBatch(owner, { batchId }, IP)).toEqual({ queued: true });
+    expect(await jobsFor(batchId)).toHaveLength(2);
+    expect(
+      (await auditsFor(batchId)).filter((r) => r.action === "nfc_tag_batch.regenerated"),
+    ).toEqual([
+      {
+        action: "nfc_tag_batch.regenerated",
+        actorId: owner.userId,
+        meta: { oldProducer: support.userId, newProducer: owner.userId, reason: "failed" },
+      },
+    ]);
+    // The new job isn't failed: the batch is generating again, and a second click doesn't queue another.
+    expect((await readTagBatchStatuses(owner, { ids: [batchId] }))[0]?.status).toBe("generating");
+    expect(await regenerateTagBatch(owner, { batchId }, IP)).toEqual({ queued: false });
+    expect(await jobsFor(batchId)).toHaveLength(2);
+  });
+
+  it("a stuck one (≥ 10 min, not failed) is still audited with reason 'stuck'", async () => {
+    const creator = await admin("support");
+    const owner = await admin("owner");
+    const batchId = await generatingSince(creator.userId, 11);
+    expect(await regenerateTagBatch(owner, { batchId }, IP)).toEqual({ queued: true });
+    expect((await auditsFor(batchId))[0]?.meta).toMatchObject({ reason: "stuck" });
   });
 });

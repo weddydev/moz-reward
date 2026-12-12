@@ -28,7 +28,8 @@ import {
  * the sheet (once generated), and "Mark shipped" / "Mark active" for the whole batch or one of its shops. While a
  * batch is generating, the page asks the light status read every 3 s (P2-16: never the audited page) and refreshes
  * once when one is ready; it stops when nothing is generating or after 10 minutes (view.ts). A batch still
- * generating 10 minutes on offers "Regenerate" (P2-16).
+ * generating 10 minutes on offers "Regenerate" (P2-16); one whose job failed for good says so and offers it at once
+ * (fix-qa-1212).
  */
 export function BatchesList({ batches }: { batches: BatchView[] }): React.JSX.Element {
   const router = useRouter();
@@ -146,8 +147,11 @@ function BatchRow({ batch }: { batch: BatchView }): React.JSX.Element {
         <span className="font-semibold">
           {pluralTags(batch.tags)} · {batch.created}
         </span>
-        <Badge tone={batch.ready ? "open" : "neutral"}>
-          {batch.ready ? "Ready" : "Generating…"}
+        <Badge
+          tone={batch.ready ? "open" : batch.failed ? "danger" : "neutral"}
+          data-testid="batch-state"
+        >
+          {batch.ready ? "Ready" : batch.failed ? "Couldn’t generate" : "Generating…"}
         </Badge>
       </div>
       <p className="text-small text-ink-2 [overflow-wrap:anywhere]">
@@ -217,9 +221,10 @@ function BatchRow({ batch }: { batch: BatchView }): React.JSX.Element {
           data-hydrating={hydrated ? undefined : ""}
           className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center"
         >
-          <p className="text-small text-ink-2">
-            Still generating after 10 minutes. Regenerate it to make the tags and sheet under your
-            name.
+          <p className="text-small text-ink-2" role={batch.failed ? "alert" : undefined}>
+            {batch.failed
+              ? "Couldn’t generate the tags and sheet. Regenerate it to try again under your name."
+              : "Still generating after 10 minutes. Regenerate it to make the tags and sheet under your name."}
           </p>
           <Button
             size={46}

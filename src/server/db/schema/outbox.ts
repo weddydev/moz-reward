@@ -59,6 +59,19 @@ export const outbox = pgTable(
     index("outbox_finished_idx")
       .on(sql`coalesce(${t.completedAt}, ${t.failedAt})`)
       .where(sql`${t.completedAt} IS NOT NULL OR ${t.failedAt} IS NOT NULL`),
+    // fix-qa-1212 group 1 (security design check M2): the file screens' "failed for good" read
+    // (`file_jobs_failed`, migration 0133) takes the newest row of one file job and reference, LIMIT 1.
+    index("outbox_file_ref_idx")
+      .on(
+        t.queue,
+        t.jobName,
+        sql`outbox_file_ref(${t.queue}, ${t.jobName}, ${t.payload}, ${t.scopeShopId})`,
+        t.createdAt.desc(),
+        t.id.desc(),
+      )
+      .where(
+        sql`outbox_file_ref(${t.queue}, ${t.jobName}, ${t.payload}, ${t.scopeShopId}) IS NOT NULL`,
+      ),
     check("outbox_attempts_non_negative", sql`${t.attempts} >= 0`),
     check("outbox_payload_small", sql`octet_length(${t.payload}::text) <= 16384`),
     check(

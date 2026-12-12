@@ -197,3 +197,49 @@ describe("[P1-12] receipt PDF download", () => {
     expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
   });
 });
+
+describe("[P1-12] a receipt PDF whose job failed for good (fix-qa-1212 Customer 4, S5, M6)", () => {
+  const failNewest = (receiptId: string) =>
+    db().execute(sql`
+      UPDATE outbox SET failed_at = now()
+      WHERE id = (SELECT id FROM outbox WHERE queue = 'pdf' AND job_name = 'receipt'
+                    AND payload -> 'data' ->> 'receiptId' = ${receiptId}
+                  ORDER BY created_at DESC, id DESC LIMIT 1)`);
+  const retry = (who: Principal | null, receiptId: string) =>
+    runAsPrincipal(who, () =>
+      meRoute.GET(new Request(`http://localhost:3100/api/me/receipts/${receiptId}/pdf?retry=1`), {
+        params: Promise.resolve({ receiptId }),
+      }),
+    );
+
+  it("FILE_FAILED (one fixed sentence) and nothing asked for; the team sees the same", async () => {
+    const w = await world();
+    await failNewest(w.receiptId);
+    const res = await mine(w.customer, w.receiptId);
+    expect(res.status).toBe(409);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(await res.json()).toEqual({
+      error: { code: "FILE_FAILED", message: "Couldn’t prepare the file." },
+    });
+    expect(await codeOf(await team(w.staffer, w.shop.id, w.receiptId))).toBe("FILE_FAILED");
+    expect(await regenRows(w.receiptId)).toHaveLength(1);
+  });
+
+  it("Try again asks once; the new job isn't failed, so a second Try again is 'being prepared' and asks for nothing", async () => {
+    const w = await world();
+    await failNewest(w.receiptId);
+    const first = await retry(w.customer, w.receiptId);
+    expect(await codeOf(first)).toBe("NOT_READY");
+    expect(await regenRows(w.receiptId)).toHaveLength(2);
+    expect(await codeOf(await retry(w.customer, w.receiptId))).toBe("NOT_READY");
+    expect(await codeOf(await mine(w.customer, w.receiptId))).toBe("NOT_READY");
+    expect(await regenRows(w.receiptId)).toHaveLength(2);
+  });
+
+  it("another customer's failed receipt stays a 404, retry or not", async () => {
+    const w = await world();
+    await failNewest(w.receiptId);
+    expect((await retry(w.stranger, w.receiptId)).status).toBe(404);
+    expect(await regenRows(w.receiptId)).toHaveLength(1);
+  });
+});

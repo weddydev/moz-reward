@@ -568,5 +568,54 @@ describe("[P2-12] credit notes (C-133)", () => {
       expect((await get(await principal(support.userId), out.id)).status).toBe(403);
       expect((await get(null, out.id)).status).toBe(401);
     });
+
+    it("[P2-12] fix-qa-1212: JSON mode answers { url }; a failed PDF is FILE_FAILED; Try again (?retry=1) asks once", async () => {
+      const inv = await invoiced();
+      const out = await issue(finance, { invoiceId: inv.invoiceId, amountPence: 200 });
+      const p = await principal(finance.userId);
+      const fetchJson = (query = "") =>
+        runAsPrincipal(p, () =>
+          adminCreditNote(
+            new Request(`http://localhost:3100/api/admin/credit-notes/${out.id}${query}`, {
+              headers: { Accept: "application/json" },
+            }),
+            { params: Promise.resolve({ id: out.id }) },
+          ),
+        );
+      const jobs = async () =>
+        (
+          await db()
+            .select({ id: outbox.id })
+            .from(outbox)
+            .where(
+              and(
+                eq(outbox.jobName, "credit-note"),
+                sql`${outbox.payload} -> 'data' ->> 'creditNoteId' = ${out.id}`,
+              ),
+            )
+        ).length;
+      await db().execute(sql`
+        UPDATE outbox SET failed_at = now()
+        WHERE job_name = 'credit-note' AND payload -> 'data' ->> 'creditNoteId' = ${out.id}`);
+      const failed = await fetchJson();
+      expect(failed.status).toBe(409);
+      expect(await failed.json()).toEqual({
+        error: { code: "FILE_FAILED", message: "Couldn’t prepare the file." },
+      });
+      expect(await jobs()).toBe(1);
+      const retried = await fetchJson("?retry=1");
+      expect(((await retried.json()) as { error: { code: string } }).error.code).toBe("NOT_READY");
+      expect(await jobs()).toBe(2);
+      await fetchJson("?retry=1");
+      expect(await jobs()).toBe(2);
+
+      await renderCreditNoteJob({ creditNoteId: out.id }, finance);
+      const ready = await fetchJson();
+      expect(ready.status).toBe(200);
+      expect(ready.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(((await ready.json()) as { url: string }).url).toContain(
+        `credit-notes/${inv.shopId}/${out.id}.pdf`,
+      );
+    });
   });
 });

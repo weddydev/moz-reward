@@ -39,22 +39,7 @@ export async function fetchCardFile(
   return new File([blob], cardFileName(kind, size), { type: "image/png" });
 }
 
-/** Saves a file through a temporary object URL and `<a download>` (works without a user gesture). */
-export function downloadFile(file: File, doc: Document = document): void {
-  const url = URL.createObjectURL(file);
-  const a = doc.createElement("a");
-  a.href = url;
-  a.download = file.name;
-  a.rel = "noopener";
-  a.hidden = true;
-  doc.body.append(a);
-  a.click();
-  a.remove();
-  // Give the browser time to start the download before the URL goes.
-  setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 30_000);
-}
+export { downloadFile } from "@/lib/file-download";
 
 export type Delivery = "shared" | "cancelled" | "downloaded";
 
