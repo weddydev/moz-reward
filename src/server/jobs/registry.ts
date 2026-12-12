@@ -220,6 +220,11 @@ export const JOBS = {
      */
     announcement: defineJob(z.object({ announcementId: z.uuid() }).strict(), { runAs: "tenant" }),
     /**
+     * P4-09: "Send now" for a platform broadcast (the minute sweep sends scheduled ones). Produced by the admin owner's
+     * request; the worker re-checks that scope, then sends as the system (every shop's team), re-reading the row.
+     */
+    broadcast: defineJob(z.object({ broadcastId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /**
      * P3-08 step B: an offer published with `notify` that starts at once (a later start goes by the minute sweep).
      * Produced by the publishing manager's request; acts only on that shop's offer.
      */
@@ -482,6 +487,8 @@ export const JOBS = {
      * at send time).
      */
     "announcements-send": defineJob(z.object({}).strict()),
+    /** P4-09: every minute, each platform broadcast due by now goes out (a crashed send resumes from its cursor). */
+    "broadcasts-send": defineJob(z.object({}).strict()),
     /** P3-06: every 10 minutes, one reminder per saved offer that ends soon. */
     "offer-reminders": defineJob(z.object({}).strict()),
     /** P3-10: daily at 06:00 UK, birthday drafts (7 days ahead) into each shop's Suggestions inbox. */

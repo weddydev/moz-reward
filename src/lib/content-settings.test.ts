@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   ALLOWED_EXCEPTIONS_MAX,
+  BANNER_TEXT_TEMPLATE_IDS,
   CONTENT_SETTING_DEFAULTS,
+  CONTENT_SETTING_EDITORS,
   CONTENT_SETTING_KEYS,
+  CONTENT_SETTING_SCHEMAS,
   contentSettingValue,
   MARKETPLACE_CATEGORIES_DEFAULT,
   PROHIBITED_KEYWORDS_MAX,
 } from "./content-settings";
+import { FEEDBACK_CHIPS } from "./feedback";
+import { BANNER_TEMPLATE_IDS, BANNER_TEMPLATES } from "./offers/banner-templates";
 
 describe("content settings (P4-01 read API; P4-09 adds the editor)", () => {
   it("[P4-01] seeds the 10 PRODUCT §13 marketplace categories in order, unique slugs", () => {
@@ -92,5 +97,132 @@ describe("content settings (P4-01 read API; P4-09 adds the editor)", () => {
     expect(contentSettingValue("allowed_keyword_exceptions", ["y".repeat(81)])).toEqual(
       allowedFallback,
     );
+  });
+
+  const chips = CONTENT_SETTING_SCHEMAS.review_chips;
+  /** Digits as letters: chip labels refuse digits (NOTE 14). */
+  const letters = (n: number) =>
+    String(n)
+      .split("")
+      .map((d) => String.fromCharCode(97 + Number(d)))
+      .join("");
+  const chip = (n: number, extra: object = {}) => ({
+    id: `chip-${letters(n)}`,
+    label: `Chip ${letters(n)}`,
+    ...extra,
+  });
+
+  it("[P4-09] review_chips: PRODUCT §7's chips are the default", () => {
+    expect(CONTENT_SETTING_DEFAULTS.review_chips).toEqual(FEEDBACK_CHIPS);
+    expect(chips.safeParse(FEEDBACK_CHIPS).success).toBe(true);
+  });
+
+  it("[P4-09] review_chips: empty, or nothing active, is refused", () => {
+    expect(chips.safeParse([]).success).toBe(false);
+    expect(chips.safeParse([{ id: "clean", label: "Clean", retired: true }]).success).toBe(false);
+    expect(contentSettingValue("review_chips", [])).toEqual(FEEDBACK_CHIPS);
+  });
+
+  it.each([
+    ["minStars", { minStars: 4 }],
+    ["ratings", { ratings: [4, 5] }],
+    ["stars", { stars: 5 }],
+    ["retired: false", { retired: false }],
+  ])("[P4-09] review_chips: a chip can't carry a rating or anything else (%s)", (_n, extra) => {
+    expect(chips.safeParse([{ id: "clean", label: "Clean", ...extra }]).success).toBe(false);
+  });
+
+  it("[P4-09] review_chips: id pattern, label 1–30, unique ids, labels unique (any case) among active", () => {
+    const ok = (list: unknown) => chips.safeParse(list).success;
+    expect(ok([{ id: "Clean", label: "Clean" }])).toBe(false);
+    expect(ok([{ id: "1clean", label: "Clean" }])).toBe(false);
+    expect(ok([{ id: "c".repeat(41), label: "Clean" }])).toBe(false);
+    expect(ok([{ id: "c".repeat(40), label: "Clean" }])).toBe(true);
+    expect(ok([{ id: "clean", label: "   " }])).toBe(false);
+    expect(ok([{ id: "clean", label: "x".repeat(31) }])).toBe(false);
+    expect(ok([{ id: "clean", label: "x".repeat(30) }])).toBe(true);
+    expect(
+      ok([
+        { id: "clean", label: "Clean" },
+        { id: "clean", label: "Tidy", retired: true },
+      ]),
+    ).toBe(false);
+    expect(
+      ok([
+        { id: "clean", label: "Clean" },
+        { id: "clean-2", label: " CLEAN " },
+      ]),
+    ).toBe(false);
+    expect(
+      ok([
+        { id: "clean", label: "Clean" },
+        { id: "clean-old", label: "clean", retired: true },
+      ]),
+    ).toBe(true);
+  });
+
+  it.each([
+    "5 stars",
+    "★",
+    "☆ Great",
+    "Great review",
+    "Free coffee",
+    "Reward",
+    "£",
+    "STAR",
+    "Rewards",
+    "Reviews",
+  ])("[P4-09] NOTE 14 review_chips: an active label that nudges is refused (%s)", (label) => {
+    expect(chips.safeParse([{ id: "chip", label }]).success).toBe(false);
+  });
+
+  it.each(["Friendly staff", "Starbucks-style", "Freebie", "Value for money", "Clean"])(
+    "[P4-09] NOTE 14 review_chips: a plain label is allowed (%s)",
+    (label) => {
+      expect(chips.safeParse([{ id: "chip", label }]).success).toBe(true);
+    },
+  );
+
+  it("[P4-09] review_chips: 1–20 active, ≤ 200 entries in all (retired included)", () => {
+    const active = (n: number) => Array.from({ length: n }, (_, i) => chip(i));
+    const retired = (n: number, from: number) =>
+      Array.from({ length: n }, (_, i) => chip(from + i, { retired: true }));
+    expect(chips.safeParse(active(20)).success).toBe(true);
+    expect(chips.safeParse(active(21)).success).toBe(false);
+    expect(chips.safeParse([...active(20), ...retired(180, 20)]).success).toBe(true);
+    expect(chips.safeParse([...active(20), ...retired(181, 20)]).success).toBe(false);
+  });
+
+  it("[P4-09] banner_template_texts: one name and suggested headline per template, the templates' names by default", () => {
+    expect([...BANNER_TEXT_TEMPLATE_IDS]).toEqual([...BANNER_TEMPLATE_IDS]);
+    const texts = CONTENT_SETTING_DEFAULTS.banner_template_texts;
+    for (const t of BANNER_TEMPLATES) {
+      expect(texts[t.id].name).toBe(t.name);
+      expect(texts[t.id].headline.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("[P4-09] banner_template_texts: name ≤ 24, headline ≤ 60 in banner-font characters, strict shape", () => {
+    const schema = CONTENT_SETTING_SCHEMAS.banner_template_texts;
+    const base = CONTENT_SETTING_DEFAULTS.banner_template_texts;
+    const withMolten = (molten: object) => schema.safeParse({ ...base, molten });
+    expect(withMolten({ name: "x".repeat(24), headline: "y".repeat(60) }).success).toBe(true);
+    expect(withMolten({ name: "x".repeat(25), headline: "Hi" }).success).toBe(false);
+    expect(withMolten({ name: "", headline: "Hi" }).success).toBe(false);
+    expect(withMolten({ name: "Molten", headline: "y".repeat(61) }).success).toBe(false);
+    expect(withMolten({ name: "Molten", headline: "" }).success).toBe(false);
+    expect(withMolten({ name: "Molten", headline: "Coffee ☕ time" }).success).toBe(false);
+    expect(withMolten({ name: "Molten", headline: "Two\nlines" }).success).toBe(false);
+    expect(withMolten({ name: "Molten", headline: "Café: £5 off – today…" }).success).toBe(true);
+    expect(withMolten({ name: "Molten", headline: "Hi", colour: "gold" }).success).toBe(false);
+    expect(schema.safeParse({ ...base, extra: { name: "X", headline: "Y" } }).success).toBe(false);
+    const { ribbon: _ribbon, ...missing } = base;
+    expect(schema.safeParse(missing).success).toBe(false);
+  });
+
+  it("[P4-09] CONTENT_SETTING_EDITORS: owner + moderator for every content key, game settings owner only", () => {
+    for (const key of CONTENT_SETTING_KEYS)
+      expect([...CONTENT_SETTING_EDITORS[key]].sort()).toEqual(["moderator", "owner"]);
+    expect(CONTENT_SETTING_EDITORS.game_platform_settings).toEqual(["owner"]);
   });
 });

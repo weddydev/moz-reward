@@ -401,7 +401,7 @@ describe("[P4-08] fraud monitor: suspend the customer in one transaction (M9)", 
     expect(err).toMatchObject({ code: "VALIDATION", message: FRAUD_MESSAGES.noSubject });
   });
 
-  it("[P4-08] refuses a device-cap flag (rule 6b) on a team member: nothing changes, the detail hides the action", async () => {
+  it("[P4-08] [P4-09] refuses a device-cap flag (rule 6b) on a team member (the definer's 'team', MUST 3): nothing changes, the detail hides the action", async () => {
     const w = await world();
     const owner = await admin("owner");
     for (const teamUser of [w.staffer, w.owner]) {
@@ -432,6 +432,26 @@ describe("[P4-08] fraud monitor: suspend the customer in one transaction (M9)", 
       details: { userId: w.customer.id, ukDay: "2026-12-11", rows: 12 },
     });
     expect((await readFraudFlagDetail(owner, c.id)).fits.suspendCustomer).toBe(true);
+  });
+
+  it("[P4-09] an admin subject: the detail hides the action and the server refuses (FOLLOWUPS L2)", async () => {
+    const owner = await admin("owner");
+    const other = await admin("moderator");
+    const f = await flag({
+      rule: "device_signal_cap",
+      entity: "user_day",
+      details: { userId: other.userId, ukDay: "2026-12-11", rows: 12 },
+    });
+    expect(f.subjectUserId).toBe(other.userId);
+    const detail = await readFraudFlagDetail(owner, f.id);
+    expect(detail.subjectIsAdmin).toBe(true);
+    expect(detail.fits.suspendCustomer).toBe(false);
+    const err = await appError(() =>
+      suspendFraudFlagCustomer(owner, { flagId: f.id, reason: REASON, ip: IP }),
+    );
+    expect(err).toMatchObject({ code: "CONFLICT", message: ADMIN_CUSTOMER_MESSAGES.admin });
+    expect(await flagRow(f.id)).toMatchObject({ status: "open", resolution: null });
+    expect(await audits("customer.block", other.userId)).toHaveLength(0);
   });
 
   it("blocks the flag's customer, closes the flag and writes both audit rows together", async () => {

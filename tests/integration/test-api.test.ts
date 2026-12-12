@@ -84,6 +84,12 @@ describe("[P0-17] test-only seeding API", () => {
     }
     // P1-12: the realtime relay (marks outbox rows dispatched) never runs outside test either.
     expect((await call(route, { shopId: newId() }, "relay-realtime")).status).toBe(404);
+    // P4-09: the E2E chip clean-up never edits the live `review_chips` outside test.
+    expect((await call(route, { tag: "chromium" }, "content-chips-drop")).status).toBe(404);
+    // P4-09: the E2E broadcast hooks never deliver or delete a broadcast outside test.
+    const deliver = { shopId: newId(), title: "Hello", body: "Hi", showDays: 7 };
+    expect((await call(route, deliver, "broadcast-deliver")).status).toBe(404);
+    expect((await call(route, { tag: "chromium" }, "broadcasts-drop")).status).toBe(404);
   });
 
   it("[P0-14] answers 404 without the AUTH_SECRET-derived token, even with APP_ENV=test (SEC-L4)", async () => {
@@ -93,8 +99,129 @@ describe("[P0-17] test-only seeding API", () => {
       expect((await call(route, { role: "customer" }, "session", headers)).status).toBe(404);
       expect((await get(route, "runtime", headers)).status).toBe(404);
       expect((await call(route, { shopId: newId() }, "relay-realtime", headers)).status).toBe(404);
+      expect((await call(route, { tag: "chromium" }, "content-chips-drop", headers)).status).toBe(
+        404,
+      );
+      expect((await call(route, { tag: "chromium" }, "broadcasts-drop", headers)).status).toBe(404);
     }
     expect((await call(route, { role: "customer" })).status).toBe(200);
+  });
+
+  it("[P4-09] content-chips-drop drops one project's own E2E chips (active and retired) and keeps every other", async () => {
+    const route = await import("@/app/api/test/[action]/route");
+    const { testOwnerDb: db } = await import("@/server/db/client");
+    const { contentSettings } = await import("@/server/db/schema");
+    const { FEEDBACK_CHIPS } = await import("@/lib/feedback");
+    const tag = `t${newId()
+      .replace(/[^a-f]/g, "")
+      .slice(0, 8)}`;
+    const other = `${tag}x`;
+    const mine = [
+      { id: `test-chip-${tag}-a`, label: `Test chip ${tag} a` },
+      { id: `test-chip-${tag}-b`, label: `Test chip ${tag} b`, retired: true as const },
+    ];
+    const theirs = { id: `test-chip-${other}-a`, label: `Test chip ${other} a` };
+    const value = [...FEEDBACK_CHIPS, ...mine, theirs];
+    await db()
+      .insert(contentSettings)
+      .values({ key: "review_chips", value })
+      .onConflictDoUpdate({ target: contentSettings.key, set: { value } });
+    try {
+      const res = await call(route, { tag }, "content-chips-drop");
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ dropped: 2 });
+      const [row] = await db()
+        .select({ value: contentSettings.value })
+        .from(contentSettings)
+        .where(eq(contentSettings.key, "review_chips"));
+      expect(row?.value).toEqual([...FEEDBACK_CHIPS, theirs]);
+      expect(await (await call(route, { tag }, "content-chips-drop")).json()).toEqual({
+        dropped: 0,
+      });
+      expect((await call(route, { tag: "Bad-Tag1" }, "content-chips-drop")).status).toBe(400);
+    } finally {
+      await db().delete(contentSettings).where(eq(contentSettings.key, "review_chips"));
+      const { bumpContentSetting } = await import("@/server/services/content-settings");
+      await bumpContentSetting("review_chips");
+    }
+  });
+
+  it("[P4-09] broadcast-deliver: one sent broadcast reaches the given shop's team only, through deliverToShops; broadcasts-drop removes a project's own", async () => {
+    const route = await import("@/app/api/test/[action]/route");
+    const { testOwnerDb: db } = await import("@/server/db/client");
+    const { broadcastShops, broadcasts, notifications } = await import("@/server/db/schema");
+    const { mintShopScope } = await import("@/server/authz/scope");
+    const { loadBroadcastBanner } = await import("@/server/services/broadcasts");
+    const { makeShop, makeStaff, makeUser } = await import("@/server/testing/factories");
+    const team = async () => {
+      const shop = await makeShop({ status: "active" });
+      const owner = await makeUser();
+      await makeStaff(shop.id, owner.id, "owner");
+      return { id: shop.id, ownerId: owner.id };
+    };
+    const mine = await team();
+    const staff = await makeUser();
+    await makeStaff(mine.id, staff.id, "staff");
+    const other = await team();
+    const tag = `t${newId()
+      .replace(/[^a-f]/g, "")
+      .slice(0, 8)}`;
+    const title = `Test broadcast ${tag} <script>window.__xss=1</script>`;
+
+    const res = await call(
+      route,
+      { shopId: mine.id, title, body: "Line one\nLine two", showDays: 3 },
+      "broadcast-deliver",
+    );
+    expect(res.status).toBe(200);
+    const out = (await res.json()) as { broadcastId: string; shops: number; recipients: number };
+    expect(out).toMatchObject({ shops: 1, recipients: 2 });
+    const [row] = await db().select().from(broadcasts).where(eq(broadcasts.id, out.broadcastId));
+    expect(row).toMatchObject({ status: "sent", shopsReached: 1, recipients: 2, title });
+    expect(row?.sentAt).toBeInstanceOf(Date);
+    expect(
+      (
+        await db()
+          .select()
+          .from(broadcastShops)
+          .where(eq(broadcastShops.broadcastId, out.broadcastId))
+      ).map((r) => r.shopId),
+    ).toEqual([mine.id]);
+    expect(
+      await db().$count(notifications, eq(notifications.userId, staff.id)),
+    ).toBeGreaterThanOrEqual(1);
+    const banner = (shopId: string, userId: string) =>
+      loadBroadcastBanner(mintShopScope({ userId, shopId, role: "owner" }));
+    expect((await banner(mine.id, mine.ownerId))?.title).toBe(title);
+    expect(await banner(other.id, other.ownerId)).toBeNull();
+
+    // Text a real broadcast could never hold is refused; so is a shop that doesn't exist.
+    const bad = await call(
+      route,
+      {
+        shopId: mine.id,
+        title: `Test broadcast ${tag} see www.example.com`,
+        body: "x",
+        showDays: 3,
+      },
+      "broadcast-deliver",
+    );
+    expect(bad.status).toBe(400);
+    expect(
+      (await call(route, { shopId: newId(), title, body: "x", showDays: 3 }, "broadcast-deliver"))
+        .status,
+    ).toBe(400);
+    expect(
+      (await call(route, { shopId: mine.id, title, body: "x", showDays: 15 }, "broadcast-deliver"))
+        .status,
+    ).toBe(400);
+
+    expect(await (await call(route, { tag }, "broadcasts-drop")).json()).toEqual({ dropped: 1 });
+    expect(await db().$count(broadcasts, eq(broadcasts.id, out.broadcastId))).toBe(0);
+    expect(await db().$count(broadcastShops, eq(broadcastShops.broadcastId, out.broadcastId))).toBe(
+      0,
+    );
+    expect((await call(route, { tag: "Bad-Tag1" }, "broadcasts-drop")).status).toBe(400);
   });
 
   it("[P0-14] answers 404 to every other method, so the route's existence never shows (A-QA-9)", async () => {

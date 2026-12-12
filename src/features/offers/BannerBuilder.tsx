@@ -8,6 +8,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { Cropper } from "@/features/settings/Cropper";
 import { precheck, uploadImage, type UploadPhase } from "@/features/uploads/upload-client";
+import type { BannerTemplateTexts } from "@/lib/content-settings";
 import { cx } from "@/lib/cx";
 import { BANNER_LIMITS } from "@/lib/offers/banner-spec";
 import { BANNER_TEMPLATES, bannerTemplate } from "@/lib/offers/banner-templates";
@@ -47,9 +48,12 @@ function radioKeys(e: React.KeyboardEvent<HTMLElement>): void {
  * (cropped to 16:9 in the browser, then the P2-05 pipeline). A template takes a headline (prefilled from the
  * title), an optional subtext, a style, a position and one of the template's own colours; the preview shows the
  * exact image the server will render. A refused upload keeps every field of the form and says why on the tile.
+ * Each template's tile name and suggested headline (the field's placeholder, never drawn unless typed) come from the
+ * admin's `banner_template_texts` setting (P4-09).
  */
 export function BannerBuilder({
   shopId,
+  templateTexts,
   mode,
   spec,
   upload,
@@ -62,6 +66,7 @@ export function BannerBuilder({
   onBusy,
 }: {
   shopId: string;
+  templateTexts: BannerTemplateTexts;
   mode: "template" | "upload";
   spec: BannerSpecDraft;
   upload: BannerImage | null;
@@ -99,7 +104,7 @@ export function BannerBuilder({
                 role="radio"
                 aria-checked={on}
                 tabIndex={tabStop ? 0 : -1}
-                aria-label={t.name}
+                aria-label={templateTexts[t.id].name}
                 onClick={() => {
                   onMode("template");
                   onSpec(withTemplate(spec, t.id));
@@ -145,6 +150,7 @@ export function BannerBuilder({
           <TextField
             label="Headline"
             value={spec.headline}
+            placeholder={templateTexts[spec.template].headline}
             maxLength={BANNER_LIMITS.headline * 2}
             onChange={(e) => {
               onHeadline(e.target.value);

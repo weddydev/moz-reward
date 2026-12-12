@@ -5,7 +5,7 @@ import type { AdminScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { MAX_TARGETS, publishRealtime } from "@/server/realtime/publish";
-import { insertNotifications } from "@/server/repos/notifications";
+import { insertNotifications, insertNotificationsCounted } from "@/server/repos/notifications";
 import {
   ADMIN_NOTICE_TYPES,
   NOTIFICATION_TYPES,
@@ -48,7 +48,36 @@ export async function notify<T extends NotificationType>(
   recipients: readonly string[],
   input: NotifyInput<T>,
 ): Promise<string[]> {
-  if (recipients.length === 0) return [];
+  return (
+    await dispatch(scope, tx, recipients, input, (rows) => insertNotifications(scope, tx, rows))
+  ).ids;
+}
+
+/**
+ * `notify` for a job, also saying how many inbox rows were new (P4-09 SHOULD 10): with `dedupe`, a recipient who
+ * already has this notice (a re-run page, a person on two shops' teams) isn't counted twice.
+ */
+export async function notifyCounted<T extends NotificationType>(
+  scope: SystemScope,
+  tx: Transaction,
+  recipients: readonly string[],
+  input: NotifyInput<T>,
+): Promise<{ ids: string[]; inserted: number }> {
+  let inserted = 0;
+  const { ids } = await dispatch(scope, tx, recipients, input, async (rows) => {
+    inserted = await insertNotificationsCounted(scope, tx, rows);
+  });
+  return { ids, inserted };
+}
+
+async function dispatch<T extends NotificationType>(
+  scope: ShopScope | AdminScope | SystemScope,
+  tx: Transaction,
+  recipients: readonly string[],
+  input: NotifyInput<T>,
+  insert: (rows: Parameters<typeof insertNotifications>[2]) => Promise<void>,
+): Promise<{ ids: string[] }> {
+  if (recipients.length === 0) return { ids: [] };
   if (recipients.length > MAX_TARGETS)
     throw new Error(`notify: at most ${String(MAX_TARGETS)} recipients per call`);
   const def = NOTIFICATION_TYPES[input.type];
@@ -74,7 +103,7 @@ export async function notify<T extends NotificationType>(
     payload,
     createdAt: input.dedupe?.createdAt ?? now,
   }));
-  await insertNotifications(scope, tx, rows);
+  await insert(rows);
   // One hint to the recipients' own channels (one outbox row per call, not per recipient). A duplicate hint for
   // an already-present idempotent row is harmless: the client only refetches.
   const only = rows.length === 1 ? rows[0] : undefined;
@@ -106,5 +135,5 @@ export async function notify<T extends NotificationType>(
       else await writeOutbox(scope, tx, "email", "notification", job);
     }
   }
-  return rows.map((r) => r.id);
+  return { ids: rows.map((r) => r.id) };
 }

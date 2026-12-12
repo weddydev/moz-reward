@@ -7,10 +7,13 @@ import type {
   GameStartShop,
   SubmitAnswer,
 } from "@/features/game/types";
+import { CONTENT_SETTING_MESSAGES } from "@/lib/content-settings";
 import { implausibleGamePattern } from "@/lib/fraud/rules";
 import { boardWeek } from "@/lib/game/board";
 import { validatePlay } from "@/lib/game/plausibility";
 import {
+  type GamePlatformSettings,
+  gamePlatformSettingsSchema,
   gameRewardSettingsSchema,
   type GameRewardSettings,
   rewardSnapshot,
@@ -18,7 +21,7 @@ import {
   startEligibility,
 } from "@/lib/game/rewards";
 import { planAllows } from "@/lib/plan-state";
-import type { CustomerScope, ShopReadScope, ShopScope } from "@/server/authz/scope";
+import type { AdminScope, CustomerScope, ShopReadScope, ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { PG, pgError } from "@/server/db/pg-error";
 import { AppError, validationError } from "@/server/errors";
@@ -32,6 +35,7 @@ import {
   markOwnRewardPending,
   readGameBoard,
   readGameClock,
+  readGamePlatformForEdit,
   readGamePlatformSettings,
   readGameShopFacts,
   readOwnBoardRank,
@@ -42,9 +46,11 @@ import {
   readShopGameRewardSettings,
   setOwnBoardOptIn,
   settleOwnGameSession,
+  updateGamePlatformSettings,
   upsertShopGameRewardSettings,
 } from "@/server/repos/game";
 import { audit } from "@/server/services/audit";
+import { limitContentSettingsSave } from "@/server/services/content-settings-admin";
 import { isEnabled } from "@/server/services/flags";
 import { assertPlanAllows } from "@/server/services/plan-guard";
 
@@ -449,4 +455,58 @@ export async function saveGameRewardSettings(
     });
   }
   return next;
+}
+
+// ── the platform's settings (Content settings card, P4-09) ─────────────────────────────────────────────────────
+
+export type GamePlatformSettingsCard = GamePlatformSettings & {
+  version: string;
+  editable: boolean;
+};
+
+/** The card's values: the platform row and its version. Owner and moderator read; the owner alone saves. */
+// admin-scope: the platform's single game settings row, no shop or person data
+export async function readGamePlatformSettingsCard(
+  scope: AdminScope,
+): Promise<GamePlatformSettingsCard> {
+  if (scope.role !== "owner" && scope.role !== "moderator") throw new AppError("FORBIDDEN");
+  const row = await readGamePlatformForEdit(scope);
+  return { ...row, editable: scope.role === "owner" };
+}
+
+/**
+ * Content settings → Stack the Gold → Save (P4-09 plan §4; admin owner only, no step-up: NOTE 14). Walls: the
+ * action's requireAdminRole(['owner']), the check here, `gamePlatformSettingsSchema` (VALIDATION, nothing saved), the
+ * shared 60-an-hour Content settings limit (fails closed), the row lock and version check (CONFLICT "Changed
+ * elsewhere"), then the column grant, RLS (owner only) and the CHECK (0121). Audited with from/to. Not cached: the
+ * next game start reads the new row. A shop's settings outside new bounds are clamped where they are used
+ * (`rewardSnapshot`, `payableBonus`), and a shop saving "off" is still checked against the static bounds only.
+ */
+// admin-scope: an audited change of the platform's single game settings row, owner only
+export async function saveGamePlatformSettings(
+  scope: AdminScope,
+  input: { settings: unknown; baseUpdatedAt: string; ip: string },
+): Promise<GamePlatformSettings & { version: string }> {
+  if (scope.role !== "owner") throw new AppError("FORBIDDEN");
+  const parsed = gamePlatformSettingsSchema.safeParse(input.settings);
+  if (!parsed.success) throw validationError(parsed.error);
+  const next = parsed.data;
+  await limitContentSettingsSave(scope);
+  return transaction(scope, async (tx) => {
+    const { version: fromVersion, ...from } = await readGamePlatformForEdit(scope, tx, true);
+    if (fromVersion !== input.baseUpdatedAt) {
+      throw new AppError("CONFLICT", CONTENT_SETTING_MESSAGES.conflict);
+    }
+    const version = await updateGamePlatformSettings(scope, next, tx);
+    if (version === undefined) throw new AppError("FORBIDDEN");
+    await audit(tx, {
+      actor: scope,
+      action: "game.platform_settings_update",
+      entity: "game_platform_settings",
+      entityId: null,
+      meta: { from, to: next, fromUpdatedAt: fromVersion, toUpdatedAt: version },
+      ip: input.ip,
+    });
+    return { ...next, version };
+  });
 }

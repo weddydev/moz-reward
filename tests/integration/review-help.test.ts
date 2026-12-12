@@ -197,10 +197,10 @@ describe("[P3-02] refused before a draft is written", () => {
     expect(writer).not.toHaveBeenCalled();
   });
 
-  it("[P3-02] an unknown chip, a note over 500 characters, 0 or 6 stars, an extra field", async () => {
+  it("[P3-02] a malformed chip, a note over 500 characters, 0 or 6 stars, an extra field", async () => {
     const m = await member();
     const bad = [
-      { chips: ["free-text"] },
+      { chips: ["Free text"] },
       { note: "x".repeat(501) },
       { stars: 0 },
       { stars: 6 },

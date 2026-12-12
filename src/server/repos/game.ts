@@ -10,7 +10,13 @@ import type { GameRejectReason, GameRewardStatus, GameSessionStatus } from "@/li
 import type { MilestonePercent } from "@/lib/loyalty/programme";
 import type { ShopStatus } from "@/lib/plan-state";
 import { LONDON_TZ } from "@/lib/time";
-import type { CustomerScope, ShopReadScope, ShopScope, SystemScope } from "@/server/authz/scope";
+import type {
+  AdminScope,
+  CustomerScope,
+  ShopReadScope,
+  ShopScope,
+  SystemScope,
+} from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { PG, pgError } from "@/server/db/pg-error";
 import {
@@ -24,6 +30,7 @@ import {
   shops,
 } from "@/server/db/schema";
 import { inShop, ownedBy, withScope } from "./_base";
+import { settingVersionOf } from "./content-settings";
 
 /** Today in the UK by the database's clock (server times only). */
 const LONDON_TODAY = sql`(now() AT TIME ZONE ${LONDON_TZ})::date`;
@@ -175,6 +182,64 @@ export async function readGamePlatformSettings(
     tx,
   );
   return row ?? GAME_PLATFORM_DEFAULTS;
+}
+
+const PLATFORM_FIELDS = {
+  eligiblePlaysPerDay: gamePlatformSettings.eligiblePlaysPerDay,
+  bonusMaxGold: gamePlatformSettings.bonusMaxGold,
+  thresholdMin: gamePlatformSettings.thresholdMin,
+  thresholdMax: gamePlatformSettings.thresholdMax,
+  version: settingVersionOf(gamePlatformSettings.updatedAt),
+};
+
+/**
+ * The platform row with its version (`updated_at` to the microsecond, UTC) for the Content settings card; `lock`
+ * takes it `FOR UPDATE` for a save. admin-scope: the platform's single settings row, no shop or person data.
+ */
+export async function readGamePlatformForEdit(
+  scope: AdminScope,
+  tx?: Transaction,
+  lock = false,
+): Promise<GamePlatformSettings & { version: string }> {
+  const [row] = await withScope(
+    scope,
+    (q) => {
+      const query = q.select(PLATFORM_FIELDS).from(gamePlatformSettings).limit(1);
+      return lock ? query.for("update") : query;
+    },
+    tx,
+  );
+  if (!row)
+    throw new Error("readGamePlatformForEdit: the platform row is missing (0121 inserts it)");
+  return row;
+}
+
+/**
+ * Saves the platform row and returns its new version (undefined: no row updated, which RLS makes so for every role
+ * but the admin owner). The column grant (0121) is the only write moz_app has; the CHECK repeats the bounds; the
+ * stamp trigger sets `updated_by`. admin-scope: an audited write of the platform's single settings row.
+ */
+export async function updateGamePlatformSettings(
+  scope: AdminScope,
+  next: GamePlatformSettings,
+  tx: Transaction,
+): Promise<string | undefined> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .update(gamePlatformSettings)
+        .set({
+          eligiblePlaysPerDay: next.eligiblePlaysPerDay,
+          bonusMaxGold: next.bonusMaxGold,
+          thresholdMin: next.thresholdMin,
+          thresholdMax: next.thresholdMax,
+        })
+        .where(eq(gamePlatformSettings.id, true))
+        .returning({ version: PLATFORM_FIELDS.version }),
+    tx,
+  );
+  return row?.version;
 }
 
 /** The caller's rewarded plays today (UK day, counted at start) and whether today's bonus at a membership is taken. */

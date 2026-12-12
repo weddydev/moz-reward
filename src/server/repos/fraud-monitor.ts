@@ -5,6 +5,7 @@ import type { PageCursor } from "@/lib/page-cursor";
 import type { AdminScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import {
+  adminMembers,
   auditLogs,
   fraudFlags,
   gameSessions,
@@ -120,6 +121,8 @@ export type MonitorFlagDetail = MonitorFlag & {
   receiptReversed: boolean;
   /** The flag's subject holds a team row at any shop (active or not): not a customer to suspend. */
   subjectOnTeam: boolean;
+  /** The flag's subject is an admin (any role): not a customer to suspend (P4-09, FOLLOWUPS L2). */
+  subjectIsAdmin: boolean;
 };
 
 /** One flag with its shop's name and, for a receipt flag, the receipt's number and reversal state. */
@@ -141,6 +144,8 @@ export async function readMonitorFlag(
             WHERE ${ledgerEntries.receiptId} = ${fraudFlags.entityId} AND ${ledgerEntries.type} = 'reversal')`,
           subjectOnTeam: sql<boolean>`EXISTS (SELECT 1 FROM ${shopStaff}
             WHERE ${shopStaff.userId} = ${fraudFlags.subjectUserId})`,
+          subjectIsAdmin: sql<boolean>`EXISTS (SELECT 1 FROM ${adminMembers}
+            WHERE ${adminMembers.userId} = ${fraudFlags.subjectUserId})`,
         })
         .from(fraudFlags)
         .leftJoin(shops, eq(shops.id, fraudFlags.shopId))
@@ -158,6 +163,7 @@ export async function readMonitorFlag(
     receiptNumber: row.receiptNumber,
     receiptReversed: row.entity === "receipt" && row.receiptReversed,
     subjectOnTeam: row.subjectOnTeam,
+    subjectIsAdmin: row.subjectIsAdmin,
   };
 }
 
@@ -239,22 +245,6 @@ export async function readTeamRowForAdmin(
     tx,
   );
   return row ?? null;
-}
-
-/** Whether a user holds a team row at any shop, active or not (the customer-suspension fit check). */
-export async function onAnyTeamForAdmin(
-  scope: AdminScope,
-  userId: string,
-  tx: Transaction,
-): Promise<boolean> {
-  // admin-scope: the flag's own subject, read for this audited action's fit check
-  const [row] = await withScope(
-    scope,
-    (q) =>
-      q.select({ id: shopStaff.id }).from(shopStaff).where(eq(shopStaff.userId, userId)).limit(1),
-    tx,
-  );
-  return row !== undefined;
 }
 
 /** A game session's owner and status as an admin reads it (the void fit check). */

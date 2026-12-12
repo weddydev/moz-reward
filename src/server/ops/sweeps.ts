@@ -106,6 +106,13 @@ export const SWEEPS = {
     maxRunSec: 50,
     audit: { entity: "announcements", changes: ["sent", "notSent"] },
   },
+  /** P4-09: every minute; due platform broadcasts go out in pages of 100 shops. */
+  "broadcasts-send": {
+    everySec: 60,
+    graceSec: 120,
+    maxRunSec: 50,
+    audit: { entity: "broadcasts", changes: ["sent"] },
+  },
   /** P3-06: every 10 minutes; saved offers in their last day. */
   "offer-reminders": {
     everySec: 600,

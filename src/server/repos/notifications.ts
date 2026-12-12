@@ -48,6 +48,30 @@ export async function insertNotifications(
   );
 }
 
+/**
+ * The same for a job (moz_worker, which reads every row back), returning how many rows were new: an idempotent
+ * notice already written (its deterministic id) isn't counted again (P4-09 SHOULD 10: a broadcast's recipients).
+ * Request scopes can't use RETURNING here (they don't read other people's notifications).
+ */
+export async function insertNotificationsCounted(
+  scope: SystemScope,
+  tx: Transaction,
+  rows: readonly NotificationRow[],
+): Promise<number> {
+  if (rows.length === 0) return 0;
+  const inserted = await withScope(
+    scope,
+    (q) =>
+      q
+        .insert(notifications)
+        .values(rows.map((r) => ({ ...r })))
+        .onConflictDoNothing()
+        .returning({ id: notifications.id }),
+    tx,
+  );
+  return inserted.length;
+}
+
 /** The ids among `userIds` who are current members or active staff of the scope's shop. */
 export async function shopAudience(
   scope: ShopScope,

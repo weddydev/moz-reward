@@ -814,6 +814,10 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   loyalty_programs: "shop programme settings",
   announcements:
     "a shop's announcements (shop content and its recipient count; created_by names the owner, never a customer); what each customer received is in notifications",
+  broadcasts:
+    "an admin owner's platform notices to shop teams (P4-09; created_by / cancelled_by name admins, never a customer); what each team member received is in notifications",
+  broadcast_shops:
+    "which shops a platform notice reached (shop ids and a time; P4-09), not about a customer",
   nfc_tag_batches: "admin print batches of shop NFC tags (hardware), not about a customer",
   nfc_tags: "shop NFC tags (hardware)",
   offers:

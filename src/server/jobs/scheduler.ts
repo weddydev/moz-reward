@@ -85,6 +85,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "* * * * *",
     data: {},
   }),
+  // P4-09 (PRODUCT §16): scheduled platform broadcasts go out within a minute of their UK time.
+  defineSchedule({
+    id: "broadcasts-send",
+    queue: "scheduled",
+    name: "broadcasts-send",
+    pattern: "* * * * *",
+    data: {},
+  }),
   // P3-06 (PRODUCT §8): saved-offer reminders, due 24 h before the end or at 17:00 UK for a Daily Drop.
   defineSchedule({
     id: "offer-reminders",

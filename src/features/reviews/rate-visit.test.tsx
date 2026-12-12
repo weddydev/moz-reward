@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { FEEDBACK_CHIPS } from "@/lib/feedback";
 import { RateVisit, rateReceipt } from "./RateVisit";
 
 // The sheet itself is review-sheet.test.tsx's: here only whether it is open, and its ✕.
@@ -29,6 +30,7 @@ const rateVisit = (autoOpen = false, autoReceiptId: string | null = null) =>
   render(
     <RateVisit
       shop={SHOP}
+      chipList={FEEDBACK_CHIPS}
       userId="u1"
       aiHelp={false}
       autoOpen={autoOpen}

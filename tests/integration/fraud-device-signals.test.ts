@@ -1,4 +1,5 @@
-import { and, eq, sql } from "drizzle-orm";
+import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
@@ -10,7 +11,8 @@ import {
 } from "@/server/auth/device-signal";
 import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { deviceSignals, fraudFlags, sessions, users } from "@/server/db/schema";
+import { deviceSignals, fraudFlags, passkeys, sessions, users } from "@/server/db/schema";
+import { env } from "@/server/env";
 import { AWARD_SAME_DEVICE, checkAward } from "@/server/jobs/fraud-award-check";
 import { transaction } from "@/server/repos/_base";
 import { approveRequest, ownerApprove } from "@/server/services/approvals";
@@ -315,6 +317,137 @@ describe("[P4-08] only a full sign-in records a team member's signal (security r
         source: "sign_in",
       },
     ]);
+  });
+});
+
+/** A software passkey (ES256) for `userId`, stored the way the passkey plugin stores a registered one. */
+async function softPasskey(userId: string) {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const jwk = publicKey.export({ format: "jwk" });
+  const coord = (v: string | undefined) => Buffer.from(v ?? "", "base64url");
+  // COSE_Key {1: 2 (EC2), 3: -7 (ES256), -1: 1 (P-256), -2: x, -3: y}, CBOR by hand.
+  const cose = Buffer.concat([
+    Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]),
+    coord(jwk.x),
+    Buffer.from([0x22, 0x58, 0x20]),
+    coord(jwk.y),
+  ]);
+  const credentialID = randomBytes(16).toString("base64url");
+  await db()
+    .insert(passkeys)
+    .values({
+      userId,
+      publicKey: cose.toString("base64"),
+      credentialID,
+      counter: 0,
+      deviceType: "singleDevice",
+      backedUp: false,
+      transports: "internal",
+      createdAt: new Date(),
+    });
+  return { privateKey, credentialID };
+}
+
+/** A passkey sign-in through the HTTP handler: options (the challenge cookie), then a signed assertion, on `device`. */
+async function passkeySignIn(userId: string, device: Headers): Promise<Response> {
+  const key = await softPasskey(userId);
+  const appUrl = new URL(env().APP_URL);
+  const withDevice = (h: Headers) => {
+    device.forEach((value, k) => {
+      h.set(k, value);
+    });
+    return h;
+  };
+  const options = await getAuth().handler(
+    new Request(`${appUrl.origin}/api/auth/passkey/generate-authenticate-options`, {
+      headers: withDevice(new Headers({ origin: appUrl.origin })),
+    }),
+  );
+  expect(options.status).toBe(200);
+  const { challenge } = (await options.json()) as { challenge: string };
+  const clientDataJSON = Buffer.from(
+    JSON.stringify({ type: "webauthn.get", challenge, origin: appUrl.origin, crossOrigin: false }),
+  );
+  const authenticatorData = Buffer.concat([
+    createHash("sha256").update(appUrl.hostname).digest(),
+    Buffer.from([0x05, 0, 0, 0, 1]), // user present + user verified, counter 1
+  ]);
+  const signature = sign(
+    "sha256",
+    Buffer.concat([authenticatorData, createHash("sha256").update(clientDataJSON).digest()]),
+    key.privateKey,
+  );
+  const headers = withDevice(cookieHeaderFrom(options));
+  headers.set("content-type", "application/json");
+  return getAuth().handler(
+    new Request(`${appUrl.origin}/api/auth/passkey/verify-authentication`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        response: {
+          id: key.credentialID,
+          rawId: key.credentialID,
+          type: "public-key",
+          clientExtensionResults: {},
+          response: {
+            clientDataJSON: clientDataJSON.toString("base64url"),
+            authenticatorData: authenticatorData.toString("base64url"),
+            signature: signature.toString("base64url"),
+          },
+        },
+      }),
+    }),
+  );
+}
+
+describe("[P4-09] passkey and password-change sessions (FOLLOWUPS fu-B-p408 security review L3)", () => {
+  it("[P4-09] a privileged passkey sign-in (an MFA session) records its sign_in signal", async () => {
+    const { user } = await enrolledStaff();
+    setDeviceTestContext({ trusted: "caddy" });
+    const res = await passkeySignIn(user.id, device(HOME_IP));
+    expect(res.status).toBe(200);
+    const [session] = await db()
+      .select({ mfaVerified: sessions.mfaVerified })
+      .from(sessions)
+      .where(eq(sessions.userId, user.id))
+      .orderBy(desc(sessions.createdAt))
+      .limit(1);
+    expect(session?.mfaVerified).toBe(true);
+    expect(await settleDeviceSignals()).toContain("recorded");
+    expect(await signalsOf(user.id)).toEqual([
+      { browser: "Safari", fpHash: null, ipHash: ANY_HASH, scopeKind: "team", source: "sign_in" },
+    ]);
+  });
+
+  it("[P4-09] /change-password's re-issued session (not MFA) records nothing for a team member", async () => {
+    const { user, totpURI } = await enrolledStaff();
+    setDeviceTestContext({ trusted: "caddy" });
+    const signedIn = await mfaSignIn(user.email, totpURI, device(HOME_IP));
+    expect(signedIn.status).toBe(200);
+    expect(await settleDeviceSignals()).toContain("recorded");
+    expect(await signalsOf(user.id)).toHaveLength(1);
+
+    const headers = cookieHeaderFrom(signedIn);
+    device(SHOP_IP, WINDOWS).forEach((value, k) => {
+      headers.set(k, value);
+    });
+    headers.set("content-type", "application/json");
+    const changed = await getAuth().handler(
+      new Request("http://localhost:3000/api/auth/change-password", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          currentPassword: TEST_PASSWORD,
+          newPassword: `Moz-${randomBytes(12).toString("base64url")}-Fresh`,
+          revokeOtherSessions: true,
+        }),
+      }),
+    );
+    expect(changed.status).toBe(200);
+    const outcomes = await settleDeviceSignals();
+    expect(outcomes).toContain("skipped");
+    expect(outcomes).not.toContain("recorded");
+    expect(await signalsOf(user.id)).toHaveLength(1);
   });
 });
 

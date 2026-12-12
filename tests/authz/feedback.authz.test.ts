@@ -135,9 +135,19 @@ it("[P3-02] whether AI help was used is stored; an entry queued before the field
   await db().delete(memberships).where(eq(memberships.id, m.id));
 });
 
-it("[P3-01] a note over 500 characters, 0 or 6 stars and an unknown chip are refused on the server", async () => {
+// P4-09: a well-formed chip id that isn't on the live list is dropped at send (services/feedback.ts); a malformed one
+// or more than 20 is still refused here.
+it("[P3-01] a note over 500 characters, 0 or 6 stars and a malformed chip are refused on the server", async () => {
   const w = await world();
-  for (const bad of [{ note: "x".repeat(501) }, { stars: 0 }, { stars: 6 }, { chips: ["free"] }])
+  const many = Array.from({ length: 21 }, (_, i) => `chip-${String.fromCharCode(97 + i)}`);
+  for (const bad of [
+    { note: "x".repeat(501) },
+    { stars: 0 },
+    { stars: 6 },
+    { chips: ["Free"] },
+    { chips: ["<b>"] },
+    { chips: many },
+  ])
     expect(
       await runAsPrincipal(w.principals.customer, () =>
         sendFeedbackAction({ ...body(w.shopA.id), ...bad }),

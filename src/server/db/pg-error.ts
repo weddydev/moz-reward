@@ -10,6 +10,8 @@ export const PG = {
   INSUFFICIENT_PRIVILEGE: "42501",
   /** A statement over its `statement_timeout` (P4-01 marketplace search). */
   QUERY_CANCELED: "57014",
+  /** A guard refusing a step whose time hasn't come or has passed (P4-09 `broadcasts_status_guard`). */
+  NOT_IN_PREREQUISITE_STATE: "55000",
 } as const;
 
 /** The SQLSTATE and constraint of a database error (postgres-js puts them on the error or Drizzle's `cause`). */

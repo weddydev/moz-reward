@@ -29,6 +29,7 @@ import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
 import type { OfferBodyData } from "@/features/offers-feed/OfferBody";
 import { waitForUpload } from "@/features/uploads/upload-client";
 import { formatDayTime } from "@/lib/announcements";
+import type { BannerTemplateTexts } from "@/lib/content-settings";
 import { reducedMotionNow } from "@/lib/motion/anim";
 import {
   dropEndsAt,
@@ -107,6 +108,7 @@ function noticeToast(sendAt: Date | string, now: Date): string {
 export function OfferEditor({
   shopId,
   shop,
+  bannerTexts,
   offer,
   source,
   nowIso,
@@ -117,6 +119,8 @@ export function OfferEditor({
 }: {
   shopId: string;
   shop: OfferShop;
+  /** The banner templates' names and suggested headlines (`banner_template_texts`, P4-09), read by the page. */
+  bannerTexts: BannerTemplateTexts;
   offer: EditorOffer | null;
   /** The offer being edited, or the copy's source (Re-post), or null. */
   source: EditorSource | null;
@@ -592,6 +596,7 @@ export function OfferEditor({
                 >
                   <BannerBuilder
                     shopId={shopId}
+                    templateTexts={bannerTexts}
                     mode={draft.bannerMode}
                     spec={draft.spec}
                     upload={draft.upload}

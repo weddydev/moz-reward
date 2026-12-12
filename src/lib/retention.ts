@@ -47,6 +47,9 @@ export const PURGE_RULE_KEYS = [
   // item); removal snapshots 2 years after the removal.
   "moderationItems",
   "moderationSnapshots",
+  // P4-09: platform broadcasts 24 months after the banner's last day (deliveries first, then the broadcast).
+  "broadcastShops",
+  "broadcasts",
 ] as const;
 export type PurgeRuleKey = (typeof PURGE_RULE_KEYS)[number];
 
@@ -94,6 +97,8 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
     rules: ["deviceSignals", "deviceSignalRows"],
   },
   "Fraud flags": { by: "retention", rules: ["fraudFlags"] },
+  // P4-09: admins' broadcasts to shops and which shops each reached; the team's inbox rows are notifications.
+  "Platform broadcasts": { by: "retention", rules: ["broadcastShops", "broadcasts"] },
   // P4-08: ids, days and counts only; erasure deletes a customer's counters at once (0127 trigger).
   "Fraud rule counters": {
     by: "retention",

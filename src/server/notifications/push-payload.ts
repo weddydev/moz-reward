@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { broadcastPushBody } from "@/lib/broadcast-text";
 import { formatDate, formatIsoDay, formatMonthYear, formatTime } from "@/lib/format-date";
 import { multiplierLabel, timeLabel } from "@/lib/loyalty/happy-hour";
 import {
@@ -242,6 +243,13 @@ const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
     title: "Appeal decided",
     body: appealDecidedText(p.granted, p.restored),
     path: appealPath(p.actionId),
+  }),
+  // P4-09 (decision 7): the admin's own words (plain, no links: refused at compose and by the database); the body's
+  // first line only, cut to 120 characters. The composer says "Shown on lock screens".
+  broadcast: (p) => ({
+    title: oneLine(p.title),
+    body: broadcastPushBody(p.body),
+    path: "/dashboard",
   }),
 };
 

@@ -1,10 +1,25 @@
-/** Private feedback (PRODUCT §7). The chip list is PRODUCT's default until the admin's content settings (P4-09). */
+/**
+ * Private feedback (PRODUCT §7). The chips come from the admin's `review_chips` content setting (P4-09); PRODUCT's
+ * list is its default. A chip is never deleted (COMPLIANCE §1, P4-09 security check MUST 6): removing one retires it,
+ * and a new label is a new chip, so an id always means what the customer chose.
+ */
 export const NOTE_MAX = 500;
 
 /** A chip as the customer saw it: the label stays readable after the list changes. */
 export type FeedbackChip = { id: string; label: string };
 
-export const FEEDBACK_CHIPS: readonly FeedbackChip[] = [
+/** A chip in the `review_chips` setting: a retired one is off the review sheet but still names old feedback. */
+export type ReviewChip = { id: string; label: string; retired?: true | undefined };
+
+/** Server-set from the label on add, then immutable. */
+export const CHIP_ID = /^[a-z][a-z0-9-]{0,39}$/;
+const CHIP_ID_MAX = 40;
+export const CHIP_LABEL_MAX = 30;
+export const CHIPS_ACTIVE_MAX = 20;
+export const CHIPS_TOTAL_MAX = 200;
+
+/** PRODUCT §7's chips: the `review_chips` default. */
+export const FEEDBACK_CHIPS: readonly ReviewChip[] = [
   { id: "friendly-staff", label: "Friendly staff" },
   { id: "great-coffee", label: "Great coffee" },
   { id: "quick-service", label: "Quick service" },
@@ -16,16 +31,77 @@ export const FEEDBACK_CHIPS: readonly FeedbackChip[] = [
   { id: "too-noisy", label: "Too noisy" },
 ];
 
-/** The chosen chips in list order; an unknown id is left out. */
-export const chipsById = (ids: readonly string[]): FeedbackChip[] =>
-  FEEDBACK_CHIPS.filter((c) => ids.includes(c.id));
+const plain = ({ id, label }: ReviewChip): FeedbackChip => ({ id, label });
+
+/** What the review sheet offers: the chips not retired, in order. The same for every rating. */
+export const activeChips = (list: readonly ReviewChip[]): FeedbackChip[] =>
+  list.filter((c) => c.retired !== true).map(plain);
+
+/** The chosen chips in list order, retired ones included (old feedback keeps its meaning); an unknown id is left out. */
+export const chipsById = (list: readonly ReviewChip[], ids: readonly string[]): FeedbackChip[] =>
+  list.filter((c) => ids.includes(c.id)).map(plain);
 
 /** What "Post on Google" copies: the customer's own words, else the chips they chose. */
-export const reviewText = (note: string, chipIds: readonly string[]): string =>
+export const reviewText = (
+  list: readonly ReviewChip[],
+  note: string,
+  chipIds: readonly string[],
+): string =>
   note.trim() ||
-  chipsById(chipIds)
+  chipsById(list, chipIds)
     .map((c) => c.label)
     .join(", ");
+
+/** A new chip's id: the label as lower-case words joined by "-", a letter first, ≤ 40, "-2", "-3"… past `taken`. */
+export function chipIdFor(label: string, taken: ReadonlySet<string>): string {
+  const words = label
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^[^a-z]+|-+$/g, "");
+  const base = words || "chip";
+  const cut = (s: string, max: number): string => s.slice(0, max).replace(/-+$/, "");
+  let id = cut(base, CHIP_ID_MAX);
+  for (let n = 2; taken.has(id); n++) {
+    const suffix = `-${String(n)}`;
+    id = cut(base, CHIP_ID_MAX - suffix.length) + suffix;
+  }
+  return id;
+}
+
+/**
+ * The stored list after an edit (P4-09 plan §2 decision 5). `input` is the editor's active list in its new order:
+ * an active chip sent back with its label unchanged stays; one with a new label is retired and a new chip minted; an
+ * entry without an id (or with one that isn't an active chip: ids are never revived or reused) is a new chip; an
+ * active chip left out is retired. Active chips first, in input order, then every retired chip in stored order. The
+ * caller re-checks the result against the key's schema.
+ */
+export function mergeChips(
+  current: readonly ReviewChip[],
+  input: readonly { id?: string | undefined; label: string }[],
+): ReviewChip[] {
+  const taken = new Set(current.map((c) => c.id));
+  const active = new Map(current.filter((c) => c.retired !== true).map((c) => [c.id, c]));
+  const kept = new Set<string>();
+  const next: ReviewChip[] = [];
+  for (const entry of input) {
+    const label = entry.label.trim();
+    const was = entry.id === undefined ? undefined : active.get(entry.id);
+    if (was && !kept.has(was.id) && was.label === label) {
+      kept.add(was.id);
+      next.push({ id: was.id, label });
+      continue;
+    }
+    const id = chipIdFor(label, taken);
+    taken.add(id);
+    next.push({ id, label });
+  }
+  const retired = current
+    .filter((c) => !kept.has(c.id))
+    .map((c): ReviewChip => ({ id: c.id, label: c.label, retired: true }));
+  return [...next, ...retired];
+}
 
 export const googleReviewUrl = (placeId: string): string =>
   `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;

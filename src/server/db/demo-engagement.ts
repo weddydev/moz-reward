@@ -5,6 +5,7 @@ import path from "node:path";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { MemberId } from "@/lib/brand";
 import { normaliseMemberId } from "@/lib/codes";
+import { contentSettingValue } from "@/lib/content-settings";
 import { chipsById } from "@/lib/feedback";
 import { newId } from "@/lib/id";
 import type { HappyHours } from "@/lib/loyalty/happy-hour";
@@ -24,6 +25,7 @@ import { createOffer } from "@/server/services/offers";
 import { sendPrivateOffer } from "@/server/services/private-offers";
 import {
   announcements,
+  contentSettings,
   customerProfiles,
   feedback,
   feedbackReplies,
@@ -383,6 +385,12 @@ async function seedMembers(
 ): Promise<{ membershipId: string; lastVisitAt: Date; joinedAt: Date } | null> {
   const brew = ctx.shops.brew;
   let winback: { membershipId: string; lastVisitAt: Date; joinedAt: Date } | null = null;
+  // The chips in force (P4-09), retired ones included, so each label reads as it did when it was chosen.
+  const [chipRow] = await tx
+    .select({ value: contentSettings.value })
+    .from(contentSettings)
+    .where(eq(contentSettings.key, "review_chips"));
+  const chipList = contentSettingValue("review_chips", chipRow?.value);
   for (const m of DEMO_MEMBERS) {
     const [created] = await tx
       .insert(users)
@@ -450,7 +458,7 @@ async function seedMembers(
           shopId: brew.id,
           membershipId: membership.id,
           stars: f.stars,
-          chips: chipsById(f.chips),
+          chips: chipsById(chipList, f.chips),
           note: f.note,
           idempotencyKey: f.idempotencyKey,
           createdAt: at,

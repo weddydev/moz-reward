@@ -12,7 +12,8 @@ import { withScope } from "./_base";
  * re-checks the admin role itself (0071); reads are the admin's own RLS-scoped queries, audited by the service.
  */
 
-export type BlockOutcome = "blocked" | "missing" | "erased" | "admin" | "already";
+/** `team`: the account holds a team row at some shop (P4-09, checked by the definer under the invite lock). */
+export type BlockOutcome = "blocked" | "missing" | "erased" | "admin" | "team" | "already";
 export type UnblockOutcome = "unblocked" | "missing" | "erased" | "not_blocked";
 
 /** Blocks a customer account and deletes its sessions (definer `admin_block_user`, one transaction). */

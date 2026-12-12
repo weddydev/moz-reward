@@ -9,7 +9,13 @@ import { StarRating } from "@/components/ui/StarRating";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { SignInAgain } from "@/features/auth/SignInAgain";
 import { browserQueueStorage } from "@/features/shop/request-queue";
-import { FEEDBACK_CHIPS, googleReviewUrl, googleSteps, NOTE_MAX, reviewText } from "@/lib/feedback";
+import {
+  type FeedbackChip,
+  googleReviewUrl,
+  googleSteps,
+  NOTE_MAX,
+  reviewText,
+} from "@/lib/feedback";
 import { newId } from "@/lib/id";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { useOnline } from "@/lib/use-online";
@@ -58,6 +64,7 @@ function saveForLater(userId: string, input: FeedbackInput): boolean {
  */
 export default function ReviewSheet({
   shop,
+  chipList,
   userId,
   aiHelp,
   receiptId,
@@ -65,6 +72,8 @@ export default function ReviewSheet({
   onClose,
 }: {
   shop: ReviewShop;
+  /** The active chips of the `review_chips` setting (P4-09), from the server page: the same for every rating. */
+  chipList: readonly FeedbackChip[];
   userId: string;
   /** Review help is on and the customer is 18+ (P3-02). */
   aiHelp: boolean;
@@ -140,7 +149,7 @@ export default function ReviewSheet({
   }, [key, shop.name]);
 
   async function postOnGoogle(placeId: string): Promise<void> {
-    const text = reviewText(note, chips);
+    const text = reviewText(chipList, note, chips);
     const copied = text === "" || (await copy(text));
     if (!copied) {
       setByHand({ text });
@@ -274,7 +283,7 @@ export default function ReviewSheet({
           <div className="flex flex-col gap-3">
             <h3 className="text-body font-semibold">What stood out?</h3>
             <ChipGroup label="What stood out?">
-              {FEEDBACK_CHIPS.map(({ id, label }) => (
+              {chipList.map(({ id, label }) => (
                 <Chip
                   key={id}
                   selected={chips.includes(id)}

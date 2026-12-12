@@ -4,21 +4,29 @@ import { describe, expect, it } from "vitest";
 import { BLOCKED_SIGN_IN_MESSAGE } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
-import { type AdminScope, mintAdminScope, mintShopScope } from "@/server/authz/scope";
+import { type AdminScope, authScope, mintAdminScope, mintShopScope } from "@/server/authz/scope";
 import { cacheKey, cacheRedis } from "@/server/cache";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
   accountBlocks,
   accountRecoveries,
+  adminInvites,
   auditLogs,
   dataRequests,
   sessions,
+  staffInvites,
+  twoFactors,
   users,
 } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { transaction, withScope } from "@/server/repos/_base";
+import { blockUser } from "@/server/repos/admin-customers";
+import { acceptAdminInviteRow } from "@/server/repos/admin-team";
+import { acceptInviteRow } from "@/server/repos/staff";
+import { inviteTokenHash } from "@/server/security/invite-token";
 import { cancelAccountRecovery } from "@/server/services/account-recovery";
 import {
+  ADMIN_CUSTOMER_MESSAGES,
   blockCustomer,
   CUSTOMER_SEARCH_LIMIT,
   listPendingCustomerRequests,
@@ -704,5 +712,199 @@ describe("[P2-13] data requests page (step G2)", () => {
       const err = await appError(async () => listPendingCustomerRequests(await admin(role)));
       expect(err.code).toBe("FORBIDDEN");
     }
+  });
+});
+
+/*
+ * P4-09 step B (plan docs/plans/p4-09.md §3, §10 MUST 1–3; FOLLOWUPS fu-B-p408 security review L1): the team check
+ * lives in `admin_block_user`, under the per-account `invite_accept:<user>` advisory lock the staff and admin invite
+ * acceptances take first, then the `users … FOR UPDATE` lock. A block and an acceptance for one account run one at a
+ * time: exactly one wins, never a blocked team member, never a deadlock.
+ */
+describe("[P4-09] the block's team check and lock order (admin_block_user)", () => {
+  const AUTH = authScope("test: P4-09 invite accept against a block");
+  const lockKey = (userId: string) => sql`hashtextextended(${`invite_accept:${userId}`}, 0)`;
+
+  /** Resolves once `n` sessions wait on the account's invite_accept lock (fails after 5 s). */
+  async function waiters(userId: string, n: number): Promise<void> {
+    const deadline = Date.now() + 5_000;
+    for (;;) {
+      const [row] = [
+        ...(await db().execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM pg_locks
+          WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1
+            AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            AND ((classid::bigint << 32) | objid::bigint) = ${lockKey(userId)}`)),
+      ];
+      if ((row?.n ?? 0) >= n) return;
+      if (Date.now() > deadline) throw new Error(`expected ${n} waiter(s) on invite_accept`);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }
+
+  /** A customer with a verified second factor (what both invite acceptances ask for). */
+  async function invitee() {
+    const user = await customer();
+    await db().update(users).set({ twoFactorEnabled: true }).where(eq(users.id, user.id));
+    await db()
+      .insert(twoFactors)
+      .values({ id: newId(), userId: user.id, secret: "s", backupCodes: "b", verified: true });
+    return user;
+  }
+
+  type Accept = () => Promise<string>;
+  const INVITES: Record<"staff" | "admin", (u: { id: string; email: string }) => Promise<Accept>> =
+    {
+      staff: async (u) => {
+        const shop = await makeShop();
+        const inviter = await makeUser();
+        await makeStaff(shop.id, inviter.id, "owner");
+        const tokenHash = inviteTokenHash(newId());
+        await db()
+          .insert(staffInvites)
+          .values({
+            id: newId(),
+            shopId: shop.id,
+            email: u.email,
+            role: "staff",
+            perAwardLimit: 100,
+            tokenHash,
+            expiresAt: new Date(Date.now() + 86_400_000),
+            invitedBy: inviter.id,
+          });
+        return async () =>
+          (
+            await transaction(AUTH, (tx) =>
+              acceptInviteRow(
+                AUTH,
+                { tokenHash, userId: u.id, sessionId: newId(), mfa: true, staffId: newId() },
+                tx,
+              ),
+            )
+          ).status;
+      },
+      admin: async (u) => {
+        const inviter = await admin("owner");
+        const tokenHash = inviteTokenHash(newId());
+        await db()
+          .insert(adminInvites)
+          .values({
+            id: newId(),
+            email: u.email,
+            role: "support",
+            tokenHash,
+            expiresAt: new Date(Date.now() + 3_600_000),
+            invitedBy: inviter.userId,
+          });
+        return async () =>
+          (
+            await transaction(AUTH, (tx) =>
+              acceptAdminInviteRow(
+                AUTH,
+                { tokenHash, userId: u.id, sessionId: newId(), mfa: true },
+                tx,
+              ),
+            )
+          ).status;
+      },
+    };
+
+  /** Never rejects: the value, or the error it threw. */
+  const settle = <T>(
+    p: Promise<T>,
+  ): Promise<{ ok: true; value: T } | { ok: false; error: unknown }> =>
+    p.then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+
+  const blockAudits = async (userId: string) =>
+    db()
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "customer.block"), eq(auditLogs.entityId, userId)));
+
+  it.each([
+    ["staff", "accept"],
+    ["staff", "block"],
+    ["admin", "accept"],
+    ["admin", "block"],
+  ] as const)(
+    "block ∥ %s invite accept (%s queued first): exactly one winner, no deadlock, no blocked team member",
+    async (kind, first) => {
+      const owner = await admin("owner");
+      const u = await invitee();
+      const accept = await INVITES[kind](u);
+      const block = () => blockCustomer(owner, { userId: u.id, reason: REASON, ip: IP });
+      // A barrier: another connection holds the account's invite_accept lock, so both queue on it in a known order.
+      const results = await db().transaction(async (barrier) => {
+        await barrier.execute(sql`SELECT pg_advisory_xact_lock(${lockKey(u.id)})`);
+        const one = first === "accept" ? settle(accept()) : settle(block());
+        await waiters(u.id, 1);
+        const two = first === "accept" ? settle(block()) : settle(accept());
+        await waiters(u.id, 2);
+        return [one, two] as const;
+      });
+      const [a, b] = await Promise.all(results);
+      const [acceptResult, blockResult] = first === "accept" ? [a, b] : [b, a];
+
+      const [row] = await db().select().from(users).where(eq(users.id, u.id));
+      const team = [...(await db().execute(sql`SELECT 1 FROM shop_staff WHERE user_id = ${u.id}`))];
+      const admins = [
+        ...(await db().execute(sql`SELECT 1 FROM admin_members WHERE user_id = ${u.id}`)),
+      ];
+      // No deadlock: the loser was refused by its own check, never aborted by Postgres.
+      for (const r of [acceptResult, blockResult])
+        if (!r.ok) expect(r.error).toBeInstanceOf(AppError);
+      if (first === "accept") {
+        expect(acceptResult).toEqual({ ok: true, value: "accepted" });
+        expect(blockResult.ok).toBe(false);
+        expect(row?.blockedAt).toBeNull();
+        expect(team.length + admins.length).toBe(1);
+        expect(await blockAudits(u.id)).toHaveLength(0);
+      } else {
+        expect(blockResult).toEqual({ ok: true, value: { blocked: true } });
+        expect(acceptResult).toEqual({ ok: true, value: "wrong_account" });
+        expect(row?.blockedAt).toBeInstanceOf(Date);
+        expect(team.length + admins.length).toBe(0);
+        expect(await blockAudits(u.id)).toHaveLength(1);
+      }
+    },
+  );
+
+  it("admin_block_user on a staff member returns 'team' (moz_account_block reads shop_staff), on a customer 'blocked'", async () => {
+    const owner = await admin("owner");
+    const shop = await makeShop();
+    const call = (userId: string) =>
+      transaction(owner, (tx) => blockUser(owner, tx, { id: newId(), userId, reason: REASON }));
+    const active = await makeUser();
+    await makeStaff(shop.id, active.id, "staff");
+    const left = await makeUser();
+    await makeStaff(shop.id, left.id, "staff", { active: false });
+    const plain = await customer();
+    expect(await call(active.id)).toBe("team");
+    expect(await call(left.id)).toBe("team");
+    expect(await call(plain.id)).toBe("blocked");
+    const [a] = await db().select().from(users).where(eq(users.id, active.id));
+    expect(a?.blockedAt).toBeNull();
+  });
+
+  it("blockCustomer on a team member is refused: no customer.block audit, blocked_at null, sessions kept", async () => {
+    const support = await admin("support");
+    const shop = await makeShop();
+    const member = await makeUser();
+    await makeStaff(shop.id, member.id, "owner");
+    await addSession(member.id);
+    const err = await appError(() =>
+      blockCustomer(support, { userId: member.id, reason: REASON, ip: IP }),
+    );
+    expect(err.code).toBe("CONFLICT");
+    expect(err.message).toBe(ADMIN_CUSTOMER_MESSAGES.team);
+    const [row] = await db().select().from(users).where(eq(users.id, member.id));
+    expect(row?.blockedAt).toBeNull();
+    expect(await blockAudits(member.id)).toHaveLength(0);
+    expect(await sessionCount(member.id)).toBe(1);
+    expect(
+      await db().select().from(accountBlocks).where(eq(accountBlocks.userId, member.id)),
+    ).toHaveLength(0);
   });
 });

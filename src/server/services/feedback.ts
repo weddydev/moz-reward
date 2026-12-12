@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { chipsById, FEEDBACK_CHIPS, NOTE_MAX } from "@/lib/feedback";
+import { activeChips, CHIP_ID, CHIPS_ACTIVE_MAX, chipsById, NOTE_MAX } from "@/lib/feedback";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
@@ -8,6 +8,7 @@ import { writeOutbox } from "@/server/jobs/outbox";
 import { insertOwnFeedback, lockFeedbackAccount } from "@/server/repos/feedback";
 import { lockOwnMembershipForRequest } from "@/server/repos/point-requests";
 import { isOwnReceipt } from "@/server/repos/receipts";
+import { readSetting } from "./content-settings";
 import { TAKES_REQUESTS } from "./point-requests";
 
 export const FEEDBACK_MESSAGES = {
@@ -19,11 +20,15 @@ export const FEEDBACK_MESSAGES = {
 
 const uuid = z.uuid().transform((id) => id.toLowerCase());
 
-/** The review itself, as sent to the shop and to review help. */
+/**
+ * The review itself, as sent to the shop and to review help. Chip ids are checked against the live `review_chips`
+ * list where they are used (P4-09): a chip retired or removed since the sheet opened is dropped, not refused, so a
+ * review queued offline still arrives.
+ */
 export const REVIEW_INPUT = {
   shopId: uuid,
   stars: z.number().int().min(1).max(5),
-  chips: z.array(z.enum(FEEDBACK_CHIPS.map((c) => c.id))).max(FEEDBACK_CHIPS.length),
+  chips: z.array(z.string().regex(CHIP_ID)).max(CHIPS_ACTIVE_MAX),
   note: z.string().max(NOTE_MAX),
 };
 
@@ -45,6 +50,8 @@ export async function sendFeedback(
   tx: Transaction,
 ): Promise<{ sent: true }> {
   const { shopId, stars, receiptId, idempotencyKey } = input;
+  // Only chips on the sheet now: unknown and retired ids are dropped (P4-09 plan §2 decision 5).
+  const chips = chipsById(activeChips(await readSetting("review_chips")), input.chips);
   // Erasure can't end between this and the commit, and a note written after it is refused.
   if (!(await lockFeedbackAccount(scope, scope.userId, tx)))
     throw new AppError("CONFLICT", FEEDBACK_MESSAGES.erased);
@@ -61,7 +68,7 @@ export async function sendFeedback(
       shopId,
       membershipId,
       stars,
-      chips: chipsById(input.chips),
+      chips,
       note: input.note.trim() || null,
       aiUsed: input.aiUsed,
       receiptId,

@@ -48,6 +48,7 @@ export const ADMIN_CUSTOMER_MESSAGES = {
   missing: "That customer couldn't be found.",
   erased: "This account has been erased.",
   admin: "Admin accounts are managed on the Team page.",
+  team: "This account is on a shop's team, so it can't be blocked as a customer.",
   already: "This account is already blocked.",
   notBlocked: "This account isn't blocked.",
 } as const;
@@ -88,6 +89,12 @@ export async function blockCustomer(
         throw new AppError("CONFLICT", ADMIN_CUSTOMER_MESSAGES.erased);
       case "admin":
         throw new AppError("CONFLICT", ADMIN_CUSTOMER_MESSAGES.admin);
+      case "team":
+        throw new AppError("CONFLICT", ADMIN_CUSTOMER_MESSAGES.team);
+      default: {
+        const unhandled: never = outcome;
+        throw new Error(`blockCustomer: unhandled outcome ${String(unhandled)}`);
+      }
     }
     await audit(tx, {
       actor: scope,
