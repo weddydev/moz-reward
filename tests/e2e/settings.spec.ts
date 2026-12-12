@@ -286,9 +286,14 @@ test.describe("[P2-05] shop settings", () => {
 // host is refused inline and nothing saves; what was typed as a handle or number lands as the network's own link.
 test("[P2-05] social links (fix-qa-1212): saved from Settings (a bad one refused inline), shown as icons on the shop page", async ({
   page,
+  browserName,
   signInAs,
   shoot,
 }) => {
+  // Live resizes for the shots on Chromium only: after one, Linux WebKit held the page's rendering update past the
+  // test's budget (CI 49021902936 iphone14, `resizeObserved` timed out 4 of 4 alone; KI-104, KI-318). WebKit shoots
+  // the size it loaded at (iphone14 is the 390 phone, webkit the 1280 desktop).
+  const chromium = browserName === "chromium";
   const owner = await signInAs("owner");
   if (!owner.shopCode) throw new Error("owner without a shop");
   await page.goto("/dashboard/settings");
@@ -311,7 +316,8 @@ test("[P2-05] social links (fix-qa-1212): saved from Settings (a bad one refused
   await expect(card.getByLabel("Instagram")).toHaveValue("@bean.leaf");
   await page.getByTestId("settings-social-save").click();
   await expect(toasts(page).getByText("Social links saved.")).toBeVisible();
-  await shootWidths(page, shoot, "settings-social", { fullPage: false });
+  if (chromium) await shootWidths(page, shoot, "settings-social", { fullPage: false });
+  else await shoot("settings-social", { fullPage: false });
 
   await page.goto(`/s/${owner.shopCode}`);
   const icons = page.getByTestId("landing-social");
@@ -325,9 +331,9 @@ test("[P2-05] social links (fix-qa-1212): saved from Settings (a bad one refused
     "https://wa.me/447700900123",
   );
   await expect(icons.locator('[data-network="whatsapp"]')).toHaveAttribute("target", "_blank");
-  for (const width of [320, 390, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
+  for (const width of chromium ? [320, 390, 1440] : [0]) {
+    if (width) await page.setViewportSize({ width, height: 900 });
     await icons.scrollIntoViewIfNeeded();
-    await shoot(`landing-social-${String(width)}`, { fullPage: false });
+    await shoot(`landing-social-${width ? String(width) : "loaded"}`, { fullPage: false });
   }
 });

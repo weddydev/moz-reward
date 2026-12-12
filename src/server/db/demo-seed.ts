@@ -555,7 +555,8 @@ export async function runDemoSeed(
         .update(shops)
         .set({ googlePlaceId: shop.googlePlaceId })
         .where(and(eq(shops.id, shop.id), isNull(shops.googlePlaceId)));
-    // Demo shops seeded before social links existed get theirs; links an owner saved stay theirs.
+    // Demo shops with no social links get the demo ones, so links an owner saved stay theirs, but links an owner
+    // cleared (`{}`) come back on the next db:seed (FOLLOWUPS, fix-qa-1212-3 security review).
     for (const shop of DEMO_SHOPS) {
       const links = DEMO_SOCIAL_LINKS[shop.id];
       if (!links) continue;

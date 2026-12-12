@@ -142,10 +142,12 @@ describe("[P1-12] shop_member_cards (0030)", () => {
       SELECT privilege_type FROM information_schema.table_privileges
       WHERE grantee = 'moz_rls' AND table_name = 'customer_profiles'`);
     expect([...table]).toEqual([]);
+    // Roles are cluster-wide: boot-db-role.test's `moz_boot_probe_<pid>` (another vitest worker, another database)
+    // holds moz_rls for a moment to prove boot refuses it (C-33), so it is left out here (KI-251, CI 49021902936).
     const members = await db().execute<{ member: string }>(sql`
       SELECT m.rolname AS member FROM pg_auth_members am
       JOIN pg_roles r ON r.oid = am.roleid JOIN pg_roles m ON m.oid = am.member
-      WHERE r.rolname = 'moz_rls'`);
+      WHERE r.rolname = 'moz_rls' AND m.rolname NOT LIKE 'moz_boot_probe_%'`);
     const names = [...members].map((m) => m.member);
     for (const role of ["moz_app", "moz_auth", "moz_worker"]) expect(names).not.toContain(role);
     // 0010 grants it to the migrator only (GRANT moz_rls TO CURRENT_USER); testOwnerDb is that connection.

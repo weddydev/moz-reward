@@ -330,6 +330,7 @@ test.describe("cookie notice on the landing, before any choice", () => {
 // iPhone, nothing where neither exists.
 test("[P1-02] game card (fix-qa-1212) goes through sign-in to this shop's game; install offers the browser's prompt", async ({
   page,
+  browserName,
   request,
   shoot,
 }) => {
@@ -361,10 +362,12 @@ test("[P1-02] game card (fix-qa-1212) goes through sign-in to this shop's game; 
   );
   const install = page.getByTestId("landing-install-button");
   await expect(install).toHaveAttribute("data-mode", "prompt");
-  for (const width of [320, 390, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
+  // Live resizes for the shots on Chromium only (KI-104, KI-318: Linux WebKit can hold the rendering update past the
+  // budget); WebKit shoots the size it loaded at.
+  for (const width of browserName === "chromium" ? [320, 390, 1440] : [0]) {
+    if (width) await page.setViewportSize({ width, height: 900 });
     await install.scrollIntoViewIfNeeded();
-    await shoot(`landing-game-install-${String(width)}`, { fullPage: false });
+    await shoot(`landing-game-install-${width ? String(width) : "loaded"}`, { fullPage: false });
   }
   await install.click();
   await expect
