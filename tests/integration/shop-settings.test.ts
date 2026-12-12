@@ -1,6 +1,8 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import type { ShopCode } from "@/lib/brand";
 import { newId } from "@/lib/id";
+import { londonDate } from "@/lib/time";
 import { mintShopScope, type ShopScope } from "@/server/authz/scope";
 import { cacheKey, cacheRedis } from "@/server/cache";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -15,6 +17,7 @@ import {
 import { isAppError } from "@/server/errors";
 import { POSTCODE_UNAVAILABLE_FIXTURE } from "@/server/integrations/postcodes";
 import { transaction } from "@/server/repos/_base";
+import { readShopLanding } from "@/server/repos/shops";
 import { landingCacheKey } from "@/server/services/shop-landing";
 import {
   readSettingsPage,
@@ -28,6 +31,7 @@ import {
   saveNotificationPrefs,
   saveProfile,
   saveQuickPicks,
+  saveSocialLinks,
   SETTINGS_MESSAGES,
 } from "@/server/services/shop-settings";
 import { makeShop, makeShopHours, makeStaff, makeUser } from "@/server/testing/factories";
@@ -141,6 +145,7 @@ describe("[P2-05] settings: read and owner-only", () => {
       () => saveClosures(t.staff, { rows: [], ip: IP }),
       () => saveBusinessDetails(t.staff, { googlePlaceId: "", vatNumber: "", ip: IP }),
       () => saveQuickPicks(t.staff, { picks: [], ip: IP }),
+      () => saveSocialLinks(t.staff, { links: {}, ip: IP }),
       () =>
         saveNotificationPrefs(t.staff, {
           notifyRequests: false,
@@ -284,6 +289,41 @@ describe("[P2-05] settings: profile, business details, quick picks, notification
       "VALIDATION",
     );
     expect((await shopRow(t.shopId)).quickPicks).toHaveLength(8);
+  });
+
+  it("[P2-05] social links (fix-qa-1212): canonical links saved and audited, the landing shows them; a bad one saves none", async () => {
+    const t = await team();
+    await primeLandingCache(t.shopCode);
+    const saved = await saveSocialLinks(t.owner, {
+      links: { instagram: " @bean.leaf ", whatsapp: "07700 900123", website: "", x: "" },
+      ip: IP,
+    });
+    expect(saved.links).toEqual({
+      instagram: "https://www.instagram.com/bean.leaf",
+      whatsapp: "https://wa.me/447700900123",
+    });
+    expect(await landingCached(t.shopCode)).toBe(false);
+    expect((await lastAudit(t.shopId, "shop.settings.social"))?.meta).toMatchObject({
+      networks: ["instagram", "whatsapp"],
+    });
+    const landing = await readShopLanding(t.shopCode as ShopCode, londonDate(new Date()));
+    expect(landing.kind === "live" && landing.shop.socialLinks).toEqual(saved.links);
+
+    const f = await failure(() =>
+      saveSocialLinks(t.owner, {
+        links: { instagram: "@bean.leaf", facebook: "https://evil.example/page" },
+        ip: IP,
+      }),
+    );
+    expect(f).toMatchObject({ code: "VALIDATION", fields: ["facebook"] });
+    // Nothing written: the earlier links stand, and a value smuggled into the row is never shown.
+    await db().execute(
+      sql`UPDATE shops SET social_links = '{"instagram":"https://evil.example/x","x":"https://x.com/ok"}'::jsonb WHERE id = ${t.shopId}`,
+    );
+    const tampered = await readShopLanding(t.shopCode as ShopCode, londonDate(new Date()));
+    expect(tampered.kind === "live" && tampered.shop.socialLinks).toEqual({
+      x: "https://x.com/ok",
+    });
   });
 
   it("notification preferences and the weekly email toggle are saved and audited", async () => {

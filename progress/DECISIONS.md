@@ -2795,3 +2795,11 @@ Why: simplest shapes for plan §5/§6 H. Revisit when: a banner needs an end dat
 The five build-order groups of `docs/plans/fix-qa-1212.md` go into lane A's queue as `fix-qa-1212-1` … `-5` (before P4-10), claimed with their Areas like any item, instead of Areas posted only in SIGNALS (human 12 Dec 20:40, answering the lane watcher: "Lane only, we will do it"). The process-item claim keeps the merge steward and lane B's watcher able to see what lane A's branches touch.
 Why: `pnpm parallel claim` refuses an item in no queue, so un-queued batches had no claim row. Revisit when: a batch item moves to lane B.
 
+
+## 2026-12-12 — fix-qa-1212 group 3: social links, game card, install button (lane A)
+1. **Social links live in `shops.social_links` (jsonb object)**, written only as canonical https links on each network's own host (`src/lib/social-links.ts`: Instagram/TikTok/X take a link or @handle, Facebook a page link, WhatsApp a number → `wa.me/<digits>` with 07… read as UK, website any public https host without credentials or port) and re-checked on every read, so a row edited by hand can't show a foreign link. Saved as a whole from a Settings card (`settings.social`, owner only, audited `shop.settings.social` with the network names only).
+2. **Brand glyphs are hand-drawn line icons** (the icon library ships no brand marks); WhatsApp and website use the library's chat and globe icons.
+3. **Demo links point at the networks' own official accounts**, a 07700 900xxx drama-range number and example.com: never a real person's or business's account.
+4. **Game card**: `/game?shop=<id>` preselects that shop only when the picker lists it (else Practice); signed out goes through sign-in with that returnTo; hidden while `game_paused`.
+5. **Install button only** (P5-03's other install flows stay there): Chrome/Edge's own `beforeinstallprompt` on tap; iPhone/iPad Safari → the Share → Add to Home Screen sheet; hidden when installed or where neither exists.
+Why: human's QA list 12 Dec (Visitor 2–4), simplest shapes. Revisit when: P5-03 builds the full install journey (it should reuse `src/lib/install-mode.ts`).

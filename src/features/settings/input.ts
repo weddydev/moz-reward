@@ -6,6 +6,7 @@ import {
   MAX_WINDOWS_PER_DAY,
   PROFILE_LIMITS,
 } from "@/lib/shop-settings";
+import { SOCIAL_LINK_MAX } from "@/lib/social-links";
 import { GALLERY_MAX } from "@/lib/uploads";
 
 /**
@@ -47,6 +48,28 @@ export const locationInput = z
 
 export const businessInput = z
   .object({ shopId: uuid, googlePlaceId: z.string().max(300), vatNumber: z.string().max(40) })
+  .strict();
+
+const link = z
+  .string()
+  .max(SOCIAL_LINK_MAX + 20)
+  .optional();
+
+/** fix-qa-1212 Visitor 3: the six social link fields as typed (blank = none); the service checks each. */
+export const socialLinksInput = z
+  .object({
+    shopId: uuid,
+    links: z
+      .object({
+        instagram: link,
+        facebook: link,
+        tiktok: link,
+        whatsapp: link,
+        x: link,
+        website: link,
+      })
+      .strict(),
+  })
   .strict();
 
 export const quickPicksInput = z

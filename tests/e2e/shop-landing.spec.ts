@@ -324,3 +324,90 @@ test.describe("cookie notice on the landing, before any choice", () => {
     }
   });
 });
+
+// fix-qa-1212 Visitor 2 + 4: "Play Stack the Gold" at the foot of the page (signed out → sign-in, then the game for
+// this shop) and "Install now": the browser's own prompt where it offers one, the Share → Add to Home Screen sheet on
+// iPhone, nothing where neither exists.
+test("[P1-02] game card (fix-qa-1212) goes through sign-in to this shop's game; install offers the browser's prompt", async ({
+  page,
+  request,
+  shoot,
+}) => {
+  const { shopId, shopCode } = await seedShop(request, { status: "active", details: true });
+  // A browser that offers its own install prompt (Chrome's `beforeinstallprompt`, faked before page scripts).
+  await page.addInitScript(() => {
+    const w = window as unknown as { __prompted: number };
+    w.__prompted = 0;
+    // Offered until the page takes it (the button's listener calls preventDefault), however late it hydrates.
+    const offer = window.setInterval(() => {
+      const e = new Event("beforeinstallprompt", { cancelable: true }) as Event & {
+        prompt: () => Promise<void>;
+        userChoice: Promise<{ outcome: string }>;
+      };
+      e.prompt = () => {
+        w.__prompted += 1;
+        return Promise.resolve();
+      };
+      e.userChoice = Promise.resolve({ outcome: "accepted" });
+      window.dispatchEvent(e);
+      if (e.defaultPrevented) window.clearInterval(offer);
+    }, 200);
+  });
+  await page.goto(`/s/${shopCode}`);
+  const play = page.getByTestId("landing-game-play");
+  await expect(play).toHaveAttribute(
+    "href",
+    `/sign-in?returnTo=${encodeURIComponent(`/game?shop=${shopId}`)}`,
+  );
+  const install = page.getByTestId("landing-install-button");
+  await expect(install).toHaveAttribute("data-mode", "prompt");
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await install.scrollIntoViewIfNeeded();
+    await shoot(`landing-game-install-${String(width)}`, { fullPage: false });
+  }
+  await install.click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __prompted: number }).__prompted))
+    .toBe(1);
+  // Accepted: the card goes away.
+  await expect(page.getByTestId("landing-install")).toHaveCount(0);
+});
+
+test("[P1-02] install on iPhone (fix-qa-1212) Safari: the Add to Home Screen steps; a browser with no install shows nothing", async ({
+  browser,
+  baseURL,
+  request,
+  shoot,
+}) => {
+  const { shopCode } = await seedShop(request, { status: "active", details: true });
+  const iphone = await newClientContext(browser, baseURL ?? "", {
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    const page = await iphone.newPage();
+    await page.goto(`/s/${shopCode}`);
+    const install = page.getByTestId("landing-install-button");
+    await expect(install).toHaveAttribute("data-mode", "ios-guide");
+    await install.click();
+    const steps = page.getByTestId("install-ios-steps");
+    await expect(steps).toContainText("Add to Home Screen");
+    await shoot("landing-install-ios-390", { fullPage: false });
+  } finally {
+    await iphone.close();
+  }
+  // No prompt offered and not iOS (a desktop Firefox): no install card at all.
+  const plain = await newClientContext(browser, baseURL ?? "", {
+    userAgent: "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+  });
+  try {
+    const page = await plain.newPage();
+    await page.goto(`/s/${shopCode}`);
+    await expect(page.getByTestId("landing-game")).toBeVisible();
+    await expect(page.getByTestId("landing-install")).toHaveCount(0);
+  } finally {
+    await plain.close();
+  }
+});

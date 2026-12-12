@@ -1,4 +1,4 @@
-import { Clock, Gift, MapPin, Navigation, Phone } from "lucide-react";
+import { Clock, Gamepad2, Gift, MapPin, Navigation, Phone } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Card } from "@/components/ui/Card";
@@ -10,6 +10,8 @@ import { openStatus } from "@/lib/open-status";
 import { directionsUrl, telHref } from "@/lib/shop-links";
 import { londonDate } from "@/lib/time";
 import type { ShopLandingData } from "@/server/repos/shops";
+import { InstallButton } from "./InstallButton";
+import { SocialIcons } from "./SocialIcons";
 import { addressLine, areaLine, statusLabel, weekRows } from "./view";
 
 type Live = Extract<ShopLandingData, { kind: "live" }>;
@@ -35,6 +37,7 @@ export function ShopLanding({
   now,
   offer = null,
   rateHref,
+  gameHref = null,
 }: {
   data: Live;
   /** The "Collect points" CTA for this visitor (sign-in link, join sheet, or the member's shop page link). */
@@ -45,6 +48,8 @@ export function ShopLanding({
   offer?: React.ReactNode;
   /** P3-01: "Rate your visit" (through sign-in for a signed-out visitor). */
   rateHref: string;
+  /** fix-qa-1212 Visitor 2: "Play Stack the Gold" (through sign-in when signed out); null while the game is paused. */
+  gameHref?: string | null;
 }): React.JSX.Element {
   const { shop } = data;
   /** The cards row rises in reading order: reward 4 (when shown), then hours, then Find us. */
@@ -152,10 +157,35 @@ export function ShopLanding({
               ) : null}
             </div>
           ) : null}
-          {!address && !directions && !tel ? (
+          <SocialIcons links={shop.socialLinks} shopName={shop.name} />
+          {!address && !directions && !tel && Object.keys(shop.socialLinks).length === 0 ? (
             <p className="text-small text-ink-2">Contact details not added yet.</p>
           ) : null}
         </Card>
+      </div>
+
+      <div className="mx-auto flex w-full max-w-[560px] flex-col gap-4 px-4 pb-10 lg:max-w-[1280px] lg:flex-row lg:px-10">
+        {gameHref ? (
+          <Card className="flex flex-1 items-center gap-4 p-5" data-testid="landing-game">
+            <span className="bg-champagne text-gold-deep flex size-12 shrink-0 items-center justify-center rounded-full">
+              <Icon icon={Gamepad2} size={24} />
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <h2 className="text-h3">Stack the Gold</h2>
+              <p className="text-small text-ink-2">
+                A quick stacking game, free to play, with a weekly board for this shop.
+              </p>
+            </div>
+            <a
+              href={gameHref}
+              className={buttonClasses({ variant: "orbit", size: 46 })}
+              data-testid="landing-game-play"
+            >
+              Play
+            </a>
+          </Card>
+        ) : null}
+        <InstallButton />
       </div>
 
       <LandingFooter />

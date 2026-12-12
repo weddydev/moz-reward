@@ -133,6 +133,7 @@ export const AUDIT_CATALOG = {
   "shop.settings.location": entry("Shop location saved", "shops", "shop"),
   "shop.settings.business": entry("Shop business details saved", "shops", "shop"),
   "shop.settings.quick-picks": entry("Quick picks saved", "shops", "shop"),
+  "shop.settings.social": entry("Shop social links saved", "shops", "shop"),
   "shop.settings.hours": entry("Opening hours saved", "shop_hours", "shop"),
   "shop.settings.closures": entry("Closures saved", "shop_closures", "shop"),
   "shop.settings.notifications": entry("Shop notifications saved", "shops", "shop"),

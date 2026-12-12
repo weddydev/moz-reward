@@ -15,7 +15,13 @@ export const metadata: Metadata = { title: "Stack the Gold" };
  * §15 matrix allows, each with what a play there earns and the weekly rank (P4-07, C-306). While the game is paused (`game_paused` flag) the route is not found and the Wallet hides its
  * card. The test hook (`window.__mozGame`) exists only in the local and test environments.
  */
-export default async function Game(): Promise<React.JSX.Element> {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function Game({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}): Promise<React.JSX.Element> {
   const principal = await gateCustomerRoute("/game");
   const scope = await requireCustomer(principal);
   if (await isEnabledForRequest("game_paused")) notFound();
@@ -24,5 +30,14 @@ export default async function Game(): Promise<React.JSX.Element> {
     scope,
     (principal?.shopRoles ?? []).map((r) => r.shopId),
   );
-  return <GamePage userId={scope.userId} start={start} testHook={gameTestHookOn(env().APP_ENV)} />;
+  // fix-qa-1212 Visitor 2: a shop page's "Play Stack the Gold" names its shop; only a listed shop is preselected.
+  const { shop } = await searchParams;
+  return (
+    <GamePage
+      userId={scope.userId}
+      start={start}
+      testHook={gameTestHookOn(env().APP_ENV)}
+      initialShopId={typeof shop === "string" ? shop.toLowerCase() : null}
+    />
+  );
 }
