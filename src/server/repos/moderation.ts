@@ -107,7 +107,7 @@ export async function callAppeal(
 // ── decisions (admin Owner or Moderator) ─────────────────────────────────────────────────────────────────────────
 
 export type DecideOutcome =
-  "ok" | "not_found" | "already_decided" | "changed" | "conflict" | "invalid";
+  "ok" | "not_found" | "already_decided" | "changed" | "conflict" | "invalid" | "held";
 
 export async function callDecide(
   scope: AdminScope,

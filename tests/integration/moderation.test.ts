@@ -1026,6 +1026,23 @@ describe("[P4-04] decision and appeal edges (D4, D5, D12; §4.2, §4.3)", () => 
     return { offerId, itemId: (await openItem("offer", offerId))!.id };
   }
 
+  it("[P4-A close] warn or suspend on a listing still waiting for review is refused with the held message (C3)", async () => {
+    const m = await moderator();
+    const fresh = await seller(0);
+    const first = await createListing(fresh.scope, form());
+    const itemId = (await openItem("listing", first.listingId))!.id;
+    for (const action of ["warn", "suspend"] as const) {
+      expect(
+        await refusal(() => decide(m, { itemId, action, reason: "Not allowed" })),
+      ).toMatchObject({
+        code: "VALIDATION",
+        message: MODERATION_MESSAGES.held,
+      });
+    }
+    expect((await listingRow(first.listingId)).status).toBe("pending_review");
+    expect(await openItem("listing", first.listingId)).toMatchObject({ id: itemId });
+  });
+
   it("an action that doesn't apply to the item is refused (approve an offer, remove a seller); the item stays open", async () => {
     const m = await moderator();
     const { itemId } = await reportedOffer();
