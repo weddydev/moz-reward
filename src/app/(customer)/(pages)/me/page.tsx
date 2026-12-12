@@ -92,10 +92,11 @@ export default async function MePage({
             />
           </Card>
         )}
-        {/* The placeholder only fills an empty column: "Nothing here yet" under a recap read wrong (P3-D close design). */}
+        {/* The placeholder only fills an empty column: "Nothing here yet" above a recap, the age row or the blocked
+            sellers read wrong (P3-D close design; P4-A close D2). */}
         {recap ? (
           <RecapCard recap={recap} />
-        ) : (
+        ) : (card && !age.adult) || blocks ? null : (
           <Card data-testid="placeholder-card">
             <EmptyState
               title="Nothing here yet"

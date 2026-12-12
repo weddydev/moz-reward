@@ -68,14 +68,14 @@ export function LegalPageView({ page }: { page: LegalPage }): React.JSX.Element 
         aria-label="Marketplace policies"
         className="border-line flex flex-col gap-1 border-t pt-4"
       >
-        <ul className="text-small flex flex-wrap gap-x-5 gap-y-1">
+        <ul className="text-small flex flex-wrap gap-x-5 gap-y-0">
           {MARKETPLACE_LEGAL_LINKS.map((link) => (
             <li key={link.slug}>
               <Link
                 href={legalPath(link.slug)}
                 prefetch={false}
                 aria-current={link.slug === page.slug ? "page" : undefined}
-                className="hit-44 inline-flex items-center underline underline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:no-underline"
+                className="hit-44 inline-flex min-h-11 items-center underline underline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:no-underline"
               >
                 {link.label}
               </Link>
@@ -85,7 +85,7 @@ export function LegalPageView({ page }: { page: LegalPage }): React.JSX.Element 
             <Link
               href="/market"
               prefetch={false}
-              className="hit-44 inline-flex items-center underline underline-offset-2"
+              className="hit-44 inline-flex min-h-11 items-center underline underline-offset-2"
             >
               Back to the Market
             </Link>

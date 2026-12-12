@@ -201,7 +201,7 @@ export default async function ModerationItemPage({
   const title = titleOf(p);
   return (
     <div
-      className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-8"
+      className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-8 lg:max-w-6xl"
       data-testid="moderation-item"
       data-status={item.status}
     >
@@ -238,100 +238,107 @@ export default async function ModerationItemPage({
         ) : null}
       </div>
 
-      <Section id="item-content" title="Content">
-        <Content target={p.target} categories={categories} />
-      </Section>
+      {/* From lg: what is decided on the left, the decision and its history in a sticky column on the right, so the
+          moderator acts without scrolling past the content (DESIGN §5; P4-A close D5). Phones keep one column. */}
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-start lg:gap-6">
+        <div className="flex min-w-0 flex-col gap-4">
+          <Section id="item-content" title="Content">
+            <Content target={p.target} categories={categories} />
+          </Section>
 
-      {seller ? (
-        <Section id="item-seller" title="Seller">
-          <dl className="text-small grid gap-x-4 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)]">
-            <Row term="Seller code">
-              <span className="font-mono">{seller.sellerCode ?? "—"}</span>
-            </Row>
-            <Row term="Name">{seller.fullName?.split(/\s+/)[0] ?? "Erased account"}</Row>
-            <Row term="Listings posted">{seller.listingsPosted}</Row>
-            <Row term="Strikes">
-              <span data-testid="item-strikes">
-                {seller.activeStrikes} of {STRIKES_TO_SUSPEND} active
-              </span>
-            </Row>
-            <Row term="Marketplace">
-              <span data-testid="item-suspension">
-                {seller.suspension
-                  ? `Suspended since ${formatDateTime(seller.suspension.since)}${seller.suspension.automatic ? ` (${String(STRIKES_TO_SUSPEND)} strikes)` : ""}`
-                  : "Can sell"}
-              </span>
-            </Row>
-          </dl>
-        </Section>
-      ) : null}
+          {seller ? (
+            <Section id="item-seller" title="Seller">
+              <dl className="text-small grid gap-x-4 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)]">
+                <Row term="Seller code">
+                  <span className="font-mono">{seller.sellerCode ?? "—"}</span>
+                </Row>
+                <Row term="Name">{seller.fullName?.split(/\s+/)[0] ?? "Erased account"}</Row>
+                <Row term="Listings posted">{seller.listingsPosted}</Row>
+                <Row term="Strikes">
+                  <span data-testid="item-strikes">
+                    {seller.activeStrikes} of {STRIKES_TO_SUSPEND} active
+                  </span>
+                </Row>
+                <Row term="Marketplace">
+                  <span data-testid="item-suspension">
+                    {seller.suspension
+                      ? `Suspended since ${formatDateTime(seller.suspension.since)}${seller.suspension.automatic ? ` (${String(STRIKES_TO_SUSPEND)} strikes)` : ""}`
+                      : "Can sell"}
+                  </span>
+                </Row>
+              </dl>
+            </Section>
+          ) : null}
 
-      <Section id="item-reports" title={`Reports (${String(reports.length)})`}>
-        {reports.length === 0 ? (
-          <p className="text-small text-ink-2">
-            No reports: {sourceLabel(item.source).toLowerCase()}.
-          </p>
-        ) : (
-          <ul className="divide-line flex flex-col divide-y">
-            {reports.map((r) => (
-              <li key={r.id} className="flex flex-col gap-1 py-2" data-testid="item-report">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="font-semibold">{REPORT_REASON_LABELS[r.reason]}</span>
-                  <span className="text-small text-ink-2">{formatDateTime(r.createdAt)}</span>
-                </div>
-                {r.details ? (
-                  <p className="text-small [overflow-wrap:anywhere] whitespace-pre-line">
-                    {r.details}
-                  </p>
-                ) : null}
-                <span className="text-small text-ink-2" data-testid="item-reporter">
-                  {r.reporterShop
-                    ? `${r.reporterShop} team`
-                    : reporterLabel({ fullName: r.reporterName, memberId: r.reporterMemberId })}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+          <Section id="item-reports" title={`Reports (${String(reports.length)})`}>
+            {reports.length === 0 ? (
+              <p className="text-small text-ink-2">
+                No reports: {sourceLabel(item.source).toLowerCase()}.
+              </p>
+            ) : (
+              <ul className="divide-line flex flex-col divide-y">
+                {reports.map((r) => (
+                  <li key={r.id} className="flex flex-col gap-1 py-2" data-testid="item-report">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="font-semibold">{REPORT_REASON_LABELS[r.reason]}</span>
+                      <span className="text-small text-ink-2">{formatDateTime(r.createdAt)}</span>
+                    </div>
+                    {r.details ? (
+                      <p className="text-small [overflow-wrap:anywhere] whitespace-pre-line">
+                        {r.details}
+                      </p>
+                    ) : null}
+                    <span className="text-small text-ink-2" data-testid="item-reporter">
+                      {r.reporterShop
+                        ? `${r.reporterShop} team`
+                        : reporterLabel({ fullName: r.reporterName, memberId: r.reporterMemberId })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6" data-testid="item-side">
+          {item.status === "open" ? (
+            <Section id="item-decision" title="Decision">
+              <DecisionPanel
+                itemId={item.id}
+                kind={item.kind}
+                version={item.version}
+                disabledReason={p.viewerReported ? MODERATION_MESSAGES.reporter : null}
+              />
+            </Section>
+          ) : null}
 
-      {item.status === "open" ? (
-        <Section id="item-decision" title="Decision">
-          <DecisionPanel
-            itemId={item.id}
-            kind={item.kind}
-            version={item.version}
-            disabledReason={p.viewerReported ? MODERATION_MESSAGES.reporter : null}
-          />
-        </Section>
-      ) : null}
-
-      <Section id="item-history" title="History">
-        {history.length === 0 ? (
-          <p className="text-small text-ink-2">No decisions yet.</p>
-        ) : (
-          <ol className="divide-line flex flex-col divide-y">
-            {history.map((h) => (
-              <li key={h.id} className="flex flex-col gap-1 py-2" data-testid="item-action">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="font-semibold">{actionLabel(h.action)}</span>
-                  <span className="text-small text-ink-2">{formatDateTime(h.createdAt)}</span>
-                </div>
-                {h.reason ? (
-                  <p className="text-small [overflow-wrap:anywhere]">Reason: {h.reason}</p>
-                ) : null}
-                <span className="text-small text-ink-2">
-                  {h.actorName ?? "A former admin"}
-                  {h.soleModerator ? " · the only moderator at the time" : ""}
-                  {h.appealStatus
-                    ? ` · appeal ${h.appealStatus === "open" ? "waiting" : h.appealStatus === "granted" ? "granted" : "refused"}`
-                    : ""}
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </Section>
+          <Section id="item-history" title="History">
+            {history.length === 0 ? (
+              <p className="text-small text-ink-2">No decisions yet.</p>
+            ) : (
+              <ol className="divide-line flex flex-col divide-y">
+                {history.map((h) => (
+                  <li key={h.id} className="flex flex-col gap-1 py-2" data-testid="item-action">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="font-semibold">{actionLabel(h.action)}</span>
+                      <span className="text-small text-ink-2">{formatDateTime(h.createdAt)}</span>
+                    </div>
+                    {h.reason ? (
+                      <p className="text-small [overflow-wrap:anywhere]">Reason: {h.reason}</p>
+                    ) : null}
+                    <span className="text-small text-ink-2">
+                      {h.actorName ?? "A former admin"}
+                      {h.soleModerator ? " · the only moderator at the time" : ""}
+                      {h.appealStatus
+                        ? ` · appeal ${h.appealStatus === "open" ? "waiting" : h.appealStatus === "granted" ? "granted" : "refused"}`
+                        : ""}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Section>
+        </div>
+      </div>
     </div>
   );
 }
