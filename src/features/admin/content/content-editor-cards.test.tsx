@@ -148,6 +148,25 @@ describe("[P4-09] marketplace categories card", () => {
     ).toEqual([V1, V1]);
   });
 
+  it("[P4-09] P4-C close QA: a quick second Save after the first response sends nothing more", async () => {
+    save.mockResolvedValue({
+      ok: true,
+      data: { key: "marketplace_categories", value: [], version: V2 },
+    });
+    render10();
+    const scope = within(card("content-categories"));
+    await hydratedField(() => scope.getByTestId("content-categories-save"));
+    click(scope.getByRole("button", { name: "Remove Other" }));
+    click(scope.getByTestId("content-categories-save"));
+    await waitFor(() => {
+      expect(toastMock).toHaveBeenCalledWith("Categories saved.", "success");
+    });
+    click(scope.getByTestId("content-categories-save"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(toastMock).toHaveBeenCalledTimes(1);
+  });
+
   it("[P4-09] no row stored yet: the base sent is null", async () => {
     save.mockResolvedValue(CONFLICT);
     render10({}, null);
@@ -332,6 +351,42 @@ describe("[P4-09] review chips card", () => {
       CONTENT_SETTING_MESSAGES.conflict,
     );
     expect(scope.getAllByTestId("content-chips-row")).toHaveLength(8);
+  });
+
+  it("[P4-09] P4-C close QA: a second Save or Enter before the page's refresh lands sends nothing more (one POST, one toast)", async () => {
+    save.mockResolvedValue({ ok: true, data: { key: "review_chips", value: [], version: V2 } });
+    const view = render(<ReviewChipsCard chips={chips} version={V1} />);
+    const scope = within(card("content-chips"));
+    await hydratedField(() => scope.getByTestId("content-chips-add"));
+    click(scope.getByTestId("content-chips-add"));
+    fireEvent.change(scope.getAllByTestId("content-chips-label").at(-1)!, {
+      target: { value: "Lovely music" },
+    });
+    // Two submits in the same tick (a double Enter): the second is dropped.
+    const form = document.getElementById("content-chips-form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => {
+      expect(toastMock).toHaveBeenCalledWith("Review chips saved.", "success");
+    });
+    // After the response, before `router.refresh` re-keys the card: Save and Enter again (the QA's ~150 ms case).
+    click(scope.getByTestId("content-chips-save"));
+    fireEvent.submit(form);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(toastMock).toHaveBeenCalledTimes(1);
+    expect(scope.getByTestId("content-chips-save")).toHaveAttribute("aria-busy", "true");
+
+    // The refresh lands with the new version (same card, no re-key here): the card can save again.
+    view.rerender(<ReviewChipsCard chips={chips} version={V2} />);
+    fireEvent.change(scope.getAllByTestId("content-chips-label").at(-1)!, {
+      target: { value: "Lovely tunes" },
+    });
+    click(scope.getByTestId("content-chips-save"));
+    await waitFor(() => {
+      expect(save).toHaveBeenCalledTimes(2);
+    });
+    expect((save.mock.calls[1]![0] as { baseUpdatedAt: unknown }).baseUpdatedAt).toBe(V2);
   });
 });
 

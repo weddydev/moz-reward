@@ -141,6 +141,31 @@ describe("[P4-09] broadcast composer", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("[P4-09] P4-C close QA: a refused draft moves focus to the first field to fix (not left on Send)", async () => {
+    await renderComposer();
+    const submit = screen.getByTestId("broadcast-submit");
+    submit.focus();
+    fireEvent.click(submit);
+    await waitFor(() => {
+      expect(field("broadcast-title")).toHaveFocus();
+    });
+    type("broadcast-title", "Read the news");
+    submit.focus();
+    fireEvent.click(submit);
+    await waitFor(() => {
+      expect(field("broadcast-body")).toHaveFocus();
+    });
+    type("broadcast-body", "All fine.");
+    fireEvent.click(screen.getByRole("radio", { name: "Schedule" }));
+    type("broadcast-day", "2027-03-28");
+    type("broadcast-time", "01:30");
+    submit.focus();
+    fireEvent.click(submit);
+    await waitFor(() => {
+      expect(field("broadcast-day")).toHaveFocus();
+    });
+  });
+
   it("[P4-09] a scheduled time in the spring-forward gap is refused on the form", async () => {
     await renderComposer();
     type("broadcast-title", "Clocks change");

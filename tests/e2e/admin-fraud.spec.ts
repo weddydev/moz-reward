@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { TOTP } from "otpauth";
+import { expectTabFocusClearOfDock } from "./support/occlusion";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { APIRequestContext, Browser, BrowserContext, Page, Request } from "@playwright/test";
 
@@ -298,6 +299,27 @@ test.describe("[P4-08] fraud monitor", () => {
     await expect(page.getByRole("dialog", { name: "Void this game?" })).toContainText(
       "Already handled by another admin.",
     );
+  });
+
+  test("P4-C close QA (WCAG 2.4.11): at 320 the keyboard reaches 'Confirm, no action' clear of the dock", async ({
+    page,
+    browser,
+    baseURL,
+    signInAs,
+  }) => {
+    test.skip(
+      test.info().project.name !== "chromium",
+      "keyboard focus scrolling; one desktop browser",
+    );
+    const customer = await customerContext(browser, baseURL ?? "");
+    await customer.context.close();
+    const seed = await seedFlags(page.request, customer.userId);
+    await signInAs("admin_owner");
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto(`/admin/fraud/${seed.flags.receipt}`);
+    const confirm = page.getByTestId("fraud-confirm");
+    await expect(confirm).toBeVisible({ timeout: SERVER_MS });
+    await expectTabFocusClearOfDock(confirm);
   });
 
   test("an action_failed flag shows its state and Retry; the retry goes back to pending and the worker finishes it", async ({

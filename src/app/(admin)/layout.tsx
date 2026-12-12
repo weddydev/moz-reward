@@ -1,3 +1,4 @@
+import "@/features/admin/admin-shell.css";
 import { PortalShell } from "@/features/portal/PortalShell";
 import { navFor } from "@/features/portal/routes";
 import { gatePortalLayout } from "@/server/portal/gate";
