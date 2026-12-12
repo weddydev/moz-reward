@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-12 18:40 IST — lane B — P4-09 landed (Content settings and broadcasts)
+Steps A–I on `wip/P4-09` (A plan + design check, B block lock order + fu-B-p408 LOWs, C chip/banner keys, D broadcasts data model, E save services, F editor cards, G broadcast server, H broadcast UI, I docs + rebase); merge `51a7aed0`, CI 48973507724 green on `1777d0f7` (earlier 48970233945 green on `017b585d`, 48948956561 on `c251c8fe`).
+Evidence: gate:task P4-09 PASS (unit 5054, int 7703, e2e 12); E2E `admin-content.spec` 10/10 and `broadcasts.spec` 10/10 on 5 projects (production build); screenshots 320/390/1440 inspected; task security review PASS (4 LOWs → FOLLOWUPS).
+Fixed on the way: KI-352 recurrence (worker bundle pulled auth via `services/broadcasts.ts` → `broadcast-send.ts` + static test), KI-355 bidi literals, KI-70 perf flake sighting (celebration 76 ms on `728cdc1c`, green on the next run).
+NOT VERIFIED: main CI + Deploy for `51a7aed0` (running). Next: P4-C close.
+
 ## 2026-12-12 18:40 IST — lane A — fix-qa-1212-storage landed; H-08b done (staging on R2)
 - Merge `3d9e9e7b` (CI 48969410903 green on `b656a4c5`; gate:task PASS: unit 4926, int 7520, release-check, build, sast); deploy-env.test 21/21 incl. 5 H-08b tests.
 - Keys probed: each R2 key reads/writes its own bucket, 403 on the other; `cdn-staging.` serves with all 6 headers of infra/cdn/headers.json.
