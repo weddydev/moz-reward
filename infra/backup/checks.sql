@@ -113,7 +113,8 @@ SELECT pg_temp.backup_check('definer-functions',
            OR (pg_get_userbyid(proowner) = 'moz_admin_2fa_reset' AND proname = 'admin_reset_second_factor')
            OR (pg_get_userbyid(proowner) = 'moz_audit_customer' AND proname = 'admin_customer_audit')
            OR (pg_get_userbyid(proowner) = 'moz_ops_admin'
-               AND proname IN ('failed_jobs_page', 'failed_job_request'))
+               AND proname IN ('failed_jobs_page', 'failed_job_request', 'failed_jobs_like',
+                               'failed_jobs_discard_like'))
            OR (pg_get_userbyid(proowner) = 'moz_admin_overview' AND proname = 'admin_overview')
            OR (pg_get_userbyid(proowner) = 'moz_push' AND proname = 'push_subscription_move')
            OR (pg_get_userbyid(proowner) = 'moz_referral' AND proname = 'referral_attribute')

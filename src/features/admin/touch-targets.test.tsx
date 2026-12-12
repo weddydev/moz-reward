@@ -5,8 +5,16 @@ import { OverviewBoard } from "./overview/OverviewBoard";
 import { FailedJobsTable } from "./system/FailedJobsTable";
 import type { OverviewView } from "./overview/view";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
-vi.mock("./system/actions", () => ({ failedJobAction: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => undefined }),
+  usePathname: () => "/admin/system",
+}));
+vi.mock("./system/actions", () => ({
+  failedJobAction: vi.fn(),
+  previewDiscardLikeAction: vi.fn(),
+  stepUpForDiscardLikeAction: vi.fn(),
+  discardLikeAction: vi.fn(),
+}));
 
 const VIEW: OverviewView = {
   kpis: [],

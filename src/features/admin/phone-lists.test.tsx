@@ -7,8 +7,16 @@ import { OverviewApplications } from "./overview/OverviewApplications";
 import { FailedJobsTable } from "./system/FailedJobsTable";
 import type { FailedJobView } from "./system/ops-view";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
-vi.mock("./system/actions", () => ({ failedJobAction: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => undefined }),
+  usePathname: () => "/admin/system",
+}));
+vi.mock("./system/actions", () => ({
+  failedJobAction: vi.fn(),
+  previewDiscardLikeAction: vi.fn(),
+  stepUpForDiscardLikeAction: vi.fn(),
+  discardLikeAction: vi.fn(),
+}));
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
@@ -49,6 +57,7 @@ const job = (over: Partial<FailedJobView>): FailedJobView => ({
   note: null,
   canRetry: true,
   canDiscard: true,
+  canDiscardLike: false,
   ...over,
 });
 

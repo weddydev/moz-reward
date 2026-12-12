@@ -12,6 +12,7 @@
 --    caller's own shop (app_shop_id(), NULL unless a real shop scope). The callers pass only refs they have already
 --    read under their own scope (src/server/services/file-jobs.ts).
 -- 4. nfc_tag_batches_guard: a failed batch may also be taken over at once (M6, below).
+-- 5. failed_jobs_like / failed_jobs_discard_like: the System page's bulk discard of file jobs (M7, below).
 -- contract: none needed (new role, functions, grant and policy, a replaced guard function; the index is built
 -- CONCURRENTLY afterwards).
 CREATE OR REPLACE FUNCTION public.outbox_file_ref(p_queue text, p_job text, p_payload jsonb, p_shop uuid)
@@ -138,3 +139,81 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.nfc_tag_batches_guard() FROM PUBLIC;
+--> statement-breakpoint
+-- 5. M7 bulk discard (System page "Discard all like this", admin owner): both owned by 0088's moz_ops_admin, which
+--    already has the column grants they use. File jobs only (never erasure, DSAR or recovery jobs). The example
+--    row names (queue, job_name, error); matched exactly, `failed` only, at most 500.
+--    failed_jobs_like(example): how many rows a discard would take now, the time of that count and a short hash of
+--    the error (for the audit row; never the text).
+--    failed_jobs_discard_like(example, shown_at, max): discards at most `max` of them that failed at or before
+--    shown_at (the step-up is bound to example, count and shown_at), SKIP LOCKED; returns each row's id and
+--    retry count, so the service writes one replay-safe worker row per job.
+CREATE OR REPLACE FUNCTION public.failed_job_is_file_job(p_queue text, p_job text)
+RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+  SELECT (p_queue, p_job) IN (('pdf', 'kit'), ('pdf', 'tag-batch'), ('pdf', 'invoice'), ('pdf', 'credit-note'),
+                              ('pdf', 'receipt'), ('images', 'offer-banner'), ('exports', 'customer-list'))
+$$;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION public.failed_job_is_file_job(text, text) TO moz_ops_admin;--> statement-breakpoint
+
+CREATE OR REPLACE FUNCTION public.failed_jobs_like(p_example uuid)
+RETURNS TABLE (queue text, job_name text, matching integer, shown_at timestamptz, error_hash text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+  ex record;
+BEGIN
+  IF public.app_admin_role() IS DISTINCT FROM 'owner' THEN
+    RAISE EXCEPTION 'failed_jobs_like: admin owners only' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  SELECT f.queue, f.job_name, f.error INTO ex FROM public.failed_jobs f WHERE f.id = p_example;
+  IF NOT FOUND OR NOT public.failed_job_is_file_job(ex.queue, ex.job_name) THEN
+    RETURN;
+  END IF;
+  RETURN QUERY
+    SELECT ex.queue::text, ex.job_name::text,
+           (SELECT count(*)::integer FROM (
+              SELECT 1 FROM public.failed_jobs f
+              WHERE f.queue = ex.queue AND f.job_name = ex.job_name AND f.error IS NOT DISTINCT FROM ex.error
+                AND f.status = 'failed'
+              LIMIT 500) AS capped),
+           now(),
+           left(encode(sha256(convert_to(coalesce(ex.error, ''), 'UTF8')), 'hex'), 16);
+END;
+$$;--> statement-breakpoint
+
+CREATE OR REPLACE FUNCTION public.failed_jobs_discard_like(p_example uuid, p_shown_at timestamptz, p_max integer)
+RETURNS TABLE (id uuid, retry_count integer)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+  ex record;
+BEGIN
+  IF public.app_admin_role() IS DISTINCT FROM 'owner' THEN
+    RAISE EXCEPTION 'failed_jobs_discard_like: admin owners only' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF p_shown_at IS NULL OR p_shown_at > now() OR p_max IS NULL OR p_max < 1 OR p_max > 500 THEN
+    RAISE EXCEPTION 'failed_jobs_discard_like: bad bounds' USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+  SELECT f.queue, f.job_name, f.error INTO ex FROM public.failed_jobs f WHERE f.id = p_example;
+  IF NOT FOUND OR NOT public.failed_job_is_file_job(ex.queue, ex.job_name) THEN
+    RETURN;
+  END IF;
+  RETURN QUERY
+    UPDATE public.failed_jobs f
+       SET status = 'discarded', resolved_at = now(), resolved_by = public.app_user_id(), retrying_since = NULL
+     WHERE f.id IN (
+       SELECT c.id FROM public.failed_jobs c
+       WHERE c.queue = ex.queue AND c.job_name = ex.job_name AND c.error IS NOT DISTINCT FROM ex.error
+         AND c.status = 'failed' AND c.failed_at <= p_shown_at
+       ORDER BY c.failed_at, c.id
+       LIMIT p_max
+       FOR UPDATE SKIP LOCKED)
+    RETURNING f.id, f.retry_count;
+END;
+$$;--> statement-breakpoint
+GRANT CREATE ON SCHEMA public TO moz_ops_admin;--> statement-breakpoint
+ALTER FUNCTION public.failed_jobs_like(uuid) OWNER TO moz_ops_admin;--> statement-breakpoint
+ALTER FUNCTION public.failed_jobs_discard_like(uuid, timestamptz, integer) OWNER TO moz_ops_admin;--> statement-breakpoint
+REVOKE CREATE ON SCHEMA public FROM moz_ops_admin;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.failed_jobs_like(uuid) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.failed_jobs_discard_like(uuid, timestamptz, integer) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION public.failed_jobs_like(uuid) TO moz_app;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION public.failed_jobs_discard_like(uuid, timestamptz, integer) TO moz_app;

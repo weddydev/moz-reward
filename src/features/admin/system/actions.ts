@@ -2,8 +2,19 @@
 
 import { z } from "zod";
 import { defineAction } from "@/server/actionTemplate";
+import { NO_AUTHENTICATOR_MESSAGE, stepUpWithTotp } from "@/server/auth/step-up";
 import { requireAdminRole } from "@/server/authz";
-import { requestFailedJobAction } from "@/server/services/system-page";
+import type { Principal } from "@/server/authz/policies";
+import { AppError, isAppError } from "@/server/errors";
+import {
+  discardLikeJobs,
+  discardLikeTarget,
+  previewDiscardLikeJobs,
+  requestFailedJobAction,
+} from "@/server/services/system-page";
+
+const STEP_UP_NO_AUTHENTICATOR =
+  "This needs an authenticator app on your account. Add one in Security settings, then try again.";
 
 /**
  * System page (P2-15 step D, plan §1, §4, §7): an admin owner retries or discards one failed job. Admin gate (MFA
@@ -17,4 +28,70 @@ export const failedJobAction = defineAction({
   authorize: (_input, p) => requireAdminRole(["owner"], p),
   rateLimit: { max: 30, windowSec: 600, failMode: "closed" },
   handler: (input, scope, { ip }) => requestFailedJobAction(scope, { ...input, ip }),
+});
+
+const discardLikeInput = z.object({ failedJobId: z.uuid() }).strict();
+const discardLikeConfirm = z
+  .object({
+    failedJobId: z.uuid(),
+    count: z.number().int().min(1).max(500),
+    shownAt: z.iso.datetime(),
+  })
+  .strict();
+
+/**
+ * fix-qa-1212 M7 "Discard all like this" (admin owner): the preview (how many file-job dead letters share the
+ * example's queue, job and error, and when that was counted), the step-up bound to (example, count, time) (S7), and
+ * the discard, which uses that grant up. Own limit, fail closed: 10 discards an hour per owner.
+ */
+export const previewDiscardLikeAction = defineAction({
+  name: "system.discard-like.preview",
+  input: discardLikeInput,
+  authorize: (_input, p) => requireAdminRole(["owner"], p),
+  rateLimit: { max: 60, windowSec: 600, failMode: "closed" },
+  handler: ({ failedJobId }, scope) => previewDiscardLikeJobs(scope, failedJobId),
+});
+
+export const stepUpForDiscardLikeAction = defineAction({
+  name: "system.discard-like.step-up",
+  input: discardLikeConfirm.extend({ code: z.string().regex(/^\d{6}$/) }),
+  authorize: async (_input: unknown, p: Principal | null) => ({
+    scope: await requireAdminRole(["owner"], p),
+    sessionId: p?.sessionId,
+  }),
+  handler: async (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> => {
+    if (!sessionId) throw new AppError("REAUTH_REQUIRED");
+    try {
+      await stepUpWithTotp({
+        target: {
+          sessionId,
+          userId: scope.userId,
+          discardTarget: discardLikeTarget(input.failedJobId, input.count, input.shownAt),
+          purpose: "jobs-discard",
+        },
+        code: input.code,
+        ip,
+      });
+    } catch (err) {
+      if (isAppError(err) && err.message === NO_AUTHENTICATOR_MESSAGE) {
+        throw new AppError("FORBIDDEN", STEP_UP_NO_AUTHENTICATOR);
+      }
+      throw err;
+    }
+    return { confirmed: true };
+  },
+});
+
+export const discardLikeAction = defineAction({
+  name: "system.discard-like",
+  input: discardLikeConfirm,
+  authorize: async (_input: unknown, p: Principal | null) => ({
+    scope: await requireAdminRole(["owner"], p),
+    sessionId: p?.sessionId,
+  }),
+  rateLimit: { max: 10, windowSec: 3_600, failMode: "closed" },
+  handler: ({ failedJobId, count, shownAt }, { scope, sessionId }, { ip }) => {
+    if (!sessionId) throw new AppError("REAUTH_REQUIRED");
+    return discardLikeJobs(scope, { exampleId: failedJobId, count, shownAt, sessionId, ip });
+  },
 });

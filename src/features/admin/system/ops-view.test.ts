@@ -82,8 +82,16 @@ describe("[P2-15] System page: failed job rows", () => {
       tone: "danger",
       canRetry: true,
       canDiscard: true,
+      canDiscardLike: false,
       note: null,
     });
+    // fix-qa-1212 M7: only a failed file job offers "Discard all like this".
+    expect(
+      failedJobView({ ...row, queue: "pdf", jobName: "kit", status: "failed" }).canDiscardLike,
+    ).toBe(true);
+    expect(
+      failedJobView({ ...row, queue: "pdf", jobName: "kit", status: "retrying" }).canDiscardLike,
+    ).toBe(false);
     expect(failedJobView({ ...row, status: "failed", erased: true })).toMatchObject({
       canRetry: false,
       canDiscard: true,

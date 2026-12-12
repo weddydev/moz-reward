@@ -57,7 +57,20 @@ export type FailedJobView = {
   note: string | null;
   canRetry: boolean;
   canDiscard: boolean;
+  /** fix-qa-1212 M7: a failed file job offers "Discard all like this" (the definer's allowlist, mirrored). */
+  canDiscardLike: boolean;
 };
+
+/** The file jobs a bulk discard may take (never erasure, DSAR or recovery jobs): `failed_job_is_file_job`, 0133. */
+export const FILE_JOB_NAMES: readonly string[] = [
+  "pdf:kit",
+  "pdf:tag-batch",
+  "pdf:invoice",
+  "pdf:credit-note",
+  "pdf:receipt",
+  "images:offer-banner",
+  "exports:customer-list",
+];
 
 export function failedJobView(r: {
   id: string;
@@ -85,6 +98,7 @@ export function failedJobView(r: {
     note: r.erased && r.status === "failed" ? "Data erased: discard only" : r.resolutionNote,
     canRetry: r.status === "failed" && !r.erased,
     canDiscard: r.status === "failed",
+    canDiscardLike: r.status === "failed" && FILE_JOB_NAMES.includes(`${r.queue}:${r.jobName}`),
   };
 }
 

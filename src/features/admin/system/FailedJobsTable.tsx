@@ -10,13 +10,27 @@ import { toast } from "@/components/ui/Toast";
 import { networkErrorMessage } from "@/features/auth/network";
 import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
-import { failedJobAction } from "./actions";
+import { StepUpDialog } from "../StepUpDialog";
+import {
+  discardLikeAction,
+  failedJobAction,
+  previewDiscardLikeAction,
+  stepUpForDiscardLikeAction,
+} from "./actions";
 import type { FailedJobView } from "./ops-view";
+
+type LikeTarget = { row: FailedJobView; count: number; shownAt: string };
+
+/** "Discard 3 failed pdf:kit jobs with this error?" (fix-qa-1212 M7). */
+export const discardLikeQuestion = (job: string, count: number): string =>
+  `Discard ${String(count)} failed ${job} ${count === 1 ? "job" : "jobs"} with this error? This can’t be undone. Enter the code from your authenticator app.`;
 
 /**
  * Failed jobs on the System page (P2-15 step D): every dead letter, newest first, with Retry (only a `failed` row
  * whose data wasn't erased) and Discard (only a `failed` row). The worker does the rest; the row shows "Retrying"
  * until the job reports back. Below lg each job is a card, so Retry and Discard stay on screen at 320 (P2-C close D2).
+ * A failed file job also offers "Discard all like this" (fix-qa-1212 M7): the server counts the failed jobs with the
+ * same job and error, the owner confirms that number with a code, and at most that many are discarded.
  */
 export function FailedJobsTable({
   rows,
@@ -29,6 +43,37 @@ export function FailedJobsTable({
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const hydrated = useHydrated();
   const [busy, setBusy] = useState<string | null>(null);
+  const [like, setLike] = useState<LikeTarget | null>(null);
+
+  const askLike = async (row: FailedJobView): Promise<void> => {
+    setBusy(`${row.id}:like`);
+    try {
+      const res = await previewDiscardLikeAction({ failedJobId: row.id });
+      if (!res.ok) toast(res.error.message, "error");
+      else if (res.data.count === 0) toast("Nothing left to discard. Reload the page.", "info");
+      else setLike({ row, count: res.data.count, shownAt: res.data.shownAt });
+    } catch {
+      toast(networkErrorMessage(), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const discardLike = async (target: LikeTarget): Promise<void> => {
+    const res = await discardLikeAction({
+      failedJobId: target.row.id,
+      count: target.count,
+      shownAt: target.shownAt,
+    });
+    setLike(null);
+    if (!res.ok) toast(res.error.message, "error");
+    else
+      toast(
+        `${String(res.data.discarded)} ${target.row.job} ${res.data.discarded === 1 ? "job" : "jobs"} discarded.`,
+        "success",
+      );
+    router.refresh();
+  };
 
   const act = async (row: FailedJobView, action: "retry" | "discard"): Promise<void> => {
     setBusy(`${row.id}:${action}`);
@@ -56,7 +101,7 @@ export function FailedJobsTable({
     r.retries > 0 ? `${String(r.attempts)} (${String(r.retries)} retried)` : String(r.attempts);
   const actions = (r: FailedJobView): React.JSX.Element =>
     r.canDiscard ? (
-      <span className="flex justify-end gap-2">
+      <span className="flex flex-wrap justify-end gap-2">
         {r.canRetry ? (
           <Button
             variant="orbit"
@@ -79,6 +124,18 @@ export function FailedJobsTable({
         >
           Discard
         </Button>
+        {r.canDiscardLike ? (
+          <Button
+            variant="ghost"
+            size={46}
+            loading={busy === `${r.id}:like`}
+            disabled={busy !== null}
+            onClick={() => void askLike(r)}
+            data-testid="failed-job-discard-like"
+          >
+            Discard all like this
+          </Button>
+        ) : null}
       </span>
     ) : (
       <span className="text-small text-ink-2">–</span>
@@ -172,6 +229,27 @@ export function FailedJobsTable({
           )}
         </section>
       )}
+      <StepUpDialog
+        open={like !== null}
+        description={like ? discardLikeQuestion(like.row.job, like.count) : ""}
+        confirm="Confirm and discard"
+        destructive
+        testId="discard-like-step-up"
+        verify={(code) =>
+          like
+            ? stepUpForDiscardLikeAction({
+                failedJobId: like.row.id,
+                count: like.count,
+                shownAt: like.shownAt,
+                code,
+              })
+            : Promise.resolve({ ok: true, data: null })
+        }
+        onClose={() => {
+          setLike(null);
+        }}
+        onConfirmed={() => (like ? discardLike(like) : Promise.resolve())}
+      />
       {olderHref ? (
         <a
           className="text-small pressable hit-44 self-end font-semibold underline underline-offset-2"

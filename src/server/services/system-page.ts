@@ -1,10 +1,13 @@
 import "server-only";
+import { consumeStepUp } from "@/server/auth/step-up";
 import type { AdminScope } from "@/server/authz/scope";
 import type { IntegrityCheck } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { adminRead, transaction } from "@/server/repos/_base";
 import {
+  discardLike,
+  previewDiscardLike,
   type FailedJobAction,
   FAILED_JOBS_PAGE_SIZE,
   type FailedJobRow,
@@ -112,5 +115,79 @@ export async function requestFailedJobAction(
       ip: input.ip,
     });
     return { status: input.action === "retry" ? "retrying" : "discarded" };
+  });
+}
+
+/**
+ * fix-qa-1212 M7 "Discard all like this" (admin owner): the file-job dead letters with the example's queue, job and
+ * exact error. The preview answers how many a discard would take and when that count was made; the owner's step-up
+ * is bound to (example, count, that time) (S7), and the discard takes at most that many, only rows that had failed by
+ * then. One audit row for the batch (queue, job, count, error hash, example) in the same transaction as the definer
+ * and one replay-safe worker row per discarded job (as a single discard). File jobs only: never erasure, DSAR or
+ * recovery jobs (the definer's allowlist).
+ */
+export type DiscardLikeView = { job: string; count: number; shownAt: string };
+
+export const discardLikeTarget = (exampleId: string, count: number, shownAt: string): string =>
+  `${exampleId}:${String(count)}:${shownAt}`;
+
+// admin-scope: the platform's own operations data (no shop data), owner only (definer)
+export async function previewDiscardLikeJobs(
+  scope: AdminScope,
+  exampleId: string,
+): Promise<DiscardLikeView> {
+  requireOwner(scope);
+  const preview = await transaction(scope, (tx) => previewDiscardLike(scope, tx, exampleId));
+  if (!preview) throw new AppError("NOT_FOUND", SYSTEM_MESSAGES.notFound);
+  return {
+    job: `${preview.queue}:${preview.jobName}`,
+    count: preview.matching,
+    shownAt: preview.shownAt.toISOString(),
+  };
+}
+
+// admin-scope: an audited bulk discard of platform dead letters, owner only (definer), bound to the step-up
+export async function discardLikeJobs(
+  scope: AdminScope,
+  input: { exampleId: string; count: number; shownAt: string; sessionId: string; ip: string },
+): Promise<{ discarded: number }> {
+  requireOwner(scope);
+  const shownAt = new Date(input.shownAt);
+  if (Number.isNaN(shownAt.getTime()) || shownAt.getTime() > Date.now()) {
+    throw new AppError("VALIDATION");
+  }
+  const granted = await consumeStepUp({
+    sessionId: input.sessionId,
+    userId: scope.userId,
+    discardTarget: discardLikeTarget(input.exampleId, input.count, shownAt.toISOString()),
+    purpose: "jobs-discard",
+  });
+  if (!granted) throw new AppError("MFA_REQUIRED");
+  return transaction(scope, async (tx) => {
+    const preview = await previewDiscardLike(scope, tx, input.exampleId);
+    if (!preview) throw new AppError("NOT_FOUND", SYSTEM_MESSAGES.notFound);
+    const rows = await discardLike(scope, tx, input.exampleId, shownAt, input.count);
+    for (const row of rows) {
+      await writeOutbox(scope, tx, "scheduled", "failed-job-action", {
+        failedJobId: row.id,
+        action: "discard",
+        retryCount: row.retryCount,
+      });
+    }
+    await audit(tx, {
+      actor: scope,
+      action: "job.discard_like",
+      entity: "failed_job",
+      entityId: input.exampleId,
+      meta: {
+        queue: preview.queue,
+        job: preview.jobName,
+        count: rows.length,
+        shown: input.count,
+        errorHash: preview.errorHash,
+      },
+      ip: input.ip,
+    });
+    return { discarded: rows.length };
   });
 }
