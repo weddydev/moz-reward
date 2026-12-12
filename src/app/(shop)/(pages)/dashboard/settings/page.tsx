@@ -7,6 +7,8 @@ import { DeviceCard, NotificationsCard, PlanCard } from "@/features/settings/Not
 import { PhotosCard } from "@/features/settings/PhotosCard";
 import { ProfileCard } from "@/features/settings/ProfileCard";
 import { QuickPicksCard } from "@/features/settings/QuickPicksCard";
+import { SocialCard, type SocialView } from "@/features/settings/SocialCard";
+import { readSocialLinks, SOCIAL_NETWORKS } from "@/lib/social-links";
 import type { UploadVariant } from "@/lib/uploads";
 import { pickVariant, publicImageUrl } from "@/server/images/cdn";
 import { gateShopRoute } from "@/server/portal/gate";
@@ -17,6 +19,12 @@ import type { Metadata } from "next";
 export const metadata: Metadata = { title: "Settings" };
 
 /** A gallery thumbnail: about 480 px wide covers the 2-up grid on a phone at 2× and the 3-up grid on desktop. */
+/** The stored links as the form's six fields (blank where none is set). */
+function socialView(stored: unknown): SocialView {
+  const links = readSocialLinks(stored);
+  return Object.fromEntries(SOCIAL_NETWORKS.map((n) => [n, links[n] ?? ""])) as SocialView;
+}
+
 function thumbnailUrl(variants: readonly UploadVariant[]): string | null {
   const pick = pickVariant(variants, 480);
   return pick ? publicImageUrl(pick.key) : null;
@@ -58,6 +66,7 @@ export default async function ShopSettingsPage(): Promise<React.JSX.Element> {
               phone: shop.phone ?? "",
             }}
           />
+          <SocialCard shopId={shopId} initial={socialView(shop.socialLinks)} />
           <PhotosCard
             shopId={shopId}
             shopName={shop.name}

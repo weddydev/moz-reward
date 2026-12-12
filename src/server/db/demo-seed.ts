@@ -200,6 +200,25 @@ if (BREW !== DEMO_BREW_SHOP_ID)
   throw new Error("demo seed: Brew & Bloom's id drifted from DEMO_BREW_SHOP_ID");
 const BAKE = DEMO_SHOPS[3].id;
 
+/**
+ * fix-qa-1212 Visitor 3: demo social links, so the shop page shows its icons. Never a real person's or business's
+ * account: the networks' own official accounts, a WhatsApp number in Ofcom's drama range (07700 900xxx) and the
+ * reserved example.com. A link the shop's owner set later is never overwritten.
+ */
+export const DEMO_SOCIAL_LINKS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  [DEMO_SHOPS[0].id]: {
+    instagram: "https://www.instagram.com/instagram",
+    facebook: "https://www.facebook.com/facebook",
+    whatsapp: "https://wa.me/447700900123",
+    website: "https://example.com/",
+  },
+  [DEMO_SHOPS[3].id]: {
+    instagram: "https://www.instagram.com/instagram",
+    tiktok: "https://www.tiktok.com/@tiktok",
+    x: "https://x.com/X",
+  },
+};
+
 /** Approve-form quick-picks (P2-02) for the demo café and bakery; the others show none (their owner adds them). */
 export const DEMO_QUICK_PICKS: Readonly<Record<string, readonly QuickPick[]>> = {
   [DEMO_SHOPS[0].id]: [
@@ -523,6 +542,7 @@ export async function runDemoSeed(
           ...shop,
           status: "active" as const,
           quickPicks: [...(DEMO_QUICK_PICKS[shop.id] ?? [])],
+          socialLinks: { ...(DEMO_SOCIAL_LINKS[shop.id] ?? {}) },
         })),
       )
       .onConflictDoNothing({ target: shops.id })
@@ -535,6 +555,15 @@ export async function runDemoSeed(
         .update(shops)
         .set({ googlePlaceId: shop.googlePlaceId })
         .where(and(eq(shops.id, shop.id), isNull(shops.googlePlaceId)));
+    // Demo shops seeded before social links existed get theirs; links an owner saved stay theirs.
+    for (const shop of DEMO_SHOPS) {
+      const links = DEMO_SOCIAL_LINKS[shop.id];
+      if (!links) continue;
+      await tx
+        .update(shops)
+        .set({ socialLinks: { ...links } })
+        .where(and(eq(shops.id, shop.id), sql`${shops.socialLinks} = '{}'::jsonb`));
+    }
 
     for (const { account, email, passwordHash, totp } of prepared) {
       const [created] = await tx

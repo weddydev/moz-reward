@@ -2822,3 +2822,11 @@ Why: the simplest fixes that close each review finding. Revisit when: the conten
 2. **Only a filter form whose every field folds folds its apply button** (design L1): the fraud list. Shops and the audit page keep theirs visible (a search box or dates stay out of the fold, and Enter with no rendered submit button doesn't submit in every browser); Shops' button sizes to its label below md, as the audit page's.
 3. **Shell Focus-Not-Obscured rules are per shell** (`src/features/portal/shell/{shop,customer}-shell.css`, imported by each layout), like admin's, so no global CSS changes and no every-page E2E run.
 Why: the smallest fix per finding. Revisit when: a fourth folded filter form appears (then a shared pattern for visible-field forms).
+
+## 2026-12-12 — fix-qa-1212 group 3: social links, game card, install button (lane A)
+1. **Social links live in `shops.social_links` (jsonb object)**, written only as canonical https links on each network's own host (`src/lib/social-links.ts`: Instagram/TikTok/X take a link or @handle, Facebook a page link, WhatsApp a number → `wa.me/<digits>` with 07… read as UK, website any public https host without credentials or port) and re-checked on every read, so a row edited by hand can't show a foreign link. Saved as a whole from a Settings card (`settings.social`, owner only, audited `shop.settings.social` with the network names only).
+2. **Brand glyphs are hand-drawn line icons** (the icon library ships no brand marks); WhatsApp and website use the library's chat and globe icons.
+3. **Demo links point at the networks' own official accounts**, a 07700 900xxx drama-range number and example.com: never a real person's or business's account.
+4. **Game card**: `/game?shop=<id>` preselects that shop only when the picker lists it (else Practice); signed out goes through sign-in with that returnTo; hidden while `game_paused`.
+5. **Install button only** (P5-03's other install flows stay there): Chrome/Edge's own `beforeinstallprompt` on tap; iPhone/iPad Safari → the Share → Add to Home Screen sheet; hidden when installed or where neither exists.
+Why: human's QA list 12 Dec (Visitor 2–4), simplest shapes. Revisit when: P5-03 builds the full install journey (it should reuse `src/lib/install-mode.ts`).

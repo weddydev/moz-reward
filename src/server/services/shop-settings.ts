@@ -13,6 +13,7 @@ import {
   validateProfile,
   validateQuickPicks,
 } from "@/lib/shop-settings";
+import { SOCIAL_MESSAGES, type SocialLinks, validateSocialLinks } from "@/lib/social-links";
 import { londonDate } from "@/lib/time";
 import { readsAsOwner, type ShopReadScope, type ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -272,6 +273,33 @@ export async function saveBusinessDetails(
       ip: input.ip,
     });
     return { saved: true as const };
+  });
+}
+
+// ── Social links ────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * fix-qa-1212 Visitor 3: the shop's social links, saved as a whole (a blank field removes that link). Each is turned
+ * into the network's canonical https link or refused with that field named (`src/lib/social-links.ts`).
+ */
+export async function saveSocialLinks(
+  scope: ShopScope,
+  input: { links: Partial<Record<string, string>>; ip: string },
+): Promise<{ saved: true; links: SocialLinks }> {
+  ownerOnly(scope);
+  const checked = validateSocialLinks(input.links);
+  if (!checked.ok) throw invalid(checked.field, SOCIAL_MESSAGES[checked.field]);
+  return write(scope, async (tx) => {
+    await updateShopSettings(scope, { socialLinks: checked.value }, tx);
+    await audit(tx, {
+      actor: scope,
+      action: "shop.settings.social",
+      entity: "shops",
+      entityId: scope.shopId,
+      meta: { networks: Object.keys(checked.value).sort() },
+      ip: input.ip,
+    });
+    return { saved: true as const, links: checked.value };
   });
 }
 

@@ -11,6 +11,7 @@ import type { LngLat } from "@/lib/geo";
 import { type RewardPreview, rewardPreview } from "@/lib/loyalty/preview";
 import type { MilestoneRule } from "@/lib/loyalty/programme";
 import { effectiveShopStatus } from "@/lib/plan-state";
+import { readSocialLinks, type SocialLinks } from "@/lib/social-links";
 import { addDays } from "@/lib/time";
 import {
   type AdminScope,
@@ -173,6 +174,8 @@ export type ShopLandingData =
         phone: string | null;
         logoUrl: string | null;
         coverUrl: string | null;
+        /** fix-qa-1212 Visitor 3: only links that pass `readSocialLinks` (the network's own https host). */
+        socialLinks: SocialLinks;
         status: LandingLiveStatus;
       };
       hours: { weekday: number; opens: string; closes: string }[];
@@ -225,6 +228,7 @@ export async function readShopLanding(
         phone: shops.phone,
         logoUrl: shops.logoUrl,
         coverUrl: shops.coverUrl,
+        socialLinks: shops.socialLinks,
         status: shops.status,
       })
       .from(shops)
@@ -235,7 +239,7 @@ export async function readShopLanding(
     if (row.status === "suspended" || row.status === "closed") {
       return { kind: "gone", status: row.status, name };
     }
-    const { tradingName: _t, ...shop } = row;
+    const { tradingName: _t, socialLinks, ...shop } = row;
     const [hours, closures, versions] = await Promise.all([
       q
         .select({ weekday: shopHours.weekday, opens: shopHours.opens, closes: shopHours.closes })
@@ -258,7 +262,7 @@ export async function readShopLanding(
     ]);
     return {
       kind: "live",
-      shop: { ...shop, name, status: row.status },
+      shop: { ...shop, name, status: row.status, socialLinks: readSocialLinks(socialLinks) },
       hours: hours.map((h) => ({ ...h, opens: h.opens.slice(0, 5), closes: h.closes.slice(0, 5) })),
       closures,
       reward: rewardPreview(

@@ -24,6 +24,7 @@ import {
   saveNotificationPrefs,
   saveProfile,
   saveQuickPicks,
+  saveSocialLinks,
 } from "@/server/services/shop-settings";
 import {
   changeStaffRole,
@@ -111,6 +112,7 @@ function restrictedActions(t: Shop): Record<string, () => Promise<unknown>> {
     "settings: business": () =>
       saveBusinessDetails(owner, { googlePlaceId: "", vatNumber: "", ip: IP }),
     "settings: quick picks": () => saveQuickPicks(owner, { picks: [], ip: IP }),
+    "settings: social links": () => saveSocialLinks(owner, { links: {}, ip: IP }),
     "settings: hours": () => saveHours(owner, { rows: [], ip: IP }),
     "settings: closures": () => saveClosures(owner, { rows: [], ip: IP }),
     "settings: notifications": () =>

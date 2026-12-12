@@ -140,6 +140,12 @@ export const shops = pgTable(
      */
     quickPicks: jsonb().$type<QuickPick[]>().notNull().default([]),
     /**
+     * fix-qa-1212 Visitor 3: the shop's social links, `{ instagram?, facebook?, tiktok?, whatsapp?, x?, website? }`, each
+     * a canonical https link on that network's own host (`src/lib/social-links.ts` writes and re-checks them on
+     * read). The owner edits them in Settings; the landing page shows the icons. The CHECK bounds shape and size.
+     */
+    socialLinks: jsonb().$type<Record<string, string>>().notNull().default({}),
+    /**
      * P2-05 notification preferences (PRODUCT §14), per shop: which events push to the shop's team (P3-07 sends;
      * the in-app badge and inbox always show). `weeklyEmail`: the Monday owner email (P3-12, PRODUCT §10).
      */

@@ -35,6 +35,7 @@ export type SettingsShopRow = {
   googlePlaceId: string | null;
   vatNumber: string | null;
   quickPicks: QuickPick[];
+  socialLinks: Record<string, string>;
   logoUrl: string | null;
   coverUrl: string | null;
   status: string;
@@ -64,6 +65,7 @@ export async function readSettingsShop(
       googlePlaceId: shops.googlePlaceId,
       vatNumber: shops.vatNumber,
       quickPicks: shops.quickPicks,
+      socialLinks: shops.socialLinks,
       logoUrl: shops.logoUrl,
       coverUrl: shops.coverUrl,
       status: shops.status,
@@ -207,6 +209,7 @@ export type ShopSettingsPatch = Partial<{
   googlePlaceId: string | null;
   vatNumber: string | null;
   quickPicks: QuickPick[];
+  socialLinks: Record<string, string>;
   notifyRequests: boolean;
   notifyOwnerApprovals: boolean;
   notifyFeedback: boolean;

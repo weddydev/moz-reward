@@ -154,14 +154,19 @@ export function GamePage({
   userId,
   start: initial,
   testHook,
+  initialShopId = null,
 }: {
   userId: string;
   start: GameStart;
   testHook: boolean;
+  /** fix-qa-1212 Visitor 2: `/game?shop=` from a shop's page preselects that shop when the picker lists it. */
+  initialShopId?: string | null;
 }): React.JSX.Element {
   const shops = initial.shops;
   const [phase, setPhase] = useState<Phase>({ kind: "start" });
-  const [shopId, setShopId] = useState<string>(PRACTICE);
+  const [shopId, setShopId] = useState<string>(() =>
+    initialShopId && shops.some((s) => s.shopId === initialShopId) ? initialShopId : PRACTICE,
+  );
   const [said, setSaid] = useState("");
   const [shareSaid, setShareSaid] = useState("");
   const [starting, setStarting] = useState(false);

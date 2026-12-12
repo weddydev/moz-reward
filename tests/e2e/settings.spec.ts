@@ -281,3 +281,45 @@ test.describe("[P2-05] shop settings", () => {
     await shoot("settings-staff-403");
   });
 });
+
+// fix-qa-1212 Visitor 3: the owner's social links, shown as icons on the shop page. A link on the wrong network's
+// host is refused inline and nothing saves; what was typed as a handle or number lands as the network's own link.
+test("[P2-05] social links (fix-qa-1212): saved from Settings (a bad one refused inline), shown as icons on the shop page", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  const owner = await signInAs("owner");
+  if (!owner.shopCode) throw new Error("owner without a shop");
+  await page.goto("/dashboard/settings");
+  const card = page.getByTestId("settings-social");
+  await card.getByLabel("Instagram").fill("@bean.leaf");
+  await card.getByLabel("Facebook").fill("https://evil.example/bean");
+  await page.getByTestId("settings-social-save").click();
+  await expect(card.getByText("Enter your Facebook page link")).toBeVisible();
+  await expect(toasts(page).getByText("Social links saved.")).toHaveCount(0);
+
+  await card.getByLabel("Facebook").fill("");
+  await card.getByLabel("WhatsApp").fill("07700 900123");
+  await page.getByTestId("settings-social-save").click();
+  await expect(toasts(page).getByText("Social links saved.")).toBeVisible();
+  await shootWidths(page, shoot, "settings-social", { fullPage: false });
+
+  await page.goto(`/s/${owner.shopCode}`);
+  const icons = page.getByTestId("landing-social");
+  await expect(icons.getByRole("link")).toHaveCount(2);
+  await expect(icons.locator('[data-network="instagram"]')).toHaveAttribute(
+    "href",
+    "https://www.instagram.com/bean.leaf",
+  );
+  await expect(icons.locator('[data-network="whatsapp"]')).toHaveAttribute(
+    "href",
+    "https://wa.me/447700900123",
+  );
+  await expect(icons.locator('[data-network="whatsapp"]')).toHaveAttribute("target", "_blank");
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await icons.scrollIntoViewIfNeeded();
+    await shoot(`landing-social-${String(width)}`, { fullPage: false });
+  }
+});
