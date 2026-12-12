@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-12 22:07 IST — lane A — fix-qa-1212-1 landed (merge 4200c6bf)
+- KI-247 root-caused: BullMQ upsertJobScheduler "job ID already exists" when a restart lands on a taken slot; retry ≤3 waiting for the slot; int test reproduces it.
+- KI-248: Redis KEYS scans in tests on the 250 ms cache client timed out under gate load; tests use plain connections.
+- gate:task PASS on 5b9832e5 (unit 5080/0/13, int 7799/0, e2e 129/0, perf 3/0); CI 48995927449 green; lane watcher 22:05 no ACT for lane A.
+- Groups 2–4 built in worktrees (2 pushed, 3–4 local); group 5 not started.
+
 ## 2026-12-12 20:44 IST — lane A — checkpoint (human stop): group 1 CI red on worker-process, groups queued + claimed
 - Human 20:40: fix-qa-1212 groups 1–5 are lane A queue items (`737055cf`, DECISIONS); claimed `fix-qa-1212-1` (`3d69fbb`) and `-2` (`6056b06`) with Areas.
 - CI 48987726465 on `649660eb` red: only `tests/integration/worker-process.test.ts` [P1-10] — the real worker exits at start: BullMQ `addJobScheduler` "Cannot create job scheduler iteration - job ID already exists" (12887 other tests pass). Not root-caused; no KI entry matches. Branch touches `handlers.ts` (customer-list → `runCustomerExportAttempt`) and `boot.ts` (moz_file_state), not the schedulers.
