@@ -2,7 +2,7 @@
 
 import { BellRing, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -24,6 +24,21 @@ import {
   previewText,
   SHOW_DAY_OPTIONS,
 } from "./view";
+
+/** The fields in the order they appear, so focus goes to the first one that needs fixing. */
+const FIELD_ORDER = ["title", "body", "when", "showDays"] as const;
+
+/** A field's control: "when" is the date when scheduling, else the checked When choice. */
+function fieldTarget(form: HTMLFormElement, key: (typeof FIELD_ORDER)[number]): HTMLElement | null {
+  const byTest = (id: string) => form.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  if (key === "title") return byTest("broadcast-title");
+  if (key === "body") return byTest("broadcast-body");
+  if (key === "showDays") return byTest("broadcast-show-days");
+  return (
+    byTest("broadcast-day") ??
+    form.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
+  );
+}
 
 /** Under the composer's fields (NOTE 16): an admin's words reach every shop team's lock screen. */
 export const LOCK_SCREEN_NOTE = `${BROADCAST_MESSAGES.lockScreens}: staff with push on see the title and the first line of the message.`;
@@ -59,6 +74,28 @@ export function BroadcastComposer({
   /** The draft the step-up dialog is confirming (a snapshot: edits after "Send" don't change what is confirmed). */
   const [pending, setPending] = useState<ComposerFields | null>(null);
   const preview = previewText(fields);
+  const formRef = useRef<HTMLFormElement>(null);
+  /** Set with a refusal's errors: after the render that shows them, focus goes to the first field to fix. */
+  const focusFirst = useRef(false);
+
+  // P4-C close QA: at 320 the messages are off-screen above Send; focusing the first field to fix scrolls it into view
+  // (and clear of the dock) and a screen reader reads its error with it.
+  useEffect(() => {
+    if (!focusFirst.current) return;
+    focusFirst.current = false;
+    const form = formRef.current;
+    if (!form) return;
+    const target = FIELD_ORDER.map((key) => (errors[key] ? fieldTarget(form, key) : null)).find(
+      (el) => el !== null,
+    );
+    target?.focus();
+  }, [errors, tries]);
+
+  const showErrors = (next: FieldErrors): void => {
+    setErrors(next);
+    setTries((n) => n + 1);
+    focusFirst.current = true;
+  };
 
   const set = <K extends keyof ComposerFields>(key: K, value: ComposerFields[K]): void => {
     setFields((f) => ({ ...f, [key]: value }));
@@ -71,8 +108,7 @@ export function BroadcastComposer({
   function review(): void {
     const checked = draftProblems(fields, new Date());
     if (!checked.ok) {
-      setErrors(checked.errors);
-      setTries((n) => n + 1);
+      showErrors(checked.errors);
       toast("Check the highlighted fields.", "error");
       return;
     }
@@ -93,20 +129,18 @@ export function BroadcastComposer({
     }
     const fieldErrors = res.error.fieldErrors ?? {};
     const next: FieldErrors = {};
-    for (const key of ["title", "body", "when", "showDays"] as const) {
+    for (const key of FIELD_ORDER) {
       const first = fieldErrors[key]?.[0];
       if (first) next[key] = first;
     }
-    if (Object.keys(next).length > 0) {
-      setErrors(next);
-      setTries((n) => n + 1);
-    }
+    if (Object.keys(next).length > 0) showErrors(next);
     toast(res.error.message, "error");
   }
 
   return (
     <div className="flex flex-col gap-5">
       <form
+        ref={formRef}
         noValidate
         className="flex flex-col gap-5"
         data-testid="broadcast-compose"

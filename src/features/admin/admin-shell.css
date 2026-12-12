@@ -1,0 +1,11 @@
+/*
+ * Admin shell (P4-C close QA, WCAG 2.2 2.4.11 Focus Not Obscured). Below lg the admin portal's dock floats over the
+ * bottom of the page: keyboard focus and find-in-page scroll a control clear of the dock (its gap, height and the
+ * home-indicator inset, `--bottom-bar-clear`), not under it. Scoped to a page holding the admin shell; the shop and
+ * customer shells are FOLLOWUPS P4-C close QA1.
+ */
+@media (width < 1024px) {
+  html:has([data-portal="admin"]) {
+    scroll-padding-bottom: var(--bottom-bar-clear);
+  }
+}

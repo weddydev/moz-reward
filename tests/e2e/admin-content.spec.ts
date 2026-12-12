@@ -1,3 +1,4 @@
+import { expectTabFocusClearOfDock } from "./support/occlusion";
 import { trackRsc } from "./support/rsc";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { APIRequestContext, Page } from "@playwright/test";
@@ -201,4 +202,20 @@ test("[P4-09] a moderator edits the content cards and sees Stack the Gold read-o
   await expect(game.getByRole("textbox")).toHaveCount(0);
   await expect(game.getByTestId("content-game-save")).toHaveCount(0);
   await shootSizes(page, shoot, "moderator");
+});
+
+test("[P4-09] P4-C close QA (WCAG 2.4.11): at 320 the keyboard reaches the label fields clear of the dock", async ({
+  page,
+  signInAs,
+}) => {
+  test.skip(
+    test.info().project.name !== "chromium",
+    "keyboard focus scrolling; one desktop browser",
+  );
+  test.setTimeout(90_000);
+  await signInAs("admin_moderator");
+  await page.setViewportSize({ width: 320, height: 844 });
+  await openContent(page);
+  await expectTabFocusClearOfDock(page.getByTestId("content-categories-label").first());
+  await expectTabFocusClearOfDock(page.getByTestId("content-chips-label").first(), 200);
 });

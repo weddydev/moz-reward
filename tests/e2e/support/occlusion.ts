@@ -40,3 +40,46 @@ export async function expectNothingCovers(panel: Locator): Promise<void> {
   });
   expect(covered, "controls covered by something fixed, or below the fold").toEqual([]);
 }
+
+/**
+ * WCAG 2.2 2.4.11 Focus Not Obscured (P4-C close QA): Tab from the top of the page until `target` has keyboard focus
+ * (the browser scrolls it into view as a keyboard user would), then its box must not overlap the mobile dock's box
+ * (`[data-portal-nav="bottom"]`) at all. The page is expected to be at the dock's widths (below lg for admin).
+ */
+export async function expectTabFocusClearOfDock(target: Locator, maxTabs = 120): Promise<void> {
+  const page = target.page();
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+  let focused = false;
+  for (let i = 0; i < maxTabs && !focused; i++) {
+    await page.keyboard.press("Tab");
+    focused = await target.evaluate((el) => el === document.activeElement);
+  }
+  expect(focused, "reached by Tab").toBe(true);
+  const boxes = await target.evaluate((el) => {
+    const dock = document.querySelector('[data-portal-nav="bottom"]');
+    const r = el.getBoundingClientRect();
+    const d = dock?.getBoundingClientRect();
+    return {
+      el: { top: r.top, bottom: r.bottom, left: r.left, right: r.right },
+      dock:
+        d && d.height > 0 ? { top: d.top, bottom: d.bottom, left: d.left, right: d.right } : null,
+      viewport: window.innerHeight,
+    };
+  });
+  expect(boxes.dock, "the dock shows at this width").not.toBeNull();
+  const dock = boxes.dock ?? { top: 0, bottom: 0, left: 0, right: 0 };
+  const overlaps =
+    boxes.el.bottom > dock.top &&
+    boxes.el.top < dock.bottom &&
+    boxes.el.right > dock.left &&
+    boxes.el.left < dock.right;
+  expect(
+    overlaps,
+    `focused control ${JSON.stringify(boxes.el)} vs dock ${JSON.stringify(dock)}`,
+  ).toBe(false);
+  expect(boxes.el.top, "focused control in the viewport").toBeGreaterThanOrEqual(0);
+  expect(boxes.el.bottom).toBeLessThanOrEqual(boxes.viewport);
+}

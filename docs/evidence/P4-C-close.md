@@ -70,3 +70,45 @@ Files outside the claim's Areas that are part of this close (the fix batch neede
 (C1/C2 repo reads), `src/features/feedback/guard.test.ts` (P3-03 reader list), `tests/e2e/admin-fraud.spec.ts` (D2
 layout check), and `scripts/eslint-scope-rules.test.ts` with `eslint.config.mjs` (L4; the `eslint.config.mjs` lock held
 by lane B).
+
+## QA (00:xx IST 13 Dec) — qa-engineer, scoped, local production build, Chromium + WebKit
+Screens: the P4-08 / P4-09 admin screens (`/admin/fraud` list and flag page, `/admin/content`, `/admin/broadcasts`).
+Verdicts: fraud list PASS · fraud flag page FAIL → fixed (QA1) · content editor FAIL → fixed (QA1, QA2) · broadcasts
+FAIL → fixed (QA1, QA3). axe: 0 violations across 22 states per browser.
+
+Found, and fixed in this step (test first for each):
+- **QA1 MAJOR a11y (WCAG 2.2 AA 2.4.11 Focus Not Obscured)**, admin shell below lg: at 320×844 keyboard focus landed on
+  controls behind the fixed dock (fraud "Confirm, no action" 9/9 points covered in both browsers; content
+  `content-categories-label` / `content-chips-label` in WebKit; broadcast Send now / Submit 6/9). Fix:
+  `src/features/admin/admin-shell.css` (imported by `src/app/(admin)/layout.tsx`): below lg,
+  `html:has([data-portal="admin"]) { scroll-padding-bottom: var(--bottom-bar-clear) }` (dock gap + height +
+  `env(safe-area-inset-bottom)` + 12 px), scoped to the admin shell (no global CSS change; `Dock.tsx` untouched). Test:
+  `expectTabFocusClearOfDock` (`tests/e2e/support/occlusion.ts`) tabs from the top to the control and asserts its rect
+  doesn't intersect the dock's; E2E `[P4-08] … P4-C close QA (WCAG 2.4.11): at 320 the keyboard reaches 'Confirm, no
+  action' clear of the dock` and `[P4-09] P4-C close QA (WCAG 2.4.11): at 320 the keyboard reaches the label fields
+  clear of the dock` (Chromium project). Red check: with the rule overridden (`scroll-padding-bottom:0`) the fraud case
+  fails (button 778–824 px vs dock 760–830 px); with it both pass. The content case passed in Chromium either way (the
+  QA saw it in WebKit only). Shop and customer shells have the same gap: FOLLOWUPS "P4-C close QA1" (not fixed here).
+- **QA2 MINOR data, content editor double submit**: a second Save/Enter after the first response but before
+  `router.refresh` re-keyed the card posted again (2 toasts, 2 `content.setting_update` audit rows; a new chip resent
+  without its id stored as `<slug>-2` with `<slug>` retired). Fix in the shared `useVersionedSave` (every card): a
+  synchronous lock against same-tick double submits, and after a success the card stays "saving" (`aria-busy`) and
+  refuses to send until the refreshed page passes a different version. Tests (`content-editor-cards.test.tsx`): `P4-C
+  close QA: a second Save or Enter before the page's refresh lands sends nothing more (one POST, one toast)` (chips:
+  double Enter in one tick, then Save + Enter after the response → 1 POST, 1 toast; after the refresh's new version a
+  save sends again with base V2) and `P4-C close QA: a quick second Save after the first response sends nothing more`
+  (categories). Both failed before the fix (4 POSTs / 2 POSTs).
+- **QA3 MINOR UX, broadcasts at 320**: a refused draft left focus on Send now with the field errors off-screen. Fix:
+  `BroadcastComposer` focuses the first field to fix (title, message, date or the checked When choice, banner days)
+  after the render that shows the errors, for the form's own checks and the server's field errors. Test
+  (`broadcast-composer.test.tsx`): `P4-C close QA: a refused draft moves focus to the first field to fix (not left on
+  Send)` (title, then message, then the spring-forward date); failed before the fix.
+
+NOT VERIFIED: real iOS Safari (emulated WebKit only); the 5-waiting cap and 10-a-day broadcast limits through the UI
+(integration tests only); session expiry mid-action on these screens.
+
+QA fix batch gate: `pnpm gate:task P4-08 P4-09` (13 Dec, WSL, load average ~7, 12 clock jumps in `dmesg`) twice
+FAIL at `test:int` only, on unrelated timing tests of the KNOWN_ISSUES load family (first run 7802/1 `announcements`
+[P3-08] 57014; second 7801/2 `offers.authz` [P3-05] + `demo-seed` [P3-14]); every one passes alone (32/32, 93/93,
+38/38). Both runs: typecheck, lint, format:check, test:titles:strict PASS, test-unit 5115/0/2/0. The new E2E ran on the
+production build before the gate (`pnpm e2e --project=chromium -g "WCAG 2.4.11"`: 2/0). Third run: see below.
