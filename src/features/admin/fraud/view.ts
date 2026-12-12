@@ -112,18 +112,21 @@ export const ruleLabel = (rule: string): string => (isRule(rule) ? RULES[rule].l
 export const ruleExplain = (rule: string): string =>
   isRule(rule) ? RULES[rule].explain : "A rule this version of the monitor doesn't know.";
 
-/** The pending states (the worker acts next) and `action_failed` read as what they are (plan §6). */
+/**
+ * The pending states (the worker acts next) and `action_failed` read as what they are (plan §6); every terminal
+ * outcome reads `closed` (P4-C close design review L4).
+ */
 const RESOLUTION: Record<FraudResolution, { label: string; tone: BadgeTone }> = {
   dismissed: { label: "Dismissed", tone: "closed" },
-  no_action: { label: "Confirmed, no action", tone: "neutral" },
-  customer_suspended: { label: "Customer suspended", tone: "neutral" },
-  shop_contacted: { label: "Shop contacted", tone: "neutral" },
+  no_action: { label: "Confirmed, no action", tone: "closed" },
+  customer_suspended: { label: "Customer suspended", tone: "closed" },
+  shop_contacted: { label: "Shop contacted", tone: "closed" },
   reversal_requested: { label: "Reversal in progress", tone: "business" },
   staff_suspension_requested: { label: "Suspension in progress", tone: "business" },
   void_requested: { label: "Void in progress", tone: "business" },
-  reversed: { label: "Award reversed", tone: "neutral" },
-  staff_suspended: { label: "Team member suspended", tone: "neutral" },
-  session_voided: { label: "Game voided", tone: "neutral" },
+  reversed: { label: "Award reversed", tone: "closed" },
+  staff_suspended: { label: "Team member suspended", tone: "closed" },
+  session_voided: { label: "Game voided", tone: "closed" },
   action_failed: { label: "Action failed", tone: "warning" },
 };
 
@@ -133,7 +136,7 @@ export function flagStatus(
 ): { label: string; tone: BadgeTone } {
   if (resolution) return RESOLUTION[resolution];
   if (status === "open") return { label: "Open", tone: "open" };
-  return { label: status === "dismissed" ? "Dismissed" : "Confirmed", tone: "neutral" };
+  return { label: status === "dismissed" ? "Dismissed" : "Confirmed", tone: "closed" };
 }
 
 /** What a failed action was trying to do (the detail's "Action failed" note). */

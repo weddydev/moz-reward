@@ -31,4 +31,23 @@ describe("[P2-16] FiltersDisclosure: long filter forms on phones", () => {
     );
     expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
   });
+  it("[P4-08] a submit that only applies the folded fields folds with them below md, and keeps its grid cell from md", () => {
+    render(
+      <FiltersDisclosure active={0} submit={<button type="submit">Show flags</button>}>
+        <label>
+          Severity <input />
+        </label>
+      </FiltersDisclosure>,
+    );
+    const toggle = screen.getByRole("button", { name: "Filters" });
+    const panel = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    const submit = screen.getByRole("button", { name: "Show flags" });
+    // Inside the folded panel: hidden with the fields below md, in the form's grid (contents) from md.
+    expect(panel).toContainElement(submit);
+    expect(panel?.lastElementChild).toBe(submit);
+    expect(panel).toHaveClass("max-md:hidden", "md:contents");
+    fireEvent.click(toggle);
+    expect(panel).toHaveClass("contents");
+    expect(panel).toContainElement(submit);
+  });
 });

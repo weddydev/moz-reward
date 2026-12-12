@@ -37,6 +37,19 @@ describe("[P4-08] fraud monitor words", () => {
     for (const r of FRAUD_RESOLUTIONS) expect(flagStatus("confirmed", r).label).not.toBe("");
   });
 
+  it("terminal outcomes read closed; only the worker's pending states and a failure keep their own tones (P4-C close L4)", () => {
+    const pending = ["reversal_requested", "staff_suspension_requested", "void_requested"];
+    for (const r of FRAUD_RESOLUTIONS) {
+      const { tone } = flagStatus("confirmed", r);
+      if (r === "action_failed") expect(tone).toBe("warning");
+      else if (pending.includes(r)) expect(tone, r).toBe("business");
+      else expect(tone, r).toBe("closed");
+    }
+    // A flag with no resolution recorded (an older row) reads closed too once it isn't open.
+    expect(flagStatus("dismissed", null).tone).toBe("closed");
+    expect(flagStatus("confirmed", null).tone).toBe("closed");
+  });
+
   it("evidence in words: the shop average line as plan §6 writes it", () => {
     expect(
       evidenceLines(FRAUD_RULES.awardOverShopAverage, {

@@ -1,6 +1,7 @@
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
+import { FRAUD_LIMITS } from "@/lib/fraud/rules";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
 import {
@@ -624,5 +625,28 @@ describe("[P4-08] rule 4 on shared device signals (C-102, S2, M4)", () => {
       matches: 1,
       outsideShop: 1,
     });
+  });
+});
+
+describe("[P4-08] device lookback: the SQL window is the documented constant (P4-C close code review L3)", () => {
+  it("[P4-08] shared_device_signals and device_accounts_seen look back FRAUD_LIMITS.deviceLookbackDays, fixed in the function", async () => {
+    const src = async (fn: string) => {
+      const [row] = await db().execute<{ src: string }>(
+        sql`SELECT p.prosrc AS src FROM pg_proc p WHERE p.oid = ${fn}::regprocedure`,
+      );
+      return row?.src ?? "";
+    };
+    expect(FRAUD_LIMITS.deviceLookbackDays).toBe(90);
+    const window = `interval '${String(FRAUD_LIMITS.deviceLookbackDays)} days'`;
+    // Both sides of the shared-device join are bounded by the same window, and no other interval appears.
+    expect(
+      (await src("public.shared_device_signals(uuid, uuid)")).match(/interval '\d+ days'/g),
+    ).toEqual([window, window]);
+    // Rule 6 never reads further back than the signals the lookback keeps.
+    expect(
+      (await src("public.device_accounts_seen(text, text, bytea, bytea, timestamptz)")).match(
+        /interval '\d+ days'/g,
+      ),
+    ).toEqual([window]);
   });
 });

@@ -10,14 +10,21 @@ import { Icon } from "./Icon";
  * A long filter form on a phone (P2-C close design review D10): below md the extra fields fold behind one
  * "Filters (n)" button (n = how many are set), so the search and the results come first. From md the button is
  * gone and the fields sit in the form's grid as before (`display: contents`). Disabled until hydrated (C-20).
+ * `submit` is for a form whose every field folds (the fraud list): its apply button folds with them below md, so a
+ * full-width primary button doesn't stand alone over nothing (P4-C close design review L1), and from md it keeps
+ * the grid cell right after the fields. A form with a field outside the fold (a search box, dates) keeps its
+ * button outside, since Enter in a field with no rendered submit button doesn't submit in every browser.
  */
 export function FiltersDisclosure({
   active,
   children,
+  submit,
 }: {
   /** How many of the folded fields hold a value. */
   active: number;
   children: ReactNode;
+  /** The form's submit, when it only applies the folded fields: it folds with them below md. */
+  submit?: ReactNode;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const hydrated = useHydrated();
@@ -46,6 +53,7 @@ export function FiltersDisclosure({
       </div>
       <div id={id} className={open ? "contents" : "max-md:hidden md:contents"}>
         {children}
+        {submit}
       </div>
     </>
   );

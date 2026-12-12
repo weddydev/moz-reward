@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { expectTabFocusClearOfDock } from "./support/occlusion";
 import { expect, test, testApiHeaders } from "./support/test";
 import type { Locator, Page } from "@playwright/test";
 
@@ -243,6 +244,62 @@ test.describe("[P0-12] portal shells at 320px", () => {
     ).toBe(0);
     await shoot("visitor-320");
   });
+});
+
+const CONTROLS =
+  "main a[href], main button:not([disabled]), main input:not([type=hidden]), main select, main textarea";
+
+/**
+ * A control in the page's main content that sits in the viewport but behind the dock at the top of the page: Tab
+ * reaches it without the browser scrolling, so without the shell's `scroll-padding-bottom` it stays under the dock
+ * (one that starts below the fold is scrolled to the middle and proves nothing). The viewport's height at `width`
+ * is stepped until one does, so the check doesn't hang on how tall the page's content happens to be.
+ */
+async function controlBehindDock(page: Page, width: number): Promise<Locator> {
+  for (let height = 560; height <= 900; height += 12) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
+    const index = await page.evaluate((selector) => {
+      const dock = document.querySelector('[data-portal-nav="bottom"]')?.getBoundingClientRect();
+      if (!dock || dock.height === 0) return -1;
+      return [...document.querySelectorAll<HTMLElement>(selector)].findIndex((c) => {
+        const r = c.getBoundingClientRect();
+        return (
+          c.checkVisibility() && r.top >= 0 && r.bottom <= window.innerHeight && r.bottom > dock.top
+        );
+      });
+    }, CONTROLS);
+    if (index >= 0) return page.locator(CONTROLS).nth(index);
+  }
+  throw new Error("no control sits behind the dock at any height from 560 to 900 px");
+}
+
+test.describe("[P0-12] portal shells: keyboard focus clears the dock (WCAG 2.2 2.4.11)", () => {
+  // P4-C close QA1: the shop shell (dock below lg) and the customer shell (dock below md) scroll a focused control
+  // clear of the dock, as the admin shell does (admin-fraud.spec).
+  for (const width of [320, 390]) {
+    for (const [role, path] of [
+      ["customer", "/wallet"],
+      ["owner", "/dashboard"],
+    ] as const) {
+      test(`${role} at ${String(width)}: Tab to a control below the dock lands it clear of the dock`, async ({
+        page,
+        signInAs,
+      }) => {
+        test.skip(
+          test.info().project.name !== "chromium",
+          "keyboard focus scrolling; one desktop browser",
+        );
+        await page.setViewportSize({ width, height: 640 });
+        await signInAs(role);
+        await page.goto(path);
+        await expect(page.locator('[data-portal-nav="bottom"]')).toBeVisible();
+        await expectTabFocusClearOfDock(await controlBehindDock(page, width));
+      });
+    }
+  }
 });
 
 test.describe("[P0-12] portal shells, consent undecided", () => {

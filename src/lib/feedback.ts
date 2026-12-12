@@ -11,12 +11,29 @@ export type FeedbackChip = { id: string; label: string };
 /** A chip in the `review_chips` setting: a retired one is off the review sheet but still names old feedback. */
 export type ReviewChip = { id: string; label: string; retired?: true | undefined };
 
+/**
+ * A retired chip past the 200 labelled entries keeps only its id (P4-C close code review L1): nothing reads a
+ * retired label (every feedback row keeps the label the customer saw), and the id stays so it is never minted again.
+ */
+export type ReservedChip = { id: string; retired: true };
+
+/** An entry of the stored `review_chips` list. */
+export type StoredChip = ReviewChip | ReservedChip;
+
+const labelled = (c: StoredChip): c is ReviewChip => "label" in c;
+
 /** Server-set from the label on add, then immutable. */
 export const CHIP_ID = /^[a-z][a-z0-9-]{0,39}$/;
 const CHIP_ID_MAX = 40;
 export const CHIP_LABEL_MAX = 30;
 export const CHIPS_ACTIVE_MAX = 20;
+/** Labelled entries (active and retired) in the stored list; past it the oldest retired keep only their id. */
 export const CHIPS_TOTAL_MAX = 200;
+/**
+ * Id-only (reserved) entries; past it the oldest go, so a save never runs out. An id is its label's words
+ * (`chipIdFor`), so one minted again after a thousand rewordings can only name the same words.
+ */
+export const CHIPS_RESERVED_MAX = 1000;
 
 /** PRODUCT §7's chips: the `review_chips` default. */
 export const FEEDBACK_CHIPS: readonly ReviewChip[] = [
@@ -34,16 +51,16 @@ export const FEEDBACK_CHIPS: readonly ReviewChip[] = [
 const plain = ({ id, label }: ReviewChip): FeedbackChip => ({ id, label });
 
 /** What the review sheet offers: the chips not retired, in order. The same for every rating. */
-export const activeChips = (list: readonly ReviewChip[]): FeedbackChip[] =>
-  list.filter((c) => c.retired !== true).map(plain);
+export const activeChips = (list: readonly StoredChip[]): FeedbackChip[] =>
+  list.filter((c): c is ReviewChip => labelled(c) && c.retired !== true).map(plain);
 
 /** The chosen chips in list order, retired ones included (old feedback keeps its meaning); an unknown id is left out. */
-export const chipsById = (list: readonly ReviewChip[], ids: readonly string[]): FeedbackChip[] =>
-  list.filter((c) => ids.includes(c.id)).map(plain);
+export const chipsById = (list: readonly StoredChip[], ids: readonly string[]): FeedbackChip[] =>
+  list.filter((c): c is ReviewChip => labelled(c) && ids.includes(c.id)).map(plain);
 
 /** What "Post on Google" copies: the customer's own words, else the chips they chose. */
 export const reviewText = (
-  list: readonly ReviewChip[],
+  list: readonly StoredChip[],
   note: string,
   chipIds: readonly string[],
 ): string =>
@@ -74,15 +91,19 @@ export function chipIdFor(label: string, taken: ReadonlySet<string>): string {
  * The stored list after an edit (P4-09 plan §2 decision 5). `input` is the editor's active list in its new order:
  * an active chip sent back with its label unchanged stays; one with a new label is retired and a new chip minted; an
  * entry without an id (or with one that isn't an active chip: ids are never revived or reused) is a new chip; an
- * active chip left out is retired. Active chips first, in input order, then every retired chip in stored order. The
+ * active chip left out is retired. Active chips first, in input order, then every retired chip, newest first (the
+ * stored order), then the reserved ids, newest first: past `CHIPS_TOTAL_MAX` labelled entries the oldest retired
+ * keep only their id, and past `CHIPS_RESERVED_MAX` reserved ids the oldest go (P4-C close code review L1). The
  * caller re-checks the result against the key's schema.
  */
 export function mergeChips(
-  current: readonly ReviewChip[],
+  current: readonly StoredChip[],
   input: readonly { id?: string | undefined; label: string }[],
-): ReviewChip[] {
+): StoredChip[] {
   const taken = new Set(current.map((c) => c.id));
-  const active = new Map(current.filter((c) => c.retired !== true).map((c) => [c.id, c]));
+  const active = new Map(
+    current.filter((c): c is ReviewChip => labelled(c) && c.retired !== true).map((c) => [c.id, c]),
+  );
   const kept = new Set<string>();
   const next: ReviewChip[] = [];
   for (const entry of input) {
@@ -97,10 +118,16 @@ export function mergeChips(
     taken.add(id);
     next.push({ id, label });
   }
-  const retired = current
-    .filter((c) => !kept.has(c.id))
+  const gone = current.filter((c) => !kept.has(c.id));
+  const retired = gone
+    .filter(labelled)
     .map((c): ReviewChip => ({ id: c.id, label: c.label, retired: true }));
-  return [...next, ...retired];
+  const room = Math.max(0, CHIPS_TOTAL_MAX - next.length);
+  const reserved: ReservedChip[] = [
+    ...retired.slice(room).map((c): ReservedChip => ({ id: c.id, retired: true })),
+    ...gone.filter((c) => !labelled(c)).map((c): ReservedChip => ({ id: c.id, retired: true })),
+  ].slice(0, CHIPS_RESERVED_MAX);
+  return [...next, ...retired.slice(0, room), ...reserved];
 }
 
 export const googleReviewUrl = (placeId: string): string =>

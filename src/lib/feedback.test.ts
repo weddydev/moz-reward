@@ -3,6 +3,8 @@ import {
   activeChips,
   CHIP_ID,
   chipIdFor,
+  CHIPS_RESERVED_MAX,
+  CHIPS_TOTAL_MAX,
   chipsById,
   FEEDBACK_CHIPS,
   googleSteps,
@@ -10,6 +12,7 @@ import {
   mergeChips,
   type ReviewChip,
   reviewText,
+  type StoredChip,
 } from "./feedback";
 
 const MODES: GoogleWords[] = ["copied", "none", "copy-yourself"];
@@ -114,5 +117,61 @@ describe("[P4-09] review chips from the content setting (MUST 6: old feedback ke
       ...activeChips(CUSTOM),
       { id: "great-coffee", label: "Great coffee", retired: true },
     ]);
+  });
+  it("[P4-09] mergeChips past the 200 labelled entries: the oldest retired keep only their id (reserved), so a save never runs out (P4-C close L1)", () => {
+    // 199 retired (newest first, as mergeChips stores them) and one active chip: the next rewording is entry 201.
+    const retired: ReviewChip[] = Array.from({ length: CHIPS_TOTAL_MAX - 1 }, (_, i) => ({
+      id: `old-${String(i)}`,
+      label: `Old ${String(i)}`,
+      retired: true,
+    }));
+    const full: StoredChip[] = [{ id: "kind", label: "Kind" }, ...retired];
+    const merged = mergeChips(full, [{ id: "kind", label: "Kind words" }]);
+    const labelled = merged.filter((c) => "label" in c);
+    expect(labelled).toHaveLength(CHIPS_TOTAL_MAX);
+    expect(merged[0]).toEqual({ id: "kind-words", label: "Kind words" });
+    // The chip just retired keeps its label (newest first); the oldest retired drops to its id alone.
+    expect(merged[1]).toEqual({ id: "kind", label: "Kind", retired: true });
+    expect(merged.at(-1)).toEqual({ id: `old-${String(CHIPS_TOTAL_MAX - 2)}`, retired: true });
+    // Every id stays reserved: a new chip with a reserved id's words gets a fresh one.
+    const again = mergeChips(merged, [
+      { id: "kind-words", label: "Kind words" },
+      { label: `Old ${String(CHIPS_TOTAL_MAX - 2)}` },
+    ]);
+    expect(again[1]).toEqual({
+      id: `old-${String(CHIPS_TOTAL_MAX - 2)}-2`,
+      label: `Old ${String(CHIPS_TOTAL_MAX - 2)}`,
+    });
+    const ids = again.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const c of full) expect(ids).toContain(c.id);
+    // A reserved id names no chip: it is off the sheet and out of any review text.
+    expect(chipsById(again, [`old-${String(CHIPS_TOTAL_MAX - 2)}`])).toEqual([]);
+    expect(activeChips(again).map((c) => c.id)).toEqual([
+      "kind-words",
+      `old-${String(CHIPS_TOTAL_MAX - 2)}-2`,
+    ]);
+  });
+
+  it("[P4-09] mergeChips: past the reserved-id ceiling the oldest reserved ids go, so the stored list stays bounded", () => {
+    const reserved: StoredChip[] = Array.from({ length: CHIPS_RESERVED_MAX }, (_, i) => ({
+      id: `gone-${String(i)}`,
+      retired: true as const,
+    }));
+    const retired: ReviewChip[] = Array.from({ length: CHIPS_TOTAL_MAX - 1 }, (_, i) => ({
+      id: `old-${String(i)}`,
+      label: `Old ${String(i)}`,
+      retired: true,
+    }));
+    const merged = mergeChips(
+      [{ id: "kind", label: "Kind" }, ...retired, ...reserved],
+      [{ label: "Warm" }],
+    );
+    expect(merged.filter((c) => "label" in c)).toHaveLength(CHIPS_TOTAL_MAX);
+    expect(merged.filter((c) => !("label" in c))).toHaveLength(CHIPS_RESERVED_MAX);
+    // The newly reserved id comes first among the reserved; the oldest reserved one is the one dropped.
+    const ids = merged.map((c) => c.id);
+    expect(ids).toContain(`old-${String(CHIPS_TOTAL_MAX - 2)}`);
+    expect(ids).not.toContain(`gone-${String(CHIPS_RESERVED_MAX - 1)}`);
   });
 });
