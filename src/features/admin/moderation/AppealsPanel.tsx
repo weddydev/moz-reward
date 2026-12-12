@@ -7,7 +7,7 @@ import { formatDateTime } from "@/lib/format-date";
 import { encodeCursor } from "@/lib/page-cursor";
 import type { AppealsPage } from "@/server/services/moderation-queue";
 import { AppealDecision } from "./AppealDecision";
-import { actionLabel, appealsHref, kindLabel, MODERATION_PATH } from "./view";
+import { actionLabel, appealsHref, appealTag, MODERATION_PATH } from "./view";
 import type { ModerationParams } from "./params";
 
 const STATUS: Readonly<Record<"open" | "granted" | "denied", string>> = {
@@ -63,7 +63,7 @@ export function AppealsPanel({
               <li key={a.id} data-testid="appeal-item" data-appeal-id={a.id}>
                 <Card className="flex flex-col gap-3 p-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge>{kindLabel(a.itemKind)}</Badge>
+                    <Badge>{appealTag(a)}</Badge>
                     <Badge tone={a.status === "open" ? "warning" : "closed"}>
                       {STATUS[a.status]}
                     </Badge>

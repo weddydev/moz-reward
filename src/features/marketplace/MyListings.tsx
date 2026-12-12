@@ -23,7 +23,7 @@ import {
   renewListingAction,
   setListingPhoneHiddenAction,
 } from "./actions";
-import { myListingView } from "./sell-model";
+import { type MyListingView, myListingView } from "./sell-model";
 
 /** One of the seller's listings as the page hands it over (the service's `OwnListing`). */
 export type MyListingItem = {
@@ -53,13 +53,13 @@ const DONE: Readonly<Record<Act, string>> = {
  */
 export function MyListings({
   listings,
-  removals = {},
+  decisions = {},
   suspended = false,
   now,
 }: {
   listings: readonly MyListingItem[];
-  /** P4-04: a removed listing's moderation action (its reason and appeal), by listing id. */
-  removals?: Readonly<Record<string, OwnActionView>>;
+  /** P4-04: a listing's latest removal or warning (its reason and appeal), by listing id (QA Q3: warnings too). */
+  decisions?: Readonly<Record<string, OwnActionView>>;
   /** P4-04 (C-218): suspended sellers can't edit or renew; mark sold, delete and hide/show stay. */
   suspended?: boolean;
   now: number;
@@ -131,8 +131,13 @@ export function MyListings({
       <ul className="flex flex-col gap-3" data-testid="my-listings">
         {listings.map((l) => {
           const base = myListingView(l, now);
-          const v = suspended ? { ...base, edit: false, renew: false } : base;
-          const removal = l.status === "removed" ? removals[l.id] : undefined;
+          const v = suspended ? suspendedView(base) : base;
+          const decision = decisions[l.id];
+          // A removal shows on the removed listing; a warning on whatever the listing is now.
+          const removal =
+            decision && (decision.action === "warn" || l.status === "removed")
+              ? decision
+              : undefined;
           const error = errors[l.id];
           return (
             <li key={l.id}>
@@ -141,8 +146,10 @@ export function MyListings({
                 data-testid="my-listing"
                 data-listing-id={l.id}
               >
-                <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center sm:gap-4">
-                  <span className="m-mine-thumb">
+                {/* A grid, so "Hide my number" takes the card's full width below `sm` (not squeezed beside the
+                    photo at 320) and stays near its label on wide screens (P4-A close QA Q6, design LOW). */}
+                <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 sm:items-center sm:gap-x-4">
+                  <span className="m-mine-thumb sm:row-span-3">
                     {l.photoUrl ? (
                       // The owner's own streamed preview (photos are private until a listing is live).
                       // eslint-disable-next-line @next/next/no-img-element
@@ -167,27 +174,33 @@ export function MyListings({
                     </TransitionLink>
                     <span className="text-small text-ink-2">{v.line}</span>
                     {removal ? <RemovalLine removal={removal} now={now} /> : null}
-                    {base.edit ? (
-                      <div data-testid="my-listing-phone">
-                        <Switch
-                          label="Hide my number"
-                          description={
-                            (hiddenNow[l.id] ?? l.phoneHidden)
-                              ? "Hidden: buyers see that you've hidden it."
-                              : "Shown: buyers who are 18 or over can reveal it."
-                          }
-                          checked={hiddenNow[l.id] ?? l.phoneHidden}
-                          disabled={busy !== null}
-                          onCheckedChange={(hidden) => void setHidden(l, hidden)}
-                        />
-                      </div>
-                    ) : null}
-                    {error ? (
-                      <p role="alert" className="text-small text-danger">
-                        {error}
-                      </p>
-                    ) : null}
                   </div>
+                  {base.edit ? (
+                    <div
+                      className="col-span-2 sm:col-span-1 sm:col-start-2 sm:max-w-[400px]"
+                      data-testid="my-listing-phone"
+                    >
+                      <Switch
+                        label="Hide my number"
+                        description={
+                          (hiddenNow[l.id] ?? l.phoneHidden)
+                            ? "Hidden: buyers see that you've hidden it."
+                            : "Shown: buyers who are 18 or over can reveal it."
+                        }
+                        checked={hiddenNow[l.id] ?? l.phoneHidden}
+                        disabled={busy !== null}
+                        onCheckedChange={(hidden) => void setHidden(l, hidden)}
+                      />
+                    </div>
+                  ) : null}
+                  {error ? (
+                    <p
+                      role="alert"
+                      className="text-small text-danger col-span-2 sm:col-span-1 sm:col-start-2"
+                    >
+                      {error}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="flex flex-wrap gap-2 sm:justify-end">
                   {v.edit ? (
@@ -257,6 +270,7 @@ export function MyListings({
         footer={
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
             <Button
+              className="w-full sm:w-auto"
               variant="ghost"
               celebrate={false}
               onClick={() => {
@@ -266,6 +280,7 @@ export function MyListings({
               Cancel
             </Button>
             <Button
+              className="w-full sm:w-auto"
               variant="destructive"
               loading={confirm !== null && busy === `${confirm.id}:remove`}
               onClick={() => {
@@ -288,18 +303,27 @@ export function MyListings({
   );
 }
 
-/** A removed listing's reason and its appeal (P4-04 plan §4.3): the reason the seller was given, and where to appeal. */
+/**
+ * A removed or warned listing's reason and its appeal (P4-04 plan §4.3; QA Q3): the reason the seller was given, and
+ * where to appeal.
+ */
 function RemovalLine({ removal, now }: { removal: OwnActionView; now: number }): React.JSX.Element {
   const view = appealView(removal, now);
+  const warned = removal.action === "warn";
   const appeal: Readonly<Record<typeof view.state, string>> = {
     can_appeal: `See why and appeal by ${view.until}`,
     open: "Appeal sent",
     granted: "Appeal successful",
-    denied: "Appeal decided: the removal stands",
+    denied: warned ? "Appeal decided: the warning stands" : "Appeal decided: the removal stands",
     expired: "See the decision",
   };
   return (
     <span className="text-small flex flex-col gap-1" data-testid="my-listing-removal">
+      {warned ? (
+        <span className="text-ink font-semibold" data-testid="my-listing-warned">
+          You were warned about this listing
+        </span>
+      ) : null}
       {removal.reason ? (
         <span className="[overflow-wrap:anywhere]" dir="auto">
           Reason: {removal.reason}
@@ -315,4 +339,20 @@ function RemovalLine({ removal, now }: { removal: OwnActionView; now: number }):
       </TransitionLink>
     </span>
   );
+}
+
+/**
+ * Suspended from the Market (C-218; QA Q4): no edit or renew, and a live listing is hidden from buyers until the
+ * suspension is lifted, so it doesn't say "Live".
+ */
+function suspendedView(base: MyListingView): MyListingView {
+  const hidden =
+    base.label === "Live"
+      ? {
+          label: "Hidden while suspended",
+          tone: "closed" as const,
+          line: "Buyers can't see it until your suspension is lifted.",
+        }
+      : {};
+  return { ...base, ...hidden, edit: false, renew: false };
 }

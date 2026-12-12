@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { REPORT_DETAILS_MAX } from "@/lib/moderation/policy";
 import {
   appealView,
+  decisionsByListing,
   REPORT_REASON_LABELS,
   reportFormProblems,
   reportSheetTitle,
@@ -89,10 +90,25 @@ describe("[P4-04] appeal page model", () => {
   });
 
   it("[P4-04] a warning and a suspension get their own titles", () => {
-    expect(appealView(action({ action: "warn" }), NOW).title).toBe("Marketplace warning");
+    expect(appealView(action({ action: "warn" }), NOW).title).toBe("Market warning");
     expect(appealView(action({ action: "warn", itemKind: "seller" }), NOW).what).toMatch(/account/);
     expect(appealView(action({ action: "suspend", itemKind: "seller" }), NOW).title).toBe(
-      "Marketplace suspension",
+      "Market suspension",
     );
+  });
+});
+
+describe("[P4-10] My listings: each listing's latest decision (P4-A close QA Q3)", () => {
+  it("[P4-10] a removal and a warning both show; the newest decision per listing wins; seller actions are left out", () => {
+    const list = decisionsByListing([
+      action({ actionId: "w2", targetId: "l2", action: "warn" }),
+      action({ actionId: "r1", targetId: "l1", action: "remove" }),
+      action({ actionId: "w1", targetId: "l1", action: "warn" }),
+      action({ actionId: "s1", itemKind: "seller", targetId: "u1", action: "suspend" }),
+    ]);
+    expect(list.get("l1")?.actionId).toBe("r1");
+    expect(list.get("l2")?.actionId).toBe("w2");
+    expect(list.has("u1")).toBe(false);
+    expect(list.size).toBe(2);
   });
 });

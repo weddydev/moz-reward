@@ -64,7 +64,7 @@ export function AppealPage({
         ) : null}
         {view.reason ? (
           <div className="flex flex-col gap-1">
-            <h2 className="text-small text-ink-2 font-semibold">Reason</h2>
+            <h2 className="text-small text-ink-2 font-sans font-semibold">Reason</h2>
             <p
               className="text-body [overflow-wrap:anywhere] whitespace-pre-wrap"
               dir="auto"

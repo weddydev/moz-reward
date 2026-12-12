@@ -35,6 +35,13 @@ const KIND_LABELS: Readonly<Record<ModerationItemKind, string>> = {
 };
 export const kindLabel = (k: ModerationItemKind): string => KIND_LABELS[k];
 
+/**
+ * The Appeals tab's tag for what was appealed (P4-A close QA Q9): a suspension is "Suspension" whatever item it came
+ * from (a listing's strike can suspend the seller); otherwise the item's kind.
+ */
+export const appealTag = (a: { action: ModerationAction; itemKind: ModerationItemKind }): string =>
+  a.action === "suspend" ? "Suspension" : kindLabel(a.itemKind);
+
 const SOURCE_LABELS: Readonly<Record<ModerationSource, string>> = {
   keyword: "Keyword hold",
   new_seller: "New seller's first listings",
@@ -124,8 +131,15 @@ const BUTTON_LABELS: Readonly<Record<DecisionAction, string>> = {
   dismiss: "Dismiss",
 };
 
-export function decisionButtons(kind: ModerationItemKind): DecisionButton[] {
-  return ACTIONS_BY_KIND[kind].map((action) => ({
+/**
+ * `held`: a listing waiting for review (pending, never live), where the definer answers `held` to Warn and Suspend:
+ * only Approve, Remove and Dismiss are offered (P4-A close C1).
+ */
+export function decisionButtons(kind: ModerationItemKind, held = false): DecisionButton[] {
+  const actions = ACTIONS_BY_KIND[kind].filter(
+    (a) => !(held && kind === "listing" && (a === "warn" || a === "suspend")),
+  );
+  return actions.map((action) => ({
     action,
     label: kind === "seller" && action === "suspend" ? "Suspend" : BUTTON_LABELS[action],
     reasoned: reasonRequired(action),

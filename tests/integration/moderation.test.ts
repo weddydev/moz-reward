@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { decisionsByListing } from "@/features/moderation/view";
 import { londonDay } from "@/lib/format-date";
 import { newId } from "@/lib/id";
 import { type ListingInput, listingEditInput, listingInput } from "@/lib/marketplace/listing";
@@ -57,11 +58,7 @@ import {
   reportContent,
 } from "@/server/services/moderation";
 import { MODERATION_LIMITS } from "@/server/services/moderation-limits";
-import {
-  loadOwnAction,
-  loadOwnModeration,
-  removalsByListing,
-} from "@/server/services/moderation-own";
+import { loadOwnAction, loadOwnModeration } from "@/server/services/moderation-own";
 import { removeOffer } from "@/server/services/offer-claims";
 import {
   makeAdmin,
@@ -754,7 +751,7 @@ describe("[P4-04] the seller's own record (step E: My listings, the appeal page,
     const at = Date.parse(own.actions[0]?.createdAt ?? "");
     expect(until - at).toBe(30 * DAY);
     expect(JSON.stringify(own)).not.toContain(m.userId);
-    expect(removalsByListing(own.actions).get(removed.listingId)?.actionId).toBe(removal.actionId);
+    expect(decisionsByListing(own.actions).get(removed.listingId)?.actionId).toBe(removal.actionId);
 
     await appealDecision(s.scope, { actionId: removal.actionId, text: "It is genuine." });
     expect((await loadOwnAction(s.scope, removal.actionId))?.appealStatus).toBe("open");

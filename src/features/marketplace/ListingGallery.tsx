@@ -7,8 +7,8 @@ import { ListingImage } from "./ListingCard";
 
 /**
  * A listing's photos (screen 10): one at a time, swiped (scroll snap, the browser's own gesture) with "1 / 5"; from
- * the desktop width a row of thumbnails steps through them. The first photo loads at once, the rest lazily. Scrolling
- * to a thumbnail's photo is instant under reduced motion.
+ * the tablet width (768 px) a row of thumbnails steps through them, so a mouse can too (P4-A close D10). The first
+ * photo loads at once, the rest lazily. Scrolling to a thumbnail's photo is instant under reduced motion.
  */
 export function ListingGallery({
   photos,
@@ -68,7 +68,7 @@ export function ListingGallery({
         ) : null}
       </div>
       {photos.length > 1 ? (
-        <ul className="hidden gap-2 lg:flex" aria-label="Choose a photo">
+        <ul className="hidden gap-2 md:flex" aria-label="Choose a photo">
           {photos.map((p, i) => (
             <li key={p.url} className="w-1/5">
               <button

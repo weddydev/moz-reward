@@ -1,4 +1,4 @@
-import { FileWarning } from "lucide-react";
+import { ChevronLeft, FileWarning } from "lucide-react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import type { LegalBlock, LegalPage } from "@/content/legal/types";
@@ -41,6 +41,15 @@ export function LegalPageView({ page }: { page: LegalPage }): React.JSX.Element 
       data-legal={page.slug}
       className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-6 px-4 pt-8 pb-[max(32px,env(safe-area-inset-bottom))] [overflow-wrap:anywhere] md:px-8 lg:pt-12"
     >
+      {/* A way back at the top too, not only after the last section (P4-A close design LOW). */}
+      <Link
+        href="/market"
+        prefetch={false}
+        className="text-small text-ink-2 hover:text-ink inline-flex min-h-11 items-center gap-1 self-start font-semibold"
+        data-testid="legal-back"
+      >
+        <Icon icon={ChevronLeft} size={18} /> Market
+      </Link>
       {page.draft ? (
         <p
           role="note"

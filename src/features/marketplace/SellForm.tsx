@@ -17,6 +17,7 @@ import { PolicyLinkNewTab } from "@/features/legal/PolicyLinkNewTab";
 import { callAction } from "@/features/offers/call-action";
 import type { MarketplaceCategory } from "@/lib/content-settings";
 import { MARKETPLACE_RULES_PATH, PROHIBITED_ITEMS_PATH } from "@/lib/legal-paths";
+import { AREA_MAX } from "@/lib/marketplace/area";
 import {
   BUSINESS_ADDRESS_MAX,
   BUSINESS_NAME_MAX,
@@ -236,6 +237,8 @@ export function SellForm({
                   set("area", e.target.value);
                 }}
                 hint="A town or postcode district, like Camden or NW1. Never your full address."
+                // Room to paste and see the "too long" words (QA Q5), as the other fields allow twice their limit.
+                maxLength={AREA_MAX * 2}
                 error={errors.area}
                 errorKey={tries}
                 autoComplete="off"

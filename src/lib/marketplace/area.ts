@@ -8,7 +8,7 @@ export const AREA_MAX = 40;
 
 export type AreaResult =
   | { ok: true; label: string; district: string | null }
-  | { ok: false; reason: "empty" | "full_postcode" | "address" | "invalid" };
+  | { ok: false; reason: "empty" | "full_postcode" | "address" | "invalid" | "too_long" };
 
 /** A UK outward code (postcode district): `NW1`, `E14`, `SW1A`. */
 const DISTRICT = /^[A-Z]{1,2}\d[A-Z\d]?$/;
@@ -28,7 +28,7 @@ export function parseArea(input: string): AreaResult {
   const text = input.normalize("NFKC").replace(/\s+/g, " ").trim();
   if (text === "") return { ok: false, reason: "empty" };
   if (FULL_POSTCODE.test(text)) return { ok: false, reason: "full_postcode" };
-  if (text.length > AREA_MAX) return { ok: false, reason: "invalid" };
+  if (text.length > AREA_MAX) return { ok: false, reason: "too_long" };
 
   const upper = text.toUpperCase();
   if (DISTRICT.test(upper)) return { ok: true, label: upper, district: upper };
@@ -53,4 +53,5 @@ export const AREA_MESSAGES: Record<Exclude<AreaResult, { ok: true }>["reason"], 
     "Only the first part of your postcode, please (for example NW1), not the full postcode.",
   address: "Please don't add a house number or street. Your town or postcode district is enough.",
   invalid: "Use a town or postcode district, for example Camden or NW1.",
+  too_long: `Keep it to ${String(AREA_MAX)} characters: a town or postcode district, like Camden or NW1.`,
 };

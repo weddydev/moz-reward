@@ -113,8 +113,10 @@ export function AgeCheckForm({
       }}
     >
       {step === "ask" ? (
-        <>
-          <p className="text-body">When were you born?</p>
+        // One group named by its question, so a screen reader hears "When were you born?" with Month and Year
+        // (P4-A close design LOW, WCAG 1.3.1).
+        <fieldset className="flex min-w-0 flex-col">
+          <legend className="text-body mb-4">When were you born?</legend>
           <div className="grid grid-cols-2 gap-3">
             <Select
               label="Month"
@@ -142,7 +144,7 @@ export function AgeCheckForm({
               data-testid="age-year"
             />
           </div>
-        </>
+        </fieldset>
       ) : born ? (
         <p className="text-h3" data-testid="age-double-check">
           {ageDoubleCheck(born)}

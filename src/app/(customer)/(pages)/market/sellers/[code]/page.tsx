@@ -21,6 +21,6 @@ export default async function Seller({
   const viewer = principal ? await requireCustomer(principal) : null;
   const now = new Date();
   const profile = await loadSellerProfile(viewer, (await params).code);
-  if (!profile) return <PortalNotFound portal="customer" />;
+  if (!profile) return <PortalNotFound portal="customer" back="/market" />;
   return <SellerProfilePage profile={profile} signedIn={viewer !== null} now={now.getTime()} />;
 }
