@@ -124,6 +124,81 @@ describe("[P0-15] deploy env files", () => {
     }
   });
 
+  describe("[H-08b] object storage (R2 buckets, P2-05 key split)", () => {
+    const STORAGE = parseConfig(
+      [
+        "APP_URL=https://staging.example.com",
+        "REDIS_KEY_PREFIX=stg:",
+        "S3_REGION=auto",
+        "S3_BUCKET=uploads-staging",
+        "S3_PRIVATE_BUCKET=private-staging",
+        "S3_PUBLIC_BASE_URL=https://cdn-staging.example.com",
+      ].join("\n"),
+    );
+    const UPLOADS_PAIR = ["S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"];
+    const PRIVATE_PAIR = ["S3_PRIVATE_ACCESS_KEY_ID", "S3_PRIVATE_SECRET_ACCESS_KEY"];
+
+    it("web gets the private bucket, its own key, the endpoint and the CDN origin, never the uploads bucket or key", () => {
+      const keys = keysOf(buildEnv("staging", "web", STORAGE, fullSecrets()));
+      expect(keys).toEqual(
+        expect.arrayContaining([
+          "S3_REGION",
+          "S3_PRIVATE_BUCKET",
+          "S3_PUBLIC_BASE_URL",
+          "S3_ENDPOINT",
+          ...PRIVATE_PAIR,
+        ]),
+      );
+      for (const k of ["S3_BUCKET", ...UPLOADS_PAIR]) expect(keys).not.toContain(k);
+    });
+
+    it("the worker gets both buckets and both key pairs", () => {
+      const keys = keysOf(buildEnv("staging", "worker", STORAGE, fullSecrets()));
+      expect(keys).toEqual(
+        expect.arrayContaining([
+          "S3_BUCKET",
+          "S3_PRIVATE_BUCKET",
+          "S3_PUBLIC_BASE_URL",
+          "S3_ENDPOINT",
+          ...UPLOADS_PAIR,
+          ...PRIVATE_PAIR,
+        ]),
+      );
+    });
+
+    it("a configured bucket without its key pair or the endpoint fails the deploy, naming the secret", () => {
+      for (const missing of ["S3_ENDPOINT", ...PRIVATE_PAIR]) {
+        const s = fullSecrets();
+        s[missing] = "";
+        expect(() => buildEnv("staging", "web", STORAGE, s)).toThrow(
+          `${missing}_STAGING is not set`,
+        );
+      }
+      for (const missing of UPLOADS_PAIR) {
+        const s = fullSecrets();
+        s[missing] = "";
+        expect(() => buildEnv("staging", "worker", STORAGE, s)).toThrow(
+          `${missing}_STAGING is not set`,
+        );
+        // The web process never needs the uploads pair, so its absence is fine there.
+        expect(() => buildEnv("staging", "web", STORAGE, s)).not.toThrow();
+      }
+    });
+
+    it("a bucket without S3_PUBLIC_BASE_URL is refused (the app would refuse to boot, env.ts)", () => {
+      const cfg = new Map(STORAGE);
+      cfg.delete("S3_PUBLIC_BASE_URL");
+      expect(() => buildEnv("staging", "worker", cfg, fullSecrets())).toThrow(/S3_PUBLIC_BASE_URL/);
+    });
+
+    it("without buckets in the settings no storage key is written, even when the secrets exist", () => {
+      for (const role of ["web", "worker"]) {
+        const keys = keysOf(buildEnv("production", role, CONFIG, fullSecrets()));
+        expect(keys.filter((k) => k.startsWith("S3_"))).toEqual([]);
+      }
+    });
+  });
+
   it("[P3-02] the deploy workflow passes every secret this script knows", () => {
     const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
     for (const key of ALL_SECRET_KEYS)

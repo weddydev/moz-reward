@@ -564,6 +564,12 @@ images nothing uses after 24 h.
 4. Nothing to replay: a failed upload is never retried by hand. The shop uploads the photo again once the cause is
    fixed.
 
+**Where the buckets are (H-08b, 12 Dec):** Cloudflare R2. Staging: `moz-rewards-staging` (uploads; custom domain
+`cdn-staging.mozrewards.com` + the Transform Rule "cdn-staging headers") and `moz-rewards-private-staging` (CORS PUT from
+the app origin, lifecycle `incoming-expiry` 2 days; never public). Names, region and CDN origin are in
+`infra/deploy/staging.env`; the endpoint and the two bucket-scoped key pairs are GitHub secrets `S3_*_STAGING`
+(rotate: new R2 token → `gh secret set` → Deploy). Production's buckets don't exist yet.
+
 **Worked when:** a new upload reaches `ready` within a minute and the photo shows on the shop's page.
 
 ## 28. Data requests: export (DSAR) and deletion

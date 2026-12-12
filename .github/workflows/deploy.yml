@@ -199,6 +199,13 @@ jobs:
           BASIC_AUTH_PASSWORD: ${{ secrets[format('BASIC_AUTH_PASSWORD_{0}', needs.resolve.outputs.suffix)] }}
           B2_KEY_ID: ${{ secrets[format('B2_BACKUP_KEY_ID_{0}', needs.resolve.outputs.suffix)] }}
           B2_APP_KEY: ${{ secrets[format('B2_BACKUP_KEY_{0}', needs.resolve.outputs.suffix)] }}
+          # H-08b: object storage (R2). The endpoint and each bucket's own key pair; deploy-env.mjs writes a pair
+          # only where infra/deploy/<env>.env names its bucket (web: the private pair only, P2-05).
+          S3_ENDPOINT: ${{ secrets[format('S3_ENDPOINT_{0}', needs.resolve.outputs.suffix)] }}
+          S3_ACCESS_KEY_ID: ${{ secrets[format('S3_ACCESS_KEY_ID_{0}', needs.resolve.outputs.suffix)] }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets[format('S3_SECRET_ACCESS_KEY_{0}', needs.resolve.outputs.suffix)] }}
+          S3_PRIVATE_ACCESS_KEY_ID: ${{ secrets[format('S3_PRIVATE_ACCESS_KEY_ID_{0}', needs.resolve.outputs.suffix)] }}
+          S3_PRIVATE_SECRET_ACCESS_KEY: ${{ secrets[format('S3_PRIVATE_SECRET_ACCESS_KEY_{0}', needs.resolve.outputs.suffix)] }}
           # Staging's Cloudflare Origin CA certificate + key (H-40; T-5). deploy-env.mjs drops the key's CRs.
           CLOUDFLARE_ORIGIN_CERT: ${{ secrets[format('CLOUDFLARE_ORIGIN_CERT_{0}', needs.resolve.outputs.suffix)] }}
           CLOUDFLARE_ORIGIN_KEY: ${{ secrets[format('CLOUDFLARE_ORIGIN_KEY_{0}', needs.resolve.outputs.suffix)] }}

@@ -28,12 +28,36 @@ const APP_CONFIG = [
   "LOG_LEVEL",
 ];
 
+/**
+ * Object storage (H-08b, P2-05 key split). Bucket names, region and the CDN origin are settings; the endpoint (it
+ * names the account) and each bucket's own key pair are secrets. The web process holds only the private bucket
+ * and its key (src/server/boot.ts refuses the uploads key there); the worker holds both. A key pair is written
+ * only when its bucket is in the settings, and then it is required, so a half-configured bucket fails the deploy
+ * here instead of the boot.
+ */
+const STORAGE = {
+  web: { S3_PRIVATE_BUCKET: ["S3_PRIVATE_ACCESS_KEY_ID", "S3_PRIVATE_SECRET_ACCESS_KEY"] },
+  worker: {
+    S3_BUCKET: ["S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"],
+    S3_PRIVATE_BUCKET: ["S3_PRIVATE_ACCESS_KEY_ID", "S3_PRIVATE_SECRET_ACCESS_KEY"],
+  },
+};
+const STORAGE_CONFIG = ["S3_REGION", "S3_FORCE_PATH_STYLE", "S3_PUBLIC_BASE_URL"];
+const STORAGE_SECRETS = ["S3_ENDPOINT", ...Object.values(STORAGE.worker).flat()];
+
 /** Settings each role takes from infra/deploy/<env>.env (only those present are written). */
 const CONFIG_KEYS = {
-  web: APP_CONFIG,
+  web: [...APP_CONFIG, ...STORAGE_CONFIG, ...Object.keys(STORAGE.web)],
   // Only the worker runs the health monitor (health.origin_firewall, health.backup).
   // VAPID_SUBJECT (P3-07): only the worker sends Web Push.
-  worker: [...APP_CONFIG, "ORIGIN_FIREWALL_ENABLED", "BACKUPS_ENABLED", "VAPID_SUBJECT"],
+  worker: [
+    ...APP_CONFIG,
+    ...STORAGE_CONFIG,
+    ...Object.keys(STORAGE.worker),
+    "ORIGIN_FIREWALL_ENABLED",
+    "BACKUPS_ENABLED",
+    "VAPID_SUBJECT",
+  ],
   caddy: ["APP_HOST", "BASIC_AUTH_USER", "UMAMI_HOST", "MAINTENANCE"],
   cloudflared: [],
   umami: [],
@@ -88,6 +112,7 @@ export const ALL_SECRET_KEYS = [
       ...r.stagingRequired,
     ]),
     ...ORIGIN_TLS_KEYS,
+    ...STORAGE_SECRETS,
   ]),
 ];
 
@@ -155,6 +180,14 @@ export function buildEnv(env, role, config, secrets) {
   }
   const spec = SECRET_KEYS[role];
   const required = [...spec.required, ...(env === "staging" ? spec.stagingRequired : [])];
+  const buckets = Object.entries(STORAGE[role] ?? {}).filter(([bucket]) => config.has(bucket));
+  if (buckets.length > 0) {
+    if (!config.get("S3_PUBLIC_BASE_URL"))
+      throw new Error(
+        "settings: S3_PUBLIC_BASE_URL is required when a bucket is set (the cdn. origin)",
+      );
+    required.push("S3_ENDPOINT", ...buckets.flatMap(([, pair]) => pair));
+  }
   for (const key of [...required, ...spec.optional]) {
     const value = secrets[key] ?? "";
     if (value === "") {
