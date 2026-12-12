@@ -111,7 +111,10 @@ export async function makeProbeAwards(opts: {
       throw err;
     }
     if (result.outcome !== "approved") {
-      await declineProbeRequest(opts, requestId);
+      // The "went to" error is the one to report; a decline that fails is only warned about (P4-09 L4).
+      await declineProbeRequest(opts, requestId).catch((declineErr: unknown) => {
+        console.warn("fraud:latency: could not decline probe request %s", requestId, declineErr);
+      });
       throw new Error(
         `fraud:latency: the probe award went to ${result.outcome} (its request was declined)`,
       );

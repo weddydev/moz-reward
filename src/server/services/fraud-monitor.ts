@@ -1,6 +1,10 @@
 import "server-only";
 import { z } from "zod";
-import { FRAUD_CONTACT_MESSAGE_MAX, type FraudPendingResolution } from "@/lib/fraud/flags";
+import {
+  FRAUD_CONTACT_MESSAGE_MAX,
+  type FraudPendingResolution,
+  suspendCustomerFits,
+} from "@/lib/fraud/flags";
 import { FRAUD_RULES } from "@/lib/fraud/rules";
 import { newId } from "@/lib/id";
 import { codePoints } from "@/lib/offers/rules";
@@ -26,7 +30,6 @@ import {
   type MonitorListItem,
   readGameSessionForAdmin,
   readMonitorFlag,
-  onAnyTeamForAdmin,
   readTeamRowForAdmin,
   resolveMonitorFlag,
 } from "@/server/repos/fraud-monitor";
@@ -344,7 +347,7 @@ export async function readFraudFlagDetail(
     ...flag,
     fits: {
       reverse: open && flag.entity === "receipt" && !flag.receiptReversed,
-      suspendCustomer: open && flag.subjectUserId !== null && !flag.subjectOnTeam,
+      suspendCustomer: suspendCustomerFits(flag),
       suspendStaff: open && flag.staffUserId !== null && flag.shopId !== null,
       contactShop: open && flag.shopId !== null,
       voidGameSession:
@@ -446,14 +449,27 @@ export async function suspendFraudFlagCustomer(
     const userId = flag.subjectUserId;
     if (userId === null) throw new AppError("VALIDATION", FRAUD_MESSAGES.noSubject);
     requireOpen(flag);
-    // A customer only: rule 6b can name a team member, whose whole account a block would shut (review L3).
-    if (await onAnyTeamForAdmin(scope, userId, tx))
-      throw new AppError("VALIDATION", FRAUD_MESSAGES.teamSubject);
     const blockId = newId();
-    // admin-scope: the definer blocks the one account the flag names
+    // admin-scope: the definer blocks the one account the flag names. A customer only: rule 6b can name a team
+    // member, whose whole account a block would shut (review L3); the definer refuses one with 'team', under the
+    // invite acceptances' lock, so an invite accepted meanwhile can't slip past (P4-09 MUST 1).
     const outcome = await blockUser(scope, tx, { id: blockId, userId, reason });
-    if (outcome === "missing") throw new AppError("NOT_FOUND", ADMIN_CUSTOMER_MESSAGES.missing);
-    if (outcome !== "blocked") throw new AppError("CONFLICT", ADMIN_CUSTOMER_MESSAGES[outcome]);
+    switch (outcome) {
+      case "blocked":
+        break;
+      case "missing":
+        throw new AppError("NOT_FOUND", ADMIN_CUSTOMER_MESSAGES.missing);
+      case "team":
+        throw new AppError("VALIDATION", FRAUD_MESSAGES.teamSubject);
+      case "already":
+      case "erased":
+      case "admin":
+        throw new AppError("CONFLICT", ADMIN_CUSTOMER_MESSAGES[outcome]);
+      default: {
+        const unhandled: never = outcome;
+        throw new Error(`suspendFraudFlagCustomer: unhandled outcome ${String(unhandled)}`);
+      }
+    }
     await closeOpen(scope, tx, flag, { status: "confirmed", resolution: "customer_suspended" });
     await audit(tx, {
       actor: scope,
