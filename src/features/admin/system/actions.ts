@@ -59,6 +59,8 @@ export const stepUpForDiscardLikeAction = defineAction({
     scope: await requireAdminRole(["owner"], p),
     sessionId: p?.sessionId,
   }),
+  // Security review L2: SECURITY §6 burst per action (step-up), as broadcasts.step-up.
+  rateLimit: { max: 20, windowSec: 60, failMode: "closed" },
   handler: async (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
     try {

@@ -174,6 +174,15 @@ describe("[P2-15] Discard all like this (fix-qa-1212 M7)", () => {
     ).toBe("MFA_REQUIRED");
   });
 
+  it("the grant's time is one form whatever way the same moment is written (security review L3)", () => {
+    const id = newId();
+    const one = discardLikeTarget(id, 2, "2026-12-12T10:00:00.000Z");
+    expect(discardLikeTarget(id, 2, "2026-12-12T10:00:00Z")).toBe(one);
+    expect(discardLikeTarget(id, 2, "2026-12-12T15:30:00+05:30")).toBe(one);
+    // A time that isn't one stays as given: it can never match a grant (fails closed).
+    expect(discardLikeTarget(id, 2, "not a time")).toBe(`${id}:2:not a time`);
+  });
+
   it("never a non-file job (erasure, DSAR, email…): not found, nothing discarded", async () => {
     const owner = await admin("owner");
     for (const [queue, job] of [

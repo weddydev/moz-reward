@@ -29,12 +29,16 @@ export const hashIp = (ip: string): string =>
 const SENSITIVE_KEY =
   /(e-?mail|phone|mobile|token|secret|password|passcode|otp|code|apikey|api_key|cookie|authorization|postcode|address|dob|birth)/i;
 const MAX_DEPTH = 4;
+/** A hash we wrote ourselves (`errorHash`, fix-qa-1212): kept whole, as a key id is. */
+const HASH_KEY = /Hash$/;
+const HEX_HASH = /^[0-9a-f]{16,64}$/;
 
 /**
  * Audit meta keeps its shape and business facts (amounts, statuses, ids); values under sensitive keys are
  * replaced, and emails / phone numbers / URL tokens inside free text are scrubbed. Audit rows are permanent
  * (append-only), so this runs on every write. A data-key id (`k` + 10 hex) is kept whole: about 1 in 12 has
- * 7+ digits in a row, which the phone-number rule would otherwise cut out of a key-rotation audit.
+ * 7+ digits in a row, which the phone-number rule would otherwise cut out of a key-rotation audit. So is a hex hash
+ * under a `…Hash` key (`errorHash` of `job.discard_like`: ~3% of 16-hex hashes have such a run).
  */
 export function scrubAuditMeta(value: unknown, depth = 0): unknown {
   if (depth > MAX_DEPTH) return "[truncated]";
@@ -44,7 +48,11 @@ export function scrubAuditMeta(value: unknown, depth = 0): unknown {
   return Object.fromEntries(
     Object.entries(value).map(([k, v]) => [
       k,
-      SENSITIVE_KEY.test(k) ? REDACTED : scrubAuditMeta(v, depth + 1),
+      SENSITIVE_KEY.test(k)
+        ? REDACTED
+        : HASH_KEY.test(k) && typeof v === "string" && HEX_HASH.test(v)
+          ? v
+          : scrubAuditMeta(v, depth + 1),
     ]),
   );
 }

@@ -313,6 +313,17 @@ describe("[P3-04] banner render through the upload pipeline", () => {
     // A render still being made is untouched by another render's failure.
     const fresh = await render(t.owner);
     expect((await readUploadState(t.owner, fresh.uploadId)).status).toBe("issued");
+    // Security review L5: when the job state can't be read, the banner is still rendering, never an error.
+    await db().execute(
+      sql`REVOKE EXECUTE ON FUNCTION public.file_jobs_failed(text, text[]) FROM moz_app`,
+    );
+    try {
+      expect((await readUploadState(t.owner, uploadId)).status).toBe("issued");
+    } finally {
+      await db().execute(
+        sql`GRANT EXECUTE ON FUNCTION public.file_jobs_failed(text, text[]) TO moz_app`,
+      );
+    }
   });
 });
 

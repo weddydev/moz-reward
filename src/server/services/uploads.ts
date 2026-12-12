@@ -22,6 +22,7 @@ import { AppError } from "@/server/errors";
 import { publicImageUrl } from "@/server/images/cdn";
 import { incomingStorage, PRESIGN_EXPIRES_S } from "@/server/integrations/storage";
 import { writeOutbox } from "@/server/jobs/outbox";
+import { log } from "@/server/log";
 import { isInsideTransaction, transaction } from "@/server/repos/_base";
 import { readFailedFileRefs } from "@/server/repos/file-jobs";
 import { readSellerStanding } from "@/server/repos/listings";
@@ -310,11 +311,21 @@ export async function readUploadState(
     scope.kind === "shop" &&
     row.purpose === "offer_banner" &&
     (row.status === "issued" || row.status === "submitted") &&
-    (await readFailedFileRefs(scope, "images/offer-banner", [row.id])).has(row.id)
+    (await bannerJobFailed(scope, row.id))
   ) {
     return { ...state, status: "failed" };
   }
   return state;
+}
+
+/** Security review L5: a failed read of the job's state leaves the banner "still rendering", never an error. */
+async function bannerJobFailed(scope: ShopScope, uploadId: string): Promise<boolean> {
+  try {
+    return (await readFailedFileRefs(scope, "images/offer-banner", [uploadId])).has(uploadId);
+  } catch (err) {
+    log().warn({ err, uploadId }, "banner job state unavailable");
+    return false;
+  }
 }
 
 function stateOf(row: NonNullable<Awaited<ReturnType<typeof readUpload>>>): UploadState {

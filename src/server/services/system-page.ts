@@ -128,8 +128,12 @@ export async function requestFailedJobAction(
  */
 export type DiscardLikeView = { job: string; count: number; shownAt: string };
 
-export const discardLikeTarget = (exampleId: string, count: number, shownAt: string): string =>
-  `${exampleId}:${String(count)}:${shownAt}`;
+export function discardLikeTarget(exampleId: string, count: number, shownAt: string): string {
+  // Security review L3: the step-up stores and the discard looks up the same moment in one form.
+  const at = new Date(shownAt);
+  const time = Number.isNaN(at.getTime()) ? shownAt : at.toISOString();
+  return `${exampleId}:${String(count)}:${time}`;
+}
 
 // admin-scope: the platform's own operations data (no shop data), owner only (definer)
 export async function previewDiscardLikeJobs(
