@@ -111,7 +111,24 @@ attempt_loop() {
   return 1
 }
 
+# Before a retry, logs where apt fetches from: every sources file's URI lines and the head of `apt-cache policy`,
+# so a log tells a broken runner from a stalled mirror (KI-204 recurred twice on 10 Dec; P4-A close). Log only:
+# never fails the step, and limited like the attempts.
+apt_diagnose() {
+  local f
+  log "apt sources before the retry:"
+  for f in "$APT_DIR/apt-mirrors.txt" "$APT_DIR/sources.list" "$APT_DIR"/sources.list.d/*.list "$APT_DIR"/sources.list.d/*.sources; do
+    [ -f "$f" ] || continue
+    grep -E '^[[:space:]]*(deb|URIs:|[a-z]+:)' "$f" 2>/dev/null | sed "s#^#[playwright-install]   ${f#"$APT_DIR"/}: #" || true
+  done
+  if command -v apt-cache >/dev/null 2>&1; then
+    log "apt-cache policy (head):"
+    { limited 20 apt-cache policy 2>&1 || true; } | head -n 15 | sed 's/^/[playwright-install]   /' || true
+  fi
+}
+
 retry_deps() {
+  apt_diagnose
   apt_cleanup
   switch_mirror
 }

@@ -2714,3 +2714,9 @@ Consequence / revisit when: P4-08's landing merges `admin_overview()` (KI-144); 
 Decision: P4-08 landed first (merge `1b8508ff`, 0127/0128), so P4-04's migration is renumbered `0129_p4_04_moderation` by `pnpm parallel:migrations` (KI-144; P4-04 has no `drizzle/concurrent/` file to rename). Its `CREATE OR REPLACE admin_overview()` is now written from 0127's body word for word (P4-08's `fraudOpen`: owner, support, moderator; NULL for finance) plus the three moderation counts (owner, moderator; NULL for the rest); the TS side (`OVERVIEW_SECTIONS`, schema, `maskForRole`) keeps both sections with their own role lists. `ReasonDialog` keeps both branches' props: P4-08's `label`/`hint`/`min` and P4-04's `reasonHint` (used when `hint` isn't given).
 Why: the second lander merges both bodies (SIGNALS 11 Dec 03:25, 12 Dec 03:47); no behaviour contradicted, so no masking choice was needed.
 Consequence / revisit when: a later migration replacing `admin_overview()` starts from 0129's body.
+
+## 2026-12-12 — P4-A close: the matcher speed test judges the median of three batches
+Decision: `matcher.test.ts` "< 5 ms p95" measures three batches of 200 runs and passes when the median batch p95 is under 5 ms (the budget itself is unchanged; median, not best, per the close's code review C6).
+Why: a busy laptop only adds time (10.4 ms once under load 11 on WSL, lane B 12 Dec, KI-302), so one noisy batch is not a slow matcher; a matcher that is really slow fails at least two of three.
+Consequence / revisit when: if it fails on CI, look at the matcher (two of three batches were slow), not at the test.
+

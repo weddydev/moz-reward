@@ -27,7 +27,13 @@ import {
   verdict,
 } from "./lib/parallel";
 import { branchFor, describeNext } from "./parallel";
-import { alreadyAfter, nameOf, ownEntries, ownMigrations } from "./parallel-migrations";
+import {
+  alreadyAfter,
+  concurrentRenames,
+  nameOf,
+  ownEntries,
+  ownMigrations,
+} from "./parallel-migrations";
 
 const PARALLEL = `# PARALLEL
 
@@ -557,6 +563,41 @@ describe("[PX-01] renumbering a branch's migrations after main", () => {
   it("is already in order when own entries follow main with newer times", () => {
     expect(alreadyAfter(main, [...main, e(2, 6, "mine"), e(3, 7, "mine2")])).toBe(true);
     expect(alreadyAfter(main, main)).toBe(true);
+  });
+
+  it("[P4-A close] renumbers the branch's own drizzle/concurrent files with their migration, never main's (KI-144)", () => {
+    const baseConcurrent = ["0127_fraud_flags_staff_idx.sql", "README.md"];
+    const head = [
+      ...baseConcurrent,
+      "0127_moderation_items_status_idx.sql",
+      "0127_moderation_reports_item_idx.sql",
+      "0128_listing_strikes_idx.sql",
+      "0099_untouched_idx.sql",
+    ];
+    const moved = [
+      { oldTag: "0127_p4_04_moderation", newTag: "0129_p4_04_moderation" },
+      { oldTag: "0128_p4_04_more", newTag: "0130_p4_04_more" },
+    ];
+    expect(concurrentRenames(moved, baseConcurrent, head)).toEqual([
+      { from: "0127_moderation_items_status_idx.sql", to: "0129_moderation_items_status_idx.sql" },
+      { from: "0127_moderation_reports_item_idx.sql", to: "0129_moderation_reports_item_idx.sql" },
+      { from: "0128_listing_strikes_idx.sql", to: "0130_listing_strikes_idx.sql" },
+    ]);
+    // Read from the old numbers in one pass: 0127 → 0128 and 0128 → 0129 don't chain.
+    expect(
+      concurrentRenames(
+        [
+          { oldTag: "0127_x", newTag: "0128_x" },
+          { oldTag: "0128_y", newTag: "0129_y" },
+        ],
+        [],
+        ["0127_a_idx.sql", "0128_b_idx.sql"],
+      ),
+    ).toEqual([
+      { from: "0127_a_idx.sql", to: "0128_a_idx.sql" },
+      { from: "0128_b_idx.sql", to: "0129_b_idx.sql" },
+    ]);
+    expect(concurrentRenames(moved, baseConcurrent, baseConcurrent)).toEqual([]);
   });
 });
 

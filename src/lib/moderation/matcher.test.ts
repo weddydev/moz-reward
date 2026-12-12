@@ -231,15 +231,21 @@ describe("matcher speed and compilation (P4-04 criterion: < 5 ms p95)", () => {
     const text = base.repeat(Math.ceil(1000 / base.length)).slice(0, 1000);
     expect(text).toHaveLength(1000);
     for (let i = 0; i < 20; i++) matcher.match(text); // warm up
-    const times: number[] = [];
-    for (let i = 0; i < 200; i++) {
-      const t0 = performance.now();
-      matcher.match(text);
-      times.push(performance.now() - t0);
-    }
-    times.sort((a, b) => a - b);
-    const p95 = times[Math.floor(times.length * 0.95)]!;
-    expect(p95).toBeLessThan(5);
+    const batchP95 = (): number => {
+      const times: number[] = [];
+      for (let i = 0; i < 200; i++) {
+        const t0 = performance.now();
+        matcher.match(text);
+        times.push(performance.now() - t0);
+      }
+      times.sort((a, b) => a - b);
+      return times[Math.floor(times.length * 0.95)]!;
+    };
+    // The median of three batches: a busy machine only adds time (10.4 ms once under load 11 on WSL, lane B
+    // 12 Dec; KI-302), so one noisy batch doesn't fail it, while a matcher that is really slow fails at least
+    // two of the three (DECISIONS 12 Dec "P4-A close").
+    const seen = [batchP95(), batchP95(), batchP95()].sort((a, b) => a - b);
+    expect(seen[1], `batch p95s ${seen.map((t) => t.toFixed(2)).join(", ")} ms`).toBeLessThan(5);
     expect(matcher.match(text)).toEqual(["contact:phone", "contact:url", "vape"]);
   });
 

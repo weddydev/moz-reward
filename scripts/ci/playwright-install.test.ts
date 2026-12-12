@@ -117,6 +117,25 @@ describe.skipIf(!linux)("[P0-14] CI Playwright install survives a slow apt mirro
     );
   });
 
+  it("[P4-A close] before a retry the log names every apt source file and its URIs (KI-204: runner or mirror?)", () => {
+    const s = sandbox({ hangDeps: 1 });
+    const r = s.run("chromium");
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/apt sources before the retry:/);
+    expect(r.stdout).toMatch(/apt-mirrors\.txt: http:\/\/azure\.archive\.ubuntu\.com\/ubuntu\//);
+    expect(r.stdout).toMatch(/sources\.list\.d\/ubuntu\.sources: URIs: http:\/\/azure\.archive/);
+    // Logged before the switch, so it shows what the stalled attempt used.
+    expect(r.stdout.indexOf("apt sources before the retry")).toBeLessThan(
+      r.stdout.indexOf("apt switched"),
+    );
+  });
+
+  it("[P4-A close] a fast run logs no apt diagnosis", () => {
+    const r = sandbox({}).run("chromium");
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).not.toMatch(/apt sources before the retry/);
+  });
+
   it("[P0-14] a mirror list with only the Azure host is rewritten, not emptied", () => {
     const s = sandbox({
       hangDeps: 1,

@@ -38,6 +38,14 @@ async function seedVault(
 
 const ingot = (page: Page) => page.locator(".ingot-pour");
 
+/**
+ * The pour has started. A readiness wait, not a timing check: the pour starts after hydration, the view observer
+ * (45%) and a 200 ms delay, and a starved CI WebKit draws ~1 frame a second for a while after a load, so the
+ * default 5 s ran out on iPhone with both edge cases failing in the same second (CI 48491687016; KI-10).
+ */
+const pourStarted = (page: Page) =>
+  expect(ingot(page)).toHaveAttribute("data-ingot-state", "run", { timeout: 15_000 });
+
 type MidPour = "scroll-away" | "tab-hidden" | "reduce-toggle" | "tap";
 
 /**
@@ -51,7 +59,7 @@ async function landAfter(
   page: Page,
   act: MidPour,
 ): Promise<{ frames: number; ms: number; finished: number }> {
-  await expect(ingot(page)).toHaveAttribute("data-ingot-state", "run");
+  await pourStarted(page);
   await clearAnimations(page);
   const landed = await page.evaluate(async (step) => {
     const el = document.querySelector(".ingot-pour");
@@ -314,7 +322,7 @@ test("[P1-08] pour never blocks: a tap on a link mid-pour navigates at once, scr
   const { shopId } = await seedVault(page.request, me.userId, { progressGold: 720 });
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto(`/vault/${shopId}`);
-  await expect(ingot(page)).toHaveAttribute("data-ingot-state", "run");
+  await pourStarted(page);
   const scrolled = await page.evaluate(() => {
     window.scrollBy(0, 200);
     return window.scrollY;
@@ -324,7 +332,7 @@ test("[P1-08] pour never blocks: a tap on a link mid-pour navigates at once, scr
     window.scrollTo(0, 0);
   });
   await page.reload(); // a fresh rise, so a run is in progress again
-  await expect(ingot(page)).toHaveAttribute("data-ingot-state", "run");
+  await pourStarted(page);
   await page.getByTestId("vault-back").click();
   await expect(page).toHaveURL(`/shops/${shopId}`, { timeout: 2_000 });
 });
@@ -366,7 +374,7 @@ test.describe("[P1-08] pour edge cases land on the final state at once", () => {
     const me = await signInAs("customer");
     const { shopId } = await seedVault(page.request, me.userId, { progressGold: 720 });
     await page.goto(`/vault/${shopId}`);
-    await expect(ingot(page)).toHaveAttribute("data-ingot-state", "run");
+    await pourStarted(page);
     // Frames from the system change to the landed state, as `landAfter` counts them (not ms: KI-10).
     await page.evaluate(() => {
       const w = window as unknown as { __rmFrames: number };
