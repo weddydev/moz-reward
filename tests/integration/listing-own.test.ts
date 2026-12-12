@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { listingPreviewPath } from "@/lib/uploads";
+import type { Principal } from "@/server/authz/policies";
 import { type CustomerScope, mintCustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { listingPhotos, listings, uploads, users } from "@/server/db/schema";
@@ -10,6 +11,7 @@ import {
   loadListingEditor,
   loadMyListings,
   loadSellStanding,
+  marketSellerScope,
 } from "@/server/services/listing-own";
 import { makeCustomerProfile, makeUser } from "@/server/testing/factories";
 
@@ -170,5 +172,31 @@ describe("[P4-01] step G2: the seller's own listings", () => {
     expect(countsTowardsLimit({ status: "pending_review", expiresAt: later }, now)).toBe(true);
     expect(countsTowardsLimit({ status: "active", expiresAt: earlier }, now)).toBe(false);
     expect(countsTowardsLimit({ status: "sold", expiresAt: later }, now)).toBe(false);
+  });
+});
+
+describe("[P4-01] the Market's seller scope (DECISIONS 10 Dec step C (1))", () => {
+  const principal = (over: Partial<Principal>): Principal => ({
+    userId: newId(),
+    mfaVerified: true,
+    sessionCreatedAt: new Date(),
+    shopRoles: [],
+    adminRole: null,
+    ...over,
+  });
+
+  it("a customer gets their own scope; a staff or admin account gets none (the page says it can't sell); a visitor is refused", async () => {
+    const customer = principal({});
+    expect(await marketSellerScope(customer)).toMatchObject({
+      kind: "customer",
+      userId: customer.userId,
+    });
+    expect(
+      await marketSellerScope(
+        principal({ shopRoles: [{ shopId: newId(), role: "owner", perAwardLimit: null }] }),
+      ),
+    ).toBeNull();
+    expect(await marketSellerScope(principal({ adminRole: "moderator" }))).toBeNull();
+    await expect(marketSellerScope(null)).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
   });
 });

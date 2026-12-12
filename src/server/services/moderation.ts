@@ -139,7 +139,7 @@ export async function decideItem(
   return { actionId, suspended: r.suspended };
 }
 
-/** D12: an offer (or a flagged private offer) goes by P3-06's removal; one already ended or removed stays as it is. */
+/** D12: an offer (or a flagged private offer) goes by P3-06's removal (live or ended); one already removed stays. */
 async function removeOfferOf(
   scope: AdminScope,
   item: ItemFacts,
@@ -150,7 +150,7 @@ async function removeOfferOf(
   try {
     await removeOffer(scope, { offerId: item.targetId, reason, ip: ctx.ip }, ctx.tx);
   } catch (err) {
-    // removeOffer finds no running or scheduled offer before it writes anything: the decision still stands.
+    // removeOffer finds no live or ended offer (already removed) before it writes anything: the decision still stands.
     if (err instanceof AppError && err.code === "NOT_FOUND") return;
     throw err;
   }

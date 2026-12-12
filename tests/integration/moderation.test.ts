@@ -61,6 +61,7 @@ import {
   loadOwnModeration,
   removalsByListing,
 } from "@/server/services/moderation-own";
+import { removeOffer } from "@/server/services/offer-claims";
 import {
   makeAdmin,
   makeCustomerProfile,
@@ -999,5 +1000,204 @@ describe("[P4-04] retention (D9)", () => {
     );
     expect(snaps.has(oldSnap)).toBe(false);
     expect(snaps.has(newSnap)).toBe(true);
+  });
+});
+
+describe("[P4-04] decision and appeal edges (D4, D5, D12; §4.2, §4.3)", () => {
+  /** The shop ends a live offer (as `endOffer` leaves it: ended, with its end time). */
+  const endOffer = (offerId: string) =>
+    db().update(offers).set({ status: "ended", endedAt: new Date() }).where(eq(offers.id, offerId));
+
+  /** An offer reported by a fresh customer: its open item. */
+  async function reportedOffer() {
+    const shop = await makeShop();
+    const offerId = await makeOffer(shop.id);
+    await reportContent(
+      await customer(),
+      {
+        kind: "offer",
+        targetId: offerId,
+        reason: "misleading",
+        details: null,
+        turnstileToken: "t",
+      },
+      deps,
+    );
+    return { offerId, itemId: (await openItem("offer", offerId))!.id };
+  }
+
+  it("an action that doesn't apply to the item is refused (approve an offer, remove a seller); the item stays open", async () => {
+    const m = await moderator();
+    const { itemId } = await reportedOffer();
+    expect(await refusal(() => decide(m, { itemId, action: "approve" }))).toMatchObject({
+      code: "VALIDATION",
+      message: MODERATION_MESSAGES.invalid,
+    });
+    const s = await seller();
+    const onSight = await transaction(m, (tx) =>
+      openOnSight(m, { kind: "seller", sellerCode: s.code }, { tx, ip: "local" }),
+    );
+    expect(
+      await refusal(() => decide(m, { itemId: onSight.itemId, action: "remove", reason: "Scams" })),
+    ).toMatchObject({ code: "VALIDATION", message: MODERATION_MESSAGES.invalid });
+    for (const id of [itemId, onSight.itemId]) {
+      const [row] = await db().select().from(moderationItems).where(eq(moderationItems.id, id));
+      expect(row!.status).toBe("open");
+      expect(
+        await db().select().from(moderationActions).where(eq(moderationActions.itemId, id)),
+      ).toHaveLength(0);
+    }
+  });
+
+  it("an offer already removed from Live offers after it was reported: the decision still stands, audited; the first removal's reason stays", async () => {
+    const { offerId, itemId } = await reportedOffer();
+    const m = await moderator();
+    // Another moderator takes it down from the Live offers tab first (P3-06's path), with their own reason.
+    const first = await moderator("owner");
+    await transaction(first, (tx) =>
+      removeOffer(first, { offerId, reason: "Misleading price shown", ip: "local" }, tx),
+    );
+    const out = await decide(m, { itemId, action: "remove", reason: "Misleading offer terms" });
+    const [offer] = await db().select().from(offers).where(eq(offers.id, offerId));
+    expect(offer).toMatchObject({ status: "removed", removedReason: "Misleading price shown" });
+    const [item] = await db().select().from(moderationItems).where(eq(moderationItems.id, itemId));
+    expect(item!.status).toBe("decided");
+    const [row] = await db()
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "moderation.decide"), eq(auditLogs.entityId, itemId)));
+    expect(row!.meta).toMatchObject({ actionId: out.actionId, action: "remove", kind: "offer" });
+  });
+
+  it("reporting an offer that has ended is refused with the offer's words; no place is kept", async () => {
+    const shop = await makeShop();
+    const offerId = await makeOffer(shop.id);
+    await endOffer(offerId);
+    const reporter = await customer();
+    expect(
+      await refusal(() =>
+        reportContent(
+          reporter,
+          {
+            kind: "offer",
+            targetId: offerId,
+            reason: "misleading",
+            details: null,
+            turnstileToken: "t",
+          },
+          deps,
+        ),
+      ),
+    ).toMatchObject({ code: "CONFLICT", message: MODERATION_MESSAGES.offerEnded });
+    const keys = reportKeys(reporter.userId);
+    expect(await counted(keys.hour)).toBe(0);
+    expect(await counted(keys.day)).toBe(0);
+    expect(await openItem("offer", offerId)).toBeUndefined();
+  });
+
+  it("a suspension's appeal granted by another moderator lifts it: the seller sells again, their photos re-sync, the Market refreshes; a second decision is told it's decided", async () => {
+    const s = await seller();
+    const { listingId, itemId } = await reported(s);
+    const photo = newId();
+    await db()
+      .insert(uploads)
+      .values({
+        id: photo,
+        shopId: null,
+        ownerUserId: s.id,
+        requestedBy: s.id,
+        purpose: "listing",
+        contentType: "image/jpeg",
+        size: 1000,
+        status: "ready",
+        expiresAt: new Date(Date.now() + 5 * 60_000),
+        submittedAt: new Date(),
+        etag: "etag",
+        processedAt: new Date(),
+        attachedAt: new Date(),
+        variants: [
+          { format: "webp", width: 640, height: 480, key: `listing-photos/${photo}/x-640.webp` },
+        ],
+      });
+    await db().insert(listingPhotos).values({ listingId, uploadId: photo, position: 0 });
+    const [actor, other] = [await moderator(), await moderator("owner")];
+    const suspended = await decide(actor, { itemId, action: "suspend", reason: "Repeated scams" });
+    expect(suspended.suspended).toBe(true);
+    const syncsBefore = (await outboxRows("images", "listing-photos", photo)).length;
+
+    const { appealId } = await appealDecision(s.scope, {
+      actionId: suspended.actionId,
+      text: "Those were not mine.",
+    });
+    const after: (() => unknown)[] = [];
+    const bumpFeed = vi.fn(async () => {});
+    const out = await transaction(other, (tx) =>
+      decideAppeal(
+        other,
+        { appealId, grant: true, reason: null },
+        { tx, ip: "local", afterCommit: (fn) => after.push(fn), bumpFeed },
+      ),
+    );
+    for (const fn of after) await fn();
+    expect(out).toMatchObject({ lifted: true, restored: false });
+    expect(bumpFeed).toHaveBeenCalledTimes(1);
+    expect(
+      await db()
+        .select()
+        .from(marketplaceSuspensions)
+        .where(eq(marketplaceSuspensions.userId, s.id)),
+    ).toHaveLength(0);
+    expect((await outboxRows("images", "listing-photos", photo)).length).toBeGreaterThan(
+      syncsBefore,
+    );
+    expect((await loadSellStanding(s.scope)).suspension).toBeNull();
+    const [row] = await db()
+      .select()
+      .from(auditLogs)
+      .where(
+        and(eq(auditLogs.action, "moderation.appeal_decide"), eq(auditLogs.entityId, appealId)),
+      );
+    expect(row!.meta).toMatchObject({ granted: true, appealedAction: "suspend", lifted: true });
+
+    const third = await moderator();
+    expect(
+      await refusal(() => decideAppealAs(third, appealId, false, "Changed my mind")),
+    ).toMatchObject({ code: "CONFLICT", message: MODERATION_MESSAGES.alreadyDecided });
+  });
+
+  it("an appeal more than 30 days after the action is refused as expired, and its place is given back", async () => {
+    const s = await seller();
+    const [item] = await db()
+      .insert(moderationItems)
+      .values({
+        kind: "listing",
+        targetId: newId(),
+        subjectUserId: s.id,
+        source: "report",
+        status: "decided",
+        openedAt: new Date(Date.now() - 40 * DAY),
+        slaDueAt: new Date(Date.now() - 38 * DAY),
+        decidedAt: new Date(Date.now() - 31 * DAY),
+      })
+      .returning();
+    const [old] = await db()
+      .insert(moderationActions)
+      .values({
+        itemId: item!.id,
+        action: "warn",
+        reason: "Old warning",
+        createdAt: new Date(Date.now() - 31 * DAY),
+      })
+      .returning();
+    expect(
+      await refusal(() =>
+        appealDecision(s.scope, { actionId: old!.id, text: "Please look again" }),
+      ),
+    ).toMatchObject({ code: "CONFLICT", message: MODERATION_MESSAGES.appealExpired });
+    const key = `${env().REDIS_KEY_PREFIX}appeals-day:${londonDay(new Date())}:${s.id}`;
+    expect(await counted(key)).toBe(0);
+    expect(
+      await db().select().from(moderationAppeals).where(eq(moderationAppeals.actionId, old!.id)),
+    ).toHaveLength(0);
   });
 });

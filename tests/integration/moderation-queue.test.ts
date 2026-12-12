@@ -318,6 +318,35 @@ describe("[P4-04] the moderation queue (plan §4.2)", () => {
     expect(ids(decided.items)).not.toContain(appealId);
   });
 
+  it("[P4-04] appeals keyset pages: open oldest first, no appeal skipped or repeated", async () => {
+    const m = await admin();
+    const s = await seller();
+    const t = await listing(s.id, "Paged appeals");
+    const itemId = await item("listing", t, "1990-01-01T00:00:00Z", { subject: s.id });
+    const made: string[] = [];
+    // Appealed long ago, a minute apart, so they sort first and in this order (guards off for the backdating).
+    await db().transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL session_replication_role = replica`);
+      for (let n = 0; n < QUEUE_PAGE_SIZE + 2; n++) {
+        const actionId = newId();
+        const appealId = newId();
+        const at = `1990-01-01T01:${String(n).padStart(2, "0")}:00Z`;
+        await tx.execute(sql`INSERT INTO moderation_actions (id, item_id, action, reason, created_at)
+          VALUES (${actionId}, ${itemId}, 'warn', 'Misleading photos', ${at}::timestamptz)`);
+        await tx.execute(sql`INSERT INTO moderation_appeals (id, action_id, seller_id, text, created_at)
+          VALUES (${appealId}, ${actionId}, ${s.id}, ${`Appeal ${String(n)}`}, ${at}::timestamptz)`);
+        made.push(appealId);
+      }
+    });
+    const one = await readAppealsPage(m, { status: "open", after: null });
+    expect(one.items).toHaveLength(QUEUE_PAGE_SIZE);
+    expect(one.next).not.toBeNull();
+    const two = await readAppealsPage(m, { status: "open", after: one.next });
+    const seen = [...ids(one.items), ...ids(two.items)].filter((id) => made.includes(id));
+    expect(seen).toEqual(made);
+    expect(ids(two.items).filter((id) => ids(one.items).includes(id))).toEqual([]);
+  });
+
   it("[P4-04] walls: Support and Finance are refused by the service and see no row through RLS; feedback only once reported", async () => {
     for (const role of ["support", "finance"] as const) {
       const a = await admin(role);
