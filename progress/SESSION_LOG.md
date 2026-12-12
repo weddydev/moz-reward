@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-13 02:45 IST — lane A — fix-qa-1212-4 landed (merge 74f8cec6)
+- Group 4: rating Submit step, visitor rating without sign-in, one-tap "Get offers" prompt (migration 0134_fix_qa_1212_consent_prompt, opt-in binds the consent wording version), review help on in the staging seed.
+- 4 failing unit tests root-caused (localStorage draft isolation between ratings; tests outdated by the Submit step); identical options for every rating still asserted (1–5 byte-identical before/after Submit, and for visitors).
+- gate:task PASS on 86ab27ea (P3-01 P3-02b P3-03 P3-07 P3-14 P4-09: unit 5090/0, int 7820/0, task E2E 96/0); security review no BLOCK/HIGH (MEDIUM #1 + LOW #3 fixed, LOW #4 SECURITY §6, LOWs #2/#5 FOLLOWUPS).
+- Rebased onto 05aaa098 as c761dd92 (no conflicts); CI 49022311437 green; merge-steward + lane watcher 02:43: clear to land. Merged as 74f8cec6.
+
 ## 2026-12-13 01:45 IST — lane A — fix-qa-1212-2 landed (merge 182bbd27)
 - Root cause of the iPhone scan-spec failure (CI 49011452531): KI-96, Linux WebKit's fake-camera canvas stream stalls; the spec now uses the native decoder (BarcodeDetector) stub on WebKit.
 - Evidence: spec-repeat 20/20 in runs 49015811078 and 49015814486, against 9/20 failing before in 49015077930 and 49015081017.

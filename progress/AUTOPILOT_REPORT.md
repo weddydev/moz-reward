@@ -30,6 +30,7 @@ Run: 2026-12-13 · started 00:33 IST · ended — (running)
 Running. **Human, 00:40:** usage reset 05:30 (timer 05:35), next 10:30 (timer 10:35); soft stop for this session 12:00 IST (human, ~02:00; was "don't stop"); groups 3–5 released from hold: finish all fix-qa groups, then P4 (P4-10, P4 close) and on into the next phase. First item: fix-qa-1212-2 (iPhone scan-spec failure on CI 49011452531, being fixed), landing it turns main green (KI-249).
 ### Done
 - fix-qa-1212-2 group 2 — merge 182bbd27, CI 49017593462 green on 7e6f88d1
+- fix-qa-1212-4 group 4 — merge 74f8cec6, CI 49022311437 green on c761dd92
 ### Parked (needs you)
 - H-74 / H-75 / H-77 — the marketplace legal drafts and the OSA template are on main for the solicitor and the client; production keeps the Market off until the drafts are signed off (`draft: false`). Do: send H-74 to the solicitor, H-75 + H-77 to the client.
 - H-65 — review help ("Help me write it") is OFF on staging (`feature_flags.ai_review_help = f`), by design switchable only from the admin card with your TOTP. Do: sign in on staging as the demo admin owner → Content settings → Review help on; then rate a visit as the demo customer (18+). Self-registered customers (13+ declared) never see it.
