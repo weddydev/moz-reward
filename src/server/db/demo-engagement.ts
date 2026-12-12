@@ -555,16 +555,21 @@ async function seedAnnouncement(tx: SeedTx, ctx: EngagementContext): Promise<num
  * inbox); the private offer goes to the demo customer's own membership, so its send job gives the customer one in-app
  * notice (consent and quiet hours still apply). Each offer is its own transaction after the main seed transaction.
  * Idempotent by (shop, kind, title): a re-run publishes nothing, so it uses none of the shop's daily publish budget
- * (`OFFER_PUBLISHES_PER_DAY`, a Redis window that outlives `--reset`); the seed publishes four, leaving 16 for Demo 4.
+ * (`OFFER_PUBLISHES_PER_DAY`, a Redis window that outlives `--reset`); the seed publishes six, leaving 14 for Demo 4.
  * When the budget is already used (several resets in one day), the published offers are skipped with a warning and the
  * next run fills them in. One system audit row per run (counts only), besides the owner's own row per offer.
  */
 export const DEMO_SEED_IP = "127.0.0.1";
 
-/** The two demo banners: Brew & Bloom's offer photos, processed like an uploaded banner (16:9, AVIF + WebP). */
+/**
+ * The demo banners: Brew & Bloom's offer photos, plus two bakery photos for its extra public offers (fix-qa-1212),
+ * processed like an uploaded banner (16:9, AVIF + WebP).
+ */
 const DEMO_BANNERS = [
   { id: "0199d3e0-0000-7000-8000-000000000051", file: "brew-offer1.jpg" },
   { id: "0199d3e0-0000-7000-8000-000000000052", file: "brew-offer2.jpg" },
+  { id: "0199d3e0-0000-7000-8000-000000000053", file: "bake-offer1.jpg" },
+  { id: "0199d3e0-0000-7000-8000-000000000054", file: "bake-offer2.jpg" },
 ] as const;
 
 type DemoOffer = {
@@ -572,7 +577,7 @@ type DemoOffer = {
   title: string;
   description: string;
   terms: string | null;
-  banner: 0 | 1 | null;
+  banner: 0 | 1 | 2 | 3 | null;
   audience: "all" | "members" | "segment" | "private";
   segment?: "lapsed";
   ageRestricted?: boolean;
@@ -580,7 +585,10 @@ type DemoOffer = {
   endsInDays: number;
 };
 
-/** One of each kind and audience Demo 4 shows; the Drop is yesterday's (Demo 4's owner publishes today's). */
+/**
+ * One of each kind and audience Demo 4 shows, plus two more public offers so a visitor's feed isn't one card
+ * (fix-qa-1212); the Drop is yesterday's (Demo 4's owner publishes today's).
+ */
 const DEMO_OFFERS: readonly DemoOffer[] = [
   {
     kind: "shop",
@@ -590,6 +598,24 @@ const DEMO_OFFERS: readonly DemoOffer[] = [
     banner: 0,
     audience: "all",
     endsInDays: 7,
+  },
+  {
+    kind: "shop",
+    title: "Free croissant with any large coffee",
+    description: "Order any large coffee before 11am and the croissant is on us.",
+    terms: "Before 11:00. One per visit.",
+    banner: 2,
+    audience: "all",
+    endsInDays: 10,
+  },
+  {
+    kind: "shop",
+    title: "£1 off a loaf of sourdough",
+    description: "Baked here every morning: take £1 off any sourdough loaf.",
+    terms: "While stocks last. One per visit.",
+    banner: 3,
+    audience: "all",
+    endsInDays: 21,
   },
   {
     kind: "shop",

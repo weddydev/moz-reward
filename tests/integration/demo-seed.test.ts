@@ -95,7 +95,7 @@ const TABLES = [
   "announcements",
   "shop_notices",
   "notifications",
-  // P3-14 step B2: Brew & Bloom's offers, its two banners and the private offer's target.
+  // P3-14 step B2: Brew & Bloom's offers, its four banners and the private offer's target.
   "offers",
   "uploads",
   "private_offer_targets",
@@ -141,7 +141,7 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
       feedback: 5,
       suggestions: 2,
       announcements: 1,
-      offers: 5,
+      offers: 7,
       offersSkipped: 0,
     });
     const after1 = await counts();
@@ -166,8 +166,8 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
       announcements: 1,
       shop_notices: 1,
       notifications: 4,
-      offers: 5,
-      uploads: 2,
+      offers: 7,
+      uploads: 4,
       private_offer_targets: 1,
     });
     expect(await seed()).toEqual({
@@ -799,7 +799,8 @@ describe("[P3-14] demo seed: Brew & Bloom's offers, published as its demo owner 
     const rows = await brewOffers();
     expect(rows.map((o) => o.title).sort()).toEqual([...DEMO_OFFER_TITLES].sort());
     const byAudience = (a: string) => rows.filter((o) => o.audience === a && o.kind === "shop");
-    expect(byAudience("all")).toHaveLength(1);
+    // fix-qa-1212: three live offers everyone can see (a visitor's feed isn't one card).
+    expect(byAudience("all")).toHaveLength(3);
     expect(byAudience("members")).toHaveLength(1);
     expect(byAudience("members")[0]?.ageRestricted).toBe(true);
     expect(byAudience("segment")).toHaveLength(1);
@@ -922,7 +923,7 @@ describe("[P3-14] demo seed: Brew & Bloom's offers, published as its demo owner 
     expect((await brewOffers()).map((o) => o.id)).toEqual(first);
     expect(await limiterRedis().zcard(budgetKey())).toBe(used);
     // The seed's publishes leave most of the day's budget for Demo 4 (OFFER_PUBLISHES_PER_DAY = 20).
-    expect(used).toBeLessThanOrEqual(4);
+    expect(used).toBeLessThanOrEqual(6);
   });
 
   it("a publish budget already used up skips the published offers with a warning; the seed still succeeds", async () => {
