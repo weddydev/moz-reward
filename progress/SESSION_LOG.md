@@ -2605,3 +2605,6 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - `fu-A-p410b` (design D6–D21, QA Q3–Q10, C1): CI 48958041996 green on `ab39290d`; unit 217/217, moderation int 22/22, E2E 18/18 chromium, screenshots inspected; rebase + gate next.
 - Answered the human: a signed-out visitor sees a shop at `/s/<code>` (QR) or `/t/<tag id>` → `/s/<code>?src=nfc` (NFC); staging asks for the site-gate password first.
 
+## 2026-12-12 15:47 IST — lane A — checkpoint (human asked to stop)
+- `fu-A-p410a` on main (merge `8cf22a94`, done `1324ee53`). `wip/fu-A-p410b` rebased onto main (FOLLOWUPS conflict: both sides kept), `uploads.ts` copy → "the Market", pushed `2b010154`; CI running (NOT VERIFIED), gate:task not run yet. Next: gate + CI, then land.
+
