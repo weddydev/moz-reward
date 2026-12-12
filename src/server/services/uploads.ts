@@ -195,7 +195,7 @@ export async function issueUpload(
  * the Marketplace. P4-02: within the daily quota (files and bytes per UK day, `UPLOAD_QUOTA`; Redis down → 503,
  * nothing issued).
  * Three steps, so the quota's Redis call never runs inside a database transaction (P4-A close C8, as listings.ts
- * keeps network calls out of transactions): the walls in one read-only transaction, then the quota (counted only
+ * keeps network calls out of transactions): the walls in one transaction, then the quota (counted only
  * when every wall passed), then the row in a second transaction. The open-uploads count was never a lock, so the
  * split adds no race the single transaction didn't have; the route's per-user limit caps it.
  * The row is the customer's own (`owner_user_id`, no shop; RLS `uploads_owner_insert`); the image job processes it

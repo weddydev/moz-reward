@@ -252,8 +252,25 @@ export async function gatePortalLayout(portal: Portal): Promise<{
 export async function gateMarketplaceLayout(): Promise<boolean> {
   const on = await isEnabled("marketplace");
   const path = await requestPathname();
-  if (!on && path !== null && isMarketPath(path) && !isAppealPath(path)) notFound();
+  if (!on && path !== null && marketOnlyPath(path)) notFound();
   return on;
+}
+
+/**
+ * A Market page that the flag closes: the raw path or its decoded form (the router decodes `/%6Darket/mine` to a
+ * Market page, as the proxy's limits assume; fu-A-p410a security review L3). The appeal page stays open only when
+ * both forms are an appeal path (P4-10, OSA complaints duty), so an odd encoding fails closed.
+ */
+export function marketOnlyPath(raw: string): boolean {
+  let decoded: string | null;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    decoded = null;
+  }
+  const market = isMarketPath(raw) || (decoded !== null && isMarketPath(decoded));
+  const appeal = isAppealPath(raw) && decoded !== null && isAppealPath(decoded);
+  return market && !appeal;
 }
 
 /** P4-01: a Market page's own flag check (shown as the in-shell not-found page while off). */

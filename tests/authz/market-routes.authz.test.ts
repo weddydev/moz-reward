@@ -74,6 +74,18 @@ describe("[P4-01] the Market's pages behind the flag", () => {
     expect(await layoutAnswer("/market/appeals")).toBe("404");
   });
 
+  it("[P4-10] flag off: an encoded Market path is a 404 too; an odd encoding of the appeal page fails closed", async () => {
+    vi.stubEnv("FLAG_MARKETPLACE", "false");
+    expect(await layoutAnswer("/%6Darket/mine")).toBe("404");
+    expect(await layoutAnswer("/%6darket")).toBe("404");
+    expect(await layoutAnswer("/market/%61ppeals/0199d3e0-0000-7000-8000-000000000001")).toBe(
+      "404",
+    );
+    expect(await layoutAnswer("/market/appeals/a%2Fb")).toBe("404");
+    expect(await layoutAnswer("/market/appeals/%E0%A4%A")).toBe("404");
+    expect(await layoutAnswer("/%6Fffers")).toBe(false);
+  });
+
   it("[P4-01] flag on: Market pages render and the nav keeps the Market", async () => {
     vi.stubEnv("FLAG_MARKETPLACE", "true");
     for (const url of MARKET_URLS) expect(await layoutAnswer(url), url).toBe(true);
