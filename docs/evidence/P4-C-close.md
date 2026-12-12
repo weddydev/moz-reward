@@ -111,4 +111,9 @@ QA fix batch gate: `pnpm gate:task P4-08 P4-09` (13 Dec, WSL, load average ~7, 1
 FAIL at `test:int` only, on unrelated timing tests of the KNOWN_ISSUES load family (first run 7802/1 `announcements`
 [P3-08] 57014; second 7801/2 `offers.authz` [P3-05] + `demo-seed` [P3-14]); every one passes alone (32/32, 93/93,
 38/38). Both runs: typecheck, lint, format:check, test:titles:strict PASS, test-unit 5115/0/2/0. The new E2E ran on the
-production build before the gate (`pnpm e2e --project=chromium -g "WCAG 2.4.11"`: 2/0). Third run: see below.
+production build before the gate (`pnpm e2e --project=chromium -g "WCAG 2.4.11"`: 2/0). Third run, on the
+committed `cca15d8b` (13 Dec, ~02:50 IST) → `[gate:task] PASS`: typecheck PASS · lint PASS · format:check PASS ·
+test:titles:strict PASS · test-unit 5115/0/2/0 · test-int 7803/0/0/0 · db:release-check PASS · production build PASS
+(.next-e2e) · check:bundle PASS · sast PASS · lint:sh PASS · e2e P4-08,P4-09 (Linux Chromium) 35/0/4/0 (the 2 new
+focus tests run on the chromium project; the 4 skips are those two on pixel7 and desktop1440) · e2e perf 0/0/0/0 ·
+working tree unchanged PASS. CI on `cca15d8b`: run 49025170661.
