@@ -23,7 +23,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| — | — | — | — | — |
+| P4-05 | A | wip/P4-05 | 2026-12-12 06:04 | src/content/legal/ src/app/(public)/legal/ docs/phases/P4.md docs/COMPLIANCE.md docs/legal/ src/features/marketplace/ src/components/shell/Footer.tsx |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
