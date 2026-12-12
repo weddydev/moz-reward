@@ -389,7 +389,7 @@ describe("[P4-01] listings RLS", () => {
     ).toHaveLength(0);
   });
 
-  it("[P4-A close] app_blocked_between answers only about the caller's own blocks (FOLLOWUPS P4-01 H1 L5)", async () => {
+  it("[P4-01] (P4-A close) app_blocked_between answers only about the caller's own blocks (FOLLOWUPS P4-01 H1 L5)", async () => {
     const a = await customer();
     const b = await customer();
     const nosy = await customer();

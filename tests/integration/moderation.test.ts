@@ -1026,7 +1026,7 @@ describe("[P4-04] decision and appeal edges (D4, D5, D12; §4.2, §4.3)", () => 
     return { offerId, itemId: (await openItem("offer", offerId))!.id };
   }
 
-  it("[P4-A close] warn or suspend on a listing still waiting for review is refused with the held message (C3)", async () => {
+  it("[P4-04] (P4-A close) warn or suspend on a listing still waiting for review is refused with the held message (C3)", async () => {
     const m = await moderator();
     const fresh = await seller(0);
     const first = await createListing(fresh.scope, form());

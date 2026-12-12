@@ -170,7 +170,7 @@ describe("prohibited-keyword matcher (P4-04)", () => {
 describe("contact details in listing text (C-212a, plan D8)", () => {
   const m = only([]);
 
-  it("[P4-A close] invisible fillers, more look-alikes and other scripts' digits don't get past it (security review S1)", () => {
+  it("[P4-04] (P4-A close) invisible fillers, more look-alikes and other scripts' digits don't get past it (security review S1)", () => {
     // Hangul fillers and the Braille blank aren't format characters (\p{Cf}) but render as nothing or a space.
     for (const text of [
       "va\u3164pe",

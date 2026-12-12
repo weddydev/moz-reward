@@ -747,7 +747,7 @@ describe("[P4-04] appeals (D4, D5)", () => {
   });
 });
 
-describe("[P4-A close] moderation invariants (code review C1–C4)", () => {
+describe("[P4-04] moderation invariants (P4-A close code review C1–C4)", () => {
   const appealId = async (actionId: string) => {
     const [ap] = (await db().execute(
       sql`SELECT id FROM moderation_appeals WHERE action_id = ${actionId}`,
@@ -773,19 +773,23 @@ describe("[P4-A close] moderation invariants (code review C1–C4)", () => {
     expect(await activeStrikes(seller.id)).toBe(0); // the strike still goes
   });
 
-  it("C1: with 2 other live listings the removed one is restored (the 3rd)", async () => {
+  it("C1: with 2 other live listings the removed one is restored (the 3rd), its old held terms cleared", async () => {
     const seller = await customer();
     const mod = await adminScope("moderator");
     const { listing, item } = await reportedListing(seller);
     const actionId = newId();
     await decide(mod, item, "remove", "Prohibited item", 1, actionId);
     for (let i = 0; i < 2; i++) await createListing(seller);
+    // Terms the matcher once held it for go with the restore, as with an approval (re-review L3).
+    await db().execute(
+      sql`UPDATE listings SET held_terms = '{vape}'::text[] WHERE id = ${listing}`,
+    );
     await appeal(seller.scope, actionId);
     expect(
       (await appealDecide(await adminScope("owner"), await appealId(actionId), true, null))
         .restored,
     ).toBe(true);
-    expect((await listingRow(listing)).status).toBe("active");
+    expect(await listingRow(listing)).toMatchObject({ status: "active", heldTerms: null });
   });
 
   it("C2: lifting a manual suspension that replaced an automatic one puts the automatic one back at 3 strikes", async () => {

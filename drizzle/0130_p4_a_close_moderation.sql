@@ -149,6 +149,7 @@ DECLARE
   v_lifted boolean := false;
   v_restored boolean := false;
   v_rows integer;
+  v_seller uuid;
 BEGIN
   IF public.app_admin_role() IS NULL OR public.app_admin_role() NOT IN ('owner', 'moderator') OR v_actor IS NULL THEN
     RAISE EXCEPTION 'moderation_appeal_decide: admin Owner or Moderator only' USING ERRCODE = '42501';
@@ -213,8 +214,14 @@ BEGIN
   IF p_grant AND v_orig.action = 'remove' AND v_item.kind = 'listing' THEN
     -- C1: restored only while the seller has fewer than 3 other live listings (listing_admit's rule and lock; this
     -- definer's update skips listings_guard). At the limit the strike is still revoked and the listing stays down.
-    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('listings:' || v_item.subject_user_id::text, 0));
-    UPDATE public.listings l SET status = 'active', ended_at = NULL, updated_at = now()
+    -- The lock key is the listing's own seller (the item's subject is NULL after an erasure, and a NULL key takes no
+    -- lock: re-review L1). Lock order here: strikes:, then listings:, then the listing row. moderation_decide takes
+    -- the listing row before strikes:, which can't meet this path: a removed listing never gets an open item
+    -- (moderation_report answers `gone`); keep it so (re-review L2).
+    SELECT l.seller_id INTO v_seller FROM public.listings l WHERE l.id = v_item.target_id;
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('listings:' || v_seller::text, 0));
+    -- held_terms go as on an approval, so the seller's next edit isn't sent back to review for the old text (L3).
+    UPDATE public.listings l SET status = 'active', ended_at = NULL, held_terms = NULL, updated_at = now()
      WHERE l.id = v_item.target_id AND l.status = 'removed' AND l.expires_at > now()
        AND (SELECT count(*) FROM public.listings o
              WHERE o.seller_id = l.seller_id AND o.id <> l.id

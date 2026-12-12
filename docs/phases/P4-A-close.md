@@ -31,6 +31,13 @@ Molten shows none of these screens: layout judged against design/reference image
 - LOW D6–D21 → FOLLOWUPS (hover media query, focus ring, literal rgba, off-scale font sizes, radius 14, gallery thumbs from md, ReportSheet double "Thanks"/counter format/duplicate label, AgeCheck fieldset, reveal limit as status not alert, appeal "Reason" heading, "Market" vs "Marketplace" copy, MyListings switch far from label at 1440, DecisionPanel ghost buttons at 320, legal page back link at the top).
 - Not covered by a usable screenshot: overview moderation alerts, ReasonDialog, Block confirm, under-13 path, appeal outcomes, blocked/suspended seller profile, gallery with photos; `J9/admin-age-check-*`, `J9/reveal-hidden-*` caught on skeletons; J9 sell/reveal/age/mine + P4-02 sell-photo-limit Chromium only → QA covers these.
 
+## security re-review of the fix batch (`da8bcc4d..41bf67ea`) — PASS, 0 BLOCK/HIGH/MEDIUM
+- Lock order (strikes: → listings: → row) can't deadlock today; definer hygiene, owners, grants and the schema CREATE wrap fine; backfill not callable by moz_app/moz_worker (42501 test); all 11 `app_blocked_between` call sites pass the caller; normaliser linear (5000-char probes ~20 ms).
+- LOW L1 restore lock key from `subject_user_id` (NULL after erasure = no lock) → fixed: key from the listing's `seller_id`.
+- LOW L2 the decide-vs-appeal lock order holds only because removed listings get no open item → fixed: comment in 0130.
+- LOW L3 a restore kept `held_terms` (next edit back to review) → fixed: cleared as on approve, test.
+- LOW L4 `app_blocked_between` false with no signed-in user → FOLLOWUPS (P4-10). L5 explicit `app_user_id` grant is redundant (PUBLIC has it): kept. L6 hand-picked look-alikes → FOLLOWUPS (P5-07).
+
 ## qa-engineer (Market, legal, moderation screens)
 _pending_
 
