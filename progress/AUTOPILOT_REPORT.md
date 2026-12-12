@@ -25,17 +25,15 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-11 · started 22:57 IST · ended 12 Dec 09:25 IST (soft stop; usage limits 00:30–02:10 and 06:30–07:10, restarted by timer)
+Run: 2026-12-13 · started 00:33 IST · ended — (running)
 ### Summary
-Rating fix first (staging verified: five demo shops show "Post on Google"; AI help needs your switch, H-65). Then **P4-04 Moderation** and **P4-05 Marketplace legal drafts** landed (P4-04 on staging; P4-05 deploying). On the way: a real iPhone/WebKit Back bug fixed (KI-243), coverage and rebase onto lane B's P4-08. Next: the P4-A close.
+Running. First item: land fix-qa-1212-2 (group 2) to turn main green again (KI-249). Groups 3–5 stay on hold (human, 12 Dec).
 ### Done
-- P4-05 Marketplace legal drafts + OSA template — merge `5b9590e5`, CI 48922523133 green on `6d174b19`
-- P4-04 Moderation — merge `a19cd41a`, CI 48903344347 green on `2f66b2e4` (gate:task PASS; fixes on the way: KI-243 WebKit Back race, services coverage)
-- fix-rate-google — merge `ef7f243b` (CI 48833855861 green on `36025f94`; gate:task PASS: unit 4713, int 6866, e2e P3-01/P3-02b 30/30)
 ### Parked (needs you)
 - H-74 / H-75 / H-77 — the marketplace legal drafts and the OSA template are on main for the solicitor and the client; production keeps the Market off until the drafts are signed off (`draft: false`). Do: send H-74 to the solicitor, H-75 + H-77 to the client.
 - H-65 — review help ("Help me write it") is OFF on staging (`feature_flags.ai_review_help = f`), by design switchable only from the admin card with your TOTP. Do: sign in on staging as the demo admin owner → Content settings → Review help on; then rate a visit as the demo customer (18+). Self-registered customers (13+ declared) never see it.
 ### Decisions to review
+_From the 11–12 Dec run, not yet read:_
 - P4-05 legal pages are typed modules in `src/content/legal/*.ts` (quote the live constants), not `.mdx` as COMPLIANCE §8 names — instead of adding an MDX pipeline — undo: convert to MDX (DECISIONS 12 Dec "P4-05")
 - Production treats a draft legal page as not live (marketplace stays off until the solicitor signs off) — instead of "page exists = live" — undo: drop `draftMarketplaceLegalPages` from `marketplaceLegalProblem` (DECISIONS "P4-05")
 - Every demo shop gets a not-real Google place id (was Brew & Bloom only) and each seed run fills an empty one, never over an owner's — instead of Brew only / a manual `seed-reset` — undo: drop the ids from DEMO_SHOPS 1–4 (DECISIONS 11 Dec "Every demo shop gets a not-real Google place id")
