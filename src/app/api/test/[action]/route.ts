@@ -19,6 +19,7 @@ import { setOverviewFixture } from "@/server/testing/admin-overview";
 import { runAdminInviteMail, seedFailedJobs } from "@/server/testing/admin-team";
 import { runApplicationJobs, sendPendingApplicationMail } from "@/server/testing/applications";
 import { countAuditRows } from "@/server/testing/audit";
+import { dropE2eChips } from "@/server/testing/content-settings";
 import { makeReadyDsarExport } from "@/server/testing/dsar";
 import {
   ACTOR_ROLES,
@@ -105,6 +106,8 @@ const fraudFlagsInput = z
   .object({ customerUserId: z.uuid(), shopName: z.string().min(1).max(80) })
   .strict();
 const overviewFixtureInput = z.object({ on: z.boolean() }).strict();
+// P4-09 step F: one Playwright project's own E2E review chips (src/server/testing/content-settings.ts).
+const e2eChipsInput = z.object({ tag: z.string().regex(/^[a-z]{1,12}$/) }).strict();
 
 const boardPlayerInput = z
   .object({
@@ -761,6 +764,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       if (!parsed.success) return invalid();
       await setOverviewFixture(parsed.data.on);
       return NextResponse.json({ ok: true });
+    }
+    case "content-chips-drop": {
+      // P4-09: drop this project's `Test chip <tag> …` entries (active or retired) from `review_chips`.
+      const parsed = e2eChipsInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json(await dropE2eChips(parsed.data.tag));
     }
     case "game-board-player": {
       // P4-07: another customer of the shop with a scored game this week (on the board when opted in).

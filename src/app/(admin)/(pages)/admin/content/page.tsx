@@ -1,7 +1,16 @@
 import { AwardCapCard } from "@/features/admin/content/AwardCapCard";
+import { BannerTextsCard } from "@/features/admin/content/BannerTextsCard";
+import { CategoriesCard } from "@/features/admin/content/CategoriesCard";
+import { GameSettingsCard } from "@/features/admin/content/GameSettingsCard";
+import { PhraseListCard } from "@/features/admin/content/PhraseListCard";
+import { ReviewChipsCard } from "@/features/admin/content/ReviewChipsCard";
 import { ReviewHelpCard } from "@/features/admin/content/ReviewHelpCard";
+import { ALLOWED_EXCEPTIONS_MAX, PROHIBITED_KEYWORDS_MAX } from "@/lib/content-settings";
+import { activeChips } from "@/lib/feedback";
 import { gateAdminRoute } from "@/server/portal/gate";
 import { readAwardCapCard } from "@/server/services/award-cap";
+import { readContentSettingsEditor } from "@/server/services/content-settings-admin";
+import { readGamePlatformSettingsCard } from "@/server/services/game";
 import { readReviewHelpCard } from "@/server/services/review-help-daily";
 import type { Metadata } from "next";
 
@@ -12,15 +21,21 @@ export const dynamic = "force-dynamic";
  * Admin Content settings (PRODUCT §16): admin owner and moderator (the shared gate answers every other role before
  * anything streams). First card: the platform cap per award (C-97, P2-15 plan §5), editable by the owner after a
  * step-up, read-only for a moderator. Second: review help (C-205, P3-02b), its switch and drafts per customer per day,
- * the same split. Categories, keywords, templates and game settings join with their phases. The
- * main landmark is the admin shell's.
+ * the same split. Then the P4-09 editors (plan §5), owner and moderator alike except Stack the Gold (owner only):
+ * marketplace categories, prohibited keywords, allowed phrases, review chips, banner template texts, game settings.
+ * Each editor card is keyed by the version it opened on, so a save or a reload opens it again on the stored value.
+ * The main landmark is the admin shell's.
  */
 export default async function AdminContentPage(): Promise<React.JSX.Element> {
   const { scope } = await gateAdminRoute("/admin/content");
-  const [card, reviewHelp] = await Promise.all([
+  const [card, reviewHelp, editor, game] = await Promise.all([
     readAwardCapCard(scope),
     readReviewHelpCard(scope),
+    readContentSettingsEditor(scope),
+    readGamePlatformSettingsCard(scope),
   ]);
+  const s = editor.settings;
+  const key = (version: string | null): string => version ?? "default";
   return (
     // The admin's one content width (max-w-6xl, like every admin page); the cards keep a readable measure inside it.
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 lg:py-8">
@@ -34,6 +49,57 @@ export default async function AdminContentPage(): Promise<React.JSX.Element> {
           editable={card.editable}
         />
         <ReviewHelpCard card={reviewHelp} />
+        <CategoriesCard
+          key={`cat-${key(s.marketplace_categories.version)}`}
+          categories={s.marketplace_categories.value}
+          use={editor.categoryUse}
+          version={s.marketplace_categories.version}
+        />
+        <PhraseListCard
+          key={`kw-${key(s.prohibited_keywords.version)}`}
+          settingKey="prohibited_keywords"
+          title="Prohibited keywords"
+          description="A new or edited listing whose title or description contains one of these is held for review. Spelling tricks like v4pe count as the same word."
+          fieldLabel="Prohibited keywords"
+          phrases={s.prohibited_keywords.value}
+          max={PROHIBITED_KEYWORDS_MAX}
+          maxLength={60}
+          version={s.prohibited_keywords.version}
+          testId="content-keywords"
+        />
+        <PhraseListCard
+          key={`ex-${key(s.allowed_keyword_exceptions.version)}`}
+          settingKey="allowed_keyword_exceptions"
+          title="Allowed phrases"
+          description="A prohibited keyword inside one of these phrases doesn't hold a listing (for example “vapour barrier”)."
+          fieldLabel="Allowed phrases"
+          phrases={s.allowed_keyword_exceptions.value}
+          max={ALLOWED_EXCEPTIONS_MAX}
+          maxLength={80}
+          version={s.allowed_keyword_exceptions.version}
+          testId="content-exceptions"
+        />
+        <ReviewChipsCard
+          key={`chips-${key(s.review_chips.version)}`}
+          chips={activeChips(s.review_chips.value)}
+          version={s.review_chips.version}
+        />
+        <BannerTextsCard
+          key={`banner-${key(s.banner_template_texts.version)}`}
+          texts={s.banner_template_texts.value}
+          version={s.banner_template_texts.version}
+        />
+        <GameSettingsCard
+          key={`game-${game.version}`}
+          settings={{
+            eligiblePlaysPerDay: game.eligiblePlaysPerDay,
+            bonusMaxGold: game.bonusMaxGold,
+            thresholdMin: game.thresholdMin,
+            thresholdMax: game.thresholdMax,
+          }}
+          version={game.version}
+          editable={game.editable}
+        />
       </div>
     </div>
   );
