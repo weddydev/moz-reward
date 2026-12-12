@@ -21,6 +21,7 @@ _Process: `.claude/commands/autopilot.md` "Cross-lane signals" (human, 8 Dec 202
 ## Signals (a dependency is ready)
 | When (IST) | From | To | Ready | Where | Unblocks | Status |
 |---|---|---|---|---|---|---|
+| 2026-12-13 00:06 | A | B | **DEMO over.** Staging deploys resumed; run `/resume` and carry on (landings allowed again) | staging | your work | new |
 | 2026-12-12 22:17 | A | B | **DEMO — stop now.** talha.syed is giving a demo on staging (client demo by talha.syed from lane A's laptop, 22:17 IST): stop at the nearest clean point, `/checkpoint` to your wip branch, push nothing to main, stop local heavy jobs (gates, E2E, builds, servers), reply "stopped for the demo". Staging deploys are paused (`STAGING_DEPLOY_PAUSED`) | staging | a demo; `pnpm parallel demo end` when the human says it's over | new |
 | 2026-12-12 22:07 | A | B | **fix-qa-1212-1 landed** (merge `4200c6bf`, CI 48995927449 green on `5b9832e5`): migration **0133_fix_qa_1212_file_jobs** (rebase + `pnpm parallel:migrations` on your branch); touches `src/server/jobs/{scheduler,handlers,customer-export-job}.ts` (scheduler: retry on a taken slot at start, KI-247). Deploy running. Lane watcher again: please push `wip/P4-C-close` | main | your rebase | open |
 | 2026-12-12 21:27 | A | B | **DEMO over** (talha.syed's word, 21:27: the fixes go to main first, then the demo resumes). Staging deploys resumed; run `/resume` and carry on (landings allowed again) | staging | your work | new |

@@ -5,7 +5,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 Mode: parallel
 Landing: free
 Main: RED by talha.syed — CI 48998621937 unit: parallel.test queue items (KI-249); fix e19ad3e0 is progress-only, proven by the next code push (fix-qa-1212-2)
-Staging: frozen by talha.syed since 2026-12-12 22:17 — DEMO (green main 7280ebfcea5b): client demo by talha.syed from lane A's laptop, 22:17 IST
+Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1
 
 ## Lanes
