@@ -109,13 +109,12 @@ export const UPLOAD_QUOTA_REACHED =
 export const UPLOAD_QUOTA_UNAVAILABLE =
   "Photo uploads are briefly unavailable. Please try again in a minute." as const;
 /** C-214: the sell form's words for an account that may not sell (admin-blocked or erased) or isn't 18+ confirmed. */
-export const LISTING_UPLOAD_ACCOUNT =
-  "Your account can't post on the Marketplace right now." as const;
+export const LISTING_UPLOAD_ACCOUNT = "Your account can't post on the Market right now." as const;
 export const LISTING_UPLOAD_ADULT =
-  "Please confirm you're 18 or over to sell on the Marketplace." as const;
+  "Please confirm you're 18 or over to sell on the Market." as const;
 /** C-218: a seller suspended from the Marketplace gets no photo URL (the listing services refuse the post too). */
 export const LISTING_UPLOAD_SUSPENDED =
-  "Your Marketplace account is suspended, so you can't add photos or post listings." as const;
+  "Your Market account is suspended, so you can't add photos or post listings." as const;
 /** Retry-After for a 503 while the quota can't be checked. */
 const QUOTA_UNAVAILABLE_RETRY_SEC = 30;
 
