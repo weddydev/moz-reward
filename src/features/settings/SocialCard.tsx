@@ -9,6 +9,7 @@ import {
   SOCIAL_NETWORKS,
   type SocialNetwork,
 } from "@/lib/social-links";
+import { useHydrated } from "@/lib/use-hydrated";
 import { saveSocialLinksAction } from "./actions";
 import { SettingsCard } from "./SettingsCard";
 import { useSettingsSave } from "./use-settings-save";
@@ -43,6 +44,8 @@ export function SocialCard({
 }): React.JSX.Element {
   const [form, setForm] = useState(initial);
   const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
+  // KI-137: the fields are React state; a link typed before hydration would be wiped (CI 49018024573, WebKit).
+  const hydrated = useHydrated();
 
   return (
     <SettingsCard
@@ -54,6 +57,7 @@ export function SocialCard({
         <Button
           size={46}
           loading={busy}
+          disabled={!hydrated}
           resultLabel="Saved"
           onClick={() =>
             save(() => saveSocialLinksAction({ shopId, links: form }), "Social links saved.")
@@ -64,29 +68,36 @@ export function SocialCard({
         </Button>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        {SOCIAL_NETWORKS.map((network) => (
-          <TextField
-            key={network}
-            label={SOCIAL_LABEL[network]}
-            name={network}
-            placeholder={PLACEHOLDER[network]}
-            inputMode={INPUT_MODE[network]}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            maxLength={SOCIAL_LINK_MAX}
-            value={form[network]}
-            error={errors[network]}
-            errorKey={attempt}
-            onChange={(e) => {
-              const value = e.target.value;
-              setForm((f) => ({ ...f, [network]: value }));
-              clearError(network);
-            }}
-          />
-        ))}
-      </div>
+      <fieldset
+        disabled={!hydrated}
+        data-hydrating={hydrated ? undefined : ""}
+        data-social-form
+        className="contents"
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          {SOCIAL_NETWORKS.map((network) => (
+            <TextField
+              key={network}
+              label={SOCIAL_LABEL[network]}
+              name={network}
+              placeholder={PLACEHOLDER[network]}
+              inputMode={INPUT_MODE[network]}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={SOCIAL_LINK_MAX}
+              value={form[network]}
+              error={errors[network]}
+              errorKey={attempt}
+              onChange={(e) => {
+                const value = e.target.value;
+                setForm((f) => ({ ...f, [network]: value }));
+                clearError(network);
+              }}
+            />
+          ))}
+        </div>
+      </fieldset>
     </SettingsCard>
   );
 }
