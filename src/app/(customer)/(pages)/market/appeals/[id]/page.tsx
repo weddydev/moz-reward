@@ -15,7 +15,8 @@ export const metadata: Metadata = {
 /**
  * A moderation decision against the seller (P4-04 step E, plan §4.3): what happened, the reason they were given, and
  * their one appeal within 30 days. The inbox notice links here. Anyone else's action id, or an unknown one, is the
- * not-found page (`moderation_own_actions` returns the caller's own only), so an id tells nothing.
+ * not-found page (`moderation_own_actions` returns the caller's own only), so an id tells nothing. The one Market page
+ * not behind the `marketplace` flag (`isAppealPath`): a decision stays appealable while the Market is off.
  */
 export default async function Appeal({
   params,
@@ -23,7 +24,8 @@ export default async function Appeal({
   params: Promise<{ id: string }>;
 }): Promise<React.JSX.Element> {
   const principal = await gateCustomerRoute("/market/appeals/[id]");
-  if (!(await marketplaceOn())) return <PortalNotFound portal="customer" />;
+  // Open while the Market is off (P4-10, OSA complaints duty: FOLLOWUPS P4-A close S6); only the back link changes.
+  const marketOn = await marketplaceOn();
   const scope = await marketSellerScope(principal);
   if (!scope) return <NotASellerAccount />;
   const id = z.uuid().safeParse((await params).id);
@@ -33,5 +35,12 @@ export default async function Appeal({
     action.itemKind === "listing"
       ? ((await loadMyListings(scope)).find((l) => l.id === action.targetId)?.title ?? null)
       : null;
-  return <AppealPage action={action} listingTitle={listingTitle} now={new Date().getTime()} />;
+  return (
+    <AppealPage
+      action={action}
+      listingTitle={listingTitle}
+      marketOn={marketOn}
+      now={new Date().getTime()}
+    />
+  );
 }

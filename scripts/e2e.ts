@@ -80,7 +80,8 @@ export function ensureProductionBuild(opts: { force?: boolean } = {}): {
   seconds: number;
 } {
   const env = e2eServerEnv();
-  const vapid = e2eVapid(process.env);
+  // The pair is checked against the env the build runs with (APP_ENV=test).
+  const vapid = e2eVapid({ ...process.env, ...env });
   // The marker, never a key: a build is reused only with an inlined VAPID key from the same source (KI-218).
   const fingerprint = buildFingerprint({ ...env, E2E_VAPID: vapid.marker });
   const built = existsSync(path.join(E2E_DIST_DIR, "BUILD_ID")) && existsSync(STAMP);
@@ -93,9 +94,10 @@ export function ensureProductionBuild(opts: { force?: boolean } = {}): {
   const started = Date.now();
   // NODE_ENV is dropped so `next build` sets production itself (a stray NODE_ENV=test would leak into it).
   const buildEnv: NodeJS.ProcessEnv = {
+    // One order for every E2E child (gate-task's e2eStep, the Playwright run below): runner env, pair, own values.
     ...process.env,
-    ...env,
     ...vapid.add,
+    ...env,
     NEXT_TELEMETRY_DISABLED: "1",
   };
   Reflect.deleteProperty(buildEnv, "NODE_ENV");
@@ -158,7 +160,7 @@ function main(): void {
       env: {
         ...process.env,
         // The same throwaway VAPID pair as the build (one per process), for the server Playwright starts.
-        ...e2eVapid(process.env).add,
+        ...e2eVapid({ ...process.env, ...e2eServerEnv() }).add,
         E2E_MODE: dev ? "dev" : "prod",
         ...(visual ? { VISUAL: "1" } : {}),
         ...(lighthouse ? { LIGHTHOUSE: "1" } : {}),

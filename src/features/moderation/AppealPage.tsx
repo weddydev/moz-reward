@@ -23,11 +23,14 @@ const TOO_LONG = `Keep it to ${APPEAL_TEXT_MAX.toLocaleString("en-GB")} characte
 export function AppealPage({
   action,
   listingTitle,
+  marketOn,
   now,
 }: {
   action: OwnActionView;
   /** The removed or warned listing's title, while the seller can still read it. */
   listingTitle: string | null;
+  /** The Market is on: back to My listings; off (the page stays open for appeals), back to Notifications. */
+  marketOn: boolean;
   now: number;
 }): React.JSX.Element {
   const view = appealView(action, now);
@@ -39,12 +42,12 @@ export function AppealPage({
       className="mx-auto flex w-full max-w-[640px] flex-col gap-5 px-4 pt-4 pb-8 md:px-8 lg:pt-8"
     >
       <TransitionLink
-        href="/market/mine"
+        href={marketOn ? "/market/mine" : "/notifications"}
         direction="back"
         prefetch={false}
         className="text-small text-ink-2 hover:text-ink inline-flex min-h-11 items-center gap-1 self-start font-semibold"
       >
-        <Icon icon={ChevronLeft} size={18} /> My listings
+        <Icon icon={ChevronLeft} size={18} /> {marketOn ? "My listings" : "Notifications"}
       </TransitionLink>
       <header className="flex flex-col gap-1">
         <h1 className="text-h1">{view.title}</h1>

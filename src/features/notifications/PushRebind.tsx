@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { reportUnlessChunkLoad } from "@/lib/chunk-load";
 
 /**
  * On each signed-in page load (the layout mounts once per document): ties this browser's push subscription to the
@@ -9,8 +10,8 @@ import { useEffect } from "react";
  */
 export function PushRebind(): null {
   useEffect(() => {
-    // A failed chunk fetch (offline) is no error: the next page load tries again.
-    import("./push-client").then(({ rebindPush }) => rebindPush()).catch(() => undefined);
+    // A failed chunk fetch (offline) is no error: the next page load tries again. Anything else is reported.
+    import("./push-client").then(({ rebindPush }) => rebindPush()).catch(reportUnlessChunkLoad);
   }, []);
   return null;
 }
