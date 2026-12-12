@@ -371,7 +371,8 @@ export default function ReviewSheet({
               to use review help.
             </p>
           ) : null}
-          {aiHelp ? (
+          {/* Review help is for signed-in members confirmed 18+ (P3-02): a visitor's age can't be known. */}
+          {aiHelp && userId !== null ? (
             <ReviewHelp
               review={{ shopId: shop.id, stars, chips, note }}
               drafted={ownWords !== null}
