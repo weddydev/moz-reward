@@ -48,8 +48,9 @@ _From the 11–12 Dec run, not yet read:_
 ## Lane B · Badshah
 Run: 2026-12-13 · started 00:07 IST · ended — (running)
 ### Summary
-Running: P4-C close (fix batch `5903317e` + evidence `98bf960d`; rebase, push, gate:task, CI, staging smoke, landing, close commit). Main RED by lane A (KI-249): no landing until green. Restart timer 01:31 IST (human: limit resets 01:20).
+P4-C close fix batch (review + QA fixes) landed 03:52; the close itself waits for H-97 (C-312, host smoke, Sentry). Idle batch fu-B-p4c building. Restart timers 01:31 (fired, run still going) and 06:37 IST.
 ### Done
+- P4-C close review + QA fix batch — merge `64bf9924`, CI 49029126972 green on `5289b22c` (gate:task PASS; scoped QA PASS, 1 major + 2 minor fixed)
 ### Parked (needs you)
 - H-97 — C-312 staging latency p95 + P4-C host smoke + Sentry glance need `ssh-add` of the VPS key and you at the terminal; NOT VERIFIED (awaiting human), the lane goes on.
 ### Decisions to review

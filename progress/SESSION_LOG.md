@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-13 03:52 IST — lane B — P4-C close fix batch landed (merge 64bf9924); close held for H-97 (autopilot)
+- Review fix batch (6 MEDIUM + D6/C6 + P4-09 security L1–L4, `774ffe35`): gate:task PASS on `0dedb057` (unit 5112, int 7803, task E2E 33/0 Linux Chromium); CI 49012960587 green (also proved KI-249's fix on main).
+- Scoped QA (qa-engineer, local production build, Chromium + WebKit; admin content, broadcasts, dashboard banner, fraud monitor; 320/390/1440): all PASS, axe 0 over 22 states per browser; 1 MAJOR (admin shell focus behind the dock, WCAG 2.4.11) + 2 minor (content double save → retired chip ids; broadcasts focus first invalid field), all fixed test first (`cca15d8b`): gate:task PASS (unit 5115, int 7803, e2e 35/0; two runs before hit P3 int timing flakes that pass alone, KNOWN_ISSUES updated).
+- Rebased on `36371057` (lane A's 0134; no migrations of ours) → `5289b22c`, CI 49029126972 green; lane watcher GO; merged as `64bf9924`. Evidence `docs/evidence/P4-C-close.md`.
+- P4-C close NOT ticked: C-312 (staging fraud latency p95), the P4-C host smoke and the Sentry glance are NOT VERIFIED (awaiting human, H-97). Code review done `5289b22c`.
+
 ## 2026-12-13 02:45 IST — lane A — fix-qa-1212-4 landed (merge 74f8cec6)
 - Group 4: rating Submit step, visitor rating without sign-in, one-tap "Get offers" prompt (migration 0134_fix_qa_1212_consent_prompt, opt-in binds the consent wording version), review help on in the staging seed.
 - 4 failing unit tests root-caused (localStorage draft isolation between ratings; tests outdated by the Submit step); identical options for every rating still asserted (1–5 byte-identical before/after Submit, and for visitors).
