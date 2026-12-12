@@ -2790,3 +2790,8 @@ Why: the simplest shapes that meet plan §4 and §10 (MUST 4/5/7, SHOULD 8–11,
 2. **The send moved to `services/broadcast-send.ts`** (KI-352 again: the worker bundle reached argon2 through `broadcasts.ts` → `step-up`; CI 48943881855). The admin side stays in `broadcasts.ts`.
 3. **Test hook `broadcast-deliver`** runs in one transaction (`testWorkerTransaction` in `repos/_base.ts`, APP_ENV=test only: E2E has no worker and the web process no system pool): the table owner writes the row already `sending`, then as `moz_worker` (`SET LOCAL ROLE`) the one shop is delivered through `deliverToShops` and the row marked sent through the guard's worker step; `broadcasts-drop` deletes one project's (and test's) own `Test broadcast <tag> …` rows so none holds the 5-waiting cap. Both 404 outside test.
 Why: simplest shapes for plan §5/§6 H. Revisit when: a banner needs an end date or a link (then the preview must carry it too).
+
+## 2026-12-12 — fix-qa-1212 groups are lane A queue items (human)
+The five build-order groups of `docs/plans/fix-qa-1212.md` go into lane A's queue as `fix-qa-1212-1` … `-5` (before P4-10), claimed with their Areas like any item, instead of Areas posted only in SIGNALS (human 12 Dec 20:40, answering the lane watcher: "Lane only, we will do it"). The process-item claim keeps the merge steward and lane B's watcher able to see what lane A's branches touch.
+Why: `pnpm parallel claim` refuses an item in no queue, so un-queued batches had no claim row. Revisit when: a batch item moves to lane B.
+
