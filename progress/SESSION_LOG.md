@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-12 20:58 IST — lane A — checkpoint (human stop): group 1 CI red on worker-process, groups queued + claimed
+- Human 20:40: fix-qa-1212 groups 1–5 are lane A queue items (`737055cf`, DECISIONS); claimed `fix-qa-1212-1` (`3d69fbb`) and `-2` (`6056b06`) with Areas.
+- CI 48987726465 on `649660eb` red: only `tests/integration/worker-process.test.ts` [P1-10] — the real worker exits at start: BullMQ `addJobScheduler` "Cannot create job scheduler iteration - job ID already exists" (12887 other tests pass). Not root-caused; no KI entry matches. Branch touches `handlers.ts` (customer-list → `runCustomerExportAttempt`) and `boot.ts` (moz_file_state), not the schedulers.
+- gate:task run 2 stopped by me at the human's stop (CI red → HEAD will change anyway); leftover `moz-pw-linux` container removed.
+- Group 2 CI 48988830590 on `32a26c27` still running at the stop (NOT VERIFIED).
+
 ## 2026-12-12 20:32 IST — lane A — checkpoint: group 1 reviewed + rebased (649660eb), group 2 started (32a26c27)
 - `wip/fix-qa-1212-1`: offer banner failed state (`3f03b6c8`: `readUploadState` reads `file_jobs_failed('images/offer-banner')`, banner words); security review PASS (0 BLOCK/HIGH/MEDIUM; L2/L3/L5 fixed, L1/L4/L6 → FOLLOWUPS); KI-246 audit hash redaction fixed; CI 48984633501 red on `c7c519ee` = `requests.spec` C-96 still read `a[href]` (fixed: `data-href`). Rebased onto main (0133 still free) → `649660eb`, pre-push check + sast PASS; CI 48987726465 running.
 - gate:task (P1-12 P1-15 P2-05 P2-06 P2-09 P2-12 P2-15 P3-04) run 1: unit 5080, int 7796/1 (erasure PII scan timed out at 15 s while the group 2 push's check ran beside it; passes alone 1/1) → run 2 started 20:30, NOT VERIFIED.
