@@ -330,3 +330,77 @@ test("[P3-05] C-74: the shop page shows its offers, and the landing today's offe
   await expect(page.getByTestId("shop-settings")).toBeVisible();
   await expect(page.getByTestId("shop-offers")).toHaveCount(0);
 });
+
+/**
+ * fix-qa-1212 Customer 3 ("card images appear a fraction of a second late"): the shop page's offers strip (above
+ * the vault on a phone) loaded every photo lazily, and the feed's strips and list only their first, so cards on
+ * the first screen waited for layout before their photo was even asked for. Every offer photo on the first
+ * screen loads at once, only the page's first takes high priority, and each photo's box holds its 16:9 size on
+ * the dark photo ground until the file arrives.
+ */
+test("[P3-05] (fix-qa-1212) offer photos on the first screen load at once, on a sized dark ground until they arrive", async ({
+  page,
+  signInAs,
+}) => {
+  test.setTimeout(90_000);
+  const me = await signInAs("customer");
+  const tag = unique();
+  const shop = await seed(
+    page,
+    [
+      { title: `Flat white ${tag}` },
+      { title: `Croissant ${tag}` },
+      { title: `Sourdough ${tag}` },
+      { title: `Brunch ${tag}` },
+      { title: `Bun drop ${tag}`, kind: "daily_drop" },
+    ],
+    me.userId,
+  );
+  // Hold every banner: the boxes are judged before any photo has arrived.
+  const held: Array<() => Promise<void>> = [];
+  await page.route("**/dev-cdn/public/shops/**", (route) => {
+    held.push(() => route.fallback());
+  });
+  for (const [w, h] of [
+    [390, 844],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const where of [`/shops/${shop.shopId}`, "/offers"]) {
+      await page.goto(where, { waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("feed-offer").first()).toBeVisible({ timeout: 15_000 });
+      const photos = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>(".m-feed-card .m-offer-photo")].map((box) => {
+          const r = box.getBoundingClientRect();
+          const img = box.querySelector("img");
+          return {
+            where: `${box.closest("[data-testid^='offers-'],[data-testid='shop-offers']")?.getAttribute("data-testid") ?? "?"} ${String(Math.round(r.top))}`,
+            inView: r.top < innerHeight && r.bottom > 0 && r.left < innerWidth && r.right > 0,
+            ratio: r.width / r.height,
+            ground: getComputedStyle(box).backgroundColor,
+            loading: img?.getAttribute("loading") ?? "none",
+            high: img?.getAttribute("fetchpriority") === "high",
+          };
+        }),
+      );
+      const label = `${where.startsWith("/shops") ? "shop page" : "/offers"} at ${String(w)}`;
+      const first = photos.filter((p) => p.inView);
+      expect(first.length, `${label}: offer photos on the first screen`).toBeGreaterThan(0);
+      for (const p of first) {
+        expect(p.loading, `${label}: the first-screen photo in ${p.where} loads at once`).not.toBe(
+          "lazy",
+        );
+        expect(p.ratio, `${label}: the box keeps its 16:9 size before the photo`).toBeCloseTo(
+          16 / 9,
+          1,
+        );
+        expect(p.ground, `${label}: the dark photo ground shows meanwhile`).toBe("rgb(42, 32, 20)");
+      }
+      expect(
+        photos.filter((p) => p.high).length,
+        `${label}: one high-priority photo at most`,
+      ).toBeLessThanOrEqual(1);
+      for (const release of held.splice(0)) await release();
+    }
+  }
+});

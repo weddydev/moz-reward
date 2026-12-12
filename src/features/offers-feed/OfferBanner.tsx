@@ -1,15 +1,20 @@
 import { ShopCoin } from "@/components/ui/ShopCoin";
 import type { OfferCard } from "@/lib/offers/feed";
 
-/** An offer's 16:9 banner, whole. Decorative: the title beside it says what it shows. */
+/**
+ * An offer's 16:9 banner, whole. Decorative: the title beside it says what it shows. `eager`: on the first screen,
+ * asked for at once; `priority`: the page's largest photo, at high fetch priority (defaults to `eager`).
+ */
 export function OfferBanner({
   offer,
   sizes,
   eager = false,
+  priority = eager,
 }: {
   offer: Pick<OfferCard, "banner" | "shopName">;
   sizes: string;
   eager?: boolean;
+  priority?: boolean;
 }): React.JSX.Element {
   if (!offer.banner)
     return (
@@ -29,7 +34,7 @@ export function OfferBanner({
       height={900}
       loading={eager ? "eager" : "lazy"}
       decoding="async"
-      {...(eager ? { fetchPriority: "high" as const } : {})}
+      {...(priority ? { fetchPriority: "high" as const } : {})}
     />
   );
 }
