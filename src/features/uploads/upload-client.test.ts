@@ -261,6 +261,33 @@ describe("[P3-04] waiting for a rendered banner", () => {
     );
     expect(out).toEqual({ ok: false, message: UPLOAD_MESSAGES.slow, uploadId: UPLOAD });
   });
+
+  it("[P3-04] the caller's words replace the photo words for a failed and a slow render (fix-qa-1212 Owner 3)", async () => {
+    const words = { failed: "Banner failed.", slow: "Banner slow." };
+    const failed = scripted(ok(state("failed")));
+    expect(
+      await waitForUpload(
+        { shopId: SHOP, uploadId: UPLOAD, words },
+        { fetch: failed.fetch, ...fast },
+      ),
+    ).toEqual({ ok: false, message: "Banner failed.", uploadId: UPLOAD });
+    // A refusal with no words of its own (a bad spec, a scope mismatch) gets the caller's words too.
+    const rejected = scripted(ok(state("rejected", { reason: "bad_spec" })));
+    expect(
+      await waitForUpload(
+        { shopId: SHOP, uploadId: UPLOAD, words },
+        { fetch: rejected.fetch, ...fast },
+      ),
+    ).toEqual({ ok: false, message: "Banner failed.", uploadId: UPLOAD });
+    let t = 0;
+    const slow = scripted(...Array.from({ length: 5 }, () => ok(state("submitted"))));
+    expect(
+      await waitForUpload(
+        { shopId: SHOP, uploadId: UPLOAD, words },
+        { fetch: slow.fetch, sleep: () => Promise.resolve(), now: () => (t += POLL_LIMIT_MS / 2) },
+      ),
+    ).toEqual({ ok: false, message: "Banner slow.", uploadId: UPLOAD });
+  });
 });
 
 describe("[P4-01] upload client: a listing photo (the customer's own, no shop)", () => {

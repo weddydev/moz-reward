@@ -23,6 +23,7 @@ import { publicImageUrl } from "@/server/images/cdn";
 import { incomingStorage, PRESIGN_EXPIRES_S } from "@/server/integrations/storage";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { isInsideTransaction, transaction } from "@/server/repos/_base";
+import { readFailedFileRefs } from "@/server/repos/file-jobs";
 import { readSellerStanding } from "@/server/repos/listings";
 import { canManageOffers } from "@/server/repos/offers";
 import {
@@ -302,7 +303,18 @@ export async function readUploadState(
 ): Promise<UploadState> {
   const row = await readUpload(scope, uploadId);
   if (!row) throw new AppError("NOT_FOUND", UPLOAD_NOT_FOUND);
-  return stateOf(row);
+  const state = stateOf(row);
+  // fix-qa-1212 Owner 3: a rendered banner whose job failed for good stays `issued` on its row (the worker never
+  // reached it); the builder must stop waiting, so it reads as failed. The ref is the id of the row just read.
+  if (
+    scope.kind === "shop" &&
+    row.purpose === "offer_banner" &&
+    (row.status === "issued" || row.status === "submitted") &&
+    (await readFailedFileRefs(scope, "images/offer-banner", [row.id])).has(row.id)
+  ) {
+    return { ...state, status: "failed" };
+  }
+  return state;
 }
 
 function stateOf(row: NonNullable<Awaited<ReturnType<typeof readUpload>>>): UploadState {
