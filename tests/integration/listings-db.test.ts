@@ -389,6 +389,27 @@ describe("[P4-01] listings RLS", () => {
     ).toHaveLength(0);
   });
 
+  it("[P4-A close] app_blocked_between answers only about the caller's own blocks (FOLLOWUPS P4-01 H1 L5)", async () => {
+    const a = await customer();
+    const b = await customer();
+    const nosy = await customer();
+    await run(
+      a.scope,
+      sql`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES (${a.id}, ${b.id})`,
+    );
+    const ask = async (who: { scope: Scope }, x: string, y: string) =>
+      (
+        await rows<{ v: boolean }>(
+          who.scope,
+          sql`SELECT public.app_blocked_between(${x}::uuid, ${y}::uuid) AS v`,
+        )
+      )[0]!.v;
+    expect(await ask(a, a.id, b.id)).toBe(true);
+    expect(await ask(b, a.id, b.id)).toBe(true); // either side may ask (the listings policy asks as the viewer)
+    expect(await ask(nosy, a.id, b.id)).toBe(false); // a third customer learns nothing
+    expect(await ask(nosy, b.id, a.id)).toBe(false);
+  });
+
   it("nobody but the seller updates a listing; the web role deletes none (a seller's delete ends it)", async () => {
     const s = await customer();
     const other = await customer();

@@ -7,7 +7,10 @@
 -- * Backfill (C4): a listing held in pending_review with no open item (made before 0129's trigger) gets its item,
 --   through a moz_moderation definer run here (kept, the migrator only, for its idempotency test). Private offer flags from before 0129 are not
 --   queued: P3-06's Live offers tab shows each offer's flag count (DECISIONS 12 Dec "P4-A close").
--- contract: CREATE OR REPLACE keeps both functions' signatures, return types, owners and grants; new outcome
+-- * app_blocked_between (CREATE OR REPLACE of 0122's): answers only when one side is the caller (FOLLOWUPS P4-01 H1
+--   L5): every policy and definer asks as the viewer, so a customer can no longer learn whether two others block
+--   each other. listing_seller_open is unchanged (DECISIONS 12 Dec "P4-A close").
+-- contract: CREATE OR REPLACE keeps the three functions' signatures, return types, owners and grants; new outcome
 -- 'held' is handled by the service in the same release.
 SET lock_timeout = '5s';--> statement-breakpoint
 
@@ -255,4 +258,15 @@ GRANT CREATE ON SCHEMA public TO moz_moderation;--> statement-breakpoint
 ALTER FUNCTION public.moderation_backfill_held_listings() OWNER TO moz_moderation;--> statement-breakpoint
 REVOKE CREATE ON SCHEMA public FROM moz_moderation;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.moderation_backfill_held_listings() FROM PUBLIC;--> statement-breakpoint
-SELECT public.moderation_backfill_held_listings();
+SELECT public.moderation_backfill_held_listings();--> statement-breakpoint
+
+-- L5: only the caller's own blocks (one side must be app_user_id(); none signed in → false).
+GRANT EXECUTE ON FUNCTION public.app_user_id() TO moz_blocks;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.app_blocked_between(p_a uuid, p_b uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT p_a IS NOT NULL AND p_b IS NOT NULL
+     AND (SELECT public.app_user_id()) IN (p_a, p_b)
+     AND EXISTS (
+    SELECT 1 FROM public.user_blocks b
+     WHERE (b.blocker_id = p_a AND b.blocked_id = p_b) OR (b.blocker_id = p_b AND b.blocked_id = p_a))
+$$;
