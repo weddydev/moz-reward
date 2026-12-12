@@ -137,3 +137,9 @@ offers live there; `demo-engagement.ts` is P4-09's: after it lands).
   S3 `file_jobs_failed(p_job, uuid[])` ≤ 20 refs; S4 `ORDER BY created_at DESC, id DESC`; S5 one fixed code
   `FILE_FAILED` and message, never the error text; S6 tests for a failed `markOutboxFailed` and a pruned row (poll
   limit → "Check again"). NOTEs N1–N6 accepted (authz matrix rows for every new action/route).
+- **S1, as built (12 Dec):** not by clearing `outbox.failed_at` (that would put the row back into replay and the
+  lost-job sweep: `outbox_replay_idx` is "dispatched, not completed, not failed", a second run beside BullMQ's retry).
+  Instead `file_jobs_failed` treats a row as failed only when no `failed_jobs` row for it (`queue`, `job_id =
+  outbox.id::text`: the relay enqueues with `jobId = outbox.id`) is `retrying`; a retried job that succeeds clears
+  `failed_at` already (`markOutboxCompleted`). Needs a column SELECT on `failed_jobs (queue, job_id, status)` for
+  `moz_file_state` (+ policy if `failed_jobs` has RLS) in 0133, and a test (retrying → not failed).
