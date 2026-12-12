@@ -1,5 +1,6 @@
 import { OfferEditor } from "@/features/offers/OfferEditor";
 import { gateShopRoute } from "@/server/portal/gate";
+import { readSetting } from "@/server/services/content-settings";
 import { loadOfferEditor } from "@/server/services/offers";
 import { readPlanView } from "@/server/services/plan-guard";
 import { editorSource, UUID } from "../editor-props";
@@ -21,9 +22,10 @@ export default async function NewOfferPage({
   const { from } = await searchParams;
   const fromId = typeof from === "string" && UUID.test(from) ? from.toLowerCase() : null;
   const now = new Date();
-  const [editor, planView] = await Promise.all([
+  const [editor, planView, bannerTexts] = await Promise.all([
     loadOfferEditor(scope, fromId, now),
     readPlanView(scope, now),
+    readSetting("banner_template_texts"),
   ]);
   // A removed offer is never copied; an unknown id opens an empty form.
   const source = editor.offer && editor.offer.status !== "removed" ? editor.offer : null;
@@ -31,6 +33,7 @@ export default async function NewOfferPage({
     <OfferEditor
       shopId={shopId}
       shop={editor.shop}
+      bannerTexts={bannerTexts}
       offer={null}
       source={source ? editorSource(source) : null}
       nowIso={now.toISOString()}

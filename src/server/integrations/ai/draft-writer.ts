@@ -12,7 +12,10 @@ import type { ReviewAssistant, ReviewDraft } from "./types";
 
 export const DRAFT_MAX_WORDS = 60;
 
-/** One plain sentence per chip label in `FEEDBACK_CHIPS`; low-rating chips as plainly as the rest. */
+/**
+ * One plain sentence per default chip label (`FEEDBACK_CHIPS`, the `review_chips` default); low-rating chips as
+ * plainly as the rest. A chip an admin adds or relabels (P4-09) reads as its own label: "Cosy sofas."
+ */
 export const FRAGMENTS: Readonly<Record<string, string>> = {
   "Friendly staff": "The staff were friendly.",
   "Great coffee": "The coffee was great.",

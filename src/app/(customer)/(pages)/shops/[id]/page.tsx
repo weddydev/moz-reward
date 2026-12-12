@@ -9,6 +9,7 @@ import { MemberShopPage } from "@/features/shop/MemberShopPage";
 import { receiptRow } from "@/features/shop/view";
 import { vaultView } from "@/features/vault/view";
 import { parseShopId } from "@/lib/brand";
+import { activeChips } from "@/lib/feedback";
 import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketing-consent";
 import { requireCustomer } from "@/server/authz";
 import { env } from "@/server/env";
@@ -21,6 +22,7 @@ import { readOwnReceipts } from "@/server/repos/receipts";
 import { readOwnReferralCode, readReferralBonus } from "@/server/repos/referrals";
 import { findJoinableShopCode } from "@/server/repos/shops";
 import { readOwnVault } from "@/server/repos/vault";
+import { readSetting } from "@/server/services/content-settings";
 import { loadSavedIds, loadShopOffers } from "@/server/services/offers-feed";
 import { offersReviewHelp } from "@/server/services/review-help";
 import { loadShopLanding } from "@/server/services/shop-landing";
@@ -103,6 +105,7 @@ export default async function ShopPage({
           landing.kind === "live" ? (
             <RateVisit
               shop={{ id: shopId, name: shop.name, placeId: landing.shop.googlePlaceId }}
+              chipList={activeChips(await readSetting("review_chips"))}
               userId={scope.userId}
               aiHelp={await offersReviewHelp(scope, shopId)}
               autoOpen={rate !== null}

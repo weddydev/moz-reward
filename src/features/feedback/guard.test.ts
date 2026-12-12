@@ -64,6 +64,7 @@ describe("[P3-03] review-incentive guard", () => {
       .filter((f) => !/^(lib\/motion|server\/testing|features\/(dev|feedback|reviews))\//.test(f))
       .sort();
     expect(readers).toEqual([
+      "lib/content-settings.ts", // P4-09 NOTE 14: refuses chip labels that say "star(s)"; reads no rating
       "lib/feedback.ts", // C-207: the sheet's "choose N out of 5 stars" line
       "lib/low-rating.ts",
       "server/db/demo-engagement.ts", // P3-14: writes the demo regulars' feedback (one per rating); reads none

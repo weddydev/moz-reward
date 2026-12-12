@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import ts from "typescript";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { activeChips, type FeedbackChip, FEEDBACK_CHIPS, type ReviewChip } from "@/lib/feedback";
 import { FEEDBACK_QUEUE_KEY } from "./feedback-queue";
 import { FeedbackSender } from "./FeedbackSender";
 import ReviewSheet from "./ReviewSheet";
@@ -17,10 +18,25 @@ const writeText = vi.fn();
 const openTab = vi.fn();
 let online = true;
 
-const sheet = (placeId: string | null = SHOP.placeId, aiHelp = false) =>
+/** An admin's edited `review_chips` (P4-09): relabelled, retired and new chips. */
+const CUSTOM_LIST: ReviewChip[] = [
+  { id: "comfy-sofas", label: "Comfy sofas" },
+  { id: "great-coffee", label: "Great coffee", retired: true },
+  { id: "lovely-coffee", label: "Lovely coffee" },
+  { id: "long-wait", label: "Long wait" },
+  { id: "too-cold", label: "Too cold" },
+];
+const CUSTOM_CHIPS = activeChips(CUSTOM_LIST);
+
+const sheet = (
+  placeId: string | null = SHOP.placeId,
+  aiHelp = false,
+  chipList: readonly FeedbackChip[] = FEEDBACK_CHIPS,
+) =>
   render(
     <ReviewSheet
       shop={{ ...SHOP, placeId }}
+      chipList={chipList}
       userId="u1"
       aiHelp={aiHelp}
       receiptId={null}
@@ -101,6 +117,39 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
     expect(seen[0]?.includes("Post on Google")).toBe(placeId !== null);
   });
 
+  it("[P4-09] with an admin's chip list: the actions and the chips are byte-identical for ratings 1 to 5", () => {
+    const seen = [1, 2, 3, 4, 5].map((n) => {
+      const { unmount } = sheet(SHOP.placeId, false, CUSTOM_CHIPS);
+      rate(n);
+      fireEvent.click(screen.getByRole("button", { name: "Too cold" }));
+      const chips = screen.getByRole("group", { name: "What stood out?" }).outerHTML;
+      const html = chips + screen.getByTestId("review-actions").outerHTML;
+      unmount();
+      localStorage.clear();
+      return html;
+    });
+    expect(new Set(seen).size).toBe(1);
+    // Active chips only, in the admin's order: the retired one is off the sheet.
+    const { unmount } = sheet(SHOP.placeId, false, CUSTOM_CHIPS);
+    const shown = screen.getByRole("group", { name: "What stood out?" }).querySelectorAll("button");
+    expect([...shown].map((b) => b.textContent)).toEqual([
+      "Comfy sofas",
+      "Lovely coffee",
+      "Long wait",
+      "Too cold",
+    ]);
+    unmount();
+  });
+
+  it("[P4-09] Post on Google copies the chosen chips' labels from the admin's list", async () => {
+    sheet(SHOP.placeId, false, CUSTOM_CHIPS);
+    rate(2);
+    fireEvent.click(screen.getByRole("button", { name: "Too cold" }));
+    fireEvent.click(screen.getByRole("button", { name: "Comfy sofas" }));
+    await press("Post on Google");
+    expect(writeText).toHaveBeenCalledWith("Comfy sofas, Too cold");
+  });
+
   it("[P3-01] nothing in the review code branches on the rating, only on whether there is one", () => {
     const files = [
       "src/features/reviews/ReviewSheet.tsx",
@@ -124,6 +173,11 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
       "src/server/review-help/filter.ts",
       "src/server/integrations/ai/index.ts",
       "src/server/integrations/ai/draft-writer.ts",
+      // P4-09: the chip list the sheet shows and the services read.
+      "src/lib/content-settings.ts",
+      "src/server/services/content-settings.ts",
+      "src/server/db/demo-engagement.ts",
+      "src/app/(customer)/(pages)/shops/[id]/page.tsx",
     ];
     const found: string[] = [];
     const named = (n: ts.Node): boolean =>
@@ -384,6 +438,7 @@ describe("[P3-14] Send privately: what the sheet says while and after it sends (
         <FeedbackSender userId="u1" />
         <ReviewSheet
           shop={SHOP}
+          chipList={FEEDBACK_CHIPS}
           userId="u1"
           aiHelp={false}
           receiptId={null}
@@ -413,6 +468,7 @@ describe("[P3-14] Send privately: what the sheet says while and after it sends (
         <FeedbackSender userId="u1" />
         <ReviewSheet
           shop={SHOP}
+          chipList={FEEDBACK_CHIPS}
           userId="u1"
           aiHelp={false}
           receiptId={null}
@@ -541,6 +597,7 @@ describe("[P3-14] a refresh keeps the half-written review (FOLLOWUPS #184)", () 
   it("[P3-14] closing the sheet lets the draft go; another account never gets it", async () => {
     const props = {
       shop: SHOP,
+      chipList: FEEDBACK_CHIPS,
       userId: "u1",
       aiHelp: false,
       receiptId: null,

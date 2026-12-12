@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { OfferEditor } from "@/features/offers/OfferEditor";
 import { gateShopRoute } from "@/server/portal/gate";
+import { readSetting } from "@/server/services/content-settings";
 import { loadOfferEditor } from "@/server/services/offers";
 import { readPlanView } from "@/server/services/plan-guard";
 import { editorOffer, editorSource, UUID } from "../editor-props";
@@ -22,9 +23,10 @@ export default async function OfferPage({
   const { id: raw } = await params;
   if (!UUID.test(raw)) notFound();
   const now = new Date();
-  const [editor, planView] = await Promise.all([
+  const [editor, planView, bannerTexts] = await Promise.all([
     loadOfferEditor(scope, raw.toLowerCase(), now),
     readPlanView(scope, now),
+    readSetting("banner_template_texts"),
   ]);
   if (!editor.offer) notFound();
   return (
@@ -32,6 +34,7 @@ export default async function OfferPage({
       key={editor.offer.id}
       shopId={shopId}
       shop={editor.shop}
+      bannerTexts={bannerTexts}
       offer={editorOffer(editor.offer, now)}
       source={editorSource(editor.offer)}
       nowIso={now.toISOString()}

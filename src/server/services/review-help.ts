@@ -5,6 +5,7 @@ import { AppError } from "@/server/errors";
 import { draftReview } from "@/server/integrations/ai";
 import { type Reviewer, readOwnReviewer } from "@/server/repos/review-help";
 import { filterDraft } from "@/server/review-help/filter";
+import { readSetting } from "./content-settings";
 import { FEEDBACK_MESSAGES } from "./feedback";
 import { isEnabled } from "./flags";
 import { TAKES_REQUESTS } from "./point-requests";
@@ -44,7 +45,8 @@ export async function draftOwnReview(
 
   const request = {
     stars: input.stars,
-    chips: chipsById(input.chips).map((c) => c.label),
+    // The live list, retired chips included (P4-09 MUST 6): a phrase chosen just before it was retired still reads.
+    chips: chipsById(await readSetting("review_chips"), input.chips).map((c) => c.label),
     note: input.note,
   };
   if (request.chips.length === 0 && !filterDraft(request.note))

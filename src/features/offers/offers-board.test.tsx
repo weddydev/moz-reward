@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { type BannerTemplateTexts, CONTENT_SETTING_DEFAULTS } from "@/lib/content-settings";
 
 const actions = vi.hoisted(() => ({
   endOfferEarlyAction: vi.fn(),
@@ -38,10 +39,13 @@ const row = (id: string, phase: "running" | "scheduled" | "draft" | "ended" | "r
 const OFFERS = [row("a", "running"), row("b", "scheduled"), row("c", "draft"), row("d", "removed")];
 const OPEN = { offer: null, drop: null };
 
-const editor = (): React.JSX.Element => (
+const editor = (
+  bannerTexts: BannerTemplateTexts = CONTENT_SETTING_DEFAULTS.banner_template_texts,
+): React.JSX.Element => (
   <OfferEditor
     shopId={SHOP}
     shop={{ name: "Brew & Bloom Café", logoUrl: null, town: "Camden", category: "cafe" }}
+    bannerTexts={bannerTexts}
     offer={null}
     source={null}
     nowIso="2026-12-04T10:00:00Z"
@@ -229,6 +233,32 @@ describe("[P3-04] Offer editor", () => {
     fireEvent.keyDown(colours[0] as HTMLElement, { key: "ArrowDown" });
     expect(colours[1]).toBeChecked();
     expect(stops(colours).filter((t) => t === 0)).toHaveLength(1);
+  });
+
+  it("[P4-09] tile names and the headline's placeholder come from banner_template_texts", () => {
+    const texts: BannerTemplateTexts = {
+      ...CONTENT_SETTING_DEFAULTS.banner_template_texts,
+      molten: { name: "Golden pour", headline: "Fresh from the oven" },
+      ribbon: { name: "Gift bow", headline: "A treat on us" },
+    };
+    render(editor(texts));
+    const tiles = screen.getAllByTestId("banner-template");
+    expect(tiles.map((t) => t.getAttribute("aria-label"))).toEqual([
+      "Golden pour",
+      "Vault",
+      "Gold bars",
+      "Crown",
+      "Sparkle",
+      "Gift bow",
+    ]);
+    const headline = within(screen.getByTestId("banner-overlay")).getByLabelText("Headline");
+    expect(headline).toHaveAttribute("placeholder", "Fresh from the oven");
+    expect(headline).toHaveValue("");
+    fireEvent.click(tiles[5] as HTMLElement);
+    expect(within(screen.getByTestId("banner-overlay")).getByLabelText("Headline")).toHaveAttribute(
+      "placeholder",
+      "A treat on us",
+    );
   });
 });
 

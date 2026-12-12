@@ -3,6 +3,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import type { FeedbackChip } from "@/lib/feedback";
 import type { ReviewShop } from "./ReviewSheet";
 
 const loadSheet = () => import("./ReviewSheet");
@@ -42,12 +43,15 @@ export function rateReceipt(receiptId: string): void {
  */
 export function RateVisit({
   shop,
+  chipList,
   userId,
   aiHelp,
   autoOpen,
   autoReceiptId = null,
 }: {
   shop: ReviewShop;
+  /** The active review chips (P4-09), read by the server page. */
+  chipList: readonly FeedbackChip[];
   userId: string;
   aiHelp: boolean;
   autoOpen: boolean;
@@ -135,6 +139,7 @@ export function RateVisit({
           <ReviewSheet
             key={visit.run}
             shop={shop}
+            chipList={chipList}
             userId={userId}
             aiHelp={aiHelp}
             receiptId={visit.receiptId}

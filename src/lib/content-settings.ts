@@ -5,10 +5,19 @@
  */
 import { z } from "zod";
 import {
+  CHIP_ID,
+  CHIP_LABEL_MAX,
+  CHIPS_ACTIVE_MAX,
+  CHIPS_TOTAL_MAX,
+  FEEDBACK_CHIPS,
+  type ReviewChip,
+} from "./feedback";
+import {
   ALLOWED_KEYWORD_EXCEPTIONS_DEFAULT,
   PROHIBITED_KEYWORDS_DEFAULT,
 } from "./moderation/default-terms";
 import { normalise } from "./moderation/normalise";
+import { unsupportedChars } from "./offers/banner-charset";
 
 const slug = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
 const label = z.string().trim().min(1).max(40);
@@ -53,10 +62,99 @@ const phraseList = (count: number, max: number) =>
 export const PROHIBITED_KEYWORDS_MAX = 2000;
 export const ALLOWED_EXCEPTIONS_MAX = 500;
 
+/**
+ * Anti-nudging (P4-09 security check NOTE 14, COMPLIANCE §1): a chip can't point at a score, a review or a reward.
+ * Digits, star glyphs, "£", and the words star(s), review(s), reward(s), free, in any case.
+ */
+const NUDGE = /\p{Nd}|[★☆⭐£]|\b(?:stars?|reviews?|rewards?|free)\b/iu;
+export const nudges = (label: string): boolean => NUDGE.test(label);
+
+/**
+ * `review_chips` (P4-09 plan §2 decision 5): strict `{ id, label, retired? }`, so no chip can carry a rating or
+ * anything that could depend on one. Ids unique across every entry (retired ones too, never reused); labels 1–30;
+ * 1–20 active chips, their labels unique in any case and never nudging; ≤ 200 entries in all. The nudge and
+ * uniqueness rules read active chips only, so a retired chip can never make the whole list fall back.
+ */
+const reviewChips = z
+  .array(
+    z
+      .object({
+        id: z.string().regex(CHIP_ID),
+        label: z.string().trim().min(1).max(CHIP_LABEL_MAX),
+        retired: z.literal(true).optional(),
+      })
+      .strict(),
+  )
+  .max(CHIPS_TOTAL_MAX)
+  .refine((list) => new Set(list.map((c) => c.id)).size === list.length, "two chips share an id")
+  .superRefine((list, ctx) => {
+    const active = list.filter((c) => c.retired !== true);
+    if (active.length < 1 || active.length > CHIPS_ACTIVE_MAX)
+      ctx.addIssue({ code: "custom", message: `between 1 and ${String(CHIPS_ACTIVE_MAX)} chips` });
+    const labels = active.map((c) => c.label.toLowerCase());
+    if (new Set(labels).size !== labels.length)
+      ctx.addIssue({ code: "custom", message: "two chips have the same label" });
+    for (const c of active)
+      if (nudges(c.label))
+        ctx.addIssue({
+          code: "custom",
+          message: `"${c.label}": no numbers, stars, £, or the words star, review, reward or free`,
+        });
+  });
+
+/** The banner builder's six templates (`src/lib/offers/banner-templates.ts`; a unit test keeps the two equal). */
+export const BANNER_TEXT_TEMPLATE_IDS = [
+  "molten",
+  "vault",
+  "ingot",
+  "crown",
+  "sparkle",
+  "ribbon",
+] as const;
+export const BANNER_TEMPLATE_NAME_MAX = 24;
+export const BANNER_SUGGESTED_HEADLINE_MAX = 60;
+
+/** A template's tile label and suggested headline (decision 4): never drawn unless the shop types it. */
+const bannerTemplateText = z
+  .object({
+    name: z.string().trim().min(1).max(BANNER_TEMPLATE_NAME_MAX),
+    headline: z
+      .string()
+      .trim()
+      .min(1)
+      .max(BANNER_SUGGESTED_HEADLINE_MAX)
+      .refine((s) => unsupportedChars(s).length === 0, "the banner font can't show a character"),
+  })
+  .strict();
+
+const bannerTemplateTexts = z
+  .object({
+    molten: bannerTemplateText,
+    vault: bannerTemplateText,
+    ingot: bannerTemplateText,
+    crown: bannerTemplateText,
+    sparkle: bannerTemplateText,
+    ribbon: bannerTemplateText,
+  })
+  .strict();
+
+export type BannerTemplateTexts = z.output<typeof bannerTemplateTexts>;
+
+const BANNER_TEMPLATE_TEXTS_DEFAULT: BannerTemplateTexts = {
+  molten: { name: "Molten pour", headline: "Something golden this week" },
+  vault: { name: "Vault", headline: "Unlock a little extra" },
+  ingot: { name: "Gold bars", headline: "Worth its weight in gold" },
+  crown: { name: "Crown", headline: "Treat yourself today" },
+  sparkle: { name: "Sparkle", headline: "A little sparkle for you" },
+  ribbon: { name: "Ribbon", headline: "Our gift to you" },
+};
+
 export const CONTENT_SETTING_SCHEMAS = {
   marketplace_categories: categories,
   prohibited_keywords: phraseList(PROHIBITED_KEYWORDS_MAX, 60),
   allowed_keyword_exceptions: phraseList(ALLOWED_EXCEPTIONS_MAX, 80),
+  review_chips: reviewChips,
+  banner_template_texts: bannerTemplateTexts,
 } as const;
 
 export type ContentSettingKey = keyof typeof CONTENT_SETTING_SCHEMAS;
@@ -73,6 +171,8 @@ export const CONTENT_SETTING_DEFAULTS: { [K in ContentSettingKey]: ContentSettin
   marketplace_categories: [...MARKETPLACE_CATEGORIES_DEFAULT],
   prohibited_keywords: [...PROHIBITED_KEYWORDS_DEFAULT],
   allowed_keyword_exceptions: [...ALLOWED_KEYWORD_EXCEPTIONS_DEFAULT],
+  review_chips: FEEDBACK_CHIPS.map((c): ReviewChip => ({ ...c })),
+  banner_template_texts: structuredClone(BANNER_TEMPLATE_TEXTS_DEFAULT),
 };
 
 export const CONTENT_SETTING_DESCRIPTIONS: Record<ContentSettingKey, string> = {
@@ -81,6 +181,25 @@ export const CONTENT_SETTING_DESCRIPTIONS: Record<ContentSettingKey, string> = {
     "Prohibited keywords: a listing whose title or description contains one is held for review (COMPLIANCE §4)",
   allowed_keyword_exceptions:
     'Allowed phrases: a prohibited keyword inside one of these (e.g. "vapour barrier") doesn\'t hold a listing',
+  review_chips:
+    "Review chips: the phrases on the review sheet, the same for every rating; removed chips are retired, never deleted (COMPLIANCE §1)",
+  banner_template_texts:
+    "Banner template texts: each offer banner template's name and suggested headline (a placeholder, never drawn unless typed)",
+};
+
+/**
+ * Who may save each setting (P4-09 plan §2 decision 10): the content keys owner + moderator, the game platform
+ * settings owner only. `award_cap` and `review_help_daily_per_user` keep their own owner-only cards.
+ */
+export const CONTENT_SETTING_EDITORS: Readonly<
+  Record<ContentSettingKey | "game_platform_settings", readonly ("owner" | "moderator")[]>
+> = {
+  marketplace_categories: ["owner", "moderator"],
+  prohibited_keywords: ["owner", "moderator"],
+  allowed_keyword_exceptions: ["owner", "moderator"],
+  review_chips: ["owner", "moderator"],
+  banner_template_texts: ["owner", "moderator"],
+  game_platform_settings: ["owner"],
 };
 
 /** The value in force for a key: the stored one when it passes the key's schema, else the default. */

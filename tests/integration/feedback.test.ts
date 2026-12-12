@@ -1,11 +1,20 @@
 import { eq, sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { type ReviewChip, reviewText } from "@/lib/feedback";
 import { newId } from "@/lib/id";
 import { mintCustomerScope, mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { feedback, ledgerEntries, memberships, offerClaims, outbox } from "@/server/db/schema";
+import {
+  contentSettings,
+  feedback,
+  ledgerEntries,
+  memberships,
+  offerClaims,
+  outbox,
+} from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { transaction, withScope } from "@/server/repos/_base";
+import { bumpContentSetting, readSetting } from "@/server/services/content-settings";
 import { sendFeedback } from "@/server/services/feedback";
 import {
   makeCustomerProfile,
@@ -154,5 +163,67 @@ describe("[P3-01] private feedback", () => {
     for (const q of [sql`UPDATE feedback SET stars = 5`, sql`DELETE FROM feedback`])
       await expect(withScope(owner, (tx) => tx.execute(q))).rejects.toThrow();
     expect(await rows(shop.id)).toHaveLength(1);
+  });
+});
+
+describe("[P4-09] chips from the review_chips setting (MUST 6)", () => {
+  const KEY = "review_chips";
+  async function storeChips(value: ReviewChip[]): Promise<void> {
+    await db()
+      .insert(contentSettings)
+      .values({ key: KEY, value })
+      .onConflictDoUpdate({ target: contentSettings.key, set: { value } });
+    await bumpContentSetting(KEY);
+  }
+  afterEach(async () => {
+    await db().delete(contentSettings).where(eq(contentSettings.key, KEY));
+    await bumpContentSetting(KEY);
+  });
+
+  it("[P4-09] a retired or unknown chip id at send is dropped; active chips are stored with their labels", async () => {
+    await storeChips([
+      { id: "comfy-sofas", label: "Comfy sofas" },
+      { id: "friendly-staff", label: "Friendly staff", retired: true },
+      { id: "friendly-team", label: "Friendly team" },
+    ]);
+    const shop = await makeShop({ status: "active" });
+    const m = await member(shop.id);
+    await transaction(m.scope, (tx) =>
+      sendFeedback(
+        m.scope,
+        input(shop.id, { chips: ["friendly-team", "friendly-staff", "not-a-chip", "comfy-sofas"] }),
+        tx,
+      ),
+    );
+    const [row] = await rows(shop.id);
+    expect(row?.chips).toEqual([
+      { id: "comfy-sofas", label: "Comfy sofas" },
+      { id: "friendly-team", label: "Friendly team" },
+    ]);
+  });
+
+  it("[P4-09] feedback sent with a chip later retired or relabelled keeps its original label in the row and the review text", async () => {
+    await storeChips([
+      { id: "great-coffee", label: "Great coffee" },
+      { id: "long-wait", label: "Long wait" },
+    ]);
+    const shop = await makeShop({ status: "active" });
+    const m = await member(shop.id);
+    await transaction(m.scope, (tx) =>
+      sendFeedback(m.scope, input(shop.id, { chips: ["great-coffee", "long-wait"], note: "" }), tx),
+    );
+    // The admin relabels "Great coffee" (retire + mint) and removes "Long wait" (retire).
+    await storeChips([
+      { id: "lovely-coffee", label: "Lovely coffee" },
+      { id: "great-coffee", label: "Great coffee", retired: true },
+      { id: "long-wait", label: "Long wait", retired: true },
+    ]);
+    const [row] = await rows(shop.id);
+    expect(row?.chips).toEqual([
+      { id: "great-coffee", label: "Great coffee" },
+      { id: "long-wait", label: "Long wait" },
+    ]);
+    const live = await readSetting(KEY);
+    expect(reviewText(live, "", ["great-coffee", "long-wait"])).toBe("Great coffee, Long wait");
   });
 });
