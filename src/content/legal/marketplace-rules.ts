@@ -7,7 +7,7 @@ import {
 import { STRIKES_TO_SUSPEND } from "@/lib/moderation/policy";
 import type { LegalPage } from "./types";
 
-const n = (value: number): string => String(value);
+const n = (value: number): string => value.toLocaleString("en-GB");
 
 /** Marketplace Rules (COMPLIANCE §4, §8). A draft for the solicitor (H-74); facts quote the build's own limits. */
 export const MARKETPLACE_RULES: LegalPage = {

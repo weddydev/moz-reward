@@ -8,7 +8,7 @@ import {
 } from "@/lib/moderation/policy";
 import type { LegalPage } from "./types";
 
-const n = (value: number): string => String(value);
+const n = (value: number): string => value.toLocaleString("en-GB");
 
 /**
  * Reporting and Complaints (COMPLIANCE §4, §8; Online Safety Act complaints duties). A draft for the solicitor (H-74).

@@ -304,7 +304,10 @@ export function SellForm({
               aria-describedby="sell-rules-links"
               data-testid="sell-rules"
             />
-            <p id="sell-rules-links" className="text-small text-ink-2 -mt-2 pl-9">
+            <p
+              id="sell-rules-links"
+              className="text-small text-ink-2 -mt-2 pl-[calc(var(--chk-box,28px)+var(--chk-gap,14px))]"
+            >
               Read the{" "}
               <PolicyLinkNewTab href={MARKETPLACE_RULES_PATH} testId="sell-rules-link">
                 Marketplace Rules
