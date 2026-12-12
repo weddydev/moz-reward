@@ -21,6 +21,7 @@ import { Icon } from "@/components/ui/Icon";
 import type { MarketplaceCategory } from "@/lib/content-settings";
 import type { ListingPage } from "@/lib/marketplace/feed";
 import { MarketBrowser } from "./MarketBrowser";
+import { MarketPolicyLinks } from "./MarketPolicyLinks";
 import { MarketSearch } from "./MarketSearch";
 import { marketHref, type MarketHrefQuery } from "./view";
 
@@ -135,6 +136,7 @@ export function MarketPage({
           <MarketBrowser page={page} query={query} now={now} />
         </div>
       </div>
+      <MarketPolicyLinks />
     </div>
   );
 }

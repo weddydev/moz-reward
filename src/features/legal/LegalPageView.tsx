@@ -1,0 +1,97 @@
+import { FileWarning } from "lucide-react";
+import Link from "next/link";
+import { Icon } from "@/components/ui/Icon";
+import type { LegalBlock, LegalPage } from "@/content/legal/types";
+import { LEGAL_DRAFT_MARKER } from "@/content/legal/types";
+import { legalPath, MARKETPLACE_LEGAL_LINKS } from "@/lib/legal-paths";
+
+function Block({ block }: { block: LegalBlock }): React.JSX.Element {
+  if (block.kind === "p") return <p className="text-body">{block.text}</p>;
+  if (block.kind === "list")
+    return (
+      <ul className="text-body flex list-disc flex-col gap-1.5 pl-5">
+        {block.items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    );
+  return (
+    <p className="text-body">
+      <Link
+        href={legalPath(block.slug)}
+        prefetch={false}
+        className="hit-44 font-semibold underline underline-offset-2"
+      >
+        {block.text}
+      </Link>
+    </p>
+  );
+}
+
+/**
+ * A policy page at `/legal/<slug>` (COMPLIANCE §8, P4-05): public, signed in or not, whether or not the marketplace
+ * flag is on. A draft carries the "Draft — requires legal review" marker above the title until the solicitor signs
+ * it off (H-74). Plain server-rendered text: readable at 320 px without sideways scrolling, no scripts needed.
+ */
+export function LegalPageView({ page }: { page: LegalPage }): React.JSX.Element {
+  return (
+    <main
+      id="main"
+      data-page="legal"
+      data-legal={page.slug}
+      className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-6 px-4 pt-8 pb-[max(32px,env(safe-area-inset-bottom))] [overflow-wrap:anywhere] md:px-8 lg:pt-12"
+    >
+      {page.draft ? (
+        <p
+          role="note"
+          className="bg-champagne text-ink text-body flex items-start gap-3 rounded-lg px-4 py-3 font-semibold"
+          data-testid="legal-draft"
+        >
+          <Icon icon={FileWarning} size={24} className="mt-0.5 shrink-0" />
+          {LEGAL_DRAFT_MARKER}
+        </p>
+      ) : null}
+      <header className="flex flex-col gap-2">
+        <h1 className="text-h1">{page.title}</h1>
+        <p className="text-body text-ink-2">{page.summary}</p>
+        <p className="text-small text-ink-2">Last updated {page.updated}</p>
+      </header>
+      {page.sections.map((section) => (
+        <section key={section.heading} className="flex flex-col gap-3">
+          <h2 className="text-h2">{section.heading}</h2>
+          {section.blocks.map((block, i) => (
+            <Block key={i} block={block} />
+          ))}
+        </section>
+      ))}
+      <nav
+        aria-label="Marketplace policies"
+        className="border-line flex flex-col gap-1 border-t pt-4"
+      >
+        <ul className="text-small flex flex-wrap gap-x-5 gap-y-1">
+          {MARKETPLACE_LEGAL_LINKS.map((link) => (
+            <li key={link.slug}>
+              <Link
+                href={legalPath(link.slug)}
+                prefetch={false}
+                aria-current={link.slug === page.slug ? "page" : undefined}
+                className="hit-44 inline-flex items-center underline underline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:no-underline"
+              >
+                {link.label}
+              </Link>
+            </li>
+          ))}
+          <li>
+            <Link
+              href="/market"
+              prefetch={false}
+              className="hit-44 inline-flex items-center underline underline-offset-2"
+            >
+              Back to the Market
+            </Link>
+          </li>
+        </ul>
+      </nav>
+    </main>
+  );
+}

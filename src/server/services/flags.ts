@@ -1,6 +1,8 @@
 import "server-only";
+import { LEGAL_PAGES, type LegalRegistry, missingMarketplaceLegalPages } from "@/content/legal";
 import { type AdminScope, publicScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
+import { AppError } from "@/server/errors";
 import { findFlagEnabled, upsertFlag } from "@/server/repos/flags";
 
 /**
@@ -21,9 +23,6 @@ export function envOverride(
   key: FlagKey,
   source: Readonly<Record<string, string | undefined>> = process.env,
 ): boolean | undefined {
-  // P4-01 (design check SHOULD 11): the marketplace stays off in production until its legal pages ship. C-213: P4-05
-  // replaces this hard guard with its legal-pages check.
-  if (key === "marketplace" && source.APP_ENV === "production") return false;
   const raw = source[`FLAG_${key.toUpperCase()}`]?.trim().toLowerCase();
   if (!raw) return undefined;
   if (raw === "true" || raw === "1" || raw === "on")
@@ -33,9 +32,44 @@ export function envOverride(
   return key === "ai_review_help" ? false : undefined;
 }
 
+/**
+ * P4-05 (C-213, COMPLIANCE §4: the marketplace can't go live without its Rules, Prohibited Items and Reporting
+ * pages): why the `marketplace` flag can't be on in this environment, or null. Production only; staging and the
+ * laptops run the Market while the drafts are reviewed. Replaces P4-01's hard production force-off.
+ */
+export function marketplaceLegalProblem(
+  source: Readonly<Record<string, string | undefined>> = process.env,
+  pages: LegalRegistry = LEGAL_PAGES,
+): string | null {
+  if (source.APP_ENV !== "production") return null;
+  const missing = missingMarketplaceLegalPages(pages);
+  if (missing.length === 0) return null;
+  return `The marketplace can't be turned on until its legal pages are live. Missing: ${missing.map((slug) => `/legal/${slug}`).join(", ")}.`;
+}
+
+/**
+ * The boot check's verdict (src/server/boot.ts): in production, a server whose marketplace flag is on (by the DB row
+ * or FLAG_MARKETPLACE) while a legal page is missing stops before serving. Pure, for its unit test.
+ */
+export function marketplaceBootProblem(
+  dbEnabled: boolean,
+  source: Readonly<Record<string, string | undefined>> = process.env,
+  pages: LegalRegistry = LEGAL_PAGES,
+): string | null {
+  const problem = marketplaceLegalProblem(source, pages);
+  if (!problem) return null;
+  const on = envOverride("marketplace", source) ?? dbEnabled;
+  return on ? `marketplace flag is on: ${problem}` : null;
+}
+
 const FLAG_READ = publicScope("feature flags are global configuration, readable by every request");
 
-export async function isEnabled(key: FlagKey): Promise<boolean> {
+export async function isEnabled(
+  key: FlagKey,
+  pages: LegalRegistry = LEGAL_PAGES,
+): Promise<boolean> {
+  // P4-05: fail safe. A production marketplace with a legal page missing reads as off, whatever the DB or env says.
+  if (key === "marketplace" && marketplaceLegalProblem(process.env, pages)) return false;
   const forced = envOverride(key);
   if (forced !== undefined) return forced;
   return (await findFlagEnabled(FLAG_READ, key)) ?? false;
@@ -43,13 +77,19 @@ export async function isEnabled(key: FlagKey): Promise<boolean> {
 
 /**
  * Admin toggles a flag. Called from the `setFeatureFlag` action, whose template runs this in a transaction
- * and writes the audit row in the same transaction.
+ * and writes the audit row in the same transaction. Turning the marketplace on in production while a legal page is
+ * missing is refused with the reason (P4-05); turning it off is always allowed.
  */
 export async function setFlag(
   scope: AdminScope,
   input: { key: FlagKey; enabled: boolean },
   tx?: Transaction,
+  pages: LegalRegistry = LEGAL_PAGES,
 ): Promise<{ key: FlagKey; enabled: boolean }> {
+  if (input.key === "marketplace" && input.enabled) {
+    const problem = marketplaceLegalProblem(process.env, pages);
+    if (problem) throw new AppError("CONFLICT", problem);
+  }
   await upsertFlag(scope, { ...input, description: FLAGS[input.key] }, tx);
   return { key: input.key, enabled: input.enabled };
 }
