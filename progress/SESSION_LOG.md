@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-13 00:30 IST — lane A — checkpoint (human stop): main red (KI-249), groups 2–3 pushed, group 4 local
+- Main CI 48998621937 red: ad-hoc items in the Queue line broke `parallel.test` (KI-249); fixed on main in e19ad3e0, which is progress-only, so CI and the Deploy wait for the next code push; `pnpm parallel main red`.
+- Demo freeze 22:17–00:06 (talha.syed demoed from this laptop; staging live/ready/worker 200); no deploy, no landing.
+- Group 2 rebased + pushed (c98e5b21, CI 49011452531); group 3 rebased, migration → 0134, pushed (489b56c3, CI 49012617131).
+- Group 4 committed locally (1ea01103), migration → 0134; pre-push refused: 4 review-sheet unit tests fail. Next: group 2 CI → gate:task → land → Deploy → staging smoke.
+
 ## 2026-12-12 22:07 IST — lane A — fix-qa-1212-1 landed (merge 4200c6bf)
 - KI-247 root-caused: BullMQ upsertJobScheduler "job ID already exists" when a restart lands on a taken slot; retry ≤3 waiting for the slot; int test reproduces it.
 - KI-248: Redis KEYS scans in tests on the 250 ms cache client timed out under gate load; tests use plain connections.
