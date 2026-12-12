@@ -129,7 +129,7 @@ test("[P1-12] recent receipts: the member's approved visits, newest first, with 
   await expect(link).toHaveAccessibleName("Download Receipt 2 (PDF)");
   const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
   expect(download.suggestedFilename()).toBe("receipt-2.pdf");
-  const href = await link.getAttribute("href");
+  const href = await link.getAttribute("data-href");
   const res = await page.request.get(href ?? "");
   expect(res.status()).toBe(200);
   expect(res.headers()["content-type"]).toBe("application/pdf");

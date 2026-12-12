@@ -5,6 +5,7 @@ import { DOWNLOAD_COPY, type DownloadResult, fetchFileDownload } from "@/lib/fil
 
 /**
  * A file link that stays in the page (fix-qa-1212 group 1: Admin 1 invoices and credit notes, Customer 4 receipts).
+ * A PDF answer (receipts) is saved through `<a download>` with the route's file name.
  * The press fetches the file route (`fetchFileDownload`) instead of navigating to it, so a file that isn't ready is a
  * status line beside the button and one whose job failed for good is an alert, never the API's JSON in a tab. Where
  * the caller may ask for the file again (`retry`: the admin's invoices and credit notes), the alert offers Try again,
@@ -36,14 +37,17 @@ export function FileDownloadButton({
   ariaLabel,
   testId,
   retry = false,
+  block = false,
   className = "hit-44 text-small inline-flex items-center gap-1 font-semibold underline underline-offset-2",
   children,
 }: {
   href: string;
   ariaLabel?: string;
   testId?: string;
-  /** The caller may ask for a failed file again (admin invoices and credit notes). */
+  /** The caller may ask for a failed file again (admin invoices and credit notes, receipts). */
   retry?: boolean;
+  /** Full width (a sheet's footer button), the messages under it. */
+  block?: boolean;
   className?: string;
   children: React.ReactNode;
 }): React.JSX.Element {
@@ -65,7 +69,13 @@ export function FileDownloadButton({
   }
 
   return (
-    <span className="inline-flex flex-col items-start gap-1">
+    <span
+      className={
+        block
+          ? "flex w-full flex-col items-stretch gap-1"
+          : "inline-flex flex-col items-start gap-1"
+      }
+    >
       <button
         type="button"
         className={className}

@@ -1,4 +1,5 @@
 import "server-only";
+import { DOWNLOAD_COPY } from "@/lib/file-download";
 import type { CustomerScope, ShopScope, AdminScope } from "@/server/authz/scope";
 import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
@@ -53,3 +54,25 @@ export async function claimFileRetry(
     throw new AppError("UNAVAILABLE");
   }
 }
+
+/** S5: one fixed code and sentence for a file whose job failed for good, never the job's error. */
+export const FILE_FAILED_MESSAGE = DOWNLOAD_COPY.failed;
+/** For a caller who can't ask again (a shop owner's invoice): the dead letter is on the admins' System page. */
+export const FILE_FAILED_TEAM_TOLD = DOWNLOAD_COPY.failedTeamTold;
+
+export const fileFailed = (message: string = FILE_FAILED_MESSAGE): Response =>
+  Response.json(
+    { error: { code: "FILE_FAILED", message } },
+    {
+      status: 409,
+      headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
+    },
+  );
+
+/** S2: the page's button asks with `Accept: application/json` (a signed URL back instead of a 303). */
+export const wantsJson = (request: Request): boolean =>
+  (request.headers.get("accept") ?? "").includes("application/json");
+
+/** A file route's Try again: `?retry=1` on the same GET (the server still decides, M6). */
+export const wantsRetry = (request: Request): boolean =>
+  new URL(request.url).searchParams.get("retry") === "1";

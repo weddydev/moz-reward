@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { ReceiptCard } from "@/components/ui/ReceiptCard";
 import { leaveSheets } from "@/components/ui/sheet-history";
+import { FileDownloadButton } from "@/features/files/FileDownloadButton";
 import { rateReceipt } from "@/features/reviews/RateVisit";
 import type { CelebrationReceipt } from "@/lib/celebration";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
@@ -60,14 +61,16 @@ export default function ReceiptSheet({
               Rate this visit
             </Button>
           ) : null}
-          <a
+          {/* fix-qa-1212 Customer 4: fetched in the page; not ready or failed is a line under it, never JSON. */}
+          <FileDownloadButton
             href={pdfHref}
-            download
+            testId="receipt-sheet-pdf"
+            retry
+            block
             className={buttonClasses({ variant: "orbit", size: 46, block: true })}
-            data-testid="receipt-sheet-pdf"
           >
             <Icon icon={Download} size={18} /> Download PDF
-          </a>
+          </FileDownloadButton>
         </div>
       }
     >

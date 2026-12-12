@@ -1,6 +1,5 @@
 import "server-only";
 import { parseShopId } from "@/lib/brand";
-import { DOWNLOAD_COPY } from "@/lib/file-download";
 import { requireAdminRole, requireShopRole } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
 import type { AdminScope, ShopScope } from "@/server/authz/scope";
@@ -15,7 +14,15 @@ import { invoicePdfKey, readInvoice } from "@/server/repos/invoices";
 import { ipLimit, limiterRedis, limitOrThrow, userKey } from "@/server/security/rate-limit";
 import { clientIp } from "@/server/security/request";
 import { audit } from "./audit";
-import { claimFileRetry, limitFileRetry } from "./file-jobs";
+import {
+  claimFileRetry,
+  FILE_FAILED_MESSAGE,
+  FILE_FAILED_TEAM_TOLD,
+  fileFailed,
+  limitFileRetry,
+  wantsJson,
+  wantsRetry,
+} from "./file-jobs";
 import { errorResponse } from "./receipt-download";
 
 /**
@@ -70,19 +77,6 @@ const seeOther = (location: string): Response =>
 
 /** S2: the same signed URL for a button that fetches (one audit row, as the 303). */
 const fileUrl = (url: string): Response => Response.json({ url }, { headers: NO_STORE });
-
-export const FILE_FAILED_MESSAGE = DOWNLOAD_COPY.failed;
-/** The shop owner can't regenerate; a dead-lettered job is on the admins' System page. */
-export const FILE_FAILED_TEAM_TOLD = DOWNLOAD_COPY.failedTeamTold;
-
-export const fileFailed = (message: string = FILE_FAILED_MESSAGE): Response =>
-  Response.json({ error: { code: "FILE_FAILED", message } }, { status: 409, headers: NO_STORE });
-
-export const wantsJson = (request: Request): boolean =>
-  (request.headers.get("accept") ?? "").includes("application/json");
-
-export const wantsRetry = (request: Request): boolean =>
-  new URL(request.url).searchParams.get("retry") === "1";
 
 /** One `pdf:invoice` request per invoice per REGEN_EVERY_SEC; Redis down → nothing written (retry later). */
 const regenSlotKey = (invoiceId: string) =>
