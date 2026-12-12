@@ -4,24 +4,29 @@ import { Download } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { type Column, Table } from "@/components/ui/Table";
+import { FileDownloadButton } from "@/features/files/FileDownloadButton";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { CreditNoteButton } from "./CreditNotes";
 import type { InvoiceRowView } from "./rows";
 
-/** The latest invoices with their PDFs (admin owner/finance); a PDF still being made says so, and the link asks again. */
+/**
+ * The latest invoices with their PDFs (admin owner/finance); a PDF still being made says so, and the button asks again;
+ * one whose job failed for good says so and offers Try again (fix-qa-1212).
+ */
 export function InvoicesList({ invoices }: { invoices: InvoiceRowView[] }): React.JSX.Element {
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  // fix-qa-1212 Admin 1: fetched in the page (no JSON in a tab); a failed PDF offers Try again.
   const link = (r: InvoiceRowView): React.JSX.Element => (
-    <a
+    <FileDownloadButton
       href={`/api/admin/invoices/${r.id}`}
-      className="hit-44 text-small inline-flex items-center gap-1 font-semibold underline underline-offset-2"
-      aria-label={`Download invoice ${r.number} (PDF)`}
-      data-testid="invoice-download"
+      ariaLabel={`Download invoice ${r.number} (PDF)`}
+      testId="invoice-download"
+      retry
     >
       <Icon icon={Download} size={16} />
       {r.pdfReady ? "PDF" : "PDF (preparing)"}
-    </a>
+    </FileDownloadButton>
   );
   const columns: ReadonlyArray<Column<InvoiceRowView>> = [
     {

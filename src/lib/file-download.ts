@@ -10,14 +10,16 @@
 export type DownloadResult =
   | { kind: "saved" }
   | { kind: "preparing"; message: string }
-  | { kind: "failed" }
+  | { kind: "failed"; message: string }
   | { kind: "signed-out" }
   | { kind: "error"; message: string };
 
 export const DOWNLOAD_COPY = {
-  generic: "We couldn't download the file. Please try again.",
+  generic: "We couldn’t download the file. Please try again.",
   preparing: "Still being prepared. Please try again in a minute.",
-  failed: "Couldn't prepare the file.",
+  failed: "Couldn’t prepare the file.",
+  /** For a caller who can't ask again (a shop owner's invoice): the job is on the admins' System page. */
+  failedTeamTold: "Couldn’t prepare the file. Our team has been told.",
   signedOut: "Your session has ended. Sign in again to download it.",
 } as const;
 
@@ -111,7 +113,15 @@ export async function fetchFileDownload(
   const error = isRecord(body) ? (body as ErrorBody).error : undefined;
   const code = isRecord(error) ? error.code : undefined;
   const message = isRecord(error) && typeof error.message === "string" ? error.message : null;
-  if (code === "FILE_FAILED") return { kind: "failed" };
+  // S5: one of two fixed sentences, never text the server made up from the job's error.
+  if (code === "FILE_FAILED")
+    return {
+      kind: "failed",
+      message:
+        message === DOWNLOAD_COPY.failedTeamTold
+          ? DOWNLOAD_COPY.failedTeamTold
+          : DOWNLOAD_COPY.failed,
+    };
   if (code === "NOT_READY")
     return { kind: "preparing", message: message ?? DOWNLOAD_COPY.preparing };
   return { kind: "error", message: message ?? DOWNLOAD_COPY.generic };

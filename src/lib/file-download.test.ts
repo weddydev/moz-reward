@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { fetchFileDownload, fileNameFrom } from "./file-download";
+import { DOWNLOAD_COPY, fetchFileDownload, fileNameFrom } from "./file-download";
 
 /**
  * fix-qa-1212 group 1 (Customer 4, Admin 1): a PDF download is a button that fetches the route and says what
@@ -66,9 +66,19 @@ describe("[P1-12] file downloads (fix-qa-1212): fetch, then save or say why not"
     },
   );
 
-  it("FILE_FAILED is 'couldn't prepare the file'", async () => {
+  it("FILE_FAILED is 'couldn't prepare the file': one of two fixed sentences, never the server's other text", async () => {
     const d = deps(json(409, { error: { code: "FILE_FAILED", message: "ignored" } }));
-    expect(await fetchFileDownload("/x", d)).toEqual({ kind: "failed" });
+    expect(await fetchFileDownload("/x", d)).toEqual({
+      kind: "failed",
+      message: "Couldn’t prepare the file.",
+    });
+    const told = deps(
+      json(409, { error: { code: "FILE_FAILED", message: DOWNLOAD_COPY.failedTeamTold } }),
+    );
+    expect(await fetchFileDownload("/x", told)).toEqual({
+      kind: "failed",
+      message: "Couldn’t prepare the file. Our team has been told.",
+    });
   });
 
   it("a 401 says the session ended", async () => {
@@ -85,17 +95,17 @@ describe("[P1-12] file downloads (fix-qa-1212): fetch, then save or say why not"
     [
       "a non-JSON error is generic",
       new Response("<html>", { status: 502 }),
-      "We couldn't download the file. Please try again.",
+      "We couldn’t download the file. Please try again.",
     ],
     [
       "a 200 that is neither PDF nor a URL is generic",
       json(200, { nope: true }),
-      "We couldn't download the file. Please try again.",
+      "We couldn’t download the file. Please try again.",
     ],
     [
       "a URL that isn't https is refused",
       json(200, { url: "javascript:alert(1)" }),
-      "We couldn't download the file. Please try again.",
+      "We couldn’t download the file. Please try again.",
     ],
   ])("%s", async (_n, res, message) => {
     const d = deps(res);
@@ -108,7 +118,7 @@ describe("[P1-12] file downloads (fix-qa-1212): fetch, then save or say why not"
     const d = deps(new TypeError("Failed to fetch"));
     expect(await fetchFileDownload("/x", d)).toEqual({
       kind: "error",
-      message: "We couldn't download the file. Please try again.",
+      message: "We couldn’t download the file. Please try again.",
     });
   });
 

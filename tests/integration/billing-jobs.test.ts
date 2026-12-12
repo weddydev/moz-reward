@@ -357,5 +357,82 @@ describe("[P2-09] invoice PDF job, mails and downloads", () => {
       );
       expect((await shopGet(null, a.shopId, a.invoiceId)).status).toBe(401);
     });
+
+    /** Dead-letters the invoice's newest `pdf:invoice` row, as the worker's closeFailedOutboxRow does. */
+    const failNewestInvoice = (invoiceId: string) =>
+      db().execute(sql`
+        UPDATE outbox SET failed_at = now()
+        WHERE id = (SELECT id FROM outbox WHERE queue = 'pdf' AND job_name = 'invoice'
+                      AND payload -> 'data' ->> 'invoiceId' = ${invoiceId}
+                    ORDER BY created_at DESC, id DESC LIMIT 1)`);
+    const json = { Accept: "application/json" };
+    const adminFetch = async (p: Principal | null, id: string, query = "") =>
+      runAsPrincipal(p, () =>
+        adminInvoice(
+          new Request(`http://localhost:3100/api/admin/invoices/${id}${query}`, { headers: json }),
+          { params: Promise.resolve({ id }) },
+        ),
+      );
+
+    it("[P2-09] JSON mode (fix-qa-1212 S2): a ready PDF answers { url } with no-store, one audit row, no redirect", async () => {
+      const a = await activated();
+      await renderInvoiceJob({ invoiceId: a.invoiceId }, finance);
+      const before = (await auditActions(a.invoiceId)).filter((x) => x === "invoice.download");
+      const res = await adminFetch(await principal(finance.userId), a.invoiceId);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+      const body = (await res.json()) as { url: string };
+      expect(Object.keys(body)).toEqual(["url"]);
+      expect(body.url).toContain(`invoices/${a.shopId}/${a.invoiceId}.pdf`);
+      expect(body.url).toContain("X-Amz-Expires=60");
+      const after = (await auditActions(a.invoiceId)).filter((x) => x === "invoice.download");
+      expect(after.length - before.length).toBe(1);
+    });
+
+    it("[P2-09] a PDF whose job failed for good (fix-qa-1212): FILE_FAILED, never 'being prepared'; the admin's Try again asks once", async () => {
+      const a = await activated();
+      const p = await principal(finance.userId);
+      await failNewestInvoice(a.invoiceId);
+      const failed = await adminFetch(p, a.invoiceId);
+      expect(failed.status).toBe(409);
+      expect(await failed.json()).toEqual({
+        error: { code: "FILE_FAILED", message: "Couldn’t prepare the file." },
+      });
+      // A plain download of a failed file asks for nothing; only Try again does.
+      expect(await outboxFor("pdf", "invoice", "invoiceId", a.invoiceId)).toHaveLength(1);
+      const retried = await adminFetch(p, a.invoiceId, "?retry=1");
+      expect(retried.status).toBe(409);
+      expect(((await retried.json()) as { error: { code: string } }).error.code).toBe("NOT_READY");
+      expect(await outboxFor("pdf", "invoice", "invoiceId", a.invoiceId)).toHaveLength(2);
+      // The new job isn't failed: a second Try again is a plain "being prepared" and asks for nothing more.
+      const again = await adminFetch(p, a.invoiceId, "?retry=1");
+      expect(((await again.json()) as { error: { code: string } }).error.code).toBe("NOT_READY");
+      expect(await outboxFor("pdf", "invoice", "invoiceId", a.invoiceId)).toHaveLength(2);
+    });
+
+    it("[P2-09] the shop owner sees a failed PDF as failed (team told) and can't ask again (fix-qa-1212 S2)", async () => {
+      const a = await activated();
+      await failNewestInvoice(a.invoiceId);
+      const ownerUser = await makeUser();
+      await makeStaff(a.shopId, ownerUser.id, "owner");
+      const p = await principal(ownerUser.id);
+      const res = await runAsPrincipal(p, () =>
+        shopInvoice(
+          new Request(
+            `http://localhost:3100/api/shops/${a.shopId}/invoices/${a.invoiceId}?retry=1`,
+            { headers: json },
+          ),
+          { params: Promise.resolve({ shopId: a.shopId, id: a.invoiceId }) },
+        ),
+      );
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error: {
+          code: "FILE_FAILED",
+          message: "Couldn’t prepare the file. Our team has been told.",
+        },
+      });
+      expect(await outboxFor("pdf", "invoice", "invoiceId", a.invoiceId)).toHaveLength(1);
+    });
   });
 });
