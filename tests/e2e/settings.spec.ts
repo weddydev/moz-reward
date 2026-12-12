@@ -292,6 +292,13 @@ test("[P2-05] social links (fix-qa-1212): saved from Settings (a bad one refused
   const owner = await signInAs("owner");
   if (!owner.shopCode) throw new Error("owner without a shop");
   await page.goto("/dashboard/settings");
+  // The fields are controlled: a fill before React hydrates is wiped by hydration (CI 49018024573, WebKit: only
+  // WhatsApp, typed later, was saved). Wait until React owns the page.
+  await page.waitForFunction(
+    () =>
+      document.documentElement.dataset.hydrated === "true" &&
+      !document.querySelector("[data-hydrating]"),
+  );
   const card = page.getByTestId("settings-social");
   await card.getByLabel("Instagram").fill("@bean.leaf");
   await card.getByLabel("Facebook").fill("https://evil.example/bean");
@@ -301,6 +308,7 @@ test("[P2-05] social links (fix-qa-1212): saved from Settings (a bad one refused
 
   await card.getByLabel("Facebook").fill("");
   await card.getByLabel("WhatsApp").fill("07700 900123");
+  await expect(card.getByLabel("Instagram")).toHaveValue("@bean.leaf");
   await page.getByTestId("settings-social-save").click();
   await expect(toasts(page).getByText("Social links saved.")).toBeVisible();
   await shootWidths(page, shoot, "settings-social", { fullPage: false });
