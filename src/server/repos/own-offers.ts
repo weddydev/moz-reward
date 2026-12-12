@@ -1,10 +1,10 @@
 import "server-only";
-import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lte, type SQL, sql } from "drizzle-orm";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
 import type { OfferStatus } from "@/lib/offers/rules";
 import type { CustomerScope } from "@/server/authz/scope";
 import { memberships, offerClaims, offers, privateOffers, shops } from "@/server/db/schema";
-import { ownedBy, withScope } from "./_base";
+import { type Executor, ownedBy, withScope } from "./_base";
 import { statusesFor } from "./offers-feed";
 
 /** What a customer reads of their own claims and private offers (P3-06 step E). RLS holds the same rules. */
@@ -121,35 +121,65 @@ export async function listOwnPrivateOffers(
   scope: CustomerScope,
   now: Date,
 ): Promise<OwnPrivateOffer[]> {
-  return withScope(scope, (q) =>
-    q
-      .select({
-        offerId: offers.id,
-        shopName,
-        title: offers.title,
-        description: offers.description,
-        terms: offers.terms,
-        endsAt: sql<Date>`${offers.endsAt}`.mapWith(offers.endsAt),
-      })
-      .from(privateOffers)
-      .innerJoin(memberships, eq(memberships.id, privateOffers.membershipId))
-      .innerJoin(offers, eq(offers.id, privateOffers.offerId))
-      .innerJoin(shops, eq(shops.id, privateOffers.shopId))
-      .where(
-        ownedBy(
-          memberships.userId,
-          scope,
-          and(
-            isNull(memberships.leftAt),
-            eq(privateOffers.status, "sent"),
-            inArray(shops.status, statusesFor("offer-listing")),
-            eq(offers.status, "live"),
-            lte(offers.startsAt, now),
-            gt(offers.endsAt, now),
-          ),
-        ),
-      )
+  const rows = await withScope(scope, (q) =>
+    privateOffersOf(q, scope, now, eq(privateOffers.status, "sent"))
       .orderBy(asc(offers.endsAt), asc(offers.id))
       .limit(50),
   );
+  return rows.map(({ status: _status, ...r }) => r);
+}
+
+/**
+ * fix-qa-1212 Owner 2: one private offer of this customer's, as its notification opens it (`/offers/{id}`): running,
+ * from a shop they're still a member of that lists offers, and not skipped. Null for anyone else (RLS + owner check),
+ * so the page says the same "no longer available" as for an unknown id.
+ */
+export async function readOwnPrivateOffer(
+  scope: CustomerScope,
+  offerId: string,
+  now: Date,
+): Promise<(OwnPrivateOffer & { accepted: boolean }) | null> {
+  const [row] = await withScope(scope, (q) =>
+    privateOffersOf(
+      q,
+      scope,
+      now,
+      eq(privateOffers.offerId, offerId),
+      inArray(privateOffers.status, ["sent", "accepted"]),
+    ).limit(1),
+  );
+  if (!row) return null;
+  const { status, ...offer } = row;
+  return { ...offer, accepted: status === "accepted" };
+}
+
+function privateOffersOf(q: Executor, scope: CustomerScope, now: Date, ...extra: SQL[]) {
+  return q
+    .select({
+      offerId: offers.id,
+      shopName,
+      title: offers.title,
+      description: offers.description,
+      terms: offers.terms,
+      endsAt: sql<Date>`${offers.endsAt}`.mapWith(offers.endsAt),
+      status: privateOffers.status,
+    })
+    .from(privateOffers)
+    .innerJoin(memberships, eq(memberships.id, privateOffers.membershipId))
+    .innerJoin(offers, eq(offers.id, privateOffers.offerId))
+    .innerJoin(shops, eq(shops.id, privateOffers.shopId))
+    .where(
+      ownedBy(
+        memberships.userId,
+        scope,
+        and(
+          isNull(memberships.leftAt),
+          inArray(shops.status, statusesFor("offer-listing")),
+          eq(offers.status, "live"),
+          lte(offers.startsAt, now),
+          gt(offers.endsAt, now),
+          ...extra,
+        ),
+      ),
+    );
 }

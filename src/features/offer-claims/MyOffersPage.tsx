@@ -10,6 +10,7 @@ import { SavedOffers } from "@/features/offers-feed/Saved";
 import { formatDate } from "@/lib/format-date";
 import type { MyOffers } from "@/server/services/own-offers";
 import { ClaimFlow } from "./ClaimFlow";
+import { PrivateOfferCard } from "./PrivateOfferCard";
 
 type Claim = MyOffers["claims"][number];
 
@@ -51,30 +52,8 @@ export function MyOffersPage({ offers, now }: { offers: MyOffers; now: Date }): 
           <h2 className="text-h2">Just for you</h2>
           <ul className="grid gap-3 lg:grid-cols-2">
             {privateOffers.map((o) => (
-              <li key={o.offerId} data-testid="private-offer">
-                <Card className="flex h-full flex-col gap-3 p-5">
-                  <div className="flex flex-col gap-1">
-                    <h3 className="text-h3 [overflow-wrap:anywhere]">{o.title}</h3>
-                    <p className="text-small text-ink-2 break-words">
-                      {o.shopName} · until {endLabel(o.endsAt)}
-                    </p>
-                  </div>
-                  <p className="text-body break-words whitespace-pre-line">{o.description}</p>
-                  {o.terms ? (
-                    <p className="text-small text-ink-2 break-words whitespace-pre-line">
-                      {o.terms}
-                    </p>
-                  ) : null}
-                  <div className="mt-auto">
-                    <ClaimFlow
-                      offerId={o.offerId}
-                      step={{ kind: "claim" }}
-                      memberId={memberId}
-                      shopName={o.shopName}
-                      privateOffer
-                    />
-                  </div>
-                </Card>
+              <li key={o.offerId}>
+                <PrivateOfferCard offer={o} step={{ kind: "claim" }} memberId={memberId} />
               </li>
             ))}
           </ul>
