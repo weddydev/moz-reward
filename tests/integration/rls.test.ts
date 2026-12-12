@@ -904,6 +904,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "ensure_notifications_partitions",
       "failed_job_request", // P2-15 M6: an admin owner's retry / discard of one dead letter (moz_ops_admin)
       "failed_jobs_page", // P2-15: the System page's dead letters, admin owner only (moz_ops_admin)
+      "file_jobs_failed", // fix-qa-1212: which file refs' newest job dead-lettered, per-job roles, ≤ 20 (moz_file_state)
       "forfeit_own_left_progress",
       "game_board", // P4-07: a shop's weekly board for its members: rank, display, score, mine (moz_game_board)
       "game_profiles_raise_best", // P4-07 trigger: the best score rises beside a scored game (moz_game)

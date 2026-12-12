@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "outbox_file_ref_idx" ON "outbox" USING btree ("queue","job_name",outbox_file_ref("queue", "job_name", "payload", "scope_shop_id"),"created_at" DESC NULLS LAST,"id" DESC NULLS LAST) WHERE outbox_file_ref("outbox"."queue", "outbox"."job_name", "outbox"."payload", "outbox"."scope_shop_id") IS NOT NULL;
