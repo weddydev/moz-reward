@@ -395,7 +395,7 @@ test("[P2-02] J4: a member with a request waiting is sent to that request's appr
 
 // fix-qa-1212 Customer 7: the customer's Scan tab. A shop's entry QR opens that shop's page here (whatever host the
 // sticker names); a member card or other text gets a message and stays; a denied camera leaves "Enter shop code".
-test("[fix-qa-1212] customer scan: a shop QR opens its page; member cards and other text are explained", async ({
+test("[P1-02] customer scan (fix-qa-1212): a shop QR opens its page; member cards and other text are explained", async ({
   page,
   signInAs,
   shoot,
@@ -424,7 +424,7 @@ test("[fix-qa-1212] customer scan: a shop QR opens its page; member cards and ot
   await page.waitForURL(`**/s/${shopCode}?src=qr`, { timeout: FRAMES_MS });
 });
 
-test("[fix-qa-1212] customer scan: camera denied → enter the shop code (format checked, then the shop page)", async ({
+test("[P1-02] customer scan (fix-qa-1212): camera denied → enter the shop code (format checked, then the shop page)", async ({
   page,
   signInAs,
   shoot,
