@@ -6,6 +6,7 @@ import {
   CONTENT_SETTING_EDITORS,
   CONTENT_SETTING_KEYS,
   CONTENT_SETTING_SCHEMAS,
+  chipEditList,
   contentSettingValue,
   MARKETPLACE_CATEGORIES_DEFAULT,
   PROHIBITED_KEYWORDS_MAX,
@@ -219,6 +220,53 @@ describe("content settings (P4-01 read API; P4-09 adds the editor)", () => {
     const { ribbon: _ribbon, ...missing } = base;
     expect(schema.safeParse(missing).success).toBe(false);
   });
+
+  // Bidi override, zero-width space, a control character and a line break: none belongs in a one-line label.
+  const HIDDEN = ["Cafe\u202Etxt", "Clean\u200B", "Tidy\u0007", "Two\nlines"];
+
+  it.each(HIDDEN)(
+    "[P4-09] P4-C close: security L1/L3: a hidden or control character in a chip, category or template name is refused (%j)",
+    (bad) => {
+      expect(chips.safeParse([{ id: "chip", label: bad }]).success).toBe(false);
+      expect(chipEditList.safeParse([{ label: bad }]).success).toBe(false);
+      expect(
+        CONTENT_SETTING_SCHEMAS.marketplace_categories.safeParse([{ slug: "cafe", label: bad }])
+          .success,
+      ).toBe(false);
+      const base = CONTENT_SETTING_DEFAULTS.banner_template_texts;
+      expect(
+        CONTENT_SETTING_SCHEMAS.banner_template_texts.safeParse({
+          ...base,
+          molten: { name: bad, headline: "Hi" },
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  it("[P4-09] P4-C close: security L1: a chip label with a link, web or email address is refused; emoji with a joiner stay", () => {
+    for (const label of ["moz.co.uk", "www.example", "see https://x", "me@example.com"]) {
+      expect(chips.safeParse([{ id: "chip", label }]).success).toBe(false);
+      expect(chipEditList.safeParse([{ label }]).success).toBe(false);
+    }
+    expect(
+      chips.safeParse([{ id: "chip", label: "Family friendly 👨\u200D👩\u200D👧" }]).success,
+    ).toBe(true);
+    expect(chips.safeParse([{ id: "chip", label: "Cosy space" }]).success).toBe(true);
+  });
+
+  it.each(["Gold bars", "Points", "Bonus", "Great offers", "Prizes", "Win", "Discount", "Plays"])(
+    "[P4-09] P4-C close: security L2 (COMPLIANCE §1): an incentive word in an active chip is refused (%s)",
+    (label) => {
+      expect(chips.safeParse([{ id: "chip", label }]).success).toBe(false);
+    },
+  );
+
+  it.each(["Golden pastries", "Kids' play area", "Winter warmers", "Pointed advice"])(
+    "[P4-09] P4-C close: security L2: a word that only starts like an incentive word is allowed (%s)",
+    (label) => {
+      expect(chips.safeParse([{ id: "chip", label }]).success).toBe(true);
+    },
+  );
 
   it("[P4-09] CONTENT_SETTING_EDITORS: owner + moderator for every content key, game settings owner only", () => {
     for (const key of CONTENT_SETTING_KEYS)

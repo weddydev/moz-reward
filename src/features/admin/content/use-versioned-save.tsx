@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
 import { networkErrorMessage } from "@/features/auth/network";
@@ -19,6 +19,10 @@ type SaveResult =
  * change made elsewhere since then comes back as CONFLICT "Changed elsewhere" (the card then offers a reload) instead
  * of overwriting it. A successful save moves the card to the new version and refreshes the page (the card's `key` is
  * the version, so it opens again on the stored value). Any other refusal is said in the card's own words.
+ *
+ * One save at a time (P4-C close QA): a second Save or Enter while one is in flight, or after it succeeded but before
+ * the page's refresh brings the new version, sends nothing (it would post the old rows again: a second toast and audit
+ * row, and a new review chip without its id stored twice). The card shows as saving until that refresh lands.
  */
 export function useVersionedSave(version: string | null): {
   saving: boolean;
@@ -32,17 +36,30 @@ export function useVersionedSave(version: string | null): {
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  // The version the card was given when its save succeeded: until the refreshed page passes a different one, it waits.
+  const [savedOn, setSavedOn] = useState<{ version: string | null } | null>(null);
+  const awaitingRefresh = savedOn !== null && savedOn.version === version;
+  // Synchronous lock: two submits in the same tick both see `saving` false.
+  const busy = useRef(false);
+  useEffect(() => {
+    if (!awaitingRefresh) busy.current = false;
+  }, [awaitingRefresh]);
 
   async function save(
     send: (base: string | null) => Promise<SaveResult>,
     success: string,
   ): Promise<boolean> {
+    if (busy.current || awaitingRefresh) return false;
+    busy.current = true;
+    let saved = false;
     setSaving(true);
     setConflict(false);
     setError(undefined);
     try {
       const res = await send(base);
       if (res.ok) {
+        saved = true;
+        setSavedOn({ version });
         setBase(res.data.version);
         toast(success, "success");
         router.refresh();
@@ -64,11 +81,12 @@ export function useVersionedSave(version: string | null): {
       return false;
     } finally {
       setSaving(false);
+      if (!saved) busy.current = false;
     }
   }
 
   return {
-    saving,
+    saving: saving || awaitingRefresh,
     conflict,
     error,
     save,

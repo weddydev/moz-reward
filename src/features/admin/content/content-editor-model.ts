@@ -1,6 +1,8 @@
+import { hasHiddenChar, linkLike } from "@/lib/broadcast-text";
 import {
   BANNER_SUGGESTED_HEADLINE_MAX,
   BANNER_TEMPLATE_NAME_MAX,
+  CHIP_NUDGE_MESSAGE,
   nudges,
 } from "@/lib/content-settings";
 import { CHIP_LABEL_MAX, CHIPS_ACTIVE_MAX } from "@/lib/feedback";
@@ -64,6 +66,11 @@ export function phraseListErrors(
 
 export type RowErrors = { rows: (string | undefined)[]; form: string | undefined };
 
+/** A one-line label's control, bidi or zero-width character (P4-C close, security L1/L3; the schema refuses it too). */
+const HIDDEN_MESSAGE = "Remove the hidden or control character.";
+/** A chip label that reads as a link (security L1; it would flow into a Google review draft). */
+const LINK_MESSAGE = "No links, web or email addresses.";
+
 const CATEGORY_LABEL_MAX = 40;
 const CATEGORIES_MAX = 30;
 
@@ -74,6 +81,7 @@ export function categoryErrors(rows: readonly { label: string }[]): RowErrors {
       const t = label.trim();
       if (t === "") return "Enter a name.";
       if (t.length > CATEGORY_LABEL_MAX) return `Up to ${String(CATEGORY_LABEL_MAX)} characters.`;
+      if (hasHiddenChar(t)) return HIDDEN_MESSAGE;
       return undefined;
     }),
     form:
@@ -108,9 +116,7 @@ export function newCategorySlug(label: string, taken: ReadonlySet<string>): stri
   return slug;
 }
 
-const NUDGE_MESSAGE = "No numbers, stars, £, or the words star, review, reward or free.";
-
-/** Chips: a phrase each (≤ 30), unique in any case, never nudging (NOTE 14), 1 to 20 of them. */
+/** Chips: a phrase each (≤ 30), plain (no hidden character, no link), unique in any case, never nudging (NOTE 14), 1 to 20. */
 export function chipErrors(rows: readonly { label: string }[]): RowErrors {
   const seen = new Set<string>();
   return {
@@ -118,7 +124,9 @@ export function chipErrors(rows: readonly { label: string }[]): RowErrors {
       const t = label.trim();
       if (t === "") return "Enter a phrase.";
       if (t.length > CHIP_LABEL_MAX) return `Up to ${String(CHIP_LABEL_MAX)} characters.`;
-      if (nudges(t)) return NUDGE_MESSAGE;
+      if (hasHiddenChar(t)) return HIDDEN_MESSAGE;
+      if (linkLike(t)) return LINK_MESSAGE;
+      if (nudges(t)) return CHIP_NUDGE_MESSAGE;
       const key = t.toLowerCase();
       if (seen.has(key)) return "Another chip already says this.";
       seen.add(key);
@@ -146,6 +154,7 @@ export function bannerTextErrors(
     if (nm === "") e.name = "Enter a name.";
     else if (nm.length > BANNER_TEMPLATE_NAME_MAX)
       e.name = `Up to ${String(BANNER_TEMPLATE_NAME_MAX)} characters.`;
+    else if (hasHiddenChar(nm)) e.name = HIDDEN_MESSAGE;
     const hl = headline.trim();
     const bad = unsupportedChars(hl);
     if (hl === "") e.headline = "Enter a headline.";

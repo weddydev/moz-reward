@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { TOTP } from "otpauth";
+import { expectTabFocusClearOfDock } from "./support/occlusion";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { APIRequestContext, Browser, BrowserContext, Page, Request } from "@playwright/test";
 
@@ -84,9 +85,36 @@ async function shootWidths(
       window.scrollTo(0, 0);
     });
     await noHorizontalScroll(page);
+    if ((await page.getByTestId("fraud-flag-layout").count()) > 0) await flagLayout(page, width);
     await shoot(`${name}-${String(width)}`, { fullPage: true });
   }
   if (before) await page.setViewportSize(before);
+}
+
+/**
+ * [P4-C close] design MEDIUM 2: on a phone the flag's actions come right after the evidence (before the records and
+ * history); from lg they sit in the right column level with the evidence, as before.
+ */
+async function flagLayout(page: Page, width: number): Promise<void> {
+  const box = async (id: string) => {
+    const b = await page.getByTestId(id).boundingBox();
+    expect(b, id).not.toBeNull();
+    return b ?? { x: 0, y: 0, width: 0, height: 0 };
+  };
+  const evidence = await box("fraud-evidence");
+  const actions = await box("fraud-flag-actions-column");
+  const records = await box("fraud-records");
+  const history = await box("fraud-history");
+  if (width >= 1024) {
+    expect(actions.x).toBeGreaterThanOrEqual(evidence.x + evidence.width);
+    expect(Math.abs(actions.y - evidence.y)).toBeLessThanOrEqual(1);
+    expect(records.y).toBeGreaterThanOrEqual(evidence.y + evidence.height);
+    expect(Math.abs(records.x - evidence.x)).toBeLessThanOrEqual(1);
+  } else {
+    expect(actions.y).toBeGreaterThanOrEqual(evidence.y + evidence.height);
+    expect(records.y).toBeGreaterThanOrEqual(actions.y + actions.height);
+  }
+  expect(history.y).toBeGreaterThanOrEqual(records.y + records.height);
 }
 
 /** A fresh code that isn't the current one (a wrong code). */
@@ -271,6 +299,27 @@ test.describe("[P4-08] fraud monitor", () => {
     await expect(page.getByRole("dialog", { name: "Void this game?" })).toContainText(
       "Already handled by another admin.",
     );
+  });
+
+  test("P4-C close QA (WCAG 2.4.11): at 320 the keyboard reaches 'Confirm, no action' clear of the dock", async ({
+    page,
+    browser,
+    baseURL,
+    signInAs,
+  }) => {
+    test.skip(
+      test.info().project.name !== "chromium",
+      "keyboard focus scrolling; one desktop browser",
+    );
+    const customer = await customerContext(browser, baseURL ?? "");
+    await customer.context.close();
+    const seed = await seedFlags(page.request, customer.userId);
+    await signInAs("admin_owner");
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto(`/admin/fraud/${seed.flags.receipt}`);
+    const confirm = page.getByTestId("fraud-confirm");
+    await expect(confirm).toBeVisible({ timeout: SERVER_MS });
+    await expectTabFocusClearOfDock(confirm);
   });
 
   test("an action_failed flag shows its state and Retry; the retry goes back to pending and the worker finishes it", async ({

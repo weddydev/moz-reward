@@ -41,6 +41,14 @@ export const BROADCAST_MESSAGES = {
 /** Control and format characters (bidi overrides and isolates, zero-width marks), except `\n` and the ZWJ. */
 const UNSAFE = /(?![\n\u200D])[\p{Cc}\p{Cf}]/gu;
 
+/**
+ * One-line labels (P4-C close, P4-09 security review L1/L3: review chips, marketplace categories, banner template
+ * names): any control or format character, line breaks included, except the ZWJ. Refused, not stripped, since the
+ * admin sees the field error and fixes the text.
+ */
+const HIDDEN_IN_LABEL = /(?!\u200D)[\p{Cc}\p{Cf}]/u;
+export const hasHiddenChar = (text: string): boolean => HIDDEN_IN_LABEL.test(text);
+
 const codePoints = (s: string): number => Array.from(s).length;
 
 /** The body as stored: NFC, `\r\n` → `\n`, tabs → spaces, control and bidi characters out, trimmed. */
