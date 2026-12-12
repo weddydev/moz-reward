@@ -2736,3 +2736,8 @@ Decision: 0130 makes `app_blocked_between(a, b)` false unless one side is `app_u
 Why: FOLLOWUPS `[P4-01 H1, security review L5]`, owned by the P4-A close.
 Consequence / revisit when: if a customer-facing read ever returns user ids, add the same caller rule to `listing_seller_open`.
 
+
+## 2026-12-12 — Staging QA batch (fix-qa-1212): four human decisions, two requests declined on compliance grounds
+Decision: (1) Rating: the human asked for 1–2 stars → only "Send privately", 3+ → only Google; declined (review gating, COMPLIANCE §1, DMCC Act 2024). Instead stars → one "Submit rating" → the same two equal buttons for every rating. (2) "Get offers" on by default declined (PECR, COMPLIANCE §3); instead a one-tap "Get offers from {shop}" prompt on the join sheet, shop page and Offers page for members not opted in. (3) Visitors may rate, use review help and Post on Google without an account; "Send to the shop privately" asks to sign in, for every rating alike. (4) Staging uploads + private buckets go on Cloudflare R2 now (H-08b); staging CDN host `cdn-staging.mozrewards.com` (one level under the zone, so Cloudflare's free certificate covers it; `cdn.staging.` would not). Backups stay on B2 (T-1, C-41).
+Why: human, 12 Dec 2026, AskUserQuestion on the staging QA list (docs/plans/fix-qa-1212.md).
+Consequence / revisit when: production's CDN host is chosen at launch (`cdn.mozrewards.com`); the visitor review-help limit gets the security design check when built.
