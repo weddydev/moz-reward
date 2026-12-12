@@ -160,6 +160,36 @@ export async function unalertedFlags(
   );
 }
 
+/**
+ * P4-C close (code review MEDIUM 6): flags whose `fraud.flag` alert still hasn't gone out `olderThanMs` after they were
+ * raised (their job's retries ran out while email was down), oldest first, at most `limit`, as dedupe keys for
+ * `alertFlags`. A small set (a stamp-less flag is rare), read by the device sweep's re-alert pass.
+ */
+export async function staleUnalertedFlags(
+  scope: SystemScope,
+  olderThanMs: number,
+  limit: number,
+): Promise<FlagKey[]> {
+  return withScope(scope, (q) =>
+    q
+      .select({
+        rule: fraudFlags.rule,
+        // The stored entity is one of the kinds the flag was recorded with (the table's CHECK).
+        entity: sql<FlagKey["entity"]>`${fraudFlags.entity}`,
+        entityId: fraudFlags.entityId,
+      })
+      .from(fraudFlags)
+      .where(
+        and(
+          isNull(fraudFlags.alertedAt),
+          sql`${fraudFlags.createdAt} < now() - make_interval(secs => ${olderThanMs / 1000})`,
+        ),
+      )
+      .orderBy(fraudFlags.createdAt, fraudFlags.id)
+      .limit(limit),
+  );
+}
+
 /** C-101: the alert went out (or was batched): stamp it so a retry doesn't raise it again. */
 export async function markFlagAlerted(scope: SystemScope, flagId: string): Promise<void> {
   await withScope(scope, (q) =>

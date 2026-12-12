@@ -30,14 +30,16 @@ const PAGE_READERS = ["owner", "support"] as const;
 function Section({
   id,
   title,
+  className,
   children,
 }: {
   id: string;
   title: string;
+  className?: string;
   children: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <section aria-labelledby={id} data-testid={id}>
+    <section aria-labelledby={id} data-testid={id} className={className}>
       <Card className="flex flex-col gap-3 p-5">
         <h2 id={id} className="text-h3">
           {title}
@@ -124,115 +126,30 @@ export default async function AdminFraudFlagPage({
         </p>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="flex min-w-0 flex-col gap-4">
-          <Section id="fraud-evidence" title="What the rule saw">
-            <p className="text-body">{ruleExplain(flag.rule)}</p>
-            {evidence.length > 0 ? (
-              <ul className="text-body flex flex-col gap-1" data-testid="fraud-evidence-lines">
-                {evidence.map((line) => (
-                  <li key={line} className="tabular-nums">
-                    {line}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </Section>
+      {/* One grid (P4-C close, design review MEDIUM 2): on a phone the actions follow the evidence, before the records
+          and history, instead of ~1,100 px down behind the dock; from lg the actions take the right column across all
+          three rows (the last row takes any extra height), so the desktop layout is unchanged. */}
+      <div
+        className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_auto_1fr] lg:items-start"
+        data-testid="fraud-flag-layout"
+      >
+        <Section id="fraud-evidence" title="What the rule saw" className="min-w-0 lg:col-start-1">
+          <p className="text-body">{ruleExplain(flag.rule)}</p>
+          {evidence.length > 0 ? (
+            <ul className="text-body flex flex-col gap-1" data-testid="fraud-evidence-lines">
+              {evidence.map((line) => (
+                <li key={line} className="tabular-nums">
+                  {line}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </Section>
 
-          <Section id="fraud-records" title="Linked records">
-            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {flag.shopId ? (
-                <Fact label="Shop">
-                  {pages ? (
-                    <Link href={`/admin/shops/${flag.shopId}`} className={linkClass}>
-                      {flag.shopName ?? "Open the shop"}
-                    </Link>
-                  ) : (
-                    (flag.shopName ?? "—")
-                  )}
-                  <br />
-                  <Link
-                    href={`/admin/fraud?shop=${flag.shopId}`}
-                    className="text-small hit-44 underline underline-offset-2"
-                    data-testid="fraud-shop-flags"
-                  >
-                    Other flags about this shop
-                  </Link>
-                </Fact>
-              ) : null}
-              {flag.entity === "receipt" ? (
-                <Fact label="Receipt">
-                  <span data-testid="fraud-receipt">
-                    {flag.receiptNumber === null
-                      ? "Not found"
-                      : `No. ${String(flag.receiptNumber)} · ${flag.receiptReversed ? "reversed" : "not reversed"}`}
-                  </span>
-                </Fact>
-              ) : null}
-              {flag.subjectUserId ? (
-                <Fact label="Customer">
-                  {pages ? (
-                    <Link
-                      href={`/admin/customers/${flag.subjectUserId}`}
-                      className={linkClass}
-                      data-testid="fraud-customer-link"
-                    >
-                      Open the customer&apos;s page
-                    </Link>
-                  ) : (
-                    "A customer account (admin owner and support open it)"
-                  )}
-                </Fact>
-              ) : null}
-              {flag.staffUserId ? (
-                <Fact label="Team member">
-                  {pages && flag.shopId ? (
-                    <Link href={`/admin/shops/${flag.shopId}`} className={linkClass}>
-                      On the shop&apos;s team
-                    </Link>
-                  ) : (
-                    "A member of the shop's team"
-                  )}
-                </Fact>
-              ) : null}
-              {sessionId ? <Fact label="Game">One Stack the Gold game</Fact> : null}
-            </dl>
-          </Section>
-
-          <Section id="fraud-history" title="History">
-            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Fact label="Raised">{formatDateTime(flag.createdAt)}</Fact>
-              <Fact label="Status">{status.label}</Fact>
-              {flag.resolvedBy ? (
-                <Fact label="By">
-                  {flag.resolvedBy === scope.userId ? "You" : "Another admin"}
-                  {role === "owner" ? (
-                    <>
-                      {" "}
-                      (
-                      <Link href="/admin/audit" className="hit-44 underline underline-offset-2">
-                        audit log
-                      </Link>
-                      )
-                    </>
-                  ) : null}
-                </Fact>
-              ) : null}
-              {flag.closedAt ? <Fact label="Closed">{formatDateTime(flag.closedAt)}</Fact> : null}
-              {flag.contactMessage ? (
-                <div className="sm:col-span-2">
-                  <Fact label="Message to the shop">
-                    <span className="whitespace-pre-line" data-testid="fraud-contact-message">
-                      {flag.contactMessage}
-                    </span>
-                  </Fact>
-                </div>
-              ) : null}
-            </dl>
-          </Section>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-4">
+        <div
+          className="flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-span-3 lg:row-start-1"
+          data-testid="fraud-flag-actions-column"
+        >
           <FraudFlagActions
             flagId={flag.id}
             shopName={flag.shopName}
@@ -253,6 +170,98 @@ export default async function AdminFraudFlagPage({
             </p>
           ) : null}
         </div>
+
+        <Section id="fraud-records" title="Linked records" className="min-w-0 lg:col-start-1">
+          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {flag.shopId ? (
+              <Fact label="Shop">
+                {pages ? (
+                  <Link href={`/admin/shops/${flag.shopId}`} className={linkClass}>
+                    {flag.shopName ?? "Open the shop"}
+                  </Link>
+                ) : (
+                  (flag.shopName ?? "—")
+                )}
+                <br />
+                <Link
+                  href={`/admin/fraud?shop=${flag.shopId}`}
+                  className="text-small hit-44 underline underline-offset-2"
+                  data-testid="fraud-shop-flags"
+                >
+                  Other flags about this shop
+                </Link>
+              </Fact>
+            ) : null}
+            {flag.entity === "receipt" ? (
+              <Fact label="Receipt">
+                <span data-testid="fraud-receipt">
+                  {flag.receiptNumber === null
+                    ? "Not found"
+                    : `No. ${String(flag.receiptNumber)} · ${flag.receiptReversed ? "reversed" : "not reversed"}`}
+                </span>
+              </Fact>
+            ) : null}
+            {flag.subjectUserId ? (
+              <Fact label="Customer">
+                {pages ? (
+                  <Link
+                    href={`/admin/customers/${flag.subjectUserId}`}
+                    className={linkClass}
+                    data-testid="fraud-customer-link"
+                  >
+                    Open the customer&apos;s page
+                  </Link>
+                ) : (
+                  "A customer account (admin owner and support open it)"
+                )}
+              </Fact>
+            ) : null}
+            {flag.staffUserId ? (
+              <Fact label="Team member">
+                {pages && flag.shopId ? (
+                  <Link href={`/admin/shops/${flag.shopId}`} className={linkClass}>
+                    On the shop&apos;s team
+                  </Link>
+                ) : (
+                  "A member of the shop's team"
+                )}
+              </Fact>
+            ) : null}
+            {sessionId ? <Fact label="Game">One Stack the Gold game</Fact> : null}
+          </dl>
+        </Section>
+
+        <Section id="fraud-history" title="History" className="min-w-0 lg:col-start-1">
+          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Fact label="Raised">{formatDateTime(flag.createdAt)}</Fact>
+            <Fact label="Status">{status.label}</Fact>
+            {flag.resolvedBy ? (
+              <Fact label="By">
+                {flag.resolvedBy === scope.userId ? "You" : "Another admin"}
+                {role === "owner" ? (
+                  <>
+                    {" "}
+                    (
+                    <Link href="/admin/audit" className="hit-44 underline underline-offset-2">
+                      audit log
+                    </Link>
+                    )
+                  </>
+                ) : null}
+              </Fact>
+            ) : null}
+            {flag.closedAt ? <Fact label="Closed">{formatDateTime(flag.closedAt)}</Fact> : null}
+            {flag.contactMessage ? (
+              <div className="sm:col-span-2">
+                <Fact label="Message to the shop">
+                  <span className="whitespace-pre-line" data-testid="fraud-contact-message">
+                    {flag.contactMessage}
+                  </span>
+                </Fact>
+              </div>
+            ) : null}
+          </dl>
+        </Section>
       </div>
     </div>
   );

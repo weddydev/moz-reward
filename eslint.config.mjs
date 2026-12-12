@@ -68,11 +68,24 @@ const dbClientRule = {
   message:
     "Data access goes through src/server/repos (withScope/transaction in repos/_base.ts), so every query carries a scope and its RLS settings.",
 };
-const testOwnerRule = {
-  name: "@/server/db/client",
-  importNames: ["testOwnerDb"],
-  message: "testOwnerDb() bypasses RLS: test fixtures (src/server/testing) and tests only.",
-};
+/**
+ * The owner connection and the test hooks' worker transaction on it (P4-C close, P4-09 security review L4): both
+ * bypass the request walls, so test fixtures (src/server/testing) and tests only. Every block that lists this rule
+ * gets both entries (`restrictImportsExcept` flattens).
+ */
+const testOwnerRule = [
+  {
+    name: "@/server/db/client",
+    importNames: ["testOwnerDb"],
+    message: "testOwnerDb() bypasses RLS: test fixtures (src/server/testing) and tests only.",
+  },
+  {
+    name: "@/server/repos/_base",
+    importNames: ["testWorkerTransaction"],
+    message:
+      "testWorkerTransaction() runs on the owner connection: test hooks (src/server/testing) and tests only.",
+  },
+];
 const mintRule = {
   name: "@/server/authz/scope",
   importNames: ["mintCustomerScope", "mintShopScope", "mintAdminScope"],

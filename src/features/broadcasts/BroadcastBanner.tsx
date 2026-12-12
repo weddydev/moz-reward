@@ -1,4 +1,5 @@
 import { Megaphone } from "lucide-react";
+import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 
 /** The line above every broadcast: who it is from (the shop team reads it on their own dashboard). */
@@ -12,6 +13,10 @@ export const BROADCAST_FROM = "From Moz Rewards";
  * Text nodes only (MUST 7, plan §6 `<script>`): the title and body are React children, never markup, so a `<script>`
  * in a broadcast shows as those characters; the body's line breaks show through `whitespace-pre-line`. No link: a
  * broadcast can't hold one (`linkLike`), and the banner adds none.
+ *
+ * P4-C close: the dashboard's placed `Card` (DESIGN §6.1; design review MEDIUM 1, it was the retired flat surface) and
+ * `role="note"` (design review LOW: it is there at load, so not a live status region; the composer's preview can then
+ * stay open to assistive tech without reading each keystroke aloud).
  */
 export function BroadcastBanner({
   title,
@@ -21,11 +26,7 @@ export function BroadcastBanner({
   body: string;
 }): React.JSX.Element {
   return (
-    <div
-      role="status"
-      data-testid="broadcast-banner"
-      className="border-line bg-surface flex items-start gap-3 rounded-md border p-4"
-    >
+    <Card role="note" data-testid="broadcast-banner" className="flex items-start gap-3 p-4">
       <span
         aria-hidden="true"
         className="bg-champagne text-gold-deep grid size-9 shrink-0 place-items-center rounded-sm"
@@ -49,6 +50,6 @@ export function BroadcastBanner({
           {body}
         </p>
       </div>
-    </div>
+    </Card>
   );
 }

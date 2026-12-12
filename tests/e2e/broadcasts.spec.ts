@@ -161,7 +161,7 @@ test("[P4-09] a broadcast delivered to the shop shows on its dashboard above the
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
   const banner = page.getByTestId("broadcast-banner");
-  await expect(banner).toHaveAttribute("role", "status");
+  await expect(banner).toHaveAttribute("role", "note");
   await expect(banner.getByTestId("broadcast-banner-title")).toHaveText(title);
   await expect(banner.getByTestId("broadcast-banner-body")).toHaveText(body);
   // Kept as text: no element made from it, and nothing ran.

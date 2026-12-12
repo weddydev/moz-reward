@@ -18,6 +18,7 @@ const SYSTEM = `import { systemScope } from "@/server/authz/scope";\nexport cons
 const AUTH = `import { authScope } from "@/server/authz/scope";\nexport const s = authScope("a real reason here");\n`;
 const DB = `import { dbAs } from "@/server/db/client";\nexport const d = dbAs;\n`;
 const OWNER = `import { testOwnerDb } from "@/server/db/client";\nexport const d = testOwnerDb;\n`;
+const TEST_WORKER = `import { testWorkerTransaction } from "@/server/repos/_base";\nexport const t = testWorkerTransaction;\n`;
 
 describe("[P0-20] scope import allowlists (C-12)", { timeout: 60_000 }, () => {
   // The first lint builds the TypeScript program for the whole project (cold, over 60 s on a busy laptop
@@ -49,6 +50,20 @@ describe("[P0-20] scope import allowlists (C-12)", { timeout: 60_000 }, () => {
     expect(await restricted("src/server/auth/auth.ts", DB)).toEqual([]);
     expect(await restricted("src/server/repos/_base.ts", OWNER)).toHaveLength(1);
     expect(await restricted("src/server/testing/factories.ts", OWNER)).toEqual([]);
+  });
+
+  it("[P4-09] P4-C close: keeps the test hooks' worker transaction (owner connection) in fixtures and tests (security L4)", async () => {
+    for (const file of [
+      "src/server/services/broadcasts.ts",
+      "src/server/repos/broadcasts.ts",
+      "src/server/jobs/relay.ts",
+      "src/app/api/test/[action]/route.ts",
+    ]) {
+      expect(await restricted(file, TEST_WORKER)).toEqual([
+        expect.stringMatching(/testWorkerTransaction\(\) runs on the owner connection/),
+      ]);
+    }
+    expect(await restricted("src/server/testing/broadcasts.ts", TEST_WORKER)).toEqual([]);
   });
 });
 

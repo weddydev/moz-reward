@@ -4,6 +4,7 @@
  * never used (the default is), so a bad edit can't break a page. Client-safe: no server imports.
  */
 import { z } from "zod";
+import { hasHiddenChar, linkLike } from "./broadcast-text";
 import {
   CHIP_ID,
   CHIP_LABEL_MAX,
@@ -20,7 +21,9 @@ import { normalise } from "./moderation/normalise";
 import { unsupportedChars } from "./offers/banner-charset";
 
 const slug = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
-const label = z.string().trim().min(1).max(40);
+/** Refused in every one-line label (P4-C close, security L1/L3). */
+const visibleOnly = (s: string): boolean => !hasHiddenChar(s);
+const label = z.string().trim().min(1).max(40).refine(visibleOnly, "a hidden or control character");
 
 const categories = z
   .array(z.object({ slug, label }).strict())
@@ -64,10 +67,24 @@ export const ALLOWED_EXCEPTIONS_MAX = 500;
 
 /**
  * Anti-nudging (P4-09 security check NOTE 14, COMPLIANCE §1): a chip can't point at a score, a review or a reward.
- * Digits, star glyphs, "£", and the words star(s), review(s), reward(s), free, in any case.
+ * Digits, star glyphs, "£", and the words star(s), review(s), reward(s), free, in any case; since the P4-C close
+ * (security L2) the incentive words too: gold, point(s), bonus(es), offer(s), prize(s), win(s), discount(s), plays.
+ * Whole words only, so "Golden pastries" and "Kids' play area" stay possible.
  */
-const NUDGE = /\p{Nd}|[★☆⭐£]|\b(?:stars?|reviews?|rewards?|free)\b/iu;
+const NUDGE =
+  /\p{Nd}|[★☆⭐£]|\b(?:stars?|reviews?|rewards?|free|gold|points?|bonus(?:es)?|offers?|prizes?|wins?|discounts?|plays)\b/iu;
 export const nudges = (label: string): boolean => NUDGE.test(label);
+/** The editor's field error for a nudging chip (and the card's note). */
+export const CHIP_NUDGE_MESSAGE =
+  "No numbers, stars, £, or words like star, review, reward, free, gold, points, bonus, offer, prize, win or discount.";
+/** A chip label as both the stored list and the editor's list check it: plain, one line, no link (security L1). */
+const chipLabel = z
+  .string()
+  .trim()
+  .min(1)
+  .max(CHIP_LABEL_MAX)
+  .refine(visibleOnly, "a hidden or control character")
+  .refine((s) => !linkLike(s), "a link, web or email address");
 
 /**
  * `review_chips` (P4-09 plan §2 decision 5): strict `{ id, label, retired? }`, so no chip can carry a rating or
@@ -80,7 +97,7 @@ const reviewChips = z
     z
       .object({
         id: z.string().regex(CHIP_ID),
-        label: z.string().trim().min(1).max(CHIP_LABEL_MAX),
+        label: chipLabel,
         retired: z.literal(true).optional(),
       })
       .strict(),
@@ -98,7 +115,7 @@ const reviewChips = z
       if (nudges(c.label))
         ctx.addIssue({
           code: "custom",
-          message: `"${c.label}": no numbers, stars, £, or the words star, review, reward or free`,
+          message: `"${c.label}": ${CHIP_NUDGE_MESSAGE}`,
         });
   });
 
@@ -117,7 +134,12 @@ export const BANNER_SUGGESTED_HEADLINE_MAX = 60;
 /** A template's tile label and suggested headline (decision 4): never drawn unless the shop types it. */
 const bannerTemplateText = z
   .object({
-    name: z.string().trim().min(1).max(BANNER_TEMPLATE_NAME_MAX),
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(BANNER_TEMPLATE_NAME_MAX)
+      .refine(visibleOnly, "a hidden or control character"),
     headline: z
       .string()
       .trim()
@@ -212,7 +234,7 @@ export const chipEditList = z
     z
       .object({
         id: z.string().regex(CHIP_ID).optional(),
-        label: z.string().trim().min(1).max(CHIP_LABEL_MAX),
+        label: chipLabel,
       })
       .strict(),
   )

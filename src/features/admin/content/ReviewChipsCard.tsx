@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
 import { SettingsCard } from "@/features/settings/SettingsCard";
-import { CONTENT_SETTING_INPUTS } from "@/lib/content-settings";
+import { CHIP_NUDGE_MESSAGE, CONTENT_SETTING_INPUTS } from "@/lib/content-settings";
 import { CHIPS_ACTIVE_MAX, type FeedbackChip } from "@/lib/feedback";
 import { useHydrated } from "@/lib/use-hydrated";
 import { chipErrors } from "./content-editor-model";
@@ -119,8 +119,8 @@ export function ReviewChipsCard({
           testId="content-chips"
         />
         <p className="text-small text-ink-2" data-testid="content-chips-note">
-          Removed chips stay on past feedback. A reworded chip counts as a new one. No numbers,
-          stars, £, or the words star, review, reward or free.
+          Removed chips stay on past feedback. A reworded chip counts as a new one.{" "}
+          {CHIP_NUDGE_MESSAGE}
         </p>
         {formError ? (
           <p role="alert" className="text-small text-danger" data-testid="content-chips-form-error">

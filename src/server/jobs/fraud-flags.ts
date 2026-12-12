@@ -8,6 +8,7 @@ import {
   markFlagAlerted,
   type NewFraudFlag,
   recordFraudFlag,
+  staleUnalertedFlags,
   unalertedFlags,
 } from "@/server/repos/fraud";
 import { type AuditEntry, audit } from "@/server/services/audit";
@@ -50,8 +51,22 @@ export async function alertFlags(
   keys: readonly FlagKey[],
   deps: FraudJobDeps = {},
 ): Promise<number> {
+  const { raised, failed } = await raiseFlagAlerts(scope, keys, deps);
+  if (failed > 0) {
+    log().warn({ failed }, "fraud.flag alert not delivered: the job retries");
+    throw new Error(`fraud.flag alert not delivered for ${String(failed)} flag(s)`);
+  }
+  return raised;
+}
+
+/** One `fraud.flag` alert per unstamped flag among `keys`, stamping each that went out (or was batched). */
+async function raiseFlagAlerts(
+  scope: SystemScope,
+  keys: readonly FlagKey[],
+  deps: FraudJobDeps,
+): Promise<{ raised: number; failed: number }> {
   const pending = await unalertedFlags(scope, keys);
-  if (pending.length === 0) return 0;
+  if (pending.length === 0) return { raised: 0, failed: 0 };
   const alerter = deps.alerter ?? sharedAlerter();
   let failed = 0;
   for (const flag of pending) {
@@ -67,9 +82,33 @@ export async function alertFlags(
     }
     await markFlagAlerted(scope, flag.id);
   }
-  if (failed > 0) {
-    log().warn({ failed }, "fraud.flag alert not delivered: the job retries");
-    throw new Error(`fraud.flag alert not delivered for ${String(failed)} flag(s)`);
-  }
-  return pending.length;
+  return { raised: pending.length - failed, failed };
+}
+
+/** A flag's own job keeps retrying its alert for this long before the re-alert pass takes it over. */
+export const FRAUD_REALERT_AFTER_MS = 10 * 60 * 1000;
+/** Flags per re-alert pass (a long outage's backlog drains over the following runs). */
+export const FRAUD_REALERT_BATCH = 50;
+
+/**
+ * P4-C close (code review MEDIUM 6): the re-alert pass, run by the device sweep every 5 minutes. A flag's alert is
+ * raised by the job that recorded it, which retries while email is down and dead-letters after its last attempt,
+ * leaving `alerted_at` empty for good. This pass raises the alert for flags still unstamped
+ * {@link FRAUD_REALERT_AFTER_MS} after they were recorded, oldest first, at most `batch`; each goes out once (the
+ * stamp). A failed delivery is logged and left for the next run: it never fails the sweep. Returns how many went out.
+ */
+export async function realertStaleFlags(
+  scope: SystemScope,
+  deps: FraudJobDeps & { batch?: number } = {},
+): Promise<number> {
+  const keys = await staleUnalertedFlags(
+    scope,
+    FRAUD_REALERT_AFTER_MS,
+    deps.batch ?? FRAUD_REALERT_BATCH,
+  );
+  if (keys.length === 0) return 0;
+  const { raised, failed } = await raiseFlagAlerts(scope, keys, deps);
+  if (failed > 0)
+    log().warn({ failed }, "fraud.flag re-alert not delivered: the next sweep retries");
+  return raised;
 }

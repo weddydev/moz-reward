@@ -9,12 +9,17 @@ afterEach(() => {
 });
 
 describe("[P4-09] broadcast banner", () => {
-  it("[P4-09] is a status region with the title, the body's line breaks and who it is from", () => {
+  it("[P4-09] is a note with the title, the body's line breaks and who it is from", () => {
     render(
       <BroadcastBanner title="Planned maintenance" body={"Tonight from 10pm.\nApprovals work."} />,
     );
     const banner = screen.getByTestId("broadcast-banner");
-    expect(banner).toHaveAttribute("role", "status");
+    // P4-C close (design LOW): present at load, so a note, not a live status region.
+    expect(banner).toHaveAttribute("role", "note");
+    // P4-C close (design MEDIUM 1): the dashboard's placed card (DESIGN §6.1), not the retired flat surface.
+    expect(banner.className).toContain("m-placed");
+    expect(banner.className).toContain("m-card");
+    expect(banner.className).not.toMatch(/\bborder-line\b|\bbg-surface\b/);
     expect(banner).toHaveTextContent(BROADCAST_FROM);
     expect(screen.getByTestId("broadcast-banner-title")).toHaveTextContent("Planned maintenance");
     const body = screen.getByTestId("broadcast-banner-body");
