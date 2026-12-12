@@ -23,7 +23,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| — | — | — | — | — |
+| P4-C close | B | wip/P4-C-close | 2026-12-12 13:07 | docs/evidence/P4-C-close.md src/lib/content-settings.ts src/lib/feedback.ts src/lib/broadcast-text.ts src/features/admin/content/ src/features/admin/broadcasts/ src/features/broadcasts/ src/server/services/content-settings-admin.test.ts src/server/services/content-settings-admin.ts src/server/services/content-settings.ts src/server/services/broadcast-send.ts src/server/services/broadcasts.test.ts src/server/services/broadcasts.ts src/server/repos/broadcasts.ts src/server/services/fraud-monitor.ts src/server/repos/fraud-monitor.ts src/features/admin/fraud/ src/app/(admin)/(pages)/admin/fraud/ src/app/(admin)/(pages)/admin/content/ src/app/(admin)/(pages)/admin/broadcasts/ scripts/lib/fraud-latency-awards.test.ts scripts/lib/fraud-latency-awards.ts tests/integration/content-settings-admin.test.ts tests/integration/content-settings.test.ts tests/integration/broadcasts.test.ts tests/integration/fraud-monitor.test.ts tests/e2e/admin-content.spec.ts tests/e2e/broadcasts.spec.ts tests/e2e/fraud-monitor.spec.ts |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
