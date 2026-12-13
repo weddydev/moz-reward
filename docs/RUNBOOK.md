@@ -933,3 +933,115 @@ nobody gets it twice. Read-only SQL below runs in `sudo docker exec -i moz-<env>
   table). A failed run leaves an `_ccnew` index: `DROP INDEX CONCURRENTLY` it and run again.
 - **Worked when:** `SELECT count(*) FROM customer_profiles WHERE moz_fold(full_name) LIKE '%zoe%'` matches the same
   rows with `SET enable_bitmapscan = off` and without.
+
+## 41. Moderation backlog and a missed 48-hour review (P4-04)
+
+- **When:** the admin Overview says "N moderation items are past the 48-hour review time", or `/admin/moderation`'s
+  "Past 48 hours (N)" tab is not empty. There is no email alert for it: the Overview tile is the signal, so the daily
+  admin look includes it.
+- **Why it matters:** every reporter is told their report is reviewed within `REPORT_REVIEW_HOURS` (48,
+  `src/lib/moderation/policy.ts`; the acknowledgement, the Reporting and Complaints page). A missed review breaks a
+  stated promise (COMPLIANCE §4, Online Safety Act complaints duty).
+- **Do:** `/admin/moderation` (admin owner or moderator) → "Past 48 hours" first, oldest first; then the rest
+  of the queue. Per item: approve, remove, warn, suspend or dismiss (what applies depends on the item kind; remove,
+  warn and suspend need a reason the seller sees, 3–500 characters, and add a strike; the 3rd active strike suspends
+  the seller from the marketplace once, automatically). Each decision tells the reporter the outcome and is kept as an
+  Online Safety Act record for 2 years (COMPLIANCE §3).
+- **A backlog that won't clear in a day:** decide items that look illegal or harmful first (search the queue for
+  `prohibited_item` reports and keyword holds), then the rest by age. If listings keep arriving faster than they are
+  decided, turn the marketplace off for a while (§45): open items, reports and appeals stay, nothing new is listed.
+- **Never** edit `moderation_*` rows by hand: the actions table is append-only and the decision definers keep the
+  strikes, suspensions and notices consistent.
+- **Worked when:** the "Past 48 hours" count is 0 and the Overview line has gone.
+
+## 42. Illegal content: take it down and keep the records (Online Safety Act)
+
+- **When:** a report, a keyword hold or a moderator's own find shows content that looks illegal (COMPLIANCE §4's
+  prohibited list is wider: illegal is the subset that is a crime to offer, e.g. weapons, drugs, stolen goods, child
+  sexual abuse material, terrorism).
+- **Remove on sight:** a moderator who finds it outside the queue pastes the listing or seller link into "Open by
+  link" on `/admin/moderation` (opens a queue item, audit `moderation.on_sight_open`) and decides **Remove** (a
+  listing) or **Suspend** (a seller) at once, reason in plain words. The listing leaves the Market and search at once;
+  the photo job then takes its public copy off `cdn.` (a photo keeps one only while its listing is active,
+  `src/server/jobs/images-pipeline.ts`; C-217).
+- **Keep the records:** never delete the listing, its photos or the moderation rows by hand. The removal keeps a
+  snapshot of the listing (`moderation_snapshots`) and the decision (`moderation_actions`) for 2 years after the
+  removal, the Online Safety Act records (COMPLIANCE §3); a seller's erasure cuts their id from them but keeps them.
+- **Images of child sexual abuse:** don't download, copy, forward or screenshot them, even to report: remove at once,
+  write down the listing id and time only, and report it to the Internet Watch Foundation (report.iwf.org.uk) and, if
+  a child may be in danger now, to the police (999). Tell the client the same day.
+- **Other crimes** (a threat to someone's safety, stolen goods with identifying details): remove, then the client
+  decides whether to report it to the police (101, or 999 in an emergency); the route is the client's OSA
+  illegal-content risk assessment (`docs/legal-templates/osa-risk-assessment.md`, still [CLIENT]/[SOLICITOR] until
+  they complete it). A request for records from the police goes to the client and their solicitor, never answered
+  from the laptop.
+- **Worked when:** the listing answers "not found" to customers, the item shows Removed with its reason, the seller
+  was told (with the appeal link) and the reporter was told the outcome.
+
+## 43. Fraud: a high-severity flag (P4-08)
+
+The everyday flag review is §38; this is the faster path for a **high** flag. High means: an award far over the
+shop's average or a team member's many awards to one member (`award_over_shop_average`, `staff_customer_weekly` over
+their high bounds), an award shared with a device seen outside the shop (`award_same_device`), an award to a team
+member (`award_to_team_member`), a self-referral (`referral_self`), or a forged game score (`game_score_implausible`
+with a forged-score reason). Grading: `src/lib/fraud/severity.ts`.
+
+- **When:** a `fraud.flag` alert email with `severity: high`. High alerts go out past the daily alert ceiling
+  (`urgent`); a flag whose own alert was lost to an email outage is raised again by the 5-minute device sweep once it
+  is 10 minutes old (re-alert pass, P4-C close).
+- **Do, within the working day:** open the flag (`/admin/fraud/<flagId>`), then filter the Open tab by its shop for a
+  pattern. Then, as owner or support:
+  - stop further harm first: **Suspend the team member** (a staff member awarding themselves or one member), or
+    **Suspend the customer** (an account farming awards or referrals);
+  - then **Reverse the award** (receipt flags; the shop's own reversal, customer told);
+  - a shop **owner** behind it can't be suspended from a flag: Shops → suspend the shop, and tell the client;
+  - an account that looks taken over (an admin, or an owner who says it wasn't them): §9 (sessions, passkeys,
+    authenticator) before anything else.
+- Every action is audited (`fraud_flag.*`); a failed action and its retry are in §38 "Pending and failed actions".
+- **Worked when:** the flag shows its outcome, the related open flags at that shop are decided, and the incident note
+  (SESSION_LOG or the client's) says what was done and why.
+
+## 44. Game exploit: rewards paid for scores that weren't played fairly (P4-06, P4-07)
+
+- **When:** several `game_score_implausible` / `game_score_pattern` flags at once, a weekly board topped by scores
+  no one could play, or a shop reporting game rewards it didn't expect.
+- **1. Stop the payouts:** turn **`game_rewards` off**. Every reward is checked again at pay time, so queued ones
+  stop too; play and the boards go on. To also stop play (the Wallet game card and `/game` go; the game answers not
+  found): **`game_paused` on**. There is no switch for these on the admin pages yet (only review help has one): set
+  them as the database owner, as §39 does for `broadcasts_paused` (no restart; the next request reads it):
+  `INSERT INTO feature_flags (key, enabled, description) VALUES ('game_rewards', false, 'Shop rewards for Stack the
+  Gold scores') ON CONFLICT (key) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now();` (and `'game_paused',
+  true`). Or `FLAG_GAME_REWARDS=false` / `FLAG_GAME_PAUSED=true` in the web and worker environment files and a
+  restart of both (the environment wins over the database). Neither leaves an admin audit row: note who, when and why.
+- **2. Clean the boards:** decide the game flags in `/admin/fraud` (§38): **Void the game** on each forged session
+  takes it off the weekly board and recomputes that player's best. There is no button that resets a whole board;
+  each board starts again every London Monday.
+- **3. Rewards already paid** are **not** taken back by a void (decision H3: game gold stays). Taking it back is a
+  new decision for the client (DECISIONS + `voidSessionBonus` in `src/server/services/fraud-void.ts`, the one place a
+  claw-back would go), never a hand-written ledger row (the ledger is append-only).
+- **4. Fix and reopen:** fix the cause (score validation `src/lib/game/`, test first), deploy, then `game_paused`
+  off and `game_rewards` on, in that order (the same statement with the other value, or the environment line removed
+  and a restart).
+- **Worked when:** no new reward rows while `game_rewards` is off, the voided sessions are gone from the board, and
+  after reopening a fair score pays as before.
+
+## 45. Marketplace kill switch (P4-01, P4-05)
+
+- **When:** the Market must stop at once: a flood of illegal or scam listings, a moderation backlog that can't keep
+  up (§41), a security problem in a Market page, or the client's or solicitor's instruction.
+- **Do:** turn **`marketplace` off**. There is no switch for it on the admin pages yet: as the database owner,
+  `INSERT INTO feature_flags (key, enabled, description) VALUES ('marketplace', false, 'Marketplace: customers list,
+  browse and contact sellers (the Market tab)') ON CONFLICT (key) DO UPDATE SET enabled = EXCLUDED.enabled,
+  updated_at = now();` (no restart; the next request reads it). Or `FLAG_MARKETPLACE=false` in the web and worker
+  environment files and a restart of both (the environment wins over the database, and a Redis outage doesn't stop
+  either). Neither leaves an admin audit row: note who, when and why in SESSION_LOG / the incident note.
+- **What people see:** the Market tab leaves the navigation, and every Market page answers "not found" (a fresh page
+  and a client navigation alike). Listings, reports, moderation records and blocks stay as they are, and the
+  moderation queue keeps working. **Appeals stay open** (`/market/appeals/<id>` and the appeal action are not behind
+  the flag: the Online Safety Act complaints duty; DECISIONS 12 Dec fu-A-p410a), so a seller told about a removal
+  can still appeal.
+- **Turning it back on:** fix the cause first. In production the flag can't be turned on (refused with the reason,
+  and a server with it on won't start) while a marketplace legal page is missing or still a draft awaiting the
+  solicitor's sign-off (H-74; `marketplaceLegalProblem`, `src/server/services/flags.ts`).
+- **Worked when:** a signed-out and a signed-in customer both get "not found" on `/market`, the nav has no Market
+  tab, and an appeal link from a removal notice still opens.
