@@ -130,6 +130,7 @@ type Opts = {
   client?: "client" | "stranger" | null;
   auth?: boolean;
   path?: string;
+  method?: string;
   /** A raw Authorization header (e.g. a Bearer token), instead of the basic-auth password. */
   authorization?: string | string[];
 };
@@ -143,6 +144,7 @@ function request(o: Opts, attempt = 0): Promise<Outcome> {
         host: "127.0.0.1",
         port,
         path: o.path ?? "/",
+        method: o.method ?? "GET",
         servername: o.sni,
         ca: file("origin-ca.crt"),
         checkServerIdentity: () => undefined,
@@ -235,6 +237,53 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
   ])("[P0-15] %s still needs the staging password (401)", async (p) => {
     expect(await request({ sni: APP, path: p })).toEqual({ status: 401 });
   });
+
+  // fu-B-pwa-staging (DECISIONS 13 Dec): Chrome fetches the web app manifest and its icons without credentials, so
+  // staging is installable only if these exact files skip basic auth (GET/HEAD). The app never sees a password.
+  const PWA = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/sw.js"];
+  it.each(PWA)(
+    "[P0-15] %s (PWA install file) reaches the app without the staging password; credentials are never passed on",
+    async (p) => {
+      expect(await request({ sni: APP, path: p })).toEqual({ status: 200, body: echoed("", p) });
+      expect(await request({ sni: APP, path: p, method: "HEAD" })).toEqual({
+        status: 200,
+        body: "",
+      });
+      for (const authorization of [
+        `Basic ${btoa(`${USER}:${PASSWORD}`)}`,
+        "Bearer health-token-x",
+        ["Bearer health-token-x", `Basic ${btoa(`${USER}:${PASSWORD}`)}`],
+      ])
+        expect(await request({ sni: APP, path: p, authorization })).toEqual({
+          status: 200,
+          body: echoed("", p),
+        });
+    },
+    30_000,
+  );
+
+  it.each([
+    "/sw.js?v=1",
+    "/SW.js",
+    "/sw.js/",
+    "//sw.js",
+    "/icons/./icon-192.png",
+    "/icons/icon-192.png%2F..%2F..%2Fadmin",
+    "/icons/icon-1024.png",
+    "/manifest.json",
+    "/icons/",
+    "/x/../sw.js",
+    "/%73w.js",
+  ])("[P0-15] %s (near a PWA install file) still needs the staging password (401)", async (p) => {
+    expect(await request({ sni: APP, path: p })).toEqual({ status: 401 });
+  });
+
+  it.each(["POST", "PUT", "DELETE", "OPTIONS"])(
+    "[P0-15] %s /sw.js still needs the staging password (401, not a new 405)",
+    async (method) => {
+      expect(await request({ sni: APP, path: "/sw.js", method })).toEqual({ status: 401 });
+    },
+  );
 
   it("[P0-15] a Host that differs from the TLS server name is refused (421)", async () => {
     expect(await request({ sni: APP, host: "other.test" })).toEqual({ status: 421 });

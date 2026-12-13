@@ -65,6 +65,23 @@ https://:443 {
 		import app_common
 	}
 
+	# PWA install files (fu-B-pwa-staging, DECISIONS 13 Dec): Chrome (and the Android WebAPK minter) fetches the web
+	# app manifest and its icons without credentials, so behind basic auth staging is never installable. These exact
+	# public files skip it, GET/HEAD only (any other method falls through to basic auth below, never a new 405).
+	# Matched on the RAW request URI, exactly and case-sensitively, with no query, for the same reason as @health.
+	# The list is pinned to the manifest's icons and sw.js's MANIFEST_FILES (scripts/infra-compose.test.ts): a new
+	# icon (P5-02) is added here too. Production has no basic auth. Any Authorization header is removed.
+	@pwa {
+		host {$APP_HOST}
+		method GET HEAD
+		expression `{http.request.uri} in ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/sw.js"]`
+	}
+	handle @pwa {
+		header X-Robots-Tag "noindex, nofollow"
+		request_header -Authorization
+		import app_common
+	}
+
 	@app host {$APP_HOST}
 	handle @app {
 		header X-Robots-Tag "noindex, nofollow"
