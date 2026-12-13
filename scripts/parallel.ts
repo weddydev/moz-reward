@@ -53,9 +53,13 @@ const FILE = "progress/PARALLEL.md";
 const SIGNALS_FILE = "progress/SIGNALS.md";
 const CO_AUTHOR = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>";
 
-function git(args: string[], opts: { input?: string; env?: Record<string, string> } = {}) {
+function git(
+  args: string[],
+  opts: { input?: string; env?: Record<string, string>; cwd?: string | undefined } = {},
+) {
   const r = spawnSync("git", args, {
     encoding: "utf8",
+    cwd: opts.cwd,
     input: opts.input,
     env: opts.env ? { ...process.env, ...opts.env } : process.env,
   });
@@ -132,19 +136,62 @@ export function describeNext(n: Next): string {
 // status
 // ---------------------------------------------------------------------------------------------------------------
 
-function changedFiles(base: string, head: string | null): string[] {
-  const mb = git(["merge-base", base, head ?? "HEAD"]).out;
+function changedFiles(base: string, head: string | null, cwd?: string): string[] {
+  const mb = git(["merge-base", base, head ?? "HEAD"], { cwd }).out;
   if (!mb) return [];
   const args = head ? ["diff", "--name-only", mb, head] : ["diff", "--name-only", mb];
-  return git(args).out.split("\n").filter(Boolean);
+  return git(args, { cwd }).out.split("\n").filter(Boolean);
 }
 
 /** Conflicted files of a three-way merge of a and b (git ≥ 2.38), [] when clean, null when unknown. */
-function conflicts(a: string, b: string): string[] | null {
-  const r = git(["merge-tree", "--write-tree", "--name-only", "--no-messages", a, b]);
+function conflicts(a: string, b: string, cwd?: string): string[] | null {
+  const r = git(["merge-tree", "--write-tree", "--name-only", "--no-messages", a, b], { cwd });
   if (r.code === 0) return [];
   if (r.code === 1) return r.out.split("\n").slice(1).filter(Boolean);
   return null;
+}
+
+/** Identity for the throwaway commits laneOverlap writes (never pushed, never on a branch; gc drops them). */
+const STEWARD_ID = {
+  GIT_AUTHOR_NAME: "parallel steward",
+  GIT_AUTHOR_EMAIL: "steward@localhost",
+  GIT_COMMITTER_NAME: "parallel steward",
+  GIT_COMMITTER_EMAIL: "steward@localhost",
+};
+
+/**
+ * Files where two lanes' branches change the same lines, counting each branch's own work only (fu-B-steward,
+ * 13 Dec 2026). A plain merge of the two branches measures a branch that is behind main from its old base, so
+ * whatever main gained since (another landing's migrations, a squash merge that reworked its own lines) showed
+ * as an overlap with an unrelated branch. Here each branch is first merged onto `base` (a throwaway commit whose
+ * only parent is `base`), and the two results are merged with `base` as their merge base: only the lines each
+ * branch adds beyond main can meet. A branch that conflicts with main can't be put on it; then the answer is the
+ * files both branches change themselves (each diffed from its merge base with main), which may over-report
+ * but never counts main's changes. null when unknown.
+ */
+export function laneOverlap(
+  mine: string,
+  theirs: string,
+  base = "origin/main",
+  cwd?: string,
+): string[] | null {
+  const baseRev = git(["rev-parse", "--verify", "--quiet", `${base}^{commit}`], { cwd }).out;
+  if (!baseRev) return null;
+  const onBase = (ref: string): string | null => {
+    const merged = git(["merge-tree", "--write-tree", "--no-messages", base, ref], { cwd });
+    const tree = merged.code === 0 ? merged.out.split("\n")[0] : undefined;
+    if (!tree) return null;
+    const c = git(["commit-tree", tree, "-p", baseRev, "-m", "parallel steward: branch on main"], {
+      cwd,
+      env: STEWARD_ID,
+    });
+    return c.code === 0 && c.out ? c.out : null;
+  };
+  const a = onBase(mine);
+  const b = onBase(theirs);
+  if (a && b) return conflicts(a, b, cwd);
+  const theirFiles = new Set(changedFiles(base, theirs, cwd));
+  return changedFiles(base, mine, cwd).filter((f) => theirFiles.has(f));
 }
 
 function mainCi(): "green" | "red" | "running" | "unknown" {
@@ -214,7 +261,7 @@ function status(flags: Set<string>): number {
         branch: c.branch,
         exists,
         files: exists ? changedFiles("origin/main", ref) : [],
-        conflictsWithMine: exists && myBranch ? conflicts("HEAD", ref) : null,
+        conflictsWithMine: exists && myBranch ? laneOverlap("HEAD", ref) : null,
         lastCommitHoursAgo: Number.isFinite(ct) ? (Date.now() / 1000 - ct) / 3600 : null,
       };
     });
