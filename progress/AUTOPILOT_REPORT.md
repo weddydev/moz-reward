@@ -75,6 +75,7 @@ Run 2: 2026-12-13 · started 16:08 IST · running (soft stop 14 Dec 09:00; resta
 - 23:25: **fu-B-pwa-staging landed** (merge `2199f5ed`, CI 49122397245 + main CI 49138059609 green; hook accepted on CI) and deployed (49141361696): staging installable, protected pages still 401. Signal to talha.syed for H-72/H-67. fu-B-idle4 rebased `6a9531f7`, CI running.
 - 23:45: **fu-B-idle4 landed** (CI 49139358510 green on `6a9531f7`). Lane B idle until the P4 close; signal checks every ~20 min.
 - 23:50: signals from lane A: P5 is open for lane B (talha.syed 21:50). **P5-05 claimed**; signal-check timer stopped.
+- 00:30: **main red** after the fu-B-idle4 merge (CI 49143593362: KI-253 flake + redemption.spec J3 iphone14 confirmed intermittent). Marked red; fix branch `wip/fix-main-1213` (KI-253 = lane A's identical fix), spec-repeat comparison on main vs before running. P5-05 step A pushed (`9141d9a1`).
 
 Run 1: 2026-12-13 · started 00:07 IST · ended 08:30 IST (nothing ready in lane B before the 09:00 soft stop; usage-limit timers 01:31 and 06:37 fired while the run was still going)
 ### Summary
