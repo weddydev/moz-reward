@@ -20,6 +20,7 @@ export const REPORTING_AND_COMPLAINTS: LegalPage = {
   title: "Reporting and complaints",
   summary: `How to report a listing or a seller, what happens next (a review within ${n(REPORT_REVIEW_HOURS)} hours), and how to appeal or complain.`,
   updated: "12 Dec 2026",
+  version: "2026-12-12",
   draft: true,
   sections: [
     {

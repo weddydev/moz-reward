@@ -96,6 +96,7 @@ export const PROHIBITED_ITEMS: LegalPage = {
   summary:
     "What can't be listed on the Moz Rewards Market, and what happens to a listing that breaks this list.",
   updated: "12 Dec 2026",
+  version: "2026-12-12",
   draft: true,
   sections: [
     {

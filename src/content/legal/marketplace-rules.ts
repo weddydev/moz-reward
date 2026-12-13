@@ -16,6 +16,7 @@ export const MARKETPLACE_RULES: LegalPage = {
   summary:
     "The rules for buying and selling on the Moz Rewards Market, and what happens when they are broken.",
   updated: "12 Dec 2026",
+  version: "2026-12-12",
   draft: true,
   sections: [
     {

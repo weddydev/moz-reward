@@ -1,0 +1,83 @@
+import { CONSENT_COOKIE } from "@/lib/consent";
+import type { LegalPage } from "./types";
+
+/**
+ * Cookie Notice (COMPLIANCE §2.8, §3, §8; P5-05). A draft for the solicitor (H-15, H-74). Written from the ROPA's
+ * "Storage on the person's device" table: everything is first-party; analytics (self-hosted Umami) loads only after
+ * "Allow analytics"; device signals are taken from the request, never stored on or read from the device (P4-08 H1).
+ */
+export const COOKIE_NOTICE: LegalPage = {
+  slug: "cookie-notice",
+  title: "Cookie Notice",
+  summary:
+    "The cookies and storage Moz Rewards uses on your device, why, and how to change your analytics choice.",
+  updated: "13 Dec 2026",
+  version: "2026-12-13",
+  draft: true,
+  sections: [
+    {
+      heading: "In short",
+      blocks: [
+        {
+          kind: "p",
+          text: "We use only our own cookies and storage: no advertising cookies and no tracking across other sites. Some are strictly necessary for the app to work. Analytics runs only if you allow it.",
+        },
+      ],
+    },
+    {
+      heading: "Strictly necessary",
+      blocks: [
+        {
+          kind: "p",
+          text: "These are needed for what you ask the app to do, so they don't need your consent.",
+        },
+        {
+          kind: "list",
+          items: [
+            "Session cookie: keeps you signed in.",
+            `${CONSENT_COOKIE} cookie: remembers your analytics choice for 180 days.`,
+            "Preference storage: remembers your sound and reduced-motion settings before you sign in.",
+            "Entry animation marker: stops a shop's welcome animation replaying during the same browser session.",
+            "Offline member card: keeps your member card and its latest QR code on your device so it shows without signal.",
+          ],
+        },
+      ],
+    },
+    {
+      heading: "Notifications",
+      blocks: [
+        {
+          kind: "p",
+          text: "If you turn on notifications, your browser asks your permission first, after we explain what you'll get. Your browser then gives us a push address for your device. You can turn notifications off in the app or in your browser settings.",
+        },
+      ],
+    },
+    {
+      heading: "Analytics (only with your OK)",
+      blocks: [
+        {
+          kind: "p",
+          text: "If you choose Allow analytics, we load Umami, an analytics tool that runs on our own server. It counts page views and events with your IP address anonymised, ignores the parts of web addresses that can carry sign-in links, respects Do Not Track, and uses no advertising identifiers. Nothing is shared with anyone else.",
+        },
+        {
+          kind: "p",
+          text: "If you choose No thanks, it never loads. You can change your mind at any time with the Cookie settings button at the end of this page; after you switch analytics off, it stops from the next page you open.",
+        },
+      ],
+    },
+    {
+      heading: "Device signals",
+      blocks: [
+        {
+          kind: "p",
+          text: "Device signals are used only to prevent fraud and keep accounts secure, never for marketing or analytics. When you sign in, request points or a shop approves points, our server notes your browser family and a keyed hash of your IP address from the request itself. Nothing is stored on or read from your device for this. They are kept for 90 days.",
+        },
+        {
+          kind: "see",
+          text: "More about how we use your data: Privacy Policy",
+          slug: "privacy-policy",
+        },
+      ],
+    },
+  ],
+};
