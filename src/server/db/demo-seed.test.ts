@@ -2,8 +2,12 @@ import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { Secret, TOTP } from "otpauth";
 import { describe, expect, it } from "vitest";
+import { DEMO_PLAYER_IDS, DEMO_SEED_CUSTOMER_IDS, DEMO_SELLER_IDS } from "@/server/demo-ids";
+import { DEMO_MEMBERS } from "./demo-engagement";
 import {
   DEMO_ACCOUNTS,
+  DEMO_FRIENDS,
+  DEMO_SELLERS,
   DEMO_SHOPS,
   demoCredentials,
   demoEmail,
@@ -144,5 +148,23 @@ describe("[P0-16] TOTP helper (RFC 6238, as Better Auth verifies it)", () => {
       period: 30,
     });
     expect(fromUri.generate({ timestamp: at })).toBe(totpCode(secret, at));
+  });
+});
+
+describe("[P4-10] demo people ids (step D1, security design check MEDIUM 4)", () => {
+  it("are unique across the accounts, friends, regulars and sellers, and come from demo-ids.ts", () => {
+    const people = [
+      ...DEMO_ACCOUNTS.map((a) => a.id),
+      ...DEMO_FRIENDS.map((f) => f.id),
+      ...DEMO_MEMBERS.map((m) => m.id),
+      ...DEMO_SELLERS.map((s) => s.id),
+    ];
+    expect(new Set(people).size).toBe(people.length);
+    expect(DEMO_SELLERS.map((s) => s.id).sort()).toEqual(Object.values(DEMO_SELLER_IDS).sort());
+    const members = new Set(DEMO_MEMBERS.map((m) => m.id));
+    for (const id of Object.values(DEMO_PLAYER_IDS)) expect(members.has(id)).toBe(true);
+    // Every person the market seed may act as is a demo person (never a shop or anyone else).
+    for (const id of Object.values(DEMO_SEED_CUSTOMER_IDS)) expect(people).toContain(id);
+    expect(new Set(DEMO_SELLERS.map((s) => s.memberId)).size).toBe(DEMO_SELLERS.length);
   });
 });

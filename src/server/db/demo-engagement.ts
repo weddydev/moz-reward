@@ -14,6 +14,7 @@ import { DEFAULT_TEMPLATES, birthdayExpiresAt, winbackCycle } from "@/lib/sugges
 import { addDays, londonDate } from "@/lib/time";
 import { type UploadVariant, variantPrefixOf } from "@/lib/uploads";
 import { ownerScopeForDemoSeed, type ShopScope } from "@/server/authz/scope";
+import { DEMO_PLAYER_IDS } from "@/server/demo-ids";
 import { AppError } from "@/server/errors";
 import { processImage } from "@/server/images/process";
 import { storage, storageConfigured } from "@/server/integrations/storage";
@@ -187,7 +188,7 @@ type DemoMember = {
 export const DEMO_MEMBERS: readonly DemoMember[] = [
   {
     key: "member-leah",
-    id: "0199d3e0-0000-7000-8000-000000000031",
+    id: DEMO_PLAYER_IDS.leah,
     name: "Leah Morgan",
     memberId: memberIdOf("DEMT25"),
     phone: "+447700900126",
@@ -229,7 +230,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "member-hannah",
-    id: "0199d3e0-0000-7000-8000-000000000033",
+    id: DEMO_PLAYER_IDS.hannah,
     name: "Hannah Webb",
     memberId: memberIdOf("DEMW27"),
     phone: "+447700900128",
@@ -273,7 +274,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "member-zara",
-    id: "0199d3e0-0000-7000-8000-000000000035",
+    id: DEMO_PLAYER_IDS.zara,
     name: "Zara Ali",
     memberId: memberIdOf("DEMY29"),
     phone: "+447700900130",
@@ -294,7 +295,7 @@ export const DEMO_MEMBERS: readonly DemoMember[] = [
   },
   {
     key: "member-gareth",
-    id: "0199d3e0-0000-7000-8000-000000000036",
+    id: DEMO_PLAYER_IDS.gareth,
     name: "Gareth Lewis",
     memberId: memberIdOf("DEMZ32"),
     phone: "+447700900131",

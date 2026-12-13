@@ -2,17 +2,25 @@ import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { parseFlagEvidence } from "@/lib/fraud/details";
 import { FRAUD_RULES } from "@/lib/fraud/rules";
+import { boardWeek } from "@/lib/game/board";
 import { recapRunMonth } from "@/lib/recap";
 import { validatePlaceId } from "@/lib/shop-settings";
 import { londonDate } from "@/lib/time";
 import { getAuth } from "@/server/auth/auth";
-import { ownerScopeForDemoSeed, systemScope } from "@/server/authz/scope";
+import {
+  customerScopeForDemoSeed,
+  moderatorScopeForDemoSeed,
+  ownerScopeForDemoSeed,
+  systemScope,
+} from "@/server/authz/scope";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import { DEMO_MEMBERS, DEMO_OFFER_TITLES } from "@/server/db/demo-engagement";
 import { DEMO_FRAUD_FLAGS } from "@/server/db/demo-fraud";
+import { DEMO_LISTINGS } from "@/server/db/demo-market";
 import {
   DEMO_ACCOUNTS,
   DEMO_FRIENDS,
+  DEMO_SELLERS,
   DEMO_SHOPS,
   type DemoSeedConfig,
   demoCredentials,
@@ -29,9 +37,15 @@ import {
   feedback,
   feedbackReplies,
   fraudFlags,
+  gameProfiles,
+  gameSessions,
+  listings,
   loyaltyPrograms,
   marketingConsents,
   memberships,
+  moderationAppeals,
+  moderationItems,
+  moderationReports,
   monthlyRecaps,
   nfcTagBatches,
   notifications,
@@ -46,15 +60,21 @@ import {
   shops,
   suggestions,
   uploads,
+  userBlocks,
   users,
 } from "@/server/db/schema";
+import { DEMO_CUSTOMER_ID, DEMO_PLAYER_IDS, DEMO_SELLER_IDS } from "@/server/demo-ids";
 import { env } from "@/server/env";
+import { AppError } from "@/server/errors";
 import { withScope } from "@/server/repos/_base";
 import { weeklyEmailShopsPage } from "@/server/repos/weekly-owner-emails";
 import { openField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
 import { purposeKey } from "@/server/security/keys";
 import { limit, limiterKey, limiterRedis } from "@/server/security/rate-limit";
+import { loadMyListings } from "@/server/services/listing-own";
+import { editListing } from "@/server/services/listings";
+import { readQueueCounts } from "@/server/services/moderation-queue";
 import { OFFER_PUBLISHES_PER_DAY } from "@/server/services/offers";
 import { checkDemoSignIn } from "../../scripts/demo-signin-check";
 import { cookieHeaderFrom } from "../fixtures/auth";
@@ -66,9 +86,12 @@ const cfg = (): DemoSeedConfig => ({
   key: purposeKey("demo-seed"),
   emailBase: EMAIL_BASE,
   authSecret: env().AUTH_SECRET,
+  // P4-10 D1: the board's plays wait real game time; only its own tests play it (`seedWithBoard`).
+  board: false,
 });
 /** The seed runs as moz_worker (SECURITY §3), exactly like `pnpm db:seed`. */
 const seed = () => runDemoSeed(dbAs("system"), cfg());
+const seedWithBoard = () => runDemoSeed(dbAs("system"), { ...cfg(), board: true });
 const creds = () => demoCredentials(purposeKey("demo-seed"), EMAIL_BASE);
 const cred = (key: string) => {
   const found = creds().find((c) => c.key === key);
@@ -128,7 +151,8 @@ const hasSession = (res: Response): boolean =>
 describe("[P0-16] demo seed is idempotent and consistent", () => {
   it("creates the five shops and one account per role; a second run inserts nothing and counts stay identical", async () => {
     await resetDemo(dbAs("system"));
-    const first = await seed();
+    // P4-10 D1: the Market's sellers outlive a reset (DECISIONS 13 Dec "P4-10 D1 reset"); its own tests count them.
+    const { sellers: _sellers, market: _market, ...first } = await seed();
     expect(first).toEqual({
       users: 7,
       shops: 5,
@@ -147,12 +171,12 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
     });
     const after1 = await counts();
     // P3-11: the two invited friends add a user, profile and Brew & Bloom membership each (no credential); P3-14 the
-    // six Brew & Bloom regulars the same.
+    // six Brew & Bloom regulars the same; P4-10 D1 the four Market sellers a user and profile each (no membership).
     expect(after1).toMatchObject({
-      users: 15,
+      users: 19,
       accounts: 6,
       two_factors: 6,
-      customer_profiles: 9,
+      customer_profiles: 13,
       shops: 5,
       shop_staff: 2,
       admin_members: 4,
@@ -166,7 +190,8 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
       suggestions: 2,
       announcements: 1,
       shop_notices: 1,
-      notifications: 4,
+      // P4-10 D1: the demo customer's two report acknowledgements.
+      notifications: 6,
       offers: 7,
       uploads: 4,
       private_offer_targets: 1,
@@ -186,6 +211,17 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
       announcements: 0,
       offers: 0,
       offersSkipped: 0,
+      sellers: 0,
+      market: {
+        listings: 0,
+        listingsSkipped: 0,
+        approved: 0,
+        reports: 0,
+        removed: 0,
+        appeals: 0,
+        blocks: 0,
+        scores: 0,
+      },
     });
     expect(await counts()).toEqual(after1);
   });
@@ -1070,4 +1106,221 @@ describe("[P4-08] demo seed: one fraud flag per rule", () => {
       assertDemoSeedRuns("staging", "web");
     }).toThrow();
   });
+});
+
+describe("[P4-10] demo seed: the Market and this week's game board (step D1)", () => {
+  const SELLERS = Object.values(DEMO_SELLER_IDS);
+  const PLAYERS = Object.values(DEMO_PLAYER_IDS);
+  const sellerListings = () =>
+    db()
+      .select({
+        id: listings.id,
+        sellerId: listings.sellerId,
+        title: listings.title,
+        status: listings.status,
+        category: listings.category,
+        heldTerms: listings.heldTerms,
+      })
+      .from(listings)
+      .where(inArray(listings.sellerId, SELLERS));
+  /**
+   * The sellers outlive `--reset` by design (their moderation records are kept), so these tests start from no Market:
+   * test-only cleanup as the test database's owner (the retention guard binds the worker role, which the seed uses).
+   */
+  const clearMarket = async () => {
+    await db().delete(moderationItems).where(inArray(moderationItems.subjectUserId, SELLERS));
+    await db().delete(users).where(inArray(users.id, SELLERS));
+    // The earlier tests' seeds used the demo customer's report allowance and the sellers' daily listing slots.
+    const redis = limiterRedis();
+    for (const id of [DEMO_CUSTOMER_ID, ...SELLERS]) {
+      const keys = await redis.keys(`*${id}*`);
+      if (keys.length > 0) await redis.del(...keys);
+    }
+  };
+  const outboxSince = (at: Date) =>
+    db()
+      .select({ queue: outbox.queue, jobName: outbox.jobName })
+      .from(outbox)
+      .where(gte(outbox.createdAt, at));
+
+  it("lists every category through the services: vape held, a first listing pending, the handbag removed with an open appeal, one open report, Jon blocked", async () => {
+    await clearMarket();
+    await resetDemo(dbAs("system"));
+    const before = new Date();
+    const first = await seedWithBoard();
+    expect(first.sellers).toBe(DEMO_SELLERS.length);
+    expect(first.market).toMatchObject({
+      listings: DEMO_LISTINGS.length,
+      listingsSkipped: 0,
+      reports: 2,
+      removed: 1,
+      appeals: 1,
+      blocks: 1,
+      scores: PLAYERS.length,
+    });
+
+    const rows = await sellerListings();
+    expect(rows.map((r) => r.title).sort()).toEqual(DEMO_LISTINGS.map((l) => l.title).sort());
+    const categories = new Set(rows.filter((r) => r.status === "active").map((r) => r.category));
+    for (const c of [
+      "electronics",
+      "home",
+      "fashion",
+      "kids",
+      "sports",
+      "books",
+      "vehicles",
+      "collectibles",
+      "other",
+    ])
+      expect(categories, c).toContain(c);
+    const byTitle = new Map(rows.map((r) => [r.title, r]));
+    expect(byTitle.get("Disposable vape bundle")).toMatchObject({ status: "pending_review" });
+    expect(byTitle.get("Disposable vape bundle")?.heldTerms?.length).toBeGreaterThan(0);
+    expect(byTitle.get("10-inch tablet, 64 GB, Wi-Fi")).toMatchObject({
+      status: "pending_review",
+      heldTerms: null,
+    });
+    expect(byTitle.get("Designer handbag, brand new")?.status).toBe("removed");
+    expect(rows.filter((r) => r.status === "active")).toHaveLength(DEMO_LISTINGS.length - 3);
+
+    const open = await db()
+      .select({ targetId: moderationItems.targetId })
+      .from(moderationItems)
+      .where(
+        and(inArray(moderationItems.subjectUserId, SELLERS), eq(moderationItems.status, "open")),
+      );
+    expect(open.map((o) => o.targetId).sort()).toEqual(
+      ["Disposable vape bundle", "10-inch tablet, 64 GB, Wi-Fi", "Garden tools bundle"]
+        .map((t) => byTitle.get(t)?.id)
+        .sort(),
+    );
+    const reports = await db()
+      .select({ id: moderationReports.id })
+      .from(moderationReports)
+      .where(eq(moderationReports.reporterId, DEMO_CUSTOMER_ID));
+    expect(reports).toHaveLength(2);
+    const appeals = await db()
+      .select({ status: moderationAppeals.status })
+      .from(moderationAppeals)
+      .where(eq(moderationAppeals.sellerId, DEMO_SELLER_IDS.nadia));
+    expect(appeals).toEqual([{ status: "open" }]);
+    expect(await readQueueCounts(moderatorScopeForDemoSeed())).toMatchObject({ appeals: 1 });
+    const blocks = await db()
+      .select({ blockedId: userBlocks.blockedId })
+      .from(userBlocks)
+      .where(eq(userBlocks.blockerId, DEMO_CUSTOMER_ID));
+    expect(blocks).toEqual([{ blockedId: DEMO_SELLER_IDS.jon }]);
+
+    // Design check MEDIUM 6: the market writes only moderation notices (in-app/push), never a fraud, game or email job.
+    const jobs = new Set((await outboxSince(before)).map((r) => `${r.queue}:${r.jobName}`));
+    expect(jobs).toContain("notifications:moderation-notice");
+    for (const job of jobs) expect(job).not.toMatch(/^(fraud|game|email)[:-]/);
+    const [run] = await db()
+      .select({ meta: auditLogs.meta })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "demo.seed_market"), gte(auditLogs.at, before)));
+    expect(run?.meta).toMatchObject({ listings: DEMO_LISTINGS.length, scores: PLAYERS.length });
+  }, 180_000);
+
+  it("this week's Brew & Bloom board: four regulars opted in with a scored, unrewarded game", async () => {
+    const week = boardWeek(new Date());
+    const sessions = await db()
+      .select({
+        userId: gameSessions.userId,
+        status: gameSessions.status,
+        score: gameSessions.score,
+        shopId: gameSessions.shopId,
+      })
+      .from(gameSessions)
+      .where(and(inArray(gameSessions.userId, PLAYERS), gte(gameSessions.ukDay, week)));
+    expect(new Set(sessions.map((s) => s.userId))).toEqual(new Set(PLAYERS));
+    for (const s of sessions)
+      expect(s).toMatchObject({ status: "scored", shopId: DEMO_SHOPS[0].id });
+    const profiles = await db()
+      .select({ boardOptIn: gameProfiles.boardOptIn })
+      .from(gameProfiles)
+      .where(inArray(gameProfiles.userId, PLAYERS));
+    expect(profiles.map((p) => p.boardOptIn)).toEqual(PLAYERS.map(() => true));
+    const rewards = await outboxSince(new Date(Date.now() - 10 * 60_000));
+    expect(rewards.filter((r) => r.queue === "game")).toEqual([]);
+  });
+
+  it("a second run adds nothing and doesn't throw (design check MEDIUM 5)", async () => {
+    const before = await sellerListings();
+    const again = await seedWithBoard();
+    expect(again.sellers).toBe(0);
+    expect(again.market).toEqual({
+      listings: 0,
+      listingsSkipped: 0,
+      approved: 0,
+      reports: 0,
+      removed: 0,
+      appeals: 0,
+      blocks: 0,
+      scores: 0,
+    });
+    expect((await sellerListings()).map((r) => [r.id, r.status]).sort()).toEqual(
+      before.map((r) => [r.id, r.status]).sort(),
+    );
+    const reports = await db()
+      .select({ id: moderationReports.id })
+      .from(moderationReports)
+      .where(eq(moderationReports.reporterId, DEMO_CUSTOMER_ID));
+    expect(reports).toHaveLength(2);
+  }, 120_000);
+
+  it("a seller's seed scope sees and changes only that seller's own listings", async () => {
+    const leo = customerScopeForDemoSeed("leo");
+    const mine = await loadMyListings(leo);
+    expect(mine.length).toBeGreaterThan(0);
+    const leoTitles = DEMO_LISTINGS.filter((l) => l.seller === "leo").map((l) => l.title);
+    for (const l of mine) expect(leoTitles).toContain(l.title);
+    const tablet = (await sellerListings()).find((r) => r.title === "10-inch tablet, 64 GB, Wi-Fi");
+    if (!tablet) throw new Error("no tablet listing");
+    const seen = await withScope(leo, (q) =>
+      q.select({ id: listings.id }).from(listings).where(eq(listings.id, tablet.id)),
+    );
+    expect(seen).toEqual([]);
+    const edit = editListing(leo, {
+      listingId: tablet.id,
+      version: 1,
+      title: "Taken over",
+      description: "Not mine to change.",
+      pricePence: 100,
+      category: "mobiles",
+      area: { label: "Camden, NW1", district: "NW1" },
+      sellerType: "private",
+      photoIds: [],
+      rulesAccepted: true,
+      business: null,
+    } as never);
+    await expect(edit).rejects.toSatisfy((e) => e instanceof AppError && e.code === "NOT_FOUND");
+  });
+
+  it("--reset keeps the sellers and their moderation records; the next seed adds no listing and no open item (DECISIONS 13 Dec)", async () => {
+    const openItems = () =>
+      db()
+        .select({ id: moderationItems.id })
+        .from(moderationItems)
+        .where(eq(moderationItems.status, "open"));
+    const listingsBefore = (await sellerListings()).map((r) => r.id).sort();
+    const openBefore = (await openItems()).length;
+    await resetDemo(dbAs("system"));
+    expect((await sellerListings()).map((r) => r.id).sort()).toEqual(listingsBefore);
+    expect(
+      await db().select({ id: users.id }).from(users).where(inArray(users.id, SELLERS)),
+    ).toHaveLength(SELLERS.length);
+    const again = await seed();
+    expect(again.market).toMatchObject({ listings: 0, approved: 0, removed: 0, appeals: 0 });
+    expect((await sellerListings()).map((r) => r.id).sort()).toEqual(listingsBefore);
+    expect((await openItems()).length).toBe(openBefore);
+    // The demo customer was re-created: Jon is blocked again.
+    expect(
+      await db()
+        .select({ blockedId: userBlocks.blockedId })
+        .from(userBlocks)
+        .where(eq(userBlocks.blockerId, DEMO_CUSTOMER_ID)),
+    ).toEqual([{ blockedId: DEMO_SELLER_IDS.jon }]);
+  }, 180_000);
 });

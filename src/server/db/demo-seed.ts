@@ -10,7 +10,15 @@ import { buildRecap, recapRunMonth } from "@/lib/recap";
 import { REFERRAL_FLAG_RULES } from "@/lib/referrals";
 import type { QuickPick } from "@/lib/requests";
 import { hashPassword } from "@/server/auth/password";
-import { DEMO_BREW_OWNER_ID, DEMO_BREW_SHOP_ID } from "@/server/demo-ids";
+import { type DemoMarketResult, seedDemoMarket } from "@/server/db/demo-market";
+import {
+  DEMO_BREW_OWNER_ID,
+  DEMO_BREW_SHOP_ID,
+  DEMO_CUSTOMER_ID,
+  DEMO_FRIEND_IDS,
+  DEMO_MODERATOR_ID,
+  DEMO_SELLER_IDS,
+} from "@/server/demo-ids";
 import { env } from "@/server/env";
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
@@ -266,7 +274,7 @@ const DEMO_PHONE = "+447700900123";
 export const DEMO_ACCOUNTS = [
   {
     key: "customer",
-    id: "0199d3e0-0000-7000-8000-000000000001",
+    id: DEMO_CUSTOMER_ID,
     name: "Aisha Khan",
     label: "Customer (email link)",
     memberId: fixedMemberId("DEMQ22"),
@@ -301,7 +309,7 @@ export const DEMO_ACCOUNTS = [
   },
   {
     key: "admin-moderator",
-    id: "0199d3e0-0000-7000-8000-000000000006",
+    id: DEMO_MODERATOR_ID,
     name: "Demo Admin (moderator)",
     label: "Admin: moderator",
     admin: "moderator",
@@ -330,7 +338,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const DEMO_FRIENDS = [
   {
     key: "friend-ria",
-    id: "0199d3e0-0000-7000-8000-000000000011",
+    id: DEMO_FRIEND_IDS.ria,
     name: "Ria Shah",
     memberId: fixedMemberId("DEMR23"),
     phone: "+447700900124",
@@ -339,12 +347,44 @@ export const DEMO_FRIENDS = [
   },
   {
     key: "friend-sam",
-    id: "0199d3e0-0000-7000-8000-000000000012",
+    id: DEMO_FRIEND_IDS.sam,
     name: "Sam Lee",
     memberId: fixedMemberId("DEMS24"),
     phone: "+447700900125",
     referralId: "0199d3e0-0000-7000-8000-000000000022",
     verdict: "rejected",
+  },
+] as const;
+
+/**
+ * P4-10 D1: the Market's seed-only sellers (invented people, no credential, never sign in; not in DEMO_ACCOUNTS).
+ * Their profile is written here without the 18+ flag: the market seed confirms each through the real age check
+ * (`confirmAdult`, design check LOW 9), then lists as them (`src/server/db/demo-market.ts`).
+ */
+export const DEMO_SELLERS = [
+  {
+    key: "seller-leo",
+    id: DEMO_SELLER_IDS.leo,
+    name: "Leo Hart",
+    memberId: fixedMemberId("DEMH52"),
+  },
+  {
+    key: "seller-priya",
+    id: DEMO_SELLER_IDS.priya,
+    name: "Priya Nair",
+    memberId: fixedMemberId("DEMJ53"),
+  },
+  {
+    key: "seller-jon",
+    id: DEMO_SELLER_IDS.jon,
+    name: "Jon Webb",
+    memberId: fixedMemberId("DEMK54"),
+  },
+  {
+    key: "seller-nadia",
+    id: DEMO_SELLER_IDS.nadia,
+    name: "Nadia Ross",
+    memberId: fixedMemberId("DEMN55"),
   },
 ] as const;
 
@@ -446,6 +486,11 @@ export type DemoSeedConfig = {
   emailBase: string;
   /** AUTH_SECRET: Better Auth decrypts stored TOTP secrets with it. */
   authSecret: string;
+  /**
+   * P4-10 D1: play this week's Brew & Bloom board (default on). Each play waits its real game time (anti-cheat), so
+   * tests that aren't about the board turn it off.
+   */
+  board?: boolean;
 };
 
 export type DemoSeedResult = {
@@ -458,6 +503,8 @@ export type DemoSeedResult = {
   programmes: number;
   /** P3-11: referral rows (the demo customer's two invited friends). */
   referrals: number;
+  /** P4-10 D1: the Market's seed-only sellers. */
+  sellers: number;
   /** P3-12: monthly recaps (the demo customer's recap for last UK month). */
   recaps: number;
   /** P3-14: Brew & Bloom regulars (seed-only people), feedback, suggestions and announcements. */
@@ -468,6 +515,8 @@ export type DemoSeedResult = {
   /** P3-14 step B2: Brew & Bloom's offers published as its demo owner this run, and those left for the next run. */
   offers: number;
   offersSkipped: number;
+  /** P4-10 D1: the Market and the week's game board (written after the main transaction). */
+  market?: DemoMarketResult;
 };
 
 /**
@@ -524,6 +573,7 @@ export async function runDemoSeed(
       memberships: 0,
       programmes: 0,
       referrals: 0,
+      sellers: 0,
       recaps: 0,
       members: 0,
       feedback: 0,
@@ -745,6 +795,7 @@ export async function runDemoSeed(
       .returning({ id: loyaltyPrograms.id });
     result.programmes = programmes.length;
     result.referrals = await seedReferrals(tx, config.emailBase);
+    result.sellers = await seedSellers(tx, config.emailBase);
     // P4-08: one fraud flag per rule for the monitor (not counted in the result: flags outlive a reset).
     await seedFraudFlags(tx);
     result.recaps = recapEarnsWritten ? await seedRecap(tx, now, recapEarnsWritten) : 0;
@@ -769,7 +820,34 @@ export async function runDemoSeed(
     brewShopId: BREW,
     customerId: customer.id,
   });
-  return { ...seeded, ...offered };
+  // P4-10 D1: the Market and this week's game board, as demo people through the real services (after the offers).
+  const market = await seedDemoMarket(database, { board: config.board ?? true });
+  return { ...seeded, ...offered, market };
+}
+
+/** P4-10 D1: the sellers' user and profile rows (no membership, no 18+ flag). Returns the users inserted. */
+async function seedSellers(tx: SeedTx, emailBase: string): Promise<number> {
+  let inserted = 0;
+  for (const seller of DEMO_SELLERS) {
+    const [created] = await tx
+      .insert(users)
+      .values({
+        id: seller.id,
+        name: seller.name,
+        email: demoEmail(emailBase, seller.key),
+        emailVerified: true,
+      })
+      .onConflictDoNothing({ target: users.id })
+      .returning({ id: users.id });
+    if (!created) continue;
+    await tx.insert(customerProfiles).values({
+      userId: seller.id,
+      fullName: seller.name,
+      memberId: seller.memberId,
+    });
+    inserted += 1;
+  }
+  return inserted;
 }
 
 /** The demo shops by their key in the engagement data (P3-14). */
@@ -948,6 +1026,10 @@ export async function resetDemo(
         inArray(users.id, [
           ...DEMO_ACCOUNTS.map((a) => a.id),
           ...DEMO_FRIENDS.map((f) => f.id),
+          // P4-10 D1: the Market's sellers stay (DECISIONS 13 Dec "P4-10 D1 reset"): their moderation records are
+          // kept 2 years (OSA; `moderation_items_retention_guard`), so deleting them would leave open items and an
+          // open appeal on gone listings in the queue, breaching its SLA after every weekly reset. Kept, the next
+          // seed finds their listings, decisions and appeal in place and adds nothing.
           ...DEMO_MEMBERS.map((m) => m.id),
         ]),
       )

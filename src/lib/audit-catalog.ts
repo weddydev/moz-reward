@@ -317,6 +317,11 @@ export const AUDIT_CATALOG = {
   "integrity.run_requested": entry("Reconciliation run requested", "integrity_issues", "system"),
   "load_seed.run": entry("Load-test data seeded or removed (staging)", "load_seed", "system"),
   "demo.seed_as_owner": entry("Demo seed published offers as the demo owner", "shop", "system"),
+  "demo.seed_market": entry(
+    "Demo seed wrote the Market and the game board as demo people",
+    "marketplace",
+    "system",
+  ),
   "job.retry": entry("Failed job retried", "failed_job", "system"),
   "job.discard": entry("Failed job discarded", "failed_job", "system"),
   "job.discard_like": entry("Failed file jobs discarded in bulk", "failed_job", "system"),
