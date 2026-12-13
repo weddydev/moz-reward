@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-13 06:51 IST — lane A — fix-qa-1212-3 landed (merge f4597687) (autopilot)
+- Group 3: landing social links (migration 0135) with the owner editor, game card, install button. Root causes: `shops_team_guard` didn't list `social_links` in owner_writable, so the owner's save hit 42501 (KI-113; 0135 re-creates the guard); WebKit hydration wiped the typed fields (KI-137; SocialCard waits for hydration).
+- Also: the member-cards role-membership check raced with boot-db-role's probe role (KI-251); WebKit live-resize shots overran the test budget (KI-104), so those shots are Chromium only.
+- gate:task PASS on 4a9c6ffe (P1-02 P2-05 P4-06 P3-01 P3-02b: unit 5133/0, int 7844/0, E2E 122/0/16 skipped, perf 3/0); CI 49045260040 green; security review no BLOCK/HIGH/MEDIUM, 3 LOWs to FOLLOWUPS.
+- Rebased onto bae616ba as bdf88417 (progress files only; FOLLOWUPS conflict resolved); CI 49048259273 green; merge-steward CLEAR (0135 free), lane watcher 06:26 clear once CI green. Merged as f4597687.
+
 ## 2026-12-13 04:45 IST — lane B — idle batch fu-B-p4c landed (merge 46606158) (autopilot)
 - P4-C close LOWs: fraud "Show flags" folds with its filters below md (FiltersDisclosure submit slot; ShopsBoard label-sized), `closed` badge tone, chip cap keeps old retired ids id-only (cap 1,000, save never fails for size), `pg_proc` pin of the 90-day device lookback, outer `requireRole` dropped in reverse/retry; shop + customer shells get the dock scroll-padding (WCAG 2.4.11, per-shell CSS; E2E red 4/4 before, green after).
 - gate:task PASS (P0-12 P2-12 P2-15 P2-16 P4-08 P4-09: unit 5134, int 7827, e2e 177/0 Linux Chromium); CI 49035801830 green on `b7d9d403`; lane watcher GO; merged as `46606158`. DECISIONS 13 Dec "fu-B-p4c".
