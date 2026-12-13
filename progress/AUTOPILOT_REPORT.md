@@ -26,9 +26,11 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-13 · started 00:33 IST · ended 11:23 IST (soft stop 12:00, human; usage limits 02:50–05:35 and 07:45–10:35, restarted by timer)
+Run: 2026-12-13 evening · started 21:48 IST · running (soft stop 09:30 14 Dec; usage resets 02:40 and 07:40, restart timers 02:46 / 07:46; human 21:50: after P4 closes go to P5, plan the P5 lane split and keep lane B busy)
 ### Summary
-All five fix-qa-1212 groups landed (main CI green on each) and are on staging (Deploy re-run 49061192568 on `66a18724`); main went red → green (KI-249). P4-10 claimed, planned (`docs/plans/p4-10-steps.md`) and step A1 done on `wip/P4-10` `8792893b` (not landed; CI 49073795400 unread at the stop). Staging Deploys time out on ssh intermittently (KI-252): re-run once, else check the Hostinger panel.
+_Evening run:_ CI 49113108239 on `58995057` red (D1 autoplayer unit test timed out at 5 s under coverage, 6.1 s) → own 30 s timeout (KI-127). Then P4-10 D2 onward.
+
+_Earlier run (13 Dec 00:33–11:23; usage limits 02:50–05:35 and 07:45–10:35, restarted by timer):_ All five fix-qa-1212 groups landed (main CI green on each) and are on staging (Deploy re-run 49061192568 on `66a18724`); main went red → green (KI-249). P4-10 claimed, planned (`docs/plans/p4-10-steps.md`) and step A1 done on `wip/P4-10` `8792893b` (not landed; CI 49073795400 unread at the stop). Staging Deploys time out on ssh intermittently (KI-252): re-run once, else check the Hostinger panel.
 ### Done
 - fix-qa-1212-2 group 2 — merge 182bbd27, CI 49017593462 green on 7e6f88d1
 - fix-qa-1212-4 group 4 — merge 74f8cec6, CI 49022311437 green on c761dd92
