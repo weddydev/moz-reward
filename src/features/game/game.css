@@ -6,6 +6,7 @@
  * callout) so a tap is a drop and nothing else.
  */
 .m-game {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -35,6 +36,10 @@
     max-width: 960px;
     padding-inline: 32px;
   }
+  .m-game-rules {
+    top: 28px;
+    right: 24px;
+  }
 }
 
 .m-game-panel {
@@ -53,6 +58,13 @@
 }
 .m-game-aside {
   display: none;
+}
+/* The Game Rules link (P5-05, C-310): the start screen's top right, level with the title, outside the panel. */
+.m-game-rules {
+  position: absolute;
+  top: 12px;
+  right: 8px;
+  z-index: 1;
 }
 @media (width >= 768px) {
   .m-game-panel {

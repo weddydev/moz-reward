@@ -215,8 +215,24 @@ test("[P5-05] the game's start screen and leaderboard link the Game Rules, which
 
   await page.goto("/game");
   await expect(page.getByRole("heading", { level: 1, name: "Stack the Gold" })).toBeVisible();
-  await expect(page.getByTestId("game-rules")).toContainText("Free to play");
-  await shoot("game-start-rules-link", { fullPage: false });
+  // The start screen's header link (outside the thumb-reach panel): a 44 px target named "Game Rules".
+  const rules = page.getByRole("link", { name: "Game Rules" });
+  await expect(rules).toBeVisible();
+  const box = await rules.boundingBox();
+  expect(box && box.width >= 44 && box.height >= 44).toBe(true);
+  await rules.focus();
+  await expect(rules).toBeFocused();
+  for (const size of [
+    { width: 320, height: 640 },
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ])
+    if (test.info().project.name === "chromium") {
+      await page.setViewportSize(size);
+      await shoot(`game-start-rules-link-${String(size.width)}`, { fullPage: false });
+    }
+  if (test.info().project.name !== "chromium")
+    await shoot("game-start-rules-link", { fullPage: false });
   await followTo(page, page.getByTestId("game-rules-link"), "/legal/game-rules", "Game Rules");
 
   await page.goto(`/game/leaderboard?shop=${shopId}`);
