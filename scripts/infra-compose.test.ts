@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import manifest from "../src/app/manifest";
 
 /**
  * P0-15 infra lint: the staging/production Compose stacks, Caddyfiles and Redis configs keep the security and
@@ -317,6 +318,38 @@ describe("[P0-15] Caddy", () => {
     expect(staging).toContain('header X-Robots-Tag "noindex, nofollow"');
     expect(staging).toContain("request_header -Authorization");
     expect(staging).not.toContain("umami:3000");
+  });
+
+  // fu-B-pwa-staging (DECISIONS 13 Dec): Chrome fetches the manifest and its icons without credentials, so these
+  // exact files skip basic auth, GET/HEAD only. Pinned to the manifest's icons and the service worker's
+  // MANIFEST_FILES: a new icon (P5-02) fails here until the Caddyfile list is updated with it.
+  it("[P0-15] staging: exactly the PWA install files skip basic auth (GET/HEAD, raw URI, no credentials passed on)", () => {
+    const expected = [
+      "/manifest.webmanifest",
+      ...(manifest().icons ?? []).map((icon) => icon.src),
+      "/sw.js",
+    ];
+    const swList = /^const MANIFEST_FILES = (\[.*\]);$/m.exec(read("public/sw.js"))?.[1];
+    expect([...(JSON.parse(swList ?? "null") as string[]), "/sw.js"]).toEqual(expected);
+    const block = /^\t@pwa \{\n([\s\S]*?)\n\t\}\n\thandle @pwa \{\n([\s\S]*?)\n\t\}$/m.exec(
+      staging,
+    );
+    const matcher = block?.[1] ?? "";
+    const handle = block?.[2] ?? "";
+    expect(matcher.split("\n").map((line) => line.trim())).toEqual([
+      "host {$APP_HOST}",
+      "method GET HEAD",
+      expect.stringMatching(/^expression `\{http\.request\.uri\} in \[.*\]`$/),
+    ]);
+    const list = /in (\[.*\])`$/m.exec(matcher)?.[1];
+    expect(JSON.parse(list ?? "null")).toEqual(expected);
+    expect(handle.split("\n").map((line) => line.trim())).toEqual([
+      'header X-Robots-Tag "noindex, nofollow"',
+      "request_header -Authorization",
+      "import app_common",
+    ]);
+    // Named-matcher handles keep their Caddyfile order: this one must come before the basic-auth catch-all.
+    expect(staging.indexOf("handle @pwa {")).toBeLessThan(staging.indexOf("handle @app {"));
   });
 
   it("[P0-15] production: Umami on the app origin for two exact paths only, without cookies (C-36)", () => {
