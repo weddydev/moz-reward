@@ -85,7 +85,7 @@ export function GameBoardView({
           <Link
             href={GAME_RULES_PATH}
             prefetch={false}
-            className="hit-44 text-ink font-semibold underline underline-offset-2"
+            className="hit-44 text-ink inline-flex min-h-10 items-center font-semibold underline underline-offset-2"
             data-testid="game-rules-link"
           >
             Game Rules
