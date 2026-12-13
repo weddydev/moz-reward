@@ -17,7 +17,7 @@ vi.mock("@/components/security/Turnstile", () => ({ Turnstile: () => null }));
  */
 describe("[P2-08] /join before and after hydration (P2-B close QA)", () => {
   it("[P2-08] the server HTML's disabled Submit is marked data-hydrating, so it keeps full strength", () => {
-    const button = renderToString(<JoinForm />).match(
+    const button = renderToString(<JoinForm termsVersion="2026-12-13" />).match(
       /<button[^>]*data-testid="join-submit"[^>]*>/,
     )?.[0];
     expect(button).toContain("disabled");
@@ -25,7 +25,7 @@ describe("[P2-08] /join before and after hydration (P2-B close QA)", () => {
   });
 
   it("[P2-08] once hydrated the Submit is enabled and carries no marker", () => {
-    render(<JoinForm />);
+    render(<JoinForm termsVersion="2026-12-13" />);
     expect(screen.getByTestId("join-submit")).toBeEnabled();
     expect(screen.getByTestId("join-submit")).not.toHaveAttribute("data-hydrating");
   });

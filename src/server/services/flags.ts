@@ -1,10 +1,13 @@
 import "server-only";
 import {
   draftMarketplaceLegalPages,
+  findLegalPage,
   LEGAL_PAGES,
   type LegalRegistry,
+  missingLegalPages,
   missingMarketplaceLegalPages,
 } from "@/content/legal";
+import { GAME_RULES_PATH } from "@/lib/legal-paths";
 import { type AdminScope, publicScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
@@ -58,6 +61,26 @@ export function marketplaceLegalProblem(
   const drafts = draftMarketplaceLegalPages(pages);
   if (drafts.length > 0)
     return `The marketplace can't be turned on until its legal pages are signed off. Still a draft (H-74): ${paths(drafts)}.`;
+  return null;
+}
+
+const GAME_RULES_SLUG = "game-rules";
+
+/**
+ * P5-05 (C-308, COMPLIANCE §5): why a shop can't switch Stack the Gold rewards on in this environment, or null: the
+ * Game Rules page (free to play, no purchase, how rewards and the leaderboard work) is missing, or still a draft until
+ * the solicitor signs it off (H-74). Production only, like `marketplaceLegalProblem`; it can only refuse (fail safe)
+ * and never throws. Called by `saveGameRewardSettingsAction` (src/features/game/actions.ts) when rewards are on.
+ */
+export function gameRulesProblem(
+  source: Readonly<Record<string, string | undefined>> = process.env,
+  pages: LegalRegistry = LEGAL_PAGES,
+): string | null {
+  if (source.APP_ENV !== "production") return null;
+  if (missingLegalPages([GAME_RULES_SLUG], pages).length > 0)
+    return `Game rewards can't be turned on until the Game Rules page is live. Missing: ${GAME_RULES_PATH}.`;
+  if (findLegalPage(GAME_RULES_SLUG, pages)?.draft === true)
+    return `Game rewards can't be turned on until the Game Rules page is signed off. Still a draft (H-74): ${GAME_RULES_PATH}.`;
   return null;
 }
 

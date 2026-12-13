@@ -30,18 +30,21 @@ export async function insertApplication(
     submissionId: string;
     payload: ApplicationPayload;
     termsAcceptedAt: Date;
+    /** The Shop Terms version agreed (P5-05, C-132); the web role's INSERT policy refuses a row without one. */
+    termsVersion: string;
   },
 ): Promise<void> {
-  // Only the form's columns: the web role has INSERT on those alone (0052), so status, times and the confirmation
+  // Only the form's columns: the web role has INSERT on those alone (0052, 0137), so status, times and the confirmation
   // stamp can only be their defaults. Drizzle's insert lists every column, hence the explicit statement.
   await withScope(
     scope,
     (q) =>
       q.execute(sql`
         INSERT INTO ${applications}
-          (id, email, business_name, plan, payload, submission_id, terms_accepted_at)
+          (id, email, business_name, plan, payload, submission_id, terms_accepted_at, terms_version)
         VALUES (${row.id}, ${row.payload.email}, ${row.payload.businessName}, ${row.payload.plan},
-          ${JSON.stringify(row.payload)}::jsonb, ${row.submissionId}, ${row.termsAcceptedAt.toISOString()})`),
+          ${JSON.stringify(row.payload)}::jsonb, ${row.submissionId}, ${row.termsAcceptedAt.toISOString()},
+          ${row.termsVersion})`),
     tx,
   );
 }

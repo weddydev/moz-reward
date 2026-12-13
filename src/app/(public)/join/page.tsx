@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { JoinForm } from "@/features/registration/JoinForm";
+import { SHOP_TERMS_VERSION } from "@/lib/consent-versions";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -92,7 +93,7 @@ export default function JoinPage(): React.JSX.Element {
 
         <Card gilded className="rounded-[var(--r-lg)] p-5 sm:p-8" data-testid="join-card">
           {/* The form brings its own heading and intro, so the answer replaces them (DR-M4). */}
-          <JoinForm />
+          <JoinForm termsVersion={SHOP_TERMS_VERSION} />
         </Card>
       </main>
     </div>
