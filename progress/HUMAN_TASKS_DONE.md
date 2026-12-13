@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-73 | Sentry glance for MOZREWARDS-E after a staging award (C-124) | 13 Dec 2026 | — |
 | H-98 | Sentry glance + three staging screens for the P4-C close | 13 Dec 2026 | — |
 | H-97 | VPS key loaded into an ssh-agent for the P4-08 staging latency run (C-312) and the P4-C host smoke | 13 Dec 2026 | H-98 (Sentry glance + staging screens) |
 | H-08b | Staging storage on Cloudflare R2 (uploads + private buckets, CDN `cdn-staging.mozrewards.com`, headers rule, CORS, lifecycle, scoped keys) | 12 Dec 2026 | — (production buckets at launch; backups stay on B2: T-1, C-41) |
@@ -88,6 +89,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-73 | Badshah (13 Dec ~20:15 IST), after today's staging awards (H-72 step 5, staff approvals ~19:00–19:30 IST): Sentry staging, 24 h, `is:unresolved` → no issues, so MOZREWARDS-E (KI-111) did not regress. C-124's close stands; FOLLOWUPS #133 closed. | Badshah + Claude (lane B) | 13 Dec 2026 |
 | H-98 | Badshah (13 Dec ~18:10 IST): Sentry staging, last 24 h, unresolved → no issues (the All Envs view's "storage is not configured" worker issues Q/R and older are the pre-H-08b class, last seen before the P4-C window); `/admin/content`, `/admin/broadcasts`, shop `/dashboard` on staging "screens fine". Claude: triage (no code change), evidence `docs/evidence/P4-C-close.md`, P4-C close ticked. | Badshah + Claude (lane B) | 13 Dec 2026 |
 | H-97 | Badshah started an ssh-agent at `~/.ssh/moz-agent.sock` and loaded the VPS admin key (13 Dec ~08:40 IST). Claude, with it: P4-C host smoke PASS (08:45); demo reset `moz-seed-reset` 12:10 + 14:35 (`seed-reset staging: done`, after KI-357's fix 0136); C-312 run 1 FAIL p95 78.6 s → cause KI-358 fixed (merge `43325fb1`) → run 2 on `fdf9e1ff` 14:36 IST: 20/20, p50 3.4 s, **p95 4.1 s PASS**. Sentry glance + staging screens not yet done → H-98. | Badshah + Claude (lane B) | 13 Dec 2026 |
 | H-76 | The human pasted 3 staging issues (talha.syed, 10 Dec ~13:36 IST), all release `39a0cf03`, 9 Dec 18:29–18:46 UTC = the H-71 load run. Claude's triage: **MOZREWARDS-J** (warning, `requests.approve`, sqlstate 55P03 lock wait): C-209's busy answer, reported by design (`src/server/observability/busy.ts`, one warning per shop per 5 min) — expected under load. **MOZREWARDS-H** (warning, "Load-test IP exemption active"): the boot-time notice of `src/server/security/load-test-boot.ts` while H-83's exemption was on (until 00:25 UTC) — expected. **MOZREWARDS-F** (error, worker `pdf:receipt`, "Private storage is not configured"): staging has no private bucket yet (H-08b; C-100 → P4-10), so every receipt PDF job fails there; correct to report (production must have storage). Ends when H-08b lands; recurs on each staging award until then. No code change. MOZREWARDS-E was not among them (H-73 stays open). Suggested: resolve J and H in Sentry; leave F until H-08b. | talha.syed + Claude | 10 Dec 2026 |
