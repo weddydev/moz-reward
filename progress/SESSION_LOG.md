@@ -17,6 +17,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 - gate:task PASS on 4a9c6ffe (P1-02 P2-05 P4-06 P3-01 P3-02b: unit 5133/0, int 7844/0, E2E 122/0/16 skipped, perf 3/0); CI 49045260040 green; security review no BLOCK/HIGH/MEDIUM, 3 LOWs to FOLLOWUPS.
 - Rebased onto bae616ba as bdf88417 (progress files only; FOLLOWUPS conflict resolved); CI 49048259273 green; merge-steward CLEAR (0135 free), lane watcher 06:26 clear once CI green. Merged as f4597687.
 
+## 2026-12-13 08:30 IST — lane B — fu-B-steward landed (merge 0c42e316); autopilot run ends (autopilot)
+- `scripts/parallel.ts` `laneOverlap`: each branch merged onto origin/main as a throwaway commit, then compared on main's base, so only lines each branch adds count (13 Dec false positive: 5 files → 0; 4 new cases in `scripts/parallel.test.ts`, 53/53). gate:task PX-01 PASS (unit 5138, int 7827; first run 2 int flakes passing alone).
+- CI 49044472702 red on a wallet `game-card.test.tsx` teardown race (effect-time `import()` of PushExplainer), fixed by mocking `LazyPushExplainer` (KI-356); rebased twice past lane A's groups 3 and 5; CI 49055803301 green on `13467db3`; lane watcher GO; merged as `0c42e316`.
+- Run total: P4-C close fix batch, fu-B-p4c, fu-B-steward landed; P4-C close held for H-97 (C-312, host smoke, Sentry).
+
 ## 2026-12-13 04:45 IST — lane B — idle batch fu-B-p4c landed (merge 46606158) (autopilot)
 - P4-C close LOWs: fraud "Show flags" folds with its filters below md (FiltersDisclosure submit slot; ShopsBoard label-sized), `closed` badge tone, chip cap keeps old retired ids id-only (cap 1,000, save never fails for size), `pg_proc` pin of the 90-day device lookback, outer `requireRole` dropped in reverse/retry; shop + customer shells get the dock scroll-padding (WCAG 2.4.11, per-shell CSS; E2E red 4/4 before, green after).
 - gate:task PASS (P0-12 P2-12 P2-15 P2-16 P4-08 P4-09: unit 5134, int 7827, e2e 177/0 Linux Chromium); CI 49035801830 green on `b7d9d403`; lane watcher GO; merged as `46606158`. DECISIONS 13 Dec "fu-B-p4c".

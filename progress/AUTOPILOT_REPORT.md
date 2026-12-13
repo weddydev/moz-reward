@@ -53,14 +53,20 @@ _From the 11–12 Dec run, not yet read:_
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-13 · started 00:07 IST · ended — (running)
+Run: 2026-12-13 · started 00:07 IST · ended 08:30 IST (nothing ready in lane B before the 09:00 soft stop; usage-limit timers 01:31 and 06:37 fired while the run was still going)
 ### Summary
-P4-C close fix batch (review + QA fixes) landed 03:52; the close itself waits for H-97 (C-312, host smoke, Sentry). Idle batch fu-B-p4c landed 04:45. Restart timers 01:31 (fired, run still going) and 06:37 IST.
+Three landings: the **P4-C close review + QA fix batch**, idle batch **fu-B-p4c** (the close's LOWs + shop/customer dock focus fix) and **fu-B-steward** (no more false overlap warnings from a branch behind main; a CI test race fixed, KI-356). The **P4-C close itself is on hold** for H-97 (C-312, host smoke, Sentry). Main CI + Deploy for the last merge `0c42e316` were running at the end.
 ### Done
-- P4-C close review + QA fix batch — merge `64bf9924`, CI 49029126972 green on `5289b22c` (gate:task PASS; scoped QA PASS, 1 major + 2 minor fixed)
+- P4-C close review + QA fix batch — merge `64bf9924`, CI 49029126972 green on `5289b22c` (gate:task PASS; scoped QA PASS, 1 major + 2 minor fixed); main CI 49033746468 green, Deploy 49038047207 success
+- fu-B-p4c P4-C close LOW follow-ups + shop/customer shell dock scroll-padding — merge `46606158`, CI 49035801830 green on `b7d9d403`; main CI 49038973207 green
+- fu-B-steward steward overlap fix + KI-356 — merge `0c42e316`, CI 49055803301 green on `13467db3`
 ### Parked (needs you)
-- H-97 — C-312 staging latency p95 + P4-C host smoke + Sentry glance need `ssh-add` of the VPS key and you at the terminal; NOT VERIFIED (awaiting human), the lane goes on.
+- H-97 — C-312 (staging fraud latency p95), the P4-C host smoke and the Sentry glance need `ssh-add` of the VPS key with you at the terminal — then Claude runs C-312 inside a staging freeze and closes P4-C — suggested: do it at the start of the next session.
 ### Decisions to review
+- Widened the P4-C close claim Areas by editing PARALLEL.md directly (the claim tool can't widen a claim) and recorded idle items' files there / in SIGNALS instead of a claim row — instead of a new tool option — undo: add `pnpm parallel claim --widen`.
+- Fixed the two QA minors (content double save, broadcasts focus) in the close instead of logging them: the double save corrupted chip ids (data).
+- Skipped FOLLOWUPS design L3 (Playwright `locale: en-GB`): lock-required, changes every spec and darwin baselines need the Mac.
 ### Questions
+- A new worktree's `.env.local`: a subagent's copy was refused, it then symlinked it as KI-128 documents — went with: KI-128's link (documented setup); say if you'd rather it stop and ask.
 ### Awaiting sign-off
 - none
