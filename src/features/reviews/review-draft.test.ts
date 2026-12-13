@@ -127,3 +127,19 @@ it("[P3-14] every signed-in load keeps only this account's fresh draft (security
     keepOwnReviewDraft(null, "u1", now);
   }).not.toThrow();
 });
+
+it("[P4-10] a draft dated in the future is not the sheet's own: read and the signed-in load both drop it (age >= 0)", () => {
+  const storage = memoryStorage();
+  const sheet = { userId: "u1", shopId: "s1", receiptId: null };
+  writeReviewDraft(storage, draft({ at: new Date(now.getTime() + 1000).toISOString() }));
+  expect(readReviewDraft(storage, sheet, now)).toBeNull();
+  expect(storage.items.has(REVIEW_DRAFT_KEY)).toBe(false);
+  writeReviewDraft(storage, draft({ at: new Date(now.getTime() + 1000).toISOString() }));
+  keepOwnReviewDraft(storage, "u1", now);
+  expect(storage.items.has(REVIEW_DRAFT_KEY)).toBe(false);
+  // Written this very instant (age 0): still the sheet's own.
+  writeReviewDraft(storage, draft());
+  expect(readReviewDraft(storage, sheet, now)).toEqual(draft());
+  keepOwnReviewDraft(storage, "u1", now);
+  expect(storage.items.has(REVIEW_DRAFT_KEY)).toBe(true);
+});
