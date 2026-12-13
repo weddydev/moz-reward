@@ -14,6 +14,11 @@ import { parseUkMobile } from "@/server/services/phone";
 
 export const SEARCH_MAX = 80;
 /**
+ * The longest box text the action takes (P4-10, FOLLOWUPS L131): a longer paste is still answered on its first
+ * SEARCH_MAX characters rather than refused, which left the old results showing as if nothing had happened.
+ */
+export const SEARCH_INPUT_MAX = 2000;
+/**
  * A name search needs this many characters (DECISIONS 29 Nov): the trigram index can't serve one or two, and a
  * contains-match on them would read every customer profile on the platform. The definer refuses shorter patterns.
  */

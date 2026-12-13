@@ -1,12 +1,13 @@
 "use client";
 
 import { Download } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { TextField } from "@/components/ui/TextField";
-import { EXPORTS_PER_DAY } from "@/lib/customer-export";
+import { EXPORT_LIMIT_MESSAGE, EXPORTS_PER_DAY } from "@/lib/customer-export";
 import {
   customerExportStateAction,
   customerExportTokenAction,
@@ -25,6 +26,7 @@ export const EXPORT_FOOTER_HOLD_MS = 1000;
 
 type Step =
   | { kind: "code" }
+  | { kind: "limit" }
   | { kind: "preparing"; exportId: string; already: boolean }
   | { kind: "ready"; exportId: string; rows: number | null }
   | { kind: "failed" }
@@ -39,10 +41,17 @@ type Step =
 export function CustomerExport({
   shopId,
   members,
+  allowance,
 }: {
   shopId: string;
   members: number;
+  /**
+   * Today's allowance (the page's `readExportAllowance`): with none left and nothing being prepared, the dialog says
+   * so before asking for the code (P4-10, FOLLOWUPS L129). One still being prepared is picked up again, limit or not.
+   */
+  allowance: { left: number; preparing: boolean };
 }): React.JSX.Element {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>({ kind: "code" });
   const [code, setCode] = useState("");
@@ -58,7 +67,7 @@ export function CustomerExport({
     setOpen(false);
   };
   const start = (): void => {
-    setStep({ kind: "code" });
+    setStep({ kind: allowance.left > 0 || allowance.preparing ? "code" : "limit" });
     setCode("");
     setError(undefined);
     setOpen(true);
@@ -68,6 +77,12 @@ export function CustomerExport({
     setBusy(true);
     try {
       const checked = await stepUpForExportAction({ shopId, code });
+      if (!checked.ok && checked.error.code === "RATE_LIMITED") {
+        // A stale page: the limit was reached elsewhere since it loaded (the code was not checked).
+        stepAt.current = Date.now();
+        setStep({ kind: "limit" });
+        return;
+      }
       if (!checked.ok) {
         setError(checked.error.fieldErrors?.["code"]?.[0] ?? checked.error.message);
         setTries((n) => n + 1);
@@ -86,6 +101,8 @@ export function CustomerExport({
         exportId: queued.data.exportId,
         already: queued.data.status === "already-preparing",
       });
+      // Today's count on the page (the next export's dialog) follows the one just queued.
+      if (queued.data.status === "queued") router.refresh();
     } finally {
       setBusy(false);
     }
@@ -212,6 +229,11 @@ export function CustomerExport({
                 if (code.trim().length === 6) void confirm();
               }}
             >
+              {allowance.preparing ? null : (
+                <p className="text-small text-ink-2 mb-3" data-testid="export-left">
+                  {String(allowance.left)} of {String(EXPORTS_PER_DAY)} exports left today.
+                </p>
+              )}
               <TextField
                 ref={codeField}
                 label="Authenticator code"
@@ -229,6 +251,10 @@ export function CustomerExport({
                 data-testid="export-code"
               />
             </form>
+          ) : step.kind === "limit" ? (
+            <p className="text-body" role="status" data-testid="export-status">
+              {EXPORT_LIMIT_MESSAGE}
+            </p>
           ) : step.kind === "preparing" ? (
             <p className="text-body" role="status" data-testid="export-status">
               {step.already

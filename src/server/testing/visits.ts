@@ -189,3 +189,30 @@ export async function storeStubCustomerExports(shopId: string): Promise<number> 
   }
   return pending.length;
 }
+
+/**
+ * P4-10 (FOLLOWUPS L129): uses up `count` of the shop's daily exports as failed ones requested by its owner a minute
+ * apart, so an E2E can open the export dialog at the limit without five TOTP rounds. Returns how many were written.
+ */
+export async function spendCustomerExports(shopId: string, count: number): Promise<number> {
+  const [owner] = await db()
+    .select({ userId: shopStaff.userId })
+    .from(shopStaff)
+    .where(and(eq(shopStaff.shopId, shopId), eq(shopStaff.role, "owner")))
+    .limit(1);
+  if (!owner) return 0;
+  const now = Date.now();
+  for (let i = 0; i < count; i++) {
+    await db()
+      .insert(customerExports)
+      .values({
+        shopId,
+        requestedBy: owner.userId,
+        status: "failed",
+        finishedAt: new Date(now),
+        failure: "timed_out",
+        requestedAt: new Date(now - (i + 1) * 60_000),
+      });
+  }
+  return count;
+}
