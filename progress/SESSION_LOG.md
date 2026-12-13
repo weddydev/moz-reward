@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-13 14:20 IST — lane A — checkpoint (human asked to stop): gate on 580a1ff9 PASS, A4 written on wip/P4-10-a4 (db54bf5d)
+- gate:task P4-10 P2-03 on `580a1ff9` PASS (unit 5164, int 7857, release-check, sast, task E2E 21/0, perf 0 specs). CI 49084276044 on 580a1ff9 still running at stop (WebKit shards 1–4; NOT VERIFIED).
+- A4 `db54bf5d` on stacked `wip/P4-10-a4` (on 580a1ff9): FOLLOWUPS L302 resync watermark (`job_cursors` `uploads:listing-resync`, no migration), L336/L349/L340 `appeal_decided` atLimit + "see why", L342 offer report not_found under the reporter's RLS (`callReport`), L357 `?retry=1` needs Accept JSON + same-origin, L358 discard-like recount before the code; L356 accepted risk. DECISIONS 13 Dec "P4-10 step A4". Typecheck + pre-push `pnpm check` green, notices unit 4/4.
+- Lane B landed P4-C close (merge `43325fb1`, SIGNALS 14:05 taken): `wip/P4-10` + A4 need a rebase onto main. NOT run yet: int `listing-uploads`, `moderation`, `receipt-download`, `system-discard-like`, authz `system-discard-like`; security-reviewer on A4.
+- Next: rebase, run those 5 test files, security-reviewer, CI; then B.
+
 ## 2026-12-13 13:25 IST — lane A — P4-10 A2 + C done, KI-253 + two spec races fixed (wip/P4-10 580a1ff9)
 - A2 `68d08072`: shots (wallet 320, Overview "On now", Scan badge, boards/member shop 1440) inspected; `.m-panels` clips only while sliding (molten.css lock; unit + E2E, no sideways scroll at 320 on 7 tab boards, chromium + webkit); MiniVault kept, no badge fade (DECISIONS); design-reviewer APPROVE WITH FIXES, MEDIUM + LOW 2 fixed. Changed specs on 5 projects: 143 passed.
 - CI 49076772236 (08b25f3c): red only on lane B's fraud-device-sweep batch test → KI-253 (alerter window held back a raise), capture() plain recorder, 10/10 (was 1/5 failing); SIGNALS to lane B.
