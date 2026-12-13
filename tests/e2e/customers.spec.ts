@@ -117,6 +117,8 @@ test("[P2-03] search → profile → reveal: only this shop's member, phone hidd
   }
   await searchFor(page, "＿＿＿");
   await expect(page.getByTestId("customers-empty")).toContainText("No members found");
+  await page.getByTestId("customers-search-clear").click();
+  await expect(rows).toHaveCount(1);
 
   await page.getByRole("button", { name: `Open ${NAME}` }).click();
   await expect(page).toHaveURL(/\/dashboard\/customers\/[0-9a-f-]{36}$/);
