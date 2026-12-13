@@ -19,9 +19,9 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** Times: `TZ=Asia/Kolkata date`, never guessed. `pnpm parallel claim` refuses ad-hoc items (FOLLOWUPS). Cross-lane: `progress/SIGNALS.md`; never wait on lane B. Don't push (pre-push `pnpm check`) while a gate's int or E2E step runs on this laptop.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-14 02:50 IST, Syedbadeshah76 (autopilot: fix-main-1213 landed, main CI on the merge running; P5-05 step D building)
-- **Now:** **fix-main-1213 landed** (merge on main, CI 49155803006 green on `77ef5a69`; spec-repeat 180/0): UK `LANGUAGE` only in Chromium launch env (KI-361) + KI-253 test. Main stays RED until main's CI on the merge is green → `pnpm parallel main green`. **P5-05** (Legal pages and cookie notice) on `wip/P5-05`: steps A–C done, step D (cookie notice) building in `../moz-P5-05`.
-- **Next:** (1) main CI on the fix-main-1213 merge green → `pnpm parallel main green`; delete `wip/fix-main-1213`. (2) P5-05 step D → E close (`docs/plans/p5-05.md`); then P5-06.
+- **Last updated:** 2026-12-14 03:30 IST, Syedbadeshah76 (autopilot: main green again; P5-05 step D building)
+- **Now:** **fix-main-1213 landed** (merge on main, CI 49155803006 green on `77ef5a69`; spec-repeat 180/0): UK `LANGUAGE` only in Chromium launch env (KI-361) + KI-253 test. Main CI 49164724208 on the merge green → main marked green 03:28. **P5-05** (Legal pages and cookie notice) on `wip/P5-05`: steps A–C done, step D (cookie notice) building in `../moz-P5-05`.
+- **Next:** (1) P5-05 step D → E close (`docs/plans/p5-05.md`); then P5-06.
 - **Human:** H-98 done. Decide Demo 3 invoice-details seeding (doc only, recommended). H-13, H-14; H-83 🟠 part 2 at each load run.
 - **Half-done:** `wip/P5-05` local `1be3d26f` rebased on main (plan, steps A–C; step C: migration 0137 `applications.terms_version`, consent-version registry, Game Rules guard; int 151/151, `db:release-check` PASS), **not pushed yet** (waits on step B CI 49159209042 on `943b9965`, green); step D (cookie notice) building in `../moz-P5-05`, lock `tests/e2e/support/test.ts` held. Step E: add C-313 to P5-14's criteria.
 - **Not yet tested:** CI on `77ef5a69` and `943b9965` (running). macOS Chromium date-input language. H-72 steps 2+4 / H-67 on real phones (talha.syed). KI-349 across a real UK midnight.
