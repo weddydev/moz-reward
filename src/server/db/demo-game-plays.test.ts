@@ -28,7 +28,8 @@ describe("[P4-10] demo leaderboard plays (step D1, security design check HIGH 2)
       expect(play.perfects / play.drops.length).toBeLessThan(0.5);
       expect(Math.min(...play.drops)).toBeGreaterThanOrEqual(MIN_DROP_MS);
     }
-  });
+    // 300 full game simulations: ~1 s alone, 6.1 s under CI's coverage run (KI-127).
+  }, 30_000);
 
   it("is refused before its game time has passed in wall time (the seed must really wait)", () => {
     const play = demoPlay(seedAt(7), 12);
