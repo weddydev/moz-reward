@@ -8,6 +8,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => "/wallet",
 }));
+// The explainer fetches its code with an effect-time import(); left real, that import can resolve after the file's
+// environment is torn down (CI coverage run: EnvironmentTeardownError, KI-356). It is not under test here.
+vi.mock("@/features/notifications/LazyPushExplainer", () => ({ LazyPushExplainer: () => null }));
 
 beforeAll(() => {
   window.matchMedia = (query: string) =>
