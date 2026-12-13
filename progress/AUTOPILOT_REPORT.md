@@ -76,6 +76,7 @@ Run 2: 2026-12-13 · started 16:08 IST · running (soft stop 14 Dec 09:00; resta
 - 23:45: **fu-B-idle4 landed** (CI 49139358510 green on `6a9531f7`). Lane B idle until the P4 close; signal checks every ~20 min.
 - 23:50: signals from lane A: P5 is open for lane B (talha.syed 21:50). **P5-05 claimed**; signal-check timer stopped.
 - 00:30: **main red** after the fu-B-idle4 merge (CI 49143593362: KI-253 flake + redemption.spec J3 iphone14 confirmed intermittent). Marked red; fix branch `wip/fix-main-1213` (KI-253 = lane A's identical fix), spec-repeat comparison on main vs before running. P5-05 step A pushed (`9141d9a1`).
+- 01:55: root cause of the red: the global `LANGUAGE` env from fu-B-idle4 reached WebKit (spec-repeat ×20 iphone14: main 2 failed/178, pre-change 180/0). Fix on `wip/fix-main-1213` `77ef5a69`: UK language only in the Chromium projects' own launch env (KI-361); CI 49155803006 + confirming spec-repeat 49155822465 running. P5-05 step B pushed (`943b9965`, legal pages E2E 35/35 across 5 projects; CI 49159209042 running); step C started.
 
 Run 1: 2026-12-13 · started 00:07 IST · ended 08:30 IST (nothing ready in lane B before the 09:00 soft stop; usage-limit timers 01:31 and 06:37 fired while the run was still going)
 ### Summary
