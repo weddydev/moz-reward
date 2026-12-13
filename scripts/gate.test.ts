@@ -11,6 +11,8 @@ import { buildFingerprint } from "./e2e";
 import {
   cpuSkips,
   e2eInContainer,
+  fullE2eArgs,
+  GATE_PHASE_E2E_WORKERS,
   phaseNumber,
   requireAll,
   runPhaseSteps,
@@ -185,6 +187,11 @@ describe("[P0-14] gate:phase", () => {
     expect(e2eInContainer("linux")).toBe(true);
     expect(e2eInContainer("darwin")).toBe(false);
     expect(e2eInContainer("win32")).toBe(false);
+  });
+
+  it("[P4-10] the 5-project E2E step runs on 3 workers (KI-77: the Mac's default pool reached load ~31 on 10 cores)", () => {
+    expect(fullE2eArgs()).toEqual(["--workers", String(GATE_PHASE_E2E_WORKERS)]);
+    expect(GATE_PHASE_E2E_WORKERS).toBe(3);
   });
 
   it("[P2-16] --part local runs only local steps, --part staging only staging ones; no part runs both", async () => {
