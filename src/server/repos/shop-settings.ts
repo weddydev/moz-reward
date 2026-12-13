@@ -142,6 +142,52 @@ export async function lockSettingsShop(
 }
 
 /**
+ * The profile fields as the Settings form shows them (empty text for none), read inside the save's transaction after
+ * `lockSettingsShop`: the stale-tab check compares them with what the form was loaded with (P4-10, FOLLOWUPS L130).
+ */
+export async function readProfileFields(
+  scope: ShopScope,
+  tx: Transaction,
+): Promise<ProfileFields | null> {
+  const [row] = await tx
+    .select({
+      name: shops.name,
+      tradingName: shops.tradingName,
+      category: shops.category,
+      description: shops.description,
+      phone: shops.phone,
+    })
+    .from(shops)
+    .where(eq(shops.id, shopId(scope)));
+  return row ? profileFieldsOf(row) : null;
+}
+
+/** The form's view of stored profile values (`null` → empty text). */
+export function profileFieldsOf(row: {
+  name: string;
+  tradingName: string | null;
+  category: string;
+  description: string | null;
+  phone: string | null;
+}): ProfileFields {
+  return {
+    name: row.name,
+    tradingName: row.tradingName ?? "",
+    category: row.category,
+    description: row.description ?? "",
+    phone: row.phone ?? "",
+  };
+}
+
+export type ProfileFields = {
+  name: string;
+  tradingName: string;
+  category: string;
+  description: string;
+  phone: string;
+};
+
+/**
  * The weekly email one-click unsubscribe (plan weekly-unsubscribe §5): locks the shop row and reads the toggle with the
  * caller's live role in this shop (`app_shop_role()`: an active staff row, now). No row: not in the shop any more
  * (RLS: `shops_own_update` needs `app_in_shop()` for FOR UPDATE).

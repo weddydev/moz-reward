@@ -30,6 +30,7 @@ import {
   saveLocation,
   saveNotificationPrefs,
   saveProfile,
+  PROFILE_CHANGED_MESSAGE,
   saveQuickPicks,
   saveSocialLinks,
   SETTINGS_MESSAGES,
@@ -226,6 +227,55 @@ describe("[P2-05] settings: profile, business details, quick picks, notification
     expect((await lastAudit(t.shopId, "shop.settings.profile"))?.meta).toMatchObject({
       category: "bakery",
     });
+  });
+
+  it("[P4-10] a stale tab's Profile save is refused (CONFLICT, 'changed elsewhere') and changes nothing; one tab's saves chain (FOLLOWUPS L130)", async () => {
+    const t = await team();
+    const loaded = (await saveProfile(t.owner, { ...profile, ip: IP })).profile;
+    expect(loaded).toEqual({
+      name: "Bean & Leaf",
+      tradingName: "",
+      category: "bakery",
+      description: "Fresh bread daily.",
+      phone: "+442079460018",
+    });
+    // Tab A renames the shop; its answer is the profile its next save is based on.
+    const a1 = await saveProfile(t.owner, {
+      ...profile,
+      name: "Bean & Leaf Two",
+      expected: loaded,
+      ip: IP,
+    });
+    expect(a1.profile.name).toBe("Bean & Leaf Two");
+    // Tab B still shows the old name: its description save would put "Bean & Leaf" back.
+    const before = await shopRow(t.shopId);
+    const stale = await failure(() =>
+      saveProfile(t.owner, { ...profile, description: "Now with soup.", expected: loaded, ip: IP }),
+    );
+    expect(stale).toEqual({ code: "CONFLICT", fields: [], message: PROFILE_CHANGED_MESSAGE });
+    expect(await shopRow(t.shopId)).toMatchObject({
+      name: "Bean & Leaf Two",
+      description: "Fresh bread daily.",
+      updatedAt: before.updatedAt,
+    });
+    // Tab A's next save, based on its own last answer, goes through.
+    const a2 = await saveProfile(t.owner, {
+      ...a1.profile,
+      description: "Now with soup.",
+      expected: a1.profile,
+      ip: IP,
+    });
+    expect(a2.profile).toMatchObject({ name: "Bean & Leaf Two", description: "Now with soup." });
+    // Another card's save in between (business details, hours…) doesn't make the profile stale.
+    await saveNotificationPrefs(t.owner, {
+      notifyRequests: false,
+      notifyOwnerApprovals: true,
+      notifyFeedback: true,
+      weeklyEmail: true,
+      ip: IP,
+    });
+    await saveProfile(t.owner, { ...a2.profile, phone: "", expected: a2.profile, ip: IP });
+    expect((await shopRow(t.shopId)).phone).toBeNull();
   });
 
   it.each([
