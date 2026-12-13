@@ -140,4 +140,6 @@ working tree unchanged PASS. CI on `cca15d8b`: run 49025170661.
   partitions and index names pass); with the cond check broken 2 of them fail. MED 2 `explainAs` now throws for an app
   statement without recorded RLS settings. L1 (on a changed line) key lower-cased + test (fails without it); L3 the
   integration test pins `ledger_entries_idempotency_key_uq`; L2/L4/L3-note → FOLLOWUPS; L5 noted in the doc comment.
-
+- **Run 2** (13 Dec 14:36 IST, staging image `fdf9e1ff` = merge `43325fb1` + progress, Deploy 49090025657 green, after
+  `moz-seed-reset` (`seed-reset staging: done`), inside a staging freeze): `node cli/fraud-latency.mjs --make-awards 20`
+  → 20/20 made, **p50 3.4 s, p95 4.1 s, max 4.2 s, PASS** (exit 0). C-312 closed.

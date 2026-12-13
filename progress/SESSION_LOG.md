@@ -2740,3 +2740,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-12 15:47 IST — lane A — checkpoint (human asked to stop)
 - `fu-A-p410a` on main (merge `8cf22a94`, done `1324ee53`). `wip/fu-A-p410b` rebased onto main (FOLLOWUPS conflict: both sides kept), `uploads.ts` copy → "the Market", pushed `2b010154`; CI running (NOT VERIFIED), gate:task not run yet. Next: gate + CI, then land.
 
+## 2026-12-13 (14:37 IST) — lane B — C-312: fraud latency fixed at the cause, PASS on staging
+- Run 1 (12:10, `a32de57b`, after `moz-seed-reset` done): 20/20, p50 57.8 s, p95 78.6 s FAIL. Batches of 4 every ~13 s; `pg_stat_activity`: `readAwardParties` 12 s on CPU; EXPLAIN as `moz_app` 3,292 ms (Seq Scan ledger_entries, 300k rows) vs 0.1 ms as owner (KI-358).
+- Fix `b496fcbe`+`cc05b2f6` (key built in the app; plan tests under the real role: `tests/support/{explain,plan-scan}.ts`); scale test PASS 50k/500k, FAILS with the fix reverted; code-reviewer APPROVE WITH FIXES (MEDs fixed). Merge `43325fb1`, CI 49084559069 green on `601555f0`; local gates FAIL only on load-family tests passing alone (KI-359, KI-302).
+- Run 2 (14:36, `fdf9e1ff`, Deploy 49090025657, after reset done): 20/20, p50 3.4 s, **p95 4.1 s PASS**. C-312 closed; H-97 done; H-98 (Sentry + screens) holds the P4-C tick.
+- KI-359 (demo-seed reset flake) root-caused: shared MinIO buckets across integration workers; `wip/fu-B-ki359` `8741804c` per-worker buckets (repro 2/5 → 5/5), CI 49090600218 running.

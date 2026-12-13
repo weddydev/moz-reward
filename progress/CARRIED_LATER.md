@@ -4,7 +4,6 @@ _Moved word for word from PROGRESS.md's CARRIED table on 23 Nov 2026 (human-appr
 
 | ID | From | To | Criterion | Proof |
 |---|---|---|---|---|
-| C-312 | P4-08 criteria walk (12 Dec) | P4-C close | Staging: flag raised p95 < 60 s after the triggering award: inside `pnpm parallel staging freeze`, on the VPS worker, `pnpm fraud:latency --make-awards 20` (DECISIONS 11 Dec "fraud:latency makes its own staging awards"); result line in SESSION_LOG. Needs the VPS key through ssh-agent (H-97). | the script's p50/p95/max line, exit 0 |
 | C-220 | P4-03 task security review L2, 11 Dec | P5-01 | `/privacy` and `/delete-account` resolve (the age sheet, the under-13 message and the join form already link them: `PRIVACY_PATH`, `DELETE_ACCOUNT_PATH` in `src/lib/age.ts`); keep the paths or change the constants | P5-01 E2E opens both links from the age sheet |
 | C-216 | P4-01 criteria walk (11 Dec) | P4-10 | Market keyset paging (feed, search, near me) at 10,000 live listings: no duplicates or gaps across pages and the p95 of a page read within budget (only run at test volume in P4-01) | `pnpm test:scale` case + numbers in SESSION_LOG |
 | C-217 | P4-01 criteria walk (11 Dec); needs H-08b | P4-10 | Staging: a listing photo is served from `cdn.` with no EXIF/GPS, its public copy disappears after end/expiry/admin block, and the `[P4-01 F]` FOLLOWUPS Cache-Control line is settled (edge TTL read on staging); with C-100/C-127 | staging check notes + exiftool output in SESSION_LOG |
