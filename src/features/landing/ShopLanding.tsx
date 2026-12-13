@@ -6,6 +6,7 @@ import { CoverArt } from "@/components/ui/CoverArt";
 import { Icon } from "@/components/ui/Icon";
 import { Ingot } from "@/components/ui/Ingot";
 import { ShopCoin, ShopImage } from "@/components/ui/ShopImage";
+import { PRIVACY_PATH, TERMS_PATH } from "@/lib/legal-paths";
 import { openStatus } from "@/lib/open-status";
 import { directionsUrl, telHref } from "@/lib/shop-links";
 import { londonDate } from "@/lib/time";
@@ -240,12 +241,12 @@ export function LandingFooter(): React.JSX.Element {
   return (
     <footer className="text-caption text-ink-2 border-line mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t px-5 pt-6 pb-[max(24px,env(safe-area-inset-bottom))]">
       <span>Powered by Moz Rewards</span>
-      {/* Plain links (no prefetch): the legal pages ship in P5 (CARRIED C-51). Underlined at rest (touch has no
-          hover) with a 44px hit area (DESIGN §13). */}
-      <a href="/terms" className="hit-44 underline underline-offset-2">
+      {/* Plain links (no prefetch) to the Terms of Use and the Privacy Policy (P5-05, C-51). Underlined at rest
+          (touch has no hover) with a 44px hit area (DESIGN §13). */}
+      <a href={TERMS_PATH} className="hit-44 underline underline-offset-2">
         Terms
       </a>
-      <a href="/privacy" className="hit-44 underline underline-offset-2">
+      <a href={PRIVACY_PATH} className="hit-44 underline underline-offset-2">
         Privacy
       </a>
     </footer>

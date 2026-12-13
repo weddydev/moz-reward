@@ -479,6 +479,19 @@ describe("[P4-07] Stack the Gold start screen and game over", () => {
   });
 });
 
+describe("[P5-05] the start screen links the Game Rules (C-310)", () => {
+  it("[P5-05] 'Free to play' and a 'Game Rules' link to the Game Rules page, for practice and for a shop", async () => {
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    const rules = screen.getByTestId("game-rules");
+    expect(rules.textContent).toContain("Free to play");
+    expect(screen.getByRole("link", { name: "Game Rules" }).getAttribute("href")).toBe(
+      "/legal/game-rules",
+    );
+    await pickCafe();
+    expect(screen.getByTestId("game-rules-link").getAttribute("href")).toBe("/legal/game-rules");
+  });
+});
+
 describe("[P4-06] game over arrives (P4-B close D5, Q5, Q3)", () => {
   it("[P4-06] focus moves to the result heading, not a button and not the page", async () => {
     actions.startGameAction.mockResolvedValue({ ok: true, data: started });

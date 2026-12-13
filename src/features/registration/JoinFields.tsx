@@ -8,6 +8,7 @@ import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import { PinMap } from "@/features/settings/PinMap";
 import type { LngLat } from "@/lib/geo";
+import { PRIVACY_PATH, SHOP_TERMS_PATH } from "@/lib/legal-paths";
 import { APPLICATION_LIMITS, type ApplicationField } from "@/lib/registration-fields";
 import { SHOP_CATEGORIES } from "@/lib/shop-categories";
 
@@ -268,7 +269,7 @@ export function TermsField({
       <p className="text-small text-ink-2 pl-10">
         Read the{" "}
         <a
-          href="/terms/shop"
+          href={SHOP_TERMS_PATH}
           target="_blank"
           rel="noopener"
           className="underline underline-offset-2"
@@ -276,7 +277,12 @@ export function TermsField({
           Shop Terms
         </a>{" "}
         and the{" "}
-        <a href="/privacy" target="_blank" rel="noopener" className="underline underline-offset-2">
+        <a
+          href={PRIVACY_PATH}
+          target="_blank"
+          rel="noopener"
+          className="underline underline-offset-2"
+        >
           Privacy Policy
         </a>{" "}
         (open in a new tab).

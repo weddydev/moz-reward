@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Button } from "@/components/ui/Button";
@@ -20,6 +21,7 @@ import {
 import type { StartEligibility } from "@/lib/game/rewards";
 import { type GameShareResult, shareScore } from "@/lib/game/share";
 import { haptic } from "@/lib/haptics";
+import { GAME_RULES_PATH } from "@/lib/legal-paths";
 import { play } from "@/lib/sound";
 import { startGameAction, submitGameScoreAction } from "./actions";
 import { nextLine, overLines, rankLine, type SendState, startChangedLine, startLine } from "./copy";
@@ -465,6 +467,18 @@ export function GamePage({
               <p className="text-body text-ink-2">
                 Tap to drop each gold bar onto the stack. Only the part that overlaps stays, and the
                 bars speed up.
+              </p>
+              {/* COMPLIANCE §5: free to play; the rules say how rewards and the board work (C-310). */}
+              <p className="text-small text-ink-2" data-testid="game-rules">
+                Free to play, nothing to buy.{" "}
+                <Link
+                  href={GAME_RULES_PATH}
+                  prefetch={false}
+                  className="hit-44 text-ink font-semibold underline underline-offset-2"
+                  data-testid="game-rules-link"
+                >
+                  Game Rules
+                </Link>
               </p>
               <p className="text-body" data-testid="game-best">
                 Your best: <strong className="tabular-nums">{best.toLocaleString("en-GB")}</strong>
