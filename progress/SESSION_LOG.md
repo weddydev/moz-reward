@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-13 11:23 IST — lane A — P4-10 step A1 on wip/P4-10 (8792893b); autopilot soft stop (autopilot)
+- A1 (L129 export limit before TOTP; L130 stale-tab Profile save CONFLICT + ProfileCard hydration gate; L131 fold search, migration 0136 → renumber to 0137 after lane B's 0136): gate:task PASS on 4af31c27 for A1 parts 1–3 (unit 5151/0, int 7853/0, e2e 15/0).
+- spec-repeat 49070471647 + 49070474500: 10/10 each.
+- Scale test: 2-character fold search 64–79 ms on 50k rows.
+- Security review (task level): no BLOCK/HIGH; M1 (terms with no trigram) fixed in 8792893b; CI 49073795400 and gate:task on 8792893b not yet read/run.
+
 ## 2026-12-13 07:26 IST — lane A — fix-qa-1212-5 landed (merge c7667145) (autopilot)
 - Group 5: shop entry no longer pays a long task for `new AudioContext` (first context built with no output device and switched on first play; a refused switch builds the plain context, so a tap still sounds on machines without an output device), eager loading for the first-screen offer photos, sound spec fixes. No migrations. KI-74 updated; DECISIONS 13 Dec "fix-qa-1212-5".
 - gate:task PASS on 85e84e30 (P0-11 P1-15 P3-05 P1-09: unit 5128/0, int 7827/0, e2e 75/0, perf 6/0); CI 49048108630 green on 85e84e30.

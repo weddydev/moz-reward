@@ -26,19 +26,21 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-13 · started 00:33 IST · ended — (running)
+Run: 2026-12-13 · started 00:33 IST · ended 11:23 IST (soft stop 12:00, human; usage limits 02:50–05:35 and 07:45–10:35, restarted by timer)
 ### Summary
-Running. **Human, 00:40:** usage reset 05:30 (timer 05:35), next 10:30 (timer 10:35); soft stop for this session 12:00 IST (human, ~02:00; was "don't stop"); groups 3–5 released from hold: finish all fix-qa groups, then P4 (P4-10, P4 close) and on into the next phase. First item: fix-qa-1212-2 (iPhone scan-spec failure on CI 49011452531, being fixed), landing it turns main green (KI-249).
+All five fix-qa-1212 groups landed (main CI green on each) and are on staging (Deploy re-run 49061192568 on `66a18724`); main went red → green (KI-249). P4-10 claimed, planned (`docs/plans/p4-10-steps.md`) and step A1 done on `wip/P4-10` `8792893b` (not landed; CI 49073795400 unread at the stop). Staging Deploys time out on ssh intermittently (KI-252): re-run once, else check the Hostinger panel.
 ### Done
 - fix-qa-1212-2 group 2 — merge 182bbd27, CI 49017593462 green on 7e6f88d1
 - fix-qa-1212-4 group 4 — merge 74f8cec6, CI 49022311437 green on c761dd92
 - fix-qa-1212-3 group 3 — merge f4597687, CI 49048259273 green on bdf88417
 - fix-qa-1212-5 group 5 — merge c7667145, CI 49051141237 green on 3f34e5eb (fix-qa-1212 groups 1–5 all landed)
+- P4-10 step A1 (L129 export limit, L130 stale-tab Profile save + hydration gate, L131 fold search, migration 0136 → 0137 after lane B's 0136) — on `wip/P4-10` `8792893b`, not landed; gate:task PASS on 4af31c27, security review no BLOCK/HIGH (M1 fixed)
 ### Parked (needs you)
 - H-78 (🟠) — P4-10's staging steps (k6, rollback rehearsal, test:live, storage checks C-100/C-127/C-217, Demo 5 screenshots) need you: `ssh-add` of the VPS key, staging basic-auth + admin cookie pasted in chat, Cloudflare skip rule for the laptop IP, R2 lifecycle read-back if the bucket tokens can't. Those steps stay NOT VERIFIED (awaiting human); the local steps go on — suggested: do it when you're up, then say "H-78 done"
 - H-79 (🟢) — P4-10 A3: build a shop screen listing its sent private offers (end one early), or re-decide it (PRODUCT §8 silent) — suggested: re-decide (no new screen now)
 - H-74 / H-75 / H-77 — the marketplace legal drafts and the OSA template are on main for the solicitor and the client; production keeps the Market off until the drafts are signed off (`draft: false`). Do: send H-74 to the solicitor, H-75 + H-77 to the client.
 - H-65 — review help ("Help me write it") is OFF on staging (`feature_flags.ai_review_help = f`), by design switchable only from the admin card with your TOTP. Do: sign in on staging as the demo admin owner → Content settings → Review help on; then rate a visit as the demo customer (18+). Self-registered customers (13+ declared) never see it.
+- Staging smoke of fix-qa groups 1–5 — needs your staging login — paste it in chat next session (NOT VERIFIED until then)
 ### Decisions to review
 - fix-qa group 4: visitors (not signed in) don't get "Help me write it": their age is unknown and review help is 18+; the sheet offers sign-in for it, so no public review-help endpoint and no per-IP limit — instead of the 12 Dec plan (review help for visitors, rate-limited per IP) — undo: let `ReviewSheet` show it for visitors and add the per-IP-limited endpoint (DECISIONS 13 Dec, lane A)
 - P4-10 A1: the stale-tab Profile save compares the profile fields the tab loaded (CONFLICT "changed somewhere else, reload") — instead of criterion 13's `updatedAt` check (`shops.updated_at` moves on every card save, upload and plan job: false conflicts, missed real ones) — undo: compare `updated_at` (DECISIONS 13 Dec "P4-10 step A1")
