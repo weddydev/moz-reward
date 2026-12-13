@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { containerArgs, forwarderScript, serverListening, storagePort } from "./e2e-linux";
-import { BROWSER_LANGUAGE } from "../tests/e2e/support/server-env";
+import { BROWSER_LANGUAGE, chromiumLanguageUse } from "../tests/e2e/support/server-env";
 
 describe("[PD-03] pnpm e2e:linux waits for the Playwright server itself, not Docker's port", () => {
   it("[PD-03] not ready while npx is still installing, though Docker already maps the port", () => {
@@ -30,6 +30,13 @@ describe("[PD-03] pnpm e2e:linux waits for the Playwright server itself, not Doc
     const args = containerArgs("1.65.0");
     expect(args[args.indexOf(`LANGUAGE=${BROWSER_LANGUAGE}`) - 1]).toBe("-e");
     expect(BROWSER_LANGUAGE).toBe("en_GB");
+  });
+
+  it("[PD-03] local Chromium projects get the UK language in their own launch env; nothing is set for every browser (KI-361)", () => {
+    const use = chromiumLanguageUse({ remote: false, env: { PATH: "/bin" } });
+    expect(use.launchOptions?.env).toEqual({ PATH: "/bin", LANGUAGE: BROWSER_LANGUAGE });
+    // Through the container's browser server the launch env can't be set per browser: the container sets it.
+    expect(chromiumLanguageUse({ remote: true, env: { PATH: "/bin" } })).toEqual({});
   });
 });
 

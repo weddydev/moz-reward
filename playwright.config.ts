@@ -1,6 +1,6 @@
 import "./scripts/load-env";
 import { defineConfig, devices } from "@playwright/test";
-import { BROWSER_LANGUAGE, E2E_PORT, e2eServerEnv } from "./tests/e2e/support/server-env";
+import { chromiumLanguageUse, E2E_PORT, e2eServerEnv } from "./tests/e2e/support/server-env";
 
 /** E2E_BASE_URL points the suite at a deployed environment (staging smoke); otherwise a local test server. */
 const isRemote = Boolean(process.env.E2E_BASE_URL);
@@ -17,9 +17,12 @@ const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${E2E_PORT}`;
 
 // Locally, the Playwright process shares the server's env so spec-level factories hit the same database.
 if (!isRemote) Object.assign(process.env, e2eServerEnv());
-// Browsers launched here inherit this process's env: Chromium's UI language, hence its date and time inputs, in UK
-// English (KI-361). The Linux container sets the same for its browsers (scripts/e2e-linux.ts).
-process.env.LANGUAGE = BROWSER_LANGUAGE;
+// Chromium's UI language, hence its date and time inputs, in UK English: given to the Chromium projects only, in
+// their own launch env (KI-361; for every browser it slowed Linux WebKit). The container sets it for its browsers.
+const chromiumLanguage = chromiumLanguageUse({
+  remote: Boolean(process.env.PW_WS_ENDPOINT),
+  env: process.env,
+});
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -64,7 +67,7 @@ export default defineConfig({
     // UK copy rules (CLAUDE.md §5) in the evidence too: native date and time inputs show `05/12/2026` and `18:00`,
     // not the US `12/05/2026` and `06:00 PM` (P2-A/P2-B close design reviews). Every project; device descriptors
     // don't set either.
-    // Chromium draws those inputs in its UI language, not `locale`: `process.env.LANGUAGE` above (KI-361).
+    // Chromium draws those inputs in its UI language, not `locale`: `chromiumLanguage` above (KI-361).
     locale: "en-GB",
     timezoneId: "Europe/London",
     // P1-14: the member-card service worker stays out of every spec but its own (member-card.spec.ts opts in),
@@ -86,13 +89,17 @@ export default defineConfig({
   },
   // TESTING §1: chromium + webkit (iOS Safari proxy) desktop, two phones, and a 1440 desktop.
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "chromium", use: { ...devices["Desktop Chrome"], ...chromiumLanguage } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
-    { name: "pixel7", use: { ...devices["Pixel 7"] } },
+    { name: "pixel7", use: { ...devices["Pixel 7"], ...chromiumLanguage } },
     { name: "iphone14", use: { ...devices["iPhone 14"] } },
     {
       name: "desktop1440",
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1440, height: 900 },
+        ...chromiumLanguage,
+      },
     },
     // Lighthouse CI (DESIGN §12): only with LIGHTHOUSE=1 (`pnpm test:lighthouse`, `pnpm gate:phase`), so an
     // ordinary `pnpm e2e` or CI run never picks it up. Serial within the file: one audit at a time.
@@ -107,7 +114,7 @@ export default defineConfig({
             name: "parity-chromium",
             testDir: "./tests/parity",
             timeout: 90_000, // dozens of DSF-2 captures per test (WebKit ~15 s alone)
-            use: { ...devices["Desktop Chrome"], deviceScaleFactor: 2 },
+            use: { ...devices["Desktop Chrome"], deviceScaleFactor: 2, ...chromiumLanguage },
           },
           {
             name: "parity-webkit",
