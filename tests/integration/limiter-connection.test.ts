@@ -3,7 +3,7 @@ import { createServer, type AddressInfo, type Socket } from "node:net";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
-import { reserveAttempt } from "@/server/auth/attempt-guard";
+import { AttemptGuardUnavailable, reserveAttempt } from "@/server/auth/attempt-guard";
 import {
   COMMAND_BACKSTOP_MS,
   createRedis,
@@ -75,8 +75,9 @@ describe("[P4-10] the limiter connection's deadline tolerates a stalled event lo
     const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter(
       (f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f),
     );
+    expect(files.length).toBeGreaterThan(100); // the listing really read the app code
     const callers = files.filter((f) =>
-      /\.duplicate\(/.test(readFileSync(path.join("src", f), "utf8")),
+      /\bduplicate\b\s*\(/.test(readFileSync(path.join("src", f), "utf8")),
     );
     expect(callers).toEqual([]);
   });
@@ -116,6 +117,13 @@ describe("[P4-10] the limiter connection's deadline tolerates a stalled event lo
       const took = Date.now() - started;
       expect(took).toBeGreaterThanOrEqual(LIMITER_DEADLINE_MS - 10);
       expect(took).toBeLessThan(1_500); // the 10 s backstop must never be what refuses
+      // A fail-closed guard on this connection gives its "unavailable" answer just as fast.
+      const spec = { lockAfter: 5, baseLockSec: 60, maxLockSec: 15 * 60, memorySec: 60 * 60 };
+      const guardStarted = Date.now();
+      await expect(
+        reserveAttempt({ account: `test:acct:${newId()}`, spec, mode: "lock", redis: hung }),
+      ).rejects.toBeInstanceOf(AttemptGuardUnavailable);
+      expect(Date.now() - guardStarted).toBeLessThan(1_500);
     } finally {
       hung.disconnect();
       for (const s of sockets) s.destroy();

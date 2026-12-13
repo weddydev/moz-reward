@@ -614,6 +614,34 @@ describe("[P4-01] uploads sweep: listing photos (plan §9 MUST 1)", () => {
     expect(await publicFiles(photo)).toEqual([]);
   }, 60_000);
 
+  it("[P4-10] a resync that fails leaves the watermark where it was, so the next sweep tries the same rows again (A4 security review L3)", async () => {
+    const s = await seller();
+    const photo = await readyPhoto(s.scope);
+    const listingId = await listingWith(s.id, [photo]);
+    await syncListingPhotos(SYS, { uploadIds: [photo] });
+    const lastSweep = ago(2 * H);
+    await sweepUploads(SYS, lastSweep);
+    const before = await cursorAt();
+    expect(before?.getTime()).toBe(lastSweep.getTime() - LISTING_RESYNC_OVERLAP_MS);
+    await db()
+      .update(listings)
+      .set({ expiresAt: ago(H) })
+      .where(eq(listings.id, listingId));
+
+    const down = vi.spyOn(storage, "deletePrefix").mockRejectedValue(new Error("storage down"));
+    try {
+      await expect(sweepUploads(SYS)).rejects.toThrow("storage down");
+    } finally {
+      down.mockRestore();
+    }
+    expect((await cursorAt())?.getTime()).toBe(before?.getTime());
+    expect(await publicFiles(photo)).not.toEqual([]);
+
+    // Storage back: the next sweep withdraws the copy from the same watermark.
+    expect((await sweepUploads(SYS)).withdrawn).toBeGreaterThanOrEqual(1);
+    expect(await publicFiles(photo)).toEqual([]);
+  }, 90_000);
+
   it("[P4-04] an admin unblock republishes the seller's active listing photos within the hour (FOLLOWUPS P4-01 H1)", async () => {
     const s = await seller();
     const photo = await readyPhoto(s.scope);

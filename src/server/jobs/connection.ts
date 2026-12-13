@@ -54,7 +54,7 @@ const armed = new WeakSet<Command>();
  * first send (`afterLoopTurn`): a reply already in the socket wins; a Redis that hasn't answered rejects it with
  * ioredis's own "Command timed out" at ~`LIMITER_DEADLINE_MS`, so each caller's error path (fail closed or open, as
  * it chose) is unchanged. Every ioredis path (commands, pipelines and MULTI fragments, the offline-queue flush,
- * the resend after a reconnect) dispatches through `sendCommand`. `duplicate()` would return a plain `Redis`
+ * the resend after a reconnect) dispatches through `sendCommand`. A copy made with ioredis's `duplicate` would be a plain `Redis`
  * without the deadline: nothing calls it on this connection (guard test in tests/integration/limiter-connection.test.ts).
  * Not for `ratelimit`: its late-write `ZREM` needs
  * the late reply, which a rejected command would drop (it keeps `withDeadline`).
