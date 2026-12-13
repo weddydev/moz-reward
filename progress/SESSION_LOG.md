@@ -2779,3 +2779,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - KI-363: upload-quota tests bounded Retry-After with a clock read after the answer (off by one across a second); bound now from before the request; 23/23.
 - gate:task PASS on `f00e113e` (unit 5162, int 7848, e2e 40); rebased `6a9531f7`, CI 49139358510 green (attempts on `f00e113e` failed only on flakes KI-253 / KI-363).
 
+
+## 2026-12-14 (02:50 IST) — lane B — fix-main-1213 landed (main red after the fu-B-idle4 merge; KI-361, KI-253)
+- Cause: fu-B-idle4's global `process.env.LANGUAGE=en_GB` reached WebKit too; `redemption.spec` J3 iphone14 (redeem-sheet still open after Escape) went intermittent. spec-repeat ×20 iphone14: main 49149119215 2 failed/178, pre-change `wip/fu-B-pwa-staging` 49149122339 180/0.
+- Fix: `chromiumLanguageUse()` (`tests/e2e/support/server-env.ts`) puts `LANGUAGE` only in the local Chromium projects' `launchOptions.env` (chromium, pixel7, desktop1440, parity-chromium); unit `[PD-03]` red→green 8/8; Chromium shots still 13/12/2026, 17:05.
+- KI-253: `fraud-device-sweep.test.ts` = lane A's byte-identical recording-alerter fix (`wip/P4-10` `2eee4c9b`).
+- Evidence on `77ef5a69`: spec-repeat 49155822465 180/0 (35.5 min); CI 49155803006 green (attempt 2; attempt 1 WebKit shard 3/5 cut at 45 min, KI-54; `devices.spec` [P0-06] iphone14 confirmed flake 5/5 → FOLLOWUPS).
