@@ -39,16 +39,14 @@ Try this (5-minute script):
 5. As the customer, share a reward card to WhatsApp, then open the monthly recap on the Me page.
 
 Known limitations (coming next):
-- Phone notifications have been tested in a desktop browser, not yet on a real Android phone or on an iPhone with the app added to the Home Screen. We'll check both on real phones before the demo, and again before launch (Phase 5).
-- Sharing to WhatsApp opens the phone's own share menu, so it can only be checked on a real phone; we'll do that before the demo.
-- On the staging site, offer banners need the file storage that is being set up in Phase 4 (as with photo uploads in Demo 3). Until then a new offer with a banner can't be finished there and the offers page has few offers. The full build does it, and the rehearsal recordings show step 2 working.
+- Everything in this demo has been checked on a real Android phone and a real iPhone (13 Dec), including sharing to WhatsApp. Adding the app to the Home Screen, and phone notifications from the installed app, will be checked on both phones once a small staging setting is changed, and again before launch (Phase 5).
 - Emails go through our test mail setup for now; the live email service and its backup are switched on and checked before launch.
 - Review help is switched on for the demo; on the live site it stays off until launch.
 - Next: Phase 4 brings the marketplace (listings, with moderation and reporting), the "Stack the Gold" mini game with leaderboards, the fraud monitor and platform content settings.
 
-Real-device checklist (human): Android phone ☐ iPhone Safari ☐ iPhone installed app ☐ Desktop ☐
+Real-device checklist (human): Android phone ☑ iPhone Safari ☑ iPhone installed app ☐ Desktop ☑ (13 Dec 2026, Badshah)
 
-_For the developer, not the client: rehearsal videos (177, iPhone 14 + desktop 1440, recorded on a local production build, indexed by script step in `demo4-index.md`) are on talha.syed's Mac under `.artifacts/P3-14/demo/Demo4/`; the real-device checks are H-72._
+_For the developer, not the client: rehearsal videos (177, iPhone 14 + desktop 1440, recorded on a local production build, indexed by script step in `demo4-index.md`) are on talha.syed's Mac under `.artifacts/P3-14/demo/Demo4/`; the real-device checks are H-72 (13 Dec: all passed except the installed app, steps 2 and 4: staging's site password makes the app not installable, manifest/icons/sw.js answer 401)._
 
 ---
 
