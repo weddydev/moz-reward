@@ -1,14 +1,21 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import sharp from "sharp";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { parseFlagEvidence } from "@/lib/fraud/details";
 import { FRAUD_RULES } from "@/lib/fraud/rules";
 import { boardWeek } from "@/lib/game/board";
+import { listingInput } from "@/lib/marketplace/listing";
 import { recapRunMonth } from "@/lib/recap";
 import { validatePlaceId } from "@/lib/shop-settings";
 import { londonDate } from "@/lib/time";
+import { incomingKeyOf, listingPublicPrefixOf, variantPrefixOf } from "@/lib/uploads";
 import { getAuth } from "@/server/auth/auth";
 import {
   customerScopeForDemoSeed,
+  mintCustomerScope,
   moderatorScopeForDemoSeed,
   ownerScopeForDemoSeed,
   systemScope,
@@ -22,6 +29,7 @@ import {
   DEMO_FRIENDS,
   DEMO_SELLERS,
   DEMO_SHOPS,
+  DemoListingsHeld,
   type DemoSeedConfig,
   demoCredentials,
   privilegedWithoutTotp,
@@ -40,6 +48,7 @@ import {
   fraudFlags,
   gameProfiles,
   gameSessions,
+  listingPhotos,
   listings,
   loyaltyPrograms,
   marketingConsents,
@@ -67,19 +76,26 @@ import {
 import { DEMO_CUSTOMER_ID, DEMO_PLAYER_IDS, DEMO_SELLER_IDS } from "@/server/demo-ids";
 import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
+import { privateStorage, storage } from "@/server/integrations/storage";
+import { runImageJob, syncListingPhotos } from "@/server/jobs/images-job";
 import { withScope } from "@/server/repos/_base";
+import { readOwnListingForEdit } from "@/server/repos/listings";
 import { weeklyEmailShopsPage } from "@/server/repos/weekly-owner-emails";
 import { openField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
 import { purposeKey } from "@/server/security/keys";
 import { limit, limiterKey, limiterRedis } from "@/server/security/rate-limit";
+import { reserveUploadQuota, UPLOAD_QUOTA } from "@/server/security/upload-quota";
+import { confirmAdult } from "@/server/services/age";
 import { loadMyListings } from "@/server/services/listing-own";
-import { editListing } from "@/server/services/listings";
+import { createListing, editListing } from "@/server/services/listings";
 import { readQueueCounts } from "@/server/services/moderation-queue";
 import { OFFER_PUBLISHES_PER_DAY } from "@/server/services/offers";
+import { issueListingUpload, submitUpload } from "@/server/services/uploads";
 import { checkDemoSignIn } from "../../scripts/demo-signin-check";
 import { cookieHeaderFrom } from "../fixtures/auth";
 import { makeShop, makeStaff, makeUser } from "../fixtures/factories";
+import { ensureBucket } from "../support/storage";
 
 const ORIGIN = "http://localhost:3000";
 const EMAIL_BASE = "demo@mozrewards.test";
@@ -89,6 +105,8 @@ const cfg = (): DemoSeedConfig => ({
   authSecret: env().AUTH_SECRET,
   // P4-10 D1: the board's plays wait real game time; only its own tests play it (`seedWithBoard`).
   board: false,
+  // P4-10 D2: the listing photos go through the image job; only their own tests put them (`seedWithPhotos`).
+  listingPhotos: false,
 });
 /** The seed runs as moz_worker (SECURITY §3), exactly like `pnpm db:seed`. */
 const seed = () => runDemoSeed(dbAs("system"), cfg());
@@ -222,6 +240,8 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
         appeals: 0,
         blocks: 0,
         scores: 0,
+        photos: 0,
+        photosSkipped: 0,
       },
     });
     expect(await counts()).toEqual(after1);
@@ -1109,6 +1129,32 @@ describe("[P4-08] demo seed: one fraud flag per rule", () => {
   });
 });
 
+/**
+ * The Market's sellers outlive `--reset` by design (their moderation records are kept), so the P4-10 tests start from no
+ * Market: test-only cleanup as the test database's owner (the retention guard binds the worker role, which the seed
+ * uses). Their listings and listing photos' rows go first (an upload's owner is ON DELETE RESTRICT); the files stay in
+ * the test bucket, under ids never used again.
+ */
+const MARKET_SELLERS = Object.values(DEMO_SELLER_IDS);
+async function clearMarket(): Promise<void> {
+  await db().delete(moderationItems).where(inArray(moderationItems.subjectUserId, MARKET_SELLERS));
+  await db().delete(listings).where(inArray(listings.sellerId, MARKET_SELLERS));
+  await db()
+    .delete(uploads)
+    .where(and(eq(uploads.purpose, "listing"), inArray(uploads.ownerUserId, MARKET_SELLERS)));
+  await db().delete(users).where(inArray(users.id, MARKET_SELLERS));
+  // The earlier tests' seeds used the demo customer's report allowance and the sellers' daily listing slots and
+  // upload quota.
+  await clearLimits([DEMO_CUSTOMER_ID, ...MARKET_SELLERS]);
+}
+async function clearLimits(ids: readonly string[]): Promise<void> {
+  const redis = limiterRedis();
+  for (const id of ids) {
+    const keys = await redis.keys(`*${id}*`);
+    if (keys.length > 0) await redis.del(...keys);
+  }
+}
+
 describe("[P4-10] demo seed: the Market and this week's game board (step D1)", () => {
   const SELLERS = Object.values(DEMO_SELLER_IDS);
   const PLAYERS = Object.values(DEMO_PLAYER_IDS);
@@ -1124,20 +1170,6 @@ describe("[P4-10] demo seed: the Market and this week's game board (step D1)", (
       })
       .from(listings)
       .where(inArray(listings.sellerId, SELLERS));
-  /**
-   * The sellers outlive `--reset` by design (their moderation records are kept), so these tests start from no Market:
-   * test-only cleanup as the test database's owner (the retention guard binds the worker role, which the seed uses).
-   */
-  const clearMarket = async () => {
-    await db().delete(moderationItems).where(inArray(moderationItems.subjectUserId, SELLERS));
-    await db().delete(users).where(inArray(users.id, SELLERS));
-    // The earlier tests' seeds used the demo customer's report allowance and the sellers' daily listing slots.
-    const redis = limiterRedis();
-    for (const id of [DEMO_CUSTOMER_ID, ...SELLERS]) {
-      const keys = await redis.keys(`*${id}*`);
-      if (keys.length > 0) await redis.del(...keys);
-    }
-  };
   const outboxSince = (at: Date) =>
     db()
       .select({ queue: outbox.queue, jobName: outbox.jobName })
@@ -1260,6 +1292,8 @@ describe("[P4-10] demo seed: the Market and this week's game board (step D1)", (
       appeals: 0,
       blocks: 0,
       scores: 0,
+      photos: 0,
+      photosSkipped: 0,
     });
     expect((await sellerListings()).map((r) => [r.id, r.status]).sort()).toEqual(
       before.map((r) => [r.id, r.status]).sort(),
@@ -1357,5 +1391,290 @@ describe("[P4-10] demo seed: the Market and this week's game board (step D1)", (
         .from(userBlocks)
         .where(eq(userBlocks.blockerId, DEMO_CUSTOMER_ID)),
     ).toEqual([{ blockedId: DEMO_SELLER_IDS.jon }]);
+  }, 180_000);
+});
+
+describe("[P4-10] demo seed: the Market listings' product photos (step D2)", () => {
+  const PHOTOS_PER_LISTING = 3;
+  /** A fixture's camera EXIF and GPS: the pipeline must drop both before any copy is stored. */
+  const SECRET = "demo-photo-home-secret";
+  let photoDir = "";
+  const seedWithPhotos = () =>
+    runDemoSeed(dbAs("system"), { ...cfg(), listingPhotos: { dir: photoDir } });
+
+  /** Stand-ins for the committed assets: small JPEGs with EXIF and GPS, three per demo listing, with sources. */
+  beforeAll(async () => {
+    await ensureBucket();
+    photoDir = await mkdtemp(path.join(tmpdir(), "demo-photos-"));
+    const sources = [];
+    for (const [i, l] of DEMO_LISTINGS.entries())
+      for (let n = 1; n <= PHOTOS_PER_LISTING; n += 1) {
+        const file = `listing-${String(i)}-${String(n)}.jpg`;
+        const body = await sharp({
+          create: {
+            width: 480,
+            height: 360,
+            channels: 3,
+            background: { r: 40 * n, g: 12 * i, b: 90 },
+          },
+        })
+          .jpeg()
+          .withExif({
+            IFD0: { Make: "PhoneCam", Copyright: SECRET },
+            IFD3: {
+              GPSLatitudeRef: "N",
+              GPSLatitude: "51/1 30/1 0/1",
+              GPSLongitudeRef: "W",
+              GPSLongitude: "0/1 7/1 0/1",
+            },
+          })
+          .toBuffer();
+        await writeFile(path.join(photoDir, file), body);
+        sources.push({
+          file,
+          listing: l.title,
+          page: `https://www.pexels.com/photo/demo-${String(i)}-${String(n)}/`,
+          photographer: "Test Photographer",
+          licence: "Pexels License",
+          fetched: "2026-12-13",
+        });
+      }
+    await writeFile(path.join(photoDir, "sources.json"), JSON.stringify(sources));
+  });
+
+  const photoRows = () =>
+    db()
+      .select({
+        listingId: listings.id,
+        title: listings.title,
+        status: listings.status,
+        sellerId: listings.sellerId,
+        uploadId: listingPhotos.uploadId,
+        position: listingPhotos.position,
+      })
+      .from(listingPhotos)
+      .innerJoin(listings, eq(listings.id, listingPhotos.listingId))
+      .where(inArray(listings.sellerId, MARKET_SELLERS))
+      .orderBy(listings.title, listingPhotos.position);
+  const sellerUploads = () =>
+    db()
+      .select({ id: uploads.id, status: uploads.status, owner: uploads.ownerUserId })
+      .from(uploads)
+      .where(and(eq(uploads.purpose, "listing"), inArray(uploads.ownerUserId, MARKET_SELLERS)));
+  const noMetadata = async (body: Buffer | undefined, label: string) => {
+    if (!body) throw new Error(`no file: ${label}`);
+    expect(body.includes(Buffer.from(SECRET)), label).toBe(false);
+    // The AVIF variant: sharp blocks its HEIF loader by default (as tests/integration/listing-uploads.test.ts).
+    sharp.unblock({ operation: ["VipsForeignLoadHeifBuffer"] });
+    const meta = await sharp(body).metadata();
+    expect(meta.exif, label).toBeUndefined();
+  };
+
+  it("every demo listing gets its photos through the P2-05 pipeline: ready, in order, no EXIF or GPS; the public copy only while live", async () => {
+    await clearMarket();
+    await resetDemo(dbAs("system"));
+    const first = await seedWithPhotos();
+    expect(first.market).toMatchObject({
+      listings: DEMO_LISTINGS.length,
+      photos: DEMO_LISTINGS.length * PHOTOS_PER_LISTING,
+      photosSkipped: 0,
+    });
+
+    const rows = await photoRows();
+    const byTitle = Map.groupBy(rows, (r) => r.title);
+    expect([...byTitle.keys()].sort()).toEqual(DEMO_LISTINGS.map((l) => l.title).sort());
+    for (const [title, photos] of byTitle)
+      expect(
+        photos.map((p) => p.position),
+        title,
+      ).toEqual([0, 1, 2]);
+    const ups = await sellerUploads();
+    expect(ups).toHaveLength(rows.length);
+    for (const u of ups) expect(u.status).toBe("ready");
+    // Each photo is the seller's own upload, on that seller's listing.
+    const owner = new Map(ups.map((u) => [u.id, u.owner]));
+    for (const r of rows) expect(owner.get(r.uploadId)).toBe(r.sellerId);
+
+    for (const [title, photos] of byTitle) {
+      const id = photos[0]?.uploadId ?? "";
+      const ref = { id, purpose: "listing" as const, shopId: null };
+      expect(await privateStorage.exists(incomingKeyOf(ref)), title).toBe(false);
+      const variants = await privateStorage.list(variantPrefixOf(ref));
+      expect(variants.length, title).toBeGreaterThan(0);
+      for (const key of variants) await noMetadata((await privateStorage.get(key))?.body, key);
+    }
+
+    // The listing's own job publishes exactly the live listings' photos (pending, held and removed ones stay private).
+    await syncListingPhotos(systemScope("test: demo photos"), {
+      uploadIds: rows.map((r) => r.uploadId),
+    });
+    for (const r of rows) {
+      const copies = await storage.list(listingPublicPrefixOf({ id: r.uploadId }));
+      expect(copies.length > 0, `${r.title} (${r.status})`).toBe(r.status === "active");
+    }
+    const live = rows.find((r) => r.status === "active");
+    const [copy] = await storage.list(listingPublicPrefixOf({ id: live?.uploadId ?? "" }), 1);
+    await noMetadata((await storage.get(copy ?? ""))?.body, copy ?? "public copy");
+  }, 300_000);
+
+  it("a re-run, and a run after --reset (which keeps the sellers), uploads nothing again", async () => {
+    const before = (await sellerUploads()).map((u) => u.id).sort();
+    const again = await seedWithPhotos();
+    expect(again.market).toMatchObject({ listings: 0, photos: 0, photosSkipped: 0 });
+    await resetDemo(dbAs("system"));
+    const afterReset = await seedWithPhotos();
+    expect(afterReset.market).toMatchObject({ listings: 0, photos: 0, photosSkipped: 0 });
+    expect((await sellerUploads()).map((u) => u.id).sort()).toEqual(before);
+  }, 180_000);
+
+  it("a live listing without photos gets them on a later run through the seller's edit; a refusal leaves it for the run after", async () => {
+    const title = "Solid oak coffee table";
+    const priya = customerScopeForDemoSeed("priya");
+    const oak = (await loadMyListings(priya)).find((l) => l.title === title);
+    if (!oak) throw new Error("no oak table listing");
+    const form = await readOwnListingForEdit(priya, oak.id);
+    if (!form) throw new Error("no edit form");
+    // As if seeded before D2: the seller took the photos off.
+    await editListing(priya, {
+      listingId: oak.id,
+      version: form.version,
+      title: form.title,
+      description: form.description,
+      pricePence: form.pricePence,
+      category: form.category,
+      area: { label: form.areaLabel, district: "E14" },
+      sellerType: "private",
+      photoIds: [],
+      rulesAccepted: true,
+      business: null,
+    } as never);
+    const oakPhotos = async () => (await photoRows()).filter((r) => r.listingId === oak.id);
+    expect(await oakPhotos()).toEqual([]);
+
+    // Today's upload quota already used: the seed warns, skips the photos and still succeeds.
+    await clearLimits([DEMO_SELLER_IDS.priya]);
+    expect(
+      await reserveUploadQuota({ userId: DEMO_SELLER_IDS.priya, size: UPLOAD_QUOTA.bytes }),
+    ).toMatchObject({ kind: "ok" });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const refused = await seedWithPhotos();
+      expect(refused.market).toMatchObject({ listings: 0, photos: 0, photosSkipped: 1 });
+      expect(warn.mock.calls.map((c) => String(c[0]))).toContain(
+        `[db] demo listing "${title}" photos not seeded (RATE_LIMITED); the next run adds them`,
+      );
+    } finally {
+      warn.mockRestore();
+    }
+    expect(await oakPhotos()).toEqual([]);
+
+    await clearLimits([DEMO_SELLER_IDS.priya]);
+    const next = await seedWithPhotos();
+    expect(next.market).toMatchObject({
+      listings: 0,
+      photos: PHOTOS_PER_LISTING,
+      photosSkipped: 0,
+    });
+    const added = await oakPhotos();
+    expect(added.map((p) => p.position)).toEqual([0, 1, 2]);
+    expect(added[0]).toMatchObject({ listingId: oak.id, status: "active" });
+  }, 180_000);
+
+  it("--reset refuses, before any file goes, while a demo person's own listing is inside its retention; past it, their listing photos' files go before the rows", async () => {
+    const aisha = mintCustomerScope({ userId: DEMO_CUSTOMER_ID });
+    await confirmAdult(aisha, { year: 1990, month: 1 });
+    await clearLimits([DEMO_CUSTOMER_ID]);
+    const body = await sharp({
+      create: { width: 320, height: 240, channels: 3, background: "#4a6" },
+    })
+      .jpeg()
+      .toBuffer();
+    const issued = await issueListingUpload(aisha, {
+      contentType: "image/jpeg",
+      size: body.length,
+    });
+    const put = await fetch(issued.url, {
+      method: "PUT",
+      headers: issued.headers,
+      body: new Uint8Array(body),
+    });
+    expect(put.status).toBe(200);
+    await submitUpload(aisha, issued.uploadId);
+    expect(await runImageJob({ uploadId: issued.uploadId }, aisha)).toMatchObject({
+      status: "ready",
+    });
+    await createListing(
+      aisha,
+      listingInput.parse({
+        title: "Kids' bike with stabilisers",
+        description: "Small bike for a four-year-old, with stabilisers. Collection only.",
+        pricePence: 2_000,
+        category: "kids",
+        area: "Camden, NW1",
+        sellerType: "private",
+        phone: "020 7946 0145",
+        phoneHidden: false,
+        photoIds: [issued.uploadId],
+        rulesAccepted: true,
+      }),
+    );
+    const ref = { id: issued.uploadId, purpose: "listing" as const, shopId: null };
+    // As if it went live: a public copy beside the private variants.
+    await storage.put(`${listingPublicPrefixOf(ref)}copy.webp`, Buffer.from("x"), "image/webp");
+    const aishaRows = async () => ({
+      users: (await db().select({ id: users.id }).from(users).where(eq(users.id, DEMO_CUSTOMER_ID)))
+        .length,
+      listings: (
+        await db()
+          .select({ id: listings.id })
+          .from(listings)
+          .where(eq(listings.sellerId, DEMO_CUSTOMER_ID))
+      ).length,
+      uploads: (await db().select({ id: uploads.id }).from(uploads).where(eq(uploads.id, ref.id)))
+        .length,
+    });
+    expect(await aishaRows()).toEqual({ users: 1, listings: 1, uploads: 1 });
+
+    // Inside the listings retention window the worker may not delete it: the reset refuses before any file goes.
+    const shopFiles: string[] = [];
+    const peopleFiles: string[][] = [];
+    const removeShop = async (shopId: string) => {
+      shopFiles.push(shopId);
+      return 0;
+    };
+    await expect(
+      resetDemo(dbAs("system"), removeShop, async (_db, ids) => {
+        peopleFiles.push([...ids]);
+        return 0;
+      }),
+    ).rejects.toThrow(DemoListingsHeld);
+    expect(shopFiles).toEqual([]);
+    expect(peopleFiles).toEqual([]);
+    expect(await aishaRows()).toEqual({ users: 1, listings: 1, uploads: 1 });
+    expect(await privateStorage.list(variantPrefixOf(ref))).not.toEqual([]);
+
+    // Past the window (as if it ended 31 days ago): files first; a storage failure keeps every row.
+    await db()
+      .update(listings)
+      .set({ expiresAt: new Date(Date.now() - 31 * 24 * 60 * 60_000) })
+      .where(eq(listings.sellerId, DEMO_CUSTOMER_ID));
+    await expect(
+      resetDemo(dbAs("system"), removeShop, async (_db, ids) => {
+        peopleFiles.push([...ids]);
+        throw new Error("storage down");
+      }),
+    ).rejects.toThrow("storage down");
+    expect(peopleFiles[0]).toContain(DEMO_CUSTOMER_ID);
+    for (const id of MARKET_SELLERS) expect(peopleFiles[0]).not.toContain(id);
+    expect(await aishaRows()).toEqual({ users: 1, listings: 1, uploads: 1 });
+
+    const sellersBefore = (await sellerUploads()).map((u) => u.id).sort();
+    expect(await resetDemo(dbAs("system"))).toEqual({ users: 15, shops: 5 });
+    expect(await aishaRows()).toEqual({ users: 0, listings: 0, uploads: 0 });
+    expect(await privateStorage.list(variantPrefixOf(ref))).toEqual([]);
+    expect(await storage.list(listingPublicPrefixOf(ref))).toEqual([]);
+    // The sellers' photos stay with their listings.
+    expect((await sellerUploads()).map((u) => u.id).sort()).toEqual(sellersBefore);
+    await seed();
   }, 180_000);
 });

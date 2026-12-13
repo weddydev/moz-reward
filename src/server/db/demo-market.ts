@@ -1,5 +1,5 @@
 import "server-only";
-import { listingInput } from "@/lib/marketplace/listing";
+import { listingEditInput, listingInput } from "@/lib/marketplace/listing";
 import { reportInput } from "@/lib/moderation/input";
 import {
   type AdminScope,
@@ -8,6 +8,13 @@ import {
   moderatorScopeForDemoSeed,
 } from "@/server/authz/scope";
 import { demoPlay } from "@/server/db/demo-game-plays";
+import {
+  DEMO_PHOTO_DIR,
+  type PhotoSource,
+  photosFor,
+  readPhotoSources,
+} from "@/server/db/demo-photo-sources";
+import { photoSkipped, photoStorageReady, uploadListingPhotos } from "@/server/db/demo-photos";
 import { DEMO_BREW_SHOP_ID, type DemoSeedCustomer } from "@/server/demo-ids";
 import { AppError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";
@@ -23,7 +30,7 @@ import {
 } from "@/server/services/game";
 import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
 import { blockSeller, loadOwnBlocks } from "@/server/services/listing-reads";
-import { createListing } from "@/server/services/listings";
+import { createListing, editListing } from "@/server/services/listings";
 import {
   appealDecision,
   decideItem,
@@ -215,6 +222,10 @@ export type DemoMarketResult = {
   appeals: number;
   blocks: number;
   scores: number;
+  /** P4-10 D2: product photos put through the pipeline and named by a listing this run. */
+  photos: number;
+  /** Listings whose photos a refusal (today's upload quota, storage down) left for the next run. */
+  photosSkipped: number;
 };
 
 const isRefusal = (err: unknown, ...codes: string[]): boolean =>
@@ -223,7 +234,12 @@ const isRefusal = (err: unknown, ...codes: string[]): boolean =>
 /** The demo market, as one system audit row per run with the counts (written even when a step fails part-way). */
 export async function seedDemoMarket(
   database: Database,
-  opts: { now?: Date; board?: boolean } = {},
+  opts: {
+    now?: Date;
+    board?: boolean;
+    /** P4-10 D2: where the committed photos are (default the seed's own folder); `false` seeds none. */
+    photos?: { dir: string } | false;
+  } = {},
 ): Promise<DemoMarketResult> {
   const result: DemoMarketResult = {
     listings: 0,
@@ -234,6 +250,8 @@ export async function seedDemoMarket(
     appeals: 0,
     blocks: 0,
     scores: 0,
+    photos: 0,
+    photosSkipped: 0,
   };
   // The design check's LOW 8: the report's human check, answered here only, inside the guarded run.
   const humanChecked = async () => ({ ok: true }) as const;
@@ -247,7 +265,8 @@ export async function seedDemoMarket(
   const moderator = moderatorScopeForDemoSeed();
   let completed = false;
   try {
-    const own = await listAll(sellers, result);
+    const photos = await photoPlan(opts.photos ?? { dir: DEMO_PHOTO_DIR });
+    const own = await listAll(sellers, photos, result);
     await reviewFirstListings(moderator, own, result);
     const handbag = findOwn(own, "nadia", REMOVED);
     const tools = findOwn(own, "jon", REPORTED_OPEN);
@@ -292,9 +311,63 @@ const inPlace = (l: OwnListingRow, now: number): boolean =>
 const findOwn = (own: OwnBySeller, seller: SellerKey, title: string): OwnListingRow | undefined =>
   own[seller].find((l) => l.title === title && inPlace(l, Date.now()));
 
-/** Each seller's adult check and listings, by title (a listing already there is kept as it is). */
+/** The committed photos this run puts on the listings, or null (turned off, no storage here, or none committed). */
+type PhotoPlan = { dir: string; sources: PhotoSource[] } | null;
+
+async function photoPlan(opt: { dir: string } | false): Promise<PhotoPlan> {
+  if (opt === false) return null;
+  const sources = await readPhotoSources(opt.dir);
+  if (sources.length === 0) return null;
+  if (!photoStorageReady()) {
+    console.warn("[db] demo listing photos not seeded: this environment has no object storage");
+    return null;
+  }
+  return { dir: opt.dir, sources };
+}
+
+/**
+ * One listing's photos through the pipeline, all or none (D2). A quota or storage refusal leaves the listing without
+ * photos for the next run, which adds them to it; anything else stops the seed.
+ */
+async function photosOf(
+  scope: CustomerScope,
+  plan: PhotoPlan,
+  title: string,
+  result: DemoMarketResult,
+): Promise<string[]> {
+  const wanted = plan ? photosFor(plan.sources, title) : [];
+  if (!plan || wanted.length === 0) return [];
+  try {
+    return await uploadListingPhotos(scope, plan.dir, wanted);
+  } catch (err) {
+    if (!photoSkipped(err)) throw err;
+    result.photosSkipped += 1;
+    console.warn(
+      `[db] demo listing "${title}" photos not seeded (${err.code}); the next run adds them`,
+    );
+    return [];
+  }
+}
+
+/** The form's fields for a demo listing (create and the photo edit send the same text, so nothing is re-held). */
+const formOf = (l: DemoListing) => ({
+  title: l.title,
+  description: l.description,
+  pricePence: l.pricePence,
+  category: l.category,
+  area: l.area,
+  sellerType: "private" as const,
+  rulesAccepted: true,
+});
+
+/**
+ * Each seller's adult check and listings, by title. A listing already there is kept as it is, its photos too (a
+ * re-run or a `--reset`, which keeps the sellers, uploads nothing again); one still without photos (seeded before D2,
+ * or a refusal last time) gets them through the seller's own edit.
+ */
 async function listAll(
   sellers: Record<SellerKey, CustomerScope>,
+  plan: PhotoPlan,
   result: DemoMarketResult,
 ): Promise<OwnBySeller> {
   const own = {} as OwnBySeller;
@@ -304,26 +377,24 @@ async function listAll(
     if (age.outcome !== "confirmed" && age.outcome !== "already")
       throw new Error(`demo market: seller ${key}'s 18+ check answered ${age.outcome}`);
     const have = await readOwnListings(scope);
+    const tried = new Set<string>();
     for (const l of DEMO_LISTINGS.filter((d) => d.seller === key)) {
       if (have.some((h) => h.title === l.title && inPlace(h, Date.now()))) continue;
+      tried.add(l.title);
+      const photoIds = await photosOf(scope, plan, l.title, result);
       const input = listingInput.parse({
-        title: l.title,
-        description: l.description,
-        pricePence: l.pricePence,
-        category: l.category,
-        area: l.area,
-        sellerType: "private",
+        ...formOf(l),
         phone: l.phone,
         phoneHidden: false,
-        photoIds: [],
-        rulesAccepted: true,
+        photoIds,
       });
       try {
         await createListing(scope, input);
         result.listings += 1;
+        result.photos += photoIds.length;
       } catch (err) {
         // postcodes.io down, today's listing allowance used, or the seller's 3 open listings already there (a
-        // demo run changed them): the next run adds it, the release goes on.
+        // demo run changed them): the next run adds it, the release goes on. Its photos, never named, are swept.
         if (!isRefusal(err, "UNAVAILABLE", "RATE_LIMITED", "LIMIT_REACHED")) throw err;
         result.listingsSkipped += 1;
         console.warn(
@@ -331,9 +402,42 @@ async function listAll(
         );
       }
     }
+    if (plan) await addMissingPhotos(scope, key, plan, tried, result);
     own[key] = await readOwnListings(scope);
   }
   return own;
+}
+
+/** The seller's live demo listings still without photos get them (not one already tried this run). */
+async function addMissingPhotos(
+  scope: CustomerScope,
+  key: SellerKey,
+  plan: PhotoPlan,
+  tried: ReadonlySet<string>,
+  result: DemoMarketResult,
+): Promise<void> {
+  for (const l of await readOwnListings(scope)) {
+    if (l.firstPhotoId !== null || tried.has(l.title) || l.status === "removed") continue;
+    if (!inPlace(l, Date.now())) continue;
+    const demo = DEMO_LISTINGS.find((d) => d.seller === key && d.title === l.title);
+    if (!demo) continue;
+    const photoIds = await photosOf(scope, plan, l.title, result);
+    if (photoIds.length === 0) continue;
+    try {
+      await editListing(
+        scope,
+        listingEditInput.parse({ ...formOf(demo), photoIds, listingId: l.id, version: l.version }),
+      );
+      result.photos += photoIds.length;
+    } catch (err) {
+      // A demo run changed it meanwhile (stale version) or postcodes.io is down: the next run tries again.
+      if (!isRefusal(err, "CONFLICT", "UNAVAILABLE")) throw err;
+      result.photosSkipped += 1;
+      console.warn(
+        `[db] demo listing "${l.title}" photos not added (${(err as AppError).code}); the next run adds them`,
+      );
+    }
+  }
 }
 
 /** The moderator approves every first listing waiting for review, except the ones the demo shows in the queue. */

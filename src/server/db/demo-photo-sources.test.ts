@@ -1,0 +1,120 @@
+import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import sharp from "sharp";
+import { describe, expect, it } from "vitest";
+import {
+  DEMO_PHOTO_DIR,
+  isJpeg,
+  photoSource,
+  photoSources,
+  photosFor,
+  readPhotoSources,
+} from "./demo-photo-sources";
+
+/**
+ * [P4-10] step D2: the demo listings' committed photos and `sources.json` (plan docs/plans/p4-10-steps.md D2). Every
+ * asset has a source entry (page, photographer, licence), every entry a real file, each a small JPEG; the manifest
+ * names plain files only, from Pexels or Unsplash.
+ */
+const ok = {
+  file: "road-bike-1.jpg",
+  listing: "Road bike, 54 cm aluminium frame",
+  page: "https://www.pexels.com/photo/road-bike-123456/",
+  photographer: "A Photographer",
+  licence: "Pexels License",
+  fetched: "2026-12-13",
+};
+/** The demo listings' titles, read from the seed's source (the unit test never loads the seed). */
+const demoTitles = async (): Promise<string[]> => {
+  const market = await readFile(path.join(process.cwd(), "src/server/db/demo-market.ts"), "utf8");
+  const start = market.indexOf("export const DEMO_LISTINGS");
+  const list = market.slice(start, market.indexOf("\n];", start));
+  return [...list.matchAll(/^\s+title: "([^"]+)",$/gm)].map((m) => m[1] ?? "");
+};
+
+describe("[P4-10] demo listing photo sources (step D2)", () => {
+  it("takes a Pexels or Unsplash page with photographer, licence and fetch date", () => {
+    expect(photoSource.parse(ok)).toEqual(ok);
+    expect(
+      photoSource.safeParse({
+        ...ok,
+        page: "https://unsplash.com/photos/abc",
+        licence: "Unsplash License",
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["a path", { file: "../escape.jpg" }],
+    ["a folder", { file: "sub/photo.jpg" }],
+    ["a dot file", { file: ".hidden.jpg" }],
+    ["upper case", { file: "Photo.JPG" }],
+    ["not a JPEG name", { file: "photo.png" }],
+    ["plain http", { page: "http://www.pexels.com/photo/1/" }],
+    ["another site", { page: "https://example.com/photo/1/" }],
+    ["a look-alike host", { page: "https://www.pexels.com.evil.test/photo/1/" }],
+    ["no licence", { licence: "CC BY" }],
+    ["no photographer", { photographer: "" }],
+    ["no date", { fetched: "13 Dec 2026" }],
+    ["an unknown key", { note: "x" }],
+  ])("refuses %s", (_name, change) => {
+    expect(photoSource.safeParse({ ...ok, ...change }).success).toBe(false);
+  });
+
+  it("refuses a file named twice; keeps the manifest's order per listing", () => {
+    expect(photoSources.safeParse([ok, ok]).success).toBe(false);
+    const two = [
+      ok,
+      { ...ok, file: "road-bike-2.jpg" },
+      { ...ok, file: "x.jpg", listing: "Other" },
+    ];
+    expect(photosFor(photoSources.parse(two), ok.listing).map((s) => s.file)).toEqual([
+      "road-bike-1.jpg",
+      "road-bike-2.jpg",
+    ]);
+  });
+
+  it("a folder without sources.json has no photos; a malformed one throws", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "demo-photo-sources-"));
+    expect(await readPhotoSources(dir)).toEqual([]);
+    await writeFile(path.join(dir, "sources.json"), JSON.stringify([{ ...ok, file: "../x.jpg" }]));
+    await expect(readPhotoSources(dir)).rejects.toThrow();
+  });
+
+  it("knows a JPEG by its magic bytes", async () => {
+    const jpeg = await sharp({
+      create: { width: 4, height: 4, channels: 3, background: "#808080" },
+    })
+      .jpeg()
+      .toBuffer();
+    expect(isJpeg(jpeg)).toBe(true);
+    expect(isJpeg(Buffer.from("<svg/>"))).toBe(false);
+    expect(isJpeg(Buffer.alloc(0))).toBe(false);
+  });
+
+  it("every committed asset has a source entry and every entry a small JPEG (≤ 1600 px, ≤ 200 KB) for a demo listing", async () => {
+    const sources = await readPhotoSources();
+    const files = (await readdir(DEMO_PHOTO_DIR)).filter((f) => f !== "sources.json");
+    expect(files.sort()).toEqual(sources.map((s) => s.file).sort());
+    const titles = await demoTitles();
+    expect(titles.length).toBeGreaterThanOrEqual(12);
+    for (const s of sources) {
+      expect(titles, s.file).toContain(s.listing);
+      const file = path.join(DEMO_PHOTO_DIR, s.file);
+      expect((await stat(file)).size, s.file).toBeLessThanOrEqual(200 * 1024);
+      const bytes = await readFile(file);
+      expect(isJpeg(bytes), s.file).toBe(true);
+      const meta = await sharp(bytes).metadata();
+      expect(Math.max(meta.width, meta.height), s.file).toBeLessThanOrEqual(1600);
+    }
+    // A listing with photos has 3 or 4 of them (PRODUCT: up to 5; the demo shows 3–4).
+    for (const t of titles) {
+      const n = photosFor(sources, t).length;
+      if (n > 0) expect([3, 4], t).toContain(n);
+    }
+  });
+
+  // NOT VERIFIED until the photos are committed (the Pexels download needs the human's approval, D2 run log).
+  it.todo("every demo listing has 3–4 committed photos with a source entry");
+});

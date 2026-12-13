@@ -37,6 +37,7 @@ import {
   seedEngagement,
 } from "./demo-engagement";
 import { seedFraudFlags } from "./demo-fraud";
+import { removeListingPhotoFiles } from "./demo-photos";
 import { LOAD_EMAIL_DOMAIN, loadIdLike } from "./load-seed";
 import { type DbProcess, dbProcess } from "./process";
 import {
@@ -46,6 +47,7 @@ import {
   passkeys,
   fraudFlags,
   ledgerEntries,
+  listings,
   loyaltyPrograms,
   memberships,
   monthlyRecaps,
@@ -55,6 +57,7 @@ import {
   shops,
   staffInvites,
   twoFactors,
+  uploads,
   users,
 } from "./schema";
 import type { Database } from "./client";
@@ -491,6 +494,11 @@ export type DemoSeedConfig = {
    * tests that aren't about the board turn it off.
    */
   board?: boolean;
+  /**
+   * P4-10 D2: the demo listings' product photos, through the image pipeline (default: the committed
+   * `seed-assets/listings/`). `false` seeds none (integration tests that aren't about the photos).
+   */
+  listingPhotos?: { dir: string } | false;
 };
 
 export type DemoSeedResult = {
@@ -821,7 +829,10 @@ export async function runDemoSeed(
     customerId: customer.id,
   });
   // P4-10 D1: the Market and this week's game board, as demo people through the real services (after the offers).
-  const market = await seedDemoMarket(database, { board: config.board ?? true });
+  const market = await seedDemoMarket(database, {
+    board: config.board ?? true,
+    ...(config.listingPhotos === undefined ? {} : { photos: config.listingPhotos }),
+  });
   return { ...seeded, ...offered, market };
 }
 
@@ -1009,30 +1020,74 @@ async function seedRecap(
   return rows.length;
 }
 
+/** The listings retention guard's window (migration 0125 `listings_retention_guard`): 30 days after a listing ended. */
+const LISTING_RETENTION_DAYS = 30;
+
+export class DemoListingsHeld extends Error {
+  constructor(readonly listings: number) {
+    super(
+      `demo reset refused: ${String(listings)} Market listing(s) by demo people ended less than ` +
+        `${String(LISTING_RETENTION_DAYS)} days ago or are still open (the listings retention guard keeps them); ` +
+        "nothing was removed",
+    );
+    this.name = "DemoListingsHeld";
+  }
+}
+
+/** The people's listings the worker may not delete yet (open, or ended within the retention window). */
+async function recentListingsOf(database: Database, people: readonly string[]): Promise<number> {
+  const [row] = await database
+    .select({ n: sql<number>`count(*)::int` })
+    .from(listings)
+    .where(
+      and(
+        inArray(listings.sellerId, [...people]),
+        sql`coalesce(${listings.endedAt}, ${listings.expiresAt}) >= now() - make_interval(days => ${LISTING_RETENTION_DAYS})`,
+      ),
+    );
+  return row?.n ?? 0;
+}
+
 /**
  * `--reset`: deletes the demo accounts and shops (and, by cascade, everything that hangs off them). C-99: each demo
  * shop's files go first (receipt PDFs, photos, kits, uploads), then the rows; a storage failure stops the reset
- * with every row still in place, so a re-run finishes it.
+ * with every row still in place, so a re-run finishes it. P4-10 D2 (D1 design check LOW 7 carry): the same for the
+ * listing photos of the people it deletes (a listing the demo customer made during a demo): files first, then their
+ * listings and upload rows (an upload's owner is ON DELETE RESTRICT), then the people. The Market's sellers stay
+ * (DECISIONS 13 Dec "P4-10 step D1" item 2), so their listings keep their photos and the next seed uploads none.
  */
 export async function resetDemo(
   database: Database,
   removeFiles: (shopId: string) => Promise<number> = removeShopFiles,
+  removePeopleFiles: (
+    database: Database,
+    userIds: readonly string[],
+  ) => Promise<number> = removeListingPhotoFiles,
 ): Promise<{ users: number; shops: number }> {
+  const people = [
+    ...DEMO_ACCOUNTS.map((a) => a.id),
+    ...DEMO_FRIENDS.map((f) => f.id),
+    // P4-10 D1: the Market's sellers stay (DECISIONS 13 Dec "P4-10 D1 reset"): their moderation records are
+    // kept 2 years (OSA; `moderation_items_retention_guard`), so deleting them would leave open items and an
+    // open appeal on gone listings in the queue, breaching its SLA after every weekly reset. Kept, the next
+    // seed finds their listings, decisions and appeal in place and adds nothing.
+    ...DEMO_MEMBERS.map((m) => m.id),
+  ];
+  // Before any file goes: the listings retention guard keeps a listing 30 days after it ended (the worker may not
+  // delete it, nor its seller by cascade), so a demo person's recent listing would fail the row delete after the files
+  // were gone. Refused here instead, with everything still in place (DECISIONS 13 Dec "P4-10 step D2").
+  const held = await recentListingsOf(database, people);
+  if (held > 0) throw new DemoListingsHeld(held);
   for (const shop of DEMO_SHOPS) await removeFiles(shop.id);
+  await removePeopleFiles(database, people);
   return database.transaction(async (tx) => {
+    await tx.delete(listings).where(inArray(listings.sellerId, people));
+    await tx
+      .delete(uploads)
+      .where(and(eq(uploads.purpose, "listing"), inArray(uploads.ownerUserId, people)));
     const removedUsers = await tx
       .delete(users)
-      .where(
-        inArray(users.id, [
-          ...DEMO_ACCOUNTS.map((a) => a.id),
-          ...DEMO_FRIENDS.map((f) => f.id),
-          // P4-10 D1: the Market's sellers stay (DECISIONS 13 Dec "P4-10 D1 reset"): their moderation records are
-          // kept 2 years (OSA; `moderation_items_retention_guard`), so deleting them would leave open items and an
-          // open appeal on gone listings in the queue, breaching its SLA after every weekly reset. Kept, the next
-          // seed finds their listings, decisions and appeal in place and adds nothing.
-          ...DEMO_MEMBERS.map((m) => m.id),
-        ]),
-      )
+      .where(inArray(users.id, people))
       .returning({ id: users.id });
     const removedShops = await tx
       .delete(shops)

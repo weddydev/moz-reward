@@ -65,6 +65,8 @@ COPY --from=build /app/public ./public
 COPY --from=build /app/dist/cli ./cli
 # The worker's print fonts (P2-06 QR & NFC kit PDFs: kit-pdf.ts reads ./assets/fonts from /app).
 COPY --from=build /app/assets/fonts ./assets/fonts
+# The demo Market's product photos (P4-10 D2): the staging seed reads them from ./src/server/db/seed-assets (cwd /app).
+COPY --from=build /app/src/server/db/seed-assets ./src/server/db/seed-assets
 # Migrations for the release step (`node cli/migrate.mjs`, run from /app: it reads ./drizzle).
 COPY --from=build /app/drizzle ./drizzle
 # The stack configs for this release (Compose, Caddy, Postgres, Redis): `moz-deploy` copies them out of the image,
