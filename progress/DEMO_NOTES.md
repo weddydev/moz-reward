@@ -71,7 +71,6 @@ Try this (5-minute script):
 6. As admin, open Shops, pick a shop and choose "View as shop"; then open the Audit log and filter it.
 
 Known limitations (coming next):
-- On the staging site, photo uploads (logo, cover, gallery) and receipt PDFs are switched off until file storage is set up there (planned for Phase 4). They work in the full build and are shown in the rehearsal videos.
 - Payments are recorded by our team (bank transfer, card, cash or other, taken outside the app); customers and shops don't pay online in the app.
 - The legal pages and privacy documents are drafts until the solicitor has reviewed them (planned for Phase 4).
 - Next: Phase 3 brings offers, announcements to members, feedback and reviews, push notifications and the monthly recap.
