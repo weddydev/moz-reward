@@ -19,6 +19,7 @@ import {
 } from "@/server/db/schema";
 import { AWARD_SAME_DEVICE, checkAward } from "@/server/jobs/fraud-award-check";
 import { poolFor, transaction } from "@/server/repos/_base";
+import { readAwardParties } from "@/server/repos/fraud";
 import { approveRequest, ownerApprove } from "@/server/services/approvals";
 import {
   makeMembership,
@@ -28,6 +29,7 @@ import {
   makeUser,
 } from "@/server/testing/factories";
 import { approvedVisit } from "@/server/testing/visits";
+import { explainAs, recordStatements, unkeyedScans } from "../support/explain";
 
 /**
  * P1-12 same-device flag (PRODUCT §5, §16): an award from a team member to a customer account seen on the same
@@ -51,6 +53,9 @@ type SessionOpts = {
 };
 
 const DAY = 86_400_000;
+
+/** The tables that grow with use (C-312): every read of them must be a keyed lookup. */
+const GROWN = ["ledger_entries", "receipts", "point_requests", "memberships"] as const;
 
 async function addSession(userId: string, opts: SessionOpts = {}): Promise<void> {
   await db()
@@ -294,6 +299,37 @@ describe("[P1-12] fraud:award-check job", () => {
     for (const secret of [SHOP_IP, "Safari", w.ownerUser.id, w.customerUser.id]) {
       expect(details).not.toContain(secret);
     }
+  });
+
+  it("[P4-08] C-312: every statement of the check uses an index under its own role and RLS, never a ledger scan", async () => {
+    const w = await world();
+    const { receiptId, requestId } = await approvedVisit(w.member);
+    const seen = await recordStatements(() => checkAward({ receiptId, requestId }, w.owner));
+    expect(seen.some((s) => s.role === "app" && s.settings?.[0] === "shop")).toBe(true);
+    for (const stmt of seen) {
+      // Sequential scans off: a read of these tables with no key (a seq scan, or a walk over a whole index) has no
+      // index path for its condition under RLS (KI-358: `pr.id::text || ':earn'` kept the ledger's unique index
+      // out of the moz_app plan).
+      const plan = await explainAs(stmt, { forceIndex: true });
+      expect(unkeyedScans(plan, GROWN), `${stmt.role}: ${stmt.query}\n${plan}`).toEqual([]);
+      // The parties read reaches the earn row through its unique key, not any other ledger index.
+      if (stmt.role === "app" && /"ledger_entries"/.test(stmt.query))
+        expect(plan).toMatch(
+          /Index Scan using ledger_entries_idempotency_key_uq on ledger_entries/,
+        );
+    }
+  });
+
+  it("[P4-08] C-312: the parties read finds the earn row when the job's request id arrives in upper case", async () => {
+    const w = await world();
+    const { receiptId, requestId } = await approvedVisit(w.member);
+    const lower = await readAwardParties(w.owner, { receiptId, requestId });
+    const upper = await readAwardParties(w.owner, {
+      receiptId,
+      requestId: requestId.toUpperCase(),
+    });
+    expect(lower?.gold).toBeGreaterThan(0);
+    expect(upper?.gold).toBe(lower?.gold);
   });
 
   it("[P1-12] a retry raises no second flag", async () => {

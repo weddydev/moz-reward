@@ -117,3 +117,27 @@ test:titles:strict PASS · test-unit 5115/0/2/0 · test-int 7803/0/0/0 · db:rel
 (.next-e2e) · check:bundle PASS · sast PASS · lint:sh PASS · e2e P4-08,P4-09 (Linux Chromium) 35/0/4/0 (the 2 new
 focus tests run on the chromium project; the 4 skips are those two on pixel7 and desktop1440) · e2e perf 0/0/0/0 ·
 working tree unchanged PASS. CI on `cca15d8b`: run 49025170661.
+
+## C-312 — flag latency on staging (13 Dec 2026, lane B)
+- **Run 1** (12:10 IST, staging `a32de57b`, right after `moz-seed-reset` (journal `seed-reset staging: done`), inside a
+  staging freeze): `node cli/fraud-latency.mjs --make-awards 20` → 20/20 made, **p50 57.8 s, p95 78.6 s, max 79.4 s,
+  FAIL** (exit 1).
+- **Diagnosis** (read-only on the host): outbox rows dispatched within ~2 s; checks finished in lockstep batches of 4
+  (the fraud queue's concurrency) every ~13 s. A 4-award run (16.6/17.1 s) sampled with `pg_stat_activity`: each job's
+  first statement (`readAwardParties`, `moz_app`) active ~12 s on CPU. `EXPLAIN ANALYZE` of it as `moz_app` with the
+  shop's settings: 3,292 ms, `Seq Scan on ledger_entries` (300,409 rows removed by the policy filter); as the owner
+  (no RLS) 0.1 ms. Cause: the join key `pr.id::text || ':earn'` isn't leakproof, so it can't be pushed into the
+  policy-guarded scan (KI-358). The P4-08 scale test missed it because it EXPLAINed on the owner connection.
+- **Fix**: the key is built in the app (`${ids.requestId}:earn`); the same plan on staging data as `moz_app`: Index
+  Cond on `ledger_entries_idempotency_key_uq`, **2.4 ms**. Tests: `fraud-award-check.test.ts` "[P4-08] C-312: every
+  statement of the check uses an index under its own role and RLS, never a ledger scan" (failed before the fix on the
+  whole-index walk of the ledger, passes after; 15/15); `fraud-rules.scale.test.ts` now EXPLAINs under each
+  statement's role and RLS settings (`tests/support/explain.ts`) and rejects unkeyed reads of the grown tables:
+  PASS at 50k and 500k (140 s); with the fix reverted it FAILS (`Seq Scan on ledger_entries`, cost 460,288).
+- **Review** (code-reviewer, 13 Dec ~13:20 IST): APPROVE WITH FIXES, 0 BLOCK/HIGH. MED 1 `unkeyedScans` had no negative
+  fixtures → moved to `tests/support/plan-scan.ts` + `plan-scan.test.ts` (7 cases: seq scan, index walk with only a
+  Filter, index-only and bitmap scans without a cond, keyed child not credited to its parent; keyed shapes, InitPlan,
+  partitions and index names pass); with the cond check broken 2 of them fail. MED 2 `explainAs` now throws for an app
+  statement without recorded RLS settings. L1 (on a changed line) key lower-cased + test (fails without it); L3 the
+  integration test pins `ledger_entries_idempotency_key_uq`; L2/L4/L3-note → FOLLOWUPS; L5 noted in the doc comment.
+
