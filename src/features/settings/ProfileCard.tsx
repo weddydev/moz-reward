@@ -31,7 +31,20 @@ export function ProfileCard({
   initial: ProfileView;
 }): React.JSX.Element {
   const [form, setForm] = useState(initial);
+  // What the stored profile was when this form loaded (then each save's answer): a save from a stale tab is refused
+  // instead of undoing a change saved elsewhere (P4-10, FOLLOWUPS L130).
+  const [base, setBase] = useState(initial);
   const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
+  const saveProfile = async (): Promise<false | undefined> => {
+    const res = await save(
+      () => saveProfileAction({ shopId, ...form, expected: base }),
+      "Profile saved.",
+    );
+    if (res === false) return false;
+    setBase(res.profile);
+    setForm(res.profile);
+    return undefined;
+  };
   // An older or admin-set key not in the list stays selectable, so saving other fields never changes it.
   const options =
     form.category in SHOP_CATEGORIES || form.category === ""
@@ -61,7 +74,7 @@ export function ProfileCard({
           size={46}
           loading={busy}
           resultLabel="Saved"
-          onClick={() => save(() => saveProfileAction({ shopId, ...form }), "Profile saved.")}
+          onClick={saveProfile}
           data-testid="settings-profile-save"
         >
           Save profile

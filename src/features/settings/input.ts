@@ -20,15 +20,17 @@ const text = (max: number) => z.string().max(max + 20);
 
 export const shopOnlyInput = z.object({ shopId: uuid }).strict();
 
+const profileFields = {
+  name: text(PROFILE_LIMITS.name),
+  tradingName: text(PROFILE_LIMITS.tradingName),
+  category: z.string().max(40),
+  description: text(PROFILE_LIMITS.description),
+  phone: z.string().max(40),
+};
+
+/** `expected`: the profile the form was loaded with, for the stale-tab check (P4-10, FOLLOWUPS L130). */
 export const profileInput = z
-  .object({
-    shopId: uuid,
-    name: text(PROFILE_LIMITS.name),
-    tradingName: text(PROFILE_LIMITS.tradingName),
-    category: z.string().max(40),
-    description: text(PROFILE_LIMITS.description),
-    phone: z.string().max(40),
-  })
+  .object({ shopId: uuid, ...profileFields, expected: z.object(profileFields).strict() })
   .strict();
 
 const point = z.object({ lat: z.number(), lng: z.number() }).strict();
