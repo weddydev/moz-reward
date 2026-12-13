@@ -1176,7 +1176,10 @@ describe("[P4-04] decision and appeal edges (D4, D5, D12; §4.2, §4.3)", () => 
       .values({ offerId: others, membershipId: theirs.id, shopId: shop.id });
     const draft = await makeOffer(shop.id, { status: "draft" });
     const removed = await makeOffer(shop.id);
-    await db().update(offers).set({ status: "removed" }).where(eq(offers.id, removed));
+    await db()
+      .update(offers)
+      .set({ status: "removed", removedAt: new Date() })
+      .where(eq(offers.id, removed));
 
     for (const offerId of [ended, others, draft, removed, newId()]) {
       expect(await refusal(() => reportOffer(reporter, offerId)), offerId).toMatchObject({
