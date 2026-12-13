@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-93 | Lane B's merged and scratch branches deleted on GitHub, finished worktrees removed | 13 Dec 2026 | — (old squash-merged P0/P1 branches stay with H-38) |
 | H-73 | Sentry glance for MOZREWARDS-E after a staging award (C-124) | 13 Dec 2026 | — |
 | H-98 | Sentry glance + three staging screens for the P4-C close | 13 Dec 2026 | — |
 | H-97 | VPS key loaded into an ssh-agent for the P4-08 staging latency run (C-312) and the P4-C host smoke | 13 Dec 2026 | H-98 (Sentry glance + staging screens) |
@@ -89,6 +90,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-93 | Badshah (13 Dec ~20:50 IST) ran Claude's commands from `~/moz-main-B`: `git push origin --delete` for 53 lane B branches fully in main (`git rev-list --count origin/main..<b>` = 0) and 12 `wip/dbg-*` scratch branches; `git worktree remove` for `../moz-{P4-09,P4-C-close,dbg-B-ann,fix-seed-reset,fu-B-p408,fu-B-p4c,fu-B-steward}` (each had a clean tree) + `git worktree prune`. Claude checked after `fetch --prune`: lane B's remaining remote branches are only `wip/P0-08`, `P0-12`, `P0-C-close`, `P1-07`, `P1-09`, `P1-A-close`, `PD-01`, `e2e-timing` (squash-merged, H-38) and the active `wip/fu-B-idle4`; 4 worktrees left. | Badshah + Claude (lane B) | 13 Dec 2026 |
 | H-73 | Badshah (13 Dec ~20:15 IST), after today's staging awards (H-72 step 5, staff approvals ~19:00–19:30 IST): Sentry staging, 24 h, `is:unresolved` → no issues, so MOZREWARDS-E (KI-111) did not regress. C-124's close stands; FOLLOWUPS #133 closed. | Badshah + Claude (lane B) | 13 Dec 2026 |
 | H-98 | Badshah (13 Dec ~18:10 IST): Sentry staging, last 24 h, unresolved → no issues (the All Envs view's "storage is not configured" worker issues Q/R and older are the pre-H-08b class, last seen before the P4-C window); `/admin/content`, `/admin/broadcasts`, shop `/dashboard` on staging "screens fine". Claude: triage (no code change), evidence `docs/evidence/P4-C-close.md`, P4-C close ticked. | Badshah + Claude (lane B) | 13 Dec 2026 |
 | H-97 | Badshah started an ssh-agent at `~/.ssh/moz-agent.sock` and loaded the VPS admin key (13 Dec ~08:40 IST). Claude, with it: P4-C host smoke PASS (08:45); demo reset `moz-seed-reset` 12:10 + 14:35 (`seed-reset staging: done`, after KI-357's fix 0136); C-312 run 1 FAIL p95 78.6 s → cause KI-358 fixed (merge `43325fb1`) → run 2 on `fdf9e1ff` 14:36 IST: 20/20, p50 3.4 s, **p95 4.1 s PASS**. Sentry glance + staging screens not yet done → H-98. | Badshah + Claude (lane B) | 13 Dec 2026 |
