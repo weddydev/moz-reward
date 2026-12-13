@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { PROFILE_LIMITS, SHOP_CATEGORIES } from "@/lib/shop-settings";
+import { useHydrated } from "@/lib/use-hydrated";
 import { saveProfileAction } from "./actions";
 import { SettingsCard } from "./SettingsCard";
 import { useSettingsSave } from "./use-settings-save";
@@ -35,6 +36,9 @@ export function ProfileCard({
   // instead of undoing a change saved elsewhere (P4-10, FOLLOWUPS L130).
   const [base, setBase] = useState(initial);
   const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
+  // KI-137: the fields are React state; text typed before hydration was wiped and the save sent the old value
+  // (CI 49054877373, WebKit + iPhone 14).
+  const hydrated = useHydrated();
   const saveProfile = async (): Promise<false | undefined> => {
     const res = await save(
       () => saveProfileAction({ shopId, ...form, expected: base }),
@@ -73,6 +77,7 @@ export function ProfileCard({
         <Button
           size={46}
           loading={busy}
+          disabled={!hydrated}
           resultLabel="Saved"
           onClick={saveProfile}
           data-testid="settings-profile-save"
@@ -81,37 +86,44 @@ export function ProfileCard({
         </Button>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField
-          label="Shop name"
-          maxLength={PROFILE_LIMITS.name}
-          autoComplete="organization"
-          required
-          {...field("name")}
+      <fieldset
+        disabled={!hydrated}
+        data-hydrating={hydrated ? undefined : ""}
+        data-profile-form
+        className="contents"
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField
+            label="Shop name"
+            maxLength={PROFILE_LIMITS.name}
+            autoComplete="organization"
+            required
+            {...field("name")}
+          />
+          <TextField
+            label="Trading name"
+            hint="Optional. Shown if it's different from your shop name."
+            maxLength={PROFILE_LIMITS.tradingName}
+            {...field("tradingName")}
+          />
+          <Select label="Category" options={options} {...field("category")} />
+          <TextField
+            label="Phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            hint="Shown on your shop page."
+            {...field("phone")}
+          />
+        </div>
+        <TextArea
+          label="Description"
+          hint={`${String(form.description.length)} of ${String(PROFILE_LIMITS.description)} characters.`}
+          maxLength={PROFILE_LIMITS.description}
+          rows={4}
+          {...field("description")}
         />
-        <TextField
-          label="Trading name"
-          hint="Optional. Shown if it's different from your shop name."
-          maxLength={PROFILE_LIMITS.tradingName}
-          {...field("tradingName")}
-        />
-        <Select label="Category" options={options} {...field("category")} />
-        <TextField
-          label="Phone"
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          hint="Shown on your shop page."
-          {...field("phone")}
-        />
-      </div>
-      <TextArea
-        label="Description"
-        hint={`${String(form.description.length)} of ${String(PROFILE_LIMITS.description)} characters.`}
-        maxLength={PROFILE_LIMITS.description}
-        rows={4}
-        {...field("description")}
-      />
+      </fieldset>
     </SettingsCard>
   );
 }
