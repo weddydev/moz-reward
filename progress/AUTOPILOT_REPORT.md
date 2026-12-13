@@ -26,7 +26,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-13 evening · started 21:48 IST · running (soft stop 09:30 14 Dec; usage resets 02:40 and 07:40, restart timers 02:46 / 07:46; human 21:50: after P4 closes go to P5, plan the P5 lane split and keep lane B busy)
+Run: 2026-12-13 evening · started 21:48 IST · usage limit ~00:00–02:40, restarted 02:46 · running (soft stop 09:30 14 Dec; usage resets 02:40 and 07:40, restart timers 02:46 / 07:46; human 21:50: after P4 closes go to P5, plan the P5 lane split and keep lane B busy)
 ### Summary
 _Evening run:_ CI 49113108239 on `58995057` red (D1 autoplayer unit test timed out at 5 s under coverage, 6.1 s) → own 30 s timeout (KI-127). Then P4-10 D2 onward.
 
@@ -61,6 +61,7 @@ _From the 11–12 Dec run, not yet read:_
 - Production treats a draft legal page as not live (marketplace stays off until the solicitor signs off) — instead of "page exists = live" — undo: drop `draftMarketplaceLegalPages` from `marketplaceLegalProblem` (DECISIONS "P4-05")
 - Every demo shop gets a not-real Google place id (was Brew & Bloom only) and each seed run fills an empty one, never over an owner's — instead of Brew only / a manual `seed-reset` — undo: drop the ids from DEMO_SHOPS 1–4 (DECISIONS 11 Dec "Every demo shop gets a not-real Google place id")
 ### Questions
+- Staging login for lane B (asked 13 Dec ~00:00, no answer before the limit): the repo is public, so not sent in plain text; Badshah's GitHub has no SSH key to encrypt it to — went with: nothing sent; you send it to Badshah directly, or tell me to try the staging-server key route (install `age`)
 - P4-10 D2 (DECISIONS 13 Dec "P4-10 step D2" item 3): if the demo customer lists something during a demo, the weekly `--reset` refuses for 30 days (listing retention) — went with: (a) keep that refusal; alternatives (b) a reviewed retention exception for demo ids, (c) keep that person instead of deleting
 - P4-04 step D added a COMPLIANCE §2.6 "Moderation records" retention row (the purge rules need it) — went with: the plan's periods, solicitor to confirm with the H-23 items
 ### Awaiting sign-off
