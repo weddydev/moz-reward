@@ -85,6 +85,12 @@ export const customerProfiles = pgTable(
     // P2-03: the Customers name search (escaped ILIKE '%…%') and the erased members the segments leave out; both
     // built CONCURRENTLY (drizzle/concurrent/0040_…).
     index("customer_profiles_full_name_trgm_idx").using("gin", t.fullName.op("gin_trgm_ops")),
+    // P4-10 (FOLLOWUPS L131): the shop Customers search on the folded name (moz_fold: NFKC, unaccent, lower; 0136),
+    // built CONCURRENTLY (drizzle/concurrent/0136_…). The plain index above stays while the admin search uses ILIKE.
+    index("customer_profiles_full_name_fold_trgm_idx").using(
+      "gin",
+      sql`public.moz_fold(${t.fullName}) gin_trgm_ops`,
+    ),
     index("customer_profiles_erased_idx")
       .on(t.userId)
       .where(sql`${t.erasedAt} IS NOT NULL`),
