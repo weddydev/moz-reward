@@ -102,7 +102,7 @@ Targets come from the **launch tier** in ARCHITECTURE §12.1 (200 shops, 50,000 
 ## 6. Test data and isolation
 
 - **Factories** in `tests/fixtures/` (owned by P0-17) for every entity; tests build exactly the data they need.
-- **Integration isolation:** each Vitest worker gets its own database (template DB cloned per worker) and is truncated between test files; Redis keys prefixed per worker. Tests never depend on order.
+- **Integration isolation:** each Vitest worker gets its own database (template DB cloned per worker) and is truncated between test files; Redis keys prefixed per worker, object storage buckets per worker (KI-359). A test that changes a shared service instance-wide (Redis `CONFIG SET`, a fill to `maxmemory`, a flush) goes in a `*.exclusive.test.ts` file: the `integration-exclusive` Vitest project runs those alone, after `integration` (KI-360). Tests never depend on order.
 - **E2E isolation:** each spec creates its own shop/users via a test-only seeding API (enabled only when `APP_ENV=test`, 404 for every method otherwise, verified by a test) — never relies on demo seed data. Rate limiters stay **on** in E2E; the seeding API partitions or resets limiter keys per spec.
 - **Determinism:** injectable clock everywhere; fixed random seeds; Playwright `clock` API for time-dependent UI; no `sleep`.
 - **Demo seed** (staging): 3 shops (Brew & Bloom Café — Camden, Patel's Corner Store — Leicester, Glow Studio — Manchester), 40 customers, 90 days of history, offers, listings, feedback, one pending application, fraud examples; idempotent; reset weekly and before each demo.

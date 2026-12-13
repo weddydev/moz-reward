@@ -1,6 +1,6 @@
 import "./scripts/load-env";
 import { defineConfig, devices } from "@playwright/test";
-import { E2E_PORT, e2eServerEnv } from "./tests/e2e/support/server-env";
+import { BROWSER_LANGUAGE, E2E_PORT, e2eServerEnv } from "./tests/e2e/support/server-env";
 
 /** E2E_BASE_URL points the suite at a deployed environment (staging smoke); otherwise a local test server. */
 const isRemote = Boolean(process.env.E2E_BASE_URL);
@@ -17,6 +17,9 @@ const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${E2E_PORT}`;
 
 // Locally, the Playwright process shares the server's env so spec-level factories hit the same database.
 if (!isRemote) Object.assign(process.env, e2eServerEnv());
+// Browsers launched here inherit this process's env: Chromium's UI language, hence its date and time inputs, in UK
+// English (KI-361). The Linux container sets the same for its browsers (scripts/e2e-linux.ts).
+process.env.LANGUAGE = BROWSER_LANGUAGE;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -61,6 +64,7 @@ export default defineConfig({
     // UK copy rules (CLAUDE.md §5) in the evidence too: native date and time inputs show `05/12/2026` and `18:00`,
     // not the US `12/05/2026` and `06:00 PM` (P2-A/P2-B close design reviews). Every project; device descriptors
     // don't set either.
+    // Chromium draws those inputs in its UI language, not `locale`: `process.env.LANGUAGE` above (KI-361).
     locale: "en-GB",
     timezoneId: "Europe/London",
     // P1-14: the member-card service worker stays out of every spec but its own (member-card.spec.ts opts in),

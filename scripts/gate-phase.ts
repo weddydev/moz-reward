@@ -189,7 +189,12 @@ function steps(checkScript: string): PhaseStep[] {
       name: "test-int",
       from: 0,
       missing: always,
-      run: () => vitestStep("test-int", ["--project", "integration"], STEP_LIMITS.integration),
+      run: () =>
+        vitestStep(
+          "test-int",
+          ["--project", "integration", "--project", "integration-exclusive"],
+          STEP_LIMITS.integration,
+        ),
     },
     {
       name: "coverage thresholds",
