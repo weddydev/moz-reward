@@ -5,6 +5,13 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-13 13:25 IST — lane A — P4-10 A2 + C done, KI-253 + two spec races fixed (wip/P4-10 580a1ff9)
+- A2 `68d08072`: shots (wallet 320, Overview "On now", Scan badge, boards/member shop 1440) inspected; `.m-panels` clips only while sliding (molten.css lock; unit + E2E, no sideways scroll at 320 on 7 tab boards, chromium + webkit); MiniVault kept, no badge fade (DECISIONS); design-reviewer APPROVE WITH FIXES, MEDIUM + LOW 2 fixed. Changed specs on 5 projects: 143 passed.
+- CI 49076772236 (08b25f3c): red only on lane B's fraud-device-sweep batch test → KI-253 (alerter window held back a raise), capture() plain recorder, 10/10 (was 1/5 failing); SIGNALS to lane B.
+- CI 49079708904 (68d08072): WebKit iphone14 plan-states J11 Profile Save disabled (A1's hydration gate, failed 5× alone) → hydrated() wait (KI-20 sixth face). Full 5-project local E2E (molten.css): 2646 passed, 7 failed on host WebKit: 3 pass alone (load), offers-prompt reload cancelled the action POST → fixed 6/6 (KI-52 face), marketplace J9 toBeFocused fails on main too (FOLLOWUPS, step G).
+- C `ea95eb84`: RUNBOOK §41–§45 (moderation SLA, illegal content, fraud high, game exploit, marketplace kill switch; flags have no admin switch → FOLLOWUPS P5-07); signal to lane B.
+- Next: read CI on 580a1ff9 (plan-states + offers-prompt on CI WebKit); `pnpm gate:task P4-10 P2-03` on 580a1ff9; then A4 (P4-A close LOWs, security-reviewer).
+
 ## 2026-12-13 11:58 IST — lane A — P4-10 rebased (0137), customers spec fix, A2 part 1 (wip/P4-10 08b25f3c)
 - Rebase onto 043af75d + `pnpm parallel:migrations`: 0136_p4_10_customer_search_fold → 0137 (SQL byte-identical), refs updated; lint + fold int tests 39/39.
 - gate:task P4-10 P2-03 on 2940fbf2: all PASS (unit 5162, int 7857) except E2E customers.spec:53 ×3 (no Clear button after a too-short search) → spec fixed 1ebff67e, 3/3 local; CI 49075032212 WebKit red on the same spec only (superseded).
