@@ -108,7 +108,8 @@ test("[P2-03] search → profile → reveal: only this shop's member, phone hidd
   // Nothing for the index to look up (no letter or digit): too short, never a platform-wide probe (A1 review M1).
   await searchFor(page, "%%%");
   await expect(page.getByText("Type 3 or more letters or numbers")).toBeVisible();
-  await page.getByTestId("customers-search-clear").click();
+  // Nothing was searched, so there is nothing to clear: the unsearched list stays, as for "Ai" above.
+  await expect(page.getByTestId("customers-search-clear")).toHaveCount(0);
   await expect(rows).toHaveCount(1);
   await searchFor(page, "aisha");
   await expect(rows).toHaveCount(1);
