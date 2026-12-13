@@ -33,6 +33,7 @@ Running. **Human, 00:40:** usage reset 05:30 (timer 05:35), next 10:30 (timer 10
 - fix-qa-1212-2 group 2 — merge 182bbd27, CI 49017593462 green on 7e6f88d1
 - fix-qa-1212-4 group 4 — merge 74f8cec6, CI 49022311437 green on c761dd92
 - fix-qa-1212-3 group 3 — merge f4597687, CI 49048259273 green on bdf88417
+- fix-qa-1212-5 group 5 — merge c7667145, CI 49051141237 green on 3f34e5eb (fix-qa-1212 groups 1–5 all landed)
 ### Parked (needs you)
 - H-78 (🟠) — P4-10's staging steps (k6, rollback rehearsal, test:live, storage checks C-100/C-127/C-217, Demo 5 screenshots) need you: `ssh-add` of the VPS key, staging basic-auth + admin cookie pasted in chat, Cloudflare skip rule for the laptop IP, R2 lifecycle read-back if the bucket tokens can't. Those steps stay NOT VERIFIED (awaiting human); the local steps go on — suggested: do it when you're up, then say "H-78 done"
 - H-79 (🟢) — P4-10 A3: build a shop screen listing its sent private offers (end one early), or re-decide it (PRODUCT §8 silent) — suggested: re-decide (no new screen now)

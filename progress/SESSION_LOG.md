@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-13 07:26 IST — lane A — fix-qa-1212-5 landed (merge c7667145) (autopilot)
+- Group 5: shop entry no longer pays a long task for `new AudioContext` (first context built with no output device and switched on first play; a refused switch builds the plain context, so a tap still sounds on machines without an output device), eager loading for the first-screen offer photos, sound spec fixes. No migrations. KI-74 updated; DECISIONS 13 Dec "fix-qa-1212-5".
+- gate:task PASS on 85e84e30 (P0-11 P1-15 P3-05 P1-09: unit 5128/0, int 7827/0, e2e 75/0, perf 6/0); CI 49048108630 green on 85e84e30.
+- Rebased onto ed15e89e (after group 3) as 3f34e5eb: FOLLOWUPS-only conflict (both sides kept), no code touched by the rebase; CI 49051141237 green. Merged as c7667145.
+- FOLLOWUPS: content-settings cache-key int flake (lane B owner, KI-248 family); offers-feed near-me URL check tightened (flake seen in the gate).
+
 ## 2026-12-13 06:51 IST — lane A — fix-qa-1212-3 landed (merge f4597687) (autopilot)
 - Group 3: landing social links (migration 0135) with the owner editor, game card, install button. Root causes: `shops_team_guard` didn't list `social_links` in owner_writable, so the owner's save hit 42501 (KI-113; 0135 re-creates the guard); WebKit hydration wiped the typed fields (KI-137; SocialCard waits for hydration).
 - Also: the member-cards role-membership check raced with boot-db-role's probe role (KI-251); WebKit live-resize shots overran the test budget (KI-104), so those shots are Chromium only.
