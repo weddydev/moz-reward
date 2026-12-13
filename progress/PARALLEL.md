@@ -34,3 +34,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 |---|---|---|---|
 | src/styles/molten.css | A | P4-10 | 2026-12-13 12:06 |
 | playwright.config.ts | B | P4-C close | 2026-12-13 10:39 |
+| package.json | B | P4-C close | 2026-12-13 10:50 |
