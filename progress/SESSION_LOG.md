@@ -2749,3 +2749,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-13 (16:05 IST) — lane B — fu-B-ki359 landed (per-worker MinIO buckets, KI-359)
 - `wip/fu-B-ki359` `8741804c`: each integration worker uses `<bucket>-w<poolId>`; storage.test.ts's C-127 lifecycle check reads `S3_PRIVATE_BUCKET_INFRA`. Repro integrity+demo-seed 2/5 failed before, 5/5 after; CI 49090600218 green (29m48s).
 - Merged `b33da484` (main moved only by progress/docs since the branch base); main CI for the merge running.
+
+## 2026-12-13 (17:28 IST) — lane A — P4-10: A4 folded + rebased, step B (KI-77 workers, KI-324 limiter deadline)
+- `wip/P4-10-a4` folded into `wip/P4-10`, rebased on `86dc717f` (append-only FOLLOWUPS conflicts) → `dacf742c`; A4 CI red was a fixture (`offers_end_shape`): A4's 5 int/authz files 106/106 locally; CI 49102671246 green.
+- B: `gate:phase` 5-project E2E `--workers 3` (`scripts/gate.test.ts` red→green); KI-324: `limiter` connection stalled 1.2 s → "Command timed out" before (scratch red), `DeadlineRedis` after: `limiter-connection` 5/5, `rate-limit` int green, `connection.test.ts` 4/4.
+- Reviews: A4 security no BLOCK/HIGH/MEDIUM (L3, L4 fixed: tests red without the code); KI-324 design check sound (7 conditions met), final review no BLOCK/HIGH (LOWs fixed / FOLLOWUPS P5-07).
+- Next: read CI on `7164b768`, then D1 (security-reviewer design check first).
