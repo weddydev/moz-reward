@@ -17,6 +17,10 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 - gate:task PASS on 4a9c6ffe (P1-02 P2-05 P4-06 P3-01 P3-02b: unit 5133/0, int 7844/0, E2E 122/0/16 skipped, perf 3/0); CI 49045260040 green; security review no BLOCK/HIGH/MEDIUM, 3 LOWs to FOLLOWUPS.
 - Rebased onto bae616ba as bdf88417 (progress files only; FOLLOWUPS conflict resolved); CI 49048259273 green; merge-steward CLEAR (0135 free), lane watcher 06:26 clear once CI green. Merged as f4597687.
 
+## 2026-12-13 10:56 IST — lane B — fix-seed-reset landed (merge ad344f5b)
+- CI 49064523442 green on `157f0463` (gate:task P2-16 PASS earlier); lane watcher "land": no ACT for lane B; merge clean on `fffb2c92`.
+- Migration 0136 lands first; lane A's `wip/P4-10` 0136 renumbers to 0137 (signal posted).
+
 ## 2026-12-13 09:50 IST — lane B — P4-C host smoke PASS; C-312 blocked by KI-357, fix-seed-reset on wip
 - H-97: human loaded `moz_admin` into an agent at `~/.ssh/moz-agent.sock`. Host smoke PASS (health ×3 200; gated routes 401; `/api/test/*` 404 in-app; 136/136 migrations; `broadcasts-send` + fraud-device sweeps running; worker 0 errors/40 min).
 - C-312 run 1 (one-off bundle in the worker's /tmp): FAIL "probe award went to awaiting_owner": demo staff per-award limit set 200 → 50 by the shop owner on 10 Dec (audit `staff.updated`); probe declined its request as designed.
