@@ -4,6 +4,14 @@
  */
 export const E2E_PORT = 3100;
 
+/**
+ * The E2E browsers' UI language (KI-361). Chromium formats native date and time inputs (`dd/mm/yyyy`, 24h) by its UI
+ * language, not by the context's `locale`, and on Linux reads it from `LANGUAGE`; WebKit follows `locale`. Node's
+ * ICU ignores `LANGUAGE`, so the server is unaffected. Set for local launches (playwright.config.ts) and for the
+ * Linux container's browsers (scripts/e2e-linux.ts).
+ */
+export const BROWSER_LANGUAGE = "en_GB";
+
 /** `<DATABASE_URL_TEST db>_e2e`, e.g. moz_test_e2e (same naming as tests/support/db.ts e2eDbName). */
 export function e2eDbUrl(): string {
   const base = process.env.DATABASE_URL_TEST;

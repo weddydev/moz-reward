@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { containerArgs, forwarderScript, serverListening, storagePort } from "./e2e-linux";
+import { BROWSER_LANGUAGE } from "../tests/e2e/support/server-env";
 
 describe("[PD-03] pnpm e2e:linux waits for the Playwright server itself, not Docker's port", () => {
   it("[PD-03] not ready while npx is still installing, though Docker already maps the port", () => {
@@ -23,6 +24,12 @@ describe("[PD-03] pnpm e2e:linux waits for the Playwright server itself, not Doc
   it("[PD-03] the container runs the pinned version only", () => {
     expect(containerArgs("1.65.0")).toContain("mcr.microsoft.com/playwright:v1.65.0-noble");
     expect(() => containerArgs("1.65.0; rm -rf /")).toThrow(/unexpected Playwright version/);
+  });
+
+  it("[PD-03] the container's browsers run in UK English (native date and time inputs as dd/mm/yyyy, 24h)", () => {
+    const args = containerArgs("1.65.0");
+    expect(args[args.indexOf(`LANGUAGE=${BROWSER_LANGUAGE}`) - 1]).toBe("-e");
+    expect(BROWSER_LANGUAGE).toBe("en_GB");
   });
 });
 

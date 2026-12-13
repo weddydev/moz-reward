@@ -215,7 +215,12 @@ function main(): void {
   steps.push(
     {
       name: "test-int",
-      run: () => vitestStep("test-int", ["--project", "integration"], STEP_LIMITS.integration),
+      run: () =>
+        vitestStep(
+          "test-int",
+          ["--project", "integration", "--project", "integration-exclusive"],
+          STEP_LIMITS.integration,
+        ),
     },
     // A release migrates as moz_owner and seeds as moz_worker on a throwaway Postgres, as in CI (KI-120).
     {

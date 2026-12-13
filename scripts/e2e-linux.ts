@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pnpmInvocation } from "./lib/gate";
 import { isDirectRun } from "../src/lib/is-direct-run";
-import { E2E_PORT } from "../tests/e2e/support/server-env";
+import { BROWSER_LANGUAGE, E2E_PORT } from "../tests/e2e/support/server-env";
 
 const NAME = "moz-pw-linux";
 const WS_PORT = 3105;
@@ -93,6 +93,9 @@ export function containerArgs(
     `127.0.0.1:${String(WS_PORT)}:${String(WS_PORT)}`,
     "-e",
     `FWD=${forward}`,
+    // The container's browsers in UK English too (KI-361).
+    "-e",
+    `LANGUAGE=${BROWSER_LANGUAGE}`,
     `mcr.microsoft.com/playwright:v${version}-noble`,
     "/bin/sh",
     "-c",
