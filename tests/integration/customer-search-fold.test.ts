@@ -112,11 +112,15 @@ describe("[P4-10] customer search folds the term: accents, width, case (FOLLOWUP
     expect(await found(ownerA, "gone")).toEqual([]);
   });
 
-  it("[P4-10] fullwidth wildcards are folded first, then escaped: ＿＿＿ and ％％％ match no name, a＼％ only the literal one", async () => {
-    // As wildcards, `___` and `%%%` would match every name of 3+ characters.
-    expect(await found(ownerA, "＿＿＿")).toEqual([]);
-    expect(await found(ownerA, "％％％")).toEqual([]);
-    expect(await found(ownerA, "a＼％")).toEqual(["Sa\\%m Literal"]);
+  it("[P4-10] fullwidth wildcards are folded first, then escaped: ａ％ｍ matches no name, sa＼％ only the literal one", async () => {
+    // As a wildcard, `a%m` would match "Sa\%m Literal" and "Zara Ahmed".
+    expect(await found(ownerA, "ａ％ｍ")).toEqual([]);
+    expect(await found(ownerA, "sa＼％")).toEqual(["Sa\\%m Literal"]);
+    // `___` and `%%%` (as wildcards, every name of 3+ characters) have no letter or digit: too short (A1 review M1).
+    for (const term of ["＿＿＿", "％％％"]) {
+      expect(parseCustomerSearch(term, phoneBlindIndex), term).toEqual({ kind: "short" });
+      expect(await pgCode(() => direct(ownerA, term)), term).toBe("22023");
+    }
     // Folded to 2 ASCII characters: too short for the app, and the definer refuses them itself.
     expect(parseCustomerSearch("％％", phoneBlindIndex)).toEqual({ kind: "short" });
     expect(parseCustomerSearch("＼a", phoneBlindIndex)).toEqual({ kind: "short" });
@@ -139,7 +143,7 @@ describe("[P4-10] 2-character Chinese, Japanese or Korean names", () => {
   it("[P4-10] the definer's length rule counts the folded term: 2 only with a CJK character, never 1, at most 80 raw", async () => {
     for (const term of ["za", "%", "%%", "王", "王\u0301", "〇〇", "e\u0301\u0301\u0301"])
       expect(await pgCode(() => direct(ownerA, term)), term).toBe("22023");
-    for (const term of ["李娜", "王a", "zoe", "%za%", "x".repeat(80)])
+    for (const term of ["李娜", "王a", "zoe", "%za%", "-a-", "x".repeat(80)])
       expect(await pgCode(() => direct(ownerA, term)), term).toBeUndefined();
     expect(await pgCode(() => direct(ownerA, "x".repeat(81)))).toBe("22023");
   });
@@ -167,11 +171,68 @@ describe("[P4-10] 2-character Chinese, Japanese or Korean names", () => {
       "ㄱㄴ",
       "\u00a0ab",
       "a\u200bb",
+      "ab-",
+      "-a-",
+      "x.y",
+      "a b",
+      "-王",
+      "ـــ",
+      "٣٣٣",
+      "Ⅻa",
     ];
     for (const q of tricky) {
       const parsed = parseCustomerSearch(q, phoneBlindIndex);
       if (parsed?.kind !== "text") continue;
       expect(await pgCode(() => direct(ownerA, parsed.term)), q).toBeUndefined();
+    }
+  });
+});
+
+/**
+ * The trigram probe on the folded name, as the definer runs it (enable_seqscan off): how many profiles the index
+ * scan hands back for the term, and how many profiles there are.
+ */
+async function probe(term: string): Promise<{ index: number; total: number }> {
+  return transaction(systemScope("P4-10 test: EXPLAIN the trigram probe"), async (tx) => {
+    const [row] = await tx.execute<{ pattern: string; total: number }>(
+      sql`SELECT '%' || replace(replace(replace(public.moz_fold(${term}), '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%'
+            AS pattern, (SELECT count(*)::int FROM public.customer_profiles) AS total`,
+    );
+    await tx.execute(sql`SET LOCAL enable_seqscan = off`);
+    const [plan] = await tx.execute<{ "QUERY PLAN": unknown }>(
+      sql`EXPLAIN (ANALYZE, FORMAT JSON) SELECT 1 FROM public.customer_profiles p
+            WHERE public.moz_fold(p.full_name) LIKE ${row?.pattern ?? ""} ESCAPE '\\'`,
+    );
+    type Node = { "Node Type": string; "Actual Rows": number; Plans?: Node[] };
+    const raw = plan?.["QUERY PLAN"];
+    const root = (typeof raw === "string" ? JSON.parse(raw) : raw) as { Plan: Node }[];
+    const find = (n: Node): Node | undefined =>
+      n["Node Type"] === "Bitmap Index Scan" ? n : n.Plans?.map(find).find(Boolean);
+    const scan = root[0] && find(root[0].Plan);
+    expect(scan, `index scan for ${term}`).toBeDefined();
+    return { index: scan?.["Actual Rows"] ?? -1, total: row?.total ?? 0 };
+  });
+}
+
+describe("[P4-10] a term with nothing for the trigram index to look up never reaches the probe (A1 review M1)", () => {
+  it("[P4-10] '---', '...', '－－－', 'a--', 'a😀😀' would read every profile on the platform: the app calls them short and the definer refuses them", async () => {
+    for (const term of ["---", "...", "－－－", "a--", "a😀😀", "😀😀😀", "王-"]) {
+      expect(parseCustomerSearch(term, phoneBlindIndex), term).toEqual({ kind: "short" });
+      expect(await pgCode(() => direct(ownerA, term)), term).toBe("22023");
+    }
+    // Why: pg_trgm takes no trigram from these patterns, so the GIN scan hands back every profile.
+    for (const term of ["---", "－－－", "a--", "a😀😀"]) {
+      const { index, total } = await probe(term);
+      expect(total, term).toBeGreaterThan(5);
+      expect(index, term).toBe(total);
+    }
+  });
+
+  it("[P4-10] every term the definer takes with 3+ characters gives the index a trigram: the probe reads fewer than all profiles", async () => {
+    for (const term of ["qx-", "-qx-", "q x", "x.q", "qxz", "%qx%"]) {
+      expect(await pgCode(() => direct(ownerA, term)), term).toBeUndefined();
+      const { index, total } = await probe(term);
+      expect(index, term).toBeLessThan(total);
     }
   });
 });

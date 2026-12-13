@@ -23,8 +23,8 @@ describe("[P2-03] customer search input", () => {
     expect(parseCustomerSearch("%_", hash)).toEqual({ kind: "short" });
     expect(parseCustomerSearch("عا", hash)).toEqual({ kind: "short" });
     expect(parseCustomerSearch("abc", hash)).toMatchObject({ kind: "text", term: "abc" });
-    // Counted in characters, not UTF-16 units: three emoji are three characters.
-    expect(parseCustomerSearch("😀😀😀", hash)).toMatchObject({ kind: "text" });
+    // Counted in characters, not UTF-16 units: "Jo" and an emoji are three characters.
+    expect(parseCustomerSearch("Jo😀", hash)).toMatchObject({ kind: "text" });
   });
 
   it("[P2-03] a UK mobile becomes a blind-index hash of its E.164 form, never a name pattern", () => {
@@ -104,12 +104,31 @@ describe("[P4-10] customer search: folded length, 2-character CJK names, a surro
     // Fullwidth wildcards fold to 2 ASCII characters: too short, and never a wildcard (the definer escapes).
     expect(parseCustomerSearch("％％", hash)).toEqual({ kind: "short" });
     expect(parseCustomerSearch("＼a", hash)).toEqual({ kind: "short" });
-    expect(parseCustomerSearch("＿＿＿", hash)).toMatchObject({ kind: "text", term: "＿＿＿" });
-    expect(parseCustomerSearch("a＼％", hash)).toMatchObject({ kind: "text", term: "a＼％" });
+    expect(parseCustomerSearch("sa＼％", hash)).toMatchObject({ kind: "text", term: "sa＼％" });
     expect(foldForLength("ZOË")).toBe("zoe");
     expect(foldForLength("Ｚｏｅ")).toBe("zoe");
     expect(foldForLength("İ")).toBe("i");
     expect(foldForLength("김")).toBe("김");
+  });
+
+  it("[P4-10] a term with nothing for the trigram index to look up is too short: no letter or digit, or one letter then only punctuation (A1 review M1)", () => {
+    // pg_trgm takes no trigram from '%---%' or '%a--%' (a word touching the % gets no padding on that side), so
+    // the probe would read every profile on the platform; the definer refuses these too.
+    for (const q of [
+      "---",
+      "...",
+      "－－－",
+      "😀😀😀",
+      "＿＿＿",
+      "％％％",
+      "a--",
+      "a＼％",
+      "a😀😀",
+      "王-",
+    ])
+      expect(parseCustomerSearch(q, hash), q).toEqual({ kind: "short" });
+    for (const q of ["ab-", "-a-", "a b", "x.y", "Jo.", "%za%", "-王", "王小", "Zoe\u0308"])
+      expect(parseCustomerSearch(q, hash), q).toMatchObject({ kind: "text", term: q });
   });
 
   it("[P4-10] the CJK class is the definer's, character for character (one rule for the app and the database)", () => {
@@ -118,13 +137,15 @@ describe("[P4-10] customer search: folded length, 2-character CJK names, a surro
     expect(file).toBeDefined();
     const sql = readFileSync(path.join(dir, file ?? ""), "utf8");
     expect(sql).toContain(`v_term !~ '${SEARCH_SHORT_SCRIPTS}'`);
+    // The trigram rule (A1 review M1): [[:alnum:]] there, \p{L}\p{N} here.
+    expect(sql).toContain("OR v_term !~ '[[:alnum:]]{2}|[^[:alnum:]][[:alnum:]]' THEN");
     // 〇 is left out: unaccent folds it to "0".
     expect(new RegExp(SEARCH_SHORT_SCRIPTS, "u").test("〇")).toBe(false);
   });
 
   it("[P4-10] a long query is cut at SEARCH_MAX characters, never inside a surrogate pair", () => {
-    const parsed = parseCustomerSearch(`x${"😀".repeat(100)}`, hash);
-    expect(parsed?.kind === "text" && parsed.term).toBe(`x${"😀".repeat(SEARCH_MAX - 1)}`);
+    const parsed = parseCustomerSearch(`xy${"😀".repeat(100)}`, hash);
+    expect(parsed?.kind === "text" && parsed.term).toBe(`xy${"😀".repeat(SEARCH_MAX - 2)}`);
     expect(parsed?.kind === "text" && /\p{Cs}/u.test(parsed.term)).toBe(false);
   });
 
