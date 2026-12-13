@@ -26,7 +26,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Half-done:** `wip/fu-B-idle4` `f00e113e` pushed, waiting on CI 49113101829 before landing.
 - **Not yet tested:** CI 49113101829 on `f00e113e` (running; every-page config change, its full run is the E2E evidence). macOS Chromium date-input language (lane A's Mac may follow the system language). Real iOS for the P4-C screens (H-13). KI-349 across a real UK midnight.
 - **Watch:** `.env.local` has `S3_PRIVATE_BUCKET` since 8 Dec 22:20 IST (H-56 part 1, KI-98). **Never symlink node_modules into a worktree** (KI-145). Lane A keeps adding migrations: rebase + `pnpm parallel:migrations` before landing. Clock: IST (+05:30), shell UTC. The VPS admin key `badeshah` is the Windows-side key, not WSL's (H-88).
-- **Leftover:** detached worktree `../moz-gate-P2-16` (two untracked H-87 scratch configs; human removes with `--force`). Other old worktrees and lane B's merged/scratch branches removed 13 Dec (H-93). **Run `pnpm parallel` from `~/moz-main-B`.**
+- **Leftover:** none (`../moz-gate-P2-16` already gone). Old worktrees and lane B's merged/scratch branches removed 13 Dec (H-93). **Run `pnpm parallel` from `~/moz-main-B`.**
 
 ## Status
 - **Phase:** **P2 — Shop operations, onboarding, admin closed 9 Dec** (lane B; Claude signed off, `docs/evidence/P2-close.md`). **P3 in progress** (parallel; P3-14 hardening with lane A). P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
