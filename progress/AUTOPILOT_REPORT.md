@@ -39,6 +39,7 @@ _Earlier run (13 Dec 00:33–11:23; usage limits 02:50–05:35 and 07:45–10:35
 - fix-qa-1212-5 group 5 — merge c7667145, CI 49051141237 green on 3f34e5eb (fix-qa-1212 groups 1–5 all landed)
 - P4-10 step A1 (L129 export limit, L130 stale-tab Profile save + hydration gate, L131 fold search, migration 0136 → 0137 after lane B's 0136) — on `wip/P4-10` `8792893b`, not landed; gate:task PASS on 4af31c27, security review no BLOCK/HIGH (M1 fixed)
 ### Parked (needs you)
+- H-100 (🟠) — P4-10 D2 demo photos: the Pexels download was refused by the auto-mode permission check (not retried or worked around). Code, tests and reset fix are on `wip/P4-10` `89a30308` (photos attach once files are in `seed-assets/listings/`) — approve the download or drop in 36 JPEGs — suggested: approve (a)
 - P5 decisions before P5-12/P5-13 (money, so yours; none blocks tonight; `docs/plans/p5-parallel.md` §4): (1) production origin lock T-5: Cloudflare Tunnel (card on file for Zero Trust) or keep the current proxy — suggested: Tunnel (SECURITY §11); (2) backup provider T-1: keep Backblaze B2 (add to the processor register) or move to R2 — suggested: keep B2; (3) repo back to private T-2 at P5-13: GitHub Pro (~$4/month) or trimmed CI
 - H-12 (Play Console) gates P5-04 (lane B): start it now, Google's verification takes days. Also H-28b (P5-04), H-24 (P5-07, P5-13), H-53 (P5-14)
 - H-78 (🟠) — P4-10's staging steps (k6, rollback rehearsal, test:live, storage checks C-100/C-127/C-217, Demo 5 screenshots) need you: `ssh-add` of the VPS key, staging basic-auth + admin cookie pasted in chat, Cloudflare skip rule for the laptop IP, R2 lifecycle read-back if the bucket tokens can't. Those steps stay NOT VERIFIED (awaiting human); the local steps go on — suggested: do it when you're up, then say "H-78 done"
@@ -57,6 +58,7 @@ _From the 11–12 Dec run, not yet read:_
 - Production treats a draft legal page as not live (marketplace stays off until the solicitor signs off) — instead of "page exists = live" — undo: drop `draftMarketplaceLegalPages` from `marketplaceLegalProblem` (DECISIONS "P4-05")
 - Every demo shop gets a not-real Google place id (was Brew & Bloom only) and each seed run fills an empty one, never over an owner's — instead of Brew only / a manual `seed-reset` — undo: drop the ids from DEMO_SHOPS 1–4 (DECISIONS 11 Dec "Every demo shop gets a not-real Google place id")
 ### Questions
+- P4-10 D2 (DECISIONS 13 Dec "P4-10 step D2" item 3): if the demo customer lists something during a demo, the weekly `--reset` refuses for 30 days (listing retention) — went with: (a) keep that refusal; alternatives (b) a reviewed retention exception for demo ids, (c) keep that person instead of deleting
 - P4-04 step D added a COMPLIANCE §2.6 "Moderation records" retention row (the purge rules need it) — went with: the plan's periods, solicitor to confirm with the H-23 items
 ### Awaiting sign-off
 - none
