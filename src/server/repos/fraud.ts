@@ -67,7 +67,11 @@ export async function readAwardParties(
       // The earn row by its unique idempotency key (one index probe, never a ledger scan). The key is built here,
       // not from `point_requests.id` in SQL: under RLS `uuid::text` isn't leakproof, so the planner may not push
       // that join key into the policy-guarded ledger scan and read all of it (C-312, KI-358: p95 79 s on staging).
-      .leftJoin(ledgerEntries, eq(ledgerEntries.idempotencyKey, `${ids.requestId}:earn`))
+      // Lower case: the key holds Postgres's canonical uuid text, and a job payload's uuid may come in upper case.
+      .leftJoin(
+        ledgerEntries,
+        eq(ledgerEntries.idempotencyKey, `${ids.requestId.toLowerCase()}:earn`),
+      )
       .where(
         inShop(
           receipts.shopId,

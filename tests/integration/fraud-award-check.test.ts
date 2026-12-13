@@ -19,6 +19,7 @@ import {
 } from "@/server/db/schema";
 import { AWARD_SAME_DEVICE, checkAward } from "@/server/jobs/fraud-award-check";
 import { poolFor, transaction } from "@/server/repos/_base";
+import { readAwardParties } from "@/server/repos/fraud";
 import { approveRequest, ownerApprove } from "@/server/services/approvals";
 import {
   makeMembership,
@@ -311,7 +312,24 @@ describe("[P1-12] fraud:award-check job", () => {
       // out of the moz_app plan).
       const plan = await explainAs(stmt, { forceIndex: true });
       expect(unkeyedScans(plan, GROWN), `${stmt.role}: ${stmt.query}\n${plan}`).toEqual([]);
+      // The parties read reaches the earn row through its unique key, not any other ledger index.
+      if (stmt.role === "app" && /"ledger_entries"/.test(stmt.query))
+        expect(plan).toMatch(
+          /Index Scan using ledger_entries_idempotency_key_uq on ledger_entries/,
+        );
     }
+  });
+
+  it("[P4-08] C-312: the parties read finds the earn row when the job's request id arrives in upper case", async () => {
+    const w = await world();
+    const { receiptId, requestId } = await approvedVisit(w.member);
+    const lower = await readAwardParties(w.owner, { receiptId, requestId });
+    const upper = await readAwardParties(w.owner, {
+      receiptId,
+      requestId: requestId.toUpperCase(),
+    });
+    expect(lower?.gold).toBeGreaterThan(0);
+    expect(upper?.gold).toBe(lower?.gold);
   });
 
   it("[P1-12] a retry raises no second flag", async () => {

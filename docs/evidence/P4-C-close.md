@@ -134,3 +134,10 @@ working tree unchanged PASS. CI on `cca15d8b`: run 49025170661.
   whole-index walk of the ledger, passes after; 15/15); `fraud-rules.scale.test.ts` now EXPLAINs under each
   statement's role and RLS settings (`tests/support/explain.ts`) and rejects unkeyed reads of the grown tables:
   PASS at 50k and 500k (140 s); with the fix reverted it FAILS (`Seq Scan on ledger_entries`, cost 460,288).
+- **Review** (code-reviewer, 13 Dec ~13:20 IST): APPROVE WITH FIXES, 0 BLOCK/HIGH. MED 1 `unkeyedScans` had no negative
+  fixtures → moved to `tests/support/plan-scan.ts` + `plan-scan.test.ts` (7 cases: seq scan, index walk with only a
+  Filter, index-only and bitmap scans without a cond, keyed child not credited to its parent; keyed shapes, InitPlan,
+  partitions and index names pass); with the cond check broken 2 of them fail. MED 2 `explainAs` now throws for an app
+  statement without recorded RLS settings. L1 (on a changed line) key lower-cased + test (fails without it); L3 the
+  integration test pins `ledger_entries_idempotency_key_uq`; L2/L4/L3-note → FOLLOWUPS; L5 noted in the doc comment.
+

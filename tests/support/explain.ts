@@ -1,6 +1,8 @@
 import type { DbRole } from "@/server/db/client";
 import { observeQueries, testOwnerDb } from "@/server/db/client";
 
+export { unkeyedScans } from "./plan-scan";
+
 /**
  * EXPLAIN a statement the way the app really ran it (C-312, KI-358): under the role of the pool that sent it and, for
  * the `moz_app` pool, under the RLS settings its transaction set. EXPLAIN on the owner connection skips RLS, and a
@@ -62,12 +64,18 @@ export async function recordStatements(run: () => Promise<unknown>): Promise<See
 
 /**
  * The plan text of `stmt` as its own role saw it, in a transaction that is always rolled back. `forceIndex` turns
- * off sequential scans, so a plan that still shows `Seq Scan on <table>` has no index path for it at all.
+ * off sequential scans, so a plan that still shows `Seq Scan on <table>` has no index path for it at all. The pool's
+ * session settings (`DB_SESSION`) and a view-as transaction's read-only mode aren't replayed: neither changes a plan.
  */
 export async function explainAs(
   stmt: SeenStatement,
   opts: { forceIndex?: boolean } = {},
 ): Promise<string> {
+  // An app statement without its settings would be planned without the RLS walls it ran behind (KI-358's blind spot).
+  if (stmt.role === "app" && !stmt.settings)
+    throw new Error(
+      `explainAs: no RLS settings recorded for this moz_app statement: ${stmt.query}`,
+    );
   const rollback = new Error("explainAs: roll back");
   let plan = "";
   try {
@@ -88,25 +96,4 @@ export async function explainAs(
     if (err !== rollback) throw err;
   }
   return plan;
-}
-
-/**
- * The scan nodes of `plan` that read one of `tables` without a key: a `Seq Scan`, or an index/bitmap scan with no
- * `Index Cond` / `Recheck Cond` (a walk over the whole index, as `forceIndex` produces when no key can be used). Each
- * entry is the node's header line; empty = every read of those tables is a keyed lookup.
- */
-export function unkeyedScans(plan: string, tables: readonly string[]): string[] {
-  const lines = plan.split("\n");
-  const on = new RegExp(`\\bon (${tables.join("|")})\\b`);
-  const isNode = (l: string) => /^\s*(->\s+)?[A-Z][^(]*? {2}\(cost=/.test(l);
-  const out: string[] = [];
-  lines.forEach((line, i) => {
-    if (!isNode(line) || !on.test(line) || !/Scan/.test(line)) return;
-    if (/Seq Scan/.test(line)) return void out.push(line.trim());
-    const details: string[] = [];
-    for (let j = i + 1; j < lines.length && !isNode(lines[j] as string); j += 1)
-      details.push(lines[j] as string);
-    if (!details.some((d) => /^\s*(Index Cond|Recheck Cond):/.test(d))) out.push(line.trim());
-  });
-  return out;
 }
