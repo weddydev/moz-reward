@@ -1,25 +1,17 @@
 "use client";
 
-import { User } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
-import { cx } from "@/lib/cx";
 import { initialsOf } from "@/lib/initials";
-import { Icon } from "./Icon";
+import { type AvatarSize, avatarFrameProps, avatarInitials } from "./InitialsAvatar";
 
 /** First letter of the first and last words, upper-cased by locale ("Ólafur Arnalds" → "ÓA"). */
 export { initialsOf };
 
-const SIZE = {
-  32: "size-8 text-caption",
-  40: "size-10 text-small",
-  56: "size-14 text-body",
-} as const;
-
 /**
  * Round avatar: the photo; initials when there is no photo or it fails to load; a generic person icon when
  * there is no name either. Decorative by default (the name is next to it); `labelled` names it for
- * assistive tech when it stands alone.
+ * assistive tech when it stands alone. Never a photo: `InitialsAvatar` (a server component, no image code).
  */
 export function Avatar({
   name,
@@ -30,22 +22,14 @@ export function Avatar({
 }: {
   name?: string | undefined;
   src?: string | undefined;
-  size?: keyof typeof SIZE;
+  size?: AvatarSize;
   labelled?: boolean;
   className?: string;
 }): React.JSX.Element {
   const [failed, setFailed] = useState<string | null>(null);
-  const initials = initialsOf(name ?? "");
   const showImage = src !== undefined && src !== "" && failed !== src;
   return (
-    <span
-      {...(labelled && name ? { role: "img", "aria-label": name } : { "aria-hidden": true })}
-      className={cx(
-        "bg-champagne text-ink relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold select-none",
-        SIZE[size],
-        className,
-      )}
-    >
+    <span {...avatarFrameProps({ name, size, labelled, className })}>
       {showImage ? (
         <Image
           src={src}
@@ -58,10 +42,8 @@ export function Avatar({
             setFailed(src);
           }}
         />
-      ) : initials ? (
-        initials
       ) : (
-        <Icon icon={User} size={size === 32 ? 16 : size === 40 ? 20 : 24} className="text-ink-2" />
+        avatarInitials(name, size)
       )}
     </span>
   );

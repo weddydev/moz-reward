@@ -4,14 +4,14 @@ import { Copy, EyeOff, Phone } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
-import { Turnstile } from "@/components/security/Turnstile";
 import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
-import { Card } from "@/components/ui/Card";
+import { cardClasses } from "@/components/ui/card-classes";
 import { Icon } from "@/components/ui/Icon";
-import { AgeRefused, type AgeRefusal, AgeSheet } from "@/features/age/AgeCheck";
+import { AgeRefused, type AgeRefusal } from "@/features/age/AgeRefused";
 import { networkErrorMessage } from "@/features/auth/network";
 import type { YearMonth } from "@/lib/age";
+import { lazyModule, useLazyModule } from "@/lib/lazy-module";
 import {
   REVEAL_MESSAGES,
   REVEAL_PATH,
@@ -19,6 +19,13 @@ import {
   revealAnswer,
   type RevealCardState,
 } from "@/lib/marketplace/reveal";
+
+/**
+ * Code the card needs only after a tap, fetched then (P4-10 criterion 6): the 18+ sheet (preloaded on pointerdown or
+ * focus of Reveal) and the security check (from the 6th reveal of the day).
+ */
+const loadAgeSheet = lazyModule(() => import("@/features/age/AgeCheck"));
+const loadTurnstile = lazyModule(() => import("@/components/security/Turnstile"));
 
 /** Who is looking, as the listing page knows it before any tap (plan §7 "Screens"). */
 export type RevealViewer =
@@ -79,6 +86,16 @@ export function RevealNumber({
   const [checkRound, setCheckRound] = useState(0);
   // One request at a time: a double tap, or the check's token arriving twice, never sends two.
   const inFlight = useRef(false);
+  const ageCheck = useLazyModule(loadAgeSheet, ageOpen, () => {
+    setAgeOpen(false);
+    setState({ kind: "error", message: networkErrorMessage() });
+  });
+  const turnstile = useLazyModule(loadTurnstile, state?.kind === "check", () => {
+    setState({ kind: "error", message: networkErrorMessage() });
+  });
+  const preloadAgeSheet = (): void => {
+    if (viewer.kind === "customer" && !adult) loadAgeSheet().catch(() => undefined);
+  };
 
   async function reveal(turnstileToken?: string): Promise<void> {
     if (inFlight.current) return;
@@ -202,13 +219,15 @@ export function RevealNumber({
         {state?.kind === "check" ? (
           <div className="flex flex-col gap-2" data-testid="reveal-check">
             <p className="text-small text-ink-2">{state.message}</p>
-            <Turnstile
-              key={checkRound}
-              action={REVEAL_TURNSTILE_ACTION}
-              onToken={(token) => {
-                if (token) void reveal(token);
-              }}
-            />
+            {turnstile ? (
+              <turnstile.Turnstile
+                key={checkRound}
+                action={REVEAL_TURNSTILE_ACTION}
+                onToken={(token) => {
+                  if (token) void reveal(token);
+                }}
+              />
+            ) : null}
           </div>
         ) : (
           <Button
@@ -216,6 +235,8 @@ export function RevealNumber({
             variant="orbit"
             loading={busy}
             celebrate={false}
+            onPointerDown={preloadAgeSheet}
+            onFocus={preloadAgeSheet}
             onClick={() => {
               if (adult) void reveal();
               else setAgeOpen(true);
@@ -234,11 +255,11 @@ export function RevealNumber({
     );
 
   return (
-    <Card className="flex flex-col gap-3 p-4" data-testid="reveal-card">
+    <div className={cardClasses("placed", "flex flex-col gap-3 p-4")} data-testid="reveal-card">
       <h2 className="text-h3">Contact the seller</h2>
       {body}
-      {viewer.kind === "customer" ? (
-        <AgeSheet
+      {viewer.kind === "customer" && ageCheck ? (
+        <ageCheck.AgeSheet
           open={ageOpen}
           onClose={() => {
             setAgeOpen(false);
@@ -254,6 +275,6 @@ export function RevealNumber({
           }}
         />
       ) : null}
-    </Card>
+    </div>
   );
 }

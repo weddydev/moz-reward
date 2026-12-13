@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { cardClasses } from "@/components/ui/card-classes";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextField } from "@/components/ui/TextField";
@@ -124,7 +124,7 @@ export function MarketBrowser({
         </div>
       </div>
       {mode === "near" ? (
-        <Card className="flex flex-col gap-3 p-5" data-testid="market-near">
+        <div className={cardClasses("placed", "flex flex-col gap-3 p-5")} data-testid="market-near">
           <form
             noValidate
             onSubmit={(e) => void lookUp(e)}
@@ -146,13 +146,13 @@ export function MarketBrowser({
           <p className="text-caption text-ink-2">
             We only use the district (like NW1), to find listings nearby. We never store it.
           </p>
-        </Card>
+        </div>
       ) : null}
       {shown && shown.cards.length > 0 ? (
         <ListingGrid listings={shown.cards} now={now} eager={mode === "all"} />
       ) : null}
       {shown && shown.cards.length === 0 ? (
-        <Card data-testid="market-empty">
+        <div className={cardClasses()} data-testid="market-empty">
           {mode === "near" ? (
             <EmptyState
               title="Nothing within 25 km"
@@ -179,7 +179,7 @@ export function MarketBrowser({
               }
             />
           )}
-        </Card>
+        </div>
       ) : null}
       {moreError ? (
         <p role="alert" className="text-small text-danger">

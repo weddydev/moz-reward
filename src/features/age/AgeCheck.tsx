@@ -1,9 +1,7 @@
 "use client";
 
-import { ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { Select } from "@/components/ui/Select";
 import { callAction } from "@/features/offers/call-action";
@@ -11,47 +9,19 @@ import {
   AGE_MESSAGES,
   ageDoubleCheck,
   birthYearOptions,
-  DELETE_ACCOUNT_PATH,
   monthName,
   PRIVACY_PATH,
   type YearMonth,
 } from "@/lib/age";
 import { confirmAdultAction } from "./actions";
+import { AgeRefused, type AgeRefusal } from "./AgeRefused";
 
-/** Where the answer left the customer: still asking, or refused (under 18, or under 13 with its own words). */
-export type AgeRefusal = "under_18" | "under_13";
+export { AgeRefused, type AgeRefusal };
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => ({
   value: String(i + 1),
   label: monthName(i + 1),
 }));
-
-/** The under-18 (or under-13) message: the same for a fresh answer and for an account still locked by one. */
-export function AgeRefused({
-  refusal,
-  testId = "age-refused",
-}: {
-  refusal: AgeRefusal;
-  testId?: string;
-}): React.JSX.Element {
-  return (
-    <div className="flex items-start gap-3" role="status" data-testid={testId}>
-      <Icon icon={ShieldAlert} size={24} className="text-gold-deep mt-0.5 shrink-0" />
-      {refusal === "under_13" ? (
-        <p className="text-body" data-testid="age-under-13">
-          {AGE_MESSAGES.under13}{" "}
-          <a href={DELETE_ACCOUNT_PATH} className="font-semibold underline underline-offset-2">
-            How to delete your account
-          </a>
-        </p>
-      ) : (
-        <p className="text-body" data-testid="age-under-18">
-          {AGE_MESSAGES.under18}
-        </p>
-      )}
-    </div>
-  );
-}
 
 /**
  * The 18+ question (P4-03 plan §4; §9 MUST 5, 7, 8): birth month and year, both selects starting empty (no default

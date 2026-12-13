@@ -229,6 +229,7 @@ const ROUTES: Route[] = [
     name: "market-home",
     task: "P4-10",
     budget: CUSTOMER_BUDGET,
+    judgment: { jsGzipBytes: "DECISIONS 2026-12-14 P4-10 criterion 6 Market initial JS" },
     setup: async (request) => {
       await seedListings(request, 12);
       return { path: "/market" };
@@ -239,6 +240,7 @@ const ROUTES: Route[] = [
     name: "listing-detail",
     task: "P4-10",
     budget: CUSTOMER_BUDGET,
+    judgment: { jsGzipBytes: "DECISIONS 2026-12-14 P4-10 criterion 6 Market initial JS" },
     setup: async (request) => {
       const ids = await seedListings(request, 3);
       return { path: `/market/${ids[0] ?? ""}` };

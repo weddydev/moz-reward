@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 import { type ListingCard as Card, type ListingPhoto } from "@/lib/marketplace/feed";
 import { priceLabel } from "@/lib/marketplace/listing-fields";
 import { categoryIcon } from "./category-icon";
+import { ListingPhotoImage } from "./ListingPhotoImage";
 import { nearLabel, postedShort, sellerTypeLabel } from "./view";
 import "./market.css";
 
@@ -29,20 +30,7 @@ export function ListingImage({
         <Icon icon={categoryIcon(category)} size={32} />
       </span>
     );
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={photo.url}
-      srcSet={photo.srcSet || undefined}
-      sizes={sizes}
-      alt=""
-      width={photo.width}
-      height={photo.height}
-      loading={eager ? "eager" : "lazy"}
-      decoding="async"
-      {...(eager ? { fetchPriority: "high" as const } : {})}
-    />
-  );
+  return <ListingPhotoImage photo={photo} sizes={sizes} eager={eager} />;
 }
 
 /** "Private seller" / "Business" with its icon (DESIGN §6 badges). */

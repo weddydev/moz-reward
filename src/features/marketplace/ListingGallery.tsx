@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { cx } from "@/lib/cx";
 import type { ListingPhoto } from "@/lib/marketplace/feed";
-import { ListingImage } from "./ListingCard";
+import { ListingPhotoImage } from "./ListingPhotoImage";
 
 /**
  * A listing's photos (screen 10): one at a time, swiped (scroll snap, the browser's own gesture) with "1 / 5"; from
@@ -13,12 +13,10 @@ import { ListingImage } from "./ListingCard";
 export function ListingGallery({
   photos,
   title,
-  category,
 }: {
+  /** One or more: a listing without photos gets `NoPhotoGallery`, drawn on the server. */
   photos: readonly ListingPhoto[];
   title: string;
-  /** The glyph shown when the listing has no photo (a short banner, not a full 4:3 slab; P4-A close D1). */
-  category?: string | undefined;
 }): React.JSX.Element {
   const slides = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
@@ -37,12 +35,6 @@ export function ListingGallery({
     setIndex(i);
   }
 
-  if (photos.length === 0)
-    return (
-      <div className="m-listing-gallery m-listing-gallery-empty" data-testid="listing-gallery">
-        <ListingImage photo={null} sizes="100vw" category={category} />
-      </div>
-    );
   return (
     <div className="flex flex-col gap-3" data-testid="listing-gallery">
       <div className="m-listing-gallery">
@@ -57,7 +49,11 @@ export function ListingGallery({
         >
           {photos.map((p, i) => (
             <div key={p.url} aria-label={`Photo ${String(i + 1)} of ${String(photos.length)}`}>
-              <ListingImage photo={p} sizes="(min-width: 1024px) 560px, 100vw" eager={i === 0} />
+              <ListingPhotoImage
+                photo={p}
+                sizes="(min-width: 1024px) 560px, 100vw"
+                eager={i === 0}
+              />
             </div>
           ))}
         </div>

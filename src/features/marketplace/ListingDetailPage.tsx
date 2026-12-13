@@ -1,16 +1,16 @@
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, MapPin, ShieldCheck } from "lucide-react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
-import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
-import { Card } from "@/components/ui/Card";
+import { cardClasses } from "@/components/ui/card-classes";
 import { Icon } from "@/components/ui/Icon";
+import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import type { MarketplaceCategory } from "@/lib/content-settings";
 import { formatMonthYear } from "@/lib/format-date";
 import type { ListingCard as ListingCardData } from "@/lib/marketplace/feed";
 import type { ListingStatus } from "@/lib/marketplace/listing-fields";
 import { priceLabel } from "@/lib/marketplace/listing-fields";
 import type { ListingDetail, SellerCard } from "@/server/services/listing-reads";
-import { ListingGrid, SellerTypeBadge } from "./ListingCard";
+import { ListingGrid, ListingImage, SellerTypeBadge } from "./ListingCard";
 import { ListingGallery } from "./ListingGallery";
 import { MarketPolicyLinks } from "./MarketPolicyLinks";
 import { RevealNumber, type RevealViewer } from "./RevealNumber";
@@ -35,7 +35,7 @@ export function SellerCardView({
 }): React.JSX.Element {
   const body = (
     <>
-      <Avatar name={seller.name} size={56} />
+      <InitialsAvatar name={seller.name} size={56} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="text-h3 [overflow-wrap:anywhere]" data-testid="seller-name">
           {seller.name}
@@ -51,7 +51,7 @@ export function SellerCardView({
     </>
   );
   return (
-    <Card className="p-4" data-testid="seller-card">
+    <div className={cardClasses("placed", "p-4")} data-testid="seller-card">
       {link ? (
         <TransitionLink
           href={`/market/sellers/${seller.code}`}
@@ -66,7 +66,7 @@ export function SellerCardView({
       ) : (
         <div className="flex items-center gap-4">{body}</div>
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -131,7 +131,15 @@ export function ListingDetailPage({
         </p>
       ) : null}
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-10">
-        <ListingGallery photos={listing.photos} title={listing.title} category={listing.category} />
+        {listing.photos.length > 0 ? (
+          <ListingGallery photos={listing.photos} title={listing.title} />
+        ) : (
+          // No photo: the category's glyph as a short banner (P4-A close D1), drawn here so the gallery's client code
+          // carries no icon set (P4-10 criterion 6).
+          <div className="m-listing-gallery m-listing-gallery-empty" data-testid="listing-gallery">
+            <ListingImage photo={null} sizes="100vw" category={listing.category} />
+          </div>
+        )}
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-2">
             <p className="text-display font-display" data-testid="listing-detail-price">
@@ -152,23 +160,26 @@ export function ListingDetailPage({
               </span>
             </p>
           </div>
-          <Card className="p-4">
+          <div className={cardClasses("placed", "p-4")}>
             <p
               className="text-body [overflow-wrap:anywhere] whitespace-pre-line"
               data-testid="listing-description"
             >
               {listing.description}
             </p>
-          </Card>
+          </div>
           {listing.sellerType === "business" && listing.businessName ? (
-            <Card className="flex flex-col gap-1 p-4" data-testid="listing-business">
+            <div
+              className={cardClasses("placed", "flex flex-col gap-1 p-4")}
+              data-testid="listing-business"
+            >
               <p className="text-small font-semibold">{listing.businessName}</p>
               {listing.businessAddress ? (
                 <p className="text-small text-ink-2 [overflow-wrap:anywhere] whitespace-pre-line">
                   {listing.businessAddress}
                 </p>
               ) : null}
-            </Card>
+            </div>
           ) : null}
           {seller ? <SellerCardView seller={seller} /> : null}
           {seller || listing.own ? (
