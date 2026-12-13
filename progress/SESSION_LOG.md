@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-13 18:35 IST — lane A — P4-10 D1 demo Market + game board seed (wip/P4-10 58995057)
+- Security design check (APPROVE WITH CHANGES, conditions in the plan) → built `379a7133`; final review no BLOCK/HIGH, MEDIUM 1 (paused game) + 2 (re-list expired) fixed with int tests, LOW 4 fixed, LOWs 3/5/6 FOLLOWUPS → `58995057`.
+- Unit: mints + forged keys, autoplayer property test (300 seeds: validatePlay ok, no fraud pattern, ratio < 0.5), export/stub guard, id uniqueness; ESLint scope-rule cases 3/3.
+- Int: `demo-seed` + `demo-seed-no-storage` + `integrity` 65/65 (Market, board, re-run adds 0, seller scope can't reach another seller's listing, reset keeps sellers, expired re-listed, paused game). `pnpm db:release-check` PASS (after KI-254 fix).
+- CI 49106655395 on `7164b768` green; CI 49113108239 on `58995057` running at checkpoint. Next: D2 photos.
+
 ## 2026-12-13 14:20 IST — lane A — checkpoint (human asked to stop): gate on 580a1ff9 PASS, A4 written on wip/P4-10-a4 (db54bf5d)
 - gate:task P4-10 P2-03 on `580a1ff9` PASS (unit 5164, int 7857, release-check, sast, task E2E 21/0, perf 0 specs). CI 49084276044 on 580a1ff9 still running at stop (WebKit shards 1–4; NOT VERIFIED).
 - A4 `db54bf5d` on stacked `wip/P4-10-a4` (on 580a1ff9): FOLLOWUPS L302 resync watermark (`job_cursors` `uploads:listing-resync`, no migration), L336/L349/L340 `appeal_decided` atLimit + "see why", L342 offer report not_found under the reporter's RLS (`callReport`), L357 `?retry=1` needs Accept JSON + same-origin, L358 discard-like recount before the code; L356 accepted risk. DECISIONS 13 Dec "P4-10 step A4". Typecheck + pre-push `pnpm check` green, notices unit 4/4.
