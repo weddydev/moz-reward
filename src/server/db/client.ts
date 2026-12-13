@@ -43,7 +43,8 @@ const URL_NAME = {
   system: "DATABASE_URL_WORKER",
 } as const;
 
-type QueryObserver = (sql: string, params: readonly unknown[]) => void;
+/** `role`: the pool that sent the statement, so a test can EXPLAIN it under that role's RLS (C-312, KI-358). */
+type QueryObserver = (sql: string, params: readonly unknown[], role: DbRole) => void;
 const globalForQueries = globalThis as unknown as { __mozQueryObserver?: QueryObserver };
 
 /**
@@ -60,12 +61,13 @@ export function observeQueries(observer: QueryObserver): () => void {
   };
 }
 
-const testQueryLogger = {
+const testQueryLogger = (role: DbRole) => ({
   logQuery: (sql: string, params: unknown[]): void =>
-    globalForQueries.__mozQueryObserver?.(sql, params),
-};
+    globalForQueries.__mozQueryObserver?.(sql, params, role),
+});
 
-function createDb(url: string, kind: DbProcess, max: number, observable = true) {
+/** `role` null: the owner pool, never observed. */
+function createDb(url: string, kind: DbProcess, max: number, role: DbRole | null) {
   const client = postgres(url, {
     max,
     // A transaction-mode pooler (PgBouncer, ARCHITECTURE §12) needs no server-side prepared statements.
@@ -76,7 +78,7 @@ function createDb(url: string, kind: DbProcess, max: number, observable = true) 
   return drizzle(client, {
     schema,
     casing: "snake_case",
-    logger: observable && env().APP_ENV === "test" ? testQueryLogger : false,
+    logger: role !== null && env().APP_ENV === "test" ? testQueryLogger(role) : false,
   });
 }
 
@@ -113,7 +115,7 @@ export function dbAs(role: DbRole): Db {
   }
   const url = env()[URL_NAME[role]];
   if (!url) throw new Error(`${URL_NAME[role]} is not set (needed for the "${role}" pool)`);
-  const created = createDb(url, kind, max);
+  const created = createDb(url, kind, max, role);
   pools[role] = created;
   return created;
 }
@@ -137,7 +139,7 @@ export function testOwnerDb(): Db {
   if (e.APP_ENV !== "test") throw new Error("testOwnerDb() is only available in tests");
   if (!globalForOwner.__mozOwnerDb) {
     if (!e.DATABASE_URL_MIGRATIONS) throw new Error("DATABASE_URL_MIGRATIONS is not set");
-    globalForOwner.__mozOwnerDb = createDb(e.DATABASE_URL_MIGRATIONS, "web", 4, false);
+    globalForOwner.__mozOwnerDb = createDb(e.DATABASE_URL_MIGRATIONS, "web", 4, null);
   }
   return globalForOwner.__mozOwnerDb;
 }

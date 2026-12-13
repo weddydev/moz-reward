@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { mintCustomerScope, mintShopScope } from "@/server/authz/scope";
-import { observeQueries, testOwnerDb as db } from "@/server/db/client";
+import { testOwnerDb as db } from "@/server/db/client";
 import { checkAward } from "@/server/jobs/fraud-award-check";
 import { flagRequestDistance } from "@/server/jobs/fraud-request-distance";
 import { createAlerter } from "@/server/ops/alerts";
@@ -16,6 +16,7 @@ import {
   makeUser,
 } from "@/server/testing/factories";
 import { approvedVisit } from "@/server/testing/visits";
+import { explainAs, recordStatements, unkeyedScans } from "../support/explain";
 
 /**
  * [P4-08] the fraud rules' cost doesn't grow with the ledger (P4-08 acceptance: "EXPLAIN shows index/aggregate lookups
@@ -34,10 +35,8 @@ const SIZES = [50_000, 500_000] as const;
 const SHOPS = 100;
 const BIG = /Seq Scan on (ledger_entries|receipts|point_requests|memberships)\b/;
 const SMALL = /Seq Scan on (referrals|shop_staff|fraud_flags)\b/;
-
-type Unsafe = { unsafe: (q: string, params?: unknown[]) => Promise<Record<string, unknown>[]> };
-type PgClient = Unsafe & { begin: <T>(fn: (tx: Unsafe) => Promise<T>) => Promise<T> };
-const client = (): PgClient => (db() as unknown as { $client: PgClient }).$client;
+/** The grown tables: with seq scans off, every read of them must still be keyed (no walk over a whole index). */
+const GROWN = ["ledger_entries", "receipts", "point_requests", "memberships"] as const;
 
 const quiet = () => ({
   alerter: createAlerter({
@@ -94,30 +93,21 @@ async function growLedger(
     await db().execute(sql.raw(`ANALYZE ${t}`));
 }
 
-/** Every statement `run` sends (the RLS settings excepted), EXPLAINed with its parameters. */
+/**
+ * Every statement `run` sends (the RLS settings excepted), EXPLAINed with its parameters under the role and RLS
+ * settings it ran with (C-312, KI-358: an owner-connection EXPLAIN skips the policies and showed an index probe
+ * where `moz_app` scanned the whole ledger).
+ */
 async function explainAll(
   run: () => Promise<unknown>,
 ): Promise<{ query: string; plan: string; forcedPlan: string }[]> {
-  const seen: { query: string; params: unknown[] }[] = [];
-  const stop = observeQueries((query, params) => {
-    seen.push({ query, params: [...params] });
-  });
-  try {
-    await run();
-  } finally {
-    stop();
-  }
   const out: { query: string; plan: string; forcedPlan: string }[] = [];
-  for (const { query, params } of seen) {
-    if (!/^\s*(select|insert|update|with)\b/i.test(query) || /set_config\(/i.test(query)) continue;
-    const text = (rows: Record<string, unknown>[]) =>
-      rows.map((r) => String(r["QUERY PLAN"])).join("\n");
-    const rows = await client().unsafe(`EXPLAIN ${query}`, params);
-    const forced = await client().begin(async (tx) => {
-      await tx.unsafe("SET LOCAL enable_seqscan = off");
-      return tx.unsafe(`EXPLAIN ${query}`, params);
+  for (const stmt of await recordStatements(run)) {
+    out.push({
+      query: `${stmt.role}: ${stmt.query}`,
+      plan: await explainAs(stmt),
+      forcedPlan: await explainAs(stmt, { forceIndex: true }),
     });
-    out.push({ query, plan: text(rows), forcedPlan: text(forced) });
   }
   return out;
 }
@@ -165,6 +155,7 @@ describe("[P4-08] fraud rules at scale: cost independent of the ledger", () => {
         for (const p of plans) {
           report.push(`-- ${p.query.replace(/\s+/g, " ").slice(0, 300)}`, p.plan, "");
           expect(p.plan, p.query).not.toMatch(BIG);
+          expect(unkeyedScans(p.forcedPlan, GROWN), p.query).toEqual([]);
           expect(p.forcedPlan, p.query).not.toMatch(SMALL);
         }
       }
