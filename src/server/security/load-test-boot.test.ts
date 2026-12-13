@@ -14,7 +14,7 @@ describe("[P2-16] boot announcement of the load-test IP exemption (step N, F1)",
     expect(d.warn).toHaveBeenCalledTimes(1);
     expect(d.sentry).toHaveBeenCalledWith("Load-test IP exemption active", {
       until: "2026-12-07T13:00:00.000Z",
-      scopes: ["shop-lookup", "offers-pages", "sse", "member-qr"],
+      scopes: ["shop-lookup", "offers-pages", "market-pages", "sse", "member-qr"],
     });
     expect(JSON.stringify([d.warn.mock.calls, d.sentry.mock.calls])).not.toContain(IP);
   });

@@ -90,6 +90,9 @@ function deps(
 
 const remoteOf = (c: Call): string => c.args.slice(c.args.indexOf("--") + 1).join(" ");
 
+/** P4-10 step F: the Market reveal and game lines a fully proven smoke prints (tests/load/lib/load-report.js). */
+const PROVEN_P4 = "k6-reveals: ok 7 refused 90 failed 0\nk6-games: ok 12 refused 0 failed 0";
+
 describe("[P2-16] gate:phase arguments: --part local|staging and --out under .artifacts only", () => {
   it("defaults to both parts and no out folder; takes both flag forms", () => {
     expect(parseGateArgs([])).toEqual({ part: "all", out: null });
@@ -590,7 +593,7 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
     const run = (
       k6Code: number,
       lag: string,
-      k6Out = "k6-flows-skipped: none\nk6-claims: ok 3 refused 9 failed 0",
+      k6Out = `k6-flows-skipped: none\nk6-claims: ok 3 refused 9 failed 0\n${PROVEN_P4}`,
     ) => deps((c) => (c.file === "ssh" ? ok(lag) : ok(k6Out, k6Code)));
     const opts = { vus: "5", duration: "1m", sampleMs: 0, maxLagSec: 30 };
     const k6 = { file: "k6", args: ["run", "tests/load/smoke.js"] };
@@ -622,7 +625,7 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
     const onStderr = deps((c) =>
       c.file === "ssh"
         ? { code: 0, stdout: "", stderr: "queue-lag: max 7", seconds: 0 }
-        : ok("k6-flows-skipped: none\nk6-claims: ok 1 refused 0 failed 0"),
+        : ok(`k6-flows-skipped: none\nk6-claims: ok 1 refused 0 failed 0\n${PROVEN_P4}`),
     );
     expect((await k6Step(onStderr.deps, k6, opts)).status).toBe("pass");
     expect((await k6Step(run(0, "queue-lag: max 1").deps, k6, opts)).status).toBe("pass");
@@ -631,13 +634,39 @@ describe("[P2-16] gate:phase staging steps: verdicts", () => {
     );
   });
 
+  it("[P4-10] k6: a reveal or game flow that met only refusals (or printed no line) is NOT VERIFIED; all proven passes", async () => {
+    const run = (k6Out: string) =>
+      deps((c) => (c.file === "ssh" ? ok("queue-lag: max 1") : ok(k6Out, 0))).deps;
+    const opts = { vus: "5", duration: "1m", sampleMs: 0, maxLagSec: 30 };
+    const k6 = { file: "k6", args: ["run", "tests/load/smoke.js"] };
+    const claims = "k6-flows-skipped: none\nk6-claims: ok 4 refused 1 failed 0";
+    const all = await k6Step(run(`${claims}\n${PROVEN_P4}`), k6, opts);
+    expect(all.status).toBe("pass");
+    expect(all.note).toMatch(
+      /claims ok 4 refused 1 failed 0; reveals ok 7 refused 90 failed 0; games ok 12 refused 0 failed 0/,
+    );
+    expect(readFileSync(path.join(out, "k6-smoke.log"), "utf8")).toMatch(
+      /k6-reveals: ok 7 refused 90 failed 0\nk6-games: ok 12 refused 0 failed 0/,
+    );
+    const refusedOnly = await k6Step(
+      run(`${claims}\nk6-reveals: ok 0 refused 400 failed 0\nk6-games: ok 12 refused 0 failed 0`),
+      k6,
+      opts,
+    );
+    expect(refusedOnly.status).toBe("not-verified");
+    expect(refusedOnly.note).toMatch(/no successful reveal \(/);
+    const noGames = await k6Step(run(`${claims}\nk6-reveals: ok 3 refused 0 failed 0`), k6, opts);
+    expect(noGames.status).toBe("not-verified");
+    expect(noGames.note).toMatch(/no successful game \(.*; games missing\)$/);
+  });
+
   it("[P3-14] k6: claims ran but none succeeded (or no claims line) is NOT VERIFIED, never a pass", async () => {
     const run = (k6Out: string) =>
       deps((c) => (c.file === "ssh" ? ok("queue-lag: max 1") : ok(k6Out, 0))).deps;
     const opts = { vus: "5", duration: "1m", sampleMs: 0, maxLagSec: 30 };
     const k6 = { file: "k6", args: ["run", "tests/load/smoke.js"] };
     const none = await k6Step(
-      run("k6-flows-skipped: none\nk6-claims: ok 0 refused 50 failed 0"),
+      run(`k6-flows-skipped: none\nk6-claims: ok 0 refused 50 failed 0\n${PROVEN_P4}`),
       k6,
       opts,
     );
