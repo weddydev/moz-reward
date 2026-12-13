@@ -58,7 +58,7 @@ Arguments: `$ARGUMENTS` — `off` (switch off, human's word only), `status`, or 
 - `Nothing left for you until <event>. Run /resume after <event>.`
 - `Decision needed: <question>.`
 
-## G. Switching off (`/parallel off`, the human's word; or after the P4 phase close)
+## G. Switching off (`/parallel off`, the human's word; or after the P5 phase close)
 
 1. Each lane checkpoints (section C). Ask the human who continues serially.
 2. `pnpm parallel mode off`. On main: Baton line → `Baton: held by <who continues> since <time>`; fold both lane blocks into the normal Handoff note, naming the other lane's unfinished branch as **parked** (branch + pushed HEAD + what's left); keep the Status line current. Commit `chore(progress): parallel mode off`, push.
