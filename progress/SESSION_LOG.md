@@ -2745,3 +2745,7 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Fix `b496fcbe`+`cc05b2f6` (key built in the app; plan tests under the real role: `tests/support/{explain,plan-scan}.ts`); scale test PASS 50k/500k, FAILS with the fix reverted; code-reviewer APPROVE WITH FIXES (MEDs fixed). Merge `43325fb1`, CI 49084559069 green on `601555f0`; local gates FAIL only on load-family tests passing alone (KI-359, KI-302).
 - Run 2 (14:36, `fdf9e1ff`, Deploy 49090025657, after reset done): 20/20, p50 3.4 s, **p95 4.1 s PASS**. C-312 closed; H-97 done; H-98 (Sentry + screens) holds the P4-C tick.
 - KI-359 (demo-seed reset flake) root-caused: shared MinIO buckets across integration workers; `wip/fu-B-ki359` `8741804c` per-worker buckets (repro 2/5 → 5/5), CI 49090600218 running.
+
+## 2026-12-13 (16:12 IST) — lane B — fu-B-ki359 landed (per-worker MinIO buckets, KI-359)
+- `wip/fu-B-ki359` `8741804c`: each integration worker uses `<bucket>-w<poolId>`; storage.test.ts's C-127 lifecycle check reads `S3_PRIVATE_BUCKET_INFRA`. Repro integrity+demo-seed 2/5 failed before, 5/5 after; CI 49090600218 green (29m48s).
+- Merged `b33da484` (main moved only by progress/docs since the branch base); main CI for the merge running.
