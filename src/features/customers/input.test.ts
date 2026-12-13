@@ -19,8 +19,8 @@ describe("[P4-10] Customers search: a long query is answered, not refused (FOLLO
     expect(directoryInput.safeParse(page(long)).success).toBe(true);
     const search = parseCustomerSearch(long, (e) => e);
     expect(search).toMatchObject({ kind: "text" });
-    expect(search?.kind === "text" && search.namePattern).toBe(
-      `%${long.trim().slice(0, SEARCH_MAX)}%`,
+    expect(search?.kind === "text" && search.term).toBe(
+      Array.from(long.trim()).slice(0, SEARCH_MAX).join(""),
     );
   });
 

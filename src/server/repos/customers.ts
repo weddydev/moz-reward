@@ -126,7 +126,7 @@ export async function readCustomerDirectory(
       const rows = await q.execute<DirectoryRecord>(
         sql`SELECT * FROM public.shop_customer_directory(
               ${query.now.toISOString()}::timestamptz, ${londonMonthStart(query.now).toISOString()}::timestamptz,
-              ${query.segment}, ${query.sort}, ${text?.namePattern ?? null}, ${text?.memberId ?? null},
+              ${query.segment}, ${query.sort}, ${text?.term ?? null}, ${text?.memberId ?? null},
               ${only === null ? null : sql.param(only)}::uuid[],
               ${query.after?.num ?? null}::bigint, ${query.after?.id ?? null}::uuid, ${limit})`,
       );

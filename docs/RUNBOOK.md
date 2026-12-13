@@ -920,3 +920,16 @@ nobody gets it twice. Read-only SQL below runs in `sudo docker exec -i moz-<env>
   wins over the database; remove it and restart to resume).
 - **Worked when:** the row reaches `sent` with `shops_reached` and `recipients` set, the audit log shows
   `broadcast.sent`, and a team member's dashboard shows the banner (push may lag).
+
+## 40. Customers search index after a Postgres upgrade (P4-10)
+
+- **When:** after a Postgres major upgrade, a change to `unaccent.rules`, or when the shop Customers search stops
+  finding "Zoe" for "Zoë" (the index and `public.moz_fold` disagree).
+- **Why:** `customer_profiles_full_name_fold_trgm_idx` indexes `public.moz_fold(full_name)` (NFKC, unaccent, lower;
+  migration 0136). The function is declared IMMUTABLE, but its result depends on the server's Unicode tables and the
+  unaccent rules; when those change, rows indexed before no longer match what a search folds.
+- **Do:** as the migrator role on the host:
+  `REINDEX INDEX CONCURRENTLY public.customer_profiles_full_name_fold_trgm_idx;` (no write lock; minutes on a large
+  table). A failed run leaves an `_ccnew` index: `DROP INDEX CONCURRENTLY` it and run again.
+- **Worked when:** `SELECT count(*) FROM customer_profiles WHERE moz_fold(full_name) LIKE '%zoe%'` matches the same
+  rows with `SET enable_bitmapscan = off` and without.
