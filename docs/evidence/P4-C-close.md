@@ -143,3 +143,8 @@ working tree unchanged PASS. CI on `cca15d8b`: run 49025170661.
 - **Run 2** (13 Dec 14:36 IST, staging image `fdf9e1ff` = merge `43325fb1` + progress, Deploy 49090025657 green, after
   `moz-seed-reset` (`seed-reset staging: done`), inside a staging freeze): `node cli/fraud-latency.mjs --make-awards 20`
   → 20/20 made, **p50 3.4 s, p95 4.1 s, max 4.2 s, PASS** (exit 0). C-312 closed.
+
+## Sentry + staging screens (H-98, 13 Dec 2026 ~18:12 IST, Badshah)
+- Sentry, project moz-rewards, environment **staging**, last 24 h (from 12 Dec 18:12 IST, covering the whole P4-C window from 12 Dec 18:35 IST; releases up to `fdf9e1ff`), `is:unresolved`: **no issues**. All Envs / 7 d showed only the known "(Private) storage is not configured" worker class (MOZREWARDS-F/M/N/P/Q/R, staging before H-08b's R2 storage; triaged as F in H-76) and `shop_receipt_counters` G (5 d ago), all last seen before the window. No code change.
+- Staging screens `/admin/content`, `/admin/broadcasts`, a shop `/dashboard`: "screens fine" (human).
+- **P4-C close: every check met; closed 13 Dec 2026.**

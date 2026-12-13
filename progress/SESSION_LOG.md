@@ -2755,3 +2755,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - B: `gate:phase` 5-project E2E `--workers 3` (`scripts/gate.test.ts` red→green); KI-324: `limiter` connection stalled 1.2 s → "Command timed out" before (scratch red), `DeadlineRedis` after: `limiter-connection` 5/5, `rate-limit` int green, `connection.test.ts` 4/4.
 - Reviews: A4 security no BLOCK/HIGH/MEDIUM (L3, L4 fixed: tests red without the code); KI-324 design check sound (7 conditions met), final review no BLOCK/HIGH (LOWs fixed / FOLLOWUPS P5-07).
 - Next: read CI on `7164b768`, then D1 (security-reviewer design check first).
+
+## 2026-12-13 (18:20 IST) — lane B — P4-C closed (H-98)
+- H-98: Sentry staging, last 24 h (whole P4-C window), unresolved → no issues; All Envs "storage is not configured" worker issues (Q, R, older) = pre-H-08b class, last seen before the window. No code change.
+- Staging `/admin/content`, `/admin/broadcasts`, shop `/dashboard`: fine (human). Evidence `docs/evidence/P4-C-close.md`; PHASES `[x] P4-C closed`; H-98 → HUMAN_TASKS_DONE.
+- Lane B queue done; idle item fu-B-idle4 continues.

@@ -57,6 +57,7 @@ _From the 11–12 Dec run, not yet read:_
 ## Lane B · Badshah
 Run 2: 2026-12-13 · started 16:08 IST · running (soft stop 14 Dec 09:00; restart timer 21:13 IST)
 - 16:15: P4-C close held on H-98 only (human); idle item fu-B-idle4 (FOLLOWUPS #361 + #374) claimed.
+- 18:20: **P4-C closed** (H-98: Sentry staging clean for the window, 3 staging screens fine). Lane B queue done.
 
 Run 1: 2026-12-13 · started 00:07 IST · ended 08:30 IST (nothing ready in lane B before the 09:00 soft stop; usage-limit timers 01:31 and 06:37 fired while the run was still going)
 ### Summary
