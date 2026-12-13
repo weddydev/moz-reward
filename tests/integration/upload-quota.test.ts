@@ -235,11 +235,14 @@ describe("[P4-02] issuing a listing photo URL under the quota", () => {
   it("[P4-02] at the quota the issue is refused before any row or URL: RATE_LIMITED with Retry-After to midnight", async () => {
     const s = await adultCustomer();
     await used(s.id, UPLOAD_QUOTA.files, 10 * MB);
+    // The bound is taken before the call: the server counts down from a later moment and rounds up, so a bound
+    // taken after the answer can be one second lower than its Retry-After (KI-363).
+    const before = Date.now();
     const err = await refusal(issue(s.scope));
     expect(err.code).toBe("RATE_LIMITED");
     expect(err.message).toBe(UPLOAD_QUOTA_REACHED);
     expect(err.retryAfterSec).toBeGreaterThan(0);
-    expect(err.retryAfterSec).toBeLessThanOrEqual(secondsToLondonMidnight(Date.now()));
+    expect(err.retryAfterSec).toBeLessThanOrEqual(secondsToLondonMidnight(before));
     expect(await rowsOf(s.id)).toHaveLength(0);
     expect(await today(s.id)).toEqual({ files: UPLOAD_QUOTA.files, bytes: 10 * MB });
   });
@@ -247,11 +250,12 @@ describe("[P4-02] issuing a listing photo URL under the quota", () => {
   it("[P4-02] the route answers 429 with Retry-After and the friendly words, and issues nothing", async () => {
     const s = await adultCustomer();
     await used(s.id, UPLOAD_QUOTA.files, 0);
+    const before = Date.now(); // KI-363: the bound comes from before the request
     const res = await postIssue(s.id, { contentType: "image/jpeg", size: MB });
     expect(res.status).toBe(429);
     const retry = Number(res.headers.get("retry-after"));
     expect(retry).toBeGreaterThan(0);
-    expect(retry).toBeLessThanOrEqual(secondsToLondonMidnight(Date.now()));
+    expect(retry).toBeLessThanOrEqual(secondsToLondonMidnight(before));
     expect(((await res.json()) as { error: { message: string } }).error.message).toBe(
       UPLOAD_QUOTA_REACHED,
     );
