@@ -29,6 +29,7 @@ import {
 } from "@/server/integrations/storage";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
+import { readJobWatermark, saveJobWatermark } from "@/server/repos/jobs";
 import { shopFilesRefused } from "@/server/repos/shop-archive";
 import {
   abandonedUploads,
@@ -427,8 +428,16 @@ export const RELEASED_KEEP_MS = 24 * 60 * 60 * 1000;
 export const UNUSED_KEEP_MS = 24 * 60 * 60 * 1000;
 /** P4-01: a listing photo attached this long ago that no listing names any more is released by the sweep. */
 export const ORPHAN_LISTING_PHOTO_MS = 24 * 60 * 60 * 1000;
-/** P4-01 (review M2): the sweep re-syncs photos of listings that ran out or whose seller was blocked this recently. */
-export const LISTING_RESYNC_WINDOW_MS = 48 * 60 * 60 * 1000;
+/**
+ * P4-01 (review M2) + P4-10 (FOLLOWUPS L302): the sweep re-syncs photos of listings that ran out, or whose seller was
+ * blocked or unblocked, since its last completed run (a watermark in `job_cursors`), so a worker outage of any length
+ * is covered and each change is re-synced about once. With no watermark yet (a fresh deploy, or one in the future
+ * after a clock jump) it looks back this far.
+ */
+export const LISTING_RESYNC_FIRST_WINDOW_MS = 48 * 60 * 60 * 1000;
+/** The watermark is saved this far behind the sweep's clock: worker/DB clock skew and a block stamped mid-sweep. */
+export const LISTING_RESYNC_OVERLAP_MS = 10 * 60 * 1000;
+export const LISTING_RESYNC_CURSOR = "uploads:listing-resync";
 /** COMPLIANCE retention: receipt photos are kept 12 months. */
 export const RECEIPT_PHOTO_MONTHS = 12;
 const SWEEP_BATCH = 100;
@@ -524,14 +533,21 @@ export async function sweepUploads(
   // P4-01 (review M2, plan §9 MUST 6): a listing that ran out, or whose seller an admin blocked, writes no job;
   // its public copies are withdrawn here, within the hour (and a P4-04 unblock's come back the same way).
   let withdrawn = 0;
-  const resync = await listingPhotosToResync(
-    scope,
-    new Date(now.getTime() - LISTING_RESYNC_WINDOW_MS),
-    now,
-  );
+  const mark = await readJobWatermark(scope, LISTING_RESYNC_CURSOR);
+  const since =
+    mark && mark.getTime() <= now.getTime()
+      ? mark
+      : new Date(now.getTime() - LISTING_RESYNC_FIRST_WINDOW_MS);
+  const resync = await listingPhotosToResync(scope, since, now);
   for (let i = 0; i < resync.length; i += SWEEP_BATCH)
     withdrawn += (await syncListingPhotos(scope, { uploadIds: resync.slice(i, i + SWEEP_BATCH) }))
       .withdrawn;
+  // Only a resync that went through moves the watermark: a failed one is tried again from the same point next hour.
+  await saveJobWatermark(
+    scope,
+    LISTING_RESYNC_CURSOR,
+    new Date(now.getTime() - LISTING_RESYNC_OVERLAP_MS),
+  );
   for (;;) {
     const due = await discardableUploads(
       scope,

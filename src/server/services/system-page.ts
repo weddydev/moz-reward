@@ -27,6 +27,7 @@ export const SYSTEM_MESSAGES = {
   erased: "This job's data was erased; discard it.",
   alreadyRetried: "This job was already retried.",
   alreadyDiscarded: "This job was already discarded.",
+  countChanged: "The number of matching jobs has changed. Close this and look again.",
 } as const;
 
 function requireOwner(scope: AdminScope): void {
@@ -148,6 +149,19 @@ export async function previewDiscardLikeJobs(
     count: preview.matching,
     shownAt: preview.shownAt.toISOString(),
   };
+}
+
+/**
+ * P4-10 (fix-qa-1212-1 security L6): the step-up binds its grant to the count the client sends, so it re-runs the
+ * preview first and refuses a count above what matches now (the definer still caps at 500 and at the confirmed count).
+ */
+export async function checkDiscardLikeCount(
+  scope: AdminScope,
+  exampleId: string,
+  count: number,
+): Promise<void> {
+  const preview = await previewDiscardLikeJobs(scope, exampleId);
+  if (count > preview.count) throw new AppError("CONFLICT", SYSTEM_MESSAGES.countChanged);
 }
 
 // admin-scope: an audited bulk discard of platform dead letters, owner only (definer), bound to the step-up

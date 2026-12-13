@@ -30,8 +30,10 @@ import {
   moderationReports,
   moderationSnapshots,
   notifications,
+  offerClaims,
   offers,
   outbox,
+  privateOffers,
   sellerStrikes,
   uploads,
 } from "@/server/db/schema";
@@ -839,6 +841,54 @@ describe("[P4-04] appeals (§4.3, D4, D5, D10)", () => {
     expect(appeal!.status).toBe("granted");
   });
 
+  it("[P4-10] a grant that leaves the listing down at the 3-live-listings limit says so in the notice; a refusal points to the reason (FOLLOWUPS L336, L349)", async () => {
+    const s = await seller();
+    const { itemId } = await reported(s);
+    const [actor, other] = [await moderator(), await moderator()];
+    const removed = await decide(actor, { itemId, action: "remove", reason: "Looks like a scam" });
+    for (let i = 0; i < 3; i++)
+      expect((await createListing(s.scope, form())).status).toBe("active");
+    const { appealId } = await appealDecision(s.scope, {
+      actionId: removed.actionId,
+      text: "It's genuine, I have the receipt.",
+    });
+    const out = await decideAppealAs(other, appealId, true);
+    expect(out).toMatchObject({ restored: false });
+    await sendModerationNotices(other, {
+      actionId: out.actionId,
+      appeal: { appealId, restored: false },
+    });
+    const [notice] = await inbox(s.id, "appeal_decided");
+    expect(notice!.payload).toEqual({
+      appealId,
+      actionId: removed.actionId,
+      granted: true,
+      restored: false,
+      atLimit: true,
+    });
+
+    // A refusal (and a grant of a warning, with no listing to bring back) carries no limit flag.
+    const t = await seller();
+    const warned = await decide(actor, {
+      itemId: (await reported(t)).itemId,
+      action: "warn",
+      reason: "Misleading photos",
+    });
+    const refused = await appealDecision(t.scope, { actionId: warned.actionId, text: "Please" });
+    const no = await decideAppealAs(other, refused.appealId, false, "The photos were misleading");
+    await sendModerationNotices(other, {
+      actionId: no.actionId,
+      appeal: { appealId: refused.appealId, restored: false },
+    });
+    const [denied] = await inbox(t.id, "appeal_decided");
+    expect(denied!.payload).toEqual({
+      appealId: refused.appealId,
+      actionId: warned.actionId,
+      granted: false,
+      restored: false,
+    });
+  });
+
   it("a denial needs a reason; 3 appeals a UK day, then refused", async () => {
     const s = await seller();
     const { itemId } = await reported(s);
@@ -1088,11 +1138,70 @@ describe("[P4-04] decision and appeal edges (D4, D5, D12; §4.2, §4.3)", () => 
     expect(row!.meta).toMatchObject({ actionId: out.actionId, action: "remove", kind: "offer" });
   });
 
+  /** The customer's claim of an offer (the guards off, as retention.test does: a bare claim row is all RLS needs). */
+  async function claim(userId: string, shopId: string, offerId: string) {
+    const m = await makeMembership(userId, shopId);
+    await db().transaction(async (tx) => {
+      await tx.execute(sql`ALTER TABLE offer_claims DISABLE TRIGGER offer_claims_insert_guard`);
+      await tx.execute(sql`ALTER TABLE offer_claims DISABLE TRIGGER offer_claims_count`);
+      await tx.insert(offerClaims).values({ offerId, shopId, membershipId: m.id, seq: 1 });
+      await tx.execute(sql`ALTER TABLE offer_claims ENABLE TRIGGER offer_claims_count`);
+      await tx.execute(sql`ALTER TABLE offer_claims ENABLE TRIGGER offer_claims_insert_guard`);
+    });
+  }
+  const reportOffer = (scope: CustomerScope, offerId: string) =>
+    reportContent(
+      scope,
+      {
+        kind: "offer",
+        targetId: offerId,
+        reason: "misleading",
+        details: null,
+        turnstileToken: "t",
+      },
+      deps,
+    );
+
+  it("[P4-10] an offer the reporter can't see answers not found, whatever its state; no item, no place kept (P4-A close S4)", async () => {
+    const shop = await makeShop();
+    const reporter = await customer();
+    const ended = await makeOffer(shop.id);
+    await endOffer(ended);
+    const others = await makeOffer(shop.id, { audience: "private" });
+    const recipient = await makeUser();
+    await makeCustomerProfile(recipient.id);
+    const theirs = await makeMembership(recipient.id, shop.id);
+    await db()
+      .insert(privateOffers)
+      .values({ offerId: others, membershipId: theirs.id, shopId: shop.id });
+    const draft = await makeOffer(shop.id, { status: "draft" });
+    const removed = await makeOffer(shop.id);
+    await db().update(offers).set({ status: "removed" }).where(eq(offers.id, removed));
+
+    for (const offerId of [ended, others, draft, removed, newId()]) {
+      expect(await refusal(() => reportOffer(reporter, offerId)), offerId).toMatchObject({
+        code: "NOT_FOUND",
+        message: MODERATION_MESSAGES.notFound,
+      });
+      expect(await openItem("offer", offerId)).toBeUndefined();
+    }
+    const keys = reportKeys(reporter.userId);
+    expect(await counted(keys.hour)).toBe(0);
+    expect(await counted(keys.day)).toBe(0);
+
+    // The private offer's own recipient can report it.
+    const own = mintCustomerScope({ userId: recipient.id });
+    expect(await reportOffer(own, others)).toMatchObject({ repeat: false });
+    expect(await openItem("offer", others)).toBeDefined();
+  });
+
   it("reporting an offer that has ended is refused with the offer's words; no place is kept", async () => {
     const shop = await makeShop();
     const offerId = await makeOffer(shop.id);
-    await endOffer(offerId);
     const reporter = await customer();
+    // P4-10 (S4): the reporter can still see it: they claimed it before it ended.
+    await claim(reporter.userId, shop.id, offerId);
+    await endOffer(offerId);
     expect(
       await refusal(() =>
         reportContent(

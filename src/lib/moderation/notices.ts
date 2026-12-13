@@ -65,11 +65,17 @@ export function sellerNoticeText(n: SellerNotice): string {
   return `${what}${also} ${appeal}`;
 }
 
-/** The seller's appeal outcome (plan §6). */
-export function appealDecidedText(granted: boolean, restored: boolean): string {
-  if (!granted) return "We reviewed your appeal and the decision stands.";
-  return restored
-    ? "Your appeal was successful: we removed the strike and your listing is live again."
+/**
+ * The seller's appeal outcome (plan §6). P4-10 (FOLLOWUPS L336, L349): a grant that leaves the listing down because
+ * the seller already has 3 live listings says so (`atLimit`); a refusal points to its reason on the appeal page (the
+ * moderator's words stay off lock screens).
+ */
+export function appealDecidedText(granted: boolean, restored: boolean, atLimit = false): string {
+  if (!granted) return "We reviewed your appeal and the decision stands. Open it to see why.";
+  if (restored)
+    return "Your appeal was successful: we removed the strike and your listing is live again.";
+  return atLimit
+    ? "Your appeal was successful: we removed the strike. You already have 3 live listings, so this one stays down: post it again once one of them ends."
     : "Your appeal was successful: we removed the strike.";
 }
 

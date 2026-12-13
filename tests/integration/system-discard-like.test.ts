@@ -10,9 +10,11 @@ import { isAppError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";
 import { discardLike, previewDiscardLike } from "@/server/repos/failed-jobs";
 import {
+  checkDiscardLikeCount,
   discardLikeJobs,
   discardLikeTarget,
   previewDiscardLikeJobs,
+  SYSTEM_MESSAGES,
 } from "@/server/services/system-page";
 import { makeAdmin, makeUser } from "../fixtures/factories";
 
@@ -133,6 +135,25 @@ describe("[P2-15] Discard all like this (fix-qa-1212 M7)", () => {
     expect(audits[0]?.meta).toMatchObject({ queue: "pdf", job: "kit", count: 2, shown: 2 });
     expect((audits[0]?.meta as { errorHash: string }).errorHash).toMatch(/^[0-9a-f]{16}$/);
     expect(JSON.stringify(audits[0]?.meta)).not.toContain("render timeout");
+  });
+
+  it("[P4-10] the step-up re-counts first: a count above what matches now is refused before any code is checked (fix-qa-1212-1 security L6)", async () => {
+    const error = `Error: recount ${newId()}`;
+    const example = await deadLetter({ error });
+    await deadLetter({ error });
+    const owner = await admin("owner");
+    await expect(checkDiscardLikeCount(owner, example, 2)).resolves.toBeUndefined();
+    await expect(checkDiscardLikeCount(owner, example, 1)).resolves.toBeUndefined();
+    await expect(checkDiscardLikeCount(owner, example, 3)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: SYSTEM_MESSAGES.countChanged,
+    });
+    await expect(checkDiscardLikeCount(owner, example, 500)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    expect(await appCode(() => checkDiscardLikeCount(owner, newId(), 1))).toBe("NOT_FOUND");
+    const support = await admin("support");
+    expect(await appCode(() => checkDiscardLikeCount(support, example, 1))).toBe("FORBIDDEN");
   });
 
   it("the grant is bound to the count and the time: a grant for 1 can't discard 2; one that failed after the count stays", async () => {

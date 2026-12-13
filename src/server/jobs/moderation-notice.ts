@@ -4,7 +4,11 @@ import { REPORT_KINDS, type ReportKind } from "@/lib/moderation/policy";
 import { systemScope, type TenantScope } from "@/server/authz/scope";
 import { notify } from "@/server/notifications/notify";
 import { transaction } from "@/server/repos/_base";
-import { readAppealNoticeFacts, readNoticeFacts } from "@/server/repos/moderation";
+import {
+  appealedListingStillDown,
+  readAppealNoticeFacts,
+  readNoticeFacts,
+} from "@/server/repos/moderation";
 
 /**
  * `notifications:moderation-notice` (P4-04 plan §6, D7): a decision's notices, written by the moderator's request in
@@ -55,16 +59,23 @@ export async function sendModerationNotices(
     const appeal = await readAppealNoticeFacts(JOB_SCOPE, payload.appeal.appealId);
     if (appeal?.itemId !== facts.itemId || appeal.status === "open")
       throw new Error("notifications:moderation-notice: the appeal doesn't match the decision");
-    if (!appeal.sellerId) return { notified: 0 };
+    const sellerId = appeal.sellerId;
+    if (!sellerId) return { notified: 0 };
     const granted = facts.action === "appeal_grant";
+    const restored = granted && payload.appeal.restored;
+    // P4-10 (FOLLOWUPS L336): a granted removal whose listing is still down and not expired was held by the
+    // 3-live-listings limit (moderation_appeal_decide C1); nothing else brings a removed listing back, so it holds.
+    const atLimit =
+      granted && !restored && (await appealedListingStillDown(JOB_SCOPE, appeal.appealedActionId));
     return transaction(JOB_SCOPE, async (tx) => {
-      const ids = await notify(JOB_SCOPE, tx, [appeal.sellerId as string], {
+      const ids = await notify(JOB_SCOPE, tx, [sellerId], {
         type: "appeal_decided",
         payload: {
           appealId: appeal.appealId,
           actionId: appeal.appealedActionId,
           granted,
-          restored: granted && payload.appeal?.restored === true,
+          restored,
+          ...(atLimit ? { atLimit: true as const } : {}),
         },
         dedupe: { key: `moderation:${payload.actionId}`, createdAt: at },
       });

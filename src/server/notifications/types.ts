@@ -466,11 +466,20 @@ export const NOTIFICATION_TYPES = {
       })
       .strict(),
   }),
-  /** P4-04 (plan §6): to the seller, their appeal was granted (strike gone; `restored`: the listing is live) or denied. */
+  /**
+   * P4-04 (plan §6): to the seller, their appeal was granted (strike gone; `restored`: the listing is live) or denied.
+   * P4-10: `atLimit` (only when true): granted, but the removed listing stays down at the 3-live-listings limit.
+   */
   appeal_decided: defineNotificationType({
     category: "transactional",
     payload: z
-      .object({ appealId: id, actionId: id, granted: z.boolean(), restored: z.boolean() })
+      .object({
+        appealId: id,
+        actionId: id,
+        granted: z.boolean(),
+        restored: z.boolean(),
+        atLimit: z.literal(true).optional(),
+      })
       .strict(),
   }),
 } as const satisfies Record<string, NotificationTypeDef>;
