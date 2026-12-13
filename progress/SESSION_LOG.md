@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-13 11:58 IST — lane A — P4-10 rebased (0137), customers spec fix, A2 part 1 (wip/P4-10 08b25f3c)
+- Rebase onto 043af75d + `pnpm parallel:migrations`: 0136_p4_10_customer_search_fold → 0137 (SQL byte-identical), refs updated; lint + fold int tests 39/39.
+- gate:task P4-10 P2-03 on 2940fbf2: all PASS (unit 5162, int 7857) except E2E customers.spec:53 ×3 (no Clear button after a too-short search) → spec fixed 1ebff67e, 3/3 local; CI 49075032212 WebKit red on the same spec only (superseded).
+- A2: L100 tap-skips spec allows only splash-sized spark bursts (mutation red on spark:30, revert 3/3 green) d6c55153; L349 closed: slow perf runner (KI-48/234), 24 green perf jobs since, not quarantined 08b25f3c.
+- Next: read CI 49076772236 on 08b25f3c; finish A2 design screenshots + design-reviewer; gate:task P4-10 P2-03 again.
+
 ## 2026-12-13 11:23 IST — lane A — P4-10 step A1 on wip/P4-10 (8792893b); autopilot soft stop (autopilot)
 - A1 (L129 export limit before TOTP; L130 stale-tab Profile save CONFLICT + ProfileCard hydration gate; L131 fold search, migration 0136 → renumber to 0137 after lane B's 0136): gate:task PASS on 4af31c27 for A1 parts 1–3 (unit 5151/0, int 7853/0, e2e 15/0).
 - spec-repeat 49070471647 + 49070474500: 10/10 each.
