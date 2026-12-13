@@ -18,6 +18,7 @@ import {
   moderationItems,
   moderationReports,
   notifications,
+  offers,
 } from "@/server/db/schema";
 import { withScope } from "./_base";
 
@@ -44,13 +45,26 @@ export async function callReport(
     itemId: string;
   },
 ): Promise<{ outcome: ReportOutcome; reportId: string | null }> {
-  const [row] = await withScope(
+  const row = await withScope(
     scope,
-    (q) =>
-      q.execute<{ outcome: ReportOutcome; report_id: string | null }>(
+    async (q) => {
+      // P4-10 (P4-A close security S4): an offer the reporter can't see under their own RLS (a draft, someone
+      // else's private offer, an ended one they never claimed, a removed one) answers `not_found` before the definer
+      // runs, so its status never leaks. The visibility rule stays the offers policies' alone (DECISIONS 13 Dec).
+      if (a.kind === "offer" && scope.kind === "customer") {
+        const seen = await q
+          .select({ id: offers.id })
+          .from(offers)
+          .where(eq(offers.id, a.targetId))
+          .limit(1);
+        if (seen.length === 0) return { outcome: "not_found" as const, report_id: null };
+      }
+      const [r] = await q.execute<{ outcome: ReportOutcome; report_id: string | null }>(
         sql`SELECT outcome, report_id FROM public.moderation_report(${a.kind}, ${a.targetId}::uuid, ${a.reason},
               ${a.details}, ${a.reportId}::uuid, ${a.itemId}::uuid)`,
-      ),
+      );
+      return r;
+    },
     tx,
   );
   if (!row) throw new Error("moderation_report: no row");
@@ -379,6 +393,34 @@ export async function readAppealNoticeFacts(
       .limit(1),
   );
   return row ?? null;
+}
+
+/**
+ * P4-10 (FOLLOWUPS L336): the listing a `remove` action took down is still removed and hasn't expired: after a
+ * granted appeal that didn't restore it, the 3-live-listings limit held it. False for any other action or item.
+ */
+export async function appealedListingStillDown(
+  scope: SystemScope,
+  appealedActionId: string,
+): Promise<boolean> {
+  const rows = await withScope(scope, (q) =>
+    q
+      .select({ id: listings.id })
+      .from(moderationActions)
+      .innerJoin(moderationItems, eq(moderationItems.id, moderationActions.itemId))
+      .innerJoin(listings, eq(listings.id, moderationItems.targetId))
+      .where(
+        and(
+          eq(moderationActions.id, appealedActionId),
+          eq(moderationActions.action, "remove"),
+          eq(moderationItems.kind, "listing"),
+          eq(listings.status, "removed"),
+          sql`${listings.expiresAt} > now()`,
+        ),
+      )
+      .limit(1),
+  );
+  return rows.length > 0;
 }
 
 // ── the seller's own side (step E: My listings, the appeal page, the suspension notice) ─────────────────────────────

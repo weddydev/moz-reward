@@ -73,6 +73,13 @@ export const fileFailed = (message: string = FILE_FAILED_MESSAGE): Response =>
 export const wantsJson = (request: Request): boolean =>
   (request.headers.get("accept") ?? "").includes("application/json");
 
-/** A file route's Try again: `?retry=1` on the same GET (the server still decides, M6). */
-export const wantsRetry = (request: Request): boolean =>
-  new URL(request.url).searchParams.get("retry") === "1";
+/**
+ * A file route's Try again: `?retry=1` on the same GET (the server still decides, M6). P4-10 (fix-qa-1212-1 security
+ * L4): only the page's own fetch counts, so a link elsewhere can't queue a job with the visitor's Lax cookie: it asks
+ * for JSON (a navigation can't), and its Fetch Metadata, when sent, says same-origin.
+ */
+export const wantsRetry = (request: Request): boolean => {
+  if (new URL(request.url).searchParams.get("retry") !== "1" || !wantsJson(request)) return false;
+  const site = request.headers.get("sec-fetch-site");
+  return site === null || site === "same-origin";
+};

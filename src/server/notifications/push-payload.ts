@@ -241,7 +241,7 @@ const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
   }),
   appeal_decided: (p) => ({
     title: "Appeal decided",
-    body: appealDecidedText(p.granted, p.restored),
+    body: appealDecidedText(p.granted, p.restored, p.atLimit === true),
     path: appealPath(p.actionId),
   }),
   // P4-09 (decision 7): the admin's own words (plain, no links: refused at compose and by the database); the body's

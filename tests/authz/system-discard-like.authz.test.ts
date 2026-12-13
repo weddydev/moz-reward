@@ -1,6 +1,8 @@
 import { beforeAll, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { currentPrincipal, runAsPrincipal } from "@/server/authz/principal";
+import { testOwnerDb as db } from "@/server/db/client";
+import { failedJobs } from "@/server/db/schema";
 import { ipKey, limiterKey, limiterRedis, UNKNOWN_IP } from "@/server/security/rate-limit";
 import { authzMatrix, ROLES, VIEWING_AS, world } from "./harness";
 import { currentTotp, giveAuthenticators } from "../support/authenticator";
@@ -24,8 +26,24 @@ const OWNER = ["admin_owner"] as const;
 const LIKE = { count: 1, shownAt: "2026-12-12T10:00:00.000Z" };
 
 let secrets = new Map<string, string>();
+/** P4-10 (L6): the step-up re-counts first, so it needs a real example (one match, the count of LIKE). */
+let example = "";
 
 beforeAll(async () => {
+  const [row] = await db()
+    .insert(failedJobs)
+    .values({
+      queue: "pdf",
+      jobName: "kit",
+      jobId: newId(),
+      payload: { v: 1 },
+      error: `Error: authz matrix ${newId()}`,
+      attempts: 5,
+      failedAt: new Date(Date.now() - 60_000),
+      status: "failed",
+    })
+    .returning({ id: failedJobs.id });
+  example = row?.id ?? "";
   const w = await world();
   const stepping = ROLES.filter((r) => (VIEWING_AS[r] ?? r) === "admin_owner");
   secrets = await giveAuthenticators(
@@ -61,7 +79,7 @@ authzMatrix("stepUpForDiscardLikeAction", {
   allowCodes: ["VALIDATION"],
   run: async () => {
     const code = await myCode();
-    return withSession(() => stepUpForDiscardLikeAction({ failedJobId: newId(), ...LIKE, code }));
+    return withSession(() => stepUpForDiscardLikeAction({ failedJobId: example, ...LIKE, code }));
   },
 });
 

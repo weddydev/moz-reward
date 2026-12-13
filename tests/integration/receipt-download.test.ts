@@ -205,11 +205,18 @@ describe("[P1-12] a receipt PDF whose job failed for good (fix-qa-1212 Customer 
       WHERE id = (SELECT id FROM outbox WHERE queue = 'pdf' AND job_name = 'receipt'
                     AND payload -> 'data' ->> 'receiptId' = ${receiptId}
                   ORDER BY created_at DESC, id DESC LIMIT 1)`);
-  const retry = (who: Principal | null, receiptId: string) =>
+  // The page's Try again: a same-origin fetch asking for JSON (src/lib/file-download.ts).
+  const PAGE = { accept: "application/json, application/pdf", "sec-fetch-site": "same-origin" };
+  const retry = (
+    who: Principal | null,
+    receiptId: string,
+    headers: Record<string, string> = PAGE,
+  ) =>
     runAsPrincipal(who, () =>
-      meRoute.GET(new Request(`http://localhost:3100/api/me/receipts/${receiptId}/pdf?retry=1`), {
-        params: Promise.resolve({ receiptId }),
-      }),
+      meRoute.GET(
+        new Request(`http://localhost:3100/api/me/receipts/${receiptId}/pdf?retry=1`, { headers }),
+        { params: Promise.resolve({ receiptId }) },
+      ),
     );
 
   it("FILE_FAILED (one fixed sentence) and nothing asked for; the team sees the same", async () => {
@@ -233,6 +240,23 @@ describe("[P1-12] a receipt PDF whose job failed for good (fix-qa-1212 Customer 
     expect(await regenRows(w.receiptId)).toHaveLength(2);
     expect(await codeOf(await retry(w.customer, w.receiptId))).toBe("NOT_READY");
     expect(await codeOf(await mine(w.customer, w.receiptId))).toBe("NOT_READY");
+    expect(await regenRows(w.receiptId)).toHaveLength(2);
+  });
+
+  it("[P4-10] Try again counts only from the page: a link or cross-site request with ?retry=1 asks for nothing (fix-qa-1212-1 security L4)", async () => {
+    const w = await world();
+    await failNewest(w.receiptId);
+    for (const headers of [
+      { accept: "text/html,application/xhtml+xml", "sec-fetch-site": "cross-site" }, // a link on another site
+      { accept: "text/html" }, // a navigation from a browser without Fetch Metadata
+      { accept: "application/json", "sec-fetch-site": "cross-site" },
+      { accept: "application/json", "sec-fetch-site": "same-site" }, // a sibling subdomain
+    ]) {
+      const res = await retry(w.customer, w.receiptId, headers);
+      expect(await codeOf(res), JSON.stringify(headers)).toBe("FILE_FAILED");
+      expect(await regenRows(w.receiptId)).toHaveLength(1);
+    }
+    expect(await codeOf(await retry(w.customer, w.receiptId))).toBe("NOT_READY");
     expect(await regenRows(w.receiptId)).toHaveLength(2);
   });
 

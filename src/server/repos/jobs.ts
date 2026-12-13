@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { auditActor, type SystemScope } from "@/server/authz/scope";
-import { failedJobs, jobHeartbeats } from "@/server/db/schema";
+import { failedJobs, jobCursors, jobHeartbeats } from "@/server/db/schema";
 import { recordAudit } from "@/server/services/audit";
 import { poolFor, transaction } from "./_base";
 
@@ -74,4 +74,24 @@ export async function touchHeartbeat(scope: SystemScope, name: string): Promise<
     .insert(jobHeartbeats)
     .values({ name, lastRunAt: sql`now()` })
     .onConflictDoUpdate({ target: jobHeartbeats.name, set: { lastRunAt: sql`now()` } });
+}
+
+/**
+ * A job's time watermark in `job_cursors` (P4-10, FOLLOWUPS L302): where its last completed run got to, so the next
+ * run carries on from there instead of a fixed window. Null when the job has never completed a run.
+ */
+export async function readJobWatermark(scope: SystemScope, name: string): Promise<Date | null> {
+  const [row] = await poolFor(scope)
+    .select({ at: jobCursors.afterAt })
+    .from(jobCursors)
+    .where(eq(jobCursors.name, name));
+  return row?.at ?? null;
+}
+
+/** Saves a job's time watermark after a completed run (see `readJobWatermark`). */
+export async function saveJobWatermark(scope: SystemScope, name: string, at: Date): Promise<void> {
+  await poolFor(scope)
+    .insert(jobCursors)
+    .values({ name, afterAt: at })
+    .onConflictDoUpdate({ target: jobCursors.name, set: { afterAt: at } });
 }

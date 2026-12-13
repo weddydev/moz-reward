@@ -58,7 +58,13 @@ describe("[P4-04] moderation notice copy (plan §5, §6; D1, D7)", () => {
       "Your appeal was successful: we removed the strike.",
     );
     expect(appealDecidedText(false, false)).toBe(
-      "We reviewed your appeal and the decision stands.",
+      "We reviewed your appeal and the decision stands. Open it to see why.",
     );
+    // P4-10 (FOLLOWUPS L336): granted, but the seller already has 3 live listings, so this one stays down.
+    expect(appealDecidedText(true, false, true)).toBe(
+      "Your appeal was successful: we removed the strike. You already have 3 live listings, so this one stays down: post it again once one of them ends.",
+    );
+    expect(appealDecidedText(false, false, true)).toBe(appealDecidedText(false, false));
+    expect(appealDecidedText(true, true, true)).toBe(appealDecidedText(true, true));
   });
 });
