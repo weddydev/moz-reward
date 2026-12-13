@@ -2766,3 +2766,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - H-98: Sentry staging, last 24 h (whole P4-C window), unresolved → no issues; All Envs "storage is not configured" worker issues (Q, R, older) = pre-H-08b class, last seen before the window. No code change.
 - Staging `/admin/content`, `/admin/broadcasts`, shop `/dashboard`: fine (human). Evidence `docs/evidence/P4-C-close.md`; PHASES `[x] P4-C closed`; H-98 → HUMAN_TASKS_DONE.
 - Lane B queue done; idle item fu-B-idle4 continues.
+
+## 2026-12-13 (22:40 IST) — lane B — fu-B-pwa-staging landed (staging installable as an app)
+- `infra/caddy/Caddyfile.staging` `@pwa`: GET/HEAD, raw-URI exact list (`/manifest.webmanifest`, `/icons/icon-{192,512}.png`, `/sw.js`) skips basic auth, all `Authorization` stripped, noindex; SECURITY staging clause, DECISIONS 13 Dec. Security design check OK (4 required changes, all in).
+- Tests red→green: `infra-compose.test.ts` 34/34 (list pinned to `manifest().icons` + sw.js); `caddy-mtls.test.ts` 44/44 on a real Caddy (4 files 200 unauthenticated, 11 near misses + POST/PUT/DELETE/OPTIONS 401).
+- CI 49122397245 green on `7925d1b8`. Local gate:task 4 runs FAIL on unrelated int flakes under load (KI-302: rewards.authz [P1-16], alerts [P4-08], integrity [P1-17], membership-guard/share-cards 57014), each passes alone (latest pair 65/65); landing push runs the hook's gate.
+- No host step: the next staging Deploy recreates Caddy from the release's `infra/`.
+
