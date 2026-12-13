@@ -5,7 +5,7 @@ import {
   CUSTOMER_SORTS,
   MEMBER_NOTE_MAX,
 } from "@/lib/customers";
-import { SEARCH_MAX } from "@/server/services/customer-search";
+import { SEARCH_INPUT_MAX } from "@/server/services/customer-search";
 
 /**
  * Inputs of the Customers page's actions (P2-03): strict objects, ids lower-cased. The shop is always an input
@@ -24,7 +24,7 @@ export const directoryInput = z
     segment: z.enum(CUSTOMER_SEGMENTS),
     sort: z.enum(CUSTOMER_SORTS),
     // A phone number may be typed here: it travels in the POST body only, never in a URL.
-    q: z.string().max(SEARCH_MAX * 2),
+    q: z.string().max(SEARCH_INPUT_MAX),
     after: cursor,
     limit: z.number().int().min(1).max(CUSTOMER_PAGE_MAX),
   })

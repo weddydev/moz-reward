@@ -240,4 +240,39 @@ test.describe("export", () => {
     expect(csv).not.toMatch(/[0-9A-Z]{6}/); // no member ID
     expect(page.url()).not.toContain("token");
   });
+  test("[P4-10] at the daily limit the dialog says so before asking for the code (FOLLOWUPS L129)", async ({
+    page,
+    request,
+    signInAs,
+    shoot,
+  }) => {
+    const { shopId } = await seedShop(request);
+    await signInAs("owner", { shopId, totp: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/dashboard/customers");
+    await page.getByTestId("customers-export").click();
+    const dialog = page.getByTestId("export-dialog");
+    await expect(dialog).toHaveAttribute("data-step", "code");
+    await expect(page.getByTestId("export-left")).toHaveText("5 of 5 exports left today.");
+    await page.keyboard.press("Escape");
+
+    const spent = await request.post("/api/test/customer-exports", {
+      data: { shopId, usedUp: 5 },
+      headers: testApiHeaders(),
+    });
+    expect(((await spent.json()) as { written: number }).written).toBe(5);
+    for (const width of [1440, 320]) {
+      await page.setViewportSize({ width, height: width === 320 ? 640 : 900 });
+      await page.goto("/dashboard/customers");
+      await page.getByTestId("customers-export").click();
+      await expect(dialog).toHaveAttribute("data-step", "limit");
+      await expect(page.getByTestId("export-status")).toHaveText(
+        "You can export the customer list 5 times a day. Please try again tomorrow.",
+      );
+      await expect(page.getByTestId("export-code")).toHaveCount(0);
+      await expect(page.getByTestId("export-confirm")).toHaveCount(0);
+      await shoot(`customers-export-limit-${String(width)}`, { fullPage: false });
+      await page.keyboard.press("Escape");
+    }
+  });
 });

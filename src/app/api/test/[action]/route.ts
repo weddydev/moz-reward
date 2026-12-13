@@ -83,6 +83,7 @@ import {
   openRequestFrom,
   currentMembership,
   storeStubCustomerExports,
+  spendCustomerExports,
   storeStubReceiptPdfs,
 } from "@/server/testing/visits";
 import { sendWeeklyOwnerEmailNow } from "@/server/testing/weekly-unsubscribe";
@@ -329,6 +330,9 @@ const expireRedeemCodesInput = z.object({ shopId: z.uuid() }).strict();
 
 /** P1-12: what the worker's `pdf:receipt` jobs leave behind for a shop's receipts (stub files; no worker in E2E). */
 const receiptPdfsInput = z.object({ shopId: z.uuid() }).strict();
+const customerExportsInput = z
+  .object({ shopId: z.uuid(), usedUp: z.number().int().min(1).max(10).optional() })
+  .strict();
 const userIdInput = z.object({ userId: z.uuid() }).strict();
 const processUploadsInput = z.union([
   receiptPdfsInput,
@@ -706,9 +710,16 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     }
     case "customer-exports": {
       // P2-03: the worker's export result for the shop's pending exports (no worker or system pool in E2E).
-      const parsed = receiptPdfsInput.safeParse(body);
+      // P4-10: `{ shopId, usedUp }` instead writes that many failed exports (the daily limit without TOTP rounds).
+      const parsed = customerExportsInput.safeParse(body);
       if (!parsed.success) return invalid();
-      return NextResponse.json({ written: await storeStubCustomerExports(parsed.data.shopId) });
+      const { shopId, usedUp } = parsed.data;
+      return NextResponse.json({
+        written:
+          usedUp === undefined
+            ? await storeStubCustomerExports(shopId)
+            : await spendCustomerExports(shopId, usedUp),
+      });
     }
     case "relay-realtime": {
       const parsed = relayRealtimeInput.safeParse(body);

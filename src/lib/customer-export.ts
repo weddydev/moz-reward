@@ -10,6 +10,9 @@ import { LONDON_TZ } from "./time";
 /** Exports per shop per 24 hours (a failed one counts too: the dialog says so, fix-qa-1212 M5). */
 export const EXPORTS_PER_DAY = 5;
 
+/** What the owner is told at the limit: before the authenticator code is asked for, and by the server (P4-10, L129). */
+export const EXPORT_LIMIT_MESSAGE = `You can export the customer list ${String(EXPORTS_PER_DAY)} times a day. Please try again tomorrow.`;
+
 export const CUSTOMER_EXPORT_HEADER = [
   "Name",
   "Joined",

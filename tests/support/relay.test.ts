@@ -4,6 +4,16 @@ import type { APIRequestContext, APIResponse } from "@playwright/test";
 
 // The fixtures module pulls in Playwright's test runner; the helper only needs its header builder.
 vi.mock("../e2e/support/test", () => ({ testApiHeaders: () => ({ "x-test-api-token": "t" }) }));
+// Outside a Playwright run `test.info()` throws (as in a global setup); a test can hand it a running test's report.
+const info = vi.hoisted(() => ({ current: undefined as { annotations: unknown[] } | undefined }));
+vi.mock("@playwright/test", () => ({
+  test: {
+    info: () => {
+      if (!info.current) throw new Error("test.info() can only be called while test is running");
+      return info.current;
+    },
+  },
+}));
 
 const SHOP = "8d0f8a3e-2a51-4c1b-9b8e-0c6f9f1a2b3c";
 
@@ -84,5 +94,33 @@ describe("[P3-14] relay(): the one path to /api/test/relay-realtime (KI-112, KI-
     const { request, post } = client(new Error("Timeout 30000ms exceeded"));
     await expect(relay(request, SHOP, { pauseMs: 0 })).rejects.toThrow("Timeout");
     expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("[P4-10] a 5xx retry adds a warning annotation to the running test, so a passing report shows it (KI-77)", async () => {
+    info.current = { annotations: [] };
+    try {
+      const { request } = client(answer(503, "busy"), answer(200, { delivered: 1 }));
+      await expect(relay(request, SHOP, { pauseMs: 0 })).resolves.toBe(1);
+      expect(info.current.annotations).toEqual([
+        {
+          type: "warning",
+          description: "/api/test/relay-realtime answered 503, retried once → 200",
+        },
+      ]);
+    } finally {
+      info.current = undefined;
+    }
+  });
+
+  it("[P4-10] no retry, no annotation; outside a test (a global setup) the retry still answers", async () => {
+    info.current = { annotations: [] };
+    try {
+      await expect(relay(client(answer(200, { delivered: 0 })).request, SHOP)).resolves.toBe(0);
+      expect(info.current.annotations).toEqual([]);
+    } finally {
+      info.current = undefined;
+    }
+    const { request } = client(answer(500, ""), answer(200, { delivered: 2 }));
+    await expect(relay(request, SHOP, { pauseMs: 0 })).resolves.toBe(2);
   });
 });

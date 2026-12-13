@@ -62,6 +62,15 @@ export function clearReviewDraft(storage: QueueStorage | null): void {
   }
 }
 
+/**
+ * Written within the last day and not in the future: a draft dated ahead of the phone's clock is not one this sheet
+ * wrote (P4-10 criterion 13), and an unreadable date fails both comparisons.
+ */
+function isFresh(d: ReviewDraft, now: Date): boolean {
+  const age = now.getTime() - Date.parse(d.at);
+  return age >= 0 && age < MAX_AGE_MS;
+}
+
 /** This sheet's draft, if the phone holds one for this account, shop and receipt. */
 export function readReviewDraft(
   storage: QueueStorage | null,
@@ -77,8 +86,7 @@ export function readReviewDraft(
     return null;
   }
   if (!isDraft(parsed)) return null;
-  const age = now.getTime() - Date.parse(parsed.at);
-  if (parsed.userId !== sheet.userId || !(age < MAX_AGE_MS)) {
+  if (parsed.userId !== sheet.userId || !isFresh(parsed, now)) {
     clearReviewDraft(storage);
     return null;
   }
@@ -99,10 +107,7 @@ export function keepOwnReviewDraft(storage: QueueStorage | null, userId: string,
   } catch {
     parsed = null;
   }
-  const own =
-    isDraft(parsed) &&
-    parsed.userId === userId &&
-    now.getTime() - Date.parse(parsed.at) < MAX_AGE_MS;
+  const own = isDraft(parsed) && parsed.userId === userId && isFresh(parsed, now);
   if (!own) clearReviewDraft(storage);
 }
 
