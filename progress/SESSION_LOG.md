@@ -2773,3 +2773,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - CI 49122397245 green on `7925d1b8`. Local gate:task 4 runs FAIL on unrelated int flakes under load (KI-302: rewards.authz [P1-16], alerts [P4-08], integrity [P1-17], membership-guard/share-cards 57014), each passes alone (latest pair 65/65); landing push runs the hook's gate.
 - No host step: the next staging Deploy recreates Caddy from the release's `infra/`.
 
+## 2026-12-13 (23:45 IST) — lane B — fu-B-idle4 landed (FOLLOWUPS #374, #361; KI-360, KI-361, KI-363)
+- #374: `redis-split.test.ts` filled redis-cache to its 4 MB cap and evicted every worker's keys (probe key gone); the fill now runs alone in a vitest project `integration-exclusive` after `integration` (`test:int`, gate scripts select both). KI-360.
+- #361: headless Chromium draws date/time inputs in its UI language from `LANGUAGE`, not `locale`/`--lang`; `playwright.config.ts` + `e2e-linux.ts` set `LANGUAGE=en_GB` (13/12/2026, 17:05 in shots). No @visual baseline shows a date input. KI-361.
+- KI-363: upload-quota tests bounded Retry-After with a clock read after the answer (off by one across a second); bound now from before the request; 23/23.
+- gate:task PASS on `f00e113e` (unit 5162, int 7848, e2e 40); rebased `6a9531f7`, CI 49139358510 green (attempts on `f00e113e` failed only on flakes KI-253 / KI-363).
+
