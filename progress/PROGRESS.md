@@ -19,11 +19,11 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** Times: `TZ=Asia/Kolkata date`, never guessed. `pnpm parallel claim` refuses ad-hoc items (FOLLOWUPS). Cross-lane: `progress/SIGNALS.md`; never wait on lane B. Don't push (pre-push `pnpm check`) while a gate's int or E2E step runs on this laptop.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-13 23:45 IST, Syedbadeshah76 (fu-B-idle4 landed; lane B idle until the P4 close)
-- **Now:** P4-C closed. Lane B queue done; idle items **fu-B-pwa-staging** (merge `2199f5ed`, staging installable, Deploy 49141361696) and **fu-B-idle4** (merge on main, CI 49139358510 green on `6a9531f7`: redis-cache fill in its own exclusive vitest project KI-360, E2E Chromium `LANGUAGE=en_GB` KI-361, upload-quota Retry-After bound KI-363) landed. **Idle**: nothing ready in lane B until the P4 close (lane A, after P4-10).
-- **Next:** (1) Main CI for the fu-B-idle4 merge green → nothing else. (2) Signal checks (SIGNALS.md) until a row for lane B or the 09:00 soft stop. (3) FOLLOWUPS in lane B's area only if one appears.
+- **Last updated:** 2026-12-13 23:52 IST, Syedbadeshah76 (P5 open for lane B: P5-05 claimed)
+- **Now:** P4-C closed. Lane B queue done; idle items **fu-B-pwa-staging** (merge `2199f5ed`, staging installable, Deploy 49141361696) and **fu-B-idle4** (merge on main, CI 49139358510 green on `6a9531f7`: redis-cache fill in its own exclusive vitest project KI-360, E2E Chromium `LANGUAGE=en_GB` KI-361, upload-quota Retry-After bound KI-363) landed. **P5-05 (Legal pages and cookie notice) claimed** 23:50 on `wip/P5-05` from `b90cc088` (worktree `../moz-P5-05`); P5 split on main (SIGNALS 22:04/23:26, plan `docs/plans/p5-parallel.md`).
+- **Next:** P5-05: plan + steps (subagent per step), then P5-06, P5-B close, P5-02 (ready, skip-ahead), P5-01 (after the P4 close). Signal lane A when P5-06 and P5-02 land.
 - **Human:** H-98 done. Decide Demo 3 invoice-details seeding (doc only, recommended). H-13, H-14; H-83 🟠 part 2 at each load run.
-- **Half-done:** none.
+- **Half-done:** P5-05 just started (no commits yet).
 - **Not yet tested:** main CI for the fu-B-idle4 merge (running). macOS Chromium date-input language. H-72 steps 2+4 / H-67 on real phones (talha.syed). KI-349 across a real UK midnight.
 - **Watch:** `.env.local` has `S3_PRIVATE_BUCKET` since 8 Dec 22:20 IST (H-56 part 1, KI-98). **Never symlink node_modules into a worktree** (KI-145). Lane A keeps adding migrations: rebase + `pnpm parallel:migrations` before landing. Clock: IST (+05:30), shell UTC. The VPS admin key `badeshah` is the Windows-side key, not WSL's (H-88).
 - **Leftover:** none (`../moz-gate-P2-16` already gone). Old worktrees and lane B's merged/scratch branches removed 13 Dec (H-93). **Run `pnpm parallel` from `~/moz-main-B`.**

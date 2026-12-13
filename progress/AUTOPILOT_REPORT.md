@@ -74,6 +74,7 @@ Run 2: 2026-12-13 · started 16:08 IST · running (soft stop 14 Dec 09:00; resta
 - 21:15: H-98, H-73, H-93 done; H-13/H-14 rounds done (human); H-12, H-72 steps 2+4, H-67 → talha.syed. fu-B-pwa-staging (staging install fix, human-approved; security design check OK) built, CI green; fu-B-idle4 CI hit two flakes (KI-253, new KI-363 fixed). Landing waits for a quiet laptop: a second Claude chat ran a production server ~20:20–21:10 (load 8–9, gates failed, KI-302).
 - 23:25: **fu-B-pwa-staging landed** (merge `2199f5ed`, CI 49122397245 + main CI 49138059609 green; hook accepted on CI) and deployed (49141361696): staging installable, protected pages still 401. Signal to talha.syed for H-72/H-67. fu-B-idle4 rebased `6a9531f7`, CI running.
 - 23:45: **fu-B-idle4 landed** (CI 49139358510 green on `6a9531f7`). Lane B idle until the P4 close; signal checks every ~20 min.
+- 23:50: signals from lane A: P5 is open for lane B (talha.syed 21:50). **P5-05 claimed**; signal-check timer stopped.
 
 Run 1: 2026-12-13 · started 00:07 IST · ended 08:30 IST (nothing ready in lane B before the 09:00 soft stop; usage-limit timers 01:31 and 06:37 fired while the run was still going)
 ### Summary
