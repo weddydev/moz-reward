@@ -95,16 +95,19 @@ test("[P2-03] search → profile → reveal: only this shop's member, phone hidd
 
   // Too short: nothing is searched, the field asks for more.
   await searchFor(page, "Ai");
-  await expect(page.getByText("Type 3 or more characters")).toBeVisible();
+  await expect(page.getByText("Type 3 or more letters or numbers")).toBeVisible();
   // The whole phone number finds the member through the blind index; it never goes into a URL.
   await searchFor(page, "07400 123456");
   await expect(page.getByTestId("customers-caption")).toHaveText("Results for “07400 123456”");
   await expect(rows).toHaveCount(1);
   expect(searches.filter((u) => u.includes("123456"))).toEqual([]);
   expect(page.url()).not.toContain("123456");
-  // A wildcard is text, not a pattern.
-  await searchFor(page, "%%%");
+  // A wildcard is text, not a pattern: as one, "a%i" would match "Aisha".
+  await searchFor(page, "a%i");
   await expect(page.getByTestId("customers-empty")).toContainText("No members found");
+  // Nothing for the index to look up (no letter or digit): too short, never a platform-wide probe (A1 review M1).
+  await searchFor(page, "%%%");
+  await expect(page.getByText("Type 3 or more letters or numbers")).toBeVisible();
   await page.getByTestId("customers-search-clear").click();
   await expect(rows).toHaveCount(1);
   await searchFor(page, "aisha");
@@ -115,7 +118,7 @@ test("[P2-03] search → profile → reveal: only this shop's member, phone hidd
     await expect(page.getByTestId("customers-caption")).toHaveText(`Results for “${folded}”`);
     await expect(rows).toHaveCount(1);
   }
-  await searchFor(page, "＿＿＿");
+  await searchFor(page, "ａ％ｉ");
   await expect(page.getByTestId("customers-empty")).toContainText("No members found");
   await page.getByTestId("customers-search-clear").click();
   await expect(rows).toHaveCount(1);

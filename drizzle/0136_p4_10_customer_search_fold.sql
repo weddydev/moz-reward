@@ -11,7 +11,8 @@
 --    term, THEN escapes `\ % _` and wraps it in `%` (folding turns ＿ ％ ＼ ﹪ ∖ into LIKE's characters, so folding an
 --    escaped pattern would re-create wildcards). The folded term needs 3 characters, or 2 when one of them is
 --    Chinese, Japanese or Korean (the class SEARCH_SHORT_SCRIPTS in src/server/services/customer-search.ts, pinned
---    equal by its unit test) [2]; anything shorter is 22023.
+--    equal by its unit test) [2]; anything shorter is 22023, and so is a term that gives pg_trgm no trigram (no
+--    letter or digit, or one letter then only punctuation: security review 13 Dec, M1).
 -- 3. A 2-character term has no trigram, so the index can't serve it [3]: shop_search_hits_short walks only this
 --    shop's memberships and reads each profile by its primary key (a name with no character from U+1100 up can't
 --    fold to a CJK one, so most names skip the fold). shop_customer_rows (reached with > 2,000 hits in the shop)
@@ -125,12 +126,16 @@ BEGIN
      OR (p_after_num IS NULL) <> (p_after_id IS NULL) THEN
     RAISE EXCEPTION 'shop_customer_directory: invalid arguments' USING ERRCODE = '22023';
   END IF;
-  -- Fold first, then escape [1]; the length rule counts the folded term, never the escaped pattern [2].
+  -- Fold first, then escape [1]; the length rule counts the folded term, never the escaped pattern [2]. The term
+  -- also needs two letters or digits side by side, or one after another character (A1 review M1): pg_trgm pads a
+  -- word only where it doesn't touch the `%`, so '---', '...' or 'a--' give no trigram and the probe would read
+  -- every profile on the platform. The app's rule is the same (HAS_LOOKUP, src/server/services/customer-search.ts).
   IF p_name_pattern IS NOT NULL THEN
     v_term := public.moz_fold(p_name_pattern);
     IF char_length(v_term) < 2
        OR (char_length(v_term) < 3
-           AND v_term !~ '[\u1100-\u11ff\u3005-\u3006\u3040-\u30ff\u3130-\u318f\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff]') THEN
+           AND v_term !~ '[\u1100-\u11ff\u3005-\u3006\u3040-\u30ff\u3130-\u318f\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff]')
+       OR v_term !~ '[[:alnum:]]{2}|[^[:alnum:]][[:alnum:]]' THEN
       RAISE EXCEPTION 'shop_customer_directory: invalid arguments' USING ERRCODE = '22023';
     END IF;
     v_pattern := '%' || replace(replace(replace(v_term, '\', '\\'), '%', '\%'), '_', '\_') || '%';

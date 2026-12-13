@@ -36,6 +36,13 @@ export const SEARCH_MIN_SHORT_SCRIPTS = 2;
 export const SEARCH_SHORT_SCRIPTS =
   "[\\u1100-\\u11ff\\u3005-\\u3006\\u3040-\\u30ff\\u3130-\\u318f\\u31f0-\\u31ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\ua960-\\ua97f\\uac00-\\ud7ff\\uf900-\\ufaff]";
 const SHORT_SCRIPTS = new RegExp(SEARCH_SHORT_SCRIPTS, "u");
+/**
+ * The term gives the trigram index something to look up (P4-10 A1 review M1): two letters or digits side by side, or
+ * one after another character. pg_trgm splits '%term%' into words of letters and digits and pads a word only where
+ * it doesn't touch the `%`, so '---', '…' or 'a--' give no trigram and the probe would read every profile on the
+ * platform. The definer (migration 0136) refuses the same terms with the same rule ([[:alnum:]] there).
+ */
+const HAS_LOOKUP = /[\p{L}\p{N}]{2}|[^\p{L}\p{N}][\p{L}\p{N}]/u;
 
 export type CustomerSearch =
   | { kind: "phone"; phoneHash: string }
@@ -64,11 +71,16 @@ export function foldForLength(term: string): string {
     .normalize("NFC");
 }
 
-/** At least SEARCH_MIN folded characters, or SEARCH_MIN_SHORT_SCRIPTS with a Chinese, Japanese or Korean one. */
+/**
+ * At least SEARCH_MIN folded characters, or SEARCH_MIN_SHORT_SCRIPTS with a Chinese, Japanese or Korean one; and
+ * something for the trigram index to look up (HAS_LOOKUP).
+ */
 export function isSearchableName(term: string): boolean {
   const folded = foldForLength(term);
   const length = Array.from(folded).length;
-  return length >= SEARCH_MIN || (length >= SEARCH_MIN_SHORT_SCRIPTS && SHORT_SCRIPTS.test(folded));
+  const long =
+    length >= SEARCH_MIN || (length >= SEARCH_MIN_SHORT_SCRIPTS && SHORT_SCRIPTS.test(folded));
+  return long && HAS_LOOKUP.test(folded);
 }
 
 export function parseCustomerSearch(

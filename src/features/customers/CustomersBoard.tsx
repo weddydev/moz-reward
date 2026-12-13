@@ -279,7 +279,7 @@ export function CustomersBoard({
           }}
           error={
             tooShort
-              ? "Type 3 or more characters (2 in Chinese, Japanese or Korean), a member ID or a phone number."
+              ? "Type 3 or more letters or numbers (2 in Chinese, Japanese or Korean), a member ID or a phone number."
               : undefined
           }
           autoComplete="off"
