@@ -55,7 +55,10 @@ _From the 11–12 Dec run, not yet read:_
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-13 · started 00:07 IST · ended 08:30 IST (nothing ready in lane B before the 09:00 soft stop; usage-limit timers 01:31 and 06:37 fired while the run was still going)
+Run 2: 2026-12-13 · started 16:08 IST · running (soft stop 14 Dec 09:00; restart timer 21:13 IST)
+- 16:15: P4-C close held on H-98 only (human); idle item fu-B-idle4 (FOLLOWUPS #361 + #374) claimed.
+
+Run 1: 2026-12-13 · started 00:07 IST · ended 08:30 IST (nothing ready in lane B before the 09:00 soft stop; usage-limit timers 01:31 and 06:37 fired while the run was still going)
 ### Summary
 Three landings: the **P4-C close review + QA fix batch**, idle batch **fu-B-p4c** (the close's LOWs + shop/customer dock focus fix) and **fu-B-steward** (no more false overlap warnings from a branch behind main; a CI test race fixed, KI-356). The **P4-C close itself is on hold** for H-97 (C-312, host smoke, Sentry). Main CI + Deploy for the last merge `0c42e316` were running at the end.
 ### Done
