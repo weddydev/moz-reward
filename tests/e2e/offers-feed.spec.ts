@@ -217,7 +217,10 @@ test("[P3-05] near me by postcode: unknown, service down and nothing nearby each
   await expect(page.getByText("No offers within 5 km")).toBeVisible();
   await page.getByRole("button", { name: "See all offers" }).click();
   await expect(card(page, `Far treat ${tag}`)).toBeVisible();
-  expect(urls.filter((u) => /M1(%20|\+)?1AE|ZZ1|B1(%20|\+)?1AA|53\.479/i.test(u))).toEqual([]);
+  // The whole postcode, not "ZZ1" alone: the random tag in `?q=` can start with it (zz1l9i, fix-qa-1212-5 gate).
+  expect(
+    urls.filter((u) => /M1(%20|\+)?1AE|ZZ1(%20|\+)?1ZZ|B1(%20|\+)?1AA|53\.479/i.test(u)),
+  ).toEqual([]);
 });
 
 test("[P3-05] HTML: fresh nonce per request, never cacheable by a shared cache", async ({
