@@ -1,4 +1,4 @@
-import { expect, test } from "./support/test";
+import { consentCookieValue, expect, test } from "./support/test";
 import type { Page } from "@playwright/test";
 
 /**
@@ -76,7 +76,7 @@ test("[P1-02] first visit: the notice text is in the server HTML, its buttons on
   const page = await context.newPage();
   await page.goto("/sign-in");
   await expect(notice(page)).toBeVisible();
-  await expect(notice(page).getByText("We use essential cookies")).toBeVisible();
+  await expect(notice(page).getByText("We use strictly necessary cookies")).toBeVisible();
   await expect(notice(page).getByRole("button")).toHaveCount(0);
   const reserved = await notice(page).locator("[data-consent-actions]").boundingBox();
   expect(reserved?.height ?? 0).toBeGreaterThan(30);
@@ -89,7 +89,12 @@ test("[P1-02] first visit: the notice text is in the server HTML, its buttons on
     ...(extraHTTPHeaders ? { extraHTTPHeaders } : {}),
   });
   await decided.addCookies([
-    { name: "moz_consent", value: "analytics-v1-denied", url: baseURL ?? "", sameSite: "Lax" },
+    {
+      name: "moz_consent",
+      value: consentCookieValue("denied"),
+      url: baseURL ?? "",
+      sameSite: "Lax",
+    },
   ]);
   const page2 = await decided.newPage();
   await page2.goto("/sign-in");

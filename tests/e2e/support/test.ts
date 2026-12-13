@@ -16,6 +16,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import type { ActorRole } from "@/server/testing/factories";
+import { CONSENT_COOKIE, CONSENT_VERSION } from "../../../src/lib/consent";
 import { TEST_API_HEADER, testApiToken } from "../../../src/lib/test-api-token";
 import { countEmailsTo, firstLink, latestEmailTo } from "../../support/mailpit";
 
@@ -163,6 +164,13 @@ export const clientHeaders = (ip: string = newClientIp()): Record<string, string
   "x-forwarded-for": ip,
 });
 
+/**
+ * The analytics consent cookie's value for the notice's current wording (`analytics-v<CONSENT_VERSION>-<choice>`,
+ * P0-13; v2 since P5-05). Specs and the parity harness store it through this, so a wording bump moves them all.
+ */
+export const consentCookieValue = (choice: "granted" | "denied"): string =>
+  `analytics-v${String(CONSENT_VERSION)}-${choice}`;
+
 /** P0-13: a stored analytics choice, so the cookie notice doesn't sit over a spec's controls. */
 export async function storeConsent(
   context: BrowserContext,
@@ -170,7 +178,7 @@ export async function storeConsent(
   choice: "granted" | "denied" = "denied",
 ): Promise<void> {
   await context.addCookies([
-    { name: "moz_consent", value: `analytics-v1-${choice}`, url: baseURL, sameSite: "Lax" },
+    { name: CONSENT_COOKIE, value: consentCookieValue(choice), url: baseURL, sameSite: "Lax" },
   ]);
 }
 

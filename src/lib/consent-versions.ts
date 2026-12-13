@@ -32,7 +32,7 @@ export type ConsentVersionHistory = Readonly<Record<ConsentRecordKind, readonly 
 export const CONSENT_VERSION_HISTORY: ConsentVersionHistory = {
   marketing: ["2026-11-17"],
   "notification-category": ["2026-12-05"],
-  "analytics-cookie": ["1"],
+  "analytics-cookie": ["1", "2"],
   "shop-terms": ["2026-12-13"],
 };
 
