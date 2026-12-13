@@ -43,11 +43,15 @@ function rule(selector: string): string {
 }
 
 describe("[P3-14] tab panels keep their cards' shadows (FOLLOWUPS P3-B close: `.m-panels` clipped them)", () => {
-  it("[P3-14] the panel clip runs across only, so the slide stays in its column and shadows fall below", () => {
+  it("[P4-10] the panel clips nothing at rest; while it slides the clip runs across only, so shadows fall below", () => {
+    // P3-14 design review L2: a clip at rest cut the cards' lift shadow at the sides (owner boards, 1440).
     const panels = rule(".m-panels");
-    expect(panels).toContain("overflow-x: clip;");
-    expect(panels).toContain("overflow-y: visible;");
+    expect(panels).toContain("overflow: visible;");
+    expect(panels).not.toContain("clip");
+    const sliding = rule(".m-panels[data-sliding]");
+    expect(sliding).toContain("overflow-x: clip;");
+    expect(sliding).toContain("overflow-y: visible;");
     // `hidden` on either axis turns the other into a scroll box and cuts the lift shadow under the last card.
-    expect(panels).not.toMatch(/overflow(-[xy])?: hidden/);
+    expect(`${panels}\n${sliding}`).not.toMatch(/overflow(-[xy])?: hidden/);
   });
 });
