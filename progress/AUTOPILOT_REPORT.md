@@ -32,6 +32,7 @@ _Evening run:_ CI 49113108239 on `58995057` red (D1 autoplayer unit test timed o
 
 _Earlier run (13 Dec 00:33–11:23; usage limits 02:50–05:35 and 07:45–10:35, restarted by timer):_ All five fix-qa-1212 groups landed (main CI green on each) and are on staging (Deploy re-run 49061192568 on `66a18724`); main went red → green (KI-249). P4-10 claimed, planned (`docs/plans/p4-10-steps.md`) and step A1 done on `wip/P4-10` `8792893b` (not landed; CI 49073795400 unread at the stop). Staging Deploys time out on ssh intermittently (KI-252): re-run once, else check the Hostinger panel.
 ### Done
+- KI-258 Market keyboard-focus test on Mac WebKit (Option+Tab, `ui-states.spec` pattern) + `src/proxy.ts` revert — `bfe5869b` on `wip/P4-10`
 - P4-10 step F (`b9aab97a` + review LOWs `666293a4`: k6 smoke gains Market + game, 60 load listings, `market-pages` exemption; security review PASS) — on `wip/P4-10`, not landed
 - P4-10 fix batch (`0b2f795b`: D2 review MEDIUM 1–2 / LOW 3–6; KI-256 feed page 1 224 → 45 ms at 10k; re-review APPROVE) and criterion 6 (`4473b144`: market-home 195.6 → 194.1 KB +14.2%, listing-detail 208.8 → 192.6 KB +13.3%, judgment zone, LCP ~1.7 s) — on `wip/P4-10`, not landed
 - P4-10 steps D2 (code, `89a30308`; photos parked H-100) and E (`e0bd7b3e`: authz coverage, mutation ≥ 80% on 10 P4 modules, C-216 10k paging) — on `wip/P4-10`, not landed
@@ -54,6 +55,7 @@ _Earlier run (13 Dec 00:33–11:23; usage limits 02:50–05:35 and 07:45–10:35
 - H-65 — review help ("Help me write it") is OFF on staging (`feature_flags.ai_review_help = f`), by design switchable only from the admin card with your TOTP. Do: sign in on staging as the demo admin owner → Content settings → Review help on; then rate a visit as the demo customer (18+). Self-registered customers (13+ declared) never see it.
 - Staging smoke of fix-qa groups 1–5 — needs your staging login — paste it in chat next session (NOT VERIFIED until then)
 ### Decisions to review
+- P4-10 step G (`gate:phase --part local`) run on the rebased `wip/P4-10` HEAD (= main + A–F) — instead of on main after landing, because landing waits only on your claim decision — undo: re-run G on main after the landing (DECISIONS 14 Dec "P4-10 step G on the rebased branch")
 - P4-10 F: load-test listings written directly as `moz_worker` (existing grant), not through the demo seed services — instead of real moderation approvals, whose records can't be deleted for 2 years on staging; security review accepted it (DECISIONS 14 Dec "P4-10 step F")
 - Market routes' initial JS accepted in the ≤ 15% judgment zone (market-home +14.2%, listing-detail +13.3%) after moving the report sheet, 18+ sheet and Turnstile behind on-press loading — instead of a higher ceiling (DECISIONS 14 Dec "P4-10 criterion 6 Market initial JS")
 - The safety check flagged the P4-10 step E subagent twice with no reason; I read its commands and diff: code reads, a Stryker run, a `tail -f` log monitor, a claim widening on main, no ceiling raised, nothing denied — treated as false positives and went on
