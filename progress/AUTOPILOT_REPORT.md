@@ -33,6 +33,8 @@ Running. **Human, 00:40:** usage reset 05:30 (timer 05:35), next 10:30 (timer 10
 - fix-qa-1212-2 group 2 — merge 182bbd27, CI 49017593462 green on 7e6f88d1
 - fix-qa-1212-4 group 4 — merge 74f8cec6, CI 49022311437 green on c761dd92
 ### Parked (needs you)
+- H-78 (🟠) — P4-10's staging steps (k6, rollback rehearsal, test:live, storage checks C-100/C-127/C-217, Demo 5 screenshots) need you: `ssh-add` of the VPS key, staging basic-auth + admin cookie pasted in chat, Cloudflare skip rule for the laptop IP, R2 lifecycle read-back if the bucket tokens can't. Those steps stay NOT VERIFIED (awaiting human); the local steps go on — suggested: do it when you're up, then say "H-78 done"
+- H-79 (🟢) — P4-10 A3: build a shop screen listing its sent private offers (end one early), or re-decide it (PRODUCT §8 silent) — suggested: re-decide (no new screen now)
 - H-74 / H-75 / H-77 — the marketplace legal drafts and the OSA template are on main for the solicitor and the client; production keeps the Market off until the drafts are signed off (`draft: false`). Do: send H-74 to the solicitor, H-75 + H-77 to the client.
 - H-65 — review help ("Help me write it") is OFF on staging (`feature_flags.ai_review_help = f`), by design switchable only from the admin card with your TOTP. Do: sign in on staging as the demo admin owner → Content settings → Review help on; then rate a visit as the demo customer (18+). Self-registered customers (13+ declared) never see it.
 ### Decisions to review
