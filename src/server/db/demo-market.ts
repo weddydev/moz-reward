@@ -14,7 +14,13 @@ import {
   photosFor,
   readPhotoSources,
 } from "@/server/db/demo-photo-sources";
-import { photoSkipped, photoStorageReady, uploadListingPhotos } from "@/server/db/demo-photos";
+import {
+  type DemoPhotoOption,
+  type PhotoJobRunner,
+  photoSkipped,
+  photoStorageReady,
+  uploadListingPhotos,
+} from "@/server/db/demo-photos";
 import { DEMO_BREW_SHOP_ID, type DemoSeedCustomer } from "@/server/demo-ids";
 import { AppError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";
@@ -238,7 +244,7 @@ export async function seedDemoMarket(
     now?: Date;
     board?: boolean;
     /** P4-10 D2: where the committed photos are (default the seed's own folder); `false` seeds none. */
-    photos?: { dir: string } | false;
+    photos?: DemoPhotoOption | false;
   } = {},
 ): Promise<DemoMarketResult> {
   const result: DemoMarketResult = {
@@ -312,9 +318,9 @@ const findOwn = (own: OwnBySeller, seller: SellerKey, title: string): OwnListing
   own[seller].find((l) => l.title === title && inPlace(l, Date.now()));
 
 /** The committed photos this run puts on the listings, or null (turned off, no storage here, or none committed). */
-type PhotoPlan = { dir: string; sources: PhotoSource[] } | null;
+type PhotoPlan = { dir: string; sources: PhotoSource[]; runJob?: PhotoJobRunner } | null;
 
-async function photoPlan(opt: { dir: string } | false): Promise<PhotoPlan> {
+async function photoPlan(opt: DemoPhotoOption | false): Promise<PhotoPlan> {
   if (opt === false) return null;
   const sources = await readPhotoSources(opt.dir);
   if (sources.length === 0) return null;
@@ -322,12 +328,13 @@ async function photoPlan(opt: { dir: string } | false): Promise<PhotoPlan> {
     console.warn("[db] demo listing photos not seeded: this environment has no object storage");
     return null;
   }
-  return { dir: opt.dir, sources };
+  return { dir: opt.dir, sources, ...(opt.runJob ? { runJob: opt.runJob } : {}) };
 }
 
 /**
- * One listing's photos through the pipeline, all or none (D2). A quota or storage refusal leaves the listing without
- * photos for the next run, which adds them to it; anything else stops the seed.
+ * One listing's photos through the pipeline, all or none (D2). A quota or storage refusal, or a worker that took a
+ * photo's image job first and hasn't finished it (security review MEDIUM 2), leaves the listing without photos for
+ * the next run, which adds them to it; anything else stops the seed.
  */
 async function photosOf(
   scope: CustomerScope,
@@ -338,7 +345,7 @@ async function photosOf(
   const wanted = plan ? photosFor(plan.sources, title) : [];
   if (!plan || wanted.length === 0) return [];
   try {
-    return await uploadListingPhotos(scope, plan.dir, wanted);
+    return await uploadListingPhotos(scope, plan.dir, wanted, plan.runJob);
   } catch (err) {
     if (!photoSkipped(err)) throw err;
     result.photosSkipped += 1;

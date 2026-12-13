@@ -24,6 +24,14 @@ import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import { DEMO_MEMBERS, DEMO_OFFER_TITLES } from "@/server/db/demo-engagement";
 import { DEMO_FRAUD_FLAGS } from "@/server/db/demo-fraud";
 import { DEMO_LISTINGS } from "@/server/db/demo-market";
+import { readPhotoSources } from "@/server/db/demo-photo-sources";
+import {
+  DemoPhotoRaced,
+  type PhotoJobRunner,
+  photoSkipped,
+  removeListingPhotoFiles,
+  uploadListingPhotos,
+} from "@/server/db/demo-photos";
 import {
   DEMO_ACCOUNTS,
   DEMO_FRIENDS,
@@ -78,6 +86,7 @@ import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
 import { privateStorage, storage } from "@/server/integrations/storage";
 import { runImageJob, syncListingPhotos } from "@/server/jobs/images-job";
+import type { ImageJobResult } from "@/server/jobs/images-pipeline";
 import { withScope } from "@/server/repos/_base";
 import { readOwnListingForEdit } from "@/server/repos/listings";
 import { weeklyEmailShopsPage } from "@/server/repos/weekly-owner-emails";
@@ -1658,6 +1667,38 @@ describe("[P4-10] demo seed: the Market listings' product photos (step D2)", () 
       .update(listings)
       .set({ expiresAt: new Date(Date.now() - 31 * 24 * 60 * 60_000) })
       .where(eq(listings.sellerId, DEMO_CUSTOMER_ID));
+    // Her first listing still waits in the moderation queue: an open item holds the reset too (security review LOW
+    // 5: deleting the listing would leave the item open on a gone listing), again before any file goes.
+    const openItems = await db()
+      .select({ id: moderationItems.id })
+      .from(moderationItems)
+      .innerJoin(listings, eq(listings.id, moderationItems.targetId))
+      .where(
+        and(
+          eq(listings.sellerId, DEMO_CUSTOMER_ID),
+          eq(moderationItems.kind, "listing"),
+          eq(moderationItems.status, "open"),
+        ),
+      );
+    expect(openItems).toHaveLength(1);
+    await expect(
+      resetDemo(dbAs("system"), removeShop, async (_db, ids) => {
+        peopleFiles.push([...ids]);
+        return 0;
+      }),
+    ).rejects.toThrow(DemoListingsHeld);
+    expect(shopFiles).toEqual([]);
+    expect(peopleFiles).toEqual([]);
+    // Decided, as a moderator would: the reset may go on.
+    await db()
+      .update(moderationItems)
+      .set({ status: "decided", decidedAt: new Date() })
+      .where(
+        inArray(
+          moderationItems.id,
+          openItems.map((i) => i.id),
+        ),
+      );
     await expect(
       resetDemo(dbAs("system"), removeShop, async (_db, ids) => {
         peopleFiles.push([...ids]);
@@ -1676,5 +1717,111 @@ describe("[P4-10] demo seed: the Market listings' product photos (step D2)", () 
     // The sellers' photos stay with their listings.
     expect((await sellerUploads()).map((u) => u.id).sort()).toEqual(sellersBefore);
     await seed();
+  }, 180_000);
+  it("--reset locks the demo people's rows before its check, so nothing can list as them until it ends (security review LOW 3)", async () => {
+    const pgCode = (e: unknown): string | undefined => {
+      const err = e as { code?: string; cause?: { code?: string } } | null;
+      return err?.code ?? err?.cause?.code;
+    };
+    // Inside the reset's file step (after its check): a listing, upload or report naming a demo person checks its
+    // foreign key with FOR KEY SHARE on that person's row, which the reset holds FOR UPDATE.
+    const probes: (string | undefined)[] = [];
+    const removeShop = async () => {
+      if (probes.length > 0) return 0;
+      const blocked = await db()
+        .transaction(async (t) => {
+          await t.execute(sql`SET LOCAL lock_timeout = '300ms'`);
+          await t.execute(
+            sql`SELECT 1 FROM users WHERE id = ${DEMO_CUSTOMER_ID}::uuid FOR KEY SHARE`,
+          );
+        })
+        .then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+      probes.push(pgCode(blocked) ?? "not blocked");
+      return 0;
+    };
+    expect(await resetDemo(dbAs("system"), removeShop, async () => 0)).toEqual({
+      users: 15,
+      shops: 5,
+    });
+    expect(probes).toEqual(["55P03"]); // lock_not_available
+    await seed();
+  }, 120_000);
+
+  it("the reset's photo file removal takes demo people only, and only where the demo seed may run (security review MEDIUM 1)", async () => {
+    const stranger = await makeUser();
+    await expect(
+      removeListingPhotoFiles(dbAs("system"), [DEMO_CUSTOMER_ID, stranger.id]),
+    ).rejects.toThrow(/not demo people; nothing was removed/);
+    expect(await removeListingPhotoFiles(dbAs("system"), [DEMO_CUSTOMER_ID])).toBe(0);
+    // As the web process would be (the guard throws before any query, so the pools stay as they are).
+    const g = globalThis as unknown as { __mozDbProcess?: string | undefined };
+    const previous = g.__mozDbProcess;
+    g.__mozDbProcess = "web";
+    try {
+      await expect(removeListingPhotoFiles(dbAs("system"), [DEMO_CUSTOMER_ID])).rejects.toThrow(
+        /runs in the worker only/,
+      );
+    } finally {
+      g.__mozDbProcess = previous;
+    }
+  });
+
+  it("a worker that ran a photo's image job first doesn't fail the seed: a ready upload is used, an unfinished one skips that listing's photos (security review MEDIUM 2)", async () => {
+    const priya = customerScopeForDemoSeed("priya");
+    await clearLimits([DEMO_SELLER_IDS.priya]);
+    const [one] = await readPhotoSources(photoDir);
+    if (!one) throw new Error("no fixture photo");
+    // The worker took the job from submitUpload's outbox row and finished it: this run's job finds it not submitted.
+    const mine: ImageJobResult[] = [];
+    const workerFinished: PhotoJobRunner = async (input, scope) => {
+      expect(await runImageJob(input, scope)).toMatchObject({ status: "ready" });
+      const again = await runImageJob(input, scope);
+      mine.push(again);
+      return again;
+    };
+    const [ready] = await uploadListingPhotos(priya, photoDir, [one], workerFinished);
+    expect(mine).toEqual([expect.objectContaining({ skipped: "not-submitted" })]);
+    const [row] = await db()
+      .select({ status: uploads.status })
+      .from(uploads)
+      .where(eq(uploads.id, ready ?? ""));
+    expect(row?.status).toBe("ready");
+
+    // The worker holds it and hasn't finished (lost-race, the upload still submitted): a skip, never a failure.
+    const workerBusy: PhotoJobRunner = async (input) => ({
+      uploadId: input.uploadId,
+      skipped: "lost-race",
+    });
+    const raced = await uploadListingPhotos(priya, photoDir, [one], workerBusy).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(raced).toBeInstanceOf(DemoPhotoRaced);
+    expect(photoSkipped(raced)).toBe(true);
+
+    // Through the seed (the staging release step): every photo job lost to a busy worker. The seed succeeds, lists
+    // every listing and skips each one's photos with one line; the next run adds them.
+    await clearMarket();
+    await resetDemo(dbAs("system"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const out = await runDemoSeed(dbAs("system"), {
+        ...cfg(),
+        listingPhotos: { dir: photoDir, runJob: workerBusy },
+      });
+      expect(out.market).toMatchObject({
+        listings: DEMO_LISTINGS.length,
+        photos: 0,
+        photosSkipped: DEMO_LISTINGS.length,
+      });
+      const lines = warn.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("(RACED)"));
+      expect(lines).toHaveLength(DEMO_LISTINGS.length);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(await photoRows()).toEqual([]);
   }, 180_000);
 });

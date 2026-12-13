@@ -247,6 +247,12 @@ describe("[P4-10] C-216: Market keyset paging at 10,000 live listings", () => {
         );
         if (dupes > 0) failures.push(`${name}: ${String(dupes)} duplicates`);
         if (!(pageP95 < LIMIT_MS)) failures.push(`${name}: page read p95 ${pageP95.toFixed(1)} ms`);
+        // KI-256: the feed's first pages must not read every live listing. A keyset read stops at its LIMIT, so the
+        // first tenth costs about what the last does (before the fix: 181 ms vs 20 ms at this size).
+        if (name === "feed" && !(early <= Math.max(2 * late, late + 15)))
+          failures.push(
+            `feed: first pages slower than deep ones (median ${early.toFixed(1)} vs ${late.toFixed(1)} ms, KI-256)`,
+          );
         // No gap and the cursor's order: exactly the live set, in the order the rule sorts it.
         expect(got.ids, name).toEqual(expected);
       }

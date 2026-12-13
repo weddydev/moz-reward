@@ -58,3 +58,30 @@ export const photosFor = (sources: readonly PhotoSource[], title: string): Photo
 const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff]);
 export const isJpeg = (bytes: Buffer): boolean =>
   bytes.length > JPEG_MAGIC.length && bytes.subarray(0, JPEG_MAGIC.length).equals(JPEG_MAGIC);
+
+/**
+ * D2 security review LOW 6: the metadata segment a committed asset still carries, or null. APP1 holds Exif (camera,
+ * GPS) and XMP; APP13 holds IPTC (names, places). The pipeline strips them anyway, but a stock photo is committed
+ * without them. Walks the marker segments up to the image data (SOS); a truncated file answers "truncated".
+ */
+export function metadataSegment(bytes: Buffer): "APP1" | "APP13" | "truncated" | null {
+  if (!isJpeg(bytes)) return "truncated";
+  let at = 2;
+  while (at + 4 <= bytes.length) {
+    if (bytes[at] !== 0xff) return "truncated";
+    const marker = bytes[at + 1] ?? 0;
+    if (marker === 0xff) {
+      at += 1; // fill byte
+      continue;
+    }
+    if (marker === 0xda || marker === 0xd9) return null; // image data (or the end): no header segments follow
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      at += 2; // a marker without a length
+      continue;
+    }
+    if (marker === 0xe1) return "APP1";
+    if (marker === 0xed) return "APP13";
+    at += 2 + bytes.readUInt16BE(at + 2);
+  }
+  return "truncated";
+}

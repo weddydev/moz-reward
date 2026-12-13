@@ -52,7 +52,8 @@ const dynamicScopeImportRules = [
   },
   {
     // P4-10 D1 (design check HIGH 1): the same for the demo market seed and its autoplayer.
-    selector: "ImportExpression[source.value=/demo-(market|game-plays)(\\.[cm]?[jt]sx?)?\\/?$/]",
+    selector:
+      "ImportExpression[source.value=/demo-(market|game-plays|photos)(\\.[cm]?[jt]sx?)?\\/?$/]",
     message:
       "No dynamic import of the demo market modules: import them statically by their alias so their import rules apply.",
   },
@@ -207,6 +208,12 @@ const demoGamePlaysRule = {
   message:
     "The demo game autoplayer is only for src/server/db/demo-market.ts and test support (P4-10 D1).",
 };
+/** P4-10 D2 security review MEDIUM 1: the listing photo upload and the reset's file removal, demo seed only. */
+const demoPhotosRule = {
+  name: "@/server/db/demo-photos",
+  message:
+    "The demo listing photos module is only for src/server/db/demo-seed.ts and src/server/db/demo-market.ts (P4-10 D2).",
+};
 const OPT_IN_RULES = [
   pdfkitRule,
   deviceSignalRule,
@@ -218,6 +225,7 @@ const OPT_IN_RULES = [
   demoMarketScopeRule,
   demoMarketModuleRule,
   demoGamePlaysRule,
+  demoPhotosRule,
 ];
 /**
  * P3-D close (security review LOW 4): every rule above names `@/server/authz/scope`; a relative path to the same
@@ -233,9 +241,9 @@ const relativeScopePattern = {
 /** P4-10 D1: the demo market modules only by their alias, so the rules above apply. */
 const demoModulePattern = {
   regex:
-    "^(?!@/server/db/demo-(?:market|game-plays)$).*demo-(?:market|game-plays)(?:\\.[cm]?[jt]sx?)?/?$",
+    "^(?!@/server/db/demo-(?:market|game-plays|photos)$).*demo-(?:market|game-plays|photos)(?:\\.[cm]?[jt]sx?)?/?$",
   message:
-    "Import the demo market modules as @/server/db/demo-market / @/server/db/demo-game-plays (not a relative path), so their import rules apply.",
+    "Import the demo market modules as @/server/db/demo-market / @/server/db/demo-game-plays / @/server/db/demo-photos (not a relative path), so their import rules apply.",
 };
 const restrictImportsExcept = (allowed, ...paths) => {
   const lifted = [allowed].flat().filter(Boolean);
@@ -412,7 +420,7 @@ const eslintConfig = defineConfig([
   {
     files: ["src/server/db/demo-market.ts"],
     rules: restrictImportsExcept(
-      [demoMarketScopeRule, demoGamePlaysRule],
+      [demoMarketScopeRule, demoGamePlaysRule, demoPhotosRule],
       testOwnerRule,
       mintRule,
       systemScopeRule,
@@ -430,11 +438,11 @@ const eslintConfig = defineConfig([
       authScopeRule,
     ),
   },
-  // P4-10 D1: only the demo seed runs the market seed.
+  // P4-10 D1: only the demo seed runs the market seed (D2: and removes the reset people's listing photo files).
   {
     files: ["src/server/db/demo-seed.ts"],
     rules: restrictImportsExcept(
-      demoMarketModuleRule,
+      [demoMarketModuleRule, demoPhotosRule],
       testOwnerRule,
       mintRule,
       systemScopeRule,

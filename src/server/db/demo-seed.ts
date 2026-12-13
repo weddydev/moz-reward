@@ -11,12 +11,14 @@ import { REFERRAL_FLAG_RULES } from "@/lib/referrals";
 import type { QuickPick } from "@/lib/requests";
 import { hashPassword } from "@/server/auth/password";
 import { type DemoMarketResult, seedDemoMarket } from "@/server/db/demo-market";
+import { type DemoPhotoOption, removeListingPhotoFiles } from "@/server/db/demo-photos";
 import {
   DEMO_BREW_OWNER_ID,
   DEMO_BREW_SHOP_ID,
   DEMO_CUSTOMER_ID,
   DEMO_FRIEND_IDS,
   DEMO_MODERATOR_ID,
+  DEMO_OTHER_ACCOUNT_IDS,
   DEMO_SELLER_IDS,
 } from "@/server/demo-ids";
 import { env } from "@/server/env";
@@ -37,24 +39,24 @@ import {
   seedEngagement,
 } from "./demo-engagement";
 import { seedFraudFlags } from "./demo-fraud";
-import { removeListingPhotoFiles } from "./demo-photos";
 import { LOAD_EMAIL_DOMAIN, loadIdLike } from "./load-seed";
 import { type DbProcess, dbProcess } from "./process";
 import {
   accounts,
   adminMembers,
   customerProfiles,
-  passkeys,
   fraudFlags,
   ledgerEntries,
   listings,
   loyaltyPrograms,
   memberships,
+  moderationItems,
   monthlyRecaps,
-  referralSettings,
+  passkeys,
   referrals,
-  shopStaff,
+  referralSettings,
   shops,
+  shopStaff,
   staffInvites,
   twoFactors,
   uploads,
@@ -284,7 +286,7 @@ export const DEMO_ACCOUNTS = [
   },
   {
     key: "staff",
-    id: "0199d3e0-0000-7000-8000-000000000002",
+    id: DEMO_OTHER_ACCOUNT_IDS.staff,
     name: "Tom Reed",
     label: "Shop staff, Brew & Bloom Café",
     staff: { shopId: BREW, role: "staff" },
@@ -298,14 +300,14 @@ export const DEMO_ACCOUNTS = [
   },
   {
     key: "admin-owner",
-    id: "0199d3e0-0000-7000-8000-000000000004",
+    id: DEMO_OTHER_ACCOUNT_IDS.adminOwner,
     name: "Demo Admin (owner)",
     label: "Admin: owner",
     admin: "owner",
   },
   {
     key: "admin-support",
-    id: "0199d3e0-0000-7000-8000-000000000005",
+    id: DEMO_OTHER_ACCOUNT_IDS.adminSupport,
     name: "Demo Admin (support)",
     label: "Admin: support",
     admin: "support",
@@ -319,7 +321,7 @@ export const DEMO_ACCOUNTS = [
   },
   {
     key: "admin-finance",
-    id: "0199d3e0-0000-7000-8000-000000000007",
+    id: DEMO_OTHER_ACCOUNT_IDS.adminFinance,
     name: "Demo Admin (finance)",
     label: "Admin: finance",
     admin: "finance",
@@ -498,7 +500,7 @@ export type DemoSeedConfig = {
    * P4-10 D2: the demo listings' product photos, through the image pipeline (default: the committed
    * `seed-assets/listings/`). `false` seeds none (integration tests that aren't about the photos).
    */
-  listingPhotos?: { dir: string } | false;
+  listingPhotos?: DemoPhotoOption | false;
 };
 
 export type DemoSeedResult = {
@@ -1027,22 +1029,30 @@ export class DemoListingsHeld extends Error {
   constructor(readonly listings: number) {
     super(
       `demo reset refused: ${String(listings)} Market listing(s) by demo people ended less than ` +
-        `${String(LISTING_RETENTION_DAYS)} days ago or are still open (the listings retention guard keeps them); ` +
-        "nothing was removed",
+        `${String(LISTING_RETENTION_DAYS)} days ago, are still open, or have an open moderation item ` +
+        "(the listings retention guard and the moderation queue keep them); nothing was removed",
     );
     this.name = "DemoListingsHeld";
   }
 }
 
-/** The people's listings the worker may not delete yet (open, or ended within the retention window). */
-async function recentListingsOf(database: Database, people: readonly string[]): Promise<number> {
-  const [row] = await database
+/**
+ * The people's listings the reset may not delete yet: open or ended within the retention window (the worker may not
+ * delete them), or with an open moderation item (D2 security review LOW 5: deleting the listing would leave the
+ * item open on a gone listing, past its SLA).
+ */
+async function heldListingsOf(q: Database | SeedTx, people: readonly string[]): Promise<number> {
+  const [row] = await q
     .select({ n: sql<number>`count(*)::int` })
     .from(listings)
     .where(
       and(
         inArray(listings.sellerId, [...people]),
-        sql`coalesce(${listings.endedAt}, ${listings.expiresAt}) >= now() - make_interval(days => ${LISTING_RETENTION_DAYS})`,
+        or(
+          sql`coalesce(${listings.endedAt}, ${listings.expiresAt}) >= now() - make_interval(days => ${LISTING_RETENTION_DAYS})`,
+          sql`EXISTS (SELECT 1 FROM ${moderationItems} m
+                       WHERE m.kind = 'listing' AND m.target_id = ${listings.id} AND m.status = 'open')`,
+        ),
       ),
     );
   return row?.n ?? 0;
@@ -1055,12 +1065,18 @@ async function recentListingsOf(database: Database, people: readonly string[]): 
  * listing photos of the people it deletes (a listing the demo customer made during a demo): files first, then their
  * listings and upload rows (an upload's owner is ON DELETE RESTRICT), then the people. The Market's sellers stay
  * (DECISIONS 13 Dec "P4-10 step D1" item 2), so their listings keep their photos and the next seed uploads none.
+ *
+ * D2 security review LOW 3 (no check-then-act gap): one transaction locks the people's rows first (`FOR UPDATE`: a
+ * listing, upload or moderation write naming one of them waits on it, since its foreign key check takes `FOR KEY
+ * SHARE`), checks what holds the reset, and only then removes files and rows. The files go inside that transaction
+ * (DECISIONS 13 Dec "P4-10 D2 fix batch"): a failure after them rolls the rows back and keeps them (the C-99 order),
+ * and a re-run finishes it; meanwhile the people wait, which only a demo reset does.
  */
 export async function resetDemo(
   database: Database,
   removeFiles: (shopId: string) => Promise<number> = removeShopFiles,
   removePeopleFiles: (
-    database: Database,
+    database: Database | SeedTx,
     userIds: readonly string[],
   ) => Promise<number> = removeListingPhotoFiles,
 ): Promise<{ users: number; shops: number }> {
@@ -1073,14 +1089,22 @@ export async function resetDemo(
     // seed finds their listings, decisions and appeal in place and adds nothing.
     ...DEMO_MEMBERS.map((m) => m.id),
   ];
-  // Before any file goes: the listings retention guard keeps a listing 30 days after it ended (the worker may not
-  // delete it, nor its seller by cascade), so a demo person's recent listing would fail the row delete after the files
-  // were gone. Refused here instead, with everything still in place (DECISIONS 13 Dec "P4-10 step D2").
-  const held = await recentListingsOf(database, people);
-  if (held > 0) throw new DemoListingsHeld(held);
-  for (const shop of DEMO_SHOPS) await removeFiles(shop.id);
-  await removePeopleFiles(database, people);
   return database.transaction(async (tx) => {
+    // The file removal below holds the transaction open between statements (storage calls only).
+    await tx.execute(sql`SET LOCAL idle_in_transaction_session_timeout = '10min'`);
+    await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(inArray(users.id, people))
+      .orderBy(users.id)
+      .for("update");
+    // Before any file goes: the listings retention guard keeps a listing 30 days after it ended (the worker may not
+    // delete it), so a demo person's recent listing would fail the row delete after the files were gone. Refused
+    // here instead, with everything still in place (DECISIONS 13 Dec "P4-10 step D2").
+    const held = await heldListingsOf(tx, people);
+    if (held > 0) throw new DemoListingsHeld(held);
+    for (const shop of DEMO_SHOPS) await removeFiles(shop.id);
+    await removePeopleFiles(tx, people);
     await tx.delete(listings).where(inArray(listings.sellerId, people));
     await tx
       .delete(uploads)

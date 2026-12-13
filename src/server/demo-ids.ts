@@ -32,6 +32,38 @@ export const DEMO_SELLER_IDS = {
   nadia: "0199d3e0-0000-7000-8000-000000000044",
 } as const;
 
+/** The other demo sign-ins (`DEMO_ACCOUNTS`: staff, the admin owner, support and finance). */
+export const DEMO_OTHER_ACCOUNT_IDS = {
+  staff: "0199d3e0-0000-7000-8000-000000000002",
+  adminOwner: "0199d3e0-0000-7000-8000-000000000004",
+  adminSupport: "0199d3e0-0000-7000-8000-000000000005",
+  adminFinance: "0199d3e0-0000-7000-8000-000000000007",
+} as const;
+/** The Brew & Bloom regulars (`DEMO_MEMBERS`) who don't play in the market seed. */
+export const DEMO_OTHER_MEMBER_IDS = {
+  owen: "0199d3e0-0000-7000-8000-000000000032",
+  daniel: "0199d3e0-0000-7000-8000-000000000034",
+} as const;
+
+/**
+ * Every demo person's user id (P4-10 D2 security review MEDIUM 1): the demo accounts, the friends, the regulars and the
+ * Market's sellers. `removeListingPhotoFiles` deletes files only under these people's uploads. A frozen array behind
+ * a function, so no caller can add to it.
+ */
+const DEMO_PERSON_ID_LIST: readonly string[] = Object.freeze([
+  DEMO_CUSTOMER_ID,
+  DEMO_BREW_OWNER_ID,
+  DEMO_MODERATOR_ID,
+  ...Object.values(DEMO_OTHER_ACCOUNT_IDS),
+  ...Object.values(DEMO_FRIEND_IDS),
+  ...Object.values(DEMO_PLAYER_IDS),
+  ...Object.values(DEMO_OTHER_MEMBER_IDS),
+  ...Object.values(DEMO_SELLER_IDS),
+]);
+export const demoPersonIds = (): readonly string[] => DEMO_PERSON_ID_LIST;
+export const isDemoPersonId = (id: unknown): boolean =>
+  typeof id === "string" && DEMO_PERSON_ID_LIST.includes(id);
+
 /** Who the market seed may act as (P4-10 D1 security design check A): a closed set of keys, nothing else. */
 export type DemoSeedCustomer =
   "aisha" | keyof typeof DEMO_SELLER_IDS | keyof typeof DEMO_PLAYER_IDS;

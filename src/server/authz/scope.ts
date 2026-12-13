@@ -138,8 +138,11 @@ export function ownerScopeForDemoSeed(): ShopScope {
   return mintShopScope({ userId: DEMO_BREW_OWNER_ID, shopId: DEMO_BREW_SHOP_ID, role: "owner" });
 }
 
-/** The demo seed's mints run only in local, test and staging, and never in the web process. */
-function assertDemoSeedMint(fn: string): void {
+/**
+ * The demo seed's mints run only in local, test and staging, and never in the web process. Exported for the seed's
+ * other privileged steps (P4-10 D2 security review MEDIUM 1: `removeListingPhotoFiles`); it mints nothing.
+ */
+export function assertDemoSeedMint(fn: string): void {
   const appEnv = env().APP_ENV;
   if (!DEMO_SEED_ENVS.has(appEnv)) {
     throw new Error(`${fn} is for local, test and staging only (APP_ENV=${appEnv})`);

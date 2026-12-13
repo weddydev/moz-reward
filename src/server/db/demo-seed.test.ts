@@ -2,7 +2,13 @@ import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { Secret, TOTP } from "otpauth";
 import { describe, expect, it } from "vitest";
-import { DEMO_PLAYER_IDS, DEMO_SEED_CUSTOMER_IDS, DEMO_SELLER_IDS } from "@/server/demo-ids";
+import {
+  DEMO_PLAYER_IDS,
+  DEMO_SEED_CUSTOMER_IDS,
+  DEMO_SELLER_IDS,
+  demoPersonIds,
+  isDemoPersonId,
+} from "@/server/demo-ids";
 import { DEMO_MEMBERS } from "./demo-engagement";
 import {
   DEMO_ACCOUNTS,
@@ -166,5 +172,19 @@ describe("[P4-10] demo people ids (step D1, security design check MEDIUM 4)", ()
     // Every person the market seed may act as is a demo person (never a shop or anyone else).
     for (const id of Object.values(DEMO_SEED_CUSTOMER_IDS)) expect(people).toContain(id);
     expect(new Set(DEMO_SELLERS.map((s) => s.memberId)).size).toBe(DEMO_SELLERS.length);
+  });
+
+  it("demo-ids.ts names exactly these people (D2 security review MEDIUM 1: the reset's file removal is bound to them)", () => {
+    const people = [
+      ...DEMO_ACCOUNTS.map((a) => a.id),
+      ...DEMO_FRIENDS.map((f) => f.id),
+      ...DEMO_MEMBERS.map((m) => m.id),
+      ...DEMO_SELLERS.map((s) => s.id),
+    ];
+    expect([...demoPersonIds()].sort()).toEqual([...people].sort());
+    for (const id of people) expect(isDemoPersonId(id), id).toBe(true);
+    for (const other of ["0199d3e0-0000-7000-8000-000000000099", "", null, {}])
+      expect(isDemoPersonId(other)).toBe(false);
+    expect(Object.isFrozen(demoPersonIds())).toBe(true);
   });
 });

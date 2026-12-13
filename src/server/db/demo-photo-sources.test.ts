@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEMO_PHOTO_DIR,
   isJpeg,
+  metadataSegment,
   photoSource,
   photoSources,
   photosFor,
@@ -93,6 +94,28 @@ describe("[P4-10] demo listing photo sources (step D2)", () => {
     expect(isJpeg(Buffer.alloc(0))).toBe(false);
   });
 
+  it("finds Exif, XMP and IPTC segments in a JPEG and passes a clean one (security review LOW 6)", async () => {
+    const base = () =>
+      sharp({ create: { width: 8, height: 8, channels: 3, background: "#808080" } }).jpeg();
+    expect(metadataSegment(await base().toBuffer())).toBeNull();
+    const exif = await base()
+      .withExif({ IFD0: { Make: "PhoneCam" }, IFD3: { GPSLatitudeRef: "N" } })
+      .toBuffer();
+    expect(metadataSegment(exif)).toBe("APP1");
+    const xmp = await base()
+      .withXmp('<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF/></x:xmpmeta>')
+      .toBuffer();
+    expect(metadataSegment(xmp)).toBe("APP1");
+    // IPTC (APP13) spliced in after SOI by hand: sharp writes none.
+    const clean = await base().toBuffer();
+    const iptc = Buffer.from([0xff, 0xed, 0x00, 0x06, 0x50, 0x68, 0x6f, 0x74]);
+    expect(metadataSegment(Buffer.concat([clean.subarray(0, 2), iptc, clean.subarray(2)]))).toBe(
+      "APP13",
+    );
+    expect(metadataSegment(clean.subarray(0, 10))).toBe("truncated");
+    expect(metadataSegment(Buffer.from("<svg/>"))).toBe("truncated");
+  });
+
   it("every committed asset has a source entry and every entry a small JPEG (≤ 1600 px, ≤ 200 KB) for a demo listing", async () => {
     const sources = await readPhotoSources();
     const files = (await readdir(DEMO_PHOTO_DIR)).filter((f) => f !== "sources.json");
@@ -105,6 +128,7 @@ describe("[P4-10] demo listing photo sources (step D2)", () => {
       expect((await stat(file)).size, s.file).toBeLessThanOrEqual(200 * 1024);
       const bytes = await readFile(file);
       expect(isJpeg(bytes), s.file).toBe(true);
+      expect(metadataSegment(bytes), `${s.file}: commit it without Exif/XMP/IPTC`).toBeNull();
       const meta = await sharp(bytes).metadata();
       expect(Math.max(meta.width, meta.height), s.file).toBeLessThanOrEqual(1600);
     }
