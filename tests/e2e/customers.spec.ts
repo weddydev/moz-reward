@@ -290,3 +290,29 @@ test.describe("export", () => {
     }
   });
 });
+
+test("[P4-10] at 320 the Customers board never scrolls sideways, at rest or once a tab's slide has settled", async ({
+  page,
+  request,
+  signInAs,
+}) => {
+  // P4-10 A2: tab panels clip sideways only while they slide (`.m-panels[data-sliding]`), so a card's lift shadow
+  // is whole at rest; nothing in a panel may then widen the page (design review MEDIUM, 13 Dec).
+  const { shopId } = await seedShop(request);
+  await signInAs("owner", { shopId });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/dashboard/customers");
+  const list = page.getByRole("tablist").first();
+  await expect(list.getByRole("tab").first()).toBeEnabled({ timeout: 15_000 });
+  const panels = page.locator(".m-panels").first();
+  await noHorizontalScroll(page);
+  const tabs = list.getByRole("tab");
+  const n = await tabs.count();
+  expect(n).toBeGreaterThan(1);
+  for (const i of [...Array.from({ length: n }, (_, k) => k).slice(1), 0]) {
+    await tabs.nth(i).click();
+    await expect(tabs.nth(i)).toHaveAttribute("aria-selected", "true");
+    await expect(panels).not.toHaveAttribute("data-sliding", /.*/, { timeout: 5_000 });
+    await noHorizontalScroll(page);
+  }
+});

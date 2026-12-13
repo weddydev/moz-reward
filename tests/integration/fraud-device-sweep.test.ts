@@ -10,7 +10,7 @@ import { auditLogs, deviceSignals, fraudCursors, fraudFlags } from "@/server/db/
 import { FRAUD_DEVICE_SWEEP, sweepDeviceSignals } from "@/server/jobs/fraud-device-sweep";
 import { alertFlags, realertStaleFlags, recordFlags } from "@/server/jobs/fraud-flags";
 import { HANDLERS } from "@/server/jobs/handlers";
-import { createAlerter, type DeliveredAlert } from "@/server/ops/alerts";
+import { type Alerter, createAlerter, type DeliveredAlert } from "@/server/ops/alerts";
 import { transaction, withScope } from "@/server/repos/_base";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { makeShop, makeStaff, makeUser } from "@/server/testing/factories";
@@ -23,18 +23,22 @@ import { makeShop, makeStaff, makeUser } from "@/server/testing/factories";
  * with counts; a rerun with nothing new processes nothing.
  */
 
-const capture = () => {
+/**
+ * Records every raise as delivered. Not `createAlerter`: its per-kind window (1 ms, then 6 and 12 ms as the streak
+ * grows) held back a second `fraud.flag` raised within it, so the flag was stamped and counted but never reached
+ * `sent` (batch test `[1, 0, 1]`, CI 49076772236 and 1 in 5 local runs; KI-253). Windowing is `alerts.ts`'s own test.
+ */
+const capture = (): { sent: DeliveredAlert[]; alerter: Alerter } => {
   const sent: DeliveredAlert[] = [];
   return {
     sent,
-    alerter: createAlerter({
-      redis: limiterRedis,
-      send: async (a) => {
-        sent.push(a);
+    alerter: {
+      raise: async (a) => {
+        sent.push({ ...a, suppressed: 0, summary: false, at: new Date() });
+        return "sent";
       },
-      windowMs: 1,
-      keyPrefix: `t-${newId()}`,
-    }),
+      flush: async () => 0,
+    },
   };
 };
 

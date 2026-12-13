@@ -87,6 +87,37 @@ test("[PD-06] tabs keyboard: arrows wrap and move focus, Home/End jump, one tab 
   await expect(panel).toBeFocused();
 });
 
+test("[P4-10] tab panels clip sideways only while the panel slides, so cards' lift shadows are whole at rest", async ({
+  page,
+}) => {
+  // P3-14 design review L2: a permanent `overflow-x: clip` 6 px out cut the cards' ~34 px lift shadow in straight
+  // lines on the owner boards (1440, P4-10 A2 shots). The clip keeps the 32 px slide in its column, so it is on
+  // for the slide alone.
+  await open(page);
+  const list = sections(page);
+  const panels = page.getByRole("tabpanel").first().locator("xpath=..");
+  await expect(panels).toHaveClass(/m-panels/);
+  const clipX = (): Promise<string> => panels.evaluate((n) => getComputedStyle(n).overflowX);
+  await expect.poll(clipX).toBe("visible");
+  // Watch the attribute from before the click: the slide is 380 ms, too short to sample after it.
+  await panels.evaluate((n) => {
+    const w = window as unknown as { __clips: string[] };
+    w.__clips = [];
+    new MutationObserver(() => {
+      if (n.hasAttribute("data-sliding")) w.__clips.push(getComputedStyle(n).overflowX);
+    }).observe(n, { attributes: true, attributeFilter: ["data-sliding"] });
+  });
+  await list.getByRole("tab", { name: "Market" }).click();
+  await expect(list.getByRole("tab", { name: "Market" })).toHaveAttribute("aria-selected", "true");
+  const clips = (): Promise<string[]> =>
+    page.evaluate(() => (window as unknown as { __clips: string[] }).__clips);
+  await expect.poll(clips).toContain("clip");
+  // Rapid switching: the last slide's end takes the clip off (an earlier, cancelled one never leaves it on).
+  for (const name of ["Offers", "Wallet", "Market"]) await list.getByRole("tab", { name }).click();
+  await expect(panels).not.toHaveAttribute("data-sliding", /.*/, { timeout: 5_000 });
+  await expect.poll(clipX).toBe("visible");
+});
+
 test("[PD-06] tabs rapid switching retargets, never queues: the pill and panel end on the last tab", async ({
   page,
 }) => {

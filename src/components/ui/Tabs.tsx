@@ -52,6 +52,7 @@ export function Tabs<T extends string>({
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const scroller = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const panels = useRef<HTMLDivElement>(null);
   const index = Math.max(
     0,
     items.findIndex((t) => t.value === value),
@@ -112,9 +113,10 @@ export function Tabs<T extends string>({
       }
     for (const a of animationsOf(panel.current)) a.cancel();
     // Reduced motion: a fade only, no slide (DESIGN §7.2).
-    anim(
+    const reduced = reducedMotionNow();
+    const slide = anim(
       panel.current,
-      reducedMotionNow()
+      reduced
         ? [{ opacity: 0 }, { opacity: 1 }]
         : [
             { opacity: 0, transform: `translateX(${String(dir * TABS.panelShiftPx)}px)` },
@@ -122,6 +124,25 @@ export function Tabs<T extends string>({
           ],
       { duration: TABS.panelMs, fill: "none" },
     );
+    // The column clips sideways only while the panel slides (`.m-panels[data-sliding]`), so at rest its cards'
+    // lift shadows are whole (P4-10). A slide cut short by the next switch leaves it on for the new one; every
+    // panel animation (the reduced-motion fade too) takes it off at its end, so a switch made after reduced motion
+    // came on mid-slide doesn't leave it on. WebKit can stall an animation's clock (the glide's net above): the
+    // same net finishes a stalled slide on time, which also keeps the panel from staying at its first keyframe.
+    const column = panels.current;
+    if (slide && column) {
+      if (!reduced) column.dataset["sliding"] = "";
+      const settle = (): void => {
+        if (!animationsOf(panel.current).some((a) => a.playState === "running"))
+          delete column.dataset["sliding"];
+      };
+      slide.addEventListener("finish", settle);
+      slide.addEventListener("cancel", settle);
+      window.setTimeout(() => {
+        if (slide.playState === "running") slide.finish();
+        settle();
+      }, TABS.panelMs + 120);
+    }
     // Many tabs: bring the chosen one into the row's view (horizontally only; the page never scrolls).
     const sc = scroller.current;
     const tab = refs.current[index];
@@ -221,7 +242,7 @@ export function Tabs<T extends string>({
           })}
         </div>
       </div>
-      <div className="m-panels">
+      <div ref={panels} className="m-panels">
         <div
           ref={panel}
           id={`${base}-panel`}

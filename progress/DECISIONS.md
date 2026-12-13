@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-13 — P4-10 A2: tab panels clip only while they slide; MiniVault kept at 1440; no happy-hour badge fade
+Decision: (1) `.m-panels` clips sideways only while Tabs' 380 ms panel slide runs (`data-sliding`, set and cleared in `Tabs.tsx`; none under reduced motion); at rest `overflow: visible`, so cards' ~34 px lift shadow is whole (P3-14 design review L2: the at-rest clip 6 px out cut it in straight lines on the owner boards at 1440, A2 shots). (2) The 1440 member shop page keeps the MiniVault bar above the "Your Gold Vault" card: it is the card → shop gold wipe's landing bar (`data-wipe-bar`, PD-08) and shows raw gold where the card shows percent and the next reward. (3) The optional quiet fade for the happy-hour badge is not added: the badge is server-rendered on each view, so a mount fade would replay on every navigation; it appearing live while a page is open is rare.
+Why: P4-10 criterion 13 ("looked at; fixed or recorded"). No sideways page scroll at 320 on the 7 tab boards (owner requests/customers/offers/analytics, admin fraud/applications/moderation), Chromium + WebKit, every tab clicked.
+Consequence / revisit when: a panel's content wider than its column would now show (not clip) at rest: such content needs its own scroller, as tables already have.
+
 ## 2026-12-12 — fu-A-p410a: appeals stay open with the Market off; listing-photo URLs in three steps
 Decision: (1) `/market/appeals/<id>` (one segment, `isAppealPath`) and `appealAction` are not behind the `marketplace` flag; the account rule (`requireMarketCustomer`) and the definer's own-action check are unchanged, every other Market page and action still 404s with the flag off, and the page's back link goes to Notifications while the Market is off. (2) `issueListingUpload` runs walls in one transaction, then the Redis quota, then the row in a second transaction (it refuses to run inside a caller's transaction); a seller suspended from the Market is refused before anything is counted. (3) A throwaway E2E VAPID pair is made only for an `APP_ENV=test` build or server; E2E child envs merge runner env → pair → own values everywhere.
 Why: FOLLOWUPS P4-A close S6 (OSA complaints duty: decisions stay appealable), C7/S3 (C-218), C8 (no network call inside a transaction, as `listings.ts`); P4-10 criteria 1 and 13.
