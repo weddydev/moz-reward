@@ -1,8 +1,9 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
-import { storeStepUpGrant } from "@/server/auth/step-up";
+import { consumeStepUp, storeStepUpGrant } from "@/server/auth/step-up";
 import type { AdminRole } from "@/server/authz/policies";
+import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { type AdminScope, mintAdminScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, failedJobs, outbox } from "@/server/db/schema";
@@ -24,6 +25,12 @@ import { makeAdmin, makeUser } from "../fixtures/factories";
  * (the grant is bound to example, count and the time of the count), none that failed after that time, ≤ 500. One
  * audit row per batch, one replay-safe worker row per job; owner only; never a non-file job.
  */
+
+// The action-level case runs outside a request: no headers, an empty cookie store.
+vi.mock("next/headers", () => ({
+  headers: () => Promise.resolve(new Headers()),
+  cookies: () => Promise.resolve({ get: () => undefined, set: () => undefined }),
+}));
 
 const IP = "local";
 const MIN = 60_000;
@@ -154,6 +161,34 @@ describe("[P2-15] Discard all like this (fix-qa-1212 M7)", () => {
     expect(await appCode(() => checkDiscardLikeCount(owner, newId(), 1))).toBe("NOT_FOUND");
     const support = await admin("support");
     expect(await appCode(() => checkDiscardLikeCount(support, example, 1))).toBe("FORBIDDEN");
+  });
+
+  it("[P4-10] the step-up action refuses a stale count with CONFLICT before the code: a wrong code isn't checked, no grant (A4 security review L4)", async () => {
+    const { stepUpForDiscardLikeAction } = await import("@/features/admin/system/actions");
+    const error = `Error: recount action ${newId()}`;
+    const example = await deadLetter({ error });
+    await deadLetter({ error });
+    const owner = await admin("owner");
+    const sessionId = newId();
+    const principal = await loadPrincipal({
+      userId: owner.userId,
+      mfaVerified: true,
+      sessionCreatedAt: new Date(),
+      sessionId,
+    });
+    const shownAt = new Date(Date.now() - 1_000).toISOString();
+    const result = await runAsPrincipal(principal, () =>
+      stepUpForDiscardLikeAction({ failedJobId: example, count: 3, shownAt, code: "000000" }),
+    );
+    // A wrong code that was checked would answer a code error; CONFLICT means it was never looked at.
+    expect(result).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    const target = {
+      sessionId,
+      userId: owner.userId,
+      discardTarget: discardLikeTarget(example, 3, shownAt),
+      purpose: "jobs-discard" as const,
+    };
+    expect(await consumeStepUp(target)).toBe(false);
   });
 
   it("the grant is bound to the count and the time: a grant for 1 can't discard 2; one that failed after the count stays", async () => {
