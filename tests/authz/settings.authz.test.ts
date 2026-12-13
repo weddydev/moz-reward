@@ -20,6 +20,7 @@ const {
   saveNotificationsAction,
   saveProfileAction,
   saveQuickPicksAction,
+  saveSocialLinksAction,
   settingsPageAction,
 } = await import("@/features/settings/actions");
 
@@ -76,6 +77,11 @@ authzMatrix("saveQuickPicksAction", {
   allow: OWNER,
   run: (w) =>
     saveQuickPicksAction({ shopId: w.shopA.id, picks: [{ label: "Tea", pricePence: 150 }] }),
+});
+
+authzMatrix("saveSocialLinksAction", {
+  allow: OWNER,
+  run: (w) => saveSocialLinksAction({ shopId: w.shopA.id, links: { instagram: "@matrix" } }),
 });
 
 authzMatrix("saveHoursAction", {

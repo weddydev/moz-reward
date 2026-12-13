@@ -28,6 +28,7 @@ import { isOwnMember } from "@/server/repos/memberships";
 import { ownMemberId } from "@/server/repos/profiles";
 import type { ShopLandingData } from "@/server/repos/shops";
 import { readSetting } from "@/server/services/content-settings";
+import { isEnabledForRequest } from "@/server/services/flags-request";
 import { loadTodaysOffer } from "@/server/services/offers-feed";
 import { noteNfcArrival } from "@/server/services/shop-kit";
 import { loadShopLanding } from "@/server/services/shop-landing";
@@ -172,6 +173,14 @@ export default async function ShopLandingPage({
   const now = new Date();
   const offer = await loadTodaysOffer(data.shop.id, now);
   const gate = gateEntrySource(query.src);
+  // fix-qa-1212 Visitor 2: the game needs an account (PRODUCT §12): signed out → sign-in, then the game for this
+  // shop. Hidden while the game is paused, like the Wallet's card.
+  const gamePath = `/game?shop=${data.shop.id}`;
+  const gameHref = (await isEnabledForRequest("game_paused"))
+    ? null
+    : visitor.kind === "signed-out"
+      ? `/sign-in?returnTo=${encodeURIComponent(gamePath)}`
+      : gamePath;
   const page = (
     <ShopLanding
       data={data}
@@ -195,6 +204,7 @@ export default async function ShopLandingPage({
           />
         ) : null
       }
+      gameHref={gameHref}
     />
   );
   if (!gate) return page;

@@ -14,6 +14,7 @@ import {
   saveLocation,
   saveNotificationPrefs,
   saveProfile,
+  saveSocialLinks,
   saveQuickPicks,
 } from "@/server/services/shop-settings";
 import {
@@ -27,6 +28,7 @@ import {
   photoRemoveInput,
   postcodeInput,
   profileInput,
+  socialLinksInput,
   quickPicksInput,
   shopOnlyInput,
 } from "./input";
@@ -84,6 +86,14 @@ export const saveBusinessAction = defineAction({
   rateLimit: SAVE_LIMIT,
   handler: ({ googlePlaceId, vatNumber }, scope, { ip }) =>
     saveBusinessDetails(scope, { googlePlaceId, vatNumber, ip }),
+});
+
+export const saveSocialLinksAction = defineAction({
+  name: "settings.social",
+  input: socialLinksInput,
+  authorize: owner,
+  rateLimit: SAVE_LIMIT,
+  handler: ({ links }, scope, { ip }) => saveSocialLinks(scope, { links, ip }),
 });
 
 export const saveQuickPicksAction = defineAction({
