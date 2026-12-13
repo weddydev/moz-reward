@@ -861,13 +861,17 @@ Team member suspended, Shop contacted, Game voided), the Overview tile's open co
 row. On staging the demo seed adds one flag per rule for practice (`seedFraudFlags`, `src/server/db/demo-fraud.ts`;
 fixed ids, so a flag handled once stays handled, even after `pnpm db:seed --reset`).
 
-**Flag latency on staging (target: p95 < 60 s from the award to its check).** In the worker container, inside
-`pnpm parallel staging freeze`: `pnpm fraud:latency --make-awards 20` makes 20 awards at Brew & Bloom itself (the six
+**Flag latency on staging (target: p95 < 60 s from the award to its check).** On the host, inside
+`pnpm parallel staging freeze`: `sudo docker exec moz-staging-worker-1 node cli/fraud-latency.mjs --make-awards 20`
+(the image carries no `scripts/` or tsx; the bundle is staging-only, never in a production image; locally
+`pnpm fraud:latency`) makes 20 awards at Brew & Bloom itself (the six
 seed-only demo members ask, the demo staff account approves; each receipt reads "fraud:latency probe"; at most 5 per
 member a UK day, so up to 30 a day) and measures exactly those; `pnpm fraud:latency` alone only reads the newest 20
 awards. `--make-awards` refuses anything but `APP_ENV=staging`/`test` (production by name) and any shop but the demo
 shop. FAIL "fewer awards made than asked" → a member hit the daily cap or has a request waiting: run after UK
-midnight or `pnpm db:seed --reset` first. An award the probe can't approve (sent to the owner, or refused) is declined
+midnight or `pnpm db:seed --reset` first. FAIL "the probe award went to awaiting_owner" → the demo staff member's
+per-award limit was lowered below the probe's 100 gold (Team settings on staging; 13 Dec it was 50): reset the demo
+(`sudo systemctl start moz-seed-reset`, §16) and run again. An award the probe can't approve (sent to the owner, or refused) is declined
 as the demo owner (reason "other", note "fraud:latency probe: not approved…") before the run stops, so nothing waits
 in the demo queue. Two things to expect (accepted for staging, P4-08 delta review L3+L5): the probe's awards are
 audited as the demo staff member like any approval (only the receipt line "fraud:latency probe" marks them), and a

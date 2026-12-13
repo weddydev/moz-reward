@@ -54,6 +54,7 @@ describe("[P0-15] bundle-cli: one bundle per entry; only the entry keeps its dir
         "banner-render",
         "demo-credentials",
         "demo-signin-check",
+        "fraud-latency",
         "image-thread",
         "integrity-check",
         "load-seed",
@@ -167,5 +168,14 @@ describe("[P2-16] staging-only CLIs", () => {
     // Fails closed: an unknown value (a typo) leaves it out too.
     expect(names("prod")).not.toContain("load-seed");
     expect(names("Staging")).not.toContain("load-seed");
+  });
+
+  it("[P4-08] the fraud latency probe (C-312) is staging-only too: it mints staff, owner and customer scopes", () => {
+    const names = (appEnv: string | undefined) => cliEntriesFor(appEnv).map(([n]) => n);
+    expect(STAGING_ONLY_CLIS).toContain("fraud-latency");
+    expect(names("production")).not.toContain("fraud-latency");
+    expect(names("prod")).not.toContain("fraud-latency");
+    expect(names("staging")).toContain("fraud-latency");
+    expect(names("test")).toContain("fraud-latency");
   });
 });
