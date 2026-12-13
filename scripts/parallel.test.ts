@@ -1,5 +1,8 @@
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type ClearFacts, clearChecks } from "./check-clear";
 import { checkJournal, type JournalEntry, type Snapshot } from "./check-migrations";
 import { resolveTaskIds } from "./gate-task";
@@ -26,7 +29,7 @@ import {
   unmet,
   verdict,
 } from "./lib/parallel";
-import { branchFor, describeNext } from "./parallel";
+import { branchFor, describeNext, laneOverlap } from "./parallel";
 import {
   alreadyAfter,
   concurrentRenames,
@@ -747,5 +750,109 @@ describe("[PX-01] keeping the local main in step without breaking a worktree tha
     expect(
       planMainSync({ onMain: false, ff: true, worktree: "/w", worktreeState: "unreadable" }),
     ).toEqual({ kind: "skip-worktree", path: "/w", why: "unreadable" });
+  });
+});
+
+describe("[PX-01] the other lane's overlap counts each branch's own work only, never main's (fu-B-steward)", () => {
+  // A real throwaway repo: "main" plays origin/main. Changed lines are kept apart so unrelated hunks never touch.
+  let dir = "";
+  const saved: Record<string, string | undefined> = {};
+  // A hook (pre-push) may export these; they would point git at the real repo instead of the throwaway one.
+  const repoVars = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_COMMON_DIR",
+  ];
+  const id = {
+    GIT_AUTHOR_NAME: "t",
+    GIT_AUTHOR_EMAIL: "t@t",
+    GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@t",
+  };
+  const run = (...args: string[]) =>
+    execFileSync("git", args, {
+      cwd: dir,
+      env: { ...process.env, ...id },
+      encoding: "utf8",
+    }).trim();
+  const lines = (n: number, edit: Record<number, string> = {}) =>
+    `${Array.from({ length: n }, (_, i) => edit[i] ?? `line ${String(i)}`).join("\n")}\n`;
+  const commit = (branch: string, files: Record<string, string>, from?: string) => {
+    run("checkout", "-q", ...(from ? ["-b", branch, from] : [branch]));
+    for (const [f, text] of Object.entries(files)) writeFileSync(path.join(dir, f), text);
+    run("add", "-A");
+    run("commit", "-q", "-m", `${branch} change`);
+  };
+
+  beforeAll(() => {
+    for (const v of repoVars) {
+      saved[v] = process.env[v];
+      Reflect.deleteProperty(process.env, v);
+    }
+    dir = mkdtempSync(path.join(tmpdir(), "moz-overlap-"));
+    run("init", "-q", "-b", "main");
+    for (const f of ["snapshot.json", "page.tsx", "mine.ts"])
+      writeFileSync(path.join(dir, f), lines(30));
+    run("add", "-A");
+    run("commit", "-q", "-m", "base");
+    // Lane A's group 3: changes snapshot.json and page.tsx, then stays un-rebased.
+    commit(
+      "theirs",
+      { "snapshot.json": lines(30, { 5: "group 3" }), "page.tsx": lines(30, { 20: "group 3" }) },
+      "main",
+    );
+    // Main gains lane A's group 4, which reworked the same lines (and more) in a squash merge.
+    commit("main", {
+      "snapshot.json": lines(30, { 5: "group 4", 25: "group 4" }),
+      "page.tsx": lines(30, { 20: "group 4" }),
+    });
+    // My branch, rebased on main, touches only mine.ts.
+    commit("mine", { "mine.ts": lines(30, { 10: "lane B" }) }, "main");
+  });
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+    for (const v of repoVars) if (saved[v] !== undefined) process.env[v] = saved[v];
+  });
+
+  it("reports no overlap when only main changed the files the behind branch also touched (13 Dec false positive)", () => {
+    // The old measure (a plain merge of the two branches) sees main's group 4 on my side and calls it an overlap.
+    const old = spawnSync(
+      "git",
+      ["merge-tree", "--write-tree", "--name-only", "--no-messages", "mine", "theirs"],
+      {
+        cwd: dir,
+        encoding: "utf8",
+      },
+    );
+    expect(old.stdout.split("\n").slice(1).filter(Boolean).sort()).toEqual([
+      "page.tsx",
+      "snapshot.json",
+    ]);
+    expect(laneOverlap("mine", "theirs", "main", dir)).toEqual([]);
+  });
+
+  it("still reports lines both branches change, whether the other branch is behind main or not", () => {
+    commit("mine", { "page.tsx": lines(30, { 20: "group 4", 2: "lane B" }) });
+    commit("theirs", { "page.tsx": lines(30, { 20: "group 3", 2: "lane A" }) });
+    expect(laneOverlap("mine", "theirs", "main", dir)).toEqual(["page.tsx"]);
+    commit("fresh", { "page.tsx": lines(30, { 20: "group 4", 2: "lane A again" }) }, "main");
+    expect(laneOverlap("mine", "fresh", "main", dir)).toEqual(["page.tsx"]);
+  });
+
+  it("measures a behind branch that merges cleanly onto main by its own lines only", () => {
+    // Behind main (from the base commit), touching a main-changed file on other lines, and my line in mine.ts.
+    commit(
+      "behind",
+      { "snapshot.json": lines(30, { 15: "lane A" }), "mine.ts": lines(30, { 10: "lane A" }) },
+      "main~1",
+    );
+    expect(laneOverlap("mine", "behind", "main", dir)).toEqual(["mine.ts"]);
+  });
+
+  it("reports nothing when both branches change different lines of one file", () => {
+    commit("apart", { "mine.ts": lines(30, { 28: "far away" }) }, "main");
+    expect(laneOverlap("mine", "apart", "main", dir)).toEqual([]);
   });
 });
