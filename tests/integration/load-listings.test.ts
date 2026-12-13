@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mintCustomerScope } from "@/server/authz/scope";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import {
+  LOAD_CUSTOMER_ID_LIKE,
   LOAD_ID_PREFIX,
   LOAD_LISTINGS_PER_SELLER,
   LOAD_SIZES,
@@ -12,10 +13,12 @@ import {
   removeLoadSeed,
   runLoadSeed,
 } from "@/server/db/load-seed";
+import { gameSessions, moderationItems } from "@/server/db/schema";
 import type { Limiter } from "@/server/security/rate-limit";
 import { loadListingDetail, loadMarketFeed } from "@/server/services/listing-reads";
 import { revealListingNumber } from "@/server/services/listing-reveal";
 import { loadSeedMain } from "../../scripts/lib/load-seed-main";
+import { makeUser } from "../fixtures/factories";
 
 /**
  * P4-10 step F (criterion 3; FOLLOWUPS L300): the load seed's live Market listings, for the k6 smoke's Market home,
@@ -48,6 +51,11 @@ const noBurst: Limiter = () =>
   Promise.resolve({ ok: true, remaining: 1, resetAt: new Date(Date.now() + 60_000) });
 
 afterEach(async () => {
+  // As the owner: what a case plants on purpose (an open moderation item, a load listing moved to a real seller).
+  await db().execute(
+    sql`DELETE FROM moderation_items WHERE target_id::text LIKE ${loadListingIdLike}`,
+  );
+  await db().execute(sql`DELETE FROM listings WHERE id::text LIKE ${loadListingIdLike}`);
   await db().execute(sql`DELETE FROM users WHERE id::text LIKE ${`${LOAD_ID_PREFIX}%`}`);
   await remove();
 });
@@ -146,5 +154,88 @@ describe("[P4-10] load seed: live Market listings (step F, criterion 3)", () => 
     expect(lines.at(-1)).toMatch(/^load-seed: removed; left \{"users":0,/);
     expect(await loadListings()).toEqual({ n: 0, active: 0, sealed: 0 });
     expect(lines.join("\n")).not.toMatch(/@|\+44/);
+  });
+});
+
+describe("[P4-10] load seed: what remove must not miss (step F security review)", () => {
+  const io = () => {
+    const lines: string[] = [];
+    return {
+      lines,
+      io: { log: (l: string) => lines.push(l), error: (l: string) => lines.push(l) },
+    };
+  };
+
+  it("[P4-10] a load listing left after remove (its seller not a load account) is counted and the CLI exits 1", async () => {
+    await seed();
+    const keeper = await makeUser();
+    // Planted as the owner: a copy of a load listing under a load listing id whose seller isn't a load account, so
+    // no cascade removes it.
+    await db().execute(sql`
+      INSERT INTO listings
+      SELECT (jsonb_populate_record(NULL::listings, to_jsonb(l) || jsonb_build_object(
+                'id', ${loadId("listing", 999)}::text, 'seller_id', ${keeper.id}::text))).*
+        FROM listings l WHERE l.id = ${loadId("listing", 0)}::uuid`);
+    const out = io();
+    expect(await loadSeedMain(["remove"], STAGING, out.io, async () => {}, SIZES)).toBe(1);
+    const last = out.lines.at(-1) ?? "";
+    expect(last).toMatch(/^load-seed: NOT all removed; left \{"users":0,/);
+    expect(last).toContain('market {"sellers":0,"listings":1}');
+  });
+
+  it("[P4-10] an open moderation item on a load listing fails remove (exit 1, a clear line)", async () => {
+    await seed();
+    await db()
+      .insert(moderationItems)
+      .values({
+        kind: "listing",
+        targetId: loadId("listing", 2),
+        subjectUserId: loadId("seller", 0),
+        source: "report",
+        slaDueAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      });
+    expect((await remove()).moderationOpen).toBe(1);
+    await db().execute(
+      sql`DELETE FROM moderation_items WHERE target_id::text LIKE ${loadListingIdLike}`,
+    );
+    await seed();
+    await db()
+      .insert(moderationItems)
+      .values({
+        kind: "listing",
+        targetId: loadId("listing", 2),
+        source: "report",
+        slaDueAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      });
+    const out = io();
+    expect(await loadSeedMain(["remove"], STAGING, out.io, async () => {}, SIZES)).toBe(1);
+    const last = out.lines.at(-1) ?? "";
+    expect(last).toMatch(/^load-seed: NOT all removed; /);
+    expect(last).toContain("1 open moderation item(s) still name a load listing");
+    // The listings themselves went; only the queue entry is left.
+    expect(await loadListings()).toEqual({ n: 0, active: 0, sealed: 0 });
+  });
+
+  it("[P4-10] a load customer's game session goes with them on remove (cascade as the owner, KI-255)", async () => {
+    await seed();
+    await db()
+      .insert(gameSessions)
+      .values({
+        userId: loadId("customer", 0),
+        shopId: null,
+        membershipId: null,
+        ukDay: "2000-01-01",
+        weekStart: "2000-01-01",
+        eligible: false,
+      });
+    const count = () =>
+      one<{ n: number }>(
+        sql`SELECT count(*)::int AS n FROM game_sessions WHERE user_id::text LIKE ${LOAD_CUSTOMER_ID_LIKE}`,
+      );
+    expect(await count()).toEqual({ n: 1 });
+    const removal = await remove();
+    expect(removal.left.users).toBe(0);
+    expect(removal.moderationOpen).toBe(0);
+    expect(await count()).toEqual({ n: 0 });
   });
 });

@@ -197,7 +197,8 @@ export async function loadMarketCounts(
     ...(await database.execute<Record<keyof LoadMarketCounts, string>>(sql`
       SELECT
         (SELECT count(*) FROM marketplace_sellers WHERE user_id::text LIKE ${prefix}) AS "sellers",
-        (SELECT count(*) FROM listings WHERE seller_id::text LIKE ${prefix}) AS "listings"`)),
+        (SELECT count(*) FROM listings
+          WHERE seller_id::text LIKE ${prefix} OR id::text LIKE ${loadListingIdLike}) AS "listings"`)),
   ];
   if (!row) throw new Error("load seed: no Market counts");
   return { sellers: Number(row.sellers), listings: Number(row.listings) };
@@ -623,8 +624,16 @@ export async function optInLoadMembers(database: Database): Promise<number> {
 export type LoadRemoval = {
   /** Load rows still present: all zeros when the removal worked. */
   left: LoadCounts;
-  /** The Market's load rows still present (P4-10 F): zeros when the removal worked. */
+  /**
+   * The Market's load rows still present (P4-10 F): zeros when the removal worked. `listings` counts a load seller's
+   * listings and any listing under a load listing id (a non-load seller's would survive the cascade).
+   */
   marketLeft: LoadMarketCounts;
+  /**
+   * Open moderation items whose target is a load listing (a tester's report on staging): `target_id` has no foreign
+   * key, so the item outlives the listing with a dangling target. Must be 0: `remove` then fails (step F review LOW 4).
+   */
+  moderationOpen: number;
   /**
    * Ledger rows of load shops kept on purpose: no role may delete a ledger row (migration 0029), so they stay,
    * orphaned (their membership and shop gone), recognisable by the load shop id. No reconciliation check reads a
@@ -636,9 +645,10 @@ export type LoadRemoval = {
 };
 
 /**
- * `remove`: deletes every load account (their profiles, memberships, team rows and sessions go by cascade, and since
- * P4-10 F the load sellers' seller rows and listings with their reveals: a foreign key's cascade runs as the table's
- * owner, so `listings_retention_guard` doesn't stop it, KI-255), then the load shops. A load-id account with a
+ * `remove`: deletes every load account (their profiles, memberships, team rows, sessions and game sessions go by
+ * cascade, and since P4-10 F the load sellers' seller rows and listings with their reveals: a foreign key's cascade
+ * runs as the table's owner, so no `current_user`-keyed retention guard stops it, KI-255), then the load shops.
+ * An open moderation item on a load listing is not touched (a person's report): it is counted in `moderationOpen`. A load-id account with a
  * non-load email is not deleted and shows in `left.users`: loud, never silently widened.
  */
 export async function removeLoadSeed(database: Database): Promise<LoadRemoval> {
@@ -658,6 +668,12 @@ export async function removeLoadSeed(database: Database): Promise<LoadRemoval> {
       DELETE FROM shops WHERE id::text LIKE ${like} AND slug LIKE 'load-shop-%' AND shop_code LIKE 'ZZ%'`);
     const left = await loadCounts(tx);
     const marketLeft = await loadMarketCounts(tx);
+    const [items] = [
+      ...(await tx.execute<{ n: string }>(sql`
+        SELECT count(*) AS n FROM moderation_items
+         WHERE status = 'open' AND target_id::text LIKE ${loadListingIdLike}`)),
+    ];
+    const moderationOpen = Number(items?.n ?? 0);
     const [kept] = [
       ...(await tx.execute<{ n: string }>(
         sql`SELECT count(*) AS n FROM ledger_entries WHERE shop_id::text LIKE ${like}`,
@@ -675,9 +691,9 @@ export async function removeLoadSeed(database: Database): Promise<LoadRemoval> {
       actorRole: "system",
       action: "load_seed.run",
       entity: "load_seed",
-      meta: { mode: "remove", ...left, ...marketLeft, ledgerKept, consentsKept },
+      meta: { mode: "remove", ...left, ...marketLeft, moderationOpen, ledgerKept, consentsKept },
     });
-    return { left, marketLeft, ledgerKept, consentsKept };
+    return { left, marketLeft, moderationOpen, ledgerKept, consentsKept };
   });
   // A visitor's cached Market page stops showing the removed listings at once.
   await bumpMarketFeed();

@@ -12,7 +12,8 @@ export type LoadSeedIo = { log: (line: string) => void; error: (line: string) =>
  * The `load-seed` CLI (scripts/load-seed.ts) without its process wiring, so tests can run it and read every line it
  * prints. `prepare` picks the process's database pools (`web` for sessions as moz_auth, `worker` for data as
  * moz_worker) and runs the boot checks; tests pass a no-op (the test process holds every pool).
- * Exit codes: 0 done (or `fanout` / `offers` PASS); 1 rows left after `remove`, or `fanout` / `offers` FAIL; 2 refused or bad arguments (a
+ * Exit codes: 0 done (or `fanout` / `offers` PASS); 1 rows left after `remove` (load, Market or an open moderation
+ * item on a load listing), or `fanout` / `offers` FAIL; 2 refused or bad arguments (a
  * throw = failed, safe to re-run).
  */
 export async function loadSeedMain(
@@ -61,10 +62,18 @@ export async function loadSeedMain(
     io.log(`load-seed: seeded ${JSON.stringify(counts)}`);
     return 0;
   }
-  const { left, ledgerKept, consentsKept } = await removeLoadSeed(dbAs("system"));
-  const clean = Object.values(left).every((n) => n === 0);
+  const { left, marketLeft, moderationOpen, ledgerKept, consentsKept } = await removeLoadSeed(
+    dbAs("system"),
+  );
+  const clean =
+    [...Object.values(left), ...Object.values(marketLeft)].every((n) => n === 0) &&
+    moderationOpen === 0;
+  const moderation =
+    moderationOpen === 0
+      ? ""
+      : `; ${String(moderationOpen)} open moderation item(s) still name a load listing: close them`;
   io.log(
-    `load-seed: ${clean ? "removed" : "NOT all removed"}; left ${JSON.stringify(left)}; ${String(ledgerKept)} ledger row(s) and ${String(consentsKept)} consent record(s) kept (append-only)`,
+    `load-seed: ${clean ? "removed" : "NOT all removed"}; left ${JSON.stringify(left)}; market ${JSON.stringify(marketLeft)}${moderation}; ${String(ledgerKept)} ledger row(s) and ${String(consentsKept)} consent record(s) kept (append-only)`,
   );
   return clean ? 0 : 1;
 }

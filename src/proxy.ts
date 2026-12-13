@@ -124,6 +124,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const routed = decodes(pathname) ? decodeURIComponent(pathname) : pathname;
   const landing = isLandingPath(pathname) || isLandingPath(routed);
   const market = !landing && (isMarketPath(pathname) || isMarketPath(routed));
+  // The offers and Market counters take every request under their paths, server-action POSTs included; the staging
+  // load-test IP skips them (load-test-ip.ts), while each action still applies its own limits.
   const lookup = landing
     ? await checkLandingLimit(request.headers)
     : isOffersPath(pathname) || isOffersPath(routed)
