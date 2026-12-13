@@ -27,6 +27,8 @@ export const CLI_ENTRIES = {
   "load-seed": "scripts/load-seed.ts",
   /** P2-16: queue backlog for the staging k6 smoke's queue-lag check (gate:phase --part staging). */
   "queue-lag": "scripts/queue-lag.ts",
+  /** P4-08 C-312: staging fraud-flag latency probe (`node cli/fraud-latency.mjs --make-awards 20`, RUNBOOK §38). */
+  "fraud-latency": "scripts/fraud-latency.ts",
   migrate: "src/server/db/migrate.ts",
   seed: "src/server/db/seed.ts",
   "demo-credentials": "scripts/demo-credentials.ts",
@@ -145,8 +147,12 @@ export async function bundleOne(entry: string, outfile: string): Promise<void> {
   }
 }
 
-/** CLIs a production image never contains (P2-16 H: the load seed mints sessions; security review MEDIUM 3). */
-export const STAGING_ONLY_CLIS: readonly string[] = ["load-seed"];
+/**
+ * CLIs a production image never contains (P2-16 H: the load seed mints sessions; security review MEDIUM 3). The
+ * fraud latency probe mints staff, owner and customer scopes and refuses production itself (P4-08 S9); it stays out
+ * of a production image as well.
+ */
+export const STAGING_ONLY_CLIS: readonly string[] = ["load-seed", "fraud-latency"];
 
 /** Build environments whose images may carry the staging-only CLIs; anything else (production, a typo) may not. */
 const STAGING_ONLY_ALLOWED: ReadonlySet<string | undefined> = new Set([

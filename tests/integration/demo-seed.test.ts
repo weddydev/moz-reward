@@ -33,6 +33,7 @@ import {
   marketingConsents,
   memberships,
   monthlyRecaps,
+  nfcTagBatches,
   notifications,
   offers,
   outbox,
@@ -245,6 +246,37 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
           ),
         ),
     ).toHaveLength(0);
+    await seed();
+  });
+
+  it("[P0-16] --reset still works after a demo admin made NFC tag batches (one generating, one ready): they stay, with no producer", async () => {
+    // fix-seed-reset (13 Dec, staging): `moz-seed-reset` failed at "delete from users" (nfc_tag_batches_guard).
+    await seed();
+    const adminIds = DEMO_ACCOUNTS.filter((a) => "admin" in a).map((a) => a.id);
+    const otherShop = await makeShop();
+    const readyId = crypto.randomUUID();
+    const [generating] = await db()
+      .insert(nfcTagBatches)
+      .values({ shopIds: [otherShop.id], tagsPerShop: 1, createdBy: adminIds[0] })
+      .returning({ id: nfcTagBatches.id });
+    await db()
+      .insert(nfcTagBatches)
+      .values({
+        id: readyId,
+        shopIds: [otherShop.id],
+        tagsPerShop: 1,
+        createdBy: adminIds[1],
+        status: "ready",
+        sheetKey: `tag-sheets/${readyId}.pdf`,
+        readyAt: new Date(),
+      });
+    expect(await resetDemo(dbAs("system"))).toEqual({ users: 15, shops: 5 });
+    const left = await db()
+      .select({ id: nfcTagBatches.id, createdBy: nfcTagBatches.createdBy })
+      .from(nfcTagBatches)
+      .where(inArray(nfcTagBatches.id, [generating?.id ?? "", readyId]));
+    expect(left).toHaveLength(2);
+    expect(left.every((b) => b.createdBy === null)).toBe(true);
     await seed();
   });
 

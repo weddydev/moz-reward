@@ -13,6 +13,7 @@ import {
   nfcTagBatches,
   nfcTags,
   outbox,
+  users,
 } from "@/server/db/schema";
 import { env } from "@/server/env";
 import { isAppError } from "@/server/errors";
@@ -707,6 +708,51 @@ describe("[P2-16] Regenerate a stuck batch (P2-C close code review L1)", () => {
     expect(await tryUpdate(stuck, { tagsPerShop: 3 })).toBe("42501");
     expect((await producerOf(stuck))?.createdBy).toBe(creator.userId);
     expect((await producerOf(fresh))?.createdBy).toBe(creator.userId);
+  });
+
+  it("[P2-16] deleting a batch's producer clears it (the FK's SET NULL) on a generating and a ready batch; a direct UPDATE to NULL is still refused", async () => {
+    // fix-seed-reset (13 Dec): the guard refused the FK's own SET NULL, so deleting any user who had made a batch
+    // failed (the staging demo reset, `moz-seed-reset`, stopped at "delete from users").
+    const creator = await admin("support");
+    const owner = await admin("owner");
+    const generating = await generatingSince(creator.userId, 1);
+    const stuck = await generatingSince(creator.userId, 30);
+    const readyId = newId();
+    await db()
+      .insert(nfcTagBatches)
+      .values({
+        id: readyId,
+        shopIds: [(await makeShop()).id],
+        tagsPerShop: 2,
+        createdBy: creator.userId,
+        status: "ready",
+        sheetKey: `tag-sheets/${readyId}.pdf`,
+        readyAt: new Date(),
+      });
+    // A direct UPDATE clearing the producer is not the FK action: still refused (generating and ready alike).
+    const clear = (batchId: string) =>
+      pgCode(() =>
+        transaction(owner, (tx) =>
+          tx.update(nfcTagBatches).set({ createdBy: null }).where(eq(nfcTagBatches.id, batchId)),
+        ),
+      );
+    expect(await clear(stuck)).toBe("42501");
+    expect(await clear(readyId)).toBe("42501");
+    expect((await producerOf(stuck))?.createdBy).toBe(creator.userId);
+
+    await db().delete(users).where(eq(users.id, creator.userId));
+    for (const id of [generating, stuck, readyId]) {
+      expect(await producerOf(id)).toEqual({
+        createdBy: null,
+        status: id === readyId ? "ready" : "generating",
+      });
+    }
+    const [ready] = await db()
+      .select({ sheetKey: nfcTagBatches.sheetKey, readyAt: nfcTagBatches.readyAt })
+      .from(nfcTagBatches)
+      .where(eq(nfcTagBatches.id, readyId));
+    expect(ready?.sheetKey).toBe(`tag-sheets/${readyId}.pdf`);
+    expect(ready?.readyAt).not.toBeNull();
   });
 
   it("[P2-16] the action: 10 Regenerates an hour per admin, then refused (fail closed)", async () => {
