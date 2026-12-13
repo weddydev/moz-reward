@@ -7,10 +7,24 @@ export const E2E_PORT = 3100;
 /**
  * The E2E browsers' UI language (KI-361). Chromium formats native date and time inputs (`dd/mm/yyyy`, 24h) by its UI
  * language, not by the context's `locale`, and on Linux reads it from `LANGUAGE`; WebKit follows `locale`. Node's
- * ICU ignores `LANGUAGE`, so the server is unaffected. Set for local launches (playwright.config.ts) and for the
- * Linux container's browsers (scripts/e2e-linux.ts).
+ * ICU ignores `LANGUAGE`, so the server is unaffected. Given only to the Chromium projects' own launch env
+ * (`chromiumLanguageUse`, playwright.config.ts): set for every browser, it slowed Linux WebKit and left the redeem
+ * sheet open after Escape (redemption.spec J3 iphone14: 2/180 failed, 46 min, against 180/180 in 35 min without it;
+ * spec-repeat 49149119215 vs 49149122339). The Linux container's browser server can't take a per-browser env, so
+ * scripts/e2e-linux.ts sets it for the container (local `pnpm e2e:linux` only).
  */
 export const BROWSER_LANGUAGE = "en_GB";
+
+/** A Chromium project's `use` addition: its own launch env with `LANGUAGE` (nothing through a remote browser server). */
+export function chromiumLanguageUse(opts: {
+  remote: boolean;
+  env: Record<string, string | undefined>;
+}): {
+  launchOptions?: { env: Record<string, string | undefined> };
+} {
+  if (opts.remote) return {};
+  return { launchOptions: { env: { ...opts.env, LANGUAGE: BROWSER_LANGUAGE } } };
+}
 
 /** `<DATABASE_URL_TEST db>_e2e`, e.g. moz_test_e2e (same naming as tests/support/db.ts e2eDbName). */
 export function e2eDbUrl(): string {
