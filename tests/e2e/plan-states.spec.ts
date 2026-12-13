@@ -273,6 +273,8 @@ test("[P2-10][J11] plan expiry → grace → restricted follows PRODUCT §15: ba
     await expect(footer).toHaveAttribute("data-plan-status", "active");
     await page.goto("/dashboard/settings");
     await expect(page.getByTestId("plan-lock")).toHaveCount(0);
+    // Hydration can take longer than an expect's 5 s on CI WebKit (iphone14, CI 49079708904): Save is off until then.
+    await hydrated(page);
     await expect(page.getByTestId("settings-profile-save")).toBeEnabled();
     await expect(page.getByTestId("settings-plan-dates")).toHaveText(
       `Monthly plan · ends on ${ukDay(renewed)}`,
