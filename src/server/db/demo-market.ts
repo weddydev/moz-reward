@@ -11,6 +11,7 @@ import { demoPlay } from "@/server/db/demo-game-plays";
 import { DEMO_BREW_SHOP_ID, type DemoSeedCustomer } from "@/server/demo-ids";
 import { AppError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";
+import { type OwnListingRow, readOwnListings } from "@/server/repos/listings";
 import { readItem } from "@/server/repos/moderation-queue";
 import { confirmAdult } from "@/server/services/age";
 import { recordAudit } from "@/server/services/audit";
@@ -21,7 +22,6 @@ import {
   submitGameScore,
 } from "@/server/services/game";
 import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
-import { loadMyListings, type OwnListing } from "@/server/services/listing-own";
 import { blockSeller, loadOwnBlocks } from "@/server/services/listing-reads";
 import { createListing } from "@/server/services/listings";
 import {
@@ -278,10 +278,19 @@ export async function seedDemoMarket(
   return result;
 }
 
-type OwnBySeller = Record<SellerKey, OwnListing[]>;
+type OwnBySeller = Record<SellerKey, OwnListingRow[]>;
 
-const findOwn = (own: OwnBySeller, seller: SellerKey, title: string): OwnListing | undefined =>
-  own[seller].find((l) => l.title === title);
+/**
+ * A demo listing is in place while one with its title is live (active or waiting for review, not expired) or was
+ * removed by a moderator (the handbag). One that ended, sold or expired is listed again (final review MEDIUM 2: the
+ * sellers outlive `--reset`, so the Market would otherwise empty itself after 30 days).
+ */
+const inPlace = (l: OwnListingRow, now: number): boolean =>
+  l.status === "removed" ||
+  ((l.status === "active" || l.status === "pending_review") && l.expiresAt.getTime() > now);
+
+const findOwn = (own: OwnBySeller, seller: SellerKey, title: string): OwnListingRow | undefined =>
+  own[seller].find((l) => l.title === title && inPlace(l, Date.now()));
 
 /** Each seller's adult check and listings, by title (a listing already there is kept as it is). */
 async function listAll(
@@ -291,10 +300,12 @@ async function listAll(
   const own = {} as OwnBySeller;
   for (const key of Object.keys(sellers) as SellerKey[]) {
     const scope = sellers[key];
-    await confirmAdult(scope, SELLER_BORN[key]);
-    const have = await loadMyListings(scope);
+    const age = await confirmAdult(scope, SELLER_BORN[key]);
+    if (age.outcome !== "confirmed" && age.outcome !== "already")
+      throw new Error(`demo market: seller ${key}'s 18+ check answered ${age.outcome}`);
+    const have = await readOwnListings(scope);
     for (const l of DEMO_LISTINGS.filter((d) => d.seller === key)) {
-      if (have.some((h) => h.title === l.title)) continue;
+      if (have.some((h) => h.title === l.title && inPlace(h, Date.now()))) continue;
       const input = listingInput.parse({
         title: l.title,
         description: l.description,
@@ -320,7 +331,7 @@ async function listAll(
         );
       }
     }
-    own[key] = await loadMyListings(scope);
+    own[key] = await readOwnListings(scope);
   }
   return own;
 }
@@ -449,8 +460,8 @@ async function seedBoard(now: Date): Promise<number> {
       if (target < 1) continue;
       started.push({ scope, sessionId: s.sessionId, play: demoPlay(s.seed, target) });
     } catch (err) {
-      // The game is paused or off: no board this run.
-      if (isRefusal(err, "UNAVAILABLE", "FORBIDDEN", "PLAN_RESTRICTED")) {
+      // The game is paused (NOT_FOUND: the whole game is hidden) or off: no board this run, the release goes on.
+      if (isRefusal(err, "NOT_FOUND", "UNAVAILABLE", "FORBIDDEN", "PLAN_RESTRICTED")) {
         console.warn(`[db] demo leaderboard not seeded (${(err as AppError).code})`);
         return 0;
       }

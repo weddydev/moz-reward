@@ -35,6 +35,7 @@ import {
   auditLogs,
   customerProfiles,
   feedback,
+  featureFlags,
   feedbackReplies,
   fraudFlags,
   gameProfiles,
@@ -1297,6 +1298,40 @@ describe("[P4-10] demo seed: the Market and this week's game board (step D1)", (
     } as never);
     await expect(edit).rejects.toSatisfy((e) => e instanceof AppError && e.code === "NOT_FOUND");
   });
+
+  it("a demo listing that expired is listed again; the removed handbag is not (final review MEDIUM 2)", async () => {
+    const roofBars = (await sellerListings()).find(
+      (r) => r.title === "Roof bars for a family hatchback",
+    );
+    if (!roofBars) throw new Error("no roof bars listing");
+    await db()
+      .update(listings)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(listings.id, roofBars.id));
+    const again = await seed();
+    expect(again.market).toMatchObject({ listings: 1, removed: 0, appeals: 0 });
+    const roof = (await sellerListings()).filter((r) => r.title === roofBars.title);
+    expect(roof).toHaveLength(2);
+    expect(roof.find((r) => r.id !== roofBars.id)?.status).toBe("active");
+    expect(
+      (await sellerListings()).filter((r) => r.title === "Designer handbag, brand new"),
+    ).toHaveLength(1);
+  }, 120_000);
+
+  it("a paused game skips the board without failing the seed (final review MEDIUM 1)", async () => {
+    const setPaused = (enabled: boolean) =>
+      db()
+        .insert(featureFlags)
+        .values({ key: "game_paused", enabled, description: "test" })
+        .onConflictDoUpdate({ target: featureFlags.key, set: { enabled } });
+    await setPaused(true);
+    try {
+      const run = await seedWithBoard();
+      expect(run.market).toMatchObject({ scores: 0 });
+    } finally {
+      await setPaused(false);
+    }
+  }, 120_000);
 
   it("--reset keeps the sellers and their moderation records; the next seed adds no listing and no open item (DECISIONS 13 Dec)", async () => {
     const openItems = () =>
