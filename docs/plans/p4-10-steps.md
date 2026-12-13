@@ -50,3 +50,4 @@ Each step: branch `wip/P4-10` (worktree `../moz-P4-10`) or a sub-branch `wip/P4-
 
 ## Run log
 - 13 Dec: claimed (`3680f83`); plan written.
+- 13 Dec: A1 done (`d6c55153`…`1ebff67e`, rebased, 0137). A2 done `68d08072`: spark check, L349 flake note, design shots (wallet 320, Overview "On now", Scan badge, boards 1440, member shop 1440) looked at; `.m-panels` clip only while sliding (molten.css lock), MiniVault kept, no badge fade (DECISIONS 13 Dec); design-reviewer APPROVE WITH FIXES (MEDIUM + LOW 2 fixed); KI-253 test flake fixed. C done `5d5b54cd` (RUNBOOK §41–§45). A3 held (H-79).
