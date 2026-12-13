@@ -109,6 +109,14 @@ test("[P2-03] search → profile → reveal: only this shop's member, phone hidd
   await expect(rows).toHaveCount(1);
   await searchFor(page, "aisha");
   await expect(rows).toHaveCount(1);
+  // P4-10 (FOLLOWUPS L131): accents, case and full width fold away; the definer folds, then escapes.
+  for (const folded of ["ÁISHA", "ａｉｓｈａ"]) {
+    await searchFor(page, folded);
+    await expect(page.getByTestId("customers-caption")).toHaveText(`Results for “${folded}”`);
+    await expect(rows).toHaveCount(1);
+  }
+  await searchFor(page, "＿＿＿");
+  await expect(page.getByTestId("customers-empty")).toContainText("No members found");
 
   await page.getByRole("button", { name: `Open ${NAME}` }).click();
   await expect(page).toHaveURL(/\/dashboard\/customers\/[0-9a-f-]{36}$/);
