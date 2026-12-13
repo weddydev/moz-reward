@@ -22,15 +22,19 @@ const realAnimate = Object.getOwnPropertyDescriptor(Element.prototype, "animate"
 /** A stand-in Animation: an event target (Tabs listens for its end) that is running until finished or cancelled. */
 const fakeAnimation = (): Animation => {
   const a = new EventTarget() as EventTarget & { playState: AnimationPlayState };
+  // The Event of the same realm as the target (KI-257): Tabs' safety-net timer can fire after the file's jsdom
+  // environment is torn down, when the global `Event` is Node's again and jsdom refuses it ("parameter 1 is not of
+  // type 'Event'": an unhandled error that fails the run though every test passed, CI 49136170337).
+  const RealmEvent = Event;
   a.playState = "running";
   return Object.assign(a, {
     cancel: vi.fn(() => {
       a.playState = "idle";
-      a.dispatchEvent(new Event("cancel"));
+      a.dispatchEvent(new RealmEvent("cancel"));
     }),
     finish: vi.fn(() => {
       a.playState = "finished";
-      a.dispatchEvent(new Event("finish"));
+      a.dispatchEvent(new RealmEvent("finish"));
     }),
   }) as unknown as Animation;
 };

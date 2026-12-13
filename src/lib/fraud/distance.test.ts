@@ -86,4 +86,26 @@ describe("[P4-08] farFromShopDistance: the rounded km for the outbox row, or not
     expect(farFromShopDistance({ ...PARIS, accuracy: 10 }, LONDON, () => -5)).toBeNull();
     expect(farFromShopDistance({ ...PARIS, accuracy: 10 }, { lat: Number.NaN, lng: 0 })).toBeNull();
   });
+
+  it("[P4-10] an infinite distance is an error too, never a flag (mutation, criterion 4)", () => {
+    expect(
+      farFromShopDistance({ ...PARIS, accuracy: 10 }, LONDON, () => Number.POSITIVE_INFINITY),
+    ).toBeNull();
+  });
+
+  it("[P4-10] with no shop point the position is never measured: it goes nowhere (M6; mutation, criterion 4)", () => {
+    const calls: unknown[] = [];
+    const spy = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
+      calls.push([a, b]);
+      return 343.6;
+    };
+    expect(farFromShopDistance({ ...PARIS, accuracy: 10 }, null, spy)).toBeNull();
+    expect(farFromShopDistance(null, null, spy)).toBeNull();
+    expect(farFromShopDistance(undefined, LONDON, spy)).toBeNull();
+    expect(calls).toEqual([]);
+    expect(farFromShopDistance({ ...PARIS, accuracy: 10 }, LONDON, spy)).toEqual({
+      distanceKm: 343.6,
+    });
+    expect(calls).toEqual([[{ lat: PARIS.lat, lng: PARIS.lng }, LONDON]]);
+  });
 });

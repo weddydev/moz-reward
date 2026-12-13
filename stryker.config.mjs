@@ -38,6 +38,19 @@ const config = {
     "src/lib/referrals.ts",
     "src/lib/loyalty/happy-hour.ts",
     "src/lib/push-schedule.ts",
+    // P4 (P4-10 step E, criterion 4): fraud rules (thresholds, severity, rule 10's distance, flag resolution
+    // transitions), game score validation (replay, plausibility), the prohibited-keyword matcher and its
+    // normaliser, and the listing and reveal limits. The SQL halves (definers' counts) are held by integration tests.
+    "src/lib/fraud/rules.ts",
+    "src/lib/fraud/severity.ts",
+    "src/lib/fraud/distance.ts",
+    "src/lib/fraud/flags.ts",
+    "src/lib/game/replay.ts",
+    "src/lib/game/plausibility.ts",
+    "src/lib/moderation/matcher.ts",
+    "src/lib/moderation/normalise.ts",
+    "src/lib/marketplace/listing.ts",
+    "src/lib/marketplace/reveal.ts",
   ],
   coverageAnalysis: "perTest",
   // The first (dry) run executes every related test once, integration suites included (they need services up and
