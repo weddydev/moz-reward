@@ -80,7 +80,9 @@ describe("[P2-05] C-127 private bucket lifecycle (MinIO twin of R2, infra/storag
     });
     try {
       const live = await client.send(
-        new GetBucketLifecycleConfigurationCommand({ Bucket: process.env.S3_PRIVATE_BUCKET }),
+        new GetBucketLifecycleConfigurationCommand({
+          Bucket: process.env.S3_PRIVATE_BUCKET_INFRA ?? process.env.S3_PRIVATE_BUCKET,
+        }),
       );
       expect(
         (live.Rules ?? []).map((r) => ({
