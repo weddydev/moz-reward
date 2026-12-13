@@ -22,7 +22,8 @@ export function ShopOffers({
         Offers
       </h2>
       <SavedOffers signedIn initial={savedIds}>
-        <OfferStrip label="Offers" offers={offers} now={now.toISOString()} showShop={false} />
+        {/* Above the vault on a phone: the first cards' photos load at once; the cover keeps the high priority. */}
+        <OfferStrip label="Offers" offers={offers} now={now.toISOString()} eager showShop={false} />
       </SavedOffers>
     </section>
   );

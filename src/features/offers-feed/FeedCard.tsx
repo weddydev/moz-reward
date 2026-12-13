@@ -10,6 +10,12 @@ import { SaveButton } from "./Saved";
 import "./offers-feed.css";
 
 /**
+ * Cards whose photos load at once in a strip or the list: the first screen's (a strip's 300 px cards show four
+ * side by side on a desktop, the list's first row is three wide). Later ones stay lazy (fix-qa-1212 Customer 3).
+ */
+export const FIRST_SCREEN_CARDS = 4;
+
+/**
  * One offer in the feed, a strip or a shop's carousel. The whole card opens the offer; the heart saves it. No
  * "use client": the strips render on the server and send no script for the card itself.
  */
@@ -19,6 +25,7 @@ export function FeedCard({
   featured = false,
   lead = false,
   eager = false,
+  priority = false,
   showShop = true,
 }: {
   offer: OfferCard;
@@ -27,7 +34,10 @@ export function FeedCard({
   featured?: boolean;
   /** The large first card of the Featured block on a wide screen. */
   lead?: boolean;
+  /** On the first screen: the photo is asked for at once. */
   eager?: boolean;
+  /** The page's first photo: high fetch priority. */
+  priority?: boolean;
   /** Off on the shop's own page. */
   showShop?: boolean;
 }): React.JSX.Element {
@@ -44,6 +54,7 @@ export function FeedCard({
           offer={offer}
           sizes={`${lead ? "(min-width: 1280px) 640px, " : ""}(min-width: 1024px) 320px, (min-width: 640px) 50vw, 100vw`}
           eager={eager}
+          priority={priority}
         />
       </span>
       <div className="m-offer-body flex flex-1 flex-col gap-1">
@@ -96,14 +107,17 @@ export function OfferStrip({
   now,
   featured = false,
   eager = false,
+  priority = false,
   showShop = true,
 }: {
   label: string;
   offers: readonly OfferCard[];
   now: string;
   featured?: boolean;
-  /** The page's first photos: the first card loads at once. */
+  /** On the first screen: the first cards' photos load at once (`FIRST_SCREEN_CARDS`). */
   eager?: boolean;
+  /** The page's first photos: the first card's at high fetch priority. */
+  priority?: boolean;
   showShop?: boolean;
 }): React.JSX.Element {
   return (
@@ -115,7 +129,8 @@ export function OfferStrip({
             now={now}
             featured={featured}
             lead={featured && i === 0}
-            eager={eager && i === 0}
+            eager={eager && i < FIRST_SCREEN_CARDS}
+            priority={priority && i === 0}
             showShop={showShop}
           />
         </li>

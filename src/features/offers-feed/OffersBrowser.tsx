@@ -12,7 +12,7 @@ import { coarsePosition, type LngLat } from "@/lib/geo";
 import type { FeedCategory, FeedPage } from "@/lib/offers/feed";
 import { formValue } from "@/lib/use-hydrated";
 import { type FeedAnswer, moreOffersAction, nearMeAction, type NearMeAnswer } from "./actions";
-import { FeedCard } from "./FeedCard";
+import { FeedCard, FIRST_SCREEN_CARDS } from "./FeedCard";
 import { setPosition, usePosition } from "./position";
 import { useSaved } from "./Saved";
 
@@ -51,7 +51,10 @@ export function OffersBrowser({
   highlights,
 }: {
   page: FeedPage;
-  /** The list is the first thing with a photo (no strips above it). */
+  /**
+   * The list is the first thing with a photo (no strips above it): its first photo takes high priority. Its first
+   * row loads at once either way: under the strips its top still shows on a phone's first screen (fix-qa-1212).
+   */
   eager: boolean;
   query: Query;
   now: string;
@@ -256,7 +259,12 @@ export function OffersBrowser({
               <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="offers-list">
                 {shown.cards.map((offer, i) => (
                   <li key={offer.id}>
-                    <FeedCard offer={offer} now={now} eager={eager && i === 0} />
+                    <FeedCard
+                      offer={offer}
+                      now={now}
+                      eager={i < FIRST_SCREEN_CARDS}
+                      priority={eager && i === 0}
+                    />
                   </li>
                 ))}
               </ul>
