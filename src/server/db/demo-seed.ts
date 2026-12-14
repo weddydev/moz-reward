@@ -1140,7 +1140,7 @@ export async function resetDemo(
 export async function privilegedTotpCheck(
   database: Database,
   opts: { excludeLoadSeed?: boolean } = {},
-): Promise<{ unprotected: string[]; loadSeedLeftOut: number }> {
+): Promise<{ unprotected: string[]; unprotectedIds: string[]; loadSeedLeftOut: number }> {
   const privileged = sql`(
     EXISTS (SELECT 1 FROM ${shopStaff} WHERE ${shopStaff.userId} = ${users.id} AND ${shopStaff.active})
     OR EXISTS (SELECT 1 FROM ${adminMembers} WHERE ${adminMembers.userId} = ${users.id} AND ${adminMembers.active})
@@ -1161,7 +1161,7 @@ export async function privilegedTotpCheck(
                      AND ${shopStaff.shopId}::text NOT LIKE ${loadIdLike("shop")})
   )`;
   const rows = await database
-    .selectDistinct({ email: users.email, loadSeed: loadSeedStaff })
+    .selectDistinct({ id: users.id, email: users.email, loadSeed: loadSeedStaff })
     .from(users)
     .leftJoin(twoFactors, and(eq(twoFactors.userId, users.id), eq(twoFactors.verified, true)))
     .where(
@@ -1173,8 +1173,11 @@ export async function privilegedTotpCheck(
     )
     .orderBy(users.email);
   const leftOut = opts.excludeLoadSeed === true ? rows.filter((r) => r.loadSeed) : [];
+  const flagged = rows.filter((r) => !leftOut.includes(r));
   return {
-    unprotected: rows.filter((r) => !leftOut.includes(r)).map((r) => r.email),
+    unprotected: flagged.map((r) => r.email),
+    // P5-07 (FOLLOWUPS L220): what the seed prints in deploy logs (ids, never emails).
+    unprotectedIds: flagged.map((r) => r.id),
     loadSeedLeftOut: leftOut.length,
   };
 }

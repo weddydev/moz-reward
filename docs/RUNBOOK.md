@@ -242,6 +242,7 @@ Rotate first, investigate second. Inventory and rotation consequences: SECURITY 
 - JSON lines (pino) from every container: `docker compose logs --since 30m web-1 | jq 'select(.level >= 50)'`. Search a request with `jq 'select(.requestId == "<id>")'` (the id is in Sentry and in the alert email).
 - Never logged: tokens, cookies, emails, phone numbers, codes (redaction, SECURITY §12). Better Auth's own logs go through the same logger (`src: "better-auth"`).
 - Repeated identical worker errors (e.g. Redis down) are logged once per 30 s per queue with `repeated: n`, so an outage doesn't flood the log.
+- **Postgres statement logging stays off** (`log_statement=none` in the compose files; `log_min_duration_statement` unset). Before turning on any statement or slow-query logging, even briefly, first set `log_parameter_max_length=0` and `log_parameter_max_length_on_error=0` (`ALTER SYSTEM` + reload), so bound values (for example `customer_confirm_adult(year, month)` arguments or a phone number) never reach the server log; leave both at 0 afterwards (P5-07, FOLLOWUPS L312; DECISIONS 14 Dec "P5-07 step B").
 - Retention: Docker's `json-file` driver with rotation from `infra/docker/daemon.json` (100 MB × 30 files per container ≈ 30 days at launch volumes); installed on the host by P0-15. Spikes rotate out early rather than filling the disk.
 
 ## 16. Demo accounts on staging

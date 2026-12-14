@@ -21,6 +21,7 @@ export const RELEASE_STEPS = [
   "seed as moz_worker",
   "seed --reset as moz_worker",
   "audit guards on a child partition",
+  "RLS sweep as the real moz_owner",
 ] as const;
 
 /**
@@ -51,6 +52,107 @@ BEGIN
       NULL;
     END;
   END LOOP;
+END;
+$$;
+`;
+
+/**
+ * P5-07 (criterion 2, design check LOW-13): RLS proven on the real table owner. In local and CI tests the tables
+ * belong to the superuser `moz`, which skips RLS, so only this check runs as the release's own `moz_owner` (made by
+ * bootstrap.sql, owner of everything the migrations created, not a superuser, no BYPASSRLS). First, as the
+ * superuser, the seed must have left rows in at least OWNER_SWEEP_MIN_SEEDED RLS tables (so "0 rows" below means
+ * something). Then, logged in as moz_owner with no `app.*` scope set: every RLS table (partitions are reached through
+ * their parent) is forced and, when moz_owner owns it, reads 0 rows; one owned by a definer-owner role must have a
+ * NOLOGIN owner (no connection as that owner can exist).
+ *
+ * moz_owner also holds the ~30 NOLOGIN definer-owner roles (moz_rls, moz_invite…; bootstrap.sql, WITH ADMIN OPTION
+ * so migrations can hand objects over) and inherits their rights, including their own `USING (true)` policies: through
+ * those it reads ~75 RLS tables (P5-07 step B finding, plan §10 "B finding"; the migrations add their own inheriting
+ * `GRANT … TO CURRENT_USER` rows beside bootstrap's). This throwaway database is the only
+ * place the superuser turns that inheritance off (`INHERIT FALSE`) before the sweep, so the sweep proves what FORCE
+ * does for the owner itself; the inherited path is tracked as its own fix, not hidden by this check.
+ */
+export const OWNER_SWEEP_MIN_SEEDED = 15;
+export const OWNER_SWEEP_SEEDED_SQL = String.raw`\c moz
+DO $$
+DECLARE
+  r record;
+  n bigint;
+  seeded int := 0;
+BEGIN
+  FOR r IN
+    SELECT c.relname AS name FROM pg_class c JOIN pg_namespace ns ON ns.oid = c.relnamespace
+     WHERE ns.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relrowsecurity AND NOT c.relispartition
+  LOOP
+    EXECUTE format('SELECT count(*) FROM (SELECT 1 FROM public.%I LIMIT 1) t', r.name) INTO n;
+    seeded := seeded + n::int;
+  END LOOP;
+  IF seeded < ${String(OWNER_SWEEP_MIN_SEEDED)} THEN
+    RAISE EXCEPTION 'owner sweep would prove nothing: only % RLS tables hold rows after the seed (OWNER_SWEEP_MIN_SEEDED)', seeded;
+  END IF;
+  -- The owner itself, not the definer roles it holds: inheritance off on this throwaway database only. Every
+  -- membership row, whoever granted it (bootstrap.sql's, and the migrations' own 'GRANT … TO CURRENT_USER').
+  FOR r IN
+    SELECT m.roleid::regrole::text AS role, m.grantor::regrole::text AS grantor
+      FROM pg_auth_members m WHERE m.member = 'moz_owner'::regrole
+  LOOP
+    EXECUTE format('GRANT %s TO moz_owner WITH INHERIT FALSE GRANTED BY %s', r.role, r.grantor);
+  END LOOP;
+END;
+$$;
+`;
+export const OWNER_SWEEP_SQL = String.raw`DO $$
+DECLARE
+  r record;
+  n bigint;
+  swept int := 0;
+  nologin_owned int := 0;
+BEGIN
+  IF current_user <> 'moz_owner' THEN
+    RAISE EXCEPTION 'owner sweep must log in as moz_owner, not %', current_user;
+  END IF;
+  IF (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) THEN
+    RAISE EXCEPTION 'moz_owner is a superuser or bypasses RLS';
+  END IF;
+  IF coalesce(current_setting('app.scope', true), '') <> '' THEN
+    RAISE EXCEPTION 'owner sweep must run with no app scope set';
+  END IF;
+  FOR r IN
+    SELECT c.relname AS name, c.relforcerowsecurity AS forced, c.relowner AS owner
+      FROM pg_class c JOIN pg_namespace ns ON ns.oid = c.relnamespace
+     WHERE ns.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relrowsecurity AND NOT c.relispartition
+     ORDER BY c.relname
+  LOOP
+    IF NOT r.forced THEN
+      RAISE EXCEPTION 'RLS is not forced on %: its owner would read every row', r.name;
+    END IF;
+    IF r.owner <> 'moz_owner'::regrole THEN
+      -- A table handed to a definer-owner role (audit_logs, notifications: moz_partitions) can't be read by a
+      -- connection as its owner at all: the role must not log in.
+      IF (SELECT rolcanlogin FROM pg_roles WHERE oid = r.owner) THEN
+        RAISE EXCEPTION '% is owned by %, a role that can log in', r.name, r.owner::regrole;
+      END IF;
+      nologin_owned := nologin_owned + 1;
+      CONTINUE;
+    END IF;
+    EXECUTE format('SELECT count(*) FROM public.%I', r.name) INTO n;
+    IF n <> 0 THEN
+      RAISE EXCEPTION 'the owner moz_owner reads % rows of % with no scope set; policies that apply to it: %; inheriting memberships: %',
+        n, r.name,
+        (SELECT coalesce(string_agg(p.policyname || ' to ' || array_to_string(p.roles, ','), '; '), 'none')
+           FROM pg_policies p
+          WHERE p.schemaname = 'public' AND p.tablename = r.name
+            AND EXISTS (SELECT 1 FROM unnest(p.roles) x
+                         WHERE x = 'public' OR pg_has_role('moz_owner', x::text, 'USAGE'))),
+        (SELECT coalesce(string_agg(m.roleid::regrole::text, ','), 'none')
+           FROM pg_auth_members m WHERE m.member = 'moz_owner'::regrole AND m.inherit_option);
+    END IF;
+    swept := swept + 1;
+  END LOOP;
+  IF swept < 50 THEN
+    RAISE EXCEPTION 'owner sweep found only % RLS tables', swept;
+  END IF;
+  RAISE NOTICE 'owner sweep: % RLS tables, 0 rows each as moz_owner; % owned by NOLOGIN definer roles', swept, nologin_owned;
 END;
 $$;
 `;
@@ -214,8 +316,33 @@ function main(): void {
     run("pnpm", ["-s", "db:seed", "--reset"], { env: seedEnv });
     step(6);
     psql(AUDIT_CHILD_GUARD_SQL);
+    step(7);
+    psql(OWNER_SWEEP_SEEDED_SQL);
+    // A real password login as moz_owner over TCP (the password travels in the child's environment, never argv).
+    run(
+      "docker",
+      [
+        "exec",
+        "-i",
+        "-e",
+        "PGPASSWORD",
+        name,
+        "psql",
+        "-X",
+        "-q",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-h",
+        "127.0.0.1",
+        "-U",
+        "moz_owner",
+        "-d",
+        "moz",
+      ],
+      { input: OWNER_SWEEP_SQL, env: { ...process.env, PGPASSWORD: pw.owner } },
+    );
     console.warn(
-      "[release-db] PASS: bootstrap, migrations as moz_owner, the seed as moz_worker and the audit partition guards all succeeded",
+      "[release-db] PASS: bootstrap, migrations as moz_owner, the seed as moz_worker, the audit partition guards and the RLS sweep as moz_owner all succeeded",
     );
   } finally {
     spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });

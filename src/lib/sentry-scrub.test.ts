@@ -46,6 +46,10 @@ describe("[P0-13] C-26: Sentry events carry no PII and no sign-in tokens", () =>
     expect(scrubText(`${failed}\n    at run (db.ts:1:2)`)).toBe(
       "Failed query: select $1\nparams: [redacted]\n    at run (db.ts:1:2)",
     );
+    // P5-07 (L152): a value that looks like a frame start doesn't end the match early.
+    expect(
+      scrubText("Failed query: select $1\nparams: Jane\n    at Doe\n    at run (db.ts:1:2)"),
+    ).toBe("Failed query: select $1\nparams: [redacted]\n    at run (db.ts:1:2)");
   });
 
   it("removes user, cookies, headers (but the request id), body and query string; keeps tags", () => {

@@ -1,4 +1,5 @@
 import "server-only";
+import { REQUEST_ID_PATTERN } from "@/lib/request-id";
 import { log } from "@/server/log";
 import { reportUnexpected } from "./sentry";
 
@@ -10,7 +11,9 @@ export function reportRequestError(
   routeType: string,
 ): void {
   const raw = headers["x-request-id"];
-  const requestId = (Array.isArray(raw) ? raw[0] : raw) ?? undefined;
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  // P5-07 (SECURITY §5): a malformed client value is dropped, never logged or sent to Sentry.
+  const requestId = first && REQUEST_ID_PATTERN.test(first) ? first : undefined;
   const digest =
     typeof err === "object" && err !== null && "digest" in err ? String(err.digest) : undefined;
   log().error({ err, requestId, route: routePath, routeType, digest }, "request error");

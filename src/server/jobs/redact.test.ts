@@ -168,3 +168,10 @@ describe("[P1-04] errorSummary: one log line without row values (P1-A batch, sec
     expect(errorSummary(a)).toMatch(/^Error: a ← Error: b$/);
   });
 });
+
+describe("[P5-07] redactText drops Drizzle's bound values itself (worker and relay logs, FOLLOWUPS L152)", () => {
+  it("a short failed query keeps no name, even one that is not an email or a number", () => {
+    const out = redactText("Error: Failed query: select $1\nparams: Aisha Khan,\n    at Hannah");
+    expect(out).toBe("Error: Failed query: select $1\nparams: [redacted]");
+  });
+});

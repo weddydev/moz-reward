@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   AUDIT_CHILD_GUARD_SQL,
+  OWNER_SWEEP_SEEDED_SQL,
+  OWNER_SWEEP_SQL,
   bootstrapHeader,
   devPostgresImage,
   ownerUrl,
@@ -43,6 +45,7 @@ describe("[P2-A close] release database check (KI-120: migrate as the non-superu
       "seed as moz_worker",
       "seed --reset as moz_worker",
       "audit guards on a child partition",
+      "RLS sweep as the real moz_owner",
     ]);
     const deploy = readFileSync("infra/host/moz-deploy", "utf8");
     const release = deploy.slice(
@@ -77,5 +80,23 @@ describe("[P2-A close] release database check (KI-120: migrate as the non-superu
 
   it("connects as moz_owner to the moz database on loopback", () => {
     expect(ownerUrl("abc123", 55432)).toBe("postgres://moz_owner:abc123@127.0.0.1:55432/moz");
+  });
+
+  it("[P5-07] sweeps every RLS table as the real moz_owner login (LOW-13): forced, owned, and 0 rows with no scope", () => {
+    // Runs as a real password login of the bootstrap's moz_owner, never a look-alike role or SET ROLE.
+    expect(OWNER_SWEEP_SQL).toContain("current_user <> 'moz_owner'");
+    expect(OWNER_SWEEP_SQL).toMatch(/rolsuper OR rolbypassrls/);
+    expect(OWNER_SWEEP_SQL).toContain("NOT r.forced");
+    expect(OWNER_SWEEP_SQL).toContain("r.owner <> 'moz_owner'::regrole");
+    expect(OWNER_SWEEP_SQL).toContain("a role that can log in");
+    expect(OWNER_SWEEP_SQL).toMatch(
+      /EXECUTE format\('SELECT count\(\*\) FROM public\.%I', r\.name\)/,
+    );
+    expect(OWNER_SWEEP_SQL).toContain("current_setting('app.scope', true)");
+    // Not vacuous: the superuser first proves the seed left rows in enough RLS tables.
+    expect(OWNER_SWEEP_SEEDED_SQL).toMatch(/^\\c moz\n/);
+    expect(OWNER_SWEEP_SEEDED_SQL).toContain("OWNER_SWEEP_MIN_SEEDED");
+    // The definer-owner roles' inherited policies are switched off on the throwaway database only (step B finding).
+    expect(OWNER_SWEEP_SEEDED_SQL).toContain("TO moz_owner WITH INHERIT FALSE GRANTED BY");
   });
 });

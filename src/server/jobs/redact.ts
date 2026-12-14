@@ -1,4 +1,5 @@
 import "server-only";
+import { redactBoundValues } from "@/lib/bound-values";
 import { outsideUuids } from "@/lib/outside-uuids";
 
 /**
@@ -29,7 +30,8 @@ const MAX_STRING = 200;
 export const REDACTED = "[redacted]";
 
 export function redactText(text: string): string {
-  const scrubbed = text
+  // P5-07 (L152): Drizzle's bound values first, so a failed query in a worker or relay log keeps no row value.
+  const scrubbed = redactBoundValues(text, REDACTED)
     .replace(EMAIL, REDACTED)
     .replace(BEARER, `$1 ${REDACTED}`)
     .replace(QUERY_VALUE, `$1${REDACTED}`);

@@ -309,6 +309,42 @@ describe("[P0-02] server env", () => {
     expect(() => parseServerEnv({ ...base, DATA_ENCRYPTION_KEY: base.AUTH_SECRET })).toThrow();
   });
 
+  it("[P5-07] staging/production: provider secrets differ from each other and from every generated secret, by name", () => {
+    const provider = {
+      ...prod,
+      GOOGLE_CLIENT_SECRET: "google-client-secret-value",
+      S3_SECRET_ACCESS_KEY: "uploads-bucket-secret-value",
+      S3_PRIVATE_SECRET_ACCESS_KEY: "private-bucket-secret-value",
+    };
+    expect(() => parseServerEnv(provider)).not.toThrow();
+    const pairs = [
+      ["S3_PRIVATE_SECRET_ACCESS_KEY", "S3_SECRET_ACCESS_KEY", provider.S3_SECRET_ACCESS_KEY],
+      ["EMAIL_FALLBACK_API_KEY", "EMAIL_API_KEY", provider.EMAIL_API_KEY],
+      ["TURNSTILE_SECRET_KEY", "AUTH_SECRET", provider.AUTH_SECRET],
+      ["S3_SECRET_ACCESS_KEY", "GOOGLE_CLIENT_SECRET", provider.GOOGLE_CLIENT_SECRET],
+      ["EMAIL_API_KEY", "BLIND_INDEX_KEY", provider.BLIND_INDEX_KEY],
+    ] as const;
+    for (const [name, other, value] of pairs) {
+      const run = () => parseServerEnv({ ...provider, [name]: value });
+      expect(run, `${name} = ${other}`).toThrow(
+        new RegExp(`(${name}: must differ from ${other})|(${other}: must differ from ${name})`),
+      );
+      try {
+        run();
+      } catch (e) {
+        expect(String(e), name).not.toContain(value);
+      }
+    }
+    // Locally the MinIO pair may share the root password (developers' own containers): not refused.
+    expect(() =>
+      parseServerEnv({
+        ...base,
+        S3_SECRET_ACCESS_KEY: "moz-minio-local",
+        S3_PRIVATE_SECRET_ACCESS_KEY: "moz-minio-local",
+      }),
+    ).not.toThrow();
+  });
+
   it("[P1-04] data key: old keys (base64 list) parse, differ from every secret and never echo", () => {
     const old = Buffer.alloc(32, 5).toString("base64");
     const old2 = Buffer.alloc(32, 6).toString("base64");

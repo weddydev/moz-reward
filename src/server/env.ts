@@ -314,6 +314,18 @@ export const serverEnvSchema = z
       ["HEALTH_TOKEN", e.HEALTH_TOKEN ?? ""],
       // Compared as bytes: the VAPID key is base64url, the others standard base64.
       ["VAPID_PRIVATE_KEY", e.VAPID_PRIVATE_KEY ? asBase64(e.VAPID_PRIVATE_KEY) : ""],
+      // P5-07: provider secrets too, outside local/test (one token per bucket, SECURITY §7 inventory). Locally the
+      // MinIO pair may share the container's root password, so they are left out there.
+      ...(isLocalEnv
+        ? []
+        : ([
+            ["GOOGLE_CLIENT_SECRET", e.GOOGLE_CLIENT_SECRET ?? ""],
+            ["EMAIL_API_KEY", e.EMAIL_API_KEY ?? ""],
+            ["EMAIL_FALLBACK_API_KEY", e.EMAIL_FALLBACK_API_KEY ?? ""],
+            ["S3_SECRET_ACCESS_KEY", e.S3_SECRET_ACCESS_KEY ?? ""],
+            ["S3_PRIVATE_SECRET_ACCESS_KEY", e.S3_PRIVATE_SECRET_ACCESS_KEY ?? ""],
+            ["TURNSTILE_SECRET_KEY", e.TURNSTILE_SECRET_KEY ?? ""],
+          ] as const)),
     ] as const;
     for (let i = 0; i < secrets.length; i++) {
       for (let j = i + 1; j < secrets.length; j++) {

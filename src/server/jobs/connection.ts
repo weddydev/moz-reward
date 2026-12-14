@@ -41,6 +41,13 @@ export function afterLoopTurn(ms: number, fire: () => void): () => void {
 export const LIMITER_DEADLINE_MS = 750;
 /** ioredis's own `commandTimeout` on `limiter` and `ratelimit`: a backstop only (a stall longer than this still loses). */
 export const COMMAND_BACKSTOP_MS = 10_000;
+/**
+ * ioredis `socketTimeout` on the request-path roles (`limiter`, `ratelimit`, `cache`; P5-07, FOLLOWUPS L383, set
+ * explicitly per SECURITY §14): a Redis that stops answering has its socket closed after 5 s without data while a
+ * command waits, so commands that already timed out don't pile up in the reply queue; ioredis then reconnects.
+ * Not on `worker` (BullMQ's blocking reads wait longer by design) or `subscriber` (it waits for messages).
+ */
+export const REQUEST_PATH_SOCKET_TIMEOUT_MS = 5_000;
 
 type Stream = Parameters<Redis["sendCommand"]>[1];
 /** Our connections keep ioredis's default (legacy) reply shapes. */
@@ -108,6 +115,7 @@ export function createRedis(role: ConnectionRole): Redis {
       maxRetriesPerRequest: 1,
       enableOfflineQueue: true,
       connectTimeout: 2_000,
+      socketTimeout: REQUEST_PATH_SOCKET_TIMEOUT_MS,
     };
     if (role === "limiter") return new DeadlineRedis(env().REDIS_URL, options);
     return new Redis(role === "cache" ? cacheUrl() : env().REDIS_URL, {

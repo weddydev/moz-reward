@@ -1,7 +1,7 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { revealSignInPath } from "@/lib/marketplace/reveal";
+import { requestIdOr } from "@/lib/request-id";
 import { readJsonBody } from "@/server/actionTemplate";
 import { requireMarketCustomer } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
@@ -34,7 +34,7 @@ const isJson = (contentType: string | null): boolean =>
   (contentType ?? "").split(";")[0]?.trim().toLowerCase() === "application/json";
 
 export async function revealNumberRoute(request: Request): Promise<Response> {
-  const requestId = request.headers.get("x-request-id") ?? randomUUID();
+  const requestId = requestIdOr(request.headers.get("x-request-id"));
   const ip = clientIp(request.headers);
   let signIn: string | undefined;
   try {

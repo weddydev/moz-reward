@@ -119,9 +119,10 @@ export async function runSeed(
  * C-07 (audit SEC-2): a staff/admin account without TOTP could enrol an authenticator with the password alone.
  * On staging that fails the seed; locally it is a warning (developers create throwaway accounts).
  */
-export function assertNoPasswordOnlyStaff(appEnv: string | undefined, emails: string[]): void {
-  if (emails.length === 0) return;
-  const message = `${String(emails.length)} staff/admin account(s) have no two-step verification: ${emails.join(", ")}`;
+export function assertNoPasswordOnlyStaff(appEnv: string | undefined, userIds: string[]): void {
+  if (userIds.length === 0) return;
+  // P5-07 (FOLLOWUPS L220): a count and the user ids only; the message lands in deploy logs, so never an email.
+  const message = `${String(userIds.length)} staff/admin account(s) have no two-step verification (user ids: ${userIds.join(", ")})`;
   if (appEnv === "staging") throw new Error(`${message}. Remove them or enrol TOTP, then re-run.`);
   console.warn(`[db] warning: ${message}`);
 }
@@ -177,7 +178,7 @@ async function main(): Promise<void> {
   });
   const note = loadSeedNote(totp.loadSeedLeftOut);
   if (note) console.warn(note);
-  assertNoPasswordOnlyStaff(appEnv, totp.unprotected);
+  assertNoPasswordOnlyStaff(appEnv, totp.unprotectedIds);
   process.exit(0);
 }
 
