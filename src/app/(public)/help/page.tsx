@@ -46,7 +46,7 @@ export default function HelpPage(): React.JSX.Element {
                 <Icon
                   icon={ChevronDown}
                   size={18}
-                  className="text-ink-2 shrink-0 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+                  className="text-ink-2 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"
                 />
               </summary>
               <p className="text-body text-ink-2 px-4 pb-4">{q.answer}</p>
