@@ -10,10 +10,10 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-14 09:15 IST, talha.syed (autopilot run ended at the 09:30 soft stop; checkpoint)
-- **Now:** **P4 closed** (human's fast close 14 Dec: PHASES ticked, DECISIONS 14 Dec "P4 close fast"; P4-10 merge `18a9eff2`, main CI 49200333760 green, Deploy 49204743778 on `337e9625`; staging quick check: health/`/`/sign-in/privacy/terms 200, `/game` 307 to sign-in, `/market` 404 = flag off on staging). No lane A claim open.
-- **Next:** lane A P5 queue (`docs/plans/p5-parallel.md`): P5-07 (waits lane B's P5-06 landing + signal), P5-08 (waits lane B's P5-02), P5-12 (needs the human's T-5 Tunnel / T-1 B2-vs-R2 decisions), then P5-11, P5-13, P5-14 (carries C-221–C-226, the P4 demo C-224). `pnpm parallel next` picks; nothing is ready until a signal or a decision comes.
-- **Half-done:** nothing uncommitted, no wip branch open. A3 held on H-79 (NOT VERIFIED, awaiting human). Worktrees to remove: `../moz-P4-10`, `../moz-fix-ready`, `../moz-p4-04`.
+- **Last updated:** 2026-12-14 09:50 IST, talha.syed (resume; P5-01 claimed as fallback)
+- **Now:** **P5-01** (Me, privacy and data, help; 🔒 security-relevant) taken as fallback from lane B (plan §3; claim `d32b7092`). Step 1: plan `docs/plans/p5-01.md` + security design check, then build on `wip/P5-01`. P4 closed (P4-10 merge `18a9eff2`).
+- **Next:** after P5-01: P5-07 (lane B's P5-06 landing + signal), P5-08 (P5-02), P5-12 (human T-5/T-1 decisions), P5-11, P5-13, P5-14. C-314 part of P5-01 after P5-06 lands.
+- **Half-done:** nothing uncommitted, no wip branch open. A3 held on H-79 (NOT VERIFIED, awaiting human). Old worktrees removed 14 Dec 09:45.
 - **Not yet tested:** P4's skipped staging steps (k6 launch tier, rollback rehearsal, test:live, ZAP, storage C-100/C-127/C-217, Demo 5 shots) — carried to P5 (C-221–C-226, P5-12), NOT VERIFIED until then. Staging smoke of fix-qa groups 1–5 signed-in flows; 0130 backfill on staging; P4-05 startup check in a real production boot.
 - **Human:** staging-login delivery to lane B (your call: send it yourself; Badshah has no public SSH key for an encrypted copy). H-100 demo photos, H-79, H-78 (now only for P5 staging steps), H-74/H-75/H-77 + OSA, H-65, H-12 (start now, gates P5-04), P5 money decisions T-5/T-1/T-2. Delete old remote wip branches (Bash guard refuses it for Claude: `wip/P4-10`, `wip/P5-brief`, `wip/P4-10-a4`, `wip/fix-qa-1212-*`, `wip/dbg-*`, `wip/fu-A-p410{a,b}`, `wip/P4-0{1..5}`, `wip/P4-A-close`, `wip/A-darwin-shell`). Lane A's H range is now H-100–119 (P5 plan).
 - **Watch:** Times: `TZ=Asia/Kolkata date`, never guessed. `pnpm parallel claim` refuses ad-hoc items (FOLLOWUPS). Cross-lane: `progress/SIGNALS.md`; never wait on lane B. Don't push (pre-push `pnpm check`) while a gate's int or E2E step runs on this laptop.
