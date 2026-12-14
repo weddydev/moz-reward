@@ -2809,3 +2809,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Resume: lane watcher OK (fallback P5-01 right, plan §3); claim `d32b7092` + widened `d21c1ed3`; old worktrees removed (clean, pushed).
 - Plan `docs/plans/p5-01.md`; security design check: HIGH 1 (staff/admin/password accounts reach self-deletion) + MEDIUM 2–8 + LOW 9–16, all folded into the plan (`034a9b1f`); step B build notes §9 (`54a733a9`).
 - No code yet; nothing tested. Next: step B (deletion definer + service + backstop, test first).
+
+## 2026-12-14 10:35 IST — lane A — P5-01 step B (self-service deletion) on wip/P5-01 c1b45be2
+- Built: migration 0139 (role `moz_deletion_start`, definer `customer_deletion_start`), `decideAccountDeletion`, `accountSignInBlock` `deleting`, `startOwnDeletion` + `deleteMyAccountAction`, `eraseRequest` + hourly `deletions-backstop` (DECISIONS 14 Dec "P5-01 step B").
+- Evidence: `tests/integration/account-deletion.test.ts` 10/10; 77 int/authz files (db-foundation, rls, auth, link-confirm, backup, jobs, erasure, dsar-export, tests/authz) 5398/5398; `pnpm check` PASS (unit 5280); `db:release-check` PASS; backup checks.sql all pass on dev DB.
+- Claim widened `193a2eb2`; signal to lane B `ef04c546` (0139 + DECISIONS append).
+- Next: step C (plan §3–§4), test first.
