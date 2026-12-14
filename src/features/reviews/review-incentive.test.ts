@@ -31,9 +31,13 @@ function sourceTree(): Tree {
 const FEEDBACK =
   /^(features\/(feedback|reviews)\/actions\.ts$|server\/review-help\/|server\/(services|repos)\/(feedback|feedback-inbox|review-help[\w-]*)\.ts$|server\/jobs\/feedback-alert-job\.ts$|server\/integrations\/ai\/draft-writer\.ts$)/;
 
-/** The reward side's data paths: points, gold, offers, claims, prizes, referrals, suggestions, the game, the ledger. */
+/**
+ * The reward side's data paths by name: points, gold, offers, claims, prizes, referrals, suggestions, the game
+ * (its bonus-gold job too), happy hours, redeem attempts, the award engine. A module that writes a reward
+ * table is on the reward side whatever its name (`rewardSide`), so a new payer can't hide behind a filename.
+ */
 const REWARD =
-  /^(server\/(services|repos|jobs)\/(approvals|award-cap|scan-awards|redemptions|point-requests?|point-request-jobs|points-expiry(-job)?|wallet|referrals|suggestions(-job)?|game|offers?|offer-[\w-]+|own-offers|private-offers|offers-feed[\w-]*)\.ts$|features\/(game|loyalty|offer-claims|offers|offers-feed|referrals|requests|rewards|suggestions)\/actions\.ts$)/;
+  /^(server\/(services|repos|jobs)\/(approvals|award-cap|scan-awards|redemptions|redeem-attempts|point-requests?|point-request-jobs|points-expiry(-job)?|wallet|referrals|suggestions(-job)?|game|game-reward|happy-hour[\w-]*|offers?|offer-[\w-]+|own-offers|private-offers|offers-feed[\w-]*)\.ts$|lib\/loyalty\/engine\.ts$|features\/(game|loyalty|offer-claims|offers|offers-feed|referrals|requests|rewards|suggestions)\/actions\.ts$)/;
 
 function resolveImport(tree: Tree, from: string, spec: string): string | null {
   const base = spec.startsWith("@/")
@@ -79,28 +83,6 @@ const REWARD_TABLE_OBJECTS =
   /\.(insert|update|delete)\(\s*(ledgerEntries|offerClaims|offers|privateOffers|privateOfferTargets|pointRequests|redemptionCodes|referrals|referralCodes|gameSessions|gameProfiles|savedOffers|offerNotices)\b/;
 const FEEDBACK_TABLE_OBJECTS = /\b(feedback|feedbackReplies)\b/;
 
-/**
- * Every place the two sides meet, as "file → target: name": a value imported across (in either
- * direction), a reward table written by feedback code, the feedback table named by reward code.
- */
-export function crossings(tree: Tree): string[] {
-  const out: string[] = [];
-  for (const file of [...tree.keys()].sort()) {
-    const side = REWARD.test(file) ? REWARD : FEEDBACK.test(file) ? FEEDBACK : null;
-    if (!side) continue;
-    const other = side === REWARD ? FEEDBACK : REWARD;
-    for (const { target, names } of imports(tree, file)) {
-      if (other.test(target)) for (const n of names) out.push(`${file} → ${target}: ${n}`);
-      if (side === REWARD && target.startsWith("server/db/schema"))
-        for (const n of names.filter((x) => FEEDBACK_TABLE_OBJECTS.test(x)))
-          out.push(`${file} → ${target}: ${n}`);
-    }
-    if (side === FEEDBACK && REWARD_TABLE_OBJECTS.test(tree.get(file) ?? ""))
-      out.push(`${file} writes a reward table`);
-  }
-  return out;
-}
-
 const RATING = /\b(stars|ratings?)\b/i;
 const uncommented = (source: string): string =>
   source.replace(/\/\*[\s\S]*?\*\/|\/\/.*|\{\/\*[\s\S]*?\*\/\}/g, "");
@@ -122,6 +104,42 @@ const WRITES_REWARD = new RegExp(
 /** A read of feedback rows or of a rating; erasure's `UPDATE feedback` / `DELETE FROM feedback` are writes. */
 const READS_FEEDBACK =
   /(?<!delete\s{1,9})\b(from|join)\s+(public\.)?"?(feedback|feedback_replies)"?\b|\b(stars|rating)\b/i;
+
+/** Raw SQL in TypeScript (a `sql` template) naming the feedback tables. */
+const SQL_READS_FEEDBACK = /\b(from|join)\s+(public\.)?"?(feedback|feedback_replies)"?\b/i;
+
+/** A module writes a reward table: through its Drizzle table object or in raw SQL. */
+const writesReward = (source: string): boolean =>
+  REWARD_TABLE_OBJECTS.test(source) || WRITES_REWARD.test(source);
+
+/** Reward side: named in `REWARD`, or (not being feedback code) it writes a reward table. */
+export const rewardSide = (tree: Tree, file: string): boolean =>
+  REWARD.test(file) || (!FEEDBACK.test(file) && writesReward(uncommented(tree.get(file) ?? "")));
+
+/**
+ * Every place the two sides meet, as "file → target: name": a value imported across (in either
+ * direction), a reward table written by feedback code (Drizzle or raw SQL), the feedback table named
+ * by reward code (its schema object, or in raw SQL).
+ */
+export function crossings(tree: Tree): string[] {
+  const out: string[] = [];
+  for (const file of [...tree.keys()].sort()) {
+    const reward = rewardSide(tree, file);
+    const feedback = FEEDBACK.test(file);
+    if (!reward && !feedback) continue;
+    const source = uncommented(tree.get(file) ?? "");
+    for (const { target, names } of imports(tree, file)) {
+      const across = reward ? FEEDBACK.test(target) : rewardSide(tree, target);
+      if (across) for (const n of names) out.push(`${file} → ${target}: ${n}`);
+      if (reward && target.startsWith("server/db/schema"))
+        for (const n of names.filter((x) => FEEDBACK_TABLE_OBJECTS.test(x)))
+          out.push(`${file} → ${target}: ${n}`);
+    }
+    if (feedback && writesReward(source)) out.push(`${file} writes a reward table`);
+    if (reward && SQL_READS_FEEDBACK.test(source)) out.push(`${file} reads feedback in SQL`);
+  }
+  return out;
+}
 
 /** "file: function" for each SQL function (dollar-quoted body) that reads feedback or a rating and writes a reward table. */
 export function sqlCrossings(migrations: Tree): string[] {
@@ -184,6 +202,38 @@ describe("[P5-06] review-incentive static test (COMPLIANCE §1)", () => {
       "server/repos/offers.ts → server/db/schema/feedback.ts: feedback",
     );
 
+    // Raw SQL (P5-B close review): a reward module reading feedback in a `sql` template, a module that pays
+    // gold under another name (the bonus-gold job), a module named nowhere that writes the ledger and imports
+    // a feedback reader, and feedback code writing a reward table in raw SQL.
+    const rawRead = new Map(tree);
+    rawRead.set(
+      "server/repos/offers.ts",
+      `${tree.get("server/repos/offers.ts") ?? ""}\nconst five = sql\`SELECT stars FROM feedback WHERE id = \${id}\`;`,
+    );
+    expect(crossings(rawRead)).toContain("server/repos/offers.ts reads feedback in SQL");
+    const bonus = new Map(tree);
+    bonus.set(
+      "server/jobs/game-reward.ts",
+      `import { readOwnFeedback } from "@/server/repos/feedback";\n${tree.get("server/jobs/game-reward.ts") ?? ""}`,
+    );
+    expect(crossings(bonus)).toContain(
+      "server/jobs/game-reward.ts → server/repos/feedback.ts: readOwnFeedback",
+    );
+    const unnamed = new Map(tree);
+    unnamed.set(
+      "server/services/five-star-bonus.ts",
+      `import { readOwnFeedback } from "@/server/repos/feedback";\nawait db.execute(sql\`INSERT INTO ledger_entries (shop_id) VALUES (\${shop})\`);`,
+    );
+    expect(crossings(unnamed)).toContain(
+      "server/services/five-star-bonus.ts → server/repos/feedback.ts: readOwnFeedback",
+    );
+    const rawWrite = new Map(tree);
+    rawWrite.set(
+      "server/services/feedback.ts",
+      `${tree.get("server/services/feedback.ts") ?? ""}\nawait tx.execute(sql\`UPDATE offer_claims SET status = 'won'\`);`,
+    );
+    expect(crossings(rawWrite)).toContain("server/services/feedback.ts writes a reward table");
+
     const page = new Map([
       ["app/(customer)/(pages)/offers/page.tsx", "if (feedback.stars === 5) unlock();"],
     ]);
@@ -220,6 +270,10 @@ describe("[P5-06] review-incentive static test (COMPLIANCE §1)", () => {
       "server/services/referrals.ts",
       "server/services/private-offers.ts",
       "server/repos/wallet.ts",
+      "server/jobs/game-reward.ts",
+      "server/services/happy-hour-notices.ts",
+      "server/services/redeem-attempts.ts",
+      "lib/loyalty/engine.ts",
       "features/offer-claims/actions.ts",
       "features/game/actions.ts",
     ])
@@ -232,8 +286,12 @@ describe("[P5-06] review-incentive static test (COMPLIANCE §1)", () => {
     // Each crossing is a read or a constant, never an award, a claim or a ledger write; a new one fails
     // here until it is checked and named.
     expect(crossings(tree)).toEqual([
+      "server/db/demo-engagement.ts → server/db/schema/index.ts: feedback", // demo seed: writes sample feedback beside sample rewards, links none
+      "server/db/demo-engagement.ts → server/db/schema/index.ts: feedbackReplies", // the same seed's sample replies
       "server/jobs/feedback-alert-job.ts → server/repos/point-requests.ts: activeTeamIds", // who gets the low-rating alert (read)
       "server/repos/feedback-inbox.ts → server/repos/point-requests.ts: memberCards", // the inbox's member names (read)
+      "server/repos/marketing.ts reads feedback in SQL", // a private offer to a member with feedback in 14 days is flagged for moderation (row 1-05); the send never depends on it
+      "server/repos/retention.ts reads feedback in SQL", // `DELETE FROM feedback USING (SELECT id FROM feedback …)`: the 24-month retention sweep
       "server/services/feedback.ts → server/repos/point-requests.ts: lockOwnMembershipForRequest", // row lock + shop status read, no write
       "server/services/feedback.ts → server/services/point-requests.ts: TAKES_REQUESTS", // shop statuses that accept requests (constant)
       "server/services/review-help.ts → server/services/point-requests.ts: TAKES_REQUESTS", // the same constant

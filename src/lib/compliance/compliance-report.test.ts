@@ -46,6 +46,14 @@ const rules = complianceRuleIds(read("docs/COMPLIANCE.md"));
 const reportDoc = read("docs/COMPLIANCE_REPORT.md");
 const rows = reportRows(reportDoc);
 
+/**
+ * An Open row is allowed only as "CARRIED to its fix" (P5-06 edge case, P5-B close review): the status names
+ * the task (`Open — P5-nn`) and the evidence names the carry (`C-nnn`) or the task's criterion.
+ */
+function openCarried(row: { status: string; evidence: string }): boolean {
+  return /^Open — P5-\d\d\b/.test(row.status) && /\bC-\d+\b|\bcriterion\b/.test(row.evidence);
+}
+
 describe("[P5-06] COMPLIANCE_REPORT has one row per COMPLIANCE §1–§8 rule", () => {
   it("[P5-06] counts the rules of every section, §1 to §8", () => {
     const sections = new Set(rules.map((id) => id.split("-")[0]));
@@ -93,7 +101,17 @@ describe("[P5-06] COMPLIANCE_REPORT has one row per COMPLIANCE §1–§8 rule", 
       if (row.status.startsWith("Deferred")) {
         expect(row.evidence, `${row.id}: Deferred needs an H- item`).toMatch(/\bH-\d+/);
       }
+      if (row.status.startsWith("Open")) expect(openCarried(row), row.id).toBe(true);
     }
+  });
+
+  it("[P5-06] an Open row is refused unless it names its task and its carry (red first)", () => {
+    expect(openCarried({ status: "Open", evidence: "a gap, no owner" })).toBe(false);
+    expect(openCarried({ status: "Open — P5-12", evidence: "a gap, task only" })).toBe(false);
+    expect(openCarried({ status: "Open — P5-12", evidence: "CARRIED C-315" })).toBe(true);
+    expect(openCarried({ status: "Open — P5-01", evidence: 'P5-01 "Deletion" criterion' })).toBe(
+      true,
+    );
   });
 
   it("[P5-06] every cited `path:line` is a file that has that line", () => {
