@@ -1045,3 +1045,14 @@ with a forged-score reason). Grading: `src/lib/fraud/severity.ts`.
   solicitor's sign-off (H-74; `marketplaceLegalProblem`, `src/server/services/flags.ts`).
 - **Worked when:** a signed-out and a signed-in customer both get "not found" on `/market`, the nav has no Market
   tab, and an appeal link from a removal notice still opens.
+
+## 46. A shop asks to end a private offer early (H-79)
+
+A shop can send a private offer but has no button to end it early (human's decision (a), 14 Dec 2026). When a shop
+asks support to stop one:
+- **Check:** the request comes from the shop's owner or a manager (reply to the address on the shop account), and
+  names the customer or the offer's title.
+- **Do:** Admin → Moderation → **Live offers**, find the offer, **Remove**, give the reason "Ended at the shop's
+  request". Removing it is audited and it can no longer be claimed; if the customer already claimed it, ask the shop
+  to honour that claim.
+- **Worked when:** the offer is gone from the Live offers list.
