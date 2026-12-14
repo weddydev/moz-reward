@@ -113,26 +113,23 @@ describe("[P5-06] COMPLIANCE_REPORT has one row per COMPLIANCE §1–§8 rule", 
     expect(missing).toEqual([]);
   });
 
-  it("[P5-06] a citation followed by a quoted test title points at the line with that title", () => {
-    // Lines move when a file is edited; a cited `it` line that no longer holds its title is stale.
+  it("[P5-06] a test title quoted after a citation still exists in the cited file", () => {
+    // Checked per file, not per line: another lane's edit above a cited line must not turn its checks red.
+    // Lines are repointed by the report's owner at each rebase (KI-364).
     const plain = (s: string) => s.replace(/\\/g, "").replace(/\s+/g, " ");
-    const stale: string[] = [];
+    const gone: string[] = [];
     for (const row of rows)
       for (const m of row.evidence.matchAll(/`([\w./()[\]-]+):(\d+)` "((?:[^"\\]|\\.)+)"/g)) {
         const [, path = "", line = "0", title = ""] = m;
         const head = plain(title).split("…")[0]?.trim().slice(0, 40) ?? "";
         let text = "";
         try {
-          const all = read(path).split("\n");
-          const at = Number(line) - 1;
-          // An it.each(table)(title, …) names its title after the table: look ahead to it.
-          const span = /\b(it|test|describe)\.each\b/.test(all[at] ?? "") ? 40 : 1;
-          text = plain(all.slice(at, at + span).join(" "));
+          text = plain(read(path));
         } catch {
           text = "";
         }
-        if (head && !text.includes(head)) stale.push(`${row.id}: ${path}:${line} "${head}"`);
+        if (head && !text.includes(head)) gone.push(`${row.id}: ${path}:${line} "${head}"`);
       }
-    expect(stale).toEqual([]);
+    expect(gone).toEqual([]);
   });
 });
