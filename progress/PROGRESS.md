@@ -19,11 +19,11 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** Times: `TZ=Asia/Kolkata date`, never guessed. `pnpm parallel claim` refuses ad-hoc items (FOLLOWUPS). Cross-lane: `progress/SIGNALS.md`; never wait on lane B. Don't push (pre-push `pnpm check`) while a gate's int or E2E step runs on this laptop.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-14 05:55 IST, Syedbadeshah76 (autopilot: P5-05 rebased + pushed, CI on it running; landing next)
-- **Now:** **fix-main-1213 landed** (merge on main, CI 49155803006 green on `77ef5a69`; spec-repeat 180/0): UK `LANGUAGE` only in Chromium launch env (KI-361) + KI-253 test. Main CI 49164724208 on the merge green → main marked green 03:28. **P5-05** (Legal pages and cookie notice) on `wip/P5-05`: steps A–C done, step D (cookie notice) building in `../moz-P5-05`.
-- **Next:** (1) P5-05 step D → E close (`docs/plans/p5-05.md`); then P5-06.
+- **Last updated:** 2026-12-14 07:15 IST, Syedbadeshah76 (autopilot: P5-05 landed; P5-06 next)
+- **Now:** **P5-05 landed** (merge `a78aa316`, CI 49189622428 green on `3a76490c`): seven legal drafts + short routes, Game Rules links, cookie notice v2, migration 0137 `applications.terms_version`, C-308 guard; C-51, C-132, C-308–C-311 closed; C-313 → P5-14; H-15/H-74 🟠. Includes lane A's byte-identical KI-52 `offers-prompt.spec` fix.
+- **Next:** (1) claim **P5-06** (Compliance audit), signal lane A (their P5-07 waits on it). (2) P5-B close after P5-06 (FOLLOWUPS: devices.spec iphone14 flake, PD-08 wipe @perf 87 ms, celebration @perf).
 - **Human:** H-98 done. Decide Demo 3 invoice-details seeding (doc only, recommended). H-13, H-14; H-83 🟠 part 2 at each load run.
-- **Half-done:** `wip/P5-05` `d9bab6d3` (rebased on main incl. fix-main-1213; plan + steps A–E: legal drafts and routes, Game Rules links (start screen header), consent v2 cookie notice, migration 0137 `applications.terms_version`, C-308 guard), CI 49183767526 running. Before rebase: CI 49174739487 green on `e5ae1f88`; every-spec 49178918604 all E2E green (int red = KI-253, fixed on main). Local gate:task on `d9bab6d3`: all PASS to test:int, test:int 7877/1 offer-claims [P3-06] (KI-302, alone 29/29). Landing script ready; then claim P5-06.
+- **Half-done:** none (P5-05 worktree `../moz-P5-05` to remove after main CI on the merge is green).
 - **Not yet tested:** CI on `77ef5a69` and `943b9965` (running). macOS Chromium date-input language. H-72 steps 2+4 / H-67 on real phones (talha.syed). KI-349 across a real UK midnight.
 - **Watch:** `.env.local` has `S3_PRIVATE_BUCKET` since 8 Dec 22:20 IST (H-56 part 1, KI-98). **Never symlink node_modules into a worktree** (KI-145). Lane A keeps adding migrations: rebase + `pnpm parallel:migrations` before landing. Clock: IST (+05:30), shell UTC. The VPS admin key `badeshah` is the Windows-side key, not WSL's (H-88).
 - **Leftover:** none (`../moz-gate-P2-16` already gone). Old worktrees and lane B's merged/scratch branches removed 13 Dec (H-93). **Run `pnpm parallel` from `~/moz-main-B`.**
