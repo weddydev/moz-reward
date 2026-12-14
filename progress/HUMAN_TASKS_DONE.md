@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-45 | UptimeRobot staging monitors and alert contacts for both developers | 14 Dec 2026 | — |
 | H-72 | Demo 4 real-device checklist (P3 close; H-13's P3 round) | 14 Dec 2026 | — |
 | H-67 | Real-device push check (P3-07), closed by H-72 steps 2 and 4 | 14 Dec 2026 | — |
 | H-65 | Review help switched on in staging, one draft made (P3-02b Verify) | 14 Dec 2026 | — |
@@ -95,6 +96,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-45 | Monitors (26 Nov, Syed), push on all 4 monitors (1 Dec), Talha's email and phone app as alert contacts (confirmed 14 Dec). The phone-alert test (c), where Claude briefly stops the staging web container, was not run: the human marked the task done on 14 Dec 2026 ("consider H-45 as done; if any problems, I will ping you"). | Syed + talha.syed | 14 Dec 2026 |
 | H-79 | Decision (a), talha.syed (14 Dec 2026): a shop can't end a sent private offer early; an admin ends one on the shop's request from Admin → Moderation → Live offers ("Remove", with a reason). No new shop screen. Recorded in DECISIONS (14 Dec) and RUNBOOK §46. | talha.syed (decision) + Claude (lane A) | 14 Dec 2026 |
 | H-65 | talha.syed confirmed (14 Dec 2026) that review help is on in staging (admin owner, Content settings) and a customer draft came back ("Help me write it"). Production stays off until launch. | talha.syed | 14 Dec 2026 |
 | H-67 | Closed by H-72 steps 2 and 4 (installed app + real push on Android and iPhone), as H-72's text says. | talha.syed | 14 Dec 2026 |
@@ -184,6 +186,12 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-45 — row as it stood when done (14 Dec 2026)
+
+| ID | Priority | Task | Needed by | Why | Est. time |
+|---|---|---|---|---|---|
+| H-45 | 🟠 | **UptimeRobot staging monitors: mostly done (Syed, 26 Nov).** Done in account "Mozrewardss" (H-27 login): HTTP(s) `https://staging.mozrewards.com/api/health/ready` and `…/api/health/worker`, Keyword `…/api/health/live` for `"status":"ok"` (case-insensitive, incident when it does NOT exist; first saved inverted, one false incident, fixed), all 5 min, tag `staging`, all Up; email alerts to the account's own address; Syed signed in to the phone app. **Left:** only (c). (b) done (talha.syed, confirmed 14 Dec 2026): Talha's email and the app on Talha's phone are alert contacts. (a) done 1 Dec (Syed): Push ticked and saved on all 4 monitors (a 4th, HTTP `https://staging.mozrewards.com`, exists too); the push itself is proven in (c); (c) tell Claude, who stops the staging web container briefly for the phone-alert test on both phones. | **After the P3 close** (human 8 Dec: optional, not needed for demo-ready; was: P1-18 (C-48; was "P0-15 E", carried when P0 closed 17 Nov)) | Outside uptime alerts are a P0-15 acceptance criterion, carried to P1-18 | 5 min + alert test with Claude |
 
 ### H-72 / H-67 / H-65 / H-79 — rows as they stood when done (14 Dec 2026)
 
