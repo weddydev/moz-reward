@@ -30,7 +30,7 @@ export type ConsentVersionHistory = Readonly<Record<ConsentRecordKind, readonly 
 
 /** Every version ever shipped, oldest first. Append on a wording change; never edit or remove an entry. */
 export const CONSENT_VERSION_HISTORY: ConsentVersionHistory = {
-  marketing: ["2026-11-17"],
+  marketing: ["2026-11-17", "2026-12-14"],
   "notification-category": ["2026-12-05"],
   "analytics-cookie": ["1", "2"],
   "shop-terms": ["2026-12-13"],

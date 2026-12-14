@@ -41,7 +41,7 @@ A user can be a customer and also staff of a shop (separate role contexts, expli
 - **Complete profile** (first sign-in): full name (required), UK mobile (required, stored encrypted, not SMS-verified), birthday day+month (optional).
   - **13+ declaration** (required tick: "I am 13 or over"). If not ticked, sign-up stops and no profile is stored.
   - **18+ confirmation** (P4-03): the customer gives their birth month and year once (from the Market, or the "Confirm you're 18 or over" row on Me); they are checked against this month (UK time) and not stored. Only the 18+ flag (`is_adult_confirmed` + confirmation date) is kept; an under-18 answer keeps only its date, for 12 months, so the customer isn't asked again. The flag is never shown to shops, never used for segments, offers or ads. Without it, the customer is treated as not 18+ confirmed.
-- **Marketing consent is per membership and asked at join**: `membership.marketing_opt_in` defaults to false; the join sheet asks clearly ("Get offers and news from {shop}?", unticked). It can be changed any time in the shop's settings. The full rule is in §9.
+- **Marketing consent is per membership and asked at join**: `membership.marketing_opt_in` defaults to false; the join sheet asks clearly ("Get offers and news from {shop}?", unticked). It can be changed any time in Me → Notifications and offers (per shop). The full rule is in §9.
 - On sign-in from a shop landing page, the shop is joined automatically (membership created, consent asked on the join sheet) and the user returns to the shop page.
 - **Member ID**: 6 chars Crockford base32 formatted `XXX-XXX`, unique, immutable. Customer member QR encodes a signed token, not the raw ID.
 

@@ -9,6 +9,7 @@ import {
 import { opsAlert } from "./templates/ops";
 import {
   accountEmailChanged,
+  accountPhoneChanged,
   accountRecoveryConfirm,
   accountRecoveryNotice,
   magicLink,
@@ -44,6 +45,7 @@ export const EMAIL_TEMPLATES = {
   "account-recovery-notice": accountRecoveryNotice,
   "account-recovery-confirm": accountRecoveryConfirm,
   "account-email-changed": accountEmailChanged,
+  "account-phone-changed": accountPhoneChanged,
   "staff-invite": staffInvite,
   "application-received": applicationReceived,
   "application-rejected": applicationRejected,

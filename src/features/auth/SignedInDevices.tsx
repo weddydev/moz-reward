@@ -1,5 +1,5 @@
 import "server-only";
-import { formatDate, formatDateTime } from "@/lib/format-date";
+import { formatDate } from "@/lib/format-date";
 import { requireOwnAccount } from "@/server/authz";
 import { listSignedInDevices } from "@/server/services/sessions";
 import { DeviceList } from "./DeviceList";
@@ -20,7 +20,8 @@ export async function SignedInDevices({
         device: d.device,
         current: d.current,
         signedIn: formatDate(d.signedInAt),
-        lastActive: formatDateTime(d.lastActiveAt),
+        // P5-01 (plan §4 [15]): the session row moves "last active" once a day, so a day is all it can say.
+        lastActive: formatDate(d.lastActiveAt),
       }))}
     />
   );

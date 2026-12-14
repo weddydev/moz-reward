@@ -2,10 +2,19 @@
 
 import { cookies } from "next/headers";
 import { z } from "zod";
+import {
+  BIRTHDAY_INVALID,
+  cleanPersonName,
+  UK_MOBILE_ONLY,
+  validBirthday,
+} from "@/features/join/profile-input";
 import { defineAction } from "@/server/actionTemplate";
-import { requireAccountDeletion, requireCustomer } from "@/server/authz";
+import { requireAccountDeletion, requireCustomer, requireOwnAccount } from "@/server/authz";
 import { startOwnDeletion } from "@/server/services/account-deletion";
 import { cancelOwnAccountRecovery } from "@/server/services/account-recovery";
+import { requestOwnDataExport } from "@/server/services/data-requests";
+import { parseUkMobile } from "@/server/services/phone";
+import { type ProfileEdit, updateOwnProfile } from "@/server/services/profile";
 
 /**
  * Me's actions (P2-13 plan §4 [8]). The customer stops a move of their own login email during its 72-hour hold:
@@ -56,4 +65,62 @@ export const deleteMyAccountAction = defineAction({
     }
     return { status: started.status };
   },
+});
+
+/**
+ * P5-01 (plan §3): Privacy and data → "Download my data". One open export at a time (asking again returns it), at
+ * most 3 in 30 days, none while the account's deletion is under way (the service). The copy arrives by email and
+ * on Me. A few presses a minute is plenty; refused when the limiter is down.
+ */
+export const requestMyDataExportAction = defineAction({
+  name: "me.data.export",
+  input: z.object({}).strict(),
+  authorize: (_input, p) => requireCustomer(p),
+  rateLimit: { max: 10, windowSec: 60, failMode: "closed" },
+  handler: async (_input, scope, { ip }) => {
+    const opened = await requestOwnDataExport(scope, { ip });
+    return { status: opened.status, requestedAt: opened.request.requestedAt };
+  },
+});
+
+/** The edit-profile form's fields, cleaned and checked with the join flow's rules (the form only mirrors them). */
+const profileEditInput = z
+  .object({
+    fullName: z.string().max(200),
+    phone: z.string().max(40),
+    birthdayDay: z.number().int().nullable(),
+    birthdayMonth: z.number().int().nullable(),
+  })
+  .strict()
+  .transform((p, ctx): ProfileEdit => {
+    const name = cleanPersonName(p.fullName);
+    if (!name.ok) ctx.addIssue({ code: "custom", path: ["fullName"], message: name.message });
+    const phone = parseUkMobile(p.phone);
+    if (!phone.ok) ctx.addIssue({ code: "custom", path: ["phone"], message: UK_MOBILE_ONLY });
+    const day = p.birthdayDay;
+    const month = p.birthdayMonth;
+    const birthdayGiven = day !== null || month !== null;
+    const birthdayOk = day !== null && month !== null && validBirthday(day, month);
+    if (birthdayGiven && !birthdayOk)
+      ctx.addIssue({ code: "custom", path: ["birthday"], message: BIRTHDAY_INVALID });
+    if (!name.ok || !phone.ok || (birthdayGiven && !birthdayOk)) return z.NEVER;
+    return {
+      fullName: name.value,
+      phoneE164: phone.e164,
+      birthday: birthdayOk ? { day, month } : null,
+    };
+  });
+
+/**
+ * P5-01 (plan §4 [6]): Me → Edit profile. The account is the session's; a phone change wants a sign-in in the last
+ * 15 minutes (the service; REAUTH_REQUIRED otherwise) and mails a security notice. 20 an hour, refused when the
+ * limiter is down.
+ */
+export const updateMyProfileAction = defineAction({
+  name: "me.profile.update",
+  input: profileEditInput,
+  authorize: (_input, p) => requireOwnAccount(p),
+  rateLimit: { max: 20, windowSec: 3600, failMode: "closed" },
+  handler: (input, ctx, { ip }) =>
+    updateOwnProfile(ctx.scope, input, { sessionCreatedAt: ctx.sessionCreatedAt, ip }),
 });

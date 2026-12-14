@@ -325,6 +325,11 @@ export const JOBS = {
      * P2-13 (plan §6): "your account has been deleted" to the erased account's old address, which waits in
      * `erasure_notices` (never in a payload) until this mail goes.
      */
+    /**
+     * P5-01: "your mobile number changed" to the customer's own address, written by their profile edit. Tenant: the
+     * worker sends it as that customer (no id or number in the payload).
+     */
+    "account-phone-changed": defineJob(z.object({}).strict(), { runAs: "tenant" }),
     "deletion-confirmed": defineJob(z.object({ requestId: z.uuid() }).strict()),
     /**
      * P2-08: the "application received" mail for a `/join` application, written by the anonymous request in the

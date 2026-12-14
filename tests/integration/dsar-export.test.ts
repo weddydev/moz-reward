@@ -290,6 +290,60 @@ describe("[P2-13] DSAR export coverage (schema-driven)", () => {
     const names = DSAR_SOURCES.map((s) => s.category);
     expect(new Set(names).size).toBe(names.length);
   });
+
+  /**
+   * P5-01 step C (plan §3 [8]): every category PRODUCT §17 and COMPLIANCE §2.7 promise (plus the later phases'
+   * additions) maps to the export's own files, so a promised category can't silently go missing. Receipt PDFs,
+   * receipt photos and listing photos travel as files next to their CSVs (the job test above checks those). Data
+   * complaints join the map with their table (step E, C-314).
+   */
+  it("[P5-01] every promised category maps to a source", () => {
+    const PROMISED: Record<string, readonly string[]> = {
+      profile: ["profile"],
+      memberships: ["memberships"],
+      "consents and opt-in history": ["consents", "notification_categories"],
+      ledger: ["ledger"],
+      "requests (incl. a reject's reason and the shop's note)": ["requests"],
+      "receipts (incl. their PDFs)": ["receipts", "receipt_photos"],
+      rewards: ["rewards"],
+      redemptions: ["redemptions"],
+      claims: ["offer_claims"],
+      feedback: ["feedback"],
+      "marketplace listings": ["marketplace_listings", "marketplace_seller"],
+      "reveal logs": ["marketplace_reveals", "marketplace_reveals_of_my_listings"],
+      "game sessions": ["game", "game_sessions"],
+      notifications: ["notifications", "expiry_notices"],
+      "notification preferences": ["notification_categories"],
+      "devices / push subscriptions": ["devices", "push_devices", "device_signals"],
+      "fraud flags (where lawful)": ["fraud_checks"],
+      "notes about the customer": ["shop_notes"],
+      "moderation records": [
+        "moderation_reports_made",
+        "moderation_actions",
+        "marketplace_strikes",
+        "marketplace_suspension",
+        "removed_listings",
+      ],
+      "referrals and invite codes": ["referrals", "invite_codes"],
+      "saved offers": ["saved_offers"],
+      "monthly recaps": ["monthly_recaps"],
+      "age refusals": ["age_check"],
+      "data requests": ["data_requests"],
+    };
+    const names = new Set(DSAR_SOURCES.map((s) => s.category));
+    const gaps = Object.entries(PROMISED).flatMap(([promise, categories]) =>
+      categories.filter((c) => !names.has(c)).map((c) => `${promise} → ${c}`),
+    );
+    expect(gaps, "promised categories without a source").toEqual([]);
+    // Each source with rows from a promised table is in the export's file list too.
+    const promisedTables = new Set(
+      DSAR_SOURCES.filter((s) => Object.values(PROMISED).flat().includes(s.category)).flatMap(
+        (s) => s.tables,
+      ),
+    );
+    for (const table of ["marketing_consents", "sessions", "push_subscriptions", "ledger_entries"])
+      expect(promisedTables.has(table), table).toBe(true);
+  });
 });
 
 describe("[P2-13] opening data requests", () => {

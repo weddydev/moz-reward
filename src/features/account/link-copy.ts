@@ -81,7 +81,8 @@ export const DSAR_DOWNLOAD_COPY = {
   results: {
     expired: {
       title: "This link has expired",
-      body: `Download links work for 7 days and up to 5 downloads. Please ${SUPPORT} if you need a new copy of your data.`,
+      body: "Download links work for 7 days and up to 5 downloads. You can ask for a new copy of your data from Me, under Privacy and data.",
+      action: { label: "Ask for a new copy", href: "/me/privacy" },
     },
     denied: {
       title: "This download isn't available",
@@ -97,7 +98,8 @@ export const DSAR_DOWNLOAD_COPY = {
 
 /** The same refusals, as one line on Me (the signed-in download sends them back to `/me?data=`). */
 export const DSAR_ME_REFUSALS: Record<DsarRefusal, string> = {
-  expired: `That download has expired: files are kept for 7 days and up to 5 downloads. Please ${SUPPORT} if you need a new copy.`,
+  expired:
+    "That download has expired: files are kept for 7 days and up to 5 downloads. You can ask for a new copy under Privacy and data.",
   denied: `That download isn't available. Please ${SUPPORT} if you need a copy of your data.`,
   limited: "Too many download attempts. Please wait a few minutes and try again.",
   unavailable: "Downloads are briefly unavailable. Please try again in a minute.",

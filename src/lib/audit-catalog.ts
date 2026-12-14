@@ -290,6 +290,7 @@ export const AUDIT_CATALOG = {
     "user",
     "account",
   ),
+  "profile.updated": entry("Profile updated by the customer", "user", "account"),
   "customer.erase_refused": entry("Erasure refused", "user", "account"),
   "customer.erase": entry("Customer account erased", "user", "account", S),
   "data_request.opened": entry("Data request opened", "data_request", "data-export"),

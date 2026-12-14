@@ -11,6 +11,7 @@ export const EMAIL_TEMPLATE_IDS = [
   "account-recovery-notice",
   "account-recovery-confirm",
   "account-email-changed",
+  "account-phone-changed",
   "staff-invite",
   "application-received",
   "application-rejected",

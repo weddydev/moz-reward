@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AuthCard, secondaryButtonClass } from "@/features/auth/AuthCard";
+import { AuthCard, primaryButtonClass, secondaryButtonClass } from "@/features/auth/AuthCard";
 
 /**
  * The public pages behind P2-13's emailed links (plan §4, §5, §8): `/account/recovery/confirm`,
@@ -9,7 +9,12 @@ import { AuthCard, secondaryButtonClass } from "@/features/auth/AuthCard";
  * says only what the person already knows from having pressed the button.
  */
 
-export type LinkPageCopy = { title: string; body: string };
+export type LinkPageCopy = {
+  title: string;
+  body: string;
+  /** P5-01: a next step above "Back to home" (an internal path only). */
+  action?: { label: string; href: `/${string}` };
+};
 
 const one = (v: string | string[] | undefined): string | undefined =>
   typeof v === "string" ? v : undefined;
@@ -36,6 +41,15 @@ export function LinkResult({
       <p className="text-body" role="status" data-testid="link-result" data-result={result}>
         {copy.body}
       </p>
+      {copy.action ? (
+        <Link
+          href={copy.action.href}
+          className={primaryButtonClass}
+          data-testid="link-result-action"
+        >
+          {copy.action.label}
+        </Link>
+      ) : null}
       <Link href="/" className={secondaryButtonClass}>
         Back to home
       </Link>

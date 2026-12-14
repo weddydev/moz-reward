@@ -91,9 +91,15 @@ export async function requireAccountDeletion(principal?: Principal | null): Prom
 export async function requireOwnAccount(principal?: Principal | null): Promise<{
   scope: CustomerScope;
   sessionId: string | null;
+  /** P5-01: when this session signed in (a phone change wants it recent); null without one. */
+  sessionCreatedAt: Date | null;
 }> {
   const p = principal === undefined ? await currentPrincipal() : principal;
-  return { scope: mintCustomerScope(unwrap(decideCustomer(p))), sessionId: p?.sessionId ?? null };
+  return {
+    scope: mintCustomerScope(unwrap(decideCustomer(p))),
+    sessionId: p?.sessionId ?? null,
+    sessionCreatedAt: p?.sessionCreatedAt ?? null,
+  };
 }
 
 export async function requireShopRole(

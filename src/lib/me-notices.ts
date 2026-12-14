@@ -34,6 +34,7 @@ export type ExportRow = {
   id: string;
   kind: string;
   status: string;
+  requestedAt: Date;
   finishedAt: Date | null;
   sweptAt: Date | null;
   downloadCount: number;
@@ -51,4 +52,12 @@ export function readyExportNotice(rows: readonly ExportRow[], now: Date): Export
       best = { requestId: r.id, availableUntil, downloadsLeft };
   }
   return best;
+}
+
+/** P5-01 (plan §3): a copy still being made ("We're preparing it"), so Me offers no second one. */
+export type PendingExportNotice = { requestId: string; requestedAt: Date };
+
+export function pendingExportNotice(rows: readonly ExportRow[]): PendingExportNotice | null {
+  const row = rows.find((r) => r.kind === "export" && r.status === "pending");
+  return row ? { requestId: row.id, requestedAt: row.requestedAt } : null;
 }

@@ -1,6 +1,10 @@
 import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
-import { signOutAllDevices, signOutOtherDevice } from "@/features/auth/session-actions";
+import {
+  signOutAllDevices,
+  signOutOtherDevice,
+  signOutOtherDevices,
+} from "@/features/auth/session-actions";
 import { newId } from "@/lib/id";
 import { runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -33,6 +37,14 @@ authzMatrix("signOutOtherDevice", {
 authzMatrix("signOutAllDevices", {
   allow: SIGNED_IN,
   run: () => signOutAllDevices({}),
+});
+
+// P5-01: every other device, this one kept. Most harness principals have no session id, and without one the service
+// refuses (VALIDATION) rather than end every session; real rows are in tests/integration/signed-in-devices.test.ts.
+authzMatrix("signOutOtherDevices", {
+  allow: SIGNED_IN,
+  allowCodes: ["VALIDATION"],
+  run: () => signOutOtherDevices({}),
 });
 
 it("[P0-06] signOutOtherDevice cannot end another user's session (the user id comes from the session)", async () => {
