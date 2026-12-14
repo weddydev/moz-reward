@@ -2827,3 +2827,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Criteria: review gating `review-sheet.test.tsx:164`; static no-incentive `review-incentive.test.ts`; quiet hours `push-dispatch.test.ts:428`, 2-per-7 `announcements.test.ts:273`, 5-per-7 `push-dispatch.test.ts:537`; C-45 ROPA 39a + DPIA G5; register matches providers (test), Backblaze B2 row (C-41 → P5-12).
 - Gate: check + unit PASS; test:int 3 load flakes pass alone (KI-302); release-check, sast, lint:sh, build, check:bundle, Linux E2E [P5-05|P5-06] 36/36 PASS.
 
+## 2026-12-14 12:40 IST — lane A — P5-01 step D (Me screens) on wip/P5-01 f769cf14
+- Built Me (profile + stats, Account / Your shops / Settings, Help, Sign out), Edit profile, Privacy and data, delete confirm (unredeemed per shop, tick, fresh sign-in panel), `/delete-account` (+ `/done`), `/help`, Sign out everywhere else, device clean-up shared with sign-out (L303).
+- E2E `tests/e2e/me.spec.ts` 10 tests green on chromium/webkit/pixel7/iphone14/desktop1440 (webkit+iphone14 ×2, chromium ×3); related specs (member-card, devices, auth, join, preferences) 61 passed on chromium+webkit; int me-stats 3/3 + account-deletion/profile-edit/signed-in-devices 28/28; `pnpm check` PASS.
+- WebKit found: cookie write in the delete action re-rendered the confirm into a sign-in redirect (fixed: sign-out POST expires the cookies, DECISIONS step D 6); KI-52 reload traps (spec waits for the action + refresh); KI-260 new (empty Molten select axe contrast, carried to step F).
+- Human: client-owned duties moved to a closure section in HUMAN_TASKS (not asked of the client); Play Console is an individual account in the client's name (H-12, signal to lane B). CI 49232020032 running at checkpoint.
+
