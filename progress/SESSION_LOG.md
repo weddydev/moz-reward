@@ -2820,3 +2820,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Evidence: `tests/integration/account-deletion.test.ts` 10/10; 77 int/authz files (db-foundation, rls, auth, link-confirm, backup, jobs, erasure, dsar-export, tests/authz) 5398/5398; `pnpm check` PASS (unit 5280); `db:release-check` PASS; backup checks.sql all pass on dev DB.
 - Claim widened `193a2eb2`; signal to lane B `ef04c546` (0139 + DECISIONS append).
 - Next: step C (plan §3–§4), test first.
+
+## 2026-12-14 (11:53 IST) — lane B — P5-06 steps D–E, rebased and pushed
+- Step D: static [P5-06] tests (review-incentive, 18+ flag readers, no payments, ledger ref codes) + int (receipt initials after erasure, "[erased]" appeal); report Met 106 · Deferred 6 · Open 8.
+- Step E: processor register vs every outside host (test), Backblaze B2 row (C-41), ROPA 39a + DPIA G5 (C-45); Privacy Policy draft names Backblaze.
+- Rebased onto `c4c6e312`; 17 report citations repointed (KI-364); gate:task int flakes all pass alone (KI-302); remaining gate steps PASS on their own; `d7b3e89a` pushed, CI 49226202922 running.
