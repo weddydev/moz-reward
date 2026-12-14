@@ -19,14 +19,14 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** Times: `TZ=Asia/Kolkata date`, never guessed. `pnpm parallel claim` refuses ad-hoc items (FOLLOWUPS). Cross-lane: `progress/SIGNALS.md`; never wait on lane B. Don't push (pre-push `pnpm check`) while a gate's int or E2E step runs on this laptop.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-14 12:27 IST, Syedbadeshah76 (P5-06 landed and closed; worktree removed; main CI on `ec426f69` running)
-- **Now:** **P5-06 landed** (merge `d047002b`, CI 49226202922 green on `d7b3e89a`): `docs/COMPLIANCE_REPORT.md` 120 rules = 120 rows, Met 106 · Deferred 6 (H-23, H-75) · Open 8 (P5-01 incl. C-314; P5-12 incl. C-41, C-315, C-316); C-45 closed; FOLLOWUPS P4-10 D2 LOW 4 closed. Main CI on the merge running.
-- **Next:** (1) Main CI on `d047002b` green (else `pnpm parallel main red`). (2) **P5-B close** (`/subphase-complete`; FOLLOWUPS: devices.spec iphone14 flake, PD-08 wipe @perf, celebration @perf; P5-06 reply-keyword LOW needs the human's word; staging smoke NOT VERIFIED until H-120). (3) P5-02.
-- **Human:** H-98 done. Decide Demo 3 invoice-details seeding (doc only, recommended). H-13, H-14; H-83 🟠 part 2 at each load run.
-- **Half-done:** none (P5-06 landed; worktree and local branch removed; remote `wip/P5-06` → H-38 once main CI is green).
-- **Not yet tested:** main CI on the P5-06 merge (running). macOS Chromium date-input language. H-72 steps 2+4 / H-67 on real phones (talha.syed). KI-349 across a real UK midnight.
-- **Watch:** `.env.local` has `S3_PRIVATE_BUCKET` since 8 Dec 22:20 IST (H-56 part 1, KI-98). **Never symlink node_modules into a worktree** (KI-145). Lane A keeps adding migrations: rebase + `pnpm parallel:migrations` before landing. Clock: IST (+05:30), shell UTC. The VPS admin key `badeshah` is the Windows-side key, not WSL's (H-88).
-- **Leftover:** none (`../moz-gate-P2-16` already gone). Old worktrees and lane B's merged/scratch branches removed 13 Dec (H-93). **Run `pnpm parallel` from `~/moz-main-B`.**
+- **Last updated:** 2026-12-14 14:20 IST, Syedbadeshah76 (P5-B close: reviews, QA, fix batch; gate:task running)
+- **Now:** **P5-B close** on `wip/P5-B-close` (claim `05fc8b6`): pushed `06b8cbd4` (CI 49246445595 + spec-repeat devices.spec iphone14 ×20 49246445511 running); local `b6680719` = + QA fixes, not pushed yet (KI-14: after that CI reports). Reviews done (code CHANGES REQUIRED → H1 fixed; security PASS WITH FIXES; design PASS WITH FIXES; QA 2 major / 7 minor), all BLOCK/HIGH/MEDIUM fixed with tests, LOWs in FOLLOWUPS; evidence `docs/evidence/P5-B-close.md`. Staging smoke PASS with the H-120 login (frozen/open). `pnpm gate:task` on `b6680719` running locally.
+- **Next:** (1) gate:task result; push `b6680719` once CI 49246445595 reports; fresh CI green. (2) Inspect the 1440 shots (game-start title row, D2) and the notice at 320. (3) Land through the slot (section D): PHASES tick P5-B, SESSION_LOG, `pnpm parallel done "P5-B close"`. (4) P5-02.
+- **Human:** Sentry glance on staging (release `7cf843c9`) for the P5-B close — NOT VERIFIED until then. H-61 + H-38 branch deletes (SIGNALS 13:00 / 13:25 items 2–4, H-66, H-68). Reply-keyword moderation flag (FOLLOWUPS, needs your word). H-83 🟠 part 2 at each load run.
+- **Half-done:** P5-B close fix batch: `b6680719` local only (gate running).
+- **Not yet tested:** CI 49246445595 and spec-repeat 49246445511 (running); new E2E (cookie-notice same-visit opt-out, 320 page end; leaderboard empty-state link) until gate:task/CI report. macOS Chromium date-input language. KI-349 across a real UK midnight.
+- **Watch:** staging login in `~/.config/moz/staging-auth` (H-120 done 14 Dec; CLAUDE.md §3). `.env.local` has `S3_PRIVATE_BUCKET` (H-56 part 1, KI-98). **Never symlink node_modules into a worktree** (KI-145). Lane A keeps adding migrations: rebase + `pnpm parallel:migrations` before landing. Clock: IST (+05:30), shell UTC. The VPS admin key `badeshah` is the Windows-side key, not WSL's (H-88).
+- **Leftover:** none. **Run `pnpm parallel` from `~/moz-main-B`.**
 
 ## Status
 - **Phase:** **P2 — Shop operations, onboarding, admin closed 9 Dec** (lane B; Claude signed off, `docs/evidence/P2-close.md`). **P3 in progress** (parallel; P3-14 hardening with lane A). P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
