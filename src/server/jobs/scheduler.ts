@@ -197,6 +197,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "49 * * * *",
     data: {},
   }),
+  // P5-01 (C-314): open data protection complaints within 7 days of their acknowledgement date alert (daily, 08:20 UK).
+  defineSchedule({
+    id: "complaints-due",
+    queue: "scheduled",
+    name: "complaints-due",
+    pattern: "20 8 * * *",
+    data: {},
+  }),
   // P2-13: account recoveries past their 72 h hold complete; unconfirmed ones expire (every 15 minutes).
   defineSchedule({
     id: "account-recoveries",

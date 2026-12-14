@@ -50,6 +50,8 @@ export const PURGE_RULE_KEYS = [
   // P4-09: platform broadcasts 24 months after the banner's last day (deliveries first, then the broadcast).
   "broadcastShops",
   "broadcasts",
+  // P5-01 (C-314): a data protection complaint 3 years after it was closed (open and acknowledged ones stay).
+  "dataComplaints",
 ] as const;
 export type PurgeRuleKey = (typeof PURGE_RULE_KEYS)[number];
 
@@ -158,6 +160,8 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
     by: "kept",
     note: "with the shop's records, removed with the shop; an erased author stays a scrubbed name, a deleted account clears the link (foreign key)",
   },
+  // P5-01 (C-314): erasure removes the text at once (0140 trigger); the record stays pseudonymous until then.
+  "Data protection complaints": { by: "retention", rules: ["dataComplaints"] },
   "Notification preferences": {
     by: "kept",
     note: "the customer's own settings while the account exists; deleted on erasure (0099 trigger); category changes are consent records, kept pseudonymous like marketing consents",

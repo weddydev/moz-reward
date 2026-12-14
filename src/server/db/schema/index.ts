@@ -20,6 +20,7 @@ export * from "./offers";
 export * from "./offers-feed";
 export * from "./offer-claims";
 export * from "./customer-admin";
+export * from "./data-complaints";
 export * from "./feedback";
 export * from "./admin-team";
 export * from "./suggestions";

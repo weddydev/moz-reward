@@ -465,6 +465,8 @@ export const JOBS = {
      * system through the same routine; alerts on any deletion request 5 days before its due date.
      */
     "deletions-backstop": defineJob(z.object({}).strict()),
+    /** P5-01 (C-314): daily, one ops alert for open complaints within 7 days of (or past) their acknowledgement date. */
+    "complaints-due": defineJob(z.object({}).strict()),
     /**
      * P2-13: every 15 minutes, completes approved account recoveries past their 72 h hold, cancels those whose new
      * address wasn't confirmed in time, and forgets old addresses kept past 7 days.

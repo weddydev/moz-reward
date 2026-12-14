@@ -86,6 +86,9 @@ export const complaintAckDueAt = (receivedAt: Date): Date =>
 export const complaintAlertFrom = (ackDueAt: Date): Date =>
   new Date(ackDueAt.getTime() - COMPLAINT.alertDaysBefore * DAY_MS);
 
-/** The reference quoted to the person and in the admin queue. */
+/**
+ * The reference quoted to the person and in the admin queue: the id's last 8 hex digits, from its random part (a
+ * UUIDv7 starts with the time, so its first 8 digits repeat for every complaint made within about a minute).
+ */
 export const complaintReference = (id: string): string =>
-  id.replace(/-/g, "").slice(0, 8).toUpperCase();
+  id.replace(/-/g, "").slice(-8).toUpperCase();

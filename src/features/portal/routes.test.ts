@@ -97,6 +97,7 @@ describe("[P0-12] portal route table", () => {
       "/me/profile",
       "/me/privacy",
       "/me/privacy/delete",
+      "/me/privacy/complaint",
     ]);
     expect(CUSTOMER_ROUTES.filter((r) => r.access === "public").map((r) => r.path)).toEqual([
       "/offers",

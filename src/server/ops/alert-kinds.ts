@@ -56,6 +56,12 @@ export const ALERT_KINDS = [
    * tripwire for a hijacked owner account, so a developer can cancel it (any admin owner may) before it sends.
    */
   "broadcast.scheduled",
+  /**
+   * P5-01 (C-314, design check [19]): a data protection complaint was made (its id only), so support logs it the
+   * same working day; `complaint.ack_due`: unacknowledged complaints 7 days or less before their 30-day due date.
+   */
+  "complaint.received",
+  "complaint.ack_due",
   // New kinds go just above this line: tests/integration/alerts.test.ts raises them in list order (CI 47676721065).
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",

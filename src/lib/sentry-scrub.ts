@@ -43,7 +43,7 @@ export const sentryDataCollection = (): DataCollection => ({
 const SENSITIVE_PARAM =
   /^(token|code|otp|state|email|phone|password|secret|key|sig|signature)$|token|code|secret|password/i;
 const SENSITIVE_KEY =
-  /(email|phone|token|code|password|secret|cookie|authorization|otp|name|address|endpoint|p256dh|^auth$|^keys$|ip_?hash|fp_?hash)/i;
+  /(email|phone|token|code|password|secret|cookie|authorization|otp|name|address|endpoint|p256dh|^auth$|^keys$|ip_?hash|fp_?hash|^details?$)/i;
 /** P4-08 (S4): a position is hidden whatever its type (coordinates are numbers, which the key rule above keeps). */
 const POSITION_KEY = /^(position|coords|lat|lng|latitude|longitude|accuracy)$/i;
 const KEPT_HEADERS = new Set(["x-request-id", "user-agent"]);

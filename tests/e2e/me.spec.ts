@@ -455,3 +455,84 @@ test("[P5-01] C-55: a shop's offers switch in Me → Notifications and offers tu
   await page.reload();
   await expect(consent).toBeChecked({ checked: before });
 });
+
+test("[P5-01] C-314: a complaint about my data from Privacy and data is listed, and support acknowledges it", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(120_000);
+  await signInAs("customer");
+  await page.goto("/me/privacy");
+  await page.getByTestId("privacy-complaint-link").click();
+  await expect(page).toHaveURL(/\/me\/privacy\/complaint$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Make a complaint about my data" }),
+  ).toBeVisible();
+  // KI-260: an empty Molten select hides its placeholder word under the label; fixed in step F (lock).
+  await axeClean(page, ['select[data-testid="complaint-about"]']);
+  await shootSizes(page, shoot, "me-complaint");
+
+  // Too short first: the form says so and nothing is sent.
+  await page.getByTestId("complaint-send").click();
+  await expect(page.getByText("Please choose what it's about.")).toBeVisible();
+  await page.getByTestId("complaint-about").selectOption("marketing");
+  await page.getByTestId("complaint-details").fill("Too short");
+  await page.getByTestId("complaint-send").click();
+  await expect(page.getByText(/Please tell us a little more/)).toBeVisible();
+
+  await page
+    .getByTestId("complaint-details")
+    .fill("I said no to marketing in the shop, but I still get offer emails every week.");
+  await settled(page, async () => {
+    await page.getByTestId("complaint-send").click();
+    await expect(page.getByTestId("complaint-sent")).toBeVisible();
+  });
+  const reference = (await page.getByTestId("complaint-reference").innerText()).trim();
+  expect(reference).toMatch(/^[0-9A-F]{8}$/);
+  await axeClean(page);
+  await shootSizes(page, shoot, "me-complaint-sent");
+
+  await page.getByTestId("complaint-back").click();
+  await expect(page).toHaveURL(/\/me\/privacy$/);
+  await expect(page.getByTestId("privacy-complaints")).toContainText(reference);
+  await expect(page.getByTestId("privacy-complaints")).toContainText("Received");
+  await axeClean(page);
+  await shootSizes(page, shoot, "me-privacy-complaints");
+
+  // Support sees it in the queue (never its text there), opens it and marks it acknowledged.
+  await signInAs("admin_support");
+  await page.goto("/admin/customers/requests");
+  const row = page.getByTestId("open-complaint").filter({ hasText: reference });
+  await expect(row).toBeVisible();
+  await expect(page.getByTestId("complaints-list")).not.toContainText("offer emails every week");
+  await axeClean(page);
+  for (const [w, h] of [
+    [320, 640],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await shoot(`admin-complaints-${String(w)}`, { fullPage: true });
+  }
+  await row.getByRole("link").click();
+  await expect(page).toHaveURL(/\/admin\/customers\/complaints\/[0-9a-f-]{36}$/);
+  await expect(page.getByTestId("complaint-text")).toContainText("offer emails every week");
+  await axeClean(page);
+  for (const [w, h] of [
+    [320, 640],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await shoot(`admin-complaint-${String(w)}`, { fullPage: true });
+  }
+  await page.getByTestId("complaint-acknowledge").click();
+  await settled(
+    page,
+    async () => {
+      await page.getByTestId("complaint-ack-confirm").click();
+      await expect(page.getByTestId("complaint-acknowledge")).toHaveCount(0);
+    },
+    true,
+  );
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Acknowledged");
+});

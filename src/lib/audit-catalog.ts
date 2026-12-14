@@ -290,6 +290,14 @@ export const AUDIT_CATALOG = {
     "user",
     "account",
   ),
+  // P5-01 (C-314): a data protection complaint; meta carries its id only, never the text.
+  "customer.complaint_made": entry("Data protection complaint made", "data_complaint", "account"),
+  "admin.complaint_acknowledged": entry(
+    "Data protection complaint acknowledged",
+    "data_complaint",
+    "account",
+  ),
+  "admin.complaint_closed": entry("Data protection complaint closed", "data_complaint", "account"),
   "profile.updated": entry("Profile updated by the customer", "user", "account"),
   "customer.erase_refused": entry("Erasure refused", "user", "account"),
   "customer.erase": entry("Customer account erased", "user", "account", S),

@@ -19,10 +19,12 @@ import {
   unblockCustomer,
 } from "@/server/services/admin-customers";
 import { listAdminShopsPage } from "@/server/services/admin-shops";
+import { COMPLAINT_HANDLERS, progressComplaint } from "@/server/services/complaints";
 import { escapeLike } from "@/server/services/customer-search";
 import { openCustomerDataRequest } from "@/server/services/data-requests";
 import { eraseCustomerNow } from "@/server/services/erasure";
 import {
+  complaintProgressInput,
   customerReasonInput,
   customerSearchInput,
   dataRequestInput,
@@ -228,4 +230,16 @@ export const eraseCustomerAction = defineAction({
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
     return eraseCustomerNow(scope, { ...input, sessionId, ip });
   },
+});
+
+/**
+ * P5-01 step E (C-314): an admin owner or support marks a data protection complaint acknowledged (the written
+ * acknowledgement was sent) or closed. Forward only, never their own complaint (service, RLS and guard).
+ */
+export const progressComplaintAction = defineAction({
+  name: "admin-customers.complaint.progress",
+  input: complaintProgressInput,
+  authorize: (_input, p) => requireAdminRole(COMPLAINT_HANDLERS, p),
+  rateLimit: { max: 20, windowSec: 60, failMode: "closed" },
+  handler: (input, scope, { ip }) => progressComplaint(scope, { ...input, ip }),
 });

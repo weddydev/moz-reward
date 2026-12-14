@@ -329,6 +329,7 @@ describe("[P2-13] DSAR export coverage (schema-driven)", () => {
       "monthly recaps": ["monthly_recaps"],
       "age refusals": ["age_check"],
       "data requests": ["data_requests"],
+      "data protection complaints": ["complaints"],
     };
     const names = new Set(DSAR_SOURCES.map((s) => s.category));
     const gaps = Object.entries(PROMISED).flatMap(([promise, categories]) =>

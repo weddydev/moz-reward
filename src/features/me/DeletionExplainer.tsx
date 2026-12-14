@@ -13,6 +13,7 @@ export const KEPT_ITEMS: readonly string[] = [
   "The record of gold added or taken away, with a membership number only (no name or contact details), so each shop's books still add up",
   "The score and date of each feedback you sent, without your words",
   "Security records (who did what, and when), kept for their set time",
+  "A record that you made a complaint about your data, what it was about and its dates, without your words, for 3 years after it is closed",
 ];
 
 export function DeletionExplainer({

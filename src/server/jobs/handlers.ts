@@ -302,6 +302,10 @@ export const HANDLERS: Handlers = {
       timedSweep("dsar-exports-sweep", () => sweepDsarExports(JOBS_SCOPE)),
     "deletions-backstop": () =>
       timedSweep("deletions-backstop", () => sweepPendingDeletions(JOBS_SCOPE)),
+    "complaints-due": async () => {
+      const { sweepComplaintsDue } = await import("@/server/services/complaints");
+      return timedSweep("complaints-due", () => sweepComplaintsDue(JOBS_SCOPE));
+    },
     "account-recoveries": () =>
       timedSweep("account-recoveries", () => runAccountRecoveries(JOBS_SCOPE)),
     "staff-invites-sweep": () =>

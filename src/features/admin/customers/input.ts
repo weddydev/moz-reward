@@ -51,6 +51,11 @@ export const dataRequestInput = z
   .object({ userId: uuid, kind: z.enum(["export", "deletion"]) })
   .strict();
 
+/** P5-01 (C-314): move one complaint forward. */
+export const complaintProgressInput = z
+  .object({ id: uuid, to: z.enum(["acknowledged", "closed"]) })
+  .strict();
+
 export const stepUpEraseInput = z.object({ userId: uuid, code }).strict();
 
 /** The member ID typed to confirm (the email address for an account that never joined a shop). */

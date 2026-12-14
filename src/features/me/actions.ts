@@ -7,10 +7,12 @@ import {
   UK_MOBILE_ONLY,
   validBirthday,
 } from "@/features/join/profile-input";
+import { complaintInput } from "@/lib/complaints";
 import { defineAction } from "@/server/actionTemplate";
 import { requireAccountDeletion, requireCustomer, requireOwnAccount } from "@/server/authz";
 import { startOwnDeletion } from "@/server/services/account-deletion";
 import { cancelOwnAccountRecovery } from "@/server/services/account-recovery";
+import { makeOwnComplaint } from "@/server/services/complaints";
 import { requestOwnDataExport } from "@/server/services/data-requests";
 import { parseUkMobile } from "@/server/services/phone";
 import { type ProfileEdit, updateOwnProfile } from "@/server/services/profile";
@@ -110,4 +112,20 @@ export const updateMyProfileAction = defineAction({
   rateLimit: { max: 20, windowSec: 3600, failMode: "closed" },
   handler: (input, ctx, { ip }) =>
     updateOwnProfile(ctx.scope, input, { sessionCreatedAt: ctx.sessionCreatedAt, ip }),
+});
+
+/**
+ * P5-01 step E (C-314, plan §13): Privacy and data → "Make a complaint about my data". The account is the session's;
+ * the text is cleaned and checked as the database checks it. 3 a day per person (refused when the limiter is down);
+ * the service adds 1 a minute, at most 5 unresolved, and none while the account is being deleted.
+ */
+export const makeComplaintAction = defineAction({
+  name: "me.complaint.make",
+  input: complaintInput,
+  authorize: (_input, p) => requireCustomer(p),
+  rateLimit: { max: 3, windowSec: 86_400, failMode: "closed" },
+  handler: async (input, scope, { ip }) => {
+    const made = await makeOwnComplaint(scope, { ...input, ip });
+    return { id: made.id, ackDueAt: made.ackDueAt.toISOString() };
+  },
 });

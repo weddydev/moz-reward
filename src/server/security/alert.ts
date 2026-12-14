@@ -31,6 +31,8 @@ export type OpsAlertEvent =
   | "recovery.failed"
   | "erasure.refused"
   | "erasure.overdue"
+  | "complaint.received"
+  | "complaint.ack_due"
   | "push.refused"
   | "email.application_ceiling"
   | "broadcast.scheduled";

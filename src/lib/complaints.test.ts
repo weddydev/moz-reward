@@ -50,7 +50,11 @@ describe("[P5-01] data complaint rules (C-314)", () => {
     );
   });
 
-  it("the reference is the id's first 8 hex digits, upper case", () => {
-    expect(complaintReference("019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c2d")).toBe("019B1C2D");
+  it("the reference is the id's last 8 hex digits (its random part), upper case", () => {
+    expect(complaintReference("019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c2d")).toBe("9A0B1C2D");
+    // Two UUIDv7 ids from the same minute share their time prefix, never their reference.
+    const a = "019b1c2d-3e4f-7a5b-8c6d-11aa22bb33cc";
+    const b = "019b1c2d-3e50-7f01-9d2e-44dd55ee66ff";
+    expect(complaintReference(a)).not.toBe(complaintReference(b));
   });
 });

@@ -51,7 +51,7 @@ The list is driven by the database schema: a test fails if a table holding perso
 | Right | How it is met |
 |---|---|
 | Correction | The person edits their own profile; anything else through support |
-| Withdraw marketing consent | Per shop, in the shop's settings, effective at once |
+| Withdraw marketing consent | Per shop, in Me → Notifications and offers, effective at once |
 | Object to fraud processing | Handled as a complaint; see [DPIA.md](DPIA.md) §6 |
 | Restriction | An administrator can block an account while a dispute is open |
 | Portability | The JSON and CSV export |
