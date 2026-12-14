@@ -1,9 +1,9 @@
 import "server-only";
-import { and, asc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import type { CustomerScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { dataRequests } from "@/server/db/schema";
-import { withScope } from "./_base";
+import { dataRequests, memberships, rewards, shops } from "@/server/db/schema";
+import { ownedBy, withScope } from "./_base";
 
 /**
  * P5-01 self-service deletion (plan docs/plans/p5-01.md §2; migration 0139). The definer `customer_deletion_start`
@@ -119,4 +119,34 @@ export async function hasPendingSelfDeletion(scope: SystemScope, userId: string)
       .limit(1),
   );
   return row !== undefined;
+}
+
+export type UnredeemedAtShop = { shopName: string; count: number };
+
+/**
+ * The deletion confirm's list (P5-01 brief: "names the customer's unredeemed rewards (count per shop) before they
+ * agree"): each current membership's rewards not yet redeemed and not expired, per shop, by shop name. Shops with
+ * none are left out. RLS (memberships_own, rewards_own_read, shops_public) behind the `ownedBy` filter.
+ */
+export async function ownUnredeemedRewards(
+  scope: CustomerScope,
+  now: Date = new Date(),
+): Promise<UnredeemedAtShop[]> {
+  return withScope(scope, (q) =>
+    q
+      .select({ shopName: shops.name, count: count().mapWith(Number) })
+      .from(rewards)
+      .innerJoin(memberships, eq(memberships.id, rewards.membershipId))
+      .innerJoin(shops, eq(shops.id, rewards.shopId))
+      .where(
+        and(
+          ownedBy(memberships.userId, scope),
+          isNull(memberships.leftAt),
+          isNull(rewards.redeemedAt),
+          gt(rewards.expiresAt, now),
+        ),
+      )
+      .groupBy(shops.id, shops.name)
+      .orderBy(asc(shops.name)),
+  );
 }

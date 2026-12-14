@@ -29,6 +29,11 @@ export const ACCOUNT_DELETION_MESSAGES = {
     "Your account is being deleted, so we can't prepare a copy of your data now.",
 } as const;
 
+/** Whether a session that started at `sessionCreatedAt` may still confirm a deletion (the page asks before the press). */
+export function deletionSignInFresh(sessionCreatedAt: Date, now: Date = new Date()): boolean {
+  return now.getTime() - sessionCreatedAt.getTime() <= DELETION_FRESH_SIGN_IN_MIN * 60_000;
+}
+
 export type DeletionStarted = { status: "started" | "pending"; requestId: string };
 
 /**
@@ -40,7 +45,7 @@ export async function startOwnDeletion(
   input: { sessionCreatedAt: Date; ip: string; now?: Date },
 ): Promise<DeletionStarted> {
   const now = input.now ?? new Date();
-  if (now.getTime() - input.sessionCreatedAt.getTime() > DELETION_FRESH_SIGN_IN_MIN * 60_000) {
+  if (!deletionSignInFresh(input.sessionCreatedAt, now)) {
     throw new AppError("REAUTH_REQUIRED", ACCOUNT_DELETION_MESSAGES.reauth);
   }
   return transaction(scope, async (tx) => {

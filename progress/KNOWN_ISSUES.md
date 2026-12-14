@@ -367,6 +367,8 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## CSS / build surprises
 
+**KI-260 · axe `color-contrast` (serious) on an empty Molten `Select`** — P5-01 step D, 14 Dec. While the placeholder option is chosen and the select isn't focused, `molten.css` (`.m-field-select:has(option[value=""]:checked) select:not(:focus)`) sets the select's text to `color: transparent` so the resting label shows in its place; axe computes the hidden placeholder word at 1:1. Seen on `/me/profile` (birthday Day/Month empty); the join and 18+ sheets have the same selects but no spec scans them open. Fix (P5-01 step F, needs the `molten.css` lock): show the placeholder in `--ink-2` under the floated label instead of hiding it, or drop the duplicate word; until then `tests/e2e/me.spec.ts` excludes only those two selects from its profile scan.
+
 **KI-202 · Fraunces-Display draws "+" as a lone bar with its vertical stroke a glyph-width to the right (and "±" likewise)** — P3-04 step C, 4 Dec. The static instance in `assets/fonts` lost the vertical bar's offset when it was cut from the variable font (fontkit's bbox for "+" reaches x 1848 on a 923 advance). Anything drawing Fraunces from that file (banner renders; also the print kit, if it ever prints "+") shows it broken. **Fix:** `scripts/lib/banner-fonts.ts` rebuilds "+" from its horizontal bar turned 90° (test in `scripts/banner-metrics.test.ts`); "±" is left out of the banner charset. Re-check after replacing the font file.
 
 **KI-30 · An inline `svg` is taller than expected (e.g. 46 vs 52 px)** — Tailwind preflight makes every `svg` `display:block`; set `display:inline; vertical-align:baseline` explicitly (stars, PD-06).

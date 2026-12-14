@@ -26,11 +26,17 @@ function messageFor(err: { status: number; message?: string | undefined }): stri
 
 export function CustomerSignInForm({
   googleEnabled,
+  returnTo: fixedReturnTo,
+  lockedEmail,
 }: {
   googleEnabled: boolean;
+  /** Where the link returns to, fixed by the page (P5-01 deletion); else `?returnTo=` (checked). */
+  returnTo?: string | undefined;
+  /** P5-01: a fresh sign-in for the signed-in account only: its email, shown and not editable. */
+  lockedEmail?: string | undefined;
 }): React.JSX.Element {
   const params = useSearchParams();
-  const returnTo = safeReturnTo(params.get("returnTo"));
+  const returnTo = safeReturnTo(fixedReturnTo ?? params.get("returnTo"));
   const emailId = useId();
   const errorId = useId();
   const hydrated = useHydrated();
@@ -143,6 +149,7 @@ export function CustomerSignInForm({
           required
           name="email"
           maxLength={254}
+          {...(lockedEmail ? { readOnly: true, defaultValue: lockedEmail } : {})}
           aria-describedby={error ? errorId : undefined}
           aria-invalid={error ? true : undefined}
         />

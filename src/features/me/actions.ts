@@ -1,6 +1,5 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { z } from "zod";
 import {
   BIRTHDAY_INVALID,
@@ -32,15 +31,14 @@ export const cancelMyRecoveryAction = defineAction({
     cancelOwnAccountRecovery(scope, { recoveryId: input.recoveryId, ip }),
 });
 
-/** Better Auth's own cookies (session token, cached session data, "don't remember"), with or without `__Secure-`. */
-const AUTH_COOKIE = /^(?:__Secure-)?[a-z0-9_-]+\.(?:session_token|session_data|dont_remember)$/i;
-
 /**
  * P5-01 (plan §2): the customer deletes their own account from the confirm page. Nothing comes from the client but
  * the "I understand" tick: the account is the session's, the session's start comes from the policy (the service
  * wants a sign-in in the last 15 minutes). 5 an hour, refusals included, refused when the limiter is down. On
- * success every session is already gone (the definer); this response also expires the auth cookies, and the page
- * clears the device's stored card and caches as sign-out does (step D).
+ * success every session is already gone (the definer), so the cookie is dead; the confirm then clears the device as
+ * sign-out does and POSTs sign-out, whose response expires the auth cookies and carries `Clear-Site-Data`. The action
+ * sets no cookie itself: a cookie write makes Next re-render the (now signed-out) confirm page, whose gate redirect
+ * raced the client's own navigation (WebKit, DECISIONS 14 Dec "P5-01 step D" 6).
  */
 export const deleteMyAccountAction = defineAction({
   name: "me.account.delete",
@@ -52,17 +50,6 @@ export const deleteMyAccountAction = defineAction({
       sessionCreatedAt: ctx.sessionCreatedAt,
       ip,
     });
-    const jar = await cookies();
-    for (const c of jar.getAll()) {
-      if (!AUTH_COOKIE.test(c.name)) continue;
-      jar.set(c.name, "", {
-        maxAge: 0,
-        path: "/",
-        httpOnly: true,
-        sameSite: "lax",
-        secure: c.name.startsWith("__Secure-"),
-      });
-    }
     return { status: started.status };
   },
 });
