@@ -5,11 +5,6 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
-## 2026-12-14 13:14 IST — lane A — P5-01 rebase + human tasks
-- CI 49232020032 (`f769cf14`) red only at `check:bundle`: help chevron `duration-200` registered `--tw-duration` (KI-42 updated); fixed `af2855d1`.
-- Rebased onto main (P5-06 in), no conflicts; `pnpm check` PASS (5322 unit); pushed `81cb3b48`.
-- HUMAN_TASKS: H-72, H-67, H-65, H-79 (decision a, RUNBOOK §46), H-45 done; H-61/H-38 signalled to lane B; local dbg-P3-01-* deleted.
-
 ## 2026-12-13 18:35 IST — lane A — P4-10 D1 demo Market + game board seed (wip/P4-10 58995057)
 - Security design check (APPROVE WITH CHANGES, conditions in the plan) → built `379a7133`; final review no BLOCK/HIGH, MEDIUM 1 (paused game) + 2 (re-list expired) fixed with int tests, LOW 4 fixed, LOWs 3/5/6 FOLLOWUPS → `58995057`.
 - Unit: mints + forged keys, autoplayer property test (300 seeds: validatePlay ok, no fraud pattern, ratio < 0.5), export/stub guard, id uniqueness; ESLint scope-rule cases 3/3.
@@ -2838,3 +2833,7 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - WebKit found: cookie write in the delete action re-rendered the confirm into a sign-in redirect (fixed: sign-out POST expires the cookies, DECISIONS step D 6); KI-52 reload traps (spec waits for the action + refresh); KI-260 new (empty Molten select axe contrast, carried to step F).
 - Human: client-owned duties moved to a closure section in HUMAN_TASKS (not asked of the client); Play Console is an individual account in the client's name (H-12, signal to lane B). CI 49232020032 running at checkpoint.
 
+## 2026-12-14 13:14 IST — lane A — P5-01 rebase + human tasks
+- CI 49232020032 (`f769cf14`) red only at `check:bundle`: help chevron `duration-200` registered `--tw-duration` (KI-42 updated); fixed `af2855d1`.
+- Rebased onto main (P5-06 in), no conflicts; `pnpm check` PASS (5322 unit); pushed `81cb3b48`.
+- HUMAN_TASKS: H-72, H-67, H-65, H-79 (decision a, RUNBOOK §46), H-45 done; H-61/H-38 signalled to lane B; local dbg-P3-01-* deleted.
