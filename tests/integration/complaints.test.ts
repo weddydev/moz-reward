@@ -13,10 +13,11 @@ import {
   type CustomerScope,
   mintAdminScope,
   mintCustomerScope,
+  mintShopScope,
   systemScope,
 } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { auditLogs, dataComplaints, sessions } from "@/server/db/schema";
+import { auditLogs, dataComplaints, sessions, users } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { runCustomerEraseJob } from "@/server/jobs/erasure-job";
 import { withScope } from "@/server/repos/_base";
@@ -391,6 +392,48 @@ describe("[P5-01] C-314 erasure, retention and the DSAR export", () => {
       expect(r?.detailsErasedAt).not.toBeNull();
     }
     expect(JSON.stringify(await readComplaintForAdmin(support, open.id))).not.toContain("emailing");
+  });
+
+  it("[P5-01] erasure also removes the text of an account with no customer profile (security review HIGH 1)", async () => {
+    const user = await makeUser({ password: null, name: "Nora Noprofile" });
+    const scope = mintCustomerScope({ userId: user.id });
+    const made = await make(scope);
+    await db()
+      .insert(sessions)
+      .values({ userId: user.id, token: `cmp_${newId()}`, expiresAt: new Date(Date.now() + DAY) });
+    const started = await startOwnDeletion(scope, { sessionCreatedAt: new Date(), ip: IP });
+    await runCustomerEraseJob({ requestId: started.requestId }, scope);
+    const r = await row(made.id);
+    expect(r).toMatchObject({ status: "open", details: null });
+    expect(r?.detailsErasedAt).not.toBeNull();
+  });
+
+  it("[P5-01] an erased account can't make a complaint, even past the service's first check (review MEDIUM 2)", async () => {
+    const c = await customer();
+    await db().update(users).set({ erasedAt: new Date() }).where(eq(users.id, c.user.id));
+    const refused = await appError(() => make(c.scope));
+    expect(refused).toMatchObject({ code: "CONFLICT", message: COMPLAINT_MESSAGES.deleting });
+    expect(await listMyComplaints(c.scope)).toEqual([]);
+  });
+
+  it("[P5-01] no shop-scope read, and a customer never reads someone else's complaint (review LOW 5)", async () => {
+    const c = await customer();
+    const other = await customer();
+    await make(c.scope);
+    const shop = await makeShop({ status: "active" });
+    const count = async (scope: Parameters<typeof withScope>[0]) =>
+      [
+        ...(await withScope(scope, (q) =>
+          q.execute<{ n: number }>(
+            sql`SELECT count(*)::int AS n FROM public.data_complaints WHERE user_id = ${c.user.id}`,
+          ),
+        )),
+      ][0]?.n;
+    expect(await count(mintShopScope({ userId: c.user.id, shopId: shop.id, role: "owner" }))).toBe(
+      0,
+    );
+    expect(await count(other.scope)).toBe(0);
+    expect(await count(c.scope)).toBe(1);
   });
 
   it("[P5-01] the retention job removes a closed complaint 3 years after closure; open ones and younger ones stay", async () => {

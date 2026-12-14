@@ -50,7 +50,9 @@ CREATE INDEX "data_complaints_closed_idx" ON "data_complaints" USING btree ("clo
 -- ── grants and RLS ──────────────────────────────────────────────────────────────────────────────────────────
 REVOKE ALL ON data_complaints FROM PUBLIC, moz_auth, moz_app;--> statement-breakpoint
 REVOKE INSERT, UPDATE, TRUNCATE, REFERENCES, TRIGGER ON data_complaints FROM moz_worker;--> statement-breakpoint
-GRANT SELECT, DELETE ON data_complaints TO moz_worker;--> statement-breakpoint
+-- The DSAR export, the due sweep and the retention purge read these; never who handled it (review LOW 3).
+GRANT SELECT (id, user_id, about, details, status, created_at, ack_due_at, acknowledged_at, closed_at), DELETE
+  ON data_complaints TO moz_worker;--> statement-breakpoint
 GRANT INSERT (id, user_id, about, details) ON data_complaints TO moz_app;--> statement-breakpoint
 GRANT SELECT (id, user_id, about, details, details_erased_at, status, ack_due_at, acknowledged_at, closed_at,
               created_at, updated_at)
@@ -152,7 +154,9 @@ CREATE TRIGGER data_complaints_guard BEFORE INSERT OR UPDATE ON data_complaints
 CREATE TRIGGER data_complaints_set_updated_at BEFORE UPDATE ON data_complaints
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 
--- ── erasure: the profile's erasing update removes the text of the customer's complaints [17][18] ─────────────
+-- ── erasure: the account's erasing update removes the text of its complaints [17][18] ───────────────────────
+-- On users, not customer_profiles: any signed-in account may complain, and one with no profile (never joined a shop)
+-- is erased too (security review HIGH 1). customer_erase (moz_erasure) is the only writer of users.erased_at.
 GRANT SELECT (id, user_id, details, details_erased_at), UPDATE (details, details_erased_at)
   ON data_complaints TO moz_erasure;--> statement-breakpoint
 CREATE POLICY data_complaints_erasure ON data_complaints AS PERMISSIVE FOR ALL TO moz_erasure
@@ -161,12 +165,12 @@ CREATE FUNCTION public.data_complaints_erase_text() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   UPDATE public.data_complaints c SET details = NULL
-   WHERE c.user_id = NEW.user_id AND c.details IS NOT NULL;
+   WHERE c.user_id = NEW.id AND c.details IS NOT NULL;
   RETURN NULL;
 END;
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.data_complaints_erase_text() FROM PUBLIC;--> statement-breakpoint
-CREATE TRIGGER customer_profiles_erase_complaints AFTER UPDATE OF erased_at ON customer_profiles
+CREATE TRIGGER users_erase_complaints AFTER UPDATE OF erased_at ON users
   FOR EACH ROW WHEN (OLD.erased_at IS NULL AND NEW.erased_at IS NOT NULL)
   EXECUTE FUNCTION public.data_complaints_erase_text();--> statement-breakpoint
 

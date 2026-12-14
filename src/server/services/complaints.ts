@@ -18,6 +18,7 @@ import {
   type UnresolvedComplaintItem,
 } from "@/server/repos/complaints";
 import { readOpenDataRequest } from "@/server/repos/data-requests";
+import { lockOwnAccount } from "@/server/repos/memberships";
 import { opsAlert } from "@/server/security/alert";
 import { limitOrThrow } from "@/server/security/rate-limit";
 import { requireRole } from "@/server/services/applications";
@@ -30,6 +31,12 @@ import { audit } from "@/server/services/audit";
  * closes it. Migration 0140's guard enforces every limit again; the text never leaves the detail view, the customer's
  * own DSAR export, or the row itself (audit meta and alerts carry the id only).
  */
+
+/** The database's own message (Drizzle wraps the Postgres error, whose text is its cause). */
+const dbMessage = (err: unknown): string => {
+  const cause = (err as { cause?: { message?: unknown } }).cause;
+  return typeof cause?.message === "string" ? cause.message : String(err);
+};
 
 /** The admin roles that handle complaints (the same as data requests: owner and support). */
 export const COMPLAINT_HANDLERS = ["owner", "support"] as const;
@@ -63,6 +70,10 @@ export async function makeOwnComplaint(
   let made: ComplaintMade;
   try {
     made = await transaction(scope, async (tx) => {
+      // KEY SHARE on the caller's users row (0113): an erasure first → we wait, then see it and refuse; we first →
+      // the erasure waits for our commit, then removes the text (security review MEDIUM 2).
+      if (!(await lockOwnAccount(scope, tx)))
+        throw new AppError("CONFLICT", COMPLAINT_MESSAGES.deleting);
       const row = await insertOwnComplaint(scope, tx, {
         id: newId(),
         about: input.about,
@@ -80,7 +91,7 @@ export async function makeOwnComplaint(
     });
   } catch (err) {
     // Two at once past the limit: the guard's per-user lock lets one through and refuses the other [25].
-    if (pgError(err).code === PG.CHECK_VIOLATION && /too many unresolved/.test(String(err))) {
+    if (pgError(err).code === PG.CHECK_VIOLATION && /too many unresolved/.test(dbMessage(err))) {
       throw new AppError("CONFLICT", COMPLAINT_MESSAGES.tooMany);
     }
     throw err;
@@ -169,7 +180,10 @@ export async function progressComplaint(
       return { id: moved.id, status: input.to };
     });
   } catch (err) {
-    if (pgError(err).code === PG.INSUFFICIENT_PRIVILEGE) {
+    if (
+      pgError(err).code === PG.INSUFFICIENT_PRIVILEGE &&
+      /only an admin owner or support/.test(dbMessage(err))
+    ) {
       throw new AppError("FORBIDDEN", COMPLAINT_ADMIN_MESSAGES.own);
     }
     throw err;
