@@ -2850,3 +2850,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - devices.spec iphone14 flake: KI-233 race, fresh tab; spec-repeat ×20 49246445511 green. @perf wipe/celebration: 21 green perf jobs since, closed (KI-234). gate:task test-int 7928/1 (`approvals-busy` timing, alone 5/5); CI 49246445595 red on the close's own new assertions → fixed in `2bbdb192` (CI pending).
 - Paused by the human 14:55 IST for a laptop move (USB E:, maybe native Windows); `wip/P5-B-close` `2bbdb192` pushed; claim kept.
 
+## 2026-12-14 (17:37 IST) — lane A — P5-01 step E part 2: C-314 data complaints, security review fixed
+- Built C-314 (`ea520175`): 0140 + service + sweep + actions + 4 screens + DSAR/retention/Sentry/docs; complaints int 14→17, authz 4 matrices 60/60, E2E [P5-01] C-314 6/6 (3 projects), `pnpm check` PASS, check:bundle OK.
+- E2E found duplicate references (UUIDv7 time prefix) → reference = last 8 hex; unit test pins it.
+- Security review: HIGH 1 (profile-less account's text survived erasure) + MEDIUM 2 (complaint vs erasure race) fixed test-first in `5b96fa30`; re-review PASS; LOWs → FOLLOWUPS.
+- Main: claim widened (retention-cascades row, COMPLIANCE_REPORT, Sentry scrub; lane B paused, signals posted), H-23 solicitor question. CI 49282407301 on `51a09394` running.
+
