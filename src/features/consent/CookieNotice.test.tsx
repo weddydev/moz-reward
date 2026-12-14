@@ -181,3 +181,42 @@ describe("[P5-05] focus after a choice in the reopened notice (P5-B close review
     expect(document.activeElement).toBe(opener);
   });
 });
+
+describe("[P5-05] reopened notice and other tabs (P5-B close QA)", () => {
+  it("Esc closes a notice reopened from Cookie settings, keeps the stored choice and returns focus", () => {
+    document.cookie = consentCookie("granted", false);
+    render(
+      <>
+        <button type="button" data-testid="opener">
+          Cookie settings
+        </button>
+        <CookieNotice path="/u" websiteId="site" initialChoice="granted" />
+      </>,
+    );
+    const opener = screen.getByTestId("opener");
+    opener.focus();
+    act(() => {
+      window.dispatchEvent(new Event(COOKIE_SETTINGS_EVENT));
+    });
+    fireEvent.keyDown(region() as HTMLElement, { key: "Escape" });
+    expect(region()).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(document.cookie).toContain(`${CONSENT_COOKIE}=analytics-v2-granted`);
+  });
+
+  it("Esc does nothing on a first-time notice (a choice is still needed)", () => {
+    showNotice();
+    fireEvent.keyDown(region() as HTMLElement, { key: "Escape" });
+    expect(region()).not.toBeNull();
+  });
+
+  it("a choice made in another tab closes this tab's notice when it gets focus back", () => {
+    showNotice();
+    expect(region()).not.toBeNull();
+    document.cookie = consentCookie("denied", false); // the other tab's write
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(region()).toBeNull();
+  });
+});

@@ -62,10 +62,15 @@ function loadUmami(path: string, websiteId: string): void {
  */
 /** Cookie choice as an external store: written by `decide`, which notifies subscribers. */
 const CHANGED = "moz:consent-changed";
+// Also re-read when the tab comes back: a choice made in another tab shows here too (P5-B close QA 7).
 const subscribe = (notify: () => void): (() => void) => {
   window.addEventListener(CHANGED, notify);
+  window.addEventListener("focus", notify);
+  document.addEventListener("visibilitychange", notify);
   return () => {
     window.removeEventListener(CHANGED, notify);
+    window.removeEventListener("focus", notify);
+    document.removeEventListener("visibilitychange", notify);
   };
 };
 const readChoice = (): ConsentChoice | null => parseConsent(document.cookie);
@@ -116,6 +121,13 @@ export function CookieNotice({
     if (reopened) region.current?.focus();
   }, [reopened]);
 
+  // Reopened only to check the choice: Esc closes it and keeps the stored choice (P5-B close QA 6).
+  const dismiss = (): void => {
+    setReopened(false);
+    if (opener.current?.isConnected) opener.current.focus();
+    opener.current = null;
+  };
+
   const decide = (next: ConsentChoice): void => {
     document.cookie = consentCookie(next, window.location.protocol === "https:");
     setReopened(false);
@@ -134,8 +146,10 @@ export function CookieNotice({
   };
 
   // While the notice shows, the same height (plus its 12 px gap) is reserved at the end of the page, so the
-  // page's last lines (a policy nav, Cookie settings) can scroll clear of it (P5-B close design review M1).
-  const [reserve, setReserve] = useState(0);
+  // page's last lines (a policy nav, Cookie settings) can scroll clear of it (P5-B close design review M1). Until
+  // measured (server HTML, before hydration, JavaScript off: QA 1) a fixed reserve above the notice's height:
+  // under 20rem at 320 px, under 12rem from 640 px.
+  const [reserve, setReserve] = useState<number | null>(null);
   const open = choice === null;
   useEffect(() => {
     const el = region.current;
@@ -157,14 +171,20 @@ export function CookieNotice({
     <>
       <div
         aria-hidden="true"
-        className="shrink-0"
-        style={{ height: reserve }}
+        className={cx("shrink-0", reserve === null && "h-80 sm:h-48")}
+        style={reserve === null ? undefined : { height: reserve }}
         data-cookie-notice-reserve=""
       />
       <section
         ref={region}
         tabIndex={-1}
         aria-label="Cookies"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && reopened && stored !== null) {
+            e.preventDefault();
+            dismiss();
+          }
+        }}
         className="bg-surface shadow-lift border-line fixed inset-x-3 z-40 mx-auto max-w-xl rounded-md border p-4"
         style={{ bottom: "var(--fixed-bottom)" }}
       >
@@ -206,6 +226,7 @@ export function CookieNotice({
             <Button
               variant="orbit"
               size={46}
+              celebrate={false}
               onClick={() => {
                 decide("granted");
               }}
@@ -215,6 +236,7 @@ export function CookieNotice({
             <Button
               variant="orbit"
               size={46}
+              celebrate={false}
               onClick={() => {
                 decide("denied");
               }}

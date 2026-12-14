@@ -251,3 +251,13 @@ test("[P5-05] the game's start screen and leaderboard link the Game Rules, which
   expect(res?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Game Rules");
 });
+
+test("[P5-05] the leaderboard links the Game Rules before the customer has joined a shop (C-310, P5-B close QA)", async ({
+  page,
+  signInAs,
+}) => {
+  await signInAs("customer");
+  await page.goto("/game/leaderboard");
+  await expect(page.getByText("Join a shop to see its leaderboard")).toBeVisible();
+  await followTo(page, page.getByTestId("game-rules-link"), "/legal/game-rules", "Game Rules");
+});

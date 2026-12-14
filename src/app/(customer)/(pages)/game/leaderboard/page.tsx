@@ -1,8 +1,10 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { GameBoardView } from "@/features/game/GameBoardView";
+import { GAME_RULES_PATH } from "@/lib/legal-paths";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";
 import { limitOrThrow, userKey } from "@/server/security/rate-limit";
@@ -46,6 +48,17 @@ export default async function GameLeaderboard({
             </TransitionLink>
           }
         />
+        {/* How the board works, linked here too (COMPLIANCE §5; C-310; P5-B close QA 8). */}
+        <p className="text-small text-ink-2">
+          <Link
+            href={GAME_RULES_PATH}
+            prefetch={false}
+            className="hit-44 text-ink inline-flex min-h-10 items-center font-semibold underline underline-offset-2"
+            data-testid="game-rules-link"
+          >
+            Game Rules
+          </Link>
+        </p>
       </div>
     );
   }
