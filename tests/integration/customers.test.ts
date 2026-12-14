@@ -223,7 +223,7 @@ describe("[P2-03] customer directory: scoping", () => {
   it("refuses bad sizes and names: limit > 50, a long pattern, unknown segment or sort, half a cursor", async () => {
     expect(await pgCode(() => directory(ownerA, { limit: 51 }))).toBe("22023");
     expect(await pgCode(() => directory(ownerA, { limit: 0 }))).toBe("22023");
-    // A raw term since 0137 (P4-10): at most 80 characters.
+    // A raw term since 0138 (P4-10): at most 80 characters.
     expect(await pgCode(() => directory(ownerA, { pattern: "x".repeat(81) }))).toBe("22023");
     expect(await pgCode(() => directory(ownerA, { segment: "stars" }))).toBe("22023");
     expect(await pgCode(() => directory(ownerA, { sort: "rating" }))).toBe("22023");

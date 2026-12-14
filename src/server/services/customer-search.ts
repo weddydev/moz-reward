@@ -9,7 +9,7 @@ import { parseUkMobile } from "@/server/services/phone";
  *   prefix scan and never plaintext (phones are sealed);
  * - anything else long enough (`isSearchableName`) matches names and, when it reads as a member ID, that member ID
  *   exactly. A six-letter name like "Hassan" is also a valid member ID, so both are tried.
- * Names match accent-, case- and width-insensitively (P4-10, FOLLOWUPS L131): the definer (migration 0137) folds the
+ * Names match accent-, case- and width-insensitively (P4-10, FOLLOWUPS L131): the definer (migration 0138) folds the
  * RAW term with public.moz_fold (NFKC, unaccent, lower), then escapes `% _ \` so they match themselves; folding an
  * escaped pattern would turn ＿ ％ ＼ back into wildcards (security design check 13 Dec [1]).
  */
@@ -29,7 +29,7 @@ export const SEARCH_MIN = 3;
 export const SEARCH_MIN_SHORT_SCRIPTS = 2;
 /**
  * Han (with 々 〆), kana and Hangul, as one regex character class written so that JavaScript and Postgres read it
- * alike. The definer (migration 0137) holds the same text, pinned by a unit test. Supplementary-plane ideographs
+ * alike. The definer (migration 0138) holds the same text, pinned by a unit test. Supplementary-plane ideographs
  * (Extension B on) are left out: rare in names, and Postgres needs another escape for them. 〇 is left out: unaccent
  * folds it to "0".
  */
@@ -40,7 +40,7 @@ const SHORT_SCRIPTS = new RegExp(SEARCH_SHORT_SCRIPTS, "u");
  * The term gives the trigram index something to look up (P4-10 A1 review M1): two letters or digits side by side, or
  * one after another character. pg_trgm splits '%term%' into words of letters and digits and pads a word only where
  * it doesn't touch the `%`, so '---', '…' or 'a--' give no trigram and the probe would read every profile on the
- * platform. The definer (migration 0137) refuses the same terms with the same rule ([[:alnum:]] there).
+ * platform. The definer (migration 0138) refuses the same terms with the same rule ([[:alnum:]] there).
  */
 const HAS_LOOKUP = /[\p{L}\p{N}]{2}|[^\p{L}\p{N}][\p{L}\p{N}]/u;
 

@@ -25,7 +25,7 @@ import {
 } from "@/server/testing/factories";
 
 /**
- * P4-10 A1 (FOLLOWUPS L131), migration 0137 and its security design check (13 Dec; plan docs/plans/p4-10-steps.md
+ * P4-10 A1 (FOLLOWUPS L131), migration 0138 and its security design check (13 Dec; plan docs/plans/p4-10-steps.md
  * step A1): the shop Customers search folds the raw term (NFKC, unaccent, lower) before escaping it, so "Zoe" finds
  * "Zoë" stored NFC or NFD and fullwidth wildcards stay text [1]; the length rule counts the folded term, 2 characters
  * only with a Chinese, Japanese or Korean one [2]; a 2-character term walks only the shop's members [3]; the
@@ -65,7 +65,7 @@ async function found(scope: ShopScope, q: string): Promise<string[]> {
   return page.rows.map((r) => r.name ?? "(former)").sort();
 }
 
-/** The definer called directly with a raw term (what the app sends in p_name_pattern since 0137). */
+/** The definer called directly with a raw term (what the app sends in p_name_pattern since 0138). */
 const direct = (scope: ShopScope, term: string) =>
   withScope(scope, (q) =>
     q.execute(sql`SELECT * FROM public.shop_customer_directory(now(), now() - interval '1 day', 'all',
