@@ -371,6 +371,24 @@ describe("[P3-08] the offer editor says what happened to the notification", () =
     const full = await publish(t.owner);
     expect((await loadOfferEditor(t.staff, full.offerId, T)).noticeLine).toMatch(/weren't told/);
   });
+
+  it("[P5-06] M1: an 18+ offer's sent notice names no member count (owner and staff)", async () => {
+    const t = await team();
+    await member(t.shopId, {}, true);
+    await member(t.shopId, {}, false);
+    const adults = await publish(t.owner, { ageRestricted: true });
+    await sendOfferNotice(SYSTEM, adults.offerId, T);
+    expect(await noticeOf(adults.offerId)).toMatchObject({ status: "sent", recipientCount: 1 });
+    for (const reader of [t.owner, t.staff])
+      expect((await loadOfferEditor(reader, adults.offerId, T)).noticeLine).toMatch(
+        /^Members were told on /,
+      );
+    const everyone = await publish(t.owner);
+    await sendOfferNotice(SYSTEM, everyone.offerId, T);
+    expect((await loadOfferEditor(t.owner, everyone.offerId, T)).noticeLine).toMatch(
+      /^Told 2 members on /,
+    );
+  });
 });
 
 describe("[P3-08] the cap counts offer notifications (2 per shop per rolling 7 days)", () => {

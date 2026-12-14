@@ -529,6 +529,36 @@ describe("[P3-08] the linked offer", () => {
   });
 });
 
+describe("[P5-06] M1: an 18+ only send never tells the shop how many it reached", () => {
+  it("the history the shop reads has no count for an 18+ only send (owner and staff); an everyone send keeps its count; another shop sees neither", async () => {
+    const shop = await makeShop();
+    const scope = await owner(shop.id);
+    const staff = await owner(shop.id, "staff");
+    await member(shop.id, {}, true);
+    await member(shop.id, {}, false);
+    const adults = await schedule(scope, { adultsOnly: true });
+    await sendAnnouncement(SYSTEM, adults.announcementId);
+    const everyone = await schedule(scope, { adultsOnly: false });
+    await sendAnnouncement(SYSTEM, everyone.announcementId);
+    expect(await rowOf(adults.announcementId)).toMatchObject({ status: "sent", recipientCount: 1 });
+
+    for (const reader of [scope, staff]) {
+      const { history } = await loadAnnouncements(reader);
+      const byId = new Map(history.map((r) => [r.id, r]));
+      expect(byId.get(adults.announcementId)).toMatchObject({
+        status: "sent",
+        recipientCount: null,
+      });
+      expect(byId.get(everyone.announcementId)).toMatchObject({
+        status: "sent",
+        recipientCount: 2,
+      });
+    }
+    const other = await owner((await makeShop()).id);
+    expect((await loadAnnouncements(other)).history).toEqual([]);
+  });
+});
+
 describe("[P3-08] cancel", () => {
   it("cancel after it was sent is refused; cancelling twice is refused; another shop's id is not found", async () => {
     const shop = await makeShop();

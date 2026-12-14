@@ -28,14 +28,17 @@ export function statusView(
 const members = (n: number): string =>
   `${n.toLocaleString("en-GB")} ${n === 1 ? "member" : "members"}`;
 
-/** What happened to one announcement, in a line (UK time). A due one the job hasn't picked up yet is going out. */
+/**
+ * What happened to one announcement, in a line (UK time). A due one the job hasn't picked up yet is going out. No
+ * count (null) for an 18+ only send: it would give away how many members confirmed 18+ (P5-06 M1).
+ */
 export function historyLine(
   row: {
     status: AnnouncementStatus;
     sendAt: Date;
     sentAt: Date | null;
     cancelledAt: Date | null;
-    recipientCount: number;
+    recipientCount: number | null;
   },
   now: Date,
 ): string {
@@ -43,9 +46,13 @@ export function historyLine(
     case "scheduled":
       return row.sendAt <= now ? "Going out now" : `Sends ${formatDayTime(row.sendAt)}`;
     case "sending":
-      return `Sending now · ${members(row.recipientCount)} so far`;
-    case "sent":
-      return `Sent ${formatDayTime(row.sentAt ?? row.sendAt, now)} · ${members(row.recipientCount)}`;
+      return row.recipientCount === null
+        ? "Sending now"
+        : `Sending now · ${members(row.recipientCount)} so far`;
+    case "sent": {
+      const sent = `Sent ${formatDayTime(row.sentAt ?? row.sendAt, now)}`;
+      return row.recipientCount === null ? sent : `${sent} · ${members(row.recipientCount)}`;
+    }
     case "cancelled":
       return `Cancelled ${formatDayTime(row.cancelledAt ?? row.sendAt, now)}`;
     case "not_sent":

@@ -61,6 +61,16 @@ describe("[P3-08] the Announcements page's words", () => {
     ).toBe("Sent 31 Dec 2026, 23:30 · 1 member");
   });
 
+  it("[P5-06] M1: an 18+ only send shows no member count (it would give away the shop's 18+ count)", () => {
+    const sentAt = at("2026-12-09T14:06:00Z");
+    expect(historyLine({ ...base, status: "sent", sentAt, recipientCount: null }, NOW)).toBe(
+      "Sent 9 Dec, 14:06",
+    );
+    expect(historyLine({ ...base, status: "sending", recipientCount: null }, NOW)).toBe(
+      "Sending now",
+    );
+  });
+
   it("badges a due scheduled row as sending", () => {
     expect(statusView({ ...base, status: "scheduled" }, NOW).label).toBe("Scheduled");
     expect(statusView({ ...base, status: "scheduled" }, base.sendAt).label).toBe("Sending");

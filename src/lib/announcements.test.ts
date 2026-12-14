@@ -230,6 +230,11 @@ describe("[P3-08] an offer's notification: the owner's messages", () => {
     expect(offerNoticeLine(true, { ...notice, status: "not_sent" })).toMatch(/wasn't running/);
   });
 
+  it("[P5-06] M1: an 18+ offer's sent notice names no member count", () => {
+    const notice = { status: "sent" as const, sendAt, sentAt: sendAt, recipientCount: null };
+    expect(offerNoticeLine(true, notice)).toBe("Members were told on 9 Dec, 14:05.");
+  });
+
   it("shows the UK wall time across the October change (BST → GMT)", () => {
     const notice = {
       status: "scheduled" as const,

@@ -2954,3 +2954,8 @@ Why: the smallest change that closes each criterion-1 pre-fix with the guards' c
 Decision: (1) A COMPLIANCE §1–§8 rule is every non-blank line under a numbered heading that is not a heading, a table header/separator or a lead-in ending in ":" (bullets, nested bullets, table rows, paragraphs); ids `<section>-<nn>` in order; 120 today. `src/lib/compliance/compliance-report.test.ts` `[P5-06]` recounts and fails unless `docs/COMPLIANCE_REPORT.md` has exactly those rows, the stated counts match, Met cites an existing `path:line` and Deferred an H- item. (2) A rule whose proof needs a later task's build (log rotation, backup pruning, invoice retention: P5-12) stays "Open — <task>" with a CARRIED row, like a quarantined test; Deferred is only for a human or client action.
 Why: P5-06 criterion 1 ("rule count = row count") must be checkable, and a COMPLIANCE.md change must fail until the report follows (plan `docs/plans/p5-06.md` §2, §5).
 Revisit when: COMPLIANCE.md gains a structure the rule doesn't fit (e.g. numbered lists or sub-sub-headings).
+
+## 2026-12-14 — P5-06 M1: no recipient count for 18+ sends (lane B)
+Decision: An 18+ only announcement and an 18+ offer's notice show the shop no member count ("Sent 9 Dec, 14:06", "Sending now", "Members were told on …"); everyone sends keep theirs. The count stays stored (send job, support); the shop-facing reads (`loadAnnouncements`, `loadOfferEditor`) null it.
+Why: comparing an 18+ send with an everyone send gave away the shop's 18+ count and mute state, against "the shop never sees who or how many" (private offers, L1891); compliance pass M1 (`docs/plans/p5-06.md` §6).
+Revisit when: a shop-facing report or export shows per-send counts (it must apply the same rule).
