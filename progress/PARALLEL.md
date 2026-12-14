@@ -34,3 +34,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | src/styles/molten.css | A | P4-10 | 2026-12-13 12:06 |
 | eslint.config.mjs | A | P4-10 | 2026-12-13 17:35 |
 | tests/e2e/support/test.ts | B | P5-05 | 2026-12-13 20:48 |
+| tests/e2e/portal-shells.spec.ts-snapshots/ | A | P4-10 | 2026-12-14 06:37 |
