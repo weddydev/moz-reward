@@ -10,7 +10,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 
 ## Lanes
 ### Lane A · talha.syed
-- **Last updated:** 14 Dec 2026 12:25 IST — lane B: P5-06 landed and closed; worktree removed; main CI on `ec426f69` running.
+- **Last updated:** 2026-12-14 11:42 IST, talha.syed (checkpoint: P5-01 step C committed + pushed, step D next)
 - **Now:** **P5-01** (Me, privacy and data, help; 🔒) on `wip/P5-01`, HEAD `f2d2c283` (pushed; CI 49225014871 NOT VERIFIED until it reports; step B's CI 49215861726 green). Steps B + C done. Step C: `requestMyDataExportAction` + pending notice, DSAR promised-category map test, expired-link "Ask for a new copy", `updateOwnProfile` + `account-phone-changed` mail (tenant job), `signOutOtherDevices`, last active by day, C-55 wording v2026-12-14 (DECISIONS 14 Dec step C); int profile-edit/signed-in-devices/dsar-export/join/notification-inbox/account-deletion + authz me/sessions green, `pnpm check` PASS. **Next step: D** (screens: Me, profile, privacy and data, delete confirm, `/delete-account`, help; plan §5, §10 + §11 "Step D owes"; E2E `[J12][P5-01]`, C-220 links, C-55 toggle; screenshots 320/390/1440), test first.
 - **Next:** after P5-01: P5-07 (lane B's P5-06 landing + signal), P5-08 (P5-02), P5-12 (human T-5/T-1 decisions), P5-11, P5-13, P5-14. C-314 part of P5-01 after P5-06 lands.
 - **Half-done:** P5-01 steps D–F (plan §8). Step E owes the privacy-policy + DSAR_AND_ERASURE.md marketing wording (lane B's P5-06 files) and C-314, after P5-06 lands. Worktree `../moz-main-A` (detached origin/main, for progress commits; remove when done). DECISIONS.md on the branch will conflict with P5-06's append at the rebase: keep both (signal 10:27).
@@ -19,7 +19,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** Times: `TZ=Asia/Kolkata date`, never guessed. `pnpm parallel claim` refuses ad-hoc items (FOLLOWUPS). Cross-lane: `progress/SIGNALS.md`; never wait on lane B. Don't push (pre-push `pnpm check`) while a gate's int or E2E step runs on this laptop.
 
 ### Lane B · Badshah
-- **Last updated:** 14 Dec 2026 12:25 IST — lane B: P5-06 landed and closed; worktree removed; main CI on `ec426f69` running.
+- **Last updated:** 2026-12-14 12:27 IST, Syedbadeshah76 (P5-06 landed and closed; worktree removed; main CI on `ec426f69` running)
 - **Now:** **P5-06 landed** (merge `d047002b`, CI 49226202922 green on `d7b3e89a`): `docs/COMPLIANCE_REPORT.md` 120 rules = 120 rows, Met 106 · Deferred 6 (H-23, H-75) · Open 8 (P5-01 incl. C-314; P5-12 incl. C-41, C-315, C-316); C-45 closed; FOLLOWUPS P4-10 D2 LOW 4 closed. Main CI on the merge running.
 - **Next:** (1) Main CI on `d047002b` green (else `pnpm parallel main red`). (2) **P5-B close** (`/subphase-complete`; FOLLOWUPS: devices.spec iphone14 flake, PD-08 wipe @perf, celebration @perf; P5-06 reply-keyword LOW needs the human's word; staging smoke NOT VERIFIED until H-120). (3) P5-02.
 - **Human:** H-98 done. Decide Demo 3 invoice-details seeding (doc only, recommended). H-13, H-14; H-83 🟠 part 2 at each load run.
@@ -33,7 +33,7 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Current sub-phase:** **P2-B · Onboarding and billing closed 3 Dec** (lane A); **P2-C closed 6 Dec** (lane B). **P3-C closed 6 Dec** (lane A). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 14 Dec 2026 12:25 IST — lane B: P5-06 landed and closed; worktree removed; main CI on `ec426f69` running.
+- **Last updated:** 2026-12-03 20:45 IST, talha.syed (P2-B close fix batch landed)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
