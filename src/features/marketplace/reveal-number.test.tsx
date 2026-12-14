@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
@@ -55,6 +55,9 @@ describe("[P4-10] RevealNumber loads the check and the 18+ sheet on demand", () 
     };
   });
   afterEach(() => {
+    // Unmount first (KI-259): this hook runs before the setup file's cleanup, and an effect still pending
+    // (the sheet's matchMedia subscription on a slow run) would otherwise flush with matchMedia unstubbed.
+    cleanup();
     vi.unstubAllGlobals();
   });
 
