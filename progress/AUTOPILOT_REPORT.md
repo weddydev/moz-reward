@@ -8,6 +8,8 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ### Summary
 <2–4 lines: what got done, what stopped the run, anything still running (CI, deploy)>
 ### Done
+- P4 closed (fast, human 14 Dec): PHASES ticked, DECISIONS "P4 close fast"; staging quick check after Deploy 49204743778
+- P4-10 Phase hardening landed — merge `18a9eff2`, CI 49194819936 green on `8f8edafb`
 - fu-B-p4c P4-C close LOW follow-ups + shop/customer shell dock scroll-padding — merge `46606158`, CI 49035801830 green on `b7d9d403`
 - <task> — <commit on main>, CI <run id>
 ### Parked (needs you)
@@ -26,9 +28,9 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-13 evening · started 21:48 IST · usage limit ~00:00–02:40, restarted 02:46 · running (soft stop 09:30 14 Dec; usage resets 02:40 and 07:40, restart timers 02:46 / 07:46; human 21:50: after P4 closes go to P5, plan the P5 lane split and keep lane B busy)
+Run: 2026-12-13 evening · started 21:48 IST · usage limits ~00:00–02:40 and to 07:40, restarted by timer 02:46 / 07:46 · ended 09:15 IST 14 Dec (soft stop 09:30)
 ### Summary
-_Evening run:_ CI 49113108239 on `58995057` red (D1 autoplayer unit test timed out at 5 s under coverage, 6.1 s) → own 30 s timeout (KI-127). Then P4-10 D2 onward.
+_Evening run (13 Dec 21:48 → 14 Dec 09:15):_ **P4 is closed.** P4-10 landed (merge `18a9eff2`, CI 49194819936 green on `8f8edafb`; cut short by you: k6/staging steps and the rest of G carried C-221–C-226, storage C-100/C-127/C-217 → P5-12), then the fast P4 close (main CI 49200333760 green, Deploy 49204743778, staging quick check 200s; DECISIONS 14 Dec "P4 close fast"). P5 is planned and split (`docs/plans/p5-parallel.md`); lane B landed P5-05 and is on P5-06. Lane A's next P5 items each wait on something: P5-07 on lane B's P5-06, P5-08 on P5-02, P5-12 on your T-5/T-1 decisions. Staging basic auth is in the Keychain and in CLAUDE.md §3; it was **not** sent to lane B (Badshah has no public SSH key; send it yourself). Earlier in the run: KI-127, KI-255–KI-259 fixed on the way.
 
 _Earlier run (13 Dec 00:33–11:23; usage limits 02:50–05:35 and 07:45–10:35, restarted by timer):_ All five fix-qa-1212 groups landed (main CI green on each) and are on staging (Deploy re-run 49061192568 on `66a18724`); main went red → green (KI-249). P4-10 claimed, planned (`docs/plans/p4-10-steps.md`) and step A1 done on `wip/P4-10` `8792893b` (not landed; CI 49073795400 unread at the stop). Staging Deploys time out on ssh intermittently (KI-252): re-run once, else check the Hostinger panel.
 ### Done

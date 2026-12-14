@@ -221,8 +221,8 @@ Details: [`docs/phases/P4.md`](phases/P4.md)
 - [x] P4-09 · Content settings and broadcasts
 - [x] P4-10 · Phase hardening (14 Dec, lane A; cut short by the human 14 Dec: staging steps H–J, the rest of G and the demo photos carried C-221–C-226, C-100/C-127/C-217 → P5-12; merge on main, CI 49194819936 green on `8f8edafb`)
 - [x] P4-C closed with `/subphase-complete`
-- [ ] P4 closed with `/phase-complete`
-- [ ] P4 definition of done met and demo delivered
+- [x] P4 closed with `/phase-complete` (14 Dec, lane A; fast close by the human: no heavy gate, no evidence file, no video; main CI 49200333760 green on `18a9eff2`, Deploy 49204743778 on `337e9625`, staging quick check 200s)
+- [x] P4 definition of done met and demo delivered (14 Dec, human's fast close; the Market/game demo → P5-14 (C-224); open: H-74 solicitor, H-75/H-77 client incl. the OSA risk assessment; production Market stays off until `draft: false`)
 
 ## P5 — Completeness, hardening, PWA, Play Store, release candidate
 Details: [`docs/phases/P5.md`](phases/P5.md)

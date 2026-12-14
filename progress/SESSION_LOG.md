@@ -2797,3 +2797,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Reviews: D1 design + final, D2, fix batch (APPROVE), F (PASS); BLOCK/HIGH none open; LOWs fixed or in FOLLOWUPS (re-tagged to P5-07/P5-14).
 - Gate G (stopped by the human): e2e 5 projects 2,661 passed / 0 flaky / 2 failed (stale darwin `portal-shells` admin_owner baselines, refreshed, 2/2); unit 5,241, int 7,914. Skipped: H–J staging (k6, rollback, ZAP, test:live, storage, Demo 5) → C-221–C-226, C-100/C-127/C-217 → P5-12 (DECISIONS 14 Dec "P4-10 cut short").
 - Evidence: CI 49194819936 green on `8f8edafb` (rebased on main after P5-05; migration renumbered 0137 → 0138).
+
+## 2026-12-14 09:15 IST — lane A — P4-10 landed, P4 closed (fast, human), autopilot soft stop
+- P4-10 merge `18a9eff2` (CI 49194819936 green on `8f8edafb`, migration renumbered 0137 → 0138 after lane B's P5-05); `pnpm parallel done P4-10` released slot + locks.
+- Main CI 49200333760 green on `18a9eff2`; Deploy 49204743778 (`337e9625`) success; staging (Keychain basic auth): `/api/health/ready`, `/`, `/sign-in`, `/privacy`, `/terms`, `/terms/shop` 200, `/game` 307 → sign-in, `/market` 404 (flag off on staging).
+- P4 closed + DoD ticked per the human ("fast", no evidence file or video); demo → P5-14 (C-224); H-74/H-75/H-77 + OSA open; open TEMPORARY T-1, T-2, T-3, T-4, T-5, T-11, T-13, T-20.
+- Next: lane A P5 queue (P5-07 after lane B's P5-06; P5-08 after P5-02; P5-12 after T-5/T-1 decisions).
+

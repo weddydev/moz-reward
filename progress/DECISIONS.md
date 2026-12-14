@@ -2943,3 +2943,9 @@ Why: the smallest change that closes each criterion-1 pre-fix with the guards' c
 ## 14 Dec 2026: P4-10 step G runs on the rebased branch, not on main (lane A, autopilot)
 1. **`gate:phase --part local` runs on the rebased `wip/P4-10` HEAD**, not on main as the plan says: landing waits only on the human's claim-widening decision (the permission check refused it), and the rebased branch is main (`f3c18360`) + steps A–F exactly, so it is the tree main will carry.
 2. **If main moves with code before P4-10 lands**, only the gate steps the new main commits could affect are re-run after the next rebase (named in the evidence); main moving with progress/docs only re-runs nothing.
+
+## 14 Dec 2026: P4 close fast (human, lane A)
+1. **P4 is closed without the heavy gate's staging part, the whole-phase review, an evidence file or a demo video** (human 14 Dec: "close the p4 completely and fast", "no need for evidence and short video, just quick verify is ok"). The evidence is P4-10's local `gate:phase --part local` on the rebased branch (e2e 5 projects 2,661 passed after the darwin baseline refresh, unit 5,241, int 7,914), main CI 49200333760 green on `18a9eff2`, Deploy 49204743778 (`337e9625`) and a staging quick check with the Keychain login: `/api/health/ready`, `/`, `/sign-in`, `/privacy`, `/terms`, `/terms/shop` 200; `/game` 307 to sign-in; `/market` 404 (flag off on staging, by design).
+2. **What was skipped is carried, not dropped:** C-221–C-226 (k6 launch tier, rollback rehearsal, test:live, ZAP, Demo 5 screenshots/photos, the rest of G) and C-100/C-127/C-217 (storage) to their P5 tasks; the P4 client demo rides on P5-14 (C-224). The client's sign-off items stay open: H-74 (solicitor), H-75/H-77 (client, OSA risk assessment).
+3. Open TEMPORARY lines at the P4 close: T-1, T-2, T-3, T-4, T-5, T-11, T-13, T-20.
+
