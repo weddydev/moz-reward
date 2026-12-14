@@ -12,6 +12,7 @@ import { writeOutbox } from "@/server/jobs/outbox";
 import { log } from "@/server/log";
 import { notify } from "@/server/notifications/notify";
 import { transaction, withScope } from "@/server/repos/_base";
+import { hasPendingSelfDeletion } from "@/server/repos/account-deletion";
 import {
   dsarFilesToSweep,
   endDataRequest,
@@ -249,6 +250,8 @@ export async function sendDsarReadyMail(
   if (expiresAt <= now) return { sent: false };
   const account = await readAccountState(sys, row.userId);
   if (!account || account.erasedAt) return { sent: false };
+  // P5-01 (plan §2 [11]): no fresh link for an account whose own deletion is under way.
+  if (await hasPendingSelfDeletion(sys, row.userId)) return { sent: false };
   const outcome = await sendTemplateFromJob("data-export-ready", account.email, async () => {
     const token = randomBytes(32).toString("base64url");
     if (!(await setDsarLink(sys, requestId, { tokenHash: sha256Hex(token), expiresAt }))) {

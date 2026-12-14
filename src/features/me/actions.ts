@@ -1,8 +1,10 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { defineAction } from "@/server/actionTemplate";
-import { requireCustomer } from "@/server/authz";
+import { requireAccountDeletion, requireCustomer } from "@/server/authz";
+import { startOwnDeletion } from "@/server/services/account-deletion";
 import { cancelOwnAccountRecovery } from "@/server/services/account-recovery";
 
 /**
@@ -19,4 +21,39 @@ export const cancelMyRecoveryAction = defineAction({
   // Me is rendered per request; the notice refreshes it after the answer (router.refresh).
   handler: (input, scope, { ip }) =>
     cancelOwnAccountRecovery(scope, { recoveryId: input.recoveryId, ip }),
+});
+
+/** Better Auth's own cookies (session token, cached session data, "don't remember"), with or without `__Secure-`. */
+const AUTH_COOKIE = /^(?:__Secure-)?[a-z0-9_-]+\.(?:session_token|session_data|dont_remember)$/i;
+
+/**
+ * P5-01 (plan §2): the customer deletes their own account from the confirm page. Nothing comes from the client but
+ * the "I understand" tick: the account is the session's, the session's start comes from the policy (the service
+ * wants a sign-in in the last 15 minutes). 5 an hour, refusals included, refused when the limiter is down. On
+ * success every session is already gone (the definer); this response also expires the auth cookies, and the page
+ * clears the device's stored card and caches as sign-out does (step D).
+ */
+export const deleteMyAccountAction = defineAction({
+  name: "me.account.delete",
+  input: z.object({ understood: z.literal(true) }).strict(),
+  authorize: (_input, p) => requireAccountDeletion(p),
+  rateLimit: { max: 5, windowSec: 3600, failMode: "closed" },
+  handler: async (_input, ctx, { ip }) => {
+    const started = await startOwnDeletion(ctx.scope, {
+      sessionCreatedAt: ctx.sessionCreatedAt,
+      ip,
+    });
+    const jar = await cookies();
+    for (const c of jar.getAll()) {
+      if (!AUTH_COOKIE.test(c.name)) continue;
+      jar.set(c.name, "", {
+        maxAge: 0,
+        path: "/",
+        httpOnly: true,
+        sameSite: "lax",
+        secure: c.name.startsWith("__Secure-"),
+      });
+    }
+    return { status: started.status };
+  },
 });

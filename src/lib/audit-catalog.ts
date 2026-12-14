@@ -285,6 +285,11 @@ export const AUDIT_CATALOG = {
   "customer.recovery_complete": entry("Account recovery completed", "user", "account"),
   "customer.recovery_failed": entry("Account recovery failed", "user", "account"),
   "customer.erase_requested": entry("Erasure requested", "user", "account"),
+  "customer.deletion_requested": entry(
+    "Account deletion requested by the customer",
+    "user",
+    "account",
+  ),
   "customer.erase_refused": entry("Erasure refused", "user", "account"),
   "customer.erase": entry("Customer account erased", "user", "account", S),
   "data_request.opened": entry("Data request opened", "data_request", "data-export"),

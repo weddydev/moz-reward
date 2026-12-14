@@ -42,6 +42,7 @@ import { sendApplicationReceived } from "./application-received";
 import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
 import { runCustomerExportAttempt, sweepCustomerExports } from "./customer-export-job";
 import { runDsarExportJob, sendDsarReadyMail, sweepDsarExports } from "./dsar-export-job";
+import { sweepPendingDeletions } from "./erasure-backstop";
 import { runCustomerEraseJob, sendDeletionConfirmedMail } from "./erasure-job";
 import { runFailedJobAction } from "./failed-job-action";
 import { alertLowRating } from "./feedback-alert-job";
@@ -295,6 +296,8 @@ export const HANDLERS: Handlers = {
       timedSweep("customer-exports-sweep", () => sweepCustomerExports(JOBS_SCOPE)),
     "dsar-exports-sweep": () =>
       timedSweep("dsar-exports-sweep", () => sweepDsarExports(JOBS_SCOPE)),
+    "deletions-backstop": () =>
+      timedSweep("deletions-backstop", () => sweepPendingDeletions(JOBS_SCOPE)),
     "account-recoveries": () =>
       timedSweep("account-recoveries", () => runAccountRecoveries(JOBS_SCOPE)),
     "staff-invites-sweep": () =>

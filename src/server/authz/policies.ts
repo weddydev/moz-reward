@@ -50,6 +50,24 @@ export function decideMarketCustomer(p: Principal | null): Decision<{ userId: st
   return allow({ userId: p.userId });
 }
 
+/**
+ * P5-01 (plan §2 [1]): deleting one's own account. A customer account only: an active shop role or any admin role is
+ * refused (support deletes business accounts through a deletion request). The definer `customer_deletion_start`
+ * decides again in the database, and also refuses a password (a business account still enrolling). The service
+ * checks the fresh sign-in against `sessionCreatedAt`.
+ */
+export function decideAccountDeletion(
+  p: Principal | null,
+): Decision<{ userId: string; sessionCreatedAt: Date; sessionId: string | null }> {
+  if (!p) return deny("unauthenticated");
+  if (p.adminRole !== null || p.shopRoles.length > 0) return deny("forbidden");
+  return allow({
+    userId: p.userId,
+    sessionCreatedAt: p.sessionCreatedAt,
+    sessionId: p.sessionId ?? null,
+  });
+}
+
 export function decideShopRole(
   p: Principal | null,
   shopId: string,

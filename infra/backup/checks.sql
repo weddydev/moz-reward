@@ -81,7 +81,8 @@ SELECT pg_temp.backup_check('definer-functions',
          -- moz_game only a game start's facts, the best score and the fraud monitor's void (P4-08), moz_game_board only the weekly board (P4-07),
          -- moz_blocks only the two-way block check and moz_listing only the listing admission and the marketplace's
          -- read definers (P4-01) and the category editor's in-use counts (P4-09); moz_reveal only the number reveal and moz_age only the 18+ confirmation (P4-03);
-         -- moz_moderation only moderation's report, decision, appeal and queue definers (P4-04).
+         -- moz_moderation only moderation's report, decision, appeal and queue definers (P4-04);
+         -- moz_deletion_start only a customer's own deletion start (P5-01).
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
            OR (pg_get_userbyid(proowner) = 'moz_partitions'
                AND proname IN ('ensure_notifications_partitions', 'drop_expired_notifications_partitions',
@@ -133,7 +134,8 @@ SELECT pg_temp.backup_check('definer-functions',
                AND proname IN ('listings_enqueue', 'private_offer_flags_enqueue', 'moderation_report',
                                'moderation_decide', 'moderation_appeal', 'moderation_appeal_decide',
                                'moderation_own_actions', 'moderation_open_on_sight'))
-           OR (pg_get_userbyid(proowner) = 'moz_file_state' AND proname = 'file_jobs_failed'))) = 0,
+           OR (pg_get_userbyid(proowner) = 'moz_file_state' AND proname = 'file_jobs_failed')
+           OR (pg_get_userbyid(proowner) = 'moz_deletion_start' AND proname = 'customer_deletion_start'))) = 0,
          count(*) || ' SECURITY DEFINER functions, owners: ' || string_agg(DISTINCT pg_get_userbyid(proowner), ', '))
   FROM pg_proc
  WHERE pronamespace = 'public'::regnamespace AND prosecdef;

@@ -35,6 +35,11 @@ export const ALERT_KINDS = [
   "recovery.failed",
   /** P2-13: an erasure the admin queued was refused by its job (e.g. the account became a shop's only owner). */
   "erasure.refused",
+  /**
+   * P5-01 (plan §2 [12]): a deletion request still pending 5 days before its legal due date (one calendar month):
+   * an admin's request waiting for "Erase now", or a self-service one the backstop couldn't finish.
+   */
+  "erasure.overdue",
   /** P3-07: a push service refused our pushes (400/403/413, a redirect): no retry, devices kept. 403 = VAPID key. */
   "push.refused",
   /** P2-16 (F1): `/join` confirmation mails hit their daily ceiling (or its counter is down); applications kept. */

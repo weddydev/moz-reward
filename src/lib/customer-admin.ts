@@ -9,6 +9,9 @@ import { normaliseMemberId } from "@/lib/code-format";
 /** What a blocked (or erased) account sees when it tries to sign in: no session is created (plan §3). */
 export const BLOCKED_SIGN_IN_MESSAGE =
   "This account is blocked. Contact Moz Rewards support for help.";
+/** P5-01 (plan §2 [4]): the account's own deletion is under way; it can't be signed in to again. */
+export const DELETING_SIGN_IN_MESSAGE =
+  "Your account is being deleted, so you can't sign in to it. This usually takes a few minutes.";
 
 /** Longest email we accept anywhere (RFC 5321 path limit). */
 const MAX_EMAIL = 254;

@@ -888,6 +888,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "app_viewas_shop_id", // P2-12 [1]: the open view's shop, re-checked per statement
       "audit_actor_names", // P2-15 L5: the Audit log's actor names, owner only, ≤ 50 ids (moz_admin_team)
       "customer_confirm_adult", // P4-03: the 18+ check, month and year never stored; refusal date only (moz_age)
+      "customer_deletion_start", // P5-01: the customer's own deletion start, sessions and codes (moz_deletion_start)
       "customer_erase", // P2-13: the erasure, worker only (moz_erasure)
       "customer_erasure_blocker", // P2-13: who can be erased, the admin's pre-check (moz_erasure)
       "customer_segment_offers", // P3-05: the calling customer's own segment offers (moz_rls, 0067)

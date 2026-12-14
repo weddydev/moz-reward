@@ -30,6 +30,7 @@ export type OpsAlertEvent =
   | "dsar.failed"
   | "recovery.failed"
   | "erasure.refused"
+  | "erasure.overdue"
   | "push.refused"
   | "email.application_ceiling"
   | "broadcast.scheduled";

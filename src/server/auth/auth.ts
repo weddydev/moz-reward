@@ -6,7 +6,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { deleteSessionCookie, setSessionCookie } from "better-auth/cookies";
 import { nextCookies } from "better-auth/next-js";
 import { magicLink, testUtils, twoFactor } from "better-auth/plugins";
-import { BLOCKED_SIGN_IN_MESSAGE } from "@/lib/customer-admin";
+import { BLOCKED_SIGN_IN_MESSAGE, DELETING_SIGN_IN_MESSAGE } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
 import { confirmPageUrl } from "@/lib/sign-in-link";
 import { TURNSTILE_HEADER } from "@/lib/turnstile";
@@ -212,9 +212,13 @@ function createAuth() {
       session: {
         create: {
           before: async (session, ctx) => {
-            // P2-13: a blocked or erased account gets no session at all (plan §3).
-            if (await accountSignInBlock(session.userId)) {
-              throw new APIError("FORBIDDEN", { message: BLOCKED_SIGN_IN_MESSAGE });
+            // P2-13: a blocked or erased account gets no session at all (plan §3); P5-01: nor one being deleted.
+            const signInBlock = await accountSignInBlock(session.userId);
+            if (signInBlock) {
+              throw new APIError("FORBIDDEN", {
+                message:
+                  signInBlock === "deleting" ? DELETING_SIGN_IN_MESSAGE : BLOCKED_SIGN_IN_MESSAGE,
+              });
             }
             // Staff/admins: password + second factor only. Email links, Google and anything else are refused
             // even if a link was issued before the account became staff (audit security #1).

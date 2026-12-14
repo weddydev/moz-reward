@@ -7,6 +7,7 @@ import {
   type DenyReason,
   type Principal,
   type ShopRole,
+  decideAccountDeletion,
   decideAdminRole,
   decideCustomer,
   decideMarketCustomer,
@@ -70,6 +71,17 @@ export async function requireCustomer(principal?: Principal | null): Promise<Cus
 export async function requireMarketCustomer(principal?: Principal | null): Promise<CustomerScope> {
   const p = principal === undefined ? await currentPrincipal() : principal;
   return mintCustomerScope(unwrap(decideMarketCustomer(p)));
+}
+
+/** P5-01: deleting one's own account (`decideAccountDeletion`): the scope plus the session facts the service checks. */
+export async function requireAccountDeletion(principal?: Principal | null): Promise<{
+  scope: CustomerScope;
+  sessionCreatedAt: Date;
+  sessionId: string | null;
+}> {
+  const p = principal === undefined ? await currentPrincipal() : principal;
+  const { userId, sessionCreatedAt, sessionId } = unwrap(decideAccountDeletion(p));
+  return { scope: mintCustomerScope({ userId }), sessionCreatedAt, sessionId };
 }
 
 /**
