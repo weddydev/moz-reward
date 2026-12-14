@@ -109,8 +109,9 @@ export function sourceIpProblem(expected, body) {
 }
 
 /**
- * The smoke's end-of-run lines (P3-14 step K; tests/load/smoke.js `handleSummary`): claims by outcome (the gate reads
- * `ok` to tell a proven claim flow from one that only met refusals), request totals, failed thresholds. Counts only.
+ * The smoke's end-of-run lines (P3-14 step K; tests/load/smoke.js `handleSummary`): claims, and since P4-10 step F
+ * Market reveals and scored games, by outcome (the gate reads each `ok` to tell a proven flow from one that only met
+ * refusals), request totals, failed thresholds. Counts only.
  * @param {Record<string, { values: Record<string, number>, thresholds?: Record<string, { ok: boolean }> }>} m
  * @returns {string[]}
  */
@@ -121,9 +122,12 @@ export function smokeSummaryLines(m) {
     (k) => m[k].thresholds && Object.values(m[k].thresholds).some((t) => !t.ok),
   );
   return [
-    `k6-claims: ok ${String(v("claims_ok", "count"))} refused ${String(v("claims_refused", "count"))} failed ${String(
-      v("claims_failed", "count"),
-    )}`,
+    ...["claims", "reveals", "games"].map(
+      (flow) =>
+        `k6-${flow}: ok ${String(v(`${flow}_ok`, "count"))} refused ${String(v(`${flow}_refused`, "count"))} failed ${String(
+          v(`${flow}_failed`, "count"),
+        )}`,
+    ),
     `k6-totals: requests ${String(v("http_reqs", "count"))} rate ${v("http_reqs", "rate").toFixed(1)}/s failed ${(
       v("http_req_failed", "rate") * 100
     ).toFixed(2)}%`,

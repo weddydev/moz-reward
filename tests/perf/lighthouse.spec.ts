@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
-import { chromium, type APIRequestContext } from "@playwright/test";
+import { chromium, type APIRequestContext, type Browser } from "@playwright/test";
 import {
   CUSTOMER_BUDGET,
   LANDING_BUDGET,
@@ -60,7 +60,15 @@ type Route = {
    * grow past what was accepted; `by` names the DECISIONS entry.
    */
   accepted?: Partial<Record<keyof Metrics, { max: number; by: string }>>;
+  /**
+   * An on-demand chunk the route fetches after load (not initial JS) with its own DESIGN §12 budget: the scripts
+   * fetched after the HTML's own whose body contains `marker` (a string only that chunk ships), gzip-summed.
+   */
+  lazyChunk?: { name: string; marker: string; maxGzipBytes: number };
 };
+
+/** DESIGN §12: the game chunk (gzip), loaded on demand. */
+const GAME_CHUNK_GZIP_BYTES = 40 * 1024;
 
 /** C-91 (human, 27 Nov 2026): initial JS as measured after the trims, held as the ceiling (DECISIONS). */
 const C91 = "DECISIONS 2026-11-27 C-91 initial JS accepted (human)";
@@ -69,6 +77,29 @@ const C91 = "DECISIONS 2026-11-27 C-91 initial JS accepted (human)";
 const H87 = "DECISIONS 2026-12-08 H-87 initial JS ceilings raised (human)";
 /** P3-14 (human, 8 Dec 2026): offer detail's initial JS held at the measured size, for this route only. */
 const P314 = "DECISIONS 2026-12-08 P3-14 offer detail initial JS accepted (human)";
+
+const MARKET_ITEMS = [
+  ["Road bike 54 cm", 12_000, "sports"],
+  ["PlayStation 5", 32_000, "electronics"],
+  ["3-seater sofa", 0, "home"],
+  ["Children's books, 20 titles", 850, "books"],
+  ["iPhone 15, 128 GB", 69_900, "mobiles"],
+  ["Oak dining table", 9_500, "home"],
+] as const;
+
+/** One seller's live Market listings (the `market-listings` test hook); their ids, newest last. */
+async function seedListings(request: APIRequestContext, count: number): Promise<string[]> {
+  const listings = Array.from({ length: count }, (_, i) => {
+    const [title, pricePence, category] = MARKET_ITEMS[i % MARKET_ITEMS.length] ?? MARKET_ITEMS[0];
+    return { title: `${title} ${String(i + 1)}`, pricePence, category };
+  });
+  const res = await request.post("/api/test/market-listings", {
+    data: { sellerName: "Aisha Khan", listings },
+    headers: testApiHeaders(),
+  });
+  expect(res.ok()).toBe(true);
+  return ((await res.json()) as { ids: string[] }).ids;
+}
 
 const ROUTES: Route[] = [
   {
@@ -168,6 +199,8 @@ const ROUTES: Route[] = [
     judgment: {
       jsGzipBytes: "DECISIONS 2026-12-10 P4-06 game route initial JS in the judgment zone",
     },
+    // P4-10 criterion 6: the engine (`StackGame`, fetched at idle) within the game chunk budget.
+    lazyChunk: { name: "game engine", marker: "game-canvas", maxGzipBytes: GAME_CHUNK_GZIP_BYTES },
     setup: async (request) => {
       const session = await request.post("/api/test/session", {
         data: { role: "customer" },
@@ -188,6 +221,29 @@ const ROUTES: Route[] = [
         expect(res.ok()).toBe(true);
       }
       return { path: "/game", headers: { cookie } };
+    },
+  },
+  {
+    // P4-10 criterion 6: the Market home (DESIGN §15 screen 10's list), signed out, with a seller's 12 live listings
+    // across the categories (the first page of the feed; the test build has the `marketplace` flag on).
+    name: "market-home",
+    task: "P4-10",
+    budget: CUSTOMER_BUDGET,
+    judgment: { jsGzipBytes: "DECISIONS 2026-12-14 P4-10 criterion 6 Market initial JS" },
+    setup: async (request) => {
+      await seedListings(request, 12);
+      return { path: "/market" };
+    },
+  },
+  {
+    // P4-10 criterion 6: one listing's page (screen 10), signed out: the seller card, safety line and Reveal button.
+    name: "listing-detail",
+    task: "P4-10",
+    budget: CUSTOMER_BUDGET,
+    judgment: { jsGzipBytes: "DECISIONS 2026-12-14 P4-10 criterion 6 Market initial JS" },
+    setup: async (request) => {
+      const ids = await seedListings(request, 3);
+      return { path: `/market/${ids[0] ?? ""}` };
     },
   },
   {
@@ -284,6 +340,47 @@ const ROUTES: Route[] = [
   },
 ];
 
+/**
+ * The on-demand scripts a route fetches after its HTML's own (a fresh, unthrottled page): those whose body contains
+ * `marker`, with their gzip size. Waits up to 30 s for the marker (the game fetches its engine at idle).
+ */
+async function lazyChunkBytes(
+  browser: Browser,
+  url: string,
+  headers: Record<string, string>,
+  initial: readonly string[],
+  marker: string,
+): Promise<{ gzipBytes: number; chunks: { url: string; gzipBytes: number }[] }> {
+  const context = await browser.newContext({
+    extraHTTPHeaders: { ...clientHeaders(), ...headers },
+  });
+  try {
+    const page = await context.newPage();
+    const fetched: Promise<{ url: string; gzipBytes: number; hit: boolean } | null>[] = [];
+    page.on("response", (res) => {
+      if (res.request().resourceType() !== "script" || initial.includes(res.url())) return;
+      fetched.push(
+        res.body().then(
+          (body) => ({
+            url: res.url(),
+            gzipBytes: gzipSync(body).length,
+            hit: body.includes(marker),
+          }),
+          () => null,
+        ),
+      );
+    });
+    await page.goto(url);
+    const hits = async () =>
+      (await Promise.all(fetched)).filter((c): c is NonNullable<typeof c> => c?.hit === true);
+    await expect.poll(async () => (await hits()).length, { timeout: 30_000 }).toBeGreaterThan(0);
+    const chunks = (await hits()).map(({ url: u, gzipBytes }) => ({ url: u, gzipBytes }));
+    return { gzipBytes: chunks.reduce((n, c) => n + c.gzipBytes, 0), chunks };
+  } finally {
+    await context.close();
+  }
+}
+
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = createServer();
@@ -300,8 +397,8 @@ function freePort(): Promise<number> {
 
 for (const route of ROUTES) {
   // Tags are literal for the title check: landing is P1-02, wallet-50 is P1-07, join is P2-08, offers is P3-05,
-  // dashboard is P2-16, game is P4-06 (`route.task`).
-  test(`[P1-02][P1-07][P1-18][P2-08][P2-16][P3-05][P3-14][P4-06] Lighthouse mobile: ${route.task} ${route.name} within DESIGN §12 budget`, async ({
+  // dashboard is P2-16, game is P4-06, market-home and listing-detail are P4-10 (`route.task`).
+  test(`[P1-02][P1-07][P1-18][P2-08][P2-16][P3-05][P3-14][P4-06][P4-10] Lighthouse mobile: ${route.task} ${route.name} within DESIGN §12 budget`, async ({
     request,
     baseURL,
   }) => {
@@ -365,6 +462,9 @@ for (const route of ROUTES) {
         expect(body.ok(), src).toBe(true);
         jsGzipBytes += gzipSync(await body.body()).length;
       }
+      const lazy = route.lazyChunk
+        ? await lazyChunkBytes(browser, url, headers, scripts, route.lazyChunk.marker)
+        : null;
       const metrics = {
         lcpMs,
         cls: Math.max(...runs.map((r) => r.cls)),
@@ -380,7 +480,16 @@ for (const route of ROUTES) {
       writeFileSync(
         path.join(OUT, `${route.name}.json`),
         JSON.stringify(
-          { url: routePath, score, metrics, lcpRuns, cpuSlowdownMultiplier, verdict, scripts },
+          {
+            url: routePath,
+            score,
+            metrics,
+            lcpRuns,
+            cpuSlowdownMultiplier,
+            verdict,
+            scripts,
+            ...(lazy && { lazyChunk: { ...route.lazyChunk, ...lazy } }),
+          },
           null,
           2,
         ),
@@ -398,6 +507,15 @@ for (const route of ROUTES) {
         unaccepted.map((m) => m.metric),
         line,
       ).toEqual([]);
+      if (route.lazyChunk && lazy) {
+        console.warn(
+          `[lighthouse] ${route.name} ${route.lazyChunk.name}: ${(lazy.gzipBytes / 1024).toFixed(1)} KB gzip in ${String(lazy.chunks.length)} chunk(s) (budget ${String(route.lazyChunk.maxGzipBytes / 1024)} KB)`,
+        );
+        expect(lazy.chunks.length, `${route.lazyChunk.name} chunk fetched`).toBeGreaterThan(0);
+        expect(lazy.gzipBytes, route.lazyChunk.name).toBeLessThanOrEqual(
+          route.lazyChunk.maxGzipBytes,
+        );
+      }
     } finally {
       await browser.close();
     }

@@ -75,9 +75,11 @@ describe("[P2-03] Customers directory on a 50k-member shop", () => {
         await tx.execute(sql`
           INSERT INTO customer_profiles (user_id, full_name, member_id)
           SELECT uid,
+                 -- P4-10: one name in 250 is Chinese (2-character searches); the rest Latin.
+                 CASE WHEN g % 250 = 0 THEN '王小明 ' || g ELSE
                  (ARRAY['Aisha','Ben','Chloe','Dev','Ella','Faisal','Grace','Hamza','Isla','Jack'])[1 + g % 10]
                    || ' ' || (ARRAY['Khan','Smith','Ali','Jones','Patel','Brown','Ahmed','Taylor'])[1 + (g / 10) % 8]
-                   || ' ' || g,
+                   || ' ' || g END,
                  (SELECT string_agg(substr(${ALPHABET}, 1 + ((g / (30 ^ k)::bigint) % 30)::int, 1), '' ORDER BY k DESC)
                     FROM generate_series(0, 5) k)
             FROM scale_c`);
@@ -156,8 +158,15 @@ describe("[P2-03] Customers directory on a 50k-member shop", () => {
         ["close to reward", call("close", "recent", null, false)],
         ["top 10%", call("top", "recent", null, false)],
         ["new this month", call("new", "recent", null, false)],
-        ["search 'khan'", call("all", "recent", "%khan%", false)],
-        ["search '4242' (rare)", call("all", "recent", "%4242%", false)],
+        ["search 'khan'", call("all", "recent", "khan", false)],
+        ["search 'KHÁN' (folded to 'khan', P4-10)", call("all", "recent", "KHÁN", false)],
+        ["search '4242' (rare)", call("all", "recent", "4242", false)],
+        // P4-10 [3]: 2 characters have no trigram; the probe walks this shop's members only.
+        ["search '小明' (2 characters, 200 hits)", call("all", "recent", "小明", false)],
+        [
+          "search '李娜' (2 characters, no hit: the whole shop walked)",
+          call("all", "recent", "李娜", false),
+        ],
         [
           "segment counts",
           `SELECT * FROM public.shop_customer_segment_counts('${now.toISOString()}'::timestamptz, '${month}'::timestamptz)`,
@@ -179,6 +188,35 @@ describe("[P2-03] Customers directory on a 50k-member shop", () => {
         lines.push(`${name}: ${ms.toFixed(1)} ms`);
         timings.push({ name, ms });
       }
+      // P4-10 [3]: the short probe's own statement (its text from pg_proc, the function's settings) on the 50k shop:
+      // no trigram index (it would read every profile of the platform), driven by the shop's memberships.
+      const [fn] = (await db().execute(
+        sql`SELECT prosrc FROM pg_proc WHERE proname = 'shop_search_hits_short'`,
+      )) as unknown as { prosrc: string }[];
+      const src = fn?.prosrc ?? "";
+      const probe = (/RETURN ARRAY\(([\s\S]*)\);\s*END;/.exec(src)?.[1] ?? "")
+        .replace(/\bp_shop\b/g, `'${target.id}'::uuid`)
+        .replace(/\bp_pattern\b/g, "'%李娜%'")
+        .replace(/\bp_member_id\b/g, "NULL")
+        .replace(/\bp_cap\b/g, "2001");
+      expect(probe).toContain("public.memberships");
+      const shortPlan = await db().transaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL enable_hashjoin = off`);
+        await tx.execute(sql`SET LOCAL enable_mergejoin = off`);
+        await tx.execute(sql`SET LOCAL enable_seqscan = off`);
+        return rowsOf(await tx.execute(sql.raw(`EXPLAIN (ANALYZE, BUFFERS) ${probe}`)))
+          .map((r) => String(r["QUERY PLAN"]))
+          .join("\n");
+      });
+      const shortMs = Number(/Execution Time: ([\d.]+) ms/.exec(shortPlan)?.[1] ?? Number.NaN);
+      lines.push(
+        `short probe '李娜' on its own (whole shop walked): ${shortMs.toFixed(1)} ms; trigram index used: ${String(/full_name.*trgm/.test(shortPlan))}`,
+      );
+      timings.push({ name: "short probe on its own", ms: shortMs });
+      expect(shortPlan, "the 2-character probe never uses a trigram index").not.toMatch(
+        /full_name.*trgm/,
+      );
+      expect(shortPlan).toMatch(/memberships/);
       // Degraded mode (no snapshot in 26 h, e.g. the worker down): the live ranking, reported, not held to the limit.
       const live = await transaction(scope, async (tx) => {
         for (let i = 0; i < 7; i += 1)

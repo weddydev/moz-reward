@@ -7,6 +7,7 @@ import { requireAdminRole } from "@/server/authz";
 import type { Principal } from "@/server/authz/policies";
 import { AppError, isAppError } from "@/server/errors";
 import {
+  checkDiscardLikeCount,
   discardLikeJobs,
   discardLikeTarget,
   previewDiscardLikeJobs,
@@ -63,6 +64,8 @@ export const stepUpForDiscardLikeAction = defineAction({
   rateLimit: { max: 20, windowSec: 60, failMode: "closed" },
   handler: async (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
+    // Security review L6: never a grant for more jobs than match now (checked before the code is spent).
+    await checkDiscardLikeCount(scope, input.failedJobId, input.count);
     try {
       await stepUpWithTotp({
         target: {

@@ -3,12 +3,17 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   CLAIM_REFUSAL_CODES,
+  GAME_REFUSAL_CODES,
   REFUSAL_CODES,
+  REVEAL_REFUSAL_CODES,
   actionIdIn,
   actionOutcome,
   chunkPaths,
+  flightInt,
   flightString,
   flightStrings,
+  loadListingIds,
+  routeOutcome,
 } from "../../tests/load/lib/next-actions.js";
 
 /** P2-16 step I: the plain-JS helpers the k6 scripts and sse-hold use to call server actions as a browser does. */
@@ -106,5 +111,64 @@ describe("[P3-14] next-actions: offer claims under load", () => {
     expect(flightStrings(html, "offerId")).toEqual([a, b]);
     expect(flightString(html, "status")).toBe("pending");
     expect(flightStrings(html, "missing")).toEqual([]);
+  });
+});
+
+describe("[P4-10] next-actions: the Market and the game under load (step F, criterion 3)", () => {
+  it("[P4-10] reads a whole-number field (a game's seed) from a flight body; strings and fractions are not one", () => {
+    const body = `1:{"ok":true,"data":{"sessionId":"${randomUUID()}","seed":-1234567,"eligible":false,"threshold":null}}`;
+    expect(flightInt(body, "seed")).toBe(-1234567);
+    expect(flightInt('1:{"seed":42}', "seed")).toBe(42);
+    expect(flightInt('1:{"seed":"42"}', "seed")).toBeNull();
+    expect(flightInt('1:{"seed":4.5}', "seed")).toBeNull();
+    expect(flightInt(body, "missing")).toBeNull();
+  });
+
+  it("[P4-10] finds the load listings a Market page links to (fixed load ids only, each once, in page order)", () => {
+    const a = "10ad5eed-0007-7000-8000-000000000000";
+    const b = "10ad5eed-0007-7000-8000-00000000003b";
+    const html = `<a href="/market/${a}"></a><a href="/market/${randomUUID()}"></a><a href="/market/${b}"></a>
+      <a href="/market/${a}"></a><a href="/market/10ad5eed-0001-7000-8000-000000000001"></a>`;
+    expect(loadListingIds(html)).toEqual([a, b]);
+    expect(loadListingIds("")).toEqual([]);
+  });
+
+  it("[P4-10] a JSON route's answer: 200 with data is ok; the reveal's limits and conflicts are refusals; INTERNAL fails", () => {
+    expect(
+      routeOutcome(200, '{"data":{"e164":"+442079460001","display":"020 7946 0001"}}'),
+    ).toEqual({
+      kind: "ok",
+      code: null,
+    });
+    for (const code of ["RATE_LIMITED", "CONFLICT", "LIMIT_REACHED"]) {
+      expect(REVEAL_REFUSAL_CODES).toContain(code);
+      expect(
+        routeOutcome(
+          429,
+          `{"ok":false,"error":{"code":"${code}","message":"x","reason":"DAILY_LIMIT"}}`,
+        ),
+      ).toEqual({ kind: "refused", code });
+    }
+    expect(routeOutcome(500, '{"ok":false,"error":{"code":"INTERNAL","message":"x"}}')).toEqual({
+      kind: "failed",
+      code: "INTERNAL",
+    });
+    // A security check asked for means the smoke revealed more listings than it should: a failure, not a refusal.
+    expect(
+      routeOutcome(400, '{"ok":false,"error":{"code":"VALIDATION","reason":"TURNSTILE_REQUIRED"}}'),
+    ).toEqual({ kind: "failed", code: "VALIDATION" });
+    expect(routeOutcome(404, '{"ok":false,"error":{"code":"NOT_FOUND"}}').kind).toBe("failed");
+    expect(routeOutcome(200, "<html>proxy</html>")).toEqual({ kind: "failed", code: null });
+    expect(routeOutcome(502, "")).toEqual({ kind: "failed", code: null });
+  });
+
+  it("[P4-10] a game's start/submit refusals are its rate limits only", () => {
+    expect([...GAME_REFUSAL_CODES].sort()).toEqual(["LIMIT_REACHED", "RATE_LIMITED"]);
+    expect(
+      actionOutcome('0:{"ok":false,"error":{"code":"RATE_LIMITED"}}', GAME_REFUSAL_CODES).kind,
+    ).toBe("refused");
+    expect(
+      actionOutcome('0:{"ok":false,"error":{"code":"FORBIDDEN"}}', GAME_REFUSAL_CODES).kind,
+    ).toBe("failed");
   });
 });

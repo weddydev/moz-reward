@@ -3,12 +3,16 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { type ShopCode, type ShopId, parseShopId } from "@/lib/brand";
 import { normaliseShopCode } from "@/lib/codes";
+import { MARKETPLACE_CATEGORIES_DEFAULT } from "@/lib/content-settings";
 import { newId } from "@/lib/id";
 import { TEMPLATES } from "@/lib/loyalty/programme";
 import { MARKETING_CONSENT_VERSION, marketingConsentText } from "@/lib/marketing-consent";
 import type { ShopStatus } from "@/lib/plan-state";
+import { sealField } from "@/server/security/field-crypto";
+import { fieldKeyring, listingPhoneContext } from "@/server/security/field-keys";
 import { recordAudit } from "@/server/services/audit";
-import { loyaltyPrograms, shopStaff, shops, users } from "./schema";
+import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
+import { listings, loyaltyPrograms, marketplaceSellers, shopStaff, shops, users } from "./schema";
 import type { Database, Transaction } from "./client";
 
 /**
@@ -25,6 +29,11 @@ import type { Database, Transaction } from "./client";
  *   can't be either (FK restrict), so load shops carry their state in `shops.status` only (the plan-state job
  *   keeps a shop with no plan row as it is; DECISIONS "P2-16 H load shops").
  * - Runs as moz_worker (SystemScope). One `load_seed.run` audit row per run, counts only.
+ * - **Market listings (P4-10 F, criterion 3).** `listings` live listings, three a seller, for the k6 smoke's Market
+ *   home, listing detail and reveal: written like every other load row (moz_worker's default grants, no new one; no
+ *   moderation item, no outbox job), numbers from Ofcom's drama range sealed as the service seals them. The sellers
+ *   are their own load accounts (never load customers, so no session and no reveal of one's own listing); `remove`
+ *   deletes them and the listings, seller rows and reveals go by cascade (DECISIONS 14 Dec "P4-10 step F").
  */
 
 /** Every load row's id starts with this (a fixed, recognisable UUID prefix; not a real v7 time). */
@@ -37,6 +46,8 @@ export type LoadSizes = {
   /** All in the scan shop; the first {@link LoadSizes.owners} are owners. */
   staff: number;
   owners: number;
+  /** Live Market listings, {@link LOAD_LISTINGS_PER_SELLER} a seller (P4-10 F); none when left out. */
+  listings?: number;
 };
 
 /**
@@ -49,7 +60,14 @@ export const LOAD_SIZES: Readonly<LoadSizes> = {
   customers: 50_000,
   staff: 20,
   owners: 2,
+  // More than one Market page (24 cards) and under one IP's 60 distinct reveals a day.
+  listings: 60,
 };
+
+/** A seller's open listings at most (the app's `listing_admit` wall): the load seed keeps to it. */
+export const LOAD_LISTINGS_PER_SELLER = 3;
+/** Load sellers' member IDs start here (`loadCode`), far past the customers' 50,000 and the fan-out shop's. */
+const LOAD_SELLER_CODE_BASE = 700_000;
 
 /** Customers per insert statement (see `runLoadSeed`). */
 const LOAD_BATCH = 2_500;
@@ -76,6 +94,8 @@ const KIND = {
   staff: "0002",
   // "0003" was applications (dropped, see LOAD_SIZES); not reused.
   // "0004"/"0005" were memberships and ledger rows (now fresh ids each time); not reused.
+  seller: "0006",
+  listing: "0007",
 };
 type Kind = keyof typeof KIND;
 
@@ -90,6 +110,9 @@ export const LOAD_CUSTOMER_ID_LIKE = `${LOAD_ID_PREFIX}0001-%`;
 
 export const loadIdLike = (kind: "shop" | "staff"): string =>
   `${LOAD_ID_PREFIX}${KIND[kind]}-7000-8000-%`;
+
+/** LIKE pattern for every load listing's id (P4-10 F). */
+export const loadListingIdLike = `${LOAD_ID_PREFIX}${KIND.listing}-7000-8000-%`;
 
 /** The SQL twin of {@link loadId} for set-based inserts (`g` an integer expression). */
 const sqlLoadId = (kind: Kind, g: ReturnType<typeof sql>) =>
@@ -127,7 +150,7 @@ const sqlLoadCode = (g: ReturnType<typeof sql>) =>
   sql`('ZZ' || substr(${ALPHABET}, ((${g} / 27000) % 30) + 1, 1) || substr(${ALPHABET}, ((${g} / 900) % 30) + 1, 1)
         || substr(${ALPHABET}, ((${g} / 30) % 30) + 1, 1) || substr(${ALPHABET}, (${g} % 30) + 1, 1))`;
 
-export const loadEmail = (kind: "customer" | "staff", index: number): string =>
+export const loadEmail = (kind: "customer" | "staff" | "seller", index: number): string =>
   `${kind}-${String(index)}@${LOAD_EMAIL_DOMAIN}`;
 
 export type LoadCounts = {
@@ -141,6 +164,12 @@ export type LoadCounts = {
   ledgerEntries: number;
 };
 
+/** The Market's load rows (P4-10 F): marketplace seller rows of load accounts, and the listings of load sellers. */
+export type LoadMarketCounts = { sellers: number; listings: number };
+
+/** What `seed` reports: the launch tier's rows and the Market's. */
+export type LoadSeedCounts = LoadCounts & LoadMarketCounts;
+
 /** What is in the database now (rows recognised by prefix and email domain). */
 export async function loadCounts(database: Database | Transaction): Promise<LoadCounts> {
   const prefix = `${LOAD_ID_PREFIX}%`;
@@ -148,7 +177,7 @@ export async function loadCounts(database: Database | Transaction): Promise<Load
     SELECT
       (SELECT count(*) FROM users WHERE id::text LIKE ${prefix} OR email LIKE ${`%@${LOAD_EMAIL_DOMAIN}`}) AS "users",
       (SELECT count(*) FROM shops WHERE id::text LIKE ${prefix}) AS "shops",
-      (SELECT count(*) FROM customer_profiles WHERE user_id::text LIKE ${prefix}) AS "customers",
+      (SELECT count(*) FROM customer_profiles WHERE user_id::text LIKE ${LOAD_CUSTOMER_ID_LIKE}) AS "customers",
       (SELECT count(*) FROM shop_staff WHERE user_id::text LIKE ${prefix}) AS "staff",
       (SELECT count(*) FROM memberships WHERE shop_id::text LIKE ${prefix}) AS "memberships",
       (SELECT count(*) FROM ledger_entries l JOIN memberships m ON m.id = l.membership_id
@@ -157,6 +186,22 @@ export async function loadCounts(database: Database | Transaction): Promise<Load
   const [row] = [...rows];
   if (!row) throw new Error("load seed: no counts");
   return Object.fromEntries(Object.entries(row).map(([k, v]) => [k, Number(v)])) as LoadCounts;
+}
+
+/** The Market's load rows now (P4-10 F). */
+export async function loadMarketCounts(
+  database: Database | Transaction,
+): Promise<LoadMarketCounts> {
+  const prefix = `${LOAD_ID_PREFIX}%`;
+  const [row] = [
+    ...(await database.execute<Record<keyof LoadMarketCounts, string>>(sql`
+      SELECT
+        (SELECT count(*) FROM marketplace_sellers WHERE user_id::text LIKE ${prefix}) AS "sellers",
+        (SELECT count(*) FROM listings
+          WHERE seller_id::text LIKE ${prefix} OR id::text LIKE ${loadListingIdLike}) AS "listings"`)),
+  ];
+  if (!row) throw new Error("load seed: no Market counts");
+  return { sellers: Number(row.sellers), listings: Number(row.listings) };
 }
 
 const like = `${LOAD_ID_PREFIX}%`;
@@ -168,12 +213,21 @@ const like = `${LOAD_ID_PREFIX}%`;
 export async function runLoadSeed(
   database: Database,
   S: Readonly<LoadSizes> = LOAD_SIZES,
-): Promise<LoadCounts> {
-  if (S.shops < 1 || S.staff < S.owners || S.owners < 1 || S.customers < 1)
+): Promise<LoadSeedCounts> {
+  const listingCount = S.listings ?? 0;
+  if (
+    S.shops < 1 ||
+    S.staff < S.owners ||
+    S.owners < 1 ||
+    S.customers < 1 ||
+    !Number.isSafeInteger(listingCount) ||
+    listingCount < 0 ||
+    listingCount > 1_000
+  )
     throw new Error("load seed: bad sizes");
   const scanShop = loadShopId(LOAD_SCAN_SHOP_INDEX);
   const owner = loadId("staff", 0);
-  return database.transaction(async (tx) => {
+  const counts = await database.transaction(async (tx) => {
     await tx
       .insert(shops)
       .values(
@@ -263,8 +317,9 @@ export async function runLoadSeed(
                'opening:' || c.id, jsonb_build_object('reason', 'opening', 'ingots', 0)
           FROM created c`);
     }
+    if (listingCount > 0) await seedLoadListings(tx, listingCount);
     // The audit row commits with the data or not at all.
-    const counts = await loadCounts(tx);
+    const counts: LoadSeedCounts = { ...(await loadCounts(tx)), ...(await loadMarketCounts(tx)) };
     await recordAudit(tx, {
       actorId: null,
       actorRole: "system",
@@ -274,6 +329,100 @@ export async function runLoadSeed(
     });
     return counts;
   });
+  // After the commit: a cached Market page (60 s) shows the new listings at once (Redis down: the TTL bounds it).
+  if (listingCount > 0) await bumpMarketFeed();
+  return counts;
+}
+
+// ── the Market's load listings (P4-10 step F, criterion 3) ────────────────────────────────────────────────────
+
+/** London postcode districts the listings spread over (label as the sell form writes it, district centroid). */
+const LOAD_AREAS = [
+  { label: "Camden, NW1", district: "NW1", lng: -0.1428, lat: 51.5344 },
+  { label: "Whitechapel, E1", district: "E1", lng: -0.0594, lat: 51.5172 },
+  { label: "Southwark, SE1", district: "SE1", lng: -0.0911, lat: 51.4984 },
+  { label: "Islington, N1", district: "N1", lng: -0.0967, lat: 51.5385 },
+  { label: "Marylebone, W1", district: "W1", lng: -0.1502, lat: 51.5146 },
+] as const;
+
+/** A load seller's public seller code: 12 characters of the code alphabet, `zzzz` + the index (never a real one's shape). */
+const loadSellerCode = (index: number): string => `zzzz${index.toString().padStart(8, "0")}`;
+
+/**
+ * `listings` live listings, {@link LOAD_LISTINGS_PER_SELLER} a seller, each seller an 18+ load account with a
+ * marketplace seller row. Fixed ids, ON CONFLICT DO NOTHING: a re-run adds nothing (an existing listing keeps its
+ * expiry: `remove` runs after every load run, the 6 h backstop too). The number is sealed exactly as the service
+ * seals it (the listing id as context), so the real reveal opens it. Written as moz_worker: `listings_guard` admits
+ * only the web role's inserts through `listing_admit` and passes the worker's as written; `listings_enqueue` opens
+ * no moderation item for an active listing.
+ */
+async function seedLoadListings(tx: Transaction, count: number): Promise<void> {
+  const sellers = Math.ceil(count / LOAD_LISTINGS_PER_SELLER);
+  const sellerIds = Array.from({ length: sellers }, (_, i) => loadId("seller", i));
+  await tx
+    .insert(users)
+    .values(
+      sellerIds.map((id, i) => ({
+        id,
+        name: `Load Seller ${String(i)}`,
+        email: loadEmail("seller", i),
+        emailVerified: true,
+      })),
+    )
+    .onConflictDoNothing({ target: users.id });
+  await tx.execute(sql`
+    INSERT INTO customer_profiles (user_id, full_name, member_id, is_adult_confirmed, adult_confirmed_at, age_declared_at)
+    SELECT ${sqlLoadId("seller", sql`g`)}, 'Load Seller ' || g, ${sqlLoadCode(sql`(g + ${LOAD_SELLER_CODE_BASE}::int)`)},
+           true, now(), now()
+      FROM generate_series(0, ${sellers - 1}::int) AS g
+    ON CONFLICT (user_id) DO NOTHING`);
+  await tx
+    .insert(marketplaceSellers)
+    .values(
+      sellerIds.map((userId, i) => ({
+        userId,
+        sellerCode: loadSellerCode(i),
+        listingsPosted: Math.min(LOAD_LISTINGS_PER_SELLER, count - i * LOAD_LISTINGS_PER_SELLER),
+      })),
+    )
+    .onConflictDoNothing({ target: marketplaceSellers.userId });
+  const ring = fieldKeyring();
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  await tx
+    .insert(listings)
+    .values(
+      Array.from({ length: count }, (_, i) => {
+        const id = loadId("listing", i);
+        const category =
+          MARKETPLACE_CATEGORIES_DEFAULT[i % MARKETPLACE_CATEGORIES_DEFAULT.length]?.slug ??
+          "other";
+        const area = LOAD_AREAS[i % LOAD_AREAS.length] ?? LOAD_AREAS[0];
+        // Ofcom's drama range (020 7946 0000–0999): never a real person's number.
+        const sealed = sealField(
+          ring,
+          `+442079460${(i % 1_000).toString().padStart(3, "0")}`,
+          listingPhoneContext(id),
+        );
+        return {
+          id,
+          sellerId: loadId("seller", Math.floor(i / LOAD_LISTINGS_PER_SELLER)),
+          status: "active" as const,
+          title: `Load test item ${String(i + 1)}`,
+          description: "Staging load test listing (P4-10). Not for sale.",
+          pricePence: 500 + (i % 40) * 250,
+          category,
+          areaLabel: area.label,
+          areaDistrict: area.district,
+          areaPoint: { lng: area.lng, lat: area.lat },
+          sellerType: "private" as const,
+          contactPhoneEnc: sealed.ciphertext,
+          contactPhoneKeyId: sealed.keyId,
+          contactPhoneHidden: false,
+          expiresAt,
+        };
+      }),
+    )
+    .onConflictDoNothing({ target: listings.id });
 }
 
 // ── the fan-out shop (P3-14 criterion 4) ─────────────────────────────────────────────────────────────────────
@@ -476,6 +625,16 @@ export type LoadRemoval = {
   /** Load rows still present: all zeros when the removal worked. */
   left: LoadCounts;
   /**
+   * The Market's load rows still present (P4-10 F): zeros when the removal worked. `listings` counts a load seller's
+   * listings and any listing under a load listing id (a non-load seller's would survive the cascade).
+   */
+  marketLeft: LoadMarketCounts;
+  /**
+   * Open moderation items whose target is a load listing (a tester's report on staging): `target_id` has no foreign
+   * key, so the item outlives the listing with a dangling target. Must be 0: `remove` then fails (step F review LOW 4).
+   */
+  moderationOpen: number;
+  /**
    * Ledger rows of load shops kept on purpose: no role may delete a ledger row (migration 0029), so they stay,
    * orphaned (their membership and shop gone), recognisable by the load shop id. No reconciliation check reads a
    * ledger row without its membership, reward or request.
@@ -486,12 +645,14 @@ export type LoadRemoval = {
 };
 
 /**
- * `remove`: deletes every load account (their profiles, memberships, team rows and sessions go by cascade), then
- * the load shops. A load-id account with a non-load email is not deleted and shows in `left.users`: loud, never
- * silently widened.
+ * `remove`: deletes every load account (their profiles, memberships, team rows, sessions and game sessions go by
+ * cascade, and since P4-10 F the load sellers' seller rows and listings with their reveals: a foreign key's cascade
+ * runs as the table's owner, so no `current_user`-keyed retention guard stops it, KI-255), then the load shops.
+ * An open moderation item on a load listing is not touched (a person's report): it is counted in `moderationOpen`. A load-id account with a
+ * non-load email is not deleted and shows in `left.users`: loud, never silently widened.
  */
 export async function removeLoadSeed(database: Database): Promise<LoadRemoval> {
-  return database.transaction(async (tx) => {
+  const removal = await database.transaction(async (tx) => {
     // In batches, like the seed: each user's cascades (profiles, memberships, sessions, SET NULL references) run
     // per row, and 50,000 at once outlast the role's statement timeout.
     for (;;) {
@@ -506,6 +667,13 @@ export async function removeLoadSeed(database: Database): Promise<LoadRemoval> {
     await tx.execute(sql`
       DELETE FROM shops WHERE id::text LIKE ${like} AND slug LIKE 'load-shop-%' AND shop_code LIKE 'ZZ%'`);
     const left = await loadCounts(tx);
+    const marketLeft = await loadMarketCounts(tx);
+    const [items] = [
+      ...(await tx.execute<{ n: string }>(sql`
+        SELECT count(*) AS n FROM moderation_items
+         WHERE status = 'open' AND target_id::text LIKE ${loadListingIdLike}`)),
+    ];
+    const moderationOpen = Number(items?.n ?? 0);
     const [kept] = [
       ...(await tx.execute<{ n: string }>(
         sql`SELECT count(*) AS n FROM ledger_entries WHERE shop_id::text LIKE ${like}`,
@@ -523,8 +691,11 @@ export async function removeLoadSeed(database: Database): Promise<LoadRemoval> {
       actorRole: "system",
       action: "load_seed.run",
       entity: "load_seed",
-      meta: { mode: "remove", ...left, ledgerKept, consentsKept },
+      meta: { mode: "remove", ...left, ...marketLeft, moderationOpen, ledgerKept, consentsKept },
     });
-    return { left, ledgerKept, consentsKept };
+    return { left, marketLeft, moderationOpen, ledgerKept, consentsKept };
   });
+  // A visitor's cached Market page stops showing the removed listings at once.
+  await bumpMarketFeed();
+  return removal;
 }

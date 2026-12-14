@@ -1,19 +1,43 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import sharp from "sharp";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { parseFlagEvidence } from "@/lib/fraud/details";
 import { FRAUD_RULES } from "@/lib/fraud/rules";
+import { boardWeek } from "@/lib/game/board";
+import { listingInput } from "@/lib/marketplace/listing";
 import { recapRunMonth } from "@/lib/recap";
 import { validatePlaceId } from "@/lib/shop-settings";
 import { londonDate } from "@/lib/time";
+import { incomingKeyOf, listingPublicPrefixOf, variantPrefixOf } from "@/lib/uploads";
 import { getAuth } from "@/server/auth/auth";
-import { ownerScopeForDemoSeed, systemScope } from "@/server/authz/scope";
+import {
+  customerScopeForDemoSeed,
+  mintCustomerScope,
+  moderatorScopeForDemoSeed,
+  ownerScopeForDemoSeed,
+  systemScope,
+} from "@/server/authz/scope";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import { DEMO_MEMBERS, DEMO_OFFER_TITLES } from "@/server/db/demo-engagement";
 import { DEMO_FRAUD_FLAGS } from "@/server/db/demo-fraud";
+import { DEMO_LISTINGS } from "@/server/db/demo-market";
+import { readPhotoSources } from "@/server/db/demo-photo-sources";
+import {
+  DemoPhotoRaced,
+  type PhotoJobRunner,
+  photoSkipped,
+  removeListingPhotoFiles,
+  uploadListingPhotos,
+} from "@/server/db/demo-photos";
 import {
   DEMO_ACCOUNTS,
   DEMO_FRIENDS,
+  DEMO_SELLERS,
   DEMO_SHOPS,
+  DemoListingsHeld,
   type DemoSeedConfig,
   demoCredentials,
   privilegedWithoutTotp,
@@ -27,11 +51,19 @@ import {
   auditLogs,
   customerProfiles,
   feedback,
+  featureFlags,
   feedbackReplies,
   fraudFlags,
+  gameProfiles,
+  gameSessions,
+  listingPhotos,
+  listings,
   loyaltyPrograms,
   marketingConsents,
   memberships,
+  moderationAppeals,
+  moderationItems,
+  moderationReports,
   monthlyRecaps,
   nfcTagBatches,
   notifications,
@@ -46,19 +78,33 @@ import {
   shops,
   suggestions,
   uploads,
+  userBlocks,
   users,
 } from "@/server/db/schema";
+import { DEMO_CUSTOMER_ID, DEMO_PLAYER_IDS, DEMO_SELLER_IDS } from "@/server/demo-ids";
 import { env } from "@/server/env";
+import { AppError } from "@/server/errors";
+import { privateStorage, storage } from "@/server/integrations/storage";
+import { runImageJob, syncListingPhotos } from "@/server/jobs/images-job";
+import type { ImageJobResult } from "@/server/jobs/images-pipeline";
 import { withScope } from "@/server/repos/_base";
+import { readOwnListingForEdit } from "@/server/repos/listings";
 import { weeklyEmailShopsPage } from "@/server/repos/weekly-owner-emails";
 import { openField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
 import { purposeKey } from "@/server/security/keys";
 import { limit, limiterKey, limiterRedis } from "@/server/security/rate-limit";
+import { reserveUploadQuota, UPLOAD_QUOTA } from "@/server/security/upload-quota";
+import { confirmAdult } from "@/server/services/age";
+import { loadMyListings } from "@/server/services/listing-own";
+import { createListing, editListing } from "@/server/services/listings";
+import { readQueueCounts } from "@/server/services/moderation-queue";
 import { OFFER_PUBLISHES_PER_DAY } from "@/server/services/offers";
+import { issueListingUpload, submitUpload } from "@/server/services/uploads";
 import { checkDemoSignIn } from "../../scripts/demo-signin-check";
 import { cookieHeaderFrom } from "../fixtures/auth";
 import { makeShop, makeStaff, makeUser } from "../fixtures/factories";
+import { ensureBucket } from "../support/storage";
 
 const ORIGIN = "http://localhost:3000";
 const EMAIL_BASE = "demo@mozrewards.test";
@@ -66,9 +112,14 @@ const cfg = (): DemoSeedConfig => ({
   key: purposeKey("demo-seed"),
   emailBase: EMAIL_BASE,
   authSecret: env().AUTH_SECRET,
+  // P4-10 D1: the board's plays wait real game time; only its own tests play it (`seedWithBoard`).
+  board: false,
+  // P4-10 D2: the listing photos go through the image job; only their own tests put them (`seedWithPhotos`).
+  listingPhotos: false,
 });
 /** The seed runs as moz_worker (SECURITY §3), exactly like `pnpm db:seed`. */
 const seed = () => runDemoSeed(dbAs("system"), cfg());
+const seedWithBoard = () => runDemoSeed(dbAs("system"), { ...cfg(), board: true });
 const creds = () => demoCredentials(purposeKey("demo-seed"), EMAIL_BASE);
 const cred = (key: string) => {
   const found = creds().find((c) => c.key === key);
@@ -128,7 +179,8 @@ const hasSession = (res: Response): boolean =>
 describe("[P0-16] demo seed is idempotent and consistent", () => {
   it("creates the five shops and one account per role; a second run inserts nothing and counts stay identical", async () => {
     await resetDemo(dbAs("system"));
-    const first = await seed();
+    // P4-10 D1: the Market's sellers outlive a reset (DECISIONS 13 Dec "P4-10 D1 reset"); its own tests count them.
+    const { sellers: _sellers, market: _market, ...first } = await seed();
     expect(first).toEqual({
       users: 7,
       shops: 5,
@@ -147,12 +199,12 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
     });
     const after1 = await counts();
     // P3-11: the two invited friends add a user, profile and Brew & Bloom membership each (no credential); P3-14 the
-    // six Brew & Bloom regulars the same.
+    // six Brew & Bloom regulars the same; P4-10 D1 the four Market sellers a user and profile each (no membership).
     expect(after1).toMatchObject({
-      users: 15,
+      users: 19,
       accounts: 6,
       two_factors: 6,
-      customer_profiles: 9,
+      customer_profiles: 13,
       shops: 5,
       shop_staff: 2,
       admin_members: 4,
@@ -166,7 +218,8 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
       suggestions: 2,
       announcements: 1,
       shop_notices: 1,
-      notifications: 4,
+      // P4-10 D1: the demo customer's two report acknowledgements.
+      notifications: 6,
       offers: 7,
       uploads: 4,
       private_offer_targets: 1,
@@ -186,6 +239,19 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
       announcements: 0,
       offers: 0,
       offersSkipped: 0,
+      sellers: 0,
+      market: {
+        listings: 0,
+        listingsSkipped: 0,
+        approved: 0,
+        reports: 0,
+        removed: 0,
+        appeals: 0,
+        blocks: 0,
+        scores: 0,
+        photos: 0,
+        photosSkipped: 0,
+      },
     });
     expect(await counts()).toEqual(after1);
   });
@@ -1070,4 +1136,692 @@ describe("[P4-08] demo seed: one fraud flag per rule", () => {
       assertDemoSeedRuns("staging", "web");
     }).toThrow();
   });
+});
+
+/**
+ * The Market's sellers outlive `--reset` by design (their moderation records are kept), so the P4-10 tests start from no
+ * Market: test-only cleanup as the test database's owner (the retention guard binds the worker role, which the seed
+ * uses). Their listings and listing photos' rows go first (an upload's owner is ON DELETE RESTRICT); the files stay in
+ * the test bucket, under ids never used again.
+ */
+const MARKET_SELLERS = Object.values(DEMO_SELLER_IDS);
+async function clearMarket(): Promise<void> {
+  await db().delete(moderationItems).where(inArray(moderationItems.subjectUserId, MARKET_SELLERS));
+  await db().delete(listings).where(inArray(listings.sellerId, MARKET_SELLERS));
+  await db()
+    .delete(uploads)
+    .where(and(eq(uploads.purpose, "listing"), inArray(uploads.ownerUserId, MARKET_SELLERS)));
+  await db().delete(users).where(inArray(users.id, MARKET_SELLERS));
+  // The earlier tests' seeds used the demo customer's report allowance and the sellers' daily listing slots and
+  // upload quota.
+  await clearLimits([DEMO_CUSTOMER_ID, ...MARKET_SELLERS]);
+}
+async function clearLimits(ids: readonly string[]): Promise<void> {
+  const redis = limiterRedis();
+  for (const id of ids) {
+    const keys = await redis.keys(`*${id}*`);
+    if (keys.length > 0) await redis.del(...keys);
+  }
+}
+
+describe("[P4-10] demo seed: the Market and this week's game board (step D1)", () => {
+  const SELLERS = Object.values(DEMO_SELLER_IDS);
+  const PLAYERS = Object.values(DEMO_PLAYER_IDS);
+  const sellerListings = () =>
+    db()
+      .select({
+        id: listings.id,
+        sellerId: listings.sellerId,
+        title: listings.title,
+        status: listings.status,
+        category: listings.category,
+        heldTerms: listings.heldTerms,
+      })
+      .from(listings)
+      .where(inArray(listings.sellerId, SELLERS));
+  const outboxSince = (at: Date) =>
+    db()
+      .select({ queue: outbox.queue, jobName: outbox.jobName })
+      .from(outbox)
+      .where(gte(outbox.createdAt, at));
+
+  it("lists every category through the services: vape held, a first listing pending, the handbag removed with an open appeal, one open report, Jon blocked", async () => {
+    await clearMarket();
+    await resetDemo(dbAs("system"));
+    const before = new Date();
+    const first = await seedWithBoard();
+    expect(first.sellers).toBe(DEMO_SELLERS.length);
+    expect(first.market).toMatchObject({
+      listings: DEMO_LISTINGS.length,
+      listingsSkipped: 0,
+      reports: 2,
+      removed: 1,
+      appeals: 1,
+      blocks: 1,
+      scores: PLAYERS.length,
+    });
+
+    const rows = await sellerListings();
+    expect(rows.map((r) => r.title).sort()).toEqual(DEMO_LISTINGS.map((l) => l.title).sort());
+    const categories = new Set(rows.filter((r) => r.status === "active").map((r) => r.category));
+    for (const c of [
+      "electronics",
+      "home",
+      "fashion",
+      "kids",
+      "sports",
+      "books",
+      "vehicles",
+      "collectibles",
+      "other",
+    ])
+      expect(categories, c).toContain(c);
+    const byTitle = new Map(rows.map((r) => [r.title, r]));
+    expect(byTitle.get("Disposable vape bundle")).toMatchObject({ status: "pending_review" });
+    expect(byTitle.get("Disposable vape bundle")?.heldTerms?.length).toBeGreaterThan(0);
+    expect(byTitle.get("10-inch tablet, 64 GB, Wi-Fi")).toMatchObject({
+      status: "pending_review",
+      heldTerms: null,
+    });
+    expect(byTitle.get("Designer handbag, brand new")?.status).toBe("removed");
+    expect(rows.filter((r) => r.status === "active")).toHaveLength(DEMO_LISTINGS.length - 3);
+
+    const open = await db()
+      .select({ targetId: moderationItems.targetId })
+      .from(moderationItems)
+      .where(
+        and(inArray(moderationItems.subjectUserId, SELLERS), eq(moderationItems.status, "open")),
+      );
+    expect(open.map((o) => o.targetId).sort()).toEqual(
+      ["Disposable vape bundle", "10-inch tablet, 64 GB, Wi-Fi", "Garden tools bundle"]
+        .map((t) => byTitle.get(t)?.id)
+        .sort(),
+    );
+    const reports = await db()
+      .select({ id: moderationReports.id })
+      .from(moderationReports)
+      .where(eq(moderationReports.reporterId, DEMO_CUSTOMER_ID));
+    expect(reports).toHaveLength(2);
+    const appeals = await db()
+      .select({ status: moderationAppeals.status })
+      .from(moderationAppeals)
+      .where(eq(moderationAppeals.sellerId, DEMO_SELLER_IDS.nadia));
+    expect(appeals).toEqual([{ status: "open" }]);
+    expect(await readQueueCounts(moderatorScopeForDemoSeed())).toMatchObject({ appeals: 1 });
+    const blocks = await db()
+      .select({ blockedId: userBlocks.blockedId })
+      .from(userBlocks)
+      .where(eq(userBlocks.blockerId, DEMO_CUSTOMER_ID));
+    expect(blocks).toEqual([{ blockedId: DEMO_SELLER_IDS.jon }]);
+
+    // Design check MEDIUM 6: the market writes only moderation notices (in-app/push), never a fraud, game or email job.
+    const jobs = new Set((await outboxSince(before)).map((r) => `${r.queue}:${r.jobName}`));
+    expect(jobs).toContain("notifications:moderation-notice");
+    for (const job of jobs) expect(job).not.toMatch(/^(fraud|game|email)[:-]/);
+    const [run] = await db()
+      .select({ meta: auditLogs.meta })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "demo.seed_market"), gte(auditLogs.at, before)));
+    expect(run?.meta).toMatchObject({ listings: DEMO_LISTINGS.length, scores: PLAYERS.length });
+  }, 180_000);
+
+  it("this week's Brew & Bloom board: four regulars opted in with a scored, unrewarded game", async () => {
+    const week = boardWeek(new Date());
+    const sessions = await db()
+      .select({
+        userId: gameSessions.userId,
+        status: gameSessions.status,
+        score: gameSessions.score,
+        shopId: gameSessions.shopId,
+      })
+      .from(gameSessions)
+      .where(and(inArray(gameSessions.userId, PLAYERS), gte(gameSessions.ukDay, week)));
+    expect(new Set(sessions.map((s) => s.userId))).toEqual(new Set(PLAYERS));
+    for (const s of sessions)
+      expect(s).toMatchObject({ status: "scored", shopId: DEMO_SHOPS[0].id });
+    const profiles = await db()
+      .select({ boardOptIn: gameProfiles.boardOptIn })
+      .from(gameProfiles)
+      .where(inArray(gameProfiles.userId, PLAYERS));
+    expect(profiles.map((p) => p.boardOptIn)).toEqual(PLAYERS.map(() => true));
+    const rewards = await outboxSince(new Date(Date.now() - 10 * 60_000));
+    expect(rewards.filter((r) => r.queue === "game")).toEqual([]);
+  });
+
+  it("a second run adds nothing and doesn't throw (design check MEDIUM 5)", async () => {
+    const before = await sellerListings();
+    const again = await seedWithBoard();
+    expect(again.sellers).toBe(0);
+    expect(again.market).toEqual({
+      listings: 0,
+      listingsSkipped: 0,
+      approved: 0,
+      reports: 0,
+      removed: 0,
+      appeals: 0,
+      blocks: 0,
+      scores: 0,
+      photos: 0,
+      photosSkipped: 0,
+    });
+    expect((await sellerListings()).map((r) => [r.id, r.status]).sort()).toEqual(
+      before.map((r) => [r.id, r.status]).sort(),
+    );
+    const reports = await db()
+      .select({ id: moderationReports.id })
+      .from(moderationReports)
+      .where(eq(moderationReports.reporterId, DEMO_CUSTOMER_ID));
+    expect(reports).toHaveLength(2);
+  }, 120_000);
+
+  it("a seller's seed scope sees and changes only that seller's own listings", async () => {
+    const leo = customerScopeForDemoSeed("leo");
+    const mine = await loadMyListings(leo);
+    expect(mine.length).toBeGreaterThan(0);
+    const leoTitles = DEMO_LISTINGS.filter((l) => l.seller === "leo").map((l) => l.title);
+    for (const l of mine) expect(leoTitles).toContain(l.title);
+    const tablet = (await sellerListings()).find((r) => r.title === "10-inch tablet, 64 GB, Wi-Fi");
+    if (!tablet) throw new Error("no tablet listing");
+    const seen = await withScope(leo, (q) =>
+      q.select({ id: listings.id }).from(listings).where(eq(listings.id, tablet.id)),
+    );
+    expect(seen).toEqual([]);
+    const edit = editListing(leo, {
+      listingId: tablet.id,
+      version: 1,
+      title: "Taken over",
+      description: "Not mine to change.",
+      pricePence: 100,
+      category: "mobiles",
+      area: { label: "Camden, NW1", district: "NW1" },
+      sellerType: "private",
+      photoIds: [],
+      rulesAccepted: true,
+      business: null,
+    } as never);
+    await expect(edit).rejects.toSatisfy((e) => e instanceof AppError && e.code === "NOT_FOUND");
+  });
+
+  it("a demo listing that expired is listed again; the removed handbag is not (final review MEDIUM 2)", async () => {
+    const roofBars = (await sellerListings()).find(
+      (r) => r.title === "Roof bars for a family hatchback",
+    );
+    if (!roofBars) throw new Error("no roof bars listing");
+    await db()
+      .update(listings)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(listings.id, roofBars.id));
+    const again = await seed();
+    expect(again.market).toMatchObject({ listings: 1, removed: 0, appeals: 0 });
+    const roof = (await sellerListings()).filter((r) => r.title === roofBars.title);
+    expect(roof).toHaveLength(2);
+    expect(roof.find((r) => r.id !== roofBars.id)?.status).toBe("active");
+    expect(
+      (await sellerListings()).filter((r) => r.title === "Designer handbag, brand new"),
+    ).toHaveLength(1);
+  }, 120_000);
+
+  it("a paused game skips the board without failing the seed (final review MEDIUM 1)", async () => {
+    const setPaused = (enabled: boolean) =>
+      db()
+        .insert(featureFlags)
+        .values({ key: "game_paused", enabled, description: "test" })
+        .onConflictDoUpdate({ target: featureFlags.key, set: { enabled } });
+    await setPaused(true);
+    try {
+      const run = await seedWithBoard();
+      expect(run.market).toMatchObject({ scores: 0 });
+    } finally {
+      await setPaused(false);
+    }
+  }, 120_000);
+
+  it("--reset keeps the sellers and their moderation records; the next seed adds no listing and no open item (DECISIONS 13 Dec)", async () => {
+    const openItems = () =>
+      db()
+        .select({ id: moderationItems.id })
+        .from(moderationItems)
+        .where(eq(moderationItems.status, "open"));
+    const listingsBefore = (await sellerListings()).map((r) => r.id).sort();
+    const openBefore = (await openItems()).length;
+    await resetDemo(dbAs("system"));
+    expect((await sellerListings()).map((r) => r.id).sort()).toEqual(listingsBefore);
+    expect(
+      await db().select({ id: users.id }).from(users).where(inArray(users.id, SELLERS)),
+    ).toHaveLength(SELLERS.length);
+    const again = await seed();
+    expect(again.market).toMatchObject({ listings: 0, approved: 0, removed: 0, appeals: 0 });
+    expect((await sellerListings()).map((r) => r.id).sort()).toEqual(listingsBefore);
+    expect((await openItems()).length).toBe(openBefore);
+    // The demo customer was re-created: Jon is blocked again.
+    expect(
+      await db()
+        .select({ blockedId: userBlocks.blockedId })
+        .from(userBlocks)
+        .where(eq(userBlocks.blockerId, DEMO_CUSTOMER_ID)),
+    ).toEqual([{ blockedId: DEMO_SELLER_IDS.jon }]);
+  }, 180_000);
+});
+
+describe("[P4-10] demo seed: the Market listings' product photos (step D2)", () => {
+  const PHOTOS_PER_LISTING = 3;
+  /** A fixture's camera EXIF and GPS: the pipeline must drop both before any copy is stored. */
+  const SECRET = "demo-photo-home-secret";
+  let photoDir = "";
+  const seedWithPhotos = () =>
+    runDemoSeed(dbAs("system"), { ...cfg(), listingPhotos: { dir: photoDir } });
+
+  /** Stand-ins for the committed assets: small JPEGs with EXIF and GPS, three per demo listing, with sources. */
+  beforeAll(async () => {
+    await ensureBucket();
+    photoDir = await mkdtemp(path.join(tmpdir(), "demo-photos-"));
+    const sources = [];
+    for (const [i, l] of DEMO_LISTINGS.entries())
+      for (let n = 1; n <= PHOTOS_PER_LISTING; n += 1) {
+        const file = `listing-${String(i)}-${String(n)}.jpg`;
+        const body = await sharp({
+          create: {
+            width: 480,
+            height: 360,
+            channels: 3,
+            background: { r: 40 * n, g: 12 * i, b: 90 },
+          },
+        })
+          .jpeg()
+          .withExif({
+            IFD0: { Make: "PhoneCam", Copyright: SECRET },
+            IFD3: {
+              GPSLatitudeRef: "N",
+              GPSLatitude: "51/1 30/1 0/1",
+              GPSLongitudeRef: "W",
+              GPSLongitude: "0/1 7/1 0/1",
+            },
+          })
+          .toBuffer();
+        await writeFile(path.join(photoDir, file), body);
+        sources.push({
+          file,
+          listing: l.title,
+          page: `https://www.pexels.com/photo/demo-${String(i)}-${String(n)}/`,
+          photographer: "Test Photographer",
+          licence: "Pexels License",
+          fetched: "2026-12-13",
+        });
+      }
+    await writeFile(path.join(photoDir, "sources.json"), JSON.stringify(sources));
+  });
+
+  const photoRows = () =>
+    db()
+      .select({
+        listingId: listings.id,
+        title: listings.title,
+        status: listings.status,
+        sellerId: listings.sellerId,
+        uploadId: listingPhotos.uploadId,
+        position: listingPhotos.position,
+      })
+      .from(listingPhotos)
+      .innerJoin(listings, eq(listings.id, listingPhotos.listingId))
+      .where(inArray(listings.sellerId, MARKET_SELLERS))
+      .orderBy(listings.title, listingPhotos.position);
+  const sellerUploads = () =>
+    db()
+      .select({ id: uploads.id, status: uploads.status, owner: uploads.ownerUserId })
+      .from(uploads)
+      .where(and(eq(uploads.purpose, "listing"), inArray(uploads.ownerUserId, MARKET_SELLERS)));
+  const noMetadata = async (body: Buffer | undefined, label: string) => {
+    if (!body) throw new Error(`no file: ${label}`);
+    expect(body.includes(Buffer.from(SECRET)), label).toBe(false);
+    // The AVIF variant: sharp blocks its HEIF loader by default (as tests/integration/listing-uploads.test.ts).
+    sharp.unblock({ operation: ["VipsForeignLoadHeifBuffer"] });
+    const meta = await sharp(body).metadata();
+    expect(meta.exif, label).toBeUndefined();
+  };
+
+  it("every demo listing gets its photos through the P2-05 pipeline: ready, in order, no EXIF or GPS; the public copy only while live", async () => {
+    await clearMarket();
+    await resetDemo(dbAs("system"));
+    const first = await seedWithPhotos();
+    expect(first.market).toMatchObject({
+      listings: DEMO_LISTINGS.length,
+      photos: DEMO_LISTINGS.length * PHOTOS_PER_LISTING,
+      photosSkipped: 0,
+    });
+
+    const rows = await photoRows();
+    const byTitle = Map.groupBy(rows, (r) => r.title);
+    expect([...byTitle.keys()].sort()).toEqual(DEMO_LISTINGS.map((l) => l.title).sort());
+    for (const [title, photos] of byTitle)
+      expect(
+        photos.map((p) => p.position),
+        title,
+      ).toEqual([0, 1, 2]);
+    const ups = await sellerUploads();
+    expect(ups).toHaveLength(rows.length);
+    for (const u of ups) expect(u.status).toBe("ready");
+    // Each photo is the seller's own upload, on that seller's listing.
+    const owner = new Map(ups.map((u) => [u.id, u.owner]));
+    for (const r of rows) expect(owner.get(r.uploadId)).toBe(r.sellerId);
+
+    for (const [title, photos] of byTitle) {
+      const id = photos[0]?.uploadId ?? "";
+      const ref = { id, purpose: "listing" as const, shopId: null };
+      expect(await privateStorage.exists(incomingKeyOf(ref)), title).toBe(false);
+      const variants = await privateStorage.list(variantPrefixOf(ref));
+      expect(variants.length, title).toBeGreaterThan(0);
+      for (const key of variants) await noMetadata((await privateStorage.get(key))?.body, key);
+    }
+
+    // The listing's own job publishes exactly the live listings' photos (pending, held and removed ones stay private).
+    await syncListingPhotos(systemScope("test: demo photos"), {
+      uploadIds: rows.map((r) => r.uploadId),
+    });
+    for (const r of rows) {
+      const copies = await storage.list(listingPublicPrefixOf({ id: r.uploadId }));
+      expect(copies.length > 0, `${r.title} (${r.status})`).toBe(r.status === "active");
+    }
+    const live = rows.find((r) => r.status === "active");
+    const [copy] = await storage.list(listingPublicPrefixOf({ id: live?.uploadId ?? "" }), 1);
+    await noMetadata((await storage.get(copy ?? ""))?.body, copy ?? "public copy");
+  }, 300_000);
+
+  it("a re-run, and a run after --reset (which keeps the sellers), uploads nothing again", async () => {
+    const before = (await sellerUploads()).map((u) => u.id).sort();
+    const again = await seedWithPhotos();
+    expect(again.market).toMatchObject({ listings: 0, photos: 0, photosSkipped: 0 });
+    await resetDemo(dbAs("system"));
+    const afterReset = await seedWithPhotos();
+    expect(afterReset.market).toMatchObject({ listings: 0, photos: 0, photosSkipped: 0 });
+    expect((await sellerUploads()).map((u) => u.id).sort()).toEqual(before);
+  }, 180_000);
+
+  it("a live listing without photos gets them on a later run through the seller's edit; a refusal leaves it for the run after", async () => {
+    const title = "Solid oak coffee table";
+    const priya = customerScopeForDemoSeed("priya");
+    const oak = (await loadMyListings(priya)).find((l) => l.title === title);
+    if (!oak) throw new Error("no oak table listing");
+    const form = await readOwnListingForEdit(priya, oak.id);
+    if (!form) throw new Error("no edit form");
+    // As if seeded before D2: the seller took the photos off.
+    await editListing(priya, {
+      listingId: oak.id,
+      version: form.version,
+      title: form.title,
+      description: form.description,
+      pricePence: form.pricePence,
+      category: form.category,
+      area: { label: form.areaLabel, district: "E14" },
+      sellerType: "private",
+      photoIds: [],
+      rulesAccepted: true,
+      business: null,
+    } as never);
+    const oakPhotos = async () => (await photoRows()).filter((r) => r.listingId === oak.id);
+    expect(await oakPhotos()).toEqual([]);
+
+    // Today's upload quota already used: the seed warns, skips the photos and still succeeds.
+    await clearLimits([DEMO_SELLER_IDS.priya]);
+    expect(
+      await reserveUploadQuota({ userId: DEMO_SELLER_IDS.priya, size: UPLOAD_QUOTA.bytes }),
+    ).toMatchObject({ kind: "ok" });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const refused = await seedWithPhotos();
+      expect(refused.market).toMatchObject({ listings: 0, photos: 0, photosSkipped: 1 });
+      expect(warn.mock.calls.map((c) => String(c[0]))).toContain(
+        `[db] demo listing "${title}" photos not seeded (RATE_LIMITED); the next run adds them`,
+      );
+    } finally {
+      warn.mockRestore();
+    }
+    expect(await oakPhotos()).toEqual([]);
+
+    await clearLimits([DEMO_SELLER_IDS.priya]);
+    const next = await seedWithPhotos();
+    expect(next.market).toMatchObject({
+      listings: 0,
+      photos: PHOTOS_PER_LISTING,
+      photosSkipped: 0,
+    });
+    const added = await oakPhotos();
+    expect(added.map((p) => p.position)).toEqual([0, 1, 2]);
+    expect(added[0]).toMatchObject({ listingId: oak.id, status: "active" });
+  }, 180_000);
+
+  it("--reset refuses, before any file goes, while a demo person's own listing is inside its retention; past it, their listing photos' files go before the rows", async () => {
+    const aisha = mintCustomerScope({ userId: DEMO_CUSTOMER_ID });
+    await confirmAdult(aisha, { year: 1990, month: 1 });
+    await clearLimits([DEMO_CUSTOMER_ID]);
+    const body = await sharp({
+      create: { width: 320, height: 240, channels: 3, background: "#4a6" },
+    })
+      .jpeg()
+      .toBuffer();
+    const issued = await issueListingUpload(aisha, {
+      contentType: "image/jpeg",
+      size: body.length,
+    });
+    const put = await fetch(issued.url, {
+      method: "PUT",
+      headers: issued.headers,
+      body: new Uint8Array(body),
+    });
+    expect(put.status).toBe(200);
+    await submitUpload(aisha, issued.uploadId);
+    expect(await runImageJob({ uploadId: issued.uploadId }, aisha)).toMatchObject({
+      status: "ready",
+    });
+    await createListing(
+      aisha,
+      listingInput.parse({
+        title: "Kids' bike with stabilisers",
+        description: "Small bike for a four-year-old, with stabilisers. Collection only.",
+        pricePence: 2_000,
+        category: "kids",
+        area: "Camden, NW1",
+        sellerType: "private",
+        phone: "020 7946 0145",
+        phoneHidden: false,
+        photoIds: [issued.uploadId],
+        rulesAccepted: true,
+      }),
+    );
+    const ref = { id: issued.uploadId, purpose: "listing" as const, shopId: null };
+    // As if it went live: a public copy beside the private variants.
+    await storage.put(`${listingPublicPrefixOf(ref)}copy.webp`, Buffer.from("x"), "image/webp");
+    const aishaRows = async () => ({
+      users: (await db().select({ id: users.id }).from(users).where(eq(users.id, DEMO_CUSTOMER_ID)))
+        .length,
+      listings: (
+        await db()
+          .select({ id: listings.id })
+          .from(listings)
+          .where(eq(listings.sellerId, DEMO_CUSTOMER_ID))
+      ).length,
+      uploads: (await db().select({ id: uploads.id }).from(uploads).where(eq(uploads.id, ref.id)))
+        .length,
+    });
+    expect(await aishaRows()).toEqual({ users: 1, listings: 1, uploads: 1 });
+
+    // Inside the listings retention window the worker may not delete it: the reset refuses before any file goes.
+    const shopFiles: string[] = [];
+    const peopleFiles: string[][] = [];
+    const removeShop = async (shopId: string) => {
+      shopFiles.push(shopId);
+      return 0;
+    };
+    await expect(
+      resetDemo(dbAs("system"), removeShop, async (_db, ids) => {
+        peopleFiles.push([...ids]);
+        return 0;
+      }),
+    ).rejects.toThrow(DemoListingsHeld);
+    expect(shopFiles).toEqual([]);
+    expect(peopleFiles).toEqual([]);
+    expect(await aishaRows()).toEqual({ users: 1, listings: 1, uploads: 1 });
+    expect(await privateStorage.list(variantPrefixOf(ref))).not.toEqual([]);
+
+    // Past the window (as if it ended 31 days ago): files first; a storage failure keeps every row.
+    await db()
+      .update(listings)
+      .set({ expiresAt: new Date(Date.now() - 31 * 24 * 60 * 60_000) })
+      .where(eq(listings.sellerId, DEMO_CUSTOMER_ID));
+    // Her first listing still waits in the moderation queue: an open item holds the reset too (security review LOW
+    // 5: deleting the listing would leave the item open on a gone listing), again before any file goes.
+    const openItems = await db()
+      .select({ id: moderationItems.id })
+      .from(moderationItems)
+      .innerJoin(listings, eq(listings.id, moderationItems.targetId))
+      .where(
+        and(
+          eq(listings.sellerId, DEMO_CUSTOMER_ID),
+          eq(moderationItems.kind, "listing"),
+          eq(moderationItems.status, "open"),
+        ),
+      );
+    expect(openItems).toHaveLength(1);
+    await expect(
+      resetDemo(dbAs("system"), removeShop, async (_db, ids) => {
+        peopleFiles.push([...ids]);
+        return 0;
+      }),
+    ).rejects.toThrow(DemoListingsHeld);
+    expect(shopFiles).toEqual([]);
+    expect(peopleFiles).toEqual([]);
+    // Decided, as a moderator would: the reset may go on.
+    await db()
+      .update(moderationItems)
+      .set({ status: "decided", decidedAt: new Date() })
+      .where(
+        inArray(
+          moderationItems.id,
+          openItems.map((i) => i.id),
+        ),
+      );
+    await expect(
+      resetDemo(dbAs("system"), removeShop, async (_db, ids) => {
+        peopleFiles.push([...ids]);
+        throw new Error("storage down");
+      }),
+    ).rejects.toThrow("storage down");
+    expect(peopleFiles[0]).toContain(DEMO_CUSTOMER_ID);
+    for (const id of MARKET_SELLERS) expect(peopleFiles[0]).not.toContain(id);
+    expect(await aishaRows()).toEqual({ users: 1, listings: 1, uploads: 1 });
+
+    const sellersBefore = (await sellerUploads()).map((u) => u.id).sort();
+    expect(await resetDemo(dbAs("system"))).toEqual({ users: 15, shops: 5 });
+    expect(await aishaRows()).toEqual({ users: 0, listings: 0, uploads: 0 });
+    expect(await privateStorage.list(variantPrefixOf(ref))).toEqual([]);
+    expect(await storage.list(listingPublicPrefixOf(ref))).toEqual([]);
+    // The sellers' photos stay with their listings.
+    expect((await sellerUploads()).map((u) => u.id).sort()).toEqual(sellersBefore);
+    await seed();
+  }, 180_000);
+  it("--reset locks the demo people's rows before its check, so nothing can list as them until it ends (security review LOW 3)", async () => {
+    const pgCode = (e: unknown): string | undefined => {
+      const err = e as { code?: string; cause?: { code?: string } } | null;
+      return err?.code ?? err?.cause?.code;
+    };
+    // Inside the reset's file step (after its check): a listing, upload or report naming a demo person checks its
+    // foreign key with FOR KEY SHARE on that person's row, which the reset holds FOR UPDATE.
+    const probes: (string | undefined)[] = [];
+    const removeShop = async () => {
+      if (probes.length > 0) return 0;
+      const blocked = await db()
+        .transaction(async (t) => {
+          await t.execute(sql`SET LOCAL lock_timeout = '300ms'`);
+          await t.execute(
+            sql`SELECT 1 FROM users WHERE id = ${DEMO_CUSTOMER_ID}::uuid FOR KEY SHARE`,
+          );
+        })
+        .then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+      probes.push(pgCode(blocked) ?? "not blocked");
+      return 0;
+    };
+    expect(await resetDemo(dbAs("system"), removeShop, async () => 0)).toEqual({
+      users: 15,
+      shops: 5,
+    });
+    expect(probes).toEqual(["55P03"]); // lock_not_available
+    await seed();
+  }, 120_000);
+
+  it("the reset's photo file removal takes demo people only, and only where the demo seed may run (security review MEDIUM 1)", async () => {
+    const stranger = await makeUser();
+    await expect(
+      removeListingPhotoFiles(dbAs("system"), [DEMO_CUSTOMER_ID, stranger.id]),
+    ).rejects.toThrow(/not demo people; nothing was removed/);
+    expect(await removeListingPhotoFiles(dbAs("system"), [DEMO_CUSTOMER_ID])).toBe(0);
+    // As the web process would be (the guard throws before any query, so the pools stay as they are).
+    const g = globalThis as unknown as { __mozDbProcess?: string | undefined };
+    const previous = g.__mozDbProcess;
+    g.__mozDbProcess = "web";
+    try {
+      await expect(removeListingPhotoFiles(dbAs("system"), [DEMO_CUSTOMER_ID])).rejects.toThrow(
+        /runs in the worker only/,
+      );
+    } finally {
+      g.__mozDbProcess = previous;
+    }
+  });
+
+  it("a worker that ran a photo's image job first doesn't fail the seed: a ready upload is used, an unfinished one skips that listing's photos (security review MEDIUM 2)", async () => {
+    const priya = customerScopeForDemoSeed("priya");
+    await clearLimits([DEMO_SELLER_IDS.priya]);
+    const [one] = await readPhotoSources(photoDir);
+    if (!one) throw new Error("no fixture photo");
+    // The worker took the job from submitUpload's outbox row and finished it: this run's job finds it not submitted.
+    const mine: ImageJobResult[] = [];
+    const workerFinished: PhotoJobRunner = async (input, scope) => {
+      expect(await runImageJob(input, scope)).toMatchObject({ status: "ready" });
+      const again = await runImageJob(input, scope);
+      mine.push(again);
+      return again;
+    };
+    const [ready] = await uploadListingPhotos(priya, photoDir, [one], workerFinished);
+    expect(mine).toEqual([expect.objectContaining({ skipped: "not-submitted" })]);
+    const [row] = await db()
+      .select({ status: uploads.status })
+      .from(uploads)
+      .where(eq(uploads.id, ready ?? ""));
+    expect(row?.status).toBe("ready");
+
+    // The worker holds it and hasn't finished (lost-race, the upload still submitted): a skip, never a failure.
+    const workerBusy: PhotoJobRunner = async (input) => ({
+      uploadId: input.uploadId,
+      skipped: "lost-race",
+    });
+    const raced = await uploadListingPhotos(priya, photoDir, [one], workerBusy).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(raced).toBeInstanceOf(DemoPhotoRaced);
+    expect(photoSkipped(raced)).toBe(true);
+
+    // Through the seed (the staging release step): every photo job lost to a busy worker. The seed succeeds, lists
+    // every listing and skips each one's photos with one line; the next run adds them.
+    await clearMarket();
+    await resetDemo(dbAs("system"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const out = await runDemoSeed(dbAs("system"), {
+        ...cfg(),
+        listingPhotos: { dir: photoDir, runJob: workerBusy },
+      });
+      expect(out.market).toMatchObject({
+        listings: DEMO_LISTINGS.length,
+        photos: 0,
+        photosSkipped: DEMO_LISTINGS.length,
+      });
+      const lines = warn.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("(RACED)"));
+      expect(lines).toHaveLength(DEMO_LISTINGS.length);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(await photoRows()).toEqual([]);
+  }, 180_000);
 });

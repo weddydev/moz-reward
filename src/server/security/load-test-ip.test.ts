@@ -95,6 +95,7 @@ describe("[P2-16] load-test IP helpers (step N, F1)", () => {
     for (const scope of LOAD_TEST_SCOPES)
       expect(loadTestExempt(staging, scope, IP, NOW)).toBe(true);
     expect([...LOAD_TEST_SCOPES].sort()).toEqual([
+      "market-pages",
       "member-qr",
       "offers-pages",
       "shop-lookup",
@@ -112,6 +113,26 @@ describe("[P2-16] load-test IP helpers (step N, F1)", () => {
       expect(loadTestExempt(staging, scope, IP, NOW), scope).toBe(false);
     for (const ip of ["8.8.8.8", "local", "unknown", `::ffff:${IP}`, ` ${IP}`])
       expect(loadTestExempt(staging, "shop-lookup", ip, NOW), ip).toBe(false);
+  });
+});
+
+describe("[P4-10] the Market's pages join the exemption (FOLLOWUPS L300; criterion 3 k6 on staging)", () => {
+  it("[P4-10] market-pages is exempt for the exact IP; the reveal, game and report limits never are", () => {
+    expect(loadTestExempt(staging, "market-pages", IP, NOW)).toBe(true);
+    expect(loadTestExempt(staging, "market-pages", "8.8.8.8", NOW)).toBe(false);
+    expect(loadTestExempt({ ...staging, APP_ENV: "production" }, "market-pages", IP, NOW)).toBe(
+      false,
+    );
+    // The reveal's per-IP limits guard sellers' numbers (scraping): a load run meets them as refusals.
+    for (const scope of [
+      "market.reveal-ip",
+      "market.reveal",
+      "listing-preview",
+      "action:game.start",
+      "action:game.submit",
+      "moderation-report",
+    ])
+      expect(loadTestExempt(staging, scope, IP, NOW), scope).toBe(false);
   });
 });
 

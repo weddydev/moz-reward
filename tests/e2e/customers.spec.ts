@@ -95,19 +95,33 @@ test("[P2-03] search → profile → reveal: only this shop's member, phone hidd
 
   // Too short: nothing is searched, the field asks for more.
   await searchFor(page, "Ai");
-  await expect(page.getByText("Type 3 or more characters")).toBeVisible();
+  await expect(page.getByText("Type 3 or more letters or numbers")).toBeVisible();
   // The whole phone number finds the member through the blind index; it never goes into a URL.
   await searchFor(page, "07400 123456");
   await expect(page.getByTestId("customers-caption")).toHaveText("Results for “07400 123456”");
   await expect(rows).toHaveCount(1);
   expect(searches.filter((u) => u.includes("123456"))).toEqual([]);
   expect(page.url()).not.toContain("123456");
-  // A wildcard is text, not a pattern.
-  await searchFor(page, "%%%");
+  // A wildcard is text, not a pattern: as one, "a%i" would match "Aisha".
+  await searchFor(page, "a%i");
   await expect(page.getByTestId("customers-empty")).toContainText("No members found");
-  await page.getByTestId("customers-search-clear").click();
+  // Nothing for the index to look up (no letter or digit): too short, never a platform-wide probe (A1 review M1).
+  await searchFor(page, "%%%");
+  await expect(page.getByText("Type 3 or more letters or numbers")).toBeVisible();
+  // Nothing was searched, so there is nothing to clear: the unsearched list stays, as for "Ai" above.
+  await expect(page.getByTestId("customers-search-clear")).toHaveCount(0);
   await expect(rows).toHaveCount(1);
   await searchFor(page, "aisha");
+  await expect(rows).toHaveCount(1);
+  // P4-10 (FOLLOWUPS L131): accents, case and full width fold away; the definer folds, then escapes.
+  for (const folded of ["ÁISHA", "ａｉｓｈａ"]) {
+    await searchFor(page, folded);
+    await expect(page.getByTestId("customers-caption")).toHaveText(`Results for “${folded}”`);
+    await expect(rows).toHaveCount(1);
+  }
+  await searchFor(page, "ａ％ｉ");
+  await expect(page.getByTestId("customers-empty")).toContainText("No members found");
+  await page.getByTestId("customers-search-clear").click();
   await expect(rows).toHaveCount(1);
 
   await page.getByRole("button", { name: `Open ${NAME}` }).click();
@@ -240,4 +254,65 @@ test.describe("export", () => {
     expect(csv).not.toMatch(/[0-9A-Z]{6}/); // no member ID
     expect(page.url()).not.toContain("token");
   });
+  test("[P4-10] at the daily limit the dialog says so before asking for the code (FOLLOWUPS L129)", async ({
+    page,
+    request,
+    signInAs,
+    shoot,
+  }) => {
+    const { shopId } = await seedShop(request);
+    await signInAs("owner", { shopId, totp: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/dashboard/customers");
+    await page.getByTestId("customers-export").click();
+    const dialog = page.getByTestId("export-dialog");
+    await expect(dialog).toHaveAttribute("data-step", "code");
+    await expect(page.getByTestId("export-left")).toHaveText("5 of 5 exports left today.");
+    await page.keyboard.press("Escape");
+
+    const spent = await request.post("/api/test/customer-exports", {
+      data: { shopId, usedUp: 5 },
+      headers: testApiHeaders(),
+    });
+    expect(((await spent.json()) as { written: number }).written).toBe(5);
+    for (const width of [1440, 320]) {
+      await page.setViewportSize({ width, height: width === 320 ? 640 : 900 });
+      await page.goto("/dashboard/customers");
+      await page.getByTestId("customers-export").click();
+      await expect(dialog).toHaveAttribute("data-step", "limit");
+      await expect(page.getByTestId("export-status")).toHaveText(
+        "You can export the customer list 5 times a day. Please try again tomorrow.",
+      );
+      await expect(page.getByTestId("export-code")).toHaveCount(0);
+      await expect(page.getByTestId("export-confirm")).toHaveCount(0);
+      await shoot(`customers-export-limit-${String(width)}`, { fullPage: false });
+      await page.keyboard.press("Escape");
+    }
+  });
+});
+
+test("[P4-10] at 320 the Customers board never scrolls sideways, at rest or once a tab's slide has settled", async ({
+  page,
+  request,
+  signInAs,
+}) => {
+  // P4-10 A2: tab panels clip sideways only while they slide (`.m-panels[data-sliding]`), so a card's lift shadow
+  // is whole at rest; nothing in a panel may then widen the page (design review MEDIUM, 13 Dec).
+  const { shopId } = await seedShop(request);
+  await signInAs("owner", { shopId });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/dashboard/customers");
+  const list = page.getByRole("tablist").first();
+  await expect(list.getByRole("tab").first()).toBeEnabled({ timeout: 15_000 });
+  const panels = page.locator(".m-panels").first();
+  await noHorizontalScroll(page);
+  const tabs = list.getByRole("tab");
+  const n = await tabs.count();
+  expect(n).toBeGreaterThan(1);
+  for (const i of [...Array.from({ length: n }, (_, k) => k).slice(1), 0]) {
+    await tabs.nth(i).click();
+    await expect(tabs.nth(i)).toHaveAttribute("aria-selected", "true");
+    await expect(panels).not.toHaveAttribute("data-sliding", /.*/, { timeout: 5_000 });
+    await noHorizontalScroll(page);
+  }
 });

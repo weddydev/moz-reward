@@ -9,6 +9,14 @@
 // storage for banners, KI-235). A claim's business answers (already claimed, open-code cap, daily limit) are counted
 // as refusals; any other answer, NOT_FOUND included, is a failure. The end-of-run lines (`k6-claims: ok …`) let the
 // gate tell a proven claim flow from one that met only refusals (NOT VERIFIED).
+// P4 (P4-10 step F, criterion 3): the Market home `/market`, a listing's detail `/market/<id>` and "Show number"
+// (`POST /api/market/reveal`) on the load seed's live listings (their fixed ids, read from the signed-in Market page);
+// each customer reveals at most 5 listings a day (the 6th would need a security check), so the buyer, connection and
+// burst limits answer as refusals (`RATE_LIMITED`; `CONFLICT` for an ended or hidden listing), `INTERNAL` or any other
+// answer as a failure. Stack the Gold: a practice game started (`startGameAction`), played from the session's own seed
+// with the engine's pure functions (lib/game-play.js, scored like a person's game), and submitted
+// (`submitGameScoreAction`) once the session is as old as the game took; anything but `scored` is a failure (an
+// `unverified` play writes a fraud flag). `k6-reveals:` / `k6-games:` lines as for claims.
 // Server actions are called the way the browser calls them: their ids are read once in setup() from the page's own
 // JS chunks (`createServerReference("<id>", …, "<exportName>")`), so no build-specific id is hard-coded here.
 //
@@ -44,13 +52,19 @@ import {
   smokeSummaryLines,
   sourceIpProblem,
 } from "./lib/load-report.js";
+import { loadPlay } from "./lib/game-play.js";
 import {
   CLAIM_REFUSAL_CODES,
+  GAME_REFUSAL_CODES,
+  REVEAL_REFUSAL_CODES,
   actionIdIn,
   actionOutcome,
   chunkPaths,
+  flightInt,
   flightString,
   flightStrings,
+  loadListingIds,
+  routeOutcome,
 } from "./lib/next-actions.js";
 
 const BASE_URL = (__ENV.BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
@@ -108,6 +122,15 @@ const refusals = new Counter("action_refusals");
 const claimsOk = new Counter("claims_ok");
 const claimsRefused = new Counter("claims_refused");
 const claimsFailed = new Counter("claims_failed");
+/** Reveals and scored games by outcome (P4-10 step F): `*_ok` 0 at the end means that flow proved nothing. */
+const revealsOk = new Counter("reveals_ok");
+const revealsRefused = new Counter("reveals_refused");
+const revealsFailed = new Counter("reveals_failed");
+const gamesOk = new Counter("games_ok");
+const gamesRefused = new Counter("games_refused");
+const gamesFailed = new Counter("games_failed");
+/** Distinct listings one customer reveals a day: the 6th would need a Turnstile token (REVEAL_LIMITS.turnstileAfter). */
+const REVEALS_PER_CUSTOMER = 5;
 /** This VU's member's private offers, read once from its "My offers" page (each VU has its own copy). */
 let myOffers = null;
 
@@ -150,17 +173,29 @@ function uuid() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** The server action id for `exportName`, from the JS chunks `path` loads (setup only). */
-function findAction(path, cookie, exportName) {
+/** The server action ids for `exportNames`, from the JS chunks `path` loads (setup only); a missing one is null. */
+function findActions(path, cookie, exportNames) {
+  const found = Object.fromEntries(exportNames.map((n) => [n, null]));
   const res = http.get(`${BASE_URL}${path}`, { headers: headers(cookie), tags: { kind: "setup" } });
-  if (res.status !== 200) return null;
+  if (res.status !== 200) return found;
   for (const chunk of chunkPaths(res.body)) {
+    if (exportNames.every((n) => found[n])) break;
     const js = http.get(`${BASE_URL}${chunk}`, { headers: headers(""), tags: { kind: "setup" } });
     if (js.status !== 200) continue;
-    const id = actionIdIn(js.body, exportName);
-    if (id) return id;
+    for (const n of exportNames) if (!found[n]) found[n] = actionIdIn(js.body, n);
   }
-  return null;
+  return found;
+}
+
+/** The server action id for `exportName`, from the JS chunks `path` loads (setup only). */
+function findAction(path, cookie, exportName) {
+  return findActions(path, cookie, [exportName])[exportName];
+}
+
+/** The load seed's listings the signed-in Market home shows (setup only). */
+function findListings(cookie) {
+  const res = http.get(`${BASE_URL}/market`, { headers: headers(cookie), tags: { kind: "setup" } });
+  return res.status === 200 ? loadListingIds(res.body) : [];
 }
 
 /**
@@ -209,14 +244,21 @@ export function setup() {
       : null,
     approve: staff ? findAction("/dashboard/requests", staff.cookie, "approveRequestAction") : null,
     claim: customer ? findAction("/offers/saved", customer.cookie, "claimOfferAction") : null,
+    listings: customer ? findListings(customer.cookie) : [],
+    game: customer
+      ? findActions("/game", customer.cookie, ["startGameAction", "submitGameScoreAction"])
+      : {},
   };
   const skipped = [];
   if (!SHOP_CODE) skipped.push("shop-landing");
-  if (CUSTOMERS.length === 0) skipped.push("wallet", "customer-shop-page", "offers", "my-offers");
+  if (CUSTOMERS.length === 0)
+    skipped.push("wallet", "customer-shop-page", "offers", "my-offers", "market-home");
   if (!ids.request) skipped.push("request");
   if (STAFF.length === 0) skipped.push("dashboard-home", "dashboard-requests");
   if (!ids.approve) skipped.push("approve");
   if (!ids.claim) skipped.push("claim");
+  if (ids.listings.length === 0) skipped.push("listing-detail", "reveal");
+  if (!ids.game.startGameAction || !ids.game.submitGameScoreAction) skipped.push("game");
   if (!ADMIN_COOKIE) skipped.push("admin-shops");
   // The gate reads these lines (flow names and the load shape only).
   console.log(`k6-flows-skipped: ${skipped.length > 0 ? skipped.join(",") : "none"}`);
@@ -263,6 +305,9 @@ export default function smoke(ids) {
     }
   }
   if (customer) claimFlow(customer, ids.claim);
+  if (customer) marketFlow(customer, (vu - 1) % CUSTOMERS.length, ids.listings);
+  if (customer && ids.game.startGameAction && ids.game.submitGameScoreAction)
+    gameFlow(customer, ids.game.startGameAction, ids.game.submitGameScoreAction);
   if (ADMIN_COOKIE && vu <= 2) page("/admin/shops", ADMIN_COOKIE, "admin-shops");
 }
 
@@ -287,6 +332,79 @@ function claimFlow(customer, claimId) {
   if (kind === "ok") claimsOk.add(1);
   else if (kind === "refused") claimsRefused.add(1);
   else claimsFailed.add(1);
+}
+
+/**
+ * The Market home, one listing's detail and "Show number" on it. Customer `index` keeps to its own
+ * REVEALS_PER_CUSTOMER listings (a repeat reveal is free and never needs a security check).
+ */
+function marketFlow(customer, index, listings) {
+  page("/market", customer.cookie, "market-home");
+  if (listings.length === 0) return;
+  const pick =
+    (index * REVEALS_PER_CUSTOMER + (exec.vu.iterationInScenario % REVEALS_PER_CUSTOMER)) %
+    listings.length;
+  const listingId = listings[pick];
+  page(`/market/${listingId}`, customer.cookie, "listing-detail");
+  const res = http.post(`${BASE_URL}/api/market/reveal`, JSON.stringify({ listingId }), {
+    headers: headers(customer.cookie, { "Content-Type": "application/json", Origin: BASE_URL }),
+    tags: { kind: "action", name: "reveal" },
+    // A limit (429) or a listing's state (409) is a business answer, not a failed request.
+    responseCallback: http.expectedStatuses(200, 409, 429),
+  });
+  // Counted from the status and code only: the answer holds a seller's number, never printed.
+  const outcome = routeOutcome(res.status, String(res.body || ""), REVEAL_REFUSAL_CODES);
+  if (!check(res, { "reveal answered": () => outcome.kind !== "failed" }))
+    reportFailure(res, "reveal", outcome.code);
+  think();
+  if (outcome.kind === "ok") revealsOk.add(1);
+  else if (outcome.kind === "refused") {
+    revealsRefused.add(1);
+    refusals.add(1, { name: "reveal", code: outcome.code });
+  } else revealsFailed.add(1);
+}
+
+/**
+ * A practice game of Stack the Gold: start, play from the session's seed, wait until the session is as old as the
+ * game (the server's clock bound), submit. Anything but `scored` fails: an `unverified` play is a fraud flag.
+ */
+function gameFlow(customer, startId, submitId) {
+  const startedAt = Date.now();
+  const started = action(
+    "/game",
+    customer.cookie,
+    startId,
+    { shopId: null },
+    "game-start",
+    GAME_REFUSAL_CODES,
+  );
+  const sessionId = started && flightString(started, "sessionId");
+  const seed = started && flightInt(started, "seed");
+  if (!sessionId || seed === null) {
+    if (started && actionOutcome(started, GAME_REFUSAL_CODES).kind === "refused")
+      gamesRefused.add(1);
+    else gamesFailed.add(1);
+    return;
+  }
+  const play = loadPlay(seed, 1 + (exec.vu.iterationInScenario % 5));
+  const wait = play.gameMs + 250 - (Date.now() - startedAt);
+  if (wait > 0) sleep(wait / 1000);
+  const body = action(
+    "/game",
+    customer.cookie,
+    submitId,
+    { sessionId, seed, score: play.score, drops: play.drops },
+    "game-submit",
+    GAME_REFUSAL_CODES,
+  );
+  const kind = body === null ? "failed" : actionOutcome(body, GAME_REFUSAL_CODES).kind;
+  if (kind === "refused") gamesRefused.add(1);
+  else if (kind === "ok" && flightString(body, "status") === "scored") gamesOk.add(1);
+  else {
+    gamesFailed.add(1);
+    // Answered, but not scored (`unverified` or `superseded`): one capped failure line, no body.
+    if (kind === "ok") reportFailure({ status: 200, headers: {} }, "game-submit", "NOT_SCORED");
+  }
 }
 
 /** Compact end-of-run lines (counts only; tests/load/lib/load-report.js `smokeSummaryLines`), read by the gate. */

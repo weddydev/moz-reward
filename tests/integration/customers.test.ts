@@ -223,7 +223,8 @@ describe("[P2-03] customer directory: scoping", () => {
   it("refuses bad sizes and names: limit > 50, a long pattern, unknown segment or sort, half a cursor", async () => {
     expect(await pgCode(() => directory(ownerA, { limit: 51 }))).toBe("22023");
     expect(await pgCode(() => directory(ownerA, { limit: 0 }))).toBe("22023");
-    expect(await pgCode(() => directory(ownerA, { pattern: "x".repeat(171) }))).toBe("22023");
+    // A raw term since 0138 (P4-10): at most 80 characters.
+    expect(await pgCode(() => directory(ownerA, { pattern: "x".repeat(81) }))).toBe("22023");
     expect(await pgCode(() => directory(ownerA, { segment: "stars" }))).toBe("22023");
     expect(await pgCode(() => directory(ownerA, { sort: "rating" }))).toBe("22023");
     expect(await pgCode(() => directory(ownerA, { sort: "name" }))).toBe("22023");
@@ -243,6 +244,7 @@ describe("[P2-03] customer directory: scoping", () => {
       sql`SELECT * FROM public.shop_top_spenders_live(${shopA.id}::uuid, now())`,
       sql`SELECT * FROM public.shop_top_set(${shopA.id}::uuid, now())`,
       sql`SELECT public.shop_search_hits(${shopA.id}::uuid, '%Khan%', NULL, 10)`,
+      sql`SELECT public.shop_search_hits_short(${shopA.id}::uuid, '%王小%', NULL, 10)`,
       sql`SELECT * FROM top_spender_snapshots`,
       sql`INSERT INTO top_spender_snapshots (shop_id, as_of, membership_ids) VALUES (${shopA.id}::uuid, now(), '{}')`,
       sql`SELECT * FROM public.shop_ingot_steps(${shopA.id}::uuid)`,
@@ -593,7 +595,7 @@ describe("[P2-03] directory rows, paging, search", () => {
     expect(await all(owner, now, "all", "recent", "za")).toEqual([]);
     const short = withScope(owner, (q) =>
       q.execute(sql`SELECT * FROM public.shop_customer_directory(now(), now() - interval '1 day', 'all',
-        'recent', '%za%', NULL, NULL, NULL, NULL, 10)`),
+        'recent', 'za', NULL, NULL, NULL, NULL, 10)`),
     );
     expect(await pgCode(() => short)).toBe("22023");
     expect(names(await all(owner, now, "all", "recent", "مريم"))).toEqual(["مريم Ali"]);

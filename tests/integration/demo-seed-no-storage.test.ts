@@ -1,3 +1,6 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { offers, uploads } from "@/server/db/schema";
@@ -75,6 +78,46 @@ describe("[P3-14] demo seed on an environment without object storage (staging be
     expect(again).toMatchObject({ offers: 0, offersSkipped: titles.length - 1 });
     expect((await brewOffers()).map((o) => o.id)).toEqual(rows.map((o) => o.id));
     expect(storageLines()).toHaveLength(2);
+  });
+
+  it("[P4-10] D2: the demo listings' photos are skipped with one line (no object storage); the Market is still seeded", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "demo-photos-none-"));
+    await writeFile(path.join(dir, "road-bike-1.jpg"), Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    await writeFile(
+      path.join(dir, "sources.json"),
+      JSON.stringify([
+        {
+          file: "road-bike-1.jpg",
+          listing: "Road bike, 54 cm aluminium frame",
+          page: "https://www.pexels.com/photo/road-bike-1/",
+          photographer: "Test Photographer",
+          licence: "Pexels License",
+          fetched: "2026-12-13",
+        },
+      ]),
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const run = await m.demo.runDemoSeed(m.client.dbAs("system"), {
+        key: m.keys.purposeKey("demo-seed"),
+        emailBase: "demo@mozrewards.test",
+        authSecret: m.envMod.env().AUTH_SECRET,
+        board: false,
+        listingPhotos: { dir },
+      });
+      expect(run.market).toMatchObject({ photos: 0, photosSkipped: 0 });
+      const lines = warn.mock.calls.map((c) => String(c[0]));
+      expect(
+        lines.filter((l) =>
+          l.includes("demo listing photos not seeded: this environment has no object storage"),
+        ),
+      ).toHaveLength(1);
+      expect(
+        await db().select({ id: uploads.id }).from(uploads).where(eq(uploads.purpose, "listing")),
+      ).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("a real upload still refuses: the storage module's own check is unchanged", async () => {

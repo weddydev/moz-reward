@@ -118,6 +118,8 @@ describe("[P3-14] smoke summary lines", () => {
     });
     expect(lines).toEqual([
       "k6-claims: ok 12 refused 40 failed 0",
+      "k6-reveals: ok 0 refused 0 failed 0",
+      "k6-games: ok 0 refused 0 failed 0",
       "k6-totals: requests 5000 rate 29.9/s failed 0.12%",
       "k6-thresholds: failed checks",
     ]);
@@ -133,8 +135,33 @@ describe("[P3-14] smoke summary lines", () => {
   it("[P3-14] a run with no claim metrics says ok 0 (never a pass by omission)", () => {
     expect(smokeSummaryLines({})).toEqual([
       "k6-claims: ok 0 refused 0 failed 0",
+      "k6-reveals: ok 0 refused 0 failed 0",
+      "k6-games: ok 0 refused 0 failed 0",
       "k6-totals: requests 0 rate 0.0/s failed 0.00%",
       "k6-thresholds: all passed",
     ]);
+  });
+});
+
+/** P4-10 step F (criterion 3): the Market reveal and the game score submit are proven the same way as claims. */
+describe("[P4-10] smoke summary lines: reveals and games", () => {
+  it("[P4-10] counts reveals and scored games by outcome, after the claims", () => {
+    const m = (count: number) => ({ values: { count } });
+    expect(
+      smokeSummaryLines({
+        reveals_ok: m(90),
+        reveals_refused: m(700),
+        reveals_failed: m(1),
+        games_ok: m(300),
+        games_failed: m(2),
+      }).slice(1, 3),
+    ).toEqual(["k6-reveals: ok 90 refused 700 failed 1", "k6-games: ok 300 refused 0 failed 2"]);
+  });
+
+  it("[P4-10] a reveal's failure line never carries the number it revealed", () => {
+    const f = { flow: "reveal", status: 500, code: "INTERNAL", body: '{"e164":"+442079460001"}' };
+    const line = failLine(f);
+    expect(line).toBe("k6-fail flow=reveal status=500 code=INTERNAL");
+    expect(line).not.toMatch(/7946/);
   });
 });

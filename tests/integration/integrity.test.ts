@@ -100,6 +100,8 @@ describe("[P1-17] clean data reads clean", () => {
       key: purposeKey("demo-seed"),
       emailBase: "demo@mozrewards.test",
       authSecret: env().AUTH_SECRET,
+      // P4-10 D1: the game board's plays wait real game time and move no gold; not needed for the ledger check.
+      board: false,
     };
     await runDemoSeed(dbAs("system"), cfg);
     const seeded = await db()

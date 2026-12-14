@@ -79,14 +79,34 @@ export type CardFilter = {
   excludeId?: string;
 };
 
+/**
+ * The feed's order, spelled exactly as `listings_active_feed_idx` / `listings_category_feed_idx` are built (KI-256:
+ * a plain `DESC` means NULLS FIRST, which those indexes can't supply, so every page sorted every live listing). Both
+ * columns are NOT NULL, so the order and the cursor are the same as before.
+ */
+const FEED_ORDER = sql`${listings.createdAt} DESC NULLS LAST, ${listings.id} DESC NULLS LAST`;
+
+/**
+ * KI-256: the live rule's opaque functions (the app filter's and the RLS policy's `listing_seller_open`,
+ * `app_blocked_between`, each a fixed 1/3 to the planner, which SQL can't change) make it expect a handful of live
+ * rows, under the page's LIMIT, so it reads and checks every live listing and sorts them (~180 ms at 10,000) instead of
+ * walking the feed index and stopping after one page (~3 ms). A feed page (newest first, no id list, no seller) is
+ * read with sorting off in its own short transaction (that one statement): the plan walks the index in order and
+ * stops at the LIMIT. Every filter, the app's and RLS's, is unchanged.
+ */
+const walkFeedIndex = (q: Executor) =>
+  q.execute(sql`SELECT set_config('enable_sort', 'off', true)`);
+
 /** Live listings, newest first (keyset on creation time and id). */
 export async function readListingCards(
   scope: MarketReadScope,
   f: CardFilter,
 ): Promise<ListingCardRow[]> {
   if (f.ids?.length === 0) return [];
-  return withScope(scope, (q) =>
-    q
+  const feedPage = !f.ids && !f.sellerId;
+  return withScope(scope, async (q) => {
+    if (feedPage) await walkFeedIndex(q);
+    return q
       .select(CARD)
       .from(listings)
       .where(
@@ -102,9 +122,9 @@ export async function readListingCards(
             : undefined,
         ),
       )
-      .orderBy(sql`${listings.createdAt} DESC, ${listings.id} DESC`)
-      .limit(f.limit),
-  );
+      .orderBy(FEED_ORDER)
+      .limit(f.limit);
+  });
 }
 
 /** Caps this transaction's statements (search only). */

@@ -83,6 +83,7 @@ async function columns(page: Page): Promise<number> {
 test("[P4-01] [J9] a visitor browses the Market: grid of 2 at 390 and 4 at 1440, search, categories", async ({
   page,
   shoot,
+  browserName,
 }) => {
   test.setTimeout(90_000);
   const tag = unique();
@@ -123,9 +124,12 @@ test("[P4-01] [J9] a visitor browses the Market: grid of 2 at 390 and 4 at 1440,
   await expect(sofa.getByTestId("listing-nophoto").locator("svg.lucide-sofa")).toHaveCount(1);
   // Keyboard focus on a card draws its ring on the card, not clipped away inside it (P4-A close QA Q2).
   const sofaLink = sofa.getByRole("link", { name: `3-seater sofa ${tag}` });
+  // macOS WebKit's Tab skips links (Safari's "Press Tab to highlight each item" off); Option+Tab is that platform's
+  // key for them. Linux WebKit (CI) and Chromium tab to links (ui-states.spec AC3, KI-258).
+  const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
   await sofaLink.focus();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(`Shift+${tab}`);
+  await page.keyboard.press(tab);
   await expect(sofaLink).toBeFocused();
   await expect.poll(() => sofa.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
 

@@ -1,5 +1,7 @@
 import { gzipSync } from "node:zlib";
 import { type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
+import { POUR } from "@/lib/motion/ingot";
+import { VAULT } from "@/lib/motion/vault";
 import { medianFrameRate, throttleCpu } from "./support/cpu-throttle";
 import { relay } from "./support/relay";
 import { expect, test, testApiHeaders } from "./support/test";
@@ -299,7 +301,9 @@ test("[P1-15] a tap skips to the end state at once", async ({ page }) => {
   await page.getByTestId("demo-celebrate-reward").click();
   const m = moment(page);
   await expect(m).toBeAttached();
-  type Bursts = { __mozFxBursts?: { list: () => Array<{ type: string }>; clear: () => void } };
+  type Bursts = {
+    __mozFxBursts?: { list: () => Array<{ type: string; count: number }>; clear: () => void };
+  };
   // The tap is dispatched in the page, in the same task that reads the state: a Playwright click waits for the
   // line to be stable, and on a loaded CI iPhone14 that wait outlasted the natural unlock (~1.6 s), whose coins
   // are then rightly there (CI 45962514589). The skip handler is a click, not pointerdown, so this is the tap.
@@ -330,15 +334,17 @@ test("[P1-15] a tap skips to the end state at once", async ({ page }) => {
     timeout: 1_000,
   });
   await expect(m.getByTestId("celebration-gold")).toHaveText("+80 gold");
-  // A skip before the unlock lands it quietly (P1-15 design LOW 13): no ingot coins, no card leaves. The pour's
-  // own sparks may already have flown if the tap came after they started.
+  // A skip before the unlock lands it quietly (P1-15 design LOW 13): no ingot coins, no card leaves, and no
+  // unlock spark burst (FOLLOWUPS L100). The pour's own splash sparks may already have flown if the tap came
+  // after they started, so a spark burst is allowed only at the splash's size.
   await page.waitForTimeout(500);
-  const types = await page.evaluate(() =>
-    ((window as unknown as Bursts).__mozFxBursts?.list() ?? [null]).map(
-      (b) => b?.type ?? "no hook",
+  const bursts = await page.evaluate(() =>
+    ((window as unknown as Bursts).__mozFxBursts?.list() ?? [null]).map((b) =>
+      b ? `${b.type}:${b.count}` : "no hook",
     ),
   );
-  expect(types.filter((t) => t !== "spark")).toEqual([]);
+  expect(POUR.splash.count).not.toBe(VAULT.unlock.sparks.count);
+  expect(bursts.filter((b) => b !== `spark:${POUR.splash.count}`)).toEqual([]);
   // Done works at any point: closing never waits for an animation.
   await page.getByTestId("celebration-done").click();
   await expect(m).toHaveCount(0);

@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
-import { createRedis } from "@/server/jobs/connection";
+import { afterLoopTurn, createRedis } from "@/server/jobs/connection";
 import { log } from "@/server/log";
 import { ipAggregateBucket, ipBucket } from "./ip-bucket";
 import { LOAD_TEST_SCOPES, type LoadTestEnv, loadTestExempt } from "./load-test-ip";
@@ -133,19 +133,15 @@ type Settled<T> =
 function withDeadline<T>(p: Promise<T>, ms: number): Promise<Settled<T>> {
   return new Promise((resolve) => {
     let done = false;
-    let immediate: NodeJS.Immediate | undefined;
     const finish = (s: Settled<T>): void => {
       if (done) return;
       done = true;
-      clearTimeout(timer);
-      if (immediate) clearImmediate(immediate);
+      cancel();
       resolve(s);
     };
-    const timer = setTimeout(() => {
-      immediate = setImmediate(() => {
-        finish({ kind: "deadline" });
-      });
-    }, ms);
+    const cancel = afterLoopTurn(ms, () => {
+      finish({ kind: "deadline" });
+    });
     // Both handlers attached: a rejection after the verdict is never an unhandled rejection.
     p.then(
       (value) => {
@@ -257,7 +253,7 @@ export function flushLoadTestSkips(): void {
   );
 }
 
-/** The `limiter` connection for guards, grants and markers (short queue while connecting, 750 ms command deadline). */
+/** The `limiter` connection for guards, grants and markers (short queue while connecting; `DeadlineRedis`: 750 ms per command, a reply that came in during a stalled loop wins, KI-324). */
 export function limiterRedis(): Redis {
   state.redis ??= createRedis("limiter");
   return state.redis;

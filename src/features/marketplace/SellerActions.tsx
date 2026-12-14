@@ -9,9 +9,16 @@ import { Icon } from "@/components/ui/Icon";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { leaveSheets } from "@/components/ui/sheet-history";
 import { toast } from "@/components/ui/Toast";
-import { ReportSheet } from "@/features/moderation/ReportSheet";
+import { networkErrorMessage } from "@/features/auth/network";
 import { callAction } from "@/features/offers/call-action";
+import { lazyModule, useLazyModule } from "@/lib/lazy-module";
 import { blockSellerAction } from "./actions";
+
+/** The report sheet's code, fetched when it first opens (or on intent: pointerdown, focus); not in the page's JS. */
+const loadReportSheet = lazyModule(() => import("@/features/moderation/ReportSheet"));
+const preloadReportSheet = (): void => {
+  loadReportSheet().catch(() => undefined);
+};
 
 type Target = { listingId: string } | { sellerCode: string };
 
@@ -40,6 +47,11 @@ export function SellerActions({
   const [open, setOpen] = useState<"report" | "block" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The sheet's code arrives with the first opening; offline, the opening says so and closes.
+  const sheet = useLazyModule(loadReportSheet, open === "report", () => {
+    setOpen(null);
+    toast(networkErrorMessage(), "error");
+  });
   const reportLabel = about === "listing" ? "Report this listing" : "Report this seller";
   const signIn = `/sign-in?returnTo=${encodeURIComponent(returnTo)}`;
 
@@ -78,6 +90,8 @@ export function SellerActions({
       <button
         type="button"
         className="text-small hit-44 inline-flex items-center gap-1.5 font-semibold underline"
+        onPointerDown={preloadReportSheet}
+        onFocus={preloadReportSheet}
         onClick={() => {
           setOpen("report");
         }}
@@ -96,17 +110,19 @@ export function SellerActions({
       >
         <Icon icon={Ban} size={16} /> Block {sellerName}
       </button>
-      <ReportSheet
-        target={
-          "listingId" in target
-            ? { kind: "listing", targetId: target.listingId }
-            : { kind: "seller", sellerCode: target.sellerCode }
-        }
-        open={open === "report"}
-        onClose={() => {
-          setOpen(null);
-        }}
-      />
+      {sheet ? (
+        <sheet.ReportSheet
+          target={
+            "listingId" in target
+              ? { kind: "listing", targetId: target.listingId }
+              : { kind: "seller", sellerCode: target.sellerCode }
+          }
+          open={open === "report"}
+          onClose={() => {
+            setOpen(null);
+          }}
+        />
+      ) : null}
       <ResponsiveDialog
         open={open === "block"}
         onClose={() => {

@@ -1,5 +1,5 @@
 import { GildedEdge } from "@/components/motion/GildedEdge";
-import { cx } from "@/lib/cx";
+import { cardClasses } from "./card-classes";
 import type { HTMLAttributes } from "react";
 
 type CardProps = HTMLAttributes<HTMLDivElement> & {
@@ -29,11 +29,7 @@ export function Card({
   ...rest
 }: CardProps): React.JSX.Element {
   return (
-    <div
-      className={cx(variant === "placed" ? "m-placed" : "m-dark", "m-card", className)}
-      data-lift={lift ? "" : undefined}
-      {...rest}
-    >
+    <div className={cardClasses(variant, className)} data-lift={lift ? "" : undefined} {...rest}>
       {children}
       {gilded ? <GildedEdge /> : null}
     </div>

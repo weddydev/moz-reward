@@ -1,15 +1,14 @@
 "use server";
 
 import { defineAction } from "@/server/actionTemplate";
-import { stepUpWithTotp } from "@/server/auth/step-up";
 import { requireShopRole } from "@/server/authz";
-import { AppError } from "@/server/errors";
 import {
   type ExportRequestResult,
   type ExportState,
   issueExportDownload,
   readExportState,
   requestCustomerExport,
+  stepUpForExport,
 } from "@/server/services/customer-export";
 import { type DirectoryResult, listCustomers, saveMemberNote } from "@/server/services/customers";
 import { directoryInput, exportInput, noteInput, shopInput, stepUpInput } from "./input";
@@ -63,15 +62,8 @@ export const stepUpForExportAction = defineAction({
     scope: await requireShopRole(shopId, [...OWNER], p),
     sessionId: p?.sessionId,
   }),
-  handler: async (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> => {
-    if (!sessionId) throw new AppError("REAUTH_REQUIRED");
-    await stepUpWithTotp({
-      target: { sessionId, userId: scope.userId, shopId: scope.shopId, purpose: "customer-export" },
-      code: input.code,
-      ip,
-    });
-    return { confirmed: true };
-  },
+  handler: (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> =>
+    stepUpForExport(scope, { sessionId, code: input.code, ip }),
 });
 
 export const requestCustomerExportAction = defineAction({

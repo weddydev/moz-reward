@@ -6,13 +6,21 @@ import "server-only";
  * limiter (rate-limit.ts) asks `loadTestExempt` after a real Redis refusal. Nothing here ever prints an address.
  *
  * Only the per-IP limits of public, fail-open reads the load run reaches are exemptible (`LOAD_TEST_SCOPES`):
- * never auth, sign-in mail, registration, recovery, downloads, server actions or any per-user/per-shop key.
+ * never auth, sign-in mail, registration, recovery, downloads, a server action's own limit or any per-user/per-shop
+ * key. The page scopes (`offers-pages`, `market-pages`) are the proxy's per-request counters for every request under
+ * their paths, so a server-action POST to `/offers/*` or `/market/*` from the load IP skips that page counter too;
+ * the action keeps every limit of its own (step F security review LOW 2: the comment, not the behaviour, was wrong).
  */
 
-/** The `ipLimit` scopes the exemption may skip (shop lookup also covers `/t/<id>`). Never add auth/action scopes. */
+/**
+ * The `ipLimit` scopes the exemption may skip (shop lookup also covers `/t/<id>`). Never add auth/action scopes.
+ * `market-pages` (P4-10 F, FOLLOWUPS L300): the Market's pages, a fail-open public read like the offers pages; the
+ * reveal's own per-IP limits (`market.reveal-ip`, the day set) stay: they guard sellers' numbers.
+ */
 export const LOAD_TEST_SCOPES: ReadonlySet<string> = new Set([
   "shop-lookup",
   "offers-pages",
+  "market-pages",
   "sse",
   "member-qr",
 ]);

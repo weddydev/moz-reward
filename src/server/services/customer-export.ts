@@ -1,8 +1,12 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { customerExportFileName, EXPORTS_PER_DAY } from "@/lib/customer-export";
+import {
+  customerExportFileName,
+  EXPORT_LIMIT_MESSAGE,
+  EXPORTS_PER_DAY,
+} from "@/lib/customer-export";
 import { newId } from "@/lib/id";
-import { consumeStepUp } from "@/server/auth/step-up";
+import { consumeStepUp, stepUpWithTotp } from "@/server/auth/step-up";
 import type { ShopScope } from "@/server/authz/scope";
 import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
@@ -35,7 +39,7 @@ import { audit } from "@/server/services/audit";
  * Audit: requested, ready (worker), downloaded.
  */
 
-export { EXPORTS_PER_DAY };
+export { EXPORT_LIMIT_MESSAGE, EXPORTS_PER_DAY };
 export const DOWNLOAD_TOKEN_SEC = 15 * 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const UNIQUE_VIOLATION = "23505";
@@ -49,6 +53,46 @@ function pgCode(err: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
+/**
+ * Today's allowance as the dialog shows it before asking for the code (P4-10, FOLLOWUPS L129): how many exports the
+ * shop has left in the last 24 hours, and whether one is still being prepared (that one is picked up again, limit or
+ * not). Owner only.
+ */
+export async function readExportAllowance(
+  scope: ShopScope,
+  now: Date = new Date(),
+): Promise<{ left: number; preparing: boolean }> {
+  if (scope.role !== "owner") throw new AppError("FORBIDDEN");
+  const [open, used] = await Promise.all([
+    readOpenExport(scope),
+    countExportsSince(scope, new Date(now.getTime() - DAY_MS)),
+  ]);
+  return { left: Math.max(0, EXPORTS_PER_DAY - used), preparing: open !== null };
+}
+
+/**
+ * The export's step-up: the allowance first, so at the limit the owner is told before the authenticator code is
+ * checked (and the code is not spent); then the TOTP check, which stores the 5-minute single-use grant.
+ */
+export async function stepUpForExport(
+  scope: ShopScope,
+  input: { sessionId: string | undefined; code: string; ip: string; now?: Date },
+): Promise<{ confirmed: true }> {
+  if (scope.role !== "owner") throw new AppError("FORBIDDEN");
+  const sessionId = input.sessionId;
+  if (!sessionId) throw new AppError("REAUTH_REQUIRED");
+  const allowance = await readExportAllowance(scope, input.now ?? new Date());
+  if (allowance.left === 0 && !allowance.preparing) {
+    throw new AppError("RATE_LIMITED", EXPORT_LIMIT_MESSAGE);
+  }
+  await stepUpWithTotp({
+    target: { sessionId, userId: scope.userId, shopId: scope.shopId, purpose: "customer-export" },
+    code: input.code,
+    ip: input.ip,
+  });
+  return { confirmed: true };
+}
+
 export async function requestCustomerExport(
   scope: ShopScope,
   input: { sessionId: string | undefined; ip: string; now?: Date },
@@ -60,10 +104,7 @@ export async function requestCustomerExport(
   const open = await readOpenExport(scope);
   if (open) return { status: "already-preparing", exportId: open.id };
   if ((await countExportsSince(scope, new Date(now.getTime() - DAY_MS))) >= EXPORTS_PER_DAY) {
-    throw new AppError(
-      "RATE_LIMITED",
-      `You can export the customer list ${String(EXPORTS_PER_DAY)} times a day. Please try again tomorrow.`,
-    );
+    throw new AppError("RATE_LIMITED", EXPORT_LIMIT_MESSAGE);
   }
   const exportId = newId();
   try {

@@ -65,6 +65,9 @@ describe("[P2-16] load seed: data", () => {
       staff: 4,
       memberships: 60,
       ledgerEntries: 60,
+      // P4-10 F: no `listings` in SIZES → no sellers, no listings (tests/integration/load-listings.test.ts).
+      sellers: 0,
+      listings: 0,
     });
     const states = await rows<{ status: string; n: number }>(sql`
       SELECT status, count(*)::int AS n FROM shops WHERE id::text LIKE ${`${LOAD_ID_PREFIX}%`} GROUP BY 1 ORDER BY 1`);
@@ -134,6 +137,7 @@ describe("[P2-16] load seed: data", () => {
       memberships: 0,
       ledgerEntries: 0,
     });
+    expect(removal.marketLeft).toEqual({ sellers: 0, listings: 0 });
     expect(await countLoadSessions()).toBe(0);
     expect(
       await rows<{ id: string }>(sql`SELECT id FROM shops WHERE id = ${other.id}`),

@@ -429,7 +429,8 @@ export async function listingPhotoStates(
  * admin-blocked since then (an erased seller's photos go with the erasure job), or one whose seller an admin unblocked
  * since then (P4-04, FOLLOWUPS P4-01 H1: the unblock writes no listing change, so its copies come back here). The
  * hourly sweep re-syncs them.
- * The window covers a worker down for up to its length; `deletePrefix` is idempotent, so a repeat costs one list.
+ * `since` is the sweep's watermark (P4-10: its last completed run, so any outage is covered); `deletePrefix` is
+ * idempotent, so a repeat costs one list.
  */
 export async function listingPhotosToResync(
   scope: SystemScope,

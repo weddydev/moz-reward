@@ -43,10 +43,13 @@ import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/sec
 import { limiterKey, limiterRedis } from "@/server/security/rate-limit";
 import {
   downloadCustomerExport,
+  EXPORT_LIMIT_MESSAGE,
   EXPORTS_PER_DAY,
   issueExportDownload,
+  readExportAllowance,
   readExportState,
   requestCustomerExport,
+  stepUpForExport,
 } from "@/server/services/customer-export";
 import { downloadExportRoute, revealPhoneRoute } from "@/server/services/customer-routes";
 import {
@@ -74,6 +77,16 @@ import { cookieHeaderFrom, createPasswordUser, TEST_PASSWORD, totpFromUri } from
  */
 const DAY = 86_400_000;
 const SWEEP = systemScope("P2-03 tests: customer export sweep");
+
+/** The error a call throws (undefined when it doesn't). */
+async function caught(run: () => Promise<unknown>): Promise<unknown> {
+  try {
+    await run();
+  } catch (err) {
+    return err;
+  }
+  return undefined;
+}
 
 async function codeOf(run: () => Promise<unknown>): Promise<string | undefined> {
   try {
@@ -417,6 +430,76 @@ describe("[P2-03] export request", () => {
         })
       ).status,
     ).toBe("queued");
+  });
+
+  it("[P4-10] at the limit the code is refused before it is checked: RATE_LIMITED, no grant, the code still unused (FOLLOWUPS L129)", async () => {
+    const shop = await makeShop();
+    const owner = await teamMember(shop.id, "owner");
+    const secret = await enrolTotp(owner.userId);
+    const now = new Date();
+    expect(await readExportAllowance(owner, now)).toEqual({
+      left: EXPORTS_PER_DAY,
+      preparing: false,
+    });
+    for (let i = 0; i < EXPORTS_PER_DAY; i++) {
+      await db()
+        .insert(customerExports)
+        .values({
+          shopId: shop.id,
+          requestedBy: owner.userId,
+          status: "failed",
+          finishedAt: now,
+          failure: "timed_out",
+          requestedAt: new Date(now.getTime() - (i + 1) * 60_000),
+        });
+    }
+    expect(await readExportAllowance(owner, now)).toEqual({ left: 0, preparing: false });
+    const t = target(owner);
+    const code = codeFor(secret);
+    const refused = await caught(() =>
+      stepUpForExport(owner, { sessionId: t.sessionId, code, ip: nextIp(), now }),
+    );
+    expect(isAppError(refused) && refused.code).toBe("RATE_LIMITED");
+    expect(isAppError(refused) && refused.message).toBe(EXPORT_LIMIT_MESSAGE);
+    expect(await consumeStepUp(t)).toBe(false);
+    // The same code is still good the moment the allowance is back (it was never checked, so never spent).
+    await stepUpForExport(owner, {
+      sessionId: t.sessionId,
+      code,
+      ip: nextIp(),
+      now: new Date(now.getTime() + DAY),
+    });
+    expect(await consumeStepUp(t)).toBe(true);
+  });
+
+  it("[P4-10] an export still being prepared at the limit: the code is checked, the request answers 'already being prepared'", async () => {
+    const shop = await makeShop();
+    const owner = await teamMember(shop.id, "owner");
+    const secret = await enrolTotp(owner.userId);
+    const now = new Date();
+    for (let i = 0; i < EXPORTS_PER_DAY; i++) {
+      await db()
+        .insert(customerExports)
+        .values({
+          shopId: shop.id,
+          requestedBy: owner.userId,
+          ...(i === 0
+            ? { status: "pending" as const }
+            : { status: "failed" as const, finishedAt: now, failure: "timed_out" }),
+          requestedAt: new Date(now.getTime() - (i + 1) * 60_000),
+        });
+    }
+    expect(await readExportAllowance(owner, now)).toEqual({ left: 0, preparing: true });
+    const t = target(owner);
+    await stepUpForExport(owner, {
+      sessionId: t.sessionId,
+      code: codeFor(secret),
+      ip: nextIp(),
+      now,
+    });
+    expect(
+      (await requestCustomerExport(owner, { sessionId: t.sessionId, ip: nextIp(), now })).status,
+    ).toBe("already-preparing");
   });
 
   it("staff can't request an export", async () => {

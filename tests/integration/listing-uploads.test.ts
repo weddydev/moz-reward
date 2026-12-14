@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import sharp, { type Sharp } from "sharp";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as previewRoute } from "@/app/api/market/uploads/preview/route";
 import { newId } from "@/lib/id";
 import {
@@ -20,6 +20,7 @@ import {
 import { testOwnerDb as db } from "@/server/db/client";
 import {
   accountBlocks,
+  jobCursors,
   listingPhotos,
   listingReveals,
   listings,
@@ -33,9 +34,15 @@ import { env } from "@/server/env";
 import { isAppError } from "@/server/errors";
 import { incomingStorage, privateStorage, storage } from "@/server/integrations/storage";
 import { runImageJob, sweepUploads, syncListingPhotos } from "@/server/jobs/images-job";
+import {
+  LISTING_RESYNC_CURSOR,
+  LISTING_RESYNC_FIRST_WINDOW_MS,
+  LISTING_RESYNC_OVERLAP_MS,
+} from "@/server/jobs/images-pipeline";
 import { ENCRYPTED_FIELDS } from "@/server/jobs/reencrypt";
 import { transaction } from "@/server/repos/_base";
 import { type OpenPhone, readDsarData } from "@/server/repos/dsar";
+import { listingPhotosToResync } from "@/server/repos/uploads";
 import { openField, sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, listingPhoneContext } from "@/server/security/field-keys";
 import { queueListingPhotoSync } from "@/server/services/listing-photos";
@@ -61,6 +68,13 @@ import { ensureBucket } from "../support/storage";
  */
 
 const SYS = systemScope("test: listing uploads");
+const cursorAt = async (): Promise<Date | null> =>
+  (
+    await db()
+      .select({ at: jobCursors.afterAt })
+      .from(jobCursors)
+      .where(eq(jobCursors.name, LISTING_RESYNC_CURSOR))
+  )[0]?.at ?? null;
 const H = 60 * 60_000;
 const ago = (ms: number) => new Date(Date.now() - ms);
 
@@ -467,6 +481,12 @@ describe("[P4-01] listing photos: public copy only while the listing is active (
 });
 
 describe("[P4-01] uploads sweep: listing photos (plan §9 MUST 1)", () => {
+  // The tests backdate blocks and expiries; real ones are stamped now(), after the last sweep's watermark. Other files
+  // in this worker's DB run sweeps too, so each test starts from "no watermark yet" (the first-sweep window).
+  beforeEach(async () => {
+    await db().delete(jobCursors).where(eq(jobCursors.name, LISTING_RESYNC_CURSOR));
+  });
+
   it("releases a photo no listing has named for a day, then discards its private and public files", async () => {
     const s = await seller();
     const orphan = await readyPhoto(s.scope); // attached two days ago, its listing_photos row gone
@@ -545,6 +565,82 @@ describe("[P4-01] uploads sweep: listing photos (plan §9 MUST 1)", () => {
     // The private variants stay (a renew or an unblock publishes again).
     expect(await row(outPhoto)).toMatchObject({ status: "ready", releasedAt: null });
   }, 120_000);
+
+  it("[P4-10] resyncs from the last completed sweep's watermark: an outage past the first-sweep window is still caught (FOLLOWUPS L302)", async () => {
+    const s = await seller();
+    const photo = await readyPhoto(s.scope);
+    const listingId = await listingWith(s.id, [photo]);
+    await syncListingPhotos(SYS, { uploadIds: [photo] });
+    expect(await publicFiles(photo)).not.toEqual([]);
+
+    // The last sweep finished five days ago; the worker was down since. The listing ran out three days ago, well
+    // outside the 48 h first-sweep window, and nothing wrote a job for it.
+    const lastSweep = ago(5 * 24 * H);
+    await sweepUploads(SYS, lastSweep);
+    expect((await cursorAt())?.getTime()).toBe(lastSweep.getTime() - LISTING_RESYNC_OVERLAP_MS);
+    await db()
+      .update(listings)
+      .set({ expiresAt: ago(3 * 24 * H) })
+      .where(eq(listings.id, listingId));
+    expect(3 * 24 * H).toBeGreaterThan(LISTING_RESYNC_FIRST_WINDOW_MS);
+
+    const now = new Date();
+    const back = await sweepUploads(SYS, now);
+    expect(back.withdrawn).toBeGreaterThanOrEqual(1);
+    expect(await publicFiles(photo)).toEqual([]);
+    // The watermark moves on to this sweep (less the overlap)...
+    expect((await cursorAt())?.getTime()).toBe(now.getTime() - LISTING_RESYNC_OVERLAP_MS);
+    // ...so the next hourly sweep doesn't look at that listing again (one resync, not one per hour for 48 hours).
+    const mark = await cursorAt();
+    expect(mark).not.toBeNull();
+    expect(
+      await listingPhotosToResync(SYS, mark ?? now, new Date(now.getTime() + H)),
+    ).not.toContain(photo);
+  }, 90_000);
+
+  it("[P4-10] a watermark in the future (clock jump) falls back to the first-sweep window rather than skipping", async () => {
+    const s = await seller();
+    const photo = await readyPhoto(s.scope);
+    await listingWith(s.id, [photo]);
+    await syncListingPhotos(SYS, { uploadIds: [photo] });
+    await db()
+      .insert(jobCursors)
+      .values({ name: LISTING_RESYNC_CURSOR, afterAt: new Date(Date.now() + 24 * H) }); // a day ahead
+    await db()
+      .update(users)
+      .set({ blockedAt: ago(H) })
+      .where(eq(users.id, s.id));
+    expect((await sweepUploads(SYS)).withdrawn).toBeGreaterThanOrEqual(1);
+    expect(await publicFiles(photo)).toEqual([]);
+  }, 60_000);
+
+  it("[P4-10] a resync that fails leaves the watermark where it was, so the next sweep tries the same rows again (A4 security review L3)", async () => {
+    const s = await seller();
+    const photo = await readyPhoto(s.scope);
+    const listingId = await listingWith(s.id, [photo]);
+    await syncListingPhotos(SYS, { uploadIds: [photo] });
+    const lastSweep = ago(2 * H);
+    await sweepUploads(SYS, lastSweep);
+    const before = await cursorAt();
+    expect(before?.getTime()).toBe(lastSweep.getTime() - LISTING_RESYNC_OVERLAP_MS);
+    await db()
+      .update(listings)
+      .set({ expiresAt: ago(H) })
+      .where(eq(listings.id, listingId));
+
+    const down = vi.spyOn(storage, "deletePrefix").mockRejectedValue(new Error("storage down"));
+    try {
+      await expect(sweepUploads(SYS)).rejects.toThrow("storage down");
+    } finally {
+      down.mockRestore();
+    }
+    expect((await cursorAt())?.getTime()).toBe(before?.getTime());
+    expect(await publicFiles(photo)).not.toEqual([]);
+
+    // Storage back: the next sweep withdraws the copy from the same watermark.
+    expect((await sweepUploads(SYS)).withdrawn).toBeGreaterThanOrEqual(1);
+    expect(await publicFiles(photo)).toEqual([]);
+  }, 90_000);
 
   it("[P4-04] an admin unblock republishes the seller's active listing photos within the hour (FOLLOWUPS P4-01 H1)", async () => {
     const s = await seller();

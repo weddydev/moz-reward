@@ -1,6 +1,12 @@
 import "server-only";
 import { dbProcess } from "@/server/db/process";
-import { DEMO_BREW_OWNER_ID, DEMO_BREW_SHOP_ID } from "@/server/demo-ids";
+import {
+  DEMO_BREW_OWNER_ID,
+  DEMO_BREW_SHOP_ID,
+  DEMO_MODERATOR_ID,
+  DEMO_SEED_CUSTOMER_IDS,
+  type DemoSeedCustomer,
+} from "@/server/demo-ids";
 import { env } from "@/server/env";
 import type { VerifiedUnsubscribe } from "@/server/security/unsubscribe-token";
 import type { AdminRole, ShopRole } from "./policies";
@@ -128,14 +134,47 @@ const DEMO_SEED_ENVS: ReadonlySet<string> = new Set(["local", "test", "staging"]
  * nothing.
  */
 export function ownerScopeForDemoSeed(): ShopScope {
+  assertDemoSeedMint("ownerScopeForDemoSeed");
+  return mintShopScope({ userId: DEMO_BREW_OWNER_ID, shopId: DEMO_BREW_SHOP_ID, role: "owner" });
+}
+
+/**
+ * The demo seed's mints run only in local, test and staging, and never in the web process. Exported for the seed's
+ * other privileged steps (P4-10 D2 security review MEDIUM 1: `removeListingPhotoFiles`); it mints nothing.
+ */
+export function assertDemoSeedMint(fn: string): void {
   const appEnv = env().APP_ENV;
   if (!DEMO_SEED_ENVS.has(appEnv)) {
-    throw new Error(
-      `ownerScopeForDemoSeed is for local, test and staging only (APP_ENV=${appEnv})`,
-    );
+    throw new Error(`${fn} is for local, test and staging only (APP_ENV=${appEnv})`);
   }
-  if (dbProcess() === "web") throw new Error("ownerScopeForDemoSeed runs in the worker only");
-  return mintShopScope({ userId: DEMO_BREW_OWNER_ID, shopId: DEMO_BREW_SHOP_ID, role: "owner" });
+  if (dbProcess() === "web") throw new Error(`${fn} runs in the worker only`);
+}
+
+/**
+ * P4-10 D1 (security design check A): the demo market seed lists, reports, blocks, appeals and plays as one of a
+ * closed set of demo people (`DEMO_SEED_CUSTOMER_IDS`: the demo customer, the seed-only sellers, four Brew & Bloom
+ * regulars), through the real services under RLS. The key, not an id: no caller can name anyone else, and a forged key
+ * (`{} as never`, `"__proto__"`) throws. Same guards as `ownerScopeForDemoSeed`; ESLint allows this import only in
+ * src/server/db/demo-market.ts. The database re-checks the live user on every statement, so a removed person writes
+ * nothing.
+ */
+export function customerScopeForDemoSeed(key: DemoSeedCustomer): CustomerScope {
+  assertDemoSeedMint("customerScopeForDemoSeed");
+  if (typeof key !== "string" || !Object.hasOwn(DEMO_SEED_CUSTOMER_IDS, key)) {
+    throw new Error("customerScopeForDemoSeed: not a demo seed person");
+  }
+  return mintCustomerScope({ userId: DEMO_SEED_CUSTOMER_IDS[key] });
+}
+
+/**
+ * P4-10 D1: the demo market seed's moderator decisions (approve first listings, remove a reported one), as the demo
+ * moderator account through `decideItem` (moderator checks, definers, audit, notices). No argument: it always names
+ * that account. Same guards; ESLint allows it only in src/server/db/demo-market.ts. The database re-checks the live
+ * admin role on every statement, so once that account is gone it decides nothing.
+ */
+export function moderatorScopeForDemoSeed(): AdminScope {
+  assertDemoSeedMint("moderatorScopeForDemoSeed");
+  return mintAdminScope({ userId: DEMO_MODERATOR_ID, role: "moderator" });
 }
 
 /**

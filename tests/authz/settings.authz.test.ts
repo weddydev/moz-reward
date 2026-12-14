@@ -37,8 +37,19 @@ authzMatrix("settingsPageAction", {
   run: (w) => settingsPageAction({ shopId: w.shopA.id }),
 });
 
+// P4-10 (FOLLOWUPS L130): `expected` is a profile the shop never had, so the allowed owner gets past the policy to
+// the stale-tab check (CONFLICT); every other role is refused before it.
+const STALE_PROFILE = {
+  name: "A Name This Shop Never Had",
+  tradingName: "",
+  category: "cafe",
+  description: "",
+  phone: "",
+};
+
 authzMatrix("saveProfileAction", {
   allow: OWNER,
+  allowCodes: ["CONFLICT"],
   run: (w) =>
     saveProfileAction({
       shopId: w.shopA.id,
@@ -47,6 +58,7 @@ authzMatrix("saveProfileAction", {
       category: "cafe",
       description: "",
       phone: "",
+      expected: STALE_PROFILE,
     }),
 });
 

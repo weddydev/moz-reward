@@ -26,8 +26,11 @@ import {
   type GalleryRowOut,
   type HoursRowOut,
   lockSettingsShop,
+  profileFieldsOf,
+  type ProfileFields,
   readGallery,
   readHours,
+  readProfileFields,
   readSettingsShop,
   readUpcomingClosures,
   releaseShopUploads,
@@ -142,14 +145,30 @@ export async function readSettingsPage(
 
 // ── Profile ─────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** A stale tab's Profile save (P4-10, FOLLOWUPS L130): nothing is written; the page is reloaded first. */
+export const PROFILE_CHANGED_MESSAGE =
+  "Your profile was changed somewhere else (another tab or device). Reload the page to see it, then save again.";
+
+/**
+ * `expected` is the profile the form was loaded with (or its last save's answer): when the stored profile differs,
+ * another tab or device saved meanwhile and this save would silently undo it, so it is refused with CONFLICT
+ * (checked under the shop row's lock). The answer is the saved profile, the base of the form's next save.
+ */
 export async function saveProfile(
   scope: ShopScope,
-  input: ProfileInput & { ip: string },
-): Promise<{ saved: true }> {
+  input: ProfileInput & { expected?: ProfileFields; ip: string },
+): Promise<{ saved: true; profile: ProfileFields }> {
   ownerOnly(scope);
   const checked = validateProfile(input);
   if (!checked.ok) throw invalid(checked.field, SETTINGS_MESSAGES[checked.field]);
+  const expected = input.expected;
   return write(scope, async (tx) => {
+    if (expected) {
+      const current = await readProfileFields(scope, tx);
+      if (!current || !sameProfile(current, expected)) {
+        throw new AppError("CONFLICT", PROFILE_CHANGED_MESSAGE);
+      }
+    }
     await updateShopSettings(scope, checked.value, tx);
     await audit(tx, {
       actor: scope,
@@ -162,8 +181,18 @@ export async function saveProfile(
       },
       ip: input.ip,
     });
-    return { saved: true as const };
+    return { saved: true as const, profile: profileFieldsOf(checked.value) };
   });
+}
+
+function sameProfile(a: ProfileFields, b: ProfileFields): boolean {
+  return (
+    a.name === b.name &&
+    a.tradingName === b.tradingName &&
+    a.category === b.category &&
+    a.description === b.description &&
+    a.phone === b.phone
+  );
 }
 
 // ── Location ────────────────────────────────────────────────────────────────────────────────────────────────

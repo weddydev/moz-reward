@@ -369,3 +369,111 @@ describe(
     });
   },
 );
+
+describe(
+  "[P4-10] the demo market seed's mints, module and autoplayer (step D1, security design check HIGH 1)",
+  { timeout: 60_000 },
+  () => {
+    const MINTS = `import { customerScopeForDemoSeed, moderatorScopeForDemoSeed } from "@/server/authz/scope";\nexport const m = [customerScopeForDemoSeed, moderatorScopeForDemoSeed];\n`;
+    const MARKET = `import { seedDemoMarket } from "@/server/db/demo-market";\nexport const s = seedDemoMarket;\n`;
+    const PLAYS = `import { demoPlay } from "@/server/db/demo-game-plays";\nexport const p = demoPlay;\n`;
+
+    it("allows the mints only in demo-market.ts", async () => {
+      expect(await restricted("src/server/services/flags.ts", MINTS)).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/only for src\/server\/db\/demo-market\.ts/),
+        ]),
+      );
+      for (const file of [
+        "src/features/wallet/view.ts",
+        "src/server/repos/shops.ts",
+        "src/server/jobs/relay.ts",
+        "src/server/db/demo-seed.ts",
+        "src/server/db/demo-engagement.ts",
+        "src/server/db/seed.ts",
+        "scripts/integrity-check.ts",
+      ])
+        expect((await restricted(file, MINTS)).length, file).toBeGreaterThan(0);
+      expect(await restricted("src/server/db/demo-market.ts", MINTS)).toEqual([]);
+    });
+
+    it("lets only demo-seed.ts run the market seed, and only demo-market.ts the autoplayer", async () => {
+      for (const file of [
+        "src/server/services/flags.ts",
+        "src/server/db/seed.ts",
+        "src/server/db/demo-engagement.ts",
+        "scripts/integrity-check.ts",
+      ])
+        expect(await restricted(file, MARKET), file).toEqual([
+          expect.stringMatching(/run only by src\/server\/db\/demo-seed\.ts/),
+        ]);
+      expect(await restricted("src/server/db/demo-seed.ts", MARKET)).toEqual([]);
+      for (const file of [
+        "src/server/services/game.ts",
+        "src/server/db/demo-seed.ts",
+        "src/features/game/actions.ts",
+        "scripts/integrity-check.ts",
+      ])
+        expect(await restricted(file, PLAYS), file).toEqual([
+          expect.stringMatching(/autoplayer is only for/),
+        ]);
+      expect(await restricted("src/server/db/demo-market.ts", PLAYS)).toEqual([]);
+    });
+
+    it("refuses a relative path to either module and a dynamic import of them", async () => {
+      const relative = `import { seedDemoMarket } from "./demo-market";\nexport const s = seedDemoMarket;\n`;
+      expect(await restricted("src/server/db/demo-seed.ts", relative)).toEqual([
+        expect.stringMatching(/not a relative path/),
+      ]);
+      const relativePlays = `import { demoPlay } from "../db/demo-game-plays.ts";\nexport const p = demoPlay;\n`;
+      expect(await restricted("src/server/services/game.ts", relativePlays)).toEqual([
+        expect.stringMatching(/not a relative path/),
+      ]);
+      for (const mod of ["@/server/db/demo-market", "./demo-game-plays"]) {
+        const dynamic = `export async function f(): Promise<unknown> {\n  return import("${mod}");\n}\n`;
+        expect(await restrictedAny("src/server/db/seed.ts", dynamic), mod).toEqual([
+          expect.stringMatching(/dynamic import of the demo market modules/),
+        ]);
+      }
+    });
+
+    const PHOTOS = `import { removeListingPhotoFiles } from "@/server/db/demo-photos";\nexport const r = removeListingPhotoFiles;\n`;
+
+    it("lets only demo-seed.ts and demo-market.ts import the demo photos module (D2 security review MEDIUM 1)", async () => {
+      for (const file of ["src/server/db/demo-seed.ts", "src/server/db/demo-market.ts"])
+        expect(await restricted(file, PHOTOS), file).toEqual([]);
+      for (const file of [
+        "src/server/services/uploads.ts",
+        "src/server/jobs/images-pipeline.ts",
+        "src/server/db/seed.ts",
+        "src/server/db/demo-engagement.ts",
+        "src/features/marketplace/actions.ts",
+        "scripts/integrity-check.ts",
+      ])
+        expect(await restricted(file, PHOTOS), file).toEqual([
+          expect.stringMatching(
+            /only for src\/server\/db\/demo-seed\.ts and src\/server\/db\/demo-market\.ts/,
+          ),
+        ]);
+    });
+
+    it("refuses a relative path to the demo photos module and a dynamic import of it", async () => {
+      for (const mod of [
+        "./demo-photos",
+        "../db/demo-photos.ts",
+        "@/server/db/../db/demo-photos",
+      ]) {
+        const relative = `import { removeListingPhotoFiles } from "${mod}";\nexport const r = removeListingPhotoFiles;\n`;
+        expect(await restricted("src/server/db/demo-seed.ts", relative), mod).toEqual([
+          expect.stringMatching(/not a relative path/),
+        ]);
+      }
+      for (const mod of ["@/server/db/demo-photos", "./demo-photos.js"]) {
+        const dynamic = `export async function f(): Promise<unknown> {\n  return import("${mod}");\n}\n`;
+        expect(await restrictedAny("src/server/db/seed.ts", dynamic), mod).toEqual([
+          expect.stringMatching(/dynamic import of the demo market modules/),
+        ]);
+      }
+    });
+  },
+);

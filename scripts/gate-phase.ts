@@ -172,6 +172,15 @@ function liveStagingDeps(outDir: string): StagingDeps {
  */
 export const e2eInContainer = (platform: NodeJS.Platform): boolean => platform === "linux";
 
+/**
+ * Workers for the 5-project E2E step (KI-77, P4-10 criterion 1). Playwright's default (half the cores) drove the
+ * Mac to load ~31 on 10 cores during gate:phase, and each run failed different specs that passed alone (Redis
+ * command timeouts, slow `res.text()`). Three keeps the laptop responsive; CI's own worker count is unchanged.
+ */
+export const GATE_PHASE_E2E_WORKERS = 3;
+
+export const fullE2eArgs = (): string[] => ["--workers", String(GATE_PHASE_E2E_WORKERS)];
+
 function steps(checkScript: string): PhaseStep[] {
   const runE2e = e2eInContainer(process.platform) ? linuxE2eStep : e2eStep;
   const always = (): null => null;
@@ -235,7 +244,7 @@ function steps(checkScript: string): PhaseStep[] {
       name: "e2e (5 projects)",
       from: 0,
       missing: always,
-      run: () => runE2e("e2e (5 projects)", [], {}, STEP_LIMITS.e2eFull),
+      run: () => runE2e("e2e (5 projects)", fullE2eArgs(), {}, STEP_LIMITS.e2eFull),
     },
     {
       // @fps (frame-rate budgets) too: once per phase here, nightly on CI (DECISIONS 22 Nov). A host too slow to

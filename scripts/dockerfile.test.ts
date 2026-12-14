@@ -29,3 +29,11 @@ describe("[PD-08] Dockerfile static files", () => {
     expect(stage("runtime")).toMatch(/^COPY --from=build \/app\/public \.\/public$/m);
   });
 });
+
+describe("[P4-10] Dockerfile demo seed assets", () => {
+  it("[P4-10] the runtime stage ships the demo listing photos where the staging seed reads them (cwd /app, step D2)", () => {
+    expect(stage("runtime")).toMatch(
+      /^COPY --from=build \/app\/src\/server\/db\/seed-assets \.\/src\/server\/db\/seed-assets$/m,
+    );
+  });
+});

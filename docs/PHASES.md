@@ -219,7 +219,7 @@ Details: [`docs/phases/P4.md`](phases/P4.md)
 
 - [x] P4-08 · Fraud monitor
 - [x] P4-09 · Content settings and broadcasts
-- [ ] P4-10 · Phase hardening
+- [x] P4-10 · Phase hardening (14 Dec, lane A; cut short by the human 14 Dec: staging steps H–J, the rest of G and the demo photos carried C-221–C-226, C-100/C-127/C-217 → P5-12; merge on main, CI 49194819936 green on `8f8edafb`)
 - [x] P4-C closed with `/subphase-complete`
 - [ ] P4 closed with `/phase-complete`
 - [ ] P4 definition of done met and demo delivered

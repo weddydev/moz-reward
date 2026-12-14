@@ -10,7 +10,17 @@ import { buildRecap, recapRunMonth } from "@/lib/recap";
 import { REFERRAL_FLAG_RULES } from "@/lib/referrals";
 import type { QuickPick } from "@/lib/requests";
 import { hashPassword } from "@/server/auth/password";
-import { DEMO_BREW_OWNER_ID, DEMO_BREW_SHOP_ID } from "@/server/demo-ids";
+import { type DemoMarketResult, seedDemoMarket } from "@/server/db/demo-market";
+import { type DemoPhotoOption, removeListingPhotoFiles } from "@/server/db/demo-photos";
+import {
+  DEMO_BREW_OWNER_ID,
+  DEMO_BREW_SHOP_ID,
+  DEMO_CUSTOMER_ID,
+  DEMO_FRIEND_IDS,
+  DEMO_MODERATOR_ID,
+  DEMO_OTHER_ACCOUNT_IDS,
+  DEMO_SELLER_IDS,
+} from "@/server/demo-ids";
 import { env } from "@/server/env";
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
@@ -35,18 +45,21 @@ import {
   accounts,
   adminMembers,
   customerProfiles,
-  passkeys,
   fraudFlags,
   ledgerEntries,
+  listings,
   loyaltyPrograms,
   memberships,
+  moderationItems,
   monthlyRecaps,
-  referralSettings,
+  passkeys,
   referrals,
-  shopStaff,
+  referralSettings,
   shops,
+  shopStaff,
   staffInvites,
   twoFactors,
+  uploads,
   users,
 } from "./schema";
 import type { Database } from "./client";
@@ -266,14 +279,14 @@ const DEMO_PHONE = "+447700900123";
 export const DEMO_ACCOUNTS = [
   {
     key: "customer",
-    id: "0199d3e0-0000-7000-8000-000000000001",
+    id: DEMO_CUSTOMER_ID,
     name: "Aisha Khan",
     label: "Customer (email link)",
     memberId: fixedMemberId("DEMQ22"),
   },
   {
     key: "staff",
-    id: "0199d3e0-0000-7000-8000-000000000002",
+    id: DEMO_OTHER_ACCOUNT_IDS.staff,
     name: "Tom Reed",
     label: "Shop staff, Brew & Bloom Café",
     staff: { shopId: BREW, role: "staff" },
@@ -287,28 +300,28 @@ export const DEMO_ACCOUNTS = [
   },
   {
     key: "admin-owner",
-    id: "0199d3e0-0000-7000-8000-000000000004",
+    id: DEMO_OTHER_ACCOUNT_IDS.adminOwner,
     name: "Demo Admin (owner)",
     label: "Admin: owner",
     admin: "owner",
   },
   {
     key: "admin-support",
-    id: "0199d3e0-0000-7000-8000-000000000005",
+    id: DEMO_OTHER_ACCOUNT_IDS.adminSupport,
     name: "Demo Admin (support)",
     label: "Admin: support",
     admin: "support",
   },
   {
     key: "admin-moderator",
-    id: "0199d3e0-0000-7000-8000-000000000006",
+    id: DEMO_MODERATOR_ID,
     name: "Demo Admin (moderator)",
     label: "Admin: moderator",
     admin: "moderator",
   },
   {
     key: "admin-finance",
-    id: "0199d3e0-0000-7000-8000-000000000007",
+    id: DEMO_OTHER_ACCOUNT_IDS.adminFinance,
     name: "Demo Admin (finance)",
     label: "Admin: finance",
     admin: "finance",
@@ -330,7 +343,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const DEMO_FRIENDS = [
   {
     key: "friend-ria",
-    id: "0199d3e0-0000-7000-8000-000000000011",
+    id: DEMO_FRIEND_IDS.ria,
     name: "Ria Shah",
     memberId: fixedMemberId("DEMR23"),
     phone: "+447700900124",
@@ -339,12 +352,44 @@ export const DEMO_FRIENDS = [
   },
   {
     key: "friend-sam",
-    id: "0199d3e0-0000-7000-8000-000000000012",
+    id: DEMO_FRIEND_IDS.sam,
     name: "Sam Lee",
     memberId: fixedMemberId("DEMS24"),
     phone: "+447700900125",
     referralId: "0199d3e0-0000-7000-8000-000000000022",
     verdict: "rejected",
+  },
+] as const;
+
+/**
+ * P4-10 D1: the Market's seed-only sellers (invented people, no credential, never sign in; not in DEMO_ACCOUNTS).
+ * Their profile is written here without the 18+ flag: the market seed confirms each through the real age check
+ * (`confirmAdult`, design check LOW 9), then lists as them (`src/server/db/demo-market.ts`).
+ */
+export const DEMO_SELLERS = [
+  {
+    key: "seller-leo",
+    id: DEMO_SELLER_IDS.leo,
+    name: "Leo Hart",
+    memberId: fixedMemberId("DEMH52"),
+  },
+  {
+    key: "seller-priya",
+    id: DEMO_SELLER_IDS.priya,
+    name: "Priya Nair",
+    memberId: fixedMemberId("DEMJ53"),
+  },
+  {
+    key: "seller-jon",
+    id: DEMO_SELLER_IDS.jon,
+    name: "Jon Webb",
+    memberId: fixedMemberId("DEMK54"),
+  },
+  {
+    key: "seller-nadia",
+    id: DEMO_SELLER_IDS.nadia,
+    name: "Nadia Ross",
+    memberId: fixedMemberId("DEMN55"),
   },
 ] as const;
 
@@ -446,6 +491,16 @@ export type DemoSeedConfig = {
   emailBase: string;
   /** AUTH_SECRET: Better Auth decrypts stored TOTP secrets with it. */
   authSecret: string;
+  /**
+   * P4-10 D1: play this week's Brew & Bloom board (default on). Each play waits its real game time (anti-cheat), so
+   * tests that aren't about the board turn it off.
+   */
+  board?: boolean;
+  /**
+   * P4-10 D2: the demo listings' product photos, through the image pipeline (default: the committed
+   * `seed-assets/listings/`). `false` seeds none (integration tests that aren't about the photos).
+   */
+  listingPhotos?: DemoPhotoOption | false;
 };
 
 export type DemoSeedResult = {
@@ -458,6 +513,8 @@ export type DemoSeedResult = {
   programmes: number;
   /** P3-11: referral rows (the demo customer's two invited friends). */
   referrals: number;
+  /** P4-10 D1: the Market's seed-only sellers. */
+  sellers: number;
   /** P3-12: monthly recaps (the demo customer's recap for last UK month). */
   recaps: number;
   /** P3-14: Brew & Bloom regulars (seed-only people), feedback, suggestions and announcements. */
@@ -468,6 +525,8 @@ export type DemoSeedResult = {
   /** P3-14 step B2: Brew & Bloom's offers published as its demo owner this run, and those left for the next run. */
   offers: number;
   offersSkipped: number;
+  /** P4-10 D1: the Market and the week's game board (written after the main transaction). */
+  market?: DemoMarketResult;
 };
 
 /**
@@ -524,6 +583,7 @@ export async function runDemoSeed(
       memberships: 0,
       programmes: 0,
       referrals: 0,
+      sellers: 0,
       recaps: 0,
       members: 0,
       feedback: 0,
@@ -745,6 +805,7 @@ export async function runDemoSeed(
       .returning({ id: loyaltyPrograms.id });
     result.programmes = programmes.length;
     result.referrals = await seedReferrals(tx, config.emailBase);
+    result.sellers = await seedSellers(tx, config.emailBase);
     // P4-08: one fraud flag per rule for the monitor (not counted in the result: flags outlive a reset).
     await seedFraudFlags(tx);
     result.recaps = recapEarnsWritten ? await seedRecap(tx, now, recapEarnsWritten) : 0;
@@ -769,7 +830,37 @@ export async function runDemoSeed(
     brewShopId: BREW,
     customerId: customer.id,
   });
-  return { ...seeded, ...offered };
+  // P4-10 D1: the Market and this week's game board, as demo people through the real services (after the offers).
+  const market = await seedDemoMarket(database, {
+    board: config.board ?? true,
+    ...(config.listingPhotos === undefined ? {} : { photos: config.listingPhotos }),
+  });
+  return { ...seeded, ...offered, market };
+}
+
+/** P4-10 D1: the sellers' user and profile rows (no membership, no 18+ flag). Returns the users inserted. */
+async function seedSellers(tx: SeedTx, emailBase: string): Promise<number> {
+  let inserted = 0;
+  for (const seller of DEMO_SELLERS) {
+    const [created] = await tx
+      .insert(users)
+      .values({
+        id: seller.id,
+        name: seller.name,
+        email: demoEmail(emailBase, seller.key),
+        emailVerified: true,
+      })
+      .onConflictDoNothing({ target: users.id })
+      .returning({ id: users.id });
+    if (!created) continue;
+    await tx.insert(customerProfiles).values({
+      userId: seller.id,
+      fullName: seller.name,
+      memberId: seller.memberId,
+    });
+    inserted += 1;
+  }
+  return inserted;
 }
 
 /** The demo shops by their key in the engagement data (P3-14). */
@@ -931,26 +1022,96 @@ async function seedRecap(
   return rows.length;
 }
 
+/** The listings retention guard's window (migration 0125 `listings_retention_guard`): 30 days after a listing ended. */
+const LISTING_RETENTION_DAYS = 30;
+
+export class DemoListingsHeld extends Error {
+  constructor(readonly listings: number) {
+    super(
+      `demo reset refused: ${String(listings)} Market listing(s) by demo people ended less than ` +
+        `${String(LISTING_RETENTION_DAYS)} days ago, are still open, or have an open moderation item ` +
+        "(the listings retention guard and the moderation queue keep them); nothing was removed",
+    );
+    this.name = "DemoListingsHeld";
+  }
+}
+
+/**
+ * The people's listings the reset may not delete yet: open or ended within the retention window (the worker may not
+ * delete them), or with an open moderation item (D2 security review LOW 5: deleting the listing would leave the
+ * item open on a gone listing, past its SLA).
+ */
+async function heldListingsOf(q: Database | SeedTx, people: readonly string[]): Promise<number> {
+  const [row] = await q
+    .select({ n: sql<number>`count(*)::int` })
+    .from(listings)
+    .where(
+      and(
+        inArray(listings.sellerId, [...people]),
+        or(
+          sql`coalesce(${listings.endedAt}, ${listings.expiresAt}) >= now() - make_interval(days => ${LISTING_RETENTION_DAYS})`,
+          sql`EXISTS (SELECT 1 FROM ${moderationItems} m
+                       WHERE m.kind = 'listing' AND m.target_id = ${listings.id} AND m.status = 'open')`,
+        ),
+      ),
+    );
+  return row?.n ?? 0;
+}
+
 /**
  * `--reset`: deletes the demo accounts and shops (and, by cascade, everything that hangs off them). C-99: each demo
  * shop's files go first (receipt PDFs, photos, kits, uploads), then the rows; a storage failure stops the reset
- * with every row still in place, so a re-run finishes it.
+ * with every row still in place, so a re-run finishes it. P4-10 D2 (D1 design check LOW 7 carry): the same for the
+ * listing photos of the people it deletes (a listing the demo customer made during a demo): files first, then their
+ * listings and upload rows (an upload's owner is ON DELETE RESTRICT), then the people. The Market's sellers stay
+ * (DECISIONS 13 Dec "P4-10 step D1" item 2), so their listings keep their photos and the next seed uploads none.
+ *
+ * D2 security review LOW 3 (no check-then-act gap): one transaction locks the people's rows first (`FOR UPDATE`: a
+ * listing, upload or moderation write naming one of them waits on it, since its foreign key check takes `FOR KEY
+ * SHARE`), checks what holds the reset, and only then removes files and rows. The files go inside that transaction
+ * (DECISIONS 13 Dec "P4-10 D2 fix batch"): a failure after them rolls the rows back and keeps them (the C-99 order),
+ * and a re-run finishes it; meanwhile the people wait, which only a demo reset does.
  */
 export async function resetDemo(
   database: Database,
   removeFiles: (shopId: string) => Promise<number> = removeShopFiles,
+  removePeopleFiles: (
+    database: Database | SeedTx,
+    userIds: readonly string[],
+  ) => Promise<number> = removeListingPhotoFiles,
 ): Promise<{ users: number; shops: number }> {
-  for (const shop of DEMO_SHOPS) await removeFiles(shop.id);
+  const people = [
+    ...DEMO_ACCOUNTS.map((a) => a.id),
+    ...DEMO_FRIENDS.map((f) => f.id),
+    // P4-10 D1: the Market's sellers stay (DECISIONS 13 Dec "P4-10 D1 reset"): their moderation records are
+    // kept 2 years (OSA; `moderation_items_retention_guard`), so deleting them would leave open items and an
+    // open appeal on gone listings in the queue, breaching its SLA after every weekly reset. Kept, the next
+    // seed finds their listings, decisions and appeal in place and adds nothing.
+    ...DEMO_MEMBERS.map((m) => m.id),
+  ];
   return database.transaction(async (tx) => {
+    // The file removal below holds the transaction open between statements (storage calls only).
+    await tx.execute(sql`SET LOCAL idle_in_transaction_session_timeout = '10min'`);
+    await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(inArray(users.id, people))
+      .orderBy(users.id)
+      .for("update");
+    // Before any file goes: the listings retention guard keeps a listing 30 days after it ended (the worker may not
+    // delete it), so a demo person's recent listing would fail the row delete after the files were gone. Refused
+    // here instead, with everything still in place (DECISIONS 13 Dec "P4-10 step D2").
+    const held = await heldListingsOf(tx, people);
+    if (held > 0) throw new DemoListingsHeld(held);
+    for (const shop of DEMO_SHOPS) await removeFiles(shop.id);
+    await removePeopleFiles(tx, people);
+    await tx.delete(listings).where(inArray(listings.sellerId, people));
+    await tx
+      .delete(uploads)
+      .where(and(eq(uploads.purpose, "listing"), inArray(uploads.ownerUserId, people)));
     const removedUsers = await tx
       .delete(users)
-      .where(
-        inArray(users.id, [
-          ...DEMO_ACCOUNTS.map((a) => a.id),
-          ...DEMO_FRIENDS.map((f) => f.id),
-          ...DEMO_MEMBERS.map((m) => m.id),
-        ]),
-      )
+      .where(inArray(users.id, people))
       .returning({ id: users.id });
     const removedShops = await tx
       .delete(shops)

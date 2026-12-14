@@ -270,14 +270,18 @@ export function CustomersBoard({
       >
         <TextField
           label="Search members"
-          hint="Name (3+ characters), member ID or the whole phone number."
+          hint="Name (3+ characters; 2 in Chinese, Japanese or Korean), member ID or the whole phone number."
           className="min-w-0 flex-1"
           value={typed}
           onChange={(e) => {
             setTyped(e.target.value);
             if (tooShort) setTooShort(false);
           }}
-          error={tooShort ? "Type 3 or more characters, a member ID or a phone number." : undefined}
+          error={
+            tooShort
+              ? "Type 3 or more letters or numbers (2 in Chinese, Japanese or Korean), a member ID or a phone number."
+              : undefined
+          }
           autoComplete="off"
           enterKeyHint="search"
           inputMode="search"

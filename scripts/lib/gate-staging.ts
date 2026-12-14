@@ -791,6 +791,19 @@ export async function rollbackStep(deps: StagingDeps): Promise<StepResult> {
   return result(name, "pass", secs(), `${note}, smoke passed`);
 }
 
+/** The smoke's proven-flow lines (tests/load/lib/load-report.js `smokeSummaryLines`): each flow's `ok` count, or null. */
+function smokeFlowLines(output: string): { noun: string; line: string; ok: number | null }[] {
+  const flows = [
+    { noun: "claim", name: "claims", re: /k6-claims: ok (\d+) refused \d+ failed \d+/ },
+    { noun: "reveal", name: "reveals", re: /k6-reveals: ok (\d+) refused \d+ failed \d+/ },
+    { noun: "game", name: "games", re: /k6-games: ok (\d+) refused \d+ failed \d+/ },
+  ];
+  return flows.map(({ noun, name, re }) => {
+    const m = re.exec(output);
+    return { noun, line: m?.[0] ?? `k6-${name}: missing`, ok: m ? Number(m[1]) : null };
+  });
+}
+
 /** k6 smoke against staging with the queue lag sampled over SSH every minute (and once at the end). */
 export async function k6Step(
   deps: StagingDeps,
@@ -843,14 +856,14 @@ export async function k6Step(
             ? `\n  (${String(fails.cappedVus)} VU(s) hit their line cap: counts are a lower bound)`
             : ""
         }`;
-  // P3-14 step K: the smoke's claim counts (`k6-claims: ok N refused N failed N`) are evidence (review LOW 3).
-  const claimsLine =
-    /k6-claims: ok \d+ refused \d+ failed \d+/.exec(output)?.[0] ?? "k6-claims: missing";
-  const claims = claimsLine.replace("k6-claims: ", "claims ");
+  // P3-14 step K: the smoke's claim counts (`k6-claims: ok N refused N failed N`) are evidence (review LOW 3); since
+  // P4-10 step F so are the Market reveals and the scored games (`k6-reveals:`, `k6-games:`).
+  const flowLines = smokeFlowLines(output);
+  const claims = flowLines.map((f) => f.line.replace(/^k6-([a-z]+): /, "$1 ")).join("; ");
   writeOut(
     deps,
     "k6-smoke.log",
-    `${fails.kept}\n${tally}\n${claimsLine}\nqueue lag samples (s): ${lags.map((l) => (l === null ? "?" : String(l))).join(", ")}\n`,
+    `${fails.kept}\n${tally}\n${flowLines.map((f) => f.line).join("\n")}\nqueue lag samples (s): ${lags.map((l) => (l === null ? "?" : String(l))).join(", ")}\n`,
   );
   const top = fails.tally.slice(0, 3).join("; ");
   const read = lags.filter((l): l is number => l !== null);
@@ -878,14 +891,15 @@ export async function k6Step(
       secs(),
       `thresholds met, queue lag max ${String(worst)} s; flows not run: ${skipped}`,
     );
-  // P3-14 step K: a claim flow that met only refusals proves nothing about claims (security design check, finding 6).
-  const claimsOk = /k6-claims: ok (\d+)/.exec(output)?.[1];
-  if (claimsOk === undefined || claimsOk === "0")
+  // P3-14 step K: a claim flow that met only refusals proves nothing about claims (security design check, finding 6);
+  // the same for reveals and games (P4-10 step F).
+  const unproven = flowLines.filter((f) => f.ok === null || f.ok === 0).map((f) => f.noun);
+  if (unproven.length > 0)
     return result(
       name,
       "not-verified",
       secs(),
-      `thresholds met, queue lag max ${String(worst)} s; no successful claim (${claims})`,
+      `thresholds met, queue lag max ${String(worst)} s; no successful ${unproven.join(", no successful ")} (${claims})`,
     );
   return result(
     name,

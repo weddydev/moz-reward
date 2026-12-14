@@ -19,7 +19,26 @@ vi.mock("@/lib/motion/fx", async (orig) => ({
 }));
 
 const realAnimate = Object.getOwnPropertyDescriptor(Element.prototype, "animate");
-const animate = vi.fn(() => ({ cancel: vi.fn() }) as unknown as Animation);
+/** A stand-in Animation: an event target (Tabs listens for its end) that is running until finished or cancelled. */
+const fakeAnimation = (): Animation => {
+  const a = new EventTarget() as EventTarget & { playState: AnimationPlayState };
+  // The Event of the same realm as the target (KI-257): Tabs' safety-net timer can fire after the file's jsdom
+  // environment is torn down, when the global `Event` is Node's again and jsdom refuses it ("parameter 1 is not of
+  // type 'Event'": an unhandled error that fails the run though every test passed, CI 49136170337).
+  const RealmEvent = Event;
+  a.playState = "running";
+  return Object.assign(a, {
+    cancel: vi.fn(() => {
+      a.playState = "idle";
+      a.dispatchEvent(new RealmEvent("cancel"));
+    }),
+    finish: vi.fn(() => {
+      a.playState = "finished";
+      a.dispatchEvent(new RealmEvent("finish"));
+    }),
+  }) as unknown as Animation;
+};
+const animate = vi.fn(fakeAnimation);
 
 beforeEach(() => {
   animate.mockClear();
@@ -114,6 +133,38 @@ describe("[PD-06] Tabs", () => {
     expect(screen.getByRole("tabpanel")).toHaveTextContent("panel wallet");
   });
 
+  it("[P4-10] the panels column clips only while the panel slides: on at the switch, off at the slide's end", () => {
+    render(<TabsHarness />);
+    const column = screen.getByRole("tabpanel").parentElement as HTMLElement;
+    expect(column).toHaveClass("m-panels");
+    expect(column).not.toHaveAttribute("data-sliding");
+    fireEvent.click(screen.getByRole("tab", { name: "Market" }));
+    expect(column).toHaveAttribute("data-sliding");
+    const slide = animate.mock.results.find(
+      (_, i) => (animate.mock.contexts[i] as Element).getAttribute("role") === "tabpanel",
+    )?.value as Animation;
+    slide.finish();
+    expect(column).not.toHaveAttribute("data-sliding");
+  });
+
+  it("[P4-10] a stalled slide is finished on time and the clip comes off (WebKit's stalled clock)", () => {
+    vi.useFakeTimers();
+    try {
+      render(<TabsHarness />);
+      const column = screen.getByRole("tabpanel").parentElement as HTMLElement;
+      fireEvent.click(screen.getByRole("tab", { name: "Market" }));
+      const slide = animate.mock.results.find(
+        (_, i) => (animate.mock.contexts[i] as Element).getAttribute("role") === "tabpanel",
+      )?.value as Animation;
+      expect(column).toHaveAttribute("data-sliding");
+      vi.advanceTimersByTime(TABS.panelMs + 120);
+      expect(slide.playState).toBe("finished");
+      expect(column).not.toHaveAttribute("data-sliding");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("[PD-06] reduced motion: the panel fades in, no slide (DESIGN §7.2)", () => {
     document.documentElement.classList.add("rm");
     render(<TabsHarness />);
@@ -121,6 +172,8 @@ describe("[PD-06] Tabs", () => {
     expect(animate).toHaveBeenCalledTimes(1);
     const frames = (animate.mock.calls[0] as unknown as [Keyframe[]])[0];
     expect(frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    // A fade needs no clip (P4-10).
+    expect(screen.getByRole("tabpanel").parentElement).not.toHaveAttribute("data-sliding");
   });
 
   it("[PD-06] a parent that refuses the change gets no slide (the motion follows the value)", () => {
