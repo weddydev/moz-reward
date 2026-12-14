@@ -112,4 +112,27 @@ describe("[P5-06] COMPLIANCE_REPORT has one row per COMPLIANCE §1–§8 rule", 
     }
     expect(missing).toEqual([]);
   });
+
+  it("[P5-06] a citation followed by a quoted test title points at the line with that title", () => {
+    // Lines move when a file is edited; a cited `it` line that no longer holds its title is stale.
+    const plain = (s: string) => s.replace(/\\/g, "").replace(/\s+/g, " ");
+    const stale: string[] = [];
+    for (const row of rows)
+      for (const m of row.evidence.matchAll(/`([\w./()[\]-]+):(\d+)` "((?:[^"\\]|\\.)+)"/g)) {
+        const [, path = "", line = "0", title = ""] = m;
+        const head = plain(title).split("…")[0]?.trim().slice(0, 40) ?? "";
+        let text = "";
+        try {
+          const all = read(path).split("\n");
+          const at = Number(line) - 1;
+          // An it.each(table)(title, …) names its title after the table: look ahead to it.
+          const span = /\b(it|test|describe)\.each\b/.test(all[at] ?? "") ? 40 : 1;
+          text = plain(all.slice(at, at + span).join(" "));
+        } catch {
+          text = "";
+        }
+        if (head && !text.includes(head)) stale.push(`${row.id}: ${path}:${line} "${head}"`);
+      }
+    expect(stale).toEqual([]);
+  });
 });
