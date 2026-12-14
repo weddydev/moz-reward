@@ -76,7 +76,7 @@ _From the 11–12 Dec run, not yet read:_
 - none
 
 ## Lane B · Badshah
-Run 2: 2026-12-13 · started 16:08 IST · running (soft stop 14 Dec 09:00; restart timer 21:13 IST)
+Run 2: 2026-12-13 · started 16:08 IST · ended 14 Dec 08:27 IST (soft stop 09:00; restart timers fired 21:13 and 03:20 IST)
 - 16:15: P4-C close held on H-98 only (human); idle item fu-B-idle4 (FOLLOWUPS #361 + #374) claimed.
 - 18:20: **P4-C closed** (H-98: Sentry staging clean for the window, 3 staging screens fine). Lane B queue done.
 - 18:55: fu-B-idle4 pushed (`f00e113e`, gate:task PASS), CI 49113101829 running. Its two locks had been released by the P4-C close's `done` (filed under that claim); re-taken, KI-362.
@@ -94,6 +94,32 @@ Run 2: 2026-12-13 · started 16:08 IST · running (soft stop 14 Dec 09:00; resta
 - 07:20: **P5-05 landed** (merge `a78aa316`, CI 49189622428 green on `3a76490c`; C-51, C-132, C-308–C-311 closed; H-15/H-74 🟠; C-313 → P5-14). Lock `tests/e2e/support/test.ts` released. Lane A signalled (0137 on main → P4-10 renumbers). **P5-06 claimed**, worktree `../moz-P5-06`; plan + report skeleton (steps A–B) started. Main CI 49193518555 on the merge running.
 - 07:45: P5-06 steps A–B pushed (`95b3e0d4`): plan `docs/plans/p5-06.md`; `docs/COMPLIANCE_REPORT.md` 120 rules = 120 rows (counting rule in DECISIONS, enforced by `[P5-06]` compliance-report test), Met 37 / Open 83; CI 49196372481 running. Step C (evidence) started, time-boxed to 08:30.
 - 08:15: main CI 49193518555 on the P5-05 merge green; `../moz-P5-05` removed, `wip/P5-05` to H-38. P5-06 step C: Met 94 · Deferred 3 (H-75 ×2, H-23) · Open 23. `security-reviewer` compliance pass: no BLOCK/HIGH; **M1** adults-only announcement recipient count leaks the 18+ count to shops (fix in step D); **M2** no in-app data-protection complaint route/record → **C-314 to P5-01** (criterion added). H-75 raised to 🟠 (no gate holds the Market until the OSA assessment is done).
+- 08:20: P5-06 M1 fixed on the branch (`cc52ce4e`: no recipient count for adults-only announcements or 18+ offer notices; int 94/94, unit 35/35, `pnpm check` 0); CI 49196372481 on `95b3e0d4` green; branch pushed for the checkpoint. Soft stop.
+- 08:27: `wip/P5-06` `cc52ce4e` pushed (CI 49201727096 running); checkpoint; run ended for the 09:00 soft stop.
+
+
+### Summary (run 2)
+P4-C closed (H-98). Four landings: **fu-B-pwa-staging** (staging installable as an app), **fu-B-idle4** (FOLLOWUPS #361/#374, KI-360/361/363), **fix-main-1213** (main went red after fu-B-idle4: the global `LANGUAGE` reached WebKit; now Chromium-only, + lane A's KI-253 test fix) and **P5-05 Legal pages and cookie notice** (seven drafts + short routes, Game Rules links, cookie notice v2, `applications.terms_version`, C-308 guard; C-51, C-132, C-308–C-311 closed). **P5-06 Compliance audit** started: report 120 rules = 120 rows, compliance pass done, M1 fixed on the branch (`cc52ce4e`), M2 carried to P5-01 (C-314).
+### Done (run 2)
+- P4-C close — ticked `08f50506` (H-98 Sentry + screens, human)
+- fu-B-pwa-staging — merge `2199f5ed`, Deploy 49141361696; staging manifest/icons/sw.js 200 without basic auth, everything else 401
+- fu-B-idle4 — CI 49139358510 green on `6a9531f7`
+- fix-main-1213 — merge `6005e26e`, CI 49155803006 green on `77ef5a69`, spec-repeat 180/0; main CI 49164724208 green
+- P5-05 — merge `a78aa316`, CI 49189622428 green on `3a76490c`; main CI 49193518555 green
+### Parked (needs you)
+- H-38 — delete remote `wip/fix-main-1213` and `wip/P5-05` (the guard refuses remote deletes) — 2 min, any time.
+- H-15 / H-74 / H-75 now 🟠 — solicitor review of the site + marketplace drafts, client's Online Safety Act assessment — before launch (P5-14).
+- H-120 — create `~/.config/moz/staging-auth` (`user:password`, chmod 600) so lane B's Claude can check staging after each landing; until then staging checks are NOT VERIFIED.
+### Decisions to review
+- /game start screen's Game Rules link placed in the page header (a quiet 44 px icon link), not the panel: the panel and its secondary row can't fit it without breaking the P4-06/07 thumb-reach checks (DECISIONS "P5-05 step D" item 4).
+- C-313: the database doesn't yet require `applications.terms_version` on new rows (would refuse `/join` from the old release during a deploy) — carried to P5-14.
+- Took lane A's byte-identical test fixes early (KI-253 fraud-device-sweep, KI-52 offers-prompt) to unblock main / P5-05; lane A's branch merges cleanly.
+- P5-06 M1: adults-only announcements and 18+ offer notices show the shop no member count (DECISIONS "P5-06 M1").
+- P5-06 M2 → C-314 on P5-01 (in-app data-protection complaint route + recorded complaint with a 30-day acknowledgement) instead of building it inside the audit.
+### Questions
+- COMPLIANCE.md §2.2 says analytics may run on legitimate interests with opt-out; the build asks for consent first (stricter). Keep consent-first and align the doc (H-23 README Q2)? — went with: consent-first, report row 2.2-13 Deferred to H-23.
+### Awaiting sign-off
+- none
 
 Run 1: 2026-12-13 · started 00:07 IST · ended 08:30 IST (nothing ready in lane B before the 09:00 soft stop; usage-limit timers 01:31 and 06:37 fired while the run was still going)
 ### Summary
