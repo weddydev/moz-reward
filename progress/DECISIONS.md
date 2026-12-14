@@ -2949,3 +2949,18 @@ Why: the smallest change that closes each criterion-1 pre-fix with the guards' c
 2. **What was skipped is carried, not dropped:** C-221–C-226 (k6 launch tier, rollback rehearsal, test:live, ZAP, Demo 5 screenshots/photos, the rest of G) and C-100/C-127/C-217 (storage) to their P5 tasks; the P4 client demo rides on P5-14 (C-224). The client's sign-off items stay open: H-74 (solicitor), H-75/H-77 (client, OSA risk assessment).
 3. Open TEMPORARY lines at the P4 close: T-1, T-2, T-3, T-4, T-5, T-11, T-13, T-20.
 
+
+## 2026-12-14 — P5-06 step B: how COMPLIANCE rules are counted; "Open — <task>" rows (lane B)
+Decision: (1) A COMPLIANCE §1–§8 rule is every non-blank line under a numbered heading that is not a heading, a table header/separator or a lead-in ending in ":" (bullets, nested bullets, table rows, paragraphs); ids `<section>-<nn>` in order; 120 today. `src/lib/compliance/compliance-report.test.ts` `[P5-06]` recounts and fails unless `docs/COMPLIANCE_REPORT.md` has exactly those rows, the stated counts match, Met cites an existing `path:line` and Deferred an H- item. (2) A rule whose proof needs a later task's build (log rotation, backup pruning, invoice retention: P5-12) stays "Open — <task>" with a CARRIED row, like a quarantined test; Deferred is only for a human or client action.
+Why: P5-06 criterion 1 ("rule count = row count") must be checkable, and a COMPLIANCE.md change must fail until the report follows (plan `docs/plans/p5-06.md` §2, §5).
+Revisit when: COMPLIANCE.md gains a structure the rule doesn't fit (e.g. numbered lists or sub-sub-headings).
+
+## 2026-12-14 — P5-06 M1: no recipient count for 18+ sends (lane B)
+Decision: An 18+ only announcement and an 18+ offer's notice show the shop no member count ("Sent 9 Dec, 14:06", "Sending now", "Members were told on …"); everyone sends keep theirs. The count stays stored (send job, support); the shop-facing reads (`loadAnnouncements`, `loadOfferEditor`) null it.
+Why: comparing an 18+ send with an everyone send gave away the shop's 18+ count and mute state, against "the shop never sees who or how many" (private offers, L1891); compliance pass M1 (`docs/plans/p5-06.md` §6).
+Revisit when: a shop-facing report or export shows per-send counts (it must apply the same rule).
+
+## 2026-12-14 — P5-06 Deferred rows and the backups row (lane B)
+Decision: Six report rows are **Deferred** to a human or client action, each with its H- item: 2.2-13 analytics basis (the build asks for consent first, stricter than "LI with opt-out"; which basis to keep is the client's and solicitor's, H-23 README Q2); 2.3-02 Hostinger contracting entity and support access, 2.3-05 Sentry's EU data region, 2.4-01 DPIA sign-off (all confirmed from the signed DPAs / sign-off, H-23 step 1a); 4-08 and 7-06 the Online Safety Act assessments (client, H-75, on the P5-14 launch list). Row 2.3-03 stays **Open — P5-12**: backups are on Backblaze B2, COMPLIANCE §2.3 says R2 (C-41); the register now has a Backblaze B2 row and ROPA row 39 names B2, so the documents match what runs until P5-12 decides; the Privacy Policy draft names Backblaze for the encrypted backups too (version 2026-12-14; PRIVACY_COVERAGE row 39/39a), for the solicitor to see with H-15.
+Why: P5-06 edge case "a rule met only by a human/client action → Deferred + DECISIONS + HUMAN_TASKS"; the B2/R2 choice belongs to P5-12 (C-41), and the register must match the providers in use today (criterion 4).
+Revisit when: H-23 or H-75 is done (row → Met with the signed document as evidence), or P5-12 decides B2 vs R2.

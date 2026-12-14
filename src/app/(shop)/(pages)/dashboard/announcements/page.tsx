@@ -7,9 +7,8 @@ import { AnnouncementComposer } from "@/features/announcements/AnnouncementCompo
 import { CancelAnnouncement } from "@/features/announcements/CancelAnnouncement";
 import { defaultSchedule, historyLine, statusView } from "@/features/announcements/view";
 import { gateShopRoute } from "@/server/portal/gate";
-import type { AnnouncementRow } from "@/server/repos/announcements";
 import { shopSummary } from "@/server/repos/shops";
-import { loadAnnouncements } from "@/server/services/announcements";
+import { type AnnouncementHistoryRow, loadAnnouncements } from "@/server/services/announcements";
 import { readPlanView } from "@/server/services/plan-guard";
 import type { Metadata } from "next";
 
@@ -139,7 +138,7 @@ function HistoryRow({
   canCancel,
   now,
 }: {
-  row: AnnouncementRow;
+  row: AnnouncementHistoryRow;
   shopId: string;
   canCancel: boolean;
   now: Date;

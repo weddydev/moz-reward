@@ -1,0 +1,114 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+/**
+ * COMPLIANCE §7 row 7-02 (P5-06): the 18+ flag "is never shown to shops or used for segments, offers
+ * or ads". Every reader of `is_adult_confirmed` is named here with what it does; a new reader fails
+ * this test until it is checked against the rule and added. Behaviour is proven by the tests the
+ * report cites (age-confirm, offers-feed, listings, reveals, game board, announcements M1).
+ */
+const SRC = join(process.cwd(), "src");
+const DRIZZLE = join(process.cwd(), "drizzle");
+const FLAG = /\b(is_adult_confirmed|isAdultConfirmed)\b/;
+
+const sources = (): [string, string][] =>
+  readdirSync(SRC, { recursive: true, encoding: "utf8" })
+    .map((f) => f.split("\\").join("/"))
+    .filter((f) => /\.tsx?$/.test(f) && !/\.(test|spec)\.tsx?$/.test(f))
+    .map((f) => [f, readFileSync(join(SRC, f), "utf8")]);
+
+const migrations = (): [string, string][] =>
+  readdirSync(DRIZZLE)
+    .filter((f) => f.endsWith(".sql"))
+    .sort()
+    .map((f) => [f, readFileSync(join(DRIZZLE, f), "utf8").replace(/--.*$/gm, "")]);
+
+/** Functions whose body names the flag, and the statements outside function bodies that do. */
+export function sqlUses(files: [string, string][]): { functions: string[]; statements: string[] } {
+  const functions = new Set<string>();
+  const statements: string[] = [];
+  for (const [file, sql] of files) {
+    for (const m of sql.matchAll(/(\$\w*\$)([\s\S]*?)\1/g))
+      if (FLAG.test(m[2] ?? ""))
+        functions.add(
+          [...sql.slice(0, m.index).matchAll(/\bFUNCTION\s+([\w."]+)/gi)].at(-1)?.[1] ?? "?",
+        );
+    const outside = sql.replace(/(\$\w*\$)[\s\S]*?\1/g, "");
+    for (const statement of outside.split(";"))
+      if (FLAG.test(statement))
+        statements.push(`${file}: ${statement.replace(/\s+/g, " ").trim()}`);
+  }
+  return { functions: [...functions].sort(), statements };
+}
+
+describe("[P5-06] the 18+ flag's readers (COMPLIANCE §7, row 7-02)", () => {
+  const tree = sources();
+  const readers = tree.filter(([, s]) => FLAG.test(s)).map(([f]) => f);
+
+  it("[P5-06] the reader checks see a seeded reader (red first)", () => {
+    const seeded: [string, string][] = [
+      [
+        "0999_seeded.sql",
+        "CREATE FUNCTION shop_adults() RETURNS int AS $$ SELECT count(*) FROM customer_profiles WHERE is_adult_confirmed $$ LANGUAGE sql; GRANT SELECT (is_adult_confirmed) ON customer_profiles TO moz_shop;",
+      ],
+    ];
+    const uses = sqlUses(seeded);
+    expect(uses.functions).toEqual(["shop_adults"]);
+    expect(uses.statements).toEqual([
+      "0999_seeded.sql: GRANT SELECT (is_adult_confirmed) ON customer_profiles TO moz_shop",
+    ]);
+  });
+
+  it("[P5-06] no screen names the flag: only the customer's own age check, outside every shop and admin page", () => {
+    expect(readers.filter((f) => /^(app|features|components)\//.test(f))).toEqual([]);
+  });
+
+  it("[P5-06] the TypeScript readers are exactly these, each gating the customer's own access", () => {
+    expect(
+      readers.filter((f) => !/^server\/(db\/(demo-|load-seed)|testing\/)/.test(f)).sort(),
+    ).toEqual([
+      "lib/game/board.ts", // leaderboard: a name only for 18+, else the anonymous handle (row 7-05)
+      "server/db/schema/age.ts", // column type for the age repo
+      "server/db/schema/core.ts", // the column itself
+      "server/repos/age.ts", // the customer's own confirmation state (P4-03)
+      "server/repos/dsar.ts", // the customer's own data export (UK GDPR access right)
+      "server/repos/listings.ts", // listing needs the seller's own 18+ (row 7-04)
+      "server/repos/marketing.ts", // adults-only announcement: reached members only, no count back (M1)
+      "server/repos/offers-feed.ts", // age-restricted offers hidden from the viewer unless 18+ (row 7-03)
+      "server/repos/review-help.ts", // review help for 18+ only (P3-02b, the reviewer's own flag)
+      "server/services/review-help.ts", // the same gate
+    ]);
+  });
+
+  it("[P5-06] in SQL the flag gates the viewer's own access; it is granted to no shop or admin role", () => {
+    const { functions, statements } = sqlUses(migrations());
+    expect(functions).toEqual([
+      "public.customer_confirm_adult", // the customer sets their own flag (P4-03)
+      "public.customer_erase", // erasure clears it
+      "public.customer_profiles_guard", // a customer can't set it by profile insert/update
+      "public.game_board", // name or handle on the leaderboard (row 7-05)
+      "public.listing_admit", // the seller's own 18+ (row 7-04)
+      "public.listing_reveal", // the viewer's own 18+ for a number reveal (row 7-04)
+      "public.offer_banner_variants", // age-restricted banner hidden unless the viewer is 18+
+      "public.offer_claims_insert_guard", // an age-restricted claim needs the claimer's own 18+
+    ]);
+    const grants = statements.filter((s) => /\bGRANT\b/i.test(s));
+    // Each role is a single-purpose function owner or the app's RLS role; none is a shop or admin role.
+    expect(grants.map((s) => s.match(/\bTO\s+(\w+)/i)?.[1]).sort()).toEqual([
+      "moz_age", // customer_confirm_adult: sets the customer's own flag
+      "moz_erasure", // customer_erase
+      "moz_game_board", // game_board
+      "moz_listing", // listing_admit
+      "moz_reveal", // listing_reveal
+      // The member-card functions' definer role: it may read profile rows, but a function can only
+      // expose the flag by naming it, and the function list above pins that none of its functions does.
+      "moz_rls", // used by the offer policies below (the viewer's own row)
+    ]);
+    // Row-level policies read only the signed-in customer's own row.
+    for (const s of statements.filter(
+      (x) => /\bPOLICY\b|\bEXISTS\b/i.test(x) && !/\bGRANT\b/i.test(x),
+    ))
+      expect(s, s).toMatch(/p\.user_id\s*=\s*app_user_id\(\)\s+AND\s+p\.is_adult_confirmed/);
+  });
+});

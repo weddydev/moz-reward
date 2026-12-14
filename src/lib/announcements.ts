@@ -84,7 +84,8 @@ export type OfferNoticeView = {
   status: OfferNoticeStatus;
   sendAt: Date;
   sentAt: Date | null;
-  recipientCount: number;
+  /** Null for an 18+ offer's notice: the count would give away the shop's 18+ members (P5-06 M1). */
+  recipientCount: number | null;
 } | null;
 
 /** The editor's line about a live offer's notification (null: the owner didn't ask for one). */
@@ -99,6 +100,8 @@ export function offerNoticeLine(notify: boolean, notice: OfferNoticeView): strin
       return "Telling members now.";
     case "sent": {
       const n = notice.recipientCount;
+      if (n === null)
+        return `Members were told on ${formatDayTime(notice.sentAt ?? notice.sendAt)}.`;
       return `Told ${n.toLocaleString("en-GB")} ${n === 1 ? "member" : "members"} on ${formatDayTime(notice.sentAt ?? notice.sendAt)}.`;
     }
     case "not_sent":

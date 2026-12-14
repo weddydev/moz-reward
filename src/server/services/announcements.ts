@@ -205,8 +205,17 @@ export async function cancelAnnouncement(
 /** History rows the page lists (newest send time first). */
 export const HISTORY_ROWS = 50;
 
+/**
+ * A history row as the shop sees it: an 18+ only send carries no count, which would give away how many members
+ * confirmed 18+ (and, against an everyone send, how many muted; P5-06 M1, DECISIONS "the shop never sees who or how
+ * many").
+ */
+export type AnnouncementHistoryRow = Omit<AnnouncementRow, "recipientCount"> & {
+  recipientCount: number | null;
+};
+
 export type AnnouncementsView = {
-  history: AnnouncementRow[];
+  history: AnnouncementHistoryRow[];
   quota: NoticeQuota;
   /** "1 of 2 left; next frees 9 Dec, 14:05". */
   quotaLabel: string;
@@ -243,7 +252,7 @@ export async function loadAnnouncements(
   // Only the name leaves this function: no email or user id reaches the page (design check 5).
   const names = new Map(team.map((m) => [m.userId, m.name]));
   return {
-    history,
+    history: history.map((r) => (r.adultsOnly ? { ...r, recipientCount: null } : r)),
     quota,
     quotaLabel: quotaLabel(quota),
     usedByLabel: quotaUsedByLabel(

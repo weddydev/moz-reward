@@ -22,6 +22,8 @@ function filesUnder(dir: string): string[] {
 
 const GAME_FILES = [
   ...filesUnder(path.join(ROOT, "src/features/game")),
+  // P5-06 (COMPLIANCE row 4-06/5-01): the game's pages too.
+  ...filesUnder(path.join(ROOT, "src/app/(customer)/(pages)/game")),
   path.join(ROOT, "src/server/services/game.ts"),
   path.join(ROOT, "src/server/repos/game.ts"),
   ...readdirSync(path.join(ROOT, "src/server/jobs"))
@@ -38,6 +40,8 @@ describe("[P4-07] Stack the Gold is free to play and its board has no prizes", (
   it("[P4-07] covers the game's screens, actions, service, repository and both jobs", () => {
     const names = GAME_FILES.map(rel);
     for (const f of [
+      "src/app/(customer)/(pages)/game/page.tsx",
+      "src/app/(customer)/(pages)/game/leaderboard/page.tsx",
       "src/features/game/actions.ts",
       "src/server/services/game.ts",
       "src/server/repos/game.ts",
@@ -66,6 +70,22 @@ describe("[P4-07] Stack the Gold is free to play and its board has no prizes", (
         ...(/points:\s*-/.test(src) ? ["negative points"] : []),
       ].map((h) => `${rel(f)}: ${h}`);
     });
+    expect(hits).toEqual([]);
+  });
+
+  it("[P5-06] the game's SQL takes nothing: no ledger write, no payment, billing or invoice table", () => {
+    const sql = readdirSync(path.join(ROOT, "drizzle"))
+      .filter((f) => /_game[_.]/.test(f) && f.endsWith(".sql"))
+      .map((f) => [f, read(path.join(ROOT, "drizzle", f)).replace(/--.*$/gm, "")] as const);
+    expect(sql.map(([f]) => f)).toContain("0121_p4_07_game.sql");
+    const hits = sql.flatMap(([f, body]) =>
+      [
+        ...(/\b(insert\s+into|update)\s+(public\.)?"?ledger_entries\b/i.test(body)
+          ? ["ledger write"]
+          : []),
+        ...(body.match(/\b\w*(billing|payment|invoice|checkout)\w*\b/gi) ?? []),
+      ].map((h) => `${f}: ${h}`),
+    );
     expect(hits).toEqual([]);
   });
 

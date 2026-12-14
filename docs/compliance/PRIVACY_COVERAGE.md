@@ -1,6 +1,6 @@
 # Privacy Policy coverage
 
-**Status: Draft — requires legal review (H-23, H-74). Not legal advice.** P5-05. Last updated 13 Dec 2026.
+**Status: Draft — requires legal review (H-23, H-74). Not legal advice.** P5-05. Last updated 14 Dec 2026 (P5-06: ROPA 39a, backups on Backblaze).
 
 Every processing row of the [ROPA](ROPA.md) and every table in ARCHITECTURE §4 is listed here with the words the Privacy Policy (`src/content/legal/privacy-policy.ts`, served at `/privacy`) uses for it, or with the reason it is not named there. The unit test `src/content/legal/privacy-coverage.test.ts` reads this table: it fails when a ROPA row or a §4 table is missing here, when a listed phrase is not on the page, or when a row has neither words nor a reason. When a feature adds a ROPA row or a table, add it here in the same commit.
 
@@ -47,7 +47,7 @@ Columns: **Sources** are `ROPA <row>` and table names, separated by `;`. **Priva
 | ROPA 36; `audit_logs` | Audit log | audit log | |
 | ROPA 37 | Application logs | application logs | |
 | ROPA 38 | Error monitoring | error reports; Sentry | |
-| ROPA 39 | Backups | encrypted backups | |
+| ROPA 39; ROPA 39a | Backups and the restore check | encrypted backups; Backblaze | |
 | ROPA 40 | Data protection complaints | Complaints; acknowledge your complaint within 30 days; Information Commissioner's Office | |
 | ROPA 41 | Incident and breach records | | Kept to meet the legal duty to record breaches; it holds no new category of data about a person beyond what the other rows describe, and a person affected is told directly (RUNBOOK). Solicitor to confirm (H-23) |
 | `nfc_tags` | NFC tags in shops | | Shop equipment (tag ids and status); no personal data |

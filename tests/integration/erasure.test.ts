@@ -1022,6 +1022,39 @@ describe("[P2-13] erasure: who may erase, and what is refused", () => {
     ]);
   });
 
+  it("[P5-06] a receipt keeps the approving team member's initials after that person is erased (COMPLIANCE §2.7)", async () => {
+    const approver = await plainCustomer();
+    const shop = await makeShop({ status: "active" });
+    await Promise.all([
+      makeStaff(shop.id, approver.user.id, "owner"),
+      makeProgramme(shop.id, 1_000),
+    ]);
+    const buyer = await makeUser();
+    await makeCustomerProfile(buyer.id);
+    const visit = await approvedVisit(await makeMembership(buyer.id, shop.id), {
+      amountPence: 300,
+      items: ["Tea"],
+    });
+    const readInitials = async () =>
+      (
+        await db()
+          .select({ data: receipts.data })
+          .from(receipts)
+          .where(eq(receipts.id, visit.receiptId))
+      )[0]?.data.staffInitials;
+    const before = await readInitials();
+    expect(before).toMatch(/^[A-Z]{1,3}$/);
+
+    await setShopStatus(shop.id, "closed");
+    await deletionRequest(approver.user.id);
+    const owner = await admin("owner");
+    const { requestId } = await eraseNow(owner, approver.user.id, approver.profile.memberId);
+    expect(await runCustomerEraseJob({ requestId }, owner)).toMatchObject({ erased: true });
+    const [u] = await db().select().from(users).where(eq(users.id, approver.user.id));
+    expect(u?.erasedAt).not.toBeNull();
+    expect(await readInitials()).toBe(before);
+  });
+
   it("[12] the job decides again: an owner whose co-owner left after the queueing is refused, nothing changes", async () => {
     const c = await plainCustomer();
     const shared = await makeShop({ name: "Shared" });
