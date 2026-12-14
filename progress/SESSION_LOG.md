@@ -2820,3 +2820,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Step D: static [P5-06] tests (review-incentive, 18+ flag readers, no payments, ledger ref codes) + int (receipt initials after erasure, "[erased]" appeal); report Met 106 · Deferred 6 · Open 8.
 - Step E: processor register vs every outside host (test), Backblaze B2 row (C-41), ROPA 39a + DPIA G5 (C-45); Privacy Policy draft names Backblaze.
 - Rebased onto `c4c6e312`; 17 report citations repointed (KI-364); gate:task int flakes all pass alone (KI-302); remaining gate steps PASS on their own; `d7b3e89a` pushed, CI 49226202922 running.
+
+## 2026-12-14 (12:23 IST) — lane B — P5-06 Compliance audit landed
+- Merge `d047002b` (CI 49226202922 green on `d7b3e89a`). `docs/COMPLIANCE_REPORT.md`: 120 rules = 120 rows, Met 106 · Deferred 6 · Open 8, report read end to end; `[P5-06]` report test recounts rules and checks citations.
+- security-reviewer compliance run (14 Dec, on `27b6bd7b`): no BLOCK/HIGH (no review gating or incentive, game has no purchase path, marketing only via notifyMarketing, no analytics before consent); M1 18+ send count fixed (`cc52ce4e`); M2 → C-314 (P5-01); LOWs: citations fixed, reply-keyword flag → FOLLOWUPS.
+- Criteria: review gating `review-sheet.test.tsx:164`; static no-incentive `review-incentive.test.ts`; quiet hours `push-dispatch.test.ts:428`, 2-per-7 `announcements.test.ts:273`, 5-per-7 `push-dispatch.test.ts:537`; C-45 ROPA 39a + DPIA G5; register matches providers (test), Backblaze B2 row (C-41 → P5-12).
+- Gate: check + unit PASS; test:int 3 load flakes pass alone (KI-302); release-check, sast, lint:sh, build, check:bundle, Linux E2E [P5-05|P5-06] 36/36 PASS.
+

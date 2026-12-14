@@ -238,7 +238,7 @@ Details: [`docs/phases/P5.md`](phases/P5.md)
 **P5-B · Legal and compliance completion**
 
 - [x] P5-05 · Legal pages and cookie notice (14 Dec, lane B; C-51, C-132, C-308, C-309, C-310, C-311 closed; C-313 → P5-14)
-- [ ] P5-06 · Compliance audit
+- [x] P5-06 · Compliance audit
 - [ ] P5-B closed with `/subphase-complete`
 
 **P5-C · Quality gates**
