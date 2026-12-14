@@ -2804,3 +2804,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - P4 closed + DoD ticked per the human ("fast", no evidence file or video); demo → P5-14 (C-224); H-74/H-75/H-77 + OSA open; open TEMPORARY T-1, T-2, T-3, T-4, T-5, T-11, T-13, T-20.
 - Next: lane A P5 queue (P5-07 after lane B's P5-06; P5-08 after P5-02; P5-12 after T-5/T-1 decisions).
 
+
+## 2026-12-14 09:53 IST — lane A — P5-01 claimed (fallback), plan + security design check (wip/P5-01 54a733a9)
+- Resume: lane watcher OK (fallback P5-01 right, plan §3); claim `d32b7092` + widened `d21c1ed3`; old worktrees removed (clean, pushed).
+- Plan `docs/plans/p5-01.md`; security design check: HIGH 1 (staff/admin/password accounts reach self-deletion) + MEDIUM 2–8 + LOW 9–16, all folded into the plan (`034a9b1f`); step B build notes §9 (`54a733a9`).
+- No code yet; nothing tested. Next: step B (deletion definer + service + backstop, test first).
