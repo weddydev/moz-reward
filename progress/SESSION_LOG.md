@@ -2843,3 +2843,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - `7c027123`: SSE per-IP open-stream cap (L84; hub 18/18, realtime int); Google sign-in refusal codes → blocked/deleting message (L123; unit + admin-customers int 6/6).
 - C-314: plan §13 + security design check [17]–[28] (no BLOCK/HIGH); `src/lib/complaints.ts` 6/6; migration/schema/repo held in `docs/plans/p5-01-step-e-wip.patch` (check red until service + lane B's retention-cascades row). `pnpm check` PASS 5331; pushed `1871b0f6`.
 - Next: read CI on `1871b0f6`; then plan §13 "Step E part 2" resume steps (apply patch, regenerate snapshot, db:reset, build service onward).
+
+## 2026-12-14 (14:57 IST) — lane B — P5-B close reviews, QA and fix batch; paused for a laptop move
+- Reviews by task ID (P5-05, P5-06; 27 commits): code CHANGES REQUIRED (H1 analytics withdrawal only on a full reload → `umami.disabled` switch + reload fallback, unit red→green, E2E same-visit), security PASS WITH FIXES, design PASS WITH FIXES (D1 notice height + page-end reserve, D2 Game Rules in the title row from md, D3 `/join` link targets); M2/M3 static-test gaps fixed; LOWs → FOLLOWUPS. Evidence `docs/evidence/P5-B-close.md`.
+- QA (prod build, Chromium + WebKit, 320/390/1440): 2 major (page end under the notice incl. JS off; same-visit opt-out) + minors 3–8 fixed; minor 9 → FOLLOWUPS. Staging smoke PASS with the H-120 login (frozen 95b6907 → open d17438f); Sentry NOT VERIFIED (human).
+- devices.spec iphone14 flake: KI-233 race, fresh tab; spec-repeat ×20 49246445511 green. @perf wipe/celebration: 21 green perf jobs since, closed (KI-234). gate:task test-int 7928/1 (`approvals-busy` timing, alone 5/5); CI 49246445595 red on the close's own new assertions → fixed in `2bbdb192` (CI pending).
+- Paused by the human 14:55 IST for a laptop move (USB E:, maybe native Windows); `wip/P5-B-close` `2bbdb192` pushed; claim kept.
+
