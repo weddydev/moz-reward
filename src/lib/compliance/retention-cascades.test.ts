@@ -61,14 +61,14 @@ export function parentDeletes(
   files: readonly (readonly [string, string])[],
   parents: readonly string[],
 ): string[] {
-  const out: string[] = [];
-  for (const [file, code] of files)
-    for (const p of parents) {
-      const ts = new RegExp(String.raw`\.delete\(\s*${camel(p)}\s*\)`);
-      const sql = new RegExp(String.raw`DELETE\s+FROM\s+(public\.)?"?${p}"?\b`, "i");
-      if (ts.test(code) || sql.test(code)) out.push(`${file}: ${p}`);
-    }
-  return out.sort();
+  const out = new Set<string>();
+  for (const [file, code] of files) {
+    for (const [, name = ""] of code.matchAll(/\.delete\(\s*(\w+)\s*\)/g))
+      for (const p of parents) if (camel(p) === name) out.add(`${file}: ${p}`);
+    for (const [, name = ""] of code.matchAll(/DELETE\s+FROM\s+(?:public\.)?"?(\w+)"?/gi))
+      if (parents.includes(name.toLowerCase())) out.add(`${file}: ${name.toLowerCase()}`);
+  }
+  return [...out].sort();
 }
 
 const sources = (dir: string): [string, string][] =>
