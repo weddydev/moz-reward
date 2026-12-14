@@ -4,6 +4,7 @@ _Moved word for word from PROGRESS.md's CARRIED table on 23 Nov 2026 (human-appr
 
 | ID | From | To | Criterion | Proof |
 |---|---|---|---|---|
+| C-314 | P5-06 compliance pass M2 (14 Dec) | P5-01 | In-app data-protection complaint route + a recorded complaint with a 30-day acknowledgement due date (COMPLIANCE 2.5-01; `COMPLAINTS_PROCESS.md:11`, `:22`) | Integration + E2E `[P5-01]`; P5-06 report row 2.5-01 Met |
 | C-313 | P5-05 step C (14 Dec; DECISIONS 13 Dec "P5-05 step C") | P5-14 | `applications.terms_version` enforced by the database for new rows: the public insert policy (and/or a CHECK) requires a known version, shipped in a release **after** the one adding the column (ENGINEERING §6: the old release still inserting during a deploy), then `VALIDATE CONSTRAINT` once old rows are backfilled or exempted | Integration: an insert without `terms_version` as `moz_app` is refused; `db:release-check` PASS |
 | C-220 | P4-03 task security review L2, 11 Dec | P5-01 | `/privacy` and `/delete-account` resolve (the age sheet, the under-13 message and the join form already link them: `PRIVACY_PATH`, `DELETE_ACCOUNT_PATH` in `src/lib/age.ts`); keep the paths or change the constants | P5-01 E2E opens both links from the age sheet |
 | C-216 | P4-01 criteria walk (11 Dec) | P4-10 | Market keyset paging (feed, search, near me) at 10,000 live listings: no duplicates or gaps across pages and the p95 of a page read within budget (only run at test volume in P4-01) | `pnpm test:scale` case + numbers in SESSION_LOG |
